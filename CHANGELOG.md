@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and on the JUDGE branch when the choice is missing or stale, each distinct
   candidate is rolled on a selection panel from seed 2042 (the certification
   panel's size, checked disjoint from it), judged by the stage's gate and
-  ranked by the kind's `handoff_selection_key` (passed, then the certifying
+  ranked by the kind's selection key (`stance_heading_gate.handoff_selection_key`,
+  `handoff_choice.recovery_selection_key`: passed, then the certifying
   bound; a tie keeps the reward rule's order), and `models/handoff_choice.json`
   records the winner, which every reader of the handoff follows. Two saves of
   one policy (the same archive members and normalizer, whatever their save

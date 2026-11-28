@@ -2450,7 +2450,9 @@ class TestTrainRefusesAnUndeclaredParent:
 
         stance_dir = tmp_path / "run" / "01_stance"
         stage_record(stance_dir, HEADING_CURRICULUM)
-        report = seed52_like_report(stance_dir)  # also writes the robust_best_model handoff pair
+        # Also writes the robust_best_model handoff pair; no handoff choice, which the stage's pair (rewritten by the
+        # load below) would make stale: the manual load reads no choice either way.
+        report = seed52_like_report(stance_dir, choose=False)
         if certificate == "failing":
             write_stance_heading_report(stance_dir, report)
 

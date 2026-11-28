@@ -18,7 +18,9 @@ Each complete candidate (:func:`handoff_candidates`) is rolled on a SELECTION
 panel planned from ``constants.HANDOFF_SELECTION_SEED_START`` (2042), the
 certification panel's size, whose seeds are checked disjoint from the
 certification panel's, judged by the gate and ranked by the kind's
-``handoff_selection_key`` (passed first, then the certifying bound; ties keep
+selection key (``command_tracking_gate.handoff_selection_key``,
+``stance_heading_gate.handoff_selection_key``, :func:`recovery_selection_key`:
+passed first, then the certifying bound; ties keep
 the candidate order, so a tie hands on what the reward rule did).  The stance
 and recovery choosers roll candidates that are one policy once
 (``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
@@ -378,6 +380,37 @@ def choose_stance_heading_handoff(
 
 # ── the recovery gate ────────────────────────────────────────────────────────
 
+#: The rule a ``recovery_quality/v1`` stage's handoff is chosen by (decision D-D80), as the choice record states it:
+#: the gate's own verdict and bounds on a selection panel of each candidate, paired against the required nulls
+#: rolled on the same seeds, never its reward (:func:`recovery_selection_key`).  Kept here rather than beside the gate
+#: in ``curriculum.recovery_gate``, whose source the recovery calibration's measurement records.
+RECOVERY_SELECTION_RULE = (
+    "passed, then the episode success LCB95, then the smallest paired policy-minus-null success LCB95 "
+    "(larger first); ties keep the candidate order"
+)
+
+
+def recovery_selection_key(result: Any) -> tuple[float, ...]:
+    """How a candidate checkpoint's recovery selection panel ranks for the handoff: by the gated statistic, larger first.
+
+    ``(passed, success_lcb, paired_delta_lcb)`` of a
+    ``curriculum.recovery_gate.RecoveryGateResult``: a panel the gate would
+    pass before one it would fail, then the certifying success bound, then
+    the weakest paired bound against the required nulls (the combined result
+    reports the minimum).  A value the panel did not measure (NaN, or no
+    paired criterion) ranks below every measured one.  The order is
+    :data:`RECOVERY_SELECTION_RULE`.
+    """
+
+    def measured(value: float | None) -> float:
+        return float(value) if value is not None and math.isfinite(value) else -math.inf
+
+    return (
+        1.0 if result.passed else 0.0,
+        measured(result.success_lcb),
+        measured(result.paired_delta_lcb),
+    )
+
 
 def choose_recovery_handoff(
     model_id: ModelId,
@@ -398,7 +431,7 @@ def choose_recovery_handoff(
     (``harnesses.freeze_recovery_gate.roll_recovery_selection``: the frozen
     judge, the frozen panel's size), judged by
     ``curriculum.gate_resolver.evaluate_recovery_selection`` and ranked by
-    ``curriculum.recovery_gate.handoff_selection_key``.  *algorithm* is the
+    :func:`recovery_selection_key`.  *algorithm* is the
     stage's (``"ppo"`` or ``"sac"``): the candidates are loaded as it, as the
     certification panel loads the handoff.  The record also binds the frozen
     ``resolution_sha256`` and records the algorithm.  Raises (writing nothing) when
@@ -407,7 +440,6 @@ def choose_recovery_handoff(
     candidate could be rolled.
     """
     from ..curriculum.gate_resolver import evaluate_recovery_selection
-    from ..curriculum.recovery_gate import HANDOFF_SELECTION_RULE, handoff_selection_key
     from ..harnesses.freeze_recovery_gate import roll_recovery_selection
 
     curriculum = stage_config["curriculum_kwargs"]
@@ -437,7 +469,7 @@ def choose_recovery_handoff(
         if isinstance(rolled, Exception):
             raise rolled
         result = evaluate_recovery_selection(selection.resolution, rolled, selection.nulls)
-        key = handoff_selection_key(result)
+        key = recovery_selection_key(result)
         return {
             "passed": result.passed,
             "key": list(key),
@@ -455,7 +487,7 @@ def choose_recovery_handoff(
         stage=stage,
         stage_config=stage_config,
         kind=RECOVERY_GATE_KIND,
-        rule=HANDOFF_SELECTION_RULE,
+        rule=RECOVERY_SELECTION_RULE,
         seed_start=seed_start,
         plan={
             "seeds": list(selection.seeds),

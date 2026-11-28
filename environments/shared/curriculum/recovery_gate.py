@@ -236,33 +236,3 @@ def evaluate_recovery_gate(panel: RecoveryPanel, thresholds: RecoveryGateThresho
         success_lcb=success_lcb,
         paired_delta_lcb=paired_delta_lcb,
     )
-
-
-#: The rule a ``recovery_quality/v1`` stage's handoff is chosen by (decision D-D80), as the choice record states
-#: it: the gate's own verdict and bounds on a selection panel of each candidate, paired against the required nulls
-#: rolled on the same seeds, never its reward (:func:`handoff_selection_key`).
-HANDOFF_SELECTION_RULE = (
-    "passed, then the episode success LCB95, then the smallest paired policy-minus-null success LCB95 "
-    "(larger first); ties keep the candidate order"
-)
-
-
-def handoff_selection_key(result: RecoveryGateResult) -> tuple[float, ...]:
-    """How a candidate checkpoint's selection panel ranks for the handoff: by the gated statistic, larger first.
-
-    ``(passed, success_lcb, paired_delta_lcb)``: a panel the gate would pass
-    before one it would fail, then the certifying success bound, then the
-    weakest paired bound against the required nulls (the gate's combined
-    result already reports the minimum).  A value the panel did not measure
-    (NaN, or no paired criterion) ranks below every measured one.  The order
-    is :data:`HANDOFF_SELECTION_RULE`.
-    """
-
-    def measured(value: float | None) -> float:
-        return float(value) if value is not None and math.isfinite(value) else -math.inf
-
-    return (
-        1.0 if result.passed else 0.0,
-        measured(result.success_lcb),
-        measured(result.paired_delta_lcb),
-    )

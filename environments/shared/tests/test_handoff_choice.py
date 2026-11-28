@@ -122,7 +122,7 @@ def test_the_stance_key_ranks_a_pass_first_then_the_certifying_bound_then_the_he
 
 
 def test_the_recovery_key_ranks_a_pass_first_then_the_success_bound_then_the_paired_bound():
-    key = recovery_gate.handoff_selection_key
+    key = handoff_choice.recovery_selection_key
 
     def result(passed: bool, lcb: float, paired: float | None) -> RecoveryGateResult:
         return RecoveryGateResult(
@@ -328,7 +328,7 @@ def test_the_recovery_choice_judges_each_pair_against_the_nulls_rolled_on_its_se
     assert (
         by_name["recovery_final"]["n_successes"] == 26 and by_name["best_model"]["same_pair_as"] == "robust_best_model"
     )
-    assert record["rule"] == recovery_gate.HANDOFF_SELECTION_RULE and record["algorithm"] == "ppo"
+    assert record["rule"] == handoff_choice.RECOVERY_SELECTION_RULE and record["algorithm"] == "ppo"
     assert select_handoff_checkpoint(models)[0] == "recovery_final"
     # A SAC stage loads its candidates as SAC, as its certification panel loads the handoff.
     (models / "handoff_choice.json").unlink()
