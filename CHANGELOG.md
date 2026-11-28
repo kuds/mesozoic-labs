@@ -17,14 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   panel's size, checked disjoint from it), judged by the stage's gate and
   ranked by the kind's `handoff_selection_key` (passed, then the certifying
   bound; a tie keeps the reward rule's order), and `models/handoff_choice.json`
-  records the winner, which every reader of the handoff follows. The stance's
+  records the winner, which every reader of the handoff follows. Two saves of
+  one policy (the same archive members and normalizer, whatever their save
+  times) are rolled once, and a stage whose candidates are all one policy
+  chooses it without a panel. The stance's
   selection grid is the certificate's six headings, every candidate against
   one statue grid rolled once per choice
   (`stance_report.roll_stance_heading_grid(statue_cache=...)`); the recovery's
   panel is paired against the frozen resolution's required nulls rolled on
   the same seeds (`freeze_recovery_gate.roll_recovery_selection`,
-  `gate_resolver.evaluate_recovery_selection`) and binds the frozen
-  `resolution_sha256`. The judge refuses such a stage whose handoff is not
+  `gate_resolver.evaluate_recovery_selection`), loads each candidate as the
+  stage's algorithm, and binds the frozen `resolution_sha256`. The judge refuses
+  such a stage whose handoff is not
   that recorded, current choice (`gates._handoff_choice_refusals`, the walk's
   checks, now shared). A selection costs about one six-heading policy grid per
   distinct candidate plus one statue grid after a stance (about 7 and 6
@@ -3656,10 +3660,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no evaluation is reseeded). The collapse backstop and the posture and hop
   watches read these evaluations without their draw-to-draw noise.
 - **A stance certificate or recovery panel of an unchosen handoff is refused
-  (decision D-D80 (2)).** A heading-certified or recovery-certified stage
-  judged before this change has no `handoff_choice.json`, so re-judging or
-  reusing it refuses it; plant note 24 had already stranded every such stage.
-  The JUDGE branch makes the choice for a node trained before the change.
+  (decision D-D80 (2)).** A heading-certified stage judged before this change
+  has no `handoff_choice.json`, so reusing it (rule 8 re-derives its
+  certificate) or re-judging it without first making the choice
+  (`backfill_gate_verdict.py`, a direct `evaluate_stage_gate`) refuses it; a
+  recovery-certified one is refused only on such a re-judgment. Plant note 24
+  had already stranded every such stage. The JUDGE branch makes the choice for
+  a node trained before the change. `widen_checkpoint.py` now also refuses a
+  six-heading stance or recovery parent whose recorded choice exists but
+  cannot be honoured (unreadable, or no longer ranking the stage's pairs); a
+  parent with no record, certified before the change, is widened on its
+  reward-chosen pair as before.
 - **One behavior a session, and the in-training evaluation every 100,000
   steps (decision D-D79, 2026-11-28).** The SB3 notebook's `BEHAVIOR = "auto"`
   (the model manifest's last deliverable, the walk on every model) is gone:

@@ -168,7 +168,7 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
   train --stage 1 --algorithm ppo --output-dir logs/<run>/01_stance
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomotion \
-  --load logs/<run>/01_stance/models/robust_best_model.zip --load-mode initialize_next_stage
+  --load logs/<run>/01_stance/models/<handoff>.zip --load-mode initialize_next_stage  # the pair models/handoff_choice.json names
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   eval logs/<run>/02_locomotion/models/robust_best_model.zip --algorithm ppo --stage 2 --no-render
 

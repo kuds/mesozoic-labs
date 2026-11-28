@@ -1739,8 +1739,9 @@ the pages inline; open `training_history.html` from the stage directory.
 
 ## The handoff's in-training score: `handoff_in_training.json`
 
-A stance certificate scores the handoff checkpoint (`robust_best_model`
-first) on its own panel, but nothing beside it said at which in-training
+A stance certificate scores the handoff checkpoint (the pair
+`models/handoff_choice.json` names on a six-heading stance since decision
+D-D80, else `robust_best_model` first) on its own panel, but nothing beside it said at which in-training
 evaluation that checkpoint was saved, or how it scored there. Whenever a
 stance gate (any of its kinds) or the `command_tracking/v1` report scores
 the handoff checkpoint, after that attempt has returned, whatever it

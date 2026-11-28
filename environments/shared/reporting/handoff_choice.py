@@ -19,9 +19,11 @@ panel planned from ``constants.HANDOFF_SELECTION_SEED_START`` (2042), the
 certification panel's size, whose seeds are checked disjoint from the
 certification panel's, judged by the gate and ranked by the kind's
 ``handoff_selection_key`` (passed first, then the certifying bound; ties keep
-the candidate order, so a tie hands on what the reward rule did).  Candidates
-that are one pair (``robust_best_model`` and ``best_model`` are often the same
-checkpoint) are rolled once.  The choice is written to
+the candidate order, so a tie hands on what the reward rule did).  The stance
+and recovery choosers roll candidates that are one policy once
+(``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
+twice) and choose without a panel when every candidate is one policy; the
+walk's chooser rolls each candidate.  The choice is written to
 ``models/handoff_choice.json`` (``curriculum.checkpoints.write_handoff_choice``),
 which ``select_handoff_checkpoint`` honours, so every reader of the handoff
 follows it; the chosen pair is then certified on the certification panel,
@@ -110,6 +112,31 @@ def _pair_record(model_path: str | None, vecnorm_path: str | None) -> dict[str, 
     }
 
 
+def _pair_content(model_path: "str | Path", vecnorm_path: "str | Path") -> str:
+    """A digest of what a pair IS: each archive member's name and bytes, then the normalizer's bytes.
+
+    Two saves of one policy are one pair whatever their file digests say: SB3
+    stamps each archive member with the time it was written (2-second DOS
+    resolution), so ``robust_best_model.zip`` and ``best_model.zip`` saved
+    from one evaluation a few seconds apart differ as files while every member
+    is identical.  A file that is not a zip archive is read whole.  Used only
+    to roll one pair once; the record keeps the files' own digests.
+    """
+    import hashlib
+    import zipfile
+
+    digest = hashlib.sha256()
+    try:
+        with zipfile.ZipFile(model_path) as archive:
+            for name in sorted(archive.namelist()):
+                digest.update(name.encode("utf-8") + b"\0")
+                digest.update(hashlib.sha256(archive.read(name)).digest())
+    except zipfile.BadZipFile:
+        digest.update(b"file\0" + Path(model_path).read_bytes())
+    digest.update(b"\0normalization\0" + Path(vecnorm_path).read_bytes())
+    return digest.hexdigest()
+
+
 def _json_ready(value: Any) -> Any:
     """*value* with every non-finite float as ``None`` (the record is strict JSON)."""
     if isinstance(value, Mapping):
@@ -131,8 +158,10 @@ def _rank(
 
     *score(name, stem, vecnorm)* returns the candidate's recorded numbers and
     its key; one that raises is recorded with its error and ranks last.  A
-    candidate whose pair (both digests) is an earlier candidate's is not
-    scored again: it carries that candidate's numbers and ``same_pair_as``.
+    candidate whose pair is an earlier candidate's (:func:`_pair_content`:
+    the same archive members and normalizer, whatever the files' save
+    times) is not scored again: it carries that candidate's numbers and
+    ``same_pair_as``.
     The first candidate in order wins a tie.  When every candidate is one
     pair (a stage whose only complete pair is its final one, with no
     evaluation), nothing is scored: that pair is the choice, recorded with
@@ -140,7 +169,8 @@ def _rank(
     candidate could be scored.
     """
     entries = [{"name": name, **_pair_record(f"{stem}.zip", vecnorm)} for name, stem, vecnorm in candidates]
-    if len({(entry["checkpoint_sha256"], entry["normalization_sha256"]) for entry in entries}) == 1:
+    contents = [_pair_content(f"{stem}.zip", vecnorm) for _, stem, vecnorm in candidates]
+    if len(set(contents)) == 1:
         for index, entry in enumerate(entries):
             entry.update(passed=None, key=None, note=ONLY_PAIR_NOTE)
             if index:
@@ -148,9 +178,8 @@ def _rank(
         return entries, entries[0], ()
     scored: list[dict[str, Any]] = []
     ranked: list[tuple[tuple[float, ...], int, str]] = []
-    by_pair: dict[tuple[Any, Any], tuple[str, dict[str, Any], tuple[float, ...]]] = {}
-    for index, ((name, stem, vecnorm), entry) in enumerate(zip(candidates, entries)):
-        pair = (entry["checkpoint_sha256"], entry["normalization_sha256"])
+    by_pair: dict[str, tuple[str, dict[str, Any], tuple[float, ...]]] = {}
+    for index, ((name, stem, vecnorm), entry, pair) in enumerate(zip(candidates, entries, contents)):
         if pair in by_pair:
             first, fields, key = by_pair[pair]
             entry.update(fields, same_pair_as=first)
@@ -358,6 +387,7 @@ def choose_recovery_handoff(
     model_dir: "str | Path",
     final_stem: "str | Path | None" = None,
     seed_start: int = HANDOFF_SELECTION_SEED_START,
+    algorithm: str = "ppo",
 ) -> dict[str, Any] | None:
     """Choose a ``recovery_quality/v1`` stage's handoff by the frozen gate's statistic and record it.
 
@@ -368,8 +398,10 @@ def choose_recovery_handoff(
     (``harnesses.freeze_recovery_gate.roll_recovery_selection``: the frozen
     judge, the frozen panel's size), judged by
     ``curriculum.gate_resolver.evaluate_recovery_selection`` and ranked by
-    ``curriculum.recovery_gate.handoff_selection_key``.  The record also
-    binds the frozen ``resolution_sha256``.  Raises (writing nothing) when
+    ``curriculum.recovery_gate.handoff_selection_key``.  *algorithm* is the
+    stage's (``"ppo"`` or ``"sac"``): the candidates are loaded as it, as the
+    certification panel loads the handoff.  The record also binds the frozen
+    ``resolution_sha256`` and records the algorithm.  Raises (writing nothing) when
     the stage is not of the kind, its resolution is missing, stale or
     invalid, the selection seeds meet the certification panel's, or no
     candidate could be rolled.
@@ -386,10 +418,9 @@ def choose_recovery_handoff(
     candidates = handoff_candidates(model_dir, final_stem)
     if not candidates:
         return None
-    distinct: dict[tuple[Any, Any], tuple[str, str, str]] = {}
+    distinct: dict[str, tuple[str, str, str]] = {}
     for name, stem, vecnorm in candidates:
-        pair = _pair_record(f"{stem}.zip", vecnorm)
-        distinct.setdefault((pair["checkpoint_sha256"], pair["normalization_sha256"]), (name, f"{stem}.zip", vecnorm))
+        distinct.setdefault(_pair_content(f"{stem}.zip", vecnorm), (name, f"{stem}.zip", vecnorm))
     # One distinct pair is the choice whatever it scores (_rank): the resolution is still validated and the
     # selection seeds checked, but nothing is rolled.
     selection = roll_recovery_selection(
@@ -398,6 +429,7 @@ def choose_recovery_handoff(
         model_id=model_id,
         stage=stage,
         seed_start=seed_start,
+        algorithm=algorithm,
     )
 
     def score(name: str, stem: str, vecnorm: str) -> tuple[dict[str, Any], tuple[float, ...]]:
@@ -437,7 +469,7 @@ def choose_recovery_handoff(
         scored=scored,
         winner=winner,
         best_key=best_key,
-        extra={"resolution_sha256": selection.resolution_sha256},
+        extra={"resolution_sha256": selection.resolution_sha256, "algorithm": algorithm.lower()},
     )
 
 
@@ -456,9 +488,10 @@ def recorded_choice_problem(
     It stands when ``models/handoff_choice.json`` is valid
     (``checkpoints.recorded_handoff_choice``), was made under the gate kind,
     gate and task the stage declares now, still ranks exactly the stage's
-    pairs (``checkpoints.handoff_choice_candidates_problem``), and was made
-    on the selection plan the stage would make now (the stance grid's seeds;
-    the recovery stage's frozen ``resolution_sha256``).
+    pairs (``checkpoints.handoff_choice_candidates_problem``), scored every
+    one of them (none recorded with an ``error``), and was made on the
+    selection plan the stage would make now (the stance grid's seeds; the
+    recovery stage's frozen ``resolution_sha256``).
     """
     from ..curriculum.checkpoints import handoff_choice_candidates_problem, recorded_handoff_choice
     from ..curriculum.gate_resolver import require_gate_resolution
@@ -478,6 +511,13 @@ def recorded_choice_problem(
     stale = handoff_choice_candidates_problem(choice, model_dir)
     if stale is not None:
         return stale
+    unscored = [
+        entry.get("name") for entry in choice.get("candidates", ()) if isinstance(entry, Mapping) and entry.get("error")
+    ]
+    if unscored:
+        # A candidate whose panel raised (a transient I/O or memory fault) ranked last; roll the choice again rather
+        # than keep a ranking that never measured it.
+        return f"its selection panel of {', '.join(map(str, unscored))} could not be rolled"
     plan = choice.get("plan")
     seeds = plan.get("seeds") if isinstance(plan, Mapping) else None
     if kind == STANCE_HEADING_GATE_KIND:
@@ -503,8 +543,13 @@ def choose_handoff(
     stage_config: Mapping[str, Any],
     model_dir: "str | Path",
     final_stem: "str | Path | None" = None,
+    algorithm: str = "ppo",
 ) -> dict[str, Any] | None:
-    """Choose the handoff of a ``stance_quality_heading/v1`` or ``recovery_quality/v1`` stage (D-D80)."""
+    """Choose the handoff of a ``stance_quality_heading/v1`` or ``recovery_quality/v1`` stage (D-D80).
+
+    *algorithm* is the stage's; the recovery loads its candidates as it (the
+    stance's loader reads it from each archive).
+    """
     kind = stage_config["curriculum_kwargs"].get("gate_kind")
     if kind == STANCE_HEADING_GATE_KIND:
         return choose_stance_heading_handoff(
@@ -512,6 +557,6 @@ def choose_handoff(
         )
     if kind == RECOVERY_GATE_KIND:
         return choose_recovery_handoff(
-            model_id, stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem
+            model_id, stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem, algorithm=algorithm
         )
     raise HandoffChoiceError(f"stage {stage}'s gate kind {kind!r} does not choose its handoff here")

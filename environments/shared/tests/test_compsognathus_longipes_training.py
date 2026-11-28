@@ -112,6 +112,10 @@ def smoke_configs(model_id):
         # absolute entropy-decay anchor; only compress the warm-up duration.
         # Reward ramping is unrelated to this test; advancement stays intact.
         config["curriculum_kwargs"].update(warmup_timesteps=40, ramp_timesteps=0)
+        if config["curriculum_kwargs"].get("gate_kind") == "stance_quality_heading/v1":
+            # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a
+            # diagnostic key, in no gate or recipe digest.
+            config["curriculum_kwargs"]["stance_report_episodes"] = 1
     return configs
 
 

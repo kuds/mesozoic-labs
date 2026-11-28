@@ -54,8 +54,9 @@ never re-trained:
   .pkl`` under the parent's own handoff name (``robust_best_model`` or
   ``best_model`` — exactly one), byte-identical ``models/<stage_label>
   _final.*`` copies (the notebook JUDGE branch fires on that pair) —
-  or, for a ``command_tracking/v1`` parent whose recorded choice is its
-  final pair, that one widened pair as ``models/<stage_label>_final.*``,
+  or, for a parent whose recorded choice is its final pair (a walk, a
+  six-heading stance or a recovery), that one widened pair as
+  ``models/<stage_label>_final.*``,
   ``stage_config.json`` whose run block carries the parent's ``seed`` /
   ``n_envs`` / ``timesteps`` / ``duration_seconds`` and the
   ``config.WIDEN_LINEAGE_KEYS`` (NEVER the ``LOAD_LINEAGE_KEYS`` — a widened
@@ -74,8 +75,9 @@ never re-trained:
   directory and raises :class:`WidenError`.
 
 A ``command_tracking/v1`` parent (decision D-D61; every walk since decision
-D-D62) hands on the pair its ``models/handoff_choice.json`` chose by the
-gated statistic, which may be its final pair: the stage-directory form
+D-D62), and since decision D-D80 a ``stance_quality_heading/v1`` or
+``recovery_quality/v1`` one, hands on the pair its ``models/handoff_choice.json``
+chose by the gated statistic, which may be its final pair: the stage-directory form
 widens exactly that pair, read through ``select_handoff_checkpoint``, and
 refuses such a parent whose choice is missing, invalid or stale
 (``handoff_choice_candidates_problem``), since its judge would refuse it
@@ -171,8 +173,8 @@ WIDEN_REPORT_SCHEMA = "mesozoic.widen-report/v2"
 WIDEN_REPORT_FILENAME = "widen_report.json"
 ALGORITHMS = ("ppo", "sac")
 #: The handoff names ``select_handoff_checkpoint`` recognises without a recorded choice, in its order (the
-#: explicit-pair form accepts these only; a ``command_tracking/v1`` stage's recorded choice, which may name its
-#: final pair, is read through the stage-directory form).
+#: explicit-pair form accepts these only; a recorded choice, which may name the final pair of a walk, a six-heading
+#: stance or a recovery, is read through the stage-directory form).
 HANDOFF_NAMES = ("robust_best_model", "best_model")
 #: How many interface revisions behind the parent may be by default (D-C17):
 #: exactly one bump, r -> r+1; ``max_revision_gap`` widens the bound.
@@ -393,9 +395,9 @@ def _resolve_parent(
         raise WidenError(
             f"{zip_path.name} is not a handoff checkpoint ({' / '.join(HANDOFF_NAMES)}); the widened pair is "
             "written under the parent's own handoff name (D-C9), which cannot be guessed from another stem — "
-            "pass the parent's robust_best_model / best_model pair, or, for a command_tracking/v1 stage whose "
-            "handoff_choice.json chose another pair, its stage directory (--from-stage-dir), whose recorded "
-            "choice is read"
+            "pass the parent's robust_best_model / best_model pair, or, for a stage whose handoff_choice.json "
+            "chose another pair (a walk, a six-heading stance or a recovery), its stage directory "
+            "(--from-stage-dir), whose recorded choice is read"
         )
     return _ParentSource(
         model_zip=zip_path,
@@ -412,11 +414,17 @@ def _resolve_parent(
 
 
 def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any]) -> None:
-    """Refuse a ``command_tracking/v1`` parent stage without a valid, current handoff choice (decision D-D61).
+    """Refuse a parent stage whose gate chooses its handoff but holds no valid, current choice (D-D61, D-D80).
 
-    Such a stage hands on the pair its ``models/handoff_choice.json`` chose by the gated statistic, and its judge
-    refuses any other; ``select_handoff_checkpoint`` would fall back to the reward-chosen pairs when the record is
-    missing or invalid, which for this kind is a pair nothing certified.  A stage of any other kind passes.
+    A ``command_tracking/v1``, ``stance_quality_heading/v1`` or
+    ``recovery_quality/v1`` stage (``reporting.handoff_choice.HANDOFF_CHOICE_GATE_KINDS``)
+    hands on the pair its ``models/handoff_choice.json`` chose by the gated statistic, and its judge refuses any
+    other; ``select_handoff_checkpoint`` would fall back to the reward-chosen pairs when the record is missing or
+    invalid.  A walk's choice is required (the kind always chose).  A stance or recovery parent with no record at
+    all was certified before D-D80 on the reward-chosen pair, which is the pair the fallback widens (its passed
+    verdict, checked before this, says so: a post-D-D80 stage without a choice is refused by its judge), so only a
+    record that exists but cannot be honoured (unreadable, or no longer ranking the stage's pairs) refuses it.  A
+    stage of any other kind passes.
     """
     from environments.shared.curriculum.checkpoints import (
         HANDOFF_CHOICE_FILENAME,
@@ -424,21 +432,25 @@ def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any])
         recorded_handoff_choice,
     )
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
+    from environments.shared.reporting.handoff_choice import HANDOFF_CHOICE_GATE_KINDS
 
     curriculum = record.get("curriculum")
-    if not isinstance(curriculum, Mapping) or curriculum.get("gate_kind") != COMMAND_TRACKING_GATE_KIND:
+    if not isinstance(curriculum, Mapping) or curriculum.get("gate_kind") not in HANDOFF_CHOICE_GATE_KINDS:
         return
+    kind = curriculum["gate_kind"]
     models_dir = stage_dir / "models"
     choice, problem = recorded_handoff_choice(models_dir)
     if choice is not None:
         problem = handoff_choice_candidates_problem(choice, models_dir)
     elif problem is None:
+        if kind != COMMAND_TRACKING_GATE_KIND and not (models_dir / HANDOFF_CHOICE_FILENAME).exists():
+            return  # certified before D-D80, on the reward-chosen pair the fallback names
         problem = "there is none"
     if problem is not None:
         raise WidenError(
-            f"{stage_dir} is a {COMMAND_TRACKING_GATE_KIND} stage, whose handoff is the pair its "
-            f"models/{HANDOFF_CHOICE_FILENAME} chose by the gated statistic (decision D-D61), and that choice "
-            f"cannot be honored: {problem}; its judge would refuse any other pair, so none is widened"
+            f"{stage_dir} is a {kind} stage, whose handoff is the pair its "
+            f"models/{HANDOFF_CHOICE_FILENAME} chose by the gated statistic (decisions D-D61, D-D80), and that "
+            f"choice cannot be honored: {problem}; its judge would refuse any other pair, so none is widened"
         )
 
 
@@ -1212,7 +1224,7 @@ def widen_checkpoint(
     models_dir = target / "models"
     final_zip = models_dir / f"{label_prefix}_final.zip"
     final_pkl = models_dir / f"{label_prefix}_final_vecnorm.pkl"
-    # A command_tracking/v1 parent whose recorded choice is its final pair (decision D-D61) hands on that pair:
+    # A parent whose recorded choice is its final pair (decisions D-D61, D-D80) hands on that pair:
     # it is widened once, as the target's final pair, which is then both the handoff and the pair judged.
     handoff_is_final = parent.handoff_name.endswith(FINAL_PAIR_SUFFIX)
     widened_zip = final_zip if handoff_is_final else models_dir / f"{parent.handoff_name}.zip"

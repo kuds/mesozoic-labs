@@ -93,18 +93,21 @@ episodes apart (each family's mean minus its standard deviation, weighted
 0.85 / 0.15 by the stop probability): a stand episode earns several times a
 cruise episode, and pooled, that gap would read as risk.
 
-Since decision D-D80 the stance and the recovery hand on the pair their gate
-prefers too. After training, `robust_best_model`, `best_model` and the final
-checkpoint are each rolled on a selection panel from seed 2042, the size of
+Since decision D-D80 the six-heading stance and the recovery hand on the pair
+their gate prefers too. After training, `robust_best_model`, `best_model` and
+the final checkpoint are each rolled on a selection panel from seed 2042 (two
+saves of one policy once; a stage whose candidates are one policy chooses it
+without a panel), the size of
 the certificate and disjoint from its seeds (for the six-heading stance
 certificate, its six headings against one statue grid; for the recovery, the
 frozen gate's panel paired against its nulls rolled on the same seeds), and
 the one the gate ranks first is recorded in `models/handoff_choice.json` and
 certified; a tie keeps the reward rule's order. Their in-training evaluation
 env is reseeded before every evaluation as the walk's is, so `best_model` and
-`robust_best_model` are ranked on the same episodes. The `stance_quality/v1`
-and `reward_and_length/v1` stances keep the reward-chosen handoff and fresh
-evaluation draws.
+`robust_best_model` are ranked on the same episodes. A `stance_quality/v2`
+stance is reseeded too but keeps the reward-chosen handoff; the
+`stance_quality/v1` and `reward_and_length/v1` stances keep both the
+reward-chosen handoff and fresh evaluation draws.
 
 ## The stage manifest
 
@@ -721,16 +724,17 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   curriculum --algorithm ppo --label "lr-3e-4"
 
-# One node by hand, entering from its declared parent's handoff
+# One node by hand, entering from its declared parent's handoff (the pair
+# 01_stance/models/handoff_choice.json names)
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   train --stage locomotion --algorithm ppo \
-  --load logs/<run>/01_stance/models/robust_best_model.zip \
+  --load logs/<run>/01_stance/models/<handoff>.zip \
   --load-mode initialize_next_stage
 
 # The non-advancing recovery node (T-Rex, Compsognathus): never part of the CLI curriculum
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
   train --stage recovery --algorithm ppo \
-  --load logs/<run>/01_stance/models/robust_best_model.zip \
+  --load logs/<run>/01_stance/models/<handoff>.zip \
   --load-mode initialize_next_stage
 ```
 

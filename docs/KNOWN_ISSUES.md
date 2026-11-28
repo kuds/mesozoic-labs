@@ -3592,7 +3592,13 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   and never disconnects. (2026-11 notebook review:
   quick-test-disconnects-colab, quick-test-cannot-smoke-the-notebook,
   quick-test-stops-at-first-gate, quick-test-does-not-exercise-report-path,
-  compsognathus-quick-test-passes-stance-at-init)
+  compsognathus-quick-test-passes-stance-at-init) **Updated 2026-11-28
+  (decision D-D80):** the handoff choice adds a full-size selection grid
+  after a quick test's six-heading stance too (one 40-seed policy grid per
+  distinct candidate plus one statue grid: about 20 minutes on the T. rex,
+  30 on the anatomical Compsognathus, on one CPU), as the walk's selection
+  panel already did; a smoke mode should shrink it with the certificate
+  (`stance_report_episodes`, which sizes both).
 - **MEDIUM** — **the SB3 notebook runs chains past Colab's ~24 h session cap
   with no time check, and resuming one is a manual second pass (read from the
   code 2026-11-26).** A stance-plus-walk chain is 14M-27M steps (the default

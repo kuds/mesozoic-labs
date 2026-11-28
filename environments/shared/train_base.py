@@ -273,6 +273,17 @@ def _refuse_resume_seed_change(
             continue
         run_block = record.get("run")
         recorded = run_block.get("seed") if isinstance(run_block, dict) else None
+        if (
+            isinstance(run_block, dict)
+            and "evaluation_seed" not in run_block
+            and _reseeds_command_free_evaluation(stage_config)
+        ):
+            logger.warning(
+                "%s records no run.evaluation_seed: its earlier evaluations were drawn fresh each time, not reseeded "
+                "(a session before decision D-D80), so best_model and robust_best_model carry over from those draws "
+                "while this session's evaluations all roll one panel",
+                stage_dir / "stage_config.json",
+            )
         if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded != seed:
             raise ValueError(
                 f"{stage_dir / 'stage_config.json'} records run.seed {recorded}, and this same-stage resume of a "
@@ -2231,6 +2242,7 @@ def _train_stage_body(
                 stage_config=stage_configs[stage],
                 model_dir=model_dir,
                 final_stem=final_path,
+                algorithm=algorithm,
             )
         except KeyboardInterrupt:
             if not save_on_interrupt:
