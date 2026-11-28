@@ -738,6 +738,57 @@ def ensure_command_handoff_choice(
         return None
 
 
+def ensure_handoff_choice(
+    *,
+    model_id: ModelId,
+    stage: "int | str",
+    stage_config: Mapping[str, Any],
+    model_dir: "str | Path",
+    final_stem: "str | Path | None" = None,
+) -> "dict[str, Any] | None":
+    """Make the handoff choice of a stage whose gate chooses its handoff, when it has no valid one (D-D61, D-D80).
+
+    ``command_tracking/v1``: :func:`ensure_command_handoff_choice`.
+    ``stance_quality_heading/v1`` and ``recovery_quality/v1``: a no-op
+    (``None``) when the recorded choice stands
+    (``handoff_choice.recorded_choice_problem``), else the choice is made
+    (``handoff_choice.choose_handoff``) and its record returned.  A recovery
+    stage with no frozen ``gate_resolution.json`` (a command-line ``train``
+    of the stage, never frozen) is skipped: it has no gate to choose by, and
+    no verdict.  Every other kind: ``None``.  Called before anything reads
+    the handoff: at the end of training (``train_base``) and by
+    :func:`evaluate_stage_checkpoints`.  Never raises: a choice that fails is
+    logged, and the judge then refuses the stage for want of one.
+    """
+    from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
+    from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
+    from .handoff_choice import HANDOFF_CHOICE_GATE_KINDS
+
+    kind = stage_config.get("curriculum_kwargs", {}).get("gate_kind")
+    if kind == COMMAND_TRACKING_GATE_KIND:
+        return ensure_command_handoff_choice(
+            model_id=model_id, stage=stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem
+        )
+    if kind not in HANDOFF_CHOICE_GATE_KINDS:
+        return None
+    if kind == RECOVERY_GATE_KIND and not (Path(model_dir).parent / "gate_resolution.json").is_file():
+        logger.info("Stage %s has no frozen gate_resolution.json, so its handoff is not chosen", stage)
+        return None
+    try:
+        from .handoff_choice import choose_handoff, recorded_choice_problem
+
+        problem = recorded_choice_problem(
+            model_id=model_id, stage=stage, stage_config=stage_config, model_dir=model_dir
+        )
+        if problem is None:
+            return None
+        logger.info("Choosing stage %s's handoff by its gated statistic (%s)", stage, problem)
+        return choose_handoff(model_id, stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem)
+    except Exception:  # noqa: BLE001 - a failed choice is refused by the judge, never a crash after training
+        logger.warning("Stage %s's handoff could not be chosen by the gated statistic", stage, exc_info=True)
+        return None
+
+
 def remove_stale_command_tracking_outputs(
     *,
     stage: "int | str",
@@ -2070,11 +2121,12 @@ def evaluate_stage_checkpoints(
     # mode while a fat failure tail is already growing (run 20260709_185946).
     # It requires the matched VecNormalize stats, so it cannot return a hybrid.
     #
-    # A command_tracking/v1 stage (D-D61) hands on the pair its gated
+    # A command_tracking/v1 (D-D61), stance_quality_heading/v1 or
+    # recovery_quality/v1 stage (D-D80) hands on the pair its gated
     # statistic chooses: made here when the stage has no valid choice under
     # its current gate (the JUDGE branch of a node trained before, or judged
     # under an edited gate), before anything below reads the handoff.
-    ensure_command_handoff_choice(
+    ensure_handoff_choice(
         model_id=species_cfg.model_id,
         stage=stage,
         stage_config=stage_config,

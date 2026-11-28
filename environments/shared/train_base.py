@@ -193,6 +193,51 @@ def _command_evaluation_plan(stage_config: dict[str, Any], seed: "int | None") -
     )
 
 
+def _reseeds_command_free_evaluation(stage_config: dict[str, Any]) -> bool:
+    """Whether a ``command_mode = "none"`` stage's in-training evaluation is reseeded before every evaluation (D-D80).
+
+    The stances whose gate is judged after training on a floor-truth panel
+    of its own (``stance_quality/v2``, ``stance_quality_heading/v1``) and the
+    frozen-null recovery (``recovery_quality/v1``): their in-training
+    evaluation judges no gate, it ranks the checkpoints the handoff is chosen
+    from, so every evaluation rolls the same episodes (common random
+    numbers).  ``stance_quality/v1`` and ``reward_and_length/v1`` are not:
+    the command line's curriculum advances them on the in-training
+    evaluation, ``required_consecutive`` passes on fresh draws.
+    """
+    from .command_frame import COMMAND_MODE_NONE
+    from .curriculum.gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, FROZEN_NULL_GATE_KINDS
+
+    if str(stage_config.get("env_kwargs", {}).get("command_mode", COMMAND_MODE_NONE)) != COMMAND_MODE_NONE:
+        return False
+    kind = stage_config.get("curriculum_kwargs", {}).get("gate_kind")
+    return kind in FLOOR_TRUTH_STANCE_GATE_KINDS | FROZEN_NULL_GATE_KINDS
+
+
+def in_training_evaluation_seed(stage_config: dict[str, Any], seed: "int | None") -> "int | None":
+    """The seed every in-training evaluation of the stage restarts from, or ``None`` when none is reseeded.
+
+    :func:`eval_env_seed` of the run's *seed* for a live-command stage
+    (decision D-D62 (20)) and for the stances and recovery of
+    :func:`_reseeds_command_free_evaluation` (D-D80): the evaluation env is
+    reseeded with it before every evaluation, so every evaluation rolls the
+    same episodes.  ``None`` for every other stage, whose evaluations draw
+    on from where the last one stopped.  ``stage_config.json`` records it
+    as ``run.evaluation_seed``.  A reseeded stage needs the run's *seed*.
+    """
+    from .command_frame import COMMAND_MODE_NONE
+
+    live = str(stage_config.get("env_kwargs", {}).get("command_mode", COMMAND_MODE_NONE)) != COMMAND_MODE_NONE
+    if not live and not _reseeds_command_free_evaluation(stage_config):
+        return None
+    if seed is None:
+        raise ValueError(
+            "this stage's in-training evaluation is reseeded with the run's evaluation seed at every evaluation; "
+            "pass the run's seed"
+        )
+    return eval_env_seed(seed)
+
+
 def _refuse_resume_seed_change(
     stage_config: dict[str, Any],
     *,
@@ -201,25 +246,26 @@ def _refuse_resume_seed_change(
     load_path: str | None,
     task_load_mode: str,
 ) -> None:
-    """Refuse a same-stage resume of a live-command stage under a seed other than the run's (decision D-D62 (20)).
+    """Refuse a same-stage resume of a reseeded stage under a seed other than the run's (decisions D-D62 (20), D-D80).
 
-    A live stage's in-training evaluation rolls one panel drawn from the run's
-    evaluation seed (:func:`_command_evaluation_plan`), and a resume seeds its
-    best trackers and evaluation history from the prior session's record, so
-    a resume under another seed would rank the prior evaluations' mean against
+    A live-command stage's in-training evaluation rolls one panel drawn from
+    the run's evaluation seed (:func:`_command_evaluation_plan`), and so,
+    since D-D80, does a floor-truth stance's or a frozen-null recovery's
+    (:func:`in_training_evaluation_seed`); a resume seeds its best trackers
+    and evaluation history from the prior session's record, so a resume
+    under another seed would rank the prior evaluations' mean against
     another panel's and rewrite the record's ``run.seed``.  The run's seed is
     read from this directory's ``stage_config.json``, else from the one beside
     the checkpoint (``<stage_dir>/models/<checkpoint>``, the directory the
     CLI's default resume, which mints a fresh one, seeds its history from).
-    Stance and recovery (``command_mode = "none"``) are untouched; a record
-    that names no seed is not refused.
+    A stage whose evaluations are not reseeded is untouched; a record that
+    names no seed is not refused.
     """
-    from .command_frame import COMMAND_MODE_NONE
     from .config import read_recorded_stage_config
 
     if not load_path or task_load_mode != "resume_same_stage":
         return
-    if str(stage_config.get("env_kwargs", {}).get("command_mode", COMMAND_MODE_NONE)) == COMMAND_MODE_NONE:
+    if in_training_evaluation_seed(stage_config, seed) is None:
         return
     for stage_dir in (Path(log_path), Path(load_path).resolve().parent.parent):
         record = read_recorded_stage_config(stage_dir)
@@ -230,9 +276,10 @@ def _refuse_resume_seed_change(
         if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded != seed:
             raise ValueError(
                 f"{stage_dir / 'stage_config.json'} records run.seed {recorded}, and this same-stage resume of a "
-                f"live-command stage was given seed {seed}: its in-training evaluation panel is drawn from the "
-                f"run's seed, so a resume under another one would rank the prior evaluations against another "
-                f"panel (decision D-D62 (20)). Resume with --seed {recorded} (the notebook's SEED = {recorded})."
+                f"stage whose in-training evaluation is reseeded was given seed {seed}: its in-training evaluation "
+                f"panel is drawn from the run's seed, so a resume under another one would rank the prior "
+                f"evaluations against another panel (decisions D-D62 (20), D-D80). Resume with --seed {recorded} "
+                f"(the notebook's SEED = {recorded})."
             )
         return
 
@@ -1196,8 +1243,9 @@ def _build_core_callbacks(
     ``progress.json`` records (``None``: not recorded); on a live-command
     stage the evaluation env is reseeded with its :func:`eval_env_seed`
     before every evaluation and the robust pair is scored by command family
-    (:func:`_command_evaluation_plan`, decision D-D62), so a live stage
-    needs it.
+    (:func:`_command_evaluation_plan`, decision D-D62), and a floor-truth
+    stance's or frozen-null recovery's is reseeded with it too
+    (:func:`in_training_evaluation_seed`, D-D80), so those stages need it.
     ``policy_probe_env_factory(horizon)`` builds a bare env of the stage
     with that ``max_episode_steps`` and any scheduled pushes off
     (``policy_probe.bank_env_kwargs``), the policy probe's state-bank env
@@ -1259,6 +1307,16 @@ def _build_core_callbacks(
     # A live-command stage's evaluations all roll one command panel, and its robust pair is scored by family
     # (decision D-D62); None under command_mode "none".
     command_evaluation = _command_evaluation_plan(stage_config, seed)
+    # A floor-truth stance or frozen-null recovery (decision D-D80): no command families, but the evaluation env is
+    # reseeded with the run's evaluation seed before every evaluation all the same, so best_model and
+    # robust_best_model rank checkpoints scored on the same episodes.
+    evaluation_seed = None if command_evaluation is not None else in_training_evaluation_seed(stage_config, seed)
+    if evaluation_seed is not None:
+        logger.info(
+            "In-training evaluation: the same %d episodes at every evaluation (evaluation env reseeded with %d)",
+            _eval_episodes_for_stage(stage_config),
+            evaluation_seed,
+        )
     if command_evaluation is not None:
         counts = command_evaluation.family_counts()
         logger.info(
@@ -1301,6 +1359,7 @@ def _build_core_callbacks(
         verbose=max(verbose, 1),
         callback_on_new_best=save_vecnorm_cb,
         command_evaluation=command_evaluation,
+        evaluation_seed=evaluation_seed,
         # eval_episodes.csv on the checkpoint cadence and at training end, not
         # rewritten whole after every evaluation (about 28 MB by the end of an
         # 11M T. rex stance); this callback runs before the CheckpointCallback,
@@ -2151,19 +2210,22 @@ def _train_stage_body(
     if interrupted:
         _flush_report_records(callbacks)
 
-    # A command_tracking/v1 stage (decision D-D61) hands on the checkpoint its
-    # gated statistic chooses, not the reward-chosen one: each complete
-    # candidate (robust_best_model, best_model, the final pair) is rolled on
-    # the selection panel and models/handoff_choice.json records the winner,
+    # A command_tracking/v1 (decision D-D61), stance_quality_heading/v1 or
+    # recovery_quality/v1 stage (D-D80) hands on the checkpoint its gated
+    # statistic chooses, not the reward-chosen one: each complete candidate
+    # (robust_best_model, best_model, the final pair) is rolled on the
+    # selection panel and models/handoff_choice.json records the winner,
     # which select_handoff_checkpoint honors from here on.  Never after an
     # interruption: an interrupted node is unjudged, and is chosen when judged.
-    if not interrupted and stage_configs[stage].get("curriculum_kwargs", {}).get("gate_kind") == (
-        COMMAND_TRACKING_GATE_KIND
+    from .reporting.handoff_choice import HANDOFF_CHOICE_GATE_KINDS
+
+    if not interrupted and stage_configs[stage].get("curriculum_kwargs", {}).get("gate_kind") in (
+        HANDOFF_CHOICE_GATE_KINDS
     ):
-        from .reporting.stage_artifacts import ensure_command_handoff_choice
+        from .reporting.stage_artifacts import ensure_handoff_choice
 
         try:
-            ensure_command_handoff_choice(
+            ensure_handoff_choice(
                 model_id=species_cfg.model_id,
                 stage=stage,
                 stage_config=stage_configs[stage],
@@ -2325,9 +2387,10 @@ def train(
     (:func:`~environments.shared.config.refuse_resume_recipe_change`).  A
     checkpoint whose recorded task fingerprint differs is refused before
     anything is written as well, and so, with ``ValueError``, is a
-    same-stage resume of a live-command stage under a seed other than the
-    one the run recorded (:func:`_refuse_resume_seed_change`, decision
-    D-D62 (20)).  The re-saved record keeps the first
+    same-stage resume of a stage whose in-training evaluation is reseeded
+    (a live-command stage, a floor-truth stance, a frozen-null recovery)
+    under a seed other than the one the run recorded
+    (:func:`_refuse_resume_seed_change`, decisions D-D62 (20), D-D80).  The re-saved record keeps the first
     session's commit, library version, budget, label and load lineage, and
     this session is listed under ``run.resume_sessions`` once its model has
     loaded, just before ``learn()``
@@ -2483,8 +2546,9 @@ def train(
         task_load_mode=task_load_mode if load_path else None,
         label=label,
     )
-    # A live walk's resume keeps the run's seed, which fixes its evaluation panel (decision D-D62 (20)); read
-    # before the re-save below rewrites the record's run.seed.
+    # A reseeded stage's resume (a live walk, a floor-truth stance, a frozen-null recovery) keeps the run's seed,
+    # which fixes its evaluation panel (decisions D-D62 (20), D-D80); read before the re-save below rewrites the
+    # record's run.seed.
     _refuse_resume_seed_change(config, seed=seed, log_path=log_path, load_path=load_path, task_load_mode=task_load_mode)
 
     log_path.mkdir(parents=True, exist_ok=True)
@@ -2520,6 +2584,7 @@ def train(
             "n_envs": n_envs,
             "timesteps": total_timesteps,
             "eval_freq": eval_freq,
+            "evaluation_seed": in_training_evaluation_seed(config, seed),
             **warm_start_record,
         },
         env_class=species_cfg.env_class,
@@ -3683,6 +3748,7 @@ def train_curriculum(
                 "n_envs": n_envs,
                 "timesteps": total_timesteps,
                 "eval_freq": eval_freq,
+                "evaluation_seed": in_training_evaluation_seed(config, seed),
                 **warm_start_record,
             },
             env_class=species_cfg.env_class,

@@ -2820,17 +2820,19 @@ robustness, **LOW** = cosmetic / QoL.
   recoveries that declare 40 (the velociraptor, the T. rex, both Compsognathus
   models and the Allosaurus; the T. rex and both Compsognathus recoveries). A
   walk's selection and certification panels roll their own family counts
-  (`min_cruise_episodes`, `min_stand_episodes`). And under
-  `command_mode "none"`, every stance and recovery, the evaluation env is not
-  reseeded between evaluations (`curriculum/command_evaluation.py:30-31`), so
-  each evaluation draws new episodes and `best_model` and `robust_best_model`
-  rank checkpoints scored on different draws; only a live-command stage rolls
-  the same episodes at every evaluation (`_command_evaluation_plan`,
-  `train_base.py:170-192`, decision D-D62). No gate reads the protocol block;
-  a reader of the bundle's provenance does. Fix: record episodes and seeds per
-  role from what each evaluation ran, and reseed the stance and recovery
-  evaluation env before every evaluation, as the walk's is. (2026-11 notebook
-  review: eval-protocol-provenance-mismatch)
+  (`min_cruise_episodes`, `min_stand_episodes`). No gate reads the protocol
+  block; a reader of the bundle's provenance does. Fix: record episodes and
+  seeds per role from what each evaluation ran. (2026-11 notebook review:
+  eval-protocol-provenance-mismatch) **Updated 2026-11-28 (decision D-D80
+  (3)):** the unpaired half is fixed: a floor-truth stance's and a
+  frozen-null recovery's evaluation env is reseeded with the run's
+  evaluation seed before every evaluation, as a walk's is, so `best_model`
+  and `robust_best_model` rank checkpoints scored on the same episodes, and
+  `stage_config.json` records `run.evaluation_seed`. A `stance_quality/v1` or
+  `reward_and_length/v1` stance (the Allosaurus, the Compsognathus robot, the
+  Brachiosaurus and the Dibothrosuchus, until D-D74 moves them to the
+  certificate) still draws new episodes at each evaluation: the command
+  line's curriculum advances those gates on the in-training evaluation.
 - **LOW** — **the offline per-actuator scripts take a legacy stage number that
   is not the directory's prefix and cannot name the recovery, never check what
   they load, and no command line re-rolls a recovery panel (read from the code
@@ -3906,7 +3908,13 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   node without a word. Fix: print the handoff's step and whether the hop watch
   tripped in the chain loop's verdict line, and stop the chain after a
   hop-watch stop unless an override is set. (2026-11 notebook review:
-  velociraptor-stance-certificate-certifies-init-handoff)
+  velociraptor-stance-certificate-certifies-init-handoff) **Updated
+  2026-11-28 (decision D-D80):** a six-heading stance's handoff is now the
+  checkpoint the certificate's statistic chose on its selection grid among
+  `robust_best_model`, `best_model` and the final pair (`models/handoff_choice.json`),
+  so a shallow early `robust_best_model` that fails the grid loses to a
+  later pair that passes it; a tie still keeps the robust-best rule's order,
+  and the step is still not printed.
 - **LOW** — **the Drive summary's tables set the final checkpoint's numbers
   beside a verdict on the selected one, show no walk statistic, and stop at
   PASS/FAIL with no certification board across models (read from the code

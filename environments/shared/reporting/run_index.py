@@ -372,7 +372,8 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     # <label>_vecnormalize_<N>_steps.pkl), train_base's final save (<label>_final.zip, <label>_final_vecnorm.pkl).
     # A checkpoint resolves as .zip or .pkl (reporting/bundles._resolve_model_artifact); the statistics first.
     # models/handoff_choice.json: curriculum/checkpoints.write_handoff_choice (command_tracking_report.
-    # choose_command_handoff, decision D-D61), which select_handoff_checkpoint honours.
+    # choose_command_handoff, decision D-D61; handoff_choice.choose_stance_heading_handoff and
+    # choose_recovery_handoff, D-D80), which select_handoff_checkpoint honours.
     ("stage", "models/handoff_choice.json", "handoff"),
     ("stage", "models/*_vecnorm.pkl", "normalization"),
     ("stage", "models/*_vecnormalize_*_steps.pkl", "normalization"),

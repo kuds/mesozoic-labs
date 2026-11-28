@@ -36,6 +36,7 @@ import shutil
 import zipfile
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -1003,8 +1004,9 @@ def test_the_committed_walk_resumes_its_cruise_ramp_where_its_checkpoint_left_it
 def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_path):
     """A live stage's evaluation panel is drawn from the run's seed (D-D62 (20)), so a ``resume_same_stage`` given
     another seed is refused before the re-save rewrites ``run.seed``: into the stage directory it continues, and
-    into a fresh one (the CLI's default) by the record beside the checkpoint.  The run's own seed, a stance, a
-    warm start and a record without a seed are not refused."""
+    into a fresh one (the CLI's default) by the record beside the checkpoint.  So is a floor-truth stance's or a
+    frozen-null recovery's, whose evaluations are reseeded too since D-D80.  The run's own seed, a stance gated in
+    training, a warm start and a record without a seed are not refused."""
     from environments.shared import train_base
 
     interrupted = tmp_path / "interrupted"
@@ -1027,6 +1029,11 @@ def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_p
         refuse({"env_kwargs": {"command_mode": "none"}}, 6, log_path)
         refuse({"env_kwargs": {}}, 6, log_path)
         refuse(live, 6, log_path, mode="initialize_next_stage")
+        for kind in ("stance_quality_heading/v1", "stance_quality/v2", "recovery_quality/v1"):
+            with pytest.raises(ValueError, match=r"records run\.seed 5.*given seed 6.*D-D80"):
+                refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path)
+        for kind in ("stance_quality/v1", "reward_and_length/v1"):
+            refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path)
     train_base._refuse_resume_seed_change(
         live, seed=6, log_path=interrupted, load_path=None, task_load_mode="resume_same_stage"
     )
@@ -1100,6 +1107,39 @@ def test_the_family_aware_score_ranks_standing_where_the_pooled_score_reads_the_
         family_robust_score(good, ["cruise"] * 29 + ["turn"], weights)
     with pytest.raises(ValueError, match="carry no weight"):
         family_robust_score(cruise, ["cruise"] * 26, {"cruise": 0.0, "stand": 1.0})
+
+
+def test_the_post_training_judged_stances_and_the_recoveries_are_reseeded_too():
+    """Decision D-D80 (3): the seed every evaluation restarts from, per committed stage."""
+    from environments.shared.curriculum.gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, FROZEN_NULL_GATE_KINDS
+    from environments.shared.stage_manifest import load_stage_manifest
+    from environments.shared.train_base import eval_env_seed, in_training_evaluation_seed
+
+    reseeded_kinds = FLOOR_TRUTH_STANCE_GATE_KINDS | FROZEN_NULL_GATE_KINDS
+    seen: set[str] = set()
+    for model_id in MODEL_IDS:
+        for entry in load_stage_manifest(model_id).stages:
+            config = load_stage_config(model_id, entry.id)
+            kind = config["curriculum_kwargs"].get("gate_kind")
+            live = config["env_kwargs"].get("command_mode", "none") != "none"
+            expected = eval_env_seed(7) if live or kind in reseeded_kinds else None
+            assert in_training_evaluation_seed(config, 7) == expected, (model_id, entry.id, kind)
+            if expected is not None:
+                with pytest.raises(ValueError, match="pass the run's seed"):
+                    in_training_evaluation_seed(config, None)
+            seen.add(f"{kind}:{expected is not None}")
+    # Every reseeded kind and both kept kinds are among the committed stages.
+    assert {"stance_quality_heading/v1:True", "recovery_quality/v1:True", "command_tracking/v1:True"} <= seen
+    assert {"stance_quality/v1:False", "reward_and_length/v1:False"} <= seen
+
+
+def test_a_reseeded_callback_refuses_a_seed_other_than_its_plans():
+    from environments.shared.eval_diagnostics import StageAwareEvalCallback
+
+    assert StageAwareEvalCallback.evaluation_seed is None  # the suite's object.__new__ callbacks reseed nothing
+    plan = SimpleNamespace(seed=1042, families=("cruise",) * 30)
+    with pytest.raises(ValueError, match="not the command evaluation plan's seed"):
+        StageAwareEvalCallback(object(), stage=1, command_evaluation=plan, evaluation_seed=1043, n_eval_episodes=30)
 
 
 def test_the_evaluation_plan_is_built_for_a_live_stage_only():

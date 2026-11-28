@@ -132,6 +132,7 @@ function formatGate(gate: AdvancementGate): string {
     recoveryCriteria.push(
       `re-entry ≤ ${reentry} steps + ${dwell}-step dwell`,
       `≥ ${gate.minEvaluationEpisodes} episodes/evaluation`,
+      'handoff chosen by the gated statistic on a separate selection panel',
       'verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)',
     );
     return recoveryCriteria.join('; ');
@@ -199,7 +200,7 @@ function formatGate(gate: AdvancementGate): string {
       );
     }
     headingCriteria.push(
-      'verdict from the six-heading stance_heading_report.json on the handoff pair (post-stage; fail-closed when absent, never the yaw-zero panel)',
+      'handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading stance_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)',
     );
     return headingCriteria.join('; ');
   }

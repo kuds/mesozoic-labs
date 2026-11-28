@@ -1465,6 +1465,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
             [
                 f"re-entry ≤ {gate['recovery_t_recover_steps']:g} steps + {gate['recovery_dwell_steps']:g}-step dwell",
                 f"≥ {gate['min_eval_episodes']} episodes/evaluation",
+                "handoff chosen by the gated statistic on a separate selection panel",
                 "verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
             ]
         )
@@ -1532,7 +1533,8 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
                 f"reward rail ≥ {gate['min_avg_reward_statue_ratio']:g} × the statue's at the same heading"
             )
         heading_criteria.append(
-            "verdict from the six-heading stance_heading_report.json on the handoff pair (post-stage; fail-closed "
+            "handoff chosen by the gated statistic on a separate selection grid; "
+            "verdict from the six-heading stance_heading_report.json on that pair (post-stage; fail-closed "
             "when absent, never the yaw-zero panel)"
         )
         return "; ".join(heading_criteria)

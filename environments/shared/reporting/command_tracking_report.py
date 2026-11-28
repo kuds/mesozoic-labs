@@ -26,13 +26,13 @@ The handoff choice
 ------------------
 Training saves up to three checkpoints a stage could hand on: the
 risk-adjusted ``robust_best_model``, SB3's mean-reward ``best_model`` and the
-final pair.  The stance and recovery stages hand on
-``select_handoff_checkpoint``'s pair, chosen by evaluation reward, and their
-gate then certifies or refuses that one pair.  Under a live command the
-reward is a poor proxy for the gate: it mixes the tracking terms with
-every other term, and a checkpoint can earn more while settling fewer
-commands.  So a ``command_tracking/v1`` stage chooses its handoff by the
-gated statistic (:func:`choose_command_handoff`): each complete candidate is
+final pair, the first two ranked on the in-training evaluation's reward.
+Under a live command the reward is a poor proxy for the gate: it mixes the
+tracking terms with every other term, and a checkpoint can earn more while
+settling fewer commands.  So a ``command_tracking/v1`` stage chooses its
+handoff by the gated statistic (:func:`choose_command_handoff`; the stance
+certificate and the recovery do too since decision D-D80,
+``reporting.handoff_choice``): each complete candidate is
 rolled on a SELECTION panel planned from :data:`HANDOFF_SELECTION_SEED_START`,
 a seed block disjoint from the certification panel, and ranked by
 :func:`~environments.shared.curriculum.command_tracking_gate.handoff_selection_key`
@@ -52,6 +52,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..constants import HANDOFF_SELECTION_SEED_START as _HANDOFF_SELECTION_SEED_START
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.checkpoints import REWARD_HANDOFF_NAMES
 from ..curriculum.command_tracking_evidence import (
@@ -83,13 +84,15 @@ from ..curriculum.command_tracking_gate import (
 from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text
 from ..model_id import ModelId
+from .handoff_choice import _pair_record, handoff_candidates, shared_panel_seeds
 
 logger = logging.getLogger(__name__)
 
-#: The first seed of the handoff choice's selection panels: the selection block (the recovery calibration's
+#: The first seed of the handoff choice's selection panels (``constants.HANDOFF_SELECTION_SEED_START``, shared
+#: with the stance and recovery choices of decision D-D80): the selection block (the recovery calibration's
 #: ``SELECTION_SEED``), disjoint from training (``seed + rank``, ``seed + 1000``), the certification panel
 #: (3042-) and the fresh audit (7042-), so the draws that choose the handoff never certify it.
-HANDOFF_SELECTION_SEED_START = 2042
+HANDOFF_SELECTION_SEED_START = _HANDOFF_SELECTION_SEED_START
 #: The reward-chosen handoff names a choice considers, in ``select_handoff_checkpoint``'s order; the stage's
 #: final pair follows them.
 HANDOFF_CANDIDATE_NAMES: tuple[str, ...] = REWARD_HANDOFF_NAMES
@@ -154,16 +157,6 @@ def _policy(
     record = getattr(predict, "normalization", None)
     normalization = dict(record) if isinstance(record, Mapping) else {"mode": "unrecorded"}
     return predict, f"{Path(model_path).name} — {note}", normalization
-
-
-def _pair_record(model_path: str | None, vecnorm_path: str | None) -> dict[str, Any]:
-    from ..result_bundle.hashing import sha256_file
-
-    return {
-        "checkpoint": None if model_path is None else Path(model_path).name,
-        "checkpoint_sha256": None if model_path is None else sha256_file(model_path),
-        "normalization_sha256": None if vecnorm_path is None else sha256_file(vecnorm_path),
-    }
 
 
 def _evidence(episodes: Any, result: CommandTrackingResult | None) -> list[dict[str, Any]]:
@@ -540,32 +533,6 @@ def command_tracking_stage_result(
 
 
 # ── the handoff chosen by the gated statistic ────────────────────────────────
-
-
-def shared_panel_seeds(selection: Sequence[Any], certification: Sequence[Any]) -> list[int]:
-    """The seeds a handoff choice's selection panel and a certification panel share, ascending (empty: disjoint)."""
-    return sorted(set(int(seed) for seed in selection) & set(int(seed) for seed in certification))
-
-
-def handoff_candidates(model_dir: "str | Path", final_stem: "str | Path | None" = None) -> list[tuple[str, str, str]]:
-    """The complete pairs a handoff choice ranks: ``robust_best_model``, ``best_model``, then the final pair.
-
-    Each ``(name, stem, vecnorm path)``, only when both its ``.zip`` and its
-    ``_vecnorm.pkl`` exist; *final_stem* is the final checkpoint's stem
-    (``models/<stage_label>_final``), skipped when ``None``.
-    """
-    directory = Path(model_dir)
-    stems = [directory / name for name in HANDOFF_CANDIDATE_NAMES]
-    if final_stem is not None:
-        stems.append(Path(final_stem))
-    candidates: list[tuple[str, str, str]] = []
-    for stem in stems:
-        if stem.parent.resolve() != directory.resolve():
-            raise ValueError(f"the candidate {stem} is not in {directory}; a handoff is a pair in the stage's models/")
-        zip_path, vecnorm_path = Path(f"{stem}.zip"), Path(f"{stem}_vecnorm.pkl")
-        if zip_path.is_file() and vecnorm_path.is_file() and stem.name not in {name for name, _, _ in candidates}:
-            candidates.append((stem.name, str(stem), str(vecnorm_path)))
-    return candidates
 
 
 def choose_command_handoff(

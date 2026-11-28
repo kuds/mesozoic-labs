@@ -445,6 +445,40 @@ def _refused(reason: str, *, grid: tuple[Any, ...], seeds: tuple[int, ...]) -> S
     )
 
 
+#: The rule a ``stance_quality_heading/v1`` stage's handoff is chosen by (decision D-D80), as the choice record
+#: states it: the certificate's own verdict and bound on a selection grid of each candidate, never its reward
+#: (:func:`handoff_selection_key`).
+HANDOFF_SELECTION_RULE = (
+    "passed, then the LCB95 of seeds clean at every heading, then the headings whose stance_quality/v2 decision "
+    "passes, then the smallest per-heading clean LCB95 (larger first); ties keep the candidate order"
+)
+
+
+def handoff_selection_key(result: StanceHeadingResult) -> tuple[float, ...]:
+    """How a candidate checkpoint's selection grid ranks for the handoff: by the gated statistic, larger first.
+
+    ``(passed, clean_seed_lcb, headings passed, min per-heading clean_lcb)``:
+    a grid the certificate would pass before one it would fail, then the
+    certifying bound (the Clopper-Pearson LCB95 of seeds clean at every
+    heading), then how many headings' own v2 decisions pass (every one must),
+    then the weakest heading's clean bound.  A value the grid did not
+    measure (a refused grid's NaN) ranks below every measured one.  Never
+    the reward and never the pooled episode count, which is reported but is
+    not the statistic.  The order is :data:`HANDOFF_SELECTION_RULE`.
+    """
+
+    def measured(value: float | None) -> float:
+        return float(value) if value is not None and math.isfinite(value) else -math.inf
+
+    headings = [heading for _, heading in result.per_heading]
+    return (
+        1.0 if result.passed else 0.0,
+        measured(result.clean_seed_lcb),
+        float(sum(1 for heading in headings if heading.passed)),
+        min((measured(heading.clean_lcb) for heading in headings), default=-math.inf),
+    )
+
+
 # ── the per-episode grid evidence (``stance_heading_panel_selected.csv``) ──
 
 #: The two roles a row plays: the scored policy, or the zero-action statue

@@ -8,6 +8,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] — Into the Wild (v0.4.0)
 
 ### Added
+- **The stance certificate and the recovery hand on the checkpoint their gate's
+  statistic chooses (decision D-D80).** A `stance_quality_heading/v1` or
+  `recovery_quality/v1` stage now chooses among `robust_best_model`,
+  `best_model` and the final pair as the walk does (D-D61): after training,
+  and on the JUDGE branch when the choice is missing or stale, each distinct
+  candidate is rolled on a selection panel from seed 2042 (the certification
+  panel's size, checked disjoint from it), judged by the stage's gate and
+  ranked by the kind's `handoff_selection_key` (passed, then the certifying
+  bound; a tie keeps the reward rule's order), and `models/handoff_choice.json`
+  records the winner, which every reader of the handoff follows. The stance's
+  selection grid is the certificate's six headings, every candidate against
+  one statue grid rolled once per choice
+  (`stance_report.roll_stance_heading_grid(statue_cache=...)`); the recovery's
+  panel is paired against the frozen resolution's required nulls rolled on
+  the same seeds (`freeze_recovery_gate.roll_recovery_selection`,
+  `gate_resolver.evaluate_recovery_selection`) and binds the frozen
+  `resolution_sha256`. The judge refuses such a stage whose handoff is not
+  that recorded, current choice (`gates._handoff_choice_refusals`, the walk's
+  checks, now shared). A selection costs about one six-heading policy grid per
+  distinct candidate plus one statue grid after a stance (about 7 and 6
+  minutes each on the T. rex on one CPU), and an estimated 5 minutes after a
+  recovery. New module `reporting/handoff_choice.py`; `handoff_candidates` and
+  `shared_panel_seeds` move there (re-exported by `command_tracking_report`),
+  and `HANDOFF_SELECTION_SEED_START` moves to `constants`.
 - **The critic phase trains on every model and node (decision D-D79 (3)).**
   `CRITIC_PHASE = True` (`[ppo] critic_phase`) was refused on the five models
   whose env defines no `stance_width_settle_steps` (the Velociraptor, the
@@ -3619,6 +3643,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **A floor-truth stance's or a frozen-null recovery's in-training evaluation
+  rolls the same episodes every time (decision D-D80 (3)).** Its evaluation
+  env is reseeded with the run's evaluation seed (`seed + 1000`,
+  `train_base.in_training_evaluation_seed`) before every evaluation, as a live
+  walk's is (D-D62 (20)), so `best_model` and `robust_best_model` rank
+  checkpoints scored on the same spawns and push schedules instead of on new
+  draws each time. `stance_quality/v1` and `reward_and_length/v1` stances are
+  unchanged (the command line's curriculum advances them on the in-training
+  evaluation). A same-stage resume of a reseeded stage under another seed is
+  refused, and `stage_config.json` records `run.evaluation_seed` (`null` when
+  no evaluation is reseeded). The collapse backstop and the posture and hop
+  watches read these evaluations without their draw-to-draw noise.
+- **A stance certificate or recovery panel of an unchosen handoff is refused
+  (decision D-D80 (2)).** A heading-certified or recovery-certified stage
+  judged before this change has no `handoff_choice.json`, so re-judging or
+  reusing it refuses it; plant note 24 had already stranded every such stage.
+  The JUDGE branch makes the choice for a node trained before the change.
 - **One behavior a session, and the in-training evaluation every 100,000
   steps (decision D-D79, 2026-11-28).** The SB3 notebook's `BEHAVIOR = "auto"`
   (the model manifest's last deliverable, the walk on every model) is gone:

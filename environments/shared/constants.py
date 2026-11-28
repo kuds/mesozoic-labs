@@ -32,6 +32,15 @@ TAIL_ANGULAR_VEL_MAX: float = 10.0  # rad/s — normalisation ceiling
 # First seed of the publication_evaluation seed role; the registered panel
 # family is 3042-3081 — see provenance.evaluation_protocols.
 PUBLICATION_SEED_START: int = 3042
+# First seed of a handoff choice's SELECTION panels (decisions D-D61, D-D80):
+# the block the walk, the stance certificate and the recovery gate each roll
+# their candidate checkpoints on to choose the handoff (it is also the
+# recovery calibration's force-screening SELECTION_SEED, which rolls no
+# policy).  Disjoint from training (seed + rank), the in-training evaluation
+# (seed + 1000) for the run seeds in use, the certification panel (3042-) and
+# the fresh audit (7042-), so the draws that choose a handoff never certify it;
+# each chooser also checks it against its certification panel.
+HANDOFF_SELECTION_SEED_START: int = 2042
 
 # Environment steps between in-training evaluations (EvalCallback): the SB3
 # notebook's train_stage, the command line's --eval-freq default and

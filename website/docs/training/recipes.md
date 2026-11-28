@@ -93,6 +93,19 @@ episodes apart (each family's mean minus its standard deviation, weighted
 0.85 / 0.15 by the stop probability): a stand episode earns several times a
 cruise episode, and pooled, that gap would read as risk.
 
+Since decision D-D80 the stance and the recovery hand on the pair their gate
+prefers too. After training, `robust_best_model`, `best_model` and the final
+checkpoint are each rolled on a selection panel from seed 2042, the size of
+the certificate and disjoint from its seeds (for the six-heading stance
+certificate, its six headings against one statue grid; for the recovery, the
+frozen gate's panel paired against its nulls rolled on the same seeds), and
+the one the gate ranks first is recorded in `models/handoff_choice.json` and
+certified; a tie keeps the reward rule's order. Their in-training evaluation
+env is reseeded before every evaluation as the walk's is, so `best_model` and
+`robust_best_model` are ranked on the same episodes. The `stance_quality/v1`
+and `reward_and_length/v1` stances keep the reward-chosen handoff and fresh
+evaluation draws.
+
 ## The stage manifest
 
 Each model declares its graph in `configs/<species>/<embodiment>/stages.toml` under
@@ -575,8 +588,9 @@ the first failed verdict, that is neither judged in the run (a
 (the loop judges or trains it first), a node judged in the run that the
 bundle would leave out, and a node whose verdict passed but whose stage no
 longer hands on the pair the verdict hashes (the loop's reuse refuses it too;
-on the command-driven walk, the pair its handoff choice,
-`models/handoff_choice.json`, names). A judged node's results re-enter the
+on the command-driven walk, the six-heading stance and the recovery, the
+pair its handoff choice, `models/handoff_choice.json`, names). A judged
+node's results re-enter the
 bundle from its verdict, as the loop's reuse does (the walk's from its
 `command_tracking/v1` verdict), and a missing report-only file, such as a
 probe the cut-off skipped, does not block it.
@@ -723,7 +737,9 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
 `--stage` accepts a legacy number or a stage id; `--retrain-from` accepts
 either too. `--load` takes the checkpoint (`.zip` or its stem) and finds its
 VecNormalize sidecar beside it as `<stem>_vecnorm.pkl`; the handoff the
-curriculum promotes is `robust_best_model`, else `best_model`. Every model
+curriculum promotes is the pair `models/handoff_choice.json` names on a walk,
+a six-heading stance or a recovery (so pass that pair to `--load`), else
+`robust_best_model`, else `best_model`. Every model
 trains through this one entry point,
 `python -m environments.shared.train --species <species> --embodiment <embodiment> <subcommand> ...`,
 and both identity flags are required.

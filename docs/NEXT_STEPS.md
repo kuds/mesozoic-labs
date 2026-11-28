@@ -624,8 +624,12 @@ already on Drive, and read the model's index before its next session.*
       7042 --out-dir M/reports/ppo/<run_id>.probes/fresh_seed_7042`, in the
       run's own folder of report-only output, which the run index never
       touches: [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)), a look
-      at the handoff's step in `01_stance/handoff_in_training.json` (the
-      robust-best rule can hand off a shallow early checkpoint) and for a
+      at the handoff's step in `01_stance/handoff_in_training.json` (since
+      decision D-D80 the handoff is the pair `01_stance/models/handoff_choice.json`
+      names, chosen by the certificate's statistic among `robust_best_model`,
+      `best_model` and the final pair; give the audit that pair, and note
+      that a tie keeps the robust-best rule's order, which can hand off a
+      shallow early checkpoint) and for a
       `01_stance/hop_watch.json` (written only when the hop watch trips), and
       a records change with the outcome. The second run's bundle counts the
       first as a replicate when their task, plant, gate and hyperparameter
@@ -1306,8 +1310,11 @@ handoff pair (`stance_gate_report.py --species tyrannosaurus_rex
 --embodiment anatomical --model … --vecnorm … --seed 7042 --out-dir
 <scratch>`, never the stage directory, which the tool refuses, as any
 directory inside a run), and a docs PR with the outcome.
-The robust-best rule can hand off a shallow early checkpoint (a known
-limit); the audit and the handoff's step count are the guards. Later
+Since decision D-D80 the handoff is the checkpoint the certificate's
+statistic chose on its selection grid (seeds 2042-, `models/handoff_choice.json`);
+a tie keeps the robust-best rule's order, which can hand off a shallow early
+checkpoint (a known limit), so the audit and the handoff's step count stay
+the guards. Later
 sessions on the certified stance (`recover`, `walk`, `hunt`) leave
 `CRITIC_PHASE = False`: the switch writes `critic_phase = true` into every
 chain node, and recovery's phase (settle step 140) against the stance's

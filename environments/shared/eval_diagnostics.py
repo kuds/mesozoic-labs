@@ -429,7 +429,14 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     :meth:`_persist_command_families`), so a reader of the record scores each
     evaluation as the tracker did; an evaluation whose families differ from
     the plan's is logged.  Under command_mode "none" (*command_evaluation*
-    ``None``) nothing of this runs.
+    ``None``) nothing of this runs, but a floor-truth stance or a frozen-null
+    recovery (decision D-D80) passes *evaluation_seed*
+    (``train_base.in_training_evaluation_seed``): the evaluation env is
+    reseeded with it before every evaluation all the same, so every
+    evaluation rolls the same episodes (spawn jitter and, on a pushed stage,
+    the push schedules, which the env draws at reset only) and
+    ``best_model`` and ``robust_best_model`` rank checkpoints scored on the
+    same draws.  Nothing else changes: no families are recorded.
     """
 
     #: Declared at class scope so an instance built without ``__init__`` (the
@@ -479,8 +486,11 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: rewrites it after every evaluation, as before.
     ledger_flush_every_calls: int | None = None
     _balance_disabled = False
-    #: A live-command stage's evaluation plan (``None``: a command-free stage, nothing reseeded or recorded).
+    #: A live-command stage's evaluation plan (``None``: a command-free stage, no families recorded).
     command_evaluation: "CommandEvaluationPlan | None" = None
+    #: The seed a command-free stage's evaluation env is reseeded with before every evaluation (D-D80; ``None``:
+    #: not reseeded, each evaluation draws on from the last).  Ignored under a plan, which carries its own seed.
+    evaluation_seed: "int | None" = None
 
     def __init__(
         self,
@@ -495,6 +505,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         ledger_dir: "str | Path | None" = None,
         command_evaluation: "CommandEvaluationPlan | None" = None,
         ledger_flush_every_calls: int | None = None,
+        evaluation_seed: "int | None" = None,
         **kwargs: Any,
     ) -> None:
         if not _SB3_AVAILABLE:
@@ -503,10 +514,19 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             )
         if ledger_flush_every_calls is not None and int(ledger_flush_every_calls) < 1:
             raise ValueError("ledger_flush_every_calls must be at least 1")
+        if (
+            command_evaluation is not None
+            and evaluation_seed is not None
+            and evaluation_seed != command_evaluation.seed
+        ):
+            raise ValueError(
+                f"evaluation_seed {evaluation_seed} is not the command evaluation plan's seed {command_evaluation.seed}"
+            )
         super().__init__(eval_env, **kwargs)
         self.ledger_flush_every_calls = None if ledger_flush_every_calls is None else int(ledger_flush_every_calls)
         self.stage = stage
         self.command_evaluation = command_evaluation
+        self.evaluation_seed = None if evaluation_seed is None else int(evaluation_seed)
         if command_evaluation is not None and len(command_evaluation.families) != self.n_eval_episodes:
             raise ValueError(
                 f"the command evaluation plan holds {len(command_evaluation.families)} episodes but the evaluation "
@@ -1556,6 +1576,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self.eval_env.seed(plan.seed)
                 self._episode_command_families.clear()
                 self._current_eval_command_families = []
+            elif self.evaluation_seed is not None:
+                # The same for a reseeded command-free stage (D-D80): the env draws only at reset, so this
+                # evaluation rolls the same spawns and push schedules as every other evaluation of the run.
+                self.eval_env.seed(self.evaluation_seed)
             self._begin_pad_capture()
 
         try:
