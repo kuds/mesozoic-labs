@@ -3659,8 +3659,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   draws each time. `stance_quality/v1` and `reward_and_length/v1` stances are
   unchanged (the command line's curriculum advances them on the in-training
   evaluation). A same-stage resume of a reseeded stage under another seed, or
-  of one recorded before the change, is refused, and `stage_config.json`
-  records `run.evaluation_seed` (`null` when
+  a continuation of one recorded before the change, is refused, and
+  `stage_config.json` records `run.evaluation_seed` (`null` when
   no evaluation is reseeded). The collapse backstop and the posture and hop
   watches read these evaluations without their draw-to-draw noise.
 - **A stance certificate or recovery panel of an unchosen handoff is refused
@@ -3668,16 +3668,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has no `handoff_choice.json`, so reusing it (rule 8 re-derives its
   certificate) or re-judging it without first making the choice
   (`backfill_gate_verdict.py`, a direct `evaluate_stage_gate`) refuses it; a
-  recovery-certified one is refused only on such a re-judgment. Plant note 24
-  had already stranded every such stage. The JUDGE branch makes the choice for
-  a node trained before the change. `widen_checkpoint.py` refuses a six-heading
-  stance or recovery parent without a valid, current choice, as it refuses a
-  walk's, so a stance certified before the change is no longer widened (its
-  judge refuses it too); it checks the parent holds a complete handoff pair
-  first. A same-stage resume of a six-heading stance or recovery recorded
-  before the change (no `run.evaluation_seed`) is refused: its best trackers
-  would carry over from evaluations drawn fresh each time. These are breaking
-  changes, taken deliberately (the maintainer's word of 2026-11-28).
+  recovery-certified one is refused on such a re-judgment (reuse does not
+  re-judge a recovery). Plant note 24 had already stranded every such stage.
+  The JUDGE branch makes the choice for a node trained before the change.
+  `widen_checkpoint.py --from-stage-dir` refuses a six-heading stance or
+  recovery parent without a valid, current choice, as it refuses a walk's, so
+  a stance or recovery certified before the change is no longer widened from
+  its stage directory (its judge refuses it too; the explicit-pair form takes
+  the pair it is given), and a widened root records `run.evaluation_seed`.
+  Continuing a six-heading stance or recovery from a periodic checkpoint whose
+  record names no `run.evaluation_seed` (trained before the change) is
+  refused: its best trackers would carry over from evaluations drawn fresh
+  each time; a curated or SAC load, which seeds nothing, is not. These are
+  breaking changes, taken deliberately (the maintainer's word of 2026-11-28).
 - **One behavior a session, and the in-training evaluation every 100,000
   steps (decision D-D79, 2026-11-28).** The SB3 notebook's `BEHAVIOR = "auto"`
   (the model manifest's last deliverable, the walk on every model) is gone:

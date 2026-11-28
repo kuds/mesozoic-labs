@@ -245,6 +245,7 @@ def _refuse_resume_seed_change(
     log_path: Path,
     load_path: str | None,
     task_load_mode: str,
+    continuation: bool = False,
 ) -> None:
     """Refuse a same-stage resume of a reseeded stage under a seed other than the run's (decisions D-D62 (20), D-D80).
 
@@ -259,10 +260,14 @@ def _refuse_resume_seed_change(
     the checkpoint (``<stage_dir>/models/<checkpoint>``, the directory the
     CLI's default resume, which mints a fresh one, seeds its history from).
     A stage whose evaluations are not reseeded is untouched; a record that
-    names no seed is not refused.  A floor-truth stance's or frozen-null
-    recovery's record that names no ``run.evaluation_seed`` (a session
-    before D-D80, whose evaluations drew new episodes each time) is refused
-    whatever the seed: its best trackers would carry over from those draws.
+    names no ``run.seed`` is not refused for a seed change.  A
+    *continuation* (``_is_resume_continuation``: the stage's own periodic
+    PPO checkpoint, whose best trackers and evaluation history the resume
+    seeds) of a floor-truth stance or frozen-null recovery whose record names
+    no ``run.evaluation_seed`` (a session before D-D80, whose evaluations
+    drew new episodes each time) is refused first, whatever the seed: its
+    trackers would carry over from those draws.  A curated or SAC load seeds
+    nothing and is not refused for it.
     """
     from .config import read_recorded_stage_config
 
@@ -276,6 +281,19 @@ def _refuse_resume_seed_change(
             continue
         run_block = record.get("run")
         recorded = run_block.get("seed") if isinstance(run_block, dict) else None
+        if (
+            continuation
+            and isinstance(run_block, dict)
+            and "evaluation_seed" not in run_block
+            and _reseeds_command_free_evaluation(stage_config)
+        ):
+            raise ValueError(
+                f"{stage_dir / 'stage_config.json'} records no run.evaluation_seed: the stage was trained before "
+                "decision D-D80, when its in-training evaluations drew new episodes each time, and continuing it "
+                "would carry best_model and robust_best_model over from those draws while every evaluation after "
+                "it rolls one panel. Train the stage again: in the notebook in a fresh run (a new RUN_ID), on the "
+                "command line from its parent's handoff (--load-mode initialize_next_stage) or from scratch."
+            )
         if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded != seed:
             raise ValueError(
                 f"{stage_dir / 'stage_config.json'} records run.seed {recorded}, and this same-stage resume of a "
@@ -283,17 +301,6 @@ def _refuse_resume_seed_change(
                 f"panel is drawn from the run's seed, so a resume under another one would rank the prior "
                 f"evaluations against another panel (decisions D-D62 (20), D-D80). Resume with --seed {recorded} "
                 f"(the notebook's SEED = {recorded})."
-            )
-        if (
-            isinstance(run_block, dict)
-            and "evaluation_seed" not in run_block
-            and _reseeds_command_free_evaluation(stage_config)
-        ):
-            raise ValueError(
-                f"{stage_dir / 'stage_config.json'} records no run.evaluation_seed: the stage was trained before "
-                "decision D-D80, when its in-training evaluations drew new episodes each time, and a resume would "
-                "carry best_model and robust_best_model over from those draws while every evaluation after it rolls "
-                "one panel. Train the stage again in a fresh run (a new RUN_ID)."
             )
         return
 
@@ -2564,7 +2571,16 @@ def train(
     # A reseeded stage's resume (a live walk, a floor-truth stance, a frozen-null recovery) keeps the run's seed,
     # which fixes its evaluation panel (decisions D-D62 (20), D-D80); read before the re-save below rewrites the
     # record's run.seed.
-    _refuse_resume_seed_change(config, seed=seed, log_path=log_path, load_path=load_path, task_load_mode=task_load_mode)
+    _refuse_resume_seed_change(
+        config,
+        seed=seed,
+        log_path=log_path,
+        load_path=load_path,
+        task_load_mode=task_load_mode,
+        continuation=_is_resume_continuation(
+            load_path, task_load_mode=task_load_mode, stage_lbl=stage_label(stage), algorithm=algorithm
+        ),
+    )
 
     log_path.mkdir(parents=True, exist_ok=True)
     model_dir = log_path / "models"

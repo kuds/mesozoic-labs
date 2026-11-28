@@ -788,12 +788,17 @@ Refusals:
   `hyperparameters_sha256` or `--label` differs from the directory's
   `stage_config.json`. Such a `--load` into a fresh directory (the default
   without `--output-dir`) trains.
-- A same-stage resume of a live-command stage (the walk) under a `--seed`
-  other than the run's is refused before `train` writes anything (decision
-  D-D62): its in-training evaluation panel is drawn from that seed. The seed
-  is read from the directory's `stage_config.json`, else from the one beside
-  the checkpoint, so the refusal holds for a resume into a fresh directory
-  too. Stance and recovery (`command_mode = "none"`) are not refused.
+- A same-stage resume of a stage whose in-training evaluation is reseeded (a
+  live-command walk, decision D-D62; a six-heading or `stance_quality/v2`
+  stance and a frozen-null recovery, decision D-D80) under a `--seed` other
+  than the run's is refused before `train` writes anything: its in-training
+  evaluation panel is drawn from that seed. The seed is read from the
+  directory's `stage_config.json`, else from the one beside the checkpoint,
+  so the refusal holds for a resume into a fresh directory too. Continuing
+  such a stance or recovery from a periodic checkpoint whose record names no
+  `run.evaluation_seed` (trained before D-D80, when its evaluations drew new
+  episodes each time) is refused whatever the seed: train it again. The other
+  stances (`stance_quality/v1`, `reward_and_length/v1`) are not refused.
 - Non-advancing nodes (no legacy number — recovery) are skipped by the CLI
   curriculum with a log line in Phase A and trained on their own with
   `train --stage recovery`.
@@ -852,6 +857,7 @@ The `run` block of each `stage_config.json` records:
 | `load_path`, `load_mode`, `parent_checkpoint_sha256`, `parent_task_sha256` | Where the node's initial weights came from; a from-scratch root writes none of them. |
 | `parent_run_id` | Present only when the parent was a certified ancestor reused from another run. |
 | `resume_load_path`, `resume_checkpoint_sha256` | The periodic checkpoint the latest same-stage resume continued from, when the record already held a load: the keys above stay that load (an entered node's edge, or a root's first load). A root trained from scratch records its first resume's load under the keys above instead. |
+| `eval_freq`, `evaluation_seed` | The in-training evaluation's cadence in environment steps (decision D-D79), and the seed its env is reseeded with before every evaluation (`seed + 1000`; `null` when the stage's evaluations are not reseeded, decisions D-D62 and D-D80). |
 | `resume_sessions` | One entry per same-stage resume into this directory that reached training, oldest first: its `git_commit`, `library_version`, `timesteps` (the steps it was set to train), `resume_load_path`, `resume_checkpoint_sha256` and `resumed_at`. The top-level `git_commit` and `library_version` and the run block's `timesteps` and `label` stay the first session's. |
 | `hyperparameters_sha256` | A digest over the stage's `[ppo]` or `[sac]` block plus its `warmup_` / `ramp_` shaping keys, key-order independent, untouched by env kwargs, gate thresholds and the budget. Always written; a same-stage resume under another digest is refused. |
 | `label` | The free-text label from `--label` / `RUN_LABEL`, when one was given. A same-stage resume keeps it; another non-empty label is refused. |

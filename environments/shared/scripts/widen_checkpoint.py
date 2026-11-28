@@ -319,13 +319,16 @@ def _resolve_parent(
         record = _load_json(stage_dir / "stage_config.json", what="stage_config.json")
         if not isinstance(record, Mapping):
             raise WidenError(f"{stage_dir / 'stage_config.json'} must hold a JSON object")
+        # A choosing stage's choice is checked first whenever it holds a pair it could have chosen (its final pair
+        # included); with none complete, the missing pair is the reason.
+        if _complete_candidate_pairs(stage_dir / "models"):
+            _refuse_unchosen_command_handoff(stage_dir, record)
         handoff = select_handoff_checkpoint(stage_dir / "models")
         if handoff is None:
             raise WidenError(
                 f"{stage_dir / 'models'} has no complete handoff pair (robust_best_model or best_model with its "
                 "matched _vecnorm.pkl sidecar); a checkpoint without its normalization statistics is not widened"
             )
-        _refuse_unchosen_command_handoff(stage_dir, record)
         handoff_name, model_stem, normalization = handoff
         run_block = record.get("run")
         if not isinstance(run_block, Mapping):
@@ -413,6 +416,16 @@ def _resolve_parent(
     )
 
 
+def _complete_candidate_pairs(models_dir: Path) -> list[str]:
+    """The stems of ``robust_best_model``, ``best_model`` and ``*_final`` in *models_dir* whose pair is complete."""
+    stems = [*HANDOFF_NAMES, *sorted(path.stem for path in models_dir.glob("*_final.zip"))]
+    return [
+        stem
+        for stem in stems
+        if (models_dir / f"{stem}.zip").is_file() and (models_dir / f"{stem}_vecnorm.pkl").is_file()
+    ]
+
+
 def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any]) -> None:
     """Refuse a parent stage whose gate chooses its handoff but holds no valid, current choice (D-D61, D-D80).
 
@@ -420,8 +433,10 @@ def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any])
     ``recovery_quality/v1`` stage (``reporting.handoff_choice.HANDOFF_CHOICE_GATE_KINDS``)
     hands on the pair its ``models/handoff_choice.json`` chose by the gated statistic, and its judge refuses any
     other; ``select_handoff_checkpoint`` would fall back to the reward-chosen pairs when the record is missing or
-    invalid, which for these kinds is a pair nothing certified (a stance certified before D-D80 has no choice, and
-    its judge refuses it now too).  A stage of any other kind passes.
+    invalid, which for these kinds is a pair the current judge refuses (a stance or recovery certified before D-D80
+    has no choice: its verdict certified the reward-chosen pair under the old rule, and its judge refuses it now).
+    Only the stage-directory form reads a choice; the explicit-pair form takes the pair it is given.  A stage of any
+    other kind passes.
     """
     from environments.shared.curriculum.checkpoints import (
         HANDOFF_CHOICE_FILENAME,
@@ -1303,7 +1318,15 @@ def widen_checkpoint(
             raise WidenError("the <stage_label>_final copies are not byte-identical to the handoff pair")
         verification["hashes_stable_after_verification"] = True
 
-        extra: dict[str, Any] = {"seed": parent.seed, "n_envs": parent.n_envs, "timesteps": parent.timesteps}
+        from environments.shared.train_base import in_training_evaluation_seed
+
+        extra: dict[str, Any] = {
+            "seed": parent.seed,
+            "n_envs": parent.n_envs,
+            "timesteps": parent.timesteps,
+            # The seed the root's in-training evaluations restart from, as train() records it (decision D-D80).
+            "evaluation_seed": in_training_evaluation_seed(stage_config, parent.seed),
+        }
         if parent.duration_seconds is not None:
             extra["duration_seconds"] = parent.duration_seconds
         extra.update(run_lineage)

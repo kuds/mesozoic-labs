@@ -1015,9 +1015,11 @@ def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_p
     checkpoint = str(interrupted / "models" / "locomotion_256_steps")
     live = {"env_kwargs": {"command_mode": "heading_and_speed"}}
 
-    def refuse(config: dict[str, Any], seed: int, log_path: Path, mode: str = "resume_same_stage") -> None:
+    def refuse(
+        config: dict[str, Any], seed: int, log_path: Path, mode: str = "resume_same_stage", continuation: bool = True
+    ) -> None:
         train_base._refuse_resume_seed_change(
-            config, seed=seed, log_path=log_path, load_path=checkpoint, task_load_mode=mode
+            config, seed=seed, log_path=log_path, load_path=checkpoint, task_load_mode=mode, continuation=continuation
         )
 
     for log_path in (interrupted, tmp_path / "fresh"):
@@ -1030,15 +1032,19 @@ def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_p
         refuse({"env_kwargs": {}}, 6, log_path)
         refuse(live, 6, log_path, mode="initialize_next_stage")
         for kind in ("stance_quality_heading/v1", "stance_quality/v2", "recovery_quality/v1"):
+            # A curated load of a reseeded stage under another seed is refused for the seed (it seeds no tracker).
             with pytest.raises(ValueError, match=r"records run\.seed 5.*given seed 6.*D-D80"):
-                refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path)
+                refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path, continuation=False)
         for kind in ("stance_quality/v1", "reward_and_length/v1"):
             refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path)
-    # A reseeded stance's or recovery's record from before D-D80 (no run.evaluation_seed) is refused whatever the
-    # seed, and one that records it is resumed under the run's own seed.
+    # Continuing a reseeded stance's or recovery's record from before D-D80 (no run.evaluation_seed) is refused
+    # whatever the seed, before the seed check (whose remedy it would block); a curated load of it, which seeds
+    # nothing, is not; and a record that names the seed is continued under the run's own seed.
     heading = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": "stance_quality_heading/v1"}}
-    with pytest.raises(ValueError, match=r"records no run\.evaluation_seed.*before decision D-D80.*new RUN_ID"):
-        refuse(heading, 5, interrupted)
+    for seed in (5, 6):
+        with pytest.raises(ValueError, match=r"records no run\.evaluation_seed.*before decision D-D80.*new RUN_ID"):
+            refuse(heading, seed, interrupted)
+    refuse(heading, 5, interrupted, continuation=False)
     (interrupted / "stage_config.json").write_text(
         json.dumps({"stage": "stance", "run": {"seed": 5, "evaluation_seed": 1005}})
     )
