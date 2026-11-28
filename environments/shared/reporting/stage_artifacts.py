@@ -687,7 +687,7 @@ def _write_command_tracking_report(
     return report
 
 
-def ensure_command_handoff_choice(
+def _ensure_command_handoff_choice(
     *,
     model_id: ModelId,
     stage: "int | str",
@@ -695,7 +695,7 @@ def ensure_command_handoff_choice(
     model_dir: "str | Path",
     final_stem: "str | Path | None" = None,
 ) -> "dict[str, Any] | None":
-    """Make a ``command_tracking/v1`` stage's handoff choice when it has no valid one under its current gate.
+    """:func:`ensure_handoff_choice` for a ``command_tracking/v1`` stage (decision D-D61).
 
     A no-op (``None``) for every other kind and for a stage whose
     ``models/handoff_choice.json`` is valid, was made under the gate and
@@ -703,11 +703,8 @@ def ensure_command_handoff_choice(
     (``checkpoints.handoff_choice_candidates_problem``: none rewritten or
     added since); otherwise the choice is made
     (``command_tracking_report.choose_command_handoff``) and its record
-    returned.  Called before anything reads the handoff: at the end of
-    training (``train_base``) and by :func:`evaluate_stage_checkpoints`, so a
-    node judged under an edited gate is handed on by that gate's statistic.
-    Never raises: a choice that fails is logged, and the judge then refuses
-    the stage for want of one.
+    returned.  Never raises: a choice that fails is logged, and the judge
+    then refuses the stage for want of one.
     """
     from ..curriculum.checkpoints import handoff_choice_candidates_problem, recorded_handoff_choice
     from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
@@ -750,8 +747,10 @@ def ensure_handoff_choice(
     """Make the handoff choice of a stage whose gate chooses its handoff, when it has no valid one (D-D61, D-D80).
 
     *algorithm* is the stage's (``"ppo"`` or ``"sac"``), which a recovery
-    choice loads its candidates as.  ``command_tracking/v1``:
-    :func:`ensure_command_handoff_choice`.
+    choice loads its candidates as.  ``command_tracking/v1``: the same rule
+    with the walk's chooser (``command_tracking_report.choose_command_handoff``),
+    so a node judged under an edited gate is handed on by that gate's
+    statistic.
     ``stance_quality_heading/v1`` and ``recovery_quality/v1``: a no-op
     (``None``) when the recorded choice stands
     (``handoff_choice.recorded_choice_problem``), else the choice is made
@@ -769,7 +768,7 @@ def ensure_handoff_choice(
 
     kind = stage_config.get("curriculum_kwargs", {}).get("gate_kind")
     if kind == COMMAND_TRACKING_GATE_KIND:
-        return ensure_command_handoff_choice(
+        return _ensure_command_handoff_choice(
             model_id=model_id, stage=stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem
         )
     if kind not in HANDOFF_CHOICE_GATE_KINDS:

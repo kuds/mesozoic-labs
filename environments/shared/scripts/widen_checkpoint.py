@@ -319,13 +319,13 @@ def _resolve_parent(
         record = _load_json(stage_dir / "stage_config.json", what="stage_config.json")
         if not isinstance(record, Mapping):
             raise WidenError(f"{stage_dir / 'stage_config.json'} must hold a JSON object")
-        _refuse_unchosen_command_handoff(stage_dir, record)
         handoff = select_handoff_checkpoint(stage_dir / "models")
         if handoff is None:
             raise WidenError(
                 f"{stage_dir / 'models'} has no complete handoff pair (robust_best_model or best_model with its "
                 "matched _vecnorm.pkl sidecar); a checkpoint without its normalization statistics is not widened"
             )
+        _refuse_unchosen_command_handoff(stage_dir, record)
         handoff_name, model_stem, normalization = handoff
         run_block = record.get("run")
         if not isinstance(run_block, Mapping):
@@ -420,18 +420,14 @@ def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any])
     ``recovery_quality/v1`` stage (``reporting.handoff_choice.HANDOFF_CHOICE_GATE_KINDS``)
     hands on the pair its ``models/handoff_choice.json`` chose by the gated statistic, and its judge refuses any
     other; ``select_handoff_checkpoint`` would fall back to the reward-chosen pairs when the record is missing or
-    invalid.  A walk's choice is required (the kind always chose).  A stance or recovery parent with no record at
-    all was certified before D-D80 on the reward-chosen pair, which is the pair the fallback widens (its passed
-    verdict, checked before this, says so: a post-D-D80 stage without a choice is refused by its judge), so only a
-    record that exists but cannot be honoured (unreadable, or no longer ranking the stage's pairs) refuses it.  A
-    stage of any other kind passes.
+    invalid, which for these kinds is a pair nothing certified (a stance certified before D-D80 has no choice, and
+    its judge refuses it now too).  A stage of any other kind passes.
     """
     from environments.shared.curriculum.checkpoints import (
         HANDOFF_CHOICE_FILENAME,
         handoff_choice_candidates_problem,
         recorded_handoff_choice,
     )
-    from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
     from environments.shared.reporting.handoff_choice import HANDOFF_CHOICE_GATE_KINDS
 
     curriculum = record.get("curriculum")
@@ -443,8 +439,6 @@ def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any])
     if choice is not None:
         problem = handoff_choice_candidates_problem(choice, models_dir)
     elif problem is None:
-        if kind != COMMAND_TRACKING_GATE_KIND and not (models_dir / HANDOFF_CHOICE_FILENAME).exists():
-            return  # certified before D-D80, on the reward-chosen pair the fallback names
         problem = "there is none"
     if problem is not None:
         raise WidenError(

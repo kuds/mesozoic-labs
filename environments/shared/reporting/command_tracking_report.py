@@ -33,7 +33,7 @@ settling fewer commands.  So a ``command_tracking/v1`` stage chooses its
 handoff by the gated statistic (:func:`choose_command_handoff`; the stance
 certificate and the recovery do too since decision D-D80,
 ``reporting.handoff_choice``): each complete candidate is
-rolled on a SELECTION panel planned from :data:`HANDOFF_SELECTION_SEED_START`,
+rolled on a SELECTION panel planned from ``constants.HANDOFF_SELECTION_SEED_START``,
 a seed block disjoint from the certification panel, and ranked by
 :func:`~environments.shared.curriculum.command_tracking_gate.handoff_selection_key`
 (passed first, then the profile's certifying bound).  The choice is written
@@ -52,9 +52,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from ..constants import HANDOFF_SELECTION_SEED_START as _HANDOFF_SELECTION_SEED_START
-from ..constants import PUBLICATION_SEED_START
-from ..curriculum.checkpoints import REWARD_HANDOFF_NAMES
+from ..constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from ..curriculum.command_tracking_evidence import (
     COMMAND_HANDOFF_SELECTED_KEY,
     COMMAND_TRACKING_PANEL_CSV,
@@ -84,18 +82,9 @@ from ..curriculum.command_tracking_gate import (
 from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text
 from ..model_id import ModelId
-from .handoff_choice import _pair_record, handoff_candidates, shared_panel_seeds
+from .handoff_choice import _pair_record
 
 logger = logging.getLogger(__name__)
-
-#: The first seed of the handoff choice's selection panels (``constants.HANDOFF_SELECTION_SEED_START``, shared
-#: with the stance and recovery choices of decision D-D80): the selection block (the recovery calibration's
-#: ``SELECTION_SEED``), disjoint from training (``seed + rank``, ``seed + 1000``), the certification panel
-#: (3042-) and the fresh audit (7042-), so the draws that choose the handoff never certify it.
-HANDOFF_SELECTION_SEED_START = _HANDOFF_SELECTION_SEED_START
-#: The reward-chosen handoff names a choice considers, in ``select_handoff_checkpoint``'s order; the stage's
-#: final pair follows them.
-HANDOFF_CANDIDATE_NAMES: tuple[str, ...] = REWARD_HANDOFF_NAMES
 
 
 class CommandTrackingReportError(RuntimeError):
@@ -546,7 +535,7 @@ def choose_command_handoff(
 ) -> dict[str, Any] | None:
     """Choose a ``command_tracking/v1`` stage's handoff by the gated statistic and record it; ``None`` when none is complete.
 
-    Every complete candidate (:func:`handoff_candidates`) is rolled on the
+    Every complete candidate (``handoff_choice.handoff_candidates``) is rolled on the
     selection panel planned from *seed_start* (the stage's own thresholds
     and command), judged by the gate (the follow profile's paired reference
     is not rolled here: the reference is one policy for every candidate,
@@ -565,7 +554,7 @@ def choose_command_handoff(
     before any candidate is rolled, when the selection panel shares a seed
     with the certification panel planned from
     :data:`~environments.shared.constants.PUBLICATION_SEED_START`
-    (:func:`shared_panel_seeds`): the planner scans up to ``MAX_PANEL_SCAN``
+    (``handoff_choice.shared_panel_seeds``): the planner scans up to ``MAX_PANEL_SCAN``
     seeds for a rare stand family, so a low stand rate or a large panel can
     run one block into the other, and a choice made on the certification
     draws would certify the best of three.
@@ -573,6 +562,7 @@ def choose_command_handoff(
     from ..command_tracking_panel import plan_command_panel
     from ..curriculum.checkpoints import HANDOFF_CHOICE_SCHEMA, write_handoff_choice
     from ..task_fingerprint import stage_task_fingerprint
+    from .handoff_choice import handoff_candidates, shared_panel_seeds
 
     candidates = handoff_candidates(model_dir, final_stem)
     if not candidates:

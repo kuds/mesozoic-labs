@@ -33,6 +33,39 @@ def handoff_pair(stage_dir: Path, *, name: str = "robust_best_model") -> tuple[P
     return model, vecnorm
 
 
+def refresh_choice(models_dir: Path) -> None:
+    """Re-record a stance or recovery choice's digests after a test edited one of its pairs in place.
+
+    Editing an archive or a sidecar makes ``models/handoff_choice.json`` stale, which the readers that require a
+    current choice refuse before anything else; a test of another refusal keeps the choice current with this.  A
+    no-op without a record, for a walk's record (its tests write their own), or when the chosen pair is no longer
+    complete.
+    """
+    import json
+
+    from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
+
+    path = Path(models_dir) / "handoff_choice.json"
+    if not path.is_file():
+        return
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
+        return
+    for entry in record.get("candidates", []):
+        model, vecnorm = Path(models_dir) / f"{entry['name']}.zip", Path(models_dir) / f"{entry['name']}_vecnorm.pkl"
+        if model.is_file() and vecnorm.is_file():
+            entry["checkpoint_sha256"], entry["normalization_sha256"] = sha256_file(model), sha256_file(vecnorm)
+    selected = next((entry for entry in record.get("candidates", []) if entry["name"] == record.get("selected")), None)
+    if selected is None:
+        return
+    record["checkpoint_sha256"] = selected["checkpoint_sha256"]
+    record["normalization_sha256"] = selected["normalization_sha256"]
+    try:
+        write_handoff_choice(models_dir, record)
+    except ValueError:
+        return  # the chosen pair is incomplete: the edit under test removed it
+
+
 def record_choice(
     stage_dir: Path,
     curriculum: Mapping[str, Any],

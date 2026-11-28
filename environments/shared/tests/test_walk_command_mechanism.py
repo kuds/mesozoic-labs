@@ -1034,6 +1034,17 @@ def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_p
                 refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path)
         for kind in ("stance_quality/v1", "reward_and_length/v1"):
             refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path)
+    # A reseeded stance's or recovery's record from before D-D80 (no run.evaluation_seed) is refused whatever the
+    # seed, and one that records it is resumed under the run's own seed.
+    heading = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": "stance_quality_heading/v1"}}
+    with pytest.raises(ValueError, match=r"records no run\.evaluation_seed.*before decision D-D80.*new RUN_ID"):
+        refuse(heading, 5, interrupted)
+    (interrupted / "stage_config.json").write_text(
+        json.dumps({"stage": "stance", "run": {"seed": 5, "evaluation_seed": 1005}})
+    )
+    refuse(heading, 5, interrupted)
+    refuse(live, 5, interrupted)
+    (interrupted / "stage_config.json").write_text(json.dumps({"stage": "locomotion", "run": {"seed": 5}}))
     train_base._refuse_resume_seed_change(
         live, seed=6, log_path=interrupted, load_path=None, task_load_mode="resume_same_stage"
     )

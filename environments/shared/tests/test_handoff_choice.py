@@ -386,14 +386,15 @@ def test_two_saves_of_one_policy_are_one_pair_whatever_their_save_times(tmp_path
     assert best["same_pair_as"] == "robust_best_model" and best["checkpoint_sha256"] != robust["checkpoint_sha256"]
 
 
-def test_widening_follows_a_recorded_choice_and_refuses_one_it_cannot_honour(tmp_path):
-    """A stance parent certified before D-D80 (no record) is widened on its reward pair; a record that no longer
-    ranks the stage's pairs refuses; a walk's choice is required as before."""
+def test_widening_requires_a_current_choice_on_every_choosing_kind(tmp_path):
+    """A stance parent with no record (certified before D-D80) is refused, as its judge refuses it; a current record
+    is followed; a record that no longer ranks the stage's pairs refuses; a walk's choice is required as before."""
     from environments.shared.scripts.widen_checkpoint import WidenError, _refuse_unchosen_command_handoff
 
     stance = {"curriculum": dict(HEADING_CURRICULUM)}
     handoff_pair(tmp_path)
-    _refuse_unchosen_command_handoff(tmp_path, stance)  # no record: certified before D-D80
+    with pytest.raises(WidenError, match="stance_quality_heading/v1 stage.*there is none"):
+        _refuse_unchosen_command_handoff(tmp_path, stance)
     heading_choice(tmp_path)
     _refuse_unchosen_command_handoff(tmp_path, stance)  # a valid, current record
     _pair(tmp_path / "models", "stage1_final", "late")

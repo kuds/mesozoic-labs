@@ -259,7 +259,10 @@ def _refuse_resume_seed_change(
     the checkpoint (``<stage_dir>/models/<checkpoint>``, the directory the
     CLI's default resume, which mints a fresh one, seeds its history from).
     A stage whose evaluations are not reseeded is untouched; a record that
-    names no seed is not refused.
+    names no seed is not refused.  A floor-truth stance's or frozen-null
+    recovery's record that names no ``run.evaluation_seed`` (a session
+    before D-D80, whose evaluations drew new episodes each time) is refused
+    whatever the seed: its best trackers would carry over from those draws.
     """
     from .config import read_recorded_stage_config
 
@@ -273,17 +276,6 @@ def _refuse_resume_seed_change(
             continue
         run_block = record.get("run")
         recorded = run_block.get("seed") if isinstance(run_block, dict) else None
-        if (
-            isinstance(run_block, dict)
-            and "evaluation_seed" not in run_block
-            and _reseeds_command_free_evaluation(stage_config)
-        ):
-            logger.warning(
-                "%s records no run.evaluation_seed: its earlier evaluations were drawn fresh each time, not reseeded "
-                "(a session before decision D-D80), so best_model and robust_best_model carry over from those draws "
-                "while this session's evaluations all roll one panel",
-                stage_dir / "stage_config.json",
-            )
         if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded != seed:
             raise ValueError(
                 f"{stage_dir / 'stage_config.json'} records run.seed {recorded}, and this same-stage resume of a "
@@ -291,6 +283,17 @@ def _refuse_resume_seed_change(
                 f"panel is drawn from the run's seed, so a resume under another one would rank the prior "
                 f"evaluations against another panel (decisions D-D62 (20), D-D80). Resume with --seed {recorded} "
                 f"(the notebook's SEED = {recorded})."
+            )
+        if (
+            isinstance(run_block, dict)
+            and "evaluation_seed" not in run_block
+            and _reseeds_command_free_evaluation(stage_config)
+        ):
+            raise ValueError(
+                f"{stage_dir / 'stage_config.json'} records no run.evaluation_seed: the stage was trained before "
+                "decision D-D80, when its in-training evaluations drew new episodes each time, and a resume would "
+                "carry best_model and robust_best_model over from those draws while every evaluation after it rolls "
+                "one panel. Train the stage again in a fresh run (a new RUN_ID)."
             )
         return
 
