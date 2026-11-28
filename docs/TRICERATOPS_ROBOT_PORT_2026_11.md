@@ -1,12 +1,13 @@
 # Triceratops robot port to the main pipeline (design record, 2026-11-27)
 
 Status: this record alone is on `main` (commit 71ffe746); commits 2-5 continue on the same branch,
-`claude/trike60-main-pipeline`, in a follow-up PR, merged with `main` a232da31 (§3). Base: `main` at 2c1039f4; every
-`file:line` is at 2c1039f4 unless it names the build or the merge, except in §8, which was revised on 28 Nov 2026 for
-a232da31 and cites the merged branch e94efee9 (its preamble). Main has no `hardware/` folder (removed in c42b6a93),
-so build files are cited by commit, never by a branch path: build commit 8198001c (the build tip when commits 2-4 were
-designed), f6deec9f (the commit that last wrote the source model), fb1e80c8 (the build reports §8 reads) or 743b5c75
-(the decision log with D45-D56, §2). Short build paths (`rl/trike_env.py`, `rl/train.py`, `rl/README.md`) are under
+`claude/trike60-main-pipeline`, in a follow-up PR, merged with `main` a232da31 and then 02d5551e (§3). Base: `main` at
+2c1039f4; every `file:line` is at 2c1039f4 unless it names the build or a merge, except in §8, which was revised on
+28 Nov 2026 for a232da31 and cites the merged branch e94efee9 (its preamble; §3 lists the citations 02d5551e moved).
+Main has no `hardware/` folder (removed in c42b6a93), so build files are cited by commit, never by a branch path:
+build commit 8198001c (the build tip when commits 2-4 were designed), f6deec9f (the commit that last wrote the source
+model), fb1e80c8 (the build reports §8 reads), 743b5c75 (the decision log with D45-D56, §2) or 4f92d2b0 (the decision
+log with D57-D58, §2). Short build paths (`rl/trike_env.py`, `rl/train.py`, `rl/README.md`) are under
 `hardware/triceratops_build/` at 8198001c unless another commit is named.
 
 Two kinds of statement appear here. **Design** is what the implementers build. **Measured on the prototype** is
@@ -39,11 +40,14 @@ Rows of the build's decision log (`hardware/triceratops_build/DECISION_LOG.md`):
 ea3a6668 (27 Nov 2026); D46 and D49 (27 Nov 2026), D50-D56 (28 Nov 2026) and the status of D32, D39 and D40 as at
 build commit 743b5c75, where D32 reads "amended (D53)", D39 "superseded (D50)" and D40 "amended (D52)". D41-D44 were
 decided after commits 1-3 were written; commits 1-3 are unchanged by them. D50-D56 were decided after commits 2-4 were
-built and the branch took main a232da31; they change only commit 5 (§8). D45, D47 and D48 (the no-spend checks, a
-battery cut-off, the room temperature of the heat rules) are outside the port. Where this record gives D32's scope,
-it uses D53's text.
+built and the branch took main a232da31; they change only commit 5 (§8). D57 and D58 (28 Nov 2026, as at build
+commit 4f92d2b0, where D57 reads "amended (D58)") were decided before commit 5 was built, after main moved to
+02d5551e; they change only §3's landing order and the base of commit 5's gates (§9): main 02d5551e is merged in first,
+commit 5 lands on that head, and its gates compare with 02d5551e. D45, D47 and D48 (the no-spend checks, a battery
+cut-off, the room temperature of the heat rules) are outside the port. Where this record gives D32's scope, it uses
+D53's text.
 
-| Row | Decision (D32, D39 and D50-D56 in the log's words; the others condensed from the log's question and decision) | How this design meets it |
+| Row | Decision (D32, D39 and D50-D58 in the log's words, with no PR number; the others condensed from the log's question and decision) | How this design meets it |
 |---|---|---|
 | D32 (amended by D53) | **Also randomisation and noise**: the 60 cm robot becomes a main-pipeline model (Triceratops horridus, robot embodiment) on the main pipeline's own stance and walking stages, with the servo delay (D33), and mass, friction, servo-gain and force-limit randomisation and sensor noise as opt-in shared features, off by default for every existing model. Steering commands and heat costs stay in the build stack for now | D53's text governs (its row, below). §8 adds the model on main's stance and walk; §5-§7 add the features with `None`/`False` defaults; the walk follows main's whole-episode command (§8.6) and the recipes are main's own (§8.7), as D53 ports them; none of the build's steering or heat costs is ported (§11) |
 | D33 | Delay opt-in for all models, off by default; on for the 60 cm robot with 0-20 ms drawn per episode in training and a fixed 10 ms in evaluation | §5: `actuation_delay_range_s = [0.0, 0.020]`, `actuation_delay_eval_s = 0.010` in every robot stage and recipe; drawn in trainer rollout envs only (§4.3) |
@@ -57,7 +61,7 @@ it uses D53's text.
 | D43 | Tanh now, ELU later: the robot's PPO uses SB3's default Tanh, a declared deviation from the build, and the first main-pipeline run is not a like-for-like comparison with the build's runs | §8.6 as written; the activation setting stays a follow-up (§11). D43 covers the activation only. Two further deviations from the build are this design's, the implementer's choices and not owner decisions: half the build's samples per update at main's 4 environments (§8.6), and the 15 inputs of main's schema the robot will not have (§8.4, D46's row) |
 | D44 | Randomise in stance too, friction as the build's absolute 0.6-1.0, and a clean reset observation, as planned | §6 and §7 as written (owner points 4 and 5) |
 | D46 | Train without the inputs the robot will not have (true body velocity, foot loads, passive ankle angles) first: a step sheet for one 10 M-step run on the robot's own sensors only, which the owner runs on Colab; foot sensors are decided after it | Outside the port: the run is on the build stack. Main's fixed schema keeps those inputs and adds the ankle speeds: 15 of the model's 59, recorded in §8.4 as a sim-only deviation, the implementer's choice (no owner row covers it); an own-sensors schema is a follow-up (§11) |
-| D49 | One new draft PR now: main merged into `claude/trike60-main-pipeline` (no force-push, no rewrite), every gate rerun against the new main, then a draft PR carrying commits 2-4, with commit 5 added when built; marked ready only when all five are in and checked; this replaces D36's single PR with two, the record's and this one | §3: main a232da31 is in the branch (e94efee9) and every gate was rerun against it ("Merged with main a232da31"); commit 5 is added to the same draft PR when built, on §9's gates against a232da31; the PR is marked ready only when all five commits are in and checked |
+| D49 | One new draft PR now: main merged into `claude/trike60-main-pipeline` (no force-push, no rewrite), every gate rerun against the new main, then a draft PR carrying commits 2-4, with commit 5 added when built; marked ready only when all five are in and checked; this replaces D36's single PR with two, the record's and this one | §3: main a232da31 is in the branch (e94efee9) and every gate was rerun against it ("Merged with main a232da31"); commit 5 is added to the same PR when built (D57), on §9's gates against the `main` last merged, 02d5551e since D58; the PR was marked ready for review before commit 5 was in, as D57 records, and stays unmergeable until commit 5 is in and checked (D57, D58) |
 | D50 | Drop both: no course, no arrival bonus; D39 no longer applies, since the truncation it fixed (an arrival that ended the episode unpaid) cannot happen on main | §8.3, §8.5: `SUCCESS_KEYS = ()`, `REWARD_PROBE = (0.2,)`, no course kwargs, no `course_complete` or `reward_arrival`; nothing ends an episode but a fall; the course and arrival tests go (§8.10) |
 | D51 | 0.15 m/s: commands 0.075-0.15 m/s, `speed_scale` 0.225 (1.5 x cruise, as both Compsognathus models); D40's 0.15 becomes the fastest command, not a floor (the gate passes walks of about 0.045-0.12 m/s by command); chosen for heat (the 128 mm policies' worst drive 0.70-0.83 of rating at 0.15 against 0.83-0.95 at 0.25); main's pipeline does not train the 0.25 m/s design walk | §8.6: the walk's `[commands]` and `follow_direction.toml` at cruise 0.15 m/s, `speed_range` [0.075, 0.15] (mean 0.1125 m/s), `speed_scale` 0.225; tolerances 0.030 and 0.015 m/s, window 1.10 s; §8.7: the recipes' terrain for that cruise. The choice does not rest on 0.15 as a floor: D51's recorded reason is heat, and this design adds main's practice in support of it (§8.6, "Why 0.15 m/s") |
 | D52 | Heading certificate and main's walk gate: stance on `stance_quality_heading/v1` with D40's 900 reward and 95 % full-horizon episodes as its rails, if a four-foot prototype check in commit 5 passes, otherwise D40's `reward_and_length/v1` until revised; the walk on main's shared `command_tracking/v1` walk profile with the quadruped clause; D40's walking numbers (reward 2000, 550 steps) become report-only | §8.6 (the gates) and §8.12 (the check): commit 5 runs the check, declares the kind it passed or the fallback, and says which; the walk declares `PROVISIONAL_WALK_THRESHOLDS` and the quadruped clause; the 2000 and 550 are reported from the statue and certification panels, not gated. Under the fallback, what "until revised" leads to (the D-D74 heading certificate) is this record's reading, and whether the first stance run waits for that revision is open (§8.6, §11) |
@@ -65,6 +69,8 @@ it uses D53's text.
 | D54 | Review, then run: before the first stance run the owner reviews the stance bars as measured on the do-nothing statue in simulation; the run is published as main's chain publishes it; a later revision costs nothing after a failed stance, and a stance retrain (and the walk's) after a passed one | §8.6 ("The first run") and §8.12, item 2: commit 5 sets out for the owner every bar of the stance's kind with the statue's measured value on it (each marked copied, measured or D52's rail, the collapse floor's keys included) and the open question of which optional bars a four-foot stance takes; the first stance run is a certification run, published as the chain publishes it |
 | D55 | Measure, then decide: commit 5 measures the robot's speed; if a stance at 4 environments would not fit one session, the robot's README asks for 8 on a runtime with 8 or more CPUs, as the build's runs used | §8.6 ("Training cost") and §8.12: measured against main's 19h31m for the Compsognathus robot's 11M stance at 4 environments; the README gives the measured time and, if needed, asks for 8. At 4 environments an update takes 4 x 1024 samples, half the build's 8 x 1024: a deviation this design declares and does not pin, the implementer's choice, not an owner decision (§8.6) |
 | D56 | Separate model page: the robot's generated model page beside the hand-written Triceratops card; two Triceratops cards on the animals list; no website test changes | §8.11: the generated `triceratops_horridus` entry and route are the model's page, linked from the hand-written page; no website test changes; it replaces owner point 6's "one animal page" |
+| D57 (amended by D58) | **Keep the follow-up PR for commit 5**: commit 5 is added to it when built and checked; then the new main is merged in (no force-push, no rewrite) and every gate is rerun once against it. The PR stays unmergeable until then | Commit 5 lands in the same PR (§3, row 5); D58 changes the order, so the new main comes in before commit 5 (its row) |
+| D58 | **Merge main 02d5551e into the PR now, before commit 5**: in a separate worktree, so the commit 5 build is not disturbed; every gate rerun against 02d5551e before the push (no force-push, no rewrite). The PR still carries commit 5 (D57); commit 5 is merged onto the new head when built and checked, and its gates are rerun against 02d5551e | §3, "Merged with main 02d5551e": main 02d5551e is merged into the branch in a worktree of its own and every gate is rerun against it; commit 5, built on e94efee9 and checked there against a232da31, is merged onto that head, and on the tree after that merge its gates compare with 02d5551e (§3, row 5; §9) |
 
 ## 3. Landing order
 
@@ -76,7 +82,7 @@ One commit each, in this order; each passes every gate of §9 on its own. Later 
 | 2 | Hook, stream helper, role flag (§4) and actuation delay (§5): new `episode_start.py`, `actuation_delay.py`; `base_env.py`, `train_base.py`, `train_behaviors.py`, `task_fingerprint.py`, `behavior_checkpoint.py`, `symmetry.py`, docstrings of `harnesses/digest_snapshot.py:493` and `scripts/warm_start_noise_scan.py`; `docs/PLANT_CONTRACT.md`, `docs/ROADMAP.md`, `CONTRIBUTING.md`, `CHANGELOG.md`; tests (the SB3 ones in `tests/test_train_base.py` and `tests/test_behavior_checkpoint.py`, §5) | nothing |
 | 3 | Domain randomisation (§6): new `episode_physics.py`; `base_env.py`, `behavior_env.py`, `task_fingerprint.py`, `behavior_checkpoint.py`; `configs/species_manifest.toml` and the catalog; docs, with a status note in `docs/hardware/SIM_TO_REAL_PLAN.md`; tests. `plant_contract/validation.py` is not touched | the `domain_randomization` status in `website/src/data/species.generated.json` only |
 | 4 | Observation noise (§7): new `observation_noise.py`; `base_env.py`, the `observation_segments()` refactor of `plant_contract/policy_layer.py`, `policy_probe.py`, `task_fingerprint.py`, `behavior_checkpoint.py`; docs, adding noise to the `SIM_TO_REAL_PLAN.md` note; tests | nothing |
-| 5 | The model, its configs, tests, docs and website (§8, as revised for a232da31 and decided by D50-D56), built on the merged tree e94efee9: new `environments/triceratops_horridus/**` (species base, robot env, asset, derivation script, provenance, README, tests) and `configs/triceratops_horridus/robot/**` (stages, stance, walk, 11 recipes); `configs/species_manifest.toml`, `configs/plant_versions.toml` (note 25); the shared test tables and changes of §8.9, a second none-stage golden fixture among them; `pyproject.toml` testpaths, `python-ci.yml`'s species suite; docs, `docs/hardware/README.md` (D41) and the website (§8.11). First the measurements of §8.12 (the four-foot check that picks the stance kind, the statue-panel stance bars for the owner's review, the training speed, the live-model readers); then every generated file regenerated on that tree | only the robot's own lines, against a232da31: lines naming `triceratops_horridus` added to the digest snapshot and the `--exact` capture, the robot's entry added to both plant manifests (§9) |
+| 5 | The model, its configs, tests, docs and website (§8, as revised for a232da31 and decided by D50-D56), built on the merged tree e94efee9 and merged onto the branch's head after main 02d5551e (D58; "Merged with main 02d5551e", below): new `environments/triceratops_horridus/**` (species base, robot env, asset, derivation script, provenance, README, tests) and `configs/triceratops_horridus/robot/**` (stages, stance, walk, 11 recipes); `configs/species_manifest.toml`, `configs/plant_versions.toml` (note 25); the shared test tables and changes of §8.9, a second none-stage golden fixture among them; `pyproject.toml` testpaths, `python-ci.yml`'s species suite; docs, `docs/hardware/README.md` (D41) and the website (§8.11). First the measurements of §8.12 (the four-foot check that picks the stance kind, the statue-panel stance bars for the owner's review, the training speed, the live-model readers); then every generated file regenerated on that tree, and regenerated or checked again on the tree after commit 5 is merged onto the branch's head after 02d5551e (D58) | only the robot's own lines, against a232da31 on commit 5's own tree and against 02d5551e on the tree after that merge (D58): lines naming `triceratops_horridus` added to the digest snapshot and the `--exact` capture, the robot's entry added to both plant manifests (§9) |
 
 **Must not move, in any commit:** the existing entries of both plant manifests (`configs/plant_manifest.generated.json`,
 `environments/shared/data/plant_manifest.generated.json`); every existing line of
@@ -160,11 +166,11 @@ merged tree. The merged code differs from the text above in these places (locati
   dfc81228eb3459853ca4174ab39d3599961cebadf8a73fa91e96569a5a4c2fc9), and the merged tree's is byte-identical;
   `digest_snapshot --check` is current at 663 lines. The full suite runs 9,187 tests on `main` and 9,661 on the merged
   tree (474 more), with no failure or error on either (48 skipped on both). From the merge on, §9's gates compare
-  against the `main` the branch was last merged with, a232da31 now: read that sha for 2c1039f4 in gate 2's `git show`
-  and `git diff --exit-code` and in gate 3's base worktree, which gate 4's base run uses too. Against 2c1039f4,
-  where main has since moved the generated files and the capture, gate 2's `git diff --exit-code` lists all three
-  generated files and gate 3's diff is not empty: a false red. The `--baseline` revision check passes against either
-  sha, as main's plant changes carry their revisions, but CI runs it against the PR's base sha
+  against the `main` the branch was last merged with, a232da31 now (02d5551e since D58, below): read that sha for
+  2c1039f4 in gate 2's `git show` and `git diff --exit-code` and in gate 3's base worktree, which gate 4's base run uses
+  too. Against 2c1039f4, where main has since moved the generated files and the capture, gate 2's `git diff --exit-code`
+  lists all three generated files and gate 3's diff is not empty: a false red. The `--baseline` revision check passes
+  against either sha, as main's plant changes carry their revisions, but CI runs it against the PR's base sha
   (`python-ci.yml:147`), a232da31 while `main` stays there. Against a232da31 gate 2's diff is empty, the snapshot is
   663 lines and gate 3's two captures are the 33,208 lines above, with an empty diff. The merge also re-explains its
   `base_env.py` edit in `tests/test_assemble_recovery_profile.py`, which pins that recorded source of the committed
@@ -176,8 +182,96 @@ merged tree. The merged code differs from the text above in these places (locati
   every walk follows a live command and is judged by `command_tracking/v1` with a course that ends nothing (D-D61,
   D-D62), and `SpeciesConfig.behavior_section_label` is gone. §8 is now revised against a232da31 on the merged tree
   (28 Nov 2026), its owner choices decided by D50-D56 (§2), and commit 5 is built from it. Its gates compare with
-  a232da31: only lines naming `triceratops_horridus` may be added to the digest snapshot and the `--exact` capture,
-  and only the robot's entry to the two plant manifests; nothing else in them moves (§9).
+  a232da31 on its own tree, and with 02d5551e on the tree after its merge onto the 02d5551e head (D58, below): only
+  lines naming `triceratops_horridus` may be added to the digest snapshot and the `--exact` capture, and only the
+  robot's entry to the two plant manifests; nothing else in them moves (§9).
+
+### Merged with main 02d5551e (28 Nov 2026)
+
+`main` at 02d5551e (six commits after a232da31) was merged into the branch at the owner's request before commit 5 was
+built: D57 had kept commit 5 in the same PR, which was marked ready for review before commit 5 was in and stays
+unmergeable until commit 5 is in and checked, and had set commit 5 first and the new main after it; D58 amends that
+order (build commit 4f92d2b0): the new main comes in now, in a worktree of its own so the commit 5 build is not
+disturbed, and commit 5 is merged onto the new head when built, its gates rerun against 02d5551e. Main's six commits
+train one behaviour a session, evaluate in training every 100,000 steps and let the critic phase train on every model
+(its decision D-D79). Of the files commits 2-4 add or change, they touch only `train_base.py`,
+`scripts/warm_start_noise_scan.py`, `docs/TRAINING_ARTIFACT_PRESENTATION.md` and `CHANGELOG.md` (none of
+`episode_start.py`, `actuation_delay.py`, `episode_physics.py`, `observation_noise.py`, `base_env.py`,
+`behavior_env.py`, `train_behaviors.py`, `task_fingerprint.py`, `behavior_checkpoint.py`, `symmetry.py`,
+`policy_probe.py` or `plant_contract/`). The first three merged cleanly, each carrying the branch's change to it exactly
+as against a232da31; `CHANGELOG.md` conflicted, and both sides' entries are kept under `[Unreleased]`, the three
+features' first. §4-§7 stay true as written; main's changes reach them, and §8, in these places (locations on the merged
+tree):
+
+- **The in-training evaluation (§4.3, "Checkpoint selection, curriculum gate"; §6, "Draws").** It runs every 100,000
+  environment steps (`constants.DEFAULT_EVAL_FREQ`, the `eval_freq` default of `train_base.train` and
+  `train_curriculum`, `train_base.py:2270`, `:3255`, and of the command line's `--eval-freq`), 50,000 before, and
+  `stage_config.json` records `run.eval_freq` (`:2542`, `:3705`). Its env is still `create_vec_env` without
+  `training` (`:1882`), an evaluation env seeded once in `make_env` and then reset unseeded, so each round still
+  draws new per-body plants, and new noise where `observation_noise_eval` is on; its delay is the evaluation value,
+  drawn from the range only where `actuation_delay_eval_s` is `None`, and whole-robot mass and payload stay off
+  (§4.3's table; on a live-command stage the same draws every round, as above). A run holds half as many rounds.
+- **The critic phase (§7, "VecNormalize").** `[ppo] critic_phase` now trains on every model: an env without
+  `stance_width_settle_steps` reads the phase of `critic_phase.DEFAULT_SETTLE_STEPS` (200 steps, `critic_phase.py:68`),
+  and `CriticPhaseVecNormalize` refuses an in-process vec env of envs with and without one
+  (`critic_phase_ppo.py:97-110`). It still wraps only the stage body's `create_vec_env(training=True)` env
+  (`train_base.py:1857-1869`) and appends the phase after normalisation, counted from `info["step"]`
+  (`critic_phase_ppo.py:124-144`), so the noise never reaches the phase columns and the delay's info keys are not
+  read; no feature reads the phase. No committed stage sets the option.
+- **The warm start's re-phase (§5-§7, "Fingerprint").** `_create_or_load_model` re-phases the critic of a warm start
+  across a node's edge into a stage that declares the phase, from a parent whose critic reads another phase or none
+  (`train_base.py:1049-1075`; `critic_phase_ppo.rephase_critic`, `:620`). It rewrites the model only (no env is reset,
+  stepped, copied or pickled), before the plant and task validation. Its report goes to `run.critic_phase_rephased`,
+  one of the `WARM_START_RUN_KEYS` a same-stage resume keeps (`train_base.py:265`), and to the task lineage's
+  `rephased_critic_phase` (`:1166`); neither is a task-fingerprint section, so `_differing_sections`, a same-stage
+  resume and the behaviour transitions name the features' sections as before. Main added no trainer path and no env
+  builder: the marking call sites are those of §4.3 (`train_base.py:498`, `:1868`; `train_behaviors.py:310`, `:477`).
+- **The warm-start noise scan (§4.3).** It now opens a phase parent into a walk that keeps `[ppo] critic_phase`,
+  keeping the parent's critic (`prepare_warm_start_policy`, `scripts/warm_start_noise_scan.py:671`), and the
+  command-column preparation and the command-blind probe read a phase critic (`policy_loading.py:891`, `:1015`). It
+  builds its env as before (`config.build_env`, `:913`), never marked, so it stays an evaluation env; its docstring's
+  role paragraph (`:51-56`) stands beside main's new sentence on the re-phase (`:88-91`).
+- **§8's citations of e94efee9 in files main changed.** `train_base.py:815-827` is now at `:848-860` and
+  `:1523-1528` at `:1597-1602`; `config.py:1312-1353` at `:1334-1375`; `docs/NEXT_STEPS.md:536-538`, `:562-564`,
+  `:785`, `:801-803`, `:849-852`, `:898` and `:916` at `:537-539`, `:563-565`, `:788`, `:804-806`, `:852-855`, `:901`
+  and `:919`; `docs/KNOWN_ISSUES.md:1608-1610` (the stacked-foot entry) at `:1624-1626`;
+  `scripts/warm_start_noise_scan.py:133` (the second "seven models" of §8.11; `:13` is unchanged) at `:136`;
+  `test_sb3_notebook_pins.py:4029-4050` is rewritten as `:4035-4066` (below). Every other §8 citation into a file main
+  changed holds the same text at the same line: the stage-config lines §8 cites keep their numbers (main's config
+  edits replace lines one for one), but `configs/brachiosaurus_altithorax/anatomical/stance.toml:75-95` now carries
+  the new collapse counts, and the SB3 notebook's cells 15 and 20 (§8.6) keep theirs.
+- **What commit 5 takes into account.** (1) §8.3's robot env defines no `stance_width_settle_steps`, so
+  `[ppo] critic_phase` there, which the SB3 notebook's `CRITIC_PHASE` writes on any model, reads a plain clock of
+  `DEFAULT_SETTLE_STEPS` = 200 control steps, 4 s of the robot's 20 s episode at 50 Hz, and a warm start into a walk
+  that declares it re-phases the critic; `test_critic_phase.py:123-137` checks that every manifest model's stages
+  leave the option off. (2) The speed measurement of §8.12, item 3, includes in-training evaluations at the
+  100,000-step cadence; §8.6's comparison figure (the Compsognathus robot's 19h31m) was measured when the cadence was
+  50,000 steps (`constants.py:36-50`), with twice as many evaluations. (3) The stance collapse backstop of §8.6
+  copies the keys of stances that now wait 10 evaluations (`collapse_min_evals = 10` on the Brachiosaurus, T. rex
+  and Velociraptor stances, about 1M steps at the new cadence) with a patience of 10, a count of consecutive low
+  evaluations kept as a count; the robot's stance takes the same counts if it copies them. (4) One behaviour a
+  session: the notebook's `BEHAVIOR` defaults to `"stance"`, `"auto"` is refused, and a walk session trains only the
+  walk, stopping before it would train an ancestor it cannot reuse (unless `RETRAIN_FROM` covers it, or under
+  `QUICK_TEST`), so the robot's first walk runs in a later session than its stance, from the certified stance through
+  `TRUNK_FROM` (§8.6, "The first run"; the README of §8.11). `getting-started/installation.md:58` no longer carries
+  the "walk on every model" line §8.11 checked; it names no model, so it still needs no edit. The every-model notebook
+  pin (`test_sb3_notebook_pins.py:4035-4066`) runs the robot's manifest under the stance default, under `"walk"`
+  (stance, then locomotion) and with `"auto"` refused.
+- **Baselines at 02d5551e.** The `--exact` capture is 33,208 lines (sha256
+  dfc81228eb3459853ca4174ab39d3599961cebadf8a73fa91e96569a5a4c2fc9), byte-identical to a232da31's (main moved only the
+  18 stage-config view lines of `configs/digest_snapshot.generated.txt`, which the capture does not hold), and the
+  merged tree's is byte-identical to it; `digest_snapshot --check` is current at 663 lines, and both plant manifests
+  equal main's. The full suite runs 9,199 tests on `main` and 9,673 on the merged tree (474 more, the tests commits 2-4
+  add, as at a232da31), with no failure or error on either (48 skipped on both, the same tests); compared by node id,
+  every test on `main` runs on the merged tree with the same outcome. From this merge on, the branch's gates compare
+  against 02d5551e (D58): read it for 2c1039f4 in gate 2's `git show` and `git diff --exit-code` and in gate 3's base
+  worktree, which gate 4's base run uses too; §9's commit-5 lines and §8.8 name it, and the a232da31 subsection above
+  marks its branch base "(02d5551e since D58, below)" and gives commit 5 both bases. On this tree, against a232da31,
+  gate 2's commit-5 snapshot `diff` prints the 18 lines main moved, each old and new (54 lines of output), a false red;
+  against 02d5551e it prints nothing, and the plant manifests and the capture are the same at both shas. Commit 5 is
+  checked twice (§9): on its own tree, built on e94efee9 and still holding a232da31's generated files, against a232da31,
+  where the same `diff` against 02d5551e would print those 54 lines; then, on the tree after its merge onto this head,
+  with every generated file regenerated or checked there, against 02d5551e, where it adds only the robot's lines.
 
 ## 4. Shared pieces
 
@@ -1377,8 +1471,9 @@ one, a recorded deviation. A warm-up that skips the SAC reseed at 0 would be a s
   statue measurements every statue-derived number needs (CONTRIBUTING.md step 2; D-D62 (12): `stance_quality_baseline`
   and `zero_action_baseline --stage 1` and `--stage 2`, 40 episodes from 3042), written into the stage TOMLs; then
   `plant_contract --write`, `harnesses.digest_snapshot --block-optional-backends --write`, `species_catalog`
-  (CONTRIBUTING step 8's order; each `python -m environments.shared.<module>`); then every gate of §9 against
-  a232da31.
+  (CONTRIBUTING step 8's order; each `python -m environments.shared.<module>`); then every gate of §9 against a232da31
+  on commit 5's own tree; then, once commit 5 is merged onto the branch's head after 02d5551e, the generated files
+  regenerated or checked on the tree after that merge and every gate of §9 against 02d5551e there (D58).
 - Counts. **Estimate**, read off the Compsognathus robot's lines: the digest snapshot 663 to about 753 lines (17 plant,
   29 policy, 22 behaviour, 14 stage, 8 reward), every added line the robot's. The `--exact` capture (33,208 lines at
   a232da31) grows by the robot's lines only; both measured when built. The first design's 725 to 815 and 40,568 to
@@ -1652,9 +1747,14 @@ Every code commit (2-5) passes all of these locally; the outputs are kept and th
 description. Install with the canonical MuJoCo and tensorboard (the `train` extra): `python -m pip install -e
 ".[train,test]" "mujoco==3.10.0" "ruff==0.16.9" "mypy==2.3.1" -c constraints.txt`. Before the gates, run `ruff check
 --fix` and `ruff format` on the commit's Python files (R9, P11, M2). The base below is 2c1039f4, the base the
-commits were built on; from the merge with a232da31 on, read that sha for it (§3, "Baselines at a232da31"). Commit 5
-is built on the merged tree and compares with a232da31 throughout: in its digest snapshot, its two plant manifests and
-its `--exact` capture only the robot's lines may be added, and no other line may change (gates 2 and 3).
+commits were built on; from each merge with `main` on, read the sha last merged for it: a232da31 from that merge,
+02d5551e from the merge with 02d5551e on (§3, "Baselines at a232da31" and "Baselines at 02d5551e"; D58). Commit 5 is
+built on the merged tree e94efee9 and is merged onto the branch's head after 02d5551e (D58), and it passes the gates
+twice: on its own tree against a232da31, the sha last merged there, and on the tree after that merge against 02d5551e,
+with every generated file regenerated or checked on that tree first. Each time, in its digest snapshot, its two plant
+manifests and its `--exact` capture only the robot's lines may be added, and no other line may change (gates 2 and 3).
+The commit-5 lines of gates 2 and 3 name 02d5551e, for the tree after the merge; on commit 5's own tree read a232da31
+there.
 
 1. Lint and types (`python-ci.yml:101, 104, 107, 118, 430`):
 
@@ -1679,17 +1779,17 @@ its `--exact` capture only the robot's lines may be added, and no other line may
        environments/shared/data/plant_manifest.generated.json   # commits 2-4
    ```
 
-   Commit 5, against a232da31: every snapshot line it adds names `triceratops_horridus`, and the plant manifests gain
-   the robot's entry and nothing else (a JSON entry spans lines that do not all name the model, so it is compared as
-   data):
+   Commit 5, against 02d5551e (D58): every snapshot line it adds names `triceratops_horridus`, and the plant
+   manifests gain the robot's entry and nothing else (a JSON entry spans lines that do not all name the model, so it
+   is compared as data):
 
    ```bash
-   diff <(git show a232da31:configs/digest_snapshot.generated.txt) \
+   diff <(git show 02d5551e:configs/digest_snapshot.generated.txt) \
         <(grep -v triceratops_horridus configs/digest_snapshot.generated.txt)          # empty
-   git diff a232da31 -- configs/plant_manifest.generated.json \
+   git diff 02d5551e -- configs/plant_manifest.generated.json \
        environments/shared/data/plant_manifest.generated.json | grep -E '^-[^-]'      # prints nothing
    for f in configs/plant_manifest.generated.json environments/shared/data/plant_manifest.generated.json; do
-     python -c 'import json, subprocess, sys; f = sys.argv[1]; head = json.load(open(f)); base = json.loads(subprocess.check_output(["git", "show", "a232da31:" + f])); head["plants"].pop("triceratops_horridus"); assert head == base, f' "$f"
+     python -c 'import json, subprocess, sys; f = sys.argv[1]; head = json.load(open(f)); base = json.loads(subprocess.check_output(["git", "show", "02d5551e:" + f])); head["plants"].pop("triceratops_horridus"); assert head == base, f' "$f"
    done
    ```
 
@@ -1700,7 +1800,7 @@ its `--exact` capture only the robot's lines may be added, and no other line may
    (cd /tmp/base && python -m environments.shared.harnesses.digest_snapshot --block-optional-backends --exact) > /tmp/exact_base.txt
    python -m environments.shared.harnesses.digest_snapshot --block-optional-backends --exact > /tmp/exact_head.txt
    diff /tmp/exact_base.txt /tmp/exact_head.txt                                   # commits 2-4: empty
-   diff /tmp/exact_base.txt <(grep -v triceratops_horridus /tmp/exact_head.txt)   # commit 5 (base a232da31): empty
+   diff /tmp/exact_base.txt <(grep -v triceratops_horridus /tmp/exact_head.txt)   # commit 5 (base 02d5551e): empty
    ```
 
 4. The full suite over `pyproject.toml` testpaths (commit 5 adds the robot's directory), compared by node id with
@@ -1734,8 +1834,9 @@ its `--exact` capture only the robot's lines may be added, and no other line may
      untracked (it passes after `git add -N`).
    - Noise: focused tests only (615 passed, 1 failed; the fix was the noise role helper this design drops).
 
-   No full-suite pass existed for the reconciled design when this section was written; the merged tree's is in §3
-   ("Baselines at a232da31"). Commit 5's is run on its own tree against a232da31's, after the whole suite has first
+   No full-suite pass existed for the reconciled design when this section was written; the merged trees' are in §3
+   ("Baselines at a232da31" and "Baselines at 02d5551e"). Commit 5's is run on its own tree against a232da31's and
+   again, on the tree after its merge onto the 02d5551e head, against 02d5551e's (D58), after the whole suite has first
    run on the prototype with the robot's real configs (§8.9, §8.12); every failure it adds in an existing test is
    resolved by a shared test change listed in §8.9 with its reason. With `node_modules` present, `npm test` in
    `website/` must pass with no website test changed (D56).
