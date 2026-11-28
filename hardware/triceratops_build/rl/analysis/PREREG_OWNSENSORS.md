@@ -279,3 +279,119 @@ would give 0.39 / 0.34 / 0.27 in the first row. On the assumptions above:
   minutes. Fewer inputs change the simulation not at all, and the policy's own cost little.
 - **Measuring here:** about 20-30 minutes. Each fore128 sweep took 710-903 s on 2 workers (`episodes_run` 565,
   `wall_s`, in each `sweep_fore128-s*.json.gz`), and the gait report and the demo course take a few minutes more.
+
+## Addendum, 28 Nov 2026: three hardware readings (H1-H3), added before the run
+
+**Written 28 Nov 2026, before the run and before any own-sensors policy exists, after the owner's decision to iterate
+on the adopted 60 cm build (D59).** It follows the next no-spend step of `design/CANDIDATES_2026_11_28.md` (section 4):
+the owner's next training runs on the adopted model are read with the candidate experiments' heat, speed and clash
+checks. **No line above is changed.** F1, F2, L1-L8, the three readings (no sign of a cost, inconclusive, a sign of a
+cost), the follow-ups and the odds table stand as written. H1-H3 are reported beside them, for the hardware question
+(can the adopted build, on today's drives, run this policy?). They are readings, not verdicts on the run, and they do
+not enter its reading.
+
+One line above points at the step sheet's part 2: the 16-19 ms delay points, under "How it is measured". That part
+left the sheet on 28 Nov 2026. The lead runs the check separately on the local copies of the seven policies (F29), with
+no owner step. The line itself stands: if the sweep has those points when this run is measured, they are run on this
+policy too, and reported only.
+
+**The tool.** `rl/analysis/hardware_readings.py` computes each reading exactly as E1, E2(a) and E3 computed it, through
+the frozen `sim/candidate_checks.py` (it refuses to run if that file's sha256 is not `008aa308debdf1b6`). It loads the
+policy only through the sweep's loaders and records its own sha256, the zip's, the VecNormalize pickle's, the run
+record's and the model's, the seeds and the commit. It refuses a run record that names another model, or statistics
+whose width is not the record's env's (57 here). On the final pair (section "What is trained"), from a scratch working
+directory:
+
+    python hardware/triceratops_build/rl/analysis/hardware_readings.py \
+      --zip <copy>/checkpoints/trike60_10002432_steps.zip \
+      --vecnormalize <copy>/checkpoints/trike60_vecnormalize_10002432_steps.pkl \
+      --run-record <copy>/run_record.json --label trike60-ownsensors-s0 --out <out>
+
+`<copy>` is the folder the step sheet's section 5 copies the final pair and `run_record.json` into; after a resume the
+step count is the last pair's. The tool should be in the run commit. If it is not, the readings are taken with the
+first commit that holds it, and that is disclosed (as for `--room-c` above). It takes about 7-8 minutes of one
+process (433 s for fore128-s0 in this session's container). On fore128-s0 it reproduces the stored E1, E2(a) and E3
+figures: 421 of 421 compared figures equal, poses and speed histograms bit for bit (scratch check, 28 Nov 2026).
+
+### The readings
+
+Evidence labels as above: DESK (the thermal model, geometry and arithmetic) on SIMULATION (MuJoCo episodes).
+
+- **H1, heat in a 35 C room (E3's per-policy heat rule; DESK on SIMULATED torques).** The demo course on two courses,
+  seed0 700000 and 710000 (`demo_course.py`'s default loop, for one pack). C1 is the hottest winding over the demo
+  (method A, 8 min time constant), against 90 C. C2 is the worst drive's loop RMS over its continuous rating (X4-36-L
+  7.5 N m, X6-60 12 N m, drive side), against 0.80. E3's rule is met when both hold on both courses; a course with a
+  fallen segment does not meet it. The worse of the two courses is given. The 700000 course is the one L3 reads; H1
+  takes its C1 through `candidate_checks.policy_heat`, as E3 did, and L3 is still read from `demo_course.py` as
+  written above.
+- **H2, drive speed at today's drives (E2(a)'s speed check at r = 1.0, every leg drive; DESK on SIMULATION logs).**
+  Each drive's 99th-percentile and peak speed against 83 rpm and 91.3 rpm (1.1 x 83). The 83 rpm line is applied to
+  the X6-60 fore elbows too, stricter than their own 108 rpm, as in E2 (prereg item 6). The speeds come from 1 ms
+  logs: walking at 0.25 m/s and standing, weighted 0.75 / 0.25 as the loop, the four episodes of a seed block pooled.
+  Each of the two blocks is read (seeds 700000-700003 and 710000-710003). Walking at 0.15 m/s is reported beside.
+- **H3, clash logging (E1; SIMULATION logs, DESK geometry).** The 16 leg joint angles every 10 ms over E1's 56
+  episodes: walking at 0.25 and 0.15 m/s, standing, and sideways pushes of 0.5 and 1.0 m/s each way at the 0.25 m/s
+  command, on both seed blocks. Reported: the least clearance of clash #9 (either side) and #10, capped at 50 mm as in
+  E1; the share of poses under 0 mm and under 5 mm; and each of the 17 candidate stops' clip share and least clearance
+  after it. The two coupled limits are reported too. E1's ACCEPTABLE (least >= 5 mm and at most 1 % clipped) is read
+  on this one controller. One policy cannot make a clash REACHED: E1 needs two of five controllers. The
+  containing-capsule lower bound beyond the cap is beside it (supporting, as E1 added it after a result).
+
+### The fore128 values beside each reading
+
+From the stored results in `sim/results/candidates_2026-11-28/` (E1, E2, E3). The hip rolls' speeds are not in
+E2(a)'s files (it kept the reduced drives only). They were re-read on 28 Nov 2026 from E1's raw episode logs in the
+session's scratch folder, with the tool's own function.
+
+| Reading | fore128-s0 | fore128-s1 | fore128-s2 | fore128-s3 | Worst of the four |
+|---|---|---|---|---|---|
+| H1 C1, C, courses 700000 / 710000 (DESK) | 76.31 / 74.91 | 74.38 / 76.41 | 93.27 / 91.04 | 98.28 / 97.34 | 98.28 (s3, 700000) |
+| H1 C2, courses 700000 / 710000 (DESK) | 0.7613 / 0.7500 | 0.7459 / 0.7620 | 0.8812 / 0.8671 | 0.9137 / 0.9085 | 0.9137 (s3, 700000) |
+| H1 deciding drive | left hind pitch | left fore pitch | left fore pitch | left hind pitch | - |
+| H1 E3's rule on both courses | met | met | not met | not met | 2 of 4 met |
+| H1 loop walking speed, m/s, 700000 / 710000 (SIMULATION) | 0.2352 / 0.2342 | 0.2428 / 0.2431 | 0.2413 / 0.2429 | 0.2399 / 0.2405 | - |
+| H2 fastest drive, p99 rpm, blocks A / B | 45.3 / 45.1 (left fore elbow) | 49.2 / 49.8 (left fore elbow) | 50.6 / 50.7 (left fore hip pitch) | 71.7 / 71.7 (left fore elbow) | 71.7 (s3) |
+| H2 fastest drive, peak rpm, blocks A / B | 72.19 / 70.28 (left fore elbow) | 73.74 / 71.70 (left fore elbow) | 62.38 / 63.46 (left fore hip pitch) | 96.60 / 94.90 (left fore elbow, over 91.3) | 96.60 (s3, block A) |
+| H2 hip rolls, largest p99 / peak, rpm | 8.3 / 11.14 | 9.6 / 14.53 | 11.5 / 13.09 | 11.1 / 20.28 | 11.5 / 20.28 |
+| H2 every drive under both lines on both blocks | yes | yes | yes | no (left fore elbow, peak) | 3 of 4 |
+| H3 least clearance #9 / #10, mm (capped at 50) | 50 / 50 | 50 / 50 | 50 / 50 | 50 / 50 | 50 / 50 |
+| H3 poses under 0 mm / under 5 mm, #9 and #10 | 0 % / 0 % | 0 % / 0 % | 0 % / 0 % | 0 % / 0 % | 0 % / 0 % |
+| H3 lower bound beyond the cap, #9 / #10, mm (supporting) | 160.69 / 103.04 | 174.48 / 89.01 | 179.17 / 89.42 | 177.09 / 80.74 | 160.69 / 80.74 |
+| H3 clip share: hind inward roll stops -17 / -16 / -14 deg (#10); #9 coupled limit | 0 % | 0 % | 0 % | 0 % | 0 % |
+| H3 clip share: hind pitch >= -30 deg; flexion >= -30 deg (#9) | 0 % | 0 % | 0 % | 0 % | 0 % |
+| H3 clip share: fore pitch <= +20 deg (#9) | 0.54 % | 7.49 % | 2.45 % | 1.48 % | 7.49 % (s1) |
+| H3 clip share: flexion >= -20 deg (#9) | 8.52 % | 5.40 % | 0.03 % | 8.04 % | 8.52 % (s0) |
+| H3 falls in the 56 episodes (all at 1.0 m/s pushes) | 0 | 5 | 0 | 9 | 9 (s3) |
+
+The other stops' clip shares are in `E1/e1_stops.csv`; H1's per-drive figures in `E3/e3_per_drive.csv`.
+
+### The heat loop's walking speed
+
+The demo course this run is read on walks its 90 s segment at a 0.25 m/s command (E3's loop, `demo_course.py`'s
+default), then stands for 30 s. This run trains commands of 0-0.27 m/s, as the D22 runs did (`trike_env.py`
+`speed_range`), so 0.25 m/s is inside its training range. The four fore128 policies walked the loop at 0.234-0.243
+m/s (table above). Main's pipeline trains 0.075-0.15 m/s, with no heat cost, and does not train the 0.25 m/s walk
+(D51). A main-pipeline policy would therefore be read on a slower loop than E3's. The tool reads E3's loop only, so
+such figures would be a new reading, not comparable with the ones here.
+
+### What each reading means for the hardware question (readings, not verdicts on the run)
+
+- **H1.** Today the adopted build's heat case rests on two of four policies, about 5 % under the 0.80 line (F31,
+  D59), and those policies read 11 inputs the robot will not have (D46).
+  - If this seed meets E3's rule on both courses, a policy on the robot's own sensors meets it too.
+  - If it does not, it sits with fore128-s2 and -s3 on this reading. One seed cannot say the missing inputs cost
+    heat; L2, L3 and the reading above say what the run shows on that.
+  - This run carries no heat-peak cost, so it is not one of the heat-trained policies that D59 names as the reason
+    to revisit 50 cm.
+  - C2 at the fore elbows rests on the X6's 12 N m stand-in rating (`design/CANDIDATES_2026_11_28.md`, E3-R2).
+- **H2.** Whether today's drives keep up with this gait unreduced, at the X4's 83 rpm above 24 V, the line applied
+  to every drive.
+  - If every drive is under both lines, the tool's "largest r" column (min(83 / p99, 91.3 / peak), supporting)
+    bounds any hip-pitch or knee reduction on the desk (E2(a)'s route).
+  - A drive over a line at r = 1.0, as fore128-s3's left fore elbow (96.60 rpm peak), asks for more speed than the
+    line allows even with no reduction. A reduction multiplies the drive's speed by r, so it would make that worse.
+- **H3.** Whether this gait comes near clash #9 or #10, and how much of its motion each candidate stop would change.
+  - If its poses stay at the cap and the -16 / -14 deg hind roll stops and the #9 coupled limit clip nothing, E1's
+    stop findings hold for one more controller, as candidates for the owner's CAD.
+  - A clip share over 1 % on one of them means that stop would change this gait.
+  - It adds a controller to E1's five, not a verdict.

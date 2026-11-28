@@ -1,15 +1,15 @@
-<!-- Step sheet for the run on the robot's own sensors (decision D46; reading fixed in rl/analysis/PREREG_OWNSENSORS.md),
-and a short second part: the delay and contact check on the policies already trained (D45).
-Built from the foreleg comparison's sheet (runs/trike60-d22_STEPS.md) and the steering dev runs' FINAL sheet
-(runs/trike60-steer1-dev_STEPS.md). The notebook and train.py are the same; ENV_PRESET and RUN_ID differ from the
-four 128 mm runs. The code the notebook runs is commit <COMMIT>; this file only fills in the sheet.
+<!-- Step sheet for the run on the robot's own sensors (decision D46; reading fixed in rl/analysis/PREREG_OWNSENSORS.md).
+The delay and contact check on the policies already trained (D45) was its part 2 until 28 Nov 2026; it is no longer
+an owner step (section 6). Built from the foreleg comparison's sheet (runs/trike60-d22_STEPS.md) and the steering
+dev runs' FINAL sheet (runs/trike60-steer1-dev_STEPS.md). The notebook and train.py are the same; ENV_PRESET and
+RUN_ID differ from the four 128 mm runs. The code the notebook runs is commit <COMMIT>; this file only fills in the
+sheet.
 
 PLACEHOLDERS FOR THE LEAD, all to be filled before this sheet is marked FINAL:
   - <COMMIT>: the 40 hex characters of the commit that holds rl/trike_env.py's obs_foot_loads,
     rl/configs/run3_terrain_ownsensors.json and the notebook's new preset (sections 1, 2.1, 2.4, 2.6 a). It
     should also hold demo_course.py's room setting (--room-c, the D48 batch), which the pre-registration's 35 C
-    measure needs.
-  - Part 2, section 7: see the box there.
+    measure needs, and rl/analysis/hardware_readings.py, which its addendum of 28 Nov 2026 reads the run with.
 Remove this paragraph and the DRAFT line below when the sheet is FINAL. -->
 
 # Triceratops 60 cm: one run on the robot's own sensors on Colab. The steps.
@@ -24,8 +24,6 @@ Three rules for the whole sheet (as before):
     seems to suggest it. Never delete anything on your Drive. I tell you when something changes.
   - A run keeps its settings; a run is never extended.
 
-
-# PART 1. THE RUN ON THE ROBOT'S OWN SENSORS
 
 ## 1. WHAT RUNS
 
@@ -113,6 +111,10 @@ Three rules for the whole sheet (as before):
        Drive myself (run_record.json, the final checkpoint pair, eval/). Only if something differed from this sheet,
        or the run stopped, send me the lines.
 
+  2.10 NOTHING EXTRA FOR THE HARDWARE READINGS. The three hardware readings (heat in a 35 C room, every drive's
+       speed, how close the legs come to each other) use the same final pair. I read it from your Drive copy, as
+       in 2.9. There is no extra step, no extra file and nothing to send.
+
 
 ## 3. MESSAGES THAT MEAN: STOP AND TELL ME
 
@@ -142,77 +144,16 @@ Three rules for the whole sheet (as before):
     - The reading, fixed before the run: no sign of a cost, a sign of a cost, or inconclusive. Each comes with the
       next step to put to you: a second seed in every case; if there is a sign of a cost, also a run with only the
       foot loads given back, which is the one that bears on buying foot load cells (D46). Nothing is ordered.
+    - The three hardware readings of the pre-registration's addendum of 28 Nov 2026, with
+      rl/analysis/hardware_readings.py on the same final pair: heat in a 35 C room on two demo courses, every drive's
+      speed against 83 rpm, and the legs' clearance to each other. They are reported beside the reading, not part
+      of it.
 
 
-# PART 2. THE DELAY AND CONTACT CHECK ON THE POLICIES ALREADY TRAINED
+## 6. THE DELAY AND CONTACT CHECK ON THE POLICIES ALREADY TRAINED: NOTHING FOR YOU
 
-## 6. WHAT IT IS
-
-    The purpose:  two open questions, on trained policies rather than the scripted walk (D45). Each policy is
-                  tested at servo (leg-command) delays of 16, 17, 18, 19 and 20 ms. In the stored sweeps the 128 mm
-                  policies' worst drive is at 0.87-1.02 of its rating at 15 ms and 1.07-1.20 at 20 ms at 0.25 m/s,
-                  and at 0.73-0.88 and 1.10-1.29 at 0.15 m/s (rl/analysis/REPORT_FORELEG_D22_APPENDIX.md:186-187
-                  and :200-201; simulation). Nothing was measured in between. It is also tested with the stiffer
-                  contact setting (the simulator's impratio 10) that the scripted walk and the foot study were
-                  also judged under.
-    The policies: the final policies of seven runs you have already trained:
-                    trike60-fore128-s0, -s1, -s2, -s3   (trike60_10002432_steps.zip in each run's checkpoints/)
-                    trike60-run3-s0, trike60-run3-s1     (trike60_10002432_steps.zip)
-                    trike60-run2b-ankle                  (trike60_8003584_steps.zip)
-                  Nothing is trained, and nothing on your Drive changes.
-    What runs:    the robustness sweep (rl/robustness/sweep.py) on each policy, at 0.25 and 0.15 m/s: 10 ms (the
-                  reference), 16, 17, 18, 19 and 20 ms, and impratio 10 at 10 ms. That is 14 points of 8 episodes,
-                  112 per policy and 784 in all. The 10 and 20 ms points are already in the stored sweeps, so they
-                  also check whether the new run repeats them exactly.
-    The length:   an estimate for points the sweep cannot run yet (section 7's box): about 20 minutes in my
-                  session's container, with 2 workers.
-                  - The delay points, from the stored sweeps' own timing (each episode's wall_s in
-                    rl/robustness/results/<run>/sweep_<run>.json.gz, 2 workers): 2.0-3.3 s per 20 s episode at 15 and
-                    20 ms, 2.7, 2.7, 3.3 and 3.2 s on the four 128 mm policies, 2.2 and 2.0 s on run 3's and 2.6 s
-                    on run2b's. 784 episodes at those times is about 35 minutes of one worker.
-                  - The impratio 10 points, timed here on 27 Nov 2026 with sweep.py's own episode code and impratio
-                    set on the model by hand (a scratch script, not the sweep; one process; 8 episodes per case at
-                    10 ms on fore128-s0 and -s3): 2.86-3.29 s per episode against 2.45-2.75 s at the model's own
-                    setting, 15-27 % longer. The default-setting episodes equalled the stored sweep's, speed and
-                    falls, episode for episode. At 27 % longer the two impratio points add about 4 %: about 36
-                    minutes of one worker.
-                  On Colab it has not been timed.
-
-
-## 7. WHAT YOU DO
-
-    Nothing yet. I tell you if this part needs you.
-
-  [PLACEHOLDER FOR THE LEAD, to settle and remove before FINAL]
-    - Either add the two sweep options below (with tests and an independent check) and run part 2 here, or remove
-      part 2 from this sheet before it is FINAL. As written, with the sweep, part 2 cannot be run by anyone. A
-      third, partial route with no code change is evaluate.py (the last bullet but one); it is not the sweep's
-      measurement.
-    - sweep.py at aa150f89 cannot run these points. Its delays are fixed at 0, 2, 5, 10, 15, 20, 30, 40 and 60 ms
-      (_DELAYS, rl/robustness/sweep.py:127). It has no contact (impratio) setting: make_point refuses unknown keys,
-      and impratio is not one. No notebook runs sweep.py on Colab: the training notebook runs train.py and
-      evaluate.py only.
-    - The seven final pairs are already in this session's scratchpad, downloaded for the D22 and run 3 analyses.
-      Each zip's and VecNormalize pickle's sha256 equals the one recorded in that policy's stored sweep
-      (rl/robustness/results/<run>/sweep_<run>.json.gz; checked 27 Nov 2026). So with two sweep options (a delay
-      list for both commands and an impratio setting, applied to every env the sweep builds and recorded in its
-      JSON), part 2 runs here with no owner step. Then replace section 7 with "Nothing for you to do: I have
-      copies of these policies, checked against their recorded fingerprints."
-    - For the records: D45 says the delay sweep on trained policies "needs the checkpoints on the owner's Drive, so
-      it becomes a Colab step for the owner" (DECISION_LOG.md, D45). That premise does not hold, since the seven
-      pairs are local and match their fingerprints. The change belongs in the records (a note to D45, or a finding),
-      which this package may not edit.
-    - The partial route: rl/evaluate.py already takes any list of delays (--delays, rl/evaluate.py:63; one block
-      per delay, :222-224). So "evaluate.py --checkpoint <pair>.zip --delays 15 16 17 18 19 20 --command 0.25
-      --episodes 8", and again with --command 0.15, runs today on the local pairs (one 3 s episode at 16 ms on
-      fore128-s0 ran on 28 Nov 2026; no figure from it is used). Its figures cannot be read against the stored
-      sweep's 15 and 20 ms points, only against its own 15 and 20 ms blocks: it runs with domain randomisation and
-      observation noise both on, or with --no-randomization both off (:140), where the sweep runs the nominal
-      model with noise on (sweep.py:3-4, :260); its episodes are its own (seeds --seed + i in a randomised model);
-      and its summary heat is each joint's worst episode (rl/gait_metrics.py:187-193), where the sweep reports the
-      largest joint mean over episodes (sweep.py:500; the ratio and the ratings are the same, and evaluate.py's
-      per-episode output gives the sweep's form). It has no impratio setting either, so the impratio 10 points cannot
-      run this way. Run 2b's pair also needs its run_record.json one folder above the zip (or --model).
-    - Only if it must run on Colab: it needs those options plus a reviewed notebook (or a box) that checks out
-      <COMMIT>, installs the pins, copies each run's final pair and run_record.json from Drive into a folder of
-      its own, and runs the sweep. Then write section 7's steps for that notebook, in this sheet's format.
+    This check is no longer on your sheet. It tests the seven policies you already trained (the four 128 mm runs,
+    run 3's two and run 2b) at servo delays of 16-20 ms and with the stiffer contact setting (D45). I have copies of
+    those seven policies, checked against their recorded fingerprints (DECISION_LOG.md, F29). The check needs two
+    options that the robustness sweep does not have yet. I add them, have them checked, and run it here, separately
+    from this run. Nothing for you to do, and nothing on your Drive changes.

@@ -1,0 +1,291 @@
+"""The hardware readings tool (``rl/analysis/hardware_readings.py``): H1 (E3's heat rule at 35 C), H2 (E2(a)'s speed
+check at r = 1.0 on every drive) and H3 (E1's clash logging), each computed by the frozen ``sim/candidate_checks.py``.
+Simulation and desk only; nothing trains here. The readings are checked on the build's stored demo courses against
+E3's committed figures, on synthetic histograms against E2(a)'s own function, on the packaging record's overlap pose
+against E1's stop rule, and end to end on a tiny untrained policy with episodes shortened to about 2 s (the tool's
+own runs use 20 s). Run by hand:
+    python -m pytest hardware/triceratops_build/rl/tests/test_hardware_readings.py
+"""
+
+from __future__ import annotations
+
+import copy
+import functools
+import json
+import sys
+
+import numpy as np
+import pytest
+
+from conftest import RL_DIR
+
+sys.path.insert(0, str(RL_DIR / "analysis"))
+import hardware_readings as H  # noqa: E402
+
+C = H.C
+DEMO = RL_DIR / "analysis" / "results" / "d22" / "demo"
+E3 = json.loads((H.CANDIDATES / "E3" / "e3_summary.json").read_text())
+
+
+def _record(tmp_path, model="trike60_C_closed_capsule_fore128.xml", zip_name="trike60_100_steps.zip",
+            pkl_name="trike60_vecnormalize_100_steps.pkl"):
+    (tmp_path / zip_name).write_bytes(b"not loaded")
+    (tmp_path / pkl_name).write_bytes(b"not loaded")
+    (tmp_path / "run_record.json").write_text(json.dumps(
+        {"settings": {"env_config": {"model_path": model}, "net": [8, 8], "log_std_init": -1.6, "seed": 0}}))
+    return tmp_path / zip_name, tmp_path / pkl_name
+
+
+# ----------------------------------------------------------------------------------------------------- refusals
+def test_refuses_another_model_a_mismatched_pair_and_a_missing_record(tmp_path):
+    for sub in ("ok", "other", "pair"):
+        (tmp_path / sub).mkdir()
+    zp, pk = _record(tmp_path / "ok")
+    b = H.load_bundle(zp, pk)
+    assert b["steps"] == 100 and b["zip_sha256"] == C.sha256_file(zp) and b["record"].name == "run_record.json"
+    zp, pk = _record(tmp_path / "other", model="trike60_C_closed_capsule.xml")
+    with pytest.raises(H.Refusal, match="adopted model"):
+        H.load_bundle(zp, pk)
+    zp, pk = _record(tmp_path / "pair", pkl_name="trike60_vecnormalize_200_steps.pkl")
+    with pytest.raises(H.Refusal, match="not a pair"):
+        H.load_bundle(zp, pk)
+    (tmp_path / "pair" / "run_record.json").unlink()
+    with pytest.raises(H.Refusal, match="run_record"):
+        H.load_bundle(tmp_path / "pair" / "trike60_100_steps.zip", tmp_path / "pair" / "trike60_100_steps.zip")
+
+
+def test_refuses_when_the_frozen_code_changed(monkeypatch, tmp_path, capsys):
+    assert H.check_frozen_code()[:16] == H.FROZEN_SHA16 == "008aa308debdf1b6"
+    monkeypatch.setattr(H, "FROZEN_SHA16", "0" * 16)
+    with pytest.raises(H.Refusal, match="frozen"):
+        H.check_frozen_code()
+    zp, pk = _record(tmp_path)
+    assert H.main(["--zip", str(zp), "--vecnormalize", str(pk), "--out", str(tmp_path / "out")]) == 2
+    assert "REFUSED" in capsys.readouterr().err and not (tmp_path / "out" / "hardware_readings.json").exists()
+
+
+# ----------------------------------------------------------------------------------------------------------- H1
+def test_h1_on_a_stored_course_is_e3s_figure_exactly():
+    """fore128-s0's stored demo course (seed0 700000) gives E3's committed C1, C2, deciding drive and even split."""
+    h = H.heat_reading({700000: json.loads((DEMO / "fore128-s0" / "demo_course.json").read_text())})
+    got, want = h["courses"]["700000"], E3["courses"]["fore128-s0@700000"]
+    for k in ("C1_c", "C1_joint", "C1_by_tc_c", "C2", "C2_joint", "deciding", "even_split_C2", "even_split_C1_c"):
+        assert got[k] == want[k], k
+    assert got["meets_on_course"] and h["worst_C1_c"] == want["C1_c"]
+    assert not h["e3_rule_met_on_both_courses"]          # one course is not E3's two
+    assert h["loop"]["walk_command_mps"] == 0.25 and h["lines"] == {"C1_c": 90.0, "C2": 0.8}
+
+
+def test_h1_rule_needs_both_courses_and_no_fallen_segment():
+    s3 = json.loads((DEMO / "fore128-s3" / "demo_course.json").read_text())
+    fell = copy.deepcopy(s3)
+    fell["valid"], fell["fallen_segments"] = False, ["walk_0.15"]
+    h = H.heat_reading({700000: s3, 710000: fell})
+    a, b = h["courses"]["700000"], h["courses"]["710000"]
+    assert a["C1_c"] == E3["courses"]["fore128-s3@700000"]["C1_c"] and not a["C1_pass"] and not a["C2_pass"]
+    assert a["why_not"] == "C1, C2 over the line" and not h["e3_rule_met_on_both_courses"]
+    assert b["C1_c"] == a["C1_c"] and not b["meets_on_course"]         # figures kept, the course does not count
+    early = copy.deepcopy(s3)
+    early["segments"]["stand"]["measured"] = False
+    r = H.heat_reading({700000: early})["courses"]["700000"]
+    assert not r["measured"] and not r["meets_on_course"] and "before the measuring window" in r["why_not"]
+
+
+# ----------------------------------------------------------------------------------------------------------- H2
+def _speed_logs(rng, rpm_bin=0.1, nbins=3001):
+    acts = list(C.LEG_ACTUATORS)
+    logs = []
+    for blk, seeds in C.E1_BLOCKS.items():
+        for cond in H.SPEED_CONDITIONS:
+            for s in seeds:
+                h = np.zeros((12, nbins), dtype=np.int64)
+                for i in range(12):
+                    centre = 50 + 20 * i + (100 if cond == "walk_0.25" else 0)
+                    idx = np.clip(rng.normal(centre, 60, size=4000).astype(int), 0, nbins - 1)
+                    np.add.at(h[i], idx, 1)
+                peak = (np.flatnonzero(h.sum(0))[-1] + 0.5) * rpm_bin * np.ones(12)
+                logs.append({"condition": cond, "block": blk, "seed": s, "fell": False, "actuators": acts,
+                             "rpm_hist": h, "rpm_peak": peak + 0.01 * np.arange(12), "rpm_bin": rpm_bin})
+    return logs
+
+
+def test_h2_is_e2as_check_on_its_drives_and_reads_the_rolls_too():
+    logs = _speed_logs(np.random.default_rng(0))
+    h = H.speed_reading(logs)
+    acts = list(C.LEG_ACTUATORS)
+    for blk in ("A", "B"):
+        sel = {c: [lg for lg in logs if lg["block"] == blk and lg["condition"] == c] for c in H.SPEED_CONDITIONS}
+        hists = {c: np.sum([lg["rpm_hist"] for lg in v], axis=0) for c, v in sel.items()}
+        pk = [lg["rpm_peak"] for c in ("walk_0.25", "stand") for lg in sel[c]]
+        e2a = C.e2a_speed_check([hists["walk_0.25"], hists["stand"]], [0.75, 0.25], pk, 0.1, acts, "both", 1.0)
+        for d, p99, peak in zip(e2a["drives"], e2a["p99_rpm"], e2a["peak_rpm"]):
+            assert h["blocks"][blk]["drives"][d]["p99_rpm"] == p99 and h["blocks"][blk]["drives"][d]["peak_rpm"] == peak
+        assert set(h["blocks"][blk]["drives"]) == set(acts) and len(acts) == 12
+        assert {"left_fore_roll", "right_hind_roll"} <= set(h["blocks"][blk]["drives"])
+        assert h["blocks"][blk]["seeds"] == list(C.E1_BLOCKS[blk])
+        assert set(h["blocks"][blk]["walk_0.15_beside"]["p99_rpm"]) == set(acts)
+    assert h["lines"] == {"p99_rpm": 83.0, "peak_rpm": pytest.approx(91.3)}
+
+
+def test_h2_lines_and_the_largest_r():
+    logs = _speed_logs(np.random.default_rng(1))
+    h = H.speed_reading(logs)
+    d = h["blocks"]["A"]["drives"]["left_fore_flexion"]
+    assert d["largest_r_the_check_allows"] == pytest.approx(min(83.0 / d["p99_rpm"], 91.3 / d["peak_rpm"]))
+    for lg in logs:                                         # one walking episode of block B peaks at 91.4 rpm
+        if lg["block"] == "B" and lg["condition"] == "walk_0.25" and lg["seed"] == 710001:
+            lg["rpm_peak"] = lg["rpm_peak"].copy()
+            lg["rpm_peak"][3] = 91.4
+    h = H.speed_reading(logs)
+    bad = h["blocks"]["B"]["drives"][C.LEG_ACTUATORS[3]]
+    assert not bad["peak_pass"] and bad["p99_pass"] and not h["blocks"]["B"]["pass_every_drive"]
+    assert h["blocks"]["A"]["pass_every_drive"] and not h["pass_every_drive_both_blocks"]
+    assert h["blocks"]["B"]["worst_peak"] == (91.4, C.LEG_ACTUATORS[3])
+
+
+# ----------------------------------------------------------------------------------------------------------- H3
+@pytest.fixture(scope="module")
+def geom():
+    return C.ClashGeometry()
+
+
+def test_h3_on_the_records_overlap_pose_is_e1s_rule(geom):
+    """100 neutral poses and the packaging record's #10 overlap (hind soles at the -18 deg inward roll, -8.49 mm):
+    the clearances are ClashGeometry.batch's, the stops are evaluate_stop's and coupled_limit's."""
+    pkg = json.loads(C.PACKAGING_JSON.read_text())
+    row = [r for r in pkg["legs_to_each_other"]["left_hind / right_hind"]["pairs_nearer_than_10mm"]
+           if {r["a"], r["b"]} == {"left_hind_sole", "right_hind_sole"}][0]
+    q10 = C.deg_pose(row["at_deg"])
+    logs = [{"condition": "walk_0.25", "seed": 1, "fell": False, "q": np.zeros((100, 16), dtype=np.float32)},
+            {"condition": "push_right_1.0", "seed": 2, "fell": True, "q": q10[None].astype(np.float32)}]
+    Q = np.vstack([lg["q"] for lg in logs]).astype(np.float64)
+    B, LB = H.clash_poses(geom, Q)
+    ref = geom.batch(Q)
+    for k in ref:
+        assert np.array_equal(B[k], ref[k]), k
+    cap = C._cp().CAP_M
+    for k in C.CLASH_PAIRS:                                 # a lower bound on the clearance, which B caps at 50 mm
+        assert (np.minimum(LB[k], cap) <= B[k] + 1e-12).all()
+    h = H.clash_reading(logs, geom=geom, progress=lambda m: None)
+    a = h["all"]["#10"]
+    assert abs(a["least_mm"] - row["min_mm"]) < 0.05 and a["under_0mm"] == {"count": 1, "share": 1 / 101}
+    assert a["under_5mm"]["count"] == 1 and not a["at_cap"] and a["lower_bound_mm"] <= a["least_mm"]
+    assert h["fallen_left_out"]["#10"]["least_mm"] == 50.0 and h["fallen_left_out"]["#10"]["at_cap"]
+    assert h["all"]["#9"]["least_mm"] == 50.0 and h["samples"] == 101 and h["falls"] == 1
+    stops = {s["limits_deg"]["left_hind_roll"][0]: s["id"] for s in C.candidate_stops() if s["clash"] == "10"}
+    e17, e16 = h["stops"][stops[-17]], h["stops"][stops[-16]]
+    want = C.evaluate_stop(geom, Q, ref, [s for s in C.candidate_stops() if s["id"] == stops[-17]][0])
+    assert {k: e17[k] for k in want} == want
+    assert e17["clipped"] == 1 and abs(e17["least_mm_after"] - 4.79) < 0.05 and not e17["acceptable"]
+    assert e16["acceptable"] and h["stops"]["10:coupled software limit at 5 mm"]["clipped"] == 1
+    assert len(h["stops"]) == 17 + 2
+    assert h["by_condition"]["push_right_1.0"]["falls"] == 1
+    assert h["joint_percentiles_deg"]["left_hind_roll"]["min_deg"] == pytest.approx(row["at_deg"]["left_hind_roll"],
+                                                                                     abs=1e-4)
+
+
+# ---------------------------------------------------------------------------------------------- the reference
+def test_fore128_reference_is_the_stored_results():
+    ref = H.fore128_reference()
+    w = ref["worst_of_four"]
+    assert w["H1_C1_c"] == (E3["courses"]["fore128-s3@700000"]["C1_c"], "fore128-s3 700000")
+    assert w["H2_peak_rpm"][1] == "fore128-s3 A left_fore_flexion" and abs(w["H2_peak_rpm"][0] - 96.60) < 0.005
+    assert w["H3_lower_bound_mm"]["#10"] == (80.74, "fore128-s3") and w["H3_least_mm"]["#9"][0] == 50.0
+    assert [p for p, v in ref["policies"].items() if v["H1_met"]] == ["fore128-s0", "fore128-s1"]
+
+
+# ---------------------------------------------------------------------------------------------------- end to end
+def _tiny_pair(d, overrides: dict):
+    """An untrained policy on the adopted model with ``overrides`` on the env config, saved as train.py saves a pair
+    (``trike_checkpoints.save_pair``), with its run record."""
+    import torch
+    import trike_checkpoints as tc
+    from stable_baselines3 import PPO
+    from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+    from trike_env import TrikeEnv, TrikeEnvConfig
+
+    ec = {**TrikeEnvConfig().to_dict(), **overrides, "model_path": C.MODEL.name}
+    env = TrikeEnv(TrikeEnvConfig.from_dict({**ec, "model_path": str(C.MODEL)}))
+    vn = VecNormalize(DummyVecEnv([lambda: env]))
+    model = PPO("MlpPolicy", vn, device="cpu", seed=0, n_steps=64, batch_size=64,
+                policy_kwargs=dict(net_arch=dict(pi=[16, 16], vf=[16, 16]), activation_fn=torch.nn.ELU,
+                                   log_std_init=-1.6))
+    name, finite = tc.save_pair(model, vn, d / "checkpoints")
+    assert finite and name == "trike60_0_steps.zip"
+    (d / "run_record.json").write_text(json.dumps({"settings": {"env_config": ec, "net": [16, 16],
+                                                                "log_std_init": -1.6, "seed": 0}}))
+    return d
+
+
+@pytest.fixture(scope="module")
+def tiny_policy(tmp_path_factory):
+    """On the robot's own sensors (57 inputs): the own-sensors run's observation."""
+    return _tiny_pair(tmp_path_factory.mktemp("tiny"), {"obs_foot_loads": False, "obs_ankle_angles": False,
+                                                       "obs_privileged_lin_vel": False})
+
+
+@pytest.fixture
+def cached_thermal_fits(monkeypatch):
+    """The thermal model's fit (``DriveThermal.calibrate``, a 200-step bisection that dominates a demo course's
+    time) done once per drive type and time constant: the fit does not read the drive's name, so every node is the
+    same one rebuilt on its own drive and room."""
+    from dataclasses import replace
+
+    from telemetry.thermal import DriveThermal, ThermalNode
+
+    real, cache = DriveThermal.calibrate, {}
+
+    def calibrate(self, time_constant_s, room_c=None):
+        key = (replace(self, name=""), float(time_constant_s))
+        if key not in cache:
+            cache[key] = real(self, time_constant_s)
+        n = cache[key]
+        return ThermalNode(self, n.r_th_k_per_w, n.c_j_per_k, room_c=room_c)
+
+    monkeypatch.setattr(DriveThermal, "calibrate", calibrate)
+
+
+def test_end_to_end_on_a_tiny_policy(tiny_policy, monkeypatch, tmp_path, cached_thermal_fits):
+    """The CLI on a 57-input policy, with episodes and demo segments shortened to 2.1 s and one seed per block: the
+    outputs, the provenance and the labels (the demo modelled for 2 min, not one pack). Figures are not checked (an
+    untrained policy)."""
+    monkeypatch.setattr(H, "run_episodes", functools.partial(H.run_episodes, seconds=2.1,
+                                                             blocks={"A": (700000,), "B": (710000,)}))
+    monkeypatch.setattr(H, "run_courses", functools.partial(H.run_courses, segment_s=2.1, minutes=2.0))
+    out = tmp_path / "out"
+    assert H.main(["--ckpt-dir", str(tiny_policy / "checkpoints"), "--out", str(out), "--label", "tiny"]) == 0
+    res = json.loads((out / "hardware_readings.json").read_text())
+    zp = tiny_policy / "checkpoints" / "trike60_0_steps.zip"
+    pk = tiny_policy / "checkpoints" / "trike60_vecnormalize_0_steps.pkl"
+    assert res["policy"]["zip_sha256"] == C.sha256_file(zp) and res["policy"]["vecnormalize_sha256"] == C.sha256_file(pk)
+    assert res["policy"]["inputs"] == 57 and res["model"]["sha256"] == C.sha256_file(C.MODEL)
+    assert res["tool_sha256"] == C.sha256_file(H.HERE) and res["candidate_checks_sha256"][:16] == H.FROZEN_SHA16
+    assert res["provenance"]["sha256"]["sim/candidate_checks.py"][:16] == H.FROZEN_SHA16
+    assert set(res["readings"]) == {"H1", "H2", "H3"} and len(res["episodes"]) == 14
+    assert set(res["readings"]["H2"]["blocks"]) == {"A", "B"} and res["readings"]["H3"]["episodes"] == 14
+    assert set(res["readings"]["H1"]["courses"]) == {"700000", "710000"}
+    assert (out / "demo_course_seed700000.json").exists() and (out / "demo_course_seed710000.json").exists()
+    for k in ("H1", "H2", "H3"):
+        assert ("SIMULATION" in res["readings"][k]["evidence"]) and ("DESK" in res["readings"][k]["evidence"])
+    md = (out / "hardware_readings.md").read_text()
+    assert "**SIMULATION** and **DESK**" in md and "not verdicts" in md
+    assert md.count("## H") == 3 and "DESK on SIMULATED torques" in md and "SIMULATION logs, DESK geometry" in md
+    # only H2 needs only the three speed conditions
+    out2 = tmp_path / "h2"
+    assert H.main(["--zip", str(zp), "--vecnormalize", str(pk), "--run-record", str(tiny_policy / "run_record.json"),
+                   "--out", str(out2), "--readings", "h2"]) == 0
+    r2 = json.loads((out2 / "hardware_readings.json").read_text())
+    assert set(r2["readings"]) == {"H2"} and {e["condition"] for e in r2["episodes"]} == set(H.SPEED_CONDITIONS)
+
+
+def test_a_steering_policy_walks_the_straight_episodes_and_a_course(tmp_path, cached_thermal_fits):
+    """The steering dev runs' preset (heading and speed commands, the heat-peak cost, whole-robot draws): given a
+    speed alone, the steering env holds the reset heading, so E1's episodes and E3's course run unchanged."""
+    d = _tiny_pair(tmp_path, json.loads((RL_DIR / "configs" / "steer1_dev_heat1.json").read_text()))
+    b = H.load_bundle(d / "checkpoints" / "trike60_0_steps.zip", d / "checkpoints" / "trike60_vecnormalize_0_steps.pkl")
+    assert b["env_config"]["command_mode"] == "heading_and_speed"
+    logs = H.run_episodes(b, ("walk_0.25", "stand"), blocks={"A": (700000,)}, seconds=2.1, progress=lambda m: None)
+    assert [lg["delay_steps"] for lg in logs] == [10, 10] and not any(lg["unstable"] for lg in logs)
+    assert set(H.speed_reading(logs)["blocks"]) == {"A"}
+    h = H.heat_reading(H.run_courses(b, seeds=(700000,), segment_s=2.1, minutes=2.0, progress=lambda m: None))
+    assert set(h["courses"]) == {"700000"} and h["loop"]["walk_command_mps"] == 0.25

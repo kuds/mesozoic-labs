@@ -111,6 +111,34 @@ rating room, then run in the warmer room. `analysis/thermal_ambient.py`, tables 
   worst drive in a 35 C room, method A, at 89.7, 86.6, 112.5 and 114.2 C.
 - `demo_course.py` walks straight segments only; "the demo course with turns" needs a turning segment first.
 
+**Note, 28 Nov 2026 (D59; the candidate experiments, F31): the hardware readings H1-H3.** The owner decided to
+iterate on the adopted 60 cm build (D59). The candidates report's next no-spend step is to fix the judge for this run
+before it runs (`../design/CANDIDATES_2026_11_28.md`, section 4).
+- **The judged steering pre-registration must carry H1-H3.** Every judged seed is read with
+  `analysis/hardware_readings.py`, with the worst of the seeds beside each reading and the four fore128 policies'
+  values beside that (as in `analysis/PREREG_OWNSENSORS.md`, addendum of 28 Nov 2026). The tool computes each
+  reading exactly as the candidate experiments did, through the frozen `sim/candidate_checks.py`:
+  - **H1, E3's per-policy heat rule in a 35 C room, on two demo courses** (seed0 700000 and 710000): the hottest
+    winding at most 90 C, and the worst drive's loop RMS at most 0.80 of its continuous rating, on both courses
+    (DESK on SIMULATED torques);
+  - **H2, E2(a)'s speed check on every leg drive at today's drives** (no reduction, r = 1.0): p99 at most 83 rpm and
+    peak at most 91.3 rpm, on both seed blocks (DESK on SIMULATION logs);
+  - **H3, E1's clash logging**: the least clearance of clash #9 and #10, the share of poses under 0 and 5 mm, and
+    each candidate stop's clip share, the #9 and #10 coupled limits included (SIMULATION logs, DESK geometry).
+- **It must also state the heat loop's walking speed.** The tool's demo course walks at a 0.25 m/s command (E3's
+  loop), inside this run's requests (`cmd_speed_range` 0.1-0.27 m/s). Main's pipeline trains 0.075-0.15 m/s with no
+  heat cost (D51), so a main-pipeline policy would be read on a slower loop, not comparable with these figures.
+- **What the pre-registration fixes.** Whether any of H1-H3 becomes a rule of the run, and at what line, is for that
+  pre-registration to fix before the judged runs. The heat rules sketched above (ratios in the target case and at
+  the stress points) are separate, and this note does not change them.
+- **The two dev runs are read with the tool too: reported, not judged.** Each is read on the pair the dev sheet reads
+  (the 5 M save, D31). The judged pre-registration is written after those readings are seen, and it says so. The
+  dev-run sheet (`runs/trike60-steer1-dev_STEPS.md`, FINAL) is not changed. The lead reads the checkpoints from the
+  owner's Drive copies, so the owner has no extra step.
+- **A steering policy runs the tool's straight episodes and courses.** Given a speed alone, the steering env holds the
+  reset heading at that speed (`trike_env.py` reset, step 7). A test runs the tool on an untrained policy with this
+  run's dev preset (`tests/test_hardware_readings.py`).
+
 ## Not in this run
 
 - Real-robot sensing (no simulator-only velocity): the run after (D20).
