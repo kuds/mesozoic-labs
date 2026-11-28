@@ -310,8 +310,9 @@ directory:
 `<copy>` is the folder the step sheet's section 5 copies the final pair and `run_record.json` into; after a resume the
 step count is the last pair's. The tool should be in the run commit. If it is not, the readings are taken with the
 first commit that holds it, and that is disclosed (as for `--room-c` above). It takes about 7-8 minutes of one
-process (433 s for fore128-s0 in this session's container). On fore128-s0 it reproduces the stored E1, E2(a) and E3
-figures: 421 of 421 compared figures equal, poses and speed histograms bit for bit (scratch check, 28 Nov 2026).
+process (433-442 s per policy in this session's container). On fore128-s0 and fore128-s3 it reproduces the stored
+E1, E2(a) and E3 figures: 421 of 421 compared figures equal for each, and every logged pose, speed histogram and
+torque split bit for bit (scratch check, 28 Nov 2026).
 
 ### The readings
 
