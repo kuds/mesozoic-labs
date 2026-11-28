@@ -35,10 +35,17 @@ by default beside the zip or one folder up) gives the env config, the network an
 adopted model, ``sim/generated/trike60_C_closed_capsule_fore128.xml``. One process; about 7-8 minutes per
 policy (433-442 s for fore128-s0 and -s3, 28 Nov 2026).
 
-Usage (from anywhere; run MuJoCo jobs from a scratch working directory, since MuJoCo writes MUJOCO_LOG.TXT there):
-  python hardware/triceratops_build/rl/analysis/hardware_readings.py --zip Z --vecnormalize P --out DIR
+The env is ``rl/trike_env.py``, or the copy in the folder ``TRIKE_ENV_DIR`` names (an export of the run commit's
+``rl/``, as the pre-registrations' "How it is measured" allows), imported the way the sweep's loaders import it on
+either command line; its path and sha256 are recorded, and the tool refuses if another ``trike_env`` was already
+loaded. The models are always the tree's ``sim/generated``. The commit, the tree state and the files' sha256 are read
+before anything runs and again at the end; a difference is flagged in the outputs.
+
+Usage, with <repo> the checkout (at the run commit, or the commit that holds this tool with ``TRIKE_ENV_DIR`` set);
+run it from a scratch working directory, since MuJoCo writes MUJOCO_LOG.TXT there:
+  python <repo>/hardware/triceratops_build/rl/analysis/hardware_readings.py --zip Z --vecnormalize P --out DIR
          [--run-record R] [--label NAME] [--readings H1,H2,H3] [--save-logs]
-  python hardware/triceratops_build/rl/analysis/hardware_readings.py --ckpt-dir DIR --out OUT   (the newest pair)
+  python <repo>/hardware/triceratops_build/rl/analysis/hardware_readings.py --ckpt-dir DIR --out OUT   (the newest pair)
 Writes OUT/hardware_readings.json, OUT/hardware_readings.md and the two demo courses (demo_course_seed<seed0>.json);
 with --save-logs also each episode's log (OUT/logs/*.npz). Exit 0 when the readings are written, 2 on a refusal.
 """
@@ -71,8 +78,7 @@ import candidate_checks as C  # noqa: E402  (puts rl/, rl/analysis/, rl/robustne
 
 FROZEN_SHA16 = "008aa308debdf1b6"          # sim/candidate_checks.py as E1-E5 ran it (prereg section 0)
 CANDIDATES = BUILD / "sim" / "results" / "candidates_2026-11-28"
-LOOP = [("walk_0.25", 90.0), ("stand", 30.0)]   # E3's loop, demo_course.py's default
-LOOP_WALK_MPS = 0.25                             # its walking segment's command (demo_course.SEGMENTS["walk_0.25"])
+LOOP = [("walk_0.25", 90.0), ("stand", 30.0)]   # E3's loop (runners/E3/run_e3.py LOOP), demo_course.py's default
 HEAT_SEEDS = (700000, 710000)                    # E3's two courses (prereg section 3 item 7)
 SPEED_CONDITIONS = ("walk_0.25", "stand", "walk_0.15")
 SPEED_WEIGHTS = {"walk_0.25": 0.75, "stand": 0.25}   # the loop's 90 s walking and 30 s standing
@@ -112,6 +118,30 @@ def check_frozen_code() -> str:
         raise Refusal(f"sim/candidate_checks.py sha256 {got[:16]} differs from the frozen {FROZEN_SHA16}: the "
                       "readings would not be computed as E1-E3 computed them")
     return got
+
+
+def env_module():
+    """The env module every reading uses: ``rl/trike_env.py``, or the copy in the folder ``TRIKE_ENV_DIR`` names (an
+    export of the run commit's ``rl/``). It is imported as the sweep's loaders import it (``gait_pipe1`` puts that
+    folder first on ``sys.path`` and imports ``trike_env`` from it), so the episodes, the demo courses and the loaders
+    share one env. Refused if ``trike_env`` was already imported from another folder: the readings would then run on
+    an env other than the one named."""
+    te = C._sweep().G.trike_env
+    want = os.environ.get("TRIKE_ENV_DIR")
+    want_dir = Path(want).resolve() if want else (BUILD / "rl").resolve()
+    got_dir = Path(te.__file__).resolve().parent
+    if got_dir != want_dir:
+        raise Refusal(f"trike_env was loaded from {got_dir}, not from {want_dir}"
+                      f"{' (TRIKE_ENV_DIR)' if want else ' (the tree, TRIKE_ENV_DIR unset)'}: the readings would not run "
+                      "on the env named; run the tool in a fresh process")
+    return te
+
+
+def loop_walk_mps(loop=None) -> float:
+    """The command of the loop's walking segment (its first), from ``demo_course.SEGMENTS``: the heat loop's walking
+    speed that the outputs state."""
+    import demo_course
+    return float(demo_course.SEGMENTS[(LOOP if loop is None else loop)[0][0]])
 
 
 def find_run_record(zip_path: Path) -> Path:
@@ -168,6 +198,7 @@ def run_episodes(bundle: dict, conditions=tuple(C.POLICY_CONDITIONS), blocks=Non
     ``policy_episode`` at the condition's sweep point with the 10 ms delay, with a ``StepLogger``. ``seconds``
     shortens the episodes (tests only; the readings use the record's 20 s)."""
     blocks = C.E1_BLOCKS if blocks is None else blocks
+    env_module()
     cfg = C.policy_env_config(bundle["env_config"], C.MODEL, physics_dt=0.001)
     if seconds is not None:
         cfg = cfg.replace(episode_seconds=float(seconds))
@@ -205,25 +236,32 @@ def run_courses(bundle: dict, seeds=HEAT_SEEDS, segment_s=20.0, minutes=None, pr
     """E3's demo courses of this policy: ``demo_course.run`` with the default loop, the walker built as
     ``candidate_checks.demo_make`` builds it (the run's config on the flat floor, randomisation off, noise on, 10 ms
     delay; the policy through the sweep's loaders) at the default room (25 C, E3's reading (ii)); the heat is read at
-    35 C afterwards. ``segment_s`` and ``minutes`` (default: one pack) shorten the segments and the demo (tests
-    only)."""
+    35 C afterwards. The model is the tree's adopted model (``candidate_checks.MODEL``, the file ``demo_make`` reads in
+    the tree; a ``TRIKE_ENV_DIR`` export has no ``sim/``). Each course records the delay each segment's env actually
+    ran with (``_delay_steps_used``, physics steps of 1 ms). ``segment_s`` and ``minutes`` (default: one pack) shorten
+    the segments and the demo (tests only)."""
+    te = env_module()
     import demo_course
-    import trike_env as te
     ec = bundle["env_config"]
-    cfg = te.flat_floor(te.TrikeEnvConfig.from_dict({**ec, "model_path": str(te.MODEL_DIR /
-                                                                             Path(ec["model_path"]).name)}))
+    cfg = te.flat_floor(te.TrikeEnvConfig.from_dict({**ec, "model_path": str(C.MODEL)}))
     cfg = cfg.replace(domain_randomization=False, observation_noise=True, delay_steps_fixed=10)
     act = C.policy_act(*build_policy(bundle, te.TrikeEnv(cfg)))
+    made = []
 
     def make(command):
-        return te.TrikeEnv(cfg), act
+        env = te.TrikeEnv(cfg)
+        made.append(env)
+        return env, act
 
     out = {}
     for s0 in seeds:
         t0 = time.time()
+        made.clear()
         res = demo_course.run(make, f"policy {bundle['zip'].name} (sweep loaders)", LOOP, minutes, int(s0),
                               segment_s=segment_s)
         res["_wall_s"] = round(time.time() - t0, 1)
+        res["_delay_steps_used"] = [int(e.delay_steps) for e in made]
+        res["_physics_dt_s"] = sorted({float(e.physics_dt) for e in made})
         out[int(s0)] = res
         progress(f"demo course seed0 {s0}: valid={res['valid']} minutes={res['minutes']} {res['_wall_s']}s")
     return out
@@ -231,20 +269,32 @@ def run_courses(bundle: dict, seeds=HEAT_SEEDS, segment_s=20.0, minutes=None, pr
 
 # ========================================================================================================= readings
 def heat_reading(courses: dict) -> dict:
-    """H1 on demo courses {seed0: demo_course result}, by E3's ``course_row`` and rule (runners/E3/run_e3.py)."""
+    """H1 on demo courses {seed0: demo_course result}, by E3's ``course_row`` and rule (runners/E3/run_e3.py).
+    A course run on a loop other than ``LOOP`` (its own ``loop`` field) is refused (ValueError): the loop's walking
+    speed the reading states is ``LOOP``'s, and E3's C2 weights 90 s walking and 30 s standing."""
+    want_loop = [[n, float(t)] for n, t in LOOP]
+    for s0, d in courses.items():
+        got_loop = [[n, float(t)] for n, t in d.get("loop", [])]
+        if got_loop != want_loop:
+            raise ValueError(f"the course of seed0 {s0} was run on the loop {got_loop}, not E3's {want_loop}: H1 is not "
+                             "read on it")
+    walk_seg = LOOP[0][0]
     rows = {}
     for s0, d in sorted(courses.items()):
         segs = d["segments"]
         base = {"seed0": int(s0), "valid": bool(d["valid"]), "fallen_segments": list(d["fallen_segments"]),
                 "minutes": d["minutes"], "segment_speed_mps": {k: s.get("speed_mps") for k, s in segs.items()},
-                "segment_fell": {k: bool(s["fell"]) for k, s in segs.items()}}
+                "segment_fell": {k: bool(s["fell"]) for k, s in segs.items()},
+                "segment_termination": {k: s.get("termination") for k, s in segs.items()},
+                "unstable_segments": [k for k, s in segs.items() if s.get("termination") == C.UNSTABLE],
+                "delay_steps_used": d.get("_delay_steps_used")}
         if not (all(s.get("measured") for s in segs.values()) and d["minutes"] is not None):
             rows[str(s0)] = {**base, "measured": False, "meets_on_course": False,
                              "why_not": "a segment fell before the measuring window: no heat figure (E3 reading (i))"}
             continue
         h = C.policy_heat(d)
         joints = segs["stand"]["joints"]
-        walk = np.sqrt(np.asarray(segs["walk_0.25"]["tau_drive_sq_mean"], dtype=float))
+        walk = np.sqrt(np.asarray(segs[walk_seg]["tau_drive_sq_mean"], dtype=float))
         stand = np.sqrt(np.asarray(segs["stand"]["tau_drive_sq_mean"], dtype=float))
         meets = bool(h["MEETS"] and d["valid"])
         rows[str(s0)] = {
@@ -263,7 +313,8 @@ def heat_reading(courses: dict) -> dict:
                     "(worst drive's loop RMS over its continuous rating; X4-36-L 7.5 N m, X6-60 12 N m, drive side) "
                     "<= 0.80 on BOTH demo courses; a course with a fallen segment does not meet it",
             "evidence": EVIDENCE["H1"],
-            "loop": {"walk_command_mps": LOOP_WALK_MPS, "walk_s": LOOP[0][1], "stand_s": LOOP[1][1],
+            "loop": {"segments": want_loop, "walk_segment": walk_seg, "walk_command_mps": loop_walk_mps(),
+                     "walk_s": LOOP[0][1], "stand_s": LOOP[1][1],
                      "minutes": "one pack's runtime on the loop", "room_c": C.ROOM_C, "method": "A",
                      "time_constant_s": C.SCORED_TC_S},
             "lines": {"C1_c": C.C1_LIMIT_C, "C2": C.C2_LIMIT}, "courses": rows,
@@ -276,7 +327,10 @@ def heat_reading(courses: dict) -> dict:
 def speed_reading(logs: list) -> dict:
     """H2 on E1-style episode logs (``run_episodes``): per seed block, each of the 12 leg drives' p99 and peak speed
     (rpm) at r = 1.0, walking 0.25 m/s and standing weighted 0.75 / 0.25 with the block's episodes pooled
-    (``candidate_checks.speed_check``, as runners/E2/e2_run.py ``cmd_desk``); walking 0.15 m/s beside."""
+    (``candidate_checks.speed_check``, as runners/E2/e2_run.py ``cmd_desk``); walking 0.15 m/s beside. A block with an
+    episode that ended "unstable_simulation" (a harness failure, not a fall) is not read: E2(a) took no speed from
+    such a block (``cmd_desk`` asserts there is none, over all three conditions), so it has no figures here, only
+    the episodes listed."""
     acts = logs[0]["actuators"]
     rpm_bin = float(logs[0]["rpm_bin"])
     for lg in logs:
@@ -288,6 +342,15 @@ def speed_reading(logs: list) -> dict:
         sel = {c: [lg for lg in logs if lg["block"] == blk and lg["condition"] == c] for c in SPEED_CONDITIONS}
         if not sel["walk_0.25"] or not sel["stand"]:
             continue
+        seeds = sorted({lg["seed"] for c in SPEED_WEIGHTS for lg in sel[c]})
+        falls = [f"{lg['condition']} {lg['seed']}" for c in SPEED_WEIGHTS for lg in sel[c] if lg["fell"]]
+        unstable = [f"{lg['condition']} {lg['seed']}" for c in SPEED_CONDITIONS for lg in sel[c] if lg.get("unstable")]
+        if unstable:
+            blocks[blk] = {"read": False, "why_not": "an episode ended \"unstable_simulation\" (a harness failure, not "
+                                                     "a fall): E2(a) reads no speed from such a block",
+                           "seeds": seeds, "unstable_episodes": unstable, "falls_in_these_episodes": falls,
+                           "pass_every_drive": None}
+            continue
         hists = {c: np.sum([np.asarray(lg["rpm_hist"]) for lg in v], axis=0) for c, v in sel.items() if v}
         peaks = [np.asarray(lg["rpm_peak"]) for c in SPEED_WEIGHTS for lg in sel[c]]
         sc = C.speed_check([hists["walk_0.25"], hists["stand"]], [SPEED_WEIGHTS["walk_0.25"], SPEED_WEIGHTS["stand"]],
@@ -298,12 +361,10 @@ def speed_reading(logs: list) -> dict:
             lr = min(C.CAP_RPM / p99 if p99 > 0 else math.inf, C.PEAK_FACTOR * C.CAP_RPM / pk if pk > 0 else math.inf)
             drives[a] = {"drive": C.drive_of(a), "p99_rpm": p99, "peak_rpm": pk, "p99_pass": sc["p99_pass"][i],
                          "peak_pass": sc["peak_pass"][i], "largest_r_the_check_allows": None if math.isinf(lr) else lr}
-        b = {"seeds": sorted({lg["seed"] for c in SPEED_WEIGHTS for lg in sel[c]}), "drives": drives,
-             "pass_every_drive": sc["pass"],
+        b = {"read": True, "seeds": seeds, "drives": drives, "pass_every_drive": sc["pass"],
              "worst_p99": max(((d["p99_rpm"], a) for a, d in drives.items())),
              "worst_peak": max(((d["peak_rpm"], a) for a, d in drives.items())),
-             "falls_in_these_episodes": [f"{lg['condition']} {lg['seed']}" for c in SPEED_WEIGHTS for lg in sel[c]
-                                         if lg["fell"]]}
+             "falls_in_these_episodes": falls, "unstable_episodes": []}
         if "walk_0.15" in hists:
             s15 = C.speed_check([hists["walk_0.15"]], [1.0], [np.asarray(lg["rpm_peak"]) for lg in sel["walk_0.15"]],
                                 rpm_bin, ones)
@@ -312,11 +373,15 @@ def speed_reading(logs: list) -> dict:
         blocks[blk] = b
     return {"rule": "E2(a)'s speed check at today's drives (r = 1.0), on every leg drive: p99 <= 83 rpm and peak <= "
                     "91.3 rpm (1.1 x 83); walking 0.25 m/s and standing weighted 0.75 / 0.25, the block's four "
-                    "episodes of each pooled; read on each seed block (E2(a) needs both)",
+                    "episodes of each pooled; read on each seed block (E2(a) needs both); a block with an "
+                    "\"unstable_simulation\" episode is not read (E2(a) took none)",
             "evidence": EVIDENCE["H2"], "lines": {"p99_rpm": C.CAP_RPM, "peak_rpm": C.PEAK_FACTOR * C.CAP_RPM},
             "rpm_bin": rpm_bin, "blocks": blocks,
-            "pass_every_drive_both_blocks": bool(len(blocks) == 2 and all(b["pass_every_drive"]
-                                                                          for b in blocks.values())),
+            "unstable_episodes": sum(len(b["unstable_episodes"]) for b in blocks.values()),
+            "blocks_not_read": [k for k, b in blocks.items() if not b["read"]],
+            "pass_every_drive_both_blocks": (None if any(not b["read"] for b in blocks.values()) else
+                                             bool(len(blocks) == 2 and all(b["pass_every_drive"]
+                                                                           for b in blocks.values()))),
             "x6_note": "the 83 rpm line is applied to the X6-60 fore elbows too, as E2 did (prereg item 6); their own "
                        "allowance, 0.70 x 176 rpm x 42 / 48 = 108 rpm (rl/analysis/gait_pipe1.py RPM_ALLOW), is shown "
                        "beside it there and is not a line here",
@@ -401,16 +466,23 @@ def clash_reading(logs: list, geom=None, progress=print) -> dict:
         sel = np.isin(ep_of, [i for i, lg in enumerate(logs) if lg["condition"] == cond])
         by_cond[cond] = {"episodes": sum(lg["condition"] == cond for lg in logs),
                          "falls": sum(lg["fell"] for lg in logs if lg["condition"] == cond),
+                         "unstable": sum(bool(lg.get("unstable")) for lg in logs if lg["condition"] == cond),
                          "samples": int(sel.sum()), **{k: {kk: v[kk] for kk in ("least_mm", "under_0mm", "under_5mm")}
                                                       for k, v in _clash_summary(B, LB, sel).items()
                                                       if k in ("#9", "#10")}}
     return {"rule": "E1's logging on this one controller: #9 (either side) and #10 clearance at every logged pose, "
                     "capped at 50 mm; a stop is ACCEPTABLE on a controller if the least clearance with it applied is "
                     ">= 5 mm and it clips at most 1 % of the samples (E1 needs it on every controller); a clash is "
-                    "REACHED if two of E1's five controllers overlap (< 0 mm), which one policy cannot show alone",
+                    "REACHED if two of E1's five controllers overlap (< 0 mm), which one policy cannot show alone; "
+                    "an \"unstable_simulation\" ending counts as a fall and is flagged, and a pose with a non-finite "
+                    "angle is dropped and counted (E1, prereg section 3 item 4)",
             "evidence": EVIDENCE["H3"],
             "lines": {"clear_mm": C.CLEAR_MM, "clip_share": C.CLIP_SHARE, "cap_mm": 1000.0 * C._cp().CAP_M},
-            "episodes": len(logs), "falls": int(sum(lg["fell"] for lg in logs)), "samples": int(len(Q)),
+            "episodes": len(logs), "falls": int(sum(lg["fell"] for lg in logs)),
+            "unstable": int(sum(bool(lg.get("unstable")) for lg in logs)),
+            "unstable_episodes": [f"{lg['condition']} {lg['seed']}" for lg in logs if lg.get("unstable")],
+            "q_nonfinite_dropped": int(sum(int(lg.get("q_nonfinite_dropped", 0)) for lg in logs)),
+            "samples": int(len(Q)),
             "all": _clash_summary(B, LB), "fallen_left_out": _clash_summary(B, LB, ~fell),
             "stops": stops, "joint_percentiles_deg": perc, "by_condition": by_cond,
             "lower_bound_note": "supporting (E1 added it after a result, e1_beyond_cap.json): the least "
@@ -471,6 +543,62 @@ def git_state() -> dict:
         return {"build_tree_clean": None, "changed_paths": None}
 
 
+LOADED_MODULES = ("trike_env", "gait_pipe1", "sweep", "demo_course", "gait_report", "gait_core", "gait_metrics",
+                  "telemetry.thermal", "telemetry.power", "telemetry.loads", "thermal_ambient", "form_factor_study",
+                  "check_packaging60", "candidate_checks")
+
+
+def _rel(p: Path) -> str:
+    p = Path(p).resolve()
+    repo = BUILD.parents[1].resolve()
+    return str(p.relative_to(repo)) if p.is_relative_to(repo) else str(p)
+
+
+def loaded_modules() -> dict:
+    """The file each of the build modules the readings use was actually loaded from (a ``TRIKE_ENV_DIR`` export's
+    copy, if one was), with its sha256 now."""
+    out = {}
+    for name in LOADED_MODULES:
+        f = getattr(sys.modules.get(name), "__file__", None)
+        if f:
+            out[name] = {"path": _rel(Path(f)), "sha256": C.sha256_file(Path(f))}
+    return out
+
+
+def run_state(bundle: dict) -> dict:
+    """The commit, the build tree's state and the sha256 of this file, the frozen code and the build tools
+    (``candidate_checks.provenance``), with the env actually loaded and the torch, stable-baselines3 and gymnasium
+    versions that build and run the policy."""
+    import gymnasium
+    import stable_baselines3
+    import torch
+    te = sys.modules.get("trike_env")
+    prov = C.provenance(runner=HERE, extra={"run_record": bundle["record"]})
+    prov.update(torch=torch.__version__, stable_baselines3=stable_baselines3.__version__,
+                gymnasium=gymnasium.__version__)
+    tf = Path(te.__file__).resolve() if te is not None else None
+    prov["environment"] = {"TRIKE_ENV_DIR": os.environ.get("TRIKE_ENV_DIR"),
+                           "from_TRIKE_ENV_DIR": bool(os.environ.get("TRIKE_ENV_DIR")),
+                           "trike_env_path": _rel(tf) if tf else None,
+                           "trike_env_sha256": C.sha256_file(tf) if tf else None,
+                           "tree_trike_env_sha256": C.sha256_file(BUILD / "rl" / "trike_env.py")}
+    return {"git": git_state(), "provenance": prov}
+
+
+def state_changes(start: dict, end: dict) -> list:
+    """What differs between two ``run_state`` readings: the commit, the tree's changed paths, a file's sha256."""
+    out = []
+    if start["provenance"]["commit"] != end["provenance"]["commit"]:
+        out.append(f"commit {start['provenance']['commit']} -> {end['provenance']['commit']}")
+    if start["git"] != end["git"]:
+        out.append(f"build tree {start['git']} -> {end['git']}")
+    a, b = start["provenance"]["sha256"], end["provenance"]["sha256"]
+    out += [f"sha256 of {k} changed" for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
+    ea, eb = start["provenance"]["environment"], end["provenance"]["environment"]
+    out += [f"environment {k} changed" for k in ea if ea[k] != eb.get(k)]
+    return out
+
+
 def _f(x, nd=2):
     return "-" if x is None else f"{x:.{nd}f}"
 
@@ -480,8 +608,14 @@ def markdown(res: dict) -> str:
     L = [f"# Hardware readings: {res['label']}", "",
          f"{res['date']}, `rl/analysis/hardware_readings.py` (sha256 `{res['tool_sha256'][:16]}`), commit "
          f"`{(res['provenance']['commit'] or 'unknown')[:8]}`"
-         f"{'' if res['git'].get('build_tree_clean') else ' (build tree not clean)'}. **SIMULATION** and **DESK** "
-         "only; nothing is measured. " + NOT_A_VERDICT, "",
+         f"{'' if res['git'].get('build_tree_clean') else ' (build tree not clean)'}, read before the run. "
+         "**SIMULATION** and **DESK** only; nothing is measured. " + NOT_A_VERDICT, ""]
+    env = res["provenance"].get("environment", {})
+    L += [f"Env `{env.get('trike_env_path')}` (sha256 `{(env.get('trike_env_sha256') or '')[:16]}`"
+          + (f"; TRIKE_ENV_DIR `{env['TRIKE_ENV_DIR']}`" if env.get("TRIKE_ENV_DIR") else "; the tree's") + ")."
+          + ("" if res.get("state_at_end", {}).get("same_as_at_start", True) else
+             " **The tree or a recorded file changed during the run:** " + "; ".join(res["state_at_end"]["changes"])
+             + "."), "",
          f"Policy `{pol['zip']}` (sha256 `{pol['zip_sha256'][:16]}`), VecNormalize `{pol['vecnormalize']}` "
          f"(`{pol['vecnormalize_sha256'][:16]}`), run record `{pol['run_record']}` (`{pol['run_record_sha256'][:16]}`); "
          f"{pol['inputs']} inputs. Model `{res['model']['path']}` (`{res['model']['sha256'][:16]}`).", ""]
@@ -499,11 +633,17 @@ def markdown(res: dict) -> str:
                 L.append(f"| {s0} | - | - | - | - | - | no ({r['why_not']}) |")
                 continue
             dm = r["deciding"]
-            L.append(f"| {s0} | {_f(r['segment_speed_mps']['walk_0.25'], 4)} | {_f(r['C1_c'])} ({r['C1_joint']}) | "
+            L.append(f"| {s0} | {_f(r['segment_speed_mps'][h['loop']['walk_segment']], 4)} | {_f(r['C1_c'])} "
+                     f"({r['C1_joint']}) | "
                      f"{_f(r['C2'], 4)} ({r['C2_joint']}) | {dm['joint']} {_f(dm['ratio'], 4)} | {dm['mirror']} "
                      f"{_f(dm['mirror_ratio'], 4)} | {'met' if r['meets_on_course'] else 'not met: ' + r['why_not']} |")
         L += ["", f"Worst of the two: C1 {_f(h['worst_C1_c'])} C, C2 {_f(h['worst_C2'], 4)}. E3's rule on both "
                   f"courses: **{'met' if h['e3_rule_met_on_both_courses'] else 'not met'}**."]
+        uns = [f"{s0}: {', '.join(r['unstable_segments'])}" for s0, r in h["courses"].items() if r["unstable_segments"]]
+        dl = sorted({x for r in h["courses"].values() for x in (r.get("delay_steps_used") or [])})
+        L += ["", f"Delay each segment ran with: {', '.join(f'{x} ms' for x in dl) or 'not recorded'} (1 ms steps). "
+                  "Segments ended \"unstable_simulation\" (counted as falls, as E3 counts them): "
+                  + ("; ".join(uns) if uns else "none") + "."]
         if ref:
             w = ref["worst_of_four"]
             L += ["", f"Beside it, the four fore128 policies (E3, stored; DESK): worst C1 {w['H1_C1_c'][0]:.2f} C "
@@ -522,16 +662,25 @@ def markdown(res: dict) -> str:
               "| Drive | " + " | ".join(f"Block {b}: p99 / peak, rpm" for b in blks) + " | Largest r allowed "
               "(supporting) |", "|---|" + "---|" * len(blks) + "---|"]
         for a in C.LEG_ACTUATORS:
-            cells = []
+            cells, lrs = [], []
             for b in blks:
+                if not h["blocks"][b]["read"]:
+                    cells.append("not read")
+                    continue
                 d = h["blocks"][b]["drives"][a]
                 flag = "" if d["p99_pass"] and d["peak_pass"] else " **over**"
                 cells.append(f"{d['p99_rpm']:.1f} / {d['peak_rpm']:.2f}{flag}")
-            lrs = [h["blocks"][b]["drives"][a]["largest_r_the_check_allows"] for b in blks]
+                lrs.append(d["largest_r_the_check_allows"])
             lr = min((x for x in lrs if x is not None), default=None)
             L.append(f"| {a} ({C.drive_of(a)}) | " + " | ".join(cells) + f" | {_f(lr, 3)} |")
+        both = h["pass_every_drive_both_blocks"]
         L += ["", "Every drive under both lines on both blocks: **"
-              + ("yes" if h["pass_every_drive_both_blocks"] else "no") + "**."]
+              + ("not read" if both is None else "yes" if both else "no") + "**."]
+        for b in blks:
+            v = h["blocks"][b]
+            L.append(f"Block {b}: falls {', '.join(v['falls_in_these_episodes']) or 'none'}; \"unstable_simulation\" "
+                     f"{', '.join(v['unstable_episodes']) or 'none'}"
+                     + ("" if v["read"] else f" (**not read**: {v['why_not']})") + ".")
         if ref:
             w = ref["worst_of_four"]
             L += ["", f"Beside it, the four fore128 policies (E2(a), stored, hip pitch and knee drives only; the hip "
@@ -541,8 +690,9 @@ def markdown(res: dict) -> str:
     if "H3" in R:
         h = R["H3"]
         L += ["## H3 Clash logging (E1; SIMULATION logs, DESK geometry)", "",
-              f"{h['episodes']} episodes ({h['falls']} fell), {h['samples']} poses every 10 ms. Clearances are capped "
-              "at 50 mm as in E1 (50.00 means 50 mm or more).", "",
+              f"{h['episodes']} episodes ({h['falls']} fell; {h['unstable']} ended \"unstable_simulation\", counted as "
+              f"falls as E1 counts them), {h['samples']} poses every 10 ms ({h['q_nonfinite_dropped']} non-finite poses "
+              "dropped). Clearances are capped at 50 mm as in E1 (50.00 means 50 mm or more).", "",
               "| Clash | Least, mm | Under 0 mm | Under 5 mm | Lower bound beyond the cap, mm (supporting) |",
               "|---|---|---|---|---|"]
         for c in ("#9", "#10"):
@@ -573,9 +723,10 @@ def readings(bundle: dict, which=READINGS, label=None, out: Path | None = None, 
     """Run what the requested readings need and return the result (written to ``out`` if given)."""
     t_start = time.time()
     code_sha = check_frozen_code()
+    te = env_module()               # the sweep's loaders first, so TRIKE_ENV_DIR is honoured on --zip too
     import torch
-    import trike_env as te
     torch.set_num_threads(1)
+    start = run_state(bundle)       # read before anything runs; read again at the end
     inputs = int(te.TrikeEnv(C.policy_env_config(bundle["env_config"], C.MODEL)).observation_space.shape[0])
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -615,8 +766,12 @@ def readings(bundle: dict, which=READINGS, label=None, out: Path | None = None, 
             for s0, d in courses.items():
                 (out / f"demo_course_seed{s0}.json").write_text(json.dumps(d, indent=1, default=float) + "\n")
     res["fore128_reference"] = fore128_reference()
-    res["git"] = git_state()
-    res["provenance"] = C.provenance(runner=HERE, extra={"run_record": bundle["record"]})
+    res["git"], res["provenance"] = start["git"], start["provenance"]
+    end = run_state(bundle)
+    changes = state_changes(start, end)
+    res["state_at_end"] = {"same_as_at_start": not changes, "changes": changes,
+                           **({"git": end["git"], "commit": end["provenance"]["commit"]} if changes else {})}
+    res["modules_loaded"] = loaded_modules()
     res["wall_s"] = round(time.time() - t_start, 1)
     if out is not None:
         (out / "hardware_readings.json").write_text(jdump(res))
@@ -665,6 +820,9 @@ def main(argv=None) -> int:
     if "H2" in R:
         h = R["H2"]
         for b, v in h["blocks"].items():
+            if not v["read"]:
+                print(f"H2 speed, block {b}: not read ({v['why_not']}: {', '.join(v['unstable_episodes'])})")
+                continue
             print(f"H2 speed, block {b} (DESK on SIMULATION logs): worst p99 {v['worst_p99'][0]:.1f} rpm "
                   f"({v['worst_p99'][1]}), worst peak {v['worst_peak'][0]:.2f} rpm ({v['worst_peak'][1]}); every "
                   f"drive under 83 / 91.3: {'yes' if v['pass_every_drive'] else 'no'}")
@@ -673,6 +831,8 @@ def main(argv=None) -> int:
         print(f"H3 clash (SIMULATION logs, DESK geometry): {h['samples']} poses; least #9 {_f(h['all']['#9']['least_mm'])}"
               f" mm, #10 {_f(h['all']['#10']['least_mm'])} mm (capped at 50); under 5 mm "
               f"{h['all']['#9']['under_5mm']['share']:.4%} / {h['all']['#10']['under_5mm']['share']:.4%}")
+    if not res["state_at_end"]["same_as_at_start"]:
+        print("WARNING: the tree or a recorded file changed during the run: " + "; ".join(res["state_at_end"]["changes"]))
     print(f"wrote {Path(a.out) / 'hardware_readings.json'} and hardware_readings.md ({res['wall_s']:.0f} s)")
     return 0
 
