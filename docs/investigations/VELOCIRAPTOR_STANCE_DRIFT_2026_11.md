@@ -23,8 +23,8 @@ There are two certify runs of the Velociraptor stance, on `main` 02d5551e:
 Both certify (replication 2) on their robust_best handoffs, taken at 100k steps (seed 42) and 300k steps (seed 46).
 Both handoffs also pass the fresh-seed audit (seeds 7042-7081): 40/40 clean at every heading, LCB 0.9278.
 
-Neither run ever beat the zero-action statue (3241.68 ± 2.76): 1 of 110 evaluations reached it on seed 42 and none
-on seed 46. Each run's handoff is a statue clone, with action offsets of 0.26° and 0.56° RMS.
+Only one of 220 evaluations reached the zero-action statue (3241.68 ± 2.76): seed 42's at 100k, by 0.05. Each run's
+handoff is a statue clone, with action offsets of 0.26° and 0.56° RMS.
 
 ## 2. What the raptor learns
 
@@ -34,7 +34,7 @@ From then on, at an action std of about 0.08-0.10, both learn a toe-loaded, forw
 
 - the centre of mass moves 4-5 cm forward (0.060 → 0.098-0.108 m);
 - one metatarsal pad carries 0.000 of its foot's load (statue 0.28);
-- both hips pitch +5 to +7°, and the ankles carry −1.7 to −3.1° (toe-ward) at 1-3M.
+- both hips pitch +5 to +7°, and the ankles carry −1.3 to −3.1° (toe-ward, L/R mean) at 1-3M.
 
 The lean recovers only 6.9 → 5.3° (hip) from 1M to 11M, as the std falls to 0.03 and the learning rate to its floor.
 
@@ -51,10 +51,14 @@ per episode, almost all of it in `leg_home_pose`: −26.9 / −26.5 of the late 
 **What differs from the T. rex.** It faced the same noise pressure, more of it, and did not drift. What differs is
 the leg term:
 
-| Leg term | 2° on both hip pitches costs | Restoring gradient near the observed offset |
-|---|---|---|
-| Raptor, 0.5 / 0.20 rad | 3.75 per episode | 1.9-3.7 per episode per degree |
-| T. rex LTSB, 1.0 / 0.05 | 96.5 per episode | 41-57 per episode per degree |
+| Leg term (both hip pitches moved) | 2° costs, per episode | Restoring gradient at 1-2°, per episode per degree | At 5-7° |
+|---|---|---|---|
+| Raptor, 0.5 / 0.20 rad | 3.75 | 1.9-3.7 | 7.9-9.2 |
+| Arm A: 1.0 / 0.05, narrow only | 96.4 | 54-75 | 14.5 → 1.1 |
+| T. rex LTSB: 1.0 / 0.05 with a 0.25 × 6 broad part, on the settled pose | 73.2 | 41-57 | 12.8 → 3.3 |
+
+Arm A is a barrier against the onset, not a recall from an established lean: past about 6° it pulls back less than
+the raptor's own term. The broad part (arm C, §6) restores the recall.
 
 There is also no raptor term that reads where the load sits under each foot. The T. rex's per-foot CoP band
 needs a box sole, which the raptor does not have.
@@ -63,8 +67,8 @@ needs a box sole, which the raptor does not have.
 
 | Hypothesis | Verdict | Key numbers |
 |---|---|---|
-| The lean avoids falls | Refuted | Training falls *rose* during the drift (seed 42 1.5% at 0-0.2M → 18.7% at 0.5-1M; seed 46 → 17.0% at 0.2-0.5M), mostly nosedives. They fell below 1% only after 4M. At σ 0.10 the finals stand 21-26/40 against the statue's 40/40. Subtracting the hip offset restores the seed 46 final to 39-40/40. |
-| Noise-time reward pays for it | Supported for the feedback | +172 and +193 (above). Held open-loop, the same posture gains nothing (2955 against 2990). |
+| The lean avoids falls | Refuted | Training falls *rose* during the drift (seed 42 1.5% at 0-0.2M → 18.7% at 0.5-1M; seed 46 → 17.0% at 0.2-0.5M), nosedives and excessive tilt (nosedives dominate from 1M). They settle near 0.5-1.3% per million from 4M, with rebounds (seed 42 3.4% at 8-9M). At σ 0.10 on the certification panel with paired noise the finals stand 21-26/40 against the statue's 40/40 (16-27/40 against 38/40 on 7042-7081 with an independent noise stream). Subtracting the hip offset restores the seed 46 final to 39/40 (40/40 holding the hips at 0). |
+| Noise-time reward pays for it | Supported for the feedback | +172 and +193 (above). The posture alone buys nothing: the statue with its hip pitch held at +0.10 loses 35 (2955 against 2990). |
 | Weak leg restoring force | Supported; the difference from the T. rex | The table above. The noisy-against-deterministic leg-term gap is 0.5% on the raptor, against 22% on the T. rex. |
 | The hip is the lever that unloads the pad | Corrected: the ankle | Open-loop holds on the statue: a toe-ward ankle hold of 0.5-2.5° drops the pad share from 0.24 to 0.085. A hip-pitch hold loads the pad. Two reset seeds only. |
 | The critic prefers the lean | Supported; an early warning | V(ankle_minus_0.03) − V(statue) stays above 0 from 0.139M (seed 42) and 0.172M (seed 46). Every T. rex run (r10 s43/s44, r11 A/B/C) stays below 0. |
@@ -78,7 +82,7 @@ Six-heading certificate of each checkpoint, rolled offline at 02d5551e:
 
 | Checkpoint (both seeds) | Certificate | Failing bars | Reward − statue |
 |---|---|---|---|
-| Handoff (100k / 300k) | PASS 40/40 (3042-3081 and 7042-7081) | — | −0.4 / −9.7 |
+| Handoff (100k / 300k) | PASS 40/40 (3042-3081 and 7042-7081) | — | −0.4 / −9.7 (on 7042-7081) |
 | 1M | FAIL 1/40 and 0/40 | `min_support_geom_duty` 0 (bar 0.5), `min_support_geom_coverage` 0.667 (bar 0.8) | −107.5 / −32.2 |
 | 3M, 6M | FAIL 0/40 | the same | −30.5 to −37.5 |
 | 11M final | FAIL 0/40 at every heading | the same, on 240 of 240 episodes | −27.4 / −27.6 |
@@ -90,11 +94,11 @@ Six-heading certificate of each checkpoint, rolled offline at 02d5551e:
 - the reward gap: the rail is 0.60 of the statue;
 - whether the policy does anything: the statue passes 40/40;
 - a partial pad shift: the certified seed 46 handoff's lighter pad sits at 0.169 against the statue's least 0.267;
-- robustness: under σ 0.10 the seed 46 handoff stands 30/40 against the statue's 38/40, and under lateral
-  pushes of 0.4 m/s it stands 0-1/10 against 9/10.
+- robustness: under σ 0.10 (7042-7081, independent noise) the seed 46 handoff stands 30/40 against the statue's
+  38/40, and under lateral pushes of 0.4 m/s it stands 0-1/10 against 9/10.
 
-The six headings are identical for these heading-free policies (largest per-seed spread 0.02), so archive sweeps
-can roll fewer episodes with `--episodes 8`.
+The six headings are identical for these heading-free policies (largest per-seed spread 0.02). A quick look at an
+archive can therefore roll fewer episodes with `--episodes 8`, but judging a screen rolls the full 40 (§5).
 
 ## 5. The screens
 
@@ -121,7 +125,7 @@ recipe kept its rail the same way, and 1950 stays under 0.60 × 3728.4.
 
 Exact re-scoring of the recorded control trajectories under arm A's term:
 
-- the drifted checkpoints are priced at −356 to −459 per episode, against −27 to −38;
+- the drifted checkpoints are priced at −356 to −459 per episode, against −27 to −108 under the current term;
 - seed 42's +172 noise trade turns into −189 on fresh seeds.
 
 ### Launch
@@ -130,7 +134,7 @@ Run four Colab sessions, two at a time, with these settings. Seeds 43 and 44 are
 certification takes two seeds the screens did not train.
 
 ```python
-REPO_REF = "<arm A or arm B commit sha>"
+REPO_REF = "ae95d3a23a1a827f1c24f258c2170fbe29bdf101"   # arm A; arm B: "ca6c37cddbfb67721800260181501cc42ebea0f3"
 SPECIES = "velociraptor_mongoliensis"
 EMBODIMENT = "anatomical"
 ALGORITHM = "ppo"
@@ -144,45 +148,69 @@ RETRAIN_FROM = ""
 QUICK_TEST = False
 ```
 
-Leave `[curriculum] timesteps` at 11M and stop the session once `models/stage1_2000000_steps.zip` is saved,
-about 2 h on an L4. A shorter budget would compress the cosine learning rate and flatter the arm.
+`REPO_REF` takes the full 40-character sha: the notebook fetches it by name, and a short sha is not a ref. A later
+commit on this branch that leaves the configs alone trains the same arm; the judge reads the arm from the run's
+recorded digests, not from the commit.
 
-The archive rule keeps the 0.5M, 1M, 1.5M and 2M checkpoints beside the newest five.
+Leave `[curriculum] timesteps` at 11M and stop the session once `models/stage1_2000000_steps.zip` is saved,
+about 2 h on an L4. A shorter budget would compress the cosine learning rate and flatter the arm. The archive rule
+keeps the 0.5M, 1M, 1.5M and 2M checkpoints beside the newest five, and every file the judge reads is written as
+training goes.
+
+**Stopping.** A manual stop skips the flush the notebook's own halt does, so:
+
+1. once `models/stage1_2000000_steps.zip` is listed (in Drive itself, not only the Colab file pane), interrupt the
+   training cell (Runtime > Interrupt execution);
+2. run `from google.colab import drive; drive.flush_and_unmount()` in a new cell;
+3. then end the runtime (Runtime > Manage sessions). `AUTO_DISCONNECT` does not fire after an interrupt.
+
+Waiting for the 2.1M checkpoint before stopping is also safe: the archive keeps the 2M pair.
+
+**If a session drops before 2M,** start a fresh runtime with the same settings (`REPO_REF`, `RUN_ID`, `RUN_KIND`,
+`SEED`, `CRITIC_PHASE`) and `RESUME_STAGE = "stance"`; the resume keeps the 11M schedule and the probe's earlier
+rows. A session that died before its first 100k checkpoint leaves a stage directory with no model, which a relaunch
+under that `RUN_ID` refuses: give it a new one (`vr_screenA_s43b`).
 
 ### Judging
 
-1. Copy the stage directory (`ppo_screen/<run>/01_stance`) from Drive.
-2. Roll the 1M and 2M archives, from the arm's commit:
+From the root of a checkout of this branch's tip (both arms share the task 04770e4f the report rolls):
 
-   ```bash
-   GR="python environments/shared/scripts/stance_gate_report.py --species velociraptor_mongoliensis --embodiment anatomical"
-   $GR --model $STAGE/models/stage1_1000000_steps.zip --vecnorm $STAGE/models/stage1_vecnormalize_1000000_steps.pkl --out-dir OUT/1M
-   $GR --model $STAGE/models/stage1_2000000_steps.zip --vecnorm $STAGE/models/stage1_vecnormalize_2000000_steps.pkl --out-dir OUT/2M
-   ```
+```bash
+STAGE=/path/to/ppo_screen/vr_screenA_s43/01_stance   # copied whole from Drive
+OUT=/path/to/judging/vr_screenA_s43                  # outside the run directory: the report refuses one inside it
+GR="python environments/shared/scripts/stance_gate_report.py --species velociraptor_mongoliensis --embodiment anatomical"
+$GR --model $STAGE/models/stage1_1000000_steps.zip --vecnorm $STAGE/models/stage1_vecnormalize_1000000_steps.pkl --out-dir $OUT/1M
+$GR --model $STAGE/models/stage1_2000000_steps.zip --vecnorm $STAGE/models/stage1_vecnormalize_2000000_steps.pkl --out-dir $OUT/2M
+python docs/investigations/velociraptor_stance_2026_11/screen_judge.py $STAGE --report-1m $OUT/1M --report-2m $OUT/2M
+```
 
-3. Run the judge, from anywhere:
-
-   ```bash
-   python docs/investigations/velociraptor_stance_2026_11/screen_judge.py $STAGE --report-1m OUT/1M --report-2m OUT/2M
-   ```
-
-The judge prints each readout beside the control's value and the bar.
+Each roll takes about 9-10 minutes on one core and exits 1 when its certificate fails, which a 1M or 2M archive may
+well do: run both regardless, and leave `--episodes` at its default (the judge refuses a report on fewer than 40
+seeds). The judge prints which arm the run trained, each readout beside the control's value and its bar, and the
+verdict: FAIL on any failing readout, INCOMPLETE while a readout's data is missing (the critic probe needs about
+1.2M of training to clear 1M), PASS only with every readout ok, NOT A SCREEN RUN when the recorded digests are
+neither arm's.
 
 **Live readouts.** All must hold:
 
-- the critic lean probe does not turn persistently positive before 1M;
-- hip DC ≤ 2° at 1M;
-- ankle DC ≥ −1° at 1M;
-- the median CoM fore-aft of truncated training episodes over 0.5-1M ≤ 0.075 m.
+| Readout | Control (s42 / s46) | FAIL if |
+|---|---|---|
+| Critic lean probe onset | 139264 / 172032 | before 1M |
+| Hip pitch DC at 1M (L/R mean) | 6.16 / 6.05° | above 2° |
+| The worse ankle's DC at 1M | −2.68 / −3.08° | below −1° |
+| Median CoM fore-aft, truncated training episodes, 0.5-1M | 0.084 / 0.092 m | above 0.075 m |
+| Training fall share, 0.5-1M and 1-2M | 18.7 / 16.7% and 7.8 / 6.4% | above 18.7% or 7.8% (the worse control seed) |
 
-**Offline bars,** at both archives:
+**Offline bars,** at both archives (the certification panel, 40 seeds × 6 headings):
 
-- the lighter metatarsal pad's share is ≥ 0.15 on at least 36 of 40 seeds;
+- the lighter metatarsal pad's share is ≥ 0.15 at every heading on at least 36 of 40 seeds;
 - the duty and coverage bars hold on 40/40;
 - no episode ends early.
 
-Both control seeds fail every readout, and the certified handoffs pass the offline bars (least pad 0.169 and 0.268),
-so the judge separates the two. The thresholds are proposed mid-gap values, not calibrated bars.
+Both control seeds fail every readout but the fall shares (they set those bars); their offline check used the 1M
+and 3M archives, since the 2M was not downloaded. The certified handoffs pass the offline bars (least pad 0.169 and
+0.268). The bars are proposed values set nearer the statue than the drift, not calibrated ones: the pad bar sits
+0.019 under the certified seed 46 handoff, and the hip bar near the pre-drift 0.5M values (1.5 / 1.9°).
 
 **Decision rule:**
 
@@ -191,11 +219,24 @@ so the judge separates the two. The thresholds are proposed mid-gap values, not 
   seeds for 11M. In that run, watch the ankles' `action_ac_rms_per_actuator`: in the control it rose from 0.011 at
   4-5M to 0.17-0.21 at 6M.
 - If arm A fails on the pad share while its hip lean stays under 2°, go to arm C (§6).
-- Reject any arm that falls or hops more than the control.
+- The fall readouts reject an arm that falls more than the control; a hop shows in the offline early ends.
 
-**On this branch,** `test_none_stage_rollout_golden.py` fails for the raptor stance by design. That fixture pins
-every command-free stage's D-D61 rollouts, and both arms change the stance's reward and task digest
-(04770e4f in place of 9bb2c75d). A landing PR recaptures it; the branch does not.
+**On this branch,** these checks fail by design, because both arms change the stance's reward and its task digest
+(04770e4f in place of 9bb2c75d), and none of them is read by training:
+
+- `test_none_stage_rollout_golden.py` (exact and portable) for the raptor stance: it pins every command-free stage's
+  D-D61 rollouts;
+- the CI step `python -m environments.shared.harnesses.digest_snapshot --check` (5 lines at arm A, 6 at arm B) and
+  the two tests that read the same snapshot, `test_task_fingerprint_stage.py` (the raptor stance case) and
+  `test_phase_d_command_plumbing.py::test_every_committed_stage_keeps_its_snapshot_fingerprint`;
+- three `test_walk_stand_block.py` tests: the walk's stand block (`locomotion.toml`) still pays the stance's old
+  leg term, 0.5 / 0.20, and its `stance.toml:NN` citations point at the wrong lines (the arms add comment
+  lines above them).
+
+A landing PR decides whether the walk's stand block takes the arm's leg term (moving the walk's task digest) or
+lists the difference, renumbers the citations, regenerates `configs/digest_snapshot.generated.txt`, recaptures the
+rollout golden, and adds the Velociraptor to the committed maps that `website/docs/training/mirror-symmetry.md`
+names.
 
 ## 6. Not on this branch
 
@@ -222,7 +263,7 @@ every command-free stage's D-D61 rollouts, and both arms change the stance's rew
 
 | Tool | What it showed here |
 |---|---|
-| `stance_gate_report.py` on archived checkpoints (`support_geom_share` / `_duty` in `stance_heading_panel_selected.csv`; geoms r_mtp_pad, r_d3, r_d4, l_mtp_pad, l_d3, l_d4) | the pad share at 0.000 from 1M |
+| `stance_gate_report.py` on archived checkpoints (`support_geom_share` / `_duty` in `stance_heading_panel_selected.csv`; geoms r_mtp_pad, r_toe_d3_geom, r_toe_d4_geom, l_mtp_pad, l_toe_d3_geom, l_toe_d4_geom) | the pad share at 0.000 from 1M |
 | The critic lean probe (`policy_probe.npz` `bank_value_now`; not `bank_value_frozen`, whose sign reverses here) | the earliest warning, at 0.14-0.17M |
 | `gate_progress.npz` `leg_dc_l_r_mean_{hip_pitch,ankle}_deg` (`plot_gate_progress.py`) | the lean, live |
 | `train_episodes.csv` `com_fore_aft_mean_m` | the CoM moving forward, live |
