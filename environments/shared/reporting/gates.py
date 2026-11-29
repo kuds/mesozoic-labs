@@ -234,6 +234,25 @@ def _recorded_stance_v2_gate(
     return None if incomplete else False
 
 
+#: Why a reward or length floor reads only the handed-on checkpoint's
+#: post-training measurement.  ``best_eval_reward`` (and the
+#: ``best_eval_length`` beside it) is the highest of the in-training
+#: evaluation means, so it carries a winner's-curse bias (the expected
+#: maximum of 110-220 evaluations of equally good policies is about 2.5-2.8
+#: standard errors above their mean), and it measures whichever checkpoint
+#: peaked, not the one handed on.  ``mean_reward`` / ``mean_episode_length`` are the
+#: last evaluation's, or the final checkpoint's, or a fabricated 0.0 when
+#: ``evaluations.npz`` is absent.  All of them are report-only: no floor
+#: reads them, and a stage whose handoff was not measured fails as
+#: unmeasured.
+HANDOFF_MEASUREMENT_NOTE = (
+    "the handed-on checkpoint's post-training panel (best_model_reward / best_model_length, "
+    "evaluation_selected.csv) was not measured, and the in-training numbers (best_eval_reward, "
+    "the highest evaluation mean, biased upward; mean_reward, the last evaluation's) are report-only. "
+    "Judge the stage through evaluate_stage_checkpoints, which rolls that panel"
+)
+
+
 def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
     """First finite float among *keys*, or ``None`` when none is present.
 
@@ -242,7 +261,9 @@ def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
     does an absent key: ``build_stage_results_from_eval_data`` leaves the
     velocity/success keys out entirely when the post-training panel did not
     run, and every caller reports the resulting ``None`` as an unmeasured
-    criterion by name (review ER4).
+    criterion by name (review ER4).  A candidate is a measurement of the
+    handed-on checkpoint, never an in-training summary such as
+    ``best_eval_reward`` (:data:`HANDOFF_MEASUREMENT_NOTE`).
 
     Non-finite values fall through too, and that is load-bearing rather than
     tidiness: ``nan < threshold`` is ``False``, so an unfiltered NaN reward
@@ -1818,11 +1839,12 @@ def _reward_rail(
     target = curriculum.get("min_avg_reward")
     if target is None:
         return []
-    reward = _gate_metric(stage_results, "best_model_reward", "best_eval_reward", "mean_reward")
+    # The handed-on checkpoint's post-training reward only (HANDOFF_MEASUREMENT_NOTE).
+    reward = _gate_metric(stage_results, "best_model_reward")
     if reward is None:
         return [
             f"stage {stage} declares min_avg_reward {float(target):.2f} as a {kind_label} rail, "
-            "but no reward measurement is available to check it"
+            f"but no reward measurement is available to check it: {HANDOFF_MEASUREMENT_NOTE}"
         ]
     if reward < float(target):
         return [f"stage {stage} best model reward {reward:.2f} < {kind_label} rail {float(target):.2f}"]
@@ -1964,6 +1986,15 @@ def _reward_and_length_stage_gate(
     so it passed everything.  ``gate_schema`` requires ``min_avg_reward`` for
     this kind, but that check runs at config load and this function is reachable
     without it, so the emptiness is caught here too rather than assumed away.
+
+    The reward and length floors read only the handed-on checkpoint's
+    post-training panel (``best_model_reward``, ``best_model_length``); a
+    stage without one fails them as unmeasured (:data:`HANDOFF_MEASUREMENT_NOTE`).
+    They used to fall back to ``best_eval_reward`` / ``best_eval_length`` and
+    then ``mean_reward`` / ``mean_episode_length``, which passed a floor the
+    handoff was never measured against.  The velocity floor keeps its
+    ``mean_forward_vel`` fallback: ``metrics.json``'s velocity panel is rolled
+    on the handoff checkpoint (``train_base._post_training_eval_panels``).
     """
     failures: list[str] = []
     checked = 0
@@ -1971,19 +2002,23 @@ def _reward_and_length_stage_gate(
     target_reward = curriculum.get("min_avg_reward")
     if target_reward is not None:
         checked += 1
-        reward = _gate_metric(stage_results, "best_model_reward", "best_eval_reward", "mean_reward")
+        reward = _gate_metric(stage_results, "best_model_reward")
         if reward is None:
-            failures.append(f"no reward measurement available to check min_avg_reward {float(target_reward):.2f}")
+            failures.append(
+                f"no reward measurement available to check min_avg_reward {float(target_reward):.2f}: "
+                f"{HANDOFF_MEASUREMENT_NOTE}"
+            )
         elif reward < float(target_reward):
             failures.append(f"best model reward {reward:.2f} < {float(target_reward):.2f}")
 
     target_length = curriculum.get("min_avg_episode_length")
     if target_length is not None:
         checked += 1
-        length = _gate_metric(stage_results, "best_model_length", "best_eval_length", "mean_episode_length")
+        length = _gate_metric(stage_results, "best_model_length")
         if length is None:
             failures.append(
-                f"no episode-length measurement available to check min_avg_episode_length {float(target_length):.1f}"
+                f"no episode-length measurement available to check min_avg_episode_length {float(target_length):.1f}: "
+                f"{HANDOFF_MEASUREMENT_NOTE}"
             )
         elif length < float(target_length):
             failures.append(f"best model episode length {length:.1f} < {float(target_length):.1f}")

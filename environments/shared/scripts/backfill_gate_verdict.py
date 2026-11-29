@@ -41,9 +41,13 @@ evidence the directory already holds, through the one shared judge
   A directory holding only a ``stance_quality/v2`` report is refused: a
   yaw-zero panel certifies nothing for this kind;
 * ``reward_and_length/v1`` — from the selected checkpoint's
-  ``evaluation_selected.csv`` when its rows are hash-bound to the handoff
-  checkpoint, else from ``evaluations.npz`` / ``metrics.json`` (the
-  historical ``best_eval_*`` fallback the judge already accepts);
+  ``evaluation_selected.csv`` ONLY, when its rows are hash-bound to the
+  handoff checkpoint; refused without it.  ``evaluations.npz`` holds only
+  in-training evaluations, whose best mean (``best_eval_reward``) is biased
+  upward and measures whichever checkpoint peaked, so the judge reads no
+  floor from it (``reporting.gates.HANDOFF_MEASUREMENT_NOTE``; it used to,
+  and passed floors the handoff was never measured against).  Re-judge such
+  a directory through the notebook JUDGE branch, which rolls the panel;
 * ``recovery_quality/v1`` — refused: the policy panel's per-seed successes
   the frozen ``gate_resolution.json`` is paired against were never
   persisted, so there is no evidence to re-judge from (re-judge through
@@ -112,6 +116,11 @@ BACKFILL_JUDGED_BY = "backfill"
 
 #: The evidence CSV the verdict is re-derived from for reward gates.
 SELECTED_EVIDENCE_CSV = "evaluation_selected.csv"
+
+#: The reward gate, re-derived from :data:`SELECTED_EVIDENCE_CSV` only: its
+#: floors read the handed-on checkpoint's post-training panel, which
+#: ``evaluations.npz`` does not hold.
+REWARD_AND_LENGTH_GATE_KIND = "reward_and_length/v1"
 
 #: Which ``[curriculum]`` block the verdict is judged under and digests
 #: (D-A22): the one the directory's ``stage_config.json`` recorded, or the
@@ -462,6 +471,15 @@ def backfill_gate_verdict(
         raise BackfillError(
             f"{stage_path} holds neither {SELECTED_EVIDENCE_CSV} nor evaluations.npz, so there is no measurement "
             f"to judge {gate_kind!r} on"
+        )
+    elif gate_kind == REWARD_AND_LENGTH_GATE_KIND:
+        # The floors read only the handed-on checkpoint's post-training panel: evaluations.npz alone would be judged
+        # on nothing (a FAIL naming unmeasured floors), or, before the judge refused it, on the best in-training mean.
+        raise BackfillError(
+            f"{stage_path} holds no {SELECTED_EVIDENCE_CSV}, the post-training panel on the handoff checkpoint that "
+            f"a {gate_kind!r} verdict is judged on; evaluations.npz holds only in-training evaluations, whose best "
+            "mean is biased upward and is report-only. Re-judge the node through the notebook JUDGE branch / "
+            "generate_stage_artifacts with the results evaluate_stage_checkpoints returns, which rolls that panel"
         )
 
     passed, failures = evaluate_stage_gate(

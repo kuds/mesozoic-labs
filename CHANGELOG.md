@@ -7941,6 +7941,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+- **A reward or length floor no longer passes on the best in-training
+  evaluation.** When the handed-on checkpoint's post-training panel
+  (`best_model_reward`, `best_model_length`) was missing, a
+  `reward_and_length/v1` floor and a `recovery_quality/v1` reward rail fell
+  back to `best_eval_reward` / `best_eval_length` and then `mean_reward` /
+  `mean_episode_length`. `best_eval_reward` is the highest of the in-training
+  evaluation means: biased upward (about 2.5-2.8 standard errors over 110-220
+  evaluations of equally good policies), and measured on whichever checkpoint
+  peaked, not the one handed on. `mean_reward` is the last evaluation's, or a
+  fabricated 0.0 with no `evaluations.npz`. Both paths that build the results
+  from `evaluations.npz` alone reached it: `backfill_gate_verdict` on a
+  directory without `evaluation_selected.csv`, and `generate_stage_artifacts`
+  called without `stage_results`. With evaluation means of 1500, 2010 and
+  1990 against a floor of 2000, both judged the stage PASS, and the backfill
+  wrote that verdict. The floors now read only the handoff's measurement and
+  fail as unmeasured without it (`gates.HANDOFF_MEASUREMENT_NOTE`); the
+  in-training numbers are report-only. `backfill_gate_verdict` refuses a
+  `reward_and_length/v1` directory without `evaluation_selected.csv` instead
+  of writing a verdict. The velocity floor keeps its `mean_forward_vel`
+  fallback, which `metrics.json`'s velocity panel measures on the handoff.
+  The notebook's judge always passes the results `evaluate_stage_checkpoints`
+  returns, which hold the handoff's panel, so no verdict it writes changes. No
+  gate digest, task hash or digest-snapshot line moves.
 - **The command-blind warm start reads a critic that keeps the episode phase.**
   A live walk warm-started from a command-free stance whose critic reads the
   phase, with `[ppo] critic_phase` on the walk too (the anatomical

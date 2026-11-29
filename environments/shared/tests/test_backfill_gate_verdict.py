@@ -444,6 +444,24 @@ class TestBackfill:
             backfill_gate_verdict(stage_dir)
         assert read_gate_verdict(stage_dir) is None
 
+    def test_in_training_evaluations_alone_are_refused(self, tmp_path):
+        """evaluations.npz holds no measurement of the handoff: its best mean (2010) used to clear a floor of 2000.
+
+        The last evaluation read 1990 and the handoff was never measured, yet the verdict was written PASS.
+        """
+        import numpy as np
+
+        stage_dir = _stage_dir(tmp_path, curriculum={**RECORDED_CURRICULUM, "min_avg_reward": 2000}, evidence=False)
+        np.savez(
+            stage_dir / "evaluations.npz",
+            results=np.array([[1500.0] * 4, [2010.0] * 4, [1990.0] * 4]),
+            ep_lengths=np.full((3, 4), 1000),
+            timesteps=np.array([100, 200, 300]),
+        )
+        with pytest.raises(BackfillError, match="holds no evaluation_selected.csv.*biased upward"):
+            backfill_gate_verdict(stage_dir)
+        assert read_gate_verdict(stage_dir) is None
+
     def test_evidence_bound_to_another_checkpoint_is_refused(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
         (stage_dir / "models" / "best_model.zip").write_bytes(b"rewritten after the evidence")

@@ -209,12 +209,69 @@ class TestBuildStageResultsFromEvalData:
         (tmp_path / "metrics.json").write_text(json.dumps({"mean_forward_vel": 1.5, "std_forward_vel": 0.1}))
         config = self._velocity_gated()
         results = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=config, timesteps=10)
+        # The handoff's post-training reward, as evaluate_stage_checkpoints fills it; the reward floor reads only that.
+        results["best_model_reward"] = 5.0
 
         _apply_stage_gate(
             stage=2, stage_config=config, stage_results=results, stance_report=None, model_id=VELOCIRAPTOR_MONGOLIENSIS
         )
 
         assert (results["gate_passed"], results["gate_failures"]) == (True, [])
+
+    def test_the_reward_floor_is_unmeasured_without_the_handoffs_panel(self, tmp_path):
+        """No evaluations.npz leaves mean_reward a fabricated 0.0, which used to clear min_avg_reward -1."""
+        from environments.shared.reporting.stage_artifacts import _apply_stage_gate
+
+        (tmp_path / "models").mkdir()
+        (tmp_path / "metrics.json").write_text(json.dumps({"mean_forward_vel": 1.5, "std_forward_vel": 0.1}))
+        config = self._velocity_gated()
+        results = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=config, timesteps=10)
+        assert results["mean_reward"] == 0.0 and "best_model_reward" not in results
+
+        _apply_stage_gate(
+            stage=2, stage_config=config, stage_results=results, stance_report=None, model_id=VELOCIRAPTOR_MONGOLIENSIS
+        )
+
+        assert results["gate_passed"] is False
+        assert results["gate_failures"] and all("no reward measurement" in f for f in results["gate_failures"])
+
+    def test_the_best_in_training_evaluation_does_not_clear_the_floors(self, tmp_path):
+        """The highest evaluation mean is biased upward and measures another checkpoint: report-only.
+
+        The generate_stage_artifacts(stage_results=None) path: the results come from evaluations.npz alone.
+        Evaluation means 1500, 2010 and 1990 against a floor of 2000 passed on the 2010 before.
+        """
+        import numpy as np
+
+        from environments.shared.reporting.stage_artifacts import _apply_stage_gate
+
+        (tmp_path / "models").mkdir()
+        np.savez(
+            tmp_path / "evaluations.npz",
+            results=np.array([[1500.0] * 4, [2010.0] * 4, [1990.0] * 4]),
+            ep_lengths=np.full((3, 4), 1000),
+            timesteps=np.array([100, 200, 300]),
+        )
+        config = {
+            **self._LOCO,
+            "curriculum_kwargs": {
+                "gate_kind": "reward_and_length/v1",
+                "gate_schema_version": 1,
+                "min_avg_reward": 2000.0,
+                "min_avg_episode_length": 500.0,
+            },
+        }
+        results = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=config, timesteps=300)
+        assert results["best_eval_reward"] == 2010.0 and results["best_eval_length"] == 1000.0
+
+        _apply_stage_gate(
+            stage=2, stage_config=config, stage_results=results, stance_report=None, model_id=VELOCIRAPTOR_MONGOLIENSIS
+        )
+
+        assert results["gate_passed"] is False
+        failures = results["gate_failures"]
+        assert any("no reward measurement" in f for f in failures)
+        assert any("no episode-length measurement" in f for f in failures)
 
     def test_the_stage_summary_says_not_measured_instead_of_zero(self, tmp_path):
         from environments.shared.reporting import write_stage_summary
