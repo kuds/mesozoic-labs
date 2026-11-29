@@ -63,7 +63,7 @@ OLD_MARKER = {
 PRESETS = Path(__file__).parents[3] / "configs" / "tyrannosaurus_rex" / "anatomical" / "behaviors"
 
 
-#: The current T-Rex observation width (63 since its heading-free policy interface r14), read from the plant
+#: The current T-Rex observation width (59 since policy interface r17; 63 from its heading-free r14), read from the plant
 #: contract so the cheap env below keeps the canonical tensor shape across interface revisions.
 OBS_DIM = current_plant_identity(TYRANNOSAURUS_REX).observation_dim
 
@@ -520,6 +520,79 @@ def test_a_behavior_checkpoint_is_not_a_walker_parent(parent, tmp_path):
             task_fingerprint=BEHAVIOR,
             model_id=TYRANNOSAURUS_REX,
         )
+
+
+@pytest.mark.parametrize("command_mode", ["heading", "heading_and_speed"])
+def test_a_command_trained_walker_is_refused_before_anything_loads(parent, tmp_path, monkeypatch, command_mode):
+    """Decision D-D60: a walker whose task fingerprint has a ``command`` section learned its command columns, and
+    its sidecar holds the command slice at identity (mean 0), so the constant-zero mean check would pass it and the
+    preparation would zero what it learned, unseen.  It is refused by its task, before the sidecar or the policy
+    is read.  Since decision D-D62 every committed walk trains such a walker, so the refusal names what the pilot
+    pipeline still accepts and where its follow_direction pilots went: the plan's follow nodes."""
+    from environments.shared import behavior_checkpoint
+
+    model_path, vecnorm_path, *_ = parent
+    walker = {
+        "schema": "mesozoic.task-fingerprint/v2",
+        "species": "tyrannosaurus_rex",
+        "embodiment": "anatomical",
+        "stage": "locomotion",
+        "env": {"command_mode": command_mode},
+        "command": {"mode": command_mode, "config": {"cruise_speed": 0.5}},
+        "task_sha256": "sha256:live-walker",
+    }
+    live_walker = tmp_path / "live_walker.zip"
+    _metadata_copy(model_path, live_walker, MODEL_TASK_ATTRIBUTE, walker)
+
+    def unreached(*args, **kwargs):
+        raise AssertionError("refused by its task before the sidecar loads")
+
+    monkeypatch.setattr(behavior_checkpoint, "_normalizer", unreached)
+    with pytest.raises(
+        BehaviorCheckpointError,
+        match=rf"trained on live commands \(its task fingerprint has a 'command' section, command_mode "
+        rf"'{command_mode}'\).*command-free locomotion checkpoint.*D-D60",
+    ) as excinfo:
+        prepare_behavior_checkpoint(
+            live_walker, vecnorm_path, CommandEnv(live=True), task_fingerprint=BEHAVIOR, model_id=TYRANNOSAURUS_REX
+        )
+    message = str(excinfo.value)
+    for fragment in (
+        "Every committed walk tracks a live command since decision D-D62",
+        "no committed config trains one",
+        "until a follow or terrain node with a command exists, or a command-free walk config is added",
+        "the follow_direction pilots are superseded by the follow nodes",
+        "docs/BEHAVIOR_RECIPES_PLAN.md section 4.6 and decision D-D62",
+    ):
+        assert fragment in message, message
+
+
+def test_a_command_free_walker_saved_at_identity_prepares_as_one_saved_before(parent, tmp_path):
+    """The pilot pipeline keeps its command-free parents: a walker whose sidecar already holds the command slice at
+    identity (every training save since decision D-D60) prepares to the same policy and statistics as the same
+    walker saved before the rule (its slice at a dead command's variance)."""
+    model_path, vecnorm_path, original, stats, _ = parent
+    held = tmp_path / "walker_vecnorm.pkl"
+    saved = VecNormalize.load(str(vecnorm_path), DummyVecEnv([CommandEnv]))
+    assert np.all(saved.obs_rms.var[-3:] == 1e-11)
+    saved.obs_rms.var[-3:] = 1.0
+    saved.save(str(held))
+    saved.close()
+    prepared = {}
+    for label, sidecar in (("before", vecnorm_path), ("identity", held)):
+        model, normalizer, report = prepare_behavior_checkpoint(
+            model_path, sidecar, CommandEnv(live=True), task_fingerprint=BEHAVIOR, model_id=TYRANNOSAURUS_REX
+        )
+        prepared[label] = (model.policy.state_dict(), normalizer.obs_rms, report)
+        normalizer.close()
+    (before_weights, before_stats, before_report), (held_weights, held_stats, held_report) = prepared.values()
+    for name, value in before_weights.items():
+        torch.testing.assert_close(held_weights[name], value, rtol=0, atol=0)
+    np.testing.assert_array_equal(held_stats.mean, before_stats.mean)
+    np.testing.assert_array_equal(held_stats.var, before_stats.var)
+    np.testing.assert_array_equal(held_stats.var[-3:], 1.0)
+    for key in ("zeroed_command_parameters", "max_action_delta", "max_value_delta", "command_normalization"):
+        assert held_report[key] == before_report[key], key
 
 
 def test_preparation_refuses_another_embodiment_and_a_task_naming_half_its_model(parent, tmp_path):
@@ -1191,6 +1264,128 @@ def test_interrupted_evaluation_keeps_trained_bundle_and_records_status(stubbed_
     assert "evaluation" not in run
     assert saved == {name: (output / name).read_bytes() for name in saved}
     train_behaviors._verify_bundle(output / "model.zip", output / "vecnormalize.pkl")
+
+
+def _short_recipe(directory: Path) -> Path:
+    """A recipe with no [env] table, for the cheap command envs below (which take no species kwargs)."""
+    config = directory / "short.toml"
+    config.write_text(
+        '[behavior]\nspecies = "tyrannosaurus_rex"\nembodiment = "anatomical"\nname = "short"\nparent = "locomotion"\n'
+        "timesteps = 48\n"
+    )
+    return config
+
+
+def test_cli_marks_its_env_for_training_and_unmarks_it_before_scoring(stubbed_cli, tmp_path, monkeypatch):
+    """train_behaviors.main marks the env it trains in a trainer's rollout env right after building it, so the opt-in
+    per-episode features draw their training distribution while it trains, and unmarks it right before
+    evaluate_behavior scores the same env (design record docs/TRICERATOPS_ROBOT_PORT_2026_11.md §4.3)."""
+    from environments.shared import behavior_checkpoint, behavior_evaluation
+
+    _, parent, normalization = stubbed_cli
+    events = []
+
+    class MarkedPilotEnv(CommandEnv):
+        def __init__(self, **kwargs):
+            super().__init__(live=True)
+            self.training_rollouts = False
+            self.task_fingerprint = {"schema": "runner-test/v1", "task": "live-commands", "task_sha256": "sha256:m"}
+
+        def set_training_rollouts(self, enabled):
+            events.append(("mark", enabled))
+            self.training_rollouts = enabled
+
+    load = behavior_checkpoint.prepare_behavior_checkpoint
+
+    def recording_load(model_path, vecnorm_path, env, **kwargs):
+        events.append(("train", env.unwrapped.training_rollouts))
+        return load(model_path, vecnorm_path, env, **kwargs)
+
+    def evaluate(model, normalizer, **kwargs):
+        events.append(("evaluate", normalizer.env.unwrapped.training_rollouts))
+        return {"episodes": len(kwargs["episode_seeds"])}
+
+    monkeypatch.setattr(train_behaviors, "get_behavior_env_class", lambda model_id: MarkedPilotEnv)
+    monkeypatch.setattr(behavior_checkpoint, "prepare_behavior_checkpoint", recording_load)
+    monkeypatch.setattr(behavior_evaluation, "evaluate_behavior", evaluate)
+    output = tmp_path / "marked"
+    args = _args(_short_recipe(tmp_path), parent, normalization, output)
+    args[args.index("--eval-episodes") + 1] = "2"
+    train_behaviors.main(args + ["--steps", "100"])
+    assert events == [("mark", True), ("train", True), ("mark", False), ("evaluate", False)]
+    assert json.loads((output / "run.json").read_text())["evaluation"] == {"episodes": 2}
+
+
+def test_cli_leaves_a_plain_gymnasium_env_unmarked(stubbed_cli, tmp_path, monkeypatch):
+    """An env without set_training_rollouts (this file's CommandEnv) is left as it is (design record P1)."""
+    _, parent, normalization = stubbed_cli
+
+    class PlainPilotEnv(CommandEnv):
+        def __init__(self, **kwargs):
+            super().__init__(live=True)
+            self.task_fingerprint = {"schema": "runner-test/v1", "task": "live-commands", "task_sha256": "sha256:p"}
+
+    monkeypatch.setattr(train_behaviors, "get_behavior_env_class", lambda model_id: PlainPilotEnv)
+    output = tmp_path / "plain"
+    train_behaviors.main(_args(_short_recipe(tmp_path), parent, normalization, output) + ["--steps", "100"])
+    assert json.loads((output / "run.json").read_text())["status"] == "complete"
+
+
+def test_transition_refuses_a_changed_actuation_delay_section(learned_behavior):
+    """The opt-in actuation delay's section (its implementation tag) is task identity across a behavior transition,
+    as the perturbation section is: switching it on, or bumping its tag, is refused by name."""
+    from environments.shared.actuation_delay import ACTUATION_DELAY_IMPLEMENTATION
+    from environments.shared.behavior_checkpoint import _validate_behavior_transition
+
+    previous = copy.deepcopy(learned_behavior[-1])
+    assert "actuation_delay" not in previous
+    switched_on = copy.deepcopy(previous)
+    switched_on["actuation_delay"] = {"implementation": ACTUATION_DELAY_IMPLEMENTATION}
+    bumped = copy.deepcopy(switched_on)
+    bumped["actuation_delay"]["implementation"] += "+next"
+    for old, new in ((previous, switched_on), (switched_on, previous), (switched_on, bumped)):
+        with pytest.raises(BehaviorCheckpointError, match="Incompatible behavior transition fields: actuation_delay$"):
+            _validate_behavior_transition(old, new)
+    _validate_behavior_transition(switched_on, copy.deepcopy(switched_on))
+
+
+def test_transition_refuses_a_changed_episode_physics_section(learned_behavior):
+    """The opt-in physics randomisation's section (its implementation tag) is task identity across a behavior
+    transition, as the actuation delay's is: switching it on or off, or bumping its tag, is refused by name."""
+    from environments.shared.behavior_checkpoint import _validate_behavior_transition
+    from environments.shared.episode_physics import EPISODE_PHYSICS_IMPLEMENTATION
+
+    previous = copy.deepcopy(learned_behavior[-1])
+    assert "episode_physics" not in previous
+    switched_on = copy.deepcopy(previous)
+    switched_on["episode_physics"] = {"implementation": EPISODE_PHYSICS_IMPLEMENTATION}
+    bumped = copy.deepcopy(switched_on)
+    bumped["episode_physics"]["implementation"] += "+next"
+    for old, new in ((previous, switched_on), (switched_on, previous), (switched_on, bumped)):
+        with pytest.raises(BehaviorCheckpointError, match="Incompatible behavior transition fields: episode_physics$"):
+            _validate_behavior_transition(old, new)
+    _validate_behavior_transition(switched_on, copy.deepcopy(switched_on))
+
+
+def test_transition_refuses_a_changed_observation_noise_section(learned_behavior):
+    """The opt-in observation noise's section (its implementation tag) is task identity across a behavior
+    transition, as the delay's and the randomisation's are: switching it on or off, or bumping its tag, is refused by
+    name."""
+    from environments.shared.behavior_checkpoint import _validate_behavior_transition
+    from environments.shared.observation_noise import OBSERVATION_NOISE_IMPLEMENTATION
+
+    previous = copy.deepcopy(learned_behavior[-1])
+    assert "observation_noise" not in previous
+    switched_on = copy.deepcopy(previous)
+    switched_on["observation_noise"] = {"implementation": OBSERVATION_NOISE_IMPLEMENTATION}
+    bumped = copy.deepcopy(switched_on)
+    bumped["observation_noise"]["implementation"] += "+next"
+    for old, new in ((previous, switched_on), (switched_on, previous), (switched_on, bumped)):
+        with pytest.raises(
+            BehaviorCheckpointError, match="Incompatible behavior transition fields: observation_noise$"
+        ):
+            _validate_behavior_transition(old, new)
+    _validate_behavior_transition(switched_on, copy.deepcopy(switched_on))
 
 
 def test_interrupted_bundle_save_finishes_a_resumable_pair(stubbed_cli, tmp_path, monkeypatch):

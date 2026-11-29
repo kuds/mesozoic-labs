@@ -32,7 +32,7 @@ notebook's `BEHAVIOR` node in the chain loop). The bundle status is:
 | status | meaning |
 |---|---|
 | `complete` | the target is present and certified **and** every deliverable present in the run is certified — the bundle is then immutable |
-| `partial` | at least one deliverable is certified, but not the target or not every present one — a stance-only run targeting hunt, a walk-only run targeting hunt, a run whose hunt leaf failed above a trunk it trained and certified |
+| `partial` | at least one deliverable is certified, but not the target or not every present one — a stance-only run targeting walk, a run whose walk failed above a stance it trained and certified |
 | `failed` | no deliverable is certified — a failed root, a trunk whose gate failed below every leaf, or a trunked run whose only trained node (its target) failed |
 
 `summary.json` is written whenever at least one deliverable is certified, so a
@@ -56,38 +56,72 @@ documented in the
 Under a v1 stage manifest (one deliverable — the last advancing node — with
 edges to the previous advancing node) these rules collapse to the historical
 "every advancing stage present and passed / terminal = last advancing stage"
-rule. Schema-2 summaries keep their own rules.
+rule. These are the only rules: the readers accept schema 5 alone (decision
+D-D63 retired schema 2, which had its own).
 
 ## Canonical layout
 
 Human-facing labels and the shared stance/recovery replay layout are
-specified in [Training artifact names and stance replays](TRAINING_ARTIFACT_PRESENTATION.md).
+specified in [Training artifact names and stance replays](TRAINING_ARTIFACT_PRESENTATION.md),
+and [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md) maps every file of a run with its
+writer and its readers.
+
+A node trained or judged in the run has its stage directory, and a node
+reused from another run has an `ancestors/<stage_id>/` record. The bundle
+writer refuses a bundle that records one node both ways
+(`reporting/bundles.py`, `result_schema.py`). A Tyrannosaurus rex walk run
+that trained its stance:
 
 ```text
 <run-id>/
 ├── provenance.json
 ├── plant_identity.json
+├── trunk_run.json               # the trunk the notebook session resolved (mesozoic.trunk-run/v1)
+├── zero_action_baseline.json    # the zero-action cell's copy of this model's statue baseline
 ├── collected_results.csv
 ├── summary.json                 # written whenever >= 1 deliverable is certified
-├── artifact_manifest.json       # status marker (complete / partial / failed); written last
 ├── training_summary.txt
-├── trunk_run.json               # the trunk the notebook session resolved (mesozoic.trunk-run/v1)
-├── 01_stance/                   # stage{N} historically, NN_<id> from 2026-08-20 on
+├── artifact_manifest.json       # status marker (complete / partial / failed); written last
+├── 01_stance/                   # NN_<id>: NN is the node's manifest position (stage{N} before 2026-08-20)
 │   ├── stage_config.json
 │   ├── gate_verdict.json        # per-node verdict, hash-bound to the handoff pair
 │   ├── evaluation_final.csv
 │   ├── evaluation_selected.csv
 │   └── models/
-├── 03_locomotion/
-├── 04_behavior/
-└── ancestors/                   # nodes reused from another run — records, never checkpoints
-    └── stance/
-        ├── ancestor.json        # mesozoic.ancestor-record/v1
-        ├── gate_verdict.json    # verbatim copies of the ancestor stage's files
-        ├── stage_config.json
-        ├── task_fingerprint.json
-        └── plant_identity.json
+└── 03_locomotion/               # the walk, the last stage since D-D59; 02 is recovery, off this chain
 ```
+
+The same walk with its stance reused from the trunk run holds the same run
+files and an `ancestors/stance/` record:
+
+```text
+<run-id>/
+├── ...
+├── ancestors/                   # nodes reused from another run — records, never checkpoints
+│   └── stance/
+│       ├── ancestor.json        # mesozoic.ancestor-record/v1
+│       ├── gate_verdict.json    # verbatim copies of the ancestor stage's files
+│       ├── stage_config.json
+│       ├── task_fingerprint.json
+│       └── plant_identity.json
+└── 03_locomotion/
+```
+
+A run written before decision D-D59 removed the hunt nodes may also hold a
+`04_behavior/` stage directory, the hunt its chain ended at; no current stage
+resolves to it. Like every run written before that decision, it is stranded:
+its checkpoints load on no current plant, and its run report says so
+([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)).
+
+A run can also hold both for one node. When the run's own verdict of a node
+below the target failed or no longer passes the reuse rule, the chain loop
+reuses the trunk's certified node and records it beside the run's own stage
+directory. The record then stands for the node: the bundle records the node
+as reused, and the stage directory stays, hashed by the manifest but not
+published (`tests/test_publish_cell.py`,
+`test_an_ancestor_record_stands_for_the_node_beside_a_verdict_of_the_runs_own`).
+The run's report shows the node as reused and names the stage directory as
+not published ([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)).
 
 `gate_verdict.json` (`mesozoic.gate-verdict/v2`) lives in the stage
 directory root beside `stage_config.json` and records the node's verdict with
@@ -97,24 +131,34 @@ none, and the audit does not require it. A run judged before Phase A
 therefore cannot serve as a `--trunk-from` / `TRUNK_FROM` trunk until its
 stage directories are re-judged — by `generate_stage_artifacts`, or by
 `python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`,
-which re-derives a `stance_quality/v1`, `reward_and_length/v1` or
-`task_success/v1` verdict from the evidence the directory already holds
-(`judged_by = "backfill"`; the last only from an `evaluation_selected.csv`
-hash-bound to the handoff pair), re-derives a `stance_quality/v2` verdict only
+which re-derives a `stance_quality/v1` or `reward_and_length/v1` verdict
+from the evidence the directory already holds (`judged_by = "backfill"`),
+refuses a recorded block that names a gate kind or key retired with the hunt
+nodes (`task_success/v1`, `min_success_rate` and the rest; decision D-D59),
+re-derives a `stance_quality/v2` verdict only
 from a `stance_gate_report.json` the judge admits for the stage's gate,
 measurement definition, handoff pair and recorded task and can re-derive
 from its own rows (decision D-D23), re-derives a `stance_quality_heading/v1`
 verdict only from a `stance_heading_report.json` the judge admits the same
 way and for its protocol, six-heading grid and certification seeds (decision
-D-D32; a directory holding only a v2 report is refused), refuses
+D-D32; a directory holding only a v2 report is refused), re-derives a
+`command_tracking/v1` verdict only from a `command_tracking_report.json` the
+judge admits for the stage's gate, handoff pair, handoff choice, task and
+command (decision D-D61) and for the current panel protocol
+(`command_panel/v2` since decision D-D64, which refuses a v1 report), refuses
 to invent one from missing evidence, and cannot backfill
 `recovery_quality/v1` (re-judge that through the notebook chain, which rolls
-the panel). The verdict also records the gate it was judged under —
+the panel). It also refuses, `--force` or not and before it writes anything,
+a stage directory whose run holds a `complete` bundle, which a new or
+rewritten verdict would stop verifying. The verdict also records the gate it
+was judged under —
 `gate` (kind, schema version and the thresholds the kind consumes) and
 `gate_sha256`, its digest (decision D-A22) — which reuse rule 7 compares with
 the reusing run's gate; a verdict written before D-A22 lacks both and is not
 a trunk until re-backfilled with `--force` (`--gate current` after a threshold
-edit, for a `reward_and_length/v1` directory), and a copied verdict whose
+edit, for a `reward_and_length/v1` directory) — never, in a run whose bundle
+is `complete`, whose verdicts stay as published (decision D-B8 as amended
+2026-11-24) — and a copied verdict whose
 `gate_sha256` is not the digest of its `gate` block fails the audit.
 
 `ancestors/<stage_id>/ancestor.json` records `{schema, stage_id, stage_key,
@@ -126,11 +170,27 @@ id, a missing file, a verdict whose hashes disagree with the record's, or a
 task fingerprint that disagrees between `ancestor.json`, `gate_verdict.json`
 and `stage_config.json`. A stage that warm-started from a reused ancestor
 records `parent_run_id` in its `stage_config.json` run block, and the audit
-binds that lineage to the record's checkpoint hash. A same-stage resume of a
-node that entered from its parent keeps those edge keys and adds
-`resume_load_path` / `resume_checkpoint_sha256` (`config.RESUME_LINEAGE_KEYS`)
-for the periodic checkpoint it continued from, so a resumed-then-judged node
-still chains by digest. The run block also always records
+binds that lineage to the record's checkpoint hash. A same-stage resume keeps
+the load lineage its record holds (the edge keys of a node that entered from
+its parent, or a root's first load) and adds `resume_load_path` /
+`resume_checkpoint_sha256` (`config.RESUME_LINEAGE_KEYS`) for the periodic
+checkpoint it continued from, so a resumed-then-judged node still chains by
+digest; a root trained from scratch records its first resume's load under the
+lineage keys. Every same-stage resume into a directory whose
+`stage_config.json` is readable keeps the record's identity: the top-level
+`git_commit` and `library_version` and the run block's `timesteps` and
+`label` stay the first session's, and each resume session that reached
+training (its model loaded) appends its commit, library version, timesteps,
+continued-from checkpoint and UTC time to `run.resume_sessions`
+(`config.RESUME_SESSIONS_KEY`, `config.record_resume_session`; before
+2026-11-24 a resume rewrote all four with its own, the remaining budget as
+`timesteps`, and a root's lineage with its own load). A resume whose
+`hyperparameters_sha256`, or whose non-empty label, differs from the
+record's is refused before anything is written
+(`config.refuse_resume_recipe_change`), as are a checkpoint trained on
+another task and a load that cannot continue the run (a SAC load, or a
+curated PPO checkpoint) into a stage directory that already holds the
+stage's training records. The run block also always records
 `hyperparameters_sha256` and, when set, a `label`; `train_base.train` (the
 CLI `train` subcommand and the notebook's `train_stage`) and the CLI
 `curriculum` (each node it trains) add `duration_seconds` at the stage's final
@@ -275,8 +335,31 @@ validator treats disagreements as conflicts.
   the role, and its policy rows (and, where a statue-relative criterion is
   declared, its statue rows) must be the complete, unique grid of those seeds
   at the six headings, each heading's stamped statue reference what its
-  statue rows reduce to.  The role is bound per
-  evidence file, not through
+  statue rows reduce to.  A recorded `command_tracking/v1` PASS (decision
+  D-D61) is re-derived from `command_tracking_panel_selected.csv` alone (one
+  row per episode record, every row stamped with the profile, the
+  measurement, the scored pair's digests, the task and gate digests, the
+  panel's first seed, horizon and control step): the rows must record the
+  certified pair, the task and gate digest of the block the stage records,
+  the stage's horizon and control step, and be exactly the panel the stage's
+  thresholds and command plan from the role, in order; a follow profile's
+  reference rows must be the parent checkpoint the stage entered on, on the
+  same seeds.  The stage directory also holds `command_tracking_report.json`
+  and its text form, which the post-stage judge admits, and
+  `models/handoff_choice.json`, the handoff chosen by the gated statistic on
+  a selection panel from seed 2042 that shares no seed with the
+  certification panel (the judge refuses a choice whose recorded selection
+  plan does), which `select_handoff_checkpoint` honors.
+  `command_tracking_trace.csv` (the step rows of the chart episodes, rolled
+  again after the verdict, each stamped with the checkpoint digest it was
+  rolled on) and
+  `figures/command_tracking.png` and `figures/command_gate_progress.png`
+  (drawn into a local staging directory and copied into `figures/` with
+  `atomic_copy` on the notebook and CLI paths alike; a figure whose draw
+  raises or is interrupted has its partial file removed before the copy,
+  and a runtime killed mid-draw copies nothing, so a half-written png never
+  lands) are report-only: publication neither binds nor reads them.
+  The role is bound per evidence file, not through
   `evaluation_protocols` (its name deliberately lacks "evaluation"), and it
   may equal the publication seed;
 - deterministic evaluation protocols and episode counts;
@@ -300,7 +383,10 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   `replication.runs` has exactly `count` entries with distinct run ids and
   distinct training seeds, THIS run first, then its replicates — the sibling
   runs under the same `LOG_BASE/<species>/<embodiment>/<algo>/` directory that certified
-  the SAME recipe on another seed (decision D-B16; plan §4.5): a sibling
+  the SAME recipe on another seed (decision D-B16; plan §4.5; a screen the SB3
+  notebook trains with `RUN_KIND = "screen"` sits in `<algo>_screen/` and a
+  quick test in `<algo>_quick_test/`, so neither is a sibling of a certification
+  run, though the runs of one of those trees may count one another): a sibling
   counts when its stage directory for the node holds a passed, reusable
   `gate_verdict.json` with equal `task_sha256` and equal `gate_sha256`, its
   `stage_config.json` records the same plant identity and the same
@@ -309,8 +395,9 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   `hyperparameters_sha256` hashes — so a pre-D-A21 sibling is never skipped
   for the missing field alone), and its run block's `seed` differs.  A sibling whose
   verdict records no `gate_sha256` (judged before decision D-A22) is skipped
-  until re-judged with `backfill_gate_verdict.py --force`, consistent with
-  reuse rule 7.  A run that never counts (the maintainer's stance-landing
+  until re-judged with `backfill_gate_verdict.py --force` (never, for a
+  sibling whose bundle is `complete`), consistent with reuse rule 7.  A run
+  that never counts (the maintainer's stance-landing
   decision of 2026-11-06: the nine r10 T. rex stance screen runs, which trained
   the landed stance recipe on branch commits, listed in
   `environments/shared/run_exclusions.py` by those commits, their run ids and
@@ -325,15 +412,20 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   finds them and the SB3 notebook passes them as `save_result_bundle(replicates=...)`.
   The count is recorded at publication (decision D-B10): a replicate that finishes
   later is counted when the run's bundle is written again with the
-  sibling present (the SB3 notebook has no stand-alone publication cell: its
-  `save_run_bundle` cell only defines the call, and a session that reuses
-  every node writes no bundle, so it takes a hand-typed
-  `save_run_bundle(...)` call or a later committed cell), which rebuilds a `partial` bundle and regenerates a
+  sibling present, which rebuilds a `partial` bundle and regenerates a
   `complete` bundle's derived artifacts (`provenance.json`, `summary.json`,
   the CSV, the manifest) when the replication record is the ONLY thing that
   changed — every certified artifact and every other result of a complete
   bundle stays immutable, and a re-run that would change anything else is
-  still refused.  A key naming a deliverable the run holds outside the
+  still refused.  In the SB3 notebook a session that reuses every node
+  writes no bundle, so a `partial` run is written again by its publish cell
+  (`PUBLISH_RUN = True`, [Colab workflow](#colab-workflow)), a chain stopped
+  at a failed node included; that cell refuses a `complete` run, so a
+  complete bundle's replication record is regenerated only by a hand-typed
+  `save_run_bundle(chain_results(), model_id=MODEL_ID)` call once the chain
+  loop has re-entered the run, in a session run up to the chain loop rather
+  than Run all, which ends in the notebook's auto-disconnect.  A key naming
+  a deliverable the run holds outside the
   published chain is dropped (its node has no record in this bundle); a
   key naming no deliverable of the model is refused.
   `certification_seeds` is the stage's declared `[curriculum]` value
@@ -364,7 +456,63 @@ readable but are labelled `legacy-unverified` or `legacy-conflict`.
 The SB3 notebook calls the shared bundle functions. A new run ID starts an
 independent experiment. SB3's chain runs in one ordered notebook session
 because its stage objects are kept in memory; the bundle is saved after every
-node, growing from `partial` to `complete` when the target certifies.
+node the chain loop trains or judges, growing from `partial` to `complete`
+when the target certifies.
+
+A node the chain loop reuses from the run's own records writes nothing, so a
+session that reuses every node writes no bundle. The notebook's publish cell,
+after the chain loop (section 6, `PUBLISH_RUN = True`; the maintainer's
+decision of 2026-11-26), writes the training summary and the bundle from the
+run's own records with the chain loop's two calls, then validates the bundle
+and prints its status and what it certified. It is for a run cut off after
+its last verdict but before its bundle (a stance node's probes run last and
+are report only, so a runtime lost during them leaves the verdict, the stage
+summary, figures and replays, and no `summary.json`, `collected_results.csv`
+or `artifact_manifest.json`), and for a `partial` run re-entered to count a
+replicate that certified later. A `partial` run usually holds a failed node,
+on which the chain loop raises, so the cell is run without it: every cell
+above section 5, then the publish cell, with `BEHAVIOR` and the other knobs
+as the run's session had them, and last the auto-disconnect cell (section
+9), which in Colab flushes Drive's buffered writes before it releases the
+runtime (with `AUTO_DISCONNECT = False`, `drive.flush_and_unmount()` does
+the flush by hand).
+
+It trains, judges and probes nothing and changes no stage file. It walks the
+chain as the chain loop does: root first, an ancestor's `ancestors/<id>/`
+record standing for it (the target never, D-A18), and stopping after the
+first failed verdict, where the chain loop halted after its write. Every
+other node it meets on the chain must hold a `gate_verdict.json` in its stage
+directory (found as the reuse rule finds one, `stage_dir_candidates`), whose
+`stage_result` re-enters the bundle, as the chain loop's reuse of a node of
+this run does. Before it writes anything it refuses a `complete` run (it is
+published and immutable; the cell's message says how a late replicate is
+counted into one), a `BEHAVIOR` whose target differs from the
+`target_deliverable` the run's `provenance.json` records (it would retarget
+the run, and a shallower target seals it `complete` without the nodes below),
+a run that holds no node of the model, neither a stage directory nor an
+`ancestors/` record (usually `RUN_ID = ""` in a fresh runtime, where the
+storage cell opens a new run), a node on the chain that is neither judged nor
+recorded (the chain loop judges
+or trains it first), a node judged in the run that the bundle would leave
+out (off the chain, or below the failed node), and a node whose verdict
+passed but whose stage directory no longer hands on the pair the verdict
+hashes (`select_handoff_checkpoint`, as the chain loop's reuse checks it; on
+the command-driven walk, the six-heading stance and the recovery the pair
+its handoff choice, `models/handoff_choice.json`, names, decisions D-D61 and
+D-D80). The walk node
+re-enters from its `command_tracking/v1` verdict, and the writer re-derives
+its pass from `command_tracking_panel_selected.csv`. A run that never wrote a
+bundle records no target, so for it the cell trusts `BEHAVIOR`. A missing
+report-only file, such as a probe the cut-off skipped, does not block it. A
+stage result recorded under another root (a run copied off Drive) is found
+again from its verdict's stage-directory-relative, hash-bound pair, and each
+node's control step, which a verdict does not record, comes from a bare env of
+its task, so the summary's sim time is right for the Compsognathus pair (0.02
+s). A bundle write the writer refuses puts the summary back. In a new
+runtime the storage cell appends its session to a `partial` run's
+`provenance.json`, which the verify cell then refuses
+([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publish cell rebuilds the bundle
+over it.
 
 `publication_gate_passed` is the promotion decision recomputed from the fixed
 publication evaluation and the frozen stage thresholds. A recorded pass must
@@ -389,7 +537,12 @@ before continuing.
 The Google Drive summary notebook audits canonical bundles first and uses its
 older CSV/text/NPZ reconstruction only as a historical fallback; it reads
 `summary.json` for both `canonical-valid` and `canonical-partial` bundles.
-Before promotion, run strict validation:
+Before promotion, run strict validation, on a run of the certification tree
+`<algo>/` only: a run's tree is its only record of its kind
+(`environments/shared/run_tree.py`; nothing in `provenance.json` names it, as
+decision D-D16 (b) left quick tests), a copy promoted into `results/` loses
+it, and the Drive summary notebook's strict promotion cell refuses a run under
+`<algo>_screen/` or `<algo>_quick_test/` before it validates:
 
 ```python
 from environments.shared.result_bundle import validate_result_bundle
@@ -407,7 +560,18 @@ manifest).
 The manifest hashes files present when the exporter runs, and promotion rejects
 undeclared files. If artifacts are added manually, regenerate the manifest
 before promotion. The SB3 notebook flushes Google Drive before an automatic
-runtime disconnect.
+runtime disconnect, and in Colab without Drive (`USE_GOOGLE_DRIVE = False`,
+whose runs live only on the VM's disk) it never disconnects automatically
+(`notebook_runtime.disconnect_runtime`): the release reads the storage
+cell's `RUNS_ON_DRIVE`, which stays False for the runtime once a run went to
+the VM's disk, never the knob. The report tools refuse an output directory
+inside a run (`result_bundle.refuse_output_inside_run`:
+`stance_gate_report.py --out-dir`, `episode_trace_report.py --out-dir`,
+`warm_start_noise_scan.py --out-dir`,
+`harnesses/recovery_offdist_panel.py --out`). `widen_checkpoint.py` refuses a
+target in a run whose bundle is `complete`, and
+`harnesses/freeze_recovery_gate.py` refuses such a run and a stage directory
+that holds `gate_verdict.json`, `--replace` or not.
 
 ## The cross-run table and offline judgements
 
@@ -417,7 +581,11 @@ run (`source` `training`, with the stage's gate verdict in `stage_passed`) and
 per trial of each legacy sweep (`sweep` or `sweep-analysis`), and its section 9
 saves the table on Drive as `logs/runs_summary.csv`, each model's rows as
 `logs/<species>/<embodiment>/runs_summary.csv` and each model's legacy sweep
-rows as `logs/<species>/<embodiment>/sweeps/sweeps_summary.csv`.
+rows as `logs/<species>/<embodiment>/sweeps/sweeps_summary.csv`. It reads
+only the model directories the species manifest lists. The March 2026 sweeps
+and every run written before decision D-D33 sit under the retired species ids
+(`logs/<old id>/`), which it skips, so those sweeps give the table no rows and
+no `sweeps_summary.csv` ([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#generations)).
 
 Before saving, it adds the rows of the repository's offline-judgement ledger,
 `results/offline_judgements.csv`, as `source` `offline`: gate certificates and
@@ -443,14 +611,18 @@ table, never half of one. Each time the table has rows, the notebook rewrites
 the combined file and the files of the models in the table whole, and keeps no
 dated copies; a model with offline rows but no folder on Drive gets its
 `logs/<species>/<embodiment>/` folder, to hold its `runs_summary.csv`. It
-writes nothing when the logs directory does not exist (Drive not mounted; it
+writes no table when the logs directory does not exist (Drive not mounted; it
 never creates that directory) or when the table has no rows, and then leaves
-any earlier file as it was; a model no longer in the table also keeps its
+any earlier table as it was; a model no longer in the table also keeps its
 earlier file. Without the ledger file it saves the table with no offline rows.
+Whenever the logs directory exists, rows or none, the same cell also rebuilds
+each model's `reports/` tree (below).
 
 The table is a view, rebuilt from the run folders and the ledger each time
 the notebook saves it, and nothing reads it back. It is not a promotion record:
-a run is promoted only through its bundle, as above.
+a run is promoted only through its bundle, as above. Each model's `reports/`
+tree beside it is the other derived view, one row per run and a page per run
+([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)).
 
 ## Public result paths
 
@@ -465,13 +637,19 @@ results/<species>/<embodiment>/jax_ppo/summary.json   # JAX/MJX PPO, recorded be
 The validator still files a `jax-mjx` summary under `jax_<algorithm>/`, so a
 JAX run recorded before D-D17 retired that backend (cleanup PR-B) is never
 mislabeled as a different reinforcement-learning algorithm; nothing writes one
-now, and `results/` holds only Stable-Baselines3 results. The paths are
+now, and `results/` holds only Stable-Baselines3 results (none at present:
+decision D-D59 deleted the four historical summaries with the hunt nodes their
+last stage trained; `results/README.md` names the last commit that holds them). The paths are
 unchanged by schema v4; the summary carries the deliverables map. Decision
 D-D33 added the `<embodiment>` level and made `species` and `embodiment` two
 required fields of every summary (result schema 5; the CSV gains an
-`embodiment` column). The readers accept schema 2 and 5. Schema 2 is the
-curated historical form: the four committed summaries predate the plant
-contract, and D-D33 amended their identity in place (the binomial `species`
-and `"embodiment": "anatomical"`), leaving every other value as recorded. A
-summary of schema 3 or 4 names a species ID that no longer exists and is
-refused.
+`embodiment` column). The readers accept schema 5 alone. A summary of
+schema 3 or 4 names a species ID that no longer exists and is refused.
+Schema 2, the integer-stage form of the four summaries committed until
+D-D59 (`git show 6c9982d81c8a:results/<path>`), is refused too since
+decision D-D63, by a message that names that commit as the tree that
+still reads them (version 0.4.0.dev2). It names the commit, not the
+version: a later tree that still declares 0.4.0.dev2 came after D-D59
+removed the stage 3 they record, and refuses them. `results/` holds no
+summary at present, and no writer has emitted schema 2 since schema 3
+replaced it.

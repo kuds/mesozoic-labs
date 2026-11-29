@@ -3,11 +3,13 @@ import {useLocation} from '@docusaurus/router';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
+import SharePreview from '@site/src/components/SharePreview';
 import {ANIMALS, animalModelImage, type Animal} from '@site/src/data/animals';
 import {headlineFor, posterFor, type Species} from '@site/src/data/species';
 import {AnimalHeader} from './AnimalHeader';
+import BrachiosaurusEvidence from './BrachiosaurusEvidence';
 import MovementStudy from './MovementStudy';
-import {INTERPRETATIONS} from './interpretation';
+import {INTERPRETATIONS, studyLabel} from './interpretation';
 import styles from './styles.module.css';
 
 const REPO = 'https://github.com/kuds/mesozoic-labs';
@@ -28,7 +30,7 @@ function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
         </div>
         <div className={styles.studyGrid}>
           {model.stages.map((stage) => {
-            const label = study?.studies[stage.id];
+            const label = studyLabel(study, model.embodiment, stage.id);
             const video = stage.video;
             const reference = label?.referenceRecording;
             const path = reference?.path ?? video?.path;
@@ -41,8 +43,8 @@ function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
                 label={stage.title}
                 title={label?.title ?? stage.title}
                 description={label?.description ?? stage.description}
-                href={REPO + '/blob/main/' + stage.configPath}
-                linkLabel="Study settings"
+                href={REPO + '/blob/main/' + (reference?.controllerPath ?? stage.configPath)}
+                linkLabel={reference ? 'Reference walk controller' : 'Current training settings'}
                 video={path && caption ? {
                   src: path,
                   poster: posterFor(path),
@@ -56,7 +58,7 @@ function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
         </div>
       </section>
       <dl className={styles.specs}>
-        <div><dt>Support</dt><dd>{model.gait === 'Quadrupedal' ? 'Four limbs' : 'Two hind limbs'}</dd></div>
+        <div><dt>Support</dt><dd>{model.gait === 'Quadrupedal' ? 'Four limbs' : model.embodiment === 'robot' ? 'Two legs' : 'Two hind limbs'}</dd></div>
         <div>
           <dt>{details?.detailLabel ?? 'Observations'}</dt>
           <dd>{details?.detail ?? model.observationDim}</dd>
@@ -69,7 +71,12 @@ function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
             <h2 id="run">Published run</h2>
             <p>{result.algorithm} · {result.date} · {result.provenance.modelRevisionStatus} model · {result.provenance.verificationStatus}</p>
           </div>
-          <p><strong>{headline.value}</strong> {headline.label}</p>
+          <p>
+            <strong>{headline.value}</strong> {headline.label}
+            {result.deliverables.length === 0 && (result.provenance.evaluationEpisodes === null
+              ? ' · Evaluation count unrecorded'
+              : ' · ' + result.provenance.evaluationEpisodes + ' evaluations')}
+          </p>
           <a href={REPO + '/blob/main/' + result.summaryPath}>Run record</a>
         </section>
       )}
@@ -89,6 +96,7 @@ function SpeciesSpread({animal}: {animal: Animal}) {
 
   return (
     <Layout title={animal.name} description={animal.summary}>
+      {animal.slug === 'brachiosaurus_altithorax' && <SharePreview page="brachiosaurus" />}
       <main className={styles.page}>
         <AnimalHeader
           name={animal.name}
@@ -113,6 +121,9 @@ function SpeciesSpread({animal}: {animal: Animal}) {
               </Link>
             ))}
           </nav>
+        )}
+        {animal.slug === 'brachiosaurus_altithorax' && (
+          <BrachiosaurusEvidence image={animalModelImage(model)} />
         )}
         <MovementStudies key={model.embodiment} animal={animal} model={model} />
       </main>

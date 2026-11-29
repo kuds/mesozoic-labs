@@ -16,14 +16,16 @@ deliverable, which is the byte-identical-configuration reading
 
 The count is WRITER-RECORDED (decision D-B10): ``reporting.save_result_bundle``
 takes the replicates :func:`discover_replicates_for_run` finds when the
-publication cell runs and records them in each deliverable's ``replication``
+run's bundle is written and records them in each deliverable's ``replication``
 record, first this run, then the replicates; the catalog validates the
 record and re-derives only the provisional label from the CURRENT
 ``certification_seeds``, never aggregating across bundles.  A replicate that
-finishes later is counted when the run's publication cell is re-run with
-the sibling present: a partial bundle is rebuilt, and a complete bundle —
+finishes later is counted when the run's bundle is written again with
+the sibling present: a partial bundle is rebuilt (in the SB3 notebook, by
+its publish cell, ``PUBLISH_RUN = True``), and a complete bundle —
 immutable in every certified artifact and result — regenerates its derived
-artifacts when the replication record is the only thing that changed.
+artifacts when the replication record is the only thing that changed (a
+hand-typed ``save_run_bundle`` call: the publish cell refuses a complete run).
 
 Two pre-Phase-B shapes are handled deliberately differently (D-B16): a
 sibling whose run block records no ``hyperparameters_sha256`` (saved before
@@ -32,7 +34,9 @@ D-A21) has it DERIVED from its recorded blocks
 is never skipped for the missing field alone; a sibling whose verdict
 records no ``gate_sha256`` (judged before D-A22) IS skipped, consistent with
 reuse rule 7 and decision D-B6, and joins the count once re-judged
-(``scripts/backfill_gate_verdict.py --force``).
+(``scripts/backfill_gate_verdict.py --force``), which never happens to a
+sibling whose result bundle is ``complete``: the tool refuses to write into
+one (D-B8 as amended 2026-11-24), so such a sibling stays skipped.
 
 Some runs never count (the maintainer's stance-landing decision of 2026-11-06,
 :mod:`environments.shared.run_exclusions`): the r10 T. rex stance screen runs,
@@ -191,7 +195,8 @@ def discover_replicates(
             _skip(
                 sibling,
                 "its verdict records no gate_sha256 (judged before decision D-A22); re-judge it with "
-                "scripts/backfill_gate_verdict.py --force before it can count as a replicate (decision D-B6)",
+                "scripts/backfill_gate_verdict.py --force before it can count as a replicate (decision D-B6); "
+                "the tool refuses a sibling whose result bundle is complete, so such a sibling never counts",
             )
             continue
         if recorded_gate != gate_sha256:

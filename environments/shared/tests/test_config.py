@@ -46,13 +46,13 @@ class TestLoadStageConfig:
     """Test loading individual stage configs."""
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_loads_successfully(self, model_id, stage):
         config = load_stage_config(model_id, stage)
         assert isinstance(config, dict)
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_has_required_keys(self, model_id, stage):
         config = load_stage_config(model_id, stage)
         assert "name" in config
@@ -62,7 +62,7 @@ class TestLoadStageConfig:
         assert "sac_kwargs" in config
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_env_kwargs_has_common_keys(self, model_id, stage):
         config = load_stage_config(model_id, stage)
         env_kw = config["env_kwargs"]
@@ -72,7 +72,7 @@ class TestLoadStageConfig:
         assert "max_episode_steps" in env_kw
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_ppo_kwargs_has_common_keys(self, model_id, stage):
         config = load_stage_config(model_id, stage)
         ppo_kw = config["ppo_kwargs"]
@@ -81,7 +81,7 @@ class TestLoadStageConfig:
         assert "gamma" in ppo_kw
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_range_params_are_tuples(self, model_id, stage):
         """TOML lists should be converted to tuples for range parameters."""
         config = load_stage_config(model_id, stage)
@@ -91,7 +91,7 @@ class TestLoadStageConfig:
                 assert isinstance(value, tuple), f"{key} should be a tuple, got {type(value)}"
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_net_arch_only_under_policy_kwargs(self, model_id, stage):
         """net_arch must live under [<alg>.policy_kwargs], never in [<alg>].
 
@@ -112,7 +112,7 @@ class TestLoadStageConfig:
         )
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_ppo_kwargs_accepted_by_sb3(self, model_id, stage):
         """Every top-level [ppo] key must be a PPO constructor kwarg or a harness schedule key."""
         sb3 = pytest.importorskip("stable_baselines3")
@@ -140,7 +140,7 @@ class TestLoadStageConfig:
         )
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    @pytest.mark.parametrize("stage", [1, 2, 3])
+    @pytest.mark.parametrize("stage", [1, 2])
     def test_env_kwargs_accepted_by_env_constructor(self, model_id, stage):
         """[env] is passed verbatim to the species env constructor; unknown keys crash at reset."""
         import inspect
@@ -196,9 +196,11 @@ class TestLoadAllStages:
         stages = load_all_stages(model_id)
         # The legacy numbers are present for every species; a species whose
         # manifest declares semantic-only stages (trex: recovery) carries
-        # them under their IDs without moving the integers.
-        assert {1, 2, 3} <= set(stages.keys())
-        extra = set(stages.keys()) - {1, 2, 3}
+        # them under their IDs without moving the integers. Legacy 3, the
+        # hunt, left every manifest with decision D-D59.
+        assert {1, 2} <= set(stages.keys())
+        assert 3 not in stages
+        extra = set(stages.keys()) - {1, 2}
         assert extra == ({"recovery"} if model_id == TYRANNOSAURUS_REX else set())
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
@@ -217,35 +219,60 @@ class TestLoadAllStages:
         """Alive bonus should not increase across stages (less reliance on survival)."""
         stages = load_all_stages(model_id)
         assert stages[1]["env_kwargs"]["alive_bonus"] >= stages[2]["env_kwargs"]["alive_bonus"]
-        assert stages[2]["env_kwargs"]["alive_bonus"] >= stages[3]["env_kwargs"]["alive_bonus"]
-
-    @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    def test_stage_progression_learning_rate(self, model_id):
-        """Later stages should use moderate LRs (Stage 1 can be lower due to sweep-tuned warmup in S2)."""
-        stages = load_all_stages(model_id)
-        assert stages[2]["ppo_kwargs"]["learning_rate"] >= stages[3]["ppo_kwargs"]["learning_rate"]
 
 
 class TestCurriculumInvariants:
     """Test that curriculum configs maintain expected invariants."""
 
-    def test_velociraptor_mongoliensis_strike_bonus_only_stage3(self):
-        stages = load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)
-        assert stages[1]["env_kwargs"]["strike_bonus"] == 0.0
-        assert stages[2]["env_kwargs"]["strike_bonus"] == 0.0
-        assert stages[3]["env_kwargs"]["strike_bonus"] > 0.0
+    @pytest.mark.parametrize(
+        ("model_id", "bonus"),
+        [
+            (VELOCIRAPTOR_MONGOLIENSIS, "strike_bonus"),
+            (BRACHIOSAURUS_ALTITHORAX, "food_reach_bonus"),
+            (TYRANNOSAURUS_REX, "bite_bonus"),
+        ],
+        ids=lambda value: value if isinstance(value, str) else value.species,
+    )
+    def test_no_stage_names_a_hunt_bonus(self, model_id, bonus):
+        """Decision D-D59 removed every hunt stage and then the hunt's arguments: no stage names the terminal bonus,
+        and the environment refuses it."""
+        import inspect
 
-    def test_brachiosaurus_altithorax_food_reach_only_stage3(self):
-        stages = load_all_stages(BRACHIOSAURUS_ALTITHORAX)
-        assert stages[1]["env_kwargs"]["food_reach_bonus"] == 0.0
-        assert stages[2]["env_kwargs"]["food_reach_bonus"] == 0.0
-        assert stages[3]["env_kwargs"]["food_reach_bonus"] > 0.0
+        from environments.shared.species_registry import env_class
 
-    def test_tyrannosaurus_rex_bite_bonus_only_stage3(self):
-        stages = load_all_stages(TYRANNOSAURUS_REX)
-        assert stages[1]["env_kwargs"]["bite_bonus"] == 0.0
-        assert stages[2]["env_kwargs"]["bite_bonus"] == 0.0
-        assert stages[3]["env_kwargs"]["bite_bonus"] > 0.0
+        stages = load_all_stages(model_id)
+        assert not [key for key, stage in stages.items() if bonus in stage["env_kwargs"]]
+        assert bonus not in inspect.signature(env_class(model_id)).parameters
+
+    #: The scene-target arguments the target-free revision removed (no prey, food or course target is left in any
+    #: scene, and the Compsognathus target reward went with it), and the reset's height-jitter knob, whose draw
+    #: left in the same revision.
+    REMOVED_TARGET_KWARGS = (
+        "prey_distance_range",
+        "prey_lateral_range",
+        "food_distance_range",
+        "food_lateral_range",
+        "food_height_range",
+        "target_approach_weight",
+        "target_reach_bonus",
+        "target_radius",
+        "target_max_speed",
+        "reset_height_noise_scale",
+    )
+
+    @pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+    def test_no_stage_names_a_removed_target_argument_and_the_environment_refuses_it(self, model_id):
+        """Every model, every stage its manifest declares.  (A behavior recipe naming one is refused by
+        ``train_behaviors.read_recipe`` as an unknown env field, because the classes no longer accept it.)"""
+        from environments.shared.species_registry import env_class
+
+        stages = load_all_stages(model_id)
+        assert not [
+            (key, kw) for key, stage in stages.items() for kw in self.REMOVED_TARGET_KWARGS if kw in stage["env_kwargs"]
+        ]
+        for kwarg in self.REMOVED_TARGET_KWARGS:
+            with pytest.raises(TypeError, match=kwarg):
+                env_class(model_id)(**{kwarg: (1.0, 2.0)})
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_consistent_episode_length(self, model_id):
@@ -315,13 +342,14 @@ class TestCatastrophicForgettingMitigation:
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_stage2_has_reward_ramp_config(self, model_id):
-        """Stage 2 must have reward ramp config to gradually introduce forward_vel_weight."""
+        """Stage 2 must introduce its locomotion signal gradually: the walk's cruise ramp (decision D-D62), which
+        replaced the forward_vel_weight ramp under its live command, starts the commanded speeds at a fraction."""
         stages = load_all_stages(model_id)
         cur = stages[2].get("curriculum_kwargs", {})
-        assert "ramp_timesteps" in cur, f"{model_id} Stage 2 missing ramp_timesteps"
-        assert cur["ramp_timesteps"] > 0
-        assert "ramp_start_value" in cur, f"{model_id} Stage 2 missing ramp_start_value"
-        assert 0 < cur["ramp_start_value"] < 1.0
+        assert "ramp_timesteps" not in cur and "ramp_start_value" not in cur, f"{model_id} Stage 2 is live"
+        command = stages[2]["env_kwargs"]["command_config"]
+        assert command.cruise_ramp_timesteps > 0, f"{model_id} Stage 2 missing cruise_ramp_timesteps"
+        assert 0 < command.cruise_ramp_start_fraction < 1.0
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_stage2_has_warmup_for_catastrophic_forgetting(self, model_id):
@@ -340,7 +368,7 @@ class TestSaveStageConfig:
         stage_config = {
             "name": "balance",
             "description": "Stand upright",
-            "env_kwargs": {"alive_bonus": 2.0, "prey_distance_range": (5.0, 10.0)},
+            "env_kwargs": {"alive_bonus": 2.0, "healthy_z_range": (0.5, 1.0)},
             "ppo_kwargs": {"learning_rate": 3e-4, "batch_size": 64},
             "sac_kwargs": {"learning_rate": 1e-4},
             "curriculum_kwargs": {"min_avg_reward": 10.0},
@@ -354,7 +382,7 @@ class TestSaveStageConfig:
         assert data["algorithm"] == "PPO"
         assert data["hyperparameters"]["learning_rate"] == 3e-4
         # Tuples should be converted to lists for JSON
-        assert data["reward_weights"]["prey_distance_range"] == [5.0, 10.0]
+        assert data["reward_weights"]["healthy_z_range"] == [0.5, 1.0]
         assert data["curriculum"]["min_avg_reward"] == 10.0
 
     def test_saves_sac_config(self, tmp_path):
@@ -637,6 +665,49 @@ class TestLoadStageConfigTableValidation:
         )
         with pytest.raises(ValueError, match=r"unknown top-level table\(s\) \['jax'\]"):
             load_stage_config("ignored", 1, config_path=str(path))
+
+    @pytest.mark.parametrize(
+        "spelling",
+        [
+            "\n[curriculum.jax]\nmin_avg_reward = 40.0\n",
+            "jax = { min_avg_reward = 40.0 }\n",
+            "jax.min_avg_reward = 40.0\n",
+            "jax = 40.0\n",
+        ],
+        ids=["sub-table", "inline-table", "dotted-key", "scalar"],
+    )
+    def test_a_retired_curriculum_jax_table_is_rejected(self, tmp_path, spelling):
+        """The JAX gate override went with the trainer that applied it (D-D17); the loader refuses it on every
+        path, the SB3 notebook's ``load_all_stages`` included, however the TOML spells it."""
+        path = self._write(
+            tmp_path,
+            '[stage]\nname = "x"\n\n[env]\nalive_bonus = 1.0\n\n[ppo]\nlearning_rate = 1e-4\n\n'
+            '[curriculum]\ngate_schema_version = 1\ngate_kind = "reward_and_length/v1"\nmin_avg_reward = 100.0\n'
+            + spelling,
+        )
+        with pytest.raises(ValueError) as excinfo:
+            load_stage_config("ignored", 1, config_path=str(path))
+        message = str(excinfo.value)
+        assert message.startswith(f"{path}: [curriculum.jax] is refused")
+        assert "D-D17 retired" in message
+
+    @pytest.mark.parametrize(
+        ("toml", "tables"),
+        [
+            ('curriculum = [["timesteps", 100], ["jax", { min_avg_reward = 40.0 }]]\n', "[curriculum]"),
+            ("[[curriculum]]\njax = 1\ntimesteps = 2\n", "[curriculum]"),
+            ('env = 3\nppo = "fast"\n', "[env], [ppo]"),
+            ('stage = ["x"]\n', "[stage]"),
+        ],
+        ids=["array-of-pairs", "array-of-tables", "scalars", "array"],
+    )
+    def test_a_stage_table_written_as_anything_but_a_table_is_rejected(self, tmp_path, toml, tables):
+        """``dict()`` turned an array of pairs or of tables into a mapping, so a ``jax`` key got past the
+        ``[curriculum.jax]`` refusal; every stage table must now be a TOML table."""
+        path = self._write(tmp_path, toml)
+        with pytest.raises(ValueError) as excinfo:
+            load_stage_config("ignored", 1, config_path=str(path))
+        assert str(excinfo.value).startswith(f"{path}: {tables} must be a TOML table, not ")
 
     def test_empty_env_table_warns(self, tmp_path, caplog):
         path = self._write(tmp_path, '[stage]\nname = "x"\n\n[ppo]\nlearning_rate = 1e-4\n')
@@ -1049,9 +1120,13 @@ class TestSaveStageConfigLoadLineage:
         with pytest.raises(AncestorReuseError, match="a certified node is reusable only on top of the parent"):
             _check_chain(tmp_path / "run", entry=locomotion, parent_model_sha256=sha256_file(periodic))
 
-    def test_only_a_same_stage_resume_of_an_entered_stage_keeps_the_edge(self, tmp_path):
-        """A root's resume, a resume over an unreadable record, and a fresh ``initialize_next_stage``
-        entry all record the load under the lineage keys as before, with no resume keys."""
+    def test_a_resume_records_its_load_as_lineage_only_over_a_record_without_one(self, tmp_path):
+        """A from-scratch root's first resume, a resume over an unreadable record, and a fresh
+        ``initialize_next_stage`` entry record the load under the lineage keys, with no resume keys.
+        Re-pinned 2026-11-24 (the resume-path cleanup): a resume over a record that holds a load keeps
+        it, a root's as an entered stage's edge, and records its own under the resume keys; before, a
+        resume of a resumed root replaced the root's lineage with its newest checkpoint, which hid a
+        root's first ``--load`` from ``run_exclusions`` rule (d)."""
         from environments.shared.result_bundle import sha256_file
 
         periodic = _sb3_style_zip(tmp_path / "stage1_100_steps.zip", {})
@@ -1061,9 +1136,11 @@ class TestSaveStageConfigLoadLineage:
         assert run["load_path"] == str(periodic) and run["load_mode"] == "resume_same_stage"
         assert run["parent_checkpoint_sha256"] == sha256_file(periodic)
         assert not set(RESUME_LINEAGE_KEYS) & set(run)
-        # A resume of a resumed root keeps recording the newest checkpoint as the load.
-        run = self._run_block(tmp_path, load_path=str(periodic), load_mode="resume_same_stage")
-        assert run["load_mode"] == "resume_same_stage" and not set(RESUME_LINEAGE_KEYS) & set(run)
+        # A resume of a resumed root keeps the load its record holds and records its own apart.
+        later = _sb3_style_zip(tmp_path / "stage1_200_steps.zip", {})
+        run = self._run_block(tmp_path, load_path=str(later), load_mode="resume_same_stage")
+        assert run["load_path"] == str(periodic) and run["parent_checkpoint_sha256"] == sha256_file(periodic)
+        assert run["resume_load_path"] == str(later) and run["resume_checkpoint_sha256"] == sha256_file(later)
         # An unreadable record reads as "no edge".
         (tmp_path / "run" / "stage_config.json").write_text("{not json")
         run = self._run_block(tmp_path, load_path=str(periodic), load_mode="resume_same_stage")
@@ -1157,7 +1234,7 @@ class TestHyperparameterDigestAndLabel:
 
     BASE = {
         "name": "t",
-        "env_kwargs": {"forward_vel_weight": 1.0, "prey_distance_range": (5.0, 10.0)},
+        "env_kwargs": {"forward_vel_weight": 1.0, "healthy_z_range": (0.5, 1.0)},
         "ppo_kwargs": {"learning_rate": 3e-4, "batch_size": 64, "policy_kwargs": {"net_arch": (256, 256)}},
         "sac_kwargs": {"learning_rate": 1e-4},
         "curriculum_kwargs": {
@@ -1311,7 +1388,8 @@ class TestHyperparameterDigestAndLabel:
 
 class TestRefuseOccupiedStageDir:
     """Decision D-A20: a stage directory holding ``stage_config.json`` or ``gate_verdict.json``
-    is a recorded stage; only an explicit same-stage resume may write into it again."""
+    is a recorded stage; only an explicit same-stage resume of an unjudged stage may write into it
+    again (a judged one is refused under every load mode: ``test_write_guards.py``)."""
 
     def test_the_occupancy_files_are_the_config_and_the_verdict(self):
         assert STAGE_DIR_OCCUPANCY_FILES == ("stage_config.json", "gate_verdict.json")
@@ -1327,9 +1405,13 @@ class TestRefuseOccupiedStageDir:
         message = str(excinfo.value)
         assert issubclass(StageDirectoryOccupiedError, RuntimeError)
         assert str(tmp_path) in message and occupancy_file in message and repr(task_load_mode) in message
-        # Both ways forward are named: a fresh run directory, or an explicit same-stage resume.
+        # Both ways forward are named: a fresh run directory, or an explicit same-stage resume (an
+        # unjudged stage only: a judged one is never resumed in place, D-A20 as amended 2026-11-24).
         assert "--output-dir" in message and "RUN_ID" in message
-        assert "--load <checkpoint> --load-mode resume_same_stage" in message and "RESUME" in message
+        if occupancy_file == "stage_config.json":
+            assert "--load <checkpoint> --load-mode resume_same_stage" in message and "RESUME" in message
+        else:
+            assert "never trained further in place" in message and "RESUME" not in message
 
     def test_both_files_are_named_when_both_are_present(self, tmp_path):
         for name in STAGE_DIR_OCCUPANCY_FILES:
@@ -1337,9 +1419,8 @@ class TestRefuseOccupiedStageDir:
         with pytest.raises(StageDirectoryOccupiedError, match="stage_config.json, gate_verdict.json"):
             refuse_occupied_stage_dir(str(tmp_path), task_load_mode="initialize_next_stage")
 
-    @pytest.mark.parametrize("occupancy_file", STAGE_DIR_OCCUPANCY_FILES)
-    def test_a_same_stage_resume_is_allowed(self, tmp_path, occupancy_file):
-        (tmp_path / occupancy_file).write_text("{}")
+    def test_a_same_stage_resume_of_an_unjudged_stage_is_allowed(self, tmp_path):
+        (tmp_path / "stage_config.json").write_text("{}")
         assert refuse_occupied_stage_dir(tmp_path, task_load_mode="resume_same_stage") is None
 
     @pytest.mark.parametrize("task_load_mode", [None, "resume_same_stage", "initialize_next_stage"])

@@ -171,7 +171,7 @@ def save_result_bundle(
     trunk and a walk-only run writes a valid bundle; its
     ``selected_model_path`` / ``model_hash`` are the PRIMARY deliverable's —
     the target when certified, else the deepest certified one.  A stance-only
-    run targeting hunt is ``partial``, never ``complete``, so the bundle stays
+    run targeting walk is ``partial``, never ``complete``, so the bundle stays
     writable for the chain's next node; a ``complete`` marker is immutable.
 
     Every present stage's declared parent must be present or carried by an
@@ -722,8 +722,9 @@ def save_result_bundle(
                 # The replication record is a property of the SET of sibling
                 # runs, not of this run's results (plan §4.5, D-B10/D-B16):
                 # a replicate that certified after publication changes it,
-                # and a re-run of the publication cell counts it by
-                # regenerating the derived artifacts.  Every certified
+                # and writing the bundle again counts it by regenerating the
+                # derived artifacts (in the SB3 notebook a hand-typed call:
+                # its publish cell refuses a complete run).  Every certified
                 # artifact and every other result stays immutable.
                 if _without_replication(existing_summary) != _without_replication(prospective_summary):
                     raise ResultBundleError(

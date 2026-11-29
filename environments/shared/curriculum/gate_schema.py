@@ -39,6 +39,12 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from .command_tracking_gate import (
+    COMMAND_TRACKING_GATE_KIND,
+    COMMAND_TRACKING_REQUIRED_KEYS,
+    COMMAND_TRACKING_THRESHOLD_KEYS,
+    thresholds_from_curriculum,
+)
 from .recovery_gate import RECOVERY_GATE_KIND
 from .stance_gate import STANCE_GATE_KIND
 from .stance_gate_v2 import (
@@ -53,7 +59,6 @@ from .stance_heading_gate import (
     STANCE_HEADING_REQUIRED_KEYS,
     STANCE_HEADING_THRESHOLD_KEYS,
 )
-from .task_success_gate import TASK_SUCCESS_GATE_KIND
 
 #: Bumped when the meaning of an existing key changes.  Adding a new gate
 #: kind does not require a bump; changing how an existing one is evaluated
@@ -72,7 +77,6 @@ GATE_KINDS: dict[str, frozenset[str]] = {
             "min_avg_reward",
             "min_avg_episode_length",
             "min_avg_forward_vel",
-            "min_success_rate",
             "min_eval_episodes",
             "required_consecutive",
         }
@@ -141,25 +145,26 @@ GATE_KINDS: dict[str, frozenset[str]] = {
             "required_consecutive",
         }
     ),
-    # The hunting deliverable's gate (BEHAVIOR_RECIPES_PLAN §4.4): certifies
-    # the selected checkpoint's per-episode TASK success through an exact
-    # one-sided 95% binomial lower bound (recovery_gate.binomial_lcb) at a
-    # declared panel size, replacing the raw min_success_rate floor.
-    # ``min_avg_reward`` is carried as a collapse RAIL on the selected
-    # checkpoint's mean reward — never the gate, exactly the stance role —
-    # and ``min_avg_episode_length`` is optional.  ``required_consecutive``
-    # stays allowed as the in-training manager's hysteresis (decision D-B3),
-    # like every advancing kind's copy of it.  See
-    # :mod:`environments.shared.curriculum.task_success_gate`.
-    TASK_SUCCESS_GATE_KIND: frozenset(
-        {
-            "min_success_lcb",
-            "min_eval_episodes",
-            "min_avg_reward",
-            "min_avg_episode_length",
-            "required_consecutive",
-        }
-    ),
+    # The command-tracking gate (decision D-D61): a stage whose command is
+    # live is judged on a fixed panel of seeded episodes under one of two
+    # profiles, selected by the string-valued ``profile`` key.  ``walk``
+    # judges the walk node's cruise family (survival and success bounds:
+    # heading settle, in-tolerance fraction after settle, speed along the
+    # commanded heading) and its whole-episode stand family (the stop held,
+    # no fall), each with a minimum count; ``follow`` the behavior
+    # certificate's per-episode statistics under the gate's own keys, with
+    # an optional paired comparison against a reference policy.  Both judge
+    # each moving episode's floor-truth gait as well (the gait clause:
+    # ``gait_limbs`` and the biped's or the quadruped's required bars), so an
+    # episode that tracks the command is judged on its footfalls too.  The key set
+    # is the gate module's own (``COMMAND_TRACKING_THRESHOLD_KEYS``: both
+    # profiles' keys), and a stage may carry only its profile's
+    # (``thresholds_from_curriculum``, called below).  Registering it moved
+    # no digest (gate_config_view projects declared keys only, and no
+    # committed stage declared it then); every committed walk declares it,
+    # under the walk profile, since decision D-D62.  See
+    # :mod:`environments.shared.curriculum.command_tracking_gate`.
+    COMMAND_TRACKING_GATE_KIND: COMMAND_TRACKING_THRESHOLD_KEYS,
     # An explicit, recorded non-advancing mode for pilots and diagnostics.
     # Declaring it is the ONLY supported way to run a stage with no gate, and
     # it refuses to advance rather than passing by default.
@@ -212,7 +217,7 @@ _REQUIRED_THRESHOLD_KEYS: dict[str, frozenset[str]] = {
         }
     ),
     # The panel size and the bar (a binomial bound's power is a function of
-    # the declared n, as for task_success/v1), the settle window that splits
+    # the declared n), the settle window that splits
     # every episode, and the seven criteria every audit hack fails at least
     # one of while every statue clears all of them.  The species-specific
     # flatness and coverage keys, the statue-relative ratios and the rails
@@ -232,12 +237,10 @@ _REQUIRED_THRESHOLD_KEYS: dict[str, frozenset[str]] = {
             "recovery_dwell_steps",
         }
     ),
-    # The bound AND the panel size are required — min_eval_episodes is
-    # required here alone among the kinds because a binomial bound's power
-    # is a function of the declared n (20/30 clears 0.5, 19/30 does not),
-    # so a config that leaves n to a backend default is not stating the
-    # gate it claims.  min_avg_reward stays an optional rail.
-    TASK_SUCCESS_GATE_KIND: frozenset({"min_success_lcb", "min_eval_episodes"}),
+    # The profile alone at this level: which bars are required depends on
+    # it, so validate_gate_config enforces the profile's own required keys
+    # through the gate module's reader.
+    COMMAND_TRACKING_GATE_KIND: COMMAND_TRACKING_REQUIRED_KEYS,
     "none/v1": frozenset(),
 }
 
@@ -295,7 +298,6 @@ _DIAGNOSTIC_KEYS = frozenset(
         "diagnostics_plateau_min_relative_variation",
         "supplementary_episodes",
         "stance_report_episodes",
-        "task_success_panel_episodes",
         "baseline_warn_after_budget_fraction",
         # The posture-drift advisory (curriculum/posture_watch.py): a warning
         # line, never a stop; like the baseline warning, in no digest.
@@ -367,34 +369,107 @@ DEFAULT_CERTIFICATION_SEEDS = 1
 #: The schema's own declaration keys.
 _SCHEMA_KEYS = frozenset({"gate_schema_version", "gate_kind"})
 
-#: Name of the per-backend override sub-table: ``[curriculum.jax]`` in TOML,
-#: ``curriculum_kwargs["jax"]`` once loaded.  The shared scalar thresholds were
-#: compared against raw episode returns on both backends, but the two did not
-#: pay the same return for the same behaviour: the retired MJX stage-2/3 alive
-#: bonus was height-gated (a deliberate legacy kernel) and ``[jax]
-#: fall_penalty`` overrode ``[env] fall_penalty``, so one shared number encoded
-#: a different bar per backend.  The sub-table let a stage state a
-#: JAX-calibrated bar ADDITIVELY: absent, nothing changes; present, only the
-#: keys it names were replaced for that backend.  Nothing has applied it since
-#: D-D17 retired the JAX path, and its merge helper is gone; the table is still
-#: validated (docs/CLEANUP_PLAN_2026_09.md §4.9).
-BACKEND_OVERRIDE_TABLES = frozenset({"jax"})
-
-#: The only keys an override table may carry: the legacy scalar thresholds.
-#: Composite criteria (stance duty, recovery LCB) are physical, not
-#: reward-denominated, so they must stay identical across backends.
-BACKEND_OVERRIDABLE_KEYS = frozenset(
-    {
-        "min_avg_reward",
-        "min_avg_episode_length",
-        "min_avg_forward_vel",
-        "min_success_rate",
-    }
-)
+#: The retired per-backend override sub-table, ``[curriculum.jax]`` in TOML
+#: (the ``curriculum_kwargs["jax"]`` key in a mapping).  It let a stage state a
+#: JAX-calibrated scalar bar beside the shared one, which only the JAX/MJX
+#: trainer applied.  D-D17 retired that trainer.  ``config.load_stage_config``
+#: refuses the TOML table, as it does a top-level ``[jax]``, so it stops every
+#: path that reads a stage file, the CLI and the SB3 notebook alike, and
+#: ``cli._apply_overrides`` refuses an ``--override curriculum.jax=...``.
+#: Where this schema runs (CLI ``curriculum`` training, through
+#: ``thresholds_from_configs``), :func:`validate_gate_config` refuses the key
+#: by name as well, for a ``curriculum_kwargs`` mapping built in memory, which
+#: would otherwise get the unknown-key refusal and its advice to add the key
+#: to this module.
+_RETIRED_BACKEND_TABLE = "jax"
 
 #: Every threshold key any gate kind knows about, used to tell "belongs to a
 #: different gate kind" apart from "not a gate key at all".
 _ALL_THRESHOLD_KEYS = frozenset().union(*GATE_KINDS.values())
+
+#: Every ``[curriculum]`` key that is not a threshold: the schema declaration,
+#: schedule, collapse, retention, warm-start, diagnostic, provenance and
+#: publication keys.  The retired ``[curriculum.jax]`` table is not one of
+#: them: :func:`validate_gate_config` refuses it by name.  A gate module that
+#: reads its own thresholds strictly (``command_tracking_gate.thresholds_from_curriculum``)
+#: accepts these beside its keys and refuses anything else.
+NON_THRESHOLD_CURRICULUM_KEYS = frozenset(
+    _SCHEMA_KEYS
+    | _SCHEDULE_KEYS
+    | _COLLAPSE_KEYS
+    | _RETENTION_KEYS
+    | _WARM_START_KEYS
+    | _DIAGNOSTIC_KEYS
+    | _PROVENANCE_KEYS
+    | _PUBLICATION_KEYS
+)
+
+#: Gate kinds retired by a decision: the kind, mapped to the decision that
+#: removed it and what it was removed with.  A retired kind is no alias and
+#: no longer a key of :data:`GATE_KINDS`; every gate reader refuses it naming
+#: the decision (:func:`retired_gate_declarations`), whether a stage TOML
+#: declares it (:func:`validate_gate_config`) or a frozen record does (a
+#: ``stage_config.json`` read by the in-training manager, the post-stage
+#: judge ``reporting.gates.evaluate_stage_gate``, the recorded-history
+#: reading and publication), and none of them judges such a stage on the
+#: reward conjunction instead.  ``task_success/v1`` was removed with the
+#: hunt nodes, the T. rex bite having been the only stage that declared it
+#: (decision D-D59).
+RETIRED_GATE_KINDS: dict[str, tuple[str, str]] = {
+    "task_success/v1": ("D-D59", "the hunt nodes"),
+}
+
+#: ``[curriculum]`` keys retired by a decision, refused the same way:
+#: ``min_success_rate`` (the ``reward_and_length/v1`` task-success floor,
+#: set only by hunt stages), ``min_success_lcb`` (``task_success/v1``'s bar)
+#: and ``task_success_panel_episodes`` (the size of that kind's evidence
+#: panel) went with the hunt nodes (decision D-D59).  A retired key is
+#: refused rather than ignored: a frozen record that sets one was judged on
+#: a criterion no reader evaluates any more, and dropping it would judge the
+#: stage on its remaining thresholds alone.
+RETIRED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {
+    "min_success_rate": ("D-D59", "the hunt nodes"),
+    "min_success_lcb": ("D-D59", "the hunt nodes"),
+    "task_success_panel_episodes": ("D-D59", "the hunt nodes"),
+}
+
+
+def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
+    """One refusal per retired gate kind or ``[curriculum]`` key *curriculum* declares; empty when none.
+
+    ``retired_gate_declarations({"gate_kind": "task_success/v1"})`` is
+    ``["gate_kind 'task_success/v1' was removed with the hunt nodes
+    (decision D-D59); no gate reader evaluates it, so a stage or record
+    declaring it is refused (a stage declares a registered kind instead,
+    e.g. 'command_tracking/v1' for a walk; known kinds: [...]; a frozen
+    record cannot be re-judged, so retrain the stage)"]``, and a retired key
+    such as ``min_success_rate`` reads ``"[curriculum] key
+    'min_success_rate' was removed with the hunt nodes (decision D-D59);
+    ..."``.  The kind comes first, then the keys in sorted order; a retired
+    ``[curriculum.jax]`` override table is searched too, since a frozen record
+    written before the stage loader refused the table may carry one.
+    """
+    messages: list[str] = []
+    kind = curriculum.get("gate_kind")
+    if isinstance(kind, str) and kind in RETIRED_GATE_KINDS:
+        decision, removed_with = RETIRED_GATE_KINDS[kind]
+        messages.append(
+            f"gate_kind {kind!r} was removed with {removed_with} (decision {decision}); no gate reader "
+            "evaluates it, so a stage or record declaring it is refused (a stage declares a registered kind "
+            f"instead, e.g. 'command_tracking/v1' for a walk; known kinds: {sorted(GATE_KINDS)}; a frozen "
+            "record cannot be re-judged, so retrain the stage)"
+        )
+    keys = set(curriculum)
+    overrides = curriculum.get(_RETIRED_BACKEND_TABLE)
+    if isinstance(overrides, Mapping):
+        keys |= set(overrides)
+    for key in sorted(keys & set(RETIRED_CURRICULUM_KEYS)):
+        decision, removed_with = RETIRED_CURRICULUM_KEYS[key]
+        messages.append(
+            f"[curriculum] key {key!r} was removed with {removed_with} (decision {decision}); no gate "
+            "reader evaluates it, so a stage or record setting it is refused (delete the key)"
+        )
+    return messages
 
 
 def gate_config_view(curriculum: Mapping[str, Any]) -> dict[str, Any]:
@@ -406,9 +481,10 @@ def gate_config_view(curriculum: Mapping[str, Any]) -> dict[str, Any]:
     so every advancing kind's ``min_eval_episodes`` / ``required_consecutive``
     are in it (``none/v1`` consumes nothing), while schedule, collapse,
     diagnostic, retention, provenance and publication keys
-    (``certification_seeds``, decision D-B9) and any ``[curriculum.jax]``
-    override table are not (SB3 never applies the override table and the
-    retired JAX path wrote no verdict, decision D-A5).  A null kind (a stage that
+    (``certification_seeds``, decision D-B9) and the retired
+    ``[curriculum.jax]`` override table, which the stage loader and
+    :func:`validate_gate_config` refuse, are not (the JAX path that applied
+    it wrote no verdict, decision D-A5).  A null kind (a stage that
     declares no gate; ``stage_artifacts`` records it as null) or an
     unregistered one projects through :data:`_ALL_THRESHOLD_KEYS` instead, so
     it hashes deterministically rather than raising.  Hash it with
@@ -438,15 +514,19 @@ def gate_config_sha256(view: Mapping[str, Any]) -> str:
 def same_threshold(declared: Any, frozen: Any) -> bool:
     """Whether a declared threshold and a recorded one state the same criterion.
 
-    Anything that will not compare as a number counts as a disagreement: the
-    fail-closed reading of "these two records cannot be shown to agree".
+    Numbers compare as floats, so ``100`` and ``100.0`` agree.  Two strings
+    that do not parse as numbers agree only when they are equal: the one
+    categorical threshold, ``command_tracking/v1``'s ``profile``, is a word.
+    Anything else that will not compare as a number counts as a
+    disagreement: the fail-closed reading of "these two records cannot be
+    shown to agree".
     """
     if declared is None or frozen is None:
         return declared is None and frozen is None
     try:
         return float(declared) == float(frozen)
     except (TypeError, ValueError):
-        return False
+        return isinstance(declared, str) and isinstance(frozen, str) and declared == frozen
 
 
 def gate_config_differences(recorded_thresholds: Mapping[str, Any], current_view: Mapping[str, Any]) -> list[str]:
@@ -570,7 +650,8 @@ def validate_gate_config(
         and no kind was declared.
 
     Raises:
-        GateSchemaError: If the block carries an unknown key, declares an
+        GateSchemaError: If the block carries an unknown key or the retired
+            ``[curriculum.jax]`` table, declares an
             unknown gate kind or schema version, carries a threshold field
             that its declared kind does not consume, declares a
             floor-truth stance (``stance_quality/v2`` or the heading
@@ -580,21 +661,29 @@ def validate_gate_config(
             declares the report-only heading probe
             (``stance_probe_spawn_yaw_deg``) beside the heading certificate,
             declares a ``warm_start_log_std`` that is not a finite number,
-            or omits the gate declaration entirely while advancement is
-            enabled.
+            declares a retired gate kind or ``[curriculum]`` key
+            (:data:`RETIRED_GATE_KINDS`, :data:`RETIRED_CURRICULUM_KEYS`;
+            the message names the decision that retired it), declares a
+            ``command_tracking/v1`` block its profile's reader refuses
+            (``command_tracking_gate.thresholds_from_curriculum``: an
+            unknown profile, a missing profile bar, the other profile's key
+            or a value outside its rule), or omits the gate declaration
+            entirely while advancement is enabled.
     """
-    known = (
-        _SCHEMA_KEYS
-        | _SCHEDULE_KEYS
-        | _COLLAPSE_KEYS
-        | _RETENTION_KEYS
-        | _WARM_START_KEYS
-        | _DIAGNOSTIC_KEYS
-        | _PROVENANCE_KEYS
-        | _PUBLICATION_KEYS
-        | _ALL_THRESHOLD_KEYS
-        | BACKEND_OVERRIDE_TABLES
-    )
+    # The retired [curriculum.jax] table first, whatever it carries: no
+    # reader applies any key in it, so the whole table is refused by name.
+    if _RETIRED_BACKEND_TABLE in curriculum_kwargs:
+        raise GateSchemaError(
+            f"{_describe(stage)}: [curriculum.{_RETIRED_BACKEND_TABLE}] is refused: it overrode the shared "
+            "thresholds for the JAX/MJX trainer, which D-D17 retired, so nothing would enforce it. Remove the "
+            "table; the shared [curriculum] thresholds are the stage's only bar."
+        )
+    # Before the unknown-key and unknown-kind checks, so a retired name is
+    # refused with the decision that retired it rather than as a typo.
+    retired = retired_gate_declarations(curriculum_kwargs)
+    if retired:
+        raise GateSchemaError(f"{_describe(stage)}: " + "; ".join(retired) + ".")
+    known = NON_THRESHOLD_CURRICULUM_KEYS | _ALL_THRESHOLD_KEYS
     unknown = sorted(set(curriculum_kwargs) - known)
     if unknown:
         raise GateSchemaError(
@@ -685,6 +774,14 @@ def validate_gate_config(
                     f"not {raw!r}: {why}."
                 )
 
+    if declared_kind == COMMAND_TRACKING_GATE_KIND:
+        # The profile decides which bars are required and which keys belong, so the gate module's own strict
+        # reader is the check: refused at config load rather than by the post-stage judge after a training run.
+        try:
+            thresholds_from_curriculum(curriculum_kwargs)
+        except ValueError as exc:
+            raise GateSchemaError(f"{_describe(stage)}: {exc}.") from exc
+
     if declared_kind == STANCE_HEADING_GATE_KIND and "stance_probe_spawn_yaw_deg" in curriculum_kwargs:
         # The maintainer's decision of 2026-10-11 (D-D32): the certificate rolls every seed at every heading,
         # and the report-only probe's whole-scene rows are bit-identical replays of its first 8 seeds at four of
@@ -701,41 +798,7 @@ def validate_gate_config(
             "pilot, so it cannot be used in a run that advances between stages."
         )
 
-    for table in sorted(BACKEND_OVERRIDE_TABLES & set(curriculum_kwargs)):
-        _validate_backend_override_table(stage, table, curriculum_kwargs[table], allowed)
-
     return str(declared_kind)
-
-
-def _validate_backend_override_table(stage: int | str, table: str, overrides: Any, allowed: frozenset[str]) -> None:
-    """Validate one ``[curriculum.<backend>]`` override sub-table.
-
-    Fail-closed like the parent table: a misspelled key here would silently
-    leave the shared (mis-calibrated) threshold in force on that backend.
-    """
-    if not isinstance(overrides, Mapping):
-        raise GateSchemaError(
-            f"{_describe(stage)}: [curriculum.{table}] must be a table of threshold overrides, "
-            f"not {type(overrides).__name__}."
-        )
-    unknown = sorted(set(overrides) - BACKEND_OVERRIDABLE_KEYS)
-    if unknown:
-        raise GateSchemaError(
-            f"{_describe(stage)}: [curriculum.{table}] carries key(s) {unknown} that cannot be "
-            f"overridden per backend; only the scalar thresholds {sorted(BACKEND_OVERRIDABLE_KEYS)} "
-            "may differ between backends, and only when the declared gate_kind consumes them."
-        )
-    misplaced = sorted(set(overrides) - allowed)
-    if misplaced:
-        raise GateSchemaError(
-            f"{_describe(stage)}: [curriculum.{table}] overrides threshold field(s) {misplaced} that the "
-            "declared gate_kind does not consume, which implies a bar that is not actually enforced."
-        )
-    non_numeric = sorted(key for key, value in overrides.items() if finite_gate_metric(value) is None)
-    if non_numeric:
-        raise GateSchemaError(
-            f"{_describe(stage)}: [curriculum.{table}] threshold(s) {non_numeric} must be finite numbers."
-        )
 
 
 def validate_gate_configs(

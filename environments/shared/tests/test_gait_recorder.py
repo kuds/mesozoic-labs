@@ -58,6 +58,7 @@ BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 
@@ -69,6 +70,7 @@ MODEL_IDS = (
     COMPSOGNATHUS_LONGIPES_ROBOT,
     DIBOTHROSUCHUS_ELAPHROS,
     BRACHIOSAURUS_ALTITHORAX,
+    TRICERATOPS_HORRIDUS_ROBOT,
 )
 #: One cheap species per friction cone, keyed by the cone (the pytest id), so both of the recorder's normal-force
 #: decodes stay covered.  Every plant has declared the elliptic cone since D-D30 (plant_versions note 17;
@@ -669,9 +671,12 @@ def test_a_foot_that_declares_no_ankle_has_no_whole_foot_cop(envs):
     assert math.isnan(episode_stance_metrics(trace, settle_steps=10).max_foot_cop_fore_aft)
 
 
-def test_the_physics_r11_statue_whole_foot_cop_reading(envs):
+def test_the_physics_r12_statue_whole_foot_cop_reading(envs):
     """Seed 3042 of the T. rex statue panel, the full 1,000 steps: the whole-foot reading on the span 0.070-0.210 m.
 
+    On physics r12 (the 0.2 kg bite box gone from the skull, plant_versions note 24) the statue stands 4.6 mm
+    further back and the seed-3042 magnitudes read 0.1076 (right) and 0.2435 (left), signed -0.1014 and -0.2435;
+    the right CoP averages 0.13290 m ahead of the ankle, so the left foot stays the episode's metric.
     On physics r11 the wider toe contact pattern brings the seed-3042 magnitudes to 0.0617 (right) and 0.1806
     (left); the signed right reading is -0.0312. The right CoP averages 0.13781 m ahead of the ankle.
     On physics r10 (the tail pitch springs preloaded, D-D44) this test's reading was 0.0624 (right foot) and
@@ -695,11 +700,11 @@ def test_the_physics_r11_statue_whole_foot_cop_reading(envs):
             recorder.end_step(zero, 0.0)
         trace = recorder.end_episode(truncated=True)
     pads = episode_pad_telemetry(trace, PadLayout.from_morphology(morphology), settle_steps=200)
-    assert pads["r_foot_cop_fore_aft_gate"] == pytest.approx(0.0616838401129263, abs=1e-6)
-    assert pads["l_foot_cop_fore_aft_gate"] == pytest.approx(0.1806102140058762, abs=1e-6)
-    assert pads["r_foot_cop_fore_aft"] == pytest.approx(-0.0312326515967270, abs=1e-6)
-    assert pads["l_foot_cop_fore_aft"] == pytest.approx(-0.1806102140058762, abs=1e-6)
-    assert np.mean(trace.foot_cop[200:, 0]) == pytest.approx(0.1378137143882291, abs=1e-6)
+    assert pads["r_foot_cop_fore_aft_gate"] == pytest.approx(0.10764313212822404, abs=1e-6)
+    assert pads["l_foot_cop_fore_aft_gate"] == pytest.approx(0.24350205671248948, abs=1e-6)
+    assert pads["r_foot_cop_fore_aft"] == pytest.approx(-0.10138044884670336, abs=1e-6)
+    assert pads["l_foot_cop_fore_aft"] == pytest.approx(-0.24350205671248948, abs=1e-6)
+    assert np.mean(trace.foot_cop[200:, 0]) == pytest.approx(0.1329033685807308, abs=1e-6)
     assert episode_stance_metrics(trace, settle_steps=200).max_foot_cop_fore_aft == pads["l_foot_cop_fore_aft_gate"]
 
 
@@ -710,8 +715,8 @@ def test_the_physics_r11_statue_whole_foot_cop_reading(envs):
 #: to 1 s + 150): trex 0.349 on its r10 plant (0.441 on r9; 0.356 on r8, before the elliptic cone of D-D29),
 #: compsognathus 0.293 on its shorter r3 metatarsal cushion (r2 0.173, r1 0.464), its robot 0.319, dibothrosuchus
 #: 0.618 on its r3 cushions (0.758 on the wider r2 pads).
-#: None where the foot has no box sole, so the metric is unmeasured: velociraptor (no sole) and brachiosaurus
-#: (ellipsoids, whose one contact sits where the authored pitch puts it).
+#: None where the foot has no box sole, so the metric is unmeasured: velociraptor (no sole), brachiosaurus
+#: (ellipsoids, whose one contact sits where the authored pitch puts it) and the Triceratops robot (capsule soles).
 STATUE_COP_FORE_AFT_CEILING = {
     ALLOSAURUS_FRAGILIS: None,
     TYRANNOSAURUS_REX: 0.47,
@@ -720,6 +725,7 @@ STATUE_COP_FORE_AFT_CEILING = {
     COMPSOGNATHUS_LONGIPES_ROBOT: 0.35,
     DIBOTHROSUCHUS_ELAPHROS: 0.65,
     BRACHIOSAURUS_ALTITHORAX: None,
+    TRICERATOPS_HORRIDUS_ROBOT: None,
 }
 
 

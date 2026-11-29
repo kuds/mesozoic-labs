@@ -151,7 +151,9 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
   and a stamped sidecar of a legacy (unstamped) archive must record the parent's species, embodiment and width.
 - **What is written.** Into a fresh stage directory named as the stage's directory (`stage_dir_candidates`), outside
   the parent's run: `models/<handoff>.zip` + `models/<handoff>_vecnorm.pkl` under the parent's own handoff name
-  (`robust_best_model` or `best_model`, exactly one), byte-identical `models/<stage_label>_final.*` copies (what the
+  (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `models/handoff_choice.json` chose its
+  final pair, a walk or since decision D-D80 a six-heading stance or a recovery, gets that one pair as
+  `models/<stage_label>_final.*`), byte-identical `models/<stage_label>_final.*` copies (what the
   SB3 notebook's JUDGE branch fires on), `stage_config.json` whose run block carries the parent's `seed` / `n_envs`
   / `timesteps` (and `duration_seconds` when recorded), `hyperparameters_sha256`, the optional `label` and the eight
   `config.WIDEN_LINEAGE_KEYS` (`widened_from_path`, `widened_from_checkpoint_sha256`,
@@ -163,12 +165,13 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
   hashes, the parent identity, the padded tensors and the commit.
 - **What is not written.** No `gate_verdict.json`, `provenance.json`, `gate_resolution.json`, `evaluations.npz`,
   `metrics.json` or periodic checkpoints: a widened checkpoint carries no certificate and is re-paneled under the
-  current gate before it certifies. It is refused into an occupied or non-empty target, and a parent whose
-  `gate_verdict.json` did not pass is refused.
-- **The reseed rule.** The sidecar's `obs_rms` gains the three dims at mean 0 / variance 1 with the count carried
-  (`command_frame.pad_running_stats`) — the values `load_vecnorm_stats(reseed_command_slice=True)` applies to the
-  trailing slice on any load into a node whose `command_mode != "none"`. Under `"none"` the command is zero, so the
-  widened statistics normalise it to exactly zero and the zero columns see exactly zero input.
+  current gate before it certifies. It is refused into an occupied or non-empty target, or into a run whose
+  result bundle is `complete` (or whose manifest cannot be read), and a parent whose `gate_verdict.json` did not
+  pass is refused.
+- **The identity rule.** The sidecar's `obs_rms` gains the three dims at mean 0 / variance 1 with the count carried
+  (`command_frame.pad_running_stats`) — the identity every stage holds the command slice at while it trains, which
+  `load_vecnorm_stats(command_mode=)` requires of a live node's load (decision D-D60). Under `"none"` the command is
+  zero, so the widened statistics normalise it to exactly zero and the zero columns see exactly zero input.
 - **Self-verification.** Before returning, the tool checks that every padded column is exactly zero, that both
   widened artifacts validate against the current identity through the ordinary loaders, and that over a seeded
   200-step rollout of the real environment the widened policy's deterministic actions match the parent's within
@@ -199,8 +202,8 @@ alone: `supported_training_backends = ("stable-baselines3",)` on the environment
 the species-manifest reader and the command frame refuse any other value; the plant contract's refusal names a
 declared `jax-mjx`. Readers of archived result bundles still accept `jax-mjx` records.
 The policy payload records the declaration (`interface_implementations.supported_training_backends`) and hashes the
-environment's `_cache_ids` tokens (`interface_implementations.sb3_sensor_cache`), so a token edit there, reward-target
-setup included, is a policy-interface revision. Since the Phase C interface revision (BEHAVIOR_RECIPES_PLAN §4.6) the
+environment's `_cache_ids` tokens (`interface_implementations.sb3_sensor_cache`), so a token edit there is a
+policy-interface revision. Since the Phase C interface revision (BEHAVIOR_RECIPES_PLAN §4.6) the
 observation probe injects the non-zero `COMMAND_PROBE_VECTOR = (0.25, -0.5, 0.75)` into the trailing 3-dim command
 segment (it sets `env._command` beside the model/data swap), so a dropped or mis-ordered command slot hashes
 differently from three zeros.
@@ -219,23 +222,37 @@ the cutoff and `action_filter.py`'s two functions, whose tokens `test_action_fil
 
 ### The heading-free observation schema
 
-`bipedal-target-heading-free/v1` (the anatomical T-Rex from policy interface 14, the anatomical Compsognathus from 4, decision
-D-D31, `configs/plant_versions.toml` note 18; the Velociraptor from 13, the maintainer's decision of 2026-11-06, note 21) carries no world heading: projected gravity replaces the root's world
-quaternion, the root's linear velocity is expressed in the gravity-aligned heading frame and the target direction in
-pelvis coordinates, all built from the free root's own quaternion `qpos[3:7]` by
-`environments/shared/heading_observation.py` ([HEADING_INVARIANCE_DESIGN_2026_10.md](HEADING_INVARIANCE_DESIGN_2026_10.md)).
-For this schema only, the policy layer records segments that name each block's frame, source and thresholds
-(`pelvis_projected_gravity`, `pelvis_heading_linear_velocity` with its forward/left/up components and vertical-pelvis
-fallback, `prey_direction_body`) and describe the foot channels by sensor name, one per foot (each a sum over its
-touch sensors) or, where the environment declares `_foot_observation_groups`, one per declared group, which must read
-exactly the per-foot groups' sensors (the Velociraptor's per-site channels, one per touch sensor, since its policy
-interface 14, the maintainer's decision of 2026-11-08, note 22; no other model declares them, so no other segment
-moved), and it refuses a payload whose
-segment widths do not sum to the observation width or whose last segment is not the command. It hashes the helpers'
-function tokens beside `_get_obs` (`interface_implementations.heading_free_observation`), because `_get_obs` only calls
-them. The legacy schemas' segment tables are
-unchanged, so no other model's digest moved. The synthetic probe's non-unit quaternion is normalized like any other,
-so the probe still exercises a real tilt.
+Every model declares one of two observation schemas, and the policy layer refuses any other string:
+`bipedal-heading-free/v1` (root body `pelvis`: the Velociraptor, the T-Rex, both Compsognathus models and the
+Allosaurus) and `quadrupedal-heading-free/v1` (root body `torso`: the Brachiosaurus and the Dibothrosuchus). Neither
+carries a world heading or a target: projected gravity replaces the root's world quaternion and the root's linear
+velocity is expressed in the gravity-aligned heading frame, both built from the free root's own quaternion `qpos[3:7]`
+by `environments/shared/heading_observation.py` (`heading_free_root_segments`;
+[HEADING_INVARIANCE_DESIGN_2026_10.md](HEADING_INVARIANCE_DESIGN_2026_10.md)). The policy layer records one segment
+order for both: `joint_position`, `joint_velocity`, `<root>_projected_gravity`, `<root>_angular_velocity` (the gyro),
+`<root>_heading_linear_velocity` (forward, left and up components, with its vertical-root fallback),
+`<root>_linear_acceleration` (the accelerometer), `foot_contact` and the 3-wide `command`, last. The root blocks name
+their frame, source and thresholds. The foot channels are described by touch-sensor name, one per foot (each a sum
+over its touch sensors) or, where the environment declares `_foot_observation_groups`, one per declared group, which
+must read exactly the per-foot groups' sensors (the Velociraptor's per-site channels, one per touch sensor, since its
+policy interface 14, the maintainer's decision of 2026-11-08, note 22). Where the environment declares
+`_foot_observation_floor_geoms` (the Compsognathus robot, whose soles collide with each other), each channel is its
+geoms' summed normal force against the floor geom, so force between the animal's own geoms is not read; that segment
+records `source = "floor-contact-normal-force"`, the floor geom and the geom groups, which must be disjoint, non-empty
+groups of the model's geoms other than the floor, and the payload hashes `_foot_floor_contact_forces` as
+`interface_implementations.foot_floor_contact_observation`, because the synthetic probe has no contacts to read. The
+layer refuses a payload whose segment widths do not sum to the observation width or whose last segment is not the
+command, and a plant with a mocap body. It hashes the helpers' function tokens beside `_get_obs`
+(`interface_implementations.heading_free_observation`) on every model, because `_get_obs` only calls them. The
+synthetic probe's non-unit quaternion is normalized like any other, so the probe still exercises a real tilt.
+
+History. The T-Rex (policy interface 14) and the anatomical Compsognathus (4) were first to read no world heading,
+under `bipedal-target-heading-free/v1`, which also carried the target direction in pelvis coordinates and its distance
+(decision D-D31, `configs/plant_versions.toml` note 18); the Velociraptor followed at 13 (note 21). The other models
+read the world-frame schemas `bipedal-target/v1` and `quadrupedal-target/v1`. The revision of note 24 (decision D-D59)
+removed the target from every scene and observation, moved the Brachiosaurus, the Dibothrosuchus and the Compsognathus
+robot to the heading-free layout and renamed the schemas to the two above; the old names described target segments
+that no longer exist, and every checkpoint was stranded by that revision anyway.
 
 Before any artifact is tagged, training validates the environment that actually runs: SB3 validates the concrete
 Gymnasium model and observation interface behind the VecEnv (`validate_environment_plant`). This prevents a stale runtime registry, alternate
@@ -257,6 +274,105 @@ how the frozen recovery gate (its nulls, brace and policy panel), the recovery c
 `widen_checkpoint` and the report scripts get theirs. `build_env` reads the identity with `verify_generated=False`; the
 callers that certify compare it with the committed manifest in their own calls. A process that patches environment code
 and builds environments another way calls `clear_plant_identity_cache()`.
+
+## Opt-in per-episode features
+
+The shared env's opt-in per-episode features are task, not plant (design record
+[TRICERATOPS_ROBOT_PORT_2026_11.md](TRICERATOPS_ROBOT_PORT_2026_11.md) §4-§7). They live in `step()` and in an
+episode-start hook, outside every method the policy layer hashes, so no feature moves a plant identity, on or off.
+Three exist, the actuation delay, the per-episode physics randomisation and the observation noise; every model has all
+three off.
+
+- **The hook.** `BaseDinoEnv` derives from `episode_start.EpisodeStartHook`, whose `reset` calls `_begin_episode(seed)`
+  right after gymnasium seeds `np_random` and before the keyframe is loaded. `BaseDinoEnv.reset`, hashed as
+  `home_reset`, keeps its source, and no digest hashes class bases. Each feature draws from its own PCG64 stream
+  (`episode_start.feature_stream`, a spawn key of the episode's seed), never from `np_random`, so the reset draws and
+  `environments/shared/tests/fixtures/phase_c_reset_golden.json` are the same with any feature on or off. With every
+  feature off the hook reads no generator and writes nothing.
+- **The role.** `training_rollouts` is `False` (an evaluation env) unless a trainer marks the env with
+  `episode_start.mark_training_rollouts`: `train_base.make_env` does for `create_vec_env(training=True)`, which only
+  the stage body's training env passes, and `train_behaviors.main` does for its env, unmarking it before it scores.
+  It refuses a vectorised env, whose `unwrapped` has no `set_training_rollouts`: each env is marked before it is
+  vectorised. Every other env (checkpoint selection and the curriculum gate, CLI evaluation, the stage reports,
+  `config.build_env` and the digest snapshot harness among them) is an evaluation env. The role is not part of the
+  plant, the task fingerprint or the mirrored episode state.
+- **The actuation delay.** `actuation_delay_range_s` (`None`, off, or `(lo, hi)` in seconds) and
+  `actuation_delay_eval_s` (`None` or seconds), in `environments/shared/actuation_delay.py`. Each is a whole number
+  of physics steps and shorter than an episode's `max_episode_steps x frame_skip` physics steps; a longer one is
+  refused, named in seconds and in steps. A FIFO of the nu-wide ctrl in `step()` hands each control target to
+  `data.ctrl` k physics steps late. The FIFO is primed at the first step with `data.ctrl` as reset left it, the reset
+  keyframe's `key_ctrl`, which is `_scale_action(0)` under the home-keyframe mappings, so zero action is
+  delay-invariant. A trainer's rollout envs draw k per episode, uniform over the whole steps of the range; every other
+  env holds the eval value (or draws when it is `None`). The FIFO never writes `env.model`, so the delay never makes
+  `validate_environment_plant` or `validate_compiled_plant` refuse (with the physics randomisation on, see below).
+  While the delay is on,
+  `info` carries `actuation_delay_steps` and `actuation_delay_s`; the reset info is unchanged. The symmetry module's
+  state mirror carries the in-flight targets and refuses two envs whose delay configurations differ. The task
+  fingerprint records the two keys in its `env` section and, while the delay is on, an `actuation_delay` section
+  naming `ACTUATION_DELAY_IMPLEMENTATION`; `resume_same_stage` and behavior transitions name that section when it
+  differs. A species that does not list the keys refuses them with `TypeError`; one that lists them declares the
+  opt-in carve-out at off value `None` (`OPT_IN_TASK_KWARGS`), so a stage that leaves the delay off keeps its task
+  hash.
+- **Per-episode physics randomisation.** Six keys in `environments/shared/episode_physics.py`, each `None` (off) or
+  `(low, high)`: `randomize_friction` (an absolute sliding coefficient, written to every static floor geom and to the
+  geoms `_randomized_friction_geoms()` returns, every colliding animal geom unless the species narrows it),
+  `randomize_body_mass_scale` (per animal body, mass and inertia), `randomize_actuator_kp_scale` (per position servo,
+  `gainprm[0]` and `biasprm[1]` together), `randomize_actuator_force_limit_scale` (per force-limited actuator, both
+  ends of `forcerange`), and `randomize_total_mass_scale` and `randomize_payload_kg`, which apply in a trainer's
+  rollout env only (1 and 0 kg in every other env). Each episode begins by restoring the nominal plant and then
+  writes one draw of its own stream into `env.model`, before the keyframe is loaded; when a mass changed,
+  `mj_setConst` runs on a scratch `MjData`, never the live one, and the geometric statistics go back to nominal. The
+  rules:
+  - Randomised values live only between a reset and the next. The nominal plant is the identity: the physics digest
+    covers every randomised field, so after a randomised reset `validate_environment_plant` and
+    `validate_compiled_plant` refuse the live model (fail-closed). Every live site validates before the first reset;
+    a diagnostic that needs the nominal plant later wraps its call in `with env.nominal_physics():`, which restores
+    the nominal values for the block and writes the episode's back after it, whether the block returns or raises
+    (blocks nest). No env is reset inside the block: a reset inside it raises `RuntimeError` before any of it runs
+    (before gymnasium reseeds `np_random` or a behaviour env selects a pool model), since the block's exit would write
+    the previous episode's values back over the new one; reconfiguring the randomisation inside it is refused alike.
+    `plant_contract/validation.py` itself is unchanged and strict.
+  - Randomised values are never fingerprinted. The task fingerprint records the six keys in its `env` section and,
+    while any is on, an `episode_physics` section naming `EPISODE_PHYSICS_IMPLEMENTATION`; `resume_same_stage` and
+    behavior transitions name that section when it differs. A species that lists the keys declares one carve-out per
+    key at off value `None`, `(name, None, (name,))`, so a stage that leaves them off keeps its task hash.
+  - No managed field (`episode_physics.RANDOMIZED_FIELDS`, `SETCONST_FIELDS` and `model.stat`) may be written after
+    construction while randomisation is on. Each model's nominal copies are taken the first time an episode starts on
+    it, so a species edit made after `super().__init__()` is part of the nominal plant, and the restore undoes any
+    later write. A behavior env restores every pool model before it selects one and re-runs `_cache_ids`, which reads
+    masses. A raise while an episode's values are written restores the nominal plant before it propagates.
+
+  Push forces stay the newtons derived from the nominal plant at construction. The payload body's inertia is scaled
+  by `(m + p) / m`, which spreads the payload like the body's own mass, so the rule assumes a payload body heavy
+  against the payload (the 60 cm Triceratops robot's 6 kg chassis takes up to 1 kg); only a massless one is refused.
+  Refused at construction, and again when a model's nominal copies are taken (its first episode, so after any edit
+  made following `super().__init__()`): friction on a model with explicit contact pairs or with no static floor geom,
+  or whose `_randomized_friction_geoms()` returns no geom, anything but a 1-D array of integer geom ids (a boolean
+  mask included), or a geom that is not a colliding animal geom; the kp key without a position servo; the force key
+  without a force-limited actuator; and a payload on a body with no mass. A behavior pool model of another `nbody` or
+  `nu` than the constructor's is refused at its first episode. The symmetry module's state mirror refuses an env
+  that holds a randomised plant: it mirrors the state, not the plant.
+- **The observation noise.** `observation_noise_std` (`None`, off, or a table of observation segment to standard
+  deviation, in the segment's own units) and `observation_noise_eval` (`False` or `True`), in
+  `environments/shared/observation_noise.py`. The noise is task, not plant: `step()` adds it to the observation it
+  returns, after `_get_obs()` and the command recompute, outside the hashed `_get_obs` and `reset`. So the plant
+  contract's observation probe, `validate_environment_plant`, `validate_compiled_plant` and the reset observation
+  of every episode are clean, and no plant identity moves with the noise on or off. The table's names are the policy
+  layer's own observation segments, `policy_layer.observation_segments(model, env, observation_schema)`, the table
+  the policy payload records (its `foot_contact` width is the number of the env's foot channels); a table naming
+  another segment, a std that is not a finite nonnegative number (in float32, the observation's dtype, too), a
+  positive std on the command, a table with no positive std, and the eval flag without a table are refused at
+  construction. Each noised step draws one standard normal per observation entry from the noise's own stream, never
+  `np_random`, and renormalises each unit segment with a positive std. An episode is noised in a trainer's rollout
+  env, and in any other env only while `observation_noise_eval` is true, latched at the episode's start; the policy
+  probe's state bank sets the flag false (`policy_probe.bank_env_kwargs`). `BaseDinoEnv.set_direction` (a live walk's
+  and a behavior env's) noises the observation it returns as `step()` does. The symmetry module's state mirror refuses
+  an env whose episode is noised: the physics would step as the mirror image, but each env's step observations carry
+  its own draws. The task fingerprint records the two keys in its `env` section and, while the table is set, an
+  `observation_noise` section naming `OBSERVATION_NOISE_IMPLEMENTATION`; `resume_same_stage` and behavior transitions
+  name that section when it differs. A species that lists the keys declares the carve-out
+  `("observation_noise_std", None, OBSERVATION_NOISE_ENV_KEYS)`, so a stage that leaves the table off keeps its task
+  hash.
 
 ## Checkpoints and legacy artifacts
 

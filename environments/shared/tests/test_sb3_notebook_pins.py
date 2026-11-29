@@ -61,8 +61,9 @@ COMPLETION_CELL_MARKER = 'print("Training complete!")'
 #: bound to the interpreter that saved them"; the cell's body moved into the library with cleanup CU-6).
 PREFLIGHT_CELL_MARKER = '# SB3 archive load preflight (KNOWN_ISSUES "Training / RL": SB3 archives are bound to the interpreter that saved them)'
 
-#: The knobs every ``halt`` / ``disconnect_runtime`` call passes by name, read when it runs (consolidation PR-14b).
-DISCONNECT_KNOBS = (("in_colab", "IN_COLAB"), ("auto", "AUTO_DISCONNECT"), ("flush_drive", "USE_GOOGLE_DRIVE"))
+#: The values every ``halt`` / ``disconnect_runtime`` call passes by name, read when it runs (consolidation PR-14b):
+#: two knobs and the storage cell's resolved ``RUNS_ON_DRIVE``, never the ``USE_GOOGLE_DRIVE`` knob (2026-11-24).
+DISCONNECT_KNOBS = (("in_colab", "IN_COLAB"), ("auto", "AUTO_DISCONNECT"), ("flush_drive", "RUNS_ON_DRIVE"))
 
 #: Every model (each has a committed stage manifest; the notebook's SPECIES and EMBODIMENT menus).
 MODELS_WITH_MANIFESTS = model_ids()
@@ -156,6 +157,42 @@ def _top_level_def(src: str, name: str) -> ast.FunctionDef:
 def _define_node_budget(namespace: dict) -> None:
     """The infrastructure cell's real ``node_budget`` (never a stub), for an executed cell that reads the budget."""
     exec_top_level_def(_cell(INFRA_CELL_MARKER), "node_budget", namespace)
+
+
+#: The deliverable :func:`_deep_chain_configs` adds below locomotion, and its recipe label.
+DEEP_NODE = "follow_direction"
+DEEP_BEHAVIOR = "follow"
+
+
+def _deep_chain_configs(configs_root: Path, monkeypatch, model_id: ModelId) -> None:
+    """Serve a copy of *model_id*'s configs with one more deliverable, ``follow_direction`` (recipe ``follow``,
+    warm-started from locomotion, its config a copy of ``locomotion.toml``), from *configs_root*.
+
+    Since decision D-D59 removed the hunt nodes every committed chain ends at walk, so no committed chain has a
+    non-root ancestor below its target; the cases that need one (a node between the root and the target) run on
+    this copy. Both readers of the configs root (the stage manifest and the stage config loader) are pointed at
+    it."""
+    import shutil
+
+    from environments.shared import config as config_module
+    from environments.shared import stage_manifest as stage_manifest_module
+
+    source = model_id.path(stage_manifest_module._CONFIGS_DIR)
+    target = model_id.path(configs_root)
+    shutil.copytree(source, target)
+    shutil.copyfile(target / "locomotion.toml", target / f"{DEEP_NODE}.toml")
+    with open(target / "stages.toml", "a", encoding="utf-8") as handle:
+        handle.write(
+            f'\n[[stages]]\nid = "{DEEP_NODE}"\nconfig = "{DEEP_NODE}.toml"\nwarm_start_from = "locomotion"\n'
+            f'recipe = "{DEEP_BEHAVIOR}"\ndeliverable = true\n'
+        )
+    monkeypatch.setattr(stage_manifest_module, "_CONFIGS_DIR", configs_root)
+    monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs_root)
+    assert [entry.id for entry in load_stage_manifest(model_id).chain_for(DEEP_NODE)] == [
+        "stance",
+        "locomotion",
+        DEEP_NODE,
+    ]
 
 
 def _top_level_assigns(src: str) -> dict[str, ast.expr]:
@@ -315,7 +352,8 @@ class TestBehaviorKnob:
         for name in ("WIDEN_FROM", "WIDEN_MAX_REVISION_GAP"):
             assert name not in assigns, f"{name} left the notebook with the widen cell (D-D14)"
         assert DEFAULT_MAX_REVISION_GAP == 1
-        assert assigns["BEHAVIOR"].value == "auto"
+        # One behavior a session (2026-11-28): "auto" left, and the default is the stance alone.
+        assert assigns["BEHAVIOR"].value == "stance"
 
     def test_run_recovery_stage_knob_is_gone(self):
         for index, src in enumerate(_all_cell_sources()):
@@ -391,7 +429,10 @@ class TestChainResolution:
         target_expression = compile(ast.Expression(assigns["TARGET_NODE"]), "<resolve cell>", "eval")
         for model_id in MODELS_WITH_MANIFESTS:
             manifest = load_stage_manifest(model_id)
-            assert eval(target_expression, {"MANIFEST": manifest, "BEHAVIOR": "auto"}) == manifest.deliverables[-1]
+            # "auto" (the last deliverable) left on 2026-11-28: it is no recipe label, so the manifest refuses it too.
+            assert ast.unparse(assigns["TARGET_NODE"]) == "MANIFEST.resolve_behavior(BEHAVIOR)"
+            with pytest.raises(StageManifestError, match="has no behavior 'auto'"):
+                eval(target_expression, {"MANIFEST": manifest, "BEHAVIOR": "auto"})
             for label in manifest.recipe_labels:
                 assert eval(target_expression, {"MANIFEST": manifest, "BEHAVIOR": label}) == manifest.resolve_behavior(
                     label
@@ -890,6 +931,7 @@ def _storage_namespace(tmp_path, monkeypatch, **knobs):
         "SEED": 42,
         "N_ENVS": 1,
         "QUICK_TEST": False,
+        "RUN_KIND": "certify",
         "TRUNK_FROM": "",
         "RUN_ID": "",
         **knobs,
@@ -1105,7 +1147,7 @@ class TestStorageCellRerun:
         storage = _cell(STORAGE_CELL_MARKER)
         assigns = _top_level_assigns(storage)
         assert ast.unparse(assigns["_runs_root"]) == (
-            "MODEL_ID.path(LOG_BASE) / (ALGORITHM.lower() + ('_quick_test' if QUICK_TEST else ''))"
+            "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND, quick_test=QUICK_TEST)"
         )
         assert ast.unparse(assigns["_run_dir"]) == "_runs_root / _run_id"
 
@@ -1541,7 +1583,9 @@ class TestTrainStageRecordKeeping:
             "seed": "SEED",
             "load_path": "load_path",
             "vecnorm_path": "vecnorm_path",
-            "eval_freq": "eval_freq",
+            # 2026-11-28: a node shorter than the 100,000-step cadence (a QUICK_TEST node) evaluates once, at its end;
+            # a resume of the node's own checkpoint keeps the cadence (its first session evaluated already).
+            "eval_freq": 'eval_freq if (load_path and task_load_mode == "resume_same_stage") else min(eval_freq, timesteps)',
             "save_freq": "save_freq",
             "verbose": "VERBOSE",
             "algorithm": "ALGORITHM.lower()",
@@ -1554,42 +1598,11 @@ class TestTrainStageRecordKeeping:
             # a truncated final.
             "report_metrics": "False",
             "save_on_interrupt": "False",
-            # The in-run K3 noise panel: the configuration cell's launch option, None (off) by default.
-            "k3_panel": "k3_panel_config()",
         }
         tree = ast.parse(src)
         for name in ("save_stage_config", "refuse_occupied_stage_dir", "validate_declared_parent", "learn"):
             assert not _calls(tree, name), f"the infrastructure cell calls {name} itself instead of through train()"
         assert "stamp_canonical_training" not in src and "canonical_training_origin" not in src
-
-    def test_the_k3_panel_is_a_launch_option_off_by_default(self):
-        """The configuration cell's ``K3_PANEL`` is ``False``; ``k3_panel_config`` builds the option from it and its
-        sigma settings only when it is set (``None``, off, otherwise and in a kernel without the cell)."""
-        config = ast.parse(_cell(CONFIG_CELL_MARKER))
-        values = {
-            target.id: ast.literal_eval(node.value)
-            for node in config.body
-            if isinstance(node, ast.Assign)
-            for target in node.targets
-            if isinstance(target, ast.Name) and target.id.startswith("K3_PANEL")
-        }
-        assert values == {"K3_PANEL": False, "K3_PANEL_SIGMA_FILE": "", "K3_PANEL_SIGMA_KEY": ""}
-        helper = _top_level_def(_cell(INFRA_CELL_MARKER), "k3_panel_config")
-        code = compile(ast.Module(body=[helper], type_ignores=[]), "notebook", "exec")
-        from environments.shared.k3_panel import K3PanelConfig
-
-        for settings, expected in (
-            ({}, None),
-            (values, None),
-            ({**values, "K3_PANEL": True}, K3PanelConfig()),
-            (
-                {"K3_PANEL": True, "K3_PANEL_SIGMA_FILE": "sigma.json", "K3_PANEL_SIGMA_KEY": "60"},
-                K3PanelConfig(sigma_file="sigma.json", sigma_key="60"),
-            ),
-        ):
-            namespace: dict = dict(settings)
-            exec(code, namespace)
-            assert namespace["k3_panel_config"]() == expected, settings
 
     def test_the_evaluation_reports_the_recorded_duration(self):
         """D-A15: train() records the duration at its final save (test_train_base.py); the evaluation reads the
@@ -1701,7 +1714,6 @@ class TestJudgeBranch:
             "PLANT_IDENTITY": object(),
             "EVALUATION_SEED": 3042,
         }
-        exec_top_level_def(_cell(INFRA_CELL_MARKER), "k3_panel_config", namespace)  # K3_PANEL unset: off
         exec_top_level_def(_cell(INFRA_CELL_MARKER), "train_stage", namespace)
         stage_dir = tmp_path / stage_dirname(model_id, 2)
 
@@ -2300,14 +2312,20 @@ class TestJudgeFirst:
             capsys.readouterr().out
         )
 
-    def test_executed_an_unjudged_ancestor_on_the_resolved_parent_is_judged(self, tmp_path, monkeypatch):
+    def test_executed_an_unjudged_ancestor_on_the_resolved_parent_is_judged(
+        self, tmp_path, tmp_path_factory, monkeypatch
+    ):
         """A non-root trained here on the parent this session resolved (the trunk's stance) is judged; the trunk
-        still stands in for stance, which this run never trained."""
+        still stands in for stance, which this run never trained. Run on a chain one node deeper than walk
+        (:func:`_deep_chain_configs`), so locomotion is an ancestor, not the target."""
+        _deep_chain_configs(
+            tmp_path_factory.mktemp("configs"), monkeypatch, ModelId("velociraptor_mongoliensis", "anatomical")
+        )
         finals: dict = {}
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="hunt",
+            behavior=DEEP_BEHAVIOR,
             prepare=lambda run: finals.update(
                 locomotion=self._final_pair(run, "locomotion", run_block=self._edge(self.TRUNK_SHA))
             ),
@@ -2319,17 +2337,20 @@ class TestJudgeFirst:
         assert asked == [(self.RUN_ID, "stance"), (self.TRUNK_ID, "stance"), (self.RUN_ID, "locomotion")]
 
     def test_executed_an_unjudged_ancestor_on_another_parent_is_refused_before_the_trunk_is_asked(
-        self, tmp_path, monkeypatch
+        self, tmp_path, tmp_path_factory, monkeypatch
     ):
         """Rule 4 before the trunk is skipped: JUDGE applies no chain check, so a node trained on another parent
         than the one resolved here is refused, with the remedy that works (a fresh RUN_ID), not judged; and the
-        trunk's copy may not stand in for it either."""
+        trunk's copy may not stand in for it either. Run on the deeper chain, as above."""
         from environments.shared.result_bundle import ResultBundleError
 
+        _deep_chain_configs(
+            tmp_path_factory.mktemp("configs"), monkeypatch, ModelId("velociraptor_mongoliensis", "anatomical")
+        )
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="hunt",
+            behavior=DEEP_BEHAVIOR,
             prepare=lambda run: self._final_pair(run, "locomotion", run_block=self._edge("sha256:" + "c" * 64)),
         )
         with pytest.raises(ResultBundleError, match="does not chain onto the parent this session resolved") as excinfo:
@@ -2580,7 +2601,9 @@ class TestPublication:
                 assert [ast.unparse(arg) for arg in call.args] == ["RUN_DIR", "chain_results()"], (
                     f"cell {index} line {call.lineno}"
                 )
-        assert bundle_calls == 2 and summary_calls == 2, "the chain loop and the manual cell each write once"
+        assert bundle_calls == 3 and summary_calls == 3, (
+            "the chain loop, the publish cell (test_publish_cell.py) and the manual cell each write once"
+        )
         infra = cells[_cell_index(cells, INFRA_CELL_MARKER)]
         bundle_def = _top_level_def(infra, "save_run_bundle")
         forwarded = _call(bundle_def, "_lib_save_result_bundle")
@@ -2624,9 +2647,9 @@ class TestPublication:
         reuse_nodes = list(ast.walk(_reuse_if(src, loop)))
         trained_handoffs = [assign for assign in _handoff_assigns(loop) if assign not in reuse_nodes]
         assert len(trained_handoffs) == 1 and trained_handoffs[0].lineno > gate_if.end_lineno
-        # The gate refusal is the loop's only runtime release: the certified-library
-        # publish block and its own disconnect left with consolidation PR-4.
-        assert len(_calls(loop, "halt")) == 1 and not _calls(loop, "disconnect_runtime")
+        # The gate refusal and the one-behavior guard (2026-11-28; TestOneBehaviorASession) are the loop's only
+        # runtime releases: the certified-library publish block and its own disconnect left with consolidation PR-4.
+        assert len(_calls(loop, "halt")) == 2 and not _calls(loop, "disconnect_runtime")
         assert "PUBLISH_CERTIFIED" not in src and "publish_canonical_stage" not in src
         assert "CERTIFIED_LIBRARY" not in src and "certified_publications" not in src
         # The results dict recorded is the gated one (generate_stage_artifacts returns the verdict).
@@ -2761,9 +2784,11 @@ class TestEscapeHatch:
     def test_the_manual_cell_records_but_never_enforces_the_verdict(self):
         src = _cell(MANUAL_CELL_MARKER)
         tree = ast.parse(src)
-        assert not [node for node in ast.walk(tree) if isinstance(node, ast.Raise)], (
-            "the manual cell never raises on a verdict (its one refusal, a complete run, is a helper call before any write)"
-        )
+        # Its one raise refuses a judged node before any write (D-A20 as amended 2026-11-24; executed in
+        # test_write_guards.py), never a verdict: its other refusal, a complete run, is a helper call.
+        raises = [node for node in ast.walk(tree) if isinstance(node, ast.Raise)]
+        judged = _the_if(tree, src, lambda test: test == "read_gate_verdict(_manual_dir) is not None", "judged refusal")
+        assert raises == [judged.body[0]], "the manual cell never raises on a verdict"
         assert not _calls(tree, "disconnect_runtime") and not _calls(tree, "halt"), (
             "the manual cell never releases the runtime"
         )
@@ -2820,8 +2845,9 @@ class TestEscapeHatch:
         manual_at = _cell_index(cells, MANUAL_CELL_MARKER)
         resume_at = _cell_index(cells, RESUME_CELL_MARKER)
         assert infra_at < resume_at < chain_at < manual_at
-        assert sum(cell.startswith("# ===== ") for cell in cells) == 4, (
-            "the four `# ===== ` cells: species selection, chain loop, manual node, resume"
+        assert sum(cell.startswith("# ===== ") for cell in cells) == 5, (
+            "the five `# ===== ` cells: species selection, resume, chain loop, publish (test_publish_cell.py), "
+            "manual node"
         )
         assert len([cell for cell in cells if "for NODE in CHAIN:" in cell]) == 1
         callers = [index for index, cell in enumerate(cells) if _calls(ast.parse(cell), "train_stage")]
@@ -3250,12 +3276,13 @@ class TestResumeCell:
         assert "BEHAVIOR" not in str(excinfo.value)
         assert "judges the resumed node before it consults any trunk" in str(excinfo.value)
 
-    def test_a_retrain_from_below_the_resumed_node_does_not_cover_it(self, tmp_path):
+    def test_a_retrain_from_below_the_resumed_node_does_not_cover_it(self, tmp_path, tmp_path_factory, monkeypatch):
         """Executed: RETRAIN_FROM covers the named node and its descendants only; resuming an ancestor of it
-        trains as usual."""
-        [call] = self._run_resume_cell(
-            tmp_path, ModelId("compsognathus_longipes", "robot"), "hunt", "locomotion", 2, retrain_from="behavior"
-        )
+        trains as usual. On a chain one node deeper than walk (:func:`_deep_chain_configs`), since every
+        committed chain ends at walk (decision D-D59)."""
+        model_id = ModelId("compsognathus_longipes", "robot")
+        _deep_chain_configs(tmp_path_factory.mktemp("configs"), monkeypatch, model_id)
+        [call] = self._run_resume_cell(tmp_path, model_id, DEEP_BEHAVIOR, "locomotion", 2, retrain_from=DEEP_NODE)
         assert call["stage"] == 2
 
     def test_a_broken_newest_periodic_pair_falls_back_to_the_next_intact_one(self, tmp_path, capsys):
@@ -3688,13 +3715,14 @@ class TestArchiveLoadPreflightCell:
         assert free <= {"MODEL_ID", "CHAIN", "TRUNK_DIR"}, sorted(free)
 
 
-class TestCommandSliceReseed:
-    """Amendment A12 / invariant 8 (BEHAVIOR_RECIPES_PLAN §4.6): the loaded statistics' command slice is reseeded
-    whenever the node's command_mode is not "none" — EXCEPT on a same-stage resume, whose sidecar already holds the
-    statistics the policy trained under. ``train_base._load_vecnorm_into_envs`` applies the rule
-    (test_command_frame.py) and ``train_base.train``, which ``train_stage`` trains through (consolidation PR-14c),
-    feeds it the stage config's mode and the notebook's sidecar — always False in Phase C.  Since cleanup CU-10b
-    train() does so through the stage body it hands its load, sidecar, load mode and plant identity."""
+class TestCommandSliceIdentity:
+    """Decision D-D60 (amending A12 / invariant 8's reseed, BEHAVIOR_RECIPES_PLAN §4.6): the loaded statistics'
+    command slice must be at identity for a live stage and is re-imposed at identity for a "none" one, on every load
+    mode.  ``curriculum.load_vecnorm_stats`` applies the rule (test_command_frame.py), which
+    ``train_base._load_vecnorm_into_envs`` hands the stage's command mode, and ``train_base.train``, which
+    ``train_stage`` trains through (consolidation PR-14c), feeds it the stage config's mode and the notebook's
+    sidecar.  Since cleanup CU-10b train() does so through the stage body it hands its load, sidecar, load mode
+    and plant identity."""
 
     def test_train_feeds_the_rule_the_stage_config_and_the_sidecar(self):
         import inspect
@@ -3730,21 +3758,75 @@ class TestCommandSliceReseed:
         # Without it a sidecar loads with plant validation skipped (the notebook's manual cell names any sidecar).
         assert _keyword_source(src, load, "plant_identity") == "plant_identity"
         assert [ast.unparse(arg) for arg in load.args] == ["vecnorm_load_path", "train_env", "eval_env"], (
-            "both destinations are passed, so the reseed reaches the train AND the eval wrapper"
+            "both destinations are passed, so the rule reaches the train AND the eval wrapper"
         )
-        rule = ast.get_source_segment(src, _top_level_def(src, "_load_vecnorm_into_envs")) or ""
-        assert 'if command_mode != "none" and task_load_mode != "resume_same_stage":' in rule
+        rule = _top_level_def(src, "_load_vecnorm_into_envs")
+        (stats_call,) = _calls(rule, "load_vecnorm_stats")
+        assert _keyword_source(src, stats_call, "command_mode") == "command_mode"
         parameters = inspect.signature(load_vecnorm_stats).parameters
-        assert parameters["reseed_command_slice"].kind is inspect.Parameter.KEYWORD_ONLY
-        assert parameters["reseed_command_slice"].default is False, "reseeding stays opt-in in the library"
+        assert "reseed_command_slice" not in parameters
+        assert parameters["command_mode"].kind is inspect.Parameter.KEYWORD_ONLY
+        assert parameters["command_mode"].default is inspect.Parameter.empty, "every caller states the stage's mode"
 
-    def test_every_committed_stage_is_command_mode_none_in_phase_c(self):
-        """The flag is False on every committed config today; Phase D flips it per stage, not the notebook."""
+    def test_every_stage_training_path_learns_with_the_hold_first(self):
+        """The notebook trains a stage only through ``train_base.train`` (``train_stage``, whose arguments
+        TestTrainStageRecordKeeping pins), and ``train`` and ``train_curriculum`` (the CLI ``train`` and
+        ``curriculum``) only through ``_train_stage_body``, whose one ``learn()`` takes the list
+        ``_build_core_callbacks`` starts with ``CommandIdentityCallback`` (decision D-D60): no path trains a stage
+        without the hold, and nothing is put in front of it (test_phase_d_identity_slice.py runs the list)."""
+        for index, cell in enumerate(_code_cells()):
+            assert not _calls(ast.parse(cell), "learn"), f"cell {index} calls learn() itself"
+        assert ast.unparse(_call(_top_level_def(_cell(INFRA_CELL_MARKER), "train_stage"), "train").func) == (
+            "train_base.train"
+        )
+        src = TRAIN_BASE_PATH.read_text(encoding="utf-8")
+        learners = [
+            node.name for node in ast.parse(src).body if isinstance(node, ast.FunctionDef) and _calls(node, "learn")
+        ]
+        assert learners == ["_train_stage_body"]
+        for entry in ("train", "train_curriculum"):
+            assert len(_calls(_top_level_def(src, entry), "_train_stage_body")) == 1, entry
+
+        def assignments(function: ast.FunctionDef, name: str) -> list[ast.stmt]:
+            return [
+                node
+                for node in ast.walk(function)
+                if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign))
+                and any(
+                    isinstance(leaf, ast.Name) and leaf.id == name
+                    for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+                    for leaf in ast.walk(target)
+                )
+            ]
+
+        body = _top_level_def(src, "_train_stage_body")
+        assert _keyword_source(src, _call(body, "learn"), "callback") == "callback_list"
+        (callback_list,) = assignments(body, "callback_list")
+        assert ast.unparse(callback_list.value) == "sb3['CallbackList'](callbacks)"
+        (built,) = assignments(body, "callbacks")
+        assert isinstance(built, ast.Assign) and ast.unparse(built.value).startswith("_build_core_callbacks(")
+        builder = _top_level_def(src, "_build_core_callbacks")
+        (first,) = assignments(builder, "callbacks")
+        assert ast.unparse(first.value) == "[CommandIdentityCallback(eval_env=eval_env)]"
+        for function in (body, builder):
+            assert not _calls(function, "insert"), "nothing goes in front of the hold"
+            assert not any(
+                isinstance(node, ast.Subscript)
+                and ast.unparse(node.value) == "callbacks"
+                and isinstance(node.ctx, ast.Store)
+                for node in ast.walk(function)
+            )
+
+    def test_every_stance_and_recovery_is_command_mode_none_and_every_walk_live(self):
+        """The flag is per stage, set by the stage's config, not by the notebook: every stance and recovery runs
+        command_mode "none", and every walk (locomotion) the live walk command since decision D-D62."""
         from environments.shared.config import load_all_stages
 
         for model_id in MODELS_WITH_MANIFESTS:
             for reference, config in load_all_stages(model_id).items():
-                assert config.get("env_kwargs", {}).get("command_mode", "none") == "none", (model_id, reference)
+                mode = config.get("env_kwargs", {}).get("command_mode", "none")
+                expected = "heading_and_speed" if config["name"] == "locomotion" else "none"
+                assert mode == expected, (model_id, reference)
 
 
 class TestDeliverableAwareCells:
@@ -3937,7 +4019,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
 
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         exec(_cell(CONFIG_CELL_MARKER), namespace)
-        assert namespace["BEHAVIOR"] == "auto"
+        assert namespace["BEHAVIOR"] == "stance"
         assert (namespace["SPECIES"], namespace["EMBODIMENT"]) == ("velociraptor_mongoliensis", "anatomical")
         assert namespace["MODEL_ID"] == ModelId("velociraptor_mongoliensis", "anatomical")
         assert namespace["N_ENVS"] == 4 and namespace["SEED"] == 42
@@ -3950,19 +4032,38 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         assert namespace["TARGET_NODE"].id == "stance"
         assert [node.id for node in namespace["CHAIN"]] == ["stance"]
 
-    def test_allosaurus_defaults_to_walk_and_rejects_an_explicit_hunt(self):
+    @pytest.mark.parametrize("model_id", MODELS_WITH_MANIFESTS, ids=lambda m: f"{m.species}-{m.embodiment}")
+    def test_every_model_defaults_to_the_stance_and_refuses_auto_and_hunt(self, model_id):
+        """One behavior a session (2026-11-28): the default is the stance alone on every model, ``"walk"``
+        is stance -> locomotion (decision D-D59), ``BEHAVIOR = "auto"`` stops the configuration cell before anything
+        is written, and ``"hunt"`` stops the resolve cell with the pointer to ``"walk"``, binding no chain."""
         from environments.shared.config import load_all_stages
 
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         config = _cell(CONFIG_CELL_MARKER)
-        exec(config.replace('SPECIES = "velociraptor_mongoliensis"', 'SPECIES = "allosaurus_fragilis"'), namespace)
+        assert config.count('SPECIES = "velociraptor_mongoliensis"') == 1
+        config = config.replace('SPECIES = "velociraptor_mongoliensis"', f"SPECIES = {model_id.species!r}")
+        config = config.replace('EMBODIMENT = "anatomical"', f"EMBODIMENT = {model_id.embodiment!r}")
+        exec(config, namespace)
         resolve = _cell("EnvClass = SPECIES_CFG.env_class")
         exec(resolve, namespace)
-        assert namespace["TARGET_NODE"].recipe == "walk"
-        assert [node.id for node in namespace["CHAIN"]] == ["stance", "locomotion"]
-        namespace["BEHAVIOR"] = "hunt"
-        with pytest.raises(StageManifestError, match="has no behavior 'hunt'"):
-            exec(resolve, namespace)
+        assert namespace["BEHAVIOR"] == "stance"
+        assert [node.id for node in namespace["CHAIN"]] == ["stance"]
+        walk = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
+        exec(config.replace('BEHAVIOR = "stance"', 'BEHAVIOR = "walk"', 1), walk)
+        exec(resolve, walk)
+        assert walk["TARGET_NODE"].recipe == "walk"
+        assert [node.id for node in walk["CHAIN"]] == ["stance", "locomotion"]
+        auto = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
+        with pytest.raises(ValueError, match=r'BEHAVIOR = "auto" was removed .* one behavior'):
+            exec(config.replace('BEHAVIOR = "stance"', 'BEHAVIOR = "auto"', 1), auto)
+        assert "RUN_DIR" not in auto
+        fresh = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
+        exec(config, fresh)
+        fresh["BEHAVIOR"] = "hunt"
+        with pytest.raises(StageManifestError, match=r"has no behavior 'hunt': .* use 'walk'"):
+            exec(resolve, fresh)
+        assert "TARGET_NODE" not in fresh and "CHAIN" not in fresh
 
     @staticmethod
     def _tyrannosaurus_rex_configuration():
@@ -4000,15 +4101,49 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         config = _cell(CONFIG_CELL_MARKER)
         behavior_line = next(line for line in config.splitlines() if line.startswith("BEHAVIOR ="))
         options, trailing = json.JSONDecoder().raw_decode(behavior_line.split("# @param ", 1)[1])
-        # The four recipe labels (decisions D-D35 and D-D38): "recover" is the recovery stage's label,
-        # and "stance", the stance stage's id and label, is the stance stage alone on every model.
-        assert options == ["auto", "stance", "recover", "walk", "hunt"]
+        # The three recipe labels (decisions D-D35, D-D38 and D-D59): "recover" is the recovery stage's label,
+        # "stance", the stance stage's id and label, is the stance stage alone on every model, and "hunt" left
+        # with the hunt nodes. "auto" left on 2026-11-28: one session trains one behavior.
+        assert options == ["stance", "recover", "walk"]
         assert not set(options) & set(self.PILOT_BEHAVIORS), "the pilots have no notebook path until PR-11"
         assert json.loads(behavior_line.split("# @param ", 1)[1][trailing:].strip()) == {"allow-input": True}
         for source in (_cell("REPO_REF ="), config):
             for line in source.splitlines():
                 if "# @param {" in line:
                     assert "type" in json.loads(line.split("# @param ", 1)[1])
+
+    def test_the_walk_help_describes_the_command_driven_walk(self):
+        """Decision D-D62: walk is the first live-command stage on every model, so ``BEHAVIOR``'s help in the
+        configuration guide and on the knob itself names its command, its stand episodes and its post-stage
+        command-tracking judge; and every committed walk is what the help says (one forward cruise or an exactly
+        zero command a reset, about 15% stands, a heading within 0.26 rad, speeds in [0.5, 1] x cruise, ramped in
+        from a quarter over 2M steps, command_tracking/v1's walk profile)."""
+        from environments.shared.config import load_all_stages
+
+        sources = _all_cell_sources()
+        guide = sources[_cell_index(sources, "- `BEHAVIOR`: the deliverable")]
+        walk_help = guide.split('`"walk"` is stance → locomotion', 1)[1].split('`"hunt"`', 1)[0]
+        for phrase in (
+            "the command-driven walk (decision D-D62)",
+            "a forward cruise at 0.5-1 × the model's cruise speed on a heading within ±15° of the spawn's",
+            "on about 15% of episodes, an exactly zero command (stand still)",
+            "from a quarter of them over the first 2M steps",
+            "(`command_tracking/v1`, walk profile)",
+        ):
+            assert phrase in walk_help, phrase
+        knob = _cell(CONFIG_CELL_MARKER).split('#   "walk"', 1)[1].split("BEHAVIOR =", 1)[0]
+        for phrase in ("follow a forward cruise command with heading hold", "about 15% of episodes (D-D62)"):
+            assert phrase in " ".join(line.lstrip("# ").strip() for line in knob.splitlines()), phrase
+        assert "(command_tracking/v1)" in knob
+        for model_id in MODELS_WITH_MANIFESTS:
+            walk = load_all_stages(model_id)[2]
+            command = walk["env_kwargs"]["command_config"]
+            assert walk["env_kwargs"]["command_mode"] == "heading_and_speed", model_id
+            assert command.stop_probability == 0.15 and command.initial_heading_offset_max == 0.26, model_id
+            assert command.speed_range == (0.5 * command.cruise_speed, command.cruise_speed), model_id
+            assert (command.cruise_ramp_start_fraction, command.cruise_ramp_timesteps) == (0.25, 2_000_000)
+            assert walk["curriculum_kwargs"]["gate_kind"] == "command_tracking/v1"
+            assert walk["curriculum_kwargs"]["profile"] == "walk"
 
     def test_the_direction_terrain_mode_is_gone_from_every_cell(self):
         knobs = r"\bBEHAVIOR_(LOAD_MODE|CHECKPOINT|VECNORMALIZE|SEED|STEPS|EVAL_ONLY|EVAL_EPISODES|RECORD_VIDEO|VIDEO_FPS|RUN_ID)\b"
@@ -4321,3 +4456,185 @@ def test_the_notebook_round_trips_through_json_dump_indent_1(path):
         # Every SB3 code cell is plain Python.
         for index, source in code_cells(path):
             ast.parse(source, filename=f"{path.name}[code cell {index}]")
+
+
+class TestOneBehaviorASession:
+    """The maintainer's decisions of 2026-11-28: one session trains one behavior.  ``BEHAVIOR = "auto"`` left (pinned
+    in TestBehaviorKnob and TestNotebookWithoutTheDirectionTerrainMode); the chain loop trains only BEHAVIOR's
+    deliverable, besides a node RETRAIN_FROM covers and a QUICK_TEST pipeline check, and stops, releasing the
+    runtime, before it writes anything for an ancestor it could not reuse; a reused ancestor whose recipe differs from
+    this session's only in [ppo] critic_phase is a note, never a call to retrain it; the in-training evaluation runs
+    every 100,000 steps."""
+
+    class Halted(Exception):
+        """The cell called halt()."""
+
+    class Trained(Exception):
+        """The cell called train_stage(): which node is pinned by the caller."""
+
+    def _run(
+        self, tmp_path, monkeypatch, *, behavior, quick_test=False, retrain_from="", stance_reuse=None, trunk_dir=None
+    ):
+        """Execute the configuration, resolve and chain-loop cells for the velociraptor under *behavior* with no trunk;
+        the reuse rule refuses every node unless *stance_reuse* (a fake ancestor) serves the stance from *trunk_dir*.  Returns the
+        namespace and the halt and train_stage calls."""
+        import types
+
+        from environments.shared import ancestors
+        from environments.shared.ancestors import AncestorReuseError
+        from environments.shared.config import load_all_stages
+        from environments.shared.plant_contract import current_plant_identity
+        from environments.shared.stage_manifest import stage_dirname, stage_label
+
+        halts: list = []
+        trained: list = []
+
+        def find(candidate, **kwargs):
+            if stance_reuse is not None and kwargs["entry"].id == "stance" and candidate == trunk_dir:
+                return stance_reuse
+            raise AncestorReuseError("refused by the reuse rule (test)")
+
+        def halt(reason, **kwargs):
+            halts.append((reason, kwargs))
+            raise self.Halted(reason)
+
+        def train_stage(**kwargs):
+            trained.append(kwargs)
+            raise self.Trained(kwargs["stage"])
+
+        monkeypatch.setattr(ancestors, "find_certified_ancestor", find)
+        monkeypatch.setattr(ancestors, "record_ancestor", lambda run_dir, ancestor: None)
+        run_dir = tmp_path / "20261128_000000"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        namespace: dict = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
+        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        namespace.update(
+            LOG_BASE=tmp_path / "logs",
+            RUN_DIR=run_dir,
+            TRUNK_DIR=trunk_dir,
+            BEHAVIOR=behavior,
+            RETRAIN_FROM=retrain_from,
+            QUICK_TEST=quick_test,
+        )
+        exec(_cell(RESOLVE_CELL_MARKER), namespace)
+        namespace.update(
+            Path=Path,
+            types=types,
+            stage_dirname=stage_dirname,
+            stage_label=stage_label,
+            PLANT_IDENTITY=current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
+            NODE_RESULTS={},
+            completed_stages=[],
+            NODE_HANDOFF={},
+            QUICK_TEST=quick_test,
+            IN_COLAB=False,
+            RUNS_ON_DRIVE=False,
+            halt=halt,
+            train_stage=train_stage,
+        )
+        _define_node_budget(namespace)
+        try:
+            exec(_cell(CHAIN_CELL_MARKER), namespace)
+        except (self.Halted, self.Trained):
+            pass
+        return namespace, halts, trained
+
+    def test_a_walk_session_without_a_reusable_stance_stops_before_writing_anything(self, tmp_path, monkeypatch):
+        namespace, halts, trained = self._run(tmp_path, monkeypatch, behavior="walk")
+        assert trained == [], "the stance is never trained on the way to the walk"
+        [(reason, kwargs)] = halts
+        assert reason.startswith(
+            "Refusing to train 'stance' on the way to 'locomotion': one session trains one behavior"
+        )
+        assert "could not be reused from this run, and no trunk was selected (TRUNK_FROM = 'auto'" in reason
+        assert "train it in a session of its own (BEHAVIOR = 'stance') and point TRUNK_FROM at that run" in reason
+        assert "set RETRAIN_FROM = 'stance' to train it here on purpose" in reason
+        # The release knobs, as the gate-failure halt reads them.
+        assert kwargs == {"in_colab": False, "auto": namespace["AUTO_DISCONNECT"], "flush_drive": False}
+        assert not (namespace["RUN_DIR"] / "01_stance").exists(), "nothing is written for the refused node"
+
+    def test_an_ancestor_this_run_reuses_through_its_record_names_the_recorded_trunk_or_a_fresh_run(
+        self, tmp_path, monkeypatch
+    ):
+        """A node the run holds as an ancestors/ record, which no trunk certifies in this session: another trunk would
+        be refused as a second parent and a retrain as a node both reused and trained, so the message names neither."""
+        record = tmp_path / "20261128_000000" / "ancestors" / "stance" / "ancestor.json"
+        record.parent.mkdir(parents=True)
+        record.write_text("{}", encoding="utf-8")
+        _, halts, trained = self._run(tmp_path, monkeypatch, behavior="walk")
+        assert trained == []
+        [(reason, _)] = halts
+        assert "this run reuses it through its ancestors/ record" in reason
+        assert "set TRUNK_FROM to the trunk trunk_run.json records" in reason and "start a fresh RUN_ID" in reason
+        assert "RETRAIN_FROM" not in reason and "session of its own" not in reason
+
+    def test_the_resolve_cell_says_which_ancestors_must_be_reused(self, tmp_path, monkeypatch, capsys):
+        self._run(tmp_path / "walk", monkeypatch, behavior="walk")
+        out = capsys.readouterr().out
+        assert "One behavior a session: the chain loop trains only 'locomotion'; 'stance' must be reused" in out
+        for kwargs in ({"behavior": "stance"}, {"behavior": "walk", "quick_test": True}):
+            self._run(tmp_path / str(len(kwargs)), monkeypatch, **kwargs)
+            assert "One behavior a session" not in capsys.readouterr().out, kwargs
+
+    def test_the_deliverable_trains_and_so_does_a_covered_or_quick_test_ancestor(self, tmp_path, monkeypatch):
+        _, halts, trained = self._run(tmp_path / "stance", monkeypatch, behavior="stance")
+        assert halts == [] and [call["stage"] for call in trained] == [1]
+        _, halts, trained = self._run(tmp_path / "retrain", monkeypatch, behavior="walk", retrain_from="stance")
+        assert halts == [] and [call["stage"] for call in trained] == [1]
+        _, halts, trained = self._run(tmp_path / "quick", monkeypatch, behavior="walk", quick_test=True)
+        assert halts == [] and [call["stage"] for call in trained] == [1]
+
+    def test_a_reused_stance_lets_the_walk_train(self, tmp_path, monkeypatch, capsys):
+        import types
+
+        trunk = tmp_path / "trunk" / "20261127_000000"
+        stance_dir = trunk / "01_stance"
+        stance_dir.mkdir(parents=True)
+        ancestor = types.SimpleNamespace(
+            stage_id="stance",
+            run_id=trunk.name,
+            stage_dir=stance_dir,
+            source_run_dir=trunk,
+            handoff_name="robust_best_model",
+            model_stem=str(stance_dir / "models" / "robust_best_model"),
+            normalization_path=stance_dir / "models" / "robust_best_model_vecnorm.pkl",
+            model_sha256="a" * 64,
+            normalization_sha256="b" * 64,
+        )
+        from environments.shared.config import load_all_stages
+
+        stance = load_all_stages(ModelId("velociraptor_mongoliensis", "anatomical"))[1]
+        recorded = {
+            "algorithm": "PPO",
+            "hyperparameters": {**stance["ppo_kwargs"], "critic_phase": True},
+            "curriculum": stance["curriculum_kwargs"],
+        }
+        (stance_dir / "stage_config.json").write_text(json.dumps(recorded), encoding="utf-8")
+        _, halts, trained = self._run(
+            tmp_path / "run", monkeypatch, behavior="walk", stance_reuse=ancestor, trunk_dir=trunk
+        )
+        assert halts == [] and [call["stage"] for call in trained] == [2]
+        assert (
+            trained[0]["task_load_mode"] == "initialize_next_stage" and trained[0]["load_path"] == ancestor.model_stem
+        )
+        out = capsys.readouterr().out
+        # The stance was certified with the critic phase, which CRITIC_PHASE = False does not give it here: a note,
+        # not the warning that sends the reader to RETRAIN_FROM (which would train the stance again in this session).
+        assert f"Note: certified 'stance' from run {trunk.name} was trained with another [ppo] critic_phase" in out
+        assert "Nothing to do: RETRAIN_FROM would train it again here." in out
+        assert "WARNING: reusing certified 'stance'" not in out
+
+    def test_the_in_training_evaluation_runs_every_100000_steps_everywhere(self):
+        import inspect
+
+        from environments.shared import train_base
+        from environments.shared.constants import DEFAULT_EVAL_FREQ
+
+        assert DEFAULT_EVAL_FREQ == 100_000
+        train_stage = _top_level_def(_cell(INFRA_CELL_MARKER), "train_stage")
+        defaults = dict(zip([arg.arg for arg in train_stage.args.kwonlyargs], train_stage.args.kw_defaults))
+        assert ast.literal_eval(defaults["eval_freq"]) == DEFAULT_EVAL_FREQ
+        for function in (train_base.train, train_base.train_curriculum):
+            assert inspect.signature(function).parameters["eval_freq"].default == DEFAULT_EVAL_FREQ
+        # The command line's --eval-freq defaults are pinned in test_cli.py
+        # (test_a_positive_eval_freq_reaches_both_trainers).

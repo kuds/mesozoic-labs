@@ -43,23 +43,24 @@ import math
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Mapping
+from typing import Any, Callable, Mapping
 
 from .constants import (
     DEFAULT_CLIP_OBS,
     DEFAULT_CLIP_REWARD,
+    DEFAULT_EVAL_FREQ,
     DEFAULT_NORM_OBS,
     DEFAULT_NORM_REWARD,
-    PUBLICATION_SEED_START,
 )
 from .critic_phase import CHECKPOINT_ATTRIBUTE as CRITIC_PHASE_ATTRIBUTE
 from .critic_phase import CriticPhaseError, CriticPhaseSpec, pop_critic_phase, read_critic_phase
 from .curriculum.checkpoints import select_handoff_checkpoint as _select_handoff_checkpoint  # re-exported (docstring)
+from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from .curriculum.gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, WARM_START_LOG_STD_KEY, declared_warm_start_log_std
 from .curriculum.schedules import CosineSchedule, LinearSchedule
 from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
-from .curriculum.task_success_gate import TASK_SUCCESS_GATE_KIND
+from .episode_start import mark_training_rollouts
 from .model_id import ModelId
 from .paths import REPOSITORY_ROOT
 from .plant_contract import (
@@ -81,9 +82,6 @@ from .tb_sync import (  # noqa: F401  (used internally; test_train_base also imp
     _mirror_remote_run_dirs,
     _sync_tb_to_gcs,
 )
-
-if TYPE_CHECKING:
-    from .k3_panel import K3PanelConfig
 
 logger = logging.getLogger(__name__)
 
@@ -109,17 +107,15 @@ class SpeciesConfig:
 
     stage_descriptions: str
     """Short stage legend for ``--stage`` argparse help
-    (e.g. ``"1=stance, 2=locomotion, 3=strike"``)."""
+    (e.g. ``"1=stance, 2=locomotion"``)."""
 
     height_label: str
     """Label used in evaluation log output (``"Pelvis height"`` or ``"Torso height"``)."""
 
-    behavior_section_label: str
-    """Section header for the behavior stage's eval results (``"Hunting"`` or ``"Food Reaching"``)."""
-
     success_keys: list
-    """Info-dict keys that signal a successful episode
-    (e.g. ``["strike_success", "bite_success"]``)."""
+    """Info-dict keys that signal a successful episode (``["course_complete"]``
+    on the Allosaurus); empty for a model with no success event, whose
+    evaluations then record no success rate rather than a zero."""
 
 
 # ── Utility helpers ──────────────────────────────────────────────────────
@@ -173,6 +169,151 @@ def _validate_post_eval_episodes(post_eval_episodes: int | None) -> None:
         )
 
 
+def _command_evaluation_plan(stage_config: dict[str, Any], seed: "int | None") -> Any:
+    """A live-command stage's in-training evaluation plan; ``None`` under command_mode "none".
+
+    The evaluation env (seeded :func:`eval_env_seed`) is reseeded with that
+    seed before every evaluation, so every evaluation rolls the same
+    episodes and stand count, and ``robust_best_model`` is scored by family
+    (:mod:`~environments.shared.curriculum.command_evaluation`, decision
+    D-D62).  A live stage needs the run's *seed*.
+    """
+    from .command_frame import COMMAND_MODE_NONE
+    from .curriculum.command_evaluation import command_evaluation_plan
+
+    env_kwargs = stage_config.get("env_kwargs", {})
+    if str(env_kwargs.get("command_mode", COMMAND_MODE_NONE)) == COMMAND_MODE_NONE:
+        return None
+    if seed is None:
+        raise ValueError(
+            "a live-command stage's in-training evaluation is reseeded with the run's evaluation seed at every "
+            "evaluation; pass the run's seed"
+        )
+    return command_evaluation_plan(
+        env_kwargs["command_config"], eval_env_seed(seed), _eval_episodes_for_stage(stage_config)
+    )
+
+
+def _reseeds_command_free_evaluation(stage_config: dict[str, Any]) -> bool:
+    """Whether a ``command_mode = "none"`` stage's in-training evaluation is reseeded before every evaluation (D-D80).
+
+    The stances whose gate is judged after training on a floor-truth panel
+    of its own (``stance_quality/v2``, ``stance_quality_heading/v1``) and the
+    frozen-null recovery (``recovery_quality/v1``): their in-training
+    evaluation judges no gate, it ranks the checkpoints the handoff is chosen
+    from, so every evaluation rolls the same episodes (common random
+    numbers; :func:`in_training_evaluation_seed` says how far an opt-in
+    observation noise repeats).  ``stance_quality/v1`` and ``reward_and_length/v1`` are not:
+    the command line's curriculum advances them on the in-training
+    evaluation, ``required_consecutive`` passes on fresh draws.
+    """
+    from .command_frame import COMMAND_MODE_NONE
+    from .curriculum.gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, FROZEN_NULL_GATE_KINDS
+
+    if str(stage_config.get("env_kwargs", {}).get("command_mode", COMMAND_MODE_NONE)) != COMMAND_MODE_NONE:
+        return False
+    kind = stage_config.get("curriculum_kwargs", {}).get("gate_kind")
+    return kind in FLOOR_TRUTH_STANCE_GATE_KINDS | FROZEN_NULL_GATE_KINDS
+
+
+def in_training_evaluation_seed(stage_config: dict[str, Any], seed: "int | None") -> "int | None":
+    """The seed every in-training evaluation of the stage restarts from, or ``None`` when none is reseeded.
+
+    :func:`eval_env_seed` of the run's *seed* for a live-command stage
+    (decision D-D62 (20)) and for the stances and recovery of
+    :func:`_reseeds_command_free_evaluation` (D-D80): the evaluation env is
+    reseeded with it before every evaluation, so every evaluation rolls the
+    same episodes.  Exactly what the env draws at reset or per episode
+    repeats: the spawn jitter, any push schedule, a live command's stream,
+    the opt-in physics draw and actuation delay.  The opt-in observation
+    noise (``observation_noise_eval``, the Triceratops robot's) is drawn every
+    step from one stream per seeded reset, so it repeats only while each
+    earlier episode of the evaluation lasts as many steps as before: after an
+    episode that a checkpoint ends at another step, the episodes that follow
+    see other noise.  ``None`` for every other stage, whose evaluations draw
+    on from where the last one stopped.  ``stage_config.json`` records it
+    as ``run.evaluation_seed``.  A reseeded stage needs the run's *seed*.
+    """
+    from .command_frame import COMMAND_MODE_NONE
+
+    live = str(stage_config.get("env_kwargs", {}).get("command_mode", COMMAND_MODE_NONE)) != COMMAND_MODE_NONE
+    if not live and not _reseeds_command_free_evaluation(stage_config):
+        return None
+    if seed is None:
+        raise ValueError(
+            "this stage's in-training evaluation is reseeded with the run's evaluation seed at every evaluation; "
+            "pass the run's seed"
+        )
+    return eval_env_seed(seed)
+
+
+def _refuse_resume_seed_change(
+    stage_config: dict[str, Any],
+    *,
+    seed: int,
+    log_path: Path,
+    load_path: str | None,
+    task_load_mode: str,
+    continuation: bool = False,
+) -> None:
+    """Refuse a same-stage resume of a reseeded stage under a seed other than the run's (decisions D-D62 (20), D-D80).
+
+    A live-command stage's in-training evaluation rolls one panel drawn from
+    the run's evaluation seed (:func:`_command_evaluation_plan`), and so,
+    since D-D80, does a floor-truth stance's or a frozen-null recovery's
+    (:func:`in_training_evaluation_seed`); a resume seeds its best trackers
+    and evaluation history from the prior session's record, so a resume
+    under another seed would rank the prior evaluations' mean against
+    another panel's and rewrite the record's ``run.seed``.  The run's seed is
+    read from this directory's ``stage_config.json``, else from the one beside
+    the checkpoint (``<stage_dir>/models/<checkpoint>``, the directory the
+    CLI's default resume, which mints a fresh one, seeds its history from).
+    A stage whose evaluations are not reseeded is untouched; a record that
+    names no ``run.seed`` is not refused for a seed change.  A
+    *continuation* (``_is_resume_continuation``: the stage's own periodic
+    PPO checkpoint, whose best trackers and evaluation history the resume
+    seeds) of a floor-truth stance or frozen-null recovery whose record names
+    no ``run.evaluation_seed`` (a session before D-D80, whose evaluations
+    drew new episodes each time) is refused first, whatever the seed: its
+    trackers would carry over from those draws.  A curated or SAC load seeds
+    nothing and is not refused for it.
+    """
+    from .config import read_recorded_stage_config
+
+    if not load_path or task_load_mode != "resume_same_stage":
+        return
+    if in_training_evaluation_seed(stage_config, seed) is None:
+        return
+    for stage_dir in (Path(log_path), Path(load_path).resolve().parent.parent):
+        record = read_recorded_stage_config(stage_dir)
+        if record is None:
+            continue
+        run_block = record.get("run")
+        recorded = run_block.get("seed") if isinstance(run_block, dict) else None
+        if (
+            continuation
+            and isinstance(run_block, dict)
+            and "evaluation_seed" not in run_block
+            and _reseeds_command_free_evaluation(stage_config)
+        ):
+            raise ValueError(
+                f"{stage_dir / 'stage_config.json'} records no run.evaluation_seed: the stage was trained before "
+                "decision D-D80, when its in-training evaluations drew new episodes each time, and continuing it "
+                "would carry best_model and robust_best_model over from those draws while every evaluation after "
+                "it rolls one panel. Train the stage again: in the notebook in a fresh run (a new RUN_ID), on the "
+                "command line from its parent's handoff (--load-mode initialize_next_stage) or from scratch."
+            )
+        if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded != seed:
+            raise ValueError(
+                f"{stage_dir / 'stage_config.json'} records run.seed {recorded}, and this same-stage resume of a "
+                f"stage whose in-training evaluation is reseeded was given seed {seed}: its in-training evaluation "
+                f"panel is drawn from the run's seed, so a resume under another one would rank the prior "
+                f"evaluations against another panel (decisions D-D62 (20), D-D80). Resume with --seed {recorded} "
+                f"(the notebook's SEED = {recorded})."
+            )
+        return
+
+
 def _eval_episodes_for_stage(stage_config: dict[str, Any]) -> int:
     """Episodes per evaluation, never fewer than the stage's gate requires.
 
@@ -190,10 +331,27 @@ def _eval_episodes_for_stage(stage_config: dict[str, Any]) -> int:
     return max(_DEFAULT_EVAL_EPISODES, int(curriculum.get("min_eval_episodes", 0)))
 
 
+#: The ``run`` key of a warm start's critic re-phase (:func:`~environments.shared.critic_phase_ppo.rephase_critic`'s
+#: report), recorded once the parent has loaded (:func:`_rephase_recorder`).
+CRITIC_PHASE_REPHASED_KEY = "critic_phase_rephased"
 #: The ``run``-block keys a warm start across a node's edge records (``stage_config.json``), and a same-stage resume of
 #: that stage keeps: ``critic_phase_dropped``, the critic-phase record :func:`_critic_phase_drop_record` read off the
-#: parent, and ``warm_start_log_std``, the value :func:`_warm_start_log_std` wrote into the policy's ``log_std``.
-WARM_START_RUN_KEYS = ("critic_phase_dropped", WARM_START_LOG_STD_KEY)
+#: parent, ``critic_phase_rephased``, the re-phase into a stage that declares the phase, and ``warm_start_log_std``,
+#: the value :func:`_warm_start_log_std` wrote into the policy's ``log_std``.
+WARM_START_RUN_KEYS = ("critic_phase_dropped", CRITIC_PHASE_REPHASED_KEY, WARM_START_LOG_STD_KEY)
+
+
+def _rephase_recorder(log_path: Path) -> "Callable[[dict[str, Any]], None] | None":
+    """What records a warm start's critic re-phase in *log_path*'s ``stage_config.json`` (``None`` without one)."""
+    from .config import STAGE_CONFIG_FILENAME, record_run_entry
+
+    if not (Path(log_path) / STAGE_CONFIG_FILENAME).is_file():
+        return None
+
+    def record(report: dict[str, Any]) -> None:
+        record_run_entry(log_path, CRITIC_PHASE_REPHASED_KEY, report)
+
+    return record
 
 
 def _load_crosses_edge(task_load_mode: str, parent_id: str | None, load_path: str | None) -> bool:
@@ -224,7 +382,9 @@ def _critic_phase_drop_record(
     record is malformed, a non-PPO load of one, and a load of one that crosses no edge into a stage without the
     option (a same-stage resume, a root re-initialised from itself) raise
     :class:`~environments.shared.critic_phase.CriticPhaseError`.  A stage that declares the option returns ``None``:
-    the load is checked against its phase when the model loads (both ways), as before.
+    the load is checked against its phase when the model loads, and a warm start across the edge from a critic that
+    reads another phase, or none, is re-phased then (``run.critic_phase_rephased``, recorded once the model has
+    loaded).
     """
     if not load_path:
         return None
@@ -252,6 +412,19 @@ def _critic_phase_drop_record(
             "crosses none"
         )
     return dict(record)
+
+
+def _critic_phase_differs(model: Any, spec: CriticPhaseSpec) -> bool:
+    """Whether a loaded *model*'s critic reads another phase than *spec*, or none: the re-phase's condition.
+
+    ``False`` only for a phase critic that reads exactly *spec* and records it (that phase continues); a stock
+    critic, another settle step or discount, and a record that disagrees with its policy all read ``True`` (the last
+    is refused by :func:`~environments.shared.critic_phase_ppo.drop_critic_phase` inside the re-phase).
+    """
+    from .critic_phase_ppo import model_critic_phase
+
+    recorded = getattr(model, "__dict__", {}).get(CRITIC_PHASE_ATTRIBUTE)
+    return model_critic_phase(model) != spec or not isinstance(recorded, Mapping) or dict(recorded) != spec.record()
 
 
 def _warm_start_log_std(
@@ -373,8 +546,16 @@ def make_env(
     rank: int,
     seed: int = 0,
     plant_identity: PlantIdentity | None = None,
+    *,
+    training: bool = False,
 ):
-    """Create a single environment instance."""
+    """Create a single environment instance.
+
+    *training* marks the env as a trainer's rollout env
+    (:func:`~environments.shared.episode_start.mark_training_rollouts`) before
+    its first reset, since the opt-in per-episode features begin their
+    episodes at reset; every other env is an evaluation env.
+    """
     from .policy_loading import _ensure_sb3
 
     sb3 = _ensure_sb3()
@@ -389,6 +570,8 @@ def make_env(
                 plant_identity,
                 artifact=f"{species_cfg.model_id} stage {stage} environment",
             )
+        if training:
+            mark_training_rollouts(env, True)
         env = sb3["Monitor"](env)
         env.reset(seed=seed + rank)
         return env
@@ -408,6 +591,7 @@ def create_vec_env(
     gamma: float | None = None,
     plant_identity: PlantIdentity | None = None,
     critic_phase_gamma: float | None = None,
+    training: bool = False,
 ):
     """Create vectorized environment with observation/reward normalization.
 
@@ -427,12 +611,19 @@ def create_vec_env(
     which appends the critic's episode phase (``[ppo] critic_phase``, that
     discount) to the observations it returns: the TRAINING env of such a
     stage only, never an evaluation env.
+
+    ``training`` (``False``: evaluation envs) marks every env a trainer's
+    rollout env (:func:`make_env`): only the stage body's training env passes
+    it, so an opt-in per-episode feature draws its training distribution there
+    and holds its evaluation value everywhere else.
     """
     from .policy_loading import _ensure_sb3
 
     sb3 = _ensure_sb3()
 
-    env_fns = [make_env(species_cfg, stage_configs, stage, i, seed, plant_identity) for i in range(n_envs)]
+    env_fns = [
+        make_env(species_cfg, stage_configs, stage, i, seed, plant_identity, training=training) for i in range(n_envs)
+    ]
 
     if use_subproc and n_envs > 1:
         env = sb3["SubprocVecEnv"](env_fns)
@@ -579,6 +770,10 @@ def _is_resume_continuation(
       skip SB3's warmup and run gradient updates against a near-empty buffer;
       SAC keeps the old fresh-counter semantics (with a warning at the call
       site) until periodic checkpoints save and restore the buffer.
+
+    :func:`_refuse_non_continuation_resume` keeps every same-stage load that
+    is not a continuation (a SAC load, a curated checkpoint) out of a stage
+    directory that already holds the stage's training records.
     """
     if not load_path or task_load_mode != "resume_same_stage" or algorithm != "ppo":
         return False
@@ -589,6 +784,84 @@ def _is_resume_continuation(
         stem = stem[: -len(".zip")]
     match = _PERIODIC_CHECKPOINT_RE.match(stem)
     return match is not None and match.group(1) == stage_lbl
+
+
+def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
+    """The training records of stage *stage_lbl* that *stage_dir* holds, as paths relative to it, else ``[]``.
+
+    The files a session rewrites from its own history alone when nothing seeds it: ``evaluations.npz``, the
+    evaluation- and training-episode ledgers, and in ``models/`` the stage's periodic checkpoints
+    (``<stage_lbl>_<steps>_steps.zip``), its final checkpoint and the two best-model pairs.
+    """
+    from .eval_diagnostics import EVAL_LEDGER_FILENAME
+    from .policy_loading import _PERIODIC_CHECKPOINT_RE
+    from .rollout_ledger import TRAIN_LEDGER_FILENAME
+
+    found = [
+        name
+        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME)
+        if (stage_dir / name).is_file()
+    ]
+    models = stage_dir / "models"
+    if models.is_dir():
+        for path in sorted(models.glob("*.zip")):
+            stem = path.name[: -len(".zip")]
+            match = _PERIODIC_CHECKPOINT_RE.match(stem)
+            periodic = match is not None and match.group(1) == stage_lbl
+            if periodic or stem in ("best_model", "robust_best_model", f"{stage_lbl}_final"):
+                found.append(f"models/{path.name}")
+    return found
+
+
+def _refuse_non_continuation_resume(
+    stage_dir: Path,
+    *,
+    load_path: "str | None",
+    task_load_mode: str,
+    stage_lbl: str,
+    algorithm: str,
+) -> None:
+    """Refuse a same-stage load that cannot continue a run into a directory holding the stage's records.
+
+    Only a PPO load of one of the stage's periodic checkpoints continues a run (:func:`_is_resume_continuation`).
+    Any other ``resume_same_stage`` load restarts the step counter and seeds nothing: SAC, because nothing
+    persists its replay buffer; a curated PPO checkpoint (``best_model.zip``, ``<label>_final.zip``), because
+    its name carries no cumulative step count.  Into the interrupted stage directory its first evaluation
+    would rewrite ``evaluations.npz``, ``gate_progress.npz`` and the episode ledgers with this session's rows
+    alone, replace both best-model pairs whatever they scored (the trackers start at ``-inf``) and number its
+    periodic checkpoints from the start again, over or under the earlier ones; the node would then be judged
+    on that tail.  Raises :class:`~environments.shared.config.ResumeRefusedError` before anything is written
+    when *stage_dir* holds any of :func:`_stage_training_records`.  A load into a fresh or empty directory
+    (the CLI's default, which mints one) trains a new record of the stage and is allowed.
+    """
+    if not load_path or task_load_mode != "resume_same_stage":
+        return
+    if _is_resume_continuation(load_path, task_load_mode=task_load_mode, stage_lbl=stage_lbl, algorithm=algorithm):
+        return
+    found = _stage_training_records(stage_dir, stage_lbl)
+    if not found:
+        return
+    from .config import ResumeRefusedError
+
+    if algorithm != "ppo":
+        why = (
+            f"a {algorithm.upper()} --load under resume_same_stage cannot continue them: nothing persists the "
+            "replay buffer, so the step counter restarts"
+        )
+    else:
+        why = (
+            f"this --load of {Path(load_path).name} under resume_same_stage cannot continue them: it is not one of "
+            f"the stage's periodic checkpoints ({stage_lbl}_<steps>_steps.zip), so it carries no cumulative step "
+            "count and the step counter restarts"
+        )
+    raise ResumeRefusedError(
+        f"{stage_dir} already holds stage {stage_lbl}'s training records ({', '.join(found)}), and {why}. "
+        "Nothing is seeded, so the first evaluation would rewrite the stage's evaluation history, ledgers and "
+        "best models from this session alone. Resume an interrupted PPO node from its newest periodic "
+        "checkpoint; otherwise train the node again in a fresh run directory (--output-dir, or a fresh RUN_ID "
+        "with TRUNK_FROM naming this run for its certified ancestors), or load the checkpoint into a new "
+        "directory. Nothing was written."
+    )
 
 
 #: Filesystem roots of the FUSE-mounted remote stores a run may write to:
@@ -626,7 +899,7 @@ def _load_vecnorm_into_envs(
     allow_legacy_plant: bool = False,
     task_load_mode: str,
     allow_fresh_vecnorm: bool = False,
-    command_mode: str = "none",
+    command_mode: str,
     vecnorm_path: str | None = None,
 ) -> None:
     """Carry forward VecNormalize stats from a prior stage or reset eval env.
@@ -649,23 +922,19 @@ def _load_vecnorm_into_envs(
     distribution is unchanged, so resetting ``ret_rms`` only distorts the
     first post-resume updates (review TC6).
 
-    ``command_mode`` is the target stage's ``[env]`` command mode: a live
-    mode reseeds the trailing command slice of the carried ``obs_rms`` on
-    both envs (BEHAVIOR_RECIPES_PLAN §4.6, invariant 8) through
-    ``load_vecnorm_stats(reseed_command_slice=True)`` — EXCEPT on a
-    same-stage resume.  The reseed exists for a parent whose command slice
-    was constant zero (var ≈ 1e-11 would clip a live command); a
-    ``resume_same_stage`` parent is the same task, so its sidecar already
-    holds the statistics the policy trained under and reseeding them would
-    restart the run under a normaliser it never saw (the ``carry_ret_rms``
-    reasoning above, applied to the command slice).  Every committed stage
-    is ``"none"``, so no load reseeds today.  The rule follows the node, not
-    the parent: a cross-stage load from a parent whose own command slice was
-    live (its recorded task fingerprint has a ``command`` section) is
-    reseeded too, while :func:`_create_or_load_model` neutralizes the
-    policy's command columns only for a parent that never saw a command; no
-    such live parent exists until a live manifest node does, and that edge
-    is settled with it.
+    ``command_mode`` is the target stage's command mode (its ``[commands]``
+    table's ``mode``; ``"none"`` without one; required, as for
+    ``load_vecnorm_stats``, so no caller loads a live stage's statistics
+    under the "none" branch), which ``load_vecnorm_stats`` applies the
+    identity rule with (decision D-D60), on every load mode:
+    training holds the command slice of ``obs_rms`` at mean 0 / var 1, so a
+    sidecar saved under the rule loads unchanged, for a resume, a warm start
+    from a command-free parent and a warm start from a live one alike.  A
+    slice off identity is refused for a live stage and re-imposed, with a
+    warning, for a ``"none"`` one.  A live parent's statistics and command
+    columns are then carried unchanged into a live child (walk into follow
+    is an exact continuation), while :func:`_create_or_load_model` zeroes the
+    command columns of a parent that never saw a command.
     """
     from .curriculum import load_vecnorm_stats
     from .policy_loading import _resolve_vecnorm_sidecar
@@ -682,9 +951,7 @@ def _load_vecnorm_into_envs(
             load_kwargs = {"unsafe_skip_plant_validation": True}
         if task_load_mode == "resume_same_stage":
             load_kwargs["carry_ret_rms"] = True
-        if command_mode != "none" and task_load_mode != "resume_same_stage":
-            load_kwargs["reseed_command_slice"] = True
-        if not load_vecnorm_stats(_vecnorm_path, train_env, eval_env, **load_kwargs):
+        if not load_vecnorm_stats(_vecnorm_path, train_env, eval_env, command_mode=command_mode, **load_kwargs):
             if not allow_fresh_vecnorm:
                 raise FileNotFoundError(
                     f"VecNormalize sidecar not found for {load_path!r} (probed {_vecnorm_path!r}). "
@@ -717,6 +984,7 @@ def _create_or_load_model(
     symmetry: "SymmetryConfig | None" = None,
     critic_phase: "CriticPhaseSpec | None" = None,
     crosses_edge: bool = False,
+    on_rephase: "Callable[[dict[str, Any]], None] | None" = None,
 ) -> Any:
     """Create a new model or load from checkpoint.
 
@@ -753,15 +1021,23 @@ def _create_or_load_model(
     a warm start -- whose critic reads another phase, or none, than the stage
     declares is refused before training, both ways
     (:func:`~environments.shared.critic_phase_ppo.critic_phase_mismatch`),
-    with one exception: a PPO warm start under ``initialize_next_stage``
-    that ``crosses_edge`` (the load crosses the node's declared edge,
-    :func:`_load_crosses_edge`; ``False`` for every direct caller) from a
-    phase checkpoint into a stage that declares no phase DROPS the critic's
+    with two exceptions, both for a PPO warm start under
+    ``initialize_next_stage`` that ``crosses_edge`` (the load crosses the
+    node's declared edge, :func:`_load_crosses_edge`; ``False`` for every
+    direct caller), right after the load and before the plant and task
+    validation and the command-column neutralisation.  From a phase
+    checkpoint into a stage that declares no phase it DROPS the critic's
     phase inputs (:func:`~environments.shared.critic_phase_ppo.drop_critic_phase`:
-    the actor is untouched and the model becomes stock PPO), right after
-    the load and before the plant and task validation and the command-column
-    neutralisation, which read a stock critic; the task lineage records it
-    as ``dropped_critic_phase``.  ``train_env`` must then be the stage's
+    the actor is untouched and the model becomes stock PPO); the task lineage
+    records it as ``dropped_critic_phase``.  From a checkpoint whose critic
+    reads another phase, or none, into a stage that declares one it
+    RE-PHASES the critic (:func:`~environments.shared.critic_phase_ppo.rephase_critic`:
+    the parent's phase columns, if any, are dropped and the stage's added as
+    exact zeros; the actor is untouched); the task lineage records it as
+    ``rephased_critic_phase`` and *on_rephase*, when given, receives the
+    report (``train`` records it as ``run.critic_phase_rephased``).  A
+    checkpoint whose critic already reads the stage's phase loads as it is.
+    ``train_env`` must then be the stage's
     :class:`~environments.shared.critic_phase_ppo.CriticPhaseVecNormalize`
     with the same spec.
     """
@@ -795,6 +1071,7 @@ def _create_or_load_model(
 
     task_lineage = None
     critic_phase_drop: dict[str, Any] | None = None
+    critic_phase_rephase: dict[str, Any] | None = None
     if load_path:
         logger.info("Loading model from: %s", load_path)
         if task_load_mode == "resume_same_stage":
@@ -821,9 +1098,10 @@ def _create_or_load_model(
         # Both ways, any load mode: a critic built for the phase cannot train without it, nor one built without
         # it on the phase-carrying observations.  A phase checkpoint always carries its JSON record (read from
         # the instance's own attributes, as SB3's load restores them); a stock checkpoint on a stage without the
-        # option never enters this branch, and nothing else of the loaded model is read for it.  The one
-        # exception is the warm start across the node's edge into a stage without the option: the critic's
-        # phase inputs are dropped, before anything below reads the critic.
+        # option never enters this branch, and nothing else of the loaded model is read for it.  The two
+        # exceptions are both warm starts across the node's edge: into a stage without the option the critic's
+        # phase inputs are dropped, and into a stage with it a critic that reads another phase, or none, is
+        # re-phased (decision D-D79 (3)), before anything below reads the critic.
         recorded_phase = getattr(model, "__dict__", {}).get(CRITIC_PHASE_ATTRIBUTE)
         if (
             recorded_phase is not None
@@ -844,6 +1122,33 @@ def _create_or_load_model(
             )
             print(line, flush=True)
             logger.info("%s", line)
+        elif (
+            critic_phase is not None
+            and crosses_edge
+            and task_load_mode == "initialize_next_stage"
+            and algorithm == "ppo"
+            and _critic_phase_differs(model, critic_phase)
+        ):
+            from .critic_phase_ppo import rephase_critic
+
+            critic_phase_rephase = rephase_critic(model, critic_phase)
+            source = critic_phase_rephase["source"]
+            line = (
+                "Warm start: the critic now reads the episode phase "
+                f"(settle step {critic_phase.settle_steps}, gamma {critic_phase.gamma}) on "
+                f"{len(critic_phase_rephase['columns'])} new zero inputs; "
+                + (
+                    f"the parent's phase inputs (settle step {source['settle_steps']}, gamma {source['gamma']}) "
+                    "were dropped"
+                    if source is not None
+                    else "the parent's critic read no phase"
+                )
+                + "; the actor is unchanged"
+            )
+            print(line, flush=True)
+            logger.info("%s", line)
+            if on_rephase is not None:
+                on_rephase(critic_phase_rephase)
         elif critic_phase is not None or recorded_phase is not None:
             from .critic_phase_ppo import critic_phase_mismatch
 
@@ -877,8 +1182,11 @@ def _create_or_load_model(
                 # that read its command inputs never received a gradient.
                 # Zero them and their optimizer moments, proving the policy
                 # unchanged on zero commands and blind to live ones before the
-                # first update (BEHAVIOR_RECIPES_PLAN §4.6, "Exact transfer");
-                # a live parent keeps what it learned.
+                # first update (BEHAVIOR_RECIPES_PLAN §4.6, "Exact transfer").
+                # A live parent keeps what it learned: its statistics hold the
+                # command slice at identity, as the child's do (decision
+                # D-D60), so the child acts exactly as the parent on every
+                # command (walk into follow is an exact continuation).
                 from .policy_loading import assert_command_blind, neutralize_command_columns
                 from .task_fingerprint import MODEL_TASK_ATTRIBUTE
 
@@ -929,6 +1237,9 @@ def _create_or_load_model(
             if critic_phase_drop is not None:
                 # In every checkpoint the child saves: the source record, the dropped columns' norms, the moments.
                 task_lineage["dropped_critic_phase"] = critic_phase_drop
+            if critic_phase_rephase is not None:
+                # The same for a re-phase: the parent's record (or none), what was dropped, the phase added.
+                task_lineage["rephased_critic_phase"] = critic_phase_rephase
             attach_task_lineage(model, task_lineage)
     if critic_phase is not None:
         setattr(model, CRITIC_PHASE_ATTRIBUTE, critic_phase.record())
@@ -961,13 +1272,14 @@ def _build_core_callbacks(
     total_timesteps: int | None = None,
     seed: int | None = None,
     policy_probe_env_factory: Callable[[int], Any] | None = None,
-    k3_panel: "K3PanelConfig | None" = None,
-    k3_panel_env_factory: Callable[[], Any] | None = None,
 ) -> tuple[list, Any, Any]:
     """Build the standard callback set shared by train() and train_curriculum().
 
     Returns ``(callbacks, eval_callback, save_vecnorm_cb)`` so callers can
-    append additional stage-specific callbacks.
+    append additional stage-specific callbacks.  The first callback is the
+    :class:`~environments.shared.curriculum.CommandIdentityCallback`, which
+    holds the command observation slice at identity normalization before
+    any later callback copies or saves the statistics (decision D-D60).
 
     ``total_timesteps`` is the cumulative step count this session actually
     trains to (the stage body's resume-aware ``target_timesteps``).  The
@@ -976,17 +1288,21 @@ def _build_core_callbacks(
     budget, which a ``--timesteps`` override or a shortened resume budget
     silently mis-timed (review TC9).  ``None`` keeps the TOML fallback for
     callers that predate the parameter.  ``seed`` is the run's seed, which
-    ``progress.json`` records (``None``: not recorded).
+    ``progress.json`` records (``None``: not recorded); on a live-command
+    stage the evaluation env is reseeded with its :func:`eval_env_seed`
+    before every evaluation and the robust pair is scored by command family
+    (:func:`_command_evaluation_plan`, decision D-D62), and a floor-truth
+    stance's or frozen-null recovery's is reseeded with it too
+    (:func:`in_training_evaluation_seed`, D-D80), so those stages need it.
     ``policy_probe_env_factory(horizon)`` builds a bare env of the stage
-    with that ``max_episode_steps`` and any scheduled pushes off
-    (``policy_probe.bank_env_kwargs``), the policy probe's state-bank env
-    (``None``: no probe).  ``k3_panel`` is the launch-time option that turns
-    the in-run K3 noise panel on (``None``, the default: off), and
-    ``k3_panel_env_factory()`` builds its bare env of the stage.
+    with that ``max_episode_steps``, any scheduled pushes off and the opt-in
+    observation noise held off (``policy_probe.bank_env_kwargs``), the policy
+    probe's state-bank env (``None``: no probe).
     """
     from .curriculum import (
         DEFAULT_MAX_CHECKPOINTS,
         CheckpointRetentionCallback,
+        CommandIdentityCallback,
         PublishEvalArtifactsCallback,
         RobustBestModelCallback,
         SaveVecNormalizeCallback,
@@ -1000,12 +1316,16 @@ def _build_core_callbacks(
     )
     from .diagnostics import DiagnosticsCallback as _DiagCB
     from .eval_diagnostics import build_stage_evaluation_callbacks
-    from .k3_panel import build_k3_panel_callback
     from .policy_probe import build_policy_probe_callback
     from .rollout_ledger import build_training_ledger_callback
     from .tb_sync import PeriodicTbSyncCallback
 
-    callbacks: list[Any] = []
+    # FIRST: the command observation slice held at identity normalization
+    # (decision D-D60).  It re-imposes the slice after the reset update and
+    # after every step's update, before any callback below reads or saves the
+    # statistics in the same step: the EvalCallback's copy into the eval env
+    # and its best-model pair, the robust pair and the periodic checkpoints.
+    callbacks: list[Any] = [CommandIdentityCallback(eval_env=eval_env)]
 
     # EvalCallback rewrites evaluations.npz in place on every eval; on a
     # Drive/GCS FUSE mount that streaming rewrite can be observed — or
@@ -1028,6 +1348,43 @@ def _build_core_callbacks(
         publish_dir=model_dir if handoff_staging_dir is not None else None,
     )
 
+    # The periodic checkpoint's stride in callback calls; the report-only
+    # records written on that cadence (eval_episodes.csv, train_episodes.csv,
+    # policy_probe.npz) are rewritten on the same calls.
+    checkpoint_stride = max(1, save_freq // n_envs)
+    # A live-command stage's evaluations all roll one command panel, and its robust pair is scored by family
+    # (decision D-D62); None under command_mode "none".
+    command_evaluation = _command_evaluation_plan(stage_config, seed)
+    # A floor-truth stance or frozen-null recovery (decision D-D80): no command families, but the evaluation env is
+    # reseeded with the run's evaluation seed before every evaluation all the same, so best_model and
+    # robust_best_model rank checkpoints scored on the same episodes (an opt-in observation noise repeats only while
+    # episode lengths agree: in_training_evaluation_seed).
+    evaluation_seed = None if command_evaluation is not None else in_training_evaluation_seed(stage_config, seed)
+    if evaluation_seed is not None:
+        logger.info(
+            "In-training evaluation: the same %d episodes at every evaluation (evaluation env reseeded with %d)",
+            _eval_episodes_for_stage(stage_config),
+            evaluation_seed,
+        )
+    if command_evaluation is not None:
+        counts = command_evaluation.family_counts()
+        logger.info(
+            "In-training evaluation: the same %d episodes at every evaluation (evaluation env reseeded with %d): "
+            "%d cruise, %d stand; robust_best_model scores each family's mean - std, weighted %.2f / %.2f",
+            len(command_evaluation.families),
+            command_evaluation.seed,
+            counts["cruise"],
+            counts["stand"],
+            *command_evaluation.family_weights().values(),
+        )
+        if not counts["stand"] or not counts["cruise"]:
+            logger.warning(
+                "In-training evaluation: seed %d draws no %s episode in its %d; best_model and robust_best_model "
+                "rank the other family alone (the selection and certification panels still roll both)",
+                command_evaluation.seed,
+                "stand" if not counts["stand"] else "cruise",
+                len(command_evaluation.families),
+            )
     local_eval_dir = _tempfile.mkdtemp(prefix=f"eval_{stage_label(stage)}_")
     eval_callback, plateau_callback = build_stage_evaluation_callbacks(
         eval_env,
@@ -1043,24 +1400,32 @@ def _build_core_callbacks(
         model_id=model_id,
         best_model_save_path=str(handoff_staging_dir or model_dir),
         log_path=local_eval_dir,
-        eval_freq=eval_freq // n_envs,
+        # At least 1: an eval_freq below n_envs would floor to 0, which EvalCallback never reaches.
+        eval_freq=max(1, eval_freq // n_envs),
         n_eval_episodes=_eval_episodes_for_stage(stage_config),
         deterministic=True,
         render=False,
         verbose=max(verbose, 1),
         callback_on_new_best=save_vecnorm_cb,
+        command_evaluation=command_evaluation,
+        evaluation_seed=evaluation_seed,
+        # eval_episodes.csv on the checkpoint cadence and at training end, not
+        # rewritten whole after every evaluation (about 28 MB by the end of an
+        # 11M T. rex stance); this callback runs before the CheckpointCallback,
+        # so a checkpoint's evaluation rows are on disk before it is saved.
+        ledger_flush_every_calls=checkpoint_stride,
     )
     callbacks.append(eval_callback)
     callbacks.append(plateau_callback)
     callbacks.append(PublishEvalArtifactsCallback(eval_callback, publish_dir=log_path))
     # Risk-adjusted (mean - std) checkpoint alongside SB3's mean-reward
-    # best_model; next-stage loading prefers it when present.
+    # best_model; next-stage loading prefers it when present.  On a live
+    # stage it reads the evaluation callback's plan and scores by family.
     robust_callback = RobustBestModelCallback(
         eval_callback, model_dir=model_dir, verbose=verbose, staging_dir=handoff_staging_dir
     )
     callbacks.append(robust_callback)
 
-    checkpoint_stride = max(1, save_freq // n_envs)
     # On a Drive/GCS FUSE mount, stream the periodic checkpoint pair to fast
     # local scratch and publish it atomically (copy-to-temp + rename) — the
     # same treatment evaluations.npz gets above, and for the same reason: an
@@ -1119,27 +1484,6 @@ def _build_core_callbacks(
             archive_every_timesteps=checkpoint_archive_every(stage_config.get("curriculum_kwargs", {})),
         )
     )
-
-    # Report-only, and off unless the launch enables it (no stage TOML key, so
-    # no digest moves): the stance5 replication judge's two K3 noise tests (20
-    # spawns each, own-sigma and joint-space) on a CPU copy of the live policy
-    # and a copy of the normalizer's statistics, in an env of its own, at
-    # every 1,048,576 steps and at training end (after the final save, by
-    # _roll_final_k3_panels), into k3_panel.csv/.json.
-    # After the checkpoint callbacks, so a checkpoint pair saved at the same
-    # step is on disk first; it reads the same weights and statistics.  No
-    # global draw, no env of the run touched.  See `k3_panel`.
-    k3_panel_cb = build_k3_panel_callback(
-        k3_panel,
-        model_id=model_id,
-        stage=stage,
-        stage_config=stage_config,
-        env_factory=k3_panel_env_factory,
-        log_dir=log_path,
-        verbose=verbose,
-    )
-    if k3_panel_cb is not None:
-        callbacks.append(k3_panel_cb)
 
     callbacks.append(_DiagCB(log_dir=str(log_path), verbose=verbose))
 
@@ -1349,8 +1693,12 @@ def _stage_entry_shaping_callbacks(
     target_fwd_weight = stage_config["env_kwargs"].get("forward_vel_weight", 1.0)
     # Ramping forward_vel_weight only makes sense when the stage USES it:
     # recovery mirrors stance and sets it to 0.0, and ramping 0.1 -> 0.0
-    # would inject a walk incentive the task fingerprint says is absent.
-    if target_fwd_weight > 0.0:
+    # would inject a walk incentive the task fingerprint says is absent.  A
+    # stage with a live command gets none: its entry ramp is the cruise ramp
+    # (_cruise_ramp_callback, decision D-D62), and load_stage_config refuses
+    # the forward ramp's [curriculum] keys there.
+    live = stage_config["env_kwargs"].get("command_config") is not None
+    if target_fwd_weight > 0.0 and not live:
         shaping.append(
             RewardRampCallback(
                 attr_name="forward_vel_weight",
@@ -1360,6 +1708,49 @@ def _stage_entry_shaping_callbacks(
             )
         )
     return shaping
+
+
+def _cruise_ramp_callback(
+    stage_config: dict[str, Any],
+    *,
+    task_load_mode: str,
+    load_path: str | None,
+) -> Any:
+    """The stage's cruise ramp (decision D-D62), or ``None`` for a stage whose command config declares none.
+
+    Unlike the stage-entry shaping, the ramp is part of the task (its spec is
+    in the command config the fingerprint records), so it runs on every load
+    mode: from ramp step 0 on a fresh stage or a load across the node's edge,
+    and on a ``resume_same_stage`` load from the position the checkpoint
+    records (``curriculum.cruise_ramp.resume_ramp_steps``, which refuses a
+    checkpoint without one).  A ramp on a stage warm-started from a parent
+    whose task fingerprint has a ``command`` section is refused: that parent
+    was trained at the full cruise, and the warm start keeps its command
+    columns so the child continues it exactly (decision D-D60 (5)); such a
+    stage states ``cruise_ramp_start_fraction = 1.0`` and
+    ``cruise_ramp_timesteps = 0`` in its ``[commands]``, overriding the pair
+    it inherits from the walk (the loader refuses a ramp of zero steps whose
+    start fraction is below 1).
+    """
+    config = stage_config.get("env_kwargs", {}).get("command_config")
+    if config is None or not config.has_cruise_ramp:
+        return None
+    from .curriculum import CruiseRampCallback, CruiseRampError
+    from .curriculum.cruise_ramp import resume_ramp_steps
+    from .task_fingerprint import read_checkpoint_task_fingerprint
+
+    start = 0
+    if load_path and task_load_mode == "initialize_next_stage":
+        parent = read_checkpoint_task_fingerprint(load_path)
+        if parent is not None and parent.get("command") is not None:
+            raise CruiseRampError(
+                f"the stage declares a cruise ramp, but its parent {load_path} already tracked a command: the warm "
+                "start continues it exactly at the full cruise, so state cruise_ramp_start_fraction = 1.0 and "
+                "cruise_ramp_timesteps = 0 in the stage's [commands]"
+            )
+    elif load_path:
+        start = resume_ramp_steps(load_path, config)
+    return CruiseRampCallback(config, start_ramp_steps=start)
 
 
 def _save_final_and_sync_tb(
@@ -1385,8 +1776,16 @@ def _save_final_and_sync_tb(
     zip they accept and never no final zip at all. (Removing the sidecar
     first would briefly leave no final zip when there was none before.)
 
+    The command slice of the training statistics is held at identity
+    (decision D-D60) before the sidecar is written: a ``KeyboardInterrupt``
+    can end ``learn()`` between a step's statistics update and the
+    ``CommandIdentityCallback`` that re-imposes it.
+
     Returns the final model path (without ``.zip`` extension).
     """
+    from .curriculum import hold_vec_normalize_command_identity
+
+    hold_vec_normalize_command_identity(train_env)
     final_path = model_dir / f"{stage_label(stage)}_final"
     if _is_remote_mount_path(model_dir):
         import shutil as _shutil
@@ -1487,7 +1886,7 @@ def _train_stage_body(
     stage_callback: Callable[..., Any] | None = None,
     save_on_interrupt: bool,
     announce: bool,
-    k3_panel: "K3PanelConfig | None" = None,
+    before_learn: Callable[[], Any] | None = None,
 ) -> _TrainedStage:
     """Train one stage: the body :func:`train` and :func:`train_curriculum` share (cleanup CU-10b).
 
@@ -1515,13 +1914,17 @@ def _train_stage_body(
     eval_callback=...)``; the curriculum's ``CurriculumCallback``), then the
     stage-entry shaping.  A ``KeyboardInterrupt`` in ``learn()`` propagates
     before the final save unless ``save_on_interrupt``, under which it is
-    logged, the stage is saved, and ``interrupted`` is set.  ``announce``
+    logged, the stage is saved, the checkpoint-cadence records ``learn()``
+    did not write at its end are rewritten (:func:`_flush_report_records`),
+    and ``interrupted`` is set.  ``announce``
     logs ``train()``'s own lines (the environments being created, the model
     architecture, the start of training, "Training ended early"); without
     it the early end is logged as the curriculum logs it, naming the stage.
-    ``k3_panel`` (``train()``'s launch option; ``None``: off) adds the in-run
-    K3 noise panel (:mod:`~environments.shared.k3_panel`) on its own env of
-    the stage.
+    ``before_learn`` is called once the model has loaded and the
+    callbacks are built, just before ``learn()``: ``train()`` records a
+    same-stage resume's session there
+    (:func:`~environments.shared.config.record_resume_session`), so a load
+    refused or failed before training records none.
     """
     config = stage_configs[stage]
 
@@ -1551,7 +1954,17 @@ def _train_stage_body(
         gamma=alg_gamma,
         plant_identity=plant_identity,
         critic_phase_gamma=(0.99 if alg_gamma is None else alg_gamma) if critic_phase_on else None,
+        training=True,
     )
+    # The task fingerprint's command section was derived from the stage's
+    # [commands] before any environment existed (stage_task_fingerprint); the
+    # environments must report that same controller manifest (decision D-D60).
+    from .task_fingerprint import check_env_command_manifest
+
+    for manifest in train_env.env_method("command_manifest"):
+        check_env_command_manifest(
+            manifest, task_fingerprint, artifact=f"{species_cfg.model_id} stage {stage} training environment"
+        )
 
     if announce:
         logger.info("Creating evaluation environment...")
@@ -1616,9 +2029,13 @@ def _train_stage_body(
         task_load_mode=task_load_mode,
         symmetry=symmetry,
         critic_phase=critic_phase,
-        # The warm-start drop (a phase checkpoint into a stage without the option) needs the load to cross the
-        # node's edge, the stage-entry shaping's own rule.
+        # The warm-start drop (a phase checkpoint into a stage without the option) and re-phase (into a stage with
+        # it, from a critic that reads another phase or none) need the load to cross the node's edge, the
+        # stage-entry shaping's own rule.
         crosses_edge=_load_crosses_edge(task_load_mode, parent_id, load_path),
+        # Recorded beside the run block's other warm-start keys, before anything learns; a same-stage resume of
+        # the child keeps it (WARM_START_RUN_KEYS).
+        on_rephase=_rephase_recorder(log_path),
     )
     # [curriculum] warm_start_log_std, written over the parent's loaded log_std before anything learns; only on a
     # load across the node's edge, as the stage-entry shaping below.
@@ -1663,15 +2080,19 @@ def _train_stage_body(
         )
     elif load_path and task_load_mode == "resume_same_stage":
         if algorithm != "ppo":
+            # train() refused this load over the stage's training records (_refuse_non_continuation_resume), so the
+            # directory holds none for this session to overwrite; the curated PPO load below likewise.
             logger.warning(
                 "SAC --load is NOT a continuation: the replay buffer is not persisted, so the "
                 "step counter restarts and SB3's warmup re-collects experience before updates. "
-                "Best-model artifacts in a reused stage directory are unprotected."
+                "This session starts a new record of the stage."
             )
         else:
+            # Refused over the stage's training records too (_refuse_non_continuation_resume).
             logger.info(
                 "Loaded checkpoint has no cumulative step count in its name (curated checkpoint); "
-                "training runs with a fresh step counter rather than continuation semantics."
+                "training runs with a fresh step counter rather than continuation semantics, and this session "
+                "starts a new record of the stage."
             )
 
     from .policy_probe import bank_env_kwargs
@@ -1695,16 +2116,12 @@ def _train_stage_body(
         total_timesteps=target_timesteps,
         seed=seed,
         # The policy probe's state bank runs on its own bare env of this
-        # stage, at a horizon it chooses and with any scheduled pushes off:
-        # never make_env (which seeds the global generators) and never a
-        # training or evaluation env.
+        # stage, at a horizon it chooses, with any scheduled pushes off and
+        # the opt-in observation noise held off: never make_env (which seeds
+        # the global generators) and never a training or evaluation env.
         policy_probe_env_factory=lambda horizon: species_cfg.env_class(
             **bank_env_kwargs(config["env_kwargs"], horizon)
         ),
-        # The K3 panel's env is the judge's: the stage's own kwargs unchanged,
-        # a fresh bare env per test per panel, never a training or evaluation env.
-        k3_panel=k3_panel,
-        k3_panel_env_factory=lambda: species_cfg.env_class(**config["env_kwargs"]),
     )
 
     if resuming:
@@ -1713,7 +2130,8 @@ def _train_stage_body(
         # Seed best-model trackers and the in-memory eval history from the
         # published record, so the first post-resume eval cannot overwrite a
         # better pre-interruption best_model / robust_best_model, and
-        # evaluations.npz keeps the whole run.  The default CLI resume mints
+        # evaluations.npz (with the records beside it, diagnostics.npz
+        # included) keeps the whole run.  The default CLI resume mints
         # a FRESH stage directory, so when the current one has no record yet,
         # fall back to the interrupted stage directory the checkpoint came
         # from (<stage_dir>/models/<ckpt> — two levels up).
@@ -1732,13 +2150,6 @@ def _train_stage_body(
                 log_path,
             )
         seed_resume_eval_state(eval_callback, callbacks, seed_path, max_timesteps=loaded_steps)
-        # The K3 panel's catch-up at training start reads the restored pair's
-        # statistics, copied here: learn() resets the training env first, and
-        # VecNormalize updates its statistics with the reset observations.
-        for callback in callbacks:
-            hold = getattr(callback, "hold_restored_normalization", None)
-            if callable(hold):
-                hold(model.get_vec_normalize_env())
 
     # The decay anchor is an ABSOLUTE step count.  On a resume the default
     # (when the TOML sets no ent_coef_decay_timesteps) must be the cumulative
@@ -1770,8 +2181,18 @@ def _train_stage_body(
             load_path=load_path,
         )
     )
+    # The cruise ramp (decision D-D62) is the task's, on every load mode; its
+    # first fraction is set on the training workers now, before learn()'s
+    # first reset draws the first commands.  The evaluation env keeps the
+    # stage's declared (end-state) command config.
+    cruise_ramp = _cruise_ramp_callback(config, task_load_mode=task_load_mode, load_path=load_path)
+    if cruise_ramp is not None:
+        callbacks.append(cruise_ramp)
+        cruise_ramp.prime(train_env)
 
     callback_list = sb3["CallbackList"](callbacks)
+    if before_learn is not None:
+        before_learn()
 
     # Train
     if announce:
@@ -1830,17 +2251,42 @@ def _train_stage_body(
         gcs_tb_path,
     )
 
-    # Report only: the in-run K3 panel's final panel reads the final weights
-    # and statistics, so it runs here, with the final pair on disk, not in
-    # learn() (about 85 s on a real stance policy, a window in which an
-    # interruption would leave no final pair).  Not after an interruption.
-    if not interrupted:
+    # Report only: learn() skipped on_training_end after the interrupt, so the
+    # checkpoint-cadence records (eval_episodes.csv, train_episodes.csv,
+    # policy_probe.npz) lack their rows since the newest periodic checkpoint.
+    # Written here, after the final pair is saved (an 11M T. rex stance's
+    # eval_episodes.csv takes seconds, a window in which a second Ctrl-C would
+    # otherwise cost the final pair), and before anything re-judges the stage.
+    if interrupted:
+        _flush_report_records(callbacks)
+
+    # A command_tracking/v1 (decision D-D61), stance_quality_heading/v1 or
+    # recovery_quality/v1 stage (D-D80) hands on the checkpoint its gated
+    # statistic chooses, not the reward-chosen one: each complete candidate
+    # (robust_best_model, best_model, the final pair) is rolled on the
+    # selection panel and models/handoff_choice.json records the winner,
+    # which select_handoff_checkpoint honors from here on.  Never after an
+    # interruption: an interrupted node is unjudged, and is chosen when judged.
+    from .reporting.handoff_choice import HANDOFF_CHOICE_GATE_KINDS
+
+    if not interrupted and stage_configs[stage].get("curriculum_kwargs", {}).get("gate_kind") in (
+        HANDOFF_CHOICE_GATE_KINDS
+    ):
+        from .reporting.stage_artifacts import ensure_handoff_choice
+
         try:
-            _roll_final_k3_panels(callbacks)
+            ensure_handoff_choice(
+                model_id=species_cfg.model_id,
+                stage=stage,
+                stage_config=stage_configs[stage],
+                model_dir=model_dir,
+                final_stem=final_path,
+                algorithm=algorithm,
+            )
         except KeyboardInterrupt:
             if not save_on_interrupt:
                 raise
-            logger.warning("The final K3 panel was interrupted by the user; the final checkpoint pair is saved.")
+            logger.warning("The handoff choice was interrupted by the user; the final checkpoint pair is saved.")
             interrupted = True
 
     return _TrainedStage(
@@ -1856,16 +2302,30 @@ def _train_stage_body(
     )
 
 
-def _roll_final_k3_panels(callbacks: "list[Any]") -> None:
-    """Roll the in-run K3 panel's final panel on each callback that has one (report only; a failure is logged)."""
+def _flush_report_records(callbacks: "list[Any]") -> None:
+    """Rewrite each callback's checkpoint-cadence record (``flush_records``) after an interrupt the trainer saved.
+
+    ``learn()`` calls no ``on_training_end`` when a ``KeyboardInterrupt``
+    leaves it, which is where ``eval_episodes.csv``, ``train_episodes.csv``
+    and ``policy_probe.npz`` are written last.  Called after the final save.
+    A second Ctrl-C here is logged and leaves the records not yet rewritten
+    as their last periodic write left them, each whole (the writes are
+    atomic).  A failure is logged (report only).
+    """
     for callback in callbacks:
-        roll = getattr(callback, "roll_final_panel", None)
-        if not callable(roll):
+        flush = getattr(callback, "flush_records", None)
+        if not callable(flush):
             continue
         try:
-            roll()
+            flush()
+        except KeyboardInterrupt:
+            logger.warning(
+                "Rewriting the report records after the interrupt was interrupted by the user; "
+                "the final checkpoint pair is saved."
+            )
+            return
         except Exception:  # noqa: BLE001 - a report must not sink a run
-            logger.warning("K3 panel: the final panel could not be rolled.", exc_info=True)
+            logger.warning("A report record could not be rewritten after the interrupt.", exc_info=True)
 
 
 def _warn_on_heading_probe_handoff(parent_stage_dir: "str | Path", *, stage: "int | str") -> None:
@@ -1900,7 +2360,7 @@ def train(
     n_envs: int = 4,
     seed: int = 42,
     load_path: str | None = None,
-    eval_freq: int = 50000,
+    eval_freq: int = DEFAULT_EVAL_FREQ,
     save_freq: int = 100000,
     log_dir: str | None = None,
     use_subproc: bool = False,
@@ -1917,7 +2377,6 @@ def train(
     vecnorm_path: str | None = None,
     report_metrics: bool = True,
     save_on_interrupt: bool = True,
-    k3_panel: "K3PanelConfig | None" = None,
 ):
     """Train a single stage of the curriculum.
 
@@ -1951,7 +2410,11 @@ def train(
     evaluation history are seeded from the stage directory's existing
     ``evaluations.npz`` so a post-resume evaluation can only overwrite
     ``best_model``/``robust_best_model`` by genuinely beating the
-    pre-interruption best (review TC2).
+    pre-interruption best (review TC2).  The rollout diagnostics continue
+    the ``diagnostics.npz`` beside that record the same way, and the file a
+    resume rewrites is first copied aside as
+    ``diagnostics.prior_<UTC>.npz``
+    (:meth:`~environments.shared.diagnostics.DiagnosticsCallback.seed_prior_diagnostics`).
 
     ``allow_fresh_vecnorm`` is the explicit escape hatch for resuming a
     checkpoint whose VecNormalize sidecar is lost; by default that load
@@ -1961,8 +2424,28 @@ def train(
     or ``gate_verdict.json`` present) is refused with
     :class:`~environments.shared.config.StageDirectoryOccupiedError` before
     anything is written into it, unless the load is an explicit same-stage
-    resume (``load_path`` under ``resume_same_stage``): a new variant is a
-    new run directory (decision D-A20).
+    resume (``load_path`` under ``resume_same_stage``) of a stage that holds
+    no ``gate_verdict.json`` (a judged node is never trained further in
+    place; D-A20 as amended 2026-11-24): a new variant is a new run
+    directory (decision D-A20).  Such a resume is refused too, with
+    :class:`~environments.shared.config.ResumeRefusedError` and before
+    anything is written, when it cannot continue the recorded stage: a load
+    that is not a continuation (a SAC load, or a curated PPO checkpoint)
+    into a directory holding the stage's training records
+    (:func:`_refuse_non_continuation_resume`), and any resume whose
+    ``hyperparameters_sha256`` or non-empty ``label`` differs from the one
+    the directory's ``stage_config.json`` records
+    (:func:`~environments.shared.config.refuse_resume_recipe_change`).  A
+    checkpoint whose recorded task fingerprint differs is refused before
+    anything is written as well, and so, with ``ValueError``, is a
+    same-stage resume of a stage whose in-training evaluation is reseeded
+    (a live-command stage, a floor-truth stance, a frozen-null recovery)
+    under a seed other than the one the run recorded
+    (:func:`_refuse_resume_seed_change`, decisions D-D62 (20), D-D80).  The re-saved record keeps the first
+    session's commit, library version, budget, label and load lineage, and
+    this session is listed under ``run.resume_sessions`` once its model has
+    loaded, just before ``learn()``
+    (:func:`~environments.shared.config.record_resume_session`).
 
     ``label`` is free text naming the run (``--label``); it is recorded in
     the stage config's ``run`` block beside the ``hyperparameters_sha256``
@@ -1982,30 +2465,33 @@ def train(
     finishes the stage from the periodic checkpoints).  Everything from the
     environments to the final save is :func:`_train_stage_body`, which the
     command-line curriculum runs for each node it trains (cleanup CU-10b).
-
-    ``k3_panel`` turns on the in-run K3 noise panel
-    (:class:`~environments.shared.k3_panel.K3PanelConfig`; the notebook's
-    ``K3_PANEL`` cell and ``--k3-panel`` on the command line): report only,
-    ``None`` (the default) leaves it off, and it is a launch option, never a
-    stage key, so no digest records it.  It runs on the stage its
-    ``stage`` names (the stance) and writes ``k3_panel.csv`` and
-    ``k3_panel.json`` beside the ledgers.
     """
     stage_start = time.monotonic()
     _validate_post_eval_episodes(post_eval_episodes)
 
-    from .config import read_stage_duration, record_stage_duration, refuse_occupied_stage_dir, save_stage_config
+    from .config import (
+        read_recorded_stage_config,
+        read_stage_duration,
+        record_resume_session,
+        record_stage_duration,
+        refuse_occupied_stage_dir,
+        refuse_resume_recipe_change,
+        save_stage_config,
+    )
     from .policy_loading import _ensure_sb3
     from .stage_manifest import load_stage_manifest
     from .task_fingerprint import (
         read_checkpoint_task_fingerprint,
         stage_task_fingerprint,
         validate_declared_parent,
+        validate_recorded_task,
     )
 
     config = stage_configs[stage]
     model_id = species_cfg.model_id
     plant_identity = current_plant_identity(model_id)
+    # A live stage's command section is its [commands] controller manifest, derived from the config the env
+    # is built from (and checked against the built env in _train_stage_body); a "none" stage has none.
     task_fingerprint = stage_task_fingerprint(model_id, stage, stage_config=config, plant_identity=plant_identity)
     # The node and its declared edge, resolved once: the edge keys the
     # declared-parent refusal below and the stage-entry shaping further down.
@@ -2033,6 +2519,20 @@ def train(
         handoff = _select_handoff_checkpoint(loaded.parent) if loaded.parent.name == "models" else None
         if handoff is not None and loaded.name.removesuffix(".zip") == handoff[0]:
             _warn_on_heading_probe_handoff(loaded.parent.parent, stage=entry.id)
+    if load_path and task_load_mode == "resume_same_stage":
+        # A judged directory is refused for what it is (D-A20 as amended 2026-11-24) before the checkpoint's task
+        # is compared, so the message names the remedy, a fresh run directory, rather than another load mode. The
+        # default directory is a fresh timestamped one, so only an explicit one can be judged.
+        explicit_dir = output_dir if output_dir is not None else log_dir
+        if explicit_dir is not None:
+            refuse_occupied_stage_dir(Path(explicit_dir), task_load_mode=task_load_mode)
+        # A same-stage resume continues the task its checkpoint records: a checkpoint trained on another task is
+        # refused here, read off the archive, before the stage directory or stage_config.json is written (the load
+        # in _create_or_load_model checks the loaded model again; one recording no fingerprint goes through the
+        # dated valve there).
+        recorded_task = read_checkpoint_task_fingerprint(load_path)
+        if recorded_task is not None and isinstance(task_fingerprint.get("task_sha256"), str):
+            validate_recorded_task(recorded_task, task_fingerprint, mode="resume_same_stage", artifact=str(load_path))
     # A phase checkpoint into a stage without [ppo] critic_phase: the warm-start drop's record, or its refusal,
     # before the stage directory exists.
     critic_phase_dropped = _critic_phase_drop_record(
@@ -2075,10 +2575,41 @@ def train(
         log_path = Path(log_dir)
 
     # D-A20: a directory that already records a stage is written into only
-    # by a same-stage resume of it.  The effective load mode is what
+    # by a same-stage resume of it, and never once it holds gate_verdict.json
+    # (D-A20 as amended 2026-11-24).  The effective load mode is what
     # save_stage_config records below (None when nothing is loaded), so a
     # from-scratch run under the default resume_same_stage is refused too.
     refuse_occupied_stage_dir(log_path, task_load_mode=task_load_mode if load_path else None)
+    # A same-stage resume continues the stage the directory records, so it must be able to: an algorithm that
+    # cannot continue a run is refused over that stage's records, and every resume over a recorded recipe or
+    # label other than this session's.  Both before anything is written.
+    _refuse_non_continuation_resume(
+        log_path,
+        load_path=load_path,
+        task_load_mode=task_load_mode,
+        stage_lbl=stage_label(stage),
+        algorithm=algorithm,
+    )
+    refuse_resume_recipe_change(
+        log_path,
+        config,
+        algorithm.upper(),
+        task_load_mode=task_load_mode if load_path else None,
+        label=label,
+    )
+    # A reseeded stage's resume (a live walk, a floor-truth stance, a frozen-null recovery) keeps the run's seed,
+    # which fixes its evaluation panel (decisions D-D62 (20), D-D80); read before the re-save below rewrites the
+    # record's run.seed.
+    _refuse_resume_seed_change(
+        config,
+        seed=seed,
+        log_path=log_path,
+        load_path=load_path,
+        task_load_mode=task_load_mode,
+        continuation=_is_resume_continuation(
+            load_path, task_load_mode=task_load_mode, stage_lbl=stage_label(stage), algorithm=algorithm
+        ),
+    )
 
     log_path.mkdir(parents=True, exist_ok=True)
     model_dir = log_path / "models"
@@ -2089,6 +2620,11 @@ def train(
     # D-A15: a same-stage resume continues a recorded stage, so its duration
     # accumulates on the record's, read before the re-save below rewrites it.
     prior_duration = read_stage_duration(log_path) if (load_path and task_load_mode == "resume_same_stage") else None
+    # Whether this resume continues a record (the re-save keeps its identity): its session is appended once the
+    # model has loaded, so a load refused or failed before training lists none.
+    continues_record = (
+        bool(load_path) and task_load_mode == "resume_same_stage" and read_recorded_stage_config(log_path) is not None
+    )
     # Read before the re-save below rewrites the record a resume keeps it from.
     warm_start_record = _warm_start_record(
         log_path,
@@ -2103,7 +2639,14 @@ def train(
         stage,
         config,
         algorithm.upper(),
-        extra={"seed": seed, "n_envs": n_envs, "timesteps": total_timesteps, **warm_start_record},
+        extra={
+            "seed": seed,
+            "n_envs": n_envs,
+            "timesteps": total_timesteps,
+            "eval_freq": eval_freq,
+            "evaluation_seed": in_training_evaluation_seed(config, seed),
+            **warm_start_record,
+        },
         env_class=species_cfg.env_class,
         model_id=model_id,
         plant_identity=plant_identity,
@@ -2148,7 +2691,11 @@ def train(
         allow_legacy_plant=allow_legacy_plant,
         save_on_interrupt=save_on_interrupt,
         announce=True,
-        k3_panel=k3_panel,
+        before_learn=(
+            (lambda: record_resume_session(log_path, load_path=str(load_path), timesteps=total_timesteps))
+            if continues_record
+            else None
+        ),
     )
     model, train_env, eval_env, final_path = trained.model, trained.train_env, trained.eval_env, trained.final_path
     record_stage_duration(log_path, (prior_duration or 0.0) + (time.monotonic() - stage_start))
@@ -2298,9 +2845,9 @@ def _report_hpt_metrics(
                 model_dir,
                 algorithm,
                 plant_identity,
-                stage_config,
                 quality_episodes=quality_episodes,
                 velocity_episodes=velocity_episodes,
+                command_mode=str((stage_config or {}).get("env_kwargs", {}).get("command_mode", "none")),
             )
         )
 
@@ -2335,8 +2882,9 @@ def _report_hpt_metrics(
 
 
 #: What :func:`run_success_panel` returns beside the ``metrics.json`` entries:
-#: the per-episode rewards, lengths, forward velocities, success flags and
-#: distances of the panel, in :func:`~environments.shared.evaluation.eval_policy` order.
+#: the per-episode rewards, lengths, forward velocities, success flags (none
+#: for a model without success keys) and distances of the panel, in
+#: :func:`~environments.shared.evaluation.eval_policy` order.
 PanelEpisodes = tuple[list[Any], list[Any], list[Any], list[Any], list[Any]]
 
 
@@ -2346,90 +2894,23 @@ def run_success_panel(
     species_cfg: SpeciesConfig,
     *,
     n_episodes: int,
-    curriculum: "Mapping[str, Any] | None",
-    evaluated_handoff: "tuple[str, str, str] | None",
-    stage_dir: Path,
 ) -> tuple[PanelEpisodes, dict[str, Any]]:
-    """Run the post-training velocity/success panel; for a hunt it doubles as the gate evidence.
+    """Run the post-training velocity/success panel.
 
     Its one caller is :func:`_post_training_eval_panels`, the panel
     ``train()`` rolls with ``report_metrics=True`` (decision D-B12 and its
-    amendment).  Returns the panel's
-    per-episode sequences and the ``metrics.json`` entries they add:
-
-    * For every kind, ``success_count`` / ``n_success_episodes`` — the exact
-      ``k`` / ``n`` a rounded ``mean_success_rate`` cannot recover.
-    * For a stage declaring ``task_success/v1`` whose panel evaluated the
-      handoff pair (*evaluated_handoff*, the ``select_handoff_checkpoint``
-      triple), the panel is sized at ``max(n_episodes, min_eval_episodes)``,
-      re-seeded to the publication seed, and written as
-      ``<stage_dir>/evaluation_selected.csv`` hash-bound to the pair; the
-      count keys are recorded ONLY when that file was written, together
-      with ``selected_mean_reward`` / ``selected_mean_episode_length`` (the
-      rail and length-floor inputs off the same rows).  A hunt panel that
-      did not evaluate the handoff pair (no checkpoint saved, the smoke-run
-      shape) or whose evidence write failed records no count at all, so
-      ``metrics.json`` holds no count beside a directory the judge refuses,
-      never a PASS beside a FAILED verdict file.
+    amendment).  Returns the panel's per-episode sequences and the
+    ``metrics.json`` entries they add: ``success_count`` /
+    ``n_success_episodes``, the exact ``k`` / ``n`` a rounded
+    ``mean_success_rate`` cannot recover.  The panel measures the success
+    event of the model's ``SUCCESS_KEYS``; a model that declares none records
+    no success flag, so neither entry is written.
     """
-    curriculum = curriculum or {}
-    task_success = curriculum.get("gate_kind") == TASK_SUCCESS_GATE_KIND
-    evidence_panel = task_success and evaluated_handoff is not None
-    panel_episodes = n_episodes
-    if evidence_panel:
-        declared = curriculum.get("min_eval_episodes")
-        if declared is not None:
-            panel_episodes = max(n_episodes, int(declared))
-        # The panel doubles as the stage's gate evidence, so it runs on the
-        # publication seed like the notebook's selected-checkpoint panel;
-        # VecEnv.seed applies at the next reset, which eval_policy makes.
-        eval_env.seed(PUBLICATION_SEED_START)
-    episodes: PanelEpisodes = eval_policy(eval_model, eval_env, species_cfg.success_keys, n_episodes=panel_episodes)
-    rewards, lengths, fwd_vels, successes, distances = episodes
-    metrics: dict[str, Any] = {}
+    episodes: PanelEpisodes = eval_policy(eval_model, eval_env, species_cfg.success_keys, n_episodes=n_episodes)
+    successes = episodes[3]
     if not successes:
-        return episodes, metrics
-    count = {"success_count": sum(1 for flag in successes if flag), "n_success_episodes": len(successes)}
-    if not task_success:
-        metrics.update(count)
-        return episodes, metrics
-    if evaluated_handoff is None:
-        logger.warning(
-            "Task-success panel evaluated no handoff pair (quality_eval_checkpoint is a fallback), so its "
-            "%d/%d successes are NOT recorded as a task_success/v1 count: the gate is judged from "
-            "evaluation_selected.csv bound to the handoff, and this panel cannot be.",
-            count["success_count"],
-            count["n_success_episodes"],
-        )
-        return episodes, metrics
-    _, ckpt_path, ckpt_vecnorm = evaluated_handoff
-    try:
-        from .reporting import save_evaluation_episodes
-
-        written = save_evaluation_episodes(
-            stage_dir,
-            rewards=rewards,
-            lengths=lengths,
-            forward_velocities=fwd_vels,
-            distances=distances,
-            successes=successes,
-            evaluation_seed=PUBLICATION_SEED_START,
-            checkpoint_label="selected",
-            checkpoint_path=f"{ckpt_path}.zip",
-            normalization_path=ckpt_vecnorm,
-        )
-    except Exception:  # noqa: BLE001 - evidence must not sink the run; the judge refuses without it
-        logger.warning(
-            "Task-success evidence could not be written; the panel's count is not recorded either, "
-            "so metrics.json holds no count beside the refused verdict",
-            exc_info=True,
-        )
-        return episodes, metrics
-    logger.info("Task-success evidence for the handoff pair written to: %s", written)
-    metrics.update(count)
-    metrics["selected_mean_reward"] = float(sum(float(r) for r in rewards) / len(rewards))
-    metrics["selected_mean_episode_length"] = float(sum(float(n) for n in lengths) / len(lengths))
-    return episodes, metrics
+        return episodes, {}
+    return episodes, {"success_count": sum(1 for flag in successes if flag), "n_success_episodes": len(successes)}
 
 
 def _post_training_eval_panels(
@@ -2439,12 +2920,16 @@ def _post_training_eval_panels(
     model_dir: Path,
     algorithm: str,
     plant_identity: PlantIdentity | None,
-    stage_config: "dict[str, Any] | None" = None,
     *,
     quality_episodes: int,
     velocity_episodes: int,
+    command_mode: str,
 ) -> dict[str, Any]:
     """Run the post-training quality and velocity/success panels.
+
+    ``command_mode`` is the stage's (required, as for
+    ``load_vecnorm_stats``): the handoff's sidecar loads under the identity
+    rule of decision D-D60.
 
     Returns the ``metrics.json`` entries they produce, including
     ``quality_eval_checkpoint`` — the checkpoint the panels describe.  Each
@@ -2454,11 +2939,8 @@ def _post_training_eval_panels(
     The velocity/success panel is :func:`run_success_panel`: it records
     ``success_count`` / ``n_success_episodes`` beside ``mean_success_rate``
     — the exact ``k`` / ``n`` a rounded rate cannot recover (decision
-    D-B12) — and, when *stage_config* declares ``task_success/v1`` and the
-    panel evaluated the handoff pair, writes the same episodes as
-    ``<stage_dir>/evaluation_selected.csv`` hash-bound to the pair, so the
-    post-stage judge (``generate_stage_artifacts``) and ``metrics.json``
-    agree by construction.
+    D-B12) — for a model that declares success keys, and none of the three
+    for one that does not.
     """
     import numpy as _np
 
@@ -2479,10 +2961,8 @@ def _post_training_eval_panels(
     # was 261.79 ± 261.72). The chosen name is recorded in the sidecar as
     # quality_eval_checkpoint.
     handoff = _select_handoff_checkpoint(model_dir)
-    evaluated_handoff: "tuple[str, str, str] | None" = None
     if handoff is not None:
         ckpt_name, ckpt_path, ckpt_vecnorm = handoff
-        evaluated_handoff = handoff
         # seed=None: an archive that recorded its training seed (every stage
         # train() or the CLI curriculum trains, D-D11) would otherwise re-seed
         # eval_env with it on load.
@@ -2494,7 +2974,7 @@ def _post_training_eval_panels(
             load_kwargs = {"current_plant": plant_identity}
         else:
             load_kwargs = {"unsafe_skip_plant_validation": True}
-        load_vecnorm_stats(ckpt_vecnorm, eval_env, **load_kwargs)
+        load_vecnorm_stats(ckpt_vecnorm, eval_env, command_mode=command_mode, **load_kwargs)
         eval_env.training = False
         eval_env.norm_reward = False
         panel["quality_eval_checkpoint"] = ckpt_name
@@ -2524,9 +3004,7 @@ def _post_training_eval_panels(
     from .evaluation import eval_policy_quality
 
     try:
-        quality_metrics = eval_policy_quality(
-            eval_model, eval_env, species_cfg.success_keys, n_episodes=quality_episodes
-        )
+        quality_metrics = eval_policy_quality(eval_model, eval_env, n_episodes=quality_episodes)
         panel.update(quality_metrics)
         logger.info(
             "Quality eval complete: %d metrics collected (angular_vel=%.3f, heading_align=%.3f)",
@@ -2541,7 +3019,6 @@ def _post_training_eval_panels(
     # Run for all stages so mean_distance_traveled is always captured.
     # Guarded so a mid-eval failure still writes the metrics.json sidecar
     # with whatever was collected above.
-    curriculum = (stage_config or {}).get("curriculum_kwargs", {})
     success_panel_metrics: dict[str, Any] = {}
     try:
         (_, _, fwd_vels, success_flags, distances), success_panel_metrics = run_success_panel(
@@ -2549,9 +3026,6 @@ def _post_training_eval_panels(
             eval_env,
             species_cfg,
             n_episodes=velocity_episodes,
-            curriculum=curriculum,
-            evaluated_handoff=evaluated_handoff,
-            stage_dir=model_dir.parent,
         )
     except Exception:
         logger.warning("Post-training eval_policy failed — skipping velocity/success metrics.", exc_info=True)
@@ -2579,9 +3053,7 @@ def _post_training_eval_panels(
             sum(1 for flag in success_flags if flag),
             len(success_flags),
         )
-    # The count and the panel size (D-B12). For task_success/v1 the shared
-    # panel records them only when it wrote the evidence file the judge
-    # reads, so the count always has the rows behind it.
+    # The count and the panel size (D-B12).
     panel.update(success_panel_metrics)
     return panel
 
@@ -2592,44 +3064,6 @@ def _post_training_eval_panels(
 #: (decision D-A5): the CurriculumManager's advancement decision, not the
 #: evidence-backed post-stage judgement ``generate_stage_artifacts`` makes.
 CURRICULUM_MANAGER_JUDGED_BY = "train_base.train_curriculum/CurriculumManager"
-
-
-def _in_training_task_success_result(
-    manager: Any,
-    stage: "int | str",
-    curriculum: Mapping[str, Any],
-) -> "dict[str, Any] | None":
-    """The ``stage_result`` the in-training verdict records for a ``task_success/v1`` node.
-
-    ``success_count`` / ``n_success_samples`` of the LAST evaluation the
-    manager recorded for *stage* (the panel the verdict was judged on) and
-    the bound it formed, under the persisted ``best_model_*`` names so the
-    verdict projects them; ``None`` for every other kind, and for a
-    task_success stage whose history carries no success sample (the verdict
-    then failed closed, and nothing is invented for it).
-    """
-    if curriculum.get("gate_kind") != TASK_SUCCESS_GATE_KIND:
-        return None
-    history = manager.summary()["eval_history"].get(stage) or []
-    latest = history[-1] if history else {}
-    if "success_count" not in latest or "n_success_samples" not in latest:
-        return None
-    from .curriculum.recovery_gate import binomial_lcb
-
-    count = int(latest["success_count"])
-    n_samples = int(latest["n_success_samples"])
-    return {
-        "stage": stage,
-        "success_count": count,
-        "n_success_samples": n_samples,
-        "best_model_success_count": count,
-        "best_model_n_episodes": n_samples,
-        "best_model_success_lcb": binomial_lcb(count, n_samples) if n_samples > 0 else float("nan"),
-        "mean_reward": latest.get("mean_reward"),
-        "mean_episode_length": latest.get("mean_length"),
-        "gate_kind": curriculum.get("gate_kind"),
-        "gate_schema_version": curriculum.get("gate_schema_version"),
-    }
 
 
 #: What ``train_curriculum``'s verdict records as ``judged_by`` for a
@@ -2700,6 +3134,92 @@ def _post_training_stance_verdict(
         "gate_failures": failures,
         **admitted(curriculum, report, stage=stage, stage_dir=stage_dir),
     }
+    return passed, failures, stage_result
+
+
+#: The same for a ``command_tracking/v1`` node (decision D-D61): the
+#: post-training judgement of the command panel rolled on the handoff its
+#: gated statistic chose, through the same report writer and judge
+#: ``generate_stage_artifacts`` uses.
+COMMAND_TRACKING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/command_tracking_report"
+
+#: The gate kinds the in-training manager refuses and ``train_curriculum`` judges after the node's budget.
+POST_TRAINING_JUDGED_GATE_KINDS: frozenset[str] = frozenset(
+    {*FLOOR_TRUTH_STANCE_GATE_KINDS, COMMAND_TRACKING_GATE_KIND}
+)
+
+
+def _post_training_command_verdict(
+    model_id: ModelId,
+    stage: "int | str",
+    config: dict[str, Any],
+    *,
+    stage_dir: Path,
+    model_dir: Path,
+) -> "tuple[bool, list[str], dict[str, Any]]":
+    """Judge a ``command_tracking/v1`` node after its training: ``(passed, failures, stage_result)``.
+
+    The in-training manager refuses the kind (D-D61), so without this a CLI
+    curriculum could never advance such a node.  The command panel is rolled
+    on the handoff pair ``select_handoff_checkpoint`` picks -- the pair the
+    handoff choice made at the end of training chose by the gated statistic,
+    which the verdict is hash-bound to and the next node loads -- by the
+    same ``stage_artifacts._write_command_tracking_report`` the post-stage
+    pipeline calls, and judged through ``reporting.gates.evaluate_stage_gate``,
+    which refuses a report that is not bound to this gate, handoff choice,
+    task and command, and re-derives the verdict from its records.  Never
+    raises: a panel that could not be rolled or judged is a FAIL naming why.
+    After the verdict, ``stage_artifacts.write_command_tracking_figures``
+    draws the command-tracking trace and figures, the figures into a
+    ``stage_layout.staged_artifacts`` directory published into the stage's
+    ``figures/`` with ``atomic_copy``, as ``generate_stage_artifacts`` does
+    for the notebook.
+    """
+    from .reporting.gates import evaluate_stage_gate
+    from .reporting.stage_artifacts import _write_command_tracking_report, admitted_command_tracking_stage_result
+
+    curriculum = config.get("curriculum_kwargs", {})
+    report = _write_command_tracking_report(
+        model_id=model_id, stage=stage, stage_config=config, stage_dir=stage_dir, model_dir=model_dir
+    )
+    try:
+        passed, failures = evaluate_stage_gate(
+            curriculum, {}, stage=stage, stage_dir=stage_dir, command_tracking_report=report
+        )
+    except Exception as exc:  # noqa: BLE001 - a verdict that cannot be formed is a FAIL, never a crash mid-curriculum
+        logger.warning("Stage %s %s verdict could not be formed", stage, COMMAND_TRACKING_GATE_KIND, exc_info=True)
+        passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
+    stage_result: dict[str, Any] = {
+        "stage": stage,
+        "gate_kind": curriculum.get("gate_kind"),
+        "gate_schema_version": curriculum.get("gate_schema_version"),
+        "gate_passed": passed,
+        "gate_failures": failures,
+        **admitted_command_tracking_stage_result(curriculum, report, stage=stage, stage_dir=stage_dir),
+    }
+    # After the verdict, as generate_stage_artifacts draws them: the trace and the two command figures (never
+    # raises; nothing here is read by the verdict above).  The figures are drawn into a local staging directory
+    # and published into the stage's figures/ with atomic_copy on exit, as the notebook path publishes its own, so
+    # a runtime killed mid-savefig leaves no half-written png on the mount.  The publish runs in a finally, on an
+    # error or an interrupt too, so the writer removes a failed figure's partial file from staging before the error
+    # goes on.  The stale-figure sweep inside still removes an earlier judgement's published copies from the
+    # stage's figures/ before anything is drawn.
+    from .reporting import stage_layout
+    from .reporting.stage_artifacts import write_command_tracking_figures
+
+    try:
+        with stage_layout.staged_artifacts(stage_dir) as staging:
+            write_command_tracking_figures(
+                model_id=model_id,
+                stage=stage,
+                stage_config=config,
+                stage_dir=stage_dir,
+                figures_out=stage_layout.figures_dir(staging, create=True),
+                report=report,
+                verdict=passed,
+            )
+    except Exception:  # noqa: BLE001 - staging that cannot be set up costs the figures, never the verdict
+        logger.warning("Stage %s's command figures could not be staged", stage, exc_info=True)
     return passed, failures, stage_result
 
 
@@ -2837,7 +3357,7 @@ def train_curriculum(
     stage_configs: "dict[int | str, dict[str, Any]]",
     n_envs: int = 4,
     seed: int = 42,
-    eval_freq: int = 50000,
+    eval_freq: int = DEFAULT_EVAL_FREQ,
     save_freq: int = 100000,
     log_dir: str | None = None,
     use_subproc: bool = False,
@@ -3121,6 +3641,7 @@ def train_curriculum(
         logger.info("Timesteps: %s", f"{total_timesteps:,}")
         logger.info("=" * 60)
 
+        # With the command section of a live stage's [commands], as train() derives it.
         task_fingerprint = stage_task_fingerprint(model_id, stage, stage_config=config, plant_identity=plant_identity)
 
         # The parent resolves first, for a reused node as much as a trained
@@ -3282,7 +3803,14 @@ def train_curriculum(
             stage,
             config,
             algorithm.upper(),
-            extra={"seed": seed, "n_envs": n_envs, "timesteps": total_timesteps, **warm_start_record},
+            extra={
+                "seed": seed,
+                "n_envs": n_envs,
+                "timesteps": total_timesteps,
+                "eval_freq": eval_freq,
+                "evaluation_seed": in_training_evaluation_seed(config, seed),
+                **warm_start_record,
+            },
             env_class=species_cfg.env_class,
             model_id=model_id,
             plant_identity=plant_identity,
@@ -3349,6 +3877,7 @@ def train_curriculum(
                 # The horizon eval_env runs: this run's (possibly overridden)
                 # stage config, not the TOML the manager re-reads.
                 eval_horizon=int(config.get("env_kwargs", {}).get("max_episode_steps", 1000)),
+                success_keys=species_cfg.success_keys,
             ),
             # A Ctrl-C ends the node: it is saved, records no verdict, and stops the curriculum.
             save_on_interrupt=True,
@@ -3393,11 +3922,7 @@ def train_curriculum(
         passed = bool(curriculum_cb.ready_to_advance) and not interrupted
         verdict_failures = [] if passed else ["stage budget exhausted without meeting advancement thresholds"]
         verdict_judged_by = CURRICULUM_MANAGER_JUDGED_BY
-        # A task_success/v1 node's in-training verdict is the manager's
-        # bound over the LAST EvalCallback panel (never the post-stage
-        # evidence CSV, which this path does not write); record the count
-        # it was judged on so the verdict is auditable.
-        verdict_stage_result = _in_training_task_success_result(manager, stage, cur_kwargs)
+        verdict_stage_result: "dict[str, Any] | None" = None
         if not interrupted and cur_kwargs.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS:
             # The manager refuses stance_quality/v2 and the six-heading
             # certificate in-training, so the node is judged here instead,
@@ -3412,6 +3937,15 @@ def train_curriculum(
                 if cur_kwargs.get("gate_kind") == STANCE_HEADING_GATE_KIND
                 else STANCE_V2_POST_TRAINING_JUDGED_BY
             )
+        if not interrupted and cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
+            # The manager refuses command_tracking/v1 in-training too (D-D61):
+            # the command panel on the handoff the gated statistic chose,
+            # judged by evaluate_stage_gate.  Its own statement, not an elif
+            # of the stance branch: the kinds are disjoint.
+            passed, verdict_failures, verdict_stage_result = _post_training_command_verdict(
+                model_id, stage, config, stage_dir=stage_dir, model_dir=model_dir
+            )
+            verdict_judged_by = COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
         if interrupted:
             logger.warning(
                 "Stage %s was interrupted before its budget ran out; no gate verdict recorded "
@@ -3469,12 +4003,12 @@ def train_curriculum(
             curriculum_cb,
             training_duration_seconds=stage_duration,
             plant_identity=plant_identity,
-            # A floor-truth stance node's verdict is the post-training
-            # judgement above, not the manager's (which refuses the kind);
-            # the row records it.
-            stage_passed=passed if cur_kwargs.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS else None,
+            # A floor-truth stance or command-tracking node's verdict is the
+            # post-training judgement above, not the manager's (which refuses
+            # the kind); the row records it.
+            stage_passed=passed if cur_kwargs.get("gate_kind") in POST_TRAINING_JUDGED_GATE_KINDS else None,
             stance_result=(
-                verdict_stage_result if cur_kwargs.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS else None
+                verdict_stage_result if cur_kwargs.get("gate_kind") in POST_TRAINING_JUDGED_GATE_KINDS else None
             ),
         )
 
@@ -3529,7 +4063,8 @@ def _record_stage_result(
     recorded outcome -- a ``stance_quality/v2`` or six-heading certificate
     node is judged after training, not by the manager -- and
     ``stance_result`` is that judgement's ``stage_result`` (its clean count
-    and bound; the certificate's grouped ones).
+    and bound; the certificate's grouped ones; a ``command_tracking/v1``
+    node's family counts and bounds, decision D-D61).
     """
     import numpy as _np
 
@@ -3594,8 +4129,6 @@ def _record_stage_result(
         "reward_threshold": cur_kwargs.get("min_avg_reward", ""),
         "ep_length_threshold": cur_kwargs.get("min_avg_episode_length", ""),
         "forward_vel_threshold": cur_kwargs.get("min_avg_forward_vel", ""),
-        "success_rate_threshold": cur_kwargs.get("min_success_rate", ""),
-        "success_lcb_threshold": cur_kwargs.get("min_success_lcb", ""),
         # stance_quality/v1. A stance-gated stage otherwise records only its
         # reward rail, which reads as though reward were the gate.
         "gate_kind": cur_kwargs.get("gate_kind", ""),
@@ -3633,6 +4166,12 @@ def _record_stage_result(
                 "stance_heading_clean_seed_lcb": judged.get("stance_heading_clean_seed_lcb", ""),
             }
         )
+    elif cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
+        # command_tracking/v1 (D-D61): the profile, each family's counts and
+        # bounds -- reporting.csv_output's command columns, on such a row only.
+        from .reporting.csv_output import command_tracking_columns
+
+        result_row.update(command_tracking_columns(cur_kwargs, stance_result or {}))
     if plant_identity is not None:
         result_row.update({f"plant_{key}": value for key, value in plant_identity.to_dict().items()})
     append_stage_result_csv(base_dir / "curriculum_results.csv", result_row)

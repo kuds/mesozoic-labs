@@ -1,0 +1,55 @@
+# Triceratops Robot: random gentle slopes
+# Supported SB3/PPO behavior, one of main's own command tasks (decision D53), inert until a committed walk can
+# parent it (decision D-D62 (17)). Parent resolves through ../stages.toml; frame_skip, timestep and the
+# feature block come from the walk's [env], which train_behaviors.read_recipe copies under this one.
+# The command contract is the walk's (cruise 0.15 m/s, speed_scale 0.225, decision D51); the terrain is
+# scaled to the 0.319 m torso height and the 0.66 m footprint radius (design record §8.7).
+[behavior]
+name = "sloped_terrain"
+species = "triceratops_horridus"
+embodiment = "robot"
+parent = "locomotion"
+timesteps = 2000000
+
+[commands]
+cruise_speed = 0.15
+speed_scale = 0.225
+lateral_speed_scale = 0.225
+yaw_rate_scale = 0.6
+turn_increment_max = 0.0
+yaw_rate_max = 0.3
+switch_interval_s = 6.0
+
+[terrain]
+enabled = true
+mode = "gentle"
+template = "sloped"
+extent = 5.0 # Half-extent; above cruise x 25 s + the 0.66 m footprint radius (4.41 m)
+nrow = 201
+ncol = 201
+apron_radius = 1.0 # Flat spawn disk: above the footprint radius plus the cell diagonal (0.73 m)
+blend_width = 0.5
+max_height = 0.4
+max_slope_degrees = 3.0
+roughness_amplitude = 0.0045
+wavelength_min = 0.3
+wavelength_max = 0.75
+episode_variation = 0.15
+
+# Each shuffled block of four episodes: one on the original plane, three on this terrain.
+[terrain_sampler]
+flat = 1
+sloped = 3
+bumps = 0
+depressions = 0
+mixed = 0
+terrain_contact = 0
+
+[env]
+max_episode_steps = 1250 # 25 seconds at this model's 0.02 s control step
+course_distance = 3.0 # Radial progress diagnostic, not a success gate; below cruise x 25 s = 3.75 m
+
+[ppo]
+learning_rate = 0.00005
+ent_coef = 0.005
+target_kl = 0.03

@@ -12,7 +12,7 @@ from environments.shared.model_id import EMBODIMENT_LABELS, EMBODIMENTS, ModelId
 
 # Written out rather than derived, so a change to a naming rule fails here by
 # name: (species, embodiment, species base class, environment class, Gymnasium ID).
-SIX_MODELS = [
+NAMED_MODELS = [
     (
         "velociraptor_mongoliensis",
         "anatomical",
@@ -55,6 +55,13 @@ SIX_MODELS = [
         "CompsognathusLongipesRobotEnv",
         "MesozoicLabs/CompsognathusLongipes-Robot-v0",
     ),
+    (
+        "triceratops_horridus",
+        "robot",
+        "TriceratopsHorridusEnv",
+        "TriceratopsHorridusRobotEnv",
+        "MesozoicLabs/TriceratopsHorridus-Robot-v0",
+    ),
 ]
 ANATOMICAL = ModelId("compsognathus_longipes", "anatomical")
 ROBOT = ModelId("compsognathus_longipes", "robot")
@@ -68,8 +75,8 @@ def test_embodiments_are_a_closed_vocabulary_with_one_label_each():
 
 @pytest.mark.parametrize(
     ("species", "embodiment", "species_class", "env_class", "gym_id"),
-    SIX_MODELS,
-    ids=[f"{row[0]}-{row[1]}" for row in SIX_MODELS],
+    NAMED_MODELS,
+    ids=[f"{row[0]}-{row[1]}" for row in NAMED_MODELS],
 )
 def test_every_form_is_built_from_the_pair(species, embodiment, species_class, env_class, gym_id):
     model_id = ModelId(species, embodiment)
@@ -91,8 +98,8 @@ def test_every_form_is_built_from_the_pair(species, embodiment, species_class, e
 
 @pytest.mark.parametrize(
     ("species", "embodiment"),
-    [row[:2] for row in SIX_MODELS],
-    ids=[f"{row[0]}-{row[1]}" for row in SIX_MODELS],
+    [row[:2] for row in NAMED_MODELS],
+    ids=[f"{row[0]}-{row[1]}" for row in NAMED_MODELS],
 )
 def test_record_round_trip_carries_two_fields(species, embodiment):
     model_id = ModelId(species, embodiment)

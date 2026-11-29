@@ -640,7 +640,7 @@ def load_sb3_checkpoint(
     allow_unnormalized: bool = False,
     plant_identity: Any = None,
     allow_legacy_plant: bool = False,
-    reseed_command_slice: bool = False,
+    hold_command_identity: bool = False,
 ) -> tuple[Any, Any, str | None]:
     """Return ``(model, normalizer, resolved_vecnorm_path)`` for a saved SB3 checkpoint.
 
@@ -670,19 +670,17 @@ def load_sb3_checkpoint(
     unreadable sidecar raises :class:`PolicyLoadError` naming the file; plant
     refusals propagate as ``PlantCompatibilityError``.
 
-    *reseed_command_slice* resets the trailing command slice of the loaded
-    ``obs_rms`` to mean 0 / var 1 (``command_frame.reseed_command_slice``).
-    It is for a sidecar whose command slice was never live -- a
-    ``command_mode = "none"`` parent scored under a live command, the same
-    case ``load_vecnorm_stats`` reseeds when such a parent is loaded into a
-    live node (BEHAVIOR_RECIPES_PLAN §4.6, invariant 8).  A checkpoint saved
-    by a live-command node already carries the slice statistics it trained
-    under; loading it with the flag would score the policy under a
-    normaliser it never saw, so the default stays ``False``.  No caller
-    passes it yet; the never-live case is the one
-    ``train_base._create_or_load_model`` recognises from the checkpoint's
-    recorded task fingerprint (no ``command`` section) before it neutralizes
-    a warm start's command columns.
+    The statistics are scored as saved: a checkpoint's own sidecar is the
+    normaliser its policy trained under.  Training holds the command slice at
+    identity since decision D-D60, so a sidecar saved since then carries it;
+    *hold_command_identity* re-imposes it (``command_frame.hold_command_identity``,
+    a no-op on such a sidecar) for one saved before the rule whose command
+    slice was never live -- a ``command_mode = "none"`` checkpoint scored
+    under a live command, whose zero-command statistics decayed toward
+    variance 0 and would clip a live command at ``clip_obs``.  No caller
+    passes it yet.  A sidecar of a recipe (``train_behaviors``), whose
+    command statistics keep updating (decision D-D3), would be scored under a
+    normaliser its policy never saw, so the default stays ``False``.
     """
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
@@ -730,10 +728,10 @@ def load_sb3_checkpoint(
         ) from exc
     normalizer.training = False
     normalizer.norm_reward = False
-    if reseed_command_slice:
-        from environments.shared.command_frame import reseed_command_slice as _reseed_command_slice
+    if hold_command_identity:
+        from environments.shared.command_frame import hold_command_identity as _hold_command_identity
 
-        _reseed_command_slice(normalizer.obs_rms)
+        _hold_command_identity(normalizer.obs_rms)
 
     if plant_identity is not None:
         from environments.shared.plant_contract import validate_model_plant
@@ -882,12 +880,19 @@ def _command_model_algorithm(model: Any) -> str:
 def _command_input_widths(model: Any, algorithm: str, observation_dim: int) -> dict[str, int]:
     """The first layers that read the observation, by ``model.policy`` name, with their input widths.
 
-    PPO's ``MlpPolicy``: the actor's and the critic's first layers. SAC: the
-    actor's first layer and the first layer of every Q network of the critic
-    and of its target, whose input is the observation followed by the action.
+    PPO's ``MlpPolicy``: the actor's and the critic's first layers; a critic
+    that also reads the episode phase (``critic_phase_ppo``) reads its
+    ``critic_phase_width`` columns after the observation, so the command
+    columns stay where the observation puts them. SAC: the actor's first
+    layer and the first layer of every Q network of the critic and of its
+    target, whose input is the observation followed by the action.
     """
     if algorithm == "ppo":
-        return {"mlp_extractor.policy_net.0": observation_dim, "mlp_extractor.value_net.0": observation_dim}
+        phase_width = int(getattr(type(model.policy), "critic_phase_width", 0))
+        return {
+            "mlp_extractor.policy_net.0": observation_dim,
+            "mlp_extractor.value_net.0": observation_dim + phase_width,
+        }
     critic_width = observation_dim + int(model.action_space.shape[0])
     widths = {"actor.latent_pi.0": observation_dim}
     for network in ("critic", "critic_target"):
@@ -1005,7 +1010,16 @@ def assert_command_blind(
         with torch.no_grad():
             critic_actions = model.actor(torch.as_tensor(reference_inputs, device=model.device), deterministic=True)
 
+    # A critic that also reads the episode phase (critic_phase_ppo) is asked at the reset phase (k = 0): the phase
+    # columns follow the observation's, so the command columns are probed exactly as on a stock critic.
+    phase_spec = getattr(model.policy, "critic_phase", None) if algorithm == "ppo" else None
+
     def values(inputs: Any) -> Any:
+        if phase_spec is not None:
+            inputs = np.concatenate(
+                [inputs, phase_spec.matrix(np.zeros(len(inputs), dtype=np.int64)).astype(np.asarray(inputs).dtype)],
+                axis=1,
+            )
         observations = torch.as_tensor(inputs, device=model.device)
         with torch.no_grad():
             if critic_actions is None:

@@ -448,6 +448,21 @@ EXPECTED = {
         "head": "skull",
         "reasons": set(MARGIN_COLUMNS),
     },
+    # The 60 cm robot: twelve leg servos; its neck and tail are passive springs (the build's held servos folded,
+    # plant_versions note 25), so no tail or neck-and-head actuator group, no actuated tail hinge and no named head.
+    ModelId("triceratops_horridus", "robot"): {
+        "groups": {"legs": 12, "tail": 0, "neck_head": 0},
+        "tail": {},
+        "stops": 16,
+        "wrench": ("tail_yaw", "neck_pitch"),
+        "head": "",
+        "reasons": {
+            *(f"{group}_{name}" for group in ("tail", "neck_head") for name in ENERGY_FIELDS),
+            *TAIL_CHORD_COLUMNS,
+            *MARGIN_COLUMNS,
+            *HEAD_RATE_COLUMNS,
+        },
+    },
 }
 
 
@@ -676,7 +691,10 @@ def test_the_captures_are_mujocos_own_numbers_at_the_same_substep_and_change_no_
     )
     if trace.joint_wrench is not None:
         np.testing.assert_allclose(trace.joint_wrench, np.array([row["wrench"] for row in boundary]), atol=1e-9)
-    np.testing.assert_allclose(trace.body_angvel[:, 0], np.array([row["head"] for row in boundary]), atol=1e-12)
+    if layout.head_body[1] >= 0:
+        np.testing.assert_allclose(trace.body_angvel[:, 0], np.array([row["head"] for row in boundary]), atol=1e-12)
+    else:  # no head-tip site, so no head body to record (the Triceratops robot): the head rates read NaN, with why
+        assert trace.body_angvel is None and set(HEAD_RATE_COLUMNS) <= set(layout.reasons)
     out = episode_body_telemetry(trace, layout, settle_steps=min(20, steps - 1))
     assert set(out) == set(layout.columns())
     for column, value in out.items():
@@ -725,13 +743,14 @@ def test_under_a_pyramidal_cone_slip_is_unmeasured_and_said_so():
 
 
 def test_the_tex_statues_base_wrenches_carry_the_tail_and_the_neck():
-    """Standing still, each base carries its subtree's weight, and the neck's moment is TyrannosaurusRexEnv's own
-    figure (neck_pitch gravity torque 42.85 N m, ``_cache_ids``)."""
+    """Standing still, each base carries its subtree's weight, and the neck's moment is the neck's gravity torque:
+    41.51 N m on physics r12 (TyrannosaurusRexEnv._cache_ids quotes the 42.85 N m of the skull before its 0.2 kg
+    bite box left, plant_versions note 24)."""
     trace, layout, _qpos, _reference = _roll(TYRANNOSAURUS_REX, captures=True, steps=260, scale=0.0)
     out = episode_body_telemetry(trace, layout, settle_steps=200)
     assert out["tail_base_force_down_mean_n"] == pytest.approx(15.6 * 9.81, rel=5e-3)  # the tail's 15.6 kg
-    assert out["neck_base_force_down_mean_n"] == pytest.approx(13.7 * 9.81, rel=5e-3)  # neck and skull, 13.7 kg
-    assert out["neck_base_pitch_moment_mean_nm"] == pytest.approx(-42.85, abs=0.5)  # pitches the pelvis nose down
+    assert out["neck_base_force_down_mean_n"] == pytest.approx(13.5 * 9.81, rel=5e-3)  # neck and skull, 13.5 kg
+    assert out["neck_base_pitch_moment_mean_nm"] == pytest.approx(-41.51, abs=0.5)  # pitches the pelvis nose down
     assert out["tail_base_pitch_moment_mean_nm"] > 0.0  # the tail counterweight pitches it nose up
     assert out["tail_1_pitch_stop_share"] == 0.0  # physics r10: the springs hold the tail off its stop
 

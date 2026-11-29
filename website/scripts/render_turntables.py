@@ -1,7 +1,7 @@
 """Render the rotating specimen plates used on the Animals pages.
 
-Run with the repository's MuJoCo dependencies and FFmpeg with libx264. Supply
---triceratops-xml for the archived anatomical study (see img/animals/SOURCES.md).
+Run with the repository's MuJoCo dependencies and FFmpeg with libx264. The adult
+Triceratops is loaded from examples/triceratops_horridus.
 """
 
 import argparse
@@ -27,18 +27,17 @@ def subjects(triceratops_xml):
         if path.stem == f"{species}_{version}":
             yield f"{species}-{version}", path
     yield "stegosaurus_stenops-anatomical", ROOT / "examples/stegosaurus_stenops/model.xml"
-    if triceratops_xml:
-        yield "triceratops-anatomical", triceratops_xml
+    yield "triceratops-anatomical", triceratops_xml or ROOT / "examples/triceratops_horridus/anatomical.xml"
 
 
 def studio(model):
     options = mujoco.MjvOption()
     options.sitegroup[:] = 0
     options.tendongroup[:] = 0
-    # Keep the animal's visible surfaces. Exclude floor, targets and collision proxies.
+    # Keep the animal's visible surfaces: hide the floor (the world body's geoms) in group 5. The default
+    # options already hide geom groups 3-5, where the models keep their collision proxies.
     for i, body in enumerate(model.geom_bodyid):
-        root = model.body(model.body_rootid[body]).name
-        if body == 0 or root in {"prey", "food", "target"}:
+        if body == 0:
             model.geom_group[i] = 5
 
     model.vis.global_.offwidth = WIDTH
@@ -187,7 +186,7 @@ def render(path, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--triceratops-xml", type=Path)
+    parser.add_argument("--triceratops-xml", type=Path, help="override the checked-in adult reference XML")
     parser.add_argument("names", nargs="*", help="render only the named specimen plates")
     args = parser.parse_args()
     models = dict(subjects(args.triceratops_xml))

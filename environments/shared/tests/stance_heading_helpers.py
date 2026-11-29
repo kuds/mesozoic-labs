@@ -21,7 +21,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
 from environments.shared.curriculum.stance_gate_v2 import STATUE_POLICY, StanceV2Thresholds, statue_reference
 from environments.shared.curriculum.stance_heading_gate import (
@@ -70,6 +70,7 @@ def heading_report(
     model_id: ModelId = TYRANNOSAURUS_REX,
     task_sha256: str = TASK_SHA256,
     handoff_name: str = "robust_best_model",
+    choose: bool = True,
 ) -> dict[str, Any]:
     """The certificate a grid of *n* synthetic statue seeds at every heading scores to.
 
@@ -79,7 +80,9 @@ def heading_report(
     (under *curriculum*) into *stage_dir* when it holds no ``stage_config.json``.
     The certificate binds to the handoff pair *handoff_name* under
     ``<stage_dir>/models`` (byte files written only where none exist) and to
-    *task_sha256*, the task the stage records.
+    *task_sha256*, the task the stage records.  Unless *choose* is false,
+    :func:`heading_choice` records *handoff_name* as the stage's handoff
+    choice (decision D-D80), as the trainer's choice would.
     """
     from environments.shared.reporting.stance_report import _PROBE_MARKERS, _stance_v2_episode_rows
 
@@ -108,6 +111,8 @@ def heading_report(
     )
     touch = [{"unsupported_duty": 0.0, "bilateral_support_duty": 1.0, "single_support_duty": 0.0}] * n
     model, vecnorm = handoff_pair(stage_dir, name=handoff_name)
+    if choose:
+        heading_choice(stage_dir, block, handoff_name=handoff_name, n=n, model_id=model_id, task_sha256=task_sha256)
     manifest = measurement(model_id)
     headings = []
     for yaw, metrics in cells.items():
@@ -187,6 +192,37 @@ def heading_report(
         **dict.fromkeys(_PROBE_MARKERS),
         "headings": headings,
     }
+
+
+def heading_choice(
+    stage_dir: Path,
+    curriculum: dict[str, Any] | None = None,
+    *,
+    handoff_name: str = "robust_best_model",
+    n: int = 40,
+    model_id: ModelId = TYRANNOSAURUS_REX,
+    task_sha256: str = TASK_SHA256,
+    seed_start: int = HANDOFF_SELECTION_SEED_START,
+) -> dict[str, Any]:
+    """Record *handoff_name* as ``<stage_dir>/models``' handoff choice, the shape the stance chooser writes (D-D80).
+
+    :func:`~.handoff_choice_helpers.record_choice` under *curriculum*'s gate
+    and *task_sha256*, on a selection grid of *n* seeds from *seed_start* at
+    every heading.  No grid is rolled.
+    """
+    from .handoff_choice_helpers import record_choice
+
+    return record_choice(
+        stage_dir,
+        dict(HEADING_CURRICULUM if curriculum is None else curriculum),
+        model_id=model_id,
+        stage=1,
+        task_sha256=task_sha256,
+        episodes=n,
+        selected=handoff_name,
+        seed_start=seed_start,
+        plan={"heading_grid_deg": list(HEADING_GRID_DEG), "protocol": HEADING_PROTOCOL},
+    )
 
 
 def seed52_like_report(stage_dir: Path, **kwargs: Any) -> dict[str, Any]:

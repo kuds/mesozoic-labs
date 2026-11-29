@@ -467,6 +467,9 @@ class TestTrainResumeIntegration:
 
         out = tmp_path / "run"
         configs = load_all_stages(ModelId("tyrannosaurus_rex", "anatomical"))
+        # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a
+        # diagnostic key, in no gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
+        configs[1]["curriculum_kwargs"]["stance_report_episodes"] = 1
         common = dict(
             species_cfg=get_species_config(ModelId("tyrannosaurus_rex", "anatomical")),
             stage_configs=configs,

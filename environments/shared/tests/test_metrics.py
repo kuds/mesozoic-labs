@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from environments.shared.metrics import LocomotionMetrics
+from environments.shared.model_id import ModelId
 
 
 class TestLocomotionMetrics:
@@ -19,7 +20,6 @@ class TestLocomotionMetrics:
         assert np.isnan(result["mean_forward_velocity"])
         assert np.isnan(result["total_distance"])
         assert "mean_forward_velocity" in result
-        assert "cost_of_transport" in result
 
     def test_forward_velocity_stats(self, metrics):
         for _ in range(10):
@@ -35,25 +35,24 @@ class TestLocomotionMetrics:
         result = metrics.compute()
         assert result["total_distance"] == pytest.approx(1.0)  # 10 * 1.0 * 0.1
 
-    def test_cost_of_transport(self, metrics):
-        metrics.dt = 0.1
-        for _ in range(10):
+    def test_gait_symmetry_stride_frequency_and_cost_of_transport_are_not_reported(self, metrics):
+        """They measured the wrong thing (in-phase hopping scored symmetry 1.0, a double-support walk 0 Hz, and
+        the transport cost divided the action penalty by distance), and no gate or record read them."""
+        for step in range(20):
+            contact = float(step % 4 < 2)
             metrics.record_step(
-                {"forward_vel": 1.0, "reward_energy": -0.5},
-                reward=1.0,
+                {
+                    "forward_vel": 1.0,
+                    "reward_energy": -0.5,
+                    "l_foot_contact": contact,
+                    "r_foot_contact": contact,
+                    "rl_foot_contact": contact,
+                    "rr_foot_contact": contact,
+                }
             )
-        result = metrics.compute(body_mass=2.0)
-        # total_energy = 10 * 0.5 = 5.0
-        # distance = 10 * 1.0 * 0.1 = 1.0
-        # CoT = 5.0 / (2.0 * 9.81 * 1.0) ≈ 0.255
-        expected_cot = 5.0 / (2.0 * 9.81 * 1.0)
-        assert result["cost_of_transport"] == pytest.approx(expected_cot, rel=0.01)
-
-    def test_cost_of_transport_zero_distance(self, metrics):
-        for _ in range(5):
-            metrics.record_step({"forward_vel": 0.0, "reward_energy": -1.0}, reward=0.0)
-        result = metrics.compute()
-        assert result["cost_of_transport"] == float("inf")
+        removed = {"gait_symmetry", "quad_gait_symmetry", "stride_frequency", "cost_of_transport", "total_energy"}
+        assert not removed & set(metrics.compute())
+        assert not removed & set(LocomotionMetrics().compute())
 
     def test_pelvis_height_stats(self, metrics):
         for h in [0.5, 0.6, 0.5, 0.6]:
@@ -62,34 +61,13 @@ class TestLocomotionMetrics:
         assert result["mean_pelvis_height"] == pytest.approx(0.55)
         assert result["pelvis_height_variance"] > 0
 
-    def test_prey_distance_tracking(self, metrics):
-        distances = [5.0, 4.0, 3.0, 2.0, 1.0, 0.3]
-        for d in distances:
+    def test_prey_distance_is_not_a_metric(self, metrics):
+        """The prey-distance and time-to-target metrics left with the hunt (decision D-D59)."""
+        for d in [5.0, 3.0, 1.0, 0.4]:
             metrics.record_step({"forward_vel": 1.0, "prey_distance": d})
         result = metrics.compute()
-        assert result["initial_prey_distance"] == 5.0
-        assert result["final_prey_distance"] == 0.3
-        assert result["min_prey_distance"] == 0.3
-
-    def test_time_to_target(self, metrics):
-        metrics.dt = 0.5
-        distances = [5.0, 3.0, 1.0, 0.4]  # reaches <0.5 at step 3
-        for d in distances:
-            metrics.record_step({"forward_vel": 1.0, "prey_distance": d})
-        result = metrics.compute()
-        assert result["time_to_target"] == pytest.approx(3 * 0.5)  # 1.5 seconds
-        assert result["target_reached"] == 1.0
-
-    def test_time_to_target_never_reached(self, metrics):
-        import math
-
-        for d in [5.0, 4.0, 3.0]:
-            metrics.record_step({"forward_vel": 1.0, "prey_distance": d})
-        result = metrics.compute()
-        # NaN (not a -1 sentinel) so aggregate_episodes excludes it from
-        # mean_time_to_target; target_reached carries the reach fraction.
-        assert math.isnan(result["time_to_target"])
-        assert result["target_reached"] == 0.0
+        hunt = {"initial_prey_distance", "final_prey_distance", "min_prey_distance", "target_reached"}
+        assert not hunt & set(result) and "time_to_target" not in result
 
     def test_reward_statistics(self, metrics):
         rewards = [1.0, 2.0, 3.0, 4.0]
@@ -143,7 +121,7 @@ class TestLocomotionMetrics:
         metrics.record_step(
             {
                 "forward_vel": 0.0,
-                "bite_success": 0.0,
+                "leg_home_pose_error": 0.0,
                 "r_foot_contact": 75.0,
                 "l_foot_contact": 25.0,
                 "head_tip_z": 0.65,
@@ -159,7 +137,7 @@ class TestLocomotionMetrics:
     def test_stance_metrics_reset(self, metrics):
         metrics.record_step(
             {
-                "bite_success": 0.0,
+                "leg_home_pose_error": 0.0,
                 "r_foot_contact": 1.0,
                 "l_foot_contact": 1.0,
             }
@@ -184,29 +162,6 @@ class TestLocomotionMetrics:
         assert "mean_foot_load_imbalance" not in result
 
 
-class TestGaitSymmetry:
-    """Test gait symmetry computation."""
-
-    def test_perfect_symmetry(self):
-        # Perfectly alternating contacts
-        left = np.array([1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0], dtype=float)
-        right = np.array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], dtype=float)
-        sym = LocomotionMetrics._compute_gait_symmetry(left, right)
-        assert sym == pytest.approx(1.0, abs=0.1)
-
-    def test_no_contacts(self):
-        left = np.zeros(10)
-        right = np.zeros(10)
-        sym = LocomotionMetrics._compute_gait_symmetry(left, right)
-        assert sym == 0.0
-
-    def test_single_foot_only(self):
-        left = np.array([1, 0, 1, 0, 1, 0], dtype=float)
-        right = np.zeros(6)
-        sym = LocomotionMetrics._compute_gait_symmetry(left, right)
-        assert sym == 0.0
-
-
 class TestAggregateEpisodes:
     """Test multi-episode aggregation."""
 
@@ -225,32 +180,93 @@ class TestAggregateEpisodes:
 
 
 class TestSuccessRate:
-    """Episode-level success semantics (success_rate is 0/1 per episode)."""
+    """Episode-level success semantics (success_rate is 0/1 per episode), from the model's success keys only."""
 
     def test_success_on_final_step_counts_as_full_success(self):
-        metrics = LocomotionMetrics()
+        metrics = LocomotionMetrics(success_keys=("course_complete",))
         for _ in range(99):
-            metrics.record_step({"forward_vel": 1.0, "strike_success": 0.0})
-        metrics.record_step({"forward_vel": 1.0, "strike_success": 1.0})
+            metrics.record_step({"forward_vel": 1.0})
+        metrics.record_step({"forward_vel": 1.0, "course_complete": 1.0})
         result = metrics.compute()
         assert result["success_rate"] == 1.0
         assert result["total_successes"] == 1.0
 
-    def test_no_success_is_zero(self):
-        metrics = LocomotionMetrics()
+    def test_an_episode_without_the_key_is_a_failure(self):
+        """An episode whose info never carries a declared success key scores 0."""
+        metrics = LocomotionMetrics(success_keys=("course_complete",))
         for _ in range(10):
-            metrics.record_step({"forward_vel": 1.0, "bite_success": 0.0})
+            metrics.record_step({"forward_vel": 1.0})
         result = metrics.compute()
         assert result["success_rate"] == 0.0
+
+    def test_any_declared_key_counts(self):
+        metrics = LocomotionMetrics(success_keys=("a_success", "b_success"))
+        metrics.record_step({"forward_vel": 1.0, "a_success": 0.0, "b_success": 1.0})
+        assert metrics.compute()["success_rate"] == 1.0
+
+    def test_no_success_keys_report_no_success(self):
+        """A model with no success event reports none, never a zero, even if an info key looks like one."""
+        metrics = LocomotionMetrics()
+        for _ in range(10):
+            metrics.record_step({"forward_vel": 1.0, "bite_success": 1.0, "target_success": 1.0})
+        result = metrics.compute()
+        assert "success_rate" not in result and "total_successes" not in result
+        agg = LocomotionMetrics.aggregate_episodes([result])
+        assert "mean_success_rate" not in agg
 
     def test_aggregated_success_rate_is_episode_fraction(self):
         reports = []
         for success in (1.0, 0.0, 1.0, 1.0):
-            m = LocomotionMetrics()
-            m.record_step({"forward_vel": 1.0, "food_reached": success})
+            m = LocomotionMetrics(success_keys=("target_success",))
+            m.record_step({"forward_vel": 1.0, "target_success": success})
             reports.append(m.compute())
         agg = LocomotionMetrics.aggregate_episodes(reports)
         assert agg["mean_success_rate"] == pytest.approx(0.75)
+
+
+#: The models with a success event and its key: since the hunt left (decision D-D59) only the Allosaurus course.
+SPECIES_SUCCESS_CASES = [
+    (ModelId("allosaurus_fragilis", "anatomical"), "course_complete"),
+]
+
+
+class TestSpeciesSuccessKeys:
+    """``LocomotionMetrics`` reads the species' ``success_keys``, and no other key."""
+
+    @pytest.mark.parametrize(("model_id", "key"), SPECIES_SUCCESS_CASES, ids=lambda case: str(case))
+    def test_the_species_success_key_is_counted(self, model_id, key):
+        from environments.shared.species_registry import get_species_config
+
+        success_keys = get_species_config(model_id).success_keys
+        assert key in success_keys
+        reports = []
+        for success in (0.0, 1.0, 1.0, 0.0):
+            metrics = LocomotionMetrics(success_keys=success_keys)
+            metrics.record_step({"forward_vel": 0.0, key: 0.0})
+            metrics.record_step({"forward_vel": 0.0, key: success})
+            reports.append(metrics.compute())
+        assert [report["success_rate"] for report in reports] == [0.0, 1.0, 1.0, 0.0]
+        assert LocomotionMetrics.aggregate_episodes(reports)["mean_success_rate"] == pytest.approx(0.5)
+
+    def test_another_species_key_is_not_this_species_success(self):
+        metrics = LocomotionMetrics(success_keys=["course_complete"])
+        metrics.record_step({"forward_vel": 0.0, "course_complete": 0.0, "bite_success": 1.0})
+        assert metrics.compute()["success_rate"] == 0.0
+
+    def test_the_cases_name_every_species_success_key(self):
+        """Every key a manifest model's env class lists is a case above (the cases cannot go stale)."""
+        from environments.shared.species_names import model_ids
+        from environments.shared.species_registry import env_class
+
+        declared = {key for model_id in model_ids() for key in env_class(model_id).SUCCESS_KEYS}
+        assert declared == {key for _, key in SPECIES_SUCCESS_CASES}
+
+    def test_a_species_list_is_accepted_as_well_as_a_tuple(self):
+        """``SpeciesConfig.success_keys`` is a list; any sequence of keys reads the same."""
+        for keys in (["course_complete"], ("course_complete",)):
+            metrics = LocomotionMetrics(success_keys=keys)
+            metrics.record_step({"forward_vel": 0.0, "course_complete": 1.0})
+            assert metrics.compute()["success_rate"] == 1.0
 
 
 class TestDt:

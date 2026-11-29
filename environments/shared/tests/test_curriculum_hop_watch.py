@@ -222,6 +222,7 @@ class TestTrainerWiring:
                 100,
                 0,
                 stage_config,
+                seed=42,  # a reseeded stance's evaluation needs the run's seed (decision D-D80 (3))
             )
         finally:
             eval_env.close()

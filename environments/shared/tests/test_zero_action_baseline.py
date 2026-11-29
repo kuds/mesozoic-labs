@@ -144,7 +144,8 @@ def test_notebook_preflight_writes_null_margin(tmp_path, monkeypatch):
 def test_notebook_preflight_leaves_a_complete_bundle_untouched(tmp_path, monkeypatch, status):
     """A complete bundle is immutable (consolidation PR-14a): the run keeps the copy it was sealed with, and the
     per-species record outside the run is still written. A ``partial`` or ``failed`` bundle is rebuilt by the
-    next node trained or judged in it, so its copy is refreshed as before."""
+    next node trained or judged in it, so its copy is refreshed when it differs apart from ``captured_at``, as the
+    sealed copy here does (an unchanged one is kept: ``test_drive_write_hygiene.py``)."""
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     (run_dir / "artifact_manifest.json").write_text(json.dumps({"status": status}))
@@ -319,3 +320,17 @@ def test_a_heading_certificate_stage_is_preflighted_at_its_zero_heading_cell_onl
     assert record["passed"] is True and (record["n_clean"], record["n_episodes"]) == (2, 2)
     # The caller's block is never relabelled in place.
     assert config["curriculum_kwargs"]["gate_kind"] == "stance_quality_heading/v1"
+
+
+def test_stage_3_is_refused_when_the_arguments_are_parsed(capsys):
+    """Legacy stage 3, the hunt, resolves to no stage since decision D-D59: argparse refuses it before any model
+    is built, as the sibling report scripts' ``--stage`` does."""
+    from environments.shared.scripts.zero_action_baseline import KNOWN_STAGES, main
+
+    assert KNOWN_STAGES == frozenset({1, 2})
+    with pytest.raises(SystemExit) as excinfo:
+        main(["--stage", "3"])
+    assert excinfo.value.code == 2
+    err = capsys.readouterr().err
+    assert "[--stage {1,2}]" in err
+    assert "argument --stage: invalid choice" in err

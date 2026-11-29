@@ -40,6 +40,20 @@ def _recipe(model_id, behavior):
         return tomllib.load(source)
 
 
+def _resolved_frame_skip(model_id, behavior):
+    """The recipe's ``frame_skip`` as ``train_behaviors.read_recipe`` resolves it, else the env class's default."""
+    import inspect
+
+    from environments.shared.species_registry import env_class
+    from environments.shared.train_behaviors import read_recipe
+
+    path = model_id.path(ROOT / "configs") / "behaviors" / f"{behavior}.toml"
+    *_, env_kwargs = read_recipe(path, model_id)
+    if "frame_skip" in env_kwargs:
+        return int(env_kwargs["frame_skip"])
+    return int(inspect.signature(env_class(model_id)).parameters["frame_skip"].default)
+
+
 def _terrain(recipe):
     values = dict(recipe["terrain"])
     assert values.pop("enabled")
@@ -188,7 +202,9 @@ def test_terrain_scale_fits_the_actual_animal_and_25_second_course(model_id):
     )
     recipe = _recipe(model_id, "combined_mixed_terrain")
     terrain = _terrain(recipe)
-    frame_skip = 10 if model_id.species == "compsognathus_longipes" else 5
+    # The control step as the recipe runs it: the frame_skip read_recipe resolves (the walk's [env] under the
+    # recipe's), else the class default, at the model's own physics step.
+    frame_skip = _resolved_frame_skip(model_id, "combined_mixed_terrain")
     duration = recipe["env"]["max_episode_steps"] * frame_skip * model.opt.timestep
     assert duration == pytest.approx(25.0)
     assert terrain.apron_radius > radius + terrain.cell_diagonal

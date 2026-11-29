@@ -8,6 +8,7 @@ import logging
 import math
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from environments.shared.stance_diagnostics import (
     STANCE_INFO_KEYS,
@@ -72,7 +73,7 @@ class DiagnosticsCallback(_BaseCallback):
 
     Tracked metrics (under ``diagnostics/`` in TensorBoard):
       - Per-component rewards: reward_forward, reward_alive, reward_energy, etc.
-      - Environment state: forward_vel, prey_distance, pelvis_height, tilt_angle
+      - Environment state: forward_vel, pelvis_height, tilt_angle
       - Observation statistics: mean, std, max absolute value (PPO)
       - Action statistics: mean, std, abs_max, and saturation fraction
         (fraction of action components pinned at the control limit) — for
@@ -95,14 +96,32 @@ class DiagnosticsCallback(_BaseCallback):
     The counts behind the fractions are saved too, report-only:
     ``rollout_episodes`` (episodes that ended in the rollout) and
     ``rollout_falls`` (those that terminated, the sum of the per-reason
-    counts: on a task stage its success terminations, such as
-    ``bite_success``, count too), aligned with ``timesteps``; and ``rollout_term_count_<reason>``,
+    counts: a success termination, such as the Allosaurus'
+    ``course_complete``, counts too), aligned with ``timesteps``; and ``rollout_term_count_<reason>``,
     aligned with ``term_timesteps`` like the ``term_<reason>`` fractions and
     back-filled with 0 the same way.  A fraction alone cannot say whether a
     rollout ended two episodes or forty.  The counts are deliberately not
     ``term_count_<reason>``: every ``term_`` key but ``term_timesteps`` is
     read as a termination fraction (``visualization.termination_fraction_keys``,
     ``compare_run_diagnostics.Run.termination_shares``).
+
+    A live command stage (a stage ``[commands]`` table, decision D-D60) also
+    records :attr:`COMMAND_TRACKING_KEYS` as rollout means aligned with
+    ``timesteps``: ``tracking_in_tolerance`` is the fraction of the
+    rollout's training steps within the env's own tracking tolerances, the
+    tracking fraction over training that the ``command_tracking/v1`` chart
+    draws (decision D-D61), and ``reward_tracking``, the walk's dominant
+    reward term, is drawn in the reward decomposition with the
+    :attr:`REWARD_KEYS` (``visualization.plot_diagnostics_graphs``).  Unlike
+    the INFO_KEYS, these reach ``diagnostics.npz`` and TensorBoard only from
+    a run whose env emitted them, so a ``command_mode = "none"`` stage writes
+    exactly the keys it wrote before.
+
+    A same-stage continuation keeps the prior session's history
+    (:meth:`seed_prior_diagnostics`, which ``seed_resume_eval_state`` calls),
+    and the first rewrite of a session that finds a ``diagnostics.npz``
+    already there copies it aside first, as ``diagnostics.prior_<UTC>.npz``:
+    a rewrite never loses rows, seeded or not.
     """
 
     #: Record the per-rollout episode and fall counts (the switch the in-suite inertness proof turns off).
@@ -118,21 +137,15 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_posture",
         "reward_nosedive",
         "reward_smoothness",
-        "reward_strike",
-        "reward_approach",
         "reward_gait",
         "reward_heading",
         "reward_lateral",
         "reward_spin",
         "reward_speed",
         "reward_idle",
-        # Species-specific reward components
-        "reward_bite",  # T-Rex
-        "reward_food",  # Brachiosaurus
+        # Species-specific reward components.  The hunt's (strike, bite, food,
+        # snap, approach, proximity and target terms) left with it (decision D-D59).
         "reward_height",  # T-Rex, Brachiosaurus
-        "reward_proximity",  # Velociraptor
-        "reward_claw_proximity",  # Velociraptor
-        "reward_head_proximity",  # T-Rex, Brachiosaurus
         "reward_gait_symmetry",  # Brachiosaurus
         # T-Rex Stage 1 stance shaping
         "reward_bilateral_support",
@@ -160,13 +173,15 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_stance_cop_band",
         "reward_support_geom_coverage",  # Compsognathus stance shaping
         "reward_home_pose",  # Compsognathus
-        "reward_target",  # Compsognathus target reaching
         "reward_total",
+        # Not reward_tracking, the live command's tracking term (decision D-D60): it is one of the
+        # COMMAND_TRACKING_KEYS below, recorded only by a run whose env emits it, so a command-free stage's
+        # diagnostics.npz holds no series of it; the reward decomposition draws it from there
+        # (visualization.plot_diagnostics_graphs).
     ]
     INFO_KEYS = [
         "forward_vel",
         "backward_vel",
-        "prey_distance",
         "pelvis_height",
         "tilt_angle",
         "tail_instability",
@@ -184,10 +199,6 @@ class DiagnosticsCallback(_BaseCallback):
         "heading_alignment",
         "lateral_vel",
         "forward_z",
-        "approach_delta",
-        "strike_success",
-        "bite_success",
-        "target_success",
         "r_foot_contact",
         "l_foot_contact",
         "rr_foot_contact",
@@ -198,15 +209,18 @@ class DiagnosticsCallback(_BaseCallback):
         "spin_instability",
         "distance_traveled",
         "abs_speed",
-        "food_reached",
-        "head_food_distance",  # Brachiosaurus
-        "torso_height",  # Brachiosaurus
-        "jaw_distance",  # T-Rex
+        "torso_height",  # Brachiosaurus, Dibothrosuchus
         # Fraction of actuators parked past the saturation threshold — the
         # raw signal behind reward_action_saturation.
         "action_saturation",
         *STANCE_INFO_KEYS,
     ]
+
+    #: The live command's per-step tracking keys (``BaseDinoEnv`` emits them only under a live command, D-D60):
+    #: the in-tolerance flag at the env's tolerances, the velocity and yaw-rate errors, and the tracking reward term.
+    #: Under a tracking window (``tracking_window_s`` > 0, D-D64) a moving command's flag, errors and term are the
+    #: window's (the stride mean), a stop's per step.  Recorded only by a run whose env emitted them (above).
+    COMMAND_TRACKING_KEYS = ("tracking_in_tolerance", "tracking_error_v", "tracking_error_yaw", "reward_tracking")
 
     def __init__(
         self,
@@ -235,6 +249,10 @@ class DiagnosticsCallback(_BaseCallback):
         self._history_timesteps: list[int] = []
         self._history = {k: [] for k in self.INFO_KEYS}
         self._history_rewards = {k: [] for k in self.REWARD_KEYS}
+        # The live command's tracking keys, and whether the env emitted any (only then are they recorded).
+        self._step_command = {k: [] for k in self.COMMAND_TRACKING_KEYS}
+        self._history_command = {k: [] for k in self.COMMAND_TRACKING_KEYS}
+        self._command_tracking_seen = False
         self._history_heading_std: list[float] = []
         self._history_terminations: dict[str, list[float]] = {}
         self._history_term_timesteps: list[int] = []
@@ -252,6 +270,8 @@ class DiagnosticsCallback(_BaseCallback):
         # Throttle for diagnostics.npz rewrites (see _on_rollout_end).
         self.save_interval_seconds = save_interval_seconds
         self._last_save_time: float | None = None
+        # Whether this session has set aside a diagnostics.npz it found before its first rewrite (_save_diagnostics).
+        self._prior_copied = False
 
     if not _SB3_AVAILABLE:
 
@@ -270,6 +290,9 @@ class DiagnosticsCallback(_BaseCallback):
             for key in self.REWARD_KEYS + self.INFO_KEYS:
                 if key in stance_info:
                     self._step_infos[key].append(float(stance_info[key]))
+            for key in self.COMMAND_TRACKING_KEYS:
+                if key in info:
+                    self._step_command[key].append(float(info[key]))
             if "termination_reason" in info:
                 self._rollout_terminations[info["termination_reason"]] += 1
         if self.record_rollout_counts:
@@ -288,6 +311,10 @@ class DiagnosticsCallback(_BaseCallback):
         for key, values in self._step_infos.items():
             if values:
                 self.logger.record(f"diagnostics/{key}", _sanitize(float(_np.mean(values))))
+        for key, values in self._step_command.items():
+            if values:
+                self._command_tracking_seen = True
+                self.logger.record(f"diagnostics/{key}", _sanitize(float(_np.mean(values))))
 
         has_info = any(self._step_infos[k] for k in self.INFO_KEYS)
         if has_info:
@@ -298,6 +325,8 @@ class DiagnosticsCallback(_BaseCallback):
             for key in self.REWARD_KEYS:
                 vals = self._step_infos[key]
                 self._history_rewards[key].append(_safe_mean(vals))
+            for key in self.COMMAND_TRACKING_KEYS:
+                self._history_command[key].append(_safe_mean(self._step_command[key]))
             # Track heading alignment std to distinguish spinning from stable heading
             heading_vals = self._step_infos.get("heading_alignment", [])
             self._history_heading_std.append(float(_np.std(heading_vals)) if len(heading_vals) > 1 else float("nan"))
@@ -307,6 +336,7 @@ class DiagnosticsCallback(_BaseCallback):
                 self._history_rollout_falls.append(int(sum(self._rollout_terminations.values())))
 
         self._step_infos = {k: [] for k in self.REWARD_KEYS + self.INFO_KEYS}
+        self._step_command = {k: [] for k in self.COMMAND_TRACKING_KEYS}
         if self.record_rollout_counts and getattr(self, "logger", None) is not None:
             # TensorBoard only: SB3's logger prints every recorded key at each dump.
             self.logger.record("terminations/rollout_episodes", self._rollout_episodes, exclude=("stdout", "log"))
@@ -491,10 +521,161 @@ class DiagnosticsCallback(_BaseCallback):
         for key, series in self._history_algo.items():
             series.append(float(metrics[key]) if key in metrics else float("nan"))
 
+    def seed_prior_diagnostics(self, path: "str | Path", *, max_timesteps: int | None = None) -> int:
+        """Continue a prior session's ``diagnostics.npz``: keep its rows at or before *max_timesteps*.
+
+        ``seed_resume_eval_state`` calls this before ``learn()`` with the file
+        beside the evaluation record it seeds from.  A same-stage
+        continuation keeps the checkpoint's step counter, so the prior rows
+        and this session's share one axis and the next save rewrites the
+        whole stage's history, not this session's alone.  Each clock
+        (``timesteps``, ``term_timesteps``, ``algo_timesteps``) keeps its
+        own rows up to the resumed step: later rows were recorded by the
+        policy the resume discards (the copy :meth:`_save_diagnostics` sets
+        aside keeps them).  A series this session records that the prior
+        file lacks, or holds misaligned or non-numeric, reads NaN on the
+        seeded rows, as a newly seen algorithm metric does; a count series
+        (``rollout_episodes``, ``rollout_falls``,
+        ``rollout_term_count_<reason>``) keeps integers only while every
+        kept row is finite, so a file a seeded session wrote, NaN rows
+        included, seeds again.  A series the prior file holds that this
+        session does not record is left out of the rewrite (the copy keeps
+        it).  A missing or unreadable file, or one whose clocks are not
+        finite numbers, seeds nothing and leaves the callback as it was.
+        Returns the rows kept on the ``timesteps`` clock.
+        """
+        source = Path(path)
+        if _np is None or not source.is_file():
+            return 0
+        try:
+            with _np.load(source, allow_pickle=False) as data:
+                arrays = {key: _np.asarray(data[key]) for key in data.files}
+            state = self._prior_diagnostics_state(arrays, max_timesteps)
+        except Exception:  # noqa: BLE001 - a report must not sink a run
+            logger.warning(
+                "Resume: could not read %s; the rollout diagnostics start with this session's rows.",
+                source,
+                exc_info=True,
+            )
+            return 0
+        for name, value in state.items():
+            setattr(self, name, value)
+        keep = len(state["_history_timesteps"])
+        length = len(arrays.get("timesteps", ()))
+        logger.info(
+            "Resume: continued %s with %d rollout row(s) at or before step %s (%d of its rows dropped).",
+            source,
+            keep,
+            "the end" if max_timesteps is None else f"{max_timesteps:,}",
+            length - keep,
+        )
+        return keep
+
+    def _prior_diagnostics_state(self, arrays: dict, max_timesteps: int | None) -> dict[str, Any]:
+        """The history attributes :meth:`seed_prior_diagnostics` sets from a prior file's *arrays*.
+
+        Built whole before any attribute is set, so a file that fails part way seeds nothing.  Raises
+        ``ValueError`` on a clock that is not a one-dimensional array of finite numbers.
+        """
+
+        def numeric(name: str) -> Any:
+            values = arrays.get(name)
+            if values is None or values.ndim != 1 or values.dtype.kind not in "biuf":
+                return None
+            return values
+
+        def clock(name: str) -> tuple[list[int], int]:
+            values = numeric(name)
+            if values is None:
+                return [], 0
+            if not _np.isfinite(values).all():
+                raise ValueError(f"the {name} clock holds a non-finite step")
+            steps = [int(value) for value in values]
+            keep = len(steps) if max_timesteps is None else sum(1 for value in steps if value <= max_timesteps)
+            return steps[:keep], len(steps)
+
+        def series(name: str, length: int, keep: int, *, whole: bool = False) -> list:
+            values = numeric(name)
+            if values is None or len(values) != length:
+                return [float("nan")] * keep
+            kept = values[:keep]
+            # A count reads as integers only while every kept row is known; a seeded file's NaN rows stay NaN.
+            if whole and _np.isfinite(kept).all():
+                return [int(value) for value in kept]
+            return [float(value) for value in kept]
+
+        state: dict[str, Any] = {}
+        steps, length = clock("timesteps")
+        keep = len(steps)
+        state["_history_timesteps"] = steps
+        state["_history"] = {key: series(key, length, keep) for key in self.INFO_KEYS}
+        state["_history_rewards"] = {key: series(key, length, keep) for key in self.REWARD_KEYS}
+        # The live command's tracking series (aligned with timesteps), so a resumed live stage's rewrite keeps
+        # the prior rows; _save_diagnostics still writes them only once this session's env has emitted one.
+        state["_history_command"] = {key: series(key, length, keep) for key in self.COMMAND_TRACKING_KEYS}
+        state["_history_heading_std"] = series("heading_alignment_std", length, keep)
+        state["_history_action_abs_mean"] = series("action_abs_mean", length, keep)
+        state["_history_action_std"] = series("action_std", length, keep)
+        if self.record_rollout_counts:
+            state["_history_rollout_episodes"] = series("rollout_episodes", length, keep, whole=True)
+            state["_history_rollout_falls"] = series("rollout_falls", length, keep, whole=True)
+
+        term_steps, term_length = clock("term_timesteps")
+        term_keep = len(term_steps)
+        state["_history_term_timesteps"] = term_steps
+        reasons = [key[len("term_") :] for key in arrays if key.startswith("term_") and key != "term_timesteps"]
+        state["_history_terminations"] = {
+            reason: series(f"term_{reason}", term_length, term_keep) for reason in reasons if term_keep
+        }
+        if self.record_rollout_counts:
+            # A reason the prior file counted nothing for reads NaN, not 0: its rows are unknown, not empty.
+            state["_history_rollout_term_counts"] = {
+                reason: series(f"rollout_term_count_{reason}", term_length, term_keep, whole=True)
+                for reason in state["_history_terminations"]
+            }
+
+        algo_steps, algo_length = clock("algo_timesteps")
+        algo_keep = len(algo_steps)
+        state["_history_algo_timesteps"] = algo_steps
+        state["_history_algo"] = {
+            key[len("algo_") :]: series(key, algo_length, algo_keep)
+            for key in arrays
+            if key.startswith("algo_") and key != "algo_timesteps" and algo_keep
+        }
+        return state
+
     def _save_diagnostics(self) -> None:
-        """Persist accumulated diagnostics to an npz file in the stage dir."""
+        """Persist accumulated diagnostics to an npz file in the stage dir.
+
+        The session's first rewrite of a ``diagnostics.npz`` already there (a
+        resume into the directory it continues, seeded or not) copies that
+        file aside first, as ``diagnostics.prior_<UTC>.npz`` beside it; the
+        file is never deleted.  A copy that fails skips this rewrite with a
+        warning, so the prior file stays, and the next save tries again.
+        """
         if self._log_dir is None:
             return
+        if not self._prior_copied:
+            target = self._log_dir / "diagnostics.npz"
+            if target.is_file():
+                from datetime import datetime, timezone
+
+                from .file_io import atomic_copy
+
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                aside = self._log_dir / f"diagnostics.prior_{stamp}.npz"
+                try:
+                    atomic_copy(target, aside)
+                except Exception:  # noqa: BLE001 - a report must not sink a run
+                    logger.warning(
+                        "Could not copy %s aside to %s; it is not rewritten until the copy succeeds.",
+                        target,
+                        aside,
+                        exc_info=True,
+                    )
+                    return
+                logger.info("Copied the prior session's %s aside to %s before rewriting it.", target, aside.name)
+            self._prior_copied = True
         save_dict = {"timesteps": _np.array(self._history_timesteps)}
         for key in self.INFO_KEYS:
             save_dict[key] = _np.array(self._history[key])
@@ -504,6 +685,12 @@ class DiagnosticsCallback(_BaseCallback):
                 save_dict[key] = _np.array(arr)
         if len(self._history_heading_std) == len(self._history_timesteps):
             save_dict["heading_alignment_std"] = _np.array(self._history_heading_std)
+        if self._command_tracking_seen:
+            # Only a run whose env emitted a tracking key (a live command stage); NaN for a rollout without one.
+            for key in self.COMMAND_TRACKING_KEYS:
+                series = self._history_command[key]
+                if len(series) == len(self._history_timesteps):
+                    save_dict[key] = _np.array(series)
         for name, series in (
             ("action_abs_mean", self._history_action_abs_mean),
             ("action_std", self._history_action_std),

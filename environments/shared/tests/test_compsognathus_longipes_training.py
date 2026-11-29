@@ -112,6 +112,10 @@ def smoke_configs(model_id):
         # absolute entropy-decay anchor; only compress the warm-up duration.
         # Reward ramping is unrelated to this test; advancement stays intact.
         config["curriculum_kwargs"].update(warmup_timesteps=40, ramp_timesteps=0)
+        if config["curriculum_kwargs"].get("gate_kind") == "stance_quality_heading/v1":
+            # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a
+            # diagnostic key, in no gate or recipe digest.
+            config["curriculum_kwargs"]["stance_report_episodes"] = 1
     return configs
 
 
@@ -165,16 +169,21 @@ def assert_checkpoint_round_trip(model_id, algorithm, configs, stage, checkpoint
         plant_identity=identity,
     )
     try:
-        assert load_vecnorm_stats(stats, eval_env, current_plant=identity)
+        assert load_vecnorm_stats(stats, eval_env, current_plant=identity, command_mode="none")
         eval_env.training = False
         eval_env.norm_reward = False
         obs = eval_env.reset()
         expected = model.predict(obs, deterministic=True)[0]
         reloaded = getattr(sb3, algorithm.upper()).load(checkpoint, device="cpu")
         np.testing.assert_array_equal(expected, reloaded.predict(obs, deterministic=True)[0])
-        panels = eval_policy(model, eval_env, ["target_success"], n_episodes=2)
-        assert all(len(panel) == 2 and np.all(np.isfinite(panel)) for panel in panels)
-        assert all(0 < length <= 32 for length in panels[1])
+        # The Compsognathus declares no success key since the target-free revision: the success panel is empty
+        # and every other panel holds one finite value per episode.
+        success_keys = get_species_config(model_id).success_keys
+        assert success_keys == []
+        rewards, lengths, fwd_vels, successes, distances = eval_policy(model, eval_env, success_keys, n_episodes=2)
+        assert successes == []
+        assert all(len(panel) == 2 and np.all(np.isfinite(panel)) for panel in (rewards, lengths, fwd_vels, distances))
+        assert all(0 < length <= 32 for length in lengths)
     finally:
         eval_env.close()
 
@@ -185,7 +194,8 @@ def test_shared_trainer_all_stages_and_checkpoint_handoffs(model_id, algorithm, 
     config = get_species_config(model_id)
     stages = smoke_configs(model_id)
     previous = None
-    for stage in (1, 2, 3):
+    # Every advancing stage: stance then locomotion (the third, the target-reach hunt, left with decision D-D59).
+    for stage in (1, 2):
         directory = tmp_path / f"stage{stage}"
         ppo_updates.clear()
         model = train(
@@ -425,7 +435,7 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         N_ENVS=1,
         PLANT_IDENTITY=current_plant_identity(model_id),
         EVALUATION_SEED=3042,
-        USE_GOOGLE_DRIVE=False,
+        RUNS_ON_DRIVE=False,
         AUTO_DISCONNECT=False,
     )
     exec(compile(cell("def train_stage("), "sb3_training_infrastructure", "exec"), namespace)

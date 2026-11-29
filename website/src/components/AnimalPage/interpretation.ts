@@ -1,19 +1,47 @@
 /** Museum labels for the models' distinguishing anatomy and movement experiments. */
-interface StudyLabel {
+export interface StudyLabel {
   title: string;
   description: string;
-  referenceRecording?: {path: string; caption: string};
+  referenceRecording?: {path: string; caption: string; controllerPath: string};
 }
 
-interface Interpretation {
+export interface Interpretation {
   classification: string;
   title: string;
   anatomy: string;
   alt: string;
   detailLabel: string;
   detail: string;
-  robot?: {title: string; anatomy: string; alt: string; detailLabel: string; detail: string};
+  /**
+   * The robot page's own text. Its `studies`, keyed by stage id like the species' own, replace the species'
+   * label of any stage whose anatomical text does not fit the robot. A species label shown on a robot page never
+   * brings its `referenceRecording`, which records the anatomical model.
+   */
+  robot?: {
+    title: string;
+    anatomy: string;
+    alt: string;
+    detailLabel: string;
+    detail: string;
+    studies?: Record<string, StudyLabel>;
+  };
   studies: Record<string, StudyLabel>;
+}
+
+/**
+ * The label of one stage on a model's page: on a robot page the robot's own label first, then the species' label
+ * without its reference recording (a recording of the anatomical model).
+ */
+export function studyLabel(
+  interpretation: Interpretation | undefined,
+  embodiment: string,
+  stageId: string,
+): StudyLabel | undefined {
+  const label = interpretation?.studies[stageId];
+  if (embodiment !== 'robot') return label;
+  const robotLabel = interpretation?.robot?.studies?.[stageId];
+  if (robotLabel) return robotLabel;
+  return label && {title: label.title, description: label.description};
 }
 
 export const INTERPRETATIONS: Record<string, Interpretation> = {
@@ -31,13 +59,14 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
         referenceRecording: {
           path: '/videos/allosaurus_fragilis_anatomical_reference_walk.mp4',
           caption: 'Reference controller · Level ground · Real-time playback',
+          controllerPath: 'environments/allosaurus_fragilis/scripts/reference_walk.py',
         },
       },
     },
   },
   brachiosaurus_altithorax: {
     classification: 'Late Jurassic · Sauropod',
-    title: 'Reaching from a four-legged stance',
+    title: 'A long neck over four legs',
     anatomy: 'The raised shoulders sit above compact forefeet. The hindfeet have padded heels and three claws. A four-beat walk transfers weight between them while the long neck holds the head above the chest.',
     alt: 'Brachiosaurus with a deep chest, raised shoulders, tapered tail and elevated neck',
     detailLabel: 'Head and neck control', detail: '6 actuators',
@@ -49,15 +78,15 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
         referenceRecording: {
           path: '/videos/brachiosaurus_altithorax_anatomical_reference_walk.mp4',
           caption: 'Scripted reference walk · Physics revision 6 · Measured speed 0.34 m/s',
+          controllerPath: 'environments/brachiosaurus_altithorax/scripts/reference_walk.py',
         },
       },
-      behavior: {title: 'Guide the head', description: 'Food targets appear 2.0–3.5 m above the ground. A reach counts when the head tip comes within 0.8 m of the target.'},
     },
   },
   velociraptor_mongoliensis: {
     classification: 'Late Cretaceous · Theropod',
     title: 'A claw held clear of the ground',
-    anatomy: 'Each foot supports the body on a rounded pad and two toes. The sickle claw rides above them. The model can move that claw separately as it approaches prey.',
+    anatomy: 'Each foot supports the body on a rounded pad and two toes. The sickle claw rides above them. The model can move that claw separately.',
     alt: 'Feathered Velociraptor with a long, low snout, folded arms and a raised sickle claw on each foot',
     detailLabel: 'Tail control', detail: '4 actuators',
     studies: {
@@ -68,9 +97,9 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
         referenceRecording: {
           path: '/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4',
           caption: 'Scripted reference walk · Level ground · Measured speed 0.258 m/s',
+          controllerPath: 'environments/velociraptor_mongoliensis/scripts/reference_walk.py',
         },
       },
-      behavior: {title: 'Aim the sickle claw', description: 'Either raised claw can score a strike by touching the simulated prey.'},
     },
   },
   tyrannosaurus_rex: {
@@ -82,8 +111,15 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     studies: {
       stance: {title: 'Stand over the feet', description: 'The model balances its forward-leaning trunk and skull above two planted hind feet.'},
       recovery: {title: 'Recover from a push', description: 'Scheduled pushes disturb a standing model. The controller tries to recover its upright stance.'},
-      locomotion: {title: 'Carry the skull forward', description: 'The hind legs alternate support as the body advances and the tail balances the trunk.'},
-      behavior: {title: 'Make head contact', description: 'A contact surface on the head represents a bite. Touching simulated prey with that surface counts as success.'},
+      locomotion: {
+        title: 'Follow the weight from foot to foot',
+        description: 'The two views show the same walk. The force readings under the feet track the transfer of weight through 23 alternating touchdowns in the final 12 seconds.',
+        referenceRecording: {
+          path: '/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4',
+          caption: 'Scripted reference walk · Level ground · Mean speed 0.638 m/s in the final 12 seconds',
+          controllerPath: 'environments/tyrannosaurus_rex/scripts/reference_walk.py',
+        },
+      },
     },
   },
   dibothrosuchus_elaphros: {
@@ -94,27 +130,55 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     detailLabel: 'Hind limbs', detail: 'Longer than forelimbs',
     studies: {
       stance: {title: 'Stand tall', description: 'The foot pads hold the body above the ground as the animal maintains its erect stance.'},
-      locomotion: {title: 'Work in diagonal pairs', description: 'Each foreleg coordinates with the opposite hind leg as the model walks.'},
-      behavior: {title: 'Place the snout', description: 'The MuJoCo task scores a touch of the snout on the prey.'},
+      locomotion: {
+        title: 'Trace a four-beat walk',
+        description: 'The left hindfoot lands first, followed by the left forefoot, right hindfoot and right forefoot. The replay shows when each foot presses on the floor. The separate training task asks for coordination in diagonal pairs.',
+        referenceRecording: {
+          path: '/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4',
+          caption: 'Scripted reference walk · Level ground · Measured foot contacts',
+          controllerPath: 'environments/dibothrosuchus_elaphros/scripts/reference_walk.py',
+        },
+      },
     },
   },
   compsognathus_longipes: {
     classification: 'Late Jurassic · Theropod',
     title: 'Two ways to balance a small biped',
-    anatomy: 'The anatomical model carries a long, articulated tail. A second model fixes the head and tail to a robot chassis. Both use their legs to balance and approach a target.',
+    anatomy: 'The anatomical model carries a long, articulated tail. A second model fixes the head and tail to a robot chassis. Both use their legs to balance and walk.',
     alt: 'Small bipedal Compsognathus model with a narrow body, long hind legs and an extended tail',
     detailLabel: 'Anatomical tail', detail: 'Articulated',
     robot: {
-      title: 'Walking with a fixed head and tail',
-      anatomy: 'Twelve leg servos move the robot. Its head camera and inertial sensor ride on the chassis, while the tail stays fixed as the model balances and walks.',
+      title: 'Balancing with a fixed head and tail',
+      anatomy: 'Twelve leg servos move the robot. The head and tail are fixed to its chassis, which carries the head camera and the inertial sensor.',
       alt: 'Compsognathus robot model with a fixed head and tail and a pair of articulated legs',
       detailLabel: 'Head and tail', detail: 'Fixed to the chassis',
+      studies: {
+        stance: {title: 'Stand on two flat soles', description: 'Each foot rests on one flat sole. The toes are surface detail and carry no weight. The current check asks the robot to last almost every trial without falling, while a touch sensor under at least one foot reports contact nearly all the time. It is an older check, due to be replaced by a stricter one before the robot next trains to stand.'},
+        locomotion: {title: 'Walk upright', description: 'Each trial gives the robot one command for its two feet: walk forward at the commanded speed, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as any other part of the robot touches the floor.'},
+      },
     },
     studies: {
       stance: {title: 'Settle onto both feet', description: 'The stance test checks that the foot pads and toes share the load without hopping or tipping onto an edge.'},
-      recovery: {title: 'Regain balance', description: 'In this pilot task, a calibrated sideways or fore-and-aft push tests how the standing model responds.'},
+      recovery: {title: 'Regain balance', description: 'In this pilot task, calibrated pushes from a random horizontal direction, about every two seconds, test how the standing model responds.'},
       locomotion: {title: 'Walk upright', description: 'The model advances on its hind feet while keeping the rest of its body clear of the floor.'},
-      behavior: {title: 'Arrive and slow down', description: 'The pelvis must enter a target zone at low speed with the body still upright. The target moves to a new position each episode.'},
     },
+  },
+  triceratops_horridus: {
+    classification: 'Late Cretaceous · Ceratopsian',
+    title: 'A frilled robot on four legs',
+    anatomy: 'The 60 cm robot design carries a frilled head and a tail on a long chassis, over four legs with a rounded sole on each foot.',
+    alt: '60 cm Triceratops robot model with a frilled head, an open chassis and four legs',
+    detailLabel: 'Leg drives', detail: '12 servos',
+    robot: {
+      title: 'Standing on four capsule soles',
+      anatomy: 'Twelve servos drive the legs, three on each: a roll and a pitch at the shoulder or hip, and a knee. Each foot rests on a rounded capsule sole above a passive spring ankle, and springs hold the head and tail.',
+      alt: '60 cm Triceratops robot model with a frilled head, an open chassis and four legs on rounded soles',
+      detailLabel: 'Leg drives', detail: '12 servos',
+      studies: {
+        stance: {title: 'Stand on four soles', description: 'The stance check turns the whole scene to six headings and asks, at each, that all four feet stay down and share the load without hopping, sliding or holding a drive at its limit.'},
+        locomotion: {title: 'Follow one command', description: 'Each trial gives the robot one command: walk forward at up to 0.15 m/s, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as anything but a sole touches the floor.'},
+      },
+    },
+    studies: {},
   },
 };

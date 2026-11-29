@@ -12,23 +12,67 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 
 class TestCastValue:
-    """Test _cast_value auto-casting (covers cli.py's copy of the function)."""
+    """An override value is parsed as the TOML value it spells."""
 
     def test_int_string(self):
         assert _cast_value("42") == 42
+        assert isinstance(_cast_value("42"), int)
 
     def test_float_string(self):
         assert _cast_value("3.14") == pytest.approx(3.14)
 
-    def test_float_encoded_int(self):
-        assert _cast_value("128.0") == 128
-        assert isinstance(_cast_value("128.0"), int)
+    @pytest.mark.parametrize("raw", ["1.0", "128.0", "0.0", "-2.0"])
+    def test_a_float_with_an_integral_value_stays_a_float(self, raw):
+        """TOML's ``x = 1.0`` is a float, so ``--override ppo.x=1.0`` must be one too: the int this used to
+        return gave the stage a different hyperparameters_sha256 than the TOML's own value."""
+        value = _cast_value(raw)
+        assert isinstance(value, float) and value == float(raw)
 
     def test_plain_string(self):
         assert _cast_value("hello") == "hello"
 
+    def test_a_bare_word_that_is_not_toml_stays_the_raw_string(self):
+        assert _cast_value("MlpPolicy") == "MlpPolicy"
+        assert _cast_value("") == ""
+
     def test_scientific_notation(self):
         assert _cast_value("1e-4") == pytest.approx(1e-4)
+
+    @pytest.mark.parametrize(("raw", "expected"), [("true", True), ("false", False), ("True", True), ("FALSE", False)])
+    def test_booleans_in_any_case(self, raw, expected):
+        assert _cast_value(raw) is expected
+
+    @pytest.mark.parametrize(("raw", "expected"), [("'MlpPolicy'", "MlpPolicy"), ('"a b"', "a b"), ("'1.0'", "1.0")])
+    def test_quoted_strings_are_strings(self, raw, expected):
+        assert _cast_value(raw) == expected
+
+    def test_arrays_and_inline_tables(self):
+        assert _cast_value("[512, 256]") == [512, 256]
+        assert _cast_value("[1.0, 2]") == [1.0, 2]
+        assert _cast_value("{pi = [64, 64], vf = [64]}") == {"pi": [64, 64], "vf": [64]}
+
+    @pytest.mark.parametrize(("raw", "expected"), [(".5", 0.5), ("007", 7), ("5.", 5.0)])
+    def test_a_number_toml_refuses_is_still_a_number(self, raw, expected):
+        value = _cast_value(raw)
+        assert value == expected and type(value) is type(expected)
+
+    def test_an_override_types_its_value_as_the_stage_toml_does(self):
+        """``--override`` of a value with the TOML's own text leaves the stage's hyperparameters_sha256 unchanged."""
+        from environments.shared.config import hyperparameters_sha256, load_all_stages
+
+        configs = load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)
+        stance = configs[1]["ppo_kwargs"]
+        # The committed values these overrides restate: a float with an integral value, and a nested one.
+        assert stance["ent_coef_end"] == 0.0 and isinstance(stance["ent_coef_end"], float)
+        assert stance["policy_kwargs"]["log_std_init"] == -2.30
+        digest = hyperparameters_sha256(configs[1], "ppo")
+
+        _apply_overrides(configs, ["1.ppo.ent_coef_end=0.0", "1.ppo.policy_kwargs.log_std_init=-2.30"])
+        assert hyperparameters_sha256(configs[1], "ppo") == digest
+
+        # The int the old cast produced is a different recipe.
+        _apply_overrides(configs, ["1.ppo.ent_coef_end=0"])
+        assert hyperparameters_sha256(configs[1], "ppo") != digest
 
 
 class TestApplyOverrides:
@@ -78,7 +122,7 @@ class TestMainDispatch:
     def species_cfg(self):
         cfg = MagicMock()
         cfg.model_id = VELOCIRAPTOR_MONGOLIENSIS
-        cfg.stage_descriptions = "1=balance, 2=locomotion, 3=strike"
+        cfg.stage_descriptions = "1=stance, 2=locomotion"
         return cfg
 
     def test_train_command(self, species_cfg):
@@ -88,7 +132,6 @@ class TestMainDispatch:
             return_value={
                 1: {"env_kwargs": {}, "ppo_kwargs": {}},
                 2: {"env_kwargs": {}, "ppo_kwargs": {}},
-                3: {"env_kwargs": {}, "ppo_kwargs": {}},
             }
         )
         with (
@@ -99,10 +142,20 @@ class TestMainDispatch:
             main(species_cfg)
             mock_train.assert_called_once()
 
+    def test_train_output_dir_help_names_the_stage_directory(self, species_cfg, capsys):
+        """``train --output-dir`` is the stage directory itself and wins over ``--log-dir``
+        (``train_base.train``), so the help says so: it was "Base output directory"."""
+        with pytest.raises(SystemExit) as excinfo, patch("sys.argv", ["prog", "train", "--help"]):
+            main(species_cfg)
+        assert excinfo.value.code == 0
+        help_text = " ".join(capsys.readouterr().out.split())
+        assert "--output-dir OUTPUT_DIR Stage directory (overrides --log-dir)" in help_text
+        assert "Base output directory" not in help_text
+
     def test_curriculum_command(self, species_cfg):
         """main() with 'curriculum' should call train_curriculum()."""
         mock_curriculum = MagicMock()
-        mock_load = MagicMock(return_value={1: {}, 2: {}, 3: {}})
+        mock_load = MagicMock(return_value={1: {}, 2: {}})
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.train_base.train_curriculum", mock_curriculum),
@@ -114,7 +167,7 @@ class TestMainDispatch:
     def _run_curriculum(self, species_cfg, argv):
         """Dispatch ``curriculum`` with the trainer replaced; returns the mock."""
         mock_curriculum = MagicMock()
-        mock_load = MagicMock(return_value={1: {}, 2: {}, 3: {}})
+        mock_load = MagicMock(return_value={1: {}, 2: {}})
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.train_base.train_curriculum", mock_curriculum),
@@ -163,7 +216,7 @@ class TestMainDispatch:
             self._run_curriculum(species_cfg, ["--trunk-from", str(tmp_path), "--retrain-from", ref])
         assert excinfo.value.code == 2
         err = capsys.readouterr().err
-        assert expected in err and "['stance', 'locomotion', 'behavior']" in err
+        assert expected in err and "['stance', 'locomotion']" in err
 
     def test_curriculum_forwards_target_as_a_label_an_id_or_a_legacy_number(self, species_cfg, tmp_path):
         """Decision D-A24: ``--target`` resolves like ``--stage`` (digits are a legacy number) and
@@ -187,7 +240,7 @@ class TestMainDispatch:
                 "recover",
                 "--target 'recover' resolves to 'recovery', whose chain ['stance', 'recovery'] runs through the "
                 "non-advancing stage(s) ['recovery']; the command-line curriculum walks only the advancing stages "
-                "['stance', 'locomotion', 'behavior'] (the CurriculumManager is integer-keyed, decision D-A7). "
+                "['stance', 'locomotion'] (the CurriculumManager is integer-keyed, decision D-A7). "
                 "Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = 'recover')",
             ),
             (
@@ -195,14 +248,14 @@ class TestMainDispatch:
                 "fly",
                 "--target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'fly'; "
-                "recipe labels: ['stance', 'walk', 'hunt'], deliverable ids: ['stance', 'locomotion', 'behavior']",
+                "recipe labels: ['stance', 'walk'], deliverable ids: ['stance', 'locomotion']",
             ),
             (
                 VELOCIRAPTOR_MONGOLIENSIS,
                 "recover",
                 "--target 'recover' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'recover'; "
-                "recipe labels: ['stance', 'walk', 'hunt'], deliverable ids: ['stance', 'locomotion', 'behavior']",
+                "recipe labels: ['stance', 'walk'], deliverable ids: ['stance', 'locomotion']",
             ),
         ],
         ids=[
@@ -230,6 +283,7 @@ class TestMainDispatch:
             VELOCIRAPTOR_MONGOLIENSIS,
             ModelId("brachiosaurus_altithorax", "anatomical"),
             ModelId("dibothrosuchus_elaphros", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
         ],
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
@@ -255,6 +309,7 @@ class TestMainDispatch:
             VELOCIRAPTOR_MONGOLIENSIS,
             ModelId("brachiosaurus_altithorax", "anatomical"),
             ModelId("dibothrosuchus_elaphros", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
         ],
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
@@ -271,16 +326,53 @@ class TestMainDispatch:
             "'stand' was renamed to 'stance' (decision D-D38); use 'stance'"
         ) in capsys.readouterr().err
 
+    @pytest.mark.parametrize(
+        "model_id",
+        [
+            TYRANNOSAURUS_REX,
+            ModelId("compsognathus_longipes", "anatomical"),
+            ModelId("compsognathus_longipes", "robot"),
+            VELOCIRAPTOR_MONGOLIENSIS,
+            ModelId("brachiosaurus_altithorax", "anatomical"),
+            ModelId("dibothrosuchus_elaphros", "anatomical"),
+            ModelId("allosaurus_fragilis", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
+        ],
+        ids=lambda m: f"{m.species}-{m.embodiment}",
+    )
+    def test_target_hunt_is_refused_naming_walk_and_the_default_is_walk(self, species_cfg, model_id, capsys):
+        """Decision D-D59: ``hunt`` labelled the removed hunt nodes, so ``--target hunt`` is a usage error
+        pointing at ``walk`` on every model, and the default target (the last advancing stage) is the walk."""
+        from environments.shared.stage_manifest import load_stage_manifest
+        from environments.shared.train_base import _resolve_curriculum_target
+
+        species_cfg.model_id = model_id
+        with pytest.raises(SystemExit) as excinfo:
+            self._run_curriculum(species_cfg, ["--target", "hunt"])
+        assert excinfo.value.code == 2
+        assert (
+            f"--target 'hunt' does not name a behavior of {model_id}: {model_id} has no behavior 'hunt': "
+            "'hunt' was removed with every node it labelled (decision D-D59); use 'walk'"
+        ) in capsys.readouterr().err
+        entry, chain = _resolve_curriculum_target(load_stage_manifest(model_id), None)
+        assert entry.id == "locomotion" and entry.recipe == "walk"
+        assert [node.id for node in chain] == ["stance", "locomotion"]
+
     def test_a_target_whose_chain_skips_a_ladder_stage_is_a_usage_error(
-        self, species_cfg, tmp_path, monkeypatch, capsys
+        self, species_cfg, tmp_path, tmp_path_factory, monkeypatch, capsys
     ):
-        """The chain must be a prefix of the advancing ladder: with velociraptor's behavior edge rewired
-        onto stance (a manifest the loader accepts), ``--target hunt`` is a parser.error naming the
-        skipped locomotion stage, before train_curriculum is reached."""
+        """The chain must be a prefix of the advancing ladder: on the three-stage fixture ladder
+        (``ladder_helpers``; every committed ladder ends at locomotion since decision D-D59) with
+        velociraptor's behavior edge rewired onto stance (a manifest the loader accepts), ``--target
+        behavior`` is a parser.error naming the skipped locomotion stage, before train_curriculum is
+        reached."""
         import shutil
 
         from environments.shared import stage_manifest
 
+        from .ladder_helpers import install_three_stage_ladder
+
+        install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)
         configs = tmp_path / "configs"
         shutil.copytree(
             VELOCIRAPTOR_MONGOLIENSIS.path(stage_manifest._CONFIGS_DIR), VELOCIRAPTOR_MONGOLIENSIS.path(configs)
@@ -292,14 +384,14 @@ class TestMainDispatch:
         monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
 
         with pytest.raises(SystemExit) as excinfo:
-            self._run_curriculum(species_cfg, ["--target", "hunt"])
+            self._run_curriculum(species_cfg, ["--target", "behavior"])
         assert excinfo.value.code == 2
         err = capsys.readouterr().err
         assert (
-            "--target 'hunt' resolves to 'behavior', whose chain ['stance', 'behavior'] skips the advancing stage(s) ['locomotion']"
-            in err
+            "--target 'behavior' resolves to 'behavior', whose chain ['stance', 'behavior'] skips the advancing "
+            "stage(s) ['locomotion']" in err
         )
-        assert "Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = 'hunt')" in err
+        assert "Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = 'behavior')" in err
 
     def test_target_help_says_how_each_form_resolves(self, species_cfg, capsys):
         """Labels and ids resolve as the notebook's BEHAVIOR knob does; a legacy number resolves as
@@ -315,8 +407,14 @@ class TestMainDispatch:
         assert "gate_verdict.json passed under the current gate configuration" in help_text
         assert "the command line and the notebook's TRUNK_FROM both follow those records" in help_text
 
-    def test_retrain_from_outside_the_targets_chain_is_a_usage_error(self, species_cfg, tmp_path, capsys):
-        """``--retrain-from behavior`` names an advancing node a ``--target walk`` run never walks."""
+    def test_retrain_from_outside_the_targets_chain_is_a_usage_error(
+        self, species_cfg, tmp_path, tmp_path_factory, monkeypatch, capsys
+    ):
+        """``--retrain-from behavior`` names an advancing node a ``--target walk`` run never walks (on the
+        three-stage fixture ladder, ``ladder_helpers``: no committed ladder runs past walk since decision D-D59)."""
+        from .ladder_helpers import install_three_stage_ladder
+
+        install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)
         with pytest.raises(SystemExit) as excinfo:
             self._run_curriculum(
                 species_cfg, ["--trunk-from", str(tmp_path), "--target", "walk", "--retrain-from", "behavior"]
@@ -338,10 +436,49 @@ class TestMainDispatch:
         kwargs = self._run_curriculum(species_cfg, []).call_args.kwargs
         assert not {"gcs_bucket", "gcs_project"} & set(kwargs)
 
+    @pytest.mark.parametrize("command", ["train", "curriculum"])
+    @pytest.mark.parametrize("raw", ["0", "-50000", "1e4"])
+    def test_a_non_positive_eval_freq_is_a_usage_error(self, species_cfg, capsys, command, raw):
+        """``--eval-freq 0`` used to reach the trainer as an evaluation interval EvalCallback never reaches."""
+        mock_load = MagicMock(return_value={n: {"env_kwargs": {}, "ppo_kwargs": {}} for n in (1, 2)})
+        with (
+            patch("environments.shared.config.load_all_stages", mock_load),
+            patch("environments.shared.train_base.train") as mock_train,
+            patch("environments.shared.train_base.train_curriculum") as mock_curriculum,
+            patch("sys.argv", ["prog", command, f"--eval-freq={raw}"]),
+            pytest.raises(SystemExit) as excinfo,
+        ):
+            main(species_cfg)
+        assert excinfo.value.code == 2
+        assert "argument --eval-freq: expected a positive number of steps, got" in capsys.readouterr().err
+        mock_train.assert_not_called()
+        mock_curriculum.assert_not_called()
+
+    def test_a_positive_eval_freq_reaches_both_trainers(self, species_cfg):
+        mock_train = MagicMock()
+        mock_load = MagicMock(return_value={n: {"env_kwargs": {}, "ppo_kwargs": {}} for n in (1, 2)})
+        with (
+            patch("environments.shared.config.load_all_stages", mock_load),
+            patch("environments.shared.train_base.train", mock_train),
+            patch("sys.argv", ["prog", "train", "--timesteps", "1000", "--eval-freq", "1"]),
+        ):
+            main(species_cfg)
+        assert mock_train.call_args.kwargs["eval_freq"] == 1
+        assert self._run_curriculum(species_cfg, ["--eval-freq", "2048"]).call_args.kwargs["eval_freq"] == 2048
+        # 100,000 since 2026-11-28 (constants.DEFAULT_EVAL_FREQ; 50,000 before), as the SB3 notebook evaluates.
+        assert self._run_curriculum(species_cfg, []).call_args.kwargs["eval_freq"] == 100_000
+        with (
+            patch("environments.shared.config.load_all_stages", mock_load),
+            patch("environments.shared.train_base.train", mock_train),
+            patch("sys.argv", ["prog", "train", "--timesteps", "1000"]),
+        ):
+            main(species_cfg)
+        assert mock_train.call_args.kwargs["eval_freq"] == 100_000
+
     def test_eval_command(self, species_cfg):
         """main() with 'eval' should call evaluate()."""
         mock_eval = MagicMock()
-        mock_load = MagicMock(return_value={1: {}, 2: {}, 3: {}})
+        mock_load = MagicMock(return_value={1: {}, 2: {}})
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.evaluation.evaluate", mock_eval),
@@ -354,7 +491,7 @@ class TestMainDispatch:
         """Decision D-A21: ``--label TEXT`` on both commands is forwarded verbatim as ``label=``;
         without it the trainers receive ``None`` (nothing recorded)."""
         mock_train = MagicMock()
-        mock_load = MagicMock(return_value={n: {"env_kwargs": {}, "ppo_kwargs": {}} for n in (1, 2, 3)})
+        mock_load = MagicMock(return_value={n: {"env_kwargs": {}, "ppo_kwargs": {}} for n in (1, 2)})
         for argv, expected in ((["--label", "lr-sweep-a"], "lr-sweep-a"), ([], None)):
             with (
                 patch("environments.shared.config.load_all_stages", mock_load),
@@ -375,7 +512,6 @@ class TestMainDispatch:
             return_value={
                 1: {"env_kwargs": {}, "ppo_kwargs": {}},
                 2: {"env_kwargs": {}, "ppo_kwargs": {}},
-                3: {"env_kwargs": {}, "ppo_kwargs": {}},
             }
         )
         with (
@@ -393,7 +529,6 @@ class TestMainDispatch:
             return_value={
                 1: {"env_kwargs": {}, "ppo_kwargs": {"learning_rate": 1e-3}},
                 2: {"env_kwargs": {}, "ppo_kwargs": {"learning_rate": 5e-4}},
-                3: {"env_kwargs": {}, "ppo_kwargs": {"learning_rate": 3e-4}},
             }
         )
         with (
@@ -407,7 +542,7 @@ class TestMainDispatch:
     def test_eval_with_algorithm(self, species_cfg):
         """main() eval command should pass algorithm correctly."""
         mock_eval = MagicMock()
-        mock_load = MagicMock(return_value={1: {}, 2: {}, 3: {}})
+        mock_load = MagicMock(return_value={1: {}, 2: {}})
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.evaluation.evaluate", mock_eval),
@@ -423,7 +558,6 @@ class TestMainDispatch:
             return_value={
                 1: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
                 2: {},
-                3: {},
             }
         )
         with (
@@ -440,7 +574,7 @@ class TestMainDispatch:
 
     def test_eval_forwards_explicit_legacy_plant_override(self, species_cfg):
         mock_eval = MagicMock()
-        mock_load = MagicMock(return_value={1: {}, 2: {}, 3: {}})
+        mock_load = MagicMock(return_value={1: {}, 2: {}})
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.evaluation.evaluate", mock_eval),
@@ -503,3 +637,170 @@ class TestApplyOverridesStageScoping:
         configs = self._configs()
         _apply_overrides(configs, ["env.alive_bonus=0.5"])
         assert all(configs[key]["env_kwargs"] == {"alive_bonus": 0.5} for key in configs)
+
+    def test_a_key_with_no_section_raises(self):
+        with pytest.raises(ValueError, match="'alive_bonus' names no key"):
+            _apply_overrides(self._configs(), ["alive_bonus=1.0"])
+
+
+class TestNestedOverrides:
+    """A dotted key deep-sets into a nested table, in the all-stages and the STAGE forms.
+
+    ``env.a.b=v`` used to fall to ``key.partition('.')`` and write the flat literal key ``'a.b'``
+    into env_kwargs, which failed only later, at env construction.  The committed stage TOMLs nest
+    tables only as ``[ppo.policy_kwargs]`` / ``[sac.policy_kwargs]`` (their ``[env]`` is flat), so a
+    nested key may enter a table the stage config already has, or create an algorithm block's
+    ``policy_kwargs``; anything else is refused at apply time, naming the override.
+    """
+
+    @staticmethod
+    def _configs():
+        return {
+            1: {
+                "env_kwargs": {"alive_bonus": 2.0, "zones": {"width": 1.0, "depth": 2.0}},
+                "ppo_kwargs": {"learning_rate": 1e-3, "policy_kwargs": {"net_arch": [256, 256], "log_std_init": -1.0}},
+                "sac_kwargs": {},
+            },
+            2: {
+                "env_kwargs": {"alive_bonus": 1.5, "zones": {"width": 3.0}},
+                "ppo_kwargs": {"learning_rate": 5e-4},
+                "sac_kwargs": {},
+            },
+        }
+
+    def test_all_stages_nested_env_key_deep_sets_into_the_table(self):
+        configs = self._configs()
+        _apply_overrides(configs, ["env.zones.width=0.5"])
+        assert configs[1]["env_kwargs"]["zones"] == {"width": 0.5, "depth": 2.0}
+        assert configs[2]["env_kwargs"]["zones"] == {"width": 0.5}
+        assert all("zones.width" not in configs[stage]["env_kwargs"] for stage in configs)
+
+    def test_stage_scoped_nested_key_sets_that_stage_only(self):
+        configs = self._configs()
+        _apply_overrides(configs, ["1.ppo.policy_kwargs.log_std_init=-1.5"])
+        assert configs[1]["ppo_kwargs"]["policy_kwargs"] == {"net_arch": [256, 256], "log_std_init": -1.5}
+        assert "policy_kwargs" not in configs[2]["ppo_kwargs"]
+
+    def test_manifest_stage_id_resolves_for_a_nested_key(self):
+        configs = self._configs()
+        _apply_overrides(configs, ["stance.ppo.policy_kwargs.net_arch=[64, 64]"], TYRANNOSAURUS_REX)
+        assert configs[1]["ppo_kwargs"]["policy_kwargs"]["net_arch"] == [64, 64]
+        assert "policy_kwargs" not in configs[2]["ppo_kwargs"]
+
+    def test_policy_kwargs_is_created_where_the_stage_declares_none(self):
+        configs = self._configs()
+        _apply_overrides(configs, ["ppo.policy_kwargs.log_std_init=-1.5", "sac.policy_kwargs.net_arch=[64]"])
+        assert configs[1]["ppo_kwargs"]["policy_kwargs"] == {"net_arch": [256, 256], "log_std_init": -1.5}
+        assert configs[2]["ppo_kwargs"]["policy_kwargs"] == {"log_std_init": -1.5}
+        assert configs[2]["sac_kwargs"] == {"policy_kwargs": {"net_arch": [64]}}
+
+    def test_a_table_the_stage_does_not_declare_is_refused_and_nothing_is_written(self):
+        configs = self._configs()
+        with pytest.raises(ValueError, match=r"'env\.a\.b' sets a key inside 'env\.a', a table stage 1's config"):
+            _apply_overrides(configs, ["env.a.b=1"])
+        assert configs == self._configs()
+
+    def test_an_all_stages_key_one_stage_cannot_take_writes_no_stage(self):
+        """Stage 2's zones has no ``depth`` table: the override is refused before stage 1 is written."""
+        configs = self._configs()
+        configs[1]["env_kwargs"]["zones"]["depth"] = {"min": 0.1}
+        with pytest.raises(ValueError, match=r"inside 'env\.zones\.depth', a table stage 2's config does not declare"):
+            _apply_overrides(configs, ["env.zones.depth.min=0.5"])
+        assert configs[1]["env_kwargs"]["zones"]["depth"] == {"min": 0.1}
+
+    def test_a_key_inside_a_value_that_is_not_a_table_is_refused(self):
+        with pytest.raises(
+            ValueError, match=r"'env\.alive_bonus\.x' sets a key inside 'env\.alive_bonus', which is not"
+        ):
+            _apply_overrides(self._configs(), ["env.alive_bonus.x=1"])
+        with pytest.raises(
+            ValueError, match=r"inside 'ppo\.policy_kwargs\.net_arch', which is not a table .*\[256, 256\]"
+        ):
+            _apply_overrides(self._configs(), ["1.ppo.policy_kwargs.net_arch.pi=[64]"])
+
+    def test_only_policy_kwargs_itself_is_created(self):
+        """A created policy_kwargs is empty, so a key below a table inside it is refused."""
+        with pytest.raises(ValueError, match=r"inside 'ppo\.policy_kwargs\.net_arch', a table stage 2's config"):
+            _apply_overrides(self._configs(), ["2.ppo.policy_kwargs.net_arch.pi=[64]"])
+        with pytest.raises(ValueError, match=r"inside 'env\.policy_kwargs', a table stage 1's config"):
+            _apply_overrides(self._configs(), ["env.policy_kwargs.x=1"])
+
+    def test_a_typoed_stage_with_a_nested_key_gets_the_stage_error(self):
+        with pytest.raises(ValueError, match="unknown stage 'stnce'.*available"):
+            _apply_overrides(self._configs(), ["stnce.ppo.policy_kwargs.net_arch=[64]"], TYRANNOSAURUS_REX)
+
+    def test_an_env_array_becomes_a_tuple_as_the_stage_loader_makes_it(self):
+        configs = self._configs()
+        _apply_overrides(configs, ["env.healthy_z_range=[0.3, 1.0]", "ppo.policy_kwargs.net_arch=[32, 32]"])
+        assert configs[1]["env_kwargs"]["healthy_z_range"] == (0.3, 1.0)
+        assert configs[1]["ppo_kwargs"]["policy_kwargs"]["net_arch"] == [32, 32]
+
+    def test_the_committed_stage_configs_take_a_nested_policy_kwargs_key(self):
+        """Every stage of a real model: [ppo.policy_kwargs] is a table, and [env] has none to enter."""
+        from environments.shared.config import load_all_stages
+
+        configs = load_all_stages(TYRANNOSAURUS_REX)
+        _apply_overrides(configs, ["ppo.policy_kwargs.log_std_init=-1.25"], TYRANNOSAURUS_REX)
+        assert all(cfg["ppo_kwargs"]["policy_kwargs"]["log_std_init"] == -1.25 for cfg in configs.values())
+        with pytest.raises(ValueError, match="which is not a table"):
+            _apply_overrides(configs, ["env.max_episode_steps.x=1"], TYRANNOSAURUS_REX)
+
+
+class TestRetiredCurriculumJaxOverride:
+    """``--override curriculum.jax=...`` is refused at apply time, as the loader refuses the TOML table.
+
+    Only the retired JAX/MJX trainer applied ``[curriculum.jax]`` (D-D17).  An override sets the key after
+    the loader ran, and the single-stage ``train`` path runs no gate schema, so without this refusal the
+    table reached ``train()`` and was recorded in ``stage_config.json`` as if it were a bar.
+    """
+
+    @staticmethod
+    def _configs():
+        return {
+            1: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
+            "recovery": {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
+            2: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
+        }
+
+    @pytest.mark.parametrize(
+        "override",
+        [
+            "curriculum.jax={ min_avg_reward = 40.0 }",
+            "curriculum.jax=40.0",
+            "curriculum.jax.min_avg_reward=40.0",
+            "2.curriculum.jax={ min_avg_reward = 40.0 }",
+            "recovery.curriculum.jax={}",
+        ],
+    )
+    def test_every_form_is_refused_and_writes_nothing(self, override):
+        configs = self._configs()
+        with pytest.raises(ValueError, match=r"sets \[curriculum\.jax\], which is refused.*D-D17 retired"):
+            _apply_overrides(configs, [override])
+        assert configs == self._configs()
+
+    def test_a_manifest_stage_id_is_refused_too(self):
+        configs = self._configs()
+        with pytest.raises(ValueError, match=r"\[curriculum\.jax\], which is refused"):
+            _apply_overrides(configs, ["locomotion.curriculum.jax={ min_avg_reward = 40.0 }"], TYRANNOSAURUS_REX)
+        assert configs == self._configs()
+
+    def test_other_curriculum_keys_still_apply(self):
+        configs = self._configs()
+        _apply_overrides(configs, ["curriculum.timesteps=200", "curriculum.jaxx=1"])
+        assert all(cfg["curriculum_kwargs"] == {"timesteps": 200, "jaxx": 1} for cfg in configs.values())
+
+    def test_the_train_command_refuses_it_before_training(self):
+        """The single-stage path, which runs no gate schema, stops on the override before ``train()``."""
+        species_cfg = MagicMock()
+        species_cfg.model_id = TYRANNOSAURUS_REX
+        mock_train = MagicMock()
+        with (
+            patch("environments.shared.config.load_all_stages", MagicMock(return_value=self._configs())),
+            patch("environments.shared.train_base.train", mock_train),
+            patch(
+                "sys.argv", ["prog", "train", "--stage", "1", "--override", "curriculum.jax={ min_avg_reward = 40.0 }"]
+            ),
+            pytest.raises(ValueError, match=r"\[curriculum\.jax\], which is refused"),
+        ):
+            main(species_cfg)
+        mock_train.assert_not_called()
