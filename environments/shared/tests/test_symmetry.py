@@ -442,7 +442,8 @@ def test_the_floor_contact_foot_channels_swap_sides_on_a_synthetic_biped():
 # ---------------------------------------------------------------------------------------------------- the T. rex map
 def test_the_committed_maps_are_current():
     # The CI form of `python -m environments.shared.symmetry --check`.
-    assert SY.committed_mirror_maps() == [TYRANNOSAURUS_REX]
+    # The Velociraptor's map is screen arm B's (docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md).
+    assert SY.committed_mirror_maps() == [VELOCIRAPTOR_MONGOLIENSIS, TYRANNOSAURUS_REX]
     assert SY.stale_mirror_maps() == []
     assert SY.main(["--check"]) == 0
 

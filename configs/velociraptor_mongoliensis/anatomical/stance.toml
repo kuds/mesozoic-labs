@@ -240,6 +240,17 @@ ent_coef_decay_timesteps = 7000000               # The bonus reaches 0 at 7M of 
                                                  # and left there when the budget doubled (cdffea8, 2026-10-11), so the
                                                  # floor governed 9M of the 12M steps.
 target_kl = 0.03                                # Early-stop PPO epochs on high approx-KL — extra guard against the late destabilisation that collapsed the 07-12 run.
+# SCREEN ARM B (2026-11-29; docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md section 5): arm A with
+# the T. rex LTSB's mirror-symmetric PPO (environments/shared/mirror_kl_ppo.py) and this model's derived map
+# (mirror_map.json beside this file, `python -m environments.shared.symmetry --write --species
+# velociraptor_mongoliensis --embodiment anatomical`): kappa 0.3, sigma floor 0.01, the mirrored critic, all four
+# keys written, as website/docs/training/mirror-symmetry.md asks. The control's one-sided residuals (knee L-R
+# -3.4 / +2.6 deg, the pad lifting on opposite feet, opposite-signed claws) are what it targets; the shared hip
+# lean has one sign, which the leg term above prices.
+symmetry = "mirror_kl"
+symmetry_kappa = 0.3
+symmetry_sigma_floor = 0.01
+symmetry_mirror_critic = true
 
 [ppo.policy_kwargs]
 net_arch = [512, 256]
