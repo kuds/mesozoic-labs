@@ -551,8 +551,8 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "max_hop_or_fall_episodes": 1,
     }
     # The Triceratops robot's six-heading certificate (configs/triceratops_horridus/robot/stance.toml, decision D52):
-    # the five bars copied from the biped certificates, the five measured on its own statue panel, no optional key
-    # yet (the owner's review, D54) and no statue-relative rail.
+    # the five bars copied from the biped certificates, the five measured on its own statue panel, the four optional
+    # guards the owner added at the D54 review at the T-Rex's values (D60) and no statue-relative rail.
     triceratops_horridus_robot_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
         "min_clean_stance_lcb": 0.80,
         "settle_steps": 24,
@@ -563,6 +563,10 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "max_actuator_saturation_fraction": 0.10,
         "max_settle_airborne_substeps": 0,
         "max_settle_peak_floor_force_bw": 1.23,
+        "max_foot_contact_fraction": 0.02,
+        "max_phantom_support_fraction": 0.05,
+        "max_nonfoot_load_fraction": 0.02,
+        "max_episode_yaw_change_deg": 25.0,
     }
     stage_one_stance: dict[ModelId, dict[str, float | None]] = {
         TYRANNOSAURUS_REX: {

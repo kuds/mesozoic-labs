@@ -94,9 +94,19 @@ do not give (below), so they cannot run on the robot as they are.
   clean at every heading, 80 of 80 out of sample), clearing D40's reward rail (900, against its 1500) and full-horizon
   rail (95%, against its 100%). Five bars are copied from the three biped certificates and five measured on this
   statue; [`stance.toml`](../../configs/triceratops_horridus/robot/stance.toml) gives each with the statue's value.
-  Every bar is provisional (D40): the owner reviews them, with the statue's values, before the first stance run (D54),
-  and that run is published as the notebook's chain publishes it. A run that fails its provisional bars is re-judged
-  under revised bars without training again; a certified one keeps its verdict, and a revision trains it again.
+  Every bar is provisional (D40). The owner reviewed them, with the statue's values, before the first stance run (D54),
+  approved those twelve (the ten bars and the two rails) as written and added four optional guards at the T. rex's
+  values (D60): one leg touching another on at most 2% of the window's substeps, touch reading a load the floor does not
+  carry on at most 5% of its steps, at most 2% of its floor load on parts that are not a leg, and a heading change of at
+  most 25 degrees over the episode. The statue reads 0, 0, 0 and 0.59 degrees on them, 0.66 out of sample (simulation,
+  zero action, worst heading: `stance_gate_report.py --zero-action` at the six headings, seeds 3042-3081 and 3082-3161,
+  28 Nov 2026, re-run at the final bars on 29 Nov 2026; design record §8, "Built in commit 5"). The four are set above
+  the statue's values; no scripted cheat stance has been tried on four feet, so they are not shown to refuse one. No
+  statue-relative reward rail is added (D60). The first stance run is judged on these bars, fixed before it, and is
+  published as the notebook's chain publishes it. A run that fails its provisional bars can be re-judged under revised
+  bars without training again (D54); whether it is, is part of D40's revision. A certified one keeps its verdict, and a
+  revision trains it again. The window drift bar of 0.8 mm, which D60 calls the tightest, is kept; if a stance that
+  looks sound fails on it, it is revised after that run (D60).
 - **The walk gate.** The walk is judged by main's shared `command_tracking/v1` walk profile with the quadruped gait
   clause and the lead-swap bar (D52). Its bars are main's provisional constants, to be frozen from main's first walk
   pilot; no controller has passed a committed walk panel, and nothing here calls them attainable. D40's walking
@@ -106,7 +116,7 @@ do not give (below), so they cannot run on the robot as they are.
   cruise speed ratio is 0, so it fails the cruise family as every model's statue does.
   Before the first walk, run the warm-start noise scan on the certified stance (D-D72), then train the walk in its own
   session from that stance.
-- **Training speed and environments (D55).** Keep the notebook's `N_ENVS = 4`, which steps every environment in one
+- **Training speed and environments (D55, D61).** Keep the notebook's `N_ENVS = 4`, which steps every environment in one
   process. An 11M-step stance then projects to about 16-24 h on Colab, plus about 0.8 h for the certificate and the
   bundle (the T. rex's figure): inside one Colab session of about 24 h when scaled by main's T. rex stances, at the cap
   when scaled by its Compsognathus robot stance. So one session may be enough; be ready to finish the stance in a
@@ -130,8 +140,9 @@ do not give (below), so they cannot run on the robot as they are.
     as four. They would shorten the stance only in subprocess environments, on a runtime with 8 or more CPUs, and the
     notebook does not use them (it passes no `use_subproc`): that needs a change to the notebook, which this model does
     not make. The 110 evaluations run one environment at any count.
-  - **The route is the owner's**, chosen at the bar review (design record §11): the notebook as it is, with the resume
-    if the cap stops the stance, or subprocess environments once the notebook offers them.
+  - **The route is the notebook as it is** (D61, which amends D55; design record §11): `N_ENVS = 4` in one process,
+    with the resume in a second session if the cap stops the stance. This README does not ask for 8, and the notebook
+    is not changed.
 - **PPO.** The build's PPO (rate 3e-4 to 3e-5, 1024 steps per environment, minibatch 2048, 5 epochs, no entropy
   bonus, [256, 256] networks, initial log std -1.6) with SB3's default Tanh activation, a declared deviation from the
   build's ELU (D43). At 4 environments an update takes 4 x 1024 = 4096 samples, half the build's 8 x 1024 (two

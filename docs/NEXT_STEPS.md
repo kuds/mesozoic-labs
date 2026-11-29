@@ -817,13 +817,15 @@ already on Drive, and read the model's index before its next session.*
    interface r1; `stance_quality_heading/v1`), the 60 cm robot the build
    adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).
    Its stance bars are provisional and were measured on its own statue
-   panel; before its first stance session the owner reviews every bar with
-   the statue's value on it, and which of the biped certificates' optional
-   keys a four-foot stance takes (the build's D54;
+   panel; before its first stance session the owner reviewed every bar with
+   the statue's value on it, approved the twelve as written and added four
+   of the biped certificates' optional keys at the T. rex's values, with no
+   statue-relative reward rail (the build's D54 and D60;
    [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). Then a fresh
-   stance of 11M steps, a certification run published as the chain
-   publishes it, at the notebook's 4 environments in one process, which
-   its README keeps (the build's D55). Timed through the same trainer on
+   stance of 11M steps, a certification run judged on those bars and
+   published as the chain publishes it, at the notebook's 4 environments
+   in one process, which its README keeps (the build's D61, amending
+   D55). Timed through the same trainer on
    a sandbox at the 100,000-step evaluation cadence (D-D79 (4)) and scaled
    by main's Colab stances of two models at 4 environments, each timed
    on the same sandbox at its own commit and the 50,000-step cadence it
@@ -838,9 +840,9 @@ already on Drive, and read the model's index before its next session.*
    the cap stops is finished in a second session by the notebook's resume
    (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
    shorten it in one process; they help only in subprocess environments,
-   which the notebook does not run, so the owner picks the route at the
-   same review: that resume, or subprocess environments in the notebook
-   (a notebook change). Then the noise scan on that stance (D-D72) and,
+   which the notebook does not run, so the route is the one the build's
+   D61 chose: that resume, with no notebook change and no request for 8.
+   Then the noise scan on that stance (D-D72) and,
    in a later session (one behavior a session, D-D79), the walk from the
    certified stance through `TRUNK_FROM`.
 6. **Every model.**

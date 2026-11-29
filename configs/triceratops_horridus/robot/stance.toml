@@ -76,11 +76,14 @@ net_arch = [256, 256]
 # feature block, at all six headings, every v2 statistic was finite on every episode of the 40 seeds from 3042 and of
 # the out-of-sample 80 from 3082, each seed drew the same plant, delay and noise at every heading, and the statue
 # cleared the five copied bars and D52's two rails on both panels and the five measured bars, set on the 40 seeds
-# with the margins below, on the 80.  Every bar is PROVISIONAL (D40, D52): the owner reviews each one, with the
-# statue's value on it, before the first stance run (D54), and which of the biped certificates' optional keys a
-# four-foot stance takes is open for that review (design record §8.6 and §8.12, item 2).  Statue values are the
-# worst over the six headings (each heading reads the same to the last digit), in sample (seeds 3042-3081) and out of
-# sample (seeds 3082-3161), measured 2026-11-28 with stance_gate_report.py --zero-action on physics r1.
+# with the margins below, on the 80.  Every bar is PROVISIONAL (D40, D52): the owner reviewed each one, with the
+# statue's value on it, on 29 Nov 2026 at the D54 review, approved the twelve below as written and added four of the
+# biped certificates' optional keys at the T. rex's values, with no statue-relative reward rail (D60; design record
+# §8.6 and §8.12, item 2).  The first stance run is judged on these, fixed before it, and D40's revision follows that
+# run (D54); the 0.8 mm window drift bar is kept, and is revised after that run if a stance that looks sound fails on
+# it (D60).  Statue values are the worst over the six headings (each heading reads the same to the last digit), in
+# sample (seeds 3042-3081) and out of sample (seeds 3082-3161), measured 2026-11-28 with
+# stance_gate_report.py --zero-action on physics r1.
 gate_schema_version = 1                  # Fail-closed gate declaration; see
 gate_kind = "stance_quality_heading/v1"  # environments/shared/curriculum/gate_schema.py
 timesteps = 11000000                     # The rule for every stance (D-D70)
@@ -111,6 +114,17 @@ min_avg_reward = 900.0                   # D40's 900: 0.60 x the statue's 1500.0
                                          # --episodes 40 --seed 3042: 1500.00 +/- 0.00, 40/40 full horizon)
 min_full_horizon_fraction = 0.95         # D40's "at least 950 of 1000 steps", read as the share of panel episodes
                                          # that reach the horizon. Statue 1.000 (1.000)
+# The four optional guards the owner added at the D54 review (D60, 29 Nov 2026), at the T. rex's values
+# (configs/tyrannosaurus_rex/anatomical/stance.toml:807-811, :877).  Statue values from the same panels (design
+# record §8, "Built in commit 5").
+max_foot_contact_fraction = 0.02         # Share of window substeps with any contact between two legs (any part of
+                                         # either; a fore leg on a hind one included). Statue 0 (0): a guard
+max_phantom_support_fraction = 0.05      # Share of window steps on which some foot's touch reads > 0.1 N while the
+                                         # floor says that leg is up. Statue 0 (0): a guard
+max_nonfoot_load_fraction = 0.02         # Share of the window's floor load on geoms that are not a leg's.
+                                         # Statue 0 (0): a guard
+max_episode_yaw_change_deg = 25.0        # The root's heading change over the episode, spawn to last step.
+                                         # Statue 0.594 deg (0.658): a guard
 # The collapse backstop (the implementer's choice): the relative floor of the two heading certificates that declare
 # one (the T. rex's and the Velociraptor's), measured on this statue.
 collapse_peak_floor_reference = 1500.0   # The statue's stance reward, 1500.00 +/- 0.00 over the 40 seeds from 3042

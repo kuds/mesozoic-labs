@@ -6,8 +6,9 @@ Status: this record alone is on `main` (commit 71ffe746); commits 2-5 continue o
 28 Nov 2026 for a232da31 and cites the merged branch e94efee9 (its preamble; §3 lists the citations 02d5551e moved).
 Main has no `hardware/` folder (removed in c42b6a93), so build files are cited by commit, never by a branch path:
 build commit 8198001c (the build tip when commits 2-4 were designed), f6deec9f (the commit that last wrote the source
-model), fb1e80c8 (the build reports §8 reads), 743b5c75 (the decision log with D45-D56, §2) or 4f92d2b0 (the decision
-log with D57-D58, §2). Short build paths (`rl/trike_env.py`, `rl/train.py`, `rl/README.md`) are under
+model), fb1e80c8 (the build reports §8 reads), 743b5c75 (the decision log with D45-D56, §2), 4f92d2b0 (the decision
+log with D57-D58, §2) or 98db2932 (the decision log with D59-D61, §2). Short build paths (`rl/trike_env.py`,
+`rl/train.py`, `rl/README.md`) are under
 `hardware/triceratops_build/` at 8198001c unless another commit is named.
 
 Two kinds of statement appear here. **Design** is what the implementers build. **Measured on the prototype** is
@@ -23,8 +24,8 @@ number. A pass is claimed only where a tool's output showed it.
 - It trains on main's stance stage, then main's command-driven walk at commands of 0.075-0.15 m/s (D51, D53). The
   stance gate is main's six-heading certificate with D40's 900 reward and 95 % full-horizon rails if a four-foot check
   in commit 5 passes, else D40's reward gate (900 over at least 950 of 1000 steps); the walk gate is main's shared
-  `command_tracking/v1` (D52). The gates are provisional (D40); the owner reviews every stance bar, with the statue's
-  measured value on it, before the first run (D54).
+  `command_tracking/v1` (D52). The gates are provisional (D40); the owner reviewed every stance bar, with the statue's
+  measured value on it, before the first run (D54), approving them and adding four optional guards (D60, 29 Nov 2026).
 - Three shared features come first, opt-in and off for every existing model: a servo delay (0-20 ms drawn per
   training episode, 10 ms elsewhere, D33); physics randomisation (friction 0.6-1.0, per-body mass, servo kp x0.9-1.1,
   force limit x0.85-1.0, and whole-robot mass x0.9-1.1 plus a 0-1 kg payload in training only, D38); sensor noise.
@@ -43,11 +44,14 @@ decided after commits 1-3 were written; commits 1-3 are unchanged by them. D50-D
 built and the branch took main a232da31; they change only commit 5 (§8). D57 and D58 (28 Nov 2026, as at build
 commit 4f92d2b0, where D57 reads "amended (D58)") were decided before commit 5 was built, after main moved to
 02d5551e; they change only §3's landing order and the base of commit 5's gates (§9): main 02d5551e is merged in first,
-commit 5 lands on that head, and its gates compare with 02d5551e. D45, D47 and D48 (the no-spend checks, a battery
-cut-off, the room temperature of the heat rules) are outside the port. Where this record gives D32's scope, it uses
-D53's text.
+commit 5 lands on that head, and its gates compare with 02d5551e. D60 and D61 (29 Nov 2026, as at build commit 98db2932,
+where D55 reads "amended (D61)") were decided at the D54 review, after commit 5 was built on that head: they change only
+the stance's optional keys (§8.6, §8.12 item 2, §8 "Built in commit 5") and the route of the first stance (§8.6,
+"Training cost"); no notebook changes. D45, D47 and D48 (the no-spend checks, a battery cut-off, the room temperature of
+the heat rules) and D59 (the size after the 50-80 cm study) are outside the port. Where this record gives D32's scope,
+it uses D53's text.
 
-| Row | Decision (D32, D39 and D50-D58 in the log's words, with no PR number; the others condensed from the log's question and decision) | How this design meets it |
+| Row | Decision (D32, D39, D50-D58, D60 and D61 in the log's words, with no PR number; the others condensed from the log's question and decision) | How this design meets it |
 |---|---|---|
 | D32 (amended by D53) | **Also randomisation and noise**: the 60 cm robot becomes a main-pipeline model (Triceratops horridus, robot embodiment) on the main pipeline's own stance and walking stages, with the servo delay (D33), and mass, friction, servo-gain and force-limit randomisation and sensor noise as opt-in shared features, off by default for every existing model. Steering commands and heat costs stay in the build stack for now | D53's text governs (its row, below). §8 adds the model on main's stance and walk; §5-§7 add the features with `None`/`False` defaults; the walk follows main's whole-episode command (§8.6) and the recipes are main's own (§8.7), as D53 ports them; none of the build's steering or heat costs is ported (§11) |
 | D33 | Delay opt-in for all models, off by default; on for the 60 cm robot with 0-20 ms drawn per episode in training and a fixed 10 ms in evaluation | §5: `actuation_delay_range_s = [0.0, 0.020]`, `actuation_delay_eval_s = 0.010` in every robot stage and recipe; drawn in trainer rollout envs only (§4.3) |
@@ -66,11 +70,13 @@ D53's text.
 | D51 | 0.15 m/s: commands 0.075-0.15 m/s, `speed_scale` 0.225 (1.5 x cruise, as both Compsognathus models); D40's 0.15 becomes the fastest command, not a floor (the gate passes walks of about 0.045-0.12 m/s by command); chosen for heat (the 128 mm policies' worst drive 0.70-0.83 of rating at 0.15 against 0.83-0.95 at 0.25); main's pipeline does not train the 0.25 m/s design walk | §8.6: the walk's `[commands]` and `follow_direction.toml` at cruise 0.15 m/s, `speed_range` [0.075, 0.15] (mean 0.1125 m/s), `speed_scale` 0.225; tolerances 0.030 and 0.015 m/s, window 1.10 s; §8.7: the recipes' terrain for that cruise. The choice does not rest on 0.15 as a floor: D51's recorded reason is heat, and this design adds main's practice in support of it (§8.6, "Why 0.15 m/s") |
 | D52 | Heading certificate and main's walk gate: stance on `stance_quality_heading/v1` with D40's 900 reward and 95 % full-horizon episodes as its rails, if a four-foot prototype check in commit 5 passes, otherwise D40's `reward_and_length/v1` until revised; the walk on main's shared `command_tracking/v1` walk profile with the quadruped clause; D40's walking numbers (reward 2000, 550 steps) become report-only | §8.6 (the gates) and §8.12 (the check): commit 5 runs the check, declares the kind it passed or the fallback, and says which; the walk declares `PROVISIONAL_WALK_THRESHOLDS` and the quadruped clause; the 2000 and 550 are reported from the statue and certification panels, not gated. Under the fallback, what "until revised" leads to (the D-D74 heading certificate) is this record's reading, and whether the first stance run waits for that revision is open (§8.6, §11) |
 | D53 | Amend D32: main's whole-episode walking command, and main's own command recipes that run only when started (D42), are ported; the build's steering (its turning schedule, turning on the spot, its heading estimate) and its heat costs stay in the build stack | §8.6 (the walk's command), §8.7 (the recipes), §8.4 (no heading estimate: the yaw-rate command comes from the simulator's true heading); §11 keeps the build's steering and heat costs as follow-ups. This is the D32 text this record uses throughout |
-| D54 | Review, then run: before the first stance run the owner reviews the stance bars as measured on the do-nothing statue in simulation; the run is published as main's chain publishes it; a later revision costs nothing after a failed stance, and a stance retrain (and the walk's) after a passed one | §8.6 ("The first run") and §8.12, item 2: commit 5 sets out for the owner every bar of the stance's kind with the statue's measured value on it (each marked copied, measured or D52's rail, the collapse floor's keys included) and the open question of which optional bars a four-foot stance takes; the first stance run is a certification run, published as the chain publishes it |
-| D55 | Measure, then decide: commit 5 measures the robot's speed; if a stance at 4 environments would not fit one session, the robot's README asks for 8 on a runtime with 8 or more CPUs, as the build's runs used | §8.6 ("Training cost") and §8.12: measured against main's 19h31m for the Compsognathus robot's 11M stance at 4 environments; the README gives the measured time and, if needed, asks for 8 (outcome, 29 Nov: the README gives the measured throughput and a projected session time, keeps 4, and the route is the owner's; §8, "Built in commit 5", and §11). At 4 environments an update takes 4 x 1024 samples, half the build's 8 x 1024: a deviation this design declares and does not pin, the implementer's choice, not an owner decision (§8.6) |
+| D54 | Review, then run: before the first stance run the owner reviews the stance bars as measured on the do-nothing statue in simulation; the run is published as main's chain publishes it; a later revision costs nothing after a failed stance, and a stance retrain (and the walk's) after a passed one | §8.6 ("The first run") and §8.12, item 2: commit 5 sets out for the owner every bar of the stance's kind with the statue's measured value on it (each marked copied, measured or D52's rail, the collapse floor's keys included) and the open question of which optional bars a four-foot stance takes; the first stance run is a certification run, published as the chain publishes it. The owner's answer at that review is D60 (its row) |
+| D55 (amended by D61) | Measure, then decide: commit 5 measures the robot's speed; if a stance at 4 environments would not fit one session, the robot's README asks for 8 on a runtime with 8 or more CPUs, as the build's runs used | §8.6 ("Training cost") and §8.12: measured against main's 19h31m for the Compsognathus robot's 11M stance at 4 environments; the README gives the measured time and, if needed, asks for 8 (outcome, 29 Nov: the README gives the measured throughput and a projected session time and keeps 4, and the route was put to the owner, who chose it in D61, its row; §8, "Built in commit 5", and §11). At 4 environments an update takes 4 x 1024 samples, half the build's 8 x 1024: a deviation this design declares and does not pin, the implementer's choice, not an owner decision (§8.6) |
 | D56 | Separate model page: the robot's generated model page beside the hand-written Triceratops card; two Triceratops cards on the animals list; no website test changes | §8.11: the generated `triceratops_horridus` entry and route are the model's page, linked from the hand-written page; no website test changes; it replaces owner point 6's "one animal page" |
 | D57 (amended by D58) | **Keep the follow-up PR for commit 5**: commit 5 is added to it when built and checked; then the new main is merged in (no force-push, no rewrite) and every gate is rerun once against it. The PR stays unmergeable until then | Commit 5 lands in the same PR (§3, row 5); D58 changes the order, so the new main comes in before commit 5 (its row) |
 | D58 | **Merge main 02d5551e into the PR now, before commit 5**: in a separate worktree, so the commit 5 build is not disturbed; every gate rerun against 02d5551e before the push (no force-push, no rewrite). The PR still carries commit 5 (D57); commit 5 is merged onto the new head when built and checked, and its gates are rerun against 02d5551e | §3, "Merged with main 02d5551e": main 02d5551e is merged into the branch in a worktree of its own and every gate is rerun against it; commit 5, built on e94efee9 and checked there against a232da31, is merged onto that head, and on the tree after that merge its gates compare with 02d5551e (§3, row 5; §9) |
+| D60 | **Approve the 12 as written** (the five copied bars, the five measured on the statue, D52's 900 reward and 95 % full-horizon rails); **add four optional checks at the T. rex's values**: `max_foot_contact_fraction` 0.02 (statue 0), `max_phantom_support_fraction` 0.05 (statue 0), `max_nonfoot_load_fraction` 0.02 (statue 0), `max_episode_yaw_change_deg` 25.0 (statue 0.6); **no statue-relative reward rail**. The first stance run is judged on these, fixed before it; D40's revision follows it, as D54 sets out. The tightest bar, the 0.8 mm window drift, is kept: if a stance that looks sound fails on it, it is revised after that run | §8.6 ("The certificate's optional keys" and the statue-relative rail), §8.12 item 2 and §8, "Built in commit 5" ("The owner's review (D60, D61), 29 Nov 2026"): `configs/triceratops_horridus/robot/stance.toml` keeps the twelve as written and declares the four beside them at the T. rex's values (at e94efee9, as §8 cites it: `configs/tyrannosaurus_rex/anatomical/stance.toml:807-811`, `:877`), each with the statue's worst value on the 28 Nov 2026 panels (0, 0, 0 and 0.594 deg in sample; 0, 0, 0 and 0.658 deg out of sample); `min_avg_reward_statue_ratio` stays out, and `test_robot_env.py` pins the sixteen in `STANCE_BARS` and that absence. None of the other candidates is taken. D60 does not touch the rest: the four sole bars stay excluded (unmeasured on this foot) and the hop watch stays not taken (the implementer's choice; the owner did not ask for it at the D54 review). The bars stay provisional (D40); D40's revision follows the first stance run (D54) |
+| D61 | **The notebook as it is**: `N_ENVS = 4`, one process; if the session cap stops the stance, it is continued in a second session with the notebook's resume (`RESUME_STAGE = "stance"`). Amends D55: the README does not ask for 8. No notebook change | §8.6 ("The first run", "Training cost") and §8, "Built in commit 5" (the training-speed item): the README keeps the notebook's `N_ENVS = 4` in one process, gives the projection (about 16-24 h on Colab before the certificate and the bundle, scaled from the sandbox: a projection, not a measurement on Colab) and the notebook's resume (its section 5, `RESUME_STAGE = "stance"`) for a stance the cap stops, and does not ask for 8; `notebooks/sb3_training.ipynb` is unchanged. The samples per update stay half the build's, the declared deviation of §8.6 |
 
 ## 3. Landing order
 
@@ -833,7 +839,7 @@ run on the derived asset; §8.12 lists what commit 5 measures before its design 
 | Species and robot env (8.3) | Every hashed method on the species base, weights, filter, `FOOT_SUPPORT`, feature kwargs and carve-outs | No `BEHAVIOR_SECTION_LABEL`; `SUCCESS_KEYS = ()`; `REWARD_PROBE = (0.2,)`; no course kwargs (D50); `_reset_episode_state`; `pelvis_height` info |
 | Observation (8.4) | Segment content, action mapping, noise values | Main's `quadrupedal-heading-free/v1`, 59 values, no target segments, no shared edit |
 | Rewards, termination (8.5) | The shared terms and the root and body-contact terminations | The command-tracking term and the stand block replace the course; no course termination; no arrival bonus (D50; D39 superseded) |
-| Stages and gates (8.6) | Stance then locomotion, the feature block, PPO and SAC, D43 | A live `heading_and_speed` walk at a 0.15 m/s cruise (D51); walk gate `command_tracking/v1` (D52); stance gate `stance_quality_heading/v1` if commit 5's four-foot check passes, else D40's `reward_and_length/v1` (D52); stance 11M steps; the owner reviews the stance bars before the first run (D54); the training speed measured (D55); walk `warmup_ent_coef` 0.005 and `[sac] ent_coef = "auto"` |
+| Stages and gates (8.6) | Stance then locomotion, the feature block, PPO and SAC, D43 | A live `heading_and_speed` walk at a 0.15 m/s cruise (D51); walk gate `command_tracking/v1` (D52); stance gate `stance_quality_heading/v1` if commit 5's four-foot check passes, else D40's `reward_and_length/v1` (D52); stance 11M steps; the owner reviews the stance bars before the first run (D54; reviewed, D60); the training speed measured (D55; the route, D61); walk `warmup_ent_coef` 0.005 and `[sac] ent_coef = "auto"` |
 | Recipes (8.7) | All 11 ship (D42) | On main's single command contract; `[env]` inherited from the walk; each writes its own `[ppo]` and, on nine, `[terrain_sampler]`; the recipe cruise is the walk's; none can be trained from the committed walk; ported as D53 words it |
 | Manifest (8.8) | Entry, revisions 1/1/1, regeneration | Success metric `command_tracking`; plant note 25; new counts |
 | Shared tests (8.9), robot tests (8.10), docs (8.11) | Most rows | New per-model tables; two heading-free test changes for the first enabled feature; course and arrival tests go; the model's website page is its generated route beside the hand-written card (D56); website images and robot-page text added |
@@ -1162,9 +1168,10 @@ a main-trained policy.
     and `min_foot_load_share` re-derived for four feet (the bipeds' 0.40 is 0.8 of an even two-foot share; the even
     share is 0.25 here and the build's front share of weight 0.45-0.53, appendix C, so about 0.8 x the statue's
     lightest foot). The three biped certificates also declare optional keys against stance hacks, which this design
-    does not yet commit to; every one of them is listed below, after this stance item, as a candidate for the owner,
-    or excluded or not taken with its reason ("The certificate's optional keys"). All three also declare the
-    statue-relative reward rail `min_avg_reward_statue_ratio = 0.60`
+    did not commit to before the D54 review; every one of them is listed below, after this stance item, as a candidate
+    put to the owner, or excluded or not taken with its reason ("The certificate's optional keys"). **Decided (D60):**
+    four of the candidates are taken at the T. rex's values and none of the others (that item). All three also declare
+    the statue-relative reward rail `min_avg_reward_statue_ratio = 0.60`
     (`configs/tyrannosaurus_rex/anatomical/stance.toml:1016`,
     `configs/velociraptor_mongoliensis/anatomical/stance.toml:558`,
     `configs/compsognathus_longipes/anatomical/stance.toml:545`), the rail D-D74's target gate carries. It is not
@@ -1172,6 +1179,7 @@ a main-trained policy.
     D40's 900 is already 0.60 x the statue's 1500 measured on the prototype, so the ratio would mostly restate it
     against each report's own statue, and needs that statue panel rolled with every report (the gate fails a declared
     ratio with no statue panel, `stance_gate_v2.py:827-843`); it is listed for the owner's review (§8.12, item 2).
+    **Decided (D60):** no statue-relative reward rail; the stance keeps D52's two rails only.
     The certificate refuses a live command, pushes and a heightfield (`stance_report.py:2040-2067`), none of which the
     stance has.
   - **If it fails: `reward_and_length/v1` exactly as D40**, until revised (D52): `min_avg_reward = 900.0`,
@@ -1180,7 +1188,8 @@ a main-trained policy.
     move to the heading certificate (D-D74), the model's next gate change. D52 does not say when it comes. Read with
     D54, the first stance run trains on the reward rail once the owner has reviewed its bars; it would wait for the
     D-D74 revision if the owner asks for that at the D54 review, or if main's maintainer confirms the reading below
-    that a new model on a reward rail gets no stance session. Which applies is open (§11). `docs/NEXT_STEPS.md` §3
+    that a new model on a reward rail gets no stance session. Which applies was left open (§11); the check passed
+    (§8, "Built in commit 5"), so this branch is not taken and the question is moot. `docs/NEXT_STEPS.md` §3
     (`:562-564`, `:785`, `:801-803`) and D-D74 deny a stance session to four named models until their D-D74 revisions
     land (the Compsognathus robot and the Allosaurus on `stance_quality/v1`, the
     Brachiosaurus and the Dibothrosuchus on `reward_and_length/v1`); neither names a new model. That a new model
@@ -1194,10 +1203,17 @@ a main-trained policy.
     and under the reward gate it clears 900 (1500 measured on the prototype at 2c1039f4). That is an expectation,
     measured in §8.12 (items 1 and 2), not a pass. A stance the statue passes, kept as the walk's warm start as for
     Brachiosaurus, is the design's recommendation (owner point 6, §11), not an owner row.
-- **The certificate's optional keys (D54; under the certificate only).** Beyond the ten required keys and the rails,
-  the three biped certificates declare further optional keys (read on e94efee9; T the T. rex, V the Velociraptor, C
-  the anatomical Compsognathus). This design commits to none of them yet: each is either a candidate put to the owner
-  at the D54 review or excluded or not taken here, with its reason (§8.12, item 2).
+- **The certificate's optional keys (D54, D60; under the certificate only).** Beyond the ten required keys and the
+  rails, the three biped certificates declare further optional keys (read on e94efee9; T the T. rex, V the
+  Velociraptor, C the anatomical Compsognathus). Before the D54 review this design committed to none of them: each was
+  either a candidate put to the owner at that review or excluded or not taken here, with its reason (§8.12, item 2).
+  **Decided (D60, 29 Nov 2026):** the owner took four of the candidates at the T. rex's values,
+  `max_foot_contact_fraction` 0.02, `max_phantom_support_fraction` 0.05, `max_nonfoot_load_fraction` 0.02 and
+  `max_episode_yaw_change_deg` 25.0 (`configs/tyrannosaurus_rex/anatomical/stance.toml:807-811`, `:877`; the statue
+  reads 0, 0, 0 and 0.594 deg in sample, 0, 0, 0 and 0.658 deg out of sample, §8, "Built in commit 5"), none of the
+  other candidates and no statue-relative reward rail (the stance item above). D60 does not touch the rest: the four
+  sole bars stay excluded and the hop watch stays not taken (the implementer's choice; the owner did not ask for it
+  at the D54 review). The rest of this item is the design as it was put to the owner.
   - **Candidates, for the owner.** Each is set out with the statue's value on it, the worst heading in and out of
     sample, or with the note that its statistic is not finite on four feet, which rules it out as it stands. The
     statue panels of the four-foot check give these values with no further roll: the report writes every metric to
@@ -1250,10 +1266,16 @@ a main-trained policy.
     `docs/BEHAVIOR_RECIPES_PLAN.md:1526`), and only the window hop pair, a candidate above, reads it. Whether the
     robot's hops are that short is not measured. So the choice rests on the missing anchor step, not on the required
     bars catching every hop; the owner may ask for the watch, or for the window pair, at the D54 review.
+    **After the D54 review (29 Nov 2026):** the window pair is not declared, since D60 takes four other candidates and
+    none of the rest; the hop watch stays not taken (the implementer's choice; the owner did not ask for it at the D54
+    review).
 
   Which candidates a four-foot stance takes is measured on the prototype, ideally with the scripted hack checks the
   biped certificates were set with, and put to the owner with the other bars (D54; §8.12, item 2). Until then this
-  design does not claim the certificate refuses the hacks a reward rail admits on four feet.
+  design does not claim the certificate refuses the hacks a reward rail admits on four feet. **Decided (D60):** the
+  four above, at the T. rex's values. No scripted hack check has run on four feet (§8, "Built in commit 5"), so the
+  four are guards set above the statue's measured values, not bars shown to refuse a four-foot hack, and the claim is
+  still not made.
 - **Stance collapse backstop** (the implementer's choice). Under the certificate: the relative floor of the two
   heading-certificate stances that declare one, three keys: `collapse_peak_floor_reference` = the statue's absolute
   stance reward, measured on the robot's 40-seed statue panel as both measure theirs (`zero_action_baseline.py
@@ -1306,17 +1328,23 @@ a main-trained policy.
   before the first stance run the owner reviews the stance bars as measured on the statue panel: every bar of the
   stance's kind with the statue's value on it, and the open question of which optional bars a four-foot stance takes
   (§8.12, item 2; no training cost); the first run is a certification run, published as the chain publishes it; a
-  revision after it costs nothing if that stance failed (it is re-judged), and if it certified, its verdict stands under
-  the bars it was judged by and a revision the walk must meet trains the stance again (an 11M stance, about 16-24 h on
-  Colab at 4 environments in one process, projected from the speed measured at the 100,000-step evaluation cadence, §8,
-  "Built in commit 5"; the 20-40 h of "Training cost", below, is the estimate made before it) and the walk again if it
-  trained on that stance. The walk starts only once its stance is certified and published, with the warm-start noise
-  scan first (D-D72; `docs/NEXT_STEPS.md` §3), and in a later session than the stance: since main 02d5551e the notebook
-  trains one behaviour a session (D-D79; §3, "What commit 5 takes into account"), so the stance trains in a session of
-  its own (`BEHAVIOR = "stance"`, the default) and the walk in a later one (`BEHAVIOR = "walk"`) from the certified
-  stance through `TRUNK_FROM`. D40's revision reaches the stance bars. That the walk bars move only with main's is this
-  record's reading of D52, which puts the walk on main's shared gate but does not say that D40's revision stops at the
-  stance; the revision reaches the walk only through D40's report-only 2000 and 550.
+  revision after it costs nothing if that stance failed (it can be re-judged; whether it is, is part of D40's
+  revision), and if it certified, its verdict stands under the bars it was judged by and a revision the walk must meet
+  trains the stance again (an 11M stance, about 16-24 h on Colab at 4 environments in one process, projected from the
+  speed measured at the 100,000-step evaluation cadence, §8, "Built in commit 5"; the 20-40 h of "Training cost",
+  below, is the estimate made before it) and the walk again if it trained on that stance. The walk starts only once its
+  stance is certified and published, with the warm-start noise scan first (D-D72; `docs/NEXT_STEPS.md` §3), and in a
+  later session than the stance: since main 02d5551e the notebook trains one behaviour a session (D-D79; §3, "What
+  commit 5 takes into account"), so the stance trains in a session of its own (`BEHAVIOR = "stance"`, the default) and
+  the walk in a later one (`BEHAVIOR = "walk"`) from the certified stance through `TRUNK_FROM`. D40's revision reaches
+  the stance bars. That the walk bars move only with main's is this record's reading of D52, which puts the walk on
+  main's shared gate but does not say that D40's revision stops at the stance; the revision reaches the walk only
+  through D40's report-only 2000 and 550. **Decided (D60, D61, 29 Nov 2026):** the owner reviewed the bars and approved
+  the twelve as written, added four optional guards at the T. rex's values and no statue-relative reward rail (D60);
+  the first stance run is judged on these, fixed before it, and D40's revision follows it; the 0.8 mm window drift bar
+  is kept and, if a stance that looks sound fails on it, is revised after that run. The first stance runs on the
+  notebook as it is, `N_ENVS = 4` in one process, and a stance the session cap stops is continued in a second session
+  with the notebook's resume (`RESUME_STAGE = "stance"`) (D61).
 
 **Training cost and the number of environments (D55).** Main's notebook trains with `N_ENVS = 4` (its configuration
 cell; "notebook defaults unless stated (`N_ENVS = 4`, ...)", `docs/NEXT_STEPS.md:536-538`), a notebook setting no stage
@@ -1335,7 +1363,9 @@ asks for 8 environments on a runtime with 8 or more CPUs, as the build's runs us
 fb1e80c8), and says why; otherwise it keeps main's 4. Measured in commit 5 (§8, "Built in commit 5"): at main 02d5551e's
 100,000-step cadence the stance projects to about 16-24 h on Colab at 4 environments in one process, 8 in one process do
 not shorten it and the notebook runs no subprocess environments, so the README keeps main's 4 and names the notebook's
-resume for a stance the session cap stops.
+resume for a stance the session cap stops. **Decided (D61, amending D55, 29 Nov 2026):** the first stance runs on the
+notebook as it is, `N_ENVS = 4` in one process; if the session cap stops it, it is continued in a second session with
+the notebook's resume (`RESUME_STAGE = "stance"`). The README does not ask for 8, and the notebook does not change.
 
 **Samples per update: a declared deviation, not pinned.** The PPO block keeps the build's per-env rollout, `n_steps =
 1024`, and its minibatch of 2048. At main's 4 environments an update takes 4 x 1024 = 4096 samples, half the build's 8 x
@@ -1652,7 +1682,8 @@ shared SB3 files (§5).
 - `docs/SPECIES_NAMING.md` row; root `README.md` prose under the generated table; the docstring of
   `environments/shared/scripts/warm_start_noise_scan.py` (`:13`, `:133`: "seven models" becomes eight);
   `docs/NEXT_STEPS.md` §3 gains the robot's item (its first stance session under its gate, after the owner's review of
-  the bars, D54, at the environment count D55 sets; then the noise scan and, in a later session, the walk);
+  the bars, D54 and D60, at the environment count D55 sets as D61 amends it; then the noise scan and, in a later
+  session, the walk);
   `docs/ROADMAP.md` Phase 6 (M9); `CHANGELOG.md`. The landing itself is recorded only in the consolidation plan's status
   table and the CHANGELOG (`tests/test_landing_records.py`). No new Drive reader or writer, so `docs/DRIVE_LAYOUT.md` is
   unchanged.
@@ -1702,11 +1733,11 @@ description, as §9's gates are. No pass is claimed before a tool's output shows
    heading of either panel (for example a capsule sole read as lifted, so that all-feet support falls under 0.98,
    touchdown chatter above 0.25 per foot per second, or fewer than 37 of 40 seeds clean at all six headings); or the
    out-of-sample statue failing a measured bar set with its margin. Commit 5 says which, with the output (§8.6).
-2. **The stance bars on the statue panel, for the owner's review (D54).** Every bar of the chosen kind, each with the
-   statue's measured value on it (the worst heading, in sample and out of sample) and marked by its source, from
-   `stance_quality_baseline` and `zero_action_baseline --model-id triceratops_horridus robot --episodes 40 --seed
-   3042` (and the 80 seeds from 3082) at the stance's reset noise, written into the stance TOML with their source and
-   set out for the owner, who reviews them before the first stance run:
+2. **The stance bars on the statue panel, for the owner's review (D54; reviewed 29 Nov 2026, D60).** Every bar of
+   the chosen kind, each with the statue's measured value on it (the worst heading, in sample and out of sample) and
+   marked by its source, from `stance_quality_baseline` and `zero_action_baseline --model-id triceratops_horridus
+   robot --episodes 40 --seed 3042` (and the 80 seeds from 3082) at the stance's reset noise, written into the stance
+   TOML with their source and set out for the owner, who reviews them before the first stance run:
    - under the certificate: the ten required v2 keys, the five **copied** (`min_eval_episodes`,
      `min_clean_stance_lcb`, `min_all_feet_support`, `max_touchdown_rate`, `max_actuator_saturation_fraction`) and
      the five **measured**, with their margins (`settle_steps`, `max_settle_airborne_substeps`,
@@ -1729,7 +1760,12 @@ description, as §9's gates are. No pass is claimed before a tool's output shows
      `max_window_peak_floor_force_bw`, the four that count feet or depend on the plant re-derived on the statue. The
      four sole bars (`max_sole_tilt_deg`, `max_sole_corner_lift_m`, `min_sole_contacts`, `max_sole_cop_fore_aft`) are
      excluded, since with no sole they would fail every episode, and the hop watch is not taken, the implementer's
-     choice, which the owner may reverse (§8.6, "The certificate's optional keys").
+     choice, which the owner may reverse (§8.6, "The certificate's optional keys"). **Decided (D60, 29 Nov 2026):**
+     four of the candidates, at the T. rex's values: `max_foot_contact_fraction` 0.02, `max_phantom_support_fraction`
+     0.05, `max_nonfoot_load_fraction` 0.02 and `max_episode_yaw_change_deg` 25.0; none of the other candidates; no
+     statue-relative reward rail. D60 does not touch the rest: the four sole bars stay excluded and the hop watch
+     stays not taken (the implementer's choice; the owner did not ask for it at the D54 review). The fallback's
+     question is moot: the four-foot check passed (item 1; §8, "Built in commit 5").
 
    With them, the walk statue panel (`--stage 2`): its survival and speed ratio (§8.6) and its mean reward and length,
    reported beside D40's 2000 and 550 (D52).
@@ -1738,7 +1774,8 @@ description, as §9's gates are. No pass is claimed before a tool's output shows
    on a machine whose CPU count is recorded; env steps/s scaled to 11M, plus the certificate and the bundle, against one
    Colab session of about 24 h and main's 19h31m for the Compsognathus robot. If 4 environments would not fit, the
    README asks for 8 on a runtime with 8 or more CPUs (§8.6). The figure is given with its machine: a sandbox's
-   throughput is not Colab's.
+   throughput is not Colab's. D61 amends this: the README does not ask for 8, and the first stance runs at the
+   notebook's 4 in one process, resuming in a second session if the cap stops it (§8.6, "Training cost").
 4. **The live-model readers handed over by §6** (commit 3's hand-off: §6, "Pushes, settle, readers" and the last item
    of "Built in commit 3"). On the merged tree the readers are `body_weight_n` from `body_subtreemass`
    (`floor_contact/morphology.py:498`), `actuator_force_limits` (`gait/balance_telemetry.py:128-131`),
@@ -1759,7 +1796,9 @@ description, as §9's gates are. No pass is claimed before a tool's output shows
 **Built in commit 5, where it differs from the text above** (changed after the build and its review, not after any
 training result; every figure here was measured on the derived asset with MuJoCo 3.10.0 on the robot's committed
 stage configs, 28 Nov 2026, but the training speed's yardsticks, main's T. rex and Compsognathus robot on their own
-configs, and the training speed itself, measured again on 29 Nov 2026 after the merge onto the 02d5551e head):
+configs, and the training speed itself, measured again on 29 Nov 2026 after the merge onto the 02d5551e head, and
+the statue panels re-run at the final sixteen gate keys on 29 Nov 2026, on the stance config with the four guards D60
+added, before it was committed; its gate sha256 182fd039 is the committed one ("The owner's review (D60, D61)", below)):
 
 - **The four-foot check passed, so the stance takes `stance_quality_heading/v1` (D52; §8.12, item 1).** On the
   zero-action statue with the stance's feature block (an evaluation env: per-body draws, 10 ms delay, noise on), at
@@ -1777,7 +1816,9 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
   out-of-sample panel's `GATE: PASS` was printed under those placeholders; it is judged at the final bars from its
   worst values, each of which clears its bar: 0.000426 m (bar 0.0008), 0.2155 (0.17), 0 (0) and 1.124 (1.23).
   `settle_steps` is the split the others read, not a bar. The panels took 718 s (40 seeds) and 1497 s (80 seeds) on
-  one CPU of the shared sandbox.
+  one CPU of the shared sandbox. The four guards D60 added after them were not declared on either panel; their
+  statistics read 0, 0, 0 and 0.658 deg at worst out of sample (bars 0.02, 0.05, 0.02 and 25.0), and the panels'
+  re-run at the final bars is in "The owner's review (D60, D61)", below.
 - **The stance backstop also takes the two precedents' detector settings.** §8.6 names three keys of the T. rex's and
   the Velociraptor's backstop (the reference, the 0.45 fraction and the 1M-step warm-up); both stances also set
   `collapse_min_evals = 10`, `collapse_patience = 10` and `collapse_drop_fraction = 0.5`
@@ -1790,10 +1831,13 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
   Without them the detector runs at the code defaults, 12, 8 and 0.4
   (`curriculum/early_stopping.py:collapse_settings_from_config`), a tighter patience and drop fraction than any stance
   declares, which that function's docstring says aborts healthy runs. The robot's stance declares all three, copied;
-  they are in the table of stance bars for the owner's review (D54).
-- **The stance bars, for the owner's review before the first stance run (D54; §8.12, item 2).** Written into
-  `configs/triceratops_horridus/robot/stance.toml` with their sources; the statue's value is the worst over the six
-  headings (all six read the same), in sample (seeds 3042-3081) and out of sample (3082-3161):
+  they are in the table of stance bars put to the owner (D54). D60 approves the twelve bars and adds four guards; it
+  leaves the backstop as the implementer chose it.
+- **The stance bars, put to the owner before the first stance run (D54; §8.12, item 2) and reviewed on 29 Nov 2026
+  (D60).** Written into `configs/triceratops_horridus/robot/stance.toml` with their sources; the statue's value is the
+  worst over the six headings (all six read the same), in sample (seeds 3042-3081) and out of sample (3082-3161). On
+  29 Nov 2026 the owner approved the twelve bars as written and added the four optional guards in the table (D60;
+  "The owner's review (D60, D61)", below); the backstop's rows stay as the implementer chose them:
 
   | Bar | Value | Source | Statue in sample | Statue out of sample |
   |---|---|---|---|---|
@@ -1809,6 +1853,10 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
   | `min_foot_load_share` | 0.17 | measured: 0.8 x lightest (0.172, rounded down) | 0.2153 | 0.2155 |
   | `min_avg_reward` | 900.0 | D52's rail (D40) | 1500.00 +/- 0.00 | 1500.00 +/- 0.00 (`zero_action_baseline`, 80 seeds) |
   | `min_full_horizon_fraction` | 0.95 | D52's rail (D40) | 1.000 | 1.000 |
+  | `max_foot_contact_fraction` | 0.02 | the T. rex's (D60; `configs/tyrannosaurus_rex/anatomical/stance.toml:807`) | 0 | 0 |
+  | `max_phantom_support_fraction` | 0.05 | the T. rex's (D60; `:809`) | 0 | 0 |
+  | `max_nonfoot_load_fraction` | 0.02 | the T. rex's (D60; `:811`) | 0 | 0 |
+  | `max_episode_yaw_change_deg` | 25.0 | the T. rex's (D60; `:877`) | 0.594 deg | 0.658 deg |
   | `collapse_peak_floor_reference` | 1500.0 | the statue's stance reward (`zero_action_baseline --stage 1 --episodes 40 --seed 3042`) | 1500.00 +/- 0.00, 40/40 | |
   | `collapse_peak_floor_fraction` | 0.45 | the T. rex's and Velociraptor's (floor 675.0) | | |
   | `collapse_peak_warmup_timesteps` | 1000000 | the T. rex's and Velociraptor's | | |
@@ -1817,7 +1865,8 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
   | `collapse_drop_fraction` | 0.5 | the T. rex's and Velociraptor's (the code default is 0.4) | | |
   | `statue_constants_physics_revision` | 1 | | | |
 
-  The candidates, for the same review, none declared (statue values, worst heading, in sample / out of sample; the
+  The candidates, for the same review, none declared when it was set out; four are now declared, the rows marked D60
+  in the table above, and the others stay out (statue values, worst heading, in sample / out of sample; the
   biped certificates' values in brackets): `max_foot_contact_fraction` 0 / 0 [0.02]; `min_support_geom_duty` 1 / 1
   [0.50] and `min_support_geom_coverage` 1 / 1 [0.80] (one number on this foot); `min_foot_load_share_windowed`
   0.2122 / 0.2116 [0.35 on two feet, 0.7 of an even share: 0.175 on four]; `min_foot_load_share_statue_ratio` 1 by
@@ -1828,7 +1877,8 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
   0.594 / 0.658 [25.0]; `max_hop_or_fall_episodes` 0 / 0 [1]; `max_window_airborne_substeps` 0 / 0 [40];
   `max_window_peak_floor_force_bw` 1.038 / 1.060 [2.0]. None is NaN on four feet. The spawn-grace peak (report-only)
   reads 3.12 / 3.39 body weights. No scripted hack check has run on four feet. The statue-relative reward rail
-  `min_avg_reward_statue_ratio` and the hop watch stay out, as §8.6 sets out.
+  `min_avg_reward_statue_ratio` stays out (D60); the hop watch stays not taken (the implementer's choice; the owner
+  did not ask for it at the D54 review; §8.6).
 - **The walk statue panel (`--stage 2`; §8.12, item 2).** `zero_action_baseline --stage 2 --episodes 40 --seed 3042`:
   1689.24 +/- 656.44, 40 of 40 to the horizon, length 1000. On the certification plan (20 cruise and 5 stand episodes
   from 3042, `roll_command_panel` with the zero action): the cruise family survives 20/20 at 1503.29 +/- 7.62 a
@@ -1921,7 +1971,9 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
     the notebook's resume (its section 5, `RESUME_STAGE = "stance"`, from the newest 100,000-step checkpoint, then
     judged; main's T. rex seed-43 stance was judged on a resume after the cap, `docs/NEXT_STEPS.md:446`); and says that
     8 help only in subprocess environments, a notebook change. The route, that resume or subprocess environments in
-    the notebook, is put to the owner at the D54 review (§11).
+    the notebook, is put to the owner at the D54 review (§11). **Decided (D61, amending D55, 29 Nov 2026):** the
+    notebook as it is, `N_ENVS = 4` in one process, with that resume in a second session if the cap stops the stance;
+    the README does not ask for 8, and the notebook does not change. The figures above stay as measured and projected.
   - **Superseded.** On commit 5's own tree at a232da31's 50,000-step cadence (28 Nov 2026, the same sandbox, three
     sessions) this stance ran at 481.8-508.9 steps/s between evaluations and 90.7-93.3 s an evaluation, 11.5-12.0 h
     with 220 evaluations, and scaled by the T. rex (a232da31 and 820dbda, critic phase off) and the Compsognathus robot
@@ -1931,6 +1983,47 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
     session" were that sandbox's projection, not a Colab figure. D55's 2.2x physics cost is not pinned: through the
     trainer, at the same cadence, the stance costs 1.30-1.58 times the Compsognathus robot's here (10.8-10.9 h against
     8.31 h at the merged tree's code and 6.88-7.42 h at 03d3a54), 1.37-1.66 times on 28 Nov.
+- **The owner's review (D60, D61), 29 Nov 2026.** The owner answered the D54 review with the question tool (§2, rows
+  D60 and D61). D60: the twelve bars approved as written (the five copied, the five measured on the statue, D52's 900
+  reward and 95 % full-horizon rails); four of the candidate optional keys added at the T. rex's values
+  (`configs/tyrannosaurus_rex/anatomical/stance.toml:807-811`, `:877`): `max_foot_contact_fraction` 0.02,
+  `max_phantom_support_fraction` 0.05, `max_nonfoot_load_fraction` 0.02 and `max_episode_yaw_change_deg` 25.0; none
+  of the other candidates; no statue-relative reward rail. The first stance run is judged on these, fixed before it,
+  and D40's revision follows it (D54); the 0.8 mm window drift bar is kept and, if a stance that looks sound fails on
+  it, is revised after that run. D61, amending D55: the first stance runs on the notebook as it is (`N_ENVS = 4`, one
+  process) and, if the session cap stops it, is continued in a second session with the notebook's resume
+  (`RESUME_STAGE = "stance"`); the README does not ask for 8, and the notebook does not change. So
+  `configs/triceratops_horridus/robot/stance.toml` now declares 16 gate keys (`:91-126`): the ten required v2 keys
+  (five copied, five measured, `settle_steps` among them as the split the others read), D52's two rails and the four
+  guards; beside them the collapse backstop's six keys with `statue_constants_physics_revision` (`:130-139`) and
+  `required_consecutive` (`:141`). `test_robot_env.py` pins the sixteen and the backstop in `STANCE_BARS`, and that
+  no statue ratio is declared; `test_species_catalog.py` pins the four in the catalog's exported gate. In the
+  generated files the four reach the robot's stance row of `docs/SPECIES_CATALOG.md` and
+  `website/src/data/species.generated.json`, and in `configs/digest_snapshot.generated.txt` the robot stance's
+  `gate_sha256` and its two `stage_config_view_sha256` lines move (its `task_sha256` does not). The statue panels
+  re-run at the final bars (simulation, zero action; measured 29 Nov 2026 on 79141337 with the stance config as
+  committed here, before its commit; the four guards at `stance.toml:120-126`): `stance_gate_report.py --species
+  triceratops_horridus --embodiment robot --stage 1 --zero-action` at -90, -45, 0, 45, 90 and 180 degrees, `--seed 3042
+  --episodes 40` in sample and `--seed 3082 --episodes 80` out of sample. Both reports read the sixteen gate keys as
+  written (gate sha256 182fd039, the snapshot's new `gate_sha256`; task sha256 1c41ef61, unchanged), and both report
+  files (`stance_heading_report.txt`) end on `GATE: PASS`: in sample 40 of 40 seeds clean at every heading, grouped
+  LCB95 0.9278 (bar 0.80), 240/240 episodes; out of sample 80 of 80, LCB95 0.9632, 480/480. The in-sample run's own
+  last lines are `GATE: PASS` and the three files it wrote; the out-of-sample run's are its NOTE, "seeds 3082-3161 are
+  not the certification panel (3042-...): this grid is an audit ..., and the judge refuses it as the gate's evidence",
+  and its WARNING, "--episodes 80 differs from the stage's min_eval_episodes 40. The bound's power is specified at the
+  latter; this panel does not certify what the gate claims". On both panels, at every heading, each of the eleven
+  per-episode criteria and the horizon has 0 failing episodes, every episode read at `settle_steps` 24, and both rails
+  hold (mean reward 1500.0 against 900, full-horizon fraction 1.000 against 0.95); the in-sample panel is the 40 seeds
+  `min_eval_episodes` names, and its bound clears `min_clean_stance_lcb`. The four guards' worst values over the six
+  headings, in / out of sample: `max_foot_contact_fraction` 0 / 0 (bar 0.02), `max_phantom_support_fraction` 0 / 0
+  (0.05), `max_nonfoot_load_fraction` 0 / 0 (0.02) and `max_episode_yaw_change_deg` 0.594 / 0.658 deg (25.0). The
+  twelve read as on 28 Nov (the four-foot check, above). D60's "tightest bar", the 0.8 mm window drift, is the owner's
+  word for the bar, not for the statue's margin on it: out of sample the statue reads 0.000426 m on it, 53 % of the bar
+  (0.000196 m, 25 %, in sample); of the measured bars, apart from the settle airborne count (0 against 0, structural),
+  the settle peak is the closest to its bar, 1.124 against 1.23 out of sample (91 %; 1.068, 87 %, in sample). The
+  panels took 890 s and 1722 s, run at the same time as two one-thread processes on the shared 4-CPU sandbox (718 s and
+  1497 s on 28 Nov). The second none-stage golden fixture passes as committed (`none_stage_rollout_golden.py --added`:
+  "0 difference(s), exact comparison of 1 stages"), so it was not recaptured.
 - **The live-model readers (§8.12, item 4).** The stance report's `run_panel` and the command-tracking panel both
   build their floor-truth `Morphology` after plant validation and before the first reset, so their body weight is
   the nominal plant's (125.08 N) on a randomised evaluation env; a `Morphology` built after a randomised reset reads
@@ -2055,8 +2148,8 @@ configs, and the training speed itself, measured again on 29 Nov 2026 after the 
     8 subprocess environments: it keeps main's 4 and names the notebook's resume for a stance the session cap stops.
     §8.6 ("The first run", "Training cost"), §11 and `docs/NEXT_STEPS.md` §3 item 5 give the same projection and route;
     §8.12 item 3, the measurement's design, already names both cadences. (3) The collapse counts: `collapse_min_evals`
-    20 becomes 10 in `configs/triceratops_horridus/robot/stance.toml:119`, with main's comment (about 1M steps, 10
-    evaluations x 100k), and `collapse_patience` stays 10, a count, its comment saying so (`:120-121`), as on the
+    20 becomes 10 in `configs/triceratops_horridus/robot/stance.toml:133`, with main's comment (about 1M steps, 10
+    evaluations x 100k), and `collapse_patience` stays 10, a count, its comment saying so (`:134-135`), as on the
     T. rex's and the Velociraptor's stances; the table of stance bars and the detector-settings item above say so,
     and `test_robot_env.py` pins the three detector keys in `STANCE_BARS` and the wait as 1M steps at
     `constants.DEFAULT_EVAL_FREQ`. (4) One behaviour a session: the README's Training section, the model page
@@ -2307,7 +2400,8 @@ moot: there is no arrival bonus (D50).
 D54, with D50 and D51; D40 amended); point 3 is moot (D50). Of point 6, the recipes were decided on 27 Nov 2026 (D42;
 their D32 scope by D53 on 28 Nov 2026) and the animal page on 28 Nov 2026 (D56); its other two parts, the head-and-tail
 fold and the statue warm start, were taken as the design recommended them and never put to the owner as rows. D55
-(the environment count) answers no point of the first design. What is still open follows them.
+(the environment count, amended by D61) answers no point of the first design. The stance-bar review of point 2 (D54)
+was held on 29 Nov 2026 (D60). What is still open follows them.
 
 1. `docs/hardware/README.md` says only an adopted design becomes a species' robot model (2026-11-26). Commit 5 makes
    the 60 cm design `triceratops_horridus/robot` in simulation (D32, D36) and updates the page. **Decided (D41):** the
@@ -2319,7 +2413,9 @@ fold and the statue warm start, were taken as the design recommended them and ne
    fastest command (D51); the walk bars then move only with main's, on this record's reading of D52 (§8.6). The owner
    reviews every stance bar, with the statue's measured value on it, before the first stance run, which is published
    as main's chain publishes it; a revision after it costs nothing if that stance failed and retrains a certified one
-   (§8.6).
+   (§8.6). **Decided (D60, 29 Nov 2026):** the owner reviewed them, approved the twelve as written, added four
+   optional guards at the T. rex's values and no statue-relative reward rail; the first stance run is judged on these,
+   fixed before it, and D40's revision follows it (§8.6, "The certificate's optional keys").
 3. The first design's arrival bonus counted the heading term (1.8 per step), and it left open whether a walker passing
    more than 0.3 m to the side of the target out-earns one that arrives. **Moot (D50):** main has no target and the
    robot no course, so there is no side to pass and no arrival to pay; the walk is judged on command tracking over
@@ -2339,36 +2435,37 @@ fold and the statue warm start, were taken as the design recommended them and ne
    That the statue passes the stance under either kind of D52 is an expectation that §8.12 (items 1 and 2) measures,
    not a pass (§8.6).
 
-**Still open.** No owner decision is pending now. The owner's next decisions come at two reviews: the stance bars
-before the first stance run (D54), which also takes the owner's questions listed below, and D40's revision after it.
+**Still open.** No owner decision is needed before the first stance run: the stance-bar review that D54 set and the
+route of the first stance were decided on 29 Nov 2026 (D60, D61; the second item below). The owner's next decision is
+D40's revision after the first stance run (D54). D42's strict reading (below) is still the owner's to give, and no row
+answers it; it does not hold up the first stance run, since the record keeps its reading and the one shared test
+change it bears on is put to main's maintainer with the others (below).
 
 - Measured in commit 5 (§8.12; the outcomes are in §8, "Built in commit 5"): the four-foot check, and so the stance
-  kind (item 1, D52); the stance bars on the statue panel (item 2, D54); the training speed (item 3, D55); the
-  live-model readers, and the stance report's and the command-tracking panel's body weight against the nominal
-  plant's (item 4); the values the tests need, among them the window's leg length, the `WILD_ACTION_SCALES` entry,
-  whether the harness's fixed kick topples the robot, `PAIRED_ENDS`, the standing tests under every feature and the
-  whole shared suite on the robot's real configs (item 5).
-- For the owner, at the D54 review before the first stance run: every stance bar with the statue's value on it (§8.12,
-  item 2); under the certificate, which of the biped certificates' optional keys a four-foot stance takes, of the
-  candidates `max_foot_contact_fraction` (against stacked feet), `min_support_geom_duty` and `min_support_geom_coverage`
-  (the padless foot's bars), `min_foot_load_share_windowed`, `min_foot_load_share_statue_ratio`,
-  `max_phantom_support_fraction`, `max_nonfoot_load_fraction`, `max_settle_stance_width_change_m`,
-  `max_settle_touchdowns`, `max_episode_yaw_change_deg`, `max_hop_or_fall_episodes` and the window hop pair
-  (`max_window_airborne_substeps`, `max_window_peak_floor_force_bw`), with the four sole bars excluded (no sole to read)
-  and the hop watch not taken unless the owner asks for it (§8.6, "The certificate's optional keys"), and whether to add
-  the statue-relative reward rail D52 does not name (§8.6); under the fallback, whether the first stance run trains on
-  the reward rail after the review or waits for the D-D74 revision (D52 says only "until revised"; this record reads the
-  revision as D-D74's, §8.6); if D42's "no shared test changes" is read strictly, the one shared test change the recipes
-  need, the terrain-scale test's control step (§8.7); and how the first stance fits a Colab session (D55): at the
-  notebook's 4 environments in one process it projects to about 16-24 h on Colab before its certificate and bundle
-  (about 15.6-17.0 h scaled from the T. rex's two r10 heading-certificate stances, about 21.9-23.8 h from the
-  Compsognathus robot's September stance, each timed on the sandbox at its own commit and the 50,000-step cadence it
-  trained at, the robot at main 02d5551e's 100,000; the factor depends on the model; §8, "Built in commit 5"), so inside
-  one ~24 h session at the T. rex's scaling and at the cap at the Compsognathus robot's. Eight environments do not
-  shorten it in one process and help only in subprocess environments, which the notebook does not set, so the README
-  keeps main's 4 rather than ask for 8 (D55), and the route is the owner's: the notebook as it is, with its resume in a
-  second session if the cap stops the stance, or subprocess environments in the notebook, a notebook change outside
-  commit 5.
+  kind (item 1, D52); the stance bars on the statue panel (item 2, D54; reviewed, D60); the training speed (item 3,
+  D55); the live-model readers, and the stance report's and the command-tracking panel's body weight against the
+  nominal plant's (item 4); the values the tests need, among them the window's leg length, the `WILD_ACTION_SCALES`
+  entry, whether the harness's fixed kick topples the robot, `PAIRED_ENDS`, the standing tests under every feature and
+  the whole shared suite on the robot's real configs (item 5).
+- Decided at the D54 review, 29 Nov 2026 (D60, D61; §2): every stance bar with the statue's value on it (§8.12, item
+  2), the twelve approved as written; of the biped certificates' optional keys, `max_foot_contact_fraction` 0.02,
+  `max_phantom_support_fraction` 0.05, `max_nonfoot_load_fraction` 0.02 and `max_episode_yaw_change_deg` 25.0 taken
+  at the T. rex's values, and none of the other candidates (`min_support_geom_duty`, `min_support_geom_coverage`,
+  `min_foot_load_share_windowed`, `min_foot_load_share_statue_ratio`, `max_settle_stance_width_change_m`,
+  `max_settle_touchdowns`, `max_hop_or_fall_episodes` and the window hop pair); no statue-relative reward rail (D60).
+  D60 does not touch the rest: the four sole bars stay excluded and the hop watch stays not taken (the implementer's
+  choice; the owner did not ask for it at the D54 review; §8.6, "The certificate's optional keys"). The
+  fallback's question, whether a first stance on the reward rail waits for the D-D74 revision, is moot: the four-foot
+  check passed. How the first stance fits a Colab session (D61, amending D55): at the notebook's 4 environments in one
+  process it projects to about 16-24 h on Colab before its certificate and bundle (about 15.6-17.0 h scaled from the
+  T. rex's two r10 heading-certificate stances, about 21.9-23.8 h from the Compsognathus robot's September stance; §8,
+  "Built in commit 5"), and it runs on the notebook as it is, continued in a second session with the notebook's resume
+  (`RESUME_STAGE = "stance"`) if the cap stops it; the README does not ask for 8, and the notebook does not change.
+- Open to the owner, D42's "no shared test changes": this record reads it as set against the other option, exempting
+  the two steering recipes, so the one shared test change the recipes need, the terrain-scale test's control step
+  (§8.7, §8.9), is made. No row answers whether D42 was meant strictly (D42, 27 Nov 2026, is the row itself; D53 cites
+  it only for the recipes, and D60 and D61 do not touch it), so the record keeps its reading, and a strict reading is
+  still the owner's to give.
 - For main's maintainer, asked with commit 5: whether a new model may land on `reward_and_length/v1` and still get a
   stance session (only if D52's fallback is taken; `docs/NEXT_STEPS.md` §3, D-D74); which branch of D-D64's window
   rule a quadruped with no reference walk takes (the bipeds' Froude branch is used, 1.10 s, §8.6); and the shared test
@@ -2394,5 +2491,6 @@ before the first stance run (D54), which also takes the owner's questions listed
 - After the first walk: its learned stride against the 1.10 s window, which the bipeds' Froude rule set with no
   reference walk on this plant (a stride longer than the window raises the boxcar's residual sway steeply, D-D64 (1));
   a change to the window trains the walk again (§8.6).
-- After the first run, with the owner: D40's revision of the stance bars, as D54 sets out; on this record's reading of
-  D52 the walk bars move only with main's.
+- After the first run, with the owner: D40's revision of the stance bars, as D54 sets out, the 0.8 mm window drift bar
+  among them if a stance that looks sound fails on it (D60); on this record's reading of D52 the walk bars move only
+  with main's.

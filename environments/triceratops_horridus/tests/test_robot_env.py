@@ -368,11 +368,14 @@ def test_the_zero_action_statue_survives_and_does_not_walk_on_the_certification_
 # ---------------------------------------------------------------------------------------------------- the gates
 def test_the_stance_gate_is_the_kind_the_four_foot_check_chose_with_its_bars():
     """Provisional (D40, D52, D54): the six-heading certificate with D40's 900 reward and 95% full-horizon rails, its
-    five copied bars and its five bars measured on the robot's own statue panel (design record §8.12)."""
+    five copied bars and its five bars measured on the robot's own statue panel (design record §8.12), and the four
+    optional guards the owner added at the D54 review, with no statue-relative reward rail (D60)."""
     curriculum = load_stage_config(MODEL, "stance")["curriculum_kwargs"]
     assert curriculum["gate_kind"] == "stance_quality_heading/v1"
     assert curriculum["timesteps"] == 11_000_000
     assert {key: curriculum[key] for key in STANCE_BARS} == STANCE_BARS
+    # D60: no statue-relative reward rail, and no other statue ratio (the gate rolls no statue panel).
+    assert not {"min_avg_reward_statue_ratio", "min_foot_load_share_statue_ratio"} & set(curriculum)
     # The backstop waits about 1M steps at the in-training evaluation cadence, as the two precedents' do (D-D79 (4)).
     assert curriculum["collapse_min_evals"] * DEFAULT_EVAL_FREQ == 1_000_000
     text = (CONFIGS / "stance.toml").read_text(encoding="utf-8")
@@ -380,9 +383,10 @@ def test_the_stance_gate_is_the_kind_the_four_foot_check_chose_with_its_bars():
 
 
 #: The stance gate's bars (configs/triceratops_horridus/robot/stance.toml), each pinned here: the five copied from the
-#: biped certificates, the five measured on the robot's statue panel, D52's two rails and the collapse floor's keys,
-#: with the detector counts copied from the T. rex's and the Velociraptor's stances (10 evaluations at the 100,000-step
-#: cadence since main 02d5551e, 20 at 50,000 before; the patience a count of 10).
+#: biped certificates, the five measured on the robot's statue panel, D52's two rails, the four optional guards at the
+#: T. rex's values (D60) and the collapse floor's keys, with the detector counts copied from the T. rex's and the
+#: Velociraptor's stances (10 evaluations at the 100,000-step cadence since main 02d5551e, 20 at 50,000 before; the
+#: patience a count of 10).
 STANCE_BARS = {
     "min_eval_episodes": 40,
     "min_clean_stance_lcb": 0.80,
@@ -396,6 +400,10 @@ STANCE_BARS = {
     "min_foot_load_share": 0.17,
     "min_avg_reward": 900.0,
     "min_full_horizon_fraction": 0.95,
+    "max_foot_contact_fraction": 0.02,
+    "max_phantom_support_fraction": 0.05,
+    "max_nonfoot_load_fraction": 0.02,
+    "max_episode_yaw_change_deg": 25.0,
     "collapse_peak_floor_reference": 1500.0,
     "collapse_peak_floor_fraction": 0.45,
     "collapse_peak_warmup_timesteps": 1_000_000,
