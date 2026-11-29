@@ -601,9 +601,11 @@ whose name and RUN_ID line you have checked (8.1).
   8.2  BEFORE SEED 43 STARTS: in Colab, where it shows them (the resources panel), read how many compute units an hour
        the L4 uses and your remaining balance, and send me both. The two runs together project to about 34-53 L4 hours
        (2 x 17-26 h, section 1; a projection), a little more for each run that needs a second session (its setup and
-       up to about 100,000 steps trained again, section 4); seed 42 has already used part of its share. Read by the
-       owner on 29 Nov 2026: the L4 uses about 1.7 compute units an hour, and the balance covers the runs; so the two
-       runs project to about 58-90 units (1.7 x 34-53 h; a projection).
+       up to about 100,000 steps trained again, section 4); seed 42 has already used part of its share. Colab's
+       resources panel, read by the owner on 29 Nov 2026 with both runs going: Colab Pro+, 2666.16 compute units
+       available, a usage rate of about 4.66 units an hour for the 2 active sessions (about 2.33 an hour each; the
+       owner's first reading, about 1.7 an hour, is superseded). So the two runs project to about 80-125 units
+       (2.33 x 34-53 h; a projection), under 5 % of the balance.
 
   8.3  WHAT CHANGES against sections 1-7, and nothing else:
        - A second Colab session, beside the first; the first goes on untouched. Use a separate copy of the notebook:
