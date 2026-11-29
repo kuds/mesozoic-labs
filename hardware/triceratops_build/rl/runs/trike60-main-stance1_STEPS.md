@@ -2,30 +2,26 @@
 PR kuds/mesozoic-labs#708). Decisions D54 (review the stance bars, then run), D60 (the bars) and D61 (the notebook as
 it is, resumed in a second session if the cap stops it), DECISION_LOG.md. Its form follows the own-sensors sheet
 (runs/trike60-ownsensors_STEPS.md). Every notebook name and line below was checked against
-notebooks/sb3_training.ipynb at 79141337 (the file is unchanged in the PR's working tree on 29 Nov 2026); "cell N" is
+notebooks/sb3_training.ipynb at 5bfea296, the PR head of 29 Nov 2026 (the file is the same at 79141337); "cell N" is
 the 0-based cell index in the .ipynb file and "line L" a line of that cell's source. The two lines a stop prints before
 the runtime disconnects, "Flushing Google Drive writes..." and "Disconnecting runtime in 5 seconds...", are not the
-notebook's: environments/shared/notebook_runtime.py prints them (:42, :46), checked there at 79141337.
+notebook's: environments/shared/notebook_runtime.py prints them (:42, :46), checked there at 5bfea296 (the file is
+the same on main 02d5551e).
 
-PLACEHOLDERS FOR THE LEAD, all to be filled before this sheet is marked FINAL:
-  - <PR_HEAD>: the 40 hex characters of the PR #708 head commit, for a run before the merge only. It must declare the
-    four guards D60 added. 79141337 does not: on 29 Nov 2026 the four are in the branch's working tree
-    (configs/triceratops_horridus/robot/stance.toml:117-127), not committed. After the merge REPO_REF is "main".
-  - <RUNTIME>: the Colab runtime type (section 1).
-  - Before FINAL: the sixteen values of 2.2 and the six of 2.3 checked line by line against stance.toml at <PR_HEAD>
-    (and at main once #708 has merged); and the notebook name check (every notebook name and line this sheet quotes,
-    found in notebooks/sb3_training.ipynb; "88 strings checked, 0 missing" at 79141337 on 29 Nov 2026) re-run at
-    <PR_HEAD>, and at main after the merge, with its last line quoted here; and the same search for the two stop lines
-    in environments/shared/notebook_runtime.py at the same commits.
-  - The statue values in 2.2 are the 28 Nov 2026 panels'. The re-run at the final sixteen keys (29 Nov 2026; both
-    report files end on GATE: PASS, with the same values) is in the design record (§8, "Built in commit 5", "The
-    owner's review (D60, D61)") in the branch's working tree: once its commit exists, cite it in 2.2's header, then
-    remove this item.
-Remove this paragraph and the DRAFT line below when the sheet is FINAL. -->
+THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
+  - The PR head is 5bfea296009344e426ac65fc7f8c1bb98cb999b5 (5bfea296), which declares the four guards D60 added
+    (configs/triceratops_horridus/robot/stance.toml:117-127). If the head moves before a run before the merge, the
+    lead checks this sheet again at the new head and tells the owner.
+  - The values of 2.2 and 2.3 against stance.toml at 5bfea296, key by key: "22 values checked (16 bars, 6
+    backstop), 0 differ", and no gate key of the file missing from 2.2; the four other values of 2.3 read as written.
+  - The notebook name check (every notebook name and line this sheet quotes, found in notebooks/sb3_training.ipynb)
+    at 5bfea296: "88 strings checked, 0 missing"; the two stop lines found at notebook_runtime.py:42 and :46.
+  - After the merge, both checks are run again at main before the run (section 1).
+-->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
 
-*** DRAFT SHEET, NOT FOR USE YET: the commit and the runtime type are placeholders. I tell you when it is final. ***
+*** DRAFT SHEET, NOT FOR USE YET: its final check is still running. I tell you when it is final. ***
 
 Everything here is a simulation on Google's computers. Nothing touches the robot. The policy this trains reads
 simulator state the robot's own sensors do not give, so it cannot run on the robot as it is (the robot's README,
@@ -48,9 +44,12 @@ Three rules for the whole sheet (as before):
                   is (D61), and judge it
                   with main's six-heading stance certificate under the bars you approved on 29 Nov 2026 (D60).
                   One run, one seed, the stance only. The walk is a later session with a sheet of its own.
-    The code:     REPO_REF = "main" after the merge; before it, REPO_REF = "<PR_HEAD>".
-    The machine:  Runtime type <RUNTIME>. The time below was scaled from main's own Colab stances: the T. rex's two
-                  ran on a Colab L4 runtime; the Compsognathus robot's runtime type is not recorded.
+    The code:     REPO_REF = "main" after the merge; before it, REPO_REF =
+                  "5bfea296009344e426ac65fc7f8c1bb98cb999b5" (the PR head, 5bfea296). After the merge,
+                  start only once I tell you this sheet's checks passed again at main.
+    The machine:  Runtime type L4 GPU, the notebook's own setting (its file asks for an L4). The time below was
+                  scaled from main's own Colab stances: the T. rex's two ran on a Colab L4 runtime; the Compsognathus
+                  robot's runtime type is not recorded.
     The length:   11,000,000 steps, the stance's budget. Projected at about 16-24 hours on Colab, then about 0.8 h
                   for the certificate and the result bundle. This is a projection, not a measurement on Colab: it
                   scales a 4-CPU test machine's 517-525 steps per second (29 Nov 2026) by main's Colab stances, about
@@ -61,7 +60,7 @@ Three rules for the whole sheet (as before):
     Drive:        My Drive / mesozoic-labs / logs / triceratops_horridus / robot / ppo / trike60-main-stance1
 
     The settings, all in the notebook's cells of section 1 and section 2 (3.4 and 3.5 below):
-      REPO_REF "main" (or "<PR_HEAD>"), SPECIES "triceratops_horridus", EMBODIMENT "robot", BEHAVIOR "stance",
+      REPO_REF "main" (or the PR head above), SPECIES "triceratops_horridus", EMBODIMENT "robot", BEHAVIOR "stance",
       ALGORITHM "ppo", N_ENVS 4, SEED 42, QUICK_TEST False, CRITIC_PHASE False, RUN_ID "trike60-main-stance1";
       everything else as the notebook has it.
 
@@ -72,7 +71,7 @@ Three rules for the whole sheet (as before):
        certificate (gate kind stance_quality_heading/v1), gives the verdict PASS under the bars in
        configs/triceratops_horridus/robot/stance.toml at the commit of the session that judges it: the run's commit,
        which a resume keeps (4.2 pins the second session to it). The bars are listed in 2.2. A PASS counts only if
-       stance.toml at the judging commit holds exactly the sixteen values of 2.2 and the six of 2.3: I check them
+       stance.toml at the judging commit holds exactly the sixteen values of 2.2 and the values of 2.3: I check them
        against that commit before anything is read, and if any differs, no pass is claimed and I tell you.
        The certificate is rolled once, after training, on the checkpoint the notebook hands on (its "robust best"
        when it has one). Nothing is judged during training. It plays the 40 seeds from 3042 at six headings (-90,
@@ -96,7 +95,8 @@ Three rules for the whole sheet (as before):
   2.2  THE BARS: sixteen keys (D60: the twelve approved as written and the four guards added at the T. rex's
        values). Beside each, the statue's value: the robot doing nothing (zero action) in simulation, worst heading,
        seeds 3042-3081 / out of sample 3082-3161, 28 Nov 2026, re-run at these sixteen keys on 29 Nov 2026 with the
-       same values (design record §8, "Built in commit 5"). It shows where each bar sits; it is not this run's result.
+       same values (design record §8, "Built in commit 5", at 5bfea296). It shows where each bar sits; it is not
+       this run's result.
 
        Per-episode bars (the window is steps 24-999 of the 1000; the settle is steps 5-23):
          key                                value      in plain words                                     statue
@@ -148,6 +148,10 @@ Three rules for the whole sheet (as before):
        each more than 50 % below that peak (about 1,000,000 steps at one evaluation every 100,000) stop the
        training. A line starting "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still
        rolls the certificate on the checkpoint it hands on, and that verdict decides, as in 2.1.
+       Also fixed in stance.toml, and checked with the rest: gate_kind "stance_quality_heading/v1", timesteps
+       11000000, statue_constants_physics_revision 1 (the physics revision the 1500.0 was measured on) and
+       required_consecutive 3 (in the file's words, "scheduler hysteresis only"; this certificate is rolled once,
+       after training).
 
   2.4  NOT PASSED. The stance has not passed if any of these holds:
          (a) the verdict is FAIL;
@@ -177,16 +181,17 @@ Three rules for the whole sheet (as before):
 
   3.1  Open this address:
          after the merge:   https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb
-         before the merge:  https://colab.research.google.com/github/kuds/mesozoic-labs/blob/<PR_HEAD>/notebooks/sb3_training.ipynb
+         before the merge:  https://colab.research.google.com/github/kuds/mesozoic-labs/blob/5bfea296009344e426ac65fc7f8c1bb98cb999b5/notebooks/sb3_training.ipynb
        Expect a notebook titled "Mesozoic Labs — Stable-Baselines3 Training".
 
   3.2  Menu File > Save a copy in Drive. Name the copy "trike60-main-stance1". Work in that copy, and use the same
        copy for the second session if section 4 is needed.
 
-  3.3  Menu Runtime > Change runtime type. Choose <RUNTIME>. Save.
+  3.3  Menu Runtime > Change runtime type. It should read L4 GPU, the notebook's own setting; if not, choose L4 GPU.
+       Save. If L4 GPU is not offered, stop and tell me.
 
   3.4  Section "1. Setup & Installation", its first code cell ("# Install dependencies ..."). Set:
-         REPO_REF           "main"          (before the merge: "<PR_HEAD>")
+         REPO_REF           "main"          (before the merge: "5bfea296009344e426ac65fc7f8c1bb98cb999b5")
 
   3.5  Section "2. Configuration", the code cell that starts "# ===== SPECIES SELECTION =====". Set exactly:
          SPECIES            "triceratops_horridus"     (changed; in the menu)
@@ -216,7 +221,8 @@ Three rules for the whole sheet (as before):
   3.8  Check these lines as they appear:
        (a) Section 1:
              Repository ref: main; commit: <40 characters>
-           Write the 40 characters down and send them to me (before the merge both read <PR_HEAD>). Then:
+           Write the 40 characters down and send them to me (before the merge both read
+           5bfea296009344e426ac65fc7f8c1bb98cb999b5). Then:
              Colab setup complete (EGL rendering enabled).
        (b) Section 2:
              Model: Triceratops horridus (Robot)
@@ -344,7 +350,7 @@ Three rules for the whole sheet (as before):
     - The run folder copied into my working storage, and every file checked against the sha256 that
       artifact_manifest.json records for it.
     - First the record: the commit of each session (each "Repository ref" line, and stage_config.json's git_commit);
-      the sixteen keys of 2.2 and the backstop of 2.3 in stance.toml at the judging commit, line by line; SEED 42,
+      the sixteen keys of 2.2 and the values of 2.3 in stance.toml at the judging commit, line by line; SEED 42,
       N_ENVS 4, CRITIC_PHASE off; the bundle's status. Any difference is told to you before anything is read.
     - Then the verdict as 2.1 reads it, quoted from the tools' own output (gate_verdict.json and the last lines of
       stance_heading_report.txt), with each heading's result.
