@@ -1080,8 +1080,19 @@ def test_lineage_records_the_parent_hashes_in_the_archive_and_the_run_block(wide
     assert run["widened_from_policy_interface_sha256"] == parent["narrow"].policy_interface_sha256
     assert run["widened_from_run_id"] == PARENT_RUN_NAME
     assert run["widened_by"] == f"{WIDEN_TOOL_VERSION}@{lineage['widened_at_commit']}"
-    assert set(run) == {"seed", "n_envs", "timesteps", "duration_seconds", "label", "hyperparameters_sha256"} | set(
-        WIDEN_LINEAGE_KEYS
+    assert set(run) == {
+        "seed",
+        "n_envs",
+        "timesteps",
+        "evaluation_seed",
+        "duration_seconds",
+        "label",
+        "hyperparameters_sha256",
+    } | set(WIDEN_LINEAGE_KEYS)
+    # The seed the root's in-training evaluations restart from, as train() records it (decision D-D80): a widened
+    # stance is never mistaken for a record from before D-D80.
+    assert run["evaluation_seed"] == train_base.in_training_evaluation_seed(
+        load_stage_config(parent["model_id"], parent["stage"]), run["seed"]
     )
 
 

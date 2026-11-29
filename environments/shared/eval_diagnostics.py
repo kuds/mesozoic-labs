@@ -508,12 +508,6 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         evaluation_seed: "int | None" = None,
         **kwargs: Any,
     ) -> None:
-        if not _SB3_AVAILABLE:
-            raise ImportError(
-                "stable-baselines3 is required for StageAwareEvalCallback. Install with: pip install stable-baselines3"
-            )
-        if ledger_flush_every_calls is not None and int(ledger_flush_every_calls) < 1:
-            raise ValueError("ledger_flush_every_calls must be at least 1")
         if (
             command_evaluation is not None
             and evaluation_seed is not None
@@ -522,6 +516,12 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             raise ValueError(
                 f"evaluation_seed {evaluation_seed} is not the command evaluation plan's seed {command_evaluation.seed}"
             )
+        if not _SB3_AVAILABLE:
+            raise ImportError(
+                "stable-baselines3 is required for StageAwareEvalCallback. Install with: pip install stable-baselines3"
+            )
+        if ledger_flush_every_calls is not None and int(ledger_flush_every_calls) < 1:
+            raise ValueError("ledger_flush_every_calls must be at least 1")
         super().__init__(eval_env, **kwargs)
         self.ledger_flush_every_calls = None if ledger_flush_every_calls is None else int(ledger_flush_every_calls)
         self.stage = stage
