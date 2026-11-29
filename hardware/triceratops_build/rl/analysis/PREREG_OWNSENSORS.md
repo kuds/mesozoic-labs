@@ -325,8 +325,9 @@ with `TRIKE_ENV_DIR` naming a `git archive` export of the run commit's `rl/`. If
 has changed, so the export is used. Only the env comes from the export: the measuring code (the tool, the frozen
 `sim/candidate_checks.py`, `demo_course.py` and the thermal model) is the tool's commit's, as E1-E3 read the fore128
 policies with the code of their own commit, and the models are the tree's `sim/generated` (as the D22 tools read
-them). The tool honours `TRIKE_ENV_DIR` on the command line above, records the file each module was loaded from with
-its sha256, and refuses to run if another env was already loaded; it is run in a fresh process.
+them). The tool honours `TRIKE_ENV_DIR` on either command line (`--zip` as above, or `--ckpt-dir`), records the file
+each module was loaded from with its sha256, and refuses to run if another env was already loaded or any measuring
+code came from outside the tool's tree; it is run in a fresh process.
 
 It takes about 7-8 minutes of one process (433-442 s per policy in this session's container). On fore128-s0 and
 fore128-s3 its figures equal E1's, E2(a)'s and E3's, 421 of 421 compared figures for each: 401 against the committed
@@ -335,7 +336,9 @@ results (`sim/results/candidates_2026-11-28/` E1, E2 and E3, and the committed d
 16 speed figures against E1's raw episode logs, E3's 710000 course's three segment torque lists, and one check that
 every logged pose, speed histogram and torque split equals E1's raw logs bit for bit and each episode's record equals
 E1's committed one). Scratch check, 28 Nov 2026; run again on fore128-s0 on 29 Nov 2026 with the tool as changed in
-review: REPRO_RESULT.
+review, twice: sha256 `635b599f718a423a` (clean tree at 8db79996, 435 s), and after a second round of review sha256
+`0726b33c438e5bf3` (8db79996 with that round's changes not yet committed, 426 s). Each gave the same 421 of 421, with
+the state read at the start equal to the state at the end.
 
 ### The readings
 
@@ -370,7 +373,7 @@ Evidence labels as above: DESK (the thermal model, geometry and arithmetic) on S
 From the stored results in `sim/results/candidates_2026-11-28/` (E1, E2, E3). The hip rolls' speeds are not in
 E2(a)'s files (it kept the reduced drives only). They were re-read on 28 Nov 2026 from E1's raw episode logs in the
 session's scratch folder, with the tool's own function. The same figures (read again on 29 Nov 2026 with the tool as
-changed in review, equal field for field), every drive's on both blocks, and the script are committed as `sim/results/candidates_2026-11-28/h2_every_drive/fore128_speeds_every_drive.json` and `.py` (DESK on
+changed in review, sha256 `0726b33c438e5bf3`, equal field for field), every drive's on both blocks, and the script are committed as `sim/results/candidates_2026-11-28/h2_every_drive/fore128_speeds_every_drive.json` and `.py` (DESK on
 SIMULATION logs, supporting; the sha256 of each raw log read is recorded there). Each row's evidence label is given in
 the row.
 

@@ -1,12 +1,12 @@
 {
  "what": "H2 (E2(a)'s speed check at r = 1.0, every leg drive) of the four fore128 policies, from E1's raw episode logs, with rl/analysis/hardware_readings.py speed_reading",
  "evidence": "DESK on SIMULATION logs (MuJoCo 3.10.0 episodes of E1, drive speeds every 1 ms; 99th percentile and peak by arithmetic); supporting, after E2(a)'s result; not a verdict",
- "date": "2026-11-28",
+ "date": "2026-11-29",
  "lines": {
   "p99_rpm": 83.0,
   "peak_rpm": 91.30000000000001
  },
- "tool_sha256": "9576f74b96ab135b5e2ea3ffe2c19be5a2d44d58a912d3c24cd81f14bf8db617",
+ "tool_sha256": "0726b33c438e5bf3b277a7abaed1fed76856580d52314005011ff8e26616a196",
  "candidate_checks_sha256": "008aa308debdf1b61e55a75dfad8c58b2e311683f5615c431fdeda2652e7ce73",
  "script_sha256": "886a031c2822a52e63778a6389f80ec2c6471d65aeef81e87a820b92597c67f2",
  "e1_raw_logs": "E1/episodes in the session's scratch folder (not durable); sha256 per log below",

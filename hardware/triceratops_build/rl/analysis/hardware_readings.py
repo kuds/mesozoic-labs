@@ -38,12 +38,19 @@ policy (433-442 s for fore128-s0 and -s3, 28 Nov 2026).
 The env is ``rl/trike_env.py``, or the copy in the folder ``TRIKE_ENV_DIR`` names (an export of the run commit's
 ``rl/``, as the pre-registrations' "How it is measured" allows), imported the way the sweep's loaders import it on
 either command line; its path and sha256 are recorded, and the tool refuses if another ``trike_env`` was already
-loaded. Only the env comes from an export: the measuring code (this file, the frozen code, the demo course and the
-thermal model) and the models (``sim/generated``) are always the tree's, and the file each module was loaded from is
-recorded. A steering env imports the repository's shared command code (``environments/shared/``), so its export holds
-that folder beside ``hardware/triceratops_build/rl/`` (``git archive <commit> hardware/triceratops_build/rl
-environments/shared``). The commit, the tree state and the files' sha256 are read before anything runs and again at
-the end; a difference is flagged in the outputs.
+loaded. Only the env comes from an export: the measuring code (this file, the frozen code, the demo course, the gait
+report helpers and the thermal model) and the models (``sim/generated``) are always the tree's, and the file each
+module was loaded from is recorded. The demo course and the thermal, power and load models are imported from the tree
+when this file is imported, before the sweep's loaders put an export first on ``sys.path``, so the order of the
+command line does not matter; ``gait_report`` and ``gait_core`` are found in the tree's ``rl/analytics/`` (an
+export's ``demo_course.py`` is never imported, so nothing puts the export's ``analytics/`` on ``sys.path``). Every
+module the tool names (``LOADED_MODULES``) other than the env (``trike_env``, ``environments.shared.*``) is checked
+to come from this build tree, and no module but ``trike_env`` from the export, before the episodes and the courses
+run and again before the outputs are written; the tool refuses otherwise, with no readings written. A steering env
+imports the repository's shared command code (``environments/shared/``), so its export holds that folder beside
+``hardware/triceratops_build/rl/`` (``git archive <commit> hardware/triceratops_build/rl environments/shared``). The
+commit, the tree state and the files' sha256 are read before anything runs and again at the end; a difference is
+flagged in the outputs.
 
 Usage, with <repo> the checkout (at the run commit, or the commit that holds this tool with ``TRIKE_ENV_DIR`` set);
 run it from a scratch working directory, since MuJoCo writes MUJOCO_LOG.TXT there:
@@ -51,7 +58,8 @@ run it from a scratch working directory, since MuJoCo writes MUJOCO_LOG.TXT ther
          [--run-record R] [--label NAME] [--readings H1,H2,H3] [--save-logs]
   python <repo>/hardware/triceratops_build/rl/analysis/hardware_readings.py --ckpt-dir DIR --out OUT   (the newest pair)
 Writes OUT/hardware_readings.json, OUT/hardware_readings.md and the two demo courses (demo_course_seed<seed0>.json);
-with --save-logs also each episode's log (OUT/logs/*.npz). Exit 0 when the readings are written, 2 on a refusal.
+with --save-logs also each episode's log (OUT/logs/*.npz). Exit 0 when the readings are written, 2 on a refusal (no
+readings written).
 """
 
 from __future__ import annotations
@@ -63,6 +71,7 @@ for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
 os.environ.setdefault("MUJOCO_GL", "disable")
 
 import argparse  # noqa: E402
+import importlib  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import re  # noqa: E402
@@ -79,6 +88,26 @@ for _p in (BUILD / "sim", BUILD / "rl"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 import candidate_checks as C  # noqa: E402  (puts rl/, rl/analysis/, rl/robustness/, walk/, design/ on sys.path)
+
+# The measuring code in rl/ that the readings import later (the demo course; the thermal, power and load models),
+# imported from the tree now (the tree's rl/ first on sys.path while they import), before the sweep's loaders
+# (gait_pipe1) put a TRIKE_ENV_DIR export first on sys.path, whatever the command line or the caller. gait_report and
+# gait_core are not imported here: gait_core puts the tree's repository root on sys.path and imports
+# environments.shared at once, which would make a steering export's env use the tree's shared command code; they are
+# found in the tree's rl/analytics/ when the demo course runs, and checked (``check_measuring_code``).
+MEASURING_MODULES = ("demo_course", "telemetry.thermal", "telemetry.power", "telemetry.loads")
+sys.path.insert(0, str(BUILD / "rl"))
+try:
+    for _name in MEASURING_MODULES:
+        importlib.import_module(_name)
+finally:
+    sys.path.remove(str(BUILD / "rl"))       # the first occurrence: the one inserted here
+# The build modules the readings use, whose files are recorded; all but the env (trike_env, environments.shared.*)
+# must come from this build tree (``modules_not_from_tree``).
+LOADED_MODULES = ("trike_env", "gait_pipe1", "sweep", "demo_course", "gait_report", "gait_core", "gait_metrics",
+                  "telemetry.thermal", "telemetry.power", "telemetry.loads", "thermal_ambient", "form_factor_study",
+                  "check_packaging60", "candidate_checks", "environments.shared.command_frame",
+                  "environments.shared.direction_commands")
 
 FROZEN_SHA16 = "008aa308debdf1b6"          # sim/candidate_checks.py as E1-E5 ran it (prereg section 0)
 CANDIDATES = BUILD / "sim" / "results" / "candidates_2026-11-28"
@@ -102,7 +131,8 @@ NOT_A_VERDICT = ("Readings, not verdicts on the run: what a reading decides is f
 
 
 class Refusal(Exception):
-    """A check before anything runs did not hold; nothing was run."""
+    """A check did not hold; no readings are written. The checks run before anything runs; the measuring-code check
+    (``check_measuring_code``) runs again before each phase, after the courses and before the outputs are written."""
 
 
 def jdump(x) -> str:
@@ -124,7 +154,36 @@ def check_frozen_code() -> str:
     return got
 
 
-MEASURING_MODULES = ("demo_course", "telemetry.thermal", "telemetry.power", "telemetry.loads")
+def modules_not_from_tree() -> list:
+    """The loaded modules that break "only the env comes from the export", as "name (path)": a module of
+    ``LOADED_MODULES`` other than the env (``trike_env``, ``environments.shared.*``) whose file is outside this build
+    tree or inside the ``TRIKE_ENV_DIR`` folder, and any other loaded module but ``trike_env`` whose file is inside
+    that folder. Empty when the measuring code is all this tool's commit's."""
+    build = BUILD.resolve()
+    want = os.environ.get("TRIKE_ENV_DIR")
+    export = Path(want).resolve() if want else None
+    if export is not None and export == (BUILD / "rl").resolve():
+        export = None                                   # TRIKE_ENV_DIR naming the tree's own rl/
+    out = {}
+    for name, mod in list(sys.modules.items()):
+        f = getattr(mod, "__file__", None)
+        if not f or name == "trike_env":
+            continue
+        p = Path(f).resolve()
+        named = name in LOADED_MODULES and not name.startswith("environments.")
+        if (named and not p.is_relative_to(build)) or (export is not None and p.is_relative_to(export)):
+            out[name] = f"{name} ({_rel(p)})"
+    return sorted(out.values())
+
+
+def check_measuring_code(when: str) -> None:
+    """Refuse (``Refusal``, no readings written) if ``modules_not_from_tree`` is not empty; ``when`` says at which
+    point."""
+    bad = modules_not_from_tree()
+    if bad:
+        raise Refusal(f"{when}, measuring code was loaded from outside this build tree or from the TRIKE_ENV_DIR export "
+                      f"(only the env may come from it): {'; '.join(bad)}; the readings would not be computed with "
+                      "this tool's code; run the tool in a fresh process")
 
 
 def env_module():
@@ -132,15 +191,12 @@ def env_module():
     export of the run commit's ``rl/``). It is imported as the sweep's loaders import it (``gait_pipe1`` puts that
     folder first on ``sys.path`` and imports ``trike_env`` from it), so the episodes, the demo courses and the loaders
     share one env. Only the env comes from the export: the measuring code in ``rl/`` that the readings call
-    (``MEASURING_MODULES``: the demo course and the thermal, power and load models) is imported from the tree first,
-    so it is this tool's commit's, as E1-E3 read the fore128 policies with the tree's code. Refused if ``trike_env``
-    was already imported from another folder, or a measuring module from outside the tree: the readings would then
-    not run on the env and code named."""
-    import importlib
+    (``MEASURING_MODULES``: the demo course and the thermal, power and load models) was imported from the tree when
+    this file was imported, so it is this tool's commit's whatever the command line, as E1-E3 read the fore128
+    policies with the tree's code. Refused if ``trike_env`` was already imported from another folder, or measuring
+    code from outside the tree (``check_measuring_code``): the readings would then not run on the env and code
+    named."""
     want = os.environ.get("TRIKE_ENV_DIR")
-    if want and "gait_pipe1" not in sys.modules:
-        for name in MEASURING_MODULES:      # before gait_pipe1 puts the export first on sys.path
-            importlib.import_module(name)
     te = C._sweep().G.trike_env
     want_dir = Path(want).resolve() if want else (BUILD / "rl").resolve()
     got_dir = Path(te.__file__).resolve().parent
@@ -148,12 +204,7 @@ def env_module():
         raise Refusal(f"trike_env was loaded from {got_dir}, not from {want_dir}"
                       f"{' (TRIKE_ENV_DIR)' if want else ' (the tree, TRIKE_ENV_DIR unset)'}: the readings would not run "
                       "on the env named; run the tool in a fresh process")
-    tree = (BUILD / "rl").resolve()
-    for name in MEASURING_MODULES:
-        f = getattr(sys.modules.get(name), "__file__", None)
-        if f is not None and not Path(f).resolve().is_relative_to(tree):
-            raise Refusal(f"{name} was loaded from {Path(f).resolve()}, not from the tree's rl/: run the tool in a "
-                          "fresh process")
+    check_measuring_code("before these episodes or courses ran")
     return te
 
 
@@ -563,12 +614,6 @@ def git_state() -> dict:
         return {"build_tree_clean": None, "changed_paths": None}
 
 
-LOADED_MODULES = ("trike_env", "gait_pipe1", "sweep", "demo_course", "gait_report", "gait_core", "gait_metrics",
-                  "telemetry.thermal", "telemetry.power", "telemetry.loads", "thermal_ambient", "form_factor_study",
-                  "check_packaging60", "candidate_checks", "environments.shared.command_frame",
-                  "environments.shared.direction_commands")
-
-
 def _rel(p: Path) -> str:
     p = Path(p).resolve()
     repo = BUILD.parents[1].resolve()
@@ -783,6 +828,7 @@ def readings(bundle: dict, which=READINGS, label=None, out: Path | None = None, 
     if "H1" in which:
         courses = run_courses(bundle, progress=progress)
         res["readings"]["H1"] = heat_reading(courses)
+        check_measuring_code("after the demo courses ran and H1 was read")      # before the courses are written
         if out is not None:
             for s0, d in courses.items():
                 (out / f"demo_course_seed{s0}.json").write_text(json.dumps(d, indent=1, default=float) + "\n")
@@ -792,7 +838,13 @@ def readings(bundle: dict, which=READINGS, label=None, out: Path | None = None, 
     changes = state_changes(start, end)
     res["state_at_end"] = {"same_as_at_start": not changes, "changes": changes,
                            **({"git": end["git"], "commit": end["provenance"]["commit"]} if changes else {})}
+    check_measuring_code("after the run")                    # before the outputs are written
     res["modules_loaded"] = loaded_modules()
+    res["measuring_code_check"] = {
+        "rule": "every module of LOADED_MODULES other than the env (trike_env, environments.shared.*) loaded from this "
+                "build tree, and no module but trike_env from the TRIKE_ENV_DIR folder; checked before the episodes "
+                "and the courses ran, after H1 was read and at the end, else refused with no readings written",
+        "not_from_tree": modules_not_from_tree()}
     res["wall_s"] = round(time.time() - t_start, 1)
     if out is not None:
         (out / "hardware_readings.json").write_text(jdump(res))
@@ -831,7 +883,7 @@ def main(argv=None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         res = readings(bundle, which, a.label, out, a.save_logs)
     except Refusal as exc:
-        print(f"REFUSED: {exc}. Nothing was run.", file=sys.stderr)
+        print(f"REFUSED: {exc}. No readings were written.", file=sys.stderr)
         return 2
     R = res["readings"]
     if "H1" in R:

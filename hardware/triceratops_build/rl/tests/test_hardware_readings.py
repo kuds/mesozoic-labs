@@ -247,10 +247,12 @@ def test_h3_on_the_records_overlap_pose_is_e1s_rule(geom):
 
 def test_h3_shares_under_5mm_use_e1s_line_and_equal_the_coupled_limits(geom):
     """Poses just either side of E1's 5 mm line on both clashes (desk geometry): the record's #9 overlap pose scaled
-    by 0.83 and 0.825 (about 4.9 and 7.3 mm, left side) and its #10 overlap pose with the hind rolls at -17 deg (the
-    -17 deg stop applied, 4.79 mm) and -16.9 deg (about 6.1 mm). Only the poses under 5 mm count, and each clash's
-    under-5 mm count and share are its coupled limit's clipped samples. The fallen episode ended
-    "unstable_simulation": counted as a fall and flagged, as E1 does."""
+    by 0.83, 0.8295 and 0.825 (about 4.90, 5.14 and 7.26 mm, left side) and its #10 overlap pose with the hind rolls
+    at -17 deg (the -17 deg stop applied, 4.79 mm), -16.98 deg (about 5.06 mm) and -16.9 deg (about 6.12 mm). Only
+    the poses under 5 mm count, and each clash's under-5 mm count and share are its coupled limit's clipped samples;
+    the poses at 5.06 and 5.14 mm make a line anywhere above about 5.06 mm count two poses, so a line other than
+    E1's 5 mm shows unless it lies between about 4.90 and 5.06 mm. The fallen episode ended "unstable_simulation":
+    counted as a fall and flagged, as E1 does."""
     legs = json.loads(C.PACKAGING_JSON.read_text())["legs_to_each_other"]
 
     def soles(pair):
@@ -260,18 +262,19 @@ def test_h3_shares_under_5mm_use_e1s_line_and_equal_the_coupled_limits(geom):
 
     def hind_roll(deg):
         return C.deg_pose({**soles("left_hind / right_hind"), "left_hind_roll": deg, "right_hind_roll": deg})
-    band = np.vstack([0.83 * q9, 0.825 * q9, hind_roll(-17.0), hind_roll(-16.9)])
+    band = np.vstack([0.83 * q9, 0.8295 * q9, 0.825 * q9, hind_roll(-17.0), hind_roll(-16.98), hind_roll(-16.9)])
     ref = geom.batch(band)
     l9, l10 = C.clash_least(ref, "9"), C.clash_least(ref, "10")
-    assert 0.0 < l9[0] < 0.005 < l9[1] < 0.010 and (l9[2:] == C._cp().CAP_M).all()
-    assert 0.0 < l10[2] < 0.005 < l10[3] < 0.010 and (l10[:2] == C._cp().CAP_M).all()
-    assert abs(1000 * l10[2] - 4.79) < 0.05                 # the -17 deg stop's least on the record's pose
+    assert 0.0 < l9[0] < 0.005 < l9[1] < 0.0055 < l9[2] < 0.010 and (l9[3:] == C._cp().CAP_M).all()
+    assert 0.0 < l10[3] < 0.005 < l10[4] < 0.0055 < l10[5] < 0.010 and (l10[:3] == C._cp().CAP_M).all()
+    assert abs(1000 * l10[3] - 4.79) < 0.05                 # the -17 deg stop's least on the record's pose
+    assert 1000 * l10[4] < 1000 * l9[1] < 5.2              # the nearest poses above the line: about 5.06 and 5.14 mm
     logs = [{"condition": "walk_0.25", "seed": 1, "fell": False, "unstable": False, "q_nonfinite_dropped": 0,
              "q": np.zeros((20, 16), dtype=np.float32)},
             {"condition": "push_left_1.0", "seed": 2, "fell": True, "unstable": True, "q_nonfinite_dropped": 3,
              "q": band.astype(np.float32)}]
     h = H.clash_reading(logs, geom=geom, progress=lambda m: None)
-    n = 24
+    n = 26
     for c in ("9", "10"):
         a = h["all"][f"#{c}"]
         assert a["under_5mm"] == {"count": 1, "share": 1 / n} and a["under_0mm"]["count"] == 0, c
@@ -453,6 +456,120 @@ print("RESULT " + json.dumps({{"rc": rc, "file": te.__file__, "marker": getattr(
     monkeypatch.setenv("TRIKE_ENV_DIR", str(export))
     with pytest.raises(H.Refusal, match="trike_env was loaded from"):
         H.env_module()
+
+
+TRAP = "raise ImportError('the export\\'s {} must not be imported: only the env comes from it')\n"
+
+
+def _trapped_export(root):
+    """An export of rl/ whose env is a marked copy of rl/trike_env.py and whose measuring code (the demo course, the
+    thermal, power and load models, the gait report helpers, gait_metrics) fails on import; a harmless steer_eval.py
+    beside them, which the tool never imports."""
+    export = root / "export_rl"
+    (export / "telemetry").mkdir(parents=True)
+    (export / "analytics").mkdir()
+    (export / "trike_env.py").write_text((RL_DIR / "trike_env.py").read_text()
+                                         + "\n_EXPORT_MARKER = 'hardware_readings test'\n")
+    for rel in ("demo_course.py", "gait_metrics.py", "telemetry/__init__.py", "telemetry/thermal.py",
+                "telemetry/power.py", "telemetry/loads.py", "analytics/gait_report.py", "analytics/gait_core.py"):
+        (export / rel).write_text(TRAP.format(rel))
+    (export / "steer_eval.py").write_text("HARMLESS = True\n")
+    return export
+
+
+def test_trike_env_dir_on_the_ckpt_dir_command_line(tiny_policy, tmp_path):
+    """A fresh process with TRIKE_ENV_DIR naming an export whose measuring code fails on import, on the --ckpt-dir
+    command line: main() finds the pair through the sweep's loaders (which put the export first on sys.path) before the
+    readings start, yet the episodes and the demo course run on the export's env with the tree's demo course, gait
+    report helpers and thermal model, and the outputs say so. Nothing is imported before main() but this tool (the
+    thermal fit is cached from inside the courses). Then the same process state with a module from the export loaded
+    beside the env (steer_eval) is refused before anything runs, with nothing written."""
+    export = _trapped_export(tmp_path)
+    out = tmp_path / "out"
+    script = f"""
+import importlib, json, sys
+from dataclasses import replace
+sys.path.insert(0, {str(RL_DIR / "analysis")!r})
+import hardware_readings as H
+run_episodes, run_courses = H.run_episodes, H.run_courses
+H.run_episodes = lambda b, conds, **kw: run_episodes(b, conds, seconds=2.1, blocks={{"A": (700000,)}}, **kw)
+def courses(b, **kw):
+    TH = importlib.import_module("telemetry.thermal")   # whichever copy the readings use, imported by now
+    real, cache = TH.DriveThermal.calibrate, {{}}
+    def calibrate(self, time_constant_s, room_c=None):
+        key = (replace(self, name=""), float(time_constant_s))
+        if key not in cache:
+            cache[key] = real(self, time_constant_s)
+        return TH.ThermalNode(self, cache[key].r_th_k_per_w, cache[key].c_j_per_k, room_c=room_c)
+    TH.DriveThermal.calibrate = calibrate
+    return run_courses(b, seeds=(700000,), segment_s=2.1, minutes=2.0, **kw)
+H.run_courses = courses
+rc = H.main(["--ckpt-dir", {str(tiny_policy / "checkpoints")!r}, "--out", {str(out)!r}, "--readings", "H1,H2"])
+files = {{n: getattr(sys.modules.get(n), "__file__", None) for n in H.LOADED_MODULES}}
+marker = getattr(sys.modules["trike_env"], "_EXPORT_MARKER", None)
+import steer_eval                                        # the export's, now first on sys.path
+rc2 = H.main(["--ckpt-dir", {str(tiny_policy / "checkpoints")!r}, "--out", {str(tmp_path / "out2")!r}, "--readings", "H2"])
+print("RESULT " + json.dumps({{"rc": rc, "rc2": rc2, "files": files, "marker": marker,
+                               "steer_eval": steer_eval.__file__}}))
+"""
+    envv = {**os.environ, "TRIKE_ENV_DIR": str(export)}
+    pr = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env=envv, capture_output=True, text=True,
+                        timeout=600)
+    assert pr.returncode == 0, pr.stderr[-3000:]
+    got = json.loads([ln for ln in pr.stdout.splitlines() if ln.startswith("RESULT ")][-1][7:])
+    assert got["rc"] == 0 and got["marker"] == "hardware_readings test"
+    assert os.path.realpath(got["files"]["trike_env"]) == os.path.realpath(export / "trike_env.py")
+    build = os.path.realpath(RL_DIR.parent)
+    for name in ("demo_course", "gait_report", "gait_core", "telemetry.thermal", "telemetry.power", "telemetry.loads",
+                 "gait_pipe1", "sweep", "candidate_checks"):
+        assert got["files"][name] and os.path.realpath(got["files"][name]).startswith(build + os.sep), name
+    res = json.loads((out / "hardware_readings.json").read_text())
+    assert res["provenance"]["environment"]["from_TRIKE_ENV_DIR"] and res["measuring_code_check"]["not_from_tree"] == []
+    assert os.path.realpath(res["provenance"]["environment"]["trike_env_path"]) == os.path.realpath(
+        export / "trike_env.py")
+    for name, v in res["modules_loaded"].items():
+        if name != "trike_env" and not name.startswith("environments."):
+            assert v["path"].startswith("hardware/triceratops_build/"), (name, v["path"])
+    assert set(res["readings"]) == {"H1", "H2"} and res["readings"]["H1"]["courses"]["700000"]["delay_steps_used"]
+    # the second run: a module from the export beside the env is refused before anything runs, nothing written
+    assert got["rc2"] == 2 and os.path.realpath(got["steer_eval"]) == os.path.realpath(export / "steer_eval.py")
+    assert "REFUSED: before these episodes or courses ran" in pr.stderr and "steer_eval" in pr.stderr
+    assert not (tmp_path / "out2" / "hardware_readings.json").exists()
+
+
+def test_measuring_code_from_outside_the_tree_is_refused(tiny_policy, tmp_path, monkeypatch, capsys):
+    """modules_not_from_tree names a measuring module loaded from outside the build tree or from the TRIKE_ENV_DIR
+    folder, and any module from that folder but trike_env; a module loaded that way while the courses run makes the
+    tool refuse after them, with nothing written (exit 2)."""
+    import types
+    assert H.modules_not_from_tree() == []
+    fake = types.ModuleType("gait_core")
+    fake.__file__ = str(tmp_path / "elsewhere" / "gait_core.py")
+    monkeypatch.setitem(sys.modules, "gait_core", fake)
+    assert H.modules_not_from_tree() == [f"gait_core ({os.path.realpath(fake.__file__)})"]
+    with pytest.raises(H.Refusal, match="gait_core"):
+        H.check_measuring_code("here")
+    monkeypatch.delitem(sys.modules, "gait_core")
+    other = types.ModuleType("export_helper")             # not a named module, but from the TRIKE_ENV_DIR folder
+    other.__file__ = str(tmp_path / "export_rl" / "export_helper.py")
+    monkeypatch.setitem(sys.modules, "export_helper", other)
+    assert H.modules_not_from_tree() == []                 # TRIKE_ENV_DIR unset: no export to come from
+    monkeypatch.setenv("TRIKE_ENV_DIR", str(tmp_path / "export_rl"))
+    assert H.modules_not_from_tree() == [f"export_helper ({os.path.realpath(other.__file__)})"]
+    monkeypatch.delenv("TRIKE_ENV_DIR")
+    monkeypatch.delitem(sys.modules, "export_helper")
+    stored = json.loads((DEMO / "fore128-s0" / "demo_course.json").read_text())
+
+    def courses(bundle, **kw):                              # the courses "ran" and loaded a gait_core from elsewhere
+        sys.modules["gait_core"] = fake
+        return {700000: stored, 710000: stored}
+    monkeypatch.setattr(H, "run_courses", courses)
+    out = tmp_path / "out"
+    assert H.main(["--ckpt-dir", str(tiny_policy / "checkpoints"), "--out", str(out), "--readings", "H1"]) == 2
+    err = capsys.readouterr().err
+    assert "REFUSED: after the demo courses ran and H1 was read" in err and "gait_core" in err
+    assert "No readings were written" in err
+    assert not (out / "hardware_readings.json").exists() and not list(out.glob("demo_course_seed*.json"))
 
 
 def test_a_steering_policy_walks_the_straight_episodes_and_a_course(tmp_path, cached_thermal_fits):

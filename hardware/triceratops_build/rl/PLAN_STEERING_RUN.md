@@ -139,11 +139,15 @@ before it runs (`../design/CANDIDATES_2026_11_28.md`, section 4).
   (d21c64ca, 9c364512), so the dev runs are read with `TRIKE_ENV_DIR` naming a `git archive` export of 37d390ca's
   `rl/`, as the D22 runs were measured, with `environments/shared/` exported beside it (the steering env imports the
   repository's shared command code); the judged runs the same way whenever `rl/` has changed since their commit. On
-  29 Nov 2026 the tool ran that way on an untrained policy with the dev preset in 37d390ca's env (a scratch check,
-  short episodes, no figure used).
-  Only the env comes from the export: the tool keeps its own commit's measuring code (the frozen checks, the demo
-  course, the thermal model) and the tree's models, records the file each module was loaded from with its sha256,
-  and refuses to run if another env was already loaded.
+  29 Nov 2026 the tool's command line ran that way (`--ckpt-dir`, `TRIKE_ENV_DIR` naming the export) on an untrained
+  policy with the dev preset, built in 37d390ca's env: a scratch check with full-length episodes and courses, no
+  figure used. The env and the shared command code were the export's, and every measuring module the tree's. An
+  earlier check that day had imported the env before the command line ran, which hid a fault fixed on 29 Nov 2026:
+  on `--ckpt-dir` the tool imported the export's demo course.
+  Only the env comes from the export, on either command line: the tool keeps its own commit's measuring code (the
+  frozen checks, the demo course, the gait report helpers, the thermal model) and the tree's models, records the file
+  each module was loaded from with its sha256, and refuses to run if another env was already loaded or any measuring
+  code came from outside the tree.
 - **A steering policy runs the tool's straight episodes and courses.** Given a speed alone, the steering env holds the
   reset heading at that speed (`trike_env.py` reset, step 7). A test runs the tool on an untrained policy with this
   run's dev preset (`tests/test_hardware_readings.py`).
