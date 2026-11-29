@@ -259,19 +259,28 @@ def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
     assert binomial_lcb(40, n) == pytest.approx(0.9278, abs=1e-4)
 
 
-def test_the_reward_rails_are_their_fractions_of_the_statue(curriculum):
-    """min_avg_reward is 0.60 of the statue, rounded to 10; the ratio states 0.60 itself; the floor is relative.
+#: The statue min_avg_reward was derived from: the r6 statue under the stance [env] before screen arm A (3241.68).
+#: Arm A (docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md) moves collapse_peak_floor_reference to its own
+#: statue and keeps the gate as it was, as the T-Rex's LTSB recipe did (test_stance_gate_config.RAIL_REFERENCE), so
+#: the fixed rail stays at 0.60 of this.
+RAIL_REFERENCE = 3241.7
 
-    The reference is the r6 statue's standing reward under its [env] (3241.68, 40 episodes, seeds 3042-3081; r5
-    3341.03 with the 0.1 heading term plant_versions note 24 set to 0, r4 3091.32 under the 2026-11-06 [env], the r5
-    neck term adding 249.5), pinned to the physics
+
+def test_the_reward_rails_are_their_fractions_of_the_statue(curriculum):
+    """min_avg_reward is 0.60 of the statue it was derived from, rounded to 10, and never above 0.60 of the current
+    statue reference; the ratio states 0.60 itself; the floor is relative.
+
+    The reference is screen arm A's statue under its [env] (3728.36, 40 episodes, seeds 3042-3081; the r6 statue
+    scored 3241.68 under the leg term 0.5 / 0.20, r5 3341.03 with the 0.1 heading term plant_versions note 24 set to
+    0, r4 3091.32 under the 2026-11-06 [env], the r5 neck term adding 249.5), pinned to the physics
     revision it was last measured on (test_statue_constant_freshness.py checks the pin).  The collapse floor is the T-Rex's
     relative 0.45 of it behind a 1M-step peak warm-up: an explicit collapse_peak_floor would win over the pair
     in collapse_settings_from_config, so the absolute key is gone, not shadowed.
     """
     reference = curriculum["collapse_peak_floor_reference"]
-    assert reference == 3241.7 and curriculum["statue_constants_physics_revision"] == 6
-    assert curriculum["min_avg_reward"] == round(0.60 * reference, -1)
+    assert reference == 3728.4 and curriculum["statue_constants_physics_revision"] == 6
+    assert curriculum["min_avg_reward"] == round(0.60 * RAIL_REFERENCE, -1) == 1950.0
+    assert curriculum["min_avg_reward"] <= round(0.60 * reference, -1)
     assert "collapse_peak_floor" not in curriculum
     assert curriculum["collapse_peak_floor_fraction"] == 0.45
     assert curriculum["collapse_peak_warmup_timesteps"] == 1_000_000

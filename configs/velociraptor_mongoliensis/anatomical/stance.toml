@@ -85,14 +85,20 @@ foot_contact_saturation_force = 55.0           # N per foot, 0.37 BW of the r5 p
                                                # steps 100-999, 71.8 N; at least 63.7 N on the 120 seeds of
                                                # 3042-3081, 3082-3121 and 7042-7081), so it earns full credit, and
                                                # an impact spike cannot earn more than that. (r4: 66.2 N, p5 60.7 N.)
-leg_home_pose_weight = 0.5                     # Soft retention of the home keyframe's leg stance, hips to ankles (8
+leg_home_pose_weight = 1.0                     # SCREEN ARM A (2026-11-29; docs/investigations/
+                                               # VELOCIRAPTOR_STANCE_DRIFT_2026_11.md): the T-Rex's LTSB 1.0 / 0.05,
+                                               # was 0.5 / 0.20. The history: soft retention of the home keyframe's
+                                               # leg stance, hips to ankles (8
                                                # servoed joints since r5, the T-Rex's set: the digits are passive;
                                                # r3/r4 12 joints, hips to toes): since r3 the keyframe IS the
                                                # standing equilibrium (springs anchored there, servos preloaded
                                                # against gravity). The audit's crouch held hip pitch +42 deg, knee
                                                # 45-59 deg and the right d4 toe 20-22 deg from home: 344/381 per
                                                # episode. +0.34/step at init (r5: +0.42 at sigma 1.0, +0.50 at 0.10).
-leg_home_pose_tolerance = 0.20                 # rad. The statue's p99 per-joint settle error is 1.85 deg (hip roll;
+leg_home_pose_tolerance = 0.05                 # SCREEN ARM A: was 0.20. 2 deg on both legs' hip pitch costs 3.75 per
+                                               # episode under 0.5 / 0.20 and 96.5 under 1.0 / 0.05; with no broad
+                                               # component the pull fades past about 0.1 rad (arm C adds one). The
+                                               # history: rad. The statue's p99 per-joint settle error is 1.85 deg (hip roll;
                                                # every other joint <= 0.44 deg), worth 0.9993 of the maximum (r4:
                                                # 2.20 deg, <= 0.59 deg and 0.9989; r5, steps 100-999: 1.59 deg on
                                                # 3042-3081 and at most 2.01 on 3082-3121 / 7042-7081, the hip rolls;
@@ -555,6 +561,10 @@ min_avg_reward = 1950.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # same command: 3241.68 +/- 2.76, 40/40 full horizon, -99.35 (the 0.1 per
                                         # step the heading term paid the statue), so the rail moves to 0.60 x
                                         # 3241.7 = 1945.0, rounded to 1950.
+                                        # SCREEN ARM A (2026-11-29) keeps 1950 although its statue scores 3728.4
+                                        # (collapse_peak_floor_reference below), as the T-Rex's LTSB recipe kept its
+                                        # rail: a gate key, so the screens are judged under the control's gate
+                                        # (3db02ead), and 1950 stays under 0.60 x 3728.4 = 2237.0.
 min_avg_reward_statue_ratio = 0.60      # The same 0.60 rail against the statue panel each report rolls for itself
                                         # (zero action, this [env], the same seeds and recorder), so it re-derives
                                         # itself when a reward weight or the plant moves and min_avg_reward above
@@ -582,7 +592,11 @@ collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot S
                                          # must not arm the floor. 1.0M was measured on the T-Rex's 20260803_012355
                                          # series (its initialisation advantage gone by 200k); it leaves 91% of
                                          # this 11M budget protected. Untested on a full run at this start.
-collapse_peak_floor_reference = 3241.7  # The zero-action statue's standing reward at noise 0.05: 2842.76 +/- 2.62,
+collapse_peak_floor_reference = 3728.4  # SCREEN ARM A (2026-11-29): the statue under the arm's leg term (1.0 / 0.05),
+                                        # same command: 3728.36 +/- 14.29, 40/40 (out of sample 3722.62 +/- 20.72 on
+                                        # 3082-3121, 3721.91 +/- 17.39 on 7042-7081; leg term 986.2 +/- 13.9 of 1000,
+                                        # least 940.1), so the floor is 0.45 x 3728.4 = 1677.8. Was 3241.7, below.
+                                        # The zero-action statue's standing reward at noise 0.05: 2842.76 +/- 2.62,
                                         # 40 episodes, seeds 3042-3081, on physics r3 with the stance-quality terms
                                         # above, measured with `zero_action_baseline.py --model-id velociraptor_mongoliensis
                                         # anatomical --episodes 40 --seed 3042`; the v2 report's own statue panel agrees (2842.76, 40/40;
