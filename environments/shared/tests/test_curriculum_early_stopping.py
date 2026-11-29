@@ -490,13 +490,19 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         decision to add the pair or the stance TOMLs' unarmed statement there
         would let the exemption narrow to per-stage statements). The new
         Allosaurus stance and walk each record the decision in their own TOML
-        pending learned-policy runs.
+        pending learned-policy runs, and so does the Triceratops robot's walk
+        (its stance declares a floor), so for those two models the exemption
+        is per stage, on the TOML's own statement.
         """
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
         from environments.shared.stage_manifest import _CONFIGS_DIR, resolve_stage_key
 
         unarmed_by_recorded_decision = {COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT}
+        unarmed_by_stage_statement = {
+            ModelId("allosaurus_fragilis", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
+        }
         models = model_ids()
         assert {
             TYRANNOSAURUS_REX,
@@ -514,7 +520,7 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
                 cur = cfg.get("curriculum_kwargs", {})
                 floor = collapse_settings_from_config(cur)["peak_floor"]
                 unarmed = model_id in unarmed_by_recorded_decision
-                if model_id == ModelId("allosaurus_fragilis", "anatomical"):
+                if model_id in unarmed_by_stage_statement:
                     entry = resolve_stage_key(model_id, stage)
                     stage_toml = model_id.path(_CONFIGS_DIR) / entry.config_file
                     unarmed = entry.id in {"stance", "locomotion"} and "Deliberately omit a collapse floor" in (
@@ -1032,10 +1038,11 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         assert warmup >= cur["warmup_timesteps"] + ramp
 
     def test_every_walk_backstop_follows_the_one_rule_of_decision_d_d62(self):
-        """One backstop rule across the seven live walks (decision D-D62).  A walk that carries the backstop
+        """One backstop rule across the eight live walks (decision D-D62).  A walk that carries the backstop
         (velociraptor, T. rex, brachiosaurus, dibothrosuchus) declares the D-B5 peak warm-up as exactly its stage-entry
-        warm-up plus its cruise ramp; the Compsognathus pair and the Allosaurus carry none, by recorded decision.  The
-        floor sits above a stander's evaluation mix where a walk as steady as the model's reference walk, under a
+        warm-up plus its cruise ramp; the Compsognathus pair, the Allosaurus and the Triceratops robot carry none, by
+        recorded decision (the last two in their walk TOMLs' own statement).  The floor sits above a stander's
+        evaluation mix where a walk as steady as the model's reference walk, under a
         command matched to its own speed along the spawn heading, evaluates above the mix's 10-stand level (the
         matched basis on every model, decision D-D65 (1)).  It holds on all four: the velociraptor, the T. rex since
         the stride-averaged tracking of decision D-D64 lifted its reference walk above that level, and the

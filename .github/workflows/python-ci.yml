@@ -350,6 +350,7 @@ jobs:
               environments/dibothrosuchus_elaphros/tests/
               environments/compsognathus_longipes/tests/
               environments/allosaurus_fragilis/tests/
+              environments/triceratops_horridus/tests/
     steps:
       - uses: actions/checkout@v4
 

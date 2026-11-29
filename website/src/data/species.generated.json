@@ -17,7 +17,7 @@
     },
     "domain_randomization": {
       "label": "Domain randomization",
-      "status": "planned"
+      "status": "experimental"
     },
     "hardware_prototype": {
       "label": "Hardware prototype",
@@ -1570,6 +1570,215 @@
             "min_lead_swaps_per_stride": 1.0,
             "min_limb_duty": null,
             "min_pair_alternation_index": null,
+            "min_stand_episodes": 5,
+            "min_stand_hold_fraction": 0.6,
+            "min_stand_success_fraction": 0.6,
+            "profile": "walk"
+          },
+          "video": null
+        }
+      ],
+      "historical_results": []
+    },
+    {
+      "species": "triceratops_horridus",
+      "embodiment": "robot",
+      "species_display_name": "Triceratops horridus",
+      "display_name": "Triceratops horridus (Robot)",
+      "tagline": "Twelve-Servo 60 cm Quadruped Prototype",
+      "gait": "Quadrupedal",
+      "specialty": "Servo-driven quadrupedal walking with the head and tail held",
+      "environment": {
+        "entrypoint": "environments.triceratops_horridus.robot.env:TriceratopsHorridusRobotEnv",
+        "observation_dim": 59,
+        "action_dim": 12
+      },
+      "model": {
+        "path": "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml",
+        "nq": 27,
+        "nv": 26,
+        "nu": 12,
+        "dynamic_mass_kg": 12.750593,
+        "plant_contract": {
+          "bundle_sha256": "sha256:6a22a820401328ab361db3a8ee235caf03ed7911c904909f1fcd56dc765028fa",
+          "source_closure_sha256": "sha256:30f2e64f874b746a5d3b64fb69de587c0be8abefbc5f085beb7321c1b63289d7",
+          "policy_interface": {
+            "schema": "mesozoic.policy-interface/v1",
+            "revision": 1,
+            "observation_schema": "quadrupedal-heading-free/v1",
+            "sha256": "sha256:8b83c2bb04ecce47a9cb27e64a85970e2a34b9268c0879d7366a3cc109c09576"
+          },
+          "physics": {
+            "schema": "mesozoic.mujoco-physics/v1",
+            "revision": 1,
+            "sha256": "sha256:5be778ec22d80d473a4e1f29fc28dd9b8de4e07c21ace86ddd648d175be0926e"
+          },
+          "visual": {
+            "schema": "mesozoic.mujoco-visual/v1",
+            "revision": 1,
+            "sha256": "sha256:780f4af33046599853c8745132e7335f2475c6072dd3dc643a70edec9517c0c7"
+          }
+        }
+      },
+      "training_notebooks": [
+        "sb3_training"
+      ],
+      "success_metrics": [
+        {
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "command_tracking",
+          "label": "Walk command tracking (command_tracking/v1)",
+          "definition": "The walk checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The walk follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the quadruped gait clause (pair alternation, limb duty and the flight cap) and the lead-swap bar; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
+        }
+      ],
+      "deliverable_metrics": [
+        {
+          "deliverable": "stance",
+          "stage_id": "stance",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "stance_quality",
+          "label": "Stance quality at six headings (stance_quality_heading/v1)",
+          "definition": "The stance checkpoint clears the stance_quality_heading/v1 gate (the six-heading certificate, decision D-D32), judged post-stage on the handoff pair: the 40 certification-panel seeds are rolled with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees; at every heading the stance_quality/v2 decision on floor truth (horizon reached, no hop or impact in the settle window, all four feet down and loaded with no foot's share of the load below the configured share, no touchdown chatter, the root's travel over the scored window bounded, no actuator held at its limit, no leg touching another, no touch sensor reading a load the floor does not carry and no floor load on the body beyond small configured shares, the heading held over the episode) passes at that heading (the gate declares no bar relative to the statue, so no statue is rolled), and the one-sided 95% lower bound on the share of seeds clean at every heading meets the configured bound, with the reward and full-horizon rails as collapse floors only. The bars are provisional; the owner reviewed them before the first stance run. The clean-seed count and its bound are recorded in gate_verdict.json but not exported to summary.json until a later phase (decision D-A9, deferred by D-B15), so the catalog names them with no value."
+        },
+        {
+          "deliverable": "walk",
+          "stage_id": "locomotion",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "command_tracking",
+          "label": "Walk command tracking (command_tracking/v1)",
+          "definition": "The walk checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The walk follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the quadruped gait clause (pair alternation, limb duty and the flight cap) and the lead-swap bar; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
+        }
+      ],
+      "stages": [
+        {
+          "id": "stance",
+          "position": 1,
+          "number": 1,
+          "label": "1",
+          "name": "stance",
+          "title": "Stance",
+          "description": "Stand on four feet at the home pose",
+          "config_path": "configs/triceratops_horridus/robot/stance.toml",
+          "timesteps": 11000000,
+          "deliverable": true,
+          "warm_start_from": null,
+          "recipe": "stance",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "stance_quality_heading/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": 900.0,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": 0.95,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": null,
+            "min_paired_success_delta_lcb": null,
+            "recovery_t_recover_steps": null,
+            "recovery_dwell_steps": null,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3,
+            "max_actuator_saturation_fraction": 0.1,
+            "max_episode_yaw_change_deg": 25.0,
+            "max_foot_contact_fraction": 0.02,
+            "max_foot_cop_fore_aft": null,
+            "max_hop_or_fall_episodes": null,
+            "max_nonfoot_load_fraction": 0.02,
+            "max_phantom_support_fraction": 0.05,
+            "max_settle_airborne_substeps": 0,
+            "max_settle_peak_floor_force_bw": 1.23,
+            "max_settle_stance_width_change_m": null,
+            "max_settle_touchdowns": null,
+            "max_sole_cop_fore_aft": null,
+            "max_sole_corner_lift_m": null,
+            "max_sole_tilt_deg": null,
+            "max_sole_tilt_excess_deg": null,
+            "max_touchdown_rate": 0.25,
+            "max_window_airborne_substeps": null,
+            "max_window_displacement_m": 0.0008,
+            "max_window_peak_floor_force_bw": null,
+            "min_all_feet_support": 0.98,
+            "min_avg_reward_statue_ratio": null,
+            "min_clean_stance_lcb": 0.8,
+            "min_foot_load_share": 0.17,
+            "min_foot_load_share_statue_ratio": null,
+            "min_foot_load_share_windowed": null,
+            "min_sole_contacts": null,
+            "min_support_geom_coverage": null,
+            "min_support_geom_duty": null,
+            "settle_steps": 24
+          },
+          "video": null
+        },
+        {
+          "id": "locomotion",
+          "position": 2,
+          "number": 2,
+          "label": "2",
+          "name": "locomotion",
+          "title": "Locomotion",
+          "description": "Walk: follow a forward command with heading hold, and stand still on a zero command",
+          "config_path": "configs/triceratops_horridus/robot/locomotion.toml",
+          "timesteps": 10000000,
+          "deliverable": true,
+          "warm_start_from": "stance",
+          "recipe": "walk",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "command_tracking/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": null,
+            "min_paired_success_delta_lcb": null,
+            "recovery_t_recover_steps": null,
+            "recovery_dwell_steps": null,
+            "min_eval_episodes": 10,
+            "required_consecutive": 3,
+            "follow_course_distance_m": null,
+            "gait_limbs": 4,
+            "gate_heading_tolerance": null,
+            "gate_stop_speed_tolerance": null,
+            "gate_stop_yaw_rate_tolerance": null,
+            "gate_velocity_tolerance": null,
+            "gate_yaw_rate_tolerance": null,
+            "max_flight_fraction": 0.05,
+            "max_foot_contact_fraction": null,
+            "max_hop_flight_fraction": null,
+            "max_phantom_support_fraction": null,
+            "max_simultaneous_fraction": null,
+            "max_stand_falls": 0,
+            "min_alternation_index": null,
+            "min_cruise_episodes": 20,
+            "min_cruise_speed_ratio": 0.5,
+            "min_cruise_success_lcb": 0.6,
+            "min_cruise_survival_lcb": 0.8,
+            "min_cruise_tracking_fraction": 0.6,
+            "min_follow_command_episodes": null,
+            "min_follow_course_fraction": null,
+            "min_follow_episodes": null,
+            "min_follow_event_settle_fraction": null,
+            "min_follow_horizon_s": null,
+            "min_follow_reference_delta_lcb": null,
+            "min_follow_stop_settle_fraction": null,
+            "min_follow_success_lcb": null,
+            "min_follow_survival_lcb": null,
+            "min_follow_tracking_fraction": null,
+            "min_follow_turn_settle_fraction": null,
+            "min_lead_swaps_per_stride": 1.0,
+            "min_limb_duty": 0.2,
+            "min_pair_alternation_index": 0.75,
             "min_stand_episodes": 5,
             "min_stand_hold_fraction": 0.6,
             "min_stand_success_fraction": 0.6,

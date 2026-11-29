@@ -448,6 +448,21 @@ EXPECTED = {
         "head": "skull",
         "reasons": set(MARGIN_COLUMNS),
     },
+    # The 60 cm robot: twelve leg servos; its neck and tail are passive springs (the build's held servos folded,
+    # plant_versions note 25), so no tail or neck-and-head actuator group, no actuated tail hinge and no named head.
+    ModelId("triceratops_horridus", "robot"): {
+        "groups": {"legs": 12, "tail": 0, "neck_head": 0},
+        "tail": {},
+        "stops": 16,
+        "wrench": ("tail_yaw", "neck_pitch"),
+        "head": "",
+        "reasons": {
+            *(f"{group}_{name}" for group in ("tail", "neck_head") for name in ENERGY_FIELDS),
+            *TAIL_CHORD_COLUMNS,
+            *MARGIN_COLUMNS,
+            *HEAD_RATE_COLUMNS,
+        },
+    },
 }
 
 
@@ -676,7 +691,10 @@ def test_the_captures_are_mujocos_own_numbers_at_the_same_substep_and_change_no_
     )
     if trace.joint_wrench is not None:
         np.testing.assert_allclose(trace.joint_wrench, np.array([row["wrench"] for row in boundary]), atol=1e-9)
-    np.testing.assert_allclose(trace.body_angvel[:, 0], np.array([row["head"] for row in boundary]), atol=1e-12)
+    if layout.head_body[1] >= 0:
+        np.testing.assert_allclose(trace.body_angvel[:, 0], np.array([row["head"] for row in boundary]), atol=1e-12)
+    else:  # no head-tip site, so no head body to record (the Triceratops robot): the head rates read NaN, with why
+        assert trace.body_angvel is None and set(HEAD_RATE_COLUMNS) <= set(layout.reasons)
     out = episode_body_telemetry(trace, layout, settle_steps=min(20, steps - 1))
     assert set(out) == set(layout.columns())
     for column, value in out.items():

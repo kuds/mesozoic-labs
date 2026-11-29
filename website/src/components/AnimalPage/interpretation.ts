@@ -163,4 +163,22 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
       locomotion: {title: 'Walk upright', description: 'The model advances on its hind feet while keeping the rest of its body clear of the floor.'},
     },
   },
+  triceratops_horridus: {
+    classification: 'Late Cretaceous · Ceratopsian',
+    title: 'A frilled robot on four legs',
+    anatomy: 'The 60 cm robot design carries a frilled head and a tail on a long chassis, over four legs with a rounded sole on each foot.',
+    alt: '60 cm Triceratops robot model with a frilled head, an open chassis and four legs',
+    detailLabel: 'Leg drives', detail: '12 servos',
+    robot: {
+      title: 'Standing on four capsule soles',
+      anatomy: 'Twelve servos drive the legs, three on each: a roll and a pitch at the shoulder or hip, and a knee. Each foot rests on a rounded capsule sole above a passive spring ankle, and springs hold the head and tail.',
+      alt: '60 cm Triceratops robot model with a frilled head, an open chassis and four legs on rounded soles',
+      detailLabel: 'Leg drives', detail: '12 servos',
+      studies: {
+        stance: {title: 'Stand on four soles', description: 'The stance check turns the whole scene to six headings and asks, at each, that all four feet stay down and share the load without hopping, sliding or holding a drive at its limit.'},
+        locomotion: {title: 'Follow one command', description: 'Each trial gives the robot one command: walk forward at up to 0.15 m/s, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as anything but a sole touches the floor.'},
+      },
+    },
+    studies: {},
+  },
 };

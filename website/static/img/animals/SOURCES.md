@@ -16,13 +16,15 @@ The anatomical Tyrannosaurus plate shows the home pose of physics revision 11 an
 
 The anatomical Dibothrosuchus plate and the Compsognathus robot plate were rendered in MuJoCo 3.17.0. For each `<species>-<embodiment>.webp`, the corresponding MJCF is `environments/<species>/<embodiment>/assets/<species>_<embodiment>.xml` at the linked revision. The robot includes Open Duck Mini hardware meshes. [Source revision](https://github.com/kuds/mesozoic-labs/tree/4b86f5c6fec8d1b427ba86c1c9a7cc11855ec875/environments) · [Upstream license](https://github.com/kuds/mesozoic-labs/blob/4b86f5c6fec8d1b427ba86c1c9a7cc11855ec875/environments/compsognathus_longipes/robot/references/LICENSE_Open_Duck_Mini)
 
+The 60 cm Triceratops robot plate shows the `home` keyframe of the robot model `triceratops_horridus/robot` (physics and visual revision 1), rendered in MuJoCo 3.10.0 under the rotating views' studio lighting from a three-quarter view. The model is derived from the build's 60 cm option C model with the 128 mm upper foreleg. [Source model](../../../../environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml) · [Derivation and provenance](../../../../environments/triceratops_horridus/README.md)
+
 The adult Triceratops plate shows the neutral standing pose. The real-time walking clip follows the same model under its reference controller. [Adult model](../../../../examples/triceratops_horridus/anatomical.xml) · [Walking study and measurements](../../../../examples/triceratops_horridus/README.md)
 
 The 75 cm robot plate is a crop from the original design study. [Original study figure](https://github.com/kuds/mesozoic-labs/blob/84a13e1e7729ff4e92f1376db6464975836b3bcc/hardware/triceratops_design_study/models/preview.png)
 
 ## Rotating views
 
-The Animals collection and specimen pages use 30-second camera orbits rendered from each model’s standing pose in MuJoCo 3.10.0. Each orbit has a light and dark H.264 version and a transparent WebP poster made from the opening frame. A keyframe every half second keeps the video responsive when visitors drag to change the view. The anatomical and robot Compsognathus views use their respective models, including the robot hardware meshes credited above.
+The Animals collection and specimen pages use 30-second camera orbits rendered from each model’s standing pose in MuJoCo 3.10.0. Each orbit has a light and dark H.264 version and a transparent WebP poster made from the opening frame. A keyframe every half second keeps the video responsive when visitors drag to change the view. The anatomical and robot Compsognathus views use their respective models, including the robot hardware meshes credited above. The Triceratops robot's view uses its robot model.
 
 To regenerate all rotating views, install the repository’s rendering dependencies and an FFmpeg build with libx264, then run this command from the repository root.
 

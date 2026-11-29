@@ -10,7 +10,7 @@ once: walking pilot 3's parent stood in 9 of 120 episodes at a uniform
 one, on an r10 T. rex parent (``evidence/overnight/logstd/RESULT.md`` on the
 unmerged branch ``claude/handoff-walking-pilot3``), and
 ``docs/NEXT_STEPS.md`` prescribes the same scan for the velociraptor before
-its first walk.  This tool runs it for any of the seven models (the
+its first walk.  This tool runs it for any of the eight models (the
 maintainer's decision of 2026-11-26).  What it measures is a starting point
 for ``[curriculum] warm_start_log_std``
 (``train_base._apply_warm_start_log_std``), which no committed walk stage
@@ -48,8 +48,14 @@ Protocol:
   ``[commands]`` keys through ``config.build_env``, the construction path
   the other report tools share, and checked against the current plant as
   ``make_env`` checks a training env (``validate_environment_plant``).  It
-  is then set as training sets its workers at step 0 of a fresh walk, a
-  load across the node's edge.  Every committed walk is a live command walk
+  is an evaluation env, not a trainer's rollout env
+  (``episode_start.mark_training_rollouts`` never marks it), so an opt-in
+  per-episode feature holds its evaluation value there: a walk stage that
+  declares an actuation delay rolls at its fixed ``actuation_delay_eval_s``
+  when it sets one, not the training draw from ``actuation_delay_range_s``.
+  This is a deliberate evaluation-env diagnostic.  Its command is then set
+  as training sets its workers at step 0 of a fresh walk, a load across the
+  node's edge.  Every committed walk is a live command walk
   (decision D-D62), whose training workers draw their first episodes from
   the cruise ramp's start: ``train_base._cruise_ramp_callback`` builds the
   ramp at ramp step 0, and the scan sets the config its ``prime`` sends
@@ -126,10 +132,10 @@ Protocol:
   policy's own action distribution (``policy.get_distribution``, which
   builds its std from ``log_std``) and the clip at the action bounds.  That
   is PPO's sampling in its rollouts.  The horizon is the walk stage's own
-  episode length (``max_episode_steps``): 1000 control steps on six of the
-  seven models (10 s at a 0.01 s control step, as pilot 3's protocol on
-  the T. rex; 20 s on the two Compsognathus models at 0.02 s) and 3000 on
-  the allosaurus.  ``--horizon N`` rolls fewer steps, and the
+  episode length (``max_episode_steps``): 1000 control steps on seven of
+  the eight models (10 s at a 0.01 s control step, as pilot 3's protocol on
+  the T. rex; 20 s on the two Compsognathus models and the Triceratops
+  robot at 0.02 s) and 3000 on the allosaurus.  ``--horizon N`` rolls fewer steps, and the
   recommendation line then says the panel was shortened.
 * **Stands.**  An episode stands when it reaches the horizon and the env
   reported no termination on any step (``terminated`` from ``env.step``,

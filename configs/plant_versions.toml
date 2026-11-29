@@ -1199,3 +1199,43 @@ physics_revision = 2
 policy_interface_revision = 2
 visual_revision = 2
 observation_schema = "bipedal-heading-free/v1"
+
+# 25. The 60 cm Triceratops robot joins the manifest as triceratops_horridus/robot (decisions D32, D36, D41; the
+#     eighth model, the seventh species), physics, policy interface and visual r1.
+#
+#     a) The plant is the build's adopted 60 cm design (D41: option C of D2, ten X4 and two X6 drives on 12S, the
+#        capsule sole of D19 and the 128 mm upper foreleg of D25): its model
+#        hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml at build commit
+#        f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd (blob 04d3078c.., sha256 372ac07b..), not on main (D36), read by
+#        environments/triceratops_horridus/scripts/derive_robot_model.py, which refuses any other sha256 and writes
+#        robot/assets/triceratops_horridus_robot.xml and data/robot_model_provenance.json (--check reproduces both
+#        byte for byte on MuJoCo 3.10.0).  Physics r1 is that hardware revision with these edits and no other: the
+#        leg prefixes left_fore_ / right_fore_ / left_hind_ / right_hind_ renamed fl_ / fr_ / rl_ / rr_, eight unsided
+#        parts given side names, and the free root body chassis renamed torso (the quadrupedal schema's root label);
+#        the four head and tail servos (kp 8/6/5/8, kv 0.3/0.2/0.15/0.2) folded into their joint springs about target
+#        0 (neck_pitch 8.4 N m/rad about -1.4719 deg, damping 0.34; neck_yaw 6/0/0.24; tail_yaw 5/0/0.19; tail_pitch
+#        8/0/0.24), their actuators and effort sensors removed (nu 16 -> 12, nsensor 61 -> 57); the 12 leg
+#        ctrlranges set to the build environment's reach (roll +-0.15 rad, pitch and flexion +-0.40 rad); one
+#        keyframe, home, settled from qpos0 at ctrl 0 for 3000 x 1 ms (torso z 0.319100188 m), the root at x = y = 0
+#        with its yaw removed, facing world +x exactly (roll and pitch kept).  No mocap body.
+#        (nq, nv, nu, nkey, nmocap) = (27, 26, 12, 1, 0), 12.750593 kg, a 1 ms implicitfast step, cone elliptic.
+#        Not mirror-symmetric (the IMU at y = +0.020 m, a 138 g parts reserve at y = -0.055 m, brow-horn meshes about
+#        3e-5 m apart), so no mirror map.
+#
+#     b) The policy interface: quadrupedal-heading-free/v1 (root torso), 59 values: joint_position 20 (the neck,
+#        tail and four legs' roll, pitch, flexion and passive ankle), joint_velocity 20, torso_projected_gravity 3,
+#        torso_angular_velocity 3 (the IMU gyro), torso_heading_linear_velocity 3 (privileged), torso_linear_acceleration
+#        3 (the IMU accelerometer), foot_contact 4 (one touch sensor per sole, fr fl rr rl) and command 3, last.  The
+#        12 actions are home-keyframe-residual/v1 about the home ctrl 0, exactly a x reach, through the build's 4 Hz
+#        first-order filter (action_filter_cutoff_hz 5.19724, alpha 0.395077 at 50 Hz).  Fifteen of the 59 inputs
+#        are not on the core robot (the body velocity, the foot loads, the passive ankle angles and speeds): a
+#        sim-only deviation from the build, recorded in the design record (§8.4, D46).
+#
+#     c) The model is the first to turn on the shared opt-in features in its stages (D32, D33, D37, D38): the
+#        actuation delay, the per-episode physics randomisation and the observation noise.  None is part of the
+#        plant: the physics digest is the nominal plant's, and the delay and the noise are task settings.
+[plants.triceratops_horridus.robot]
+physics_revision = 1
+policy_interface_revision = 1
+visual_revision = 1
+observation_schema = "quadrupedal-heading-free/v1"

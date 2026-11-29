@@ -40,6 +40,7 @@ COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 MODEL_IDS = (
     ALLOSAURUS_FRAGILIS,
     TYRANNOSAURUS_REX,
@@ -48,6 +49,7 @@ MODEL_IDS = (
     COMPSOGNATHUS_LONGIPES_ROBOT,
     DIBOTHROSUCHUS_ELAPHROS,
     BRACHIOSAURUS_ALTITHORAX,
+    TRICERATOPS_HORRIDUS_ROBOT,
 )
 BODY_WEIGHT_N = {
     ALLOSAURUS_FRAGILIS: 14540.38,
@@ -57,6 +59,7 @@ BODY_WEIGHT_N = {
     COMPSOGNATHUS_LONGIPES_ROBOT: 15.55,
     DIBOTHROSUCHUS_ELAPHROS: 84.66,  # 8.63 kg since physics r4 (the 0.02 kg snap box left; r3 84.86 N)
     BRACHIOSAURUS_ALTITHORAX: 1719.69,
+    TRICERATOPS_HORRIDUS_ROBOT: 125.08,  # the nominal plant's 12.750593 kg
 }
 FEET = {
     ALLOSAURUS_FRAGILIS: ("r", "l"),
@@ -66,6 +69,7 @@ FEET = {
     COMPSOGNATHUS_LONGIPES_ROBOT: ("r", "l"),
     DIBOTHROSUCHUS_ELAPHROS: ("fr", "fl", "rr", "rl"),
     BRACHIOSAURUS_ALTITHORAX: ("fr", "fl", "rr", "rl"),
+    TRICERATOPS_HORRIDUS_ROBOT: ("fr", "fl", "rr", "rl"),
 }
 ROOT = {
     ALLOSAURUS_FRAGILIS: "pelvis",
@@ -75,6 +79,7 @@ ROOT = {
     COMPSOGNATHUS_LONGIPES_ROBOT: "pelvis",
     DIBOTHROSUCHUS_ELAPHROS: "torso",
     BRACHIOSAURUS_ALTITHORAX: "torso",
+    TRICERATOPS_HORRIDUS_ROBOT: "torso",  # the build's chassis, renamed by the derivation (plant_versions note 25)
 }
 
 #: Per foot, the support geoms the generic rule takes and the registry drops ...
@@ -90,6 +95,7 @@ GENERIC_ONLY = {
     COMPSOGNATHUS_LONGIPES_ROBOT: ("{side}_roll_cheek_-1", "{side}_roll_cheek_1"),  # a cheek down is a rolled foot
     DIBOTHROSUCHUS_ELAPHROS: (),
     BRACHIOSAURUS_ALTITHORAX: ("{s}_meta_geom",),  # the metapodial capsule in the touch group: 0 statue load
+    TRICERATOPS_HORRIDUS_ROBOT: (),
 }
 #: ... and the ones the registry adds that the generic rule misses.
 REGISTRY_ONLY = {
@@ -103,6 +109,7 @@ REGISTRY_ONLY = {
     COMPSOGNATHUS_LONGIPES_ROBOT: (),
     DIBOTHROSUCHUS_ELAPHROS: (),
     BRACHIOSAURUS_ALTITHORAX: (),
+    TRICERATOPS_HORRIDUS_ROBOT: (),
 }
 SOLE = {
     ALLOSAURUS_FRAGILIS: "{s}_pad",
@@ -112,6 +119,7 @@ SOLE = {
     COMPSOGNATHUS_LONGIPES_ROBOT: "{side}_sole",
     DIBOTHROSUCHUS_ELAPHROS: "{s}_foot_geom",
     BRACHIOSAURUS_ALTITHORAX: "{s}_foot_geom",
+    TRICERATOPS_HORRIDUS_ROBOT: None,  # a capsule sole has no flat pad (its FOOT_SUPPORT declares none)
 }
 
 
@@ -126,6 +134,7 @@ SUPPORT_SPAN = {
     COMPSOGNATHUS_LONGIPES_ROBOT: None,
     DIBOTHROSUCHUS_ELAPHROS: None,
     BRACHIOSAURUS_ALTITHORAX: None,
+    TRICERATOPS_HORRIDUS_ROBOT: None,
 }
 #: The hinged digits (a support capsule on a child body of the sole's, joined to it by one hinge: the MTP
 #: joint), by support geom template -> joint template.  The anatomical compsognathus's digits share the pad's
@@ -138,6 +147,7 @@ DIGIT_MTP = {
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     DIBOTHROSUCHUS_ELAPHROS: {},
     BRACHIOSAURUS_ALTITHORAX: {},
+    TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 
 
@@ -231,6 +241,9 @@ def test_legs_are_whole_limbs_rooted_below_the_animal_root(stance_env, model_id)
         tops.append(model.body(top).name)
     if model_id == COMPSOGNATHUS_LONGIPES_ROBOT:
         assert tops == ["hip_roll_assembly_2", "hip_roll_assembly"]
+    elif model_id == TRICERATOPS_HORRIDUS_ROBOT:
+        # The build's leg tops are its <side>_<end>_roll_yoke bodies, renamed with the leg prefixes.
+        assert tops == [f"{label}_roll_yoke" for label in FEET[model_id]]
     else:
         assert tops == [f"{label}_thigh" for label in FEET[model_id]]
     legs = [set(foot.leg_geoms) for foot in morphology.feet]

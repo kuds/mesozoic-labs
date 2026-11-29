@@ -1,0 +1,47 @@
+{
+  "schema": "mesozoic.derived-model-provenance/v1",
+  "model": {
+    "species": "triceratops_horridus",
+    "embodiment": "robot"
+  },
+  "asset": "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml",
+  "asset_sha256": "fab090f3a0d33528f55feaf8a752ae8383f2f0cebf9db9e0396ae8e7e86115f4",
+  "source": {
+    "repository": "https://github.com/kuds/mesozoic-labs",
+    "commit": "f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd",
+    "path": "hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml",
+    "blob": "04d3078ceb545d72561e1f519e464e94276b1653",
+    "sha256": "372ac07b14338c26ce2fa8dbd0a34952597080fafcc82149464b10b25a059eb1",
+    "build_decision": "D25 (128 mm upper foreleg)"
+  },
+  "generator": "environments/triceratops_horridus/scripts/derive_robot_model.py",
+  "mujoco": "3.10.0",
+  "renames": {
+    "root_body": {
+      "chassis": "torso"
+    },
+    "leg_prefixes": {
+      "left_fore_": "fl_",
+      "right_fore_": "fr_",
+      "left_hind_": "rl_",
+      "right_hind_": "rr_"
+    },
+    "parts": {
+      "6061_left_rail": "left_rail_6061",
+      "6061_right_rail": "right_rail_6061",
+      "tray_stay_-0.255_1": "left_tray_stay_rear",
+      "tray_stay_-0.255_-1": "right_tray_stay_rear",
+      "tray_stay_0.095_1": "left_tray_stay_front",
+      "tray_stay_0.095_-1": "right_tray_stay_front",
+      "gtech_6s_3300_1": "left_gtech_6s_3300",
+      "gtech_6s_3300_2": "right_gtech_6s_3300"
+    }
+  },
+  "edits": [
+    "model name triceratops_horridus_robot",
+    "the renames above",
+    "neck_pitch, neck_yaw, tail_yaw and tail_pitch servos folded into their joint springs about target 0 (stiffness + kp, springref k0 r0 / (k0 + kp), damping + kv); their actuators and effort sensors removed",
+    "leg ctrlrange = the build environment's reach: roll +-0.15 rad, pitch and flexion +-0.40 rad",
+    "one keyframe home, settled from qpos0 at ctrl 0 for 3000 x 1 ms, root x = y = 0, yaw removed"
+  ]
+}

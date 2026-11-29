@@ -29,8 +29,9 @@ Available environment IDs:
 - `MesozoicLabs/CompsognathusLongipes-Anatomical-v0` - Compsognathus longipes (Anatomical)
 - `MesozoicLabs/CompsognathusLongipes-Robot-v0` - Compsognathus longipes (Robot), the robot prototype
 - `MesozoicLabs/AllosaurusFragilis-Anatomical-v0` - Allosaurus fragilis (Anatomical)
+- `MesozoicLabs/TriceratopsHorridus-Robot-v0` - Triceratops horridus (Robot)
 
-`import environments` registers all seven at once, from `configs/species_manifest.toml`.
+`import environments` registers all eight at once, from `configs/species_manifest.toml`.
 Each class is `<Species><Embodiment>Env` in `environments.<species>.<embodiment>.env`,
 a subclass of the species base class `<Species>Env` in `environments.<species>.base_env`.
 

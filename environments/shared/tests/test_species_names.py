@@ -33,6 +33,7 @@ SPECIES_DISPLAY_NAMES = {
     "dibothrosuchus_elaphros": "Dibothrosuchus elaphros",
     "compsognathus_longipes": "Compsognathus longipes",
     "allosaurus_fragilis": "Allosaurus fragilis",
+    "triceratops_horridus": "Triceratops horridus",
 }
 MODEL_DISPLAY_NAMES = {
     ModelId("velociraptor_mongoliensis", "anatomical"): "Velociraptor mongoliensis (Anatomical)",
@@ -42,6 +43,7 @@ MODEL_DISPLAY_NAMES = {
     ModelId("compsognathus_longipes", "anatomical"): "Compsognathus longipes (Anatomical)",
     ModelId("compsognathus_longipes", "robot"): "Compsognathus longipes (Robot)",
     ModelId("allosaurus_fragilis", "anatomical"): "Allosaurus fragilis (Anatomical)",
+    ModelId("triceratops_horridus", "robot"): "Triceratops horridus (Robot)",
 }
 
 

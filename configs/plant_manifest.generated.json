@@ -288,6 +288,48 @@
         }
       }
     },
+    "triceratops_horridus": {
+      "robot": {
+        "bundle_sha256": "sha256:6a22a820401328ab361db3a8ee235caf03ed7911c904909f1fcd56dc765028fa",
+        "embodiment": "robot",
+        "env_entrypoint": "environments.triceratops_horridus.robot.env:TriceratopsHorridusRobotEnv",
+        "model_path": "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml",
+        "physics": {
+          "nq": 27,
+          "nu": 12,
+          "nv": 26,
+          "revision": 1,
+          "schema": "mesozoic.mujoco-physics/v1",
+          "sha256": "sha256:5be778ec22d80d473a4e1f29fc28dd9b8de4e07c21ace86ddd648d175be0926e"
+        },
+        "policy_interface": {
+          "action_dim": 12,
+          "observation_dim": 59,
+          "observation_schema": "quadrupedal-heading-free/v1",
+          "revision": 1,
+          "schema": "mesozoic.policy-interface/v1",
+          "sha256": "sha256:8b83c2bb04ecce47a9cb27e64a85970e2a34b9268c0879d7366a3cc109c09576"
+        },
+        "source": {
+          "closure_sha256": "sha256:30f2e64f874b746a5d3b64fb69de587c0be8abefbc5f085beb7321c1b63289d7",
+          "dependencies": [
+            {
+              "content_sha256": "sha256:fab090f3a0d33528f55feaf8a752ae8383f2f0cebf9db9e0396ae8e7e86115f4",
+              "kind": "mjcf",
+              "logical_path": "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml"
+            }
+          ],
+          "root": "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml",
+          "schema": "mesozoic.source-closure/v1"
+        },
+        "species": "triceratops_horridus",
+        "visual": {
+          "revision": 1,
+          "schema": "mesozoic.mujoco-visual/v1",
+          "sha256": "sha256:780f4af33046599853c8745132e7335f2475c6072dd3dc643a70edec9517c0c7"
+        }
+      }
+    },
     "tyrannosaurus_rex": {
       "anatomical": {
         "bundle_sha256": "sha256:698da9697d65b64da30be2888fbf22644447159dbc41434649abac976bfeb4b9",

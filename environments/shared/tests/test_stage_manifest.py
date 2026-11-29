@@ -49,6 +49,7 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 #: Every manifest model; each has a committed stages.toml.
 MODEL_IDS = model_ids()
 INTEGER_MODELS = [
@@ -711,6 +712,7 @@ class TestRecipeLabels:
         expected = {model_id: ("stance", "walk") for model_id in INTEGER_MODELS}
         expected.update({model_id: ("stance", "recover", "walk") for model_id in RECOVERY_MODELS})
         expected[ALLOSAURUS_FRAGILIS] = ("stance", "walk")
+        expected[TRICERATOPS_HORRIDUS_ROBOT] = ("stance", "walk")
         assert set(expected) == set(MODEL_IDS)
         assert {model_id: load_stage_manifest(model_id).recipe_labels for model_id in MODEL_IDS} == expected
         labelled = {
@@ -836,8 +838,8 @@ class TestCommittedManifestsAreV2:
             COMPSOGNATHUS_LONGIPES: ["01_stance", "02_recovery", "03_locomotion"],
             COMPSOGNATHUS_LONGIPES_ROBOT: ["01_stance", "02_recovery", "03_locomotion"],
         }
-        # Allosaurus joined after the v2 migration.
-        assert set(pre_phase_a) == set(MODEL_IDS) - {ALLOSAURUS_FRAGILIS}
+        # Allosaurus and the Triceratops robot joined after the v2 migration.
+        assert set(pre_phase_a) == set(MODEL_IDS) - {ALLOSAURUS_FRAGILIS, TRICERATOPS_HORRIDUS_ROBOT}
         for model_id, names in pre_phase_a.items():
             manifest = load_stage_manifest(model_id)
             assert [stage_dirname(model_id, entry.reference) for entry in manifest.stages] == names
