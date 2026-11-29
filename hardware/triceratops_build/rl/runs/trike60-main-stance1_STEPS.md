@@ -26,8 +26,9 @@ after PR #710), 29 Nov 2026:
   - The D-D80 lines and texts this sheet quotes (2.1, 2.3, 3.8 f, 3.9, 4, 5, 6), each found in the file that prints
     or states it (train_base.py, stage_artifacts.py, handoff_choice.py, constants.py, stance_heading_gate.py,
     checkpoints.py, gates.py, docs/DRIVE_LAYOUT.md, the robot's README, the notebook): "26 D-D80 strings checked, 0
-    missing". The selection grid follows from two of them: HANDOFF_SELECTION_SEED_START 2042 and one seed for each
-    of the stance's 40 min_eval_episodes (2042-2081).
+    missing". The selection grid follows from two of them and the key-set check: HANDOFF_SELECTION_SEED_START 2042,
+    one seed per episode, and the certificate's 40 episodes (min_eval_episodes; the stance declares no
+    stance_report_episodes), so 2042-2081.
   - If main moves before the run, all five checks are run again at the commit the lead then sends.
   - Earlier: the sheet was checked at the PR head 5bfea296 and at f6d29060 (the merge of PR #708, sent to the owner on
     29 Nov 2026). Neither has D-D80, so neither is used now (section 1).
@@ -43,12 +44,13 @@ after PR #710), 29 Nov 2026:
     the certificate is rolled on); all are in this version. An independent review of the update (two lenses at
     3b6b4576): 18 findings (some the same item from both lenses), no high, 4 marked medium (three issues: the
     banner against section 1's "When", 2.5 against D60 on a handoff-only FAIL, and 4.2 on a stance started at
-    f6d29060), all fixed in this version.
+    f6d29060), all fixed; a narrow recheck of those fixes: no high or medium, 6 low wording items, all fixed in
+    this version, which is marked FINAL.
 -->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
 
-*** Updated for main's D-D80 on 29 Nov 2026 and being checked; I tell you when it is final. ***
+*** FINAL, 29 Nov 2026. It runs only on the main commit of section 1, 3b6b4576 (or one I send you later). ***
 
 Everything here is a simulation on Google's computers. Nothing touches the robot. The policy this trains reads
 simulator state the robot's own sensors do not give, so it cannot run on the robot as it is (the robot's README,
@@ -158,7 +160,9 @@ notebook by itself; then follow section 5.
            (Colab may print a line of its own about Drive between the last two), after which the runtime is
            released; a red "RuntimeError: stance failed its curriculum gate: ..." may or may not show after that;
          - in the run's folder, 01_stance/gate_verdict.json, "passed": true or false;
-         - at the end of 01_stance/stance_heading_report.txt, "GATE: PASS" or "GATE: FAIL" with the bars it failed.
+         - at the end of 01_stance/stance_heading_report.txt, "GATE: PASS" or "GATE: FAIL" with the bars it failed
+           (one exception, 3.9: when the handoff choice is refused, the report's own GATE line can read PASS while
+           the other two read FAIL; the verdict is then FAIL).
        If they disagree, no pass is claimed, and I tell you. In one case the screen line is not printed: a second
        session that finds the stance already judged (4.6 d, "a gate verdict"). Then gate_verdict.json and the end of
        stance_heading_report.txt decide, read as above, and the result bundle is written afterwards with the
@@ -215,15 +219,15 @@ notebook by itself; then follow section 5.
          collapse_min_evals              10
          collapse_patience               10
          collapse_drop_fraction          0.5
-       In plain words: the peak is the highest median of five evaluations in a row, all from step 1,000,000 on.
-       Once at least 10 evaluations have run and that peak is at least 675, ten evaluations in a row each more than
-       50 % below it (about 1,000,000 steps at one evaluation every 100,000) stop the training. A line starting
-       "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still makes the choice of 2.1
-       (the stopped final save is one of the candidates) and rolls the certificate on the checkpoint it chose, and
-       that verdict decides, as in 2.1. Since D-D80 every evaluation during training starts the same 40 episodes (the
+       In plain words: the peak is the highest median of five evaluations in a row, all from step 1,000,000 on. Once at
+       least 10 evaluations have run and that peak is at least 675, ten evaluations in a row each more than 50 % below
+       it (about 1,000,000 steps at one evaluation every 100,000) stop the training. A line starting
+       "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still makes the choice of 2.1 (the
+       stopped final save is one of the candidates) and rolls the certificate on the checkpoint it chose, and that
+       verdict decides, as in 2.1. Since D-D80 every evaluation during training starts the same 40 episodes (the
        evaluation reseeded with 1042, SEED + 1000: the same starts, plant draws and delay; the robot's sensor noise
-       repeats only while earlier episodes last as long), so the peak and the drops compare the same starts; the rule
-       and its numbers are unchanged.
+       repeats only while each earlier episode lasts as many steps as in the other evaluations), so the peak and the
+       drops compare the same starts; the rule and its numbers are unchanged.
        Also fixed in stance.toml, and checked with the rest: gate_schema_version 1, gate_kind
        "stance_quality_heading/v1", timesteps 11000000, statue_constants_physics_revision 1 (the physics revision
        the 1500.0 was measured on) and required_consecutive 3 (in the file's words, "scheduler hysteresis only";
@@ -367,10 +371,11 @@ notebook by itself; then follow section 5.
            (section 1) with little on screen. Let it run to the end lines of 3.9.
            Not expected, but not a reason to interrupt either: a line that starts "Stage 1's handoff could not be
            chosen by the gated statistic" or "Handoff choice for stage 1: candidate", each with a traceback under
-           it, or a line ".../01_stance/models/handoff_choice.json is ignored: ...". After such a line the notebook
-           tries the choice once more, after the "Eval (final model)" and "Best model eval:" lines and before
-           "Selected checkpoint": up to about 1.7 h more with nothing new on screen, and the line may appear again.
-           Let it run to the end lines of 3.9 and send me these lines with them.
+           it, or a line ".../01_stance/models/handoff_choice.json is ignored: ...". After either of the first two,
+           the notebook tries the choice once more, after the "Eval (final model)" and "Best model eval:" lines and
+           before "Selected checkpoint": up to about 1.7 h more with nothing new on screen, and the line may appear
+           again. The third, if it comes, comes just before "Selected checkpoint" and may repeat during the
+           certificate. Let it run to the end lines of 3.9 and send me these lines with them.
 
   3.9  THE END, in section 6:
          PASS:  stance: gate PASSED (stance_quality_heading/v1); handoff .../01_stance/models/<name>.zip
@@ -422,9 +427,10 @@ notebook by itself; then follow section 5.
        that commit). A stance started and resumed at the commit of section 1 with SEED 42 meets neither of D-D80's
        resume refusals. If your first session ran at f6d29060 (or 5bfea296), do not resume it: tell me first
        (section 1). Pinned to that commit as this step says, it is not refused, but it would finish without the
-       handoff choice, which the walk on today's main cannot take. Resumed at 3b6b4576 instead, it is refused with a
-       red error that says ".../01_stance/stage_config.json records no run.evaluation_seed: the stage was trained
-       before decision D-D80". That, or "... records run.seed ...", is section 5.
+       handoff choice, which the walk on today's main cannot take. Resumed at 3b6b4576 instead, a stance cut off
+       during training is refused with a red error that says ".../01_stance/stage_config.json records no
+       run.evaluation_seed: the stage was trained before decision D-D80"; one cut off after its final save is not
+       refused. That red error, or "... records run.seed ...", is section 5.
 
   4.3  Section 2: every value as in 3.5, unchanged (RUN_ID "trike60-main-stance1", the interrupted run; RUN_LABEL "";
        SPECIES, EMBODIMENT, BEHAVIOR, SEED, RUN_KIND, QUICK_TEST and CRITIC_PHASE as there; RETRAIN_FROM ""), except
@@ -472,8 +478,9 @@ notebook by itself; then follow section 5.
            3.8 f; then "Not reusing 'stance' from ...: .../01_stance has no gate_verdict.json, so its gate verdict is
            unknown: ..." (expected: the stance is trained but not yet judged; do nothing it suggests); then
            "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the final model's evaluation
-           lines ("Eval (final model): ...", "Best model eval: ..."). If the first session was cut off during the
-           choice, the choice is made next: about 0.75-1.7 h with nothing new on screen. Then "Selected checkpoint:
+           lines ("Eval (final model): ...", "Best model eval: ..."). If the choice was not finished, or failed (in
+           the first session, or at the end of section 5's training), it is made next: about 0.75-1.7 h with
+           nothing new on screen. Then "Selected checkpoint:
            <name>" (robust_best_model, best_model or stage1_final, as in 3.8 f; the choice's lines of 3.8 f that are
            not expected are not a reason to interrupt), then the certificate and the bundle, about 0.8 h, and the end
            as in 3.9.
