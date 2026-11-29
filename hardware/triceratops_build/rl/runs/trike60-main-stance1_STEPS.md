@@ -27,8 +27,8 @@ THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
     stance_gate_report.py run on that tree (its verdict is FAIL, as one seed is fewer than the 40 the bound needs;
     only the header is read): "5 digests checked, 0 differ".
   - After the merge, all four checks are run again at the main commit the lead then names (section 1), before the
-    lead sends it. Done on 29 Nov 2026 at f6d29060cffa0f5c473c5e61a5cc9f38196bd453 (f6d29060, the merge of PR #708; its tree is
-    the same as 5bfea296's): "22 values checked (16 bars, 6 backstop), 0 differ"; "file curriculum keys 27, sheet
+    lead sends it. Done on 29 Nov 2026 at f6d29060cffa0f5c473c5e61a5cc9f38196bd453 (f6d29060, the merge of PR #708;
+    its tree is the same as 5bfea296's): "22 values checked (16 bars, 6 backstop), 0 differ"; "file curriculum keys 27, sheet
     keys 27"; "5 other values checked, 0 differ"; "88 strings checked, 0 missing"; "25 more strings checked, 0
     missing"; "5 digests checked, 0 differ".
   - Reviews (29 Nov 2026, independent lenses on this sheet at 5bfea296): the second review's 29 findings, 1 high (the
