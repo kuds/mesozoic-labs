@@ -18,7 +18,7 @@ THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
   - The notebook name check (every notebook name and line this sheet quotes, found in notebooks/sb3_training.ipynb)
     at 5bfea296: "88 strings checked, 0 missing"; and the lines the library prints (notebook_runtime.py,
     zero_action_baseline.py, trunk_record.py, early_stopping.py, stance_report.py, the bundle audit's
-    "canonical-valid", baseline_watch.py, ancestors.py) with the notebook lines added after the reviews: "23 more
+    "canonical-valid", baseline_watch.py, ancestors.py) with the notebook lines added after the reviews: "25 more
     strings checked, 0 missing".
     SB3's GPU warning (3.8 f) is SB3's own (stable_baselines3/common/on_policy_algorithm.py; the same text in
     2.9.0, the version Colab installs under the repository's constraints.txt, and in 2.9.2).
@@ -32,12 +32,13 @@ THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
     PASS line of 3.9 named the bundle status "complete", which the notebook prints as "canonical-valid"); a recheck
     of those fixes, 15 findings (2 high, both the stop rule missing the second session, which trains in section 5;
     4 medium; 9 low); a second recheck, 12 findings (1 high: the flush cell section 5 added would have stayed in
-    the copy the second session runs; 3 medium; 8 low). All are fixed in this version.
+    the copy the second session runs; 3 medium; 8 low); a narrow recheck of those fixes, 8 low findings (some the
+    same item from both lenses), no high or medium. All are fixed in this version.
 -->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
 
-*** DRAFT SHEET, NOT FOR USE YET: its final check is still running. I tell you when it is final. ***
+*** FINAL, 29 Nov 2026. Before the merge it runs on 5bfea296; after the merge, only on the main commit I send you. ***
 
 Everything here is a simulation on Google's computers. Nothing touches the robot. The policy this trains reads
 simulator state the robot's own sensors do not give, so it cannot run on the robot as it is (the robot's README,
@@ -50,12 +51,12 @@ Three rules for the whole sheet (as before):
     because an error message seems to suggest it. Never delete, move or edit anything in the run's folder on your
     Drive. I tell you when something changes.
   - A run keeps its settings; a run is never extended. A second session only finishes the same run (section 4).
-What "stop" means in this sheet: until the run reaches its training (in a second session, the training of the rest,
-or its judging when nothing is left to train), stop means menu Runtime > Interrupt execution, then change nothing and
-tell me. That point is, in a first session, the
-line "Timesteps: 11,000,000" of section 6 (3.8 f); in a second session, the line in section 5 that starts "Checkpoint
-steps:" or "Nothing to resume:" (4.6 d). Once that line has appeared, never interrupt the run: let it go on, and send
-me any line that differs. A red error stops the notebook by itself; then follow section 5.
+What "stop" means in this sheet: until the run reaches its training (in a second session, the training of the rest
+or, when nothing is left to train, the line that says so), stop means menu Runtime > Interrupt execution, then change
+nothing and tell me. That point is, in a first session, the line "Timesteps: 11,000,000" of section 6 (3.8 f); in a
+second session, the line in section 5 that starts "Checkpoint steps:" or "Nothing to resume:" (4.6 d). Once that line
+has appeared, never interrupt the run: let it go on, and send me any line that differs. A red error stops the
+notebook by itself; then follow section 5.
 
 
 ## 1. WHAT RUNS
@@ -213,13 +214,14 @@ me any line that differs. A red error stops the notebook by itself; then follow 
        (main's after the merge; before it, the PR head's): the bundle publishes it as certified (the stance declares no
        number of certification seeds, so main's default of one applies). It is one seed. Any claim about the robot
        beyond this run, for example that the 60 cm robot reliably learns this stance, needs at least a second seed,
-       which this sheet does not ask for yet. The robot doing nothing also passes these bars in simulation (2.2, 29 Nov
-       2026), and every bar but one sits with a margin beyond the statue's value (the settle's airborne bar, 0, equals
-       it). So a PASS shows only that the trained policy, in simulation, stays within limits that standing still also
-       meets; it may stand less cleanly than the statue and still pass. The four guards have not been shown to refuse a
-       cheat stance on four feet (the robot's README, "Training"). Nor is it a like-for-like comparison with the
-       build's own runs: it uses SB3's Tanh activation, not the build's ELU (D43), and at 4 environments an update
-       takes half the build's samples (the robot's README, "Training").
+       which this sheet does not ask for yet. The robot doing nothing also passes these bars in simulation (2.2,
+       29 Nov 2026), and every limit but one sits with a margin beyond the statue's value (the settle's airborne bar,
+       0, equals it; min_eval_episodes, 40, is the panel's size, as the statue's was). So a PASS shows only that the
+       trained policy, in simulation, stays within limits that standing still also meets; it may stand less cleanly
+       than the statue and still pass. The four guards have not been shown to refuse a cheat stance on four feet (the
+       robot's README, "Training"). Nor is it a like-for-like comparison with the build's own runs: it uses SB3's Tanh
+       activation, not the build's ELU (D43), and at 4 environments an update takes half the build's samples (the
+       robot's README, "Training").
 
 
 ## 3. THE STEPS
@@ -295,7 +297,7 @@ me any line that differs. A red error stops the notebook by itself; then follow 
        (e) Section 4, the zero-action table: the row "Triceratops horridus (Robot)" ends
              OK — the statue passes the stance gate
            "CHECK GATE" there instead: stop and tell me.
-       (f) Section 6:
+       (f) Section 6: a line "Behavior 'stance' -> stance; chain: stance" (the loop's own, shorter than 3.8 d's), then
              # Node stance (stage 1): Stance — gate stance_quality_heading/v1
            then a line "Not reusing 'stance' from ...: ... has no stage directory for 'stance' ..." (expected for a
            new run), and a few lines later
@@ -374,8 +376,9 @@ me any line that differs. A red error stops the notebook by itself; then follow 
              Newest intact periodic checkpoint: .../stage1_<steps>_steps.zip
              Matched VecNormalize:              .../stage1_vecnormalize_<steps>_steps.pkl
              Checkpoint steps: <steps> of 11,000,000 — remaining budget: <rest>
-           "WARNING: skipping ..." lines before it are fine (the cell falls back to an older intact checkpoint), and
-           so is a line "(<N> newer candidate(s) skipped as incomplete/corrupt — see warnings above)" after it.
+           "WARNING: skipping ..." lines between the first two lines are fine (the cell falls back to an older intact
+           checkpoint), and so is a line "(<N> newer candidate(s) skipped as incomplete/corrupt — see warnings above)"
+           just before "Checkpoint steps:".
            With REPO_REF as in 4.2 no "WARNING: 'stance' recorded git_commit ..." line should appear; if one does,
            let it run and send me the line (I then check the bars at the judging commit, 2.1). If the cell instead
            says "Nothing to resume: 'stance' already holds", it depends on what follows:
@@ -389,7 +392,10 @@ me any line that differs. A red error stops the notebook by itself; then follow 
            anything: the GPU UserWarning, lines that start "EvalCollapseEarlyStop:" or "BaselineProgress:" (3.8 f),
            and "WARNING: the final pair of 'stance' is incomplete ..." (the cap struck during the final save). Let it
            run.
-       (f) Section 6: "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the end as in 3.9.
+       (f) Section 6: the line "Behavior 'stance' -> stance; chain: stance" and the "# Node stance ..." header, as in
+           3.8 f; then "Not reusing 'stance' from ...: .../01_stance has no gate_verdict.json, so its gate verdict is
+           unknown: ..." (expected: the stance is trained but not yet judged; do nothing it suggests); then
+           "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the end as in 3.9.
 
   4.7  Tell me it happened, with these lines. If the cap stops the second session too, tell me before a third.
 
