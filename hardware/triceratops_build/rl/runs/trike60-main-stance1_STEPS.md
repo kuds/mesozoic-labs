@@ -27,7 +27,10 @@ THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
     stance_gate_report.py run on that tree (its verdict is FAIL, as one seed is fewer than the 40 the bound needs;
     only the header is read): "5 digests checked, 0 differ".
   - After the merge, all four checks are run again at the main commit the lead then names (section 1), before the
-    lead sends it.
+    lead sends it. Done on 29 Nov 2026 at f6d29060cffa0f5c473c5e61a5cc9f38196bd453 (f6d29060, the merge of PR #708; its tree is
+    the same as 5bfea296's): "22 values checked (16 bars, 6 backstop), 0 differ"; "file curriculum keys 27, sheet
+    keys 27"; "5 other values checked, 0 differ"; "88 strings checked, 0 missing"; "25 more strings checked, 0
+    missing"; "5 digests checked, 0 differ".
   - Reviews (29 Nov 2026, independent lenses on this sheet at 5bfea296): the second review's 29 findings, 1 high (the
     PASS line of 3.9 named the bundle status "complete", which the notebook prints as "canonical-valid"); a recheck
     of those fixes, 15 findings (2 high, both the stop rule missing the second session, which trains in section 5;
@@ -72,7 +75,8 @@ notebook by itself; then follow section 5.
                     before the merge: 5bfea296009344e426ac65fc7f8c1bb98cb999b5 (the PR head, 5bfea296);
                     after the merge:  the commit of main that I send you when this sheet's checks have passed again
                                       there, with its address. Do not use "main" itself: main can move between my
-                                      check and your run.
+                                      check and your run. Sent 29 Nov 2026: f6d29060cffa0f5c473c5e61a5cc9f38196bd453
+                                      (f6d29060, the merge of PR #708), checked as the header says.
     The machine:  Hardware accelerator L4 GPU (the runtime type stays Python 3): the notebook's own setting (its file
                   asks for an L4). The time below was scaled from main's own Colab stances: the T. rex's two ran on a
                   Colab L4 runtime; the Compsognathus robot's runtime type is not recorded.
@@ -228,7 +232,8 @@ notebook by itself; then follow section 5.
 
   3.1  Open this address:
          before the merge:  https://colab.research.google.com/github/kuds/mesozoic-labs/blob/5bfea296009344e426ac65fc7f8c1bb98cb999b5/notebooks/sb3_training.ipynb
-         after the merge:   the address I send you with the commit (section 1, The code)
+         after the merge:   the address I send you with the commit (section 1, The code); for f6d29060:
+           https://colab.research.google.com/github/kuds/mesozoic-labs/blob/f6d29060cffa0f5c473c5e61a5cc9f38196bd453/notebooks/sb3_training.ipynb
        Expect a notebook titled "Mesozoic Labs — Stable-Baselines3 Training".
 
   3.2  Menu File > Save a copy in Drive. Name the copy "trike60-main-stance1". Work in that copy, and use the same
