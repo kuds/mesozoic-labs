@@ -813,7 +813,39 @@ already on Drive, and read the model's index before its next session.*
    times the T. rex's (section 7's ninth question). The gait plan's
    advice to hold the Brachiosaurus until its task revision `gait-r1`
    (session 5's row, GQ-3, open) stands.
-5. **Every model.**
+5. **Triceratops robot** (`triceratops_horridus/robot`, physics r1, policy
+   interface r1; `stance_quality_heading/v1`), the 60 cm robot the build
+   adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).
+   Its stance bars are provisional and were measured on its own statue
+   panel; before its first stance session the owner reviewed every bar with
+   the statue's value on it, approved the twelve as written and added four
+   of the biped certificates' optional keys at the T. rex's values, with no
+   statue-relative reward rail (the build's D54 and D60;
+   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). Then a fresh
+   stance of 11M steps, a certification run judged on those bars and
+   published as the chain publishes it, at the notebook's 4 environments
+   in one process, which its README keeps (the build's D61, amending
+   D55). Timed through the same trainer on
+   a sandbox at the 100,000-step evaluation cadence (D-D79 (4)) and scaled
+   by main's Colab stances of two models at 4 environments, each timed
+   on the same sandbox at its own commit and the 50,000-step cadence it
+   trained at, the stance projects to about 16-24 h on Colab before its
+   certificate and bundle: about 15.6-17.0 h from the T. rex's two r10
+   stances (section 2's rows), about 21.9-23.8 h from the Compsognathus
+   robot's one, its 19h31m; the factor depends on the model. With the
+   certificate and bundle (about 0.8 h for the T. rex) it projects to fit
+   one ~24 h session at the T. rex's scaling, with 6 h or more to spare,
+   and to use the session up at the Compsognathus robot's. These are
+   projections from about 1% of a stance, not a measured stance. A stance
+   the cap stops is finished in a second session by the notebook's resume
+   (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
+   shorten it in one process; they help only in subprocess environments,
+   which the notebook does not run, so the route is the one the build's
+   D61 chose: that resume, with no notebook change and no request for 8.
+   Then the noise scan on that stance (D-D72) and,
+   in a later session (one behavior a session, D-D79), the walk from the
+   certified stance through `TRUNK_FROM`.
+6. **Every model.**
    - The in-run K3 noise panel is retired (D-D71): no session sets it, and
      the 2026-10-27 note below names it as history.
    - Every stance trains 11M steps (D-D70, the next note).
@@ -1648,7 +1680,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    (off the chain, or below the failed node), which then needs a hand-typed
    call. (c) It is a subsection of section 6, so sections 7–9 keep the
    numbers that docs, tests and records cite.
-6. **Run ids (all seven models; the storage cell,
+6. **Run ids (every model; the storage cell,
    [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#run-ids)).** (a) Refuse an id that
    another model holds only under the other algorithm, which the banner only
    names today? (b) Refuse re-entering a run when another model's run has
@@ -1658,12 +1690,13 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    (e) Search the trees under the ids D-D33 retired, which the rules skip,
    and give `widen_checkpoint --to-stage-dir` and the command line's
    `--output-dir`, which check no id, the same check?
-7. **Each species' robot design (D-D75).** Only the Compsognathus has a
-   robot model, revision B; the T. rex's 75 cm and 60 cm bodies are paused
-   studies, the Velociraptor's and the Dibothrosuchus's concepts are on
-   paper, and the Brachiosaurus and the Allosaurus have none
+7. **Each species' robot design (D-D75).** Two species have a robot
+   model: the Compsognathus, revision B, and the Triceratops, the 60 cm
+   design its build adopted (the build's D41); the T. rex's 75 cm and 60 cm
+   bodies are paused studies, the Velociraptor's and the Dibothrosuchus's
+   concepts are on paper, and the Brachiosaurus and the Allosaurus have none
    ([hardware/README.md](hardware/README.md)). Which design, if any, does
-   each adopt?
+   each other species adopt?
 8. **The Compsognathus scans (both embodiments, scanned apart).** (a) Keep
    the repository's 20 ms debounce, which is one control step at their
    0.02 s and so no debounce at all, or floor it at two steps (40 ms), the
@@ -1704,7 +1737,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
     their current plants (T. rex physics r12, Velociraptor r6), for another
     set, or for none? And does one seed, `provisional` under
     `certification_seeds = 2`, meet "certify", or must two seeds?
-14. **The walk pilot (all seven models; #703's D-D62 and D-D64 to D-D66,
+14. **The walk pilot (every model; #703's D-D62 and D-D64 to D-D66,
     outside the decisions above).** Five of #703's choices wait on "the
     pilot", a learned walk that no record names: the walk bars, provisional
     (D-D62 (16)) and "to be frozen from a pilot"; a quadruped pair's

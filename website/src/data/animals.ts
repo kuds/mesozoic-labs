@@ -16,6 +16,7 @@ const summaries: Record<string, string> = {
   brachiosaurus_altithorax: 'Four supporting legs carry the body while a long, articulated neck holds the head high.',
   dibothrosuchus_elaphros: 'A small crocodylomorph stands and walks on upright limbs, its narrow snout held ahead.',
   compsognathus_longipes: 'An anatomical model and a robot take on the same challenges of standing, recovering from pushes and walking.',
+  triceratops_horridus: 'The 60 cm robot design as a twelve-servo model, set up to stand on four rounded soles and then walk on command.',
 };
 
 export function animalModelImage(model: Species): string {

@@ -2,12 +2,15 @@
 
 High-level notes on the robot versions of the simulated species: the parts and costs considered, the sizes tried, what
 happened and what was learned. This repository holds simulation only; hardware implementation will get its own
-repository. Nothing has been built or bought: every result is from simulation or a desk estimate. The one robot model
-kept here is the Compsognathus revision B ([model](../../environments/compsognathus_longipes/README.md),
-[design record](../reviews/COMPSOGNATHUS_ROBOT_DESIGN.md)). Only the adopted design becomes a species' robot model (its
-one `robot` embodiment, [species naming](../SPECIES_NAMING.md)): alternative designs studied in parallel, such as the
-75 cm and 60 cm bodies below, stay in `examples/` or on hardware branches until one is adopted (the maintainer's
-decision of 2026-11-26).
+repository. Nothing has been built or bought: every result is from simulation or a desk estimate. The robot models
+kept here are the Compsognathus revision B ([model](../../environments/compsognathus_longipes/README.md),
+[design record](../reviews/COMPSOGNATHUS_ROBOT_DESIGN.md)) and the 60 cm Triceratops, `triceratops_horridus/robot`
+([model](../../environments/triceratops_horridus/README.md),
+[design record](../TRICERATOPS_ROBOT_PORT_2026_11.md)), adopted for building by the build's decision D41 and made that
+model in simulation by its decisions D32 and D36. Only the adopted design becomes a species' robot model (its one
+`robot` embodiment, [species naming](../SPECIES_NAMING.md)): alternative designs studied in parallel, such as the
+75 cm Triceratops and the T. rex bodies below, stay in `examples/` or on hardware branches until one is adopted (the
+maintainer's decision of 2026-11-26).
 
 ## Where things stand
 
@@ -17,6 +20,13 @@ sales tax and contingency) is $20.1k–$23.0k, against a project target of about
 rule at 10 ms of motor delay. The next step is planned, with no date adopted: a bench test of one foreleg's drives
 (delay, heat inside a shell, safe stops) before the full robot is ordered. A review on 21 Nov 2026 found the parts, CAD
 and safety design not yet ready to order.
+
+On 27 Nov 2026 the 60 cm design was adopted for building (the build's decision D41): option C of its D2 (ten X4 and two
+X6 drives on 12S, its D4), the capsule sole of D19 and the 128 mm upper foreleg of D25, the model
+`sim/generated/trike60_C_closed_capsule_fore128.xml` at build commit f6deec9f, 12.751 kg. Derived from that file by a
+script, it is now the robot model `triceratops_horridus/robot` in simulation. Adopting it orders nothing: the
+21 Nov 2026 finding that it is not ready to order stands, the one-foreleg bench test comes before any order, and the
+compute (the build's D3) and the rest of the chassis (its D5) stay open.
 
 The T. rex study paused the same day with a 75 cm body as its lead size: a biped must balance at every moment, and its
 simulated controllers mostly fell under motor delay. The T. rex is kept as a later target, with a planning milestone of
@@ -28,7 +38,7 @@ cited that advice; the Triceratops replaces the July pick with a larger quadrupe
 
 | Concept | Body plan | Size | Status | Last updated |
 |---|---|---|---|---|
-| Triceratops, 60 cm | 4 legs | 60 cm frill, 1.2 m long | planned first build | 18 Nov 2026 |
+| Triceratops, 60 cm | 4 legs | 60 cm frill, 1.2 m long | adopted design; robot model in simulation | 27 Nov 2026 |
 | Triceratops, 75 cm (20 kg and 15 kg lists) | 4 legs | 75 cm frill, 1.5 m long | not adopted | 18 Nov 2026 |
 | T. rex, 75 cm Hybrid body | 2 legs | 75 cm crown | lead size; study paused | 18 Nov 2026 |
 | T. rex, 60 cm Tapered body | 2 legs | 60 cm crown | study paused | 18 Nov 2026 |
@@ -69,6 +79,7 @@ other records stay in the git history. Pull-request states are as read on 23 Nov
 | T. rex form study | [ROUND1_REVIEW.md][r1]: four heights; [ROUND2_REVIEW.md][r2]: the picks and the size study |
 | | [DEFINITIONS.md][defs]: size and mass terms |
 | 60 cm Triceratops build | never on `main`: [PARTS_60CM.md][parts60] (parts list) |
+| | the robot model [`triceratops_horridus/robot`](../../environments/triceratops_horridus/README.md), derived from the build's model at build commit f6deec9f |
 | | [RESULTS.md][walk60] (judged walk trials), [summary_walk60.md][sweep60] (delay sweep) |
 | Folded in here | [HARDWARE_BOM.md][bom], [RAPTOR_SCALING_AND_ALTERNATIVES.md][rsa], [hw_chassis_study.py][chassis] |
 | Branches never merged | `claude/mesozoic-trex-stage2-refine-4jffre`: code, records, reports, decisions |

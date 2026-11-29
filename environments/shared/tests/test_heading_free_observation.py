@@ -56,10 +56,12 @@ from environments.shared.heading_observation import (
     root_quaternion,
 )
 from environments.shared.model_id import ModelId
+from environments.shared.observation_noise import OBSERVATION_NOISE_ENV_KEYS
 from environments.shared.plant_contract import load_plant_versions
 from environments.shared.plant_contract.policy_layer import _policy_interface_payload
 from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw
 from environments.shared.species_names import model_ids
+from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 
 from .heading_free_helpers import (
     FLOAT32_BUDGET,
@@ -84,11 +86,17 @@ EXPECTED_LAYOUTS = {
     ModelId("compsognathus_longipes", "robot"): (BIPEDAL_HEADING_FREE_SCHEMA, 41),
     ModelId("brachiosaurus_altithorax", "anatomical"): (QUADRUPEDAL_HEADING_FREE_SCHEMA, 81),
     ModelId("dibothrosuchus_elaphros", "anatomical"): (QUADRUPEDAL_HEADING_FREE_SCHEMA, 75),
+    ModelId("triceratops_horridus", "robot"): (QUADRUPEDAL_HEADING_FREE_SCHEMA, 59),
 }
 #: The wild-action scale that ends an episode early, so the terminal state is exercised: N(0, 0.8) clipped
 #: unless listed.  The sauropod's four-legged base stands N(0, 0.8) for the whole 1000-step horizon (seeds 3042
-#: and 3043); N(0, 5) clipped, nearly bang-bang, fells it at step 723 of seed 3042.
-WILD_ACTION_SCALES: dict[type, float] = {BrachiosaurusAltithoraxAnatomicalEnv: 5.0}
+#: and 3043); N(0, 5) clipped, nearly bang-bang, fells it at step 723 of seed 3042.  The Triceratops robot's
+#: kp-598.5 servos behind its 4 Hz filter stand seed 3042 to the horizon at every scale from 0.8 to 3.75 (steps of
+#: 0.25) on its stance's delay and per-episode plant, the env this module builds; N(0, 4) tilts it past 35 degrees at
+#: step 727.  The outcome is seed-specific and not monotonic in the scale (N(0, 4.25), 4.5 and 4.75 and every scale
+#: tried from 5.25 to 20 stand seed 3042; N(0, 5) ends it at step 724), so the entry pins seed 3042's, and a plant or
+#: feature change can make it stand.
+WILD_ACTION_SCALES: dict[type, float] = {BrachiosaurusAltithoraxAnatomicalEnv: 5.0, TriceratopsHorridusRobotEnv: 4.0}
 #: Whole-scene turns for the pointwise test, across the yaw wrap.
 TURNS_DEG = (-179.9, -90.0, -45.0, 17.0, 90.0, 180.0, 359.0)
 #: The shared legs' paired-rollout window (about 5 s per species for both policies).
@@ -105,7 +113,12 @@ PAIRED_ENDS = {
 
 
 def _stance_env(env_class, model_id: ModelId):
-    return env_class(**load_stage_config(model_id, "stance")["env_kwargs"])
+    """The model's stance env without its observation noise: the layout tests compare a step observation with the
+    raw state bit for bit, and the Triceratops robot's stance, the first committed one with the noise on, noises
+    every step observation of an evaluation env (``observation_noise_eval``, decision D37).  The delay and the
+    per-episode physics stay as the stance declares them; nothing changes for a model that does not set the keys."""
+    env_kwargs = load_stage_config(model_id, "stance")["env_kwargs"]
+    return env_class(**{key: value for key, value in env_kwargs.items() if key not in OBSERVATION_NOISE_ENV_KEYS})
 
 
 @pytest.fixture(params=[pytest.param(tuple(param.values), id=param.id) for param in MODELS])
@@ -117,7 +130,7 @@ def animal(request):
 
 
 def test_every_model_is_heading_free():
-    """All seven models are covered here, each on its schema (the plant's ``observation_schema``)."""
+    """Every model (eight) is covered here, each on its schema (the plant's ``observation_schema``)."""
     assert set(HEADING_FREE_ENVS) == set(EXPECTED_LAYOUTS) == set(model_ids())
     versions = load_plant_versions()[1]
     assert {model_id: versions[model_id].observation_schema for model_id in EXPECTED_LAYOUTS} == {

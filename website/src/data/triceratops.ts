@@ -48,6 +48,13 @@ export const triceratopsVersions: RobotVersionList = [
         href: `${build}/walk/results/sweep_walk60/summary_walk60.md`,
         linkLabel: 'Read the ramp and delay results',
       },
+      {
+        label: 'Simulation · Training pipeline',
+        title: 'The robot model',
+        description: 'The design, with the 128 mm upper foreleg, is also a robot model in the lab’s training pipeline: twelve leg servos, set up to learn to stand and then to walk on command. It has not been trained yet.',
+        href: '/animals/triceratops_horridus',
+        linkLabel: 'Open the robot model page',
+      },
     ],
   },
   {

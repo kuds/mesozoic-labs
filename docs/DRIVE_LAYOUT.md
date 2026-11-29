@@ -272,13 +272,13 @@ A stage directory is `NN_<stage_id>/`, where `NN` is the node's position in
 the model's stage manifest (`configs/<species>/<embodiment>/stages.toml`,
 `stage_manifest.stage_dirname`), not its place in the chain. Every model's
 chain ends at the walk (decision D-D59 removed the hunt nodes). The
-two-node models (Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus)
-write `01_stance/` and `02_locomotion/`. The three-node models (T. rex and
-both Compsognathus models) put `02_recovery/` second, which only the
-`recover` chain walks, so their walk chain writes `01_stance/` and
-`03_locomotion/`. On all seven the walk follows a live command (decision
-D-D62): each episode draws one heading-and-speed command at reset
-(`command_mode = "heading_and_speed"`, the stage's `[commands]` table), a
+two-node models (Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus,
+the Triceratops robot) write `01_stance/` and `02_locomotion/`. The
+three-node models (T. rex and both Compsognathus models) put `02_recovery/`
+second, which only the `recover` chain walks, so their walk chain writes
+`01_stance/` and `03_locomotion/`. On all eight the walk follows a live
+command (decision D-D62): each episode draws one heading-and-speed command
+at reset (`command_mode = "heading_and_speed"`, the stage's `[commands]` table), a
 forward cruise or, on about 15% of episodes, an exactly zero command to
 stand still. It is judged once, after training, by `command_tracking/v1`
 with the `walk` profile (decision D-D61) on the handoff its gated statistic

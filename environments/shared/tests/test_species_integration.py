@@ -20,6 +20,7 @@ from environments.dibothrosuchus_elaphros.anatomical.env import DibothrosuchusEl
 from environments.shared.config import load_all_stages, load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
+from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
@@ -28,13 +29,14 @@ ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 #: Models these tables leave out on purpose (review M4): the two Compsognathus models share one reward of their own
 #: (one class for both embodiments), and their shared behaviour (the Gymnasium contract, every stage resetting and
 #: stepping, the registered horizon) is tested for both in environments/compsognathus_longipes/tests/test_training_env.py.
 EXEMPT = {ModelId("compsognathus_longipes", "anatomical"), ModelId("compsognathus_longipes", "robot")}
 
-# Parametrize the anatomical environments covered by the shared reward checks.
+# Parametrize the environments covered by the shared reward checks: every model outside EXEMPT.
 MODEL_ENVS = [
     pytest.param(env_class, model_id, id=f"{model_id.species}-{model_id.embodiment}")
     for env_class, model_id in (
@@ -43,6 +45,7 @@ MODEL_ENVS = [
         (TyrannosaurusRexAnatomicalEnv, TYRANNOSAURUS_REX),
         (BrachiosaurusAltithoraxAnatomicalEnv, BRACHIOSAURUS_ALTITHORAX),
         (DibothrosuchusElaphrosAnatomicalEnv, DIBOTHROSUCHUS_ELAPHROS),
+        (TriceratopsHorridusRobotEnv, TRICERATOPS_HORRIDUS_ROBOT),
     )
 ]
 
@@ -62,6 +65,8 @@ SPECIES_DIMS = {
     TYRANNOSAURUS_REX: {"obs": 59, "act": 15},
     BRACHIOSAURUS_ALTITHORAX: {"obs": 81, "act": 30},
     DIBOTHROSUCHUS_ELAPHROS: {"obs": 75, "act": 27},
+    # The 60 cm robot (plant_versions note 25): quadrupedal-heading-free/v1 on 20 hinges, 12 servos.
+    TRICERATOPS_HORRIDUS_ROBOT: {"obs": 59, "act": 12},
 }
 
 # Expected reward component keys per species
@@ -124,6 +129,22 @@ SPECIES_REWARD_KEYS = {
         "reward_idle",
         "reward_total",
     ],
+    # The species' one chain (no course, no arrival bonus: decision D50).
+    TRICERATOPS_HORRIDUS_ROBOT: [
+        "reward_alive",
+        "reward_forward",
+        "reward_backward",
+        "reward_drift",
+        "reward_heading",
+        "reward_lateral",
+        "reward_posture",
+        "reward_height",
+        "reward_spin",
+        "reward_energy",
+        "reward_smoothness",
+        "reward_gait_symmetry",
+        "reward_total",
+    ],
 }
 
 
@@ -156,6 +177,7 @@ class TestGymnasiumRegistration:
             "MesozoicLabs/TyrannosaurusRex-Anatomical-v0",
             "MesozoicLabs/BrachiosaurusAltithorax-Anatomical-v0",
             "MesozoicLabs/DibothrosuchusElaphros-Anatomical-v0",
+            "MesozoicLabs/TriceratopsHorridus-Robot-v0",
         ],
     )
     def test_gym_make(self, gym_id):

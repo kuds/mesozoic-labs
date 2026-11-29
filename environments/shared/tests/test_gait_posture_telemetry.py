@@ -88,6 +88,9 @@ EXPECTED = {
         "head_pitch",
         {"r": ("r_hip_roll", -1.0), "l": ("l_hip_roll", 1.0)},
     ),
+    # The 60 cm robot: no head-tip site and no head hinge (its neck_yaw body carries the skull), and its leg rolls are
+    # <label>_roll, which the hip-roll rule (<label>_hip_roll) does not read, so their columns read NaN.
+    ModelId("triceratops_horridus", "robot"): (None, ("neck_pitch",), None, {}),
 }
 
 
@@ -223,6 +226,10 @@ def test_every_model_reads_what_it_has_and_says_why_the_rest_reads_nan(model_id)
             lacking.add("neck_pitch_mean_deg")
         if head is None:
             lacking.add("head_pitch_mean_deg")
+        # A foot whose leg has no hip roll the rule reads (the Triceratops robot's <label>_roll) reads NaN, with why.
+        for label, joint in zip(layout.labels, layout.hip_roll):
+            if joint is None:
+                lacking |= {f"{label}_{name}" for name in HIP_ROLL_FIELDS}
         assert set(layout.reasons) == lacking
         assert all(reason for reason in layout.reasons.values())
     finally:
@@ -255,8 +262,10 @@ def test_the_signs_are_the_bodys_own_nose_down_and_abduction(model_id):
             shift: np.ndarray = position - np.asarray(data.site_xpos[site], dtype=np.float64)
             return shift
 
+        # The head tip goes down; a model with no head-tip site (the Triceratops robot) has none to move.
         for joint in (*layout.neck_joints, *([layout.head_joint] if layout.head_joint else [])):
-            assert moved(joint, layout.head_site)[2] < 0.0, joint.name  # the head tip goes down
+            if layout.head_site >= 0:
+                assert moved(joint, layout.head_site)[2] < 0.0, joint.name
         for foot, joint in zip(morphology.feet, layout.hip_roll):
             if joint is None:
                 continue

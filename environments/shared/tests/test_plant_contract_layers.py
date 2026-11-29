@@ -458,6 +458,12 @@ SB3_INTERFACE_QUALNAMES: dict[ModelId, dict[str, str]] = {
         "sb3_action_mapping": "CompsognathusLongipesEnv._scale_action",
         "sb3_sensor_cache": "CompsognathusLongipesEnv._cache_ids",
     },
+    # On the species base, so a later anatomical Triceratops moves none of the robot's qualnames.
+    ModelId("triceratops_horridus", "robot"): {
+        "sb3_observation": "TriceratopsHorridusEnv._get_obs",
+        "sb3_action_mapping": "TriceratopsHorridusEnv._scale_action",
+        "sb3_sensor_cache": "TriceratopsHorridusEnv._cache_ids",
+    },
 }
 
 

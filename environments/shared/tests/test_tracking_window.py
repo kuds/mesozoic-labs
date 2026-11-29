@@ -59,6 +59,7 @@ WALK_WINDOWS: dict[str, tuple[float, int]] = {
     "velociraptor_mongoliensis/anatomical": (0.70, 70),
     "compsognathus_longipes/anatomical": (1.22, 61),
     "compsognathus_longipes/robot": (1.50, 75),
+    "triceratops_horridus/robot": (1.10, 55),
 }
 
 #: The keys the window replaces at a moving command; every other metric stays the step's own.

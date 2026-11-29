@@ -1,0 +1,22 @@
+# triceratops_horridus/robot stage manifest (mesozoic.stage-manifest/v2): the 60 cm robot on the main pipeline's own
+# stance and command-driven walk (decisions D32, D53), nothing else: no recovery stage (every chain ends at walk) and
+# no course (decision D50).  The build's steering (its turning schedule, turning on the spot and its heading estimate)
+# and its heat costs stay in the build stack (D53).  Flat ground only (the build's D28).  Each stage file is named by
+# its stage, with no number (decision D-D33), and written whole: no `extends`.
+
+schema = "mesozoic.stage-manifest/v2"
+
+[[stages]]                       # quiet stance on four feet
+id = "stance"
+config = "stance.toml"
+legacy_number = 1
+recipe = "stance"
+deliverable = true
+
+[[stages]]                       # the command-driven walk (D-D62), at a 0.15 m/s cruise (D51)
+id = "locomotion"
+config = "locomotion.toml"
+legacy_number = 2
+warm_start_from = "stance"
+recipe = "walk"
+deliverable = true

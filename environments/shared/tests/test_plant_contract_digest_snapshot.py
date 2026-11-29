@@ -78,6 +78,7 @@ _SUCCESS: dict[ModelId, dict[str, str] | None] = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): None,
     ModelId("tyrannosaurus_rex", "anatomical"): None,
     ModelId("velociraptor_mongoliensis", "anatomical"): None,
+    ModelId("triceratops_horridus", "robot"): None,  # no course and no arrival (its decision D50)
 }
 #: The reasons each model's state probes reach (the union over its stages' poses line).
 _POSE_REASONS = {
@@ -129,7 +130,18 @@ _POSE_REASONS = {
         "tail_contact",
         "head_contact",
     },
+    # The 60 cm robot: its three root reasons, a non-sole floor contact, and a non-finite state on two probes.
+    ModelId("triceratops_horridus", "robot"): {
+        "fallen",
+        "too_high",
+        "excessive_tilt",
+        "body_contact",
+        "nonfinite_state",
+    },
 }
+#: The models whose roll does not end the episode: the harness's fixed kick (the reward probe's action noise, 0.2 on
+#: the Triceratops robot) leaves the stiff-servoed quadruped standing for the roll's whole 500 steps, on both stages.
+_ROLL_STANDS = {ModelId("triceratops_horridus", "robot")}
 
 
 @pytest.mark.parametrize("name", ["_SUCCESS", "_POSE_REASONS"])
@@ -319,7 +331,10 @@ def test_golden_reward_probes_reach_the_ends_they_probe() -> None:
             "high_tilt",
             "truncation",
         ], fields
-        assert steps["roll"][1] not in ("-", "truncated"), f"{model_id} {stage}: the roll must end the episode"
+        if model_id in _ROLL_STANDS:
+            assert steps["roll"][1] == "-", f"{model_id} {stage}: the model stands through the roll"
+        else:
+            assert steps["roll"][1] not in ("-", "truncated"), f"{model_id} {stage}: the roll must end the episode"
         if pushes:  # zero action to the episode's end (a termination, or truncation at the horizon), past the pushes
             assert steps["zero"][1] != "-", f"{model_id} {stage}: the zero part must run to the episode's end"
         if success_ends is not None:

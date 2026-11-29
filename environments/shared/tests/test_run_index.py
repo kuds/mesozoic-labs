@@ -1360,7 +1360,7 @@ def _rolled(tmp_path: Path, stage_config: dict[str, Any], monkeypatch) -> tuple[
 
 
 def test_the_declared_probes_are_the_ones_the_stage_rolls(tmp_path, monkeypatch):
-    """For every committed stance stage of the seven models and a block declaring each probe alone: the probes
+    """For every committed stance stage of every model and a block declaring each probe alone: the probes
     ``declared_stance_probes`` names are the ones ``_run_stance_probes`` gets past each writer's switch for."""
     from environments.shared.config import load_all_stages
     from environments.shared.curriculum.gate_schema import STANCE_GATE_KINDS

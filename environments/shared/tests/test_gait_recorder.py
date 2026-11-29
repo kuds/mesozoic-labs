@@ -58,6 +58,7 @@ BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 
@@ -69,6 +70,7 @@ MODEL_IDS = (
     COMPSOGNATHUS_LONGIPES_ROBOT,
     DIBOTHROSUCHUS_ELAPHROS,
     BRACHIOSAURUS_ALTITHORAX,
+    TRICERATOPS_HORRIDUS_ROBOT,
 )
 #: One cheap species per friction cone, keyed by the cone (the pytest id), so both of the recorder's normal-force
 #: decodes stay covered.  Every plant has declared the elliptic cone since D-D30 (plant_versions note 17;
@@ -713,8 +715,8 @@ def test_the_physics_r12_statue_whole_foot_cop_reading(envs):
 #: to 1 s + 150): trex 0.349 on its r10 plant (0.441 on r9; 0.356 on r8, before the elliptic cone of D-D29),
 #: compsognathus 0.293 on its shorter r3 metatarsal cushion (r2 0.173, r1 0.464), its robot 0.319, dibothrosuchus
 #: 0.618 on its r3 cushions (0.758 on the wider r2 pads).
-#: None where the foot has no box sole, so the metric is unmeasured: velociraptor (no sole) and brachiosaurus
-#: (ellipsoids, whose one contact sits where the authored pitch puts it).
+#: None where the foot has no box sole, so the metric is unmeasured: velociraptor (no sole), brachiosaurus
+#: (ellipsoids, whose one contact sits where the authored pitch puts it) and the Triceratops robot (capsule soles).
 STATUE_COP_FORE_AFT_CEILING = {
     ALLOSAURUS_FRAGILIS: None,
     TYRANNOSAURUS_REX: 0.47,
@@ -723,6 +725,7 @@ STATUE_COP_FORE_AFT_CEILING = {
     COMPSOGNATHUS_LONGIPES_ROBOT: 0.35,
     DIBOTHROSUCHUS_ELAPHROS: 0.65,
     BRACHIOSAURUS_ALTITHORAX: None,
+    TRICERATOPS_HORRIDUS_ROBOT: None,
 }
 
 

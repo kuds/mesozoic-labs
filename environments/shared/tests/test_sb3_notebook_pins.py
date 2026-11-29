@@ -4034,7 +4034,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
 
     @pytest.mark.parametrize("model_id", MODELS_WITH_MANIFESTS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_every_model_defaults_to_the_stance_and_refuses_auto_and_hunt(self, model_id):
-        """One behavior a session (2026-11-28): the default is the stance alone on all seven models, ``"walk"``
+        """One behavior a session (2026-11-28): the default is the stance alone on every model, ``"walk"``
         is stance -> locomotion (decision D-D59), ``BEHAVIOR = "auto"`` stops the configuration cell before anything
         is written, and ``"hunt"`` stops the resolve cell with the pointer to ``"walk"``, binding no chain."""
         from environments.shared.config import load_all_stages

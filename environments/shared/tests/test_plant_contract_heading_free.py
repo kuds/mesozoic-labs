@@ -49,6 +49,7 @@ from environments.shared.plant_contract import (
 )
 from environments.shared.plant_contract.digests import _semantic_digest
 from environments.shared.scripts import observation_ablation_report
+from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
@@ -59,7 +60,8 @@ COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
-QUADRUPEDS = {BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS}
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
+QUADRUPEDS = {BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS, TRICERATOPS_HORRIDUS_ROBOT}
 
 #: Every model whose feet read touch sensors (the robot's read floor contact: its own test below).
 HEADING_FREE = (
@@ -73,6 +75,7 @@ HEADING_FREE = (
         BRACHIOSAURUS_ALTITHORAX, BrachiosaurusAltithoraxAnatomicalEnv, id="brachiosaurus_altithorax-anatomical"
     ),
     pytest.param(DIBOTHROSUCHUS_ELAPHROS, DibothrosuchusElaphrosAnatomicalEnv, id="dibothrosuchus_elaphros-anatomical"),
+    pytest.param(TRICERATOPS_HORRIDUS_ROBOT, TriceratopsHorridusRobotEnv, id="triceratops_horridus-robot"),
 )
 #: Each model's foot-contact channels' touch-sensor groups, right foot first (the quadrupeds' front right, front
 #: left, rear right, rear left): the T-Rex sums its plantar pad and three digits per foot, the brachiosaurus its
@@ -101,6 +104,8 @@ FOOT_GROUPS = {
         ["rl_foot_touch", "rl_meta_touch"],
     ],
     DIBOTHROSUCHUS_ELAPHROS: [["fr_foot_touch"], ["fl_foot_touch"], ["rr_foot_touch"], ["rl_foot_touch"]],
+    # One load-cell touch sensor per capsule sole.
+    TRICERATOPS_HORRIDUS_ROBOT: [["fr_normal_load"], ["fl_normal_load"], ["rr_normal_load"], ["rl_normal_load"]],
 }
 
 
@@ -180,8 +185,11 @@ def test_heading_free_payload_records_segments_frames_and_helper(animal):
     assert not {"backend_neutral_observation", "jax_action_mapping", "jax_observation_callers"} & set(implementations)
     assert payload["jax_interface"] == {"supported": False, "backend": "jax-mjx"}
     assert payload["backend_observation_equal"] is None
-    # The T-Rex's low-pass filter pins stay in its interface after it left the frozen MJX core.
-    assert ("action_low_pass_filter" in implementations) is (model_id == TYRANNOSAURUS_REX)
+    # The T-Rex's low-pass filter pins stay in its interface after it left the frozen MJX core; the Triceratops
+    # robot's 4 Hz filter is part of its plant interface from its first revision.
+    assert ("action_low_pass_filter" in implementations) is (
+        model_id in {TYRANNOSAURUS_REX, TRICERATOPS_HORRIDUS_ROBOT}
+    )
     # Only an embodiment whose feet read floor contact hashes the floor-contact reading.
     assert "foot_floor_contact_observation" not in implementations
 
