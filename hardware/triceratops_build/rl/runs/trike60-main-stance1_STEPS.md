@@ -25,8 +25,9 @@ after PR #710), 29 Nov 2026:
     only the header is read): "5 digests checked, 0 differ".
   - The D-D80 lines and texts this sheet quotes (2.1, 2.3, 3.8 f, 3.9, 4, 5, 6), each found in the file that prints
     or states it (train_base.py, stage_artifacts.py, handoff_choice.py, constants.py, stance_heading_gate.py,
-    checkpoints.py, gates.py, docs/DRIVE_LAYOUT.md, the robot's README, the notebook): "22 D-D80 strings checked, 0
-    missing".
+    checkpoints.py, gates.py, docs/DRIVE_LAYOUT.md, the robot's README, the notebook): "26 D-D80 strings checked, 0
+    missing". The selection grid follows from two of them: HANDOFF_SELECTION_SEED_START 2042 and one seed for each
+    of the stance's 40 min_eval_episodes (2042-2081).
   - If main moves before the run, all five checks are run again at the commit the lead then sends.
   - Earlier: the sheet was checked at the PR head 5bfea296 and at f6d29060 (the merge of PR #708, sent to the owner on
     29 Nov 2026). Neither has D-D80, so neither is used now (section 1).
@@ -38,8 +39,11 @@ after PR #710), 29 Nov 2026:
     same item from both lenses), no high or medium. All are fixed in this version.
   - The D-D80 update (29 Nov 2026): what D-D80 changes in this run was mapped at 3b6b4576 by two independent
     read-only lenses (the notebook and trainer flow, with scratch runs of the choice, the resume and the judge; and
-    the documents), 26 items, 2 high (the commit, and the checkpoint the certificate is rolled on); all are in this
-    version.
+    the documents), 26 items, 4 marked high (two issues, each raised by both lenses: the commit, and the checkpoint
+    the certificate is rolled on); all are in this version. An independent review of the update (two lenses at
+    3b6b4576): 18 findings (some the same item from both lenses), no high, 4 marked medium (three issues: the
+    banner against section 1's "When", 2.5 against D60 on a handoff-only FAIL, and 4.2 on a stance started at
+    f6d29060), all fixed in this version.
 -->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
@@ -67,7 +71,8 @@ notebook by itself; then follow section 5.
 
 ## 1. WHAT RUNS
 
-    When:         now, on main (PR kuds/mesozoic-labs#708 has merged), at the commit of The code, below.
+    When:         once the banner above reads FINAL, on main (PR kuds/mesozoic-labs#708 has merged), at the commit of
+                  The code, below.
     The purpose:  train the stance of the robot model triceratops_horridus/robot (stand on four feet at the home
                   pose for 20 s) with the main pipeline's notebook, notebooks/sb3_training.ipynb at REPO_REF, as it
                   is (D61), and judge it with main's six-heading stance certificate under the bars you approved on
@@ -95,7 +100,9 @@ notebook by itself; then follow section 5.
                   the certificate and the result bundle: the T. rex's figure on a Colab L4 (main's
                   docs/NEXT_STEPS.md); this robot's has not been timed. The whole session then projects to about
                   17-19 h by the T. rex's stances, 5 h or more inside the cap, and to about 24-26 h by the
-                  Compsognathus robot's, at or past the cap (the robot's README, "Training"). A Colab session lasts
+                  Compsognathus robot's, at or past the cap (projections: 17.2-19.0 h and 23.8-26.3 h in the robot's
+                  design record, "After this PR: main's decision D-D80 (29 Nov 2026)"; the robot's README,
+                  "Training"). A Colab session lasts
                   about 24 hours (the notebook's section 5), so a second session is likelier than before: be ready
                   for it. The cap may stop the stance during training, possibly well before the end, or after it,
                   during the choice or the certificate; section 4 finishes it in a second session either way.
@@ -213,9 +220,10 @@ notebook by itself; then follow section 5.
        50 % below it (about 1,000,000 steps at one evaluation every 100,000) stop the training. A line starting
        "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still makes the choice of 2.1
        (the stopped final save is one of the candidates) and rolls the certificate on the checkpoint it chose, and
-       that verdict decides, as in 2.1. Since D-D80 every evaluation during training plays the same 40 episodes (the
-       evaluation reseeded with 1042, SEED + 1000), so the peak and the drops compare the same starts; the rule and
-       its numbers are unchanged.
+       that verdict decides, as in 2.1. Since D-D80 every evaluation during training starts the same 40 episodes (the
+       evaluation reseeded with 1042, SEED + 1000: the same starts, plant draws and delay; the robot's sensor noise
+       repeats only while earlier episodes last as long), so the peak and the drops compare the same starts; the rule
+       and its numbers are unchanged.
        Also fixed in stance.toml, and checked with the rest: gate_schema_version 1, gate_kind
        "stance_quality_heading/v1", timesteps 11000000, statue_constants_physics_revision 1 (the physics revision
        the 1500.0 was measured on) and required_consecutive 3 (in the file's words, "scheduler hysteresis only";
@@ -231,18 +239,18 @@ notebook by itself; then follow section 5.
              the run; I tell you what happened and put the next step to you.
 
   2.5  WHAT FOLLOWS. D40's revision of the stance bars with you follows this run whatever its verdict (D54, D60). A
-       failed stance keeps this verdict: no bar of 2.2 is changed before or during its judging, and it is not read
-       again under these bars. It leads to that revision. Whether revised bars are then applied to this run's
-       checkpoints, which D54 allows after a failed stance without training again, is part of that revision, decided
-       with you then; it would be a new verdict under new bars, not this one. It would also make the handoff choice
-       again, by the revised bars (2.1), so it could fall on another of the three checkpoints; it trains nothing,
-       but it costs the choice's 0.75-1.7 h and the certificate's time on Colab again. A FAIL whose only reasons are
-       about the handoff choice (3.9) is not a verdict on the bars: nothing about the bars is read from it and it
-       does not lead to D40's revision; I tell you what happened and put the next step to you. A passed stance
-       keeps its verdict: main
-       publishes it and it is not re-judged; changing its bars later means training the stance again, and any walk
-       built on it (D54). The 0.8 mm drift bar is kept; if a stance that looks sound fails on it, it is revised after
-       this run (D60).
+       stance that fails on its bars keeps this verdict: no bar of 2.2 is changed before or during its judging, and it
+       is not read again under these bars. It leads to that revision. Whether revised bars are then applied to this
+       run's checkpoints, which D54 allows after a failed stance without training again, is part of that revision,
+       decided with you then; it would be a new verdict under new bars, not this one. It would also make the handoff
+       choice again, by the revised bars (2.1), so it could fall on another of the three checkpoints; it trains
+       nothing, but it costs the choice's 0.75-1.7 h and the certificate's time on Colab again. A FAIL whose only
+       reasons are about the handoff choice (3.9) is not a verdict on the bars: nothing about the bars is read from it,
+       so it gives D40's revision nothing on them (the revision still follows this run, D60). Whether this run is then
+       judged again under these same bars, with the choice made again, or trained again, and in what order with the
+       revision, I put to you then. A passed stance keeps its verdict: main publishes it and it is not re-judged;
+       changing its bars later means training the stance again, and any walk built on it (D54). The 0.8 mm drift bar is
+       kept; if a stance that looks sound fails on it, it is revised after this run (D60).
 
   2.6  WHAT ONE RUN SHOWS. If it passes, this run's certificate is the pass for this stance at the main commit of
        section 1: the bundle publishes it as certified (the stance declares no number of certification seeds, so
@@ -353,11 +361,16 @@ notebook by itself; then follow section 5.
            and, a few lines later,
              Selected checkpoint: <name>
            where <name> is robust_best_model, best_model or stage1_final. Any of the three is expected (2.1), and so
-           is "Loaded best model for next-stage: .../<name>.zip" (the notebook's words for whichever was chosen).
-           Send me the "Selected checkpoint" line. Not expected, but not a reason to interrupt either: a line that
-           starts "Stage 1's handoff could not be chosen by the gated statistic" or "Handoff choice for stage 1:
-           candidate", each with a traceback under it, or a line ".../01_stance/models/handoff_choice.json is
-           ignored: ...". Let it run to the end lines of 3.9 and send me these lines with them.
+           is "Loaded best model for next-stage: .../<name>.zip" (the words of main's
+           environments/shared/reporting/stage_artifacts.py, which the notebook calls, for whichever was chosen).
+           Send me the "Selected checkpoint" line. Then the certificate and the result bundle: about 0.8 h
+           (section 1) with little on screen. Let it run to the end lines of 3.9.
+           Not expected, but not a reason to interrupt either: a line that starts "Stage 1's handoff could not be
+           chosen by the gated statistic" or "Handoff choice for stage 1: candidate", each with a traceback under
+           it, or a line ".../01_stance/models/handoff_choice.json is ignored: ...". After such a line the notebook
+           tries the choice once more, after the "Eval (final model)" and "Best model eval:" lines and before
+           "Selected checkpoint": up to about 1.7 h more with nothing new on screen, and the line may appear again.
+           Let it run to the end lines of 3.9 and send me these lines with them.
 
   3.9  THE END, in section 6:
          PASS:  stance: gate PASSED (stance_quality_heading/v1); handoff .../01_stance/models/<name>.zip
@@ -374,8 +387,10 @@ notebook by itself; then follow section 5.
                 and the bundle were written to Drive first. It is a result, not a fault: change nothing, and send
                 me the lines. One exception: if the reasons after "stance failed its curriculum gate:" name no bar
                 of 2.2 and only the handoff choice (they start "stage 1 records no valid handoff choice", "stage 1's
-                handoff choice" or "stage 1's handoff was chosen"), the choice failed, not the stance on its bars.
-                That is a fault of the run, not a result (2.5): change nothing, and send me the lines.
+                handoff choice" or "stage 1's handoff was chosen"), the choice failed and the bars were not judged:
+                the judge sets the certificate's bar results aside when the choice is refused, so the end of
+                stance_heading_report.txt may read PASS or FAIL and says nothing here. That is a fault of the run,
+                not a result (2.5): change nothing, and send me the lines.
 
 
 ## 4. IF THE SESSION CAP STOPS THE STANCE: THE RESUME
@@ -405,9 +420,11 @@ notebook by itself; then follow section 5.
        has moved, so that the code and the bars cannot move between the two sessions (typed as in 3.4). The notebook
        allows this (its section 5, step 1: pinning the git_commit the stance's stage_config.json records, which is
        that commit). A stance started and resumed at the commit of section 1 with SEED 42 meets neither of D-D80's
-       resume refusals. One started at an older commit (f6d29060) is refused with a red error that says its
-       ".../01_stance/stage_config.json records no run.evaluation_seed: the stage was trained before decision D-D80";
-       that, or "... records run.seed ...", is section 5.
+       resume refusals. If your first session ran at f6d29060 (or 5bfea296), do not resume it: tell me first
+       (section 1). Pinned to that commit as this step says, it is not refused, but it would finish without the
+       handoff choice, which the walk on today's main cannot take. Resumed at 3b6b4576 instead, it is refused with a
+       red error that says ".../01_stance/stage_config.json records no run.evaluation_seed: the stage was trained
+       before decision D-D80". That, or "... records run.seed ...", is section 5.
 
   4.3  Section 2: every value as in 3.5, unchanged (RUN_ID "trike60-main-stance1", the interrupted run; RUN_LABEL "";
        SPECIES, EMBODIMENT, BEHAVIOR, SEED, RUN_KIND, QUICK_TEST and CRITIC_PHASE as there; RETRAIN_FROM ""), except
@@ -449,13 +466,16 @@ notebook by itself; then follow section 5.
            screen, and then "Final model saved to: .../stage1_final.zip". Expected, and not a reason to change
            anything: the GPU UserWarning, lines that start "EvalCollapseEarlyStop:" or "BaselineProgress:" (3.8 f),
            and "WARNING: the final pair of 'stance' is incomplete ..." (the cap struck during the final save). Let it
-           run.
+           run. The handoff choice's lines of 3.8 f that are not expected are not a reason to interrupt here either:
+           let it run and send them.
        (f) Section 6: the line "Behavior 'stance' -> stance; chain: stance" and the "# Node stance ..." header, as in
            3.8 f; then "Not reusing 'stance' from ...: .../01_stance has no gate_verdict.json, so its gate verdict is
            unknown: ..." (expected: the stance is trained but not yet judged; do nothing it suggests); then
-           "Judging 'stance': ... holds trained checkpoints but no gate verdict." If the first session was cut off
-           during the choice, the choice is made here first: about 0.75-1.7 h with nothing new on screen. Then
-           "Selected checkpoint: <name>" (robust_best_model, best_model or stage1_final, as in 3.8 f), and the end
+           "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the final model's evaluation
+           lines ("Eval (final model): ...", "Best model eval: ..."). If the first session was cut off during the
+           choice, the choice is made next: about 0.75-1.7 h with nothing new on screen. Then "Selected checkpoint:
+           <name>" (robust_best_model, best_model or stage1_final, as in 3.8 f; the choice's lines of 3.8 f that are
+           not expected are not a reason to interrupt), then the certificate and the bundle, about 0.8 h, and the end
            as in 3.9.
 
   4.7  Tell me it happened, with these lines. If the cap stops the second session too, tell me before a third.
@@ -466,7 +486,8 @@ notebook by itself; then follow section 5.
     Any red error other than the FAIL lines of 3.9; any line that starts "Refusing"; "CHECK GATE" in the zero-action
     table; "RE-ENTERS" in the first session; a "Repository ref" commit other than the one of section 1 or, in a
     second session, other than the first session's; "Result bundle is publishable but not complete"; anything else
-    in red except pip's dependency warnings and the lines 3.8 f and 4.6 e list as expected.
+    in red except pip's dependency warnings and the lines 3.8 f and 4.6 e and f list as expected or as not a reason
+    to interrupt.
     If, without RESUME_STAGE set, section 6 says the stance "holds checkpoints but no completed stage ... an
     interrupted node", the stance was cut off: change nothing, tell me and wait; I send you to section 4.
     Do not change any value, do not delete anything. Send me the line. Leave the tab and the runtime as they are
