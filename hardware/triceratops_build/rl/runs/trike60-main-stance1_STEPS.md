@@ -1,47 +1,50 @@
-<!-- Step sheet for the 60 cm robot's first stance on the main pipeline (model triceratops_horridus/robot, added by
+<!-- Step sheet for the 60 cm robot's first stance on the main pipeline (model triceratops_horridus/robot, on main since
 PR kuds/mesozoic-labs#708). Decisions D54 (review the stance bars, then run), D60 (the bars) and D61 (the notebook as
-it is, resumed in a second session if the cap stops it), DECISION_LOG.md. Its form follows the own-sensors sheet
+it is, resumed in a second session if the cap stops it), DECISION_LOG.md; and main's decision D-D80 (PR #710, the
+handoff choice of 2.1) as it stands at the commit of section 1. Its form follows the own-sensors sheet
 (runs/trike60-ownsensors_STEPS.md). Every notebook name and line below was checked against
-notebooks/sb3_training.ipynb at 5bfea296, the PR head of 29 Nov 2026 (the file is the same at 79141337); "cell N" is
-the 0-based cell index in the .ipynb file and "line L" a line of that cell's source. The two lines a stop prints before
-the runtime disconnects, "Flushing Google Drive writes..." and "Disconnecting runtime in 5 seconds...", are not the
-notebook's: environments/shared/notebook_runtime.py prints them (:42, :46), checked there at 5bfea296 (the file is
-the same on main 02d5551e).
+notebooks/sb3_training.ipynb at 3b6b4576 (main of 29 Nov 2026); "cell N" is the 0-based cell index in the .ipynb file
+and "line L" a line of that cell's source. The two lines a stop prints before the runtime disconnects, "Flushing
+Google Drive writes..." and "Disconnecting runtime in 5 seconds...", are not the notebook's:
+environments/shared/notebook_runtime.py prints them (:42, :46), checked there at 3b6b4576.
 
-THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
-  - The PR head is 5bfea296009344e426ac65fc7f8c1bb98cb999b5 (5bfea296), which declares the four guards D60 added
-    (configs/triceratops_horridus/robot/stance.toml:117-127). If the head moves before a run before the merge, the
-    lead checks this sheet again at the new head and tells the owner.
-  - The values of 2.2 and 2.3 against stance.toml at 5bfea296, key by key: "22 values checked (16 bars, 6
-    backstop), 0 differ"; the five other values of 2.3: "5 other values checked, 0 differ"; and the file's whole
-    stance key set against the sheet's: "file curriculum keys 27, sheet keys 27", none on one side only.
-  - The notebook name check (every notebook name and line this sheet quotes, found in notebooks/sb3_training.ipynb)
-    at 5bfea296: "88 strings checked, 0 missing"; and the lines the library prints (notebook_runtime.py,
-    zero_action_baseline.py, trunk_record.py, early_stopping.py, stance_report.py, the bundle audit's
-    "canonical-valid", baseline_watch.py, ancestors.py) with the notebook lines added after the reviews: "25 more
-    strings checked, 0 missing".
-    SB3's GPU warning (3.8 f) is SB3's own (stable_baselines3/common/on_policy_algorithm.py; the same text in
-    2.9.0, the version Colab installs under the repository's constraints.txt, and in 2.9.2).
-  - The three digests of 2.1 at 5bfea296: the robot stance's task_sha256 and gate_sha256 in the committed
+THE LEAD'S CHECKS BEFORE USE, at the commit of section 1, 3b6b4576be686c7dff047a21f0d1399eabed550f (3b6b4576, main
+after PR #710), 29 Nov 2026:
+  - The values of 2.2 and 2.3 against stance.toml, key by key: "22 values checked (16 bars, 6 backstop), 0 differ";
+    the five other values of 2.3: "5 other values checked, 0 differ"; and the file's whole stance key set against
+    the sheet's: "file curriculum keys 27, sheet keys 27", none on one side only.
+  - The notebook name check (every notebook name and line this sheet quotes, found in notebooks/sb3_training.ipynb):
+    "88 strings checked, 0 missing"; and the lines the library prints (notebook_runtime.py, zero_action_baseline.py,
+    trunk_record.py, early_stopping.py, stance_report.py, the bundle audit's "canonical-valid", baseline_watch.py,
+    ancestors.py) with the notebook lines added after the reviews: "25 more strings checked, 0 missing". SB3's GPU
+    warning (3.8 f) is SB3's own (stable_baselines3/common/on_policy_algorithm.py; the same text in 2.9.0, the
+    version Colab installs under the repository's constraints.txt, and in 2.9.2).
+  - The three digests of 2.1: the robot stance's task_sha256 and gate_sha256 in the committed
     configs/digest_snapshot.generated.txt, and the measurement, task and gate in the header of a one-seed zero-action
     stance_gate_report.py run on that tree (its verdict is FAIL, as one seed is fewer than the 40 the bound needs;
     only the header is read): "5 digests checked, 0 differ".
-  - After the merge, all four checks are run again at the main commit the lead then names (section 1), before the lead
-    sends it. Done on 29 Nov 2026 at f6d29060cffa0f5c473c5e61a5cc9f38196bd453 (f6d29060, the merge of PR #708; its
-    tree is the same as 5bfea296's): "22 values checked (16 bars, 6 backstop), 0 differ"; "file curriculum keys 27,
-    sheet keys 27"; "5 other values checked, 0 differ"; "88 strings checked, 0 missing"; "25 more strings checked, 0
-    missing"; "5 digests checked, 0 differ".
+  - The D-D80 lines and texts this sheet quotes (2.1, 2.3, 3.8 f, 3.9, 4, 5, 6), each found in the file that prints
+    or states it (train_base.py, stage_artifacts.py, handoff_choice.py, constants.py, stance_heading_gate.py,
+    checkpoints.py, gates.py, docs/DRIVE_LAYOUT.md, the robot's README, the notebook): "22 D-D80 strings checked, 0
+    missing".
+  - If main moves before the run, all five checks are run again at the commit the lead then sends.
+  - Earlier: the sheet was checked at the PR head 5bfea296 and at f6d29060 (the merge of PR #708, sent to the owner on
+    29 Nov 2026). Neither has D-D80, so neither is used now (section 1).
   - Reviews (29 Nov 2026, independent lenses on this sheet at 5bfea296): the second review's 29 findings, 1 high (the
     PASS line of 3.9 named the bundle status "complete", which the notebook prints as "canonical-valid"); a recheck
     of those fixes, 15 findings (2 high, both the stop rule missing the second session, which trains in section 5;
     4 medium; 9 low); a second recheck, 12 findings (1 high: the flush cell section 5 added would have stayed in
     the copy the second session runs; 3 medium; 8 low); a narrow recheck of those fixes, 8 low findings (some the
     same item from both lenses), no high or medium. All are fixed in this version.
+  - The D-D80 update (29 Nov 2026): what D-D80 changes in this run was mapped at 3b6b4576 by two independent
+    read-only lenses (the notebook and trainer flow, with scratch runs of the choice, the resume and the judge; and
+    the documents), 26 items, 2 high (the commit, and the checkpoint the certificate is rolled on); all are in this
+    version.
 -->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
 
-*** FINAL, 29 Nov 2026. Before the merge it runs on 5bfea296; after the merge, only on the main commit I send you. ***
+*** Updated for main's D-D80 on 29 Nov 2026 and being checked; I tell you when it is final. ***
 
 Everything here is a simulation on Google's computers. Nothing touches the robot. The policy this trains reads
 simulator state the robot's own sensors do not give, so it cannot run on the robot as it is (the robot's README,
@@ -64,19 +67,20 @@ notebook by itself; then follow section 5.
 
 ## 1. WHAT RUNS
 
-    When:         after PR kuds/mesozoic-labs#708 merges into main, which is your call, or before the merge on the
-                  PR's head commit. Either way the run uses one fixed commit (The code, below).
+    When:         now, on main (PR kuds/mesozoic-labs#708 has merged), at the commit of The code, below.
     The purpose:  train the stance of the robot model triceratops_horridus/robot (stand on four feet at the home
                   pose for 20 s) with the main pipeline's notebook, notebooks/sb3_training.ipynb at REPO_REF, as it
                   is (D61), and judge it with main's six-heading stance certificate under the bars you approved on
                   29 Nov 2026 (D60). One run, one seed, the stance only. The walk is a later session with a sheet of
                   its own.
-    The code:     one commit, 40 characters, used both in the address (3.1) and in REPO_REF (3.4):
-                    before the merge: 5bfea296009344e426ac65fc7f8c1bb98cb999b5 (the PR head, 5bfea296);
-                    after the merge:  the commit of main that I send you when this sheet's checks have passed again
-                                      there, with its address. Do not use "main" itself: main can move between my
-                                      check and your run. Sent 29 Nov 2026: f6d29060cffa0f5c473c5e61a5cc9f38196bd453
-                                      (f6d29060, the merge of PR #708), checked as the header says.
+    The code:     one commit of main, 40 characters, used both in the address (3.1) and in REPO_REF (3.4):
+                    3b6b4576be686c7dff047a21f0d1399eabed550f (3b6b4576, main after PR #710, 29 Nov 2026).
+                  It holds main's decision D-D80 (the handoff choice of 2.1), which this sheet describes. Do not use
+                  "main" itself: main can move between my check and your run; if it does, I send you a new commit.
+                  Do not use f6d29060, which I sent earlier, or the PR head 5bfea296: neither has D-D80, and a stance
+                  judged there could not be handed on to the walk on today's main (its reuse refuses a six-heading
+                  stance with no handoff choice). If you already started a session on either, change nothing and
+                  tell me first.
     The machine:  Hardware accelerator L4 GPU (the runtime type stays Python 3): the notebook's own setting (its file
                   asks for an L4). The time below was scaled from main's own Colab stances: the T. rex's two ran on a
                   Colab L4 runtime; the Compsognathus robot's runtime type is not recorded.
@@ -85,11 +89,20 @@ notebook by itself; then follow section 5.
                   per second between evaluations and about 82 s an evaluation, timed over about 1 % of a stance on
                   29 Nov 2026) by main's Colab stances, about 15.6-17.0 h by the T. rex's and about 21.9-23.8 h by the
                   Compsognathus robot's (D61; the robot's README, "Training"). The factor between Colab and the test
-                  machine depends on the model, so the real time can fall outside 16-24 h. Then about 0.8 h for the
-                  certificate and the result bundle: the T. rex's figure on a Colab L4 (main's docs/NEXT_STEPS.md);
-                  this robot's has not been timed. A Colab session lasts about 24 hours (the notebook's section 5),
-                  so the stance may finish in one session, or the cap may stop it, possibly well before the end:
-                  section 4 then finishes it in a second session.
+                  machine depends on the model, so the real time can fall outside 16-24 h. After training, in the
+                  same session, come two more steps. First the handoff choice (2.1): about 0.75-1.7 h, an estimate
+                  from the robot's episode times, not timed (the robot's README, "Training"). Then about 0.8 h for
+                  the certificate and the result bundle: the T. rex's figure on a Colab L4 (main's
+                  docs/NEXT_STEPS.md); this robot's has not been timed. The whole session then projects to about
+                  17-19 h by the T. rex's stances, 5 h or more inside the cap, and to about 24-26 h by the
+                  Compsognathus robot's, at or past the cap (the robot's README, "Training"). A Colab session lasts
+                  about 24 hours (the notebook's section 5), so a second session is likelier than before: be ready
+                  for it. The cap may stop the stance during training, possibly well before the end, or after it,
+                  during the choice or the certificate; section 4 finishes it in a second session either way.
+                  (D61 chose this route, the notebook as it is with a second session if the cap stops the stance,
+                  on the 16-24 h of training alone. D-D80 adds the choice after training, and main keeps D61's
+                  route: the robot's design record, "After this PR: main's decision D-D80 (29 Nov 2026)". If you
+                  want to change D61 now, tell me before the run.)
     Drive:        My Drive / mesozoic-labs / logs / triceratops_horridus / robot / ppo / trike60-main-stance1
 
     The settings, all in the notebook's cells of section 1 and section 2 (3.4 and 3.5 below):
@@ -111,19 +124,27 @@ notebook by itself; then follow section 5.
          task         sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82
          gate         sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d
        (the head of both statue panels' reports, 29 Nov 2026; the task and gate are also the robot stance's lines of
-       configs/digest_snapshot.generated.txt at 5bfea296, and the lead checks all three again before the run.)
+       configs/digest_snapshot.generated.txt at 3b6b4576, and the lead checks all three again before the run.)
        I check all of it against that commit and that report before anything else is read, and if any of it differs,
        no pass is claimed and I tell you.
-       The certificate is rolled once, after training, on the checkpoint the notebook hands on (its "robust best"
-       when it has one). Nothing is judged during training. It plays the 40 seeds from 3042 at six headings (-90,
-       -45, 0, 45, 90 and 180 degrees, the whole scene turned). An episode is clean only if it reaches the
+       Nothing is judged during training. When training ends, still in the same session, the notebook chooses the
+       checkpoint it hands on (main's decision D-D80). Each different one of robust_best_model, best_model and the
+       final save stage1_final (two or three; two saves of one policy count once) is played on a selection grid of
+       its own: the 40 seeds from 2042 (2042-2081) at the same six headings, scored by these same bars. They are
+       ranked: a pass first, then the higher 95 % lower bound on seeds clean at every heading, then more headings
+       passing, then the higher bound of the weakest heading; on a tie robust_best_model, then best_model, then
+       stage1_final. The first is recorded in 01_stance/models/handoff_choice.json, so the checkpoint certified can
+       be any of the three. The selection grid only picks: the "passed" values in handoff_choice.json are never the
+       verdict. The certificate is then rolled once, on that checkpoint. It plays the 40 seeds from 3042 at six
+       headings (-90, -45, 0, 45, 90 and 180 degrees, the whole scene turned), which share no seed with the grid
+       (the code refuses a choice that does). An episode is clean only if it reaches the
        1000-step horizon and clears every per-episode bar of 2.2. At each heading the clean episodes must give a
        95 % lower bound of at least 0.80 and the panel must clear the two rails; and a seed counts as clean only if
        it is clean at all six headings, with the same 0.80 bound over the 40 seeds (37 clean seeds pass, 36 fail).
        The verdict is shown in three places, all written by one judgement:
          - on screen, in the notebook's section 6:
              stance: gate PASSED (stance_quality_heading/v1); handoff <path>.zip
-           or, on a FAIL, three plain lines (3.9):
+           (<path> ends in the chosen checkpoint's name, 3.8 f), or, on a FAIL, three plain lines (3.9):
              stance failed its curriculum gate: <the bars it failed>.
              Flushing Google Drive writes...
              Disconnecting runtime in 5 seconds...
@@ -190,15 +211,19 @@ notebook by itself; then follow section 5.
        In plain words: the peak is the highest median of five evaluations in a row, all from step 1,000,000 on.
        Once at least 10 evaluations have run and that peak is at least 675, ten evaluations in a row each more than
        50 % below it (about 1,000,000 steps at one evaluation every 100,000) stop the training. A line starting
-       "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still rolls the certificate on
-       the checkpoint it hands on, and that verdict decides, as in 2.1.
+       "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still makes the choice of 2.1
+       (the stopped final save is one of the candidates) and rolls the certificate on the checkpoint it chose, and
+       that verdict decides, as in 2.1. Since D-D80 every evaluation during training plays the same 40 episodes (the
+       evaluation reseeded with 1042, SEED + 1000), so the peak and the drops compare the same starts; the rule and
+       its numbers are unchanged.
        Also fixed in stance.toml, and checked with the rest: gate_schema_version 1, gate_kind
        "stance_quality_heading/v1", timesteps 11000000, statue_constants_physics_revision 1 (the physics revision
        the 1500.0 was measured on) and required_consecutive 3 (in the file's words, "scheduler hysteresis only";
        this certificate is rolled once, after training).
 
   2.4  NOT PASSED. The stance has not passed if any of these holds:
-         (a) the verdict is FAIL;
+         (a) the verdict is FAIL (a FAIL whose reasons name only the handoff choice is a fault of the run, not a
+             verdict on the bars: 3.9 and 2.5);
          (b) the backstop stopped training and the verdict after it is FAIL. A stop followed by PASS is still the
              certificate's pass under 2.1; I report the stop beside it;
          (c) the run ends with no verdict: no gate_verdict.json in 01_stance after section 4, for example when a
@@ -209,14 +234,21 @@ notebook by itself; then follow section 5.
        failed stance keeps this verdict: no bar of 2.2 is changed before or during its judging, and it is not read
        again under these bars. It leads to that revision. Whether revised bars are then applied to this run's
        checkpoints, which D54 allows after a failed stance without training again, is part of that revision, decided
-       with you then; it would be a new verdict under new bars, not this one. A passed stance keeps its verdict: main
+       with you then; it would be a new verdict under new bars, not this one. It would also make the handoff choice
+       again, by the revised bars (2.1), so it could fall on another of the three checkpoints; it trains nothing,
+       but it costs the choice's 0.75-1.7 h and the certificate's time on Colab again. A FAIL whose only reasons are
+       about the handoff choice (3.9) is not a verdict on the bars: nothing about the bars is read from it and it
+       does not lead to D40's revision; I tell you what happened and put the next step to you. A passed stance
+       keeps its verdict: main
        publishes it and it is not re-judged; changing its bars later means training the stance again, and any walk
        built on it (D54). The 0.8 mm drift bar is kept; if a stance that looks sound fails on it, it is revised after
        this run (D60).
 
-  2.6  WHAT ONE RUN SHOWS. If it passes, this run's certificate is the pass for this stance at the commit it ran at
-       (main's after the merge; before it, the PR head's): the bundle publishes it as certified (the stance declares no
-       number of certification seeds, so main's default of one applies). It is one seed. Any claim about the robot
+  2.6  WHAT ONE RUN SHOWS. If it passes, this run's certificate is the pass for this stance at the main commit of
+       section 1: the bundle publishes it as certified (the stance declares no number of certification seeds, so
+       main's default of one applies). It certifies one checkpoint, the one handoff_choice.json names: the best of
+       up to three on the 40 seeds from 2042 (2.1). The certificate's 40 seeds from 3042 played no part in that
+       choice, and that same checkpoint is the one the walk later starts from. It is one seed. Any claim about the robot
        beyond this run, for example that the 60 cm robot reliably learns this stance, needs at least a second seed,
        which this sheet does not ask for yet. The robot doing nothing also passes these bars in simulation (2.2,
        29 Nov 2026), and every limit but one sits with a margin beyond the statue's value (the settle's airborne bar,
@@ -230,10 +262,8 @@ notebook by itself; then follow section 5.
 
 ## 3. THE STEPS
 
-  3.1  Open this address:
-         before the merge:  https://colab.research.google.com/github/kuds/mesozoic-labs/blob/5bfea296009344e426ac65fc7f8c1bb98cb999b5/notebooks/sb3_training.ipynb
-         after the merge:   the address I send you with the commit (section 1, The code); for f6d29060:
-           https://colab.research.google.com/github/kuds/mesozoic-labs/blob/f6d29060cffa0f5c473c5e61a5cc9f38196bd453/notebooks/sb3_training.ipynb
+  3.1  Open this address (the commit of section 1; if I send you a newer commit, its address with it):
+         https://colab.research.google.com/github/kuds/mesozoic-labs/blob/3b6b4576be686c7dff047a21f0d1399eabed550f/notebooks/sb3_training.ipynb
        Expect a notebook titled "Mesozoic Labs — Stable-Baselines3 Training".
 
   3.2  Menu File > Save a copy in Drive. Name the copy "trike60-main-stance1". Work in that copy, and use the same
@@ -245,7 +275,7 @@ notebook by itself; then follow section 5.
        nothing, and tell me.
 
   3.4  Section "1. Setup & Installation", its first code cell ("# Install dependencies ..."). Set REPO_REF to the
-       commit of section 1 (before the merge: 5bfea296009344e426ac65fc7f8c1bb98cb999b5).
+       commit of section 1 (3b6b4576be686c7dff047a21f0d1399eabed550f).
        REPO_REF is a form field: type the 40 characters without quotation marks into the REPO_REF box beside the
        code, or edit the code line so that it reads REPO_REF = "<the 40 characters>", with the quotation marks.
 
@@ -280,7 +310,7 @@ notebook by itself; then follow section 5.
   3.8  Check these lines as they appear:
        (a) Section 1:
              Repository ref: <the commit of section 1>; commit: <the same 40 characters>
-           (before the merge both read 5bfea296009344e426ac65fc7f8c1bb98cb999b5).
+           (both read 3b6b4576be686c7dff047a21f0d1399eabed550f).
            Send me the line. If either differs from the commit of section 1, stop. Then:
              Colab setup complete (EGL rendering enabled).
        (b) Section 2:
@@ -317,11 +347,23 @@ notebook by itself; then follow section 5.
                baseline", from about 35 % of the steps on: a warning only. Standing still already scores about the
                stance's top reward here, so a trained policy may never beat it; nothing is judged mid-run. Let it
                run.
+           When training ends, the handoff choice of 2.1 runs: about 0.75-1.7 h more with nothing new on screen.
+           Let it run. Then:
+             Final model saved to: .../01_stance/models/stage1_final.zip
+           and, a few lines later,
+             Selected checkpoint: <name>
+           where <name> is robust_best_model, best_model or stage1_final. Any of the three is expected (2.1), and so
+           is "Loaded best model for next-stage: .../<name>.zip" (the notebook's words for whichever was chosen).
+           Send me the "Selected checkpoint" line. Not expected, but not a reason to interrupt either: a line that
+           starts "Stage 1's handoff could not be chosen by the gated statistic" or "Handoff choice for stage 1:
+           candidate", each with a traceback under it, or a line ".../01_stance/models/handoff_choice.json is
+           ignored: ...". Let it run to the end lines of 3.9 and send me these lines with them.
 
   3.9  THE END, in section 6:
-         PASS:  stance: gate PASSED (stance_quality_heading/v1); handoff <path>.zip
-                then section 8 prints "Result bundle verified: canonical-valid" (the notebook's word for a
-                complete, checked bundle) and "Training complete!", and section 9 releases the runtime.
+         PASS:  stance: gate PASSED (stance_quality_heading/v1); handoff .../01_stance/models/<name>.zip
+                with the same <name> as the "Selected checkpoint" line (3.8 f); then section 8 prints "Result
+                bundle verified: canonical-valid" (the notebook's word for a complete, checked bundle) and
+                "Training complete!", and section 9 releases the runtime.
          FAIL:  three plain lines, not red:
                   stance failed its curriculum gate: <the bars it failed>.
                   Flushing Google Drive writes...
@@ -330,7 +372,10 @@ notebook by itself; then follow section 5.
                 A red "RuntimeError: stance failed its curriculum gate: ..." may or may not show after that;
                 either way gate_verdict.json and the end of stance_heading_report.txt decide (2.1). Every file
                 and the bundle were written to Drive first. It is a result, not a fault: change nothing, and send
-                me the lines.
+                me the lines. One exception: if the reasons after "stance failed its curriculum gate:" name no bar
+                of 2.2 and only the handoff choice (they start "stage 1 records no valid handoff choice", "stage 1's
+                handoff choice" or "stage 1's handoff was chosen"), the choice failed, not the stance on its bars.
+                That is a fault of the run, not a result (2.5): change nothing, and send me the lines.
 
 
 ## 4. IF THE SESSION CAP STOPS THE STANCE: THE RESUME
@@ -342,9 +387,12 @@ notebook by itself; then follow section 5.
     before the disconnect, the stance is judged and its bundle written: do not resume; download the notebook copy
     (section 6) and tell me.
     This is the notebook's own resume, section "5. Resume an Interrupted Node (Colab runtime cap)". A stance cut off
-    has its periodic checkpoints (one every 100,000 steps, the newest five kept) and no final pair; the resume
-    continues from the newest intact one, so up to about 100,000 steps are trained again (the steps since that
-    checkpoint), more if the newest checkpoint was cut off (4.6 d).
+    during training has its periodic checkpoints (one every 100,000 steps, the newest five kept) and no final pair;
+    the resume continues from the newest intact one, so up to about 100,000 steps are trained again (the steps since
+    that checkpoint), more if the newest checkpoint was cut off (4.6 d). A stance cut off after training, during the
+    handoff choice or the certificate (2.1), has its final pair: the resume then trains nothing ("Nothing to resume:
+    ... its final pair ...", 4.6 d), and section 6 makes the choice if it was not finished, then rolls the
+    certificate. With the choice after training, a cap is likelier than before (section 1, The length).
 
   4.1  Open the same copy of the notebook (3.2). Before you run anything: File > Download > Download .ipynb, and
        send it to me. It holds the first session's outputs, the first session's log, which Run all replaces. It
@@ -353,10 +401,13 @@ notebook by itself; then follow section 5.
        in it, then menu Edit > Delete selected cells) and tell me. Then menu Runtime > Change runtime type: L4 GPU,
        as in 3.3, with the same rule if it is not offered or cannot connect. Change nothing on Drive.
 
-  4.2  Section 1: REPO_REF = the 40 characters of the first session's "Repository ref" line (3.8 a), after the
-       merge as before it, so that the code and the bars cannot move between the two sessions (typed as in 3.4). The
-       notebook allows this (its section 5, step 1: pinning the git_commit the stance's stage_config.json records,
-       which is that commit).
+  4.2  Section 1: REPO_REF = the 40 characters of the first session's "Repository ref" line (3.8 a), even if main
+       has moved, so that the code and the bars cannot move between the two sessions (typed as in 3.4). The notebook
+       allows this (its section 5, step 1: pinning the git_commit the stance's stage_config.json records, which is
+       that commit). A stance started and resumed at the commit of section 1 with SEED 42 meets neither of D-D80's
+       resume refusals. One started at an older commit (f6d29060) is refused with a red error that says its
+       ".../01_stance/stage_config.json records no run.evaluation_seed: the stage was trained before decision D-D80";
+       that, or "... records run.seed ...", is section 5.
 
   4.3  Section 2: every value as in 3.5, unchanged (RUN_ID "trike60-main-stance1", the interrupted run; RUN_LABEL "";
        SPECIES, EMBODIMENT, BEHAVIOR, SEED, RUN_KIND, QUICK_TEST and CRITIC_PHASE as there; RETRAIN_FROM ""), except
@@ -387,20 +438,25 @@ notebook by itself; then follow section 5.
            With REPO_REF as in 4.2 no "WARNING: 'stance' recorded git_commit ..." line should appear; if one does,
            let it run and send me the line (I then check the bars at the judging commit, 2.1). If the cell instead
            says "Nothing to resume: 'stance' already holds", it depends on what follows:
-             - "... its final pair ...": the first session had finished training; let it run, and expect (f);
+             - "... its final pair ...": the first session had finished training (the cap struck during the handoff
+               choice or the certificate); let it run, and expect (f);
              - "... a gate verdict ...": the first session had also judged the stance; there is no "Judging" line
                after it. Let it run, change nothing (not RUN_ID, whatever a message says), and send me every line
                from here to the end; a red error then goes to section 5.
        (e) After "Checkpoint steps:", section 5 trains the rest: a block between two lines of "=" with "Node stance
            (stage 1): Stance (ppo)", "Timesteps: <rest>" and "VecNormalize loaded from: ...", then hours with little
-           on screen, ending with "Final model saved to: .../stage1_final.zip". Expected, and not a reason to change
+           on screen. When training ends, the handoff choice (2.1) runs, about 0.75-1.7 h more with nothing new on
+           screen, and then "Final model saved to: .../stage1_final.zip". Expected, and not a reason to change
            anything: the GPU UserWarning, lines that start "EvalCollapseEarlyStop:" or "BaselineProgress:" (3.8 f),
            and "WARNING: the final pair of 'stance' is incomplete ..." (the cap struck during the final save). Let it
            run.
        (f) Section 6: the line "Behavior 'stance' -> stance; chain: stance" and the "# Node stance ..." header, as in
            3.8 f; then "Not reusing 'stance' from ...: .../01_stance has no gate_verdict.json, so its gate verdict is
            unknown: ..." (expected: the stance is trained but not yet judged; do nothing it suggests); then
-           "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the end as in 3.9.
+           "Judging 'stance': ... holds trained checkpoints but no gate verdict." If the first session was cut off
+           during the choice, the choice is made here first: about 0.75-1.7 h with nothing new on screen. Then
+           "Selected checkpoint: <name>" (robust_best_model, best_model or stage1_final, as in 3.8 f), and the end
+           as in 3.9.
 
   4.7  Tell me it happened, with these lines. If the cap stops the second session too, tell me before a third.
 
@@ -410,7 +466,7 @@ notebook by itself; then follow section 5.
     Any red error other than the FAIL lines of 3.9; any line that starts "Refusing"; "CHECK GATE" in the zero-action
     table; "RE-ENTERS" in the first session; a "Repository ref" commit other than the one of section 1 or, in a
     second session, other than the first session's; "Result bundle is publishable but not complete"; anything else
-    in red except pip's dependency warnings.
+    in red except pip's dependency warnings and the lines 3.8 f and 4.6 e list as expected.
     If, without RESUME_STAGE set, section 6 says the stance "holds checkpoints but no completed stage ... an
     interrupted node", the stance was cut off: change nothing, tell me and wait; I send you to section 4.
     Do not change any value, do not delete anything. Send me the line. Leave the tab and the runtime as they are
@@ -436,12 +492,15 @@ notebook by itself; then follow section 5.
         the run: provenance.json, plant_identity.json, trunk_run.json, zero_action_baseline.json, training_summary.txt
           and the result bundle (artifact_manifest.json, collected_results.csv, and summary.json when the stance is
           certified);
-        01_stance/, among its files: stage_config.json (the recipe, and the commit the stance trained at),
+        01_stance/, among its files: stage_config.json (the recipe, the commit the stance trained at, and the
+          evaluation seed during training, run.evaluation_seed 1042),
           task_fingerprint.json, plant_identity.json, gate_verdict.json, the certificate (stance_heading_report.txt,
           stance_heading_report.json, stance_heading_panel_selected.csv) and its sidecar handoff_in_training.json,
           evaluation_selected.csv, evaluation_final.csv, the training logs (progress.json, evaluations.npz,
           diagnostics.npz, eval_episodes.csv, train_episodes.csv, gate_progress.npz, policy_probe.npz,
-          tensorboard/), stage_summary.txt, figures/, replays/ and models/ (the checkpoints);
+          tensorboard/), stage_summary.txt, figures/, replays/ and models/ (the checkpoints, and
+          handoff_choice.json: which of robust_best_model, best_model and stage1_final the choice of 2.1 picked, and
+          how each did on the selection grid 2042-2081);
         beside the run, in .../triceratops_horridus/robot/: reports/ (the run's report and the model's run index) and
           zero_action_baselines/.
 
@@ -452,8 +511,11 @@ notebook by itself; then follow section 5.
       artifact_manifest.json records for it.
     - First the record: the commit of each session (each "Repository ref" line, and stage_config.json's git_commit);
       the sixteen keys of 2.2 and the values of 2.3 in stance.toml at the judging commit, line by line, and the
-      measurement, task and gate the certificate's report names (2.1); SEED 42, N_ENVS 4, CRITIC_PHASE off; the
-      bundle's status. Any difference is told to you before anything is read.
+      measurement, task and gate the certificate's report names (2.1); SEED 42, N_ENVS 4, CRITIC_PHASE off; in
+      stage_config.json, run.evaluation_seed 1042 (a stance trained before D-D80 has none); in
+      01_stance/models/handoff_choice.json, the gate digest of 2.1, the task, the selection seeds 2042-2081 and the
+      checkpoint it names, which must be the one the certificate's report scored; the bundle's status. Any
+      difference is told to you before anything is read.
     - Then the verdict as 2.1 reads it, quoted from the tools' own output (gate_verdict.json and the last lines of
       stance_heading_report.txt), with each heading's result.
     - The checkpoints are files from outside the repository, so I treat them as untrusted. Each is opened only after
