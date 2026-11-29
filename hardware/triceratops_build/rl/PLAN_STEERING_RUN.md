@@ -135,6 +135,15 @@ before it runs (`../design/CANDIDATES_2026_11_28.md`, section 4).
   (the 5 M save, D31). The judged pre-registration is written after those readings are seen, and it says so. The
   dev-run sheet (`runs/trike60-steer1-dev_STEPS.md`, FINAL) is not changed. The lead reads the checkpoints from the
   owner's Drive copies, so the owner has no extra step.
+- **Each run is read on its own commit's env.** `rl/trike_env.py` has changed since the dev runs' commit 37d390ca
+  (d21c64ca, 9c364512), so the dev runs are read with `TRIKE_ENV_DIR` naming a `git archive` export of 37d390ca's
+  `rl/`, as the D22 runs were measured, with `environments/shared/` exported beside it (the steering env imports the
+  repository's shared command code); the judged runs the same way whenever `rl/` has changed since their commit. On
+  29 Nov 2026 the tool ran that way on an untrained policy with the dev preset in 37d390ca's env (a scratch check,
+  short episodes, no figure used).
+  Only the env comes from the export: the tool keeps its own commit's measuring code (the frozen checks, the demo
+  course, the thermal model) and the tree's models, records the file each module was loaded from with its sha256,
+  and refuses to run if another env was already loaded.
 - **A steering policy runs the tool's straight episodes and courses.** Given a speed alone, the steering env holds the
   reset heading at that speed (`trike_env.py` reset, step 7). A test runs the tool on an untrained policy with this
   run's dev preset (`tests/test_hardware_readings.py`).

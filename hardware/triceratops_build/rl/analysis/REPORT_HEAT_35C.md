@@ -142,7 +142,7 @@ I searched every Markdown, Python and JSON file in the build tree outside `resul
 | The steering run's heat rules: the worst drive under a margin (for example 0.85) in the target case; under its rating at the stress points, including the demo course with turns | `PLAN_STEERING_RUN.md:85-88` (plan) | no, ratios | Not as written. A dated note is added (:91-112): the pre-registration should say which room each ratio stands for, and the demo course is run at 35 C with 25 C beside it |
 | F2 and L2 (ratios) | `analysis/PREREG_OWNSENSORS.md:149`, `:151` | no | Nothing |
 | The steering dev runs' judged heat measure H (a ratio), and their demo course with turns | `runs/trike60-steer1-dev_STEPS.md:159`, `:145-147` (FINAL) | no | The rule is unchanged; the demo course runs at the default 25 C (see "For the lead") |
-| The own-sensors step sheet: the demo course at 35 C and at 25 C | `runs/trike60-ownsensors_STEPS.md:140` (draft) | a measurement, not a rule | Already written for D48 |
+| The own-sensors step sheet: the demo course at 35 C and at 25 C | `runs/trike60-ownsensors_STEPS.md`, section 5 (`:141-142`; draft) | a measurement, not a rule | Already written for D48 |
 
 Out of D48's scope, because they are already judged or not in degrees:
 - run 3's F2 (`analysis/PREREG_RUN3.md:64`; a ratio, judged);

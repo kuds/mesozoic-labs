@@ -38,8 +38,12 @@ policy (433-442 s for fore128-s0 and -s3, 28 Nov 2026).
 The env is ``rl/trike_env.py``, or the copy in the folder ``TRIKE_ENV_DIR`` names (an export of the run commit's
 ``rl/``, as the pre-registrations' "How it is measured" allows), imported the way the sweep's loaders import it on
 either command line; its path and sha256 are recorded, and the tool refuses if another ``trike_env`` was already
-loaded. The models are always the tree's ``sim/generated``. The commit, the tree state and the files' sha256 are read
-before anything runs and again at the end; a difference is flagged in the outputs.
+loaded. Only the env comes from an export: the measuring code (this file, the frozen code, the demo course and the
+thermal model) and the models (``sim/generated``) are always the tree's, and the file each module was loaded from is
+recorded. A steering env imports the repository's shared command code (``environments/shared/``), so its export holds
+that folder beside ``hardware/triceratops_build/rl/`` (``git archive <commit> hardware/triceratops_build/rl
+environments/shared``). The commit, the tree state and the files' sha256 are read before anything runs and again at
+the end; a difference is flagged in the outputs.
 
 Usage, with <repo> the checkout (at the run commit, or the commit that holds this tool with ``TRIKE_ENV_DIR`` set);
 run it from a scratch working directory, since MuJoCo writes MUJOCO_LOG.TXT there:
@@ -120,20 +124,36 @@ def check_frozen_code() -> str:
     return got
 
 
+MEASURING_MODULES = ("demo_course", "telemetry.thermal", "telemetry.power", "telemetry.loads")
+
+
 def env_module():
     """The env module every reading uses: ``rl/trike_env.py``, or the copy in the folder ``TRIKE_ENV_DIR`` names (an
     export of the run commit's ``rl/``). It is imported as the sweep's loaders import it (``gait_pipe1`` puts that
     folder first on ``sys.path`` and imports ``trike_env`` from it), so the episodes, the demo courses and the loaders
-    share one env. Refused if ``trike_env`` was already imported from another folder: the readings would then run on
-    an env other than the one named."""
-    te = C._sweep().G.trike_env
+    share one env. Only the env comes from the export: the measuring code in ``rl/`` that the readings call
+    (``MEASURING_MODULES``: the demo course and the thermal, power and load models) is imported from the tree first,
+    so it is this tool's commit's, as E1-E3 read the fore128 policies with the tree's code. Refused if ``trike_env``
+    was already imported from another folder, or a measuring module from outside the tree: the readings would then
+    not run on the env and code named."""
+    import importlib
     want = os.environ.get("TRIKE_ENV_DIR")
+    if want and "gait_pipe1" not in sys.modules:
+        for name in MEASURING_MODULES:      # before gait_pipe1 puts the export first on sys.path
+            importlib.import_module(name)
+    te = C._sweep().G.trike_env
     want_dir = Path(want).resolve() if want else (BUILD / "rl").resolve()
     got_dir = Path(te.__file__).resolve().parent
     if got_dir != want_dir:
         raise Refusal(f"trike_env was loaded from {got_dir}, not from {want_dir}"
                       f"{' (TRIKE_ENV_DIR)' if want else ' (the tree, TRIKE_ENV_DIR unset)'}: the readings would not run "
                       "on the env named; run the tool in a fresh process")
+    tree = (BUILD / "rl").resolve()
+    for name in MEASURING_MODULES:
+        f = getattr(sys.modules.get(name), "__file__", None)
+        if f is not None and not Path(f).resolve().is_relative_to(tree):
+            raise Refusal(f"{name} was loaded from {Path(f).resolve()}, not from the tree's rl/: run the tool in a "
+                          "fresh process")
     return te
 
 
@@ -545,7 +565,8 @@ def git_state() -> dict:
 
 LOADED_MODULES = ("trike_env", "gait_pipe1", "sweep", "demo_course", "gait_report", "gait_core", "gait_metrics",
                   "telemetry.thermal", "telemetry.power", "telemetry.loads", "thermal_ambient", "form_factor_study",
-                  "check_packaging60", "candidate_checks")
+                  "check_packaging60", "candidate_checks", "environments.shared.command_frame",
+                  "environments.shared.direction_commands")
 
 
 def _rel(p: Path) -> str:

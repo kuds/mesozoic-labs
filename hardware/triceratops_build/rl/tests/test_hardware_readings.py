@@ -3,15 +3,19 @@ check at r = 1.0 on every drive) and H3 (E1's clash logging), each computed by t
 Simulation and desk only; nothing trains here. The readings are checked on the build's stored demo courses against
 E3's committed figures, on synthetic histograms against E2(a)'s own function, on the packaging record's overlap pose
 against E1's stop rule, and end to end on a tiny untrained policy with episodes shortened to about 2 s (the tool's
-own runs use 20 s). Run by hand:
+own runs use 20 s), once in a fresh process through a ``TRIKE_ENV_DIR`` copy of the env. Run by hand:
     python -m pytest hardware/triceratops_build/rl/tests/test_hardware_readings.py
 """
 
 from __future__ import annotations
 
+import ast
 import copy
 import functools
 import json
+import os
+import re
+import subprocess
 import sys
 
 import numpy as np
@@ -74,6 +78,22 @@ def test_h1_on_a_stored_course_is_e3s_figure_exactly():
     assert got["meets_on_course"] and h["worst_C1_c"] == want["C1_c"]
     assert not h["e3_rule_met_on_both_courses"]          # one course is not E3's two
     assert h["loop"]["walk_command_mps"] == 0.25 and h["lines"] == {"C1_c": 90.0, "C2": 0.8}
+    assert h["loop"]["segments"] == [["walk_0.25", 90.0], ["stand", 30.0]] and got["unstable_segments"] == []
+
+
+def test_h1_states_the_loop_it_reads_and_refuses_a_course_on_another(monkeypatch):
+    """The loop is E3's (its runner's LOOP); the stated walking speed is that loop's walking segment's command in
+    demo_course.SEGMENTS; a course whose own loop field is another loop is not read."""
+    import demo_course
+    e3_runner = (H.CANDIDATES / "runners" / "E3" / "run_e3.py").read_text()
+    assert H.LOOP == ast.literal_eval(re.search(r"^LOOP = (.+)$", e3_runner, re.M).group(1))
+    assert H.loop_walk_mps() == demo_course.SEGMENTS[H.LOOP[0][0]] == 0.25
+    stored = json.loads((DEMO / "fore128-s0" / "demo_course.json").read_text())
+    assert stored["loop"] == [list(x) for x in H.LOOP]
+    monkeypatch.setattr(H, "LOOP", [("walk_0.15", 90.0), ("stand", 30.0)])
+    assert H.loop_walk_mps() == 0.15
+    with pytest.raises(ValueError, match="loop"):
+        H.heat_reading({700000: stored})
 
 
 def test_h1_rule_needs_both_courses_and_no_fallen_segment():
@@ -141,6 +161,47 @@ def test_h2_lines_and_the_largest_r():
     assert not bad["peak_pass"] and bad["p99_pass"] and not h["blocks"]["B"]["pass_every_drive"]
     assert h["blocks"]["A"]["pass_every_drive"] and not h["pass_every_drive_both_blocks"]
     assert h["blocks"]["B"]["worst_peak"] == (91.4, C.LEG_ACTUATORS[3])
+    # E2(a) takes the peak over the walking AND the standing episodes, not over walking at 0.15 m/s
+    for lg in logs:
+        if lg["block"] == "A" and lg["seed"] == 700002 and lg["condition"] in ("stand", "walk_0.15"):
+            lg["rpm_peak"] = lg["rpm_peak"].copy()
+            lg["rpm_peak"][5] = 88.0 if lg["condition"] == "stand" else 95.0
+    a = H.speed_reading(logs)["blocks"]["A"]
+    walk_peaks = max(float(np.max(lg["rpm_peak"])) for lg in logs if lg["block"] == "A" and lg["condition"] == "walk_0.25")
+    assert walk_peaks < 88.0 and a["worst_peak"] == (88.0, C.LEG_ACTUATORS[5]) and a["pass_every_drive"]
+    assert a["walk_0.15_beside"]["peak_rpm"][C.LEG_ACTUATORS[5]] == 95.0
+    assert not a["walk_0.15_beside"]["pass_every_drive"]
+
+
+def _md_skeleton(readings: dict) -> dict:
+    """The fields ``markdown`` reads besides the readings."""
+    return {"label": "t", "date": "2026-11-28", "tool_sha256": "0" * 64, "readings": readings, "git": {},
+            "provenance": {"commit": None, "environment": {}}, "model": {"path": "m", "sha256": "0" * 64},
+            "policy": {"zip": "z", "zip_sha256": "0" * 64, "vecnormalize": "v", "vecnormalize_sha256": "0" * 64,
+                       "run_record": "r", "run_record_sha256": "0" * 64, "inputs": 57}}
+
+
+def test_h2_does_not_read_a_block_with_an_unstable_episode():
+    """As E2(a), which took no speed from a block holding an "unstable_simulation" episode (runners/E2/e2_run.py
+    cmd_desk), in any of the three conditions: the block has no figures, its episodes are listed and nothing passes."""
+    logs = _speed_logs(np.random.default_rng(2))
+    for lg in logs:
+        lg["unstable"] = False
+        if lg["block"] == "B" and lg["condition"] == "walk_0.25" and lg["seed"] == 710001:
+            lg["unstable"], lg["fell"] = True, True
+            lg["rpm_peak"] = np.full(12, 250.0)
+    h = H.speed_reading(logs)
+    b, a = h["blocks"]["B"], h["blocks"]["A"]
+    assert not b["read"] and "drives" not in b and "worst_peak" not in b and b["pass_every_drive"] is None
+    assert b["unstable_episodes"] == ["walk_0.25 710001"] and b["falls_in_these_episodes"] == ["walk_0.25 710001"]
+    assert a["read"] and a["unstable_episodes"] == [] and a["pass_every_drive"]
+    assert h["pass_every_drive_both_blocks"] is None and h["unstable_episodes"] == 1 and h["blocks_not_read"] == ["B"]
+    md = H.markdown(_md_skeleton({"H2": h}))
+    assert "not read" in md and "walk_0.25 710001" in md and "250.00" not in md
+    for lg in logs:                                         # walking at 0.15 m/s counts too
+        lg["unstable"] = lg["block"] == "A" and lg["condition"] == "walk_0.15" and lg["seed"] == 700003
+    h = H.speed_reading(logs)
+    assert not h["blocks"]["A"]["read"] and h["blocks"]["B"]["read"] and h["blocks_not_read"] == ["A"]
 
 
 # ----------------------------------------------------------------------------------------------------------- H3
@@ -182,6 +243,49 @@ def test_h3_on_the_records_overlap_pose_is_e1s_rule(geom):
     assert h["by_condition"]["push_right_1.0"]["falls"] == 1
     assert h["joint_percentiles_deg"]["left_hind_roll"]["min_deg"] == pytest.approx(row["at_deg"]["left_hind_roll"],
                                                                                      abs=1e-4)
+
+
+def test_h3_shares_under_5mm_use_e1s_line_and_equal_the_coupled_limits(geom):
+    """Poses just either side of E1's 5 mm line on both clashes (desk geometry): the record's #9 overlap pose scaled
+    by 0.83 and 0.825 (about 4.9 and 7.3 mm, left side) and its #10 overlap pose with the hind rolls at -17 deg (the
+    -17 deg stop applied, 4.79 mm) and -16.9 deg (about 6.1 mm). Only the poses under 5 mm count, and each clash's
+    under-5 mm count and share are its coupled limit's clipped samples. The fallen episode ended
+    "unstable_simulation": counted as a fall and flagged, as E1 does."""
+    legs = json.loads(C.PACKAGING_JSON.read_text())["legs_to_each_other"]
+
+    def soles(pair):
+        return [r for r in legs[pair]["pairs_nearer_than_10mm"] if {r["a"].split("_")[-1], r["b"].split("_")[-1]}
+                == {"sole"}][0]["at_deg"]
+    q9 = C.deg_pose(soles("left_fore / left_hind"))
+
+    def hind_roll(deg):
+        return C.deg_pose({**soles("left_hind / right_hind"), "left_hind_roll": deg, "right_hind_roll": deg})
+    band = np.vstack([0.83 * q9, 0.825 * q9, hind_roll(-17.0), hind_roll(-16.9)])
+    ref = geom.batch(band)
+    l9, l10 = C.clash_least(ref, "9"), C.clash_least(ref, "10")
+    assert 0.0 < l9[0] < 0.005 < l9[1] < 0.010 and (l9[2:] == C._cp().CAP_M).all()
+    assert 0.0 < l10[2] < 0.005 < l10[3] < 0.010 and (l10[:2] == C._cp().CAP_M).all()
+    assert abs(1000 * l10[2] - 4.79) < 0.05                 # the -17 deg stop's least on the record's pose
+    logs = [{"condition": "walk_0.25", "seed": 1, "fell": False, "unstable": False, "q_nonfinite_dropped": 0,
+             "q": np.zeros((20, 16), dtype=np.float32)},
+            {"condition": "push_left_1.0", "seed": 2, "fell": True, "unstable": True, "q_nonfinite_dropped": 3,
+             "q": band.astype(np.float32)}]
+    h = H.clash_reading(logs, geom=geom, progress=lambda m: None)
+    n = 24
+    for c in ("9", "10"):
+        a = h["all"][f"#{c}"]
+        assert a["under_5mm"] == {"count": 1, "share": 1 / n} and a["under_0mm"]["count"] == 0, c
+        assert 0.0 < a["least_mm"] < 5.0 and not a["at_cap"]
+        cl = h["stops"][f"{c}:coupled software limit at 5 mm"]
+        assert cl == C.coupled_limit(geom.batch(np.vstack([lg["q"] for lg in logs]).astype(np.float64)), c)
+        assert cl["clipped"] == a["under_5mm"]["count"] and cl["clipped_share"] == a["under_5mm"]["share"], c
+        assert h["by_condition"]["push_left_1.0"][f"#{c}"]["under_5mm"]["count"] == 1
+        assert h["by_condition"]["walk_0.25"][f"#{c}"]["under_5mm"]["count"] == 0
+        assert h["fallen_left_out"][f"#{c}"]["under_5mm"]["count"] == 0
+    assert h["all"]["#9 side 9L"]["under_5mm"]["count"] == 1 and h["all"]["#9 side 9R"]["under_5mm"]["count"] == 0
+    assert h["unstable"] == 1 and h["unstable_episodes"] == ["push_left_1.0 2"] and h["q_nonfinite_dropped"] == 3
+    assert h["falls"] == 1 and h["by_condition"]["push_left_1.0"]["unstable"] == 1
+    assert h["by_condition"]["walk_0.25"]["unstable"] == 0
 
 
 # ---------------------------------------------------------------------------------------------- the reference
@@ -270,12 +374,85 @@ def test_end_to_end_on_a_tiny_policy(tiny_policy, monkeypatch, tmp_path, cached_
     md = (out / "hardware_readings.md").read_text()
     assert "**SIMULATION** and **DESK**" in md and "not verdicts" in md
     assert md.count("## H") == 3 and "DESK on SIMULATED torques" in md and "SIMULATION logs, DESK geometry" in md
-    # only H2 needs only the three speed conditions
+    # the env and the versions that built the policy; the state read at the start, and unchanged at the end
+    import stable_baselines3
+    import torch
+    pv = res["provenance"]
+    assert pv["torch"] == torch.__version__ and pv["stable_baselines3"] == stable_baselines3.__version__
+    env = pv["environment"]
+    assert env["trike_env_path"] == "hardware/triceratops_build/rl/trike_env.py" and not env["from_TRIKE_ENV_DIR"]
+    assert env["trike_env_sha256"] == env["tree_trike_env_sha256"] == C.sha256_file(RL_DIR / "trike_env.py")
+    assert res["modules_loaded"]["trike_env"]["sha256"] == env["trike_env_sha256"]
+    assert res["state_at_end"] == {"same_as_at_start": True, "changes": []} and "changed during the run" not in md
+    assert all(r["delay_steps_used"] == [10, 10, 10] for r in res["readings"]["H1"]["courses"].values())
+    assert all(e["delay_steps"] == 10 for e in res["episodes"])
+    # only H2 needs only the three speed conditions; a tree that changes during the run is flagged
+    states = iter([{"build_tree_clean": True, "changed_paths": []},
+                   {"build_tree_clean": False, "changed_paths": [" M rl/trike_env.py"]}])
+    monkeypatch.setattr(H, "git_state", lambda: next(states))
     out2 = tmp_path / "h2"
     assert H.main(["--zip", str(zp), "--vecnormalize", str(pk), "--run-record", str(tiny_policy / "run_record.json"),
                    "--out", str(out2), "--readings", "h2"]) == 0
     r2 = json.loads((out2 / "hardware_readings.json").read_text())
     assert set(r2["readings"]) == {"H2"} and {e["condition"] for e in r2["episodes"]} == set(H.SPEED_CONDITIONS)
+    assert r2["git"] == {"build_tree_clean": True, "changed_paths": []}
+    assert not r2["state_at_end"]["same_as_at_start"] and r2["state_at_end"]["changes"][0].startswith("build tree")
+    assert "changed during the run" in (out2 / "hardware_readings.md").read_text()
+
+
+def test_the_env_named_by_trike_env_dir_is_the_one_read(tiny_policy, tmp_path, monkeypatch):
+    """A fresh process with TRIKE_ENV_DIR naming a folder that holds a marked copy of rl/trike_env.py and a
+    demo_course.py that fails on import (an export of rl/ alone: no sim/): on the --zip command line the episodes and
+    the demo course run on that env copy, with the tree's measuring code and model, and the provenance names each
+    file. In this process trike_env is already the tree's, so naming another folder is refused before anything runs."""
+    export = tmp_path / "export_rl"
+    export.mkdir()
+    copy_env = export / "trike_env.py"
+    copy_env.write_text((RL_DIR / "trike_env.py").read_text() + "\n_EXPORT_MARKER = 'hardware_readings test'\n")
+    (export / "demo_course.py").write_text("raise ImportError('the export\\'s demo_course must not be used')\n")
+    zp = tiny_policy / "checkpoints" / "trike60_0_steps.zip"
+    pk = tiny_policy / "checkpoints" / "trike60_vecnormalize_0_steps.pkl"
+    out = tmp_path / "out"
+    script = f"""
+import functools, json, sys
+from dataclasses import replace
+sys.path.insert(0, {str(RL_DIR / "analysis")!r})
+import hardware_readings as H
+H.run_episodes = functools.partial(H.run_episodes, seconds=2.1, blocks={{"A": (700000,), "B": (710000,)}})
+H.run_courses = functools.partial(H.run_courses, seeds=(700000,), segment_s=2.1, minutes=2.0)
+from telemetry.thermal import DriveThermal, ThermalNode
+real, cache = DriveThermal.calibrate, {{}}
+def calibrate(self, time_constant_s, room_c=None):
+    key = (replace(self, name=""), float(time_constant_s))
+    if key not in cache:
+        cache[key] = real(self, time_constant_s)
+    return ThermalNode(self, cache[key].r_th_k_per_w, cache[key].c_j_per_k, room_c=room_c)
+DriveThermal.calibrate = calibrate
+rc = H.main(["--zip", {str(zp)!r}, "--vecnormalize", {str(pk)!r}, "--run-record",
+             {str(tiny_policy / "run_record.json")!r}, "--out", {str(out)!r}, "--readings", "H1,H2"])
+te = sys.modules["trike_env"]
+print("RESULT " + json.dumps({{"rc": rc, "file": te.__file__, "marker": getattr(te, "_EXPORT_MARKER", None)}}))
+"""
+    envv = {**os.environ, "TRIKE_ENV_DIR": str(export)}
+    pr = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env=envv, capture_output=True, text=True,
+                        timeout=600)
+    assert pr.returncode == 0, pr.stderr[-3000:]
+    got = json.loads([ln for ln in pr.stdout.splitlines() if ln.startswith("RESULT ")][-1][7:])
+    assert got["rc"] == 0 and got["marker"] == "hardware_readings test"
+    assert os.path.realpath(got["file"]) == os.path.realpath(copy_env)
+    res = json.loads((out / "hardware_readings.json").read_text())
+    env = res["provenance"]["environment"]
+    assert env["from_TRIKE_ENV_DIR"] and env["TRIKE_ENV_DIR"] == str(export)
+    assert os.path.realpath(env["trike_env_path"]) == os.path.realpath(copy_env)
+    assert env["trike_env_sha256"] == C.sha256_file(copy_env) != env["tree_trike_env_sha256"]
+    assert res["modules_loaded"]["trike_env"]["sha256"] == C.sha256_file(copy_env)
+    for name in H.MEASURING_MODULES:                         # the measuring code stays the tree's
+        assert res["modules_loaded"][name]["path"].startswith("hardware/triceratops_build/rl/"), name
+    assert set(res["readings"]) == {"H1", "H2"} and res["readings"]["H1"]["courses"]["700000"]["delay_steps_used"]
+    assert "TRIKE_ENV_DIR" in (out / "hardware_readings.md").read_text()
+    monkeypatch.setenv("TRIKE_ENV_DIR", str(export))
+    with pytest.raises(H.Refusal, match="trike_env was loaded from"):
+        H.env_module()
 
 
 def test_a_steering_policy_walks_the_straight_episodes_and_a_course(tmp_path, cached_thermal_fits):
@@ -287,5 +464,11 @@ def test_a_steering_policy_walks_the_straight_episodes_and_a_course(tmp_path, ca
     logs = H.run_episodes(b, ("walk_0.25", "stand"), blocks={"A": (700000,)}, seconds=2.1, progress=lambda m: None)
     assert [lg["delay_steps"] for lg in logs] == [10, 10] and not any(lg["unstable"] for lg in logs)
     assert set(H.speed_reading(logs)["blocks"]) == {"A"}
-    h = H.heat_reading(H.run_courses(b, seeds=(700000,), segment_s=2.1, minutes=2.0, progress=lambda m: None))
-    assert set(h["courses"]) == {"700000"} and h["loop"]["walk_command_mps"] == 0.25
+    import demo_course
+    courses = H.run_courses(b, seeds=(700000,), segment_s=2.1, minutes=2.0, progress=lambda m: None)
+    d = courses[700000]
+    assert d["loop"] == [list(x) for x in H.LOOP] and d["_delay_steps_used"] == [10, 10, 10]
+    assert d["_physics_dt_s"] == [0.001]
+    h = H.heat_reading(courses)
+    assert set(h["courses"]) == {"700000"} and h["courses"]["700000"]["delay_steps_used"] == [10, 10, 10]
+    assert h["loop"]["walk_command_mps"] == demo_course.SEGMENTS[d["loop"][0][0]] == 0.25

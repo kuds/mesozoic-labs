@@ -1,0 +1,733 @@
+{
+ "what": "H2 (E2(a)'s speed check at r = 1.0, every leg drive) of the four fore128 policies, from E1's raw episode logs, with rl/analysis/hardware_readings.py speed_reading",
+ "evidence": "DESK on SIMULATION logs (MuJoCo 3.10.0 episodes of E1, drive speeds every 1 ms; 99th percentile and peak by arithmetic); supporting, after E2(a)'s result; not a verdict",
+ "date": "2026-11-28",
+ "lines": {
+  "p99_rpm": 83.0,
+  "peak_rpm": 91.30000000000001
+ },
+ "tool_sha256": "9576f74b96ab135b5e2ea3ffe2c19be5a2d44d58a912d3c24cd81f14bf8db617",
+ "candidate_checks_sha256": "008aa308debdf1b61e55a75dfad8c58b2e311683f5615c431fdeda2652e7ce73",
+ "script_sha256": "886a031c2822a52e63778a6389f80ec2c6471d65aeef81e87a820b92597c67f2",
+ "e1_raw_logs": "E1/episodes in the session's scratch folder (not durable); sha256 per log below",
+ "policies": {
+  "fore128-s0": {
+   "A": {
+    "worst_p99": [
+     45.300000000000004,
+     "left_fore_flexion"
+    ],
+    "worst_peak": [
+     72.19031971511113,
+     "left_fore_flexion"
+    ],
+    "pass": true,
+    "roll_worst_p99": [
+     8.3,
+     "left_hind_roll"
+    ],
+    "roll_worst_peak": [
+     11.137707240897255,
+     "left_hind_roll"
+    ],
+    "failing": [],
+    "largest_r_pitch_knee": [
+     1.2647125038412703,
+     "left_fore_flexion"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 5.4,
+      "peak_rpm": 7.32518485698477
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 19.700000000000003,
+      "peak_rpm": 38.93225678494982
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 45.300000000000004,
+      "peak_rpm": 72.19031971511113
+     },
+     "right_fore_roll": {
+      "p99_rpm": 5.5,
+      "peak_rpm": 8.769099560713386
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 18.400000000000002,
+      "peak_rpm": 29.274103517910408
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 23.900000000000002,
+      "peak_rpm": 57.24873839813705
+     },
+     "left_hind_roll": {
+      "p99_rpm": 8.3,
+      "peak_rpm": 11.137707240897255
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 19.0,
+      "peak_rpm": 30.890604455338778
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 29.1,
+      "peak_rpm": 56.32911863942773
+     },
+     "right_hind_roll": {
+      "p99_rpm": 5.4,
+      "peak_rpm": 6.982573588075402
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 15.3,
+      "peak_rpm": 28.3154974784301
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 11.200000000000001,
+      "peak_rpm": 18.249250513293962
+     }
+    }
+   },
+   "B": {
+    "worst_p99": [
+     45.1,
+     "left_fore_flexion"
+    ],
+    "worst_peak": [
+     70.28284014662493,
+     "left_fore_flexion"
+    ],
+    "pass": true,
+    "roll_worst_p99": [
+     8.200000000000001,
+     "left_hind_roll"
+    ],
+    "roll_worst_peak": [
+     10.485587468761942,
+     "left_hind_roll"
+    ],
+    "failing": [],
+    "largest_r_pitch_knee": [
+     1.2990368603421378,
+     "left_fore_flexion"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 5.300000000000001,
+      "peak_rpm": 7.217357464664365
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 20.0,
+      "peak_rpm": 38.100380659622054
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 45.1,
+      "peak_rpm": 70.28284014662493
+     },
+     "right_fore_roll": {
+      "p99_rpm": 5.5,
+      "peak_rpm": 8.588862563779141
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 18.400000000000002,
+      "peak_rpm": 31.064173112263052
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 23.700000000000003,
+      "peak_rpm": 56.79016008615911
+     },
+     "left_hind_roll": {
+      "p99_rpm": 8.200000000000001,
+      "peak_rpm": 10.485587468761942
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 19.3,
+      "peak_rpm": 31.462815522398873
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 29.0,
+      "peak_rpm": 56.30019146250457
+     },
+     "right_hind_roll": {
+      "p99_rpm": 5.4,
+      "peak_rpm": 7.21361163384602
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 15.200000000000001,
+      "peak_rpm": 22.905927304960446
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 11.0,
+      "peak_rpm": 27.964931613047444
+     }
+    }
+   }
+  },
+  "fore128-s1": {
+   "A": {
+    "worst_p99": [
+     49.2,
+     "left_fore_flexion"
+    ],
+    "worst_peak": [
+     73.74171602315464,
+     "left_fore_flexion"
+    ],
+    "pass": true,
+    "roll_worst_p99": [
+     9.600000000000001,
+     "right_fore_roll"
+    ],
+    "roll_worst_peak": [
+     14.52839775835005,
+     "left_hind_roll"
+    ],
+    "failing": [],
+    "largest_r_pitch_knee": [
+     1.2381051719942635,
+     "left_fore_flexion"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 7.800000000000001,
+      "peak_rpm": 9.468106232074565
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 24.900000000000002,
+      "peak_rpm": 42.842779102726766
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 49.2,
+      "peak_rpm": 73.74171602315464
+     },
+     "right_fore_roll": {
+      "p99_rpm": 9.600000000000001,
+      "peak_rpm": 13.328297960616165
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 26.8,
+      "peak_rpm": 42.515737931218865
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 39.0,
+      "peak_rpm": 63.667602537530584
+     },
+     "left_hind_roll": {
+      "p99_rpm": 8.5,
+      "peak_rpm": 14.52839775835005
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 19.1,
+      "peak_rpm": 26.994897714818894
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 25.900000000000002,
+      "peak_rpm": 52.091506197540184
+     },
+     "right_hind_roll": {
+      "p99_rpm": 4.5,
+      "peak_rpm": 7.212928094555078
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 26.400000000000002,
+      "peak_rpm": 36.3711040643089
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 21.1,
+      "peak_rpm": 45.941397711902596
+     }
+    }
+   },
+   "B": {
+    "worst_p99": [
+     49.800000000000004,
+     "left_fore_flexion"
+    ],
+    "worst_peak": [
+     71.69698765450008,
+     "left_fore_flexion"
+    ],
+    "pass": true,
+    "roll_worst_p99": [
+     9.5,
+     "right_fore_roll"
+    ],
+    "roll_worst_peak": [
+     14.404651293361994,
+     "left_hind_roll"
+    ],
+    "failing": [],
+    "largest_r_pitch_knee": [
+     1.2734147275470582,
+     "left_fore_flexion"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 7.800000000000001,
+      "peak_rpm": 9.44352258088542
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 25.0,
+      "peak_rpm": 41.82202716206377
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 49.800000000000004,
+      "peak_rpm": 71.69698765450008
+     },
+     "right_fore_roll": {
+      "p99_rpm": 9.5,
+      "peak_rpm": 12.920718236323124
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 26.900000000000002,
+      "peak_rpm": 42.10270222215262
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 38.800000000000004,
+      "peak_rpm": 63.1927960095301
+     },
+     "left_hind_roll": {
+      "p99_rpm": 8.6,
+      "peak_rpm": 14.404651293361994
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 19.5,
+      "peak_rpm": 28.419215640018447
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 26.8,
+      "peak_rpm": 51.65384982077851
+     },
+     "right_hind_roll": {
+      "p99_rpm": 4.5,
+      "peak_rpm": 7.480830452207403
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 25.900000000000002,
+      "peak_rpm": 37.55335212555411
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 20.900000000000002,
+      "peak_rpm": 45.79191355394116
+     }
+    }
+   }
+  },
+  "fore128-s2": {
+   "A": {
+    "worst_p99": [
+     50.6,
+     "left_fore_pitch"
+    ],
+    "worst_peak": [
+     62.38440248181373,
+     "left_fore_pitch"
+    ],
+    "pass": true,
+    "roll_worst_p99": [
+     11.3,
+     "left_hind_roll"
+    ],
+    "roll_worst_peak": [
+     12.944259497211501,
+     "left_hind_roll"
+    ],
+    "failing": [],
+    "largest_r_pitch_knee": [
+     1.4635068441445078,
+     "left_fore_pitch"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 6.2,
+      "peak_rpm": 9.997751952886142
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 50.6,
+      "peak_rpm": 62.38440248181373
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 23.0,
+      "peak_rpm": 49.869972463185746
+     },
+     "right_fore_roll": {
+      "p99_rpm": 4.4,
+      "peak_rpm": 6.829655419395863
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 26.6,
+      "peak_rpm": 33.244431465529544
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 23.3,
+      "peak_rpm": 52.88026682612601
+     },
+     "left_hind_roll": {
+      "p99_rpm": 11.3,
+      "peak_rpm": 12.944259497211501
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 15.100000000000001,
+      "peak_rpm": 25.2839161208167
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 13.0,
+      "peak_rpm": 37.170964934475656
+     },
+     "right_hind_roll": {
+      "p99_rpm": 5.4,
+      "peak_rpm": 7.19199132454543
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 30.200000000000003,
+      "peak_rpm": 40.310604208188245
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 13.700000000000001,
+      "peak_rpm": 41.55008885022116
+     }
+    }
+   },
+   "B": {
+    "worst_p99": [
+     50.7,
+     "left_fore_pitch"
+    ],
+    "worst_peak": [
+     63.45721467410938,
+     "left_fore_pitch"
+    ],
+    "pass": true,
+    "roll_worst_p99": [
+     11.5,
+     "left_hind_roll"
+    ],
+    "roll_worst_peak": [
+     13.086778424625912,
+     "left_hind_roll"
+    ],
+    "failing": [],
+    "largest_r_pitch_knee": [
+     1.4387646931697196,
+     "left_fore_pitch"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 6.0,
+      "peak_rpm": 9.29586533271693
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 50.7,
+      "peak_rpm": 63.45721467410938
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 23.6,
+      "peak_rpm": 34.57999659131163
+     },
+     "right_fore_roll": {
+      "p99_rpm": 4.4,
+      "peak_rpm": 7.649712550378504
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 26.700000000000003,
+      "peak_rpm": 32.85241753034693
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 23.200000000000003,
+      "peak_rpm": 50.28834660557049
+     },
+     "left_hind_roll": {
+      "p99_rpm": 11.5,
+      "peak_rpm": 13.086778424625912
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 14.9,
+      "peak_rpm": 24.379069556282005
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 12.8,
+      "peak_rpm": 36.408228318752045
+     },
+     "right_hind_roll": {
+      "p99_rpm": 5.4,
+      "peak_rpm": 6.975616528128632
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 30.0,
+      "peak_rpm": 43.66908799168476
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 13.5,
+      "peak_rpm": 42.196770326682476
+     }
+    }
+   }
+  },
+  "fore128-s3": {
+   "A": {
+    "worst_p99": [
+     71.7,
+     "left_fore_flexion"
+    ],
+    "worst_peak": [
+     96.60211344692327,
+     "left_fore_flexion"
+    ],
+    "pass": false,
+    "roll_worst_p99": [
+     11.0,
+     "left_fore_roll"
+    ],
+    "roll_worst_peak": [
+     20.27819677366286,
+     "right_fore_roll"
+    ],
+    "failing": [
+     "left_fore_flexion"
+    ],
+    "largest_r_pitch_knee": [
+     0.9451138980532094,
+     "left_fore_flexion"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 11.0,
+      "peak_rpm": 12.982922090421509
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 35.1,
+      "peak_rpm": 46.47861979352519
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 71.7,
+      "peak_rpm": 96.60211344692327
+     },
+     "right_fore_roll": {
+      "p99_rpm": 10.4,
+      "peak_rpm": 20.27819677366286
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 65.5,
+      "peak_rpm": 82.63953725364372
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 29.900000000000002,
+      "peak_rpm": 56.94294137620923
+     },
+     "left_hind_roll": {
+      "p99_rpm": 6.9,
+      "peak_rpm": 8.31891830754848
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 46.1,
+      "peak_rpm": 58.408756122238856
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 26.1,
+      "peak_rpm": 36.97144325946428
+     },
+     "right_hind_roll": {
+      "p99_rpm": 9.4,
+      "peak_rpm": 15.745614987614495
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 13.100000000000001,
+      "peak_rpm": 26.32446879991778
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 14.9,
+      "peak_rpm": 39.817738429576536
+     }
+    }
+   },
+   "B": {
+    "worst_p99": [
+     71.7,
+     "left_fore_flexion"
+    ],
+    "worst_peak": [
+     94.90470001464305,
+     "left_fore_flexion"
+    ],
+    "pass": false,
+    "roll_worst_p99": [
+     11.100000000000001,
+     "left_fore_roll"
+    ],
+    "roll_worst_peak": [
+     16.491459590367665,
+     "right_hind_roll"
+    ],
+    "failing": [
+     "left_fore_flexion"
+    ],
+    "largest_r_pitch_knee": [
+     0.9620176870683236,
+     "left_fore_flexion"
+    ],
+    "unstable_episodes": [],
+    "falls_in_these_episodes": [],
+    "drives": {
+     "left_fore_roll": {
+      "p99_rpm": 11.100000000000001,
+      "peak_rpm": 13.346180519655906
+     },
+     "left_fore_pitch": {
+      "p99_rpm": 34.9,
+      "peak_rpm": 45.355591792946896
+     },
+     "left_fore_flexion": {
+      "p99_rpm": 71.7,
+      "peak_rpm": 94.90470001464305
+     },
+     "right_fore_roll": {
+      "p99_rpm": 10.4,
+      "peak_rpm": 13.675986618492468
+     },
+     "right_fore_pitch": {
+      "p99_rpm": 65.7,
+      "peak_rpm": 85.61904191991304
+     },
+     "right_fore_flexion": {
+      "p99_rpm": 29.900000000000002,
+      "peak_rpm": 55.90166531364441
+     },
+     "left_hind_roll": {
+      "p99_rpm": 6.9,
+      "peak_rpm": 8.08163457694866
+     },
+     "left_hind_pitch": {
+      "p99_rpm": 46.1,
+      "peak_rpm": 59.711135434305376
+     },
+     "left_hind_flexion": {
+      "p99_rpm": 26.0,
+      "peak_rpm": 37.42288730330911
+     },
+     "right_hind_roll": {
+      "p99_rpm": 9.4,
+      "peak_rpm": 16.491459590367665
+     },
+     "right_hind_pitch": {
+      "p99_rpm": 13.100000000000001,
+      "peak_rpm": 21.469513428521736
+     },
+     "right_hind_flexion": {
+      "p99_rpm": 14.700000000000001,
+      "peak_rpm": 39.08968375447382
+     }
+    }
+   }
+  }
+ },
+ "log_sha256": {
+  "fore128-s0__walk_0.25__700000.npz": "0a98e91b6726e736af3e1db48a82841d65e35d56f23ab6f3747cdd4b0b89936c",
+  "fore128-s0__walk_0.25__700001.npz": "43278b18e790c3dbf6f3f7321069aee1318b4d57b6dc4f67cfd07f4ab9d3e0ef",
+  "fore128-s0__walk_0.25__700002.npz": "ab34f1827f5107169328ae5340ac003a1f1a02bf4967ab27a91c138d9cc28d07",
+  "fore128-s0__walk_0.25__700003.npz": "8a8c3f53bdaa59efa558cdcaabd71b801fcc4374f6492cf4e56d7732d14ea6c4",
+  "fore128-s0__stand__700000.npz": "9824135378eee1acf1960e9b5cb0917b7cd7830e599b56c04fc5c4a2de4f9bf3",
+  "fore128-s0__stand__700001.npz": "819710b6db1bb1a385933c668fa70fbd37f426a3fef2e43f9a0d91c0b5f6ab6c",
+  "fore128-s0__stand__700002.npz": "9dbcdf61813b99fc79687a36a56fa58faea9baafb11de42ba9c1cbd71bd493e3",
+  "fore128-s0__stand__700003.npz": "ae30edfc6a956603df27f22a6168ad9ba229f6624fd995eb26576f30cd53dbe2",
+  "fore128-s0__walk_0.15__700000.npz": "13e788a4413801241105aa7ff6f128abedd342143a2a62cf144b0aa11e705627",
+  "fore128-s0__walk_0.15__700001.npz": "d573b2c75007e81e494ebf53af4eb50ee66a0d2e9fa62c05c7cfd14ac4f2a8a4",
+  "fore128-s0__walk_0.15__700002.npz": "8de37ce5ae95cf13e5e50544fe03cac1abced86a7c145a8410f2ab7df5e1738d",
+  "fore128-s0__walk_0.15__700003.npz": "8ef24fc41ec63de545478d198487d117e413127a0e6e6ce8f0241c3b511892d2",
+  "fore128-s0__walk_0.25__710000.npz": "3c52d6a3dedb19691616004dead8ac64c60708733785da506fb7643ba4d18307",
+  "fore128-s0__walk_0.25__710001.npz": "490c39a2e116f05a14e3952526ac24d875c5022bd2ae806472a506dd31e86760",
+  "fore128-s0__walk_0.25__710002.npz": "0c9342d77167ad6f34b73a1f0e6bd83826237df111c4d413d796bfcf59652db2",
+  "fore128-s0__walk_0.25__710003.npz": "eef60dd426218c107b45bc49aa6221eb0bce60451d9adf513243d011e4d78bda",
+  "fore128-s0__stand__710000.npz": "98470e63451d0f5543b3e3b0b942b61964c7d13d13314ad873af37ae057a9ae7",
+  "fore128-s0__stand__710001.npz": "ab49d18c3182a4d9d80824eb10d576aca809382578dc13bd22ec0949dd107e76",
+  "fore128-s0__stand__710002.npz": "dfe5d6a68e53f3fdaa27fd0f7a8bd983a21281a7c3fb7fa11624b0acb21b44b8",
+  "fore128-s0__stand__710003.npz": "f2bdd684fc9ec6ae5e97c8b0dd7d2b4e9052ac34e875d694cfdcd2c1ffc71f9a",
+  "fore128-s0__walk_0.15__710000.npz": "68ccfb5461c80c5052a224eb4b58d8ac8a6077dbc631568d0025f9da798d6028",
+  "fore128-s0__walk_0.15__710001.npz": "944ec7fda92bf8d2c5ce6015bbc8079a6b0e7150be1e37ce81ccdcf4931c8394",
+  "fore128-s0__walk_0.15__710002.npz": "cbb78e5a821608a6549aca2d1d5f580c1e1a79eed48f258506e387c583e9a003",
+  "fore128-s0__walk_0.15__710003.npz": "2ec14a8ed8c6edc9cb5b0c4ed448cd7ecbfe80ec0c77ceeaa508bacdaef65696",
+  "fore128-s1__walk_0.25__700000.npz": "4ea4c944a38d604d0f5a8f88ac7cb9c9c4048577f116144f576f8f7cfde70bfe",
+  "fore128-s1__walk_0.25__700001.npz": "1ba14a1f11aa7b2f96eb54c5853c77fc37352157a621abfebeb7b79ef7cbf7c6",
+  "fore128-s1__walk_0.25__700002.npz": "1f01bebf687b028b984823c0932a4bcae132111eaf73f8883d156aae4a9212d5",
+  "fore128-s1__walk_0.25__700003.npz": "304aa233aedd3db77edbdd1705ea6a602bb13e4662bf314718e6660106b226e8",
+  "fore128-s1__stand__700000.npz": "9d99645e952c1b7ec4975552f4d2240d83d84ceb1c55347c35ebda471226fbbe",
+  "fore128-s1__stand__700001.npz": "a89a04e36a531022f53ae0a3567d298efbce2e53b2e5d83bb3be414ef84e551b",
+  "fore128-s1__stand__700002.npz": "f33fe18a0da7c80fd4d782b9eeda0d274805ce2a7da311763ac54edd17cb544f",
+  "fore128-s1__stand__700003.npz": "4db1f5ec909abe321e8a475c863ff64a813045d0e0021884b7659e31aa24cb3a",
+  "fore128-s1__walk_0.15__700000.npz": "4ba4608b74657fa17f740b4967e8ab6b21661163c42820b228f0aeb46148d6ef",
+  "fore128-s1__walk_0.15__700001.npz": "0af948d15971e04182a86a4082e7fd924aa8cf1d17c5ca49ea48b358a4f1352e",
+  "fore128-s1__walk_0.15__700002.npz": "198304f763e6ce24d8eace83a9cc05766b07da4e062bebfa7ef44889d8e21027",
+  "fore128-s1__walk_0.15__700003.npz": "86a84c68532b2954e0ca3a22efe831ef5819cc3b7ccd10949f4a18bc129114bb",
+  "fore128-s1__walk_0.25__710000.npz": "32526b5aee717fd3e6ef708b7a79039be8d84dd9642ff659720eca254c0318fb",
+  "fore128-s1__walk_0.25__710001.npz": "8a1dcc140196fb0663e911dc8213588adb110dcc22b52c070b8d76624a87254f",
+  "fore128-s1__walk_0.25__710002.npz": "a3e45a480fa1838f8e572db2ae72faad2519cc37adb87bd50c01281cabad388a",
+  "fore128-s1__walk_0.25__710003.npz": "52cab6804e24c940900ede9c266d34637953b8765a25fd254c315b3579c2d70d",
+  "fore128-s1__stand__710000.npz": "598fd3313b21ffa6362214ed403ec6e462182aa60820b5be8b7e310da8064e9e",
+  "fore128-s1__stand__710001.npz": "6595ddeda69750744288acdf88a88fa4699c7c1dd1051457e0df6b9c0be5be5e",
+  "fore128-s1__stand__710002.npz": "382f496b855e06b6a3f4474a5f8a1b67e4782ed8575c4bb5928668081a3adbe2",
+  "fore128-s1__stand__710003.npz": "224bbe7ef7cee773b1577669e0d640d29f5891d3469430d58698189a71a36447",
+  "fore128-s1__walk_0.15__710000.npz": "54db94260241623b9f8589863ae2e9cf2c8c5181ed2ad54ff6077a825b5291d0",
+  "fore128-s1__walk_0.15__710001.npz": "a733305b3a64417e872cd21aac723026884850379e08450cd0152de916369f4d",
+  "fore128-s1__walk_0.15__710002.npz": "4eb9c86536e11539826a6aa6bfa409d84389dadcb5289ef41d6f3613facf28e6",
+  "fore128-s1__walk_0.15__710003.npz": "910aebe096d41802073c78e8314f5e91d94ae133fab7ea7217687b6969c2275a",
+  "fore128-s2__walk_0.25__700000.npz": "b6df0114a3973358e6b687ea68e61ef70104fc7aeda397c4fc80f7aaa076673a",
+  "fore128-s2__walk_0.25__700001.npz": "b17f88cf72992b28effb90b83e3df61221566e297fbdc6405b3845b5a2cfc7f2",
+  "fore128-s2__walk_0.25__700002.npz": "1754665598d3081f1795ee1b10c0acd020a3b4d33a8e6ca4ce9e3e0bb749b334",
+  "fore128-s2__walk_0.25__700003.npz": "347b99ef2e82fe48b3a0bd0b3668ec4aacbbd5241c2fbe3b64f7259a2f277ca4",
+  "fore128-s2__stand__700000.npz": "764ce5e92e9411f3aaf73b3df409cc82b4a4b45e8108cb4b9bf7426dc6e7b0bf",
+  "fore128-s2__stand__700001.npz": "3f8b53a282e82dc981465b732c7e38b5ed939be24850f5b7ce89dae72c9457ac",
+  "fore128-s2__stand__700002.npz": "9879339dd0148288803cc97ad0e6a48d74d95ed7a7b46502556dc63cae97a7e9",
+  "fore128-s2__stand__700003.npz": "4653309dcd427e5c6cff69c4e058629c65a857630f1724d2e3cf1357458e451e",
+  "fore128-s2__walk_0.15__700000.npz": "34d72681a06cf7407a6be909be1dbdcb55a6ca8373d9764ebbbf9d3730bb2f5e",
+  "fore128-s2__walk_0.15__700001.npz": "4d287863105b897f7ea2ab95bec2a9939a1fc414001c851c887cea82efbef97f",
+  "fore128-s2__walk_0.15__700002.npz": "66260e74f307fda950005f6246c14b7ecb31b291c7b1bc6d2b2f18f6ec688dad",
+  "fore128-s2__walk_0.15__700003.npz": "bcd82e7c7a7e859e14387cd26a3ba94e2572365dce19aad345da3b83245cc22d",
+  "fore128-s2__walk_0.25__710000.npz": "7a3d42583d5a404377faa7fe95c2fab69af2dd2db27031914b199100bc46eaba",
+  "fore128-s2__walk_0.25__710001.npz": "afd91cee59204f8036a8759425c46fad458b70e9db7fe44521c79f8673f21cd9",
+  "fore128-s2__walk_0.25__710002.npz": "ffe779c42f912654d969eb8a5850ce1e2bf45a22b3d927c040a04e3073d19f32",
+  "fore128-s2__walk_0.25__710003.npz": "6780f76c049a2a7b117be03687858ac089073a44f11032dba777cda0ef87dc6e",
+  "fore128-s2__stand__710000.npz": "f81325265837c81e1f5fd0143e964f7af5659699a3779d5667c01c3f8bb4dd76",
+  "fore128-s2__stand__710001.npz": "8ce55ad964ed4df40fc51fdf74e8f22096a6fb50a782f24d7a92e1fe42de556e",
+  "fore128-s2__stand__710002.npz": "cd7819ea474d13569ff92002c6fb03fa0e5f4180f942f10a3750b04c4abb6502",
+  "fore128-s2__stand__710003.npz": "ce92bef9a78bb1d852193dc56c30a5f30fbadc41f577c94ee7ca0c571fed464c",
+  "fore128-s2__walk_0.15__710000.npz": "d9a06500fa4db55c7dad9d602cd3964cff916c1565a49d42c63fd8e789ded895",
+  "fore128-s2__walk_0.15__710001.npz": "6433ce395bac261ed427086236fa57283fb229d988e77caebc8c82d005190cdf",
+  "fore128-s2__walk_0.15__710002.npz": "60a7528b43f47c62182118abe8228439643b263e0ad9ab8f86df03c1fca1a120",
+  "fore128-s2__walk_0.15__710003.npz": "81bdd30bd5b53e0d23c50c8271bea7e138e5baf721d7073542b2c12bef7b46be",
+  "fore128-s3__walk_0.25__700000.npz": "3722516dfb8680a131804508eb504e904fc6f63a6655b677326c5e3a9bf6b80a",
+  "fore128-s3__walk_0.25__700001.npz": "61915aa2b6382c2c5e8b5151f5ad2f7740b476a0ee70822b545becb175f7adc7",
+  "fore128-s3__walk_0.25__700002.npz": "357fb8a2bd0c9a04f44f332e6f86f65b6caf75c3461d1c0331953bb201cbb551",
+  "fore128-s3__walk_0.25__700003.npz": "b009ed4c41fead455e05ffd2d903f700a9350b1b9f7e15d1bdba3127f93b3f43",
+  "fore128-s3__stand__700000.npz": "6a79789ad4233d03e1f96f4385add7266cd88524362d49d791ceda3468d20373",
+  "fore128-s3__stand__700001.npz": "e59a0ef0ac039592096b65dc21479531beb360cbd0d08d00055b666d29fd88d3",
+  "fore128-s3__stand__700002.npz": "3d4994d22877a395cc0f1bc4fc678b6e05a9bbd499eb2e8e91dc23676a54a044",
+  "fore128-s3__stand__700003.npz": "ab665f98679cd4142f50f0706c6de61828e27a7ceb95d53ed8613a6c53f8f97b",
+  "fore128-s3__walk_0.15__700000.npz": "de2c159337aef2f3b99fe06ffa715926938f8e0d38dc4d6330073a8433921dff",
+  "fore128-s3__walk_0.15__700001.npz": "775dd11574d3fbc73a2e753d33ca9d2cacd14de76a05963881f97f8abf2b6cfd",
+  "fore128-s3__walk_0.15__700002.npz": "7d21638056abb9d9c237249ebbe96451e3136795b704d720f07293426a6def04",
+  "fore128-s3__walk_0.15__700003.npz": "e058a8ae12d69a2ee2977337f7bb6967d0ce28b579e3d558763df78aaec9aa03",
+  "fore128-s3__walk_0.25__710000.npz": "2080effab0e5eb4b43c841526dc3cf9e38fbf717af12d7ae9bc080bf25329f6d",
+  "fore128-s3__walk_0.25__710001.npz": "3542c08877959936ec51cc5017cad7ba2c5bcac77038f61e4285e52420742095",
+  "fore128-s3__walk_0.25__710002.npz": "48bab38b628af35604375aa21b17a2d5352dc49124717298d40af16ff188cb55",
+  "fore128-s3__walk_0.25__710003.npz": "8815efc694850fe673bc8b61ca4064e96f3ebdfba4314280406da5b1d2207f5a",
+  "fore128-s3__stand__710000.npz": "4eb4750a76afabacc4b3870c77d81caf0fe5c6dadbfc69be5f681aaca39bd314",
+  "fore128-s3__stand__710001.npz": "594370307228efaa9e62ad6f514cb1aa2c79074a844b75b2a668a3e23b9d7f63",
+  "fore128-s3__stand__710002.npz": "41bb021bbd91359c29b3205dd417cc630f21b0bc48f2e4e6b8a3bdc9fd098f1e",
+  "fore128-s3__stand__710003.npz": "a37a886c4627105cee78697c92b8574997a1cc485943593fc11a7b3215043d7a",
+  "fore128-s3__walk_0.15__710000.npz": "8e109fdd447b02d97b017f4acce1c9a243218acb8b68423ba7dd45470c6e7f7d",
+  "fore128-s3__walk_0.15__710001.npz": "dba7867bb454eed4710276b13851ba3bf6de5ebf5995de525ca1eb19d0591513",
+  "fore128-s3__walk_0.15__710002.npz": "7d063355564b2ae0231772dbea8cca74022bc94a4372c6e692508103ae2374e8",
+  "fore128-s3__walk_0.15__710003.npz": "5b0c26bb346e6fddfc531dcdcea55fd1c55c1c35e5359e879a2366c27f0346f5"
+ }
+}

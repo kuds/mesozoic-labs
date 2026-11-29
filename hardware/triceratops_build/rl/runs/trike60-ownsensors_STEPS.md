@@ -146,14 +146,15 @@ Three rules for the whole sheet (as before):
       foot loads given back, which is the one that bears on buying foot load cells (D46). Nothing is ordered.
     - The three hardware readings of the pre-registration's addendum of 28 Nov 2026, with
       rl/analysis/hardware_readings.py on the same final pair: heat in a 35 C room on two demo courses, every drive's
-      speed against 83 rpm, and the legs' clearance to each other. They are reported beside the reading, not part
-      of it.
+      speed against 83 rpm (99th percentile) and 91.3 rpm (peak), and the legs' clearance to each other. They are
+      reported beside the reading, not part of it.
 
 
 ## 6. THE DELAY AND CONTACT CHECK ON THE POLICIES ALREADY TRAINED: NOTHING FOR YOU
 
     This check is no longer on your sheet. It tests the seven policies you already trained (the four 128 mm runs,
     run 3's two and run 2b) at servo delays of 16-20 ms and with the stiffer contact setting (D45). I have copies of
-    those seven policies, checked against their recorded fingerprints (DECISION_LOG.md, F29). The check needs two
-    options that the robustness sweep does not have yet. I add them, have them checked, and run it here, separately
-    from this run. Nothing for you to do, and nothing on your Drive changes.
+    those seven policies, checked against their recorded fingerprints (DECISION_LOG.md, F29). They are in my working
+    storage, which is not kept for good; if they are lost, I read them again from your Drive myself, as in 2.9. The
+    check needs two options that the robustness sweep does not have yet. I add them, have them checked, and run it
+    here, separately from this run. Nothing for you to do, and nothing on your Drive changes.
