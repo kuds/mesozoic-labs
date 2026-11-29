@@ -335,12 +335,19 @@ notebook by itself; then follow section 5.
              Google Drive mounted. Logs will be saved to: /content/drive/MyDrive/mesozoic-labs/logs
              RUN_ID 'trike60-main-stance1' starts a NEW run of Triceratops horridus (Robot): species triceratops_horridus, embodiment robot, algorithm PPO, run tree ppo/ (certification).
              Run directory: /content/drive/MyDrive/mesozoic-labs/logs/triceratops_horridus/robot/ppo/trike60-main-stance1 (new run: RUN_ID names no existing run)
-           If it says "RE-ENTERS the existing run" instead, stop and tell me.
+           The RUN_ID line comes between two rows of "!" with the line "SPECIES and EMBODIMENT select the model,
+           never RUN_ID: stop here if this is not the run the id is meant for." under it, and the Run directory line
+           is followed by "Provenance: .../trike60-main-stance1/provenance.json" and "Trunk run: auto (...)": all
+           expected (the owner's first session, 29 Nov 2026). After a restart of the session the mount line reads
+           "Drive already mounted at /content/drive; ...", which is fine. Check the RUN_ID in the line reads exactly
+           trike60-main-stance1. If it says "RE-ENTERS the existing run" instead, stop and tell me.
        (d) Section 3, the resolve cell:
              Behavior 'stance' -> deliverable 'stance'; chain: stance
            and in the table under it the row marked * is stance, with gate stance_quality_heading/v1. Then a line
            that starts "Trunk record:". Write down the TRUNK_FROM value it names (expected: TRUNK_FROM = ""); section 4
-           needs it.
+           needs it. Before it, "Trunk (auto) under ...: scanned 0 run(s) for nothing (the root is trained here)" and
+           "skipped: the target is the root of its chain and is never reused across runs: it trains here" are
+           expected (the owner's first session, 29 Nov 2026).
        (e) Section 4, the zero-action table: the row "Triceratops horridus (Robot)" ends
              OK — the statue passes the stance gate
            "CHECK GATE" there instead: stop and tell me.
