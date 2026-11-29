@@ -67,6 +67,20 @@ A capture belongs only to a change that moves a command-free stage on
 purpose.  The fixture records the commit it was taken on and every tracked
 file that differed from that commit when it was taken (none, for a capture of
 a committed tree).
+
+A model added after decision D-D62 does not exist on the tree the first
+fixture was captured on, so its command-free stages are captured into a
+second fixture (``fixtures/none_stage_rollout_golden_added.json``,
+:data:`ADDED_CAPTURE_SPECS`) by ``--added``, which the first leaves as it
+was: recapturing the first would lose its point as a pin taken before the
+live walk.  The second is captured on the tree of the change that adds the
+model, which cannot name its own commit: its ``source_commit`` is that
+change's parent and its ``source_modified_files`` the files the change adds
+or modifies at capture (each new file at least intent-to-added, ``git add
+-N``, since untracked files are not listed), the fixture itself excepted::
+
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added --write
 """
 
 from __future__ import annotations
@@ -96,6 +110,8 @@ from environments.shared.tests.pilot_rollout_golden import (
 
 FIXTURE_SCHEMA = "mesozoic.none-stage-rollout-golden/v1"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden.json"
+#: The second fixture: the command-free stages of the models added after decision D-D62.
+ADDED_FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden_added.json"
 
 #: A training seed and the first two certification-panel seeds.
 SEEDS: tuple[int, ...] = (42, 3042, 3043)
@@ -126,6 +142,9 @@ CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
     (ModelId("compsognathus_longipes", "robot"), "recovery"),
     (ModelId("allosaurus_fragilis", "anatomical"), "stance"),
 )
+#: Every command-free stage of the models added after decision D-D62, captured into :data:`ADDED_FIXTURE_PATH`:
+#: the 60 cm Triceratops robot's stance (its design record, §8.9).
+ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "stance"),)
 
 
 def capture_id(model_id: ModelId, stage: str) -> str:
@@ -383,23 +402,35 @@ def _source_commit() -> str:
         return "unknown"
 
 
-def _modified_tracked_files() -> list[str] | None:
-    """Every tracked file that differs from ``HEAD`` (untracked files are not listed); ``None`` without git."""
+def _modified_tracked_files(excluded: Path | None = None) -> list[str] | None:
+    """Every tracked file that differs from ``HEAD`` (untracked files are not listed), but *excluded*: the fixture
+    being written, which is never one of the files it was captured on, even once it is tracked.  ``None`` without
+    git."""
     try:
-        return sorted(line for line in _git("diff", "--name-only", "HEAD").splitlines() if line)
+        top = Path(_git("rev-parse", "--show-toplevel").strip()).resolve()
+        files = [line for line in _git("diff", "--name-only", "HEAD").splitlines() if line]
     except (OSError, subprocess.CalledProcessError):
         return None
+    skip = None
+    if excluded is not None and excluded.resolve().is_relative_to(top):
+        skip = excluded.resolve().relative_to(top).as_posix()
+    return sorted(name for name in files if name != skip)
 
 
-def build_fixture(*, source_commit: str | None = None) -> dict[str, Any]:
-    """The complete fixture document."""
+def build_fixture(
+    *,
+    source_commit: str | None = None,
+    specs: tuple[tuple[ModelId, str], ...] = CAPTURE_SPECS,
+    excluded: Path | None = None,
+) -> dict[str, Any]:
+    """The complete fixture document of *specs* (the first fixture's by default), to be written to *excluded*."""
     captures: dict[str, Any] = {}
-    for model_id, stage in CAPTURE_SPECS:
+    for model_id, stage in specs:
         captures.setdefault(model_id.species, {}).setdefault(model_id.embodiment, {})[stage] = capture(model_id, stage)
     return {
         "schema": FIXTURE_SCHEMA,
         "source_commit": _source_commit() if source_commit is None else source_commit,
-        "source_modified_files": _modified_tracked_files(),
+        "source_modified_files": _modified_tracked_files(excluded),
         "numerics_environment": numerics_environment(),
         "seeds": list(SEEDS),
         "steps": STEPS,
@@ -410,7 +441,7 @@ def build_fixture(*, source_commit: str | None = None) -> dict[str, Any]:
         "portable_steps": PORTABLE_STEPS,
         "portable_prefix": list(PORTABLE_PREFIX),
         "components": list(COMPONENTS),
-        "spec": [{**model_id.record(), "stage": stage} for model_id, stage in CAPTURE_SPECS],
+        "spec": [{**model_id.record(), "stage": stage} for model_id, stage in specs],
         "captures": captures,
     }
 
@@ -434,13 +465,14 @@ def portable_mismatch(fixture: dict[str, Any]) -> list[str]:
     return sorted(key for key in recorded if recorded[key] != running[key])
 
 
-def check(fixture: dict[str, Any]) -> list[str]:
-    """Every difference between the current tree's captures and *fixture*'s, exact where the numerics match."""
+def check(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...] = CAPTURE_SPECS) -> list[str]:
+    """Every difference between the current tree's captures of *specs* and *fixture*'s, exact where the numerics
+    match."""
     exact = not numerics_mismatch(fixture)
     if not exact and portable_mismatch(fixture):
         return [f"cannot compare here: the fixture's {portable_mismatch(fixture)} differ from this machine's"]
     differences = []
-    for model_id, stage in CAPTURE_SPECS:
+    for model_id, stage in specs:
         expected = stored_capture(fixture, model_id, stage)
         if expected is None:
             differences.append(f"{model_id} {stage}: not in the fixture")
@@ -454,21 +486,26 @@ def check(fixture: dict[str, Any]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--write", action="store_true", help="re-capture the fixture instead of checking it")
-    parser.add_argument("--out", type=Path, default=FIXTURE_PATH, help="the fixture to check or write")
+    parser.add_argument(
+        "--added", action="store_true", help="the second fixture, of the models added after decision D-D62"
+    )
+    parser.add_argument("--out", type=Path, default=None, help="the fixture to check or write")
     parser.add_argument("--source-commit", default=None, help="with --write: the commit to record instead of HEAD")
     args = parser.parse_args(argv)
+    specs = ADDED_CAPTURE_SPECS if args.added else CAPTURE_SPECS
+    out = args.out or (ADDED_FIXTURE_PATH if args.added else FIXTURE_PATH)
     if args.write:
-        fixture = build_fixture(source_commit=args.source_commit)
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(dumps(fixture) + "\n", encoding="utf-8")
-        print(f"wrote {args.out} ({len(CAPTURE_SPECS)} stages, {args.out.stat().st_size} bytes)")
+        fixture = build_fixture(source_commit=args.source_commit, specs=specs, excluded=out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(dumps(fixture) + "\n", encoding="utf-8")
+        print(f"wrote {out} ({len(specs)} stages, {out.stat().st_size} bytes)")
         return 0
-    fixture = load_fixture(args.out)
+    fixture = load_fixture(out)
     mode = "exact" if not numerics_mismatch(fixture) else f"portable (numerics differ in {numerics_mismatch(fixture)})"
-    differences = check(fixture)
+    differences = check(fixture, specs)
     for line in differences:
         print(line)
-    print(f"{args.out}: {len(differences)} difference(s), {mode} comparison of {len(CAPTURE_SPECS)} stages")
+    print(f"{out}: {len(differences)} difference(s), {mode} comparison of {len(specs)} stages")
     return 1 if differences else 0
 
 

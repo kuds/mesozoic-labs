@@ -16,7 +16,7 @@ These docs cover the simulation tools behind the [animal collection](/animals). 
 - **Physics-Based Models** - Articulated MuJoCo models inspired by dinosaur morphology
 - **Reinforcement Learning** - PPO and SAC algorithms for training locomotion
 - **Behavior Recipes** - Models train the behaviors in their own stage graph, including stance and walk, declared in `configs/<species>/<embodiment>/stages.toml`
-- **Seven training models across six species** - Anatomical models of T-Rex, Velociraptor, Brachiosaurus, Dibothrosuchus, Compsognathus and Allosaurus, plus the Compsognathus robot. Each model has a species and an embodiment (`anatomical` or `robot`)
+- **Eight training models across seven species** - Anatomical models of T-Rex, Velociraptor, Brachiosaurus, Dibothrosuchus, Compsognathus and Allosaurus, plus the Compsognathus robot and the 60 cm Triceratops robot. Each model has a species and an embodiment (`anatomical` or `robot`)
 - **Sim-to-Real Roadmap** - Planned hardware, system-identification, and transfer experiments; not yet validated
 - **Open Source** - Fully open codebase for research and education
 
@@ -38,6 +38,7 @@ gate kind certifies:
 - [Compsognathus longipes (Anatomical)](/docs/models/compsognathus_longipes/anatomical)
 - [Compsognathus longipes (Robot)](/docs/models/compsognathus_longipes/robot)
 - [Allosaurus fragilis (Anatomical)](/docs/models/allosaurus_fragilis/anatomical)
+- [Triceratops horridus (Robot)](/docs/models/triceratops_horridus/robot)
 
 No result summary is published at present: the historical ladder runs,
 which had no per-deliverable records and were marked unverified, were

@@ -283,6 +283,7 @@ class TestMainDispatch:
             VELOCIRAPTOR_MONGOLIENSIS,
             ModelId("brachiosaurus_altithorax", "anatomical"),
             ModelId("dibothrosuchus_elaphros", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
         ],
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
@@ -308,6 +309,7 @@ class TestMainDispatch:
             VELOCIRAPTOR_MONGOLIENSIS,
             ModelId("brachiosaurus_altithorax", "anatomical"),
             ModelId("dibothrosuchus_elaphros", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
         ],
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
@@ -334,6 +336,7 @@ class TestMainDispatch:
             ModelId("brachiosaurus_altithorax", "anatomical"),
             ModelId("dibothrosuchus_elaphros", "anatomical"),
             ModelId("allosaurus_fragilis", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
         ],
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )

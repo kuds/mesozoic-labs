@@ -35,15 +35,16 @@ frames that a CAD export rotates differently on the two sides are handled by a
 per-body frame correction, and side tokens may be suffixes (``_r`` / ``_l``).
 No committed plant needs either (the correction is the identity on every plant
 that derives), so a synthetic biped in the tests exercises both, dynamics and
-site-frame sensors included.  Of the seven plants, the six anatomical ones derive
-cleanly; the Compsognathus robot does not, because its MJCF is not mirror
-symmetric as authored (one side's ankle chain sits 37 mm from the mirror of the
-other's).
+site-frame sensors included.  Of the eight plants, the six anatomical ones derive
+cleanly; the two robots do not, because neither MJCF is mirror symmetric as
+authored (the Compsognathus robot's one side's ankle chain sits 37 mm from the
+mirror of the other's; the Triceratops robot's IMU and a parts reserve sit off
+the midline).
 
 :func:`build_env_mirror` adds the policy interface: the observation map from the
 model's observation layout (:data:`OBSERVATION_LAYOUTS`, keyed by the plant's
 ``observation_schema``: ``bipedal-heading-free/v1`` on the five bipeds and
-``quadrupedal-heading-free/v1`` on the two quadrupeds, one layout of keys) and
+``quadrupedal-heading-free/v1`` on the three quadrupeds, one layout of keys) and
 the action map, the actuator map, after checking that the env's action scaling
 commutes with it.
 :func:`mirror_env_state` writes the mirror image of one env's full simulator

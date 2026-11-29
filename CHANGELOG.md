@@ -8,6 +8,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] — Into the Wild (v0.4.0)
 
 ### Added
+- **The 60 cm Triceratops robot, `triceratops_horridus/robot`: the eighth model and the seventh species (design
+  record `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §8; the build's decision-log rows D32, D36, D41 and D50-D56).**
+  The build's adopted 60 cm design (its D41: the capsule sole and the 128 mm upper foreleg) is derived by
+  `environments/triceratops_horridus/scripts/derive_robot_model.py` from the build's model at build commit
+  f6deec9f, which it refuses unless the sha256 matches and never copies; `--check` reproduces the asset and its
+  provenance record byte for byte. The edits: the leg prefixes renamed `fl_`/`fr_`/`rl_`/`rr_`, the free root
+  `chassis` renamed `torso`, the four head and tail servos folded into their joint springs (12 actions), the leg
+  control ranges set to the build environment's reach and one settled `home` keyframe; no mocap body
+  (`configs/plant_versions.toml` note 25, physics, policy interface and visual r1). 1 ms physics, 50 Hz control
+  through the build's 4 Hz action filter, main's `quadrupedal-heading-free/v1` observation (59 values; 15 of them
+  not measured on the robot, a recorded sim-only deviation), `home-keyframe-residual/v1` actions. It trains on
+  main's stance (11M steps) and command-driven walk (10M) at a 0.15 m/s cruise (D51), with no course and no
+  arrival bonus (D50). The stance is gated by the six-heading certificate, `stance_quality_heading/v1`, after a
+  four-foot check on the statue passed (D52; every bar provisional and reviewed with the owner before the first
+  run, D54), the walk by main's shared `command_tracking/v1` walk gate with the quadruped clause. Both stages
+  turn on the three shared opt-in features: the servo delay (0-20 ms in training, 10 ms elsewhere), the
+  per-episode physics randomisation (the whole-robot mass and payload in training only) and the sensor noise,
+  in training and evaluation. All 11 behavior recipes ship on main's command contract (D42, D53); none can be
+  trained from a committed walk. Shared tests gain the model in their per-model tables, the terrain-scale
+  test reads each model's own control step, the heading-free layout tests build the stance without its
+  noise, the symmetry test lists the plants that are not mirror-symmetric, and a second none-stage golden
+  fixture pins the models added after D-D62. Generated files gain the robot's lines and entries only; no
+  existing digest, golden, plant manifest entry, task hash or checkpoint moves. The website gains the model's
+  generated page beside the hand-written Triceratops card (D56), and `docs/hardware/README.md` names the
+  adopted design, which orders nothing (D41).
 - **Opt-in observation (sensor) noise for every model, off by default (design
   record `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §7, the third shared feature
   of the 60 cm Triceratops robot's port; the build's decision-log rows D32 and

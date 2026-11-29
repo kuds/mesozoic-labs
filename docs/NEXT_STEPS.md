@@ -810,7 +810,30 @@ already on Drive, and read the model's index before its next session.*
    times the T. rex's (section 7's ninth question). The gait plan's
    advice to hold the Brachiosaurus until its task revision `gait-r1`
    (session 5's row, GQ-3, open) stands.
-5. **Every model.**
+5. **Triceratops robot** (`triceratops_horridus/robot`, physics r1, policy
+   interface r1; `stance_quality_heading/v1`), the 60 cm robot the build
+   adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).
+   Its stance bars are provisional and were measured on its own statue
+   panel; before its first stance session the owner reviews every bar with
+   the statue's value on it, and which of the biped certificates' optional
+   keys a four-foot stance takes (the build's D54;
+   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). Then a fresh
+   stance of 11M steps, a certification run published as the chain
+   publishes it, at the environment count its README asks for (the build's
+   D55: 8 subprocess environments on a runtime with 8 or more CPUs). At
+   the notebook's 4 environments in one process an 11M stance projects to
+   about 21-32 h on Colab before its certificate and bundle, at or over
+   the ~24 h cap: about 21.4-23.3 h scaled from the T. rex's two r10
+   stances (section 2's rows) and about 27-32 h from the Compsognathus
+   robot's 19h31m, each by that model's speed through the same trainer on
+   the same sandbox; the factor depends on the model. These are
+   projections from 57,344 steps, not a measured stance. The notebook
+   passes no `use_subproc`, so until the owner picks the route at the same
+   review, where the range is put to them (the notebook's resume in a
+   second session, or subprocess environments in the notebook), expect
+   the stance to need the resume. Then the noise scan on that stance
+   (D-D72) and the walk.
+6. **Every model.**
    - The in-run K3 noise panel is retired (D-D71): no session sets it, and
      the 2026-10-27 note below names it as history.
    - Every stance trains 11M steps (D-D70, the next note).
@@ -1645,7 +1668,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    (off the chain, or below the failed node), which then needs a hand-typed
    call. (c) It is a subsection of section 6, so sections 7–9 keep the
    numbers that docs, tests and records cite.
-6. **Run ids (all seven models; the storage cell,
+6. **Run ids (every model; the storage cell,
    [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#run-ids)).** (a) Refuse an id that
    another model holds only under the other algorithm, which the banner only
    names today? (b) Refuse re-entering a run when another model's run has
@@ -1655,12 +1678,13 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    (e) Search the trees under the ids D-D33 retired, which the rules skip,
    and give `widen_checkpoint --to-stage-dir` and the command line's
    `--output-dir`, which check no id, the same check?
-7. **Each species' robot design (D-D75).** Only the Compsognathus has a
-   robot model, revision B; the T. rex's 75 cm and 60 cm bodies are paused
-   studies, the Velociraptor's and the Dibothrosuchus's concepts are on
-   paper, and the Brachiosaurus and the Allosaurus have none
+7. **Each species' robot design (D-D75).** Two species have a robot
+   model: the Compsognathus, revision B, and the Triceratops, the 60 cm
+   design its build adopted (the build's D41); the T. rex's 75 cm and 60 cm
+   bodies are paused studies, the Velociraptor's and the Dibothrosuchus's
+   concepts are on paper, and the Brachiosaurus and the Allosaurus have none
    ([hardware/README.md](hardware/README.md)). Which design, if any, does
-   each adopt?
+   each other species adopt?
 8. **The Compsognathus scans (both embodiments, scanned apart).** (a) Keep
    the repository's 20 ms debounce, which is one control step at their
    0.02 s and so no debounce at all, or floor it at two steps (40 ms), the
@@ -1701,7 +1725,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
     their current plants (T. rex physics r12, Velociraptor r6), for another
     set, or for none? And does one seed, `provisional` under
     `certification_seeds = 2`, meet "certify", or must two seeds?
-14. **The walk pilot (all seven models; #703's D-D62 and D-D64 to D-D66,
+14. **The walk pilot (every model; #703's D-D62 and D-D64 to D-D66,
     outside the decisions above).** Five of #703's choices wait on "the
     pilot", a learned walk that no record names: the walk bars, provisional
     (D-D62 (16)) and "to be frozen from a pilot"; a quadruped pair's

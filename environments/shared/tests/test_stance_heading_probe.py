@@ -37,8 +37,8 @@ from environments.shared.species_names import model_entry, model_ids
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
 #: Each model's gait, from the species manifest: every biped's stance without the six-heading certificate declares
-#: the heading probe, every biped's stance with it declares none (the certificate replaces it, D-D32), and no other
-#: model's stance declares it, so a new model lands in one of the three tests below.
+#: the heading probe, every stance with it declares none (the certificate replaces it, D-D32), and no other model's
+#: stance declares it, so a new model lands in one of the three tests below.
 _GAITS = {model_id: model_entry(model_id)["gait"] for model_id in model_ids()}
 _CERTIFIED = {
     model_id
@@ -224,11 +224,13 @@ class TestProbeTable:
 
     def test_the_heading_free_stances_declare_the_certificate_and_no_probe(self):
         """The maintainer's approval of 2026-10-11 (D-D32): T. rex and the anatomical compsognathus; the velociraptor
-        with its heading-free observation since 2026-11-06."""
+        with its heading-free observation since 2026-11-06; the Triceratops robot, the first quadruped on it, since
+        its four-foot check passed (docs/TRICERATOPS_ROBOT_PORT_2026_11.md, D52)."""
         assert _CERTIFIED == {
             ModelId("tyrannosaurus_rex", "anatomical"),
             ModelId("compsognathus_longipes", "anatomical"),
             ModelId("velociraptor_mongoliensis", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
         }
         for model_id in sorted(_CERTIFIED):
             curriculum = load_stage_config(model_id, "stance")["curriculum_kwargs"]
@@ -237,11 +239,12 @@ class TestProbeTable:
 
     @pytest.mark.parametrize(
         "model_id",
-        sorted(m for m, gait in _GAITS.items() if gait != "Bipedal"),
+        sorted(m for m, gait in _GAITS.items() if gait != "Bipedal" and m not in _CERTIFIED),
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
     def test_no_quadruped_stance_declares_the_probe(self, model_id):
-        # Their reward_and_length gate rolls no stance report, and the probe runs only after one.
+        # Their reward_and_length gate rolls no stance report, and the probe runs only after one.  A quadruped on the
+        # certificate is checked with the other certified stances above.
         curriculum = load_stage_config(model_id, "stance")["curriculum_kwargs"]
         assert curriculum["gate_kind"] == "reward_and_length/v1"
         assert "stance_probe_spawn_yaw_deg" not in curriculum

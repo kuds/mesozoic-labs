@@ -72,7 +72,17 @@ def with_observation_noise(env_class: Any) -> Any:
     return cls
 
 
-#: Every manifest model's opted-in test class, each bound here under its own ``__name__``.
+def _takes_the_keys(env_class: Any) -> bool:
+    return set(OBSERVATION_NOISE_ENV_KEYS) <= set(inspect.signature(env_class).parameters)
+
+
+#: Every manifest model's class that takes both keys: a model that opts in (the Triceratops robot) is its own class,
+#: every other model its opted-in test class, each bound here under its own ``__name__``.
 NOISY_ENV_CLASSES: dict[ModelId, Any] = {
-    model_id: with_observation_noise(species_registry.env_class(model_id)) for model_id in model_ids()
+    model_id: (
+        species_registry.env_class(model_id)
+        if _takes_the_keys(species_registry.env_class(model_id))
+        else with_observation_noise(species_registry.env_class(model_id))
+    )
+    for model_id in model_ids()
 }

@@ -88,12 +88,14 @@ from environments.shared.config import load_stage_config
 from environments.shared.curriculum.stance_heading_gate import HEADING_GRID_DEG
 from environments.shared.model_id import ModelId
 from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw
+from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
 #: The heading-free models and their environments: the T-Rex, the anatomical Compsognathus and the velociraptor
 #: first (plant_versions notes 18 and 21; the velociraptor since policy interface r13, 2026-11-06), every other
-#: model since the target-free revision (note 24, decision D-D59).
+#: model since the target-free revision (note 24, decision D-D59), and the Triceratops robot from its first revision
+#: (note 25).
 HEADING_FREE_ENVS = {
     ModelId("tyrannosaurus_rex", "anatomical"): TyrannosaurusRexAnatomicalEnv,
     ModelId("compsognathus_longipes", "anatomical"): CompsognathusLongipesAnatomicalEnv,
@@ -102,6 +104,7 @@ HEADING_FREE_ENVS = {
     ModelId("compsognathus_longipes", "robot"): CompsognathusLongipesRobotEnv,
     ModelId("brachiosaurus_altithorax", "anatomical"): BrachiosaurusAltithoraxAnatomicalEnv,
     ModelId("dibothrosuchus_elaphros", "anatomical"): DibothrosuchusElaphrosAnatomicalEnv,
+    ModelId("triceratops_horridus", "robot"): TriceratopsHorridusRobotEnv,
 }
 #: The certificate's heading grid, in degrees (``whole_scene_yaw/v1``, D-D32).
 HEADINGS_DEG = HEADING_GRID_DEG

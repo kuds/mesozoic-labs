@@ -138,7 +138,7 @@ deliverable = true
 
 The anatomical Compsognathus and the Compsognathus robot commit the same
 three-node layout, labels included. The anatomical Velociraptor, Brachiosaurus,
-Dibothrosuchus and Allosaurus commit two nodes — `stance` (labelled `stance`)
+Dibothrosuchus and Allosaurus and the Triceratops robot commit two nodes — `stance` (labelled `stance`)
 and `locomotion` (`walk`, warm-started from stance) — over `stance.toml` and
 `locomotion.toml`; every stage file is named by its stage, with no number.
 Every node in every committed manifest is a deliverable.

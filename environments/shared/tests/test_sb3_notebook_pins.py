@@ -4028,7 +4028,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
 
     @pytest.mark.parametrize("model_id", MODELS_WITH_MANIFESTS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_every_model_defaults_to_walk_and_refuses_hunt_naming_walk(self, model_id):
-        """Decision D-D59: ``"auto"`` resolves to walk (stance -> locomotion) on all seven models, and
+        """Decision D-D59: ``"auto"`` resolves to walk (stance -> locomotion) on every model, and
         ``BEHAVIOR = "hunt"`` stops the resolve cell with the pointer to ``"walk"``, binding no chain."""
         from environments.shared.config import load_all_stages
 

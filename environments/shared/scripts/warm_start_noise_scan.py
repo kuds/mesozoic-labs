@@ -10,7 +10,7 @@ once: walking pilot 3's parent stood in 9 of 120 episodes at a uniform
 one, on an r10 T. rex parent (``evidence/overnight/logstd/RESULT.md`` on the
 unmerged branch ``claude/handoff-walking-pilot3``), and
 ``docs/NEXT_STEPS.md`` prescribes the same scan for the velociraptor before
-its first walk.  This tool runs it for any of the seven models (the
+its first walk.  This tool runs it for any of the eight models (the
 maintainer's decision of 2026-11-26).  What it measures is a starting point
 for ``[curriculum] warm_start_log_std``
 (``train_base._apply_warm_start_log_std``), which no committed walk stage
@@ -129,10 +129,10 @@ Protocol:
   policy's own action distribution (``policy.get_distribution``, which
   builds its std from ``log_std``) and the clip at the action bounds.  That
   is PPO's sampling in its rollouts.  The horizon is the walk stage's own
-  episode length (``max_episode_steps``): 1000 control steps on six of the
-  seven models (10 s at a 0.01 s control step, as pilot 3's protocol on
-  the T. rex; 20 s on the two Compsognathus models at 0.02 s) and 3000 on
-  the allosaurus.  ``--horizon N`` rolls fewer steps, and the
+  episode length (``max_episode_steps``): 1000 control steps on seven of
+  the eight models (10 s at a 0.01 s control step, as pilot 3's protocol on
+  the T. rex; 20 s on the two Compsognathus models and the Triceratops
+  robot at 0.02 s) and 3000 on the allosaurus.  ``--horizon N`` rolls fewer steps, and the
   recommendation line then says the panel was shortened.
 * **Stands.**  An episode stands when it reaches the horizon and the env
   reported no termination on any step (``terminated`` from ``env.step``,

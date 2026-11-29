@@ -21,10 +21,11 @@ import numpy as np
 import pytest
 
 from environments.shared import species_registry, task_fingerprint
+from environments.shared.actuation_delay import ACTUATION_DELAY_ENV_KEYS
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.command_frame import COMMAND_PROBE_VECTOR
 from environments.shared.config import load_stage_config
-from environments.shared.episode_physics import EpisodePhysicsRandomizer
+from environments.shared.episode_physics import EPISODE_PHYSICS_ENV_KEYS, EpisodePhysicsRandomizer
 from environments.shared.episode_start import (
     FEATURE_STREAM_KEYS,
     OBSERVATION_NOISE_STREAM_KEY,
@@ -76,9 +77,9 @@ MODEL_STAGES = [
 ]
 
 #: The manifest models that opt into the noise: each lists both keys (the table defaulting to ``None``, the flag to
-#: ``False``), forwards them to ``BaseDinoEnv`` and declares the carve-out at off value ``None``.  Empty until the
-#: Triceratops robot joins it (design record §8.9); every other model refuses the keys.
-OPTED_IN_OBSERVATION_NOISE: frozenset[ModelId] = frozenset()
+#: ``False``), forwards them to ``BaseDinoEnv`` and declares the carve-out at off value ``None``.  The Triceratops
+#: robot alone (design record §8.9); every other model refuses the keys.
+OPTED_IN_OBSERVATION_NOISE: frozenset[ModelId] = frozenset({ModelId("triceratops_horridus", "robot")})
 
 #: Each segment kind of the heading-free schemas, every model's since main's target-free revision (D-D59) removed the
 #: legacy schemas with their orientation, world-velocity and target segments: the segment's name less its root label,
@@ -116,7 +117,11 @@ def _kind(name: str) -> str:
 
 
 def _first_stage_kwargs(model_id: ModelId) -> dict[str, Any]:
-    return dict(load_stage_config(model_id, load_stage_manifest(model_id).stages[0].reference)["env_kwargs"])
+    """The model's first stage with every opt-in feature at its off value: the stage of a model that opts in (the
+    Triceratops robot) sets the features, which each test here sets for itself."""
+    env_kwargs = load_stage_config(model_id, load_stage_manifest(model_id).stages[0].reference)["env_kwargs"]
+    features = (*ACTUATION_DELAY_ENV_KEYS, *EPISODE_PHYSICS_ENV_KEYS, *OBSERVATION_NOISE_ENV_KEYS)
+    return {key: value for key, value in env_kwargs.items() if key not in features}
 
 
 @pytest.fixture(scope="module")
@@ -365,6 +370,9 @@ def test_the_test_subclasses_opt_in_as_a_model_would():
     assert NOISY_ENV_CLASSES.keys() == set(MODEL_IDS)
     for model_id, env_class in NOISY_ENV_CLASSES.items():
         canonical = species_registry.env_class(model_id)
+        if model_id in OPTED_IN_OBSERVATION_NOISE:  # a model that opts in is its own class
+            assert env_class is canonical
+            continue
         assert env_class.__mro__[1] is canonical and env_class.__name__ == f"Noisy{canonical.__name__}"
         parameters = inspect.signature(env_class).parameters
         assert list(parameters)[-2:] == list(OBSERVATION_NOISE_ENV_KEYS)

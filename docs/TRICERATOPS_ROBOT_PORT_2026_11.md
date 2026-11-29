@@ -1646,6 +1646,258 @@ description, as §9's gates are. No pass is claimed before a tool's output shows
    standing tests under every feature (§8.10); the whole shared suite with the robot's real configs, each further
    failure from the feature block listed in §8.9; the generated counts (§8.8).
 
+**Built in commit 5, where it differs from the text above** (changed after the build and its review, not after any
+training result; every figure here was measured on the derived asset with MuJoCo 3.10.0 on the robot's committed
+stage configs, 28 Nov 2026, but the training speed's yardstick, main's Compsognathus robot on its own configs):
+
+- **The four-foot check passed, so the stance takes `stance_quality_heading/v1` (D52; §8.12, item 1).** On the
+  zero-action statue with the stance's feature block (an evaluation env: per-body draws, 10 ms delay, noise on), at
+  -90, -45, 0, 45, 90 and 180 degrees, through `stance_gate_report.py --zero-action` (the report path of the stage's
+  certificate): (a) the report ran to its verdict on both panels and every required v2 statistic was finite on every
+  episode (only the sole statistics and `max_foot_cop_fore_aft` read NaN, as `FOOT_SUPPORT["sole"] = None` makes
+  them; none is declared); (b) each seed's plant factors, delay and joint-channel noise were identical at the six
+  headings (10 seeds checked directly; every statistic of both panels reads the same at every heading), and the
+  `*_bw` statistics divide by the nominal 125.08 N (item 4); (c) the statue was clean on 40 of 40 seeds at every
+  heading from 3042 (240/240 episodes, grouped LCB95 0.928, `GATE: PASS`) and on 80 of 80 from 3082 (480/480), with
+  all-feet support 1.000, touchdown rate 0, saturation 0, reward 1500.0 (rail 900) and full-horizon fraction 1.000
+  (rail 0.95) on both; (d) out of sample it cleared the measured bars set in sample (below). Both panels ran before
+  those bars were set, with the measured `settle_steps` 24 and placeholder bars (`max_window_displacement_m` 1,
+  `min_foot_load_share` 0.01, `max_settle_airborne_substeps` 1000, `max_settle_peak_floor_force_bw` 10), so the
+  out-of-sample panel's `GATE: PASS` was printed under those placeholders; it is judged at the final bars from its
+  worst values, each of which clears its bar: 0.000426 m (bar 0.0008), 0.2155 (0.17), 0 (0) and 1.124 (1.23).
+  `settle_steps` is the split the others read, not a bar. The panels took 718 s (40 seeds) and 1497 s (80 seeds) on
+  one CPU of the shared sandbox.
+- **The stance backstop also takes the two precedents' detector settings.** §8.6 names three keys of the T. rex's
+  and the Velociraptor's backstop (the reference, the 0.45 fraction and the 1M-step warm-up); both stances also set
+  `collapse_min_evals = 20`, `collapse_patience = 10` and `collapse_drop_fraction = 0.5`
+  (`configs/tyrannosaurus_rex/anatomical/stance.toml:1055-1057`,
+  `configs/velociraptor_mongoliensis/anatomical/stance.toml:616-618`), as do the Brachiosaurus's and the
+  Dibothrosuchus's. Without them the detector runs at the code defaults, 12, 8 and 0.4
+  (`curriculum/early_stopping.py:collapse_settings_from_config`), a tighter setting than any stance declares, which
+  that function's docstring says aborts healthy runs. The robot's stance declares all three, copied; they are in the
+  table of stance bars for the owner's review (D54).
+- **The stance bars, for the owner's review before the first stance run (D54; §8.12, item 2).** Written into
+  `configs/triceratops_horridus/robot/stance.toml` with their sources; the statue's value is the worst over the six
+  headings (all six read the same), in sample (seeds 3042-3081) and out of sample (3082-3161):
+
+  | Bar | Value | Source | Statue in sample | Statue out of sample |
+  |---|---|---|---|---|
+  | `min_eval_episodes` | 40 | copied | 40 seeds | (80 seeds) |
+  | `min_clean_stance_lcb` | 0.80 | copied | 40/40 clean, LCB95 0.928 | 80/80 clean |
+  | `min_all_feet_support` | 0.98 | copied | 1.000 | 1.000 |
+  | `max_touchdown_rate` | 0.25 /foot/s | copied | 0 | 0 |
+  | `max_actuator_saturation_fraction` | 0.10 | copied | 0 | 0 |
+  | `settle_steps` | 24 | measured: 4 x the latest entry into 5% of the episode's own weight (6 steps; 8 out of sample) | entry 6 | entry 8 |
+  | `max_settle_airborne_substeps` | 0 | measured: the statue's worst (structural) | 0 | 0 |
+  | `max_settle_peak_floor_force_bw` | 1.23 | measured: worst + 15% (1.068 x 1.15 = 1.228) | 1.068 | 1.124 |
+  | `max_window_displacement_m` | 0.0008 | measured: 4 x worst (0.000784, rounded up) | 0.000196 m | 0.000426 m |
+  | `min_foot_load_share` | 0.17 | measured: 0.8 x lightest (0.172, rounded down) | 0.2153 | 0.2155 |
+  | `min_avg_reward` | 900.0 | D52's rail (D40) | 1500.00 +/- 0.00 | 1500.00 +/- 0.00 (`zero_action_baseline`, 80 seeds) |
+  | `min_full_horizon_fraction` | 0.95 | D52's rail (D40) | 1.000 | 1.000 |
+  | `collapse_peak_floor_reference` | 1500.0 | the statue's stance reward (`zero_action_baseline --stage 1 --episodes 40 --seed 3042`) | 1500.00 +/- 0.00, 40/40 | |
+  | `collapse_peak_floor_fraction` | 0.45 | the T. rex's and Velociraptor's (floor 675.0) | | |
+  | `collapse_peak_warmup_timesteps` | 1000000 | the T. rex's and Velociraptor's | | |
+  | `collapse_min_evals` | 20 | the T. rex's and Velociraptor's (about 1M steps at the 50,000-step evaluation cadence) | | |
+  | `collapse_patience` | 10 | the T. rex's and Velociraptor's (the code default is 8) | | |
+  | `collapse_drop_fraction` | 0.5 | the T. rex's and Velociraptor's (the code default is 0.4) | | |
+  | `statue_constants_physics_revision` | 1 | | | |
+
+  The candidates, for the same review, none declared (statue values, worst heading, in sample / out of sample; the
+  biped certificates' values in brackets): `max_foot_contact_fraction` 0 / 0 [0.02]; `min_support_geom_duty` 1 / 1
+  [0.50] and `min_support_geom_coverage` 1 / 1 [0.80] (one number on this foot); `min_foot_load_share_windowed`
+  0.2122 / 0.2116 [0.35 on two feet, 0.7 of an even share: 0.175 on four]; `min_foot_load_share_statue_ratio` 1 by
+  construction on the statue's own panel [0.80]; `max_phantom_support_fraction` 0 / 0 [0.05];
+  `max_nonfoot_load_fraction` 0 / 0 [0.01-0.02]; `max_settle_stance_width_change_m` 0.0119 / 0.0120 m [0.011-0.08,
+  to be re-derived: it is a length]; `max_settle_touchdowns` 4 / 5 [2 on two feet, to be re-derived: summed over the
+  feet, and the statue's capsule soles touch down 4-5 times in the 24-step settle]; `max_episode_yaw_change_deg`
+  0.594 / 0.658 [25.0]; `max_hop_or_fall_episodes` 0 / 0 [1]; `max_window_airborne_substeps` 0 / 0 [40];
+  `max_window_peak_floor_force_bw` 1.038 / 1.060 [2.0]. None is NaN on four feet. The spawn-grace peak (report-only)
+  reads 3.12 / 3.39 body weights. No scripted hack check has run on four feet. The statue-relative reward rail
+  `min_avg_reward_statue_ratio` and the hop watch stay out, as §8.6 sets out.
+- **The walk statue panel (`--stage 2`; §8.12, item 2).** `zero_action_baseline --stage 2 --episodes 40 --seed 3042`:
+  1689.24 +/- 656.44, 40 of 40 to the horizon, length 1000. On the certification plan (20 cruise and 5 stand episodes
+  from 3042, `roll_command_panel` with the zero action): the cruise family survives 20/20 at 1503.29 +/- 7.62 a
+  1000-step episode with speed ratio 0.000 and tracking 0.000 after the settle on every episode (commands
+  0.079-0.149 m/s), so it fails the cruise family at 0 of 20 on the speed ratio as every model's statue does
+  (D-D62 (18)); the stand family survives 5/5 at 3994.70 +/- 1.55 with stand hold 1.000. D40's report-only walking
+  reward 2000 and 550 steps sit beside these: the statue's cruise reward is 1503 over 1000 steps.
+- **The training speed (D55; §8.12, item 3): an 11M stance at main's 4 environments reaches or exceeds one Colab
+  session, so the README asks for 8 in subprocess environments on a runtime with 8 or more CPUs.** Each run is
+  `train_base.train` exactly as the notebook's `train_stage` calls it (`eval_freq` 50,000 with the stance's 40
+  evaluation episodes, `save_freq` 100,000, `report_metrics` off; torch on one thread), from scratch on the model's
+  committed stance for 57,344 steps with one evaluation, on an idle 4-CPU 2.3 GHz Xeon sandbox (load average under
+  2), 28 Nov 2026, one run at a time. A sandbox's throughput is not Colab's, so main's Compsognathus robot ran through
+  the same trainer on the same machine as the yardstick, both at main a232da31 and at 03d3a54, the commit of its
+  September Colab stance (extracted read-only with `git archive`, run with that tree's own trainer). Between
+  evaluations and per evaluation are read from each run's tensorboard wall times; an 11M stance projects to 11M /
+  (steps/s between evaluations) + 220 evaluations:
+
+  | Run | `N_ENVS`, vectoriser | Steps/s over the run | Steps/s between evaluations | One evaluation | 11M stance here |
+  |---|---|---|---|---|---|
+  | Triceratops robot (the notebook's settings) | 4, one process | 262.7 (218.3 s) | 481.8 | 93.3 s | 12.0 h |
+  | Compsognathus robot, main a232da31 | 4, one process | 340.7 (168.3 s) | 797.6 | 81.0 s | 8.8 h |
+  | Compsognathus robot, 03d3a54 | 4, one process | 405.6 (141.4 s) | 900.4 | 63.4 s | 7.3 h |
+  | Triceratops robot | 8, one process | 279.9 (204.9 s) | 511.7 | 86.9 s | 11.3 h |
+  | Triceratops robot | 4, subprocess | 348.8 (164.4 s) | 870.3 | 93.2 s | 9.2 h |
+  | Triceratops robot | 8, subprocess (on 4 CPUs) | 386.4 (148.4 s) | 1102.4 | 89.7 s | 8.3 h |
+
+  So on one machine the stance takes 1.37 times the current Compsognathus robot's wall time and 1.66 times its
+  September code's, less than the 1.80 of zero-action stepping alone (728 against 1309 env steps/s, interleaved, on
+  the same machine): the evaluations, about half of either stance, cost the two robots more alike, and that robot's
+  PPO takes 320 minibatches of 64 an update against this robot's 10 of 2048. (The reviews' 1.9-2.1 ran both robots
+  on this robot's PPO, or physics alone.) Main has two Colab stances to scale by, both at 4 environments in one
+  process and the same evaluation cadence (every 50,000 steps, 40 episodes), and the factor between Colab and this
+  sandbox depends on the model. The T. rex ran through the same trainer on the same machine in two more sessions,
+  each beside this robot (28 Nov 2026, 21:26-21:34 UTC in a review's and 21:37-21:48 UTC; 4 environments in one
+  process; its 12M stance has 240 evaluations), at main a232da31 and at 820dbda, the commit of its r10 Colab
+  stances (extracted read-only with `git archive` and run with that tree's own trainer, its SB3 2.9.0 pin relaxed to
+  this venv's 2.9.2, whose `PPO.train` source has the pinned sha256):
+
+  | Run (4 environments, one process) | Steps/s over the run | Steps/s between evaluations | One evaluation | Stance here |
+  |---|---|---|---|---|
+  | Triceratops robot (the review's session) | 268.7 (213.4 s) | 485.2 | 92.1 s | 11.9 h for 11M |
+  | T. rex, main a232da31 (the review's session) | 282.2 (203.2 s) | 505.4 | 81.2 s | 12.0 h for 12M |
+  | Triceratops robot | 273.2 (209.9 s) | 508.9 | 90.7 s | 11.5 h for 11M |
+  | T. rex, main a232da31 | 288.0 (199.1 s) | 506.9 | 79.3 s | 11.9 h for 12M |
+  | T. rex, 820dbda | 276.1 (207.7 s) | 502.7 | 87.2 s | 12.4 h for 12M |
+
+  - **The T. rex's two r10 certification stances**, on this robot's gate kind (`stance_quality_heading/v1`):
+    12,001,280 steps in 23h06m55s and 23h28m58s (83,215 and 84,538 s) on a Colab L4 (`docs/NEXT_STEPS.md:444-445`),
+    the runs main's 2026-11-26 note scales its 11M T. rex stance from, "the other species" having "no stance run at
+    the current evaluation cadence to scale from" (`docs/NEXT_STEPS.md:849-854` on main). Colab took 1.92-1.98 times
+    this sandbox's projection for the T. rex's current code and 1.86-1.89 times that for its r10 code. Scaled session
+    by session, this stance projects to **about 21.4-23.3 h on Colab** (22.5-23.3 h by the current code, 21.4-21.8 h
+    by the r10 code). Those stances trained with `CRITIC_PHASE = True`, three critic inputs more than these runs, a
+    cost not measured here and taken as negligible (inferred).
+  - **The Compsognathus robot's September stance**, 19h31m (70,283 s) for 11M on Colab: 2.2 times this sandbox's
+    projection for its current code and 2.7 times that for its September code (the first table). Scaled by them, this
+    stance projects to **about 27 h (current) to 32 h (September) on Colab**.
+
+  So the stance at 4 environments in one process projects to **about 21-32 h on Colab**, with the certificate and the
+  bundle still to come (about 0.8 h for the T. rex, §8.6): **at or over one session of about 24 h**. At the T. rex's
+  scaling it is about 22-24 h in all, at the cap within a thin margin either side, not several hours over it (the T.
+  rex's own seed-43 stance, at 23h29m, stopped before its certificate, most likely at the cap, and was judged on a
+  resume, `docs/NEXT_STEPS.md:445`); at the Compsognathus robot's it is over by about 4-9 h. Why the factor depends
+  on the model is not measured. A plausible reason: the trainer and the notebook set no torch device, so SB3's
+  default puts the policy on the GPU of a Colab runtime that has one, and the three PPO updates differ (the T. rex's
+  640 minibatches of 128 an update, with its mirror-KL term; the Compsognathus robot's 320 of 64; this robot's 10 of
+  2048). These are projections from 57,344 steps (0.5 % of the stance) on a sandbox, whose own figure for this robot
+  moved between sessions (481.8 to 508.9 steps/s between evaluations, 11.5-12.0 h), scaled by Colab runs of other
+  models, not a measured stance; the Colab hardware of a future session can differ either way. That is D55's case, so
+  the README asks for 8 environments on a runtime with 8 or more CPUs, and says they help only in subprocess
+  environments: in one process 8 project to 11.3 h against 12.0 h, and the notebook passes no `use_subproc`
+  (`train_base.py:519`), so it steps them in one process. In subprocess environments the rollouts run in parallel (8
+  on 4 CPUs: 8.3 h, about 15-22 h on Colab at the two models' scalings, less on 8 CPUs), but the 220 evaluations, one
+  environment at any count, stay at about 90 s each here (5.5-5.7 h of an 11M stance, about 10-15 h on Colab). The
+  README therefore also says that a stance in the notebook as it stands should be expected to be cut off by the
+  session cap and to need the notebook's resume in a second session (as main's Compsognathus robot's capped walk was
+  resumed and certified, `docs/NEXT_STEPS.md` section 2), and the range and the route are put to the owner at the D54
+  review (§11): that resume, or subprocess environments in the notebook, a notebook change outside commit 5. This
+  replaces the first build's conclusion. Its figures, on another 4-CPU 2.1 GHz Xeon sandbox, were 371 steps/s between
+  evaluations and about 127 s an evaluation, 199.9 steps/s over 57,344 steps (286.9 s), 203.9 at `N_ENVS = 8` in one
+  process (281.2 s), and 77.4 steps/s over 102,400 steps while another job held two of the four CPUs. Its "about 16.5
+  h, under one session" was that sandbox's projection, never compared with the Compsognathus robot, not a Colab
+  figure. D55's 2.2x physics cost is not pinned: through the trainer the stance costs 1.4-1.7 times the Compsognathus
+  robot's.
+- **The live-model readers (§8.12, item 4).** The stance report's `run_panel` and the command-tracking panel both
+  build their floor-truth `Morphology` after plant validation and before the first reset, so their body weight is
+  the nominal plant's (125.08 N) on a randomised evaluation env; a `Morphology` built after a randomised reset reads
+  that episode's weight, and inside `nominal_physics()` the nominal one. `test_robot_env.py` pins all three. Of the
+  other readers §6 hands over, the pad layouts of `evaluation.py` (its replay's stance CSV) and `eval_diagnostics.py`
+  are empty on the robot (no box sole), and `rollout_ledger._layout_of` (the training ledger's root, foot sites,
+  touch layout and `actuator_force_limits`) and the balance and body telemetry build their layouts from the env they
+  are handed, after a reset where the caller has reset it, so on the robot they read that episode's plant: documented
+  here as per-episode, diagnostics that feed no gate, and left unchanged. So is the root-impulse probe's momentum,
+  `reporting/stance_report.py:993` (`np.sum(model.body_mass) * impulse.speed`): it is computed after a randomised
+  reset, so on the robot it is that episode's mass times the impulse's speed, 12.195-13.236 N s for a 1 m/s impulse
+  over the evaluation seeds 3042-3051 against the nominal plant's 12.75 N s (12.751 kg; about -4 % to +4 %); the
+  probe's one production call (`stance_report.py:760`) discards the value, so it reaches no report and no gate, and
+  the code is unchanged.
+- **Values the tests need (§8.12, item 5).** The window's leg length L = 0.2949 m (seeds 3042-3044 on the walk:
+  0.2952, 0.2948, 0.2948; the source asset's 0.2953 Computed), Fr 1.94e-3, W = 1.103 s, so the window stays 1.10 s
+  (55 steps) and the walk's comment states 0.2949. `WILD_ACTION_SCALES[TriceratopsHorridusRobotEnv] = 4.0`: in the
+  env the test builds (the stance's delay and per-episode plant, without its noise) seed 3042 stands the whole
+  horizon at every scale from 0.8 to 3.75 (steps of 0.25), and N(0, 4) tilts it past 35 degrees at step 727. The
+  outcome is not monotonic in the scale: 4.25, 4.5 and 4.75 stand, 5.0 ends at step 724, and every scale tried from
+  5.25 to 20 stands. On the first asset, whose home was 2.5e-10 rad off +x (the asset entry below), 4.0 and 5.0
+  stood and 6.0 ended at step 431; the exact home moved all three outcomes, which shows how seed-specific the entry
+  is (§8.9). The harness's fixed kick (amplitude 0.2) does not topple the robot on either stage (`roll=500:-`), so
+  `_ROLL_STANDS = {TRI}` with the roll assertion inverted for it; `_POSE_REASONS[TRI]` = fallen, too_high,
+  excessive_tilt, body_contact and nonfinite_state. `PAIRED_ENDS` gains nothing: the statue stands the 250-step
+  paired window at every heading under both policies. The statue stands under every feature, 8 seeds of each of the
+  stance, a walk cruise and a walk stand, in evaluation and training envs (`test_robot_features.py`). The settle peak
+  measured over steps 5-199 before `settle_steps` was set is 1.068 in sample and 1.124 out of sample, as the report's
+  steps 5-23 read. The generated counts: `digest_snapshot.generated.txt` 663 to 753 lines (90 added,
+  all the robot's: 17 plant, 29 policy, 22 behaviour, 14 stage, 8 reward), the `--exact` capture 33,208 to
+  36,649 lines (3,441 added, every one naming `triceratops_horridus`).
+- **Asset and script.** The script writes the provenance record too and `--check` compares both files; it reads no
+  branch and names the source by commit, path, blob and sha256 (the first comment and the record). "8 unsided part
+  pairs" is eight parts in four left-right pairs. "Yaw removed" (item 6) is exact as the pipeline reads it: the
+  settled root has both a roll (3.0e-5 rad) and a pitch (-2.8e-4 rad), so a zero-yaw quaternion needs a z of about
+  2e-9, which 9 decimals round to 2e-9 and leave the home 2.5e-10 rad off world +x, against the every-model check
+  that the home faces +x exactly (`test_base_env.py`, `TestTheReferenceHeadingIsTheSpawnHeading`). The script
+  rounds the quaternion's x and y to 9 decimals and writes w and z to full precision, w unit to MuJoCo's 1e-15 (so
+  the compiler keeps the key as written) and z cancelling x y (`level_quaternion`). The statue values above were
+  re-measured on this asset and stand: the six-heading stance panel from 3042 agrees with the first asset's to 3e-11
+  in every statistic (reward 1500.0, `GATE: PASS`), and the walk statue reads 1689.24 +/- 656.44 (`--stage 2`), 1503.29
+  on the cruise episodes and 3994.70 on the stand episodes of the certification plan, as before. The derived asset's
+  sha256 is fab090f3a0d33528f55feaf8a752ae8383f2f0cebf9db9e0396ae8e7e86115f4.
+- **The species base.** The info leaves out `derive_stance_info`: its keys (`unsupported_duty` among them) are the
+  bipeds' stance markers (`stance_diagnostics.STANCE_MARKER_KEYS`), and on a quadruped they would read the front pair
+  as two feet in the shared diagnostics; the Brachiosaurus and the Dibothrosuchus omit them too. The termination
+  records the torso height under `torso_height` (the Brachiosaurus's key) and the reward under `pelvis_height`, with
+  `height_error`, `pelvis_angular_vel`, `pelvis_yaw_vel` and `alternation_ratio` as the Brachiosaurus records them.
+  `_randomized_friction_geoms` (the four soles, R5) is on the species base. `OPT_IN_TASK_KWARGS` declares the ten
+  feature kwargs' carve-outs as §8.3 lists them.
+- **The noise table** includes `command = 0.0`, as §8.4's table lists it.
+- **The second none-stage golden fixture** (`tests/fixtures/none_stage_rollout_golden_added.json`, the module's
+  `ADDED_CAPTURE_SPECS` and `--added`) records `source_commit = "ccaaf83"`, not "e94efee": commit 5's parent on the
+  branch is ccaaf83a, the record-only commit of §8's redesign, which followed the merge e94efee9.
+  `source_modified_files` lists the 102 files commit 5 adds or modifies at capture (every new file
+  intent-to-added), the fixture excepted. It was recaptured on the same rule after the exact-home asset and the last
+  shared test fixes; since the fixture is by then intent-to-added itself, `--write` leaves the file it writes out of
+  its own list (`_modified_tracked_files(excluded)`), as the rule says.
+- **Shared test changes beyond §8.9's list** (each a generalisation unless marked an exemption):
+  `test_gait_posture_telemetry.py` (a foot whose leg has no `<label>_hip_roll` reads NaN with its reason, and the
+  nose-down check needs a head-tip site; the robot has neither), `test_gait_body_telemetry.py` (no head body to
+  record without a head-tip site), `test_eval_diagnostics.py` (`REAL_TELEMETRY[TRI]` has no leg DC pair: its joints
+  are `<label>_pitch`/`_flexion`/`_ankle`), `test_plant_contract_heading_free.py` (the action filter's pins on the
+  robot as on the T. rex), `test_model_id.py` (`SIX_MODELS` renamed `NAMED_MODELS`, now seven rows),
+  `test_actuation_delay.py` (the exact-delay test on the robot runs through its 4 Hz filter),
+  `episode_physics_helpers.py` and `observation_noise_helpers.py` (a model that takes the keys itself maps to its own
+  class: wrapping it would declare each key twice), the `_first_stage_kwargs` of `test_episode_physics.py` and
+  `test_observation_noise.py` (an opted-in stage's feature keys are dropped, since each test sets its own),
+  `test_episode_physics.py`'s friction test (`FRICTION_HOOK_GEOMS`: on a model whose `_randomized_friction_geoms`
+  narrows the animal's geoms, the robot's four soles, the draw is written to those and the floor),
+  `test_stance_heading_probe.py` (the certified set gains the robot, the first quadruped on the certificate, and the
+  quadruped probe test leaves certified quadrupeds to it), `test_phase_c_interface.py` (its `MODEL_ENVS`, the hand
+  list its every-model command-segment, heading and retired-kwarg tests run on, named the seven models: it gains the
+  robot, whose ten parametrised cases and the segment loop pass unchanged, and a new test checks that it names every
+  model of the manifest once; an optional every-model list with no coverage check, as §8.9 says such lists gain TRI, which §8.9's
+  list missed) and `test_curriculum_early_stopping.py`, an exemption: the per-stage exemption that reads a stage
+  TOML's "Deliberately omit a collapse floor" statement, until now the Allosaurus's alone, gains the robot, whose walk
+  states it in those words (its stance declares a floor).
+- **Files beyond §3's commit-5 list:** the shared tests above and those of §8.9;
+  `environments/shared/tests/none_stage_rollout_golden.py`; `environments/shared/scripts/warm_start_noise_scan.py`
+  (docstring); `README.md`, `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/NEXT_STEPS.md`, `docs/SPECIES_NAMING.md` and the
+  generated `docs/SPECIES_CATALOG.md`; `notebooks/sb3_training.ipynb` (the species list and two markdown sentences);
+  `docs/DRIVE_LAYOUT.md`, which §8.11 said stays unchanged: it adds no Drive reader or writer, but its list of the
+  two-node models gains the robot and its "On all seven" becomes eight; the model lists and counts that named seven
+  models or six species, in the website's `docs/getting-started/quick-start.md` (the notebook's `SPECIES` list and
+  the robot embodiments) and `docs/training/hyperparameters.md` (the config tree and the two-stage models), the
+  module docstring of `environments/shared/symmetry.py` (eight plants, two robots that do not derive, three
+  quadrupeds; a docstring only: `symmetry --check` and the `--exact` capture stay current) and the docstrings of
+  `tests/test_heading_free_observation.py`, `tests/test_run_index.py`, `tests/test_sb3_notebook_pins.py`,
+  `tests/test_walk_command_distribution.py` and `tests/test_curriculum_early_stopping.py`, and in
+  `docs/NEXT_STEPS.md` open questions 6, 7 and 14 (7 now names the Triceratops robot beside the Compsognathus
+  robot); dated history that counted seven or six at its date (CHANGELOG entries, dated notes, review logs, the CI
+  comment on the September smoke) is left as written;
+  the website's `src/data/triceratops.ts` (a study linking the model page), `static/img/animals/SOURCES.md`, the
+  still plate and the turntable poster and videos (rendered with OSMesa: the still by a scratch script with the
+  turntables' studio lighting, the orbits by `render_turntables.py`).
+- **Not run:** `npm test` in `website/`, since `website/node_modules` is absent here and nothing was installed; the
+  website tests were read and the files written to them.
+
 ## 9. Verification gates
 
 Every code commit (2-5) passes all of these locally; the outputs are kept and their summary lines quoted in the PR
@@ -1886,8 +2138,14 @@ before the first stance run (D54), which also takes the owner's questions listed
   unless the owner asks for it (§8.6, "The certificate's optional keys"), and whether to add the statue-relative
   reward rail D52 does not name (§8.6); under the fallback, whether the first stance run trains on the reward rail
   after the review or waits for the D-D74 revision (D52 says only "until revised"; this record reads the revision as
-  D-D74's, §8.6); and, if D42's "no shared test changes" is read strictly, the one shared test change the recipes
-  need, the terrain-scale test's control step (§8.7).
+  D-D74's, §8.6); if D42's "no shared test changes" is read strictly, the one shared test change the recipes
+  need, the terrain-scale test's control step (§8.7); and how the first stance fits a Colab session (D55): at the
+  notebook's 4 environments in one process it projects to about 21-32 h on Colab before its certificate and bundle
+  (about 21.4-23.3 h scaled from the T. rex's two r10 heading-certificate stances, about 27-32 h from the
+  Compsognathus robot's September stance; the factor depends on the model), so at or over the ~24 h cap, and the 8
+  environments D55 has the README ask for help only in subprocess environments, which the notebook does not set, so
+  the first stance either takes the notebook's resume in a second session or waits for subprocess environments in
+  the notebook, a notebook change outside commit 5 (§8, "Built in commit 5").
 - For main's maintainer, asked with commit 5: whether a new model may land on `reward_and_length/v1` and still get a
   stance session (only if D52's fallback is taken; `docs/NEXT_STEPS.md` §3, D-D74); which branch of D-D64's window
   rule a quadruped with no reference walk takes (the bipeds' Froude branch is used, 1.10 s, §8.6); and the shared test
@@ -1895,7 +2153,8 @@ before the first stance run (D54), which also takes the owner's questions listed
   - the heading-free `_stance_env` without the noise keys: the robot's is the first committed stance with noise on,
     and two layout tests compare its step observation with the raw state bit for bit;
   - the `WILD_ACTION_SCALES` entry, or another route to a terminal state: the test needs a terminating rollout, and
-    the robot stands at small scales;
+    the robot stands at small scales (built: 4.0, a seed-specific outcome that a plant or feature change can move,
+    §8, "Built in commit 5");
   - the second none-stage golden fixture and its provenance rule (§8.9): the first was captured on 857b6dd, before the
     robot existed, and commit 5 cannot name itself, so the fixture names its parent e94efee9 and the files commit 5
     adds or changes;

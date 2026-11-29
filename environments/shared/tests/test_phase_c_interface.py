@@ -43,9 +43,10 @@ contract code:
 * The command hook itself is pinned directly: under ``command_mode =
   "none"`` it touches ``np_random`` not at all, and it runs after every
   reset draw (the push schedule included) and before ``_get_obs``.
-* Every species' observation ends with three zeros under ``command_mode =
+* Every model's observation ends with three zeros under ``command_mode =
   "none"`` and matches the plant identity width; the segment is the last
-  ``observation_segments`` entry on all six species (decision D-C1).
+  ``observation_segments`` entry on every model (decision D-C1), each one
+  in :data:`MODEL_ENVS`, which a test checks names every model.
 * ``command_mode = "none"`` is inert and deterministic.  Since Phase D
   (consolidation PR-9) the SB3 backend builds the direction controller for
   both live modes from ONE ``command_config`` (decision D-D2): seeded in the
@@ -123,6 +124,7 @@ from environments.shared.task_fingerprint import (
     stage_task_fingerprint,
 )
 from environments.shared.tests import reset_golden
+from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
@@ -139,6 +141,7 @@ MODEL_ENVS = [
         (DibothrosuchusElaphrosAnatomicalEnv, ModelId("dibothrosuchus_elaphros", "anatomical")),
         (CompsognathusLongipesAnatomicalEnv, COMPSOGNATHUS_LONGIPES),
         (CompsognathusLongipesRobotEnv, COMPSOGNATHUS_LONGIPES_ROBOT),
+        (TriceratopsHorridusRobotEnv, ModelId("triceratops_horridus", "robot")),
     )
 ]
 
@@ -317,6 +320,12 @@ def test_zero_action_trajectories_match_the_pre_bump_golden(key):
 # ---------------------------------------------------------------------------
 # Observation layout on every species (decision D-C1)
 # ---------------------------------------------------------------------------
+
+
+def test_model_envs_lists_every_model():
+    """The every-model tests below run on :data:`MODEL_ENVS`, so it names every model of the manifest, each once."""
+    listed = [param.values[1] for param in MODEL_ENVS]
+    assert len(listed) == len(set(listed)) and set(listed) == set(model_ids())
 
 
 @pytest.mark.parametrize(("env_class", "model_id"), MODEL_ENVS)

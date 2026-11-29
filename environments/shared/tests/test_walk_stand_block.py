@@ -49,6 +49,7 @@ DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 #: The non-``*_weight`` names the stand block swaps (``BaseDinoEnv._STAND_WEIGHT_NAMES``).
 STAND_WEIGHT_NAMES = frozenset({"alive_bonus", "support_conditioned_alive_fraction"})
@@ -67,6 +68,7 @@ WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     COMPSOGNATHUS_LONGIPES: {},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     ALLOSAURUS_FRAGILIS: {},
+    TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 
 _FALL = "a terminal penalty, not a weight the stand block swaps: a stand episode that falls pays the walk's"
@@ -110,6 +112,7 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     COMPSOGNATHUS_LONGIPES: {},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     ALLOSAURUS_FRAGILIS: {"max_episode_steps": "the walk's horizon, 30 s, which the eight-metre course needs"},
+    TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 
 #: A walk line that cites the stance line it copies: ``key = value  # stance.toml:N ...``.

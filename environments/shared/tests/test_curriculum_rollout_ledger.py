@@ -273,6 +273,7 @@ class TestTheColumnSet:
             ModelId("dibothrosuchus_elaphros", "anatomical"),
             ModelId("velociraptor_mongoliensis", "anatomical"),
             ModelId("brachiosaurus_altithorax", "anatomical"),
+            ModelId("triceratops_horridus", "robot"),
         ],
         ids=str,
     )

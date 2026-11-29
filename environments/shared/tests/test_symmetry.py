@@ -109,12 +109,24 @@ def _kinematics_error(mm: SY.ModelMirror, model: mujoco.MjModel, n: int, seed: i
     return worst
 
 
+#: The plants that are not mirror-symmetric as authored, each with its reason: ``derive_model_mirror`` refuses them,
+#: so they have no mirror map.
+NOT_MIRRORED = {
+    ROBOT: (
+        "one side's ankle chain sits 37 mm from the mirror of the other's, and both hip-roll assemblies are the same "
+        "(unmirrored) part"
+    ),
+    ModelId("triceratops_horridus", "robot"): (
+        "the IMU sits at y = +0.020 m, a 138 g parts reserve at y = -0.055 m, and the brow-horn meshes differ by about "
+        "3e-5 m from each other's mirror (the build's model, plant_versions note 25)"
+    ),
+}
+
+
 @pytest.mark.parametrize("model_id", model_ids(), ids=str)
 def test_every_anatomical_plant_derives_a_map_and_the_robot_is_refused(model_id):
     model = mujoco.MjModel.from_xml_path(str(model_id.asset_path(SY.REPOSITORY_ROOT / "environments")))
-    if model_id == ROBOT:
-        # Not mirror-symmetric as authored: one side's ankle chain sits 37 mm from the mirror of the other's, and
-        # both hip-roll assemblies are the same (unmirrored) part.
+    if model_id in NOT_MIRRORED:
         with pytest.raises(SY.SymmetryError, match="not mirror-symmetric"):
             SY.derive_model_mirror(model)
         return

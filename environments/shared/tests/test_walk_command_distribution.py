@@ -9,7 +9,7 @@ model's pilot ``follow_direction`` recipe's, so the walk and the follow nodes th
 The tests build each env from the committed stage config (``config.build_env``, the kwargs
 ``train_base.make_env`` passes) and reset it on :data:`SEEDS`, reading the draw off the env itself:
 
-* the declared distribution (every number the walk states, the same on all seven models but the scaling);
+* the declared distribution (every number the walk states, the same on every model but the scaling);
 * the stand fraction, within an exact two-sided binomial interval of ``stop_probability``, and every stand
   episode an exactly zero command, observed as such;
 * the cruise speeds and the heading offsets spanning their ranges, with about half of each in the inner half;

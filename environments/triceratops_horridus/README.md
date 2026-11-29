@@ -1,0 +1,186 @@
+# Triceratops horridus
+
+The 60 cm Triceratops robot in simulation: a four-legged walking robot about 60 cm tall at the frill, 1.2 m long and
+12.75 kg, with twelve position-servo leg drives (a roll, a pitch and a knee flexion drive per leg), a passive spring
+ankle and a capsule sole on each foot, and a head and tail held by springs. It is the robot model of the species;
+there is no anatomical model of *Triceratops horridus* in the manifest (the adult reference study in
+[`examples/triceratops_horridus`](../../examples/triceratops_horridus) stays outside it). The model is the design the
+robot's build adopted (its decision D41), derived from the build's own MuJoCo model by a script, never copied
+(decisions D32, D36). The design's adoption orders nothing: see
+[`docs/hardware/README.md`](../../docs/hardware/README.md).
+
+## Models
+
+| | Robot |
+|---|---|
+| Species / embodiment | `triceratops_horridus` / `robot` |
+| Gymnasium ID | `MesozoicLabs/TriceratopsHorridus-Robot-v0` |
+| Environment | [`TriceratopsHorridusRobotEnv`](robot/env.py) |
+| MuJoCo model | [`triceratops_horridus_robot.xml`](robot/assets/triceratops_horridus_robot.xml) |
+| Stage configs | [`configs/triceratops_horridus/robot/stages.toml`](../../configs/triceratops_horridus/robot/stages.toml) |
+| Catalog entry | [Triceratops horridus (Robot)](../../docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
+| Model page | [mesozoiclabs.com/docs/models/triceratops_horridus/robot](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
+
+Dimensions, stage budgets, gates and published results are generated in the catalog entry; this page does not repeat
+them.
+
+## The model and where it comes from
+
+- **Source.** The build's model `hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml` at
+  build commit f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd (option C of the build's D2, the capsule sole of D19 and the
+  128 mm upper foreleg of D25). [`scripts/derive_robot_model.py`](scripts/derive_robot_model.py) refuses any other
+  file (by sha256) and writes the asset and [`data/robot_model_provenance.json`](data/robot_model_provenance.json):
+
+  ```bash
+  git show f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd:hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml > /tmp/fore128.xml
+  python -m environments.triceratops_horridus.scripts.derive_robot_model --source /tmp/fore128.xml --check
+  ```
+
+  `--check` reproduces the committed asset byte for byte on MuJoCo 3.10.0.
+- **Edits.** The leg prefixes become `fl_`, `fr_`, `rl_`, `rr_`, the free root body `chassis` becomes `torso` (the
+  quadrupedal observation's root), the four head and tail servos fold into their joint springs (so the action space is
+  the 12 leg drives), the leg control ranges become the build environment's reach (roll 0.15 rad, pitch and flexion
+  0.40 rad about neutral) and the one keyframe, `home`, is the model settled at zero control, facing world +x.
+  Nothing else changes;
+  [`configs/plant_versions.toml`](../../configs/plant_versions.toml) note 25 lists every edit.
+- **Physics.** A 1 ms implicitfast step with 50 Hz control (20 physics steps per action), servos at kp 598.5 N m/rad
+  behind the build's 4 Hz first-order action filter. The plant is not mirror-symmetric (its IMU and a parts reserve
+  sit off the midline), so it has no mirror map.
+
+## Run the model
+
+From the repository root:
+
+```bash
+pip install -e .              # the environments: MuJoCo, Gymnasium and NumPy
+pip install -e ".[train]"     # adds Stable-Baselines3 and PyTorch, for training
+pip install -e ".[test]"      # adds pytest, for the tests
+
+python -m environments.triceratops_horridus.scripts.view_model --embodiment robot
+pytest environments/triceratops_horridus/tests
+```
+
+`view_model` opens MuJoCo's interactive viewer. It needs a display; on macOS, run it with `mjpython` instead of
+`python`.
+
+## Training
+
+Every model trains from the repository root through one command:
+
+```bash
+python -m environments.shared.train --species triceratops_horridus --embodiment robot curriculum --algorithm ppo
+```
+
+It trains the stance, then the walk, warm-started from the stance, each with the budget of its stage config (11M
+steps of stance, the rule for every stance; 10M of walk). In
+[`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "triceratops_horridus"`,
+`EMBODIMENT = "robot"` and `BEHAVIOR` to `"stance"` or `"walk"`. Like the Compsognathus robot's, the policies read
+simulator state the robot's sensors do not give (below), so they cannot run on the robot as they are.
+
+- **The features.** Both stages turn on the shared opt-in features (decisions D32, D33, D37, D38), as the build
+  trains its robot: a servo delay of 0-20 ms drawn per training episode and a fixed 10 ms in every other environment;
+  per-episode friction (0.6-1.0 on the floor and the soles), per-body mass (x0.9-1.1), servo gain (x0.9-1.1) and force
+  limit (x0.85-1.0) randomisation in every environment, with a whole-robot mass factor (x0.9-1.1) and a 0-1 kg
+  payload in training only; and per-segment sensor noise on every step observation, in training and evaluation. The
+  ground is flat (the build's D28).
+- **The stance gate.** The stance is judged by main's six-heading certificate, `stance_quality_heading/v1`, the kind
+  decision D52 takes when a four-foot check passes. The check ran on the statue (zero action) with the feature block
+  on, at all six headings, on the 40 seeds from 3042 and the 80 from 3082: every required v2 statistic was finite on
+  four feet (the sole measures and the foot centre-of-pressure reach are undefined on a capsule sole, and none is
+  declared), each seed drew the same plant at every heading, and the statue was clean on every episode (40 of 40 seeds
+  clean at every heading, 80 of 80 out of sample), clearing D40's reward rail (900, against its 1500) and full-horizon
+  rail (95%, against its 100%). Five bars are copied from the three biped certificates and five measured on this
+  statue; [`stance.toml`](../../configs/triceratops_horridus/robot/stance.toml) gives each with the statue's value.
+  Every bar is provisional (D40): the owner reviews them, with the statue's values, before the first stance run (D54),
+  and that run is published as the notebook's chain publishes it. A run that fails its provisional bars is re-judged
+  under revised bars without training again; a certified one keeps its verdict, and a revision trains it again.
+- **The walk gate.** The walk is judged by main's shared `command_tracking/v1` walk profile with the quadruped gait
+  clause and the lead-swap bar (D52). Its bars are main's provisional constants, to be frozen from main's first walk
+  pilot; no controller has passed a committed walk panel, and nothing here calls them attainable. D40's walking
+  reward of 2000 and episode of 550 steps have no key on this gate and are reported only: the zero-action statue on
+  the walk's 40 seeds from 3042 reads 1689.2 +/- 656.4 a 1000-step episode, every episode to the horizon (D-D62
+  (12)); on the walk's certification plan its 20 cruise episodes read 1503.3 and its 5 stand episodes 3994.7, and its
+  cruise speed ratio is 0, so it fails the cruise family as every model's statue does.
+  Before the first walk, run the warm-start noise scan on the stance (D-D72).
+- **Training speed and environments (D55).** Run with 8 environments, in subprocess environments, on a runtime with 8
+  or more CPUs: at the notebook's settings an 11M-step stance is likely to reach or exceed one Colab session of about
+  24 h. The stance was timed through main's trainer with the notebook's settings (one process, `N_ENVS = 4`, an
+  evaluation of 40 episodes every 50,000 steps) over 57,344 steps, beside main's Compsognathus robot and T. rex
+  through the same trainer on the same idle 4-CPU 2.3 GHz Xeon sandbox (28 Nov 2026), since a sandbox's speed is not
+  Colab's: 482-509 environment steps/s between evaluations and 91-93 s an evaluation over three sessions, so an 11M
+  stance projects to 11.5-12.0 h there. Main has two Colab stances at 4 environments and the same evaluation cadence
+  to scale from, and the factor between Colab and the sandbox depends on the model. The T. rex's two 12M stances on
+  the same six-heading certificate took 23h07m and 23h29m on a Colab L4, 1.86-1.98 times its projection on the
+  sandbox (11.9-12.4 h), so this stance projects to about 21.4-23.3 h on Colab; the Compsognathus robot's 11M stance
+  took 19h31m in September, 2.2-2.7 times its projection (7.3-8.8 h), so this stance projects to about 27-32 h. So
+  about 21-32 h on Colab, with the certificate and the bundle still to come (about 0.8 h for the T. rex): at the cap
+  or over it, with a thin margin at the T. rex's scaling (that model's seed-43 stance itself stopped before its
+  certificate, most likely at the cap). These are projections from 0.5% of a stance, not a measured stance. Eight
+  environments in one process barely help (11.3 h projected on the same sandbox), and the notebook passes no
+  `use_subproc`, so it steps every environment in one process; in subprocess environments the training steps run in
+  parallel (8.3 h projected with 8 on that sandbox's 4 CPUs, about 15-22 h on Colab at the two models' scalings), but
+  the 220 in-training evaluations, about half the time at 4, run one environment at any count. Until the notebook
+  runs subprocess environments, expect a stance trained there to be cut off by the session cap and to need the
+  notebook's resume in a second session. The projected range and which route the first stance takes, that resume or
+  subprocess environments in the notebook (a notebook change), are put to the owner at the bar review (design record
+  §11).
+- **PPO.** The build's PPO (rate 3e-4 to 3e-5, 1024 steps per environment, minibatch 2048, 5 epochs, no entropy
+  bonus, [256, 256] networks, initial log std -1.6) with SB3's default Tanh activation, a declared deviation from the
+  build's ELU (D43). At 4 environments an update takes 4 x 1024 = 4096 samples, half the build's 8 x 1024 (two
+  minibatches an epoch, not four), a declared deviation that is not pinned; at 8 it is the build's. So a first
+  main-pipeline run at 4 is not a like-for-like comparison with the build's runs. The walk's stage-entry warm-up adds
+  an entropy bonus of 0.005 for its first 100k steps.
+
+## Task and rewards
+
+The stance holds the home pose for 20 s. **The walk follows a live command** (decision D-D62): each episode draws one
+request at reset and holds it for the whole 20 s episode, a forward cruise at 0.075-0.15 m/s along a heading up to
+0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks the robot
+to stand still. 0.15 m/s is the fastest command and `speed_scale` 0.225 caps every request (D51): the build's policies
+ran their worst drive at 0.70-0.83 of its rating at 0.15 m/s, against 0.83-0.95 at 0.25 m/s, and main's reward has no
+heat cost. So the pipeline does not train the adopted design's 0.25 m/s walk. A Gaussian term pays tracking the
+commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.10 s at a moving command (the stride
+of the bipeds' Froude rule at this robot's leg length, D-D64); it subsumes the forward, heading, sideways and drift
+terms, which the walk sets to 0. On a zero command a stand block pays the stance's position hold. There is no course
+and no arrival bonus (D50): nothing ends an episode but a fall.
+
+The observation is main's `quadrupedal-heading-free/v1` (59 values): the joint positions and velocities, the torso's
+projected gravity, the IMU gyro, the torso's velocity in a gravity-aligned heading frame, the IMU accelerometer, one
+load per foot and the command. No channel reads the world heading. **Fifteen of the 59 inputs are not on the core
+robot**: the 11 the build's D46 leaves out (the body velocity (3), the four foot loads and the four passive ankle
+angles) and the four ankle speeds main's schema adds, which the build never observed. They stay in main's fixed schema,
+a recorded simulation-only deviation from the build that no owner decision covers, the implementer's choice (design
+record §8.4); an own-sensors schema is a follow-up. Actions are offsets from the `home` controls: zero holds the standing pose, and each unit reaches the
+build's reach about neutral.
+
+The main reward groups: an alive bonus and a fall penalty; posture (tilt) and a torso-height term around the standing
+height; the position hold (stance and the stand block); spin, energy and smoothness penalties; and, on the walk, the
+command tracking. An episode ends when the torso height leaves 0.19-0.6 m, the torso tilts past 35 degrees, or
+anything but a sole touches the floor. The weights are the `TriceratopsHorridusEnv` constructor defaults in
+[`base_env.py`](base_env.py), overridden by each stage TOML's `[env]`.
+
+## Behaviour recipes
+
+The model ships all 11 behaviour recipes of every model (D42), each one of main's own command tasks, ported as decision
+D53 words it, at the walk's command contract and with terrain scaled to the robot. They are inert: they run only when
+someone starts them, and no committed walk can parent them, since every walk now follows a command (D-D62 (17)).
+Behaviour training would draw the delay and the whole-robot factors like a stage's training (the trainer marks its
+environment).
+
+## Files
+
+| Path | Contents |
+|---|---|
+| [`base_env.py`](base_env.py) | `TriceratopsHorridusEnv`, the species base: task, observation, action mapping, rewards and termination |
+| [`robot/env.py`](robot/env.py) | `TriceratopsHorridusRobotEnv`, the registered model: its action filter and foot registry |
+| [`robot/assets/`](robot/assets/) | The derived MJCF model |
+| [`data/robot_model_provenance.json`](data/robot_model_provenance.json) | The asset's source, by commit and sha256, and every rename |
+| [`scripts/`](scripts/) | The derivation (`derive_robot_model.py`) and the viewer (`view_model.py`), each run as a module |
+| [`tests/`](tests/) | The asset, interface, task, gates and live-reader tests (`test_robot_env.py`) and the feature tests (`test_robot_features.py`) |
+
+## Further reading
+
+- The port's design record: [`docs/TRICERATOPS_ROBOT_PORT_2026_11.md`](../../docs/TRICERATOPS_ROBOT_PORT_2026_11.md).
+- The build: `hardware/triceratops_build/` on the robot's build branch, cited by commit (f6deec9f for the model;
+  8198001c for its training environment, `rl/trike_env.py` and `rl/train.py`).
+- [`docs/hardware/README.md`](../../docs/hardware/README.md): the hardware designs and what adopting this one means.

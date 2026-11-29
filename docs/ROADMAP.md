@@ -617,9 +617,19 @@ a ROS 2 bridge, or published sim-to-real validation results.
   and bench data, will get its own repository. The high-level hardware notes (parts
   and costs, sizes tried, lessons learned and the current plan) are in
   [hardware/](hardware/README.md). The first planned build is a 60 cm Triceratops,
-  chosen on 2026-11-18. The D-D33 note and the milestones below (the hardware
-  abstraction layer, the ROS 2 bridge and the Compsognathus prototype) predate this
-  split.
+  chosen on 2026-11-18 and adopted for building on 2026-11-27 (the build's decision
+  D41; adopting it orders nothing). The D-D33 note and the milestones below (the
+  hardware abstraction layer, the ROS 2 bridge and the Compsognathus prototype)
+  predate this split.
+
+- **The 60 cm Triceratops robot in simulation** (2026-11-28): the adopted design is
+  the robot model `triceratops_horridus/robot`, derived by a script from the build's
+  own MuJoCo model, cited by commit ([its README](../environments/triceratops_horridus/README.md),
+  [design record](TRICERATOPS_ROBOT_PORT_2026_11.md)). It trains on the main
+  pipeline's stance and command-driven walk and is the first model to turn on the
+  shared opt-in sim-to-real features: the actuation delay, the per-episode physics
+  randomisation and the observation noise. It has not been trained; no policy of it
+  runs on hardware.
 
 - **Where robot code goes** (decision D-D33, 2026-10-11): a robot is an
   embodiment of its species, at `environments/<species>/robot/` and

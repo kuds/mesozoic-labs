@@ -1,0 +1,37 @@
+---
+sidebar_position: 1
+sidebar_label: Robot
+---
+
+import SpeciesCatalog from '@site/src/components/SpeciesCatalog';
+import {requireModel} from '@site/src/data/species';
+
+export const MODEL = requireModel('triceratops_horridus', 'robot');
+
+# Triceratops horridus (Robot)
+
+The 60 cm Triceratops robot in simulation: a 12.75 kg four-legged robot with twelve position-servo leg drives (a roll, a pitch and a knee flexion drive per leg), a passive spring ankle and a rounded capsule sole on each foot, and a head and tail held by springs. The model is derived by a script from the robot build's own MuJoCo model of its adopted design (the 128 mm upper foreleg), cited by commit and checked by its hash; it is not copied into the repository by hand. Physics runs at a 1 ms step and the policy at 50 Hz, through the build's 4 Hz action filter.
+
+The observation is the quadrupedal heading-free layout every quadruped uses (59 values, the last three the body-relative command): no channel reads the world heading. Fifteen of its inputs, the body velocity, the four foot loads and the four passive ankle angles and speeds, are not measured on the robot itself, so the policies cannot run on the robot as they are.
+
+**The stance and the walk.** The stance holds the home pose for 20 s and is judged by the six-heading stance check, with provisional bars the owner reviews before the first run. The walk follows a live command (decision D-D62): each episode draws one request at reset and holds it for its whole 20 s, a forward cruise at 0.075-0.15 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the robot to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms, and on a zero command a stand block pays the stance's position hold. A moving command is scored on the trailing mean of the last 1.10 s (decision D-D64). The walk is judged after training on its `command_tracking/v1` panel with the quadruped gait clause; its bars are provisional, and no controller has yet been shown to clear them. There is no course and no arrival bonus: nothing ends an episode but a fall.
+
+**The shared sim-to-real features.** Both stages turn on the opt-in features this model is the first to use: a servo delay drawn per training episode (0-20 ms) and held at 10 ms in every evaluation, per-episode friction, mass, servo-gain and force-limit randomisation, a whole-robot mass factor and payload in training only, and per-segment sensor noise in training and evaluation.
+
+<SpeciesCatalog species={MODEL} />
+
+## Training
+
+Set `SPECIES = "triceratops_horridus"` and `EMBODIMENT = "robot"` in the SB3 training notebook. Its manifest (`configs/triceratops_horridus/robot/stages.toml`) declares two nodes, both published deliverables: `stance` (stance) and `locomotion` (walk, warm-started from stance).
+
+```bash
+pip install -e ".[train]"
+
+# View the model (requires a display; on macOS, use mjpython instead of python)
+python -m environments.triceratops_horridus.scripts.view_model --embodiment robot
+
+# The advancing stages in manifest order
+python -m environments.shared.train --species triceratops_horridus --embodiment robot curriculum --algorithm ppo
+```
+
+The model has not been trained: no stance or walk of it has been judged yet. Its eleven behavior recipes ship but cannot be trained from a committed walk, as on every model (decision D-D62 (17)). See the [model README](https://github.com/kuds/mesozoic-labs/blob/main/environments/triceratops_horridus/README.md) for the derivation, the training settings and the measured statue values, and the [Triceratops page](/animals/triceratops) for the robot design and its earlier studies.

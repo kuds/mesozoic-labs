@@ -45,6 +45,7 @@ from environments.shared.episode_physics import (
 )
 from environments.shared.episode_start import EPISODE_PHYSICS_STREAM_KEY, feature_stream, mark_training_rollouts
 from environments.shared.model_id import ModelId
+from environments.shared.observation_noise import OBSERVATION_NOISE_ENV_KEYS
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.plant_contract import (
     PlantCompatibilityError,
@@ -69,9 +70,9 @@ ALLOSAURUS = ModelId("allosaurus_fragilis", "anatomical")
 RANDOMIZED_ROBOT = RANDOMIZED_ENV_CLASSES[ROBOT]
 
 #: The manifest models that opt into the randomisation: each lists the six keys, defaulting to ``None``, forwards
-#: them to ``BaseDinoEnv`` and declares one carve-out per key at off value ``None``.  Empty until the Triceratops robot
-#: joins it (design record §8.9); every other model refuses the keys.
-OPTED_IN_EPISODE_PHYSICS: frozenset[ModelId] = frozenset()
+#: them to ``BaseDinoEnv`` and declares one carve-out per key at off value ``None``.  The Triceratops robot alone (design
+#: record §8.9); every other model refuses the keys.
+OPTED_IN_EPISODE_PHYSICS: frozenset[ModelId] = frozenset({ModelId("triceratops_horridus", "robot")})
 
 #: The build's per-body ranges and D38's whole-robot ones (design record §6), the payload scaled per model below.
 ROBOT_RANGES = {
@@ -83,6 +84,13 @@ ROBOT_RANGES = {
     "randomize_payload_kg": (0.0, 1.0),
 }
 
+#: The models whose ``_randomized_friction_geoms`` hook narrows the animal's friction geoms to named ones (every other
+#: model keeps the default, its root subtree): the Triceratops robot's four soles, as the build writes its floor and
+#: soles (design record §6, R5).
+FRICTION_HOOK_GEOMS: dict[ModelId, tuple[str, ...]] = {
+    ModelId("triceratops_horridus", "robot"): ("fr_sole", "fl_sole", "rr_sole", "rl_sole"),
+}
+
 MODEL_IDS = model_ids()
 MODEL_STAGES = [
     pytest.param(model_id, entry.reference, id=f"{model_id.species}-{model_id.embodiment}-{entry.id}")
@@ -92,7 +100,11 @@ MODEL_STAGES = [
 
 
 def _first_stage_kwargs(model_id: ModelId) -> dict[str, Any]:
-    return dict(load_stage_config(model_id, load_stage_manifest(model_id).stages[0].reference)["env_kwargs"])
+    """The model's first stage with every opt-in feature at its off value: the stage of a model that opts in (the
+    Triceratops robot) sets the features, which each test here sets for itself."""
+    env_kwargs = load_stage_config(model_id, load_stage_manifest(model_id).stages[0].reference)["env_kwargs"]
+    features = (*ACTUATION_DELAY_ENV_KEYS, *EPISODE_PHYSICS_ENV_KEYS, *OBSERVATION_NOISE_ENV_KEYS)
+    return {key: value for key, value in env_kwargs.items() if key not in features}
 
 
 def _animal_mass(model: mujoco.MjModel) -> float:
@@ -270,6 +282,9 @@ def test_the_test_subclasses_opt_in_as_a_model_would():
     assert RANDOMIZED_ENV_CLASSES.keys() == set(MODEL_IDS)
     for model_id, env_class in RANDOMIZED_ENV_CLASSES.items():
         canonical = species_registry.env_class(model_id)
+        if model_id in OPTED_IN_EPISODE_PHYSICS:  # a model that opts in is its own class
+            assert env_class is canonical
+            continue
         assert env_class.__mro__[1] is canonical and env_class.__name__ == f"Randomized{canonical.__name__}"
         parameters = inspect.signature(env_class).parameters
         assert list(parameters)[-6:] == list(EPISODE_PHYSICS_ENV_KEYS)
@@ -537,7 +552,11 @@ def test_friction_writes_the_sliding_coefficient_of_the_floor_and_the_hooks_geom
         assert 0.6 <= mu <= 1.0 and env.episode_physics_factors.keys() == {"friction"}
         assert _changed(nominal, live) == {"geom_friction"}
         written = np.union1d(env._static_floor_geoms(), env._randomized_friction_geoms())
-        assert np.array_equal(written, np.union1d(env._static_floor_geoms(), env._root_subtree_geoms()))
+        if model_id in FRICTION_HOOK_GEOMS:
+            animal = np.array([env.model.geom(name).id for name in FRICTION_HOOK_GEOMS[model_id]])
+        else:
+            animal = env._root_subtree_geoms()
+        assert np.array_equal(written, np.union1d(env._static_floor_geoms(), animal))
         assert np.all(live["geom_friction"][written, 0] == mu)
         others = np.setdiff1d(np.arange(env.model.ngeom), written)
         assert np.array_equal(live["geom_friction"][others], nominal["geom_friction"][others])

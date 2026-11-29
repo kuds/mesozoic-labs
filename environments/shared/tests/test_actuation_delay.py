@@ -53,9 +53,9 @@ FRAME_SKIP = 10
 NU = 12
 
 #: The manifest models that opt into the delay: each lists both keys, defaulting to ``None``, forwards them to
-#: ``BaseDinoEnv`` and declares the carve-out at off value ``None``.  Empty until the Triceratops robot joins it (design
-#: record §8.9); every other model refuses the keys.
-OPTED_IN_ACTUATION_DELAY: frozenset[ModelId] = frozenset()
+#: ``BaseDinoEnv`` and declares the carve-out at off value ``None``.  The Triceratops robot alone (design record §8.9);
+#: every other model refuses the keys.
+OPTED_IN_ACTUATION_DELAY: frozenset[ModelId] = frozenset({ModelId("triceratops_horridus", "robot")})
 
 #: The carve-out an opted-in class declares in ``OPT_IN_TASK_KWARGS``.
 DELAY_CARVE_OUT = ("actuation_delay_range_s", None, ACTUATION_DELAY_ENV_KEYS)
@@ -331,6 +331,53 @@ def test_each_target_reaches_the_plant_exactly_k_physics_steps_later(stance_kwar
         # The FIFO holds the last k + 1 targets, the oldest first.
         assert len(env._actuation_delay_fifo) == k + 1
         assert np.array_equal(env._actuation_delay_fifo[-1], targets[-1])
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize("k", [0, 1, 3, 10, 25])
+def test_each_target_reaches_the_triceratops_robot_exactly_k_physics_steps_later(k):
+    """The same on the model that opts in (design record §8.9): the 60 cm Triceratops robot at 1 ms physics and
+    ``frame_skip`` 20, on its committed stance with every other feature on, delayed by k whole 1 ms steps.  Its
+    target is the shared 4 Hz filter's output (seeded from the first action), scaled; k = 25 is longer than a control
+    step, and 0-20 is the training range of D33."""
+    model_id = ModelId("triceratops_horridus", "robot")
+    kwargs = {
+        **load_stage_config(model_id, "stance")["env_kwargs"],
+        "actuation_delay_range_s": (k * 0.001, k * 0.001),
+        "actuation_delay_eval_s": None,
+    }
+    env = species_registry.env_class(model_id)(**kwargs)
+    try:
+        frame_skip, dt = env.frame_skip, float(env.model.opt.timestep)
+        assert (frame_skip, dt) == (20, 0.001) and env.action_filter_cutoff_hz > 0.0
+        env.reset(seed=11)
+        assert env.actuation_delay_steps == k
+        prime = env.data.ctrl.copy()
+        applied: list[np.ndarray] = []
+        env._substep_probe_hook = lambda: applied.append(env.data.ctrl.copy())
+        shadow = copy.deepcopy(env.data)
+        shadow_fifo = deque(prime.copy() for _ in range(k))
+        rng = np.random.default_rng(k)
+        targets = []
+        state = None
+        for _ in range(20):
+            action = rng.uniform(-0.2, 0.2, size=env.action_space.shape[0])
+            state = action if state is None else state + env._action_filter_alpha * (action - state)
+            target = np.asarray(env._scale_action(state), dtype=np.float64)
+            targets.append(target)
+            *_, info = env.step(action)
+            assert (info["actuation_delay_steps"], info["actuation_delay_s"]) == (k, round(k * dt, 12))
+            for _ in range(frame_skip):
+                shadow_fifo.append(target)
+                shadow.ctrl[:] = shadow_fifo.popleft()
+                mujoco.mj_step(env.model, shadow)
+            for name in ("qpos", "qvel", "ctrl", "act"):
+                assert np.array_equal(getattr(env.data, name), getattr(shadow, name)), name
+        assert len(applied) == 20 * frame_skip
+        for substep, ctrl in enumerate(applied):
+            expected = prime if substep < k else targets[(substep - k) // frame_skip]
+            assert np.array_equal(ctrl, expected), substep
     finally:
         env.close()
 

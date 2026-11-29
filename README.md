@@ -18,8 +18,9 @@ Mesozoic Labs is a set of [Gymnasium](https://gymnasium.farama.org) environments
 A *model* is one species in one embodiment: `anatomical`, a body with the animal's proportions, or `robot`, a design
 for a buildable robot of that species. Most species are dinosaurs. Dibothrosuchus is a crocodylomorph, an early
 relative of crocodiles; its upright, long-legged posture moves differently from the sprawl of a modern crocodile.
-Compsognathus also has a twelve-servo robot model. The models are simplified for research; they are not validated
-anatomical reconstructions.
+Compsognathus also has a twelve-servo robot model, and Triceratops has only one: the 60 cm four-legged robot its
+build adopted, derived from the build's own MuJoCo model. The models are simplified for research; they are not
+validated anatomical reconstructions.
 
 Each model learns a few behaviors, such as stance (standing balance), recovery from pushes and walk. Each behavior
 is a separate policy, judged against its own pass/fail test and published on its own. A behavior that passes its test
@@ -46,6 +47,7 @@ and the executable environments; do not edit by hand. -->
 | <a id="compsognathus_longipes-anatomical"></a>**Compsognathus longipes (Anatomical)** | Small Bipedal Theropod | Bipedal | Small-bodied bipedal walking | 51 / 14 | [README](environments/compsognathus_longipes/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#compsognathus_longipes-anatomical) · [model page](https://mesozoiclabs.com/docs/models/compsognathus_longipes/anatomical) |
 | <a id="compsognathus_longipes-robot"></a>**Compsognathus longipes (Robot)** | Twelve-Servo Biped Prototype | Bipedal | Servo-driven bipedal walking with fixed head and tail | 41 / 12 | [README](environments/compsognathus_longipes/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#compsognathus_longipes-robot) · [model page](https://mesozoiclabs.com/docs/models/compsognathus_longipes/robot) |
 | <a id="allosaurus_fragilis-anatomical"></a>**Allosaurus fragilis (Anatomical)** | Jurassic Tridactyl Theropod | Bipedal | Level-ground walk along a commanded heading, over an eight-metre course | 41 / 10 | [README](environments/allosaurus_fragilis/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#allosaurus_fragilis-anatomical) · [model page](https://mesozoiclabs.com/docs/models/allosaurus_fragilis/anatomical) |
+| <a id="triceratops_horridus-robot"></a>**Triceratops horridus (Robot)** | Twelve-Servo 60 cm Quadruped Prototype | Quadrupedal | Servo-driven quadrupedal walking with the head and tail held | 59 / 12 | [README](environments/triceratops_horridus/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#triceratops_horridus-robot) · [model page](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
 
 The [species catalog](docs/SPECIES_CATALOG.md) holds each model's full entry: specifications, current stages
 with their recipes, budgets and gates, success definitions and run summaries; each model page renders it too.
@@ -57,7 +59,10 @@ policy. To watch it on a machine with a display, run `python -m examples.stegosa
 root.
 
 The [adult Triceratops anatomical study](examples/triceratops_horridus/README.md) compares the revised body and feet
-with the original design and reports measured balance, footfalls and slip during a free-standing reference walk.
+with the original design and reports measured balance, footfalls and slip during a free-standing reference walk. It
+stays outside the table; the Triceratops row is the 60 cm robot (`triceratops_horridus/robot`), the first model to
+train with the shared servo delay, per-episode physics randomisation and sensor noise
+([its README](environments/triceratops_horridus/README.md)).
 
 ## Getting started
 
