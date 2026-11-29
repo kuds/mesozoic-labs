@@ -2828,7 +2828,11 @@ robustness, **LOW** = cosmetic / QoL.
   frozen-null recovery's evaluation env is reseeded with the run's
   evaluation seed before every evaluation, as a walk's is, so `best_model`
   and `robust_best_model` rank checkpoints scored on the same episodes, and
-  `stage_config.json` records `run.evaluation_seed`. A `stance_quality/v1` or
+  `stage_config.json` records `run.evaluation_seed`. On the Triceratops
+  robot, whose evaluation env is noised (`observation_noise_eval`), the
+  noise is drawn every step from one stream per seeded reset, so it repeats
+  only while each earlier episode of an evaluation lasts as many steps as
+  before; the spawns, plant draws and delay repeat whatever the lengths. A `stance_quality/v1` or
   `reward_and_length/v1` stance (the Allosaurus, the Compsognathus robot, the
   Brachiosaurus and the Dibothrosuchus, until D-D74 moves them to the
   certificate) still draws new episodes at each evaluation: the command
@@ -3595,8 +3599,10 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   compsognathus-quick-test-passes-stance-at-init) **Updated 2026-11-28
   (decision D-D80):** the handoff choice adds a full-size selection grid
   after a quick test's six-heading stance too (one 40-seed policy grid per
-  distinct candidate plus one statue grid: about 20 minutes on the T. rex,
-  30 on the anatomical Compsognathus, on one CPU), as the walk's selection
+  distinct candidate, plus one statue grid when the stance declares a
+  statue-relative bar: about 20 minutes on the T. rex, 30 on the anatomical
+  Compsognathus, and 25-35 on the Triceratops robot, which rolls no statue
+  grid, on one CPU), as the walk's selection
   panel already did; a smoke mode should shrink it with the certificate
   (`stance_report_episodes`, which sizes both).
 - **MEDIUM** — **the SB3 notebook runs chains past Colab's ~24 h session cap

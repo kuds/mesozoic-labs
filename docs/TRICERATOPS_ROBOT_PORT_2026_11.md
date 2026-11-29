@@ -284,6 +284,48 @@ tree):
   where the same `diff` against 02d5551e would print those 54 lines; then, on the tree after its merge onto this head,
   with every generated file regenerated or checked there, against 02d5551e, where it adds only the robot's lines.
 
+### After this PR: main's decision D-D80 (29 Nov 2026)
+
+This PR (commits 2-5) merged into `main` at f6d2906. The next change to `main`, decision D-D80
+(`docs/BEHAVIOR_RECIPES_PLAN.md` §6.2, with its amendment of 29 Nov 2026), was written before the robot existed and
+merged f6d2906 in on its branch (144df83). It changes the robot's stance in the places below; §4-§8 and the two notes
+above are left as written, and where they differ this note holds (locations at the commit that adds it):
+
+- **The in-training evaluation (§4.3, "Checkpoint selection, curriculum gate"; §6, "Draws" and R15; "Who sees what"
+  and "The in-training evaluation" above).** A `stance_quality_heading/v1` stance, the robot's, is now reseeded
+  before every evaluation as a live walk is: with `train_base.in_training_evaluation_seed` (`train_base.py:219`, the
+  run's seed + 1000, recorded as `run.evaluation_seed`) through `StageAwareEvalCallback.evaluation_seed`
+  (`eval_diagnostics.py:1587`). Where the text above says a command-free stage's rounds each draw new plants and new
+  noise, the robot stance's rounds now roll the same spawns and the same per-body plants (the delay is the fixed
+  evaluation value, 10 ms), and the same noise as far as the next bullet says.
+- **The noise is paired only while episode lengths agree (§7).** The noise is drawn every step from one stream per
+  seeded reset, continued across the unseeded resets inside an evaluation (`base_env.py:1851`), so a round repeats
+  another round's noise only while each earlier episode lasts as many steps as it did there. **Measured** on the
+  robot stance's evaluation env (scratch, not committed): two rounds of one policy matched in every episode; a policy
+  whose first episode fell at step 12 matched the zero action's spawns, plants and delay in episodes 1-3, but not
+  its noise. The same holds on the live walk (D-D62), so "the same per-episode feature draws (plants, delay, noise)"
+  of the a232da31 note is exact for the plants and the delay, and for the noise only while episode lengths agree.
+  One noise substream per episode would pair it in full, but moves the robot's task hash (the noise's
+  implementation id is fingerprinted, `task_fingerprint.py:365`); D-D80's amendment leaves that to the owner.
+- **The stance's handoff (§6, "Draws"; §8.6).** It is chosen as the walk's is: after the final save, train_base's
+  end-of-training block (`train_base.py:2278`, and the JUDGE branch for a missing choice) rolls each distinct
+  candidate (`robust_best_model`, `best_model`, the final pair) on a 40-seed six-heading grid from seed 2042
+  (`handoff_choice.choose_stance_heading_handoff`, `reporting/handoff_choice.py:292`), records the one the stance's
+  gate ranks first in `models/handoff_choice.json`, and the certificate from seed 3042 judges that pair. The grid's
+  envs are evaluation envs reset with one seed per episode, so the choice is paired per seed in full. The robot
+  declares no statue-relative bar, so no statue grid is rolled (`stance_report.py:1529`). The 02d5551e note's "the
+  stance and recovery panels stay as §6 describes them" still holds for the panels; the stance's handoff no longer
+  comes from the EvalCallback ranking.
+- **The session (§8.6, "The first run"; §8.12, item 3).** The choice adds two or three grids to the training
+  session: about 12 min each on the sandbox (a robot episode takes about 1.7 times a T. rex's, whose grid takes about
+  7), so about 0.75-1.7 h on Colab at §8.12's factors (**Estimate**). §8.12's 16.4-17.8 h at the T. rex's scaling
+  becomes about 17.2-19.0 h, 5 h or more inside one session, and its 22.7-24.6 h at the Compsognathus robot's about
+  23.8-26.3 h, at or past the cap. D61's route stands: a stance the cap stops is finished in a second session; one
+  stopped after the final save is finished by the same steps, the resume cell training nothing and the chain loop's
+  JUDGE branch making the choice before it judges. The README of §8.11 and `docs/NEXT_STEPS.md` say so.
+- **The first stance run (D61).** It runs on a `main` that has D-D80. A stance trained on `main` between f6d2906
+  and D-D80 records no `run.evaluation_seed`, and D-D80 refuses to continue such a stance from a periodic checkpoint.
+
 ## 4. Shared pieces
 
 ### 4.1 The episode-start hook (commit 2)

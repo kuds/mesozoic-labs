@@ -99,12 +99,15 @@ the final checkpoint are each rolled on a selection panel from seed 2042 (two
 saves of one policy once; a stage whose candidates are one policy chooses it
 without a panel), the size of
 the certificate and disjoint from its seeds (for the six-heading stance
-certificate, its six headings against one statue grid; for the recovery, the
+certificate, its six headings, against one statue grid when the stance
+declares a statue-relative bar; for the recovery, the
 frozen gate's panel paired against its nulls rolled on the same seeds), and
 the one the gate ranks first is recorded in `models/handoff_choice.json` and
 certified; a tie keeps the reward rule's order. Their in-training evaluation
 env is reseeded before every evaluation as the walk's is, so `best_model` and
-`robust_best_model` are ranked on the same episodes. A `stance_quality/v2`
+`robust_best_model` are ranked on the same episodes (on the Triceratops robot,
+the observation noise drawn every step repeats only while the earlier episodes
+of an evaluation last as many steps as before). A `stance_quality/v2`
 stance is reseeded too but keeps the reward-chosen handoff; the
 `stance_quality/v1` and `reward_and_length/v1` stances keep both the
 reward-chosen handoff and fresh evaluation draws.

@@ -23,8 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   times) are rolled once, and a stage whose candidates are all one policy
   chooses it without a panel. The stance's
   selection grid is the certificate's six headings, every candidate against
-  one statue grid rolled once per choice
-  (`stance_report.roll_stance_heading_grid(statue_cache=...)`); the recovery's
+  one statue grid rolled once per choice when the stance declares a
+  statue-relative bar (`stance_report.roll_stance_heading_grid(statue_cache=...)`;
+  the Triceratops robot declares none, so its choice rolls no statue); the recovery's
   panel is paired against the frozen resolution's required nulls rolled on
   the same seeds (`freeze_recovery_gate.roll_recovery_selection`,
   `gate_resolver.evaluate_recovery_selection`), loads each candidate as the
@@ -32,9 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a stage whose handoff is not
   that recorded, current choice (`gates._handoff_choice_refusals`, the walk's
   checks, now shared). A selection costs about one six-heading policy grid per
-  distinct candidate plus one statue grid after a stance (about 7 and 6
-  minutes each on the T. rex on one CPU), and an estimated 5 minutes after a
-  recovery. New module `reporting/handoff_choice.py`; `handoff_candidates` and
+  distinct candidate, plus one statue grid where the stance declares a
+  statue-relative bar (about 7 and 6 minutes each on the T. rex on one CPU;
+  about 12 minutes a policy grid on the Triceratops robot, whose 1000-step
+  episode takes about 1.7 times the T. rex's), and an estimated 5 minutes
+  after a recovery. The choice runs in the training session, after the final
+  save. New module `reporting/handoff_choice.py`; `handoff_candidates` and
   `shared_panel_seeds` move there and `HANDOFF_SELECTION_SEED_START` to
   `constants` (`command_tracking_report` no longer exports them), and
   `stage_artifacts.ensure_handoff_choice` replaces
@@ -3777,7 +3781,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `train_base.in_training_evaluation_seed`) before every evaluation, as a live
   walk's is (D-D62 (20)), so `best_model` and `robust_best_model` rank
   checkpoints scored on the same spawns and push schedules instead of on new
-  draws each time. `stance_quality/v1` and `reward_and_length/v1` stances are
+  draws each time. On the Triceratops robot the spawns, plant draws and delay
+  repeat too, but its evaluation-time observation noise, drawn every step from
+  one stream per seeded reset, repeats only while each earlier episode of the
+  evaluation lasts as many steps as before (the same holds on its live walk).
+  `stance_quality/v1` and `reward_and_length/v1` stances are
   unchanged (the command line's curriculum advances them on the in-training
   evaluation). A same-stage resume of a reseeded stage under another seed, or
   a continuation of one recorded before the change, is refused, and

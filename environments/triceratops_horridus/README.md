@@ -118,9 +118,10 @@ do not give (below), so they cannot run on the robot as they are.
   session from that stance.
 - **Training speed and environments (D55, D61).** Keep the notebook's `N_ENVS = 4`, which steps every environment in one
   process. An 11M-step stance then projects to about 16-24 h on Colab, plus about 0.8 h for the certificate and the
-  bundle (the T. rex's figure): inside one Colab session of about 24 h when scaled by main's T. rex stances, at the cap
-  when scaled by its Compsognathus robot stance. So one session may be enough; be ready to finish the stance in a
-  second (below). These are projections, not a measured stance:
+  bundle (the T. rex's figure) and, before them, about 0.75-1.7 h for the handoff choice (decision D-D80, an estimate,
+  below): inside one Colab session of about 24 h when scaled by main's T. rex stances, at or past the cap when scaled
+  by its Compsognathus robot stance. So one session may be enough; be ready to finish the stance in a second (below).
+  These are projections, not a measured stance:
   - **How they were made.** The stance was timed twice through main's trainer with the notebook's settings (one
     process, `N_ENVS = 4`, an evaluation of 40 episodes every 100,000 steps) over 106,496 steps on a 4-CPU 2.3 GHz Xeon
     sandbox (29 Nov 2026): 517 and 525 environment steps/s between evaluations and 82 s an evaluation (measured), so an
@@ -128,14 +129,23 @@ do not give (below), so they cannot run on the robot as they are.
     stances of two models at 4 environments (the T. rex's two and the Compsognathus robot's one) were timed on the same
     sandbox, each at its own commit and at the cadence it trained at (an evaluation every 50,000 steps), and the stance
     is scaled by them. The T. rex's two 12M stances took 23h07m and 23h29m on a Colab L4 in November, 1.87-2.03 times
-    their projected time on the sandbox: this stance projects to about 15.6-17.0 h on Colab, 6 h or more inside one
-    session with the certificate and the bundle. The Compsognathus robot's 11M stance took 19h31m in September,
-    2.63-2.84 times its projected time on the sandbox: this stance projects to about 21.9-23.8 h, at the cap with the
-    certificate and the bundle. The factor between Colab and the sandbox depends on the model, and the projections
-    come from about 1% of a stance.
+    their projected time on the sandbox: this stance projects to about 15.6-17.0 h on Colab, 5 h or more inside one
+    session with the handoff choice, the certificate and the bundle. The Compsognathus robot's 11M stance took 19h31m
+    in September, 2.63-2.84 times its projected time on the sandbox: this stance projects to about 21.9-23.8 h, about
+    24-26 h with the handoff choice, the certificate and the bundle, at or past the cap. The factor between Colab and
+    the sandbox depends on the model, and the projections come from about 1% of a stance.
+  - **The handoff choice (D-D80).** After the final save, still in the training session, each distinct candidate
+    (`robust_best_model`, `best_model`, the final pair: two or three policies) is rolled on a 40-seed six-heading
+    selection grid from seed 2042, and the one the stance's gate ranks first is recorded in `models/handoff_choice.json`
+    and certified. The robot declares no statue-relative bar, so no statue grid is rolled. A grid of 1000-step
+    episodes takes about 12 min on the sandbox (a robot episode takes about 1.7 times a T. rex's, whose grid takes
+    about 7), so two or three grids take about 24-36 min there and, at the factors above, about 0.75-1.7 h on Colab:
+    an estimate, from the episode times, not a timed choice.
   - **If the session cap stops the stance**, finish it in a second session with the notebook's resume (section 5,
     "Resume an Interrupted Node": `RUN_ID` set to the run, `RESUME_STAGE = "stance"`). It continues from the newest
-    100,000-step checkpoint and then judges the stance.
+    100,000-step checkpoint and then judges the stance. A cap that stops the session after the final save, during
+    the handoff choice or the certificate, is finished by the same steps: the resume cell finds the intact final pair
+    and trains nothing, and the chain loop judges the stance, making the choice first.
   - **Eight environments do not help in the notebook.** In one process they project to 8.3 h on the sandbox, the same
     as four. They would shorten the stance only in subprocess environments, on a runtime with 8 or more CPUs, and the
     notebook does not use them (it passes no `use_subproc`): that needs a change to the notebook, which this model does

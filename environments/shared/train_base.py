@@ -202,7 +202,8 @@ def _reseeds_command_free_evaluation(stage_config: dict[str, Any]) -> bool:
     frozen-null recovery (``recovery_quality/v1``): their in-training
     evaluation judges no gate, it ranks the checkpoints the handoff is chosen
     from, so every evaluation rolls the same episodes (common random
-    numbers).  ``stance_quality/v1`` and ``reward_and_length/v1`` are not:
+    numbers; :func:`in_training_evaluation_seed` says how far an opt-in
+    observation noise repeats).  ``stance_quality/v1`` and ``reward_and_length/v1`` are not:
     the command line's curriculum advances them on the in-training
     evaluation, ``required_consecutive`` passes on fresh draws.
     """
@@ -222,7 +223,14 @@ def in_training_evaluation_seed(stage_config: dict[str, Any], seed: "int | None"
     (decision D-D62 (20)) and for the stances and recovery of
     :func:`_reseeds_command_free_evaluation` (D-D80): the evaluation env is
     reseeded with it before every evaluation, so every evaluation rolls the
-    same episodes.  ``None`` for every other stage, whose evaluations draw
+    same episodes.  Exactly what the env draws at reset or per episode
+    repeats: the spawn jitter, any push schedule, a live command's stream,
+    the opt-in physics draw and actuation delay.  The opt-in observation
+    noise (``observation_noise_eval``, the Triceratops robot's) is drawn every
+    step from one stream per seeded reset, so it repeats only while each
+    earlier episode of the evaluation lasts as many steps as before: after an
+    episode that a checkpoint ends at another step, the episodes that follow
+    see other noise.  ``None`` for every other stage, whose evaluations draw
     on from where the last one stopped.  ``stage_config.json`` records it
     as ``run.evaluation_seed``.  A reseeded stage needs the run's *seed*.
     """
@@ -1349,7 +1357,8 @@ def _build_core_callbacks(
     command_evaluation = _command_evaluation_plan(stage_config, seed)
     # A floor-truth stance or frozen-null recovery (decision D-D80): no command families, but the evaluation env is
     # reseeded with the run's evaluation seed before every evaluation all the same, so best_model and
-    # robust_best_model rank checkpoints scored on the same episodes.
+    # robust_best_model rank checkpoints scored on the same episodes (an opt-in observation noise repeats only while
+    # episode lengths agree: in_training_evaluation_seed).
     evaluation_seed = None if command_evaluation is not None else in_training_evaluation_seed(stage_config, seed)
     if evaluation_seed is not None:
         logger.info(

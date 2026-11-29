@@ -433,10 +433,14 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     recovery (decision D-D80) passes *evaluation_seed*
     (``train_base.in_training_evaluation_seed``): the evaluation env is
     reseeded with it before every evaluation all the same, so every
-    evaluation rolls the same episodes (spawn jitter and, on a pushed stage,
-    the push schedules, which the env draws at reset only) and
-    ``best_model`` and ``robust_best_model`` rank checkpoints scored on the
-    same draws.  Nothing else changes: no families are recorded.
+    evaluation rolls the same episodes (spawn jitter, on a pushed stage the
+    push schedules, and the opt-in physics draw and delay, which the env
+    draws at reset) and ``best_model`` and ``robust_best_model`` rank
+    checkpoints scored on the same draws.  On either kind of stage an opt-in
+    observation noise, drawn every step, repeats only while the earlier
+    episodes of the evaluation last as many steps as before
+    (``train_base.in_training_evaluation_seed``).  Nothing else changes: no
+    families are recorded.
     """
 
     #: Declared at class scope so an instance built without ``__init__`` (the
@@ -1577,8 +1581,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._episode_command_families.clear()
                 self._current_eval_command_families = []
             elif self.evaluation_seed is not None:
-                # The same for a reseeded command-free stage (D-D80): the env draws only at reset, so this
-                # evaluation rolls the same spawns and push schedules as every other evaluation of the run.
+                # The same for a reseeded command-free stage (D-D80): this evaluation rolls the same spawns, push
+                # schedules and opt-in plant draws as every other evaluation of the run (an opt-in observation
+                # noise, drawn every step, only while episode lengths agree: train_base.in_training_evaluation_seed).
                 self.eval_env.seed(self.evaluation_seed)
             self._begin_pad_capture()
 

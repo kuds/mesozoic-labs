@@ -837,9 +837,13 @@ already on Drive, and read the model's index before its next session.*
    certificate and bundle: about 15.6-17.0 h from the T. rex's two r10
    stances (section 2's rows), about 21.9-23.8 h from the Compsognathus
    robot's one, its 19h31m; the factor depends on the model. With the
-   certificate and bundle (about 0.8 h for the T. rex) it projects to fit
-   one ~24 h session at the T. rex's scaling, with 6 h or more to spare,
-   and to use the session up at the Compsognathus robot's. These are
+   certificate and bundle (about 0.8 h for the T. rex) and the handoff
+   choice before them (decision D-D80: one 40-seed six-heading grid per
+   distinct candidate, two or three, with no statue grid on this model;
+   about 0.75-1.7 h on Colab, an estimate from its episode times) it
+   projects to fit one ~24 h session at the T. rex's scaling, with 5 h or
+   more to spare, and to reach or pass the cap at the Compsognathus
+   robot's. These are
    projections from about 1% of a stance, not a measured stance. A stance
    the cap stops is finished in a second session by the notebook's resume
    (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
@@ -887,7 +891,12 @@ digest, so the T-Rex stance stays task `2624c86a`, gate `d26c34e6` and recipe
 stage trains 12M steps" stays the record of its finished certification (the
 2026-11-23 note below). Scaled from the two r10 certification runs (12M in
 23h06m55s and 23h28m58s), an 11M T-Rex stance trains in about 21h11m–21h31m
-on an L4, with about 0.8 h more for the certificate and the bundle inside the
+on an L4, with about 0.8 h more for the certificate and the bundle, and,
+since decision D-D80, about 0.6-0.9 h before them for the handoff choice
+(one 40-seed six-heading policy grid per distinct candidate, two or three,
+and one statue grid: about 7 and 6 minutes each on one CPU of the 4-CPU
+sandbox, scaled by the 1.87-2.03 by which these two runs exceeded their
+projection there, the Triceratops robot's item above; an estimate), inside the
 ~24 h runtime cap; the other species have no stance run at the current
 evaluation cadence to scale from. A stance run launched before this change is
 resumed with `REPO_REF` set to the commit its `stage_config.json` records: on
