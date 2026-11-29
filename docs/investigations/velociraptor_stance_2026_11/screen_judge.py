@@ -44,9 +44,26 @@ LEAN_SMOOTH, LEAN_HOLD = 8, 25
 HIP_BAR_DEG, ANKLE_BAR_DEG, COM_BAR_M = 2.0, -1.0, 0.075
 PAD_BAR, PAD_MIN_SEEDS = 0.15, 36
 PAD_INDICES = (0, 3)
+#: (task, recipe) digest prefixes as each arm's stage_config.json records them, the critic phase on (§5).
+ARMS = {
+    ("9bb2c75d", "752fd4bd"): "control (main 02d5551e)",
+    ("04770e4f", "752fd4bd"): "arm A",
+    ("04770e4f", "08ac74b7"): "arm B",
+}
 
 
-def lean_onset(stage: Path) -> int | None:
+def arm_of(stage: Path) -> str:
+    path = stage / "stage_config.json"
+    if not path.exists():
+        return "unknown (no stage_config.json)"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    task = record["task_fingerprint"]["task_sha256"].removeprefix("sha256:")[:8]
+    recipe = record["run"]["hyperparameters_sha256"].removeprefix("sha256:")[:8]
+    return f"{ARMS.get((task, recipe), 'UNKNOWN: not a screen arm')} (task {task}, recipe {recipe})"
+
+
+def lean_onset(stage: Path) -> tuple[int | None, int]:
+    """The onset step (None if never), and the last update step the probe holds."""
     probe = np.load(stage / "policy_probe.npz", allow_pickle=False)
     labels = [str(label) for label in probe["bank_labels"]]
     value, steps = probe["bank_value_now"], probe["update_timesteps"]
@@ -58,24 +75,34 @@ def lean_onset(stage: Path) -> int | None:
     smooth = np.convolve(gap, np.ones(LEAN_SMOOTH) / LEAN_SMOOTH, mode="valid")
     for i in range(len(smooth) - LEAN_HOLD):
         if (smooth[i : i + LEAN_HOLD] > 0).all():
-            return int(steps[i + LEAN_SMOOTH - 1])
-    return None
+            return int(steps[i + LEAN_SMOOTH - 1]), int(steps[-1])
+    return None, int(steps[-1])
 
 
-def at_one_million(stage: Path, key: str) -> tuple[float, int]:
+def at_one_million(stage: Path, key: str) -> tuple[float, int] | None:
+    """The evaluation nearest 1M (None when no evaluation lies within 50k of it)."""
     progress = np.load(stage / "gate_progress.npz", allow_pickle=False)
     steps = progress["timesteps"]
     index = int(np.argmin(np.abs(steps - ONE_M)))
+    if abs(int(steps[index]) - ONE_M) > 50_000:
+        return None
     return float(progress[key][index]), int(steps[index])
 
 
-def com_median(stage: Path) -> tuple[float, int]:
-    values = []
+def com_median(stage: Path) -> tuple[float, int, bool]:
+    """The median over truncated episodes in [0.5M, 1M), their count, and whether the ledger reaches 1M."""
+    values, last = [], 0.0
     with open(stage / "train_episodes.csv", newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            if row["cause"] == "truncated" and 500_000 <= float(row["timesteps"]) < ONE_M:
+            step = float(row["timesteps"])
+            last = max(last, step)
+            if row["cause"] == "truncated" and 500_000 <= step < ONE_M:
                 values.append(float(row["com_fore_aft_mean_m"]))
-    return (float(np.median(values)) if values else float("nan")), len(values)
+    return (float(np.median(values)) if values else float("nan")), len(values), last >= ONE_M
+
+
+def _mark(ok: bool | None) -> str:
+    return "ok" if ok else ("not reached" if ok is None else "FAIL")
 
 
 def offline(report: Path) -> dict[str, object]:
@@ -112,27 +139,36 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report-1m", type=Path, help="stance_gate_report.py --out-dir of the 1M archive")
     parser.add_argument("--report-2m", type=Path, help="stance_gate_report.py --out-dir of the 2M archive")
     args = parser.parse_args(argv)
-    verdicts = []
+    verdicts: list[bool | None] = []
 
-    onset = lean_onset(args.stage)
-    ok = onset is None or onset >= ONE_M
+    print(f"run trained             {arm_of(args.stage)}")
+    onset, last = lean_onset(args.stage)
+    ok = False if onset is not None and onset < ONE_M else (None if last < ONE_M else True)
     verdicts.append(ok)
-    print(f"critic lean onset        {onset!s:>10}   control 139264 / 172032   fail before 1M      {'ok' if ok else 'FAIL'}")
+    print(f"critic lean onset        {onset!s:>10}   control 139264 / 172032   fail before 1M      {_mark(ok)}")
     for key, bar, control, worse in (
         ("leg_dc_l_r_mean_hip_pitch_deg", HIP_BAR_DEG, "6.2 / 6.1", lambda v: v > HIP_BAR_DEG),
         ("leg_dc_l_r_mean_ankle_deg", ANKLE_BAR_DEG, "-2.05 / -1.67", lambda v: v < ANKLE_BAR_DEG),
     ):
-        value, step = at_one_million(args.stage, key)
+        got = at_one_million(args.stage, key)
+        if got is None:
+            verdicts.append(None)
+            print(f"{key[11:]:<24} {'-':>10}   control {control:<16} bar {bar:+.1f} at 1M      {_mark(None)}")
+            continue
+        value, step = got
         ok = not worse(value)
         verdicts.append(ok)
-        print(f"{key[11:]:<24} {value:>10.2f}   control {control:<16} bar {bar:+.1f} at {step}   {'ok' if ok else 'FAIL'}")
-    com, n = com_median(args.stage)
-    ok = com <= COM_BAR_M
+        print(f"{key[11:]:<24} {value:>10.2f}   control {control:<16} bar {bar:+.1f} at {step}   {_mark(ok)}")
+    com, n, reached = com_median(args.stage)
+    ok = None if not reached else com <= COM_BAR_M
     verdicts.append(ok)
-    print(f"com fore-aft 0.5-1M      {com:>10.3f}   control 0.084 / 0.092     fail above {COM_BAR_M} (n={n})  {'ok' if ok else 'FAIL'}")
+    print(
+        f"com fore-aft 0.5-1M      {com:>10.3f}   control 0.084 / 0.092     fail above {COM_BAR_M} (n={n})  {_mark(ok)}"
+    )
 
     for name, report in (("1M", args.report_1m), ("2M", args.report_2m)):
         if report is None:
+            verdicts.append(None)
             print(f"offline {name}: not given")
             continue
         got = offline(report)
@@ -140,10 +176,14 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"offline {name}: pad >= {PAD_BAR} on {got['pad_ok']}/{got['seeds']} seeds (least {got['least_pad']:.3f}),"
             f" duty+coverage {got['duty_ok']}/{got['seeds']}, early ends {got['early']}"
-            f"   {'ok' if got['pass'] else 'FAIL'}"
+            f"   {_mark(bool(got['pass']))}"
         )
-    complete = args.report_1m is not None and args.report_2m is not None
-    verdict = "PASS" if all(verdicts) and complete else ("FAIL" if not all(verdicts) else "INCOMPLETE (pass so far)")
+    if any(v is False for v in verdicts):
+        verdict = "FAIL"
+    elif any(v is None for v in verdicts):
+        verdict = "INCOMPLETE (nothing failed yet)"
+    else:
+        verdict = "PASS"
     print(f"seed verdict: {verdict}")
     return 0 if verdict == "PASS" else 1
 

@@ -98,10 +98,15 @@ can roll fewer episodes with `--episodes 8`.
 
 ## 5. The screens
 
-| Arm | `stance.toml` | Code | Digests that move |
-|---|---|---|---|
-| A | `[env] leg_home_pose_weight = 1.0`, `leg_home_pose_tolerance = 0.05` (the T. rex's LTSB values, narrow only). `[curriculum] collapse_peak_floor_reference = 3728.4`. | none | task; the recipe stays 752fd4bd; the gate stays 3db02ead |
-| B | arm A, plus `[ppo] symmetry = "mirror_kl"`, `symmetry_kappa = 0.3`, `symmetry_sigma_floor = 0.01`, `symmetry_mirror_critic = true`, and the derived `mirror_map.json` beside the config | none | task (as A) and recipe |
+| Arm | `stance.toml` | Code | Task | Recipe (critic phase on) | Gate |
+|---|---|---|---|---|---|
+| control | main 02d5551e | — | 9bb2c75d | 752fd4bd | 3db02ead |
+| A | `[env] leg_home_pose_weight = 1.0`, `leg_home_pose_tolerance = 0.05` (the T. rex's LTSB values, narrow only). `[curriculum] collapse_peak_floor_reference = 3728.4`. | none | **04770e4f** | 752fd4bd | 3db02ead |
+| B | arm A, plus `[ppo] symmetry = "mirror_kl"`, `symmetry_kappa = 0.3`, `symmetry_sigma_floor = 0.01`, `symmetry_mirror_critic = true`, and the derived `mirror_map.json` beside the config | none | 04770e4f | **08ac74b7** | 3db02ead |
+
+A run's `01_stance/stage_config.json` records the task and recipe digests, so check them to tell which arm a run trained.
+A run launched with `CRITIC_PHASE = False` records arm A's 637ec12d or arm B's 18fa72a2 instead; it is not one of
+these screens.
 
 Arm A's statue, measured with `zero_action_baseline.py --model-id velociraptor_mongoliensis anatomical
 --episodes 40 --seed 3042`, scores **3728.36 ± 14.29**, 40/40 at the horizon:
