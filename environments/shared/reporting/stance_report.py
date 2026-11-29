@@ -97,6 +97,7 @@ from ..curriculum.stance_heading_gate import (
     STANCE_HEADING_REPORT_TXT,
     STATUE_ROLE,
     HeadingEpisode,
+    StanceHeadingResult,
     evaluate_stance_heading_gate,
     heading_grid_cell,
     validate_heading_grid,
@@ -2075,7 +2076,7 @@ def _normalization_record(predict: Any, *, zero_action: bool) -> dict[str, Any]:
     return dict(record) if isinstance(record, Mapping) else {"mode": "unrecorded"}
 
 
-def build_stance_heading_report(
+def roll_stance_heading_grid(
     model_id: ModelId,
     stage: "int | str",
     *,
@@ -2086,8 +2087,20 @@ def build_stance_heading_report(
     episodes: int | None = None,
     seed: int = PUBLICATION_SEED_START,
     allow_legacy_plant: bool = False,
-) -> dict[str, Any]:
-    """Roll and score the six-heading stance certificate (``stance_quality_heading/v1``, D-D32).
+    statue_cache: "dict[Any, Any] | None" = None,
+) -> "tuple[dict[str, Any], StanceHeadingResult]":
+    """Roll and score the six-heading stance grid (``stance_quality_heading/v1``, D-D32): ``(report, verdict)``.
+
+    :func:`build_stance_heading_report` returns the report (the
+    certificate); a handoff choice (decision D-D80) ranks the verdict object
+    of a grid rolled on its selection seeds.  *statue_cache*, when given, is
+    a dict this call reads and fills with each heading's zero-action statue
+    panel, so the checkpoints a choice ranks on one seed block share one
+    statue grid: the statue is the constant zero action, so its panel on a
+    seed block, heading and task is the same whatever policy it is the
+    reference for.  A cache filled for another model, stage, task, seed
+    block, panel size, settle window or horizon raises ``ValueError``.  The
+    certificate never passes one: each certificate rolls its own statue.
 
     For each heading of :data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`
     the policy panel is rolled through the floor-truth recorder on a fresh
@@ -2194,6 +2207,32 @@ def build_stance_heading_report(
             spawn_yaw=SpawnYaw(yaw, whole_scene=True),
         )
 
+    if statue_cache is not None:
+        context = (
+            model_id.record(),
+            str(stage),
+            task_sha256,
+            seed,
+            n,
+            thresholds.settle_steps,
+            horizon,
+            control_dt,
+        )
+        if statue_cache.setdefault("context", context) != context:
+            raise ValueError(
+                "the statue cache was filled for another model, stage, task, seed block, panel size, settle window "
+                "or horizon; a statue panel is a reference only for the grid it was rolled on"
+            )
+
+    def statue_panel(yaw: float) -> dict[str, Any]:
+        if statue_cache is None:
+            return panel(statue_predict, yaw)
+        key = ("statue", float(yaw))
+        if key not in statue_cache:
+            statue_cache[key] = panel(statue_predict, yaw)
+        cached: dict[str, Any] = statue_cache[key]
+        return cached
+
     rolled: list[tuple[float, dict[str, Any], dict[str, Any] | None]] = []
     measurement: dict[str, Any] | None = None
     for index, yaw in enumerate(grid):
@@ -2211,7 +2250,7 @@ def build_stance_heading_report(
             result = panel(predict, yaw)
             statue_result: dict[str, Any] | None = None
             if thresholds.declares_statue_criteria():
-                statue_result = result if zero_action else panel(statue_predict, yaw)
+                statue_result = result if zero_action else statue_panel(yaw)
         except StanceGateReportError:
             raise
         except Exception as exc:  # noqa: BLE001 - re-raised as the report's own error, naming the heading
@@ -2339,7 +2378,38 @@ def build_stance_heading_report(
         # way for every report shape.
         **dict.fromkeys(_PROBE_MARKERS),
         "headings": headings,
-    }
+    }, verdict
+
+
+def build_stance_heading_report(
+    model_id: ModelId,
+    stage: "int | str",
+    *,
+    stage_config: dict[str, Any],
+    model_path: str | None = None,
+    vecnorm_path: str | None = None,
+    zero_action: bool = False,
+    episodes: int | None = None,
+    seed: int = PUBLICATION_SEED_START,
+    allow_legacy_plant: bool = False,
+) -> dict[str, Any]:
+    """Roll and score the six-heading stance certificate (``stance_quality_heading/v1``, D-D32).
+
+    The report of :func:`roll_stance_heading_grid`, with every statue panel
+    rolled for this certificate (none shared).
+    """
+    report, _ = roll_stance_heading_grid(
+        model_id,
+        stage,
+        stage_config=stage_config,
+        model_path=model_path,
+        vecnorm_path=vecnorm_path,
+        zero_action=zero_action,
+        episodes=episodes,
+        seed=seed,
+        allow_legacy_plant=allow_legacy_plant,
+    )
+    return report
 
 
 def _heading_rows(rows: list[dict[str, Any]], yaw: float) -> list[dict[str, Any]]:

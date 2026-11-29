@@ -497,8 +497,9 @@ or trains it first), a node judged in the run that the bundle would leave
 out (off the chain, or below the failed node), and a node whose verdict
 passed but whose stage directory no longer hands on the pair the verdict
 hashes (`select_handoff_checkpoint`, as the chain loop's reuse checks it; on
-the command-driven walk the pair its handoff choice,
-`models/handoff_choice.json`, names, decision D-D61). The walk node
+the command-driven walk, the six-heading stance and the recovery the pair
+its handoff choice, `models/handoff_choice.json`, names, decisions D-D61 and
+D-D80). The walk node
 re-enters from its `command_tracking/v1` verdict, and the writer re-derives
 its pass from `command_tracking_panel_selected.csv`. A run that never wrote a
 bundle records no target, so for it the cell trusts `BEHAVIOR`. A missing

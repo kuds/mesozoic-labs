@@ -56,7 +56,7 @@ import pickle
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
@@ -600,37 +600,210 @@ def roll_policy_panel(
     make the frozen gate produce a verdict (gap review EE2).
     """
     resolution, calibration = _validated_recovery_resolution(stage_dir, model_id, stage)
-    spec = resolution["capability_spec"]
     procedure = resolution["decision_procedure"]
     panel_episodes = int(next(iter(resolution["null_manifest"].values()))["n_episodes"])
-    active_safe_set = calibration.safe_set if calibration else dict(CALIBRATED_POSTURE_ONLY)
 
     env = build_env(model_id, stage)
     try:
-        predict = policy_controller(
-            policy_zip,
-            vecnorm_pkl,
-            action_space=env.action_space,
-            inference=inference,
-            algorithm=algorithm,
-            expected_model_id=model_id if calibration else None,
-            expected_stage=stage if calibration else None,
-        )
-        evidence = roll_recovery_panel(
+        return _roll_frozen_judge_panel(
             env,
-            predict,
+            _policy_predict(
+                env,
+                policy_zip,
+                vecnorm_pkl,
+                model_id=model_id,
+                stage=stage,
+                calibration=calibration,
+                inference=inference,
+                algorithm=algorithm,
+            ),
+            resolution=resolution,
+            calibration=calibration,
             controller_id="policy",
             episodes=panel_episodes,
             seed=int(procedure["panel_seed_start"]),
-            t_recover_steps=int(spec["recovery_t_recover_steps"]),
-            dwell_steps=int(spec["recovery_dwell_steps"]),
-            safe_set=active_safe_set,
-            height_reference=calibration.height_reference_m if calibration else CALIBRATED_HEIGHT_REFERENCE_M,
         )
-        _require_judged_pushes(evidence)
-        return evidence
     finally:
         env.close()
+
+
+def _policy_predict(
+    env: Any,
+    policy_zip: "str | Path",
+    vecnorm_pkl: "str | Path",
+    *,
+    model_id: ModelId,
+    stage: "int | str",
+    calibration: RecoveryCalibration | None,
+    inference: str,
+    algorithm: str,
+) -> Callable[[Any], np.ndarray]:
+    """The deterministic predict of a checkpoint pair, validated against the stage on a calibrated model."""
+    return policy_controller(
+        policy_zip,
+        vecnorm_pkl,
+        action_space=env.action_space,
+        inference=inference,
+        algorithm=algorithm,
+        expected_model_id=model_id if calibration else None,
+        expected_stage=stage if calibration else None,
+    )
+
+
+def _roll_frozen_judge_panel(
+    env: Any,
+    predict: Callable[[Any], np.ndarray],
+    *,
+    resolution: Mapping[str, Any],
+    calibration: RecoveryCalibration | None,
+    controller_id: str,
+    episodes: int,
+    seed: int,
+) -> RecoveryPanelEvidence:
+    """One pushed panel under the frozen judge: the spec's recovery window, the calibrated safe set and height."""
+    spec = resolution["capability_spec"]
+    evidence = roll_recovery_panel(
+        env,
+        predict,
+        controller_id=controller_id,
+        episodes=episodes,
+        seed=seed,
+        t_recover_steps=int(spec["recovery_t_recover_steps"]),
+        dwell_steps=int(spec["recovery_dwell_steps"]),
+        safe_set=calibration.safe_set if calibration else dict(CALIBRATED_POSTURE_ONLY),
+        height_reference=calibration.height_reference_m if calibration else CALIBRATED_HEIGHT_REFERENCE_M,
+    )
+    _require_judged_pushes(evidence)
+    return evidence
+
+
+@dataclass(frozen=True)
+class RecoverySelection:
+    """The handoff choice's selection panels of a recovery stage (decision D-D80), rolled under the frozen judge.
+
+    ``nulls`` holds each required null's per-seed successes and ``policies``
+    each candidate's (by the name it was passed under), or the exception its
+    panel raised, all on ``seeds``: the selection block, the certification
+    panel's size, disjoint from ``certification_seeds`` (checked).
+    """
+
+    resolution: dict[str, Any]
+    resolution_sha256: str
+    seeds: tuple[int, ...]
+    certification_seeds: tuple[int, ...]
+    required_nulls: tuple[str, ...]
+    nulls: dict[str, dict[int, bool]]
+    policies: "dict[str, dict[int, bool] | Exception]"
+
+
+def roll_recovery_selection(
+    stage_dir: "str | Path",
+    pairs: "Sequence[tuple[str, str | Path, str | Path]]",
+    *,
+    model_id: ModelId,
+    stage: "int | str" = "recovery",
+    seed_start: int,
+    inference: str = "auto",
+    algorithm: str = "ppo",
+) -> RecoverySelection:
+    """Roll each candidate pair, and the required nulls, on the selection panel from *seed_start*.
+
+    The stage's frozen resolution is validated first, exactly as
+    :func:`roll_policy_panel` validates it (a missing, tampered, stale or
+    rehearsal resolution raises before anything is rolled), and the panel is
+    the certification panel's size, so a candidate is ranked on the evidence
+    the gate certifies with.  The nulls are the comparison family the
+    resolution requires: ``zero_action``, and on a calibrated model the
+    ``brace`` held at the action its freeze recorded
+    (``null_provenance.brace.held_action``), rolled on the selection seeds
+    because the frozen manifest pairs only the certification seeds.  Raises
+    :class:`GateResolutionError` when the selection seeds meet the
+    certification panel or a required brace has no recorded action; a
+    candidate whose own panel raises is recorded with its exception.  With
+    no *pairs*, the resolution is validated and the seeds planned, and
+    nothing is rolled (``nulls`` and ``policies`` empty).
+    """
+    resolution, calibration = _validated_recovery_resolution(stage_dir, model_id, stage)
+    procedure = resolution["decision_procedure"]
+    episodes = int(next(iter(resolution["null_manifest"].values()))["n_episodes"])
+    certification = tuple(int(procedure["panel_seed_start"]) + index for index in range(episodes))
+    seeds = tuple(int(seed_start) + index for index in range(episodes))
+    shared = sorted(set(seeds) & set(certification))
+    if shared:
+        raise GateResolutionError(
+            f"the selection panel from seed {seed_start} shares {len(shared)} seed(s) with the certification panel "
+            f"from seed {procedure['panel_seed_start']} (first {shared[0]}); a handoff chosen on the certification "
+            "draws would certify the best of several"
+        )
+    required = required_paired_nulls(resolution)
+    nulls: dict[str, dict[int, bool]] = {}
+    policies: dict[str, dict[int, bool] | Exception] = {}
+    if not pairs:
+        return RecoverySelection(
+            resolution=dict(resolution),
+            resolution_sha256=str(resolution.get("resolution_sha256")),
+            seeds=seeds,
+            certification_seeds=certification,
+            required_nulls=tuple(required),
+            nulls=nulls,
+            policies=policies,
+        )
+    env = build_env(model_id, stage)
+    try:
+        for controller_id in required:
+            if controller_id == "zero_action":
+                null_predict = zero_action_controller(env.action_space.shape[0])
+            else:
+                held = resolution.get("null_provenance", {}).get("brace", {}).get("held_action")
+                if not isinstance(held, list) or not held:
+                    raise GateResolutionError(
+                        "the frozen resolution records no brace held_action, so the brace null cannot be rolled on "
+                        "the selection panel; re-freeze the gate resolution"
+                    )
+                null_predict = constant_action_controller(np.asarray(held, dtype=np.float64))
+            nulls[controller_id] = _roll_frozen_judge_panel(
+                env,
+                null_predict,
+                resolution=resolution,
+                calibration=calibration,
+                controller_id=f"selection_{controller_id}",
+                episodes=episodes,
+                seed=seeds[0],
+            ).successes_by_seed()
+        for name, policy_zip, vecnorm_pkl in pairs:
+            try:
+                policies[name] = _roll_frozen_judge_panel(
+                    env,
+                    _policy_predict(
+                        env,
+                        policy_zip,
+                        vecnorm_pkl,
+                        model_id=model_id,
+                        stage=stage,
+                        calibration=calibration,
+                        inference=inference,
+                        algorithm=algorithm,
+                    ),
+                    resolution=resolution,
+                    calibration=calibration,
+                    controller_id=f"selection_{name}",
+                    episodes=episodes,
+                    seed=seeds[0],
+                ).successes_by_seed()
+            except Exception as exc:  # noqa: BLE001 - one candidate that cannot be rolled ranks last, and says why
+                logger.warning("Recovery selection panel of %s could not be rolled", name, exc_info=True)
+                policies[name] = exc
+    finally:
+        env.close()
+    return RecoverySelection(
+        resolution=dict(resolution),
+        resolution_sha256=str(resolution.get("resolution_sha256")),
+        seeds=seeds,
+        certification_seeds=certification,
+        required_nulls=tuple(required),
+        nulls=nulls,
+        policies=policies,
+    )
 
 
 def _refuse_a_judged_or_published_stage(stage_dir: Path) -> None:

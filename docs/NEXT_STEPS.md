@@ -619,13 +619,17 @@ already on Drive, and read the model's index before its next session.*
       `/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical`
       (`python environments/shared/scripts/stance_gate_report.py --species
       tyrannosaurus_rex --embodiment anatomical --model
-      M/ppo/<run_id>/01_stance/models/robust_best_model.zip --vecnorm
-      M/ppo/<run_id>/01_stance/models/robust_best_model_vecnorm.pkl --seed
+      M/ppo/<run_id>/01_stance/models/<selected>.zip --vecnorm
+      M/ppo/<run_id>/01_stance/models/<selected>_vecnorm.pkl --seed
       7042 --out-dir M/reports/ppo/<run_id>.probes/fresh_seed_7042`, in the
       run's own folder of report-only output, which the run index never
       touches: [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)), a look
-      at the handoff's step in `01_stance/handoff_in_training.json` (the
-      robust-best rule can hand off a shallow early checkpoint) and for a
+      at the handoff's step in `01_stance/handoff_in_training.json` (since
+      decision D-D80 the handoff is the pair `01_stance/models/handoff_choice.json`
+      names, chosen by the certificate's statistic among `robust_best_model`,
+      `best_model` and the final pair: `<selected>` in the audit is its
+      `selected` field; a tie keeps the robust-best rule's order, which can
+      hand off a shallow early checkpoint) and for a
       `01_stance/hop_watch.json` (written only when the hop watch trips), and
       a records change with the outcome. The second run's bundle counts the
       first as a replicate when their task, plant, gate and hyperparameter
@@ -833,9 +837,13 @@ already on Drive, and read the model's index before its next session.*
    certificate and bundle: about 15.6-17.0 h from the T. rex's two r10
    stances (section 2's rows), about 21.9-23.8 h from the Compsognathus
    robot's one, its 19h31m; the factor depends on the model. With the
-   certificate and bundle (about 0.8 h for the T. rex) it projects to fit
-   one ~24 h session at the T. rex's scaling, with 6 h or more to spare,
-   and to use the session up at the Compsognathus robot's. These are
+   certificate and bundle (about 0.8 h for the T. rex) and the handoff
+   choice before them (decision D-D80: one 40-seed six-heading grid per
+   distinct candidate, two or three, with no statue grid on this model;
+   about 0.75-1.7 h on Colab, an estimate from its episode times) it
+   projects to fit one ~24 h session at the T. rex's scaling, with 5 h or
+   more to spare, and to reach or pass the cap at the Compsognathus
+   robot's. These are
    projections from about 1% of a stance, not a measured stance. A stance
    the cap stops is finished in a second session by the notebook's resume
    (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
@@ -883,7 +891,12 @@ digest, so the T-Rex stance stays task `2624c86a`, gate `d26c34e6` and recipe
 stage trains 12M steps" stays the record of its finished certification (the
 2026-11-23 note below). Scaled from the two r10 certification runs (12M in
 23h06m55s and 23h28m58s), an 11M T-Rex stance trains in about 21h11m–21h31m
-on an L4, with about 0.8 h more for the certificate and the bundle inside the
+on an L4, with about 0.8 h more for the certificate and the bundle, and,
+since decision D-D80, about 0.6-0.9 h before them for the handoff choice
+(one 40-seed six-heading policy grid per distinct candidate, two or three,
+and one statue grid: about 7 and 6 minutes each on one CPU of the 4-CPU
+sandbox, scaled by the 1.87-2.03 by which these two runs exceeded their
+projection there, the Triceratops robot's item above; an estimate), inside the
 ~24 h runtime cap; the other species have no stance run at the current
 evaluation cadence to scale from. A stance run launched before this change is
 resumed with `REPO_REF` set to the commit its `stage_config.json` records: on
@@ -1338,8 +1351,11 @@ handoff pair (`stance_gate_report.py --species tyrannosaurus_rex
 --embodiment anatomical --model … --vecnorm … --seed 7042 --out-dir
 <scratch>`, never the stage directory, which the tool refuses, as any
 directory inside a run), and a docs PR with the outcome.
-The robust-best rule can hand off a shallow early checkpoint (a known
-limit); the audit and the handoff's step count are the guards. Later
+Since decision D-D80 the handoff is the checkpoint the certificate's
+statistic chose on its selection grid (seeds 2042-, `models/handoff_choice.json`);
+a tie keeps the robust-best rule's order, which can hand off a shallow early
+checkpoint (a known limit), so the audit and the handoff's step count stay
+the guards. Later
 sessions on the certified stance (`recover`, `walk`, `hunt`) leave
 `CRITIC_PHASE = False`: the switch writes `critic_phase = true` into every
 chain node, and recovery's phase (settle step 140) against the stance's

@@ -43,11 +43,14 @@ STOCK = {
 }
 #: What later changes record that main at 4c9d5e9b did not, none of it the critic phase's: a same-stage resume into
 #: the directory it continues lists its session under ``run.resume_sessions`` (2026-11-24, config.record_resume_session),
-#: and every stage records its in-training evaluation cadence as ``run.eval_freq`` (2026-11-28, decision D-D79 (4)).
+#: every stage records its in-training evaluation cadence as ``run.eval_freq`` (2026-11-28, decision D-D79 (4)) and
+#: the seed its evaluations restart from as ``run.evaluation_seed`` (2026-11-28, D-D80 (3)), and the six-heading
+#: stance hands on the pair its certificate's statistic chose (``models/handoff_choice.json``, D-D80 (1); the
+#: scenarios evaluate nothing, so the final pair is the only candidate and is chosen without a selection grid).
 ADDED_SINCE_GOLDEN: dict[str, dict[str, list[str]]] = {
-    "S1": {"run_keys": ["eval_freq"]},
-    "S2": {"run_keys": ["eval_freq"]},
-    "S3": {"run_keys": ["eval_freq", "resume_sessions"]},
+    "S1": {"run_keys": ["eval_freq", "evaluation_seed"], "model_files": ["handoff_choice.json"]},
+    "S2": {"run_keys": ["eval_freq", "evaluation_seed"]},
+    "S3": {"run_keys": ["eval_freq", "evaluation_seed", "resume_sessions"], "model_files": ["handoff_choice.json"]},
 }
 
 

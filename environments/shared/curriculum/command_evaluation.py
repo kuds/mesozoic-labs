@@ -27,8 +27,11 @@ wrong on a walk:
   ``p``), renormalized over the families the evaluation holds
   (:func:`family_robust_score`).
 
-Under command_mode "none" neither applies: the evaluation env is not
-reseeded and the robust score is the pooled one, exactly as before.
+Under command_mode "none" neither applies: the robust score is the pooled
+one, exactly as before, and the evaluation env is not reseeded, except on a
+floor-truth stance or a frozen-null recovery, which is reseeded with the same
+seed and no families (decision D-D80;
+``train_base.in_training_evaluation_seed``).
 
 **The record.**  A live stage keeps each evaluation's families in its
 ``evaluations.npz``, under :data:`EVALUATION_COMMAND_FAMILIES_KEY`, aligned

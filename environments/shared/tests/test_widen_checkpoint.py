@@ -55,6 +55,7 @@ from environments.shared.config import (  # noqa: E402
     save_stage_config,
 )
 from environments.shared.curriculum.checkpoints import load_vecnorm_stats, select_handoff_checkpoint  # noqa: E402
+from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND  # noqa: E402
 from environments.shared.curriculum.gate_schema import gate_config_view  # noqa: E402
 from environments.shared.harnesses import freeze_recovery_gate  # noqa: E402
 from environments.shared.model_id import ModelId  # noqa: E402
@@ -66,6 +67,7 @@ from environments.shared.plant_contract import (  # noqa: E402
     current_plant_identity,
 )
 from environments.shared.policy_loading import _ensure_sb3, load_sb3_checkpoint  # noqa: E402
+from environments.shared.reporting.handoff_choice import HANDOFF_CHOICE_GATE_KINDS  # noqa: E402
 from environments.shared.result_bundle import (  # noqa: E402
     GATE_VERDICT_FILENAME,
     ResultBundleError,
@@ -105,6 +107,8 @@ from environments.shared.task_fingerprint import (  # noqa: E402
     stage_command_manifest,
     validate_declared_parent,
 )
+
+from .handoff_choice_helpers import record_choice, refresh_choice  # noqa: E402
 
 MODEL_ID = ModelId("tyrannosaurus_rex", "anatomical")
 STAGE = "stance"
@@ -199,6 +203,30 @@ def legacy_closure_schedule(initial: float, final: float):
     return schedule
 
 
+def rechoose(parent: dict) -> None:
+    """Record *parent*'s handoff pair as its choice again after a test edited the pair, when the pair is complete.
+
+    A stance parent hands on the pair its ``models/handoff_choice.json`` chose (decision D-D80), and editing an
+    archive or a sidecar makes that record stale, which the widen tool refuses before anything else in the archive:
+    a test of another refusal re-records the edited pair.
+    """
+    stage_dir = Path(parent["stage_dir"])
+    record = json.loads((stage_dir / "stage_config.json").read_text())
+    curriculum = record.get("curriculum", {})
+    complete = Path(parent["model_zip"]).is_file() and Path(parent["vecnorm_pkl"]).is_file()
+    if not complete or curriculum.get("gate_kind") not in HANDOFF_CHOICE_GATE_KINDS - {COMMAND_TRACKING_GATE_KIND}:
+        return
+    record_choice(
+        stage_dir,
+        curriculum,
+        model_id=parent["model_id"],
+        stage=parent["reference"],
+        task_sha256=parent["task_fingerprint"]["task_sha256"],
+        episodes=40,
+        selected=parent["handoff_name"],
+    )
+
+
 def build_narrow_parent(
     root: Path,
     algorithm: str,
@@ -210,8 +238,12 @@ def build_narrow_parent(
     handoff_name: str = "robust_best_model",
     revision_gap: int = 1,
     schedule_closures: bool = False,
+    choose: bool = True,
 ) -> dict:
     """A certified-shaped parent run directory holding a narrow (r-*revision_gap*, default r-1) handoff pair.
+
+    A stage whose gate kind chooses its handoff by the gated statistic, other than the walk (whose tests write its
+    choice themselves), records *handoff_name* as its choice unless *choose* is false (decision D-D80).
 
     With *schedule_closures* the PPO parent trains under the CLOSURE schedules
     ``train_base.linear_schedule`` returned before the loader change (every
@@ -296,6 +328,17 @@ def build_narrow_parent(
         task_fingerprint=parent_task,
     )
     record_stage_duration(stage_dir, PARENT_DURATION_SECONDS)
+    kind = stage_config["curriculum_kwargs"].get("gate_kind")
+    if choose and kind in HANDOFF_CHOICE_GATE_KINDS and kind != COMMAND_TRACKING_GATE_KIND:
+        record_choice(
+            stage_dir,
+            stage_config["curriculum_kwargs"],
+            model_id=model_id,
+            stage=entry.reference,
+            task_sha256=parent_task["task_sha256"],
+            episodes=40,
+            selected=handoff_name,
+        )
     return {
         "algorithm": algorithm,
         "model_id": model_id,
@@ -334,6 +377,7 @@ def rewrite_archive(zip_path: Path, mutate: Callable[[dict, dict], None]) -> Non
     data, params, pytorch_variables = load_from_zip_file(str(zip_path), device="cpu")
     mutate(cast(dict, data), params)  # None only for an archive without a "data" member; SB3 always writes one
     save_to_zip_file(str(zip_path), data=data, params=params, pytorch_variables=pytorch_variables)
+    refresh_choice(Path(zip_path).parent)  # the edit under test, not the stale choice it leaves (decision D-D80)
 
 
 def restamp_identity(zip_path: Path, identity: "dict | None") -> None:
@@ -359,6 +403,7 @@ def rewrite_sidecar(pkl_path: Path, mutate: Callable[[Any], None]) -> None:
         wrapper.save(str(pkl_path))
     finally:
         venv.close()
+    refresh_choice(Path(pkl_path).parent)  # the edit under test, not the stale choice it leaves (decision D-D80)
 
 
 def widen_into(
@@ -1035,8 +1080,19 @@ def test_lineage_records_the_parent_hashes_in_the_archive_and_the_run_block(wide
     assert run["widened_from_policy_interface_sha256"] == parent["narrow"].policy_interface_sha256
     assert run["widened_from_run_id"] == PARENT_RUN_NAME
     assert run["widened_by"] == f"{WIDEN_TOOL_VERSION}@{lineage['widened_at_commit']}"
-    assert set(run) == {"seed", "n_envs", "timesteps", "duration_seconds", "label", "hyperparameters_sha256"} | set(
-        WIDEN_LINEAGE_KEYS
+    assert set(run) == {
+        "seed",
+        "n_envs",
+        "timesteps",
+        "evaluation_seed",
+        "duration_seconds",
+        "label",
+        "hyperparameters_sha256",
+    } | set(WIDEN_LINEAGE_KEYS)
+    # The seed the root's in-training evaluations restart from, as train() records it (decision D-D80): a widened
+    # stance is never mistaken for a record from before D-D80.
+    assert run["evaluation_seed"] == train_base.in_training_evaluation_seed(
+        load_stage_config(parent["model_id"], parent["stage"]), run["seed"]
     )
 
 
@@ -1250,6 +1306,7 @@ def test_refusals(case, narrow_parent_ppo, tmp_path):
 
     if "model_zip" not in kwargs:
         kwargs.setdefault("parent_stage_dir", parent["stage_dir"])
+    rechoose(parent)  # the refusal under test, not the stale choice an edited archive leaves (decision D-D80)
     parent_digests = file_digests(parent["run_dir"])
     with pytest.raises(WidenError) as excinfo:
         widen_checkpoint(**kwargs)

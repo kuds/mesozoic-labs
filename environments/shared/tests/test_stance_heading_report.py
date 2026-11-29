@@ -48,7 +48,7 @@ from environments.shared.curriculum.stance_heading_gate import (
 from environments.shared.gait.stance_metrics import StanceEpisodeMetrics
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
-from environments.shared.reporting import evaluate_stage_gate, stance_report
+from environments.shared.reporting import evaluate_stage_gate, handoff_choice, stance_report
 from environments.shared.reporting.gates import stance_heading_report_refusals
 from environments.shared.result_bundle import sha256_file
 from environments.shared.species_registry import env_class as model_env_class
@@ -155,9 +155,14 @@ def statue_as_policy(tmp_path_factory: Any) -> tuple[Path, dict[str, Any]]:
     stage_dir = tmp_path_factory.mktemp("certificate")
     try:
         report = _certificate(monkeypatch, stage_dir, _scripted(np.zeros(_nu(), dtype=np.float32)))
+        _record_stage(stage_dir, _stage_config())
+        # The handoff chosen by the certificate's statistic on its own selection grid (decision D-D80), as the
+        # trainer chooses it; the judge refuses a certificate of an unchosen handoff.
+        handoff_choice.choose_stance_heading_handoff(
+            MODEL_ID, 1, stage_config=_stage_config(), model_dir=stage_dir / "models"
+        )
     finally:
         monkeypatch.undo()
-    _record_stage(stage_dir, _stage_config())
     return stage_dir, report
 
 

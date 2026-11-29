@@ -46,7 +46,7 @@ from environments.shared import policy_loading, train_base  # noqa: E402
 from environments.shared.command_frame import command_identity_gap, command_slice  # noqa: E402
 from environments.shared.command_tracking_panel import plan_command_panel, reset_command_family  # noqa: E402
 from environments.shared.config import build_env, load_all_stages  # noqa: E402
-from environments.shared.constants import PUBLICATION_SEED_START  # noqa: E402
+from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START  # noqa: E402
 from environments.shared.curriculum.checkpoints import (  # noqa: E402
     handoff_choice_candidates_problem,
     recorded_handoff_choice,
@@ -66,7 +66,6 @@ from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_
 from environments.shared.model_id import ModelId  # noqa: E402
 from environments.shared.policy_loading import ACTION_DELTA_ATOL, PolicyLoadError  # noqa: E402
 from environments.shared.reporting import generate_stage_artifacts  # noqa: E402
-from environments.shared.reporting.command_tracking_report import HANDOFF_SELECTION_SEED_START  # noqa: E402
 from environments.shared.reporting.gates import command_tracking_report_refusals  # noqa: E402
 from environments.shared.result_bundle import sha256_file  # noqa: E402
 from environments.shared.species_names import model_ids  # noqa: E402

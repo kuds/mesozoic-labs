@@ -53,6 +53,7 @@ from environments.shared.recovery_evaluation import (
 )
 from environments.shared.reporting import evaluate_stage_gate
 
+from .handoff_choice_helpers import handoff_pair, record_choice
 from .notebook_cells import code_cell_sources
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -179,8 +180,16 @@ def _stage_dir(
     fingerprint: bool = True,
     stage_task_sha256: str = TASK_SHA256,
     resolution_task_sha256: str = TASK_SHA256,
+    chosen: bool = True,
+    choice_curriculum: "dict[str, Any] | None" = None,
 ) -> Path:
-    """A recovery stage directory as the trainer leaves it."""
+    """A recovery stage directory as the trainer leaves it.
+
+    With *chosen* (and a resolution), its ``robust_best_model`` pair and the
+    handoff choice that names it (decision D-D80), made under the gate of
+    *choice_curriculum* (default :data:`RECOVERY_CURRICULUM`), the stage's
+    task and the frozen resolution.
+    """
     stage_dir = tmp_path / "02_recovery"
     stage_dir.mkdir(parents=True, exist_ok=True)
     if fingerprint:
@@ -190,7 +199,19 @@ def _stage_dir(
             encoding="utf-8",
         )
     if resolution:
-        _freeze_resolution(stage_dir, task_sha256=resolution_task_sha256)
+        frozen = _freeze_resolution(stage_dir, task_sha256=resolution_task_sha256)
+        if chosen:
+            handoff_pair(stage_dir)
+            record_choice(
+                stage_dir,
+                RECOVERY_CURRICULUM if choice_curriculum is None else choice_curriculum,
+                model_id=TYRANNOSAURUS_REX,
+                stage="recovery",
+                task_sha256=stage_task_sha256,
+                episodes=len(POLICY_PANEL),
+                plan={"required_nulls": ["zero_action"]},
+                extra={"resolution_sha256": frozen["resolution_sha256"]},
+            )
     return stage_dir
 
 
@@ -531,7 +552,7 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
     def test_a_declared_reward_rail_is_enforced_as_an_extra_conjunct(self, tmp_path):
         """The frozen spec has no rail, so a declared one is checked here."""
         curriculum = dict(RECOVERY_CURRICULUM, min_avg_reward=1000.0)
-        stage_dir = _stage_dir(tmp_path)
+        stage_dir = _stage_dir(tmp_path, choice_curriculum=curriculum)
         passed, failures = _judge(stage_dir, _successes_by_seed(), curriculum=curriculum, stage_results={})
         assert passed is False
         assert any("no reward measurement" in failure for failure in failures)

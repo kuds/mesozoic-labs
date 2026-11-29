@@ -66,14 +66,15 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
   train --stage 1 --algorithm ppo --output-dir logs/<run>/01_stance
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomotion \
-  --load logs/<run>/01_stance/models/robust_best_model.zip \
+  --load logs/<run>/01_stance/models/<handoff>.zip \
   --load-mode initialize_next_stage
 ```
 
 `--label TEXT` tags a run (train or curriculum). Stage directories inside a run
 are named `{position:02d}_{id}` (`01_stance`, `02_locomotion`);
-a stance or recovery hands on `robust_best_model`, else `best_model`, and the walk hands
-on the pair its `models/handoff_choice.json` chose
+the walk, the six-heading stance and the recovery hand on the pair their
+`models/handoff_choice.json` chose (`<handoff>` above), and the other stances hand on
+`robust_best_model`, else `best_model`
 ([Behavior Recipes](/docs/training/recipes)), each with its `_vecnorm.pkl`
 sidecar. The default `--load-mode resume_same_stage`
 requires an exact task match, so a parent's checkpoint must be loaded with

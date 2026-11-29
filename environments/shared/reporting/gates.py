@@ -989,9 +989,66 @@ def _admit_stance_heading_report(
         report, kind=kind, stage=stage, stage_dir=stage_dir
     )
     refusals.extend(stage_refusals)
+    # The handoff the certificate scored is the one the gated statistic chose (decision D-D80); reported beside the
+    # certificate's own refusals, so a stage lacking a choice still learns what else the certificate lacks.
+    choice_refusals = _chosen_handoff_refusals(
+        kind=kind, stage=stage, stage_dir=stage_dir, gate=current_gate, certification_plan={"seeds": seeds}
+    )
     if refusals or horizon is None or control_dt is None:
-        return refusals, None
-    return _rederive_stance_heading_verdict(curriculum, report, stage=stage, horizon=horizon, control_dt=control_dt)
+        return [*refusals, *choice_refusals], None
+    derived_refusals, result = _rederive_stance_heading_verdict(
+        curriculum, report, stage=stage, horizon=horizon, control_dt=control_dt
+    )
+    if choice_refusals:
+        return [*derived_refusals, *choice_refusals], None
+    return derived_refusals, result
+
+
+def _chosen_handoff_refusals(
+    *,
+    kind: str,
+    stage: int | str,
+    stage_dir: "str | Path | None",
+    gate: str,
+    certification_plan: Any,
+    resolution_sha256: str | None = None,
+    refuse_missing_pair: bool = False,
+) -> list[str]:
+    """Why the handoff of a stance-certificate or recovery stage is not its recorded, current choice (D-D80).
+
+    The handoff is ``select_handoff_checkpoint``'s pair, which follows a
+    valid choice; :func:`_handoff_choice_refusals` checks the choice against
+    it, the gate, the stage's recorded task, the certification panel's seeds
+    and (recovery) the frozen resolution.  Nothing here when the stage
+    directory is unknown, nor when its handoff pair is unless
+    *refuse_missing_pair*: the stance caller refuses those itself.
+    """
+    from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
+    from environments.shared.result_bundle.hashing import sha256_file
+
+    if stage_dir is None:
+        return []
+    root = Path(stage_dir)
+    handoff = select_handoff_checkpoint(root / "models")
+    if handoff is None:
+        if refuse_missing_pair:
+            return [
+                f"{root / 'models'} has no complete handoff pair, so there is no chosen checkpoint the panel could "
+                "have rolled"
+            ]
+        return []
+    name, stem, vecnorm = handoff
+    return _handoff_choice_refusals(
+        root / "models",
+        kind=kind,
+        stage=stage,
+        gate=gate,
+        handoff_name=name,
+        handoff_digests=(sha256_file(Path(stem + ".zip")), sha256_file(Path(vecnorm))),
+        certification_plan=certification_plan,
+        task=_current_task_sha256(root),
+        resolution_sha256=resolution_sha256,
+    )
 
 
 def _rederive_stance_heading_verdict(
@@ -1304,11 +1361,12 @@ def _admit_command_tracking_report(
 def _selection_overlap_problem(selection_plan: Any, certification_plan: Any) -> str | None:
     """Why a handoff choice's selection panel is not disjoint from the certification panel, or ``None``.
 
-    Both plans are ``CommandPanelPlan.as_dict()`` records; a plan whose
-    seeds cannot be read is a problem too, since disjointness cannot then be
-    shown.
+    Both plans are records with a ``seeds`` list (a ``CommandPanelPlan.as_dict()``,
+    a stance or recovery choice's plan, or ``{"seeds": ...}`` of the panel a
+    certificate rolled); a plan whose seeds cannot be read is a problem too,
+    since disjointness cannot then be shown.
     """
-    from .command_tracking_report import shared_panel_seeds
+    from .handoff_choice import shared_panel_seeds
 
     seeds: list[list[int]] = []
     for label, plan in (("selection", selection_plan), ("certification", certification_plan)):
@@ -1327,6 +1385,76 @@ def _selection_overlap_problem(selection_plan: Any, certification_plan: Any) -> 
     return None
 
 
+def _handoff_choice_refusals(
+    models_dir: Path,
+    *,
+    kind: str,
+    stage: int | str,
+    gate: str,
+    handoff_name: str,
+    handoff_digests: tuple[str, str],
+    certification_plan: Any,
+    task: str | None,
+    resolution_sha256: str | None = None,
+) -> list[str]:
+    """Why the handoff of a stage whose gate chooses it (D-D61, D-D80) is not the recorded, current choice.
+
+    Refused: no valid ``models/handoff_choice.json``; a choice made under
+    another gate kind or gate digest than *gate*; one naming another pair
+    than the handoff (*handoff_digests*: its checkpoint and normalizer
+    digests); one that no longer ranks exactly the stage's pairs; one whose
+    selection plan meets *certification_plan* or cannot be read; one made on
+    another task than *task* (unchecked when ``None``: the caller refuses an
+    unknown task itself); and, for a frozen-null gate, one made under another
+    frozen resolution than *resolution_sha256* (unchecked when ``None``).
+    """
+    from environments.shared.curriculum.checkpoints import (
+        handoff_choice_candidates_problem,
+        recorded_handoff_choice,
+    )
+
+    from .handoff_choice import CHOOSER_NAMES
+
+    choice, problem = recorded_handoff_choice(models_dir)
+    if choice is None:
+        return [
+            f"stage {stage} records no valid handoff choice in {models_dir} "
+            f"({problem or 'handoff_choice.json is absent'}): a {kind} handoff is chosen by the gated statistic "
+            f"on the selection panel ({CHOOSER_NAMES.get(kind, 'its chooser')}, run at the end of training and by "
+            "evaluate_stage_checkpoints), never by reward"
+        ]
+    refusals: list[str] = []
+    if choice.get("gate_kind") != kind or choice.get("gate_sha256") != gate:
+        refusals.append(
+            f"stage {stage}'s handoff was chosen under gate {choice.get('gate_kind')!r} "
+            f"{choice.get('gate_sha256')!r}, not the gate judged under ({gate}); choose it again under this "
+            "gate (evaluate_stage_checkpoints does on the JUDGE branch)"
+        )
+    if (choice.get("checkpoint_sha256"), choice.get("normalization_sha256")) != handoff_digests:
+        refusals.append(f"stage {stage}'s handoff choice names another pair than the handoff {handoff_name}")
+    stale = handoff_choice_candidates_problem(choice, models_dir)
+    if stale is not None:
+        refusals.append(
+            f"stage {stage}'s handoff choice is no longer a choice among the stage's checkpoints ({stale}); "
+            "choose it again (evaluate_stage_checkpoints does on the JUDGE branch)"
+        )
+    overlap = _selection_overlap_problem(choice.get("plan"), certification_plan)
+    if overlap is not None:
+        refusals.append(f"stage {stage}'s handoff choice {overlap}")
+    if task is not None and choice.get("task_sha256") != task:
+        refusals.append(
+            f"stage {stage}'s handoff was chosen on task {choice.get('task_sha256')!r}, not the task the stage "
+            f"ran ({task})"
+        )
+    if resolution_sha256 is not None and choice.get("resolution_sha256") != resolution_sha256:
+        refusals.append(
+            f"stage {stage}'s handoff was chosen under frozen gate resolution {choice.get('resolution_sha256')!r}, "
+            f"not the one judged under ({resolution_sha256}); choose it again (evaluate_stage_checkpoints does on "
+            "the JUDGE branch)"
+        )
+    return refusals
+
+
 def _command_report_stage_refusals(
     report: Mapping[str, Any],
     *,
@@ -1341,11 +1469,7 @@ def _command_report_stage_refusals(
     checkpoint digest its entry edge recorded), and is ``None`` when any of
     them is unknown.
     """
-    from environments.shared.curriculum.checkpoints import (
-        handoff_choice_candidates_problem,
-        recorded_handoff_choice,
-        select_handoff_checkpoint,
-    )
+    from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, command_config_from
     from environments.shared.result_bundle.hashing import sha256_file
 
@@ -1381,35 +1505,18 @@ def _command_report_stage_refusals(
                     f"stage {stage} report scored {label} {recorded_handoff.get(key)!r}, not the handoff {name}'s "
                     f"{path.name} ({digests[key]}); a panel of another policy certifies nothing here"
                 )
-        choice, problem = recorded_handoff_choice(root / "models")
-        if choice is None:
-            refusals.append(
-                f"stage {stage} records no valid handoff choice in {root / 'models'} "
-                f"({problem or 'handoff_choice.json is absent'}): a {kind} handoff is chosen by the gated statistic "
-                "on the selection panel (reporting.command_tracking_report.choose_command_handoff, run at the end of "
-                "training and by evaluate_stage_checkpoints), never by reward"
+        refusals.extend(
+            _handoff_choice_refusals(
+                root / "models",
+                kind=kind,
+                stage=stage,
+                gate=gate,
+                handoff_name=name,
+                handoff_digests=(digests["checkpoint_sha256"], digests["normalization_sha256"]),
+                certification_plan=report.get("plan"),
+                task=_current_task_sha256(root),
             )
-        else:
-            if choice.get("gate_kind") != kind or choice.get("gate_sha256") != gate:
-                refusals.append(
-                    f"stage {stage}'s handoff was chosen under gate {choice.get('gate_kind')!r} "
-                    f"{choice.get('gate_sha256')!r}, not the gate judged under ({gate}); choose it again under this "
-                    "gate (evaluate_stage_checkpoints does on the JUDGE branch)"
-                )
-            if (choice.get("checkpoint_sha256"), choice.get("normalization_sha256")) != (
-                digests["checkpoint_sha256"],
-                digests["normalization_sha256"],
-            ):
-                refusals.append(f"stage {stage}'s handoff choice names another pair than the handoff {name}")
-            stale = handoff_choice_candidates_problem(choice, root / "models")
-            if stale is not None:
-                refusals.append(
-                    f"stage {stage}'s handoff choice is no longer a choice among the stage's checkpoints ({stale}); "
-                    "choose it again (evaluate_stage_checkpoints does on the JUDGE branch)"
-                )
-            overlap = _selection_overlap_problem(choice.get("plan"), report.get("plan"))
-            if overlap is not None:
-                refusals.append(f"stage {stage}'s handoff choice {overlap}")
+        )
     task = _current_task_sha256(root)
     if task is None:
         refusals.append(
@@ -1421,12 +1528,6 @@ def _command_report_stage_refusals(
             refusals.append(
                 f"stage {stage} report rolled task {report.get('task_sha256')!r}, but the stage ran task {task}; a "
                 "panel under another [env] block, command or plant scores another task"
-            )
-        choice, _ = recorded_handoff_choice(root / "models")
-        if choice is not None and choice.get("task_sha256") != task:
-            refusals.append(
-                f"stage {stage}'s handoff was chosen on task {choice.get('task_sha256')!r}, not the task the stage "
-                f"ran ({task})"
             )
     env, missing = _recorded_stage_env(root)
     if env is None:
@@ -1827,8 +1928,22 @@ def _recovery_stage_gate(
         ]
 
     rail_failures = _recovery_reward_rail(curriculum, stage_results, stage=stage)
-    failures = [*result.failures, *rail_failures]
-    return bool(result.passed and not rail_failures), failures
+    # The handoff the panel rolled is the one the gated statistic chose (decision D-D80): a valid, current
+    # models/handoff_choice.json made under this gate, task and frozen resolution, on seeds the panel does not use.
+    from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
+    from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
+
+    choice_refusals = _chosen_handoff_refusals(
+        kind=RECOVERY_GATE_KIND,
+        stage=stage,
+        stage_dir=resolved_dir,
+        gate=gate_config_sha256(gate_config_view(curriculum)),
+        certification_plan={"seeds": sorted(int(seed) for seed in recovery_successes_by_seed)},
+        resolution_sha256=str(resolution.get("resolution_sha256")),
+        refuse_missing_pair=True,
+    )
+    failures = [*result.failures, *rail_failures, *choice_refusals]
+    return bool(result.passed and not rail_failures and not choice_refusals), failures
 
 
 def _reward_and_length_stage_gate(

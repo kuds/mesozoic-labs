@@ -202,14 +202,15 @@ def select_handoff_checkpoint(model_dir: Path) -> tuple[str, str, str] | None:
     vecnorm_path)`` or ``None`` when neither candidate is complete.
 
     A stage whose gate chooses its handoff by the gated statistic
-    (``command_tracking/v1``, decision D-D61) records the choice in
+    (``command_tracking/v1``, decision D-D61; ``stance_quality_heading/v1``
+    and ``recovery_quality/v1``, D-D80) records the choice in
     ``models/handoff_choice.json`` (:data:`HANDOFF_CHOICE_FILENAME`); a
     valid record (:func:`recorded_handoff_choice`: its schema, a pair in
     *model_dir* whose two files hash to the digests it records) names the
     pair returned, so every reader of the handoff -- the replays, the
     selected evaluation, the stage gate, the next stage's load, reuse and
     publication -- follows the one choice.  An invalid record is logged and
-    ignored, and the order above applies; the command-tracking judge
+    ignored, and the order above applies; the judge of each of those kinds
     refuses a handoff that is not the recorded choice, or a choice whose
     ranked pairs are no longer the stage's
     (:func:`handoff_choice_candidates_problem`), so a stale record certifies
@@ -301,7 +302,7 @@ def recorded_handoff_choice(model_dir: "str | Path") -> "tuple[dict[str, Any] | 
     Only the selected pair is hashed here (every reader of the handoff
     calls this); whether the other pairs the choice ranked are still the
     stage's is :func:`handoff_choice_candidates_problem`, which the
-    command-tracking judge and the code that makes the choice check.
+    judges of the choosing kinds and the code that makes the choice check.
     """
     from ..file_io import read_json_object
 

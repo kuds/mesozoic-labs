@@ -44,7 +44,7 @@ import pytest
 
 from environments.shared.command_tracking_panel import CommandPanelPlan, plan_command_panel
 from environments.shared.config import env_kwargs_record
-from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from environments.shared.curriculum import CurriculumManager
 from environments.shared.curriculum.checkpoints import (
     HANDOFF_CHOICE_FILENAME,
@@ -85,7 +85,6 @@ from environments.shared.reporting.command_tracking_report import (
     assemble_command_tracking_report,
     choose_command_handoff,
     command_tracking_stage_result,
-    handoff_candidates,
     write_command_tracking_report,
 )
 from environments.shared.reporting.csv_output import build_results_csv_rows
@@ -94,6 +93,7 @@ from environments.shared.reporting.gates import (
     evaluate_recorded_gate,
     evaluate_stage_gate,
 )
+from environments.shared.reporting.handoff_choice import handoff_candidates, shared_panel_seeds
 from environments.shared.reporting.stage_artifacts import _apply_stage_gate
 from environments.shared.reporting.summaries import _canonical_stage_summary
 from environments.shared.reporting.text_summaries import write_stage_summary
@@ -251,7 +251,7 @@ def _choose(
     name: str = "robust_best_model",
     curriculum: dict[str, Any] = WALK_CURRICULUM,
     *,
-    seed_start: int = report_module.HANDOFF_SELECTION_SEED_START,
+    seed_start: int = HANDOFF_SELECTION_SEED_START,
 ) -> dict:
     """Record *name* as the stage's handoff choice among every pair in it, under *curriculum*'s gate and the task,
     made on the selection panel planned from *seed_start* (as ``choose_command_handoff`` records it)."""
@@ -705,7 +705,7 @@ class TestHandoffChoice:
         stage_config = {"curriculum_kwargs": WALK_CURRICULUM, "env_kwargs": {"command_config": WALK_CONFIG}}
 
         def ensure() -> Any:
-            return stage_artifacts.ensure_command_handoff_choice(
+            return stage_artifacts.ensure_handoff_choice(
                 model_id=COMPSOGNATHUS_LONGIPES,
                 stage=2,
                 stage_config=stage_config,
@@ -721,7 +721,7 @@ class TestHandoffChoice:
         assert ensure() is not None and len(calls) == 2, "a choice made under another gate is made again"
         other = {"curriculum_kwargs": {"gate_kind": "stance_quality/v2"}, "env_kwargs": {}}
         assert (
-            stage_artifacts.ensure_command_handoff_choice(
+            stage_artifacts.ensure_handoff_choice(
                 model_id=COMPSOGNATHUS_LONGIPES, stage=2, stage_config=other, model_dir=models
             )
             is None
@@ -757,7 +757,7 @@ class TestHandoffChoice:
             (WALK_CONFIG, 2, PUBLICATION_SEED_START),
             # A rare stand family: at a stop probability of 0.002 the block 2042-3041 draws five stand episodes, so a
             # selection panel of six runs into the certification block and keeps its first stand seed (3739).
-            (replace(WALK_CONFIG, stop_probability=0.002), 6, report_module.HANDOFF_SELECTION_SEED_START),
+            (replace(WALK_CONFIG, stop_probability=0.002), 6, HANDOFF_SELECTION_SEED_START),
         ],
         ids=["the_certification_block", "a_rare_stand_family"],
     )
@@ -770,7 +770,7 @@ class TestHandoffChoice:
         models = directory / "models"
         selection = plan_command_panel(thresholds, config, seed_start=seed_start)
         certification = plan_command_panel(thresholds, config, seed_start=PUBLICATION_SEED_START)
-        assert report_module.shared_panel_seeds(selection.seeds, certification.seeds)
+        assert shared_panel_seeds(selection.seeds, certification.seeds)
         rolled: list[str] = []
         monkeypatch.setattr(report_module, "build_command_tracking_report", lambda *a, **k: rolled.append("x"))
         stage_config = {"curriculum_kwargs": curriculum, "env_kwargs": {"command_config": config}}
@@ -795,7 +795,7 @@ class TestHandoffChoice:
                 "gate_kind": COMMAND_TRACKING_GATE_KIND,
             }
         )
-        selection = plan_command_panel(provisional, design, seed_start=report_module.HANDOFF_SELECTION_SEED_START)
+        selection = plan_command_panel(provisional, design, seed_start=HANDOFF_SELECTION_SEED_START)
         certification = plan_command_panel(provisional, design, seed_start=PUBLICATION_SEED_START)
         assert selection.family_counts() == certification.family_counts() == {CRUISE_FAMILY: 20, STAND_FAMILY: 5}
         assert max(selection.seeds) < min(certification.seeds)
@@ -804,7 +804,7 @@ class TestHandoffChoice:
         """robust_best_model has the higher reward but fails; best_model passes; the final pair passes lower."""
         directory = _stage_dir(tmp_path)
         models = directory / "models"
-        selection_plan = plan_command_panel(WALK, WALK_CONFIG, seed_start=report_module.HANDOFF_SELECTION_SEED_START)
+        selection_plan = plan_command_panel(WALK, WALK_CONFIG, seed_start=HANDOFF_SELECTION_SEED_START)
         assert not set(selection_plan.seeds) & set(PLAN.seeds), "the selection draws never certify"
         cruise_seeds = [
             seed for seed, family in zip(selection_plan.seeds, selection_plan.families) if family == "cruise"

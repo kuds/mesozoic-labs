@@ -139,9 +139,10 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical curriculum --algorithm ppo \
   --trunk-from logs/<earlier_run> --output-dir logs/<new_run>
 
-# The recovery node, entering from a certified stance handoff (PPO-only)
+# The recovery node, entering from a certified stance handoff (PPO-only): the pair
+# 01_stance/models/handoff_choice.json names
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical train --stage recovery \
-  --algorithm ppo --load logs/<run>/01_stance/models/robust_best_model.zip \
+  --algorithm ppo --load logs/<run>/01_stance/models/<handoff>.zip \
   --load-mode initialize_next_stage
 ```
 

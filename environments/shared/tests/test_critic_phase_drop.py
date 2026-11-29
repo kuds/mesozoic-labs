@@ -476,6 +476,9 @@ def _tyrannosaurus_rex_configs() -> dict:
     for stage in (1, 2):
         configs[stage]["ppo_kwargs"].update(n_steps=64, batch_size=64, n_epochs=1)
     configs[1]["ppo_kwargs"]["critic_phase"] = True
+    # One seed per heading for the stance's end-of-training handoff choice (decision D-D80): a diagnostic key, in no
+    # gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
+    configs[1]["curriculum_kwargs"]["stance_report_episodes"] = 1
     return configs
 
 

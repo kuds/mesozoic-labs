@@ -345,6 +345,58 @@ def evaluate_recovery_gate_from_resolution(
         results.append(
             (controller_id, evaluate_recovery_gate(RecoveryPanel(outcomes, paired_null_differences=paired), thresholds))
         )
+    return _combined_null_results(results)
+
+
+def evaluate_recovery_selection(
+    resolution: Mapping[str, Any],
+    policy_successes_by_seed: Mapping[int, bool],
+    null_successes_by_controller: Mapping[str, Mapping[int, bool]],
+    *,
+    null_controller_id: str = "zero_action",
+):
+    """The frozen gate's verdict on a SELECTION panel: the handoff choice's ranking input (decision D-D80).
+
+    The same thresholds, comparison family and combination as
+    :func:`evaluate_recovery_gate_from_resolution`, but paired against the
+    required nulls rolled on the selection seeds
+    (*null_successes_by_controller*, each over exactly the policy panel's
+    seeds) rather than the frozen null manifest, which pairs only the
+    certification seeds.  It ranks candidates and certifies nothing: the
+    chosen pair is then judged on the frozen panel through the resolver's
+    own entry point.  Raises :class:`GateResolutionError` on a missing null
+    or a seed set that does not pair.
+    """
+    thresholds = thresholds_from_resolution(resolution)
+    required = required_paired_nulls(resolution, legacy_null=null_controller_id)
+    if resolution.get("evaluation_spec") is not None and thresholds.min_paired_success_delta_lcb is None:
+        raise GateResolutionError("the calibrated recovery comparison family requires a paired success threshold")
+    outcomes = tuple(outcome for _seed, outcome in sorted(policy_successes_by_seed.items()))
+    results: list[tuple[str, RecoveryGateResult]] = []
+    for controller_id in required:
+        paired = None
+        if thresholds.min_paired_success_delta_lcb is not None:
+            null_by_seed = null_successes_by_controller.get(controller_id)
+            if null_by_seed is None:
+                raise GateResolutionError(
+                    f"required paired null {controller_id!r} was not rolled on the selection panel "
+                    f"({sorted(null_successes_by_controller)})"
+                )
+            if set(null_by_seed) != set(policy_successes_by_seed):
+                raise GateResolutionError(
+                    f"selection panel seeds of null {controller_id!r} do not pair with the policy panel's"
+                )
+            paired = tuple(
+                float(policy_successes_by_seed[seed]) - float(null_by_seed[seed]) for seed in sorted(null_by_seed)
+            )
+        results.append(
+            (controller_id, evaluate_recovery_gate(RecoveryPanel(outcomes, paired_null_differences=paired), thresholds))
+        )
+    return _combined_null_results(results)
+
+
+def _combined_null_results(results: "list[tuple[str, RecoveryGateResult]]") -> RecoveryGateResult:
+    """One verdict over the comparison family: every null's result must pass, and the paired bound is the minimum."""
     if len(results) == 1:
         return results[0][1]
     first = results[0][1]

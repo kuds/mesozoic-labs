@@ -151,7 +151,9 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
   and a stamped sidecar of a legacy (unstamped) archive must record the parent's species, embodiment and width.
 - **What is written.** Into a fresh stage directory named as the stage's directory (`stage_dir_candidates`), outside
   the parent's run: `models/<handoff>.zip` + `models/<handoff>_vecnorm.pkl` under the parent's own handoff name
-  (`robust_best_model` or `best_model`, exactly one), byte-identical `models/<stage_label>_final.*` copies (what the
+  (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `models/handoff_choice.json` chose its
+  final pair, a walk or since decision D-D80 a six-heading stance or a recovery, gets that one pair as
+  `models/<stage_label>_final.*`), byte-identical `models/<stage_label>_final.*` copies (what the
   SB3 notebook's JUDGE branch fires on), `stage_config.json` whose run block carries the parent's `seed` / `n_envs`
   / `timesteps` (and `duration_seconds` when recorded), `hyperparameters_sha256`, the optional `label` and the eight
   `config.WIDEN_LINEAGE_KEYS` (`widened_from_path`, `widened_from_checkpoint_sha256`,

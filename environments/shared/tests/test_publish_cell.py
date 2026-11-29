@@ -51,7 +51,7 @@ import pytest
 
 from environments.shared.command_tracking_panel import plan_command_panel
 from environments.shared.config import env_kwargs_record, load_all_stages
-from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from environments.shared.curriculum import select_handoff_checkpoint
 from environments.shared.curriculum.checkpoints import HANDOFF_CHOICE_SCHEMA, write_handoff_choice
 from environments.shared.curriculum.command_tracking_evidence import COMMAND_TRACKING_PANEL_CSV
@@ -66,7 +66,6 @@ from environments.shared.replication import discover_replicates_for_run
 from environments.shared.reporting import save_result_bundle
 from environments.shared.reporting import write_training_summary as library_training_summary
 from environments.shared.reporting.command_tracking_report import (
-    HANDOFF_SELECTION_SEED_START,
     assemble_command_tracking_report,
     write_command_tracking_report,
 )

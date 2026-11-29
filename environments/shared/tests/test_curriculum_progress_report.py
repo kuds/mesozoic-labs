@@ -596,6 +596,9 @@ def _train(root: Path, monkeypatch, *, additions: bool) -> Path:
     # Past the settle window, so the posture is measured, and short enough for CI.
     stance["env_kwargs"]["max_episode_steps"] = int(stance["curriculum_kwargs"]["settle_steps"]) + 40
     stance["ppo_kwargs"].update(n_steps=256, batch_size=64, n_epochs=2)
+    # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a diagnostic key,
+    # in no gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
+    stance["curriculum_kwargs"]["stance_report_episodes"] = 1
     run = root / "run"
     run.mkdir(parents=True)
     (run / "provenance.json").write_text(

@@ -453,6 +453,7 @@ def _core_callbacks(tmp_path, monkeypatch, *, model_id, n_envs=4, save_freq=400)
             0,
             load_stage_config(TYRANNOSAURUS_REX, "stance"),
             model_id=model_id,
+            seed=42,  # a reseeded stance's evaluation needs the run's seed (decision D-D80 (3))
         )
     finally:
         eval_env.close()

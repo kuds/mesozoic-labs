@@ -8,6 +8,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] — Into the Wild (v0.4.0)
 
 ### Added
+- **The stance certificate and the recovery hand on the checkpoint their gate's
+  statistic chooses (decision D-D80).** A `stance_quality_heading/v1` or
+  `recovery_quality/v1` stage now chooses among `robust_best_model`,
+  `best_model` and the final pair as the walk does (D-D61): after training,
+  and on the JUDGE branch when the choice is missing or stale, each distinct
+  candidate is rolled on a selection panel from seed 2042 (the certification
+  panel's size, checked disjoint from it), judged by the stage's gate and
+  ranked by the kind's selection key (`stance_heading_gate.handoff_selection_key`,
+  `handoff_choice.recovery_selection_key`: passed, then the certifying
+  bound; a tie keeps the reward rule's order), and `models/handoff_choice.json`
+  records the winner, which every reader of the handoff follows. Two saves of
+  one policy (the same archive members and normalizer, whatever their save
+  times) are rolled once, and a stage whose candidates are all one policy
+  chooses it without a panel. The stance's
+  selection grid is the certificate's six headings, every candidate against
+  one statue grid rolled once per choice when the stance declares a
+  statue-relative bar (`stance_report.roll_stance_heading_grid(statue_cache=...)`;
+  the Triceratops robot declares none, so its choice rolls no statue); the recovery's
+  panel is paired against the frozen resolution's required nulls rolled on
+  the same seeds (`freeze_recovery_gate.roll_recovery_selection`,
+  `gate_resolver.evaluate_recovery_selection`), loads each candidate as the
+  stage's algorithm, and binds the frozen `resolution_sha256`. The judge refuses
+  such a stage whose handoff is not
+  that recorded, current choice (`gates._handoff_choice_refusals`, the walk's
+  checks, now shared). A selection costs about one six-heading policy grid per
+  distinct candidate, plus one statue grid where the stance declares a
+  statue-relative bar (about 7 and 6 minutes each on the T. rex on one CPU;
+  about 12 minutes a policy grid on the Triceratops robot, whose 1000-step
+  episode takes about 1.7 times the T. rex's), and an estimated 5 minutes
+  after a recovery. The choice runs in the training session, after the final
+  save. New module `reporting/handoff_choice.py`; `handoff_candidates` and
+  `shared_panel_seeds` move there and `HANDOFF_SELECTION_SEED_START` to
+  `constants` (`command_tracking_report` no longer exports them), and
+  `stage_artifacts.ensure_handoff_choice` replaces
+  `ensure_command_handoff_choice` as the one entry point for every kind.
 - **The 60 cm Triceratops robot, `triceratops_horridus/robot`: the eighth model and the seventh species (design
   record `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §8; the build's decision-log rows D32, D36, D41, D50-D56, D60 and
   D61).**
@@ -3740,6 +3775,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **A floor-truth stance's or a frozen-null recovery's in-training evaluation
+  rolls the same episodes every time (decision D-D80 (3)).** Its evaluation
+  env is reseeded with the run's evaluation seed (`seed + 1000`,
+  `train_base.in_training_evaluation_seed`) before every evaluation, as a live
+  walk's is (D-D62 (20)), so `best_model` and `robust_best_model` rank
+  checkpoints scored on the same spawns and push schedules instead of on new
+  draws each time. On the Triceratops robot the spawns, plant draws and delay
+  repeat too, but its evaluation-time observation noise, drawn every step from
+  one stream per seeded reset, repeats only while each earlier episode of the
+  evaluation lasts as many steps as before (the same holds on its live walk).
+  `stance_quality/v1` and `reward_and_length/v1` stances are
+  unchanged (the command line's curriculum advances them on the in-training
+  evaluation). A same-stage resume of a reseeded stage under another seed, or
+  a continuation of one recorded before the change, is refused, and
+  `stage_config.json` records `run.evaluation_seed` (`null` when
+  no evaluation is reseeded). The collapse backstop and the posture and hop
+  watches read these evaluations without their draw-to-draw noise.
+- **A stance certificate or recovery panel of an unchosen handoff is refused
+  (decision D-D80 (2)).** A heading-certified stage judged before this change
+  has no `handoff_choice.json`, so reusing it (rule 8 re-derives its
+  certificate) or re-judging it without first making the choice
+  (`backfill_gate_verdict.py`, a direct `evaluate_stage_gate`) refuses it; a
+  recovery-certified one is refused on such a re-judgment (reuse does not
+  re-judge a recovery). Plant note 24 had already stranded every such stage.
+  The JUDGE branch makes the choice for a node trained before the change.
+  `widen_checkpoint.py --from-stage-dir` refuses a six-heading stance or
+  recovery parent without a valid, current choice, as it refuses a walk's, so
+  a stance or recovery certified before the change is no longer widened from
+  its stage directory (its judge refuses it too; the explicit-pair form takes
+  the pair it is given), and a widened root records `run.evaluation_seed`.
+  Continuing a six-heading stance or recovery from a periodic checkpoint whose
+  record names no `run.evaluation_seed` (trained before the change) is
+  refused: its best trackers would carry over from evaluations drawn fresh
+  each time; a curated or SAC load, which seeds nothing, is not. These are
+  breaking changes, taken deliberately (the maintainer's word of 2026-11-28).
 - **One behavior a session, and the in-training evaluation every 100,000
   steps (decision D-D79, 2026-11-28).** The SB3 notebook's `BEHAVIOR = "auto"`
   (the model manifest's last deliverable, the walk on every model) is gone:

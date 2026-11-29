@@ -48,6 +48,9 @@ from environments.shared.stage_manifest import load_stage_manifest, stage_dirnam
 from .test_sb3_notebook_pins import RESUME_CELL_MARKER, _all_cell_sources, _cell, _define_node_budget
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
+#: The run block a stance trained since decision D-D80 records: its in-training evaluations restart from this seed
+#: (``train_base.in_training_evaluation_seed``), so a continuation of it is not refused as a pre-D-D80 record.
+RESEEDED: dict[str, int] = {"evaluation_seed": 1042}
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 
@@ -154,7 +157,12 @@ class TestOnlyAContinuationResumesInPlace:
     def _interrupted_stage(tmp_path: Path, record: str) -> tuple[Path, Path]:
         stage_dir = tmp_path / "run" / "01_stance"
         save_stage_config(
-            stage_dir, 1, load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)[1], "SAC", model_id=VELOCIRAPTOR_MONGOLIENSIS
+            stage_dir,
+            1,
+            load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)[1],
+            "SAC",
+            extra=RESEEDED,
+            model_id=VELOCIRAPTOR_MONGOLIENSIS,
         )
         target = stage_dir / record
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -200,7 +208,12 @@ class TestOnlyAContinuationResumesInPlace:
         stage_dir, checkpoint = self._interrupted_stage(tmp_path, record)
         # The record was saved as SAC above; resave it as PPO, the algorithm this resume trains.
         save_stage_config(
-            stage_dir, 1, load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)[1], "PPO", model_id=VELOCIRAPTOR_MONGOLIENSIS
+            stage_dir,
+            1,
+            load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)[1],
+            "PPO",
+            extra=RESEEDED,
+            model_id=VELOCIRAPTOR_MONGOLIENSIS,
         )
         with pytest.raises(_ConfigReached):
             _train_to_the_config_save(
@@ -465,7 +478,13 @@ class TestAResumeKeepsTheRecipe:
     def _recorded(tmp_path: Path, config: dict, *, label: str | None = None) -> tuple[Path, Path]:
         stage_dir = tmp_path / "run" / "01_stance"
         save_stage_config(
-            stage_dir, 1, config, "PPO", extra={"timesteps": 1_000}, label=label, model_id=VELOCIRAPTOR_MONGOLIENSIS
+            stage_dir,
+            1,
+            config,
+            "PPO",
+            extra={"timesteps": 1_000, **RESEEDED},
+            label=label,
+            model_id=VELOCIRAPTOR_MONGOLIENSIS,
         )
         checkpoint = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
         return stage_dir, checkpoint
@@ -734,7 +753,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
             1,
             load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)[1],
             "PPO",
-            extra={"timesteps": 1_000},
+            extra={"timesteps": 1_000, **RESEEDED},
             model_id=VELOCIRAPTOR_MONGOLIENSIS,
         )
         periodic = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
