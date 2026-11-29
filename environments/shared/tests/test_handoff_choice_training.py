@@ -90,13 +90,15 @@ def test_every_in_training_evaluation_rolled_the_same_episodes(trained_stance):
     assert len(set(first)) > 1  # the episodes differ from one another: one spawn per episode, every evaluation
 
 
-def test_the_certificate_scores_the_chosen_pair_and_is_admitted_with_its_choice(trained_stance):
-    from environments.shared.reporting import generate_stage_artifacts
+def test_the_certificate_scores_the_chosen_pair_and_is_admitted_with_its_choice(trained_stance, monkeypatch):
+    from environments.shared.reporting import generate_stage_artifacts, stage_artifacts
     from environments.shared.reporting.gates import stance_heading_report_refusals
     from environments.shared.result_bundle import sha256_file
     from environments.shared.species_registry import get_species_config
 
     config, stage_dir = trained_stance
+    # The report-only probe battery (about 300 episodes after the verdict) is not what this test checks.
+    monkeypatch.setattr(stage_artifacts, "_run_stance_probes", lambda **kwargs: None)
     generate_stage_artifacts(
         get_species_config(TYRANNOSAURUS_REX),
         config,
