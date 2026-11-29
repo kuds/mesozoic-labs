@@ -1,0 +1,358 @@
+<!-- Step sheet for the 60 cm robot's first stance on the main pipeline (model triceratops_horridus/robot, added by
+PR kuds/mesozoic-labs#708). Decisions D54 (review the stance bars, then run), D60 (the bars) and D61 (the notebook as
+it is, resumed in a second session if the cap stops it), DECISION_LOG.md. Its form follows the own-sensors sheet
+(runs/trike60-ownsensors_STEPS.md). Every notebook name and line below was checked against
+notebooks/sb3_training.ipynb at 79141337 (the file is unchanged in the PR's working tree on 29 Nov 2026); "cell N" is
+the 0-based cell index in the .ipynb file and "line L" a line of that cell's source. The two lines a stop prints before
+the runtime disconnects, "Flushing Google Drive writes..." and "Disconnecting runtime in 5 seconds...", are not the
+notebook's: environments/shared/notebook_runtime.py prints them (:42, :46), checked there at 79141337.
+
+PLACEHOLDERS FOR THE LEAD, all to be filled before this sheet is marked FINAL:
+  - <PR_HEAD>: the 40 hex characters of the PR #708 head commit, for a run before the merge only. It must declare the
+    four guards D60 added. 79141337 does not: on 29 Nov 2026 the four are in the branch's working tree
+    (configs/triceratops_horridus/robot/stance.toml:117-127), not committed. After the merge REPO_REF is "main".
+  - <RUNTIME>: the Colab runtime type (section 1).
+  - Before FINAL: the sixteen values of 2.2 and the six of 2.3 checked line by line against stance.toml at <PR_HEAD>
+    (and at main once #708 has merged); and the notebook name check (every notebook name and line this sheet quotes,
+    found in notebooks/sb3_training.ipynb; "88 strings checked, 0 missing" at 79141337 on 29 Nov 2026) re-run at
+    <PR_HEAD>, and at main after the merge, with its last line quoted here; and the same search for the two stop lines
+    in environments/shared/notebook_runtime.py at the same commits.
+  - The statue values in 2.2 are the 28 Nov 2026 panels'. The re-run at the final sixteen keys (29 Nov 2026; both
+    report files end on GATE: PASS, with the same values) is in the design record (§8, "Built in commit 5", "The
+    owner's review (D60, D61)") in the branch's working tree: once its commit exists, cite it in 2.2's header, then
+    remove this item.
+Remove this paragraph and the DRAFT line below when the sheet is FINAL. -->
+
+# Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
+
+*** DRAFT SHEET, NOT FOR USE YET: the commit and the runtime type are placeholders. I tell you when it is final. ***
+
+Everything here is a simulation on Google's computers. Nothing touches the robot. The policy this trains reads
+simulator state the robot's own sensors do not give, so it cannot run on the robot as it is (the robot's README,
+"Training").
+
+Three rules for the whole sheet (as before):
+  - If a line on screen differs from the line written here, stop and tell me. Send me the line (a screenshot is fine).
+  - Never change REPO_REF, SPECIES, EMBODIMENT, BEHAVIOR, ALGORITHM, N_ENVS, SEED, RUN_ID or CRITIC_PHASE of this run
+    because an error message seems to suggest it. Never delete, move or edit anything in the run's folder on your
+    Drive. I tell you when something changes.
+  - A run keeps its settings; a run is never extended. A second session only finishes the same run (section 4).
+
+
+## 1. WHAT RUNS
+
+    When:         after PR kuds/mesozoic-labs#708 merges into main, which is your call. To run before the merge,
+                  use the PR's head commit instead: only REPO_REF (3.4) and the address in 3.1 change.
+    The purpose:  train the stance of the robot model triceratops_horridus/robot (stand on four feet at the home
+                  pose for 20 s) with the main pipeline's notebook, notebooks/sb3_training.ipynb at REPO_REF, as it
+                  is (D61), and judge it
+                  with main's six-heading stance certificate under the bars you approved on 29 Nov 2026 (D60).
+                  One run, one seed, the stance only. The walk is a later session with a sheet of its own.
+    The code:     REPO_REF = "main" after the merge; before it, REPO_REF = "<PR_HEAD>".
+    The machine:  Runtime type <RUNTIME>. The time below was scaled from main's own Colab stances: the T. rex's two
+                  ran on a Colab L4 runtime; the Compsognathus robot's runtime type is not recorded.
+    The length:   11,000,000 steps, the stance's budget. Projected at about 16-24 hours on Colab, then about 0.8 h
+                  for the certificate and the result bundle. This is a projection, not a measurement on Colab: it
+                  scales a 4-CPU test machine's 517-525 steps per second (29 Nov 2026) by main's Colab stances, about
+                  15.6-17.0 h by the T. rex's and about 21.9-23.8 h by the Compsognathus robot's (D61; the robot's
+                  README, "Training"). A Colab session lasts about 24 hours (the notebook's section 5), so the stance
+                  may finish in one session, or the cap may stop it near the end: section 4 then finishes it in a
+                  second session.
+    Drive:        My Drive / mesozoic-labs / logs / triceratops_horridus / robot / ppo / trike60-main-stance1
+
+    The settings, all in the notebook's cells of section 1 and section 2 (3.4 and 3.5 below):
+      REPO_REF "main" (or "<PR_HEAD>"), SPECIES "triceratops_horridus", EMBODIMENT "robot", BEHAVIOR "stance",
+      ALGORITHM "ppo", N_ENVS 4, SEED 42, QUICK_TEST False, CRITIC_PHASE False, RUN_ID "trike60-main-stance1";
+      everything else as the notebook has it.
+
+
+## 2. HOW THE STANCE IS JUDGED, FIXED BEFORE THE RUN
+
+  2.1  THE RULE. The stance passes if and only if the notebook's certificate for it, main's six-heading stance
+       certificate (gate kind stance_quality_heading/v1), gives the verdict PASS under the bars in
+       configs/triceratops_horridus/robot/stance.toml at the commit of the session that judges it: the run's commit,
+       which a resume keeps (4.2 pins the second session to it). The bars are listed in 2.2. A PASS counts only if
+       stance.toml at the judging commit holds exactly the sixteen values of 2.2 and the six of 2.3: I check them
+       against that commit before anything is read, and if any differs, no pass is claimed and I tell you.
+       The certificate is rolled once, after training, on the checkpoint the notebook hands on (its "robust best"
+       when it has one). Nothing is judged during training. It plays the 40 seeds from 3042 at six headings (-90,
+       -45, 0, 45, 90 and 180 degrees, the whole scene turned). An episode is clean only if it reaches the
+       1000-step horizon and clears every per-episode bar of 2.2. At each heading the clean episodes must give a
+       95 % lower bound of at least 0.80 and the panel must clear the two rails; and a seed counts as clean only if
+       it is clean at all six headings, with the same 0.80 bound over the 40 seeds (37 clean seeds pass, 36 fail).
+       The verdict is shown in three places, all written by one judgement:
+         - on screen, in the notebook's section 6:
+             stance: gate PASSED (stance_quality_heading/v1); handoff <path>.zip
+           or, on a FAIL, three plain lines (3.9):
+             stance failed its curriculum gate: <the bars it failed>.
+             Flushing Google Drive writes...
+             Disconnecting runtime in 5 seconds...
+           (Colab may print a line of its own about Drive between the last two), after which the runtime is
+           released; a red "RuntimeError: stance failed its curriculum gate: ..." may or may not show after that;
+         - in the run's folder, 01_stance/gate_verdict.json, "passed": true or false;
+         - at the end of 01_stance/stance_heading_report.txt, "GATE: PASS" or "GATE: FAIL" with the bars it failed.
+       If they disagree, no pass is claimed, and I tell you.
+
+  2.2  THE BARS: sixteen keys (D60: the twelve approved as written and the four guards added at the T. rex's
+       values). Beside each, the statue's value: the robot doing nothing (zero action) in simulation, worst heading,
+       seeds 3042-3081 / out of sample 3082-3161, 28 Nov 2026, re-run at these sixteen keys on 29 Nov 2026 with the
+       same values (design record §8, "Built in commit 5"). It shows where each bar sits; it is not this run's result.
+
+       Per-episode bars (the window is steps 24-999 of the 1000; the settle is steps 5-23):
+         key                                value      in plain words                                     statue
+         min_all_feet_support               0.98       all four legs down on at least 98 % of the         1.000 / 1.000
+                                                       window's steps
+         max_touchdown_rate                 0.25       at most 0.25 touchdowns per foot per second        0 / 0
+         max_actuator_saturation_fraction   0.10       the most saturated drive commanded at the end      0 / 0
+                                                       of its range (|action| >= 0.99) on at most 10 %
+                                                       of the window's steps
+         max_settle_airborne_substeps       0          no 1 ms physics step in the settle with every      0 / 0
+                                                       leg unloaded
+         max_settle_peak_floor_force_bw     1.23       peak floor force in the settle at most 1.23        1.068 / 1.124
+                                                       body weights (nominal, 125.08 N)
+         max_window_displacement_m          0.0008     the body moves at most 0.8 mm across the floor     0.000196 m /
+                                                       over the window (about 19.5 s)                     0.000426 m
+         min_foot_load_share                0.17       the lightest foot carries at least 17 % of the     0.2153 / 0.2155
+                                                       floor load (an even share is 25 %)
+         max_foot_contact_fraction          0.02       one leg touching another (any part of either) on   0 / 0
+                                                       at most 2 % of the window's 1 ms physics steps
+                                                       (guard, D60)
+         max_phantom_support_fraction       0.05       touch reading a load the floor does not carry on   0 / 0
+                                                       at most 5 % of the window's steps (guard, D60)
+         max_nonfoot_load_fraction          0.02       at most 2 % of the window's floor load on parts    0 / 0
+                                                       that are not a leg (guard, D60)
+         max_episode_yaw_change_deg         25.0       the heading turns at most 25 degrees over the      0.594 / 0.658
+                                                       episode (guard, D60)                               degrees
+       The bound, the panel and the split:
+         min_eval_episodes                  40         seeds per heading, and seed groups                 40 / 80 seeds
+         min_clean_stance_lcb               0.80       the 95 % lower bound on clean episodes (2.1)       40/40, 0.928 /
+                                                                                                          80/80
+         min_avg_reward                     900.0      rail (D52, D40's number): mean episode reward      1500.0 / 1500.0
+         min_full_horizon_fraction          0.95       rail (D52, D40's number): share of episodes that   1.000 / 1.000
+                                                       reach the horizon
+         settle_steps                       24         the split between the settle and the window, not   settled by step
+                                                       a bar                                              6 / 8
+       Not taken (D60): a reward rail relative to the statue (min_avg_reward_statue_ratio) and the other candidate
+       checks. Not part of D60: the four sole bars stay out (they cannot be measured on this foot) and the hop watch
+       stays off (the implementer's choice; you did not ask for it).
+
+  2.3  THE COLLAPSE BACKSTOP, which can stop training early (stance.toml, the six collapse keys):
+         collapse_peak_floor_reference   1500.0      the statue's stance reward
+         collapse_peak_floor_fraction    0.45        so the floor is 675.0
+         collapse_peak_warmup_timesteps  1000000
+         collapse_min_evals              10
+         collapse_patience               10
+         collapse_drop_fraction          0.5
+       In plain words: the evaluations of the first 1,000,000 steps do not count as a peak; once at least 10
+       evaluations have run and the smoothed peak of the evaluation reward is above 675, ten evaluations in a row
+       each more than 50 % below that peak (about 1,000,000 steps at one evaluation every 100,000) stop the
+       training. A line starting "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still
+       rolls the certificate on the checkpoint it hands on, and that verdict decides, as in 2.1.
+
+  2.4  NOT PASSED. The stance has not passed if any of these holds:
+         (a) the verdict is FAIL;
+         (b) the backstop stopped training and the verdict after it is FAIL. A stop followed by PASS is still the
+             certificate's pass under 2.1; I report the stop beside it;
+         (c) the run ends with no verdict: no gate_verdict.json in 01_stance after section 4, for example when a
+             second session cannot finish the stance. Then nothing is judged and nothing about the bars is read from
+             the run; I tell you what happened and put the next step to you.
+
+  2.5  WHAT FOLLOWS. D40's revision of the stance bars with you follows this run whatever its verdict (D54, D60).
+       A failed stance is not re-judged under this sheet's bars, and no bar is changed to make it pass: it leads to
+       that revision. Whether revised bars are then applied to this run's checkpoints, which D54 allows after a
+       failed stance without training again, is part of that revision, decided with you then; it would be a new
+       verdict under new bars, not this one. A passed stance keeps its verdict: main publishes it and it is not
+       re-judged; changing its bars later means training the stance again, and any walk built on it (D54). The
+       0.8 mm drift bar is kept; if a stance that looks sound fails on it, it is revised after this run (D60).
+
+  2.6  WHAT ONE RUN SHOWS. If it passes, this run's certificate is the pass for this stance at the commit it ran at
+       (main's after the merge; before it, the PR head's): the bundle publishes it as certified (the stance declares
+       no number of certification seeds, so main's default of one applies). It is one seed. Any claim about the
+       robot beyond this run, for example that the 60 cm robot reliably learns this stance, needs at least a second
+       seed, which this sheet does not ask for yet. Nor is it a like-for-like comparison with the build's own runs:
+       at 4 environments an update takes half the build's samples (the robot's README, "Training").
+
+
+## 3. THE STEPS
+
+  3.1  Open this address:
+         after the merge:   https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb
+         before the merge:  https://colab.research.google.com/github/kuds/mesozoic-labs/blob/<PR_HEAD>/notebooks/sb3_training.ipynb
+       Expect a notebook titled "Mesozoic Labs — Stable-Baselines3 Training".
+
+  3.2  Menu File > Save a copy in Drive. Name the copy "trike60-main-stance1". Work in that copy, and use the same
+       copy for the second session if section 4 is needed.
+
+  3.3  Menu Runtime > Change runtime type. Choose <RUNTIME>. Save.
+
+  3.4  Section "1. Setup & Installation", its first code cell ("# Install dependencies ..."). Set:
+         REPO_REF           "main"          (before the merge: "<PR_HEAD>")
+
+  3.5  Section "2. Configuration", the code cell that starts "# ===== SPECIES SELECTION =====". Set exactly:
+         SPECIES            "triceratops_horridus"     (changed; in the menu)
+         EMBODIMENT         "robot"                    (changed; in the menu)
+         RUN_ID             "trike60-main-stance1"     (changed: a name of its own makes section 4 simpler)
+       and check that these read as the notebook has them:
+         ALGORITHM          "ppo"
+         N_ENVS             4                          (D61: keep 4; do not raise it)
+         SEED               42
+         VERBOSE            0
+         QUICK_TEST         False                      (off)
+         USE_GOOGLE_DRIVE   True
+         AUTO_DISCONNECT    True
+         BEHAVIOR           "stance"                   (in the menu)
+         TRUNK_FROM         "auto"
+         RETRAIN_FROM       ""
+         RUN_LABEL          ""
+         RUN_KIND           "certify"
+         CRITIC_PHASE       False                      (off: the notebook's default; the robot's README does not
+                                                        ask for it)
+
+  3.6  Leave every other cell as it is, in particular RESUME_STAGE = None (section 5's code cell), PUBLISH_RUN =
+       False (section 6, "Publish this run (opt-in)") and MANUAL_NODE = None (section 7).
+
+  3.7  Menu Runtime > Run all. Allow Google Drive when the storage cell asks.
+
+  3.8  Check these lines as they appear:
+       (a) Section 1:
+             Repository ref: main; commit: <40 characters>
+           Write the 40 characters down and send them to me (before the merge both read <PR_HEAD>). Then:
+             Colab setup complete (EGL rendering enabled).
+       (b) Section 2:
+             Model: Triceratops horridus (Robot)
+             Algorithm: PPO
+             Quick test mode: False
+             Behavior recipe: stance
+             Critic phase: off
+       (c) Section 3, the storage cell:
+             Google Drive mounted. Logs will be saved to: /content/drive/MyDrive/mesozoic-labs/logs
+             RUN_ID 'trike60-main-stance1' starts a NEW run of Triceratops horridus (Robot): species triceratops_horridus, embodiment robot, algorithm PPO, run tree ppo/ (certification).
+             Run directory: /content/drive/MyDrive/mesozoic-labs/logs/triceratops_horridus/robot/ppo/trike60-main-stance1 (new run: RUN_ID names no existing run)
+           If it says "RE-ENTERS the existing run" instead, stop and tell me.
+       (d) Section 3, the resolve cell:
+             Behavior 'stance' -> deliverable 'stance'; chain: stance
+           and in the table under it the row marked * is stance, with gate stance_quality_heading/v1. Then a line
+           that starts "Trunk record:". Write down the TRUNK_FROM value it names (expected: TRUNK_FROM = ""); section 4
+           needs it.
+       (e) Section 4, the zero-action table: the row "Triceratops horridus (Robot)" ends
+             OK — the statue passes the stance gate
+           "CHECK GATE" there instead: stop and tell me.
+       (f) Section 6:
+             # Node stance (stage 1): Stance — gate stance_quality_heading/v1
+           and a few lines later
+             Timesteps: 11,000,000
+           Then many hours with little on screen. Nothing to judge mid-run.
+
+  3.9  THE END, in section 6:
+         PASS:  stance: gate PASSED (stance_quality_heading/v1); handoff <path>.zip
+                then section 8 prints "Result bundle verified: complete" and "Training complete!", and
+                section 9 releases the runtime.
+         FAIL:  three plain lines, not red:
+                  stance failed its curriculum gate: <the bars it failed>.
+                  Flushing Google Drive writes...
+                  Disconnecting runtime in 5 seconds...
+                Colab may print a line of its own about Drive between the last two. Then the runtime is
+                released. A red "RuntimeError: stance failed its curriculum gate: ..." may or
+                may not show after that; either way gate_verdict.json and the end of stance_heading_report.txt
+                decide (2.1). Every file and the bundle were written to Drive first. It is a result, not a fault:
+                change nothing, and send me the lines.
+
+
+## 4. IF THE SESSION CAP STOPS THE STANCE: THE RESUME
+
+    Use this section when the Colab session cap, or a runtime lost with no red error, stops the stance before the
+    end lines of 3.9 (D61). Any other stop, with a red error, goes to section 5 first: tell me, and wait for me
+    before a resume.
+    This is the notebook's own resume, section "5. Resume an Interrupted Node (Colab runtime cap)". A stance cut off
+    has its periodic checkpoints (one every 100,000 steps, the newest five kept) and no final pair; the resume
+    continues from the newest intact one, so usually about 100,000 steps are trained again, more if the newest
+    checkpoint was cut off (4.6 d).
+
+  4.1  Open the same copy of the notebook (3.2). Before you run anything: File > Download > Download .ipynb, and
+       send it to me. It holds the first session's outputs, the first session's log, which Run all replaces. It
+       starts in a fresh runtime. Change nothing on Drive.
+
+  4.2  Section 1: REPO_REF = the 40 characters of the first session's "Repository ref" line (3.8 a), after the
+       merge as before it, not "main", so that the code and the bars cannot move between the two sessions. The
+       notebook allows this (its section 5, step 1: pinning the git_commit the stance's stage_config.json records,
+       which is that commit).
+
+  4.3  Section 2: every value as in 3.5, unchanged (RUN_ID "trike60-main-stance1", the interrupted run; RUN_LABEL "";
+       SPECIES, EMBODIMENT, BEHAVIOR, SEED, RUN_KIND, QUICK_TEST and CRITIC_PHASE as there; RETRAIN_FROM ""), except
+       one: TRUNK_FROM = the value the first session's "Trunk record:" line named (3.8 d; expected ""), never "auto".
+       That is the notebook's step 1.
+
+  4.4  Section 5's code cell, the one that starts "# ===== RESUME AN INTERRUPTED STAGE": set
+         RESUME_STAGE = "stance"
+       (The chain loop's message for a cut-off stance names it by its stage number, RESUME_STAGE = 1: the same node.)
+
+  4.5  Menu Runtime > Run all. Allow Google Drive.
+
+  4.6  Check:
+       (a) Section 1: "Repository ref: <the 40 characters of 4.2>; commit: <the same 40 characters>"; send it to me.
+       (b) The storage cell:
+             RUN_ID 'trike60-main-stance1' RE-ENTERS the existing run of Triceratops horridus (Robot): ...
+             Run directory: ... (re-entering run 'trike60-main-stance1': holds 01_stance; bundle status none)
+       (c) The resolve cell: "Trunk record:  ... names TRUNK_FROM = "<the value of 3.8 d>", this session's trunk."
+       (d) Section 5:
+             Resuming 'stance' (stage 1) from .../01_stance/models
+             Newest intact periodic checkpoint: .../stage1_<steps>_steps.zip
+             Checkpoint steps: <steps> of 11,000,000 — remaining budget: <rest>
+           "WARNING: skipping ..." lines before it are fine (the cell falls back to an older intact checkpoint).
+           With REPO_REF as in 4.2 no "WARNING: 'stance' recorded git_commit ..." line should appear; if one does,
+           let it run and send me the line (I then check the bars at the judging commit, 2.1). If the cell instead
+           says "Nothing to resume: 'stance' already holds ...", the first session had finished training; let it
+           run.
+       (e) Section 6: "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the end as in 3.9.
+
+  4.7  Tell me it happened, with these lines. If the cap stops the second session too, tell me before a third.
+
+
+## 5. MESSAGES THAT MEAN: STOP AND TELL ME
+
+    Any red error other than the FAIL lines of 3.9; any line that starts "Refusing"; "CHECK GATE" in the zero-action
+    table; "RE-ENTERS" in the first session; a "Repository ref" commit other than the one I name (before the merge)
+    or, in a second session, other than the first session's;
+    "Result bundle is publishable but not complete"; anything else in red except pip's dependency warnings.
+    If, without RESUME_STAGE set, section 6 says the stance "holds checkpoints but no completed stage ... an
+    interrupted node", the stance was cut off: follow section 4.
+    Do not change any value, do not delete anything. Send me the line.
+
+
+## 6. WHAT TO SAVE AND SEND ME
+
+    - Leave the whole run folder on Drive as it is; I read it there:
+        My Drive / mesozoic-labs / logs / triceratops_horridus / robot / ppo / trike60-main-stance1 /
+    - Send me, after each session: the notebook copy with its outputs (File > Download > Download .ipynb), which is
+      that session's training log; its "Repository ref" line; the end lines of 3.9; and any line from section 5.
+    - What the folder holds, for the record (docs/DRIVE_LAYOUT.md in the repository):
+        the run: provenance.json, plant_identity.json, trunk_run.json, zero_action_baseline.json, training_summary.txt
+          and the result bundle (artifact_manifest.json, collected_results.csv, and summary.json when the stance is
+          certified);
+        01_stance/, among its files: stage_config.json (the recipe, and the commit the stance trained at),
+          task_fingerprint.json, plant_identity.json, gate_verdict.json, the certificate (stance_heading_report.txt,
+          stance_heading_report.json, stance_heading_panel_selected.csv) and its sidecar handoff_in_training.json,
+          evaluation_selected.csv, evaluation_final.csv, the training logs (progress.json, evaluations.npz,
+          diagnostics.npz, eval_episodes.csv, train_episodes.csv, gate_progress.npz, policy_probe.npz, metrics.json,
+          tensorboard/), stage_summary.txt, figures/, replays/ and models/ (the checkpoints);
+        beside the run, in .../triceratops_horridus/robot/: reports/ (the run's report and the model's run index) and
+          zero_action_baselines/.
+
+
+## 7. WHAT I DO WITH IT (not for you to do)
+
+    - The run folder copied into my working storage, and every file checked against the sha256 that
+      artifact_manifest.json records for it.
+    - First the record: the commit of each session (each "Repository ref" line, and stage_config.json's git_commit);
+      the sixteen keys of 2.2 and the backstop of 2.3 in stance.toml at the judging commit, line by line; SEED 42,
+      N_ENVS 4, CRITIC_PHASE off; the bundle's status. Any difference is told to you before anything is read.
+    - Then the verdict as 2.1 reads it, quoted from the tools' own output (gate_verdict.json and the last lines of
+      stance_heading_report.txt), with each heading's result.
+    - The checkpoints are files from outside the repository, so I treat them as untrusted. Each is opened only after
+      its sha256 matches artifact_manifest.json, and only through the repository's own loaders, main's
+      environments/shared/policy_loading.py (load_sb3_model, load_sb3_checkpoint), the path the notebook itself uses;
+      never with PPO.load, VecNormalize.load or pickle.load called directly. load_sb3_model never runs the pickled
+      code stored in a model archive; the normalisation file is still a pickle, which is why its hash is checked
+      first.
+    - Then D40's revision of the bars with you (2.5). The walk comes after it, in a session of its own, after the
+      warm-start noise scan on a certified stance (the robot's README, "Training").
