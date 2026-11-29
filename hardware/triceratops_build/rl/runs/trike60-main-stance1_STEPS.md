@@ -18,11 +18,11 @@ THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
   - The notebook name check (every notebook name and line this sheet quotes, found in notebooks/sb3_training.ipynb)
     at 5bfea296: "88 strings checked, 0 missing"; and the lines the library prints (notebook_runtime.py,
     zero_action_baseline.py, trunk_record.py, early_stopping.py, stance_report.py, the bundle audit's
-    "canonical-valid", baseline_watch.py) with the notebook lines added after the reviews: "16 more strings checked,
-    0 missing".
+    "canonical-valid", baseline_watch.py, ancestors.py) with the notebook lines added after the reviews: "23 more
+    strings checked, 0 missing".
     SB3's GPU warning (3.8 f) is SB3's own (stable_baselines3/common/on_policy_algorithm.py; the same text in
     2.9.0, the version Colab installs under the repository's constraints.txt, and in 2.9.2).
-  - The three digests of 2.1 at 5bfea296: the robot stance's task_sha256 and gate_sha256 in
+  - The three digests of 2.1 at 5bfea296: the robot stance's task_sha256 and gate_sha256 in the committed
     configs/digest_snapshot.generated.txt, and the measurement, task and gate in the header of a one-seed zero-action
     stance_gate_report.py run on that tree (its verdict is FAIL, as one seed is fewer than the 40 the bound needs;
     only the header is read): "5 digests checked, 0 differ".
@@ -30,8 +30,9 @@ THE LEAD'S CHECKS BEFORE USE, done at the PR head on 29 Nov 2026:
     lead sends it.
   - Reviews (29 Nov 2026, independent lenses on this sheet at 5bfea296): the second review's 29 findings, 1 high (the
     PASS line of 3.9 named the bundle status "complete", which the notebook prints as "canonical-valid"); a recheck
-    of those fixes found 2 more high items (the same one: the stop rule missed the second session, which trains in
-    section 5), 3 medium and 6 low. All are fixed in this version.
+    of those fixes, 15 findings (2 high, both the stop rule missing the second session, which trains in section 5;
+    4 medium; 9 low); a second recheck, 12 findings (1 high: the flush cell section 5 added would have stayed in
+    the copy the second session runs; 3 medium; 8 low). All are fixed in this version.
 -->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
@@ -49,8 +50,9 @@ Three rules for the whole sheet (as before):
     because an error message seems to suggest it. Never delete, move or edit anything in the run's folder on your
     Drive. I tell you when something changes.
   - A run keeps its settings; a run is never extended. A second session only finishes the same run (section 4).
-What "stop" means in this sheet: until the run reaches its training (or, in a second session, its judging), stop
-means menu Runtime > Interrupt execution, then change nothing and tell me. That point is, in a first session, the
+What "stop" means in this sheet: until the run reaches its training (in a second session, the training of the rest,
+or its judging when nothing is left to train), stop means menu Runtime > Interrupt execution, then change nothing and
+tell me. That point is, in a first session, the
 line "Timesteps: 11,000,000" of section 6 (3.8 f); in a second session, the line in section 5 that starts "Checkpoint
 steps:" or "Nothing to resume:" (4.6 d). Once that line has appeared, never interrupt the run: let it go on, and send
 me any line that differs. A red error stops the notebook by itself; then follow section 5.
@@ -124,7 +126,10 @@ me any line that differs. A red error stops the notebook by itself; then follow 
            released; a red "RuntimeError: stance failed its curriculum gate: ..." may or may not show after that;
          - in the run's folder, 01_stance/gate_verdict.json, "passed": true or false;
          - at the end of 01_stance/stance_heading_report.txt, "GATE: PASS" or "GATE: FAIL" with the bars it failed.
-       If they disagree, no pass is claimed, and I tell you.
+       If they disagree, no pass is claimed, and I tell you. In one case the screen line is not printed: a second
+       session that finds the stance already judged (4.6 d, "a gate verdict"). Then gate_verdict.json and the end of
+       stance_heading_report.txt decide, read as above, and the result bundle is written afterwards with the
+       notebook's publish cell, with you, before anything is claimed.
 
   2.2  THE BARS: sixteen keys (D60: the twelve approved as written and the four guards added at the T. rex's
        values). Beside each, the statue's value: the robot doing nothing (zero action) in simulation, worst heading,
@@ -180,8 +185,8 @@ me any line that differs. A red error stops the notebook by itself; then follow 
        In plain words: the peak is the highest median of five evaluations in a row, all from step 1,000,000 on.
        Once at least 10 evaluations have run and that peak is at least 675, ten evaluations in a row each more than
        50 % below it (about 1,000,000 steps at one evaluation every 100,000) stop the training. A line starting
-       "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still
-       rolls the certificate on the checkpoint it hands on, and that verdict decides, as in 2.1.
+       "EvalCollapseEarlyStop: stopping training at step" then appears. The notebook still rolls the certificate on
+       the checkpoint it hands on, and that verdict decides, as in 2.1.
        Also fixed in stance.toml, and checked with the rest: gate_schema_version 1, gate_kind
        "stance_quality_heading/v1", timesteps 11000000, statue_constants_physics_revision 1 (the physics revision
        the 1500.0 was measured on) and required_consecutive 3 (in the file's words, "scheduler hysteresis only";
@@ -205,17 +210,16 @@ me any line that differs. A red error stops the notebook by itself; then follow 
        this run (D60).
 
   2.6  WHAT ONE RUN SHOWS. If it passes, this run's certificate is the pass for this stance at the commit it ran at
-       (main's after the merge; before it, the PR head's): the bundle publishes it as certified (the stance declares
-       no number of certification seeds, so main's default of one applies). It is one seed. Any claim about the
-       robot beyond this run, for example that the 60 cm robot reliably learns this stance, needs at least a second
-       seed, which this sheet does not ask for yet. The robot doing nothing also passes these bars in simulation
-       (2.2, 29 Nov 2026), and each bar sits with a margin beyond the statue's value. So a PASS shows only that the
-       trained policy, in simulation, stays within limits that standing still also meets; it may stand less cleanly
-       than the statue and still pass. The four guards have not been shown to refuse a cheat stance on four feet (the
-       robot's README, "Training").
-       Nor is it a like-for-like comparison with the build's own runs: it uses SB3's Tanh activation, not the
-       build's ELU (D43), and at 4 environments an update takes half the build's samples (the robot's README,
-       "Training").
+       (main's after the merge; before it, the PR head's): the bundle publishes it as certified (the stance declares no
+       number of certification seeds, so main's default of one applies). It is one seed. Any claim about the robot
+       beyond this run, for example that the 60 cm robot reliably learns this stance, needs at least a second seed,
+       which this sheet does not ask for yet. The robot doing nothing also passes these bars in simulation (2.2, 29 Nov
+       2026), and every bar but one sits with a margin beyond the statue's value (the settle's airborne bar, 0, equals
+       it). So a PASS shows only that the trained policy, in simulation, stays within limits that standing still also
+       meets; it may stand less cleanly than the statue and still pass. The four guards have not been shown to refuse a
+       cheat stance on four feet (the robot's README, "Training"). Nor is it a like-for-like comparison with the
+       build's own runs: it uses SB3's Tanh activation, not the build's ELU (D43), and at 4 environments an update
+       takes half the build's samples (the robot's README, "Training").
 
 
 ## 3. THE STEPS
@@ -293,7 +297,8 @@ me any line that differs. A red error stops the notebook by itself; then follow 
            "CHECK GATE" there instead: stop and tell me.
        (f) Section 6:
              # Node stance (stage 1): Stance — gate stance_quality_heading/v1
-           and a few lines later
+           then a line "Not reusing 'stance' from ...: ... has no stage directory for 'stance' ..." (expected for a
+           new run), and a few lines later
              Timesteps: 11,000,000
            Then many hours with little on screen. Nothing to judge mid-run, and from here on nothing is interrupted
            (What "stop" means, above). Expected, and not a reason to change anything:
@@ -326,7 +331,9 @@ me any line that differs. A red error stops the notebook by itself; then follow 
     Use this section when the Colab session cap stops the stance before the end lines of 3.9 (D61): a disconnect
     with no red error about 24 hours after the time you noted in 3.7. If the runtime is lost earlier with no red
     error, tell me first; it is usually the same resume, and I tell you. Any stop with a red error goes to section 5
-    first: tell me, and wait for me before a resume.
+    first: tell me, and wait for me before a resume. If the PASS line of 3.9 ("stance: gate PASSED ...") appeared
+    before the disconnect, the stance is judged and its bundle written: do not resume; download the notebook copy
+    (section 6) and tell me.
     This is the notebook's own resume, section "5. Resume an Interrupted Node (Colab runtime cap)". A stance cut off
     has its periodic checkpoints (one every 100,000 steps, the newest five kept) and no final pair; the resume
     continues from the newest intact one, so up to about 100,000 steps are trained again (the steps since that
@@ -335,8 +342,9 @@ me any line that differs. A red error stops the notebook by itself; then follow 
   4.1  Open the same copy of the notebook (3.2). Before you run anything: File > Download > Download .ipynb, and
        send it to me. It holds the first session's outputs, the first session's log, which Run all replaces. It
        starts in a fresh runtime: if the old runtime is still connected, release it after the download as section 5
-       says (the Drive flush first). Then menu Runtime > Change runtime type: L4 GPU, as in 3.3, with the same rule
-       if it is not offered or cannot connect. Change nothing on Drive.
+       says (the Drive flush first). Check that the copy holds no cell you added; if one is left, delete it (click
+       in it, then menu Edit > Delete selected cells) and tell me. Then menu Runtime > Change runtime type: L4 GPU,
+       as in 3.3, with the same rule if it is not offered or cannot connect. Change nothing on Drive.
 
   4.2  Section 1: REPO_REF = the 40 characters of the first session's "Repository ref" line (3.8 a), after the
        merge as before it, so that the code and the bars cannot move between the two sessions (typed as in 3.4). The
@@ -364,8 +372,10 @@ me any line that differs. A red error stops the notebook by itself; then follow 
        (d) Section 5:
              Resuming 'stance' (stage 1) from .../01_stance/models
              Newest intact periodic checkpoint: .../stage1_<steps>_steps.zip
+             Matched VecNormalize:              .../stage1_vecnormalize_<steps>_steps.pkl
              Checkpoint steps: <steps> of 11,000,000 — remaining budget: <rest>
-           "WARNING: skipping ..." lines before it are fine (the cell falls back to an older intact checkpoint).
+           "WARNING: skipping ..." lines before it are fine (the cell falls back to an older intact checkpoint), and
+           so is a line "(<N> newer candidate(s) skipped as incomplete/corrupt — see warnings above)" after it.
            With REPO_REF as in 4.2 no "WARNING: 'stance' recorded git_commit ..." line should appear; if one does,
            let it run and send me the line (I then check the bars at the judging commit, 2.1). If the cell instead
            says "Nothing to resume: 'stance' already holds", it depends on what follows:
@@ -373,10 +383,12 @@ me any line that differs. A red error stops the notebook by itself; then follow 
              - "... a gate verdict ...": the first session had also judged the stance; there is no "Judging" line
                after it. Let it run, change nothing (not RUN_ID, whatever a message says), and send me every line
                from here to the end; a red error then goes to section 5.
-       (e) After "Checkpoint steps:", section 5 trains the rest: a block like 3.8 f's with "Timesteps: <rest>", then
-           hours with little on screen. Expected, and not a reason to change anything: the GPU UserWarning, lines
-           that start "EvalCollapseEarlyStop:" or "BaselineProgress:" (3.8 f), and "WARNING: the final pair of
-           'stance' is incomplete ..." (the cap struck during the final save). Let it run.
+       (e) After "Checkpoint steps:", section 5 trains the rest: a block between two lines of "=" with "Node stance
+           (stage 1): Stance (ppo)", "Timesteps: <rest>" and "VecNormalize loaded from: ...", then hours with little
+           on screen, ending with "Final model saved to: .../stage1_final.zip". Expected, and not a reason to change
+           anything: the GPU UserWarning, lines that start "EvalCollapseEarlyStop:" or "BaselineProgress:" (3.8 f),
+           and "WARNING: the final pair of 'stance' is incomplete ..." (the cap struck during the final save). Let it
+           run.
        (f) Section 6: "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the end as in 3.9.
 
   4.7  Tell me it happened, with these lines. If the cap stops the second session too, tell me before a third.
@@ -392,10 +404,15 @@ me any line that differs. A red error stops the notebook by itself; then follow 
     interrupted node", the stance was cut off: change nothing, tell me and wait; I send you to section 4.
     Do not change any value, do not delete anything. Send me the line. Leave the tab and the runtime as they are
     until I answer; I tell you when to release it. If you must release it before I answer, do as the notebook
-    itself says before deleting a runtime: download the notebook (File > Download > Download .ipynb); menu Insert >
-    Code cell; paste  from google.colab import drive; drive.flush_and_unmount()  and run that cell, and wait until
-    it finishes; then menu Runtime > Disconnect and delete runtime, and tell me you did. Deleting the runtime
-    without that flush can lose the end of a file the run was still writing to Drive.
+    itself says before deleting a runtime:
+      1. Download the notebook (File > Download > Download .ipynb).
+      2. Menu Insert > Scratch code cell (a cell beside the notebook that is not saved in it). Paste this line into
+         it, run it, and wait until it finishes:
+           from google.colab import drive; drive.flush_and_unmount()
+      3. If you used a normal code cell instead, delete it now (click in it, then menu Edit > Delete selected
+         cells): the copy must keep only the notebook's own cells (3.6), as the second session runs all of them.
+      4. Menu Runtime > Disconnect and delete runtime, and tell me you did.
+    Deleting the runtime without that flush can lose the end of a file the run was still writing to Drive.
 
 
 ## 6. WHAT TO SAVE AND SEND ME
@@ -432,11 +449,11 @@ me any line that differs. A red error stops the notebook by itself; then follow 
       its sha256 matches artifact_manifest.json, and only through the repository's own loaders, main's
       environments/shared/policy_loading.py (load_sb3_model, load_sb3_checkpoint), the path the notebook itself uses;
       never with PPO.load, VecNormalize.load or pickle.load called directly. load_sb3_model puts its own values (the
-      stage config's, or SB3's defaults) in place of the schedules the archive stores, instead of unpickling them,
-      but SB3 still unpickles the archive's other members, so a model
-      archive, like the normalisation file, is a pickle. The sha256 check shows that each file is the one the bundle
-      sealed, not that it is safe; the folder is read only from your own Drive, and the files are opened only in a
-      throwaway working copy.
+      stage config's, or the loader's own inference values) in place of the schedules the archive stores, instead
+      of unpickling them, but SB3 still unpickles the archive's other members, so a model archive, like the
+      normalisation file, is a pickle. The sha256 check shows that each file is the one the bundle sealed, not that
+      it is safe; the folder is read only from your own Drive, and the files are opened only in a throwaway
+      working copy.
     - Then D40's revision of the bars with you (2.5). The walk needs a certified stance, then the warm-start noise
       scan on it, then a session of its own (the robot's README, "Training"; main's docs/NEXT_STEPS.md). Whether it
       waits for the revision is yours to decide then: no decision sets that order, and a revision after a walk
