@@ -46,6 +46,9 @@ after PR #710), 29 Nov 2026:
     banner against section 1's "When", 2.5 against D60 on a handoff-only FAIL, and 4.2 on a stance started at
     f6d29060), all fixed; a narrow recheck of those fixes: no high or medium, 6 low wording items, all fixed in
     this version, which is marked FINAL.
+  - Section 8 (D62, the second seed, 29 Nov 2026, written while seed 42 trained): an independent check by two lenses
+    at 3b6b4576 found 14 items, 1 high (nothing made the owner confirm which run a tab belongs to before acting) and
+    7 marked medium (among them the wrong-SEED refusal, which the storage cell gives, not the trainer), all fixed.
 -->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
@@ -78,8 +81,8 @@ notebook by itself; then follow section 5.
     The purpose:  train the stance of the robot model triceratops_horridus/robot (stand on four feet at the home
                   pose for 20 s) with the main pipeline's notebook, notebooks/sb3_training.ipynb at REPO_REF, as it
                   is (D61), and judge it with main's six-heading stance certificate under the bars you approved on
-                  29 Nov 2026 (D60). One run, one seed, the stance only. The walk is a later session with a sheet of
-                  its own.
+                  29 Nov 2026 (D60). One run, one seed, the stance only; section 8 adds a second seed in its own
+                  run (D62). The walk is a later session with a sheet of its own.
     The code:     one commit of main, 40 characters, used both in the address (3.1) and in REPO_REF (3.4):
                     3b6b4576be686c7dff047a21f0d1399eabed550f (3b6b4576, main after PR #710, 29 Nov 2026).
                   It holds main's decision D-D80 (the handoff choice of 2.1), which this sheet describes. Do not use
@@ -261,8 +264,8 @@ notebook by itself; then follow section 5.
        main's default of one applies). It certifies one checkpoint, the one handoff_choice.json names: the best of
        up to three on the 40 seeds from 2042 (2.1). The certificate's 40 seeds from 3042 played no part in that
        choice, and that same checkpoint is the one the walk later starts from. It is one seed. Any claim about the robot
-       beyond this run, for example that the 60 cm robot reliably learns this stance, needs at least a second seed,
-       which this sheet does not ask for yet. The robot doing nothing also passes these bars in simulation (2.2,
+       beyond this run, for example that the 60 cm robot reliably learns this stance, needs at least a second seed:
+       section 8 (D62) adds one, read as 8.4 says. The robot doing nothing also passes these bars in simulation (2.2,
        29 Nov 2026), and every limit but one sits with a margin beyond the statue's value (the settle's airborne bar,
        0, equals it; min_eval_episodes, 40, is the panel's size, as the statue's was). So a PASS shows only that the
        trained policy, in simulation, stays within limits that standing still also meets; it may stand less cleanly
@@ -437,7 +440,8 @@ notebook by itself; then follow section 5.
        handoff choice, which the walk on today's main cannot take. Resumed at 3b6b4576 instead, a stance cut off
        during training is refused with a red error that says ".../01_stance/stage_config.json records no
        run.evaluation_seed: the stage was trained before decision D-D80"; one cut off after its final save is not
-       refused. That red error, or "... records run.seed ...", is section 5.
+       refused. That red error is section 5, and so is the storage cell's "ResultBundleError: run directory already
+       belongs to a different run: ..." if SEED or another setting differs from the first session (8.3).
 
   4.3  Section 2: every value as in 3.5, unchanged (RUN_ID "trike60-main-stance1", the interrupted run; RUN_LABEL "";
        SPECIES, EMBODIMENT, BEHAVIOR, SEED, RUN_KIND, QUICK_TEST and CRITIC_PHASE as there; RETRAIN_FROM ""), except
@@ -571,40 +575,83 @@ notebook by itself; then follow section 5.
 ## 8. THE SECOND SEED (D62): SEED 43, RUN_ID trike60-main-stance2
 
     D62: a second seed of this stance, in parallel with the first, decided 29 Nov 2026 once the first had started.
-    Do not start it until I tell you this section is checked. What changes against sections 1-7, and nothing else:
-      - A second Colab session, beside the first; the first session goes on untouched. Use a separate copy of the
-        notebook: in 3.2 name it "trike60-main-stance2", and use that copy for this seed's second session too.
-      - 3.5: RUN_ID "trike60-main-stance2" and SEED 43 (changed from 42). Every other value as in 3.5, and REPO_REF
-        the same commit of section 1, 3b6b4576be686c7dff047a21f0d1399eabed550f.
-      - The machine: a second L4 GPU session at the same time, about twice the compute units while both run. If
-        Colab will not connect a second GPU session, run nothing in this copy and tell me; the first run is not
-        affected.
-      - The lines: wherever the sheet shows trike60-main-stance1, this run shows trike60-main-stance2 (3.8 c, the
-        Drive folder of sections 1 and 6, 4.3, 4.6 b). Check the RUN_ID letter by letter. Everything else reads
-        as in 3.8, with one difference in the files: stage_config.json records run.evaluation_seed 1043 (SEED +
-        1000), not 1042 (sections 6 and 7).
-      - The selection grid of the handoff choice (2042-2081) and the certificate's seeds (3042-3081) are the same as
-        the first run's: the code fixes them, not SEED.
-      - This seed's second session, if the cap stops it (section 4): the same steps in this copy, with RUN_ID
-        "trike60-main-stance2" and SEED 43. Never SEED 42 there: a resume under another SEED is refused with a red
-        error that says "... records run.seed 43, and this same-stage resume ... was given seed 42" (section 5).
-      - Both runs write into the model's folder on Drive (.../triceratops_horridus/robot/): each into its own run
-        folder, and both into zero_action_baselines/ (files named by the time they are written) and reports/ (each
-        run's report and the model's run index, written when a run ends). Nothing else is shared.
+    Do not start it until I tell you this section is checked.
 
-    THE TWO-SEED READING, fixed before seed 43 starts:
-      - Each run is judged on its own by 2.1-2.4, under the same bars and with the same checks (I check each run's
-        judging commit, report and files as 2.1 and section 7 say).
-      - Both PASS: the stance passes on two of two seeds at these bars, in simulation, at 3b6b4576. Still no claim
-        about the real robot, and none beyond these two seeds.
-      - One PASS and one FAIL: it passes on one seed of two, which is not a robust stance at these bars. The passed
-        run keeps its certificate (2.5, 2.6); the FAIL goes to D40's revision with the other.
-      - Both FAIL: not learned on either seed under these bars; D40's revision follows (2.5).
-      - A run that ends with no verdict (2.4 c), or with a FAIL that names only the handoff choice (3.9), counts as
-        no seed: the reading then rests on one seed, and I say so.
-      - Which run the walk later starts from is not decided here; the walk's own sheet names it. (Left to
-        TRUNK_FROM "auto", the notebook takes the run whose certified stages cover the most of the chain, and on a
-        tie the greatest run directory name, so trike60-main-stance2 if both pass; the walk's sheet pins it
-        instead.)
-      - The result bundle's replication record (which certified runs of the same recipe count as replicates in
-        summary.json) is bookkeeping, not part of this reading.
+  8.1  KEEPING THE TWO RUNS APART (for both runs, from now on):
+       - The two tabs and copies: trike60-main-stance1 is seed 42, trike60-main-stance2 is seed 43. Before you do
+         anything in a tab (interrupt, release, Run all, a second session), check the name at the top of the tab,
+         and check section 2's code lines read RUN_ID = "<that run's id>" and SEED = <42 or 43>.
+       - If a copy's runtime is still connected, or its output is still growing, that run has not been stopped by
+         the cap: run nothing and release nothing in it, and tell me which copy. Interrupt or release only in the
+         tab of the run I name. (This comes before 4.1's release step, for both runs.)
+       - Never end or terminate a session from a Colab dialog or from Colab's list of sessions, even if Colab offers
+         it to free a GPU: that would stop the other run. Close the dialog, run nothing, and tell me.
+       - Write every note under the run's name (stance1 or stance2): the start time of 3.7, the "Trunk record" value
+         of 3.8 d, the lines you send. Start every message and screenshot to me with the run's name, and wait for my
+         answer to name the run before you act on it.
+
+  8.2  BEFORE SEED 43 STARTS: in Colab, where it shows them (the resources panel), read how many compute units an
+       hour the L4 uses and your remaining balance, and send me both. The two runs together, with a second session
+       each, project to about 35-55 L4 hours (2 x 17-26 h, section 1; a projection).
+
+  8.3  WHAT CHANGES against sections 1-7, and nothing else:
+       - A second Colab session, beside the first; the first goes on untouched. Use a separate copy of the notebook:
+         in 3.2 name it "trike60-main-stance2", and use that copy for this seed's second session too.
+       - 3.5: RUN_ID "trike60-main-stance2" and SEED 43 (changed from 42); every other value as in 3.5, and REPO_REF
+         the same commit of section 1, 3b6b4576be686c7dff047a21f0d1399eabed550f. SEED is not shown on screen
+         later, so before Run all check the code line reads exactly SEED = 43 and send me a screenshot of section 2's
+         code cell with the RUN_ID and SEED lines.
+       - The machine: a second L4 GPU session at the same time, about twice the compute units while both run. If
+         Colab will not connect a second GPU session, run nothing in this copy and tell me (8.1: never end the other
+         session to make room).
+       - The lines: wherever the sheet shows trike60-main-stance1, this run shows trike60-main-stance2 (3.8 c, the
+         Drive folder of sections 1 and 6, 4.3, 4.6 b). Check the RUN_ID letter by letter. Also expected: in the
+         zero-action step (3.8 e), "Unchanged: .../zero_action_baselines/20261129_221234.json holds the same baseline
+         apart from its time; no new record" in place of "Saved: ...", then "Copied to run:
+         .../trike60-main-stance2/zero_action_baseline.json"; the table row is the same. And in the storage cell of
+         any session, of either run, that starts after the other run has ended: after the Trunk run line, a block
+         "Run index (.../triceratops_horridus/robot/reports/INDEX.md), first lines:" of up to 13 lines. It is only
+         read; change nothing.
+       - In the files, the values that follow from SEED differ: SEED 43 (provenance.json training_seed,
+         stage_config.json run.seed); run.evaluation_seed 1043, not 1042 (2.3, sections 6 and 7); and in
+         provenance.json the checkpoint-selection and publication seeds 1043 and 3043, so the 30-episode final and
+         selected evaluations (evaluation_final.csv, evaluation_selected.csv) start at 3043. Section 7 reads SEED 43
+         for this run. The selection grid of the handoff choice (2042-2081) and the certificate's seeds (3042-3081)
+         are the same as the first run's: the code fixes them (environments/shared/constants.py:43 and :34), not
+         SEED; the provenance's certification_panel stays 3042.
+       - This seed's second session, if the cap stops it (section 4, after 8.1's checks): the same steps in this
+         copy, with RUN_ID "trike60-main-stance2" and SEED 43. The wrong SEED is refused: the storage cell (section
+         3) stops, after its RE-ENTERS and Run directory lines and before anything is written, with a red error that
+         starts "ResultBundleError: run directory already belongs to a different run: {'training_seed': (43, 42),
+         ...". The same refusal, with (42, 43), guards the opposite mix-up, SEED 43 in seed 42's run. Either is
+         section 5.
+       - Both runs write into the model's folder on Drive (.../triceratops_horridus/robot/): each into its own run
+         folder; zero_action_baselines/ (seed 43 may add nothing there, above) and reports/ (each run's report and
+         the model's run index, written when a run ends). Nothing else is shared, and neither run writes into the
+         other's folder.
+
+  8.4  THE TWO-SEED READING, fixed before seed 43 starts:
+       - Each run is judged on its own by 2.1-2.4, under the same bars and with the same checks (I check each run's
+         judging commit, report and files as 2.1 and section 7 say).
+       - A run counts as a seed only if it ends with a verdict on the bars that 2.1's checks admit. It counts as no
+         seed if it ends with no verdict (2.4 c), with a FAIL that names only the handoff choice (3.9), or with 2.1's
+         checks failing ("no pass is claimed"). A handoff-only FAIL that is judged again under these same bars at
+         3b6b4576 (2.5) counts with its new verdict; one trained again is a new run and a new seed.
+       - Both count, both PASS: the stance passes these bars on two of two seeds, in simulation, at 3b6b4576, with
+         2.6's limit (standing still also passes these bars). No claim about the real robot, and none beyond these
+         two seeds.
+       - Both count, one PASS and one FAIL: one seed of two passes, so passing is not shown to be reliable at these
+         bars. The passed run keeps its certificate (2.5, 2.6).
+       - Both count, both FAIL: neither seed passes these bars.
+       - One counts: a one-seed result only, with no two-seed verdict. Its PASS keeps its certificate (2.6); its
+         FAIL on the bars is read as 2.5 says.
+       - Neither counts: no reading; I put the next step to you.
+       - D40's revision follows once both runs are judged (or have ended with no verdict), whatever their verdicts
+         (2.5, D60).
+       - Which run the walk later starts from is not decided here; the walk's own sheet names it. (Left to
+         TRUNK_FROM "auto", the notebook takes the run whose certified stages cover the most of the chain, and on a
+         tie the greatest run directory name, so trike60-main-stance2 if both pass; the walk's sheet pins it
+         instead.)
+       - The result bundle's replication record (which certified runs of the same recipe count as replicates in
+         summary.json; the run that ends first counts one, the later one two) is bookkeeping, not part of this
+         reading.
