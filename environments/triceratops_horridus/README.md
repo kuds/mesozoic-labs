@@ -73,9 +73,12 @@ python -m environments.shared.train --species triceratops_horridus --embodiment 
 
 It trains the stance, then the walk, warm-started from the stance, each with the budget of its stage config (11M
 steps of stance, the rule for every stance; 10M of walk). In
-[`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "triceratops_horridus"`,
-`EMBODIMENT = "robot"` and `BEHAVIOR` to `"stance"` or `"walk"`. Like the Compsognathus robot's, the policies read
-simulator state the robot's sensors do not give (below), so they cannot run on the robot as they are.
+[`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "triceratops_horridus"` and
+`EMBODIMENT = "robot"`. The notebook trains one behavior a session (decision D-D79): train the stance in a session of
+its own (`BEHAVIOR = "stance"`, the default), then the walk in a later session (`BEHAVIOR = "walk"`) from the
+certified stance, with `TRUNK_FROM` naming the run that certified it; a walk session with no certified stance to reuse
+stops before it writes anything. Like the Compsognathus robot's, the policies read simulator state the robot's sensors
+do not give (below), so they cannot run on the robot as they are.
 
 - **The features.** Both stages turn on the shared opt-in features (decisions D32, D33, D37, D38), as the build
   trains its robot: a servo delay of 0-20 ms drawn per training episode and a fixed 10 ms in every other environment;
@@ -101,29 +104,34 @@ simulator state the robot's sensors do not give (below), so they cannot run on t
   the walk's 40 seeds from 3042 reads 1689.2 +/- 656.4 a 1000-step episode, every episode to the horizon (D-D62
   (12)); on the walk's certification plan its 20 cruise episodes read 1503.3 and its 5 stand episodes 3994.7, and its
   cruise speed ratio is 0, so it fails the cruise family as every model's statue does.
-  Before the first walk, run the warm-start noise scan on the stance (D-D72).
-- **Training speed and environments (D55).** Run with 8 environments, in subprocess environments, on a runtime with 8
-  or more CPUs: at the notebook's settings an 11M-step stance is likely to reach or exceed one Colab session of about
-  24 h. The stance was timed through main's trainer with the notebook's settings (one process, `N_ENVS = 4`, an
-  evaluation of 40 episodes every 50,000 steps) over 57,344 steps, beside main's Compsognathus robot and T. rex
-  through the same trainer on the same idle 4-CPU 2.3 GHz Xeon sandbox (28 Nov 2026), since a sandbox's speed is not
-  Colab's: 482-509 environment steps/s between evaluations and 91-93 s an evaluation over three sessions, so an 11M
-  stance projects to 11.5-12.0 h there. Main has two Colab stances at 4 environments and the same evaluation cadence
-  to scale from, and the factor between Colab and the sandbox depends on the model. The T. rex's two 12M stances on
-  the same six-heading certificate took 23h07m and 23h29m on a Colab L4, 1.86-1.98 times its projection on the
-  sandbox (11.9-12.4 h), so this stance projects to about 21.4-23.3 h on Colab; the Compsognathus robot's 11M stance
-  took 19h31m in September, 2.2-2.7 times its projection (7.3-8.8 h), so this stance projects to about 27-32 h. So
-  about 21-32 h on Colab, with the certificate and the bundle still to come (about 0.8 h for the T. rex): at the cap
-  or over it, with a thin margin at the T. rex's scaling (that model's seed-43 stance itself stopped before its
-  certificate, most likely at the cap). These are projections from 0.5% of a stance, not a measured stance. Eight
-  environments in one process barely help (11.3 h projected on the same sandbox), and the notebook passes no
-  `use_subproc`, so it steps every environment in one process; in subprocess environments the training steps run in
-  parallel (8.3 h projected with 8 on that sandbox's 4 CPUs, about 15-22 h on Colab at the two models' scalings), but
-  the 220 in-training evaluations, about half the time at 4, run one environment at any count. Until the notebook
-  runs subprocess environments, expect a stance trained there to be cut off by the session cap and to need the
-  notebook's resume in a second session. The projected range and which route the first stance takes, that resume or
-  subprocess environments in the notebook (a notebook change), are put to the owner at the bar review (design record
-  §11).
+  Before the first walk, run the warm-start noise scan on the certified stance (D-D72), then train the walk in its own
+  session from that stance.
+- **Training speed and environments (D55).** Keep the notebook's `N_ENVS = 4`, which steps every environment in one
+  process. An 11M-step stance then projects to about 16-24 h on Colab, plus about 0.8 h for the certificate and the
+  bundle (the T. rex's figure): inside one Colab session of about 24 h when scaled by main's T. rex stances, at the cap
+  when scaled by its Compsognathus robot stance. So one session may be enough; be ready to finish the stance in a
+  second (below). These are projections, not a measured stance:
+  - **How they were made.** The stance was timed twice through main's trainer with the notebook's settings (one
+    process, `N_ENVS = 4`, an evaluation of 40 episodes every 100,000 steps) over 106,496 steps on a 4-CPU 2.3 GHz Xeon
+    sandbox (29 Nov 2026): 517 and 525 environment steps/s between evaluations and 82 s an evaluation (measured), so an
+    11M stance with its 110 evaluations projects to 8.3-8.4 h there. A sandbox's speed is not Colab's, so main's Colab
+    stances of two models at 4 environments (the T. rex's two and the Compsognathus robot's one) were timed on the same
+    sandbox, each at its own commit and at the cadence it trained at (an evaluation every 50,000 steps), and the stance
+    is scaled by them. The T. rex's two 12M stances took 23h07m and 23h29m on a Colab L4 in November, 1.87-2.03 times
+    their projected time on the sandbox: this stance projects to about 15.6-17.0 h on Colab, 6 h or more inside one
+    session with the certificate and the bundle. The Compsognathus robot's 11M stance took 19h31m in September,
+    2.63-2.84 times its projected time on the sandbox: this stance projects to about 21.9-23.8 h, at the cap with the
+    certificate and the bundle. The factor between Colab and the sandbox depends on the model, and the projections
+    come from about 1% of a stance.
+  - **If the session cap stops the stance**, finish it in a second session with the notebook's resume (section 5,
+    "Resume an Interrupted Node": `RUN_ID` set to the run, `RESUME_STAGE = "stance"`). It continues from the newest
+    100,000-step checkpoint and then judges the stance.
+  - **Eight environments do not help in the notebook.** In one process they project to 8.3 h on the sandbox, the same
+    as four. They would shorten the stance only in subprocess environments, on a runtime with 8 or more CPUs, and the
+    notebook does not use them (it passes no `use_subproc`): that needs a change to the notebook, which this model does
+    not make. The 110 evaluations run one environment at any count.
+  - **The route is the owner's**, chosen at the bar review (design record §11): the notebook as it is, with the resume
+    if the cap stops the stance, or subprocess environments once the notebook offers them.
 - **PPO.** The build's PPO (rate 3e-4 to 3e-5, 1024 steps per environment, minibatch 2048, 5 epochs, no entropy
   bonus, [256, 256] networks, initial log std -1.6) with SB3's default Tanh activation, a declared deviation from the
   build's ELU (D43). At 4 environments an update takes 4 x 1024 = 4096 samples, half the build's 8 x 1024 (two

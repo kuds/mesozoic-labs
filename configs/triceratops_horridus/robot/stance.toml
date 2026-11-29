@@ -116,8 +116,9 @@ min_full_horizon_fraction = 0.95         # D40's "at least 950 of 1000 steps", r
 collapse_peak_floor_reference = 1500.0   # The statue's stance reward, 1500.00 +/- 0.00 over the 40 seeds from 3042
 collapse_peak_floor_fraction = 0.45      # The T. rex's and the Velociraptor's: floor 675.0
 collapse_peak_warmup_timesteps = 1000000 # The untrained policy is the statue and its peak clears the floor at once
-collapse_min_evals = 20                  # The detector settings of the same two stances: wait ~1M steps (20 evals x 50k)
-collapse_patience = 10                   # 10 consecutive raw per-eval mean drops, as theirs (the code default is 8)
+collapse_min_evals = 10                  # The same two stances' detector settings: wait ~1M steps (10 evals x 100k)
+collapse_patience = 10                   # 10 consecutive raw per-eval mean drops, as theirs (~1M steps at 100k; a
+                                         # count, kept at the 100k cadence: D-D79; the code default is 8)
 collapse_drop_fraction = 0.5             # Only raw means >50% below the peak count, as theirs (the code default is 0.4).
                                          # Tighter settings abort healthy runs (curriculum/early_stopping.py,
                                          # collapse_settings_from_config): the defaults are not the tested setting

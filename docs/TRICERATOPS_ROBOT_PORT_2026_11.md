@@ -1,12 +1,13 @@
 # Triceratops robot port to the main pipeline (design record, 2026-11-27)
 
 Status: this record alone is on `main` (commit 71ffe746); commits 2-5 continue on the same branch,
-`claude/trike60-main-pipeline`, in a follow-up PR, merged with `main` a232da31 (§3). Base: `main` at 2c1039f4; every
-`file:line` is at 2c1039f4 unless it names the build or the merge, except in §8, which was revised on 28 Nov 2026 for
-a232da31 and cites the merged branch e94efee9 (its preamble). Main has no `hardware/` folder (removed in c42b6a93),
-so build files are cited by commit, never by a branch path: build commit 8198001c (the build tip when commits 2-4 were
-designed), f6deec9f (the commit that last wrote the source model), fb1e80c8 (the build reports §8 reads) or 743b5c75
-(the decision log with D45-D56, §2). Short build paths (`rl/trike_env.py`, `rl/train.py`, `rl/README.md`) are under
+`claude/trike60-main-pipeline`, in a follow-up PR, merged with `main` a232da31 and then 02d5551e (§3). Base: `main` at
+2c1039f4; every `file:line` is at 2c1039f4 unless it names the build or a merge, except in §8, which was revised on
+28 Nov 2026 for a232da31 and cites the merged branch e94efee9 (its preamble; §3 lists the citations 02d5551e moved).
+Main has no `hardware/` folder (removed in c42b6a93), so build files are cited by commit, never by a branch path:
+build commit 8198001c (the build tip when commits 2-4 were designed), f6deec9f (the commit that last wrote the source
+model), fb1e80c8 (the build reports §8 reads), 743b5c75 (the decision log with D45-D56, §2) or 4f92d2b0 (the decision
+log with D57-D58, §2). Short build paths (`rl/trike_env.py`, `rl/train.py`, `rl/README.md`) are under
 `hardware/triceratops_build/` at 8198001c unless another commit is named.
 
 Two kinds of statement appear here. **Design** is what the implementers build. **Measured on the prototype** is
@@ -39,11 +40,14 @@ Rows of the build's decision log (`hardware/triceratops_build/DECISION_LOG.md`):
 ea3a6668 (27 Nov 2026); D46 and D49 (27 Nov 2026), D50-D56 (28 Nov 2026) and the status of D32, D39 and D40 as at
 build commit 743b5c75, where D32 reads "amended (D53)", D39 "superseded (D50)" and D40 "amended (D52)". D41-D44 were
 decided after commits 1-3 were written; commits 1-3 are unchanged by them. D50-D56 were decided after commits 2-4 were
-built and the branch took main a232da31; they change only commit 5 (§8). D45, D47 and D48 (the no-spend checks, a
-battery cut-off, the room temperature of the heat rules) are outside the port. Where this record gives D32's scope,
-it uses D53's text.
+built and the branch took main a232da31; they change only commit 5 (§8). D57 and D58 (28 Nov 2026, as at build
+commit 4f92d2b0, where D57 reads "amended (D58)") were decided before commit 5 was built, after main moved to
+02d5551e; they change only §3's landing order and the base of commit 5's gates (§9): main 02d5551e is merged in first,
+commit 5 lands on that head, and its gates compare with 02d5551e. D45, D47 and D48 (the no-spend checks, a battery
+cut-off, the room temperature of the heat rules) are outside the port. Where this record gives D32's scope, it uses
+D53's text.
 
-| Row | Decision (D32, D39 and D50-D56 in the log's words; the others condensed from the log's question and decision) | How this design meets it |
+| Row | Decision (D32, D39 and D50-D58 in the log's words, with no PR number; the others condensed from the log's question and decision) | How this design meets it |
 |---|---|---|
 | D32 (amended by D53) | **Also randomisation and noise**: the 60 cm robot becomes a main-pipeline model (Triceratops horridus, robot embodiment) on the main pipeline's own stance and walking stages, with the servo delay (D33), and mass, friction, servo-gain and force-limit randomisation and sensor noise as opt-in shared features, off by default for every existing model. Steering commands and heat costs stay in the build stack for now | D53's text governs (its row, below). §8 adds the model on main's stance and walk; §5-§7 add the features with `None`/`False` defaults; the walk follows main's whole-episode command (§8.6) and the recipes are main's own (§8.7), as D53 ports them; none of the build's steering or heat costs is ported (§11) |
 | D33 | Delay opt-in for all models, off by default; on for the 60 cm robot with 0-20 ms drawn per episode in training and a fixed 10 ms in evaluation | §5: `actuation_delay_range_s = [0.0, 0.020]`, `actuation_delay_eval_s = 0.010` in every robot stage and recipe; drawn in trainer rollout envs only (§4.3) |
@@ -57,14 +61,16 @@ it uses D53's text.
 | D43 | Tanh now, ELU later: the robot's PPO uses SB3's default Tanh, a declared deviation from the build, and the first main-pipeline run is not a like-for-like comparison with the build's runs | §8.6 as written; the activation setting stays a follow-up (§11). D43 covers the activation only. Two further deviations from the build are this design's, the implementer's choices and not owner decisions: half the build's samples per update at main's 4 environments (§8.6), and the 15 inputs of main's schema the robot will not have (§8.4, D46's row) |
 | D44 | Randomise in stance too, friction as the build's absolute 0.6-1.0, and a clean reset observation, as planned | §6 and §7 as written (owner points 4 and 5) |
 | D46 | Train without the inputs the robot will not have (true body velocity, foot loads, passive ankle angles) first: a step sheet for one 10 M-step run on the robot's own sensors only, which the owner runs on Colab; foot sensors are decided after it | Outside the port: the run is on the build stack. Main's fixed schema keeps those inputs and adds the ankle speeds: 15 of the model's 59, recorded in §8.4 as a sim-only deviation, the implementer's choice (no owner row covers it); an own-sensors schema is a follow-up (§11) |
-| D49 | One new draft PR now: main merged into `claude/trike60-main-pipeline` (no force-push, no rewrite), every gate rerun against the new main, then a draft PR carrying commits 2-4, with commit 5 added when built; marked ready only when all five are in and checked; this replaces D36's single PR with two, the record's and this one | §3: main a232da31 is in the branch (e94efee9) and every gate was rerun against it ("Merged with main a232da31"); commit 5 is added to the same draft PR when built, on §9's gates against a232da31; the PR is marked ready only when all five commits are in and checked |
+| D49 | One new draft PR now: main merged into `claude/trike60-main-pipeline` (no force-push, no rewrite), every gate rerun against the new main, then a draft PR carrying commits 2-4, with commit 5 added when built; marked ready only when all five are in and checked; this replaces D36's single PR with two, the record's and this one | §3: main a232da31 is in the branch (e94efee9) and every gate was rerun against it ("Merged with main a232da31"); commit 5 is added to the same PR when built (D57), on §9's gates against the `main` last merged, 02d5551e since D58; the PR was marked ready for review before commit 5 was in, as D57 records, and stays unmergeable until commit 5 is in and checked (D57, D58) |
 | D50 | Drop both: no course, no arrival bonus; D39 no longer applies, since the truncation it fixed (an arrival that ended the episode unpaid) cannot happen on main | §8.3, §8.5: `SUCCESS_KEYS = ()`, `REWARD_PROBE = (0.2,)`, no course kwargs, no `course_complete` or `reward_arrival`; nothing ends an episode but a fall; the course and arrival tests go (§8.10) |
 | D51 | 0.15 m/s: commands 0.075-0.15 m/s, `speed_scale` 0.225 (1.5 x cruise, as both Compsognathus models); D40's 0.15 becomes the fastest command, not a floor (the gate passes walks of about 0.045-0.12 m/s by command); chosen for heat (the 128 mm policies' worst drive 0.70-0.83 of rating at 0.15 against 0.83-0.95 at 0.25); main's pipeline does not train the 0.25 m/s design walk | §8.6: the walk's `[commands]` and `follow_direction.toml` at cruise 0.15 m/s, `speed_range` [0.075, 0.15] (mean 0.1125 m/s), `speed_scale` 0.225; tolerances 0.030 and 0.015 m/s, window 1.10 s; §8.7: the recipes' terrain for that cruise. The choice does not rest on 0.15 as a floor: D51's recorded reason is heat, and this design adds main's practice in support of it (§8.6, "Why 0.15 m/s") |
 | D52 | Heading certificate and main's walk gate: stance on `stance_quality_heading/v1` with D40's 900 reward and 95 % full-horizon episodes as its rails, if a four-foot prototype check in commit 5 passes, otherwise D40's `reward_and_length/v1` until revised; the walk on main's shared `command_tracking/v1` walk profile with the quadruped clause; D40's walking numbers (reward 2000, 550 steps) become report-only | §8.6 (the gates) and §8.12 (the check): commit 5 runs the check, declares the kind it passed or the fallback, and says which; the walk declares `PROVISIONAL_WALK_THRESHOLDS` and the quadruped clause; the 2000 and 550 are reported from the statue and certification panels, not gated. Under the fallback, what "until revised" leads to (the D-D74 heading certificate) is this record's reading, and whether the first stance run waits for that revision is open (§8.6, §11) |
 | D53 | Amend D32: main's whole-episode walking command, and main's own command recipes that run only when started (D42), are ported; the build's steering (its turning schedule, turning on the spot, its heading estimate) and its heat costs stay in the build stack | §8.6 (the walk's command), §8.7 (the recipes), §8.4 (no heading estimate: the yaw-rate command comes from the simulator's true heading); §11 keeps the build's steering and heat costs as follow-ups. This is the D32 text this record uses throughout |
 | D54 | Review, then run: before the first stance run the owner reviews the stance bars as measured on the do-nothing statue in simulation; the run is published as main's chain publishes it; a later revision costs nothing after a failed stance, and a stance retrain (and the walk's) after a passed one | §8.6 ("The first run") and §8.12, item 2: commit 5 sets out for the owner every bar of the stance's kind with the statue's measured value on it (each marked copied, measured or D52's rail, the collapse floor's keys included) and the open question of which optional bars a four-foot stance takes; the first stance run is a certification run, published as the chain publishes it |
-| D55 | Measure, then decide: commit 5 measures the robot's speed; if a stance at 4 environments would not fit one session, the robot's README asks for 8 on a runtime with 8 or more CPUs, as the build's runs used | §8.6 ("Training cost") and §8.12: measured against main's 19h31m for the Compsognathus robot's 11M stance at 4 environments; the README gives the measured time and, if needed, asks for 8. At 4 environments an update takes 4 x 1024 samples, half the build's 8 x 1024: a deviation this design declares and does not pin, the implementer's choice, not an owner decision (§8.6) |
+| D55 | Measure, then decide: commit 5 measures the robot's speed; if a stance at 4 environments would not fit one session, the robot's README asks for 8 on a runtime with 8 or more CPUs, as the build's runs used | §8.6 ("Training cost") and §8.12: measured against main's 19h31m for the Compsognathus robot's 11M stance at 4 environments; the README gives the measured time and, if needed, asks for 8 (outcome, 29 Nov: the README gives the measured throughput and a projected session time, keeps 4, and the route is the owner's; §8, "Built in commit 5", and §11). At 4 environments an update takes 4 x 1024 samples, half the build's 8 x 1024: a deviation this design declares and does not pin, the implementer's choice, not an owner decision (§8.6) |
 | D56 | Separate model page: the robot's generated model page beside the hand-written Triceratops card; two Triceratops cards on the animals list; no website test changes | §8.11: the generated `triceratops_horridus` entry and route are the model's page, linked from the hand-written page; no website test changes; it replaces owner point 6's "one animal page" |
+| D57 (amended by D58) | **Keep the follow-up PR for commit 5**: commit 5 is added to it when built and checked; then the new main is merged in (no force-push, no rewrite) and every gate is rerun once against it. The PR stays unmergeable until then | Commit 5 lands in the same PR (§3, row 5); D58 changes the order, so the new main comes in before commit 5 (its row) |
+| D58 | **Merge main 02d5551e into the PR now, before commit 5**: in a separate worktree, so the commit 5 build is not disturbed; every gate rerun against 02d5551e before the push (no force-push, no rewrite). The PR still carries commit 5 (D57); commit 5 is merged onto the new head when built and checked, and its gates are rerun against 02d5551e | §3, "Merged with main 02d5551e": main 02d5551e is merged into the branch in a worktree of its own and every gate is rerun against it; commit 5, built on e94efee9 and checked there against a232da31, is merged onto that head, and on the tree after that merge its gates compare with 02d5551e (§3, row 5; §9) |
 
 ## 3. Landing order
 
@@ -76,7 +82,7 @@ One commit each, in this order; each passes every gate of §9 on its own. Later 
 | 2 | Hook, stream helper, role flag (§4) and actuation delay (§5): new `episode_start.py`, `actuation_delay.py`; `base_env.py`, `train_base.py`, `train_behaviors.py`, `task_fingerprint.py`, `behavior_checkpoint.py`, `symmetry.py`, docstrings of `harnesses/digest_snapshot.py:493` and `scripts/warm_start_noise_scan.py`; `docs/PLANT_CONTRACT.md`, `docs/ROADMAP.md`, `CONTRIBUTING.md`, `CHANGELOG.md`; tests (the SB3 ones in `tests/test_train_base.py` and `tests/test_behavior_checkpoint.py`, §5) | nothing |
 | 3 | Domain randomisation (§6): new `episode_physics.py`; `base_env.py`, `behavior_env.py`, `task_fingerprint.py`, `behavior_checkpoint.py`; `configs/species_manifest.toml` and the catalog; docs, with a status note in `docs/hardware/SIM_TO_REAL_PLAN.md`; tests. `plant_contract/validation.py` is not touched | the `domain_randomization` status in `website/src/data/species.generated.json` only |
 | 4 | Observation noise (§7): new `observation_noise.py`; `base_env.py`, the `observation_segments()` refactor of `plant_contract/policy_layer.py`, `policy_probe.py`, `task_fingerprint.py`, `behavior_checkpoint.py`; docs, adding noise to the `SIM_TO_REAL_PLAN.md` note; tests | nothing |
-| 5 | The model, its configs, tests, docs and website (§8, as revised for a232da31 and decided by D50-D56), built on the merged tree e94efee9: new `environments/triceratops_horridus/**` (species base, robot env, asset, derivation script, provenance, README, tests) and `configs/triceratops_horridus/robot/**` (stages, stance, walk, 11 recipes); `configs/species_manifest.toml`, `configs/plant_versions.toml` (note 25); the shared test tables and changes of §8.9, a second none-stage golden fixture among them; `pyproject.toml` testpaths, `python-ci.yml`'s species suite; docs, `docs/hardware/README.md` (D41) and the website (§8.11). First the measurements of §8.12 (the four-foot check that picks the stance kind, the statue-panel stance bars for the owner's review, the training speed, the live-model readers); then every generated file regenerated on that tree | only the robot's own lines, against a232da31: lines naming `triceratops_horridus` added to the digest snapshot and the `--exact` capture, the robot's entry added to both plant manifests (§9) |
+| 5 | The model, its configs, tests, docs and website (§8, as revised for a232da31 and decided by D50-D56), built on the merged tree e94efee9 and merged onto the branch's head after main 02d5551e (D58; "Merged with main 02d5551e", below): new `environments/triceratops_horridus/**` (species base, robot env, asset, derivation script, provenance, README, tests) and `configs/triceratops_horridus/robot/**` (stages, stance, walk, 11 recipes); `configs/species_manifest.toml`, `configs/plant_versions.toml` (note 25); the shared test tables and changes of §8.9, a second none-stage golden fixture among them; `pyproject.toml` testpaths, `python-ci.yml`'s species suite; docs, `docs/hardware/README.md` (D41) and the website (§8.11). First the measurements of §8.12 (the four-foot check that picks the stance kind, the statue-panel stance bars for the owner's review, the training speed, the live-model readers); then every generated file regenerated on that tree, and regenerated or checked again on the tree after commit 5 is merged onto the branch's head after 02d5551e (D58) | only the robot's own lines, against a232da31 on commit 5's own tree and against 02d5551e on the tree after that merge (D58): lines naming `triceratops_horridus` added to the digest snapshot and the `--exact` capture, the robot's entry added to both plant manifests (§9) |
 
 **Must not move, in any commit:** the existing entries of both plant manifests (`configs/plant_manifest.generated.json`,
 `environments/shared/data/plant_manifest.generated.json`); every existing line of
@@ -160,11 +166,11 @@ merged tree. The merged code differs from the text above in these places (locati
   dfc81228eb3459853ca4174ab39d3599961cebadf8a73fa91e96569a5a4c2fc9), and the merged tree's is byte-identical;
   `digest_snapshot --check` is current at 663 lines. The full suite runs 9,187 tests on `main` and 9,661 on the merged
   tree (474 more), with no failure or error on either (48 skipped on both). From the merge on, §9's gates compare
-  against the `main` the branch was last merged with, a232da31 now: read that sha for 2c1039f4 in gate 2's `git show`
-  and `git diff --exit-code` and in gate 3's base worktree, which gate 4's base run uses too. Against 2c1039f4,
-  where main has since moved the generated files and the capture, gate 2's `git diff --exit-code` lists all three
-  generated files and gate 3's diff is not empty: a false red. The `--baseline` revision check passes against either
-  sha, as main's plant changes carry their revisions, but CI runs it against the PR's base sha
+  against the `main` the branch was last merged with, a232da31 now (02d5551e since D58, below): read that sha for
+  2c1039f4 in gate 2's `git show` and `git diff --exit-code` and in gate 3's base worktree, which gate 4's base run uses
+  too. Against 2c1039f4, where main has since moved the generated files and the capture, gate 2's `git diff --exit-code`
+  lists all three generated files and gate 3's diff is not empty: a false red. The `--baseline` revision check passes
+  against either sha, as main's plant changes carry their revisions, but CI runs it against the PR's base sha
   (`python-ci.yml:147`), a232da31 while `main` stays there. Against a232da31 gate 2's diff is empty, the snapshot is
   663 lines and gate 3's two captures are the 33,208 lines above, with an empty diff. The merge also re-explains its
   `base_env.py` edit in `tests/test_assemble_recovery_profile.py`, which pins that recorded source of the committed
@@ -176,8 +182,101 @@ merged tree. The merged code differs from the text above in these places (locati
   every walk follows a live command and is judged by `command_tracking/v1` with a course that ends nothing (D-D61,
   D-D62), and `SpeciesConfig.behavior_section_label` is gone. §8 is now revised against a232da31 on the merged tree
   (28 Nov 2026), its owner choices decided by D50-D56 (§2), and commit 5 is built from it. Its gates compare with
-  a232da31: only lines naming `triceratops_horridus` may be added to the digest snapshot and the `--exact` capture,
-  and only the robot's entry to the two plant manifests; nothing else in them moves (§9).
+  a232da31 on its own tree, and with 02d5551e on the tree after its merge onto the 02d5551e head (D58, below): only
+  lines naming `triceratops_horridus` may be added to the digest snapshot and the `--exact` capture, and only the
+  robot's entry to the two plant manifests; nothing else in them moves (§9).
+
+### Merged with main 02d5551e (28 Nov 2026)
+
+`main` at 02d5551e (six commits after a232da31) was merged into the branch at the owner's request before commit 5 was
+built: D57 had kept commit 5 in the same PR, which was marked ready for review before commit 5 was in and stays
+unmergeable until commit 5 is in and checked, and had set commit 5 first and the new main after it; D58 amends that
+order (build commit 4f92d2b0): the new main comes in now, in a worktree of its own so the commit 5 build is not
+disturbed, and commit 5 is merged onto the new head when built, its gates rerun against 02d5551e. Main's six commits
+train one behaviour a session, evaluate in training every 100,000 steps and let the critic phase train on every model
+(its decision D-D79). Of the files commits 2-4 add or change, they touch only `train_base.py`,
+`scripts/warm_start_noise_scan.py`, `docs/TRAINING_ARTIFACT_PRESENTATION.md` and `CHANGELOG.md` (none of
+`episode_start.py`, `actuation_delay.py`, `episode_physics.py`, `observation_noise.py`, `base_env.py`,
+`behavior_env.py`, `train_behaviors.py`, `task_fingerprint.py`, `behavior_checkpoint.py`, `symmetry.py`,
+`policy_probe.py` or `plant_contract/`). The first three merged cleanly, each carrying the branch's change to it exactly
+as against a232da31; `CHANGELOG.md` conflicted, and both sides' entries are kept under `[Unreleased]`, the three
+features' first. §4-§7 stay true as written; main's changes reach them, and §8, in these places (locations on the merged
+tree):
+
+- **The in-training evaluation (§4.3, "Checkpoint selection, curriculum gate"; §6, "Draws").** It runs every 100,000
+  environment steps (`constants.DEFAULT_EVAL_FREQ`, the `eval_freq` default of `train_base.train` and
+  `train_curriculum`, `train_base.py:2270`, `:3255`, and of the command line's `--eval-freq`), 50,000 before, and
+  `stage_config.json` records `run.eval_freq` (`:2542`, `:3705`). Its env is still `create_vec_env` without
+  `training` (`:1882`), an evaluation env seeded once in `make_env` and then reset unseeded, so each round still
+  draws new per-body plants, and new noise where `observation_noise_eval` is on; its delay is the evaluation value,
+  drawn from the range only where `actuation_delay_eval_s` is `None`, and whole-robot mass and payload stay off
+  (§4.3's table; on a live-command stage the same draws every round, as above). A run holds half as many rounds.
+- **The critic phase (§7, "VecNormalize").** `[ppo] critic_phase` now trains on every model: an env without
+  `stance_width_settle_steps` reads the phase of `critic_phase.DEFAULT_SETTLE_STEPS` (200 steps, `critic_phase.py:68`),
+  and `CriticPhaseVecNormalize` refuses an in-process vec env of envs with and without one
+  (`critic_phase_ppo.py:97-110`). It still wraps only the stage body's `create_vec_env(training=True)` env
+  (`train_base.py:1857-1869`) and appends the phase after normalisation, counted from `info["step"]`
+  (`critic_phase_ppo.py:124-144`), so the noise never reaches the phase columns and the delay's info keys are not
+  read; no feature reads the phase. No committed stage sets the option.
+- **The warm start's re-phase (§5-§7, "Fingerprint").** `_create_or_load_model` re-phases the critic of a warm start
+  across a node's edge into a stage that declares the phase, from a parent whose critic reads another phase or none
+  (`train_base.py:1049-1075`; `critic_phase_ppo.rephase_critic`, `:620`). It rewrites the model only (no env is reset,
+  stepped, copied or pickled), before the plant and task validation. Its report goes to `run.critic_phase_rephased`,
+  one of the `WARM_START_RUN_KEYS` a same-stage resume keeps (`train_base.py:265`), and to the task lineage's
+  `rephased_critic_phase` (`:1166`); neither is a task-fingerprint section, so `_differing_sections`, a same-stage
+  resume and the behaviour transitions name the features' sections as before. Main added no trainer path and no env
+  builder: the marking call sites are those of §4.3 (`train_base.py:498`, `:1868`; `train_behaviors.py:310`, `:477`).
+- **The warm-start noise scan (§4.3).** It now opens a phase parent into a walk that keeps `[ppo] critic_phase`,
+  keeping the parent's critic (`prepare_warm_start_policy`, `scripts/warm_start_noise_scan.py:671`), and the
+  command-column preparation and the command-blind probe read a phase critic (`policy_loading.py:891`, `:1015`). It
+  builds its env as before (`config.build_env`, `:913`), never marked, so it stays an evaluation env; its docstring's
+  role paragraph (`:51-56`) stands beside main's new sentence on the re-phase (`:88-91`).
+- **§8's citations of e94efee9 in files main changed.** `train_base.py:815-827` is now at `:848-860` and
+  `:1523-1528` at `:1597-1602`; `config.py:1312-1353` at `:1334-1375`; `docs/NEXT_STEPS.md:536-538`, `:562-564`,
+  `:785`, `:801-803`, `:849-852`, `:898` and `:916` at `:537-539`, `:563-565`, `:788`, `:804-806`, `:852-855`, `:901`
+  and `:919`; `docs/KNOWN_ISSUES.md:1608-1610` (the stacked-foot entry) at `:1624-1626`;
+  `scripts/warm_start_noise_scan.py:133` (the second "seven models" of §8.11; `:13` is unchanged) at `:136`;
+  `test_sb3_notebook_pins.py:4029-4050` is rewritten as `:4035-4066` (below). Every other §8 citation into a file main
+  changed holds the same text at the same line: the stage-config lines §8 cites keep their numbers (main's config
+  edits replace lines one for one), but `configs/brachiosaurus_altithorax/anatomical/stance.toml:75-95` now carries
+  the new collapse counts, and the SB3 notebook's cells 15 and 20 (§8.6) keep theirs.
+- **What commit 5 takes into account.** (1) §8.3's robot env defines no `stance_width_settle_steps`, so
+  `[ppo] critic_phase` there, which the SB3 notebook's `CRITIC_PHASE` writes on any model, reads a plain clock of
+  `DEFAULT_SETTLE_STEPS` = 200 control steps, 4 s of the robot's 20 s episode at 50 Hz. A warm start into a walk that
+  declares it re-phases a critic that reads no phase; a stance trained with the phase hands it on unchanged, since
+  both robot stages read that clock and discount at 0.99 (`[ppo] gamma`, `stance.toml:49`, `locomotion.toml:99`), so
+  the walk's phase is the stance's, (200, 0.99), `_critic_phase_differs` (`train_base.py:341`) is false and the walk's
+  run block gets no `run.critic_phase_rephased`, as D-D79 (3) continues a parent whose critic reads the node's phase
+  (the notebook's `CRITIC_PHASE` comment, "the walk's discount is not the stance's", is main's and does not hold on
+  this model; the notebook is unchanged). `test_critic_phase.py:123-137` checks that every manifest model's stages
+  leave the option off. (2) The speed measurement of §8.12, item 3, includes in-training evaluations at the
+  100,000-step cadence; §8.6's comparison figure (the Compsognathus robot's 19h31m) was measured when the cadence was
+  50,000 steps (`constants.py:36-50`), with twice as many evaluations. (3) The stance collapse backstop of §8.6
+  copies the keys of stances that now wait 10 evaluations (`collapse_min_evals = 10` on the Brachiosaurus, T. rex
+  and Velociraptor stances, about 1M steps at the new cadence) with a patience of 10, a count of consecutive low
+  evaluations kept as a count; the robot's stance takes the same counts if it copies them. (4) One behaviour a
+  session: the notebook's `BEHAVIOR` defaults to `"stance"`, `"auto"` is refused, and a walk session trains only the
+  walk, stopping before it would train an ancestor it cannot reuse (unless `RETRAIN_FROM` covers it, or under
+  `QUICK_TEST`), so the robot's first walk runs in a later session than its stance, from the certified stance through
+  `TRUNK_FROM` (§8.6, "The first run"; the README of §8.11). `getting-started/installation.md:58` no longer carries
+  the "walk on every model" line §8.11 checked; it names no model, so it still needs no edit. The every-model notebook
+  pin (`test_sb3_notebook_pins.py:4035-4066`) runs the robot's manifest under the stance default, under `"walk"`
+  (stance, then locomotion) and with `"auto"` refused.
+- **Baselines at 02d5551e.** The `--exact` capture is 33,208 lines (sha256
+  dfc81228eb3459853ca4174ab39d3599961cebadf8a73fa91e96569a5a4c2fc9), byte-identical to a232da31's (main moved only the
+  18 stage-config view lines of `configs/digest_snapshot.generated.txt`, which the capture does not hold), and the
+  merged tree's is byte-identical to it; `digest_snapshot --check` is current at 663 lines, and both plant manifests
+  equal main's. The full suite runs 9,199 tests on `main` and 9,673 on the merged tree (474 more, the tests commits 2-4
+  add, as at a232da31), with no failure or error on either (48 skipped on both, the same tests); compared by node id,
+  every test on `main` runs on the merged tree with the same outcome. From this merge on, the branch's gates compare
+  against 02d5551e (D58): read it for 2c1039f4 in gate 2's `git show` and `git diff --exit-code` and in gate 3's base
+  worktree, which gate 4's base run uses too; §9's commit-5 lines and §8.8 name it, and the a232da31 subsection above
+  marks its branch base "(02d5551e since D58, below)" and gives commit 5 both bases. On this tree, against a232da31,
+  gate 2's commit-5 snapshot `diff` prints the 18 lines main moved, each old and new (54 lines of output), a false red;
+  against 02d5551e it prints nothing, and the plant manifests and the capture are the same at both shas. Commit 5 is
+  checked twice (§9): on its own tree, built on e94efee9 and still holding a232da31's generated files, against a232da31,
+  where the same `diff` against 02d5551e would print those 54 lines; then, on the tree after its merge onto this head,
+  with every generated file regenerated or checked there, against 02d5551e, where it adds only the robot's lines.
 
 ## 4. Shared pieces
 
@@ -1208,27 +1307,35 @@ a main-trained policy.
   stance's kind with the statue's value on it, and the open question of which optional bars a four-foot stance takes
   (§8.12, item 2; no training cost); the first run is a certification run, published as the chain publishes it; a
   revision after it costs nothing if that stance failed (it is re-judged), and if it certified, its verdict stands under
-  the bars it was judged by and a revision the walk must meet trains the stance again (an 11M stance, 20-40 h at 4
-  environments, below) and the walk again if it trained on that stance. The walk starts only once its stance is
-  certified and published, with the warm-start noise scan first (D-D72; `docs/NEXT_STEPS.md` §3). D40's revision reaches
-  the stance bars. That the walk bars move only with main's is this record's reading of D52, which puts the walk on
-  main's shared gate but does not say that D40's revision stops at the stance; the revision reaches the walk only
-  through D40's report-only 2000 and 550.
+  the bars it was judged by and a revision the walk must meet trains the stance again (an 11M stance, about 16-24 h on
+  Colab at 4 environments in one process, projected from the speed measured at the 100,000-step evaluation cadence, §8,
+  "Built in commit 5"; the 20-40 h of "Training cost", below, is the estimate made before it) and the walk again if it
+  trained on that stance. The walk starts only once its stance is certified and published, with the warm-start noise
+  scan first (D-D72; `docs/NEXT_STEPS.md` §3), and in a later session than the stance: since main 02d5551e the notebook
+  trains one behaviour a session (D-D79; §3, "What commit 5 takes into account"), so the stance trains in a session of
+  its own (`BEHAVIOR = "stance"`, the default) and the walk in a later one (`BEHAVIOR = "walk"`) from the certified
+  stance through `TRUNK_FROM`. D40's revision reaches the stance bars. That the walk bars move only with main's is this
+  record's reading of D52, which puts the walk on main's shared gate but does not say that D40's revision stops at the
+  stance; the revision reaches the walk only through D40's report-only 2000 and 550.
 
 **Training cost and the number of environments (D55).** Main's notebook trains with `N_ENVS = 4` (its configuration
 cell; "notebook defaults unless stated (`N_ENVS = 4`, ...)", `docs/NEXT_STEPS.md:536-538`), a notebook setting no stage
 TOML sets. Main's own record: the Compsognathus robot's 11M-step stance took 19h31m on Colab at those defaults
-(`docs/NEXT_STEPS.md:898`, `:916`; September 2026, at that month's evaluation cadence), about 157 env steps/s over the
-whole stage. This robot steps 20 physics steps of 1 ms per control step against that robot's 10 of 2 ms, about 2.2 x its
-physics cost per control step: D55's figure, an **Estimate** here, not pinned. It came from a scratch timing of physics
-alone on MuJoCo 3.10.0 (the source asset against the Compsognathus robot's) whose output was not kept, and repeats of
-the same script in review on a shared 4-CPU sandbox gave ratios from about 1.5 to 2.75 between runs; commit 5 measures
-the real figure (§8.12, item 3). So an 11M stance may take 20-40 h (**Estimate**, D55): the policy update and the
-evaluations do not scale with the physics, and the cadence has changed since September. That can be more than one Colab
-session of about 24 h, which must also hold the certificate and the bundle (about 0.8 h for the T. rex,
-`docs/NEXT_STEPS.md:849-852`). Commit 5 measures it (§8.12, item 3). If an 11M stance at 4 environments would not fit
-one session, the robot's README asks for 8 environments on a runtime with 8 or more CPUs, as the build's runs used (8
-envs on 8 vCPUs, `rl/RUNS.md` at fb1e80c8), and says why; otherwise it keeps main's 4.
+(`docs/NEXT_STEPS.md:898`, `:916`; September 2026, at that month's evaluation cadence, every 50,000 steps; every 100,000
+since main 02d5551e, §3), about 157 env steps/s over the whole stage. This robot steps 20 physics steps of 1 ms per
+control step against that robot's 10 of 2 ms, about 2.2 x its physics cost per control step: D55's figure, an
+**Estimate** here, not pinned. It came from a scratch timing of physics alone on MuJoCo 3.10.0 (the source asset against
+the Compsognathus robot's) whose output was not kept, and repeats of the same script in review on a shared 4-CPU sandbox
+gave ratios from about 1.5 to 2.75 between runs; commit 5 measures the real figure (§8.12, item 3). So an 11M stance may
+take 20-40 h (**Estimate**, D55, at the 50,000-step evaluation cadence): the policy update and the evaluations do not
+scale with the physics, and the cadence has changed since September. That can be more than one Colab session of about
+24 h, which must also hold the certificate and the bundle (about 0.8 h for the T. rex, `docs/NEXT_STEPS.md:849-852`).
+Commit 5 measures it (§8.12, item 3). If an 11M stance at 4 environments would not fit one session, the robot's README
+asks for 8 environments on a runtime with 8 or more CPUs, as the build's runs used (8 envs on 8 vCPUs, `rl/RUNS.md` at
+fb1e80c8), and says why; otherwise it keeps main's 4. Measured in commit 5 (§8, "Built in commit 5"): at main 02d5551e's
+100,000-step cadence the stance projects to about 16-24 h on Colab at 4 environments in one process, 8 in one process do
+not shorten it and the notebook runs no subprocess environments, so the README keeps main's 4 and names the notebook's
+resume for a stance the session cap stops.
 
 **Samples per update: a declared deviation, not pinned.** The PPO block keeps the build's per-env rollout, `n_steps =
 1024`, and its minibatch of 2048. At main's 4 environments an update takes 4 x 1024 = 4096 samples, half the build's 8 x
@@ -1377,8 +1484,9 @@ one, a recorded deviation. A warm-up that skips the SAC reseed at 0 would be a s
   statue measurements every statue-derived number needs (CONTRIBUTING.md step 2; D-D62 (12): `stance_quality_baseline`
   and `zero_action_baseline --stage 1` and `--stage 2`, 40 episodes from 3042), written into the stage TOMLs; then
   `plant_contract --write`, `harnesses.digest_snapshot --block-optional-backends --write`, `species_catalog`
-  (CONTRIBUTING step 8's order; each `python -m environments.shared.<module>`); then every gate of §9 against
-  a232da31.
+  (CONTRIBUTING step 8's order; each `python -m environments.shared.<module>`); then every gate of §9 against a232da31
+  on commit 5's own tree; then, once commit 5 is merged onto the branch's head after 02d5551e, the generated files
+  regenerated or checked on the tree after that merge and every gate of §9 against 02d5551e there (D58).
 - Counts. **Estimate**, read off the Compsognathus robot's lines: the digest snapshot 663 to about 753 lines (17 plant,
   29 policy, 22 behaviour, 14 stage, 8 reward), every added line the robot's. The `--exact` capture (33,208 lines at
   a232da31) grows by the robot's lines only; both measured when built. The first design's 725 to 815 and 40,568 to
@@ -1495,18 +1603,18 @@ shared SB3 files (§5).
 
 ### 8.11 Docs and website
 
-- `environments/triceratops_horridus/README.md`: Models, Run the model, Training (stance then the command-driven walk;
-  the features; flat ground (D28); budgets and the measured stance session time, with the environment count D55 sets
-  and why, and the samples per update at that count (§8.6); the stance kind commit 5 chose and the check's outcome
-  (D52), and, on the reward gate, that the model may have no stance session until its D-D74 revision if main's
-  maintainer confirms that reading; the walk bars provisional and not called attainable, with D40's 2000 and 550
-  reported beside the walk statue's figures (D52); the owner's review of the stance bars before the first run and how
-  that run is published (D54); the noise scan before the first walk, D-D72; Tanh, D43), Task and rewards (the walk's
-  command at 0.15 m/s and why (D51), the stand block, no course and no arrival bonus (D50); the inputs the robot will
-  not have, D46), Behaviour recipes (main's own command tasks, ported by D53, and inert: no committed walk can parent
-  them, D-D62 (17)), Files, Further reading (the build by commit; the adult study in `examples/triceratops_horridus`
-  stays outside the manifest). `notebooks/sb3_training.ipynb`: the species list gains `triceratops_horridus`; two
-  markdown lines name the robot.
+- `environments/triceratops_horridus/README.md`: Models, Run the model, Training (stance then the command-driven walk,
+  each in a notebook session of its own since main 02d5551e, §3; the features; flat ground (D28); budgets and the
+  measured throughput with the projected stance session time, with the environment count D55 sets and why, and the samples per update at that count
+  (§8.6); the stance kind commit 5 chose and the check's outcome (D52), and, on the reward gate, that the model may have
+  no stance session until its D-D74 revision if main's maintainer confirms that reading; the walk bars provisional and
+  not called attainable, with D40's 2000 and 550 reported beside the walk statue's figures (D52); the owner's review of
+  the stance bars before the first run and how that run is published (D54); the noise scan before the first walk, D-D72;
+  Tanh, D43), Task and rewards (the walk's command at 0.15 m/s and why (D51), the stand block, no course and no arrival
+  bonus (D50); the inputs the robot will not have, D46), Behaviour recipes (main's own command tasks, ported by D53, and
+  inert: no committed walk can parent them, D-D62 (17)), Files, Further reading (the build by commit; the adult study in
+  `examples/triceratops_horridus` stays outside the manifest). `notebooks/sb3_training.ipynb`: the species list gains
+  `triceratops_horridus`, and the configuration cell's catalog sentence names the robot.
 - Website (under `website/`): `docs/models/triceratops_horridus/_category_.json` (position 7) and `robot.mdx`; a robot
   entry in `src/components/AnimalPage/interpretation.ts` (`tests/animal_interpretation.test.mjs`) and a robot page with
   text of its own that claims no walk (D-D75 (2)); **new:** the still image
@@ -1544,9 +1652,10 @@ shared SB3 files (§5).
 - `docs/SPECIES_NAMING.md` row; root `README.md` prose under the generated table; the docstring of
   `environments/shared/scripts/warm_start_noise_scan.py` (`:13`, `:133`: "seven models" becomes eight);
   `docs/NEXT_STEPS.md` §3 gains the robot's item (its first stance session under its gate, after the owner's review of
-  the bars, D54, at the environment count D55 sets; then the noise scan and the walk); `docs/ROADMAP.md` Phase 6 (M9);
-  `CHANGELOG.md`. The landing itself is recorded only in the consolidation plan's status table and the CHANGELOG
-  (`tests/test_landing_records.py`). No new Drive reader or writer, so `docs/DRIVE_LAYOUT.md` is unchanged.
+  the bars, D54, at the environment count D55 sets; then the noise scan and, in a later session, the walk);
+  `docs/ROADMAP.md` Phase 6 (M9); `CHANGELOG.md`. The landing itself is recorded only in the consolidation plan's status
+  table and the CHANGELOG (`tests/test_landing_records.py`). No new Drive reader or writer, so `docs/DRIVE_LAYOUT.md` is
+  unchanged.
 - `docs/hardware/README.md` (D41): the page says only an adopted design becomes a species' robot model (`:7-10`, the
   maintainer's decision of 2026-11-26; D-D75 (3)). D41 adopts the 60 cm design for building, and D32 and D36 make it
   that model, so the page says so, citing them: the header (`:5-10`) names `triceratops_horridus/robot` beside the
@@ -1624,11 +1733,12 @@ description, as §9's gates are. No pass is claimed before a tool's output shows
 
    With them, the walk statue panel (`--stage 2`): its survival and speed ratio (§8.6) and its mean reward and length,
    reported beside D40's 2000 and 550 (D52).
-3. **The training speed (D55).** The stance trained through main's trainer at `N_ENVS = 4`, and at 8, for long enough
-   to include in-training evaluations at the stance's cadence, on a machine whose CPU count is recorded; env steps/s
-   scaled to 11M, plus the certificate and the bundle, against one Colab session of about 24 h and main's 19h31m for the
-   Compsognathus robot. If 4 environments would not fit, the README asks for 8 on a runtime with 8 or more CPUs (§8.6).
-   The figure is given with its machine: a sandbox's throughput is not Colab's.
+3. **The training speed (D55).** The stance trained through main's trainer at `N_ENVS = 4`, and at 8, for long enough to
+   include in-training evaluations at the stance's cadence (every 100,000 steps since main 02d5551e, 50,000 before; §3),
+   on a machine whose CPU count is recorded; env steps/s scaled to 11M, plus the certificate and the bundle, against one
+   Colab session of about 24 h and main's 19h31m for the Compsognathus robot. If 4 environments would not fit, the
+   README asks for 8 on a runtime with 8 or more CPUs (§8.6). The figure is given with its machine: a sandbox's
+   throughput is not Colab's.
 4. **The live-model readers handed over by §6** (commit 3's hand-off: §6, "Pushes, settle, readers" and the last item
    of "Built in commit 3"). On the merged tree the readers are `body_weight_n` from `body_subtreemass`
    (`floor_contact/morphology.py:498`), `actuator_force_limits` (`gait/balance_telemetry.py:128-131`),
@@ -1648,7 +1758,8 @@ description, as §9's gates are. No pass is claimed before a tool's output shows
 
 **Built in commit 5, where it differs from the text above** (changed after the build and its review, not after any
 training result; every figure here was measured on the derived asset with MuJoCo 3.10.0 on the robot's committed
-stage configs, 28 Nov 2026, but the training speed's yardstick, main's Compsognathus robot on its own configs):
+stage configs, 28 Nov 2026, but the training speed's yardsticks, main's T. rex and Compsognathus robot on their own
+configs, and the training speed itself, measured again on 29 Nov 2026 after the merge onto the 02d5551e head):
 
 - **The four-foot check passed, so the stance takes `stance_quality_heading/v1` (D52; §8.12, item 1).** On the
   zero-action statue with the stance's feature block (an evaluation env: per-body draws, 10 ms delay, noise on), at
@@ -1667,15 +1778,19 @@ stage configs, 28 Nov 2026, but the training speed's yardstick, main's Compsogna
   worst values, each of which clears its bar: 0.000426 m (bar 0.0008), 0.2155 (0.17), 0 (0) and 1.124 (1.23).
   `settle_steps` is the split the others read, not a bar. The panels took 718 s (40 seeds) and 1497 s (80 seeds) on
   one CPU of the shared sandbox.
-- **The stance backstop also takes the two precedents' detector settings.** §8.6 names three keys of the T. rex's
-  and the Velociraptor's backstop (the reference, the 0.45 fraction and the 1M-step warm-up); both stances also set
-  `collapse_min_evals = 20`, `collapse_patience = 10` and `collapse_drop_fraction = 0.5`
+- **The stance backstop also takes the two precedents' detector settings.** §8.6 names three keys of the T. rex's and
+  the Velociraptor's backstop (the reference, the 0.45 fraction and the 1M-step warm-up); both stances also set
+  `collapse_min_evals = 10`, `collapse_patience = 10` and `collapse_drop_fraction = 0.5`
   (`configs/tyrannosaurus_rex/anatomical/stance.toml:1055-1057`,
   `configs/velociraptor_mongoliensis/anatomical/stance.toml:616-618`), as do the Brachiosaurus's and the
-  Dibothrosuchus's. Without them the detector runs at the code defaults, 12, 8 and 0.4
-  (`curriculum/early_stopping.py:collapse_settings_from_config`), a tighter setting than any stance declares, which
-  that function's docstring says aborts healthy runs. The robot's stance declares all three, copied; they are in the
-  table of stance bars for the owner's review (D54).
+  Dibothrosuchus's: a wait of about 1M steps at main's 100,000-step evaluation cadence (D-D79 (4)) and a patience of 10
+  consecutive low evaluations, a count. On commit 5's own tree, at a232da31's 50,000-step cadence, all four set
+  `collapse_min_evals = 20` and the robot copied 20; main 02d5551e halved the wait to keep its span and kept the
+  patience as a count, and the merge onto that head sets the robot's to 10 with them (the last item of this list).
+  Without them the detector runs at the code defaults, 12, 8 and 0.4
+  (`curriculum/early_stopping.py:collapse_settings_from_config`), a tighter patience and drop fraction than any stance
+  declares, which that function's docstring says aborts healthy runs. The robot's stance declares all three, copied;
+  they are in the table of stance bars for the owner's review (D54).
 - **The stance bars, for the owner's review before the first stance run (D54; §8.12, item 2).** Written into
   `configs/triceratops_horridus/robot/stance.toml` with their sources; the statue's value is the worst over the six
   headings (all six read the same), in sample (seeds 3042-3081) and out of sample (3082-3161):
@@ -1697,8 +1812,8 @@ stage configs, 28 Nov 2026, but the training speed's yardstick, main's Compsogna
   | `collapse_peak_floor_reference` | 1500.0 | the statue's stance reward (`zero_action_baseline --stage 1 --episodes 40 --seed 3042`) | 1500.00 +/- 0.00, 40/40 | |
   | `collapse_peak_floor_fraction` | 0.45 | the T. rex's and Velociraptor's (floor 675.0) | | |
   | `collapse_peak_warmup_timesteps` | 1000000 | the T. rex's and Velociraptor's | | |
-  | `collapse_min_evals` | 20 | the T. rex's and Velociraptor's (about 1M steps at the 50,000-step evaluation cadence) | | |
-  | `collapse_patience` | 10 | the T. rex's and Velociraptor's (the code default is 8) | | |
+  | `collapse_min_evals` | 10 | the T. rex's and Velociraptor's (about 1M steps at the 100,000-step evaluation cadence of main 02d5551e; 20 at a232da31's 50,000) | | |
+  | `collapse_patience` | 10 | the T. rex's and Velociraptor's (a count, kept at the 100,000-step cadence: about 1M steps; the code default is 8) | | |
   | `collapse_drop_fraction` | 0.5 | the T. rex's and Velociraptor's (the code default is 0.4) | | |
   | `statue_constants_physics_revision` | 1 | | | |
 
@@ -1721,84 +1836,101 @@ stage configs, 28 Nov 2026, but the training speed's yardstick, main's Compsogna
   0.079-0.149 m/s), so it fails the cruise family at 0 of 20 on the speed ratio as every model's statue does
   (D-D62 (18)); the stand family survives 5/5 at 3994.70 +/- 1.55 with stand hold 1.000. D40's report-only walking
   reward 2000 and 550 steps sit beside these: the statue's cruise reward is 1503 over 1000 steps.
-- **The training speed (D55; §8.12, item 3): an 11M stance at main's 4 environments reaches or exceeds one Colab
-  session, so the README asks for 8 in subprocess environments on a runtime with 8 or more CPUs.** Each run is
-  `train_base.train` exactly as the notebook's `train_stage` calls it (`eval_freq` 50,000 with the stance's 40
-  evaluation episodes, `save_freq` 100,000, `report_metrics` off; torch on one thread), from scratch on the model's
-  committed stance for 57,344 steps with one evaluation, on an idle 4-CPU 2.3 GHz Xeon sandbox (load average under
-  2), 28 Nov 2026, one run at a time. A sandbox's throughput is not Colab's, so main's Compsognathus robot ran through
-  the same trainer on the same machine as the yardstick, both at main a232da31 and at 03d3a54, the commit of its
-  September Colab stance (extracted read-only with `git archive`, run with that tree's own trainer). Between
-  evaluations and per evaluation are read from each run's tensorboard wall times; an 11M stance projects to 11M /
-  (steps/s between evaluations) + 220 evaluations:
+- **The training speed (D55; §8.12, item 3): at the notebook's 4 environments in one process an 11M stance projects to
+  about 16-24 h on Colab before its certificate and bundle, inside one session at the T. rex's scaling and at the cap
+  at the Compsognathus robot's; 8 environments help only in subprocess environments, which the notebook does not run,
+  so the README keeps main's 4 and names the notebook's resume for a stance the cap stops.** Measured on 29 Nov 2026 on
+  the tree after commit 5's merge onto the 02d5551e head (D58; the last item of this list), at that head's evaluation
+  cadence: 40 episodes every 100,000 steps, 110 evaluations in an 11M stance (§3, "Merged with main 02d5551e"). Each
+  run is `train_base.train` as the notebook's `train_stage` calls it on that tree (cell 15: `eval_freq` the smaller of
+  100,000 and the budget, `save_freq` 100,000, `report_metrics` and `save_on_interrupt` off, no `use_subproc`; torch on
+  one thread, as in the earlier runs), from scratch on the model's committed stance; the robot's `stage_config.json`
+  records `run.eval_freq` 100000. The runs went one at a time on a 4-CPU 2.3 GHz Xeon sandbox shared with another job
+  (MuJoCo 3.10.0, SB3 2.9.2, torch 2.15.0 on CPU): each started only once no other process was above 50 % CPU and the
+  1-minute load average was under 1.5 (about 7 minutes of waiting in all), and a sampler logged the load every 15 s;
+  the other job still started processes during three runs (the last column). Steps/s between evaluations and the
+  seconds of one evaluation are read from each run's tensorboard wall times, as before: the median gap between PPO
+  iterations, and the gap that holds the evaluation less that median (at 100,000 that gap also holds the 100,000-step
+  checkpoint save, as every evaluation of a run at that cadence does). A stance projects to its budget / (steps/s
+  between evaluations) + its evaluations x one evaluation:
 
-  | Run | `N_ENVS`, vectoriser | Steps/s over the run | Steps/s between evaluations | One evaluation | 11M stance here |
-  |---|---|---|---|---|---|
-  | Triceratops robot (the notebook's settings) | 4, one process | 262.7 (218.3 s) | 481.8 | 93.3 s | 12.0 h |
-  | Compsognathus robot, main a232da31 | 4, one process | 340.7 (168.3 s) | 797.6 | 81.0 s | 8.8 h |
-  | Compsognathus robot, 03d3a54 | 4, one process | 405.6 (141.4 s) | 900.4 | 63.4 s | 7.3 h |
-  | Triceratops robot | 8, one process | 279.9 (204.9 s) | 511.7 | 86.9 s | 11.3 h |
-  | Triceratops robot | 4, subprocess | 348.8 (164.4 s) | 870.3 | 93.2 s | 9.2 h |
-  | Triceratops robot | 8, subprocess (on 4 CPUs) | 386.4 (148.4 s) | 1102.4 | 89.7 s | 8.3 h |
+  | Run (the merged tree's code unless a commit is named) | `N_ENVS`, cadence | Steps/s over the run | Steps/s between evaluations | One evaluation | Stance here | Load average (1 min) during the run |
+  |---|---|---|---|---|---|---|
+  | Triceratops robot (the notebook's settings) | 4, 100,000 | 364.6 (106,496 steps, 292.1 s) | 517.3 | 81.7 s | 8.40 h for 11M | 0.93-1.84; another job's process in 8 of 20 samples, its evaluation among them |
+  | Triceratops robot, again | 4, 100,000 | 367.7 (106,496, 289.6 s) | 524.5 | 81.7 s | 8.32 h for 11M | 1.00; no other process |
+  | Triceratops robot | 8, 100,000 | 376.8 (114,688, 304.3 s) | 534.8 | 86.0 s | 8.34 h for 11M | 1.00-1.12; none |
+  | T. rex at 820dbda, `CRITIC_PHASE` on | 4, 50,000 | 291.8 (57,344, 196.5 s) | 529.9 | 79.4 s | 11.58 h for 12M | 1.05-1.94; another job's process in 7 of 14, its evaluation among them |
+  | T. rex at 820dbda, `CRITIC_PHASE` on, again | 4, 50,000 | 276.1 (57,344, 207.7 s) | 494.8 | 84.4 s | 12.36 h for 12M | 0.66-0.99; none |
+  | T. rex at 820dbda, `CRITIC_PHASE` off | 4, 50,000 | 297.2 (57,344, 192.9 s) | 562.3 | 81.5 s | 11.36 h for 12M | 1.00; none |
+  | T. rex, `CRITIC_PHASE` on | 4, 50,000 | 290.1 (57,344, 197.7 s) | 505.9 | 77.4 s | 11.75 h for 12M | 1.00-1.20; none |
+  | Compsognathus robot at 03d3a54 | 4, 50,000 | 407.6 (57,344, 140.7 s) | 850.6 | 62.6 s | 7.42 h for 11M | 1.02-1.41; another job's process in 2 of 10, during its evaluation |
+  | Compsognathus robot at 03d3a54, again | 4, 50,000 | 434.3 (57,344, 132.0 s) | 923.2 | 58.4 s | 6.88 h for 11M | 0.99-1.00; none |
+  | Compsognathus robot | 4, 50,000 | 354.5 (57,344, 161.7 s) | 841.7 | 76.5 s | 8.31 h for 11M | 1.00; none |
 
-  So on one machine the stance takes 1.37 times the current Compsognathus robot's wall time and 1.66 times its
-  September code's, less than the 1.80 of zero-action stepping alone (728 against 1309 env steps/s, interleaved, on
-  the same machine): the evaluations, about half of either stance, cost the two robots more alike, and that robot's
-  PPO takes 320 minibatches of 64 an update against this robot's 10 of 2048. (The reviews' 1.9-2.1 ran both robots
-  on this robot's PPO, or physics alone.) Main has two Colab stances to scale by, both at 4 environments in one
-  process and the same evaluation cadence (every 50,000 steps, 40 episodes), and the factor between Colab and this
-  sandbox depends on the model. The T. rex ran through the same trainer on the same machine in two more sessions,
-  each beside this robot (28 Nov 2026, 21:26-21:34 UTC in a review's and 21:37-21:48 UTC; 4 environments in one
-  process; its 12M stance has 240 evaluations), at main a232da31 and at 820dbda, the commit of its r10 Colab
-  stances (extracted read-only with `git archive` and run with that tree's own trainer, its SB3 2.9.0 pin relaxed to
-  this venv's 2.9.2, whose `PPO.train` source has the pinned sha256):
+  - **The yardsticks' cadence.** The three Colab stances of the two models (the T. rex's two and the Compsognathus
+    robot's one) trained at the 50,000-step cadence with 40 episodes an evaluation: the notebook at 820dbda and at
+    03d3a54 passes `eval_freq=50_000` to `train_base.train` (cell 15 at 820dbda, 16 at 03d3a54); 100,000 came with main
+    ccfcbf68 on 28 Nov 2026 (D-D79 (4); `constants.py:36-50`); both models' stances declare `min_eval_episodes = 40`,
+    which sizes the in-training evaluation (`_eval_episodes_for_stage`); and
+    main's CHANGELOG entry for that change reads the r10 stances so: "at 40 episodes every 50,000 steps it was about
+    45% of an 11M T. rex stance's Colab L4 wall clock (the r10 certification runs at 142-144 steps/s ...)". So each
+    yardstick is projected here at 50,000 steps (240 evaluations in the T. rex's 12M, 220 in the Compsognathus robot's
+    11M), its Colab time over that projection is its factor, and the factor is applied to this stance's projection at
+    100,000 (110 evaluations). `docs/NEXT_STEPS.md` lines below are at 02d5551e.
+  - **The T. rex's two r10 certification stances** (`docs/NEXT_STEPS.md:445-446`; commit 820dbda, `CRITIC_PHASE =
+    True`, `stance_quality_heading/v1`): 12,001,280 steps in 23h06m55s and 23h28m58s (83,215 and 84,538 s) on a Colab
+    L4. Timed at that commit with the critic phase on, as they trained (the tree extracted read-only with `git
+    archive` and run with its own trainer, its SB3 2.9.0 pin relaxed to this venv's 2.9.2, whose `PPO.train` source
+    has the pinned sha256): 11.58-12.36 h here, so Colab took 1.87-2.03 times the sandbox, and this stance projects to
+    **about 15.6-17.0 h on Colab**.
+  - **The Compsognathus robot's September stance** (`docs/NEXT_STEPS.md:454`, `:901`, `:919`; commit 03d3a54; main's
+    record does not give its runtime type): 11,001,856 steps in 19h31m23s (70,283 s). Timed at that commit (extracted
+    the same way): 6.88-7.42 h here, a factor of 2.63-2.84, and this stance projects to **about 21.9-23.8 h on
+    Colab**.
+  - As a check, the two yardsticks on the merged tree's code give factors of 1.97-2.00 (the T. rex, critic phase on)
+    and 2.35 (the Compsognathus robot), and this stance 16.4-16.8 h and 19.6-19.8 h, inside that range.
 
-  | Run (4 environments, one process) | Steps/s over the run | Steps/s between evaluations | One evaluation | Stance here |
-  |---|---|---|---|---|
-  | Triceratops robot (the review's session) | 268.7 (213.4 s) | 485.2 | 92.1 s | 11.9 h for 11M |
-  | T. rex, main a232da31 (the review's session) | 282.2 (203.2 s) | 505.4 | 81.2 s | 12.0 h for 12M |
-  | Triceratops robot | 273.2 (209.9 s) | 508.9 | 90.7 s | 11.5 h for 11M |
-  | T. rex, main a232da31 | 288.0 (199.1 s) | 506.9 | 79.3 s | 11.9 h for 12M |
-  | T. rex, 820dbda | 276.1 (207.7 s) | 502.7 | 87.2 s | 12.4 h for 12M |
-
-  - **The T. rex's two r10 certification stances**, on this robot's gate kind (`stance_quality_heading/v1`):
-    12,001,280 steps in 23h06m55s and 23h28m58s (83,215 and 84,538 s) on a Colab L4 (`docs/NEXT_STEPS.md:444-445`),
-    the runs main's 2026-11-26 note scales its 11M T. rex stance from, "the other species" having "no stance run at
-    the current evaluation cadence to scale from" (`docs/NEXT_STEPS.md:849-854` on main). Colab took 1.92-1.98 times
-    this sandbox's projection for the T. rex's current code and 1.86-1.89 times that for its r10 code. Scaled session
-    by session, this stance projects to **about 21.4-23.3 h on Colab** (22.5-23.3 h by the current code, 21.4-21.8 h
-    by the r10 code). Those stances trained with `CRITIC_PHASE = True`, three critic inputs more than these runs, a
-    cost not measured here and taken as negligible (inferred).
-  - **The Compsognathus robot's September stance**, 19h31m (70,283 s) for 11M on Colab: 2.2 times this sandbox's
-    projection for its current code and 2.7 times that for its September code (the first table). Scaled by them, this
-    stance projects to **about 27 h (current) to 32 h (September) on Colab**.
-
-  So the stance at 4 environments in one process projects to **about 21-32 h on Colab**, with the certificate and the
-  bundle still to come (about 0.8 h for the T. rex, §8.6): **at or over one session of about 24 h**. At the T. rex's
-  scaling it is about 22-24 h in all, at the cap within a thin margin either side, not several hours over it (the T.
-  rex's own seed-43 stance, at 23h29m, stopped before its certificate, most likely at the cap, and was judged on a
-  resume, `docs/NEXT_STEPS.md:445`); at the Compsognathus robot's it is over by about 4-9 h. Why the factor depends
-  on the model is not measured. A plausible reason: the trainer and the notebook set no torch device, so SB3's
-  default puts the policy on the GPU of a Colab runtime that has one, and the three PPO updates differ (the T. rex's
-  640 minibatches of 128 an update, with its mirror-KL term; the Compsognathus robot's 320 of 64; this robot's 10 of
-  2048). These are projections from 57,344 steps (0.5 % of the stance) on a sandbox, whose own figure for this robot
-  moved between sessions (481.8 to 508.9 steps/s between evaluations, 11.5-12.0 h), scaled by Colab runs of other
-  models, not a measured stance; the Colab hardware of a future session can differ either way. That is D55's case, so
-  the README asks for 8 environments on a runtime with 8 or more CPUs, and says they help only in subprocess
-  environments: in one process 8 project to 11.3 h against 12.0 h, and the notebook passes no `use_subproc`
-  (`train_base.py:519`), so it steps them in one process. In subprocess environments the rollouts run in parallel (8
-  on 4 CPUs: 8.3 h, about 15-22 h on Colab at the two models' scalings, less on 8 CPUs), but the 220 evaluations, one
-  environment at any count, stay at about 90 s each here (5.5-5.7 h of an 11M stance, about 10-15 h on Colab). The
-  README therefore also says that a stance in the notebook as it stands should be expected to be cut off by the
-  session cap and to need the notebook's resume in a second session (as main's Compsognathus robot's capped walk was
-  resumed and certified, `docs/NEXT_STEPS.md` section 2), and the range and the route are put to the owner at the D54
-  review (§11): that resume, or subprocess environments in the notebook, a notebook change outside commit 5. This
-  replaces the first build's conclusion. Its figures, on another 4-CPU 2.1 GHz Xeon sandbox, were 371 steps/s between
-  evaluations and about 127 s an evaluation, 199.9 steps/s over 57,344 steps (286.9 s), 203.9 at `N_ENVS = 8` in one
-  process (281.2 s), and 77.4 steps/s over 102,400 steps while another job held two of the four CPUs. Its "about 16.5
-  h, under one session" was that sandbox's projection, never compared with the Compsognathus robot, not a Colab
-  figure. D55's 2.2x physics cost is not pinned: through the trainer the stance costs 1.4-1.7 times the Compsognathus
-  robot's.
+  So at the notebook's 4 environments in one process the stance projects to **about 16-24 h on Colab**, with the
+  certificate and the bundle still to come (about 0.8 h for the T. rex, `docs/NEXT_STEPS.md:854`): about 16.4-17.8 h
+  in all at the T. rex's scaling, 6 h or more inside one session of about 24 h, and about 22.7-24.6 h at the
+  Compsognathus robot's, at the cap. Of the two, the T. rex's runs are the closer comparison in date (November),
+  recorded runtime (an L4), certificate kind and trainer, and for that model one factor fits the training and the
+  evaluations alike (inferred): its own-commit stance spends 45.5-45.7 % of its sandbox time on evaluations at 50,000
+  steps, as main's entry above has it on the Colab L4 (about 45 %). Why the factor differs between models is not
+  measured. These are projections from about 1 % of a stance (106,496 steps), not a measured stance; the sandbox's own
+  figures moved between runs (494.8-529.9 steps/s for the same T. rex run, 850.6-923.2 for the Compsognathus
+  robot's) and between sessions (commit 5's own tree on 28 Nov: 481.8-508.9 steps/s and 90.7-93.3 s for this
+  stance), and the critic phase's cost is not separated from that spread (562.3 steps/s with it off).
+  - **What the 100,000-step cadence changed.** The 110 fewer evaluations take about 2.5 h off this stance on the
+    sandbox (10.8-10.9 h at 50,000 steps against 8.3-8.4 h at 100,000), and the evaluations go from about 46 % of it
+    to about 30 %.
+  - **Eight environments.** In one process they project to 8.34 h here, against 8.32-8.40 h at 4: no gain. They
+    shorten the stance only in subprocess environments, where the rollouts run in parallel, and the notebook passes no
+    `use_subproc` (`train_base.train` defaults it to `False`, `train_base.py:2273`, and then steps every env in one
+    `DummyVecEnv`, `:552-555`), so subprocess environments need a notebook change, which commit 5 does not make, and
+    a runtime with at least as many CPUs as environments (D55's 8 or more). They were not timed again here: eight
+    subprocesses would take all four CPUs of this shared sandbox. On commit 5's own tree (28 Nov 2026, a232da31's
+    code) they ran at 870.3 (4) and 1102.4 (8, on 4 CPUs) steps/s between evaluations, 93.2 and 89.7 s an
+    evaluation: projected with 110 evaluations, 0.69 and 0.60 times that session's one process at 4 (9.19 h). The
+    evaluations, one environment at any count, do not shrink. The command line's `--subproc` (`cli.py:367`, `:438`)
+    writes no result bundle, so it is not a route for the D54 certification run, which the notebook's chain publishes.
+  - **What the README says.** D55 has the README ask for 8 environments on a runtime with 8 or more CPUs if a stance
+    at 4 would not fit one session. Here 4 fit at one yardstick's scaling and reach the cap at the other's, and 8 do
+    not shorten the stance in the notebook as it is, so the README keeps main's 4 rather than ask for something the
+    notebook cannot do. It gives the projection; says that a stance the cap stops is finished in a second session by
+    the notebook's resume (its section 5, `RESUME_STAGE = "stance"`, from the newest 100,000-step checkpoint, then
+    judged; main's T. rex seed-43 stance was judged on a resume after the cap, `docs/NEXT_STEPS.md:446`); and says that
+    8 help only in subprocess environments, a notebook change. The route, that resume or subprocess environments in
+    the notebook, is put to the owner at the D54 review (§11).
+  - **Superseded.** On commit 5's own tree at a232da31's 50,000-step cadence (28 Nov 2026, the same sandbox, three
+    sessions) this stance ran at 481.8-508.9 steps/s between evaluations and 90.7-93.3 s an evaluation, 11.5-12.0 h
+    with 220 evaluations, and scaled by the T. rex (a232da31 and 820dbda, critic phase off) and the Compsognathus robot
+    (a232da31 and 03d3a54) to about 21-32 h on Colab; the README then asked for 8 subprocess environments. The first
+    build's figures, on another 4-CPU 2.1 GHz Xeon sandbox (371 steps/s between evaluations, about 127 s an
+    evaluation; 199.9 and 203.9 steps/s over 57,344 steps at 4 and 8 in one process), and its "about 16.5 h, under one
+    session" were that sandbox's projection, not a Colab figure. D55's 2.2x physics cost is not pinned: through the
+    trainer, at the same cadence, the stance costs 1.30-1.58 times the Compsognathus robot's here (10.8-10.9 h against
+    8.31 h at the merged tree's code and 6.88-7.42 h at 03d3a54), 1.37-1.66 times on 28 Nov.
 - **The live-model readers (§8.12, item 4).** The stance report's `run_panel` and the command-tracking panel both
   build their floor-truth `Morphology` after plant validation and before the first reset, so their body weight is
   the nominal plant's (125.08 N) on a randomised evaluation env; a `Morphology` built after a randomised reset reads
@@ -1880,8 +2012,8 @@ stage configs, 28 Nov 2026, but the training speed's yardstick, main's Compsogna
 - **Files beyond §3's commit-5 list:** the shared tests above and those of §8.9;
   `environments/shared/tests/none_stage_rollout_golden.py`; `environments/shared/scripts/warm_start_noise_scan.py`
   (docstring); `README.md`, `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/NEXT_STEPS.md`, `docs/SPECIES_NAMING.md` and the
-  generated `docs/SPECIES_CATALOG.md`; `notebooks/sb3_training.ipynb` (the species list and two markdown sentences);
-  `docs/DRIVE_LAYOUT.md`, which §8.11 said stays unchanged: it adds no Drive reader or writer, but its list of the
+  generated `docs/SPECIES_CATALOG.md`; `notebooks/sb3_training.ipynb` (the species list and the configuration cell's
+  catalog sentence); `docs/DRIVE_LAYOUT.md`, which §8.11 said stays unchanged: it adds no Drive reader or writer, but its list of the
   two-node models gains the robot and its "On all seven" becomes eight; the model lists and counts that named seven
   models or six species, in the website's `docs/getting-started/quick-start.md` (the notebook's `SPECIES` list and
   the robot embodiments) and `docs/training/hyperparameters.md` (the config tree and the two-stage models), the
@@ -1897,6 +2029,89 @@ stage configs, 28 Nov 2026, but the training speed's yardstick, main's Compsogna
   turntables' studio lighting, the orbits by `render_turntables.py`).
 - **Not run:** `npm test` in `website/`, since `website/node_modules` is absent here and nothing was installed; the
   website tests were read and the files written to them.
+- **Merged onto the 02d5551e head (D58; §3, "Merged with main 02d5551e"; 29 Nov 2026).** Commit 5, built on e94efee9 and
+  checked there against a232da31, was merged onto the branch's head ae179b0b (main 02d5551e merged into ccaaf83a), and
+  its gates were rerun on the tree after the merge against 02d5551e.
+  - **Conflicts, three.** `configs/digest_snapshot.generated.txt`: regenerated (below), not hand-merged.
+    `environments/shared/tests/test_sb3_notebook_pins.py`: main's rewrite of the every-model notebook pin (`:4035-4066`,
+    `test_every_model_defaults_to_the_stance_and_refuses_auto_and_hunt`: the stance default, `"walk"` as stance then
+    locomotion, `"auto"` refused, `"hunt"` refused naming `"walk"`), kept with commit 5's "on every model" for main's
+    "on all seven models" in its docstring; it parametrises over the manifest's models, so it runs on the robot
+    (`[triceratops_horridus-robot]`, collected) as on the other seven. `website/docs/getting-started/quick-start.md`:
+    main's one-behaviour-a-session sentence (`BEHAVIOR`, the one behaviour the session trains; the walk in a later
+    session on a certified stance) kept with commit 5's species list and robot embodiments. Everything else merged
+    without a conflict, this record and the CHANGELOG among them.
+  - **The four adaptations of §3's "What commit 5 takes into account".** (1) The critic phase: the robot env defines no
+    `stance_width_settle_steps`, so `[ppo] critic_phase` there reads `critic_phase.DEFAULT_SETTLE_STEPS`, 200 control
+    steps, 4 s of the 20 s episode; `test_critic_phase.py:123-137` checks every manifest model's stages, the robot's two
+    among them, for the option, and a new robot test (`test_robot_env.py`,
+    `test_the_critic_phase_reads_the_default_settle_clock_and_no_stage_or_recipe_turns_it_on`) pins the missing
+    attribute, the 4 s clock and that neither stage nor any of the 11 recipes sets the option. (2) The training speed:
+    measured again on the tree after the merge (29 Nov 2026), the stance at the 100,000-step cadence and each Colab
+    yardstick at its own commit and at the 50,000-step cadence it trained at (the training-speed item above, which keeps
+    commit 5's own-tree figures as its "Superseded" sub-item). At the notebook's 4 environments in one process an 11M
+    stance projects to about 16-24 h on Colab (21-32 h on commit 5's own tree at 50,000), 8 in one process do not
+    shorten it, and the notebook runs no subprocess environments, so the README's training-speed item no longer asks for
+    8 subprocess environments: it keeps main's 4 and names the notebook's resume for a stance the session cap stops.
+    §8.6 ("The first run", "Training cost"), §11 and `docs/NEXT_STEPS.md` §3 item 5 give the same projection and route;
+    §8.12 item 3, the measurement's design, already names both cadences. (3) The collapse counts: `collapse_min_evals`
+    20 becomes 10 in `configs/triceratops_horridus/robot/stance.toml:119`, with main's comment (about 1M steps, 10
+    evaluations x 100k), and `collapse_patience` stays 10, a count, its comment saying so (`:120-121`), as on the
+    T. rex's and the Velociraptor's stances; the table of stance bars and the detector-settings item above say so,
+    and `test_robot_env.py` pins the three detector keys in `STANCE_BARS` and the wait as 1M steps at
+    `constants.DEFAULT_EVAL_FREQ`. (4) One behaviour a session: the README's Training section, the model page
+    (`website/docs/models/triceratops_horridus/robot.mdx`, in main's words for the Compsognathus pages), §8.6 ("The
+    first run"), §8.11 and `docs/NEXT_STEPS.md` §3 item 5 say the stance trains in a session of its own (`BEHAVIOR =
+    "stance"`, the default) and the walk in a later session (`BEHAVIOR = "walk"`) from the certified stance through
+    `TRUNK_FROM`. No other doc commit 5 adds or changes names `BEHAVIOR = "auto"` or a single session training stance
+    then walk; the command line's `curriculum`, which the README and the model page still show training both in one
+    call, is not the notebook and is unchanged by main.
+  - **Where else commit 5 meets main's six commits, checked.** `run.eval_freq` in `stage_config.json`: no robot test or
+    doc reads the run block. The evaluation cadence: no robot config, test or doc named one but the stance's collapse
+    counts and the D55 figures above. The noise scan's docstring: commit 5's "eight models" sits at main's `:136` (`:13`
+    unchanged), merged without a conflict. `docs/KNOWN_ISSUES.md`: no file of commit 5 cites a line of it, and this
+    record's one citation (§8.6, the stacked-foot entry) is mapped in §3. `train_base.py`: no robot file calls it; its
+    warm-start drop and re-phase of the critic's phase act on the robot's walk as on any model's, by whether the launch
+    writes `[ppo] critic_phase` (the notebook's `CRITIC_PHASE`), which no committed robot stage writes. Citations of
+    this list into files main changed: the training-speed item above, rewritten after the merge, cites `train_base.py`
+    and `cli.py` on this tree and `docs/NEXT_STEPS.md` at 02d5551e; before it was rewritten, its `train_base.py:519`,
+    `docs/NEXT_STEPS.md:444-445` and `:445`, and main's `docs/NEXT_STEPS.md:849-854` at a232da31 had moved to `:552`,
+    `:445-446`, `:446` and main's `:852-857` at 02d5551e. The notebook keeps commit 5's species list and the
+    configuration cell's catalog sentence, merged without a conflict. Commit 5's sentence in the introduction is
+    dropped, so the introduction is main's: it said the robot's stance trains slower than the other models' and
+    pointed to the README for the environment count it asks for, and after the training-speed item above the stance
+    trains at about the T. rex's speed (517.3 and 524.5 environment steps/s between evaluations against the T. rex's
+    494.8-562.3, measured on the sandbox) and the README keeps the notebook's 4. Nothing else in the notebook changes.
+  - **Regenerated on the merged tree**, in CONTRIBUTING.md step 8's order: `plant_contract --write` (both plant
+    manifests byte-identical to commit 5's); `digest_snapshot --block-optional-backends --write` (753 lines, 90 naming
+    `triceratops_horridus`; of those, the robot stance's two `stage_config_view_sha256` lines, PPO and SAC, moved with
+    `collapse_min_evals`, as main's 18 view lines moved with its counts, and the other 88 are commit 5's; its task,
+    plant and policy lines did not move); `species_catalog` (no file changed); then `symmetry --check` (current). The
+    second none-stage golden passes as committed (`none_stage_rollout_golden.py --added`: 0 differences, exact
+    comparison of 1 stage), so it was not recaptured; the first passes too (0 differences, portable comparison of 10
+    stages).
+  - **Gates against 02d5551e (§9), as the tools printed them** (the full suite and the speed measurement are the lead's,
+    below): `ruff check` "All checks passed!"; `ruff format --check` "554 files already formatted"; mypy with SB3
+    "Success: no issues found in 542 source files"; the second mypy "Found 1 error in 1 file (checked 542 source
+    files)", main's own `test_phase_d_identity_slice.py:78`, the one error main's run shows (521 files);
+    `notebook_cells.py` "all notebook code cells parse"; `plant_contract --check` and `--check --baseline` 02d5551e's
+    manifest, each "Plant manifest is current"; `species_catalog --check` "Species catalog is current"; `symmetry
+    --check` "Mirror maps are current"; `digest_snapshot --check` "Digest snapshot is current ... (753 lines)"; the
+    snapshot against 02d5551e's with the robot's lines removed, an empty `diff`; no removed line in either plant
+    manifest against 02d5551e, and each equals 02d5551e's with the robot's entry popped; no diff under
+    `environments/tyrannosaurus_rex/` or `configs/tyrannosaurus_rex/` against 02d5551e; the `--exact` capture 36,649
+    lines, 3,441 naming `triceratops_horridus`, byte-identical to commit 5's own tree's (sha256
+    da897ee82eb3e29d140fef64fc316bc5b4336ec65bbd0b8924e63f55b37cc5e2), and without those lines byte-identical to
+    02d5551e's 33,208 (sha256 dfc81228...). The robot's test directory and every test file the merge or this adaptation
+    touched, at two workers (the robot's two files and 48 shared and species test files, `test_critic_phase.py`,
+    `test_landing_records.py` and `test_statue_constant_freshness.py` among them): "3387 passed, 17 skipped in
+    1063.85s". The full suite on the merged tree, in two shards at four workers: 9,956 tests, 0 failures, 0 errors, 49 skipped; by
+    node id every one of 02d5551e's 9,199 tests (48 skipped) runs with the same outcome, and of the 757 new tests (the
+    branch's 474 feature tests and commit 5's 283) all pass but the one documented skip, the robot's case of
+    `test_walk_stand_block`. The training speed at the
+    100,000-step cadence (the training-speed item above): 517.3 and 524.5 environment steps/s between evaluations and
+    81.7 s an evaluation in two runs at the notebook's settings (`N_ENVS = 4`, one process), 8.32-8.40 h for an 11M
+    stance on the sandbox, about 16-24 h on Colab scaled by the two yardsticks.
 
 ## 9. Verification gates
 
@@ -1904,9 +2119,14 @@ Every code commit (2-5) passes all of these locally; the outputs are kept and th
 description. Install with the canonical MuJoCo and tensorboard (the `train` extra): `python -m pip install -e
 ".[train,test]" "mujoco==3.10.0" "ruff==0.16.9" "mypy==2.3.1" -c constraints.txt`. Before the gates, run `ruff check
 --fix` and `ruff format` on the commit's Python files (R9, P11, M2). The base below is 2c1039f4, the base the
-commits were built on; from the merge with a232da31 on, read that sha for it (§3, "Baselines at a232da31"). Commit 5
-is built on the merged tree and compares with a232da31 throughout: in its digest snapshot, its two plant manifests and
-its `--exact` capture only the robot's lines may be added, and no other line may change (gates 2 and 3).
+commits were built on; from each merge with `main` on, read the sha last merged for it: a232da31 from that merge,
+02d5551e from the merge with 02d5551e on (§3, "Baselines at a232da31" and "Baselines at 02d5551e"; D58). Commit 5 is
+built on the merged tree e94efee9 and is merged onto the branch's head after 02d5551e (D58), and it passes the gates
+twice: on its own tree against a232da31, the sha last merged there, and on the tree after that merge against 02d5551e,
+with every generated file regenerated or checked on that tree first. Each time, in its digest snapshot, its two plant
+manifests and its `--exact` capture only the robot's lines may be added, and no other line may change (gates 2 and 3).
+The commit-5 lines of gates 2 and 3 name 02d5551e, for the tree after the merge; on commit 5's own tree read a232da31
+there.
 
 1. Lint and types (`python-ci.yml:101, 104, 107, 118, 430`):
 
@@ -1931,17 +2151,17 @@ its `--exact` capture only the robot's lines may be added, and no other line may
        environments/shared/data/plant_manifest.generated.json   # commits 2-4
    ```
 
-   Commit 5, against a232da31: every snapshot line it adds names `triceratops_horridus`, and the plant manifests gain
-   the robot's entry and nothing else (a JSON entry spans lines that do not all name the model, so it is compared as
-   data):
+   Commit 5, against 02d5551e (D58): every snapshot line it adds names `triceratops_horridus`, and the plant
+   manifests gain the robot's entry and nothing else (a JSON entry spans lines that do not all name the model, so it
+   is compared as data):
 
    ```bash
-   diff <(git show a232da31:configs/digest_snapshot.generated.txt) \
+   diff <(git show 02d5551e:configs/digest_snapshot.generated.txt) \
         <(grep -v triceratops_horridus configs/digest_snapshot.generated.txt)          # empty
-   git diff a232da31 -- configs/plant_manifest.generated.json \
+   git diff 02d5551e -- configs/plant_manifest.generated.json \
        environments/shared/data/plant_manifest.generated.json | grep -E '^-[^-]'      # prints nothing
    for f in configs/plant_manifest.generated.json environments/shared/data/plant_manifest.generated.json; do
-     python -c 'import json, subprocess, sys; f = sys.argv[1]; head = json.load(open(f)); base = json.loads(subprocess.check_output(["git", "show", "a232da31:" + f])); head["plants"].pop("triceratops_horridus"); assert head == base, f' "$f"
+     python -c 'import json, subprocess, sys; f = sys.argv[1]; head = json.load(open(f)); base = json.loads(subprocess.check_output(["git", "show", "02d5551e:" + f])); head["plants"].pop("triceratops_horridus"); assert head == base, f' "$f"
    done
    ```
 
@@ -1952,7 +2172,7 @@ its `--exact` capture only the robot's lines may be added, and no other line may
    (cd /tmp/base && python -m environments.shared.harnesses.digest_snapshot --block-optional-backends --exact) > /tmp/exact_base.txt
    python -m environments.shared.harnesses.digest_snapshot --block-optional-backends --exact > /tmp/exact_head.txt
    diff /tmp/exact_base.txt /tmp/exact_head.txt                                   # commits 2-4: empty
-   diff /tmp/exact_base.txt <(grep -v triceratops_horridus /tmp/exact_head.txt)   # commit 5 (base a232da31): empty
+   diff /tmp/exact_base.txt <(grep -v triceratops_horridus /tmp/exact_head.txt)   # commit 5 (base 02d5551e): empty
    ```
 
 4. The full suite over `pyproject.toml` testpaths (commit 5 adds the robot's directory), compared by node id with
@@ -1986,8 +2206,9 @@ its `--exact` capture only the robot's lines may be added, and no other line may
      untracked (it passes after `git add -N`).
    - Noise: focused tests only (615 passed, 1 failed; the fix was the noise role helper this design drops).
 
-   No full-suite pass existed for the reconciled design when this section was written; the merged tree's is in §3
-   ("Baselines at a232da31"). Commit 5's is run on its own tree against a232da31's, after the whole suite has first
+   No full-suite pass existed for the reconciled design when this section was written; the merged trees' are in §3
+   ("Baselines at a232da31" and "Baselines at 02d5551e"). Commit 5's is run on its own tree against a232da31's and
+   again, on the tree after its merge onto the 02d5551e head, against 02d5551e's (D58), after the whole suite has first
    run on the prototype with the robot's real configs (§8.9, §8.12); every failure it adds in an existing test is
    resolved by a shared test change listed in §8.9 with its reason. With `node_modules` present, `npm test` in
    `website/` must pass with no website test changed (D56).
@@ -2121,31 +2342,33 @@ fold and the statue warm start, were taken as the design recommended them and ne
 **Still open.** No owner decision is pending now. The owner's next decisions come at two reviews: the stance bars
 before the first stance run (D54), which also takes the owner's questions listed below, and D40's revision after it.
 
-- Measured in commit 5, before its design is final (§8.12): the four-foot check, and so the stance kind (item 1,
-  D52); the stance bars on the statue panel (item 2, D54); the training speed, and so the environment count the README
-  asks for (item 3, D55); the live-model readers, and the stance report's and the command-tracking panel's body weight
-  against the nominal plant's (item 4); the values the tests need, among them the window's leg length, the
-  `WILD_ACTION_SCALES` entry, whether the harness's fixed kick topples the robot, `PAIRED_ENDS`, the standing tests
-  under every feature and the whole shared suite on the robot's real configs (item 5).
-- For the owner, at the D54 review before the first stance run: every stance bar with the statue's value on it
-  (§8.12, item 2); under the certificate, which of the biped certificates' optional keys a four-foot stance takes, of
-  the candidates `max_foot_contact_fraction` (against stacked feet), `min_support_geom_duty` and
-  `min_support_geom_coverage` (the padless foot's bars), `min_foot_load_share_windowed`,
-  `min_foot_load_share_statue_ratio`, `max_phantom_support_fraction`, `max_nonfoot_load_fraction`,
-  `max_settle_stance_width_change_m`, `max_settle_touchdowns`, `max_episode_yaw_change_deg`,
-  `max_hop_or_fall_episodes` and the window hop pair (`max_window_airborne_substeps`,
-  `max_window_peak_floor_force_bw`), with the four sole bars excluded (no sole to read) and the hop watch not taken
-  unless the owner asks for it (§8.6, "The certificate's optional keys"), and whether to add the statue-relative
-  reward rail D52 does not name (§8.6); under the fallback, whether the first stance run trains on the reward rail
-  after the review or waits for the D-D74 revision (D52 says only "until revised"; this record reads the revision as
-  D-D74's, §8.6); if D42's "no shared test changes" is read strictly, the one shared test change the recipes
+- Measured in commit 5 (§8.12; the outcomes are in §8, "Built in commit 5"): the four-foot check, and so the stance
+  kind (item 1, D52); the stance bars on the statue panel (item 2, D54); the training speed (item 3, D55); the
+  live-model readers, and the stance report's and the command-tracking panel's body weight against the nominal
+  plant's (item 4); the values the tests need, among them the window's leg length, the `WILD_ACTION_SCALES` entry,
+  whether the harness's fixed kick topples the robot, `PAIRED_ENDS`, the standing tests under every feature and the
+  whole shared suite on the robot's real configs (item 5).
+- For the owner, at the D54 review before the first stance run: every stance bar with the statue's value on it (§8.12,
+  item 2); under the certificate, which of the biped certificates' optional keys a four-foot stance takes, of the
+  candidates `max_foot_contact_fraction` (against stacked feet), `min_support_geom_duty` and `min_support_geom_coverage`
+  (the padless foot's bars), `min_foot_load_share_windowed`, `min_foot_load_share_statue_ratio`,
+  `max_phantom_support_fraction`, `max_nonfoot_load_fraction`, `max_settle_stance_width_change_m`,
+  `max_settle_touchdowns`, `max_episode_yaw_change_deg`, `max_hop_or_fall_episodes` and the window hop pair
+  (`max_window_airborne_substeps`, `max_window_peak_floor_force_bw`), with the four sole bars excluded (no sole to read)
+  and the hop watch not taken unless the owner asks for it (§8.6, "The certificate's optional keys"), and whether to add
+  the statue-relative reward rail D52 does not name (§8.6); under the fallback, whether the first stance run trains on
+  the reward rail after the review or waits for the D-D74 revision (D52 says only "until revised"; this record reads the
+  revision as D-D74's, §8.6); if D42's "no shared test changes" is read strictly, the one shared test change the recipes
   need, the terrain-scale test's control step (§8.7); and how the first stance fits a Colab session (D55): at the
-  notebook's 4 environments in one process it projects to about 21-32 h on Colab before its certificate and bundle
-  (about 21.4-23.3 h scaled from the T. rex's two r10 heading-certificate stances, about 27-32 h from the
-  Compsognathus robot's September stance; the factor depends on the model), so at or over the ~24 h cap, and the 8
-  environments D55 has the README ask for help only in subprocess environments, which the notebook does not set, so
-  the first stance either takes the notebook's resume in a second session or waits for subprocess environments in
-  the notebook, a notebook change outside commit 5 (§8, "Built in commit 5").
+  notebook's 4 environments in one process it projects to about 16-24 h on Colab before its certificate and bundle
+  (about 15.6-17.0 h scaled from the T. rex's two r10 heading-certificate stances, about 21.9-23.8 h from the
+  Compsognathus robot's September stance, each timed on the sandbox at its own commit and the 50,000-step cadence it
+  trained at, the robot at main 02d5551e's 100,000; the factor depends on the model; §8, "Built in commit 5"), so inside
+  one ~24 h session at the T. rex's scaling and at the cap at the Compsognathus robot's. Eight environments do not
+  shorten it in one process and help only in subprocess environments, which the notebook does not set, so the README
+  keeps main's 4 rather than ask for 8 (D55), and the route is the owner's: the notebook as it is, with its resume in a
+  second session if the cap stops the stance, or subprocess environments in the notebook, a notebook change outside
+  commit 5.
 - For main's maintainer, asked with commit 5: whether a new model may land on `reward_and_length/v1` and still get a
   stance session (only if D52's fallback is taken; `docs/NEXT_STEPS.md` §3, D-D74); which branch of D-D64's window
   rule a quadruped with no reference walk takes (the bipeds' Froude branch is used, 1.10 s, §8.6); and the shared test
@@ -2156,8 +2379,8 @@ before the first stance run (D54), which also takes the owner's questions listed
     the robot stands at small scales (built: 4.0, a seed-specific outcome that a plant or feature change can move,
     §8, "Built in commit 5");
   - the second none-stage golden fixture and its provenance rule (§8.9): the first was captured on 857b6dd, before the
-    robot existed, and commit 5 cannot name itself, so the fixture names its parent e94efee9 and the files commit 5
-    adds or changes;
+    robot existed, and commit 5 cannot name itself, so the fixture names its parent on the branch, ccaaf83a (the
+    record-only commit after the merge e94efee9), and the files commit 5 adds or changes;
   - the `frame_skip` rule of `test_behavior_recipes.py`: its hard-coded control step gives a 1 ms model 6.25 s, not
     25 s;
   - `_ROLL_STANDS` and the roll assertion inverted for its members in `test_plant_contract_digest_snapshot.py`, if the

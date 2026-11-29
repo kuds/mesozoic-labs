@@ -292,9 +292,10 @@ consolidation plan's status table, the CHANGELOG or the cleanup plan's §3.1; th
 after the 2026-09-19 loader change) are in section 1 at `ace8112`.
 
 Configuration-cell defaults:
-`BEHAVIOR = "auto"`, the model's last deliverable, walk on every model since
-decision D-D59 (dropdown: `auto`, `stance`, `recover`, `walk`, stage ids by
-free input; `hunt` is refused naming `walk` since D-D59; the eleven
+`BEHAVIOR = "stance"` since decision D-D79 (2026-11-28: one behavior a
+session; `"auto"`, the model's last deliverable, walk on every model since
+decision D-D59, was removed and is refused; dropdown: `stance`, `recover`,
+`walk`, stage ids by free input; `hunt` is refused naming `walk` since D-D59; the eleven
 direction/terrain values leave with the PR-12 slice;
 `recover`, stance then push recovery on the T-Rex and both Compsognathus
 models, since decision D-D35, before which `stand` meant that chain there;
@@ -697,10 +698,12 @@ already on Drive, and read the model's index before its next session.*
       new explicit `RUN_ID`, `TRUNK_FROM` pinned to one certified r12 stance
       run (for the walk the run whose handoff was scanned: with both seeds
       certified, `"auto"` picks the greater directory name on the tie, the
-      2026-11-08 note's inference) and `CRITIC_PHASE = False`: the switch
-      would write `critic_phase = true` into every chain node, and the warm
-      start drops the parent's phase inputs only for a node without the
-      option (the 2026-11-06 note below). The walk's tree and its place as
+      2026-11-08 note's inference) and `CRITIC_PHASE = False`: the committed
+      walk and recovery recipes declare no `[ppo] critic_phase`, and the warm
+      start drops the parent's phase inputs into them (the 2026-11-06 note
+      below). With the switch on, the warm start re-phases the critic instead
+      (D-D79 (3)), and the node trains under a recipe digest nobody committed
+      (`c0a3a291` on the T. rex walk). The walk's tree and its place as
       the walk pilot are section 7's fourteenth question.
    4. Run `20261121_175147` (physics r11): D-D73 (2) seals it, and since
       #703 the seal is possible only as a record; whether that record is
@@ -819,20 +822,27 @@ already on Drive, and read the model's index before its next session.*
    keys a four-foot stance takes (the build's D54;
    [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). Then a fresh
    stance of 11M steps, a certification run published as the chain
-   publishes it, at the environment count its README asks for (the build's
-   D55: 8 subprocess environments on a runtime with 8 or more CPUs). At
-   the notebook's 4 environments in one process an 11M stance projects to
-   about 21-32 h on Colab before its certificate and bundle, at or over
-   the ~24 h cap: about 21.4-23.3 h scaled from the T. rex's two r10
-   stances (section 2's rows) and about 27-32 h from the Compsognathus
-   robot's 19h31m, each by that model's speed through the same trainer on
-   the same sandbox; the factor depends on the model. These are
-   projections from 57,344 steps, not a measured stance. The notebook
-   passes no `use_subproc`, so until the owner picks the route at the same
-   review, where the range is put to them (the notebook's resume in a
-   second session, or subprocess environments in the notebook), expect
-   the stance to need the resume. Then the noise scan on that stance
-   (D-D72) and the walk.
+   publishes it, at the notebook's 4 environments in one process, which
+   its README keeps (the build's D55). Timed through the same trainer on
+   a sandbox at the 100,000-step evaluation cadence (D-D79 (4)) and scaled
+   by main's Colab stances of two models at 4 environments, each timed
+   on the same sandbox at its own commit and the 50,000-step cadence it
+   trained at, the stance projects to about 16-24 h on Colab before its
+   certificate and bundle: about 15.6-17.0 h from the T. rex's two r10
+   stances (section 2's rows), about 21.9-23.8 h from the Compsognathus
+   robot's one, its 19h31m; the factor depends on the model. With the
+   certificate and bundle (about 0.8 h for the T. rex) it projects to fit
+   one ~24 h session at the T. rex's scaling, with 6 h or more to spare,
+   and to use the session up at the Compsognathus robot's. These are
+   projections from about 1% of a stance, not a measured stance. A stance
+   the cap stops is finished in a second session by the notebook's resume
+   (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
+   shorten it in one process; they help only in subprocess environments,
+   which the notebook does not run, so the owner picks the route at the
+   same review: that resume, or subprocess environments in the notebook
+   (a notebook change). Then the noise scan on that stance (D-D72) and,
+   in a later session (one behavior a session, D-D79), the walk from the
+   certified stance through `TRUNK_FROM`.
 6. **Every model.**
    - The in-run K3 noise panel is retired (D-D71): no session sets it, and
      the 2026-10-27 note below names it as history.

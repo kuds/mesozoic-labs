@@ -15,7 +15,9 @@ import numpy as np
 import pytest
 
 import environments  # noqa: F401
+from environments.shared import critic_phase
 from environments.shared.config import load_stage_config
+from environments.shared.constants import DEFAULT_EVAL_FREQ
 from environments.shared.curriculum.command_tracking_gate import (
     PROVISIONAL_QUADRUPED_GAIT_THRESHOLDS,
     PROVISIONAL_WALK_THRESHOLDS,
@@ -371,12 +373,16 @@ def test_the_stance_gate_is_the_kind_the_four_foot_check_chose_with_its_bars():
     assert curriculum["gate_kind"] == "stance_quality_heading/v1"
     assert curriculum["timesteps"] == 11_000_000
     assert {key: curriculum[key] for key in STANCE_BARS} == STANCE_BARS
+    # The backstop waits about 1M steps at the in-training evaluation cadence, as the two precedents' do (D-D79 (4)).
+    assert curriculum["collapse_min_evals"] * DEFAULT_EVAL_FREQ == 1_000_000
     text = (CONFIGS / "stance.toml").read_text(encoding="utf-8")
     assert "PROVISIONAL (D40, D52)" in text and "D54" in text
 
 
 #: The stance gate's bars (configs/triceratops_horridus/robot/stance.toml), each pinned here: the five copied from the
-#: biped certificates, the five measured on the robot's statue panel, D52's two rails and the collapse floor's keys.
+#: biped certificates, the five measured on the robot's statue panel, D52's two rails and the collapse floor's keys,
+#: with the detector counts copied from the T. rex's and the Velociraptor's stances (10 evaluations at the 100,000-step
+#: cadence since main 02d5551e, 20 at 50,000 before; the patience a count of 10).
 STANCE_BARS = {
     "min_eval_episodes": 40,
     "min_clean_stance_lcb": 0.80,
@@ -393,8 +399,28 @@ STANCE_BARS = {
     "collapse_peak_floor_reference": 1500.0,
     "collapse_peak_floor_fraction": 0.45,
     "collapse_peak_warmup_timesteps": 1_000_000,
+    "collapse_min_evals": 10,
+    "collapse_patience": 10,
+    "collapse_drop_fraction": 0.5,
     "statue_constants_physics_revision": 1,
 }
+
+
+def test_the_critic_phase_reads_the_default_settle_clock_and_no_stage_or_recipe_turns_it_on():
+    """The robot env defines no stance_width_settle_steps, so [ppo] critic_phase, which the SB3 notebook's
+    CRITIC_PHASE writes on any model since main 02d5551e (decision D-D79 (3)), reads the plain clock of
+    DEFAULT_SETTLE_STEPS: 200 control steps, 4 s of the 20 s episode.  No stage or recipe sets the option."""
+    env = _stage("stance")
+    try:
+        assert not hasattr(env.unwrapped, critic_phase.SETTLE_ATTRIBUTE)
+        assert critic_phase.DEFAULT_SETTLE_STEPS * env.unwrapped.dt == pytest.approx(4.0)
+    finally:
+        env.close()
+    for stage in ("stance", "locomotion"):
+        assert critic_phase.CRITIC_PHASE_KEY not in load_stage_config(MODEL, stage).get("ppo_kwargs", {}), stage
+    for path in sorted((CONFIGS / "behaviors").glob("*.toml")):
+        recipe, *_ = read_recipe(path, MODEL)
+        assert critic_phase.CRITIC_PHASE_KEY not in recipe.get("ppo", {}), path.name
 
 
 def test_the_walk_gate_is_mains_shared_provisional_walk_with_the_quadruped_clause():

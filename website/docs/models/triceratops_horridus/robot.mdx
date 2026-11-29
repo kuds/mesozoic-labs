@@ -22,7 +22,7 @@ The observation is the quadrupedal heading-free layout every quadruped uses (59 
 
 ## Training
 
-Set `SPECIES = "triceratops_horridus"` and `EMBODIMENT = "robot"` in the SB3 training notebook. Its manifest (`configs/triceratops_horridus/robot/stages.toml`) declares two nodes, both published deliverables: `stance` (stance) and `locomotion` (walk, warm-started from stance).
+Set `SPECIES = "triceratops_horridus"` and `EMBODIMENT = "robot"` in the SB3 training notebook. Its manifest (`configs/triceratops_horridus/robot/stages.toml`) declares two nodes, both published deliverables: `stance` (stance) and `locomotion` (walk, warm-started from stance). The notebook trains one behavior a session (decision D-D79): `BEHAVIOR = "stance"`, the default, trains the stance alone, and `BEHAVIOR = "walk"` trains the walk in a later session on a certified stance from this run or `TRUNK_FROM`, stopping before it writes anything when no stance can be reused.
 
 ```bash
 pip install -e ".[train]"
