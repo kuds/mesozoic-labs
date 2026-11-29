@@ -48,7 +48,9 @@ after PR #710), 29 Nov 2026:
     this version, which is marked FINAL.
   - Section 8 (D62, the second seed, 29 Nov 2026, written while seed 42 trained): an independent check by two lenses
     at 3b6b4576 found 14 items, 1 high (nothing made the owner confirm which run a tab belongs to before acting) and
-    7 marked medium (among them the wrong-SEED refusal, which the storage cell gives, not the trainer), all fixed.
+    7 marked medium (among them the wrong-SEED refusal, which the storage cell gives, not the trainer), all fixed; a
+    narrow recheck of those fixes found no high, 1 medium (4.1, section 5 and the stop rule did not point to 8.1's
+    which-run checks) and 8 low, all fixed in this version.
 -->
 
 # Triceratops 60 cm: the robot's first stance on the main pipeline, on Colab. The steps.
@@ -71,7 +73,8 @@ or, when nothing is left to train, the line that says so), stop means menu Runti
 nothing and tell me. That point is, in a first session, the line "Timesteps: 11,000,000" of section 6 (3.8 f); in a
 second session, the line in section 5 that starts "Checkpoint steps:" or "Nothing to resume:" (4.6 d). Once that line
 has appeared, never interrupt the run: let it go on, and send me any line that differs. A red error stops the
-notebook by itself; then follow section 5.
+notebook by itself; then follow section 5. While two runs train (section 8), interrupt or release only in a tab
+whose name and RUN_ID line you have checked (8.1).
 
 
 ## 1. WHAT RUNS
@@ -245,7 +248,8 @@ notebook by itself; then follow section 5.
              second session cannot finish the stance. Then nothing is judged and nothing about the bars is read from
              the run; I tell you what happened and put the next step to you.
 
-  2.5  WHAT FOLLOWS. D40's revision of the stance bars with you follows this run whatever its verdict (D54, D60). A
+  2.5  WHAT FOLLOWS. D40's revision of the stance bars with you follows this run whatever its verdict (D54, D60), and
+       with section 8 seed 43's too (8.4). A
        stance that fails on its bars keeps this verdict: no bar of 2.2 is changed before or during its judging, and it
        is not read again under these bars. It leads to that revision. Whether revised bars are then applied to this
        run's checkpoints, which D54 allows after a failed stance without training again, is part of that revision,
@@ -424,12 +428,13 @@ notebook by itself; then follow section 5.
     ... its final pair ...", 4.6 d), and section 6 makes the choice if it was not finished, then rolls the
     certificate. With the choice after training, a cap is likelier than before (section 1, The length).
 
-  4.1  Open the same copy of the notebook (3.2). Before you run anything: File > Download > Download .ipynb, and
-       send it to me. It holds the first session's outputs, the first session's log, which Run all replaces. It
-       starts in a fresh runtime: if the old runtime is still connected, release it after the download as section 5
-       says (the Drive flush first). Check that the copy holds no cell you added; if one is left, delete it (click
-       in it, then menu Edit > Delete selected cells) and tell me. Then menu Runtime > Change runtime type: L4 GPU,
-       as in 3.3, with the same rule if it is not offered or cannot connect. Change nothing on Drive.
+  4.1  Open the same copy of the notebook (3.2). First 8.1's checks: the name at the top of the tab, and section 2's
+       RUN_ID and SEED lines. If its runtime is still connected, or its output still growing, release nothing and run
+       nothing: tell me which copy (8.1). Otherwise, before you run anything: File > Download > Download .ipynb, and
+       send it to me. It holds the first session's outputs, the first session's log, which Run all replaces. It starts
+       in a fresh runtime. Check that the copy holds no cell you added; if one is left, delete it (click in it, then
+       menu Edit > Delete selected cells) and tell me. Then menu Runtime > Change runtime type: L4 GPU, as in 3.3,
+       with the same rule if it is not offered or cannot connect. Change nothing on Drive.
 
   4.2  Section 1: REPO_REF = the 40 characters of the first session's "Repository ref" line (3.8 a), even if main
        has moved, so that the code and the bars cannot move between the two sessions (typed as in 3.4). The notebook
@@ -509,7 +514,8 @@ notebook by itself; then follow section 5.
     If, without RESUME_STAGE set, section 6 says the stance "holds checkpoints but no completed stage ... an
     interrupted node", the stance was cut off: change nothing, tell me and wait; I send you to section 4.
     Do not change any value, do not delete anything. Send me the line. Leave the tab and the runtime as they are
-    until I answer; I tell you when to release it. If you must release it before I answer, do as the notebook
+    until I answer; I tell you when to release it. If you must release it before I answer, first check the tab's
+    name and RUN_ID line (8.1; never release a run whose output is still growing), then do as the notebook
     itself says before deleting a runtime:
       1. Download the notebook (File > Download > Download .ipynb).
       2. Menu Insert > Scratch code cell (a cell beside the notebook that is not saved in it). Paste this line into
@@ -583,24 +589,28 @@ notebook by itself; then follow section 5.
          and check section 2's code lines read RUN_ID = "<that run's id>" and SEED = <42 or 43>.
        - If a copy's runtime is still connected, or its output is still growing, that run has not been stopped by
          the cap: run nothing and release nothing in it, and tell me which copy. Interrupt or release only in the
-         tab of the run I name. (This comes before 4.1's release step, for both runs.)
+         tab of the run I name. (This comes before 4.1's release step, for both runs.) A stop under "What stop
+         means" or section 5 you make yourself, at once, in the tab you are working in, after checking its name and
+         RUN_ID line; anything else only in the tab of the run I name.
        - Never end or terminate a session from a Colab dialog or from Colab's list of sessions, even if Colab offers
          it to free a GPU: that would stop the other run. Close the dialog, run nothing, and tell me.
        - Write every note under the run's name (stance1 or stance2): the start time of 3.7, the "Trunk record" value
          of 3.8 d, the lines you send. Start every message and screenshot to me with the run's name, and wait for my
-         answer to name the run before you act on it.
+         answer to name the run before you act on it (the stops above excepted).
 
-  8.2  BEFORE SEED 43 STARTS: in Colab, where it shows them (the resources panel), read how many compute units an
-       hour the L4 uses and your remaining balance, and send me both. The two runs together, with a second session
-       each, project to about 35-55 L4 hours (2 x 17-26 h, section 1; a projection).
+  8.2  BEFORE SEED 43 STARTS: in Colab, where it shows them (the resources panel), read how many compute units an hour
+       the L4 uses and your remaining balance, and send me both. The two runs together project to about 34-53 L4 hours
+       (2 x 17-26 h, section 1; a projection), a little more for each run that needs a second session (its setup and
+       up to about 100,000 steps trained again, section 4); seed 42 has already used part of its share.
 
   8.3  WHAT CHANGES against sections 1-7, and nothing else:
        - A second Colab session, beside the first; the first goes on untouched. Use a separate copy of the notebook:
          in 3.2 name it "trike60-main-stance2", and use that copy for this seed's second session too.
        - 3.5: RUN_ID "trike60-main-stance2" and SEED 43 (changed from 42); every other value as in 3.5, and REPO_REF
          the same commit of section 1, 3b6b4576be686c7dff047a21f0d1399eabed550f. SEED is not shown on screen
-         later, so before Run all check the code line reads exactly SEED = 43 and send me a screenshot of section 2's
-         code cell with the RUN_ID and SEED lines.
+         before training (only in the training summary at the end, "Seed: 43"), so before Run all check the code line
+         reads exactly SEED = 43 and send me a screenshot of section 2's code cell with the RUN_ID and SEED lines;
+         send the "Seed:" line with the end lines of 3.9.
        - The machine: a second L4 GPU session at the same time, about twice the compute units while both run. If
          Colab will not connect a second GPU session, run nothing in this copy and tell me (8.1: never end the other
          session to make room).
@@ -608,8 +618,10 @@ notebook by itself; then follow section 5.
          Drive folder of sections 1 and 6, 4.3, 4.6 b). Check the RUN_ID letter by letter. Also expected: in the
          zero-action step (3.8 e), "Unchanged: .../zero_action_baselines/20261129_221234.json holds the same baseline
          apart from its time; no new record" in place of "Saved: ...", then "Copied to run:
-         .../trike60-main-stance2/zero_action_baseline.json"; the table row is the same. And in the storage cell of
-         any session, of either run, that starts after the other run has ended: after the Trunk run line, a block
+         .../trike60-main-stance2/zero_action_baseline.json"; the table row is the same. (A "Saved: ..." line there
+         instead is also fine; send it to me.) And in the storage cell of
+         any session, of either run, that starts after the other run has ended: after the Provenance line (in a
+         first session, after the Trunk run line), a block
          "Run index (.../triceratops_horridus/robot/reports/INDEX.md), first lines:" of up to 13 lines. It is only
          read; change nothing.
        - In the files, the values that follow from SEED differ: SEED 43 (provenance.json training_seed,
@@ -636,7 +648,8 @@ notebook by itself; then follow section 5.
        - A run counts as a seed only if it ends with a verdict on the bars that 2.1's checks admit. It counts as no
          seed if it ends with no verdict (2.4 c), with a FAIL that names only the handoff choice (3.9), or with 2.1's
          checks failing ("no pass is claimed"). A handoff-only FAIL that is judged again under these same bars at
-         3b6b4576 (2.5) counts with its new verdict; one trained again is a new run and a new seed.
+         3b6b4576 (2.5) counts with its new verdict; one trained again is a new run, which takes the place of the
+         one it replaces in this reading, its SEED decided with you then (2.5).
        - Both count, both PASS: the stance passes these bars on two of two seeds, in simulation, at 3b6b4576, with
          2.6's limit (standing still also passes these bars). No claim about the real robot, and none beyond these
          two seeds.
@@ -646,12 +659,13 @@ notebook by itself; then follow section 5.
        - One counts: a one-seed result only, with no two-seed verdict. Its PASS keeps its certificate (2.6); its
          FAIL on the bars is read as 2.5 says.
        - Neither counts: no reading; I put the next step to you.
-       - D40's revision follows once both runs are judged (or have ended with no verdict), whatever their verdicts
-         (2.5, D60).
+       - D40's revision follows whatever the verdicts (2.5, D60). I read D62 (a verdict needs two seeds) as meaning
+         it waits until both runs are judged or have ended with no verdict; if you want it sooner, tell me.
        - Which run the walk later starts from is not decided here; the walk's own sheet names it. (Left to
          TRUNK_FROM "auto", the notebook takes the run whose certified stages cover the most of the chain, and on a
          tie the greatest run directory name, so trike60-main-stance2 if both pass; the walk's sheet pins it
          instead.)
        - The result bundle's replication record (which certified runs of the same recipe count as replicates in
-         summary.json; the run that ends first counts one, the later one two) is bookkeeping, not part of this
+         summary.json; if both pass, the run whose bundle is written first counts one, the later one two) is
+         bookkeeping, not part of this
          reading.
