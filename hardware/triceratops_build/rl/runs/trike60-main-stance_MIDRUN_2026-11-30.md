@@ -354,8 +354,9 @@ truth.
    white noise, each 20 ms action independent of the last: jerk/delta = 3, so asin(sqrt(3)/2)/(pi x 0.02 s), worked
    out from the formula at eval_diagnostics.py:2505-2512; the 18-20 Hz rhythm came later).
 5. At the 0 degree cell the median episode fails touchdowns by 23-30 times and window displacement by 62-83 times
-   (stance1's worst: about 33 and 168 times). To turn either verdict, a revision would have to move those bars at
-   least that far at all six headings; whether it does is for D40's revision to weigh, with the owner. The nearer
+   (stance1's worst: about 33 and 168 times). To turn either verdict, a revised bar would have to be looser than
+   nearly every episode's value, not just the median: a pass needs 37 of the 40 seeds clean at all six headings
+   (2.1). Whether any revision goes there is for D40's revision to weigh, with the owner. The nearer
    misses (settle peak force 2.1-2.4 times its bar; stance1's foot load share
    0.127 against 0.17 and turn 34.5 against 25 degrees; settle airborne on 14/40 and 6/40) are for D40's revision to
    weigh. D60's provision to revise the 0.8 mm bar covers "a stance that looks sound"; neither run is one.
@@ -414,4 +415,4 @@ stepping. Any next run is judged on the bars fixed in its own sheet before it st
 
 The sections from "Check-in, 30 Nov 2026 21:25 UTC" to here were checked independently after they were written
 (figures against the run files, code claims against main 3b6b4576, the sheet's rules); the fixes were made here at
-about 23:12 UTC on 30 Nov 2026, checked again, and the second check's fixes made at about 23:25 UTC.
+about 23:12 UTC on 30 Nov 2026, checked again, and the second check's fixes made at about 23:20-23:22 UTC.
