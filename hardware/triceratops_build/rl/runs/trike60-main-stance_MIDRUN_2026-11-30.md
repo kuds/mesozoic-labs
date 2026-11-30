@@ -56,8 +56,8 @@ reward's drift, posture and spin penalties grow a little (stance1 at 1.6M: -0.21
 
 Reading: the policies are learning to tap or rock the front feet rapidly while standing, which the reward barely
 sees (standing still already scores about its top). It resembles the T. rex micro-hop that main's hop watch was made
-for (`environments/shared/curriculum/hop_watch.py`); the hop watch is off for this stance (D60: not taken, the
-implementer's choice). This is the touch sensor's view; the certificate judges the bars on floor truth
+for (`environments/shared/curriculum/hop_watch.py`); the hop watch is off for this stance (not part of D60: the
+implementer's choice, sheet 2.2). This is the touch sensor's view; the certificate judges the bars on floor truth
 (all-feet support, touchdown rate, phantom support), so it is a warning, not a result. The best checkpoints so far
 (600k and 800k) already read 17-20 % on this measure.
 
@@ -180,9 +180,10 @@ Nothing to do; the next check-in is at 21:20 UTC.
   | Root path over the episode (base_env's distance_traveled, the sum of each step's horizontal move) | 0.96-1.35 m | 0.63-0.76 m |
   | Mean forward speed (mean of the step's forward_vel) | -7.8 to +13.9 mm/s | -5.0 to +3.7 mm/s |
 
-  (Read on Drive at 21:25; the two CSVs were not downloaded, so these ranges are not re-checked. Their means agree
-  with gate_verdict.json's stage_result: 1494.26, 1.135 m and +2.0 mm/s for stage1_final; 1499.11 and 0.69 m for
-  robust_best_model.)
+  (Read on Drive at 21:25; the two CSVs were not downloaded, so these ranges are not re-checked. Added after the
+  verdict: gate_verdict.json (written 21:41:40) holds in stage_result the means of the same 30 episodes each
+  (environments/shared/reporting/stage_artifacts.py:2063-2069, 2196-2202): 1494.26, 1.135 m and +2.0 mm/s for
+  stage1_final; 1499.11 and 0.69 m for robust_best_model. Each lies inside its range above.)
 
   A mean forward speed of a few mm/s over the 20 s episode is a net move of several centimetres, against the
   0.8 mm window displacement bar (statue 0.000196 m), and the root's path of 0.6-1.4 m an episode says the body is
@@ -284,8 +285,9 @@ The scratch checker section7_check.py, run 22:51-22:53 UTC on byte-exact copies 
 - the report head's measurement, task and gate are the three of sheet 2.1;
 - handoff_choice.json: gate and task digests as 2.1, selection seeds 2042-2081.
 
-Checked by hand at 23:15-23:25 UTC: stance.toml at 3b6b4576 holds the sheet's 27 values, 0 differ (the sheet's
-check_values.py and check_extra.py, run again); each run's provenance.json (downloaded, its sha256 matching the
+Checked by hand at about 23:11-23:12 UTC: stance.toml at 3b6b4576 holds the sheet's 27 values, 0 differ (the
+scratch scripts check_values.py and check_extra.py, which gave the sheet's preamble checks "22 values checked (16
+bars, 6 backstop), 0 differ" and "5 other values checked, 0 differ", run again); each run's provenance.json (downloaded, its sha256 matching the
 manifest) records repository_commit 3b6b4576be686c7dff047a21f0d1399eabed550f, training seed 42 / 43 and
 certification panel 3042; the checkpoint handoff_choice.json selects (checkpoint and normalisation sha256) is the one
 gate_verdict.json names and the report scored (robust_best_model.zip). Read, not checked by the script: each
@@ -348,10 +350,13 @@ truth.
 4. The statue stands 40/40 on the same plant draws, delay and sensor noise (sheet 2.2: the zero-action statue
    panels, seeds 3042-3081, 28-29 Nov 2026, simulation), so standing still is possible on this plant. Zero action
    ignores the sensors; a trained policy reacts to them. Whether the sensor noise seeds the stepping is a
-   hypothesis, untested (at 100k the action rhythm read 15.8-16.3 Hz, close to the 16.7 Hz this measure gives for a
-   signal with no rhythm at all, eval_diagnostics.py:2504-2512; the 18-20 Hz rhythm came later).
-5. No plausible revision of these bars would turn either verdict: both runs fail touchdowns by 23-30 times and window
-   displacement by 62-83 times. The nearer misses (settle peak force 2.1-2.4 times its bar; stance1's foot load share
+   hypothesis, untested (at 100k the action rhythm read 15.8-16.3 Hz, close to the 16.7 Hz this measure gives for
+   white noise, each 20 ms action independent of the last: jerk/delta = 3, so asin(sqrt(3)/2)/(pi x 0.02 s), worked
+   out from the formula at eval_diagnostics.py:2505-2512; the 18-20 Hz rhythm came later).
+5. At the 0 degree cell the median episode fails touchdowns by 23-30 times and window displacement by 62-83 times
+   (stance1's worst: about 33 and 168 times). To turn either verdict, a revision would have to move those bars at
+   least that far at all six headings; whether it does is for D40's revision to weigh, with the owner. The nearer
+   misses (settle peak force 2.1-2.4 times its bar; stance1's foot load share
    0.127 against 0.17 and turn 34.5 against 25 degrees; settle airborne on 14/40 and 6/40) are for D40's revision to
    weigh. D60's provision to revise the 0.8 mm bar covers "a stance that looks sound"; neither run is one.
 
@@ -359,7 +364,8 @@ truth.
 
 1. Report-only diagnostics on the two judged checkpoints, before any retraining: the repo's
    environments/shared/scripts/stance_gate_report.py on Colab, written outside the run folders: (a) with
-   --filter-actions (for example 2.5 Hz and 1.0 Hz, one cutoff per run): does the stepping stop when the fast rhythm
+   --filter-actions (for example 2.5 Hz and 1.0 Hz, each in its own call of the script: the flag takes one value):
+   does the stepping stop when the fast rhythm
    is filtered out? (On this stage a filtered rollout is a probe: one panel at the training heading, read on the
    touch sensors' front-pair duty, without the certificate's floor-truth bars; stance_gate_report.py:351-356.)
    (b) --hold-constant: does the policy's mean pose stand? If so the rhythm is waste, not support. (c) the stance
@@ -373,12 +379,14 @@ truth.
 2. D40's revision of the bars, with the owner, as 2.5 and 8.4 say; the evidence above is about the policy and the
    reward, not the bars. Whether revised bars are then applied to these runs' checkpoints (D54 allows it without
    training again) is decided in that revision: it would be a new verdict under new bars, not these, with the
-   handoff choice made again by the revised bars (it could pick another of the three checkpoints), about 0.75-1.7 h
-   plus the certificate's time per run on Colab (2.5).
+   handoff choice made again by the revised bars (it could pick stage1_final instead; best_model is the same save as
+   robust_best_model in both runs), about 1 h for the two grids (each run's choice on 30 Nov: 20:06-21:05 and
+   20:58-21:56 UTC) plus the certificate's time per run on Colab (2.5).
 3. For any next stance run, additions that change neither the reward, the gate nor the task digest
    (environments/shared/curriculum/gate_schema.py:271-327): keep every 100k checkpoint
    (checkpoint_archive_every_timesteps = 100000); the hop watch (hop_watch_max_unsupported_duty = 0.05,
-   hop_watch_after_timesteps = 1000000, hop_watch_stop = true; the defaults are 0 and false, warn only,
+   hop_watch_after_timesteps = 1000000, hop_watch_stop = true; hop_watch_after_timesteps defaults to 0 and
+   hop_watch_stop to false (warn and record only), and without hop_watch_max_unsupported_duty there is no watch,
    curriculum/hop_watch.py:59-74): both runs read about 0.27-0.28 at 1.0M, so each would have stopped about 20 h
    early. It reverses the implementer's choice to leave it off (not part of D60, sheet 2.2), so it is the owner's to
    decide, and the sheet's 2.4 would need a stop reading for it; and the report probes
@@ -404,5 +412,6 @@ Recommended order: 2 (D40's revision, with the owner) now, as 2.5 and 8.4 set, w
 it decides between 4, 5 and 6); 3's additions in any next run; then 4's pilots; 5 only if they do not stop the
 stepping. Any next run is judged on the bars fixed in its own sheet before it starts.
 
-These sections were checked independently after they were written (figures against the run files, code claims
-against main 3b6b4576, the sheet's rules); the fixes were made here, 30 Nov 2026 23:30 UTC.
+The sections from "Check-in, 30 Nov 2026 21:25 UTC" to here were checked independently after they were written
+(figures against the run files, code claims against main 3b6b4576, the sheet's rules); the fixes were made here at
+about 23:12 UTC on 30 Nov 2026, checked again, and the second check's fixes made at about 23:25 UTC.
