@@ -156,3 +156,39 @@ checkpoints are still 800k and 600k. Nothing to do; the next check-in is at 20:2
   to end 20:58 UTC.
 
 Nothing to do; the next check-in is at 21:20 UTC.
+
+## Check-in, 30 Nov 2026 21:25 UTC
+
+- stance1: the handoff choice is made. `01_stance/models/handoff_choice.json`, written 21:05:23, names the gate
+  sha256:182fd039... and the task sha256:1c41ef61... of sheet 2.1, and the plan of 2.1: the 40 seeds 2042-2081 at
+  -90, -45, 0, 45, 90 and 180 degrees, whole_scene_yaw/v1. Every candidate failed on that grid, each with
+  "clean_seed_lcb 0.0000 < 0.8000 (0/40 seeds clean at every heading ...)" and, at each of the six headings,
+  "clean_stance_lcb 0.0000 < 0.8000 (0/40 episodes clean)":
+  - robust_best_model and best_model, one pair (checkpoint sha256:fe1482a8..., the 800,000-step save; the file marks
+    best_model "same_pair_as" robust_best_model);
+  - stage1_final (sha256:8fe9e176...), the 11M final save.
+  All three keys tie at 0, so the tie rule selected robust_best_model. The selection grid only picks (2.1): this is
+  not the verdict. The file gives the bound only, not the bars each episode failed; the certificate's report will.
+- Then the notebook's own evaluations, 30 episodes each, deterministic, from seed 3042 at the spawn heading (not the
+  certificate, which turns the whole scene to six headings): `evaluation_final.csv` (21:08:07, stage1_final) and
+  `evaluation_selected.csv` (21:11:04, robust_best_model). Every episode reached 1000 steps.
+
+  | | stage1_final | robust_best_model (800k) |
+  |---|---|---|
+  | Reward an episode (statue 1500.0) | 1489.2-1496.6 | 1498.2-1499.4 |
+  | Root path over the episode (base_env's distance_traveled, the sum of each step's horizontal move) | 0.96-1.35 m | 0.63-0.76 m |
+  | Mean forward speed (mean of the step's forward_vel) | -7.8 to +13.9 mm/s | -5.0 to +3.7 mm/s |
+
+  A mean forward speed of a few mm/s over the about 19.5 s window is a net move of several centimetres, against the
+  0.8 mm window displacement bar (statue 0.000196 m), and the root's path of 0.6-1.4 m an episode says the body is
+  never still. This points to the window displacement bar, and with the front feet's tapping seen in training to the
+  support and touchdown bars too; the certificate's report names the bars, and nothing is concluded before it.
+- No gate_verdict.json or stance_heading_report.txt yet: the certificate (about 0.8 h with the bundle) started after
+  21:11 and should end about 21:55-22:05 UTC, at the about-22:00 cap. If the cap stops it first, the resume of
+  section 4 judges it in a second session, which trains nothing.
+- stance2: training ended at 20:57:39 (stage1_final.zip and its vecnorm pair; the 11,000,000-step pair at 20:57:30;
+  progress.json at 20:57:46). Nothing written since: its handoff choice is under way (best_model = robust_best_model,
+  600k, so two grids, an estimated 0.75-1.15 h): the choice about 21:45-22:10 and the verdict about 22:35-23:00,
+  near or past its about-22:40 cap.
+
+Next check-ins: 22:15 and 23:00 UTC.
