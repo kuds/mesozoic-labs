@@ -101,3 +101,26 @@ certificate and bundle. stance1 would end about 21:35-22:00 UTC and stance2 abou
 session began a few minutes before its first provenance.json (stance1's first, mistyped attempt at 22:01:25 UTC on
 29 Nov; stance2 at 22:44:21), so a cap of about 24 h falls near 22:00 and 22:40 UTC: stance1 is at the edge, stance2
 likely past it by minutes to half an hour, a short second session that trains nothing (section 4).
+
+## Third reading (30 Nov 2026, about 15:45 UTC)
+
+progress.json written 15:42:13 (stance1) and 15:35:47 (stance2), and gate_progress.npz.
+
+| | stance1 (seed 42) | stance2 (seed 43) |
+|---|---|---|
+| Steps | 8,800,000 (80 %) | 8,300,000 (75 %) |
+| Speed; end of training, the run's own projection (UTC) | 139.7 steps/s; 20:05 | 137.7 steps/s; 21:03 |
+| Evaluation reward (statue 1500.0) | 1495.24 (std 2.5) | 1495.43 (std 1.9) |
+| Falls; warnings | 0; BaselineProgress only | 0; BaselineProgress only |
+| Front feet both unloaded within a step (statue 0) | 0.68, steady since 7M | 0.25, down from 0.45 at 7M |
+| Both front feet loaded throughout (statue 1.0) | 0.007 | 0.038, up from 0.017 at 7M |
+| Drift term an episode | -2.7 (between -1.7 and -7.5 since 7M) | -1.9 (between -1.9 and -5.3 since 7M) |
+| Action oscillation (ac rms; Hz) / steady part (dc rms) | 0.34; 19.6 Hz / 0.07 | 0.23; 17.0 Hz / 0.20, up from 0.18 |
+| Largest share of rollout actions at the limit (with exploration noise) | 2.2 % | 11.8 %, up from 6.6 % |
+| best_model = robust_best_model | 800,000 steps | 600,000 steps |
+
+stance1 has settled in the tapping habit. stance2 taps less than at its worst, but holds a larger steady offset in its
+actions and its training rollouts now drive one actuator to its limit on 11.8 % of steps (with exploration noise;
+the certificate's bar, 10 % of the window's steps for the most saturated drive, is read on the deterministic policy,
+so this is a watch item, not a failure). Timing as in the second reading: stance1 ends near the about-22:00 cap,
+stance2 near the about-22:40 cap.
