@@ -66,3 +66,38 @@ implementer's choice). This is the touch sensor's view; the certificate judges t
 Nothing changes in the runs (the owner's choice, 30 Nov 2026). Each run's certificate decides under the sheet's
 rules. Whatever the verdicts, this reading goes to D40's revision with them: if the certificates fail on the support
 or touchdown bars, the hop watch, the smoothness weight and the action noise are the first candidates to look at.
+
+## Second reading (30 Nov 2026, about 12:30 UTC)
+
+Same sources, re-read: progress.json written 12:30:56 (stance1) and 12:26:40 (stance2), and gate_progress.npz.
+
+| | stance1 (seed 42) | stance2 (seed 43) |
+|---|---|---|
+| Steps | 7,200,000 (65 %) | 6,700,000 (61 %) |
+| Speed, the run's own figure | 139.8 steps/s | 137.0 steps/s |
+| End of training, the run's own projection (UTC) | 30 Nov 20:04 | 30 Nov 21:10 |
+| Evaluation reward (statue 1500.0) | 1493.35 (std 3.4) | 1485.46 (std 10.7) |
+| Falls; full-horizon fraction | 0; 1.0 | 0; 1.0 |
+| best_model = robust_best_model | 800,000 steps | 600,000 steps |
+| Largest share of rollout actions at the limit (with exploration noise) | 2.2 % | 6.6 % |
+| Warnings | BaselineProgress at 3.9M (expected, sheet 3.8 f) | the same |
+
+| steps | stance1 unsupported / both loaded / drift term / oscillation | stance2 unsupported / both loaded / drift term / oscillation |
+|---|---|---|
+| 2,000,000 | 0.47 / 0.028 / -0.55 / 0.21 | 0.47 / 0.036 / -3.86 / 0.20 |
+| 4,000,000 | 0.67 / 0.012 / -3.08 / 0.30 | 0.64 / 0.009 / -2.76 / 0.30 |
+| 6,000,000 | 0.69 / 0.016 / -3.73 / 0.32 | 0.51 / 0.013 / -2.40 / 0.27 |
+| latest | 0.64 / 0.010 / -4.58 / 0.33 (7.2M) | 0.46 / 0.015 / -11.76 / 0.26 (6.7M) |
+
+The front-foot tapping has grown and settled at about half to three quarters of all steps, at 18-20 Hz, and the
+reward's drift penalty has grown from about -0.01 to -4.6 and -11.8 an episode: the body now moves over the floor far
+more than at the start. Both runs' best and robust-best checkpoints are still the early ones (800k, 600k), which the
+handoff choice will play against each run's final save; whether either passes the floor-truth bars is the
+certificate's to say. Still a warning, not a result.
+
+Timing against the session cap (estimates): both best_model and robust_best_model are one checkpoint per run, so the
+handoff choice rolls two grids, about 0.75-1.15 h (the README's per-grid figures), then about 0.8 h for the
+certificate and bundle. stance1 would end about 21:35-22:00 UTC and stance2 about 22:45-23:05 UTC. Each Colab
+session began a few minutes before its first provenance.json (stance1's first, mistyped attempt at 22:01:25 UTC on
+29 Nov; stance2 at 22:44:21), so a cap of about 24 h falls near 22:00 and 22:40 UTC: stance1 is at the edge, stance2
+likely past it by minutes to half an hour, a short second session that trains nothing (section 4).
