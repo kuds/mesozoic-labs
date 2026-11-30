@@ -1,0 +1,68 @@
+# The robot's first two stance runs: a mid-run reading (30 Nov 2026, about 01:30 UTC)
+
+Simulation on Colab, read from each run's files on the owner's Drive while training. A reading, not a verdict: the
+pass rule is the step sheet's (runs/trike60-main-stance1_STEPS.md, sections 2 and 8.4), and only the certificate at
+the end of each run decides. No checkpoint was opened: the owner chose to wait for the end (30 Nov 2026) rather than
+roll the current best checkpoints now, which section 7 of the sheet rules out before a run's manifest exists.
+
+## Sources
+
+- `01_stance/progress.json` of each run, written 01:26:46 UTC (stance1) and 01:17:41 UTC (stance2).
+- `01_stance/gate_progress.npz` of each run, the same evaluations (opened with numpy, no pickle).
+- `01_stance/eval_episodes.csv` of stance1 (per-episode returns of the in-training evaluations).
+- Each run's `provenance.json` (seeds and commit) and `zero_action_baseline.json`.
+- The statue's touch duties: zero action on `build_env(triceratops_horridus/robot, stage 1)` at main 3b6b4576, 8
+  episodes from seed 1042, `stance_diagnostics.derive_stance_info` after the 24-step settle (scratch script, 30 Nov
+  2026).
+
+## Progress
+
+| | stance1 (seed 42) | stance2 (seed 43) |
+|---|---|---|
+| Steps | 1,600,000 of 11,000,000 | 1,200,000 of 11,000,000 |
+| Speed on the L4, the run's own figure | 137.4 steps/s | 136.7 steps/s |
+| End of training, the run's own projection (UTC) | 30 Nov 20:26 | 30 Nov 21:12 |
+| Evaluation reward (40 episodes; statue 1500.0) | 1498.75 | 1498.29 |
+| Falls in evaluations and training rollouts | 0 | 0 |
+| Full-horizon fraction | 1.0 | 1.0 |
+| best_model and robust_best_model | 800,000 steps (1499.22) | 600,000 steps (1499.31) |
+| Warnings in progress.json | 0 | 0 |
+
+At 137 steps/s an 11M stance trains in about 22.3 h on Colab, near the top of the 16-24 h projection (section 1).
+With the handoff choice (an estimated 0.75-1.7 h) and the certificate (about 0.8 h) after it, both runs will
+probably meet the about-24 h session cap after training: a second session that trains nothing (section 4, "Nothing
+to resume: ... its final pair").
+
+## The front feet
+
+`gate_progress.npz`'s `unsupported_duty` and `bilateral_support_duty` come from `derive_stance_info`, which on this
+robot reads the two FRONT feet (`r_foot_contact`, `l_foot_contact` are the front pair, `triceratops_horridus/
+base_env.py:273-279`), each the minimum touch over the control step's 20 physics steps, at 0.1 N, after the settle.
+So `unsupported_duty` is the share of 20 ms steps in which both front feet read no load at some point of the step.
+
+| steps | stance1 unsupported | stance1 both loaded | stance2 unsupported | stance2 both loaded |
+|---|---|---|---|---|
+| statue (8 episodes) | 0.0000 | 1.0000 | 0.0000 | 1.0000 |
+| 100,000 | 0.0018 | 0.2251 | 0.0034 | 0.2754 |
+| 600,000 | 0.1756 | 0.1041 | 0.1675 | 0.2310 |
+| 800,000 | 0.2006 | 0.1404 | 0.2587 | 0.1834 |
+| 1,200,000 | 0.3027 | 0.0819 | 0.2685 | 0.1017 |
+| 1,600,000 | 0.3910 | 0.0450 | - | - |
+
+The policy's actions oscillate at about 18-19 Hz (`action_freq_hz`), with the oscillating part growing from 0.038 to
+0.171 (stance1) and from 0.039 to 0.141 (stance2) in `action_ac_rms`, while the steady part stays near 0.03. The
+reward's drift, posture and spin penalties grow a little (stance1 at 1.6M: -0.21, -0.14 and -0.53 against about
+-0.01, -0.10 and -0.24 at 100k).
+
+Reading: the policies are learning to tap or rock the front feet rapidly while standing, which the reward barely
+sees (standing still already scores about its top). It resembles the T. rex micro-hop that main's hop watch was made
+for (`environments/shared/curriculum/hop_watch.py`); the hop watch is off for this stance (D60: not taken, the
+implementer's choice). This is the touch sensor's view; the certificate judges the bars on floor truth
+(all-feet support, touchdown rate, phantom support), so it is a warning, not a result. The best checkpoints so far
+(600k and 800k) already read 17-20 % on this measure.
+
+## What follows
+
+Nothing changes in the runs (the owner's choice, 30 Nov 2026). Each run's certificate decides under the sheet's
+rules. Whatever the verdicts, this reading goes to D40's revision with them: if the certificates fail on the support
+or touchdown bars, the hop watch, the smoothness weight and the action noise are the first candidates to look at.
