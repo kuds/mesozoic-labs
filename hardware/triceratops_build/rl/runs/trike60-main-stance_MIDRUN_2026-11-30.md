@@ -247,3 +247,116 @@ stance2 at 22:16: handoff_choice.json written 21:56:42 selects robust_best_model
 save; best_model the same pair) with every candidate, stage1_final (sha256:ac4595d0...) included, at 0/40 seeds
 clean on the 2042 grid, as in stance1. Its 3042 evaluations followed (evaluation_final.csv 21:59:23,
 evaluation_selected.csv 22:02:18); the certificate is running, verdict expected about 22:35 UTC.
+
+## stance2's verdict, read 30 Nov 2026 22:50 UTC: FAIL. The two-seed reading: neither seed passes
+
+Simulation. stance2's files on Drive, written by the notebook's certificate (the screen line is the owner's to send):
+
+- `01_stance/gate_verdict.json`: judged_at 2026-11-30T22:32:41+00:00, "passed": false, checkpoint
+  models/robust_best_model.zip (sha256:da41641d..., the 600,000-step save named by its handoff_choice.json), 11,001,856
+  steps in 83,130 s (23.1 h).
+- `01_stance/stance_heading_report.txt` (22:32:40) ends "GATE: FAIL" with the same seven lines as stance1's
+  (clean_seed_lcb 0.0000 < 0.8000, 0/40 seeds clean at every heading; 0/40 episodes clean at each of the six
+  headings). Reward 1499.3 and full horizon 1.0000 at every heading. The bundle followed: artifact_manifest.json at
+  22:33:44, provenance.json at 22:33:51.
+
+### The section 7 check, both runs
+
+The scratch checker section7_check.py, run 22:51-22:53 UTC on byte-exact copies downloaded through the Drive tool
+(read as data; no checkpoint downloaded or opened), printed "0 check(s) differ" for each run:
+
+- every downloaded file's sha256 matches the run's artifact_manifest.json (7 files for stance1, 4 for stance2). Each
+  manifest lists 77 files with status "failed", the status a bundle takes when no stage is certified
+  (environments/shared/result_schema.py:497-504);
+- stage_config.json: git_commit 3b6b4576be686c7dff047a21f0d1399eabed550f, run.seed 42 / 43, run.evaluation_seed
+  1042 / 1043, n_envs 4, the 27 curriculum values of sheet 2.2-2.3 with no other key, task sha256:1c41ef61..., GPU L4;
+- the report head's measurement, task and gate are the three of sheet 2.1;
+- handoff_choice.json: gate and task digests as 2.1, selection seeds 2042-2081.
+
+### The two runs side by side (certificate, 0 degree cell, 40 episodes: fails, median (worst))
+
+| Bar | stance1 (seed 42, 800k) | stance2 (seed 43, 600k) | Statue (2.2) |
+|---|---|---|---|
+| min_all_feet_support >= 0.98 | 40/40, 0.3186 (0.209) | 40/40, 0.5215 (0.4744) | 1.000 |
+| max_touchdown_rate <= 0.25 /foot/s | 40/40, 7.608 (8.325) | 40/40, 5.751 (6.455) | 0 |
+| max_window_displacement_m <= 0.0008 | 40/40, 0.06622 (0.1348) | 40/40, 0.04971 (0.07755) | 0.000196 |
+| min_foot_load_share >= 0.17 | 40/40, 0.1274 (0.08982) | 0/40, 0.221 (0.2043) | 0.2153 |
+| max_settle_peak_floor_force_bw <= 1.23 | 40/40, 2.976 (5.994) | 40/40, 2.572 (3.876) | 1.068 |
+| max_settle_airborne_substeps <= 0 | 14/40, 0 (12) | 6/40, 0 (2) | 0 |
+| max_episode_yaw_change_deg <= 25 | 38/40, 34.51 (44.81) | 0/40, 11.24 (19.87) | 0.594 |
+| saturation, leg-leg contact, phantom support, non-foot load | 0/40 each | 0/40 each | 0 |
+| Reward an episode (rail 900) | 1499.2 | 1499.3 | 1500.0 |
+
+Both step in place; seed 43 less hard (fewer touchdowns, more support, less slide and turn), but still about 23
+times the touchdown bar and 60 times the drift bar.
+
+### The two-seed reading (sheet 8.4)
+
+Both runs count as seeds: each ends with a verdict on the bars that 2.1's checks admit, and neither FAIL names only
+the handoff choice. Both FAIL: neither seed passes these bars (simulation, main 3b6b4576). The verdicts stand (2.5):
+no bar is changed for them and they are not read again under these bars. D40's revision of the bars follows (D54,
+D60); what these runs give it is below.
+
+### Why the policy steps: what the evidence shows (simulation, code at 3b6b4576, read 30 Nov 2026)
+
+The in-training figures are the runs' gate_progress.npz (deterministic evaluations, 40 episodes from seed 1042 / 1043,
+the local copies of 18:00 UTC, opened without pickle); the front-foot figures are touch-sensor readings, not floor
+truth.
+
+1. The reward does not price what the bars measure. The stance reward is one chain
+   (environments/triceratops_horridus/base_env.py:287-299): alive pays 1.0 a step whatever the feet do
+   (environments/shared/reward_functions.py:81-83); height pays up to 0.5 a step; drift is the root's squared
+   displacement from the spawn over 2 m (reward_functions.py:64-78), about 0.2 an episode for a 66 mm slide; spin
+   prices the root's angular rate, not its heading; energy and smoothness price the command after the robot's
+   5.2 Hz low-pass filter (environments/shared/base_env.py:1924-1934, before the reward at :2044), which passes about a
+   quarter of 18-20 Hz content. The one term that reads foot contact, gait_symmetry, has weight 0. Nothing prices
+   touchdowns, foot lift, floor-force peaks or the yaw angle.
+2. The judged checkpoint's terms (stance1, 800k row): alive 1000, height 499.873, drift -0.195, spin -0.382, posture
+   -0.040, energy -0.022, smoothness -0.017; total 1499.218. Stepping in place costs about 0.8 an episode.
+3. The stepping is learned early, and choosing by reward prefers it. Both front feet unloaded within a step: 0.0018
+   (stance1) and 0.0034 (stance2) of steps at 100k, 0.1756 and 0.1675 at 600k. stance2 scored 1499.268 at 100k and
+   1499.314 at 600k, so its best checkpoint is a stepping one; stance1's 100k scored 1496.819 (2.7 lower on height).
+   The 100k-400k checkpoints are gone (the newest five periodic checkpoints are kept), so their bars are unknown.
+4. The statue stands 40/40 on the same plant draws, delay and sensor noise, so standing still is possible on this
+   plant. Zero action ignores the sensors; a trained policy reacts to them. Whether the sensor noise seeds the
+   stepping is a hypothesis, untested (at 100k the action rhythm read 15.8-16.3 Hz, near what white noise gives;
+   the 18-20 Hz rhythm came later).
+5. These runs say nothing about where the bars sit: they fail by about 23-30 times on touchdowns and 60-80 times on
+   drift. D60's provision to revise the 0.8 mm bar covers "a stance that looks sound"; neither run is one.
+
+### Next steps (proposals; each needs the owner unless marked)
+
+1. Report-only diagnostics on the two judged checkpoints, before any retraining: the repo's
+   environments/shared/scripts/stance_gate_report.py on Colab, written outside the run folders: (a) with
+   --filter-actions (for example 2.5 Hz and 1.0 Hz): does the stepping stop when the fast rhythm is filtered out?
+   (b) --hold-constant: does the policy's mean pose stand? If so the rhythm is waste, not support. (c) the stance
+   with observation_noise_eval = false (a copy of stance.toml outside the repo, --config): does the stepping stop
+   without sensor noise? Its report carries another task digest, so it cannot pass for a verdict. (d)
+   episode_trace_report.py --seed 3042: which legs carry the rhythm. Nothing is certified and no bar is touched.
+   Estimate: about 5 min a 40-episode panel; (b) and (c) each roll a six-heading grid first (about 30 min); about
+   2-3 h for both checkpoints, about 5-7 compute units on the L4. I would write it as a step sheet with what each
+   outcome means, fixed before it runs.
+2. D40's revision of the bars, with the owner, as 2.5 and 8.4 say; the evidence above is about the policy and the
+   reward, not the bars.
+3. For any next stance run, additions that change neither the reward, the gate nor the task digest
+   (environments/shared/curriculum/gate_schema.py:271-327): keep every 100k checkpoint
+   (checkpoint_archive_every_timesteps = 100000); the hop watch (hop_watch_max_unsupported_duty 0.05 from about 1M
+   steps, stopping the run: both runs read about 0.27-0.28 at 1.0M, so each would have stopped about 20 h early; it
+   reverses D60's "not taken", and the sheet's 2.4 would need a stop reading for it); and the report probes
+   (stance_probe_filter_hz, stance_probe_hold_constant, stance_probe_release_ablation).
+4. Training levers the config already takes, tried as short pre-registered pilots (about 1M steps, about 2 h,
+   about 5 compute units each) read on gate_progress before any full run: a larger drift_penalty_weight,
+   smoothness_weight or spin_penalty_weight (on stance2's evaluations, doubling drift, ten times smoothness or
+   doubling spin would each already rank the 100k checkpoint above the 600k one); heading_weight, the only config
+   route to pricing the accumulated turn; the optimiser six other stances use (learning rate 3e-5, target_kl 0.03;
+   the robot uses the build's 3e-4 and no target_kl). Not energy: it favours the stepping checkpoint. Reward keys
+   change the task digest, so a new sheet, and two seeds for a verdict.
+5. Code on main, only if 1 and 4 point there: a four-foot contact term (a touchdown or lift price, or alive paid
+   only with support; no quadruped term exists), a floor-impact term, and raw-command and jerk pricing as the
+   T. rex has. Its short runs moved touchdowns from 7.5 to 3.4 per foot per second; its later stance passes were
+   screen runs that "never count as certified" and came with other changes, so they are not evidence for these
+   terms alone.
+6. Sensor noise, delay or randomisation (D32-D38): changed only if 1(c) implicates them.
+
+Recommended order: 1 first (no training, and it decides between 4, 5 and 6), with 3's additions in any next run,
+then 4's pilots, and 5 only if they do not stop the stepping.
