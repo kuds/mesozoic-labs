@@ -124,3 +124,22 @@ actions and its training rollouts now drive one actuator to its limit on 11.8 % 
 the certificate's bar, 10 % of the window's steps for the most saturated drive, is read on the deterministic policy,
 so this is a watch item, not a failure). Timing as in the second reading: stance1 ends near the about-22:00 cap,
 stance2 near the about-22:40 cap.
+
+## Check-in, 30 Nov 2026 18:00 UTC
+
+progress.json written 17:53:26 (stance1) and 17:58:14 (stance2); no handoff_choice.json, gate_verdict.json,
+stance_heading_report.txt, artifact_manifest.json or summary.json in either run yet; no stall.
+
+| | stance1 (seed 42) | stance2 (seed 43) |
+|---|---|---|
+| Steps; end of training, projected (UTC) | 9,900,000 (90 %); 20:05 | 9,500,000 (86 %); 20:59 |
+| Evaluation reward (statue 1500.0) | 1473.19 (std 23.8), down from 1494 at 9.0M | 1497.78 (std 0.7), up from 1496 at 9.0M |
+| Drift term an episode | -24.7 (-3.7 at 9.0M) | -0.64 (-1.7 at 9.0M) |
+| Front feet both unloaded within a step (statue 0) | 0.67 | 0.15 (0.26 at 9.0M) |
+| Action oscillation (ac rms) / steady part (dc rms) | 0.32 / 0.09 | 0.18 / 0.19 |
+| Largest share of rollout actions at the limit (with noise) | 3.1 % | 8.0 % |
+| Falls | 0 | 0 |
+
+The runs diverge: stance1's body now slides far more over the floor (its drift penalty is about seven times what it
+was at 9M), while stance2 taps less and drifts less than at any time since 2M. Both runs' best and robust-best
+checkpoints are still 800k and 600k. Nothing to do; the next check-in is at 20:20 UTC.
