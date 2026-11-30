@@ -211,6 +211,52 @@ class TestWrite:
         assert verdict is not None and verdict["schema"] == "mesozoic.gate-verdict/v2"
         assert verdict["stage_result"] == numbers
 
+    def test_the_control_step_round_trips_into_the_reuse_summary(self, tmp_path):
+        """sim_dt survives gate_verdict.json, so a same-run reuse prints a Compsognathus node's sim time right.
+
+        The chain loop's same-run REUSE branch re-enters a certified node from
+        its verdict (``NODE_RESULTS[NODE.id] = dict(stage_result)``) and hands
+        it to ``write_training_summary``, which prints length x sim_dt. Both
+        Compsognathus models step at 0.02 s, so 1,000 steps are 20 s; before
+        sim_dt was persisted the summary fell back to 0.01 s and printed 10 s.
+        """
+        from environments.shared.reporting import write_training_summary
+
+        compsognathus_longipes = ModelId("compsognathus_longipes", "anatomical")
+        stage_dir = _stage_dir(tmp_path)
+        trained = {
+            "stage": 1,
+            "name": "Balance",
+            "description": "Stand still",
+            "timesteps": 1_000,
+            "duration_seconds": 60.0,
+            "mean_reward": 12.5,
+            "std_reward": 0.5,
+            "mean_episode_length": 1000.0,
+            "std_episode_length": 0.0,
+            "sim_dt": 0.02,
+        }
+        _write(stage_dir, model_id=compsognathus_longipes, stage_result=trained)
+        verdict = read_gate_verdict(stage_dir)
+        assert verdict is not None
+        assert verdict["stage_result"]["sim_dt"] == 0.02
+        reused = dict(verdict["stage_result"])
+        assert reused == trained
+
+        def summary_line(results: dict[str, Any], run_dir: Path) -> str:
+            run_dir.mkdir()
+            text = write_training_summary(
+                run_dir, [results], model_id=compsognathus_longipes, algorithm="ppo", seed=42, n_envs=1
+            ).read_text()
+            return next(line for line in text.splitlines() if "Avg ep length" in line)
+
+        fresh = summary_line(trained, tmp_path / "fresh")
+        assert fresh.endswith("(20.00s sim time)")
+        assert summary_line(reused, tmp_path / "reused") == fresh
+        # What a verdict without the key printed: the summaries' 0.01 s fallback.
+        without = {key: value for key, value in reused.items() if key != "sim_dt"}
+        assert summary_line(without, tmp_path / "without").endswith("(10.00s sim time)")
+
     def test_a_semantic_stage_records_its_id_as_the_stage(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
         _write(stage_dir, stage="recovery", stage_id="recovery", gate_kind="recovery_quality/v1")

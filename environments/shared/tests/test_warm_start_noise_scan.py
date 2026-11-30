@@ -32,16 +32,19 @@ from environments.shared.scripts import warm_start_noise_scan as scan
 from environments.shared.stage_manifest import StageManifest, load_stage_manifest, load_stage_manifest_file
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
+COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
+TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 ALL_MODELS = (
     TYRANNOSAURUS_REX,
     ModelId("velociraptor_mongoliensis", "anatomical"),
-    ModelId("compsognathus_longipes", "anatomical"),
+    COMPSOGNATHUS_LONGIPES,
     COMPSOGNATHUS_LONGIPES_ROBOT,
     ModelId("brachiosaurus_altithorax", "anatomical"),
     ModelId("dibothrosuchus_elaphros", "anatomical"),
-    ModelId("allosaurus_fragilis", "anatomical"),
-    ModelId("triceratops_horridus", "robot"),
+    ALLOSAURUS_FRAGILIS,
+    TRICERATOPS_HORRIDUS_ROBOT,
 )
 #: Walking pilot 3's parent: its largest learned log_std (tail_1_yaw) and its smallest (a knee).
 PILOT3_PARENT_LOG_STD = (-2.2006, -4.96, -4.37, -2.96)
@@ -86,6 +89,21 @@ def test_a_parent_on_the_lattice_is_its_own_centre_and_the_grid_moves_with_the_p
     assert all(value / scan.REFINE_STEP == round(value / scan.REFINE_STEP) for value in scan.default_grid([-2.13]))
     with pytest.raises(scan.NoiseScanError, match="finite"):
         scan.default_grid([float("nan")])
+
+
+@pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
+def test_both_compsognathus_longipes_grids_reach_one_below_the_parent_and_every_other_model_half(model_id):
+    """The maintainer's answer of 2026-11-30: both Compsognathus stances start at the -2.0 noise cliff, so their first
+    pass runs from 1.0 below the parent's largest learned log_std (9 values); every other model's from 0.5 (7)."""
+    compsognathus_longipes = model_id in (COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT)
+    below = scan.grid_below(model_id)
+    assert scan.GRID_BELOW == 0.5 and below == (1.0 if compsognathus_longipes else 0.5)
+    grid = scan.default_grid([-2.0, -3.1], below=below)
+    if compsognathus_longipes:
+        assert grid == tuple(-3.0 + 0.25 * index for index in range(9))
+    else:
+        assert grid == tuple(-2.5 + 0.25 * index for index in range(7))
+    assert grid[-1] == -1.0 and all(value / scan.REFINE_STEP == round(value / scan.REFINE_STEP) for value in grid)
 
 
 def test_the_refinement_halves_the_gap_above_the_first_passs_answer():
@@ -255,6 +273,32 @@ def test_the_lift_off_definition_says_when_the_20_ms_debounce_is_one_step():
     assert "no debounce at all" in scan.lift_off_definition(debounce_steps=1, grace_steps=5, control_dt=0.02)
     two = scan.lift_off_definition(debounce_steps=2, grace_steps=10, control_dt=0.01)
     assert "2 control steps at 0.01 s" in two and "no debounce" not in two and "(10 steps)" in two
+    assert "debounced over 20 ms" in two and "the gait rule is set in seconds" in two
+    floored = scan.lift_off_definition(debounce_steps=2, grace_steps=5, control_dt=0.02, debounce_s=0.040)
+    assert "debounced over 40 ms (2 control steps at 0.02 s; floored above the gait rule's 20 ms" in floored
+    assert "no debounce" not in floored
+
+
+@pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
+def test_both_compsognathus_longipes_lift_offs_are_debounced_over_two_of_their_steps(model_id):
+    """The maintainer's answer of 2026-11-30: at the Compsognathus models' 0.02 s control step the gait rule's 20 ms is
+    one step, no debounce at all, so their scans floor it at 40 ms, two steps, the count every 0.01 s model has.  The
+    Triceratops robot, also at 0.02 s, keeps the 20 ms (one step): the answer named the Compsognathus pair."""
+    from environments.shared.gait.events import steps_for
+    from environments.shared.species_registry import env_class
+
+    env = env_class(model_id)()
+    try:
+        dt = float(env.dt)
+    finally:
+        env.close()
+    debounce_s = scan.lift_off_debounce_s(model_id)
+    if model_id in (COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT):
+        assert (dt, debounce_s, steps_for(debounce_s, dt)) == (pytest.approx(0.02), 0.040, 2)
+    elif model_id == TRICERATOPS_HORRIDUS_ROBOT:
+        assert (dt, debounce_s, steps_for(debounce_s, dt)) == (pytest.approx(0.02), 0.020, 1)
+    else:
+        assert (dt, debounce_s, steps_for(debounce_s, dt)) == (pytest.approx(0.01), 0.020, 2)
 
 
 # ---------------------------------------------------------------------------------------------------- the stages
@@ -460,6 +504,26 @@ def test_a_checkpoint_stem_resolves_to_its_zip(tmp_path):
     )
 
 
+@pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
+def test_the_default_horizon_is_the_walks_whole_episode_3000_steps_on_the_allosaurus(model_id):
+    """The maintainer's answer of 2026-11-30: the Allosaurus scan rolls its walk's full 3000-step episode by default
+    (a course completion no longer ends the episode); every other committed walk's episode is 1000 steps."""
+    from environments.shared.config import load_stage_config
+
+    steps = scan.walk_episode_steps(load_stage_config(model_id, "locomotion"))
+    assert steps == (3000 if model_id == ALLOSAURUS_FRAGILIS else 1000)
+
+
+def test_the_allosaurus_horizon_may_be_shortened_but_never_lengthened(tmp_path):
+    pair = ["--model", str(tmp_path / "missing.zip"), "--vecnorm", str(tmp_path / "missing.pkl")]
+    argv = ["--species", "allosaurus_fragilis", "--embodiment", "anatomical", *pair, "--out-dir", str(tmp_path / "o")]
+    with pytest.raises(SystemExit, match="--horizon 3001 is longer than .*locomotion.toml's episode \\(3000 steps\\)"):
+        scan.main([*argv, "--horizon", "3001"])
+    # 3000 passes the horizon check and reaches the next one, the missing pair.
+    with pytest.raises(SystemExit, match="no such file"):
+        scan.main([*argv, "--horizon", "3000"])
+
+
 def test_a_horizon_beyond_the_walks_episode_is_refused(tmp_path):
     pair = ["--model", str(tmp_path / "missing.zip"), "--vecnorm", str(tmp_path / "missing.pkl")]
     with pytest.raises(SystemExit, match="--horizon 1001 is longer than .*locomotion.toml's episode \\(1000 steps\\)"):
@@ -514,6 +578,15 @@ def test_a_command_free_stage_draws_no_command_and_keeps_its_reward_ramps():
         (["--stage-dir", "01_stance", "--seeds", "3042,3042"], "--seeds repeats a seed"),
         (["--stage-dir", "01_stance", "--streams", "0"], "--streams must be at least 1"),
         (["--stage-dir", "01_stance", "--horizon", "0"], "--horizon must be at least 1"),
+        (["--stage-dir", "01_stance", "--confirm-episodes", "0"], "--confirm-episodes must be at least 1"),
+        (
+            ["--stage-dir", "01_stance", "--confirm-seed", "3080"],
+            "the confirmation panel's seeds must be fresh, but 3080-3081 are also the scan's reset seeds",
+        ),
+        (
+            ["--stage-dir", "01_stance", "--seeds", "7050,1", "--confirm-episodes", "10"],
+            "the confirmation panel's seeds must be fresh, but 7050 is also one of the scan's reset seeds",
+        ),
     ],
     ids=[
         "model-without-vecnorm",
@@ -523,6 +596,9 @@ def test_a_command_free_stage_draws_no_command_and_keeps_its_reward_ramps():
         "seeds-repeat",
         "streams",
         "horizon",
+        "confirm-episodes",
+        "confirm-overlaps-default-seeds",
+        "confirm-overlaps-given-seeds",
     ],
 )
 def test_the_arguments_are_checked_before_anything_else(argv, message, capsys):
@@ -926,7 +1002,7 @@ def _smoke(parent: TinyParent, model_id: ModelId, out_dir: Path, *extra: str) ->
     ("fixture", "model_id", "debounce_steps", "policy_class"),
     [
         ("tyrannosaurus_rex_parent", TYRANNOSAURUS_REX, 2, "ActorCriticPolicy"),
-        ("compsognathus_longipes_robot_parent", COMPSOGNATHUS_LONGIPES_ROBOT, 1, "ActorCriticPolicy"),
+        ("compsognathus_longipes_robot_parent", COMPSOGNATHUS_LONGIPES_ROBOT, 2, "ActorCriticPolicy"),
         ("tyrannosaurus_rex_critic_phase_parent", TYRANNOSAURUS_REX, 2, "CriticPhaseActorCriticPolicy"),
     ],
     ids=["tyrannosaurus_rex-anatomical", "compsognathus_longipes-robot", "tyrannosaurus_rex-critic-phase-mirror-kl"],
@@ -955,6 +1031,11 @@ def test_a_smoke_scan_writes_the_table_and_the_json(
     assert report["episode_steps"] == 1000 and report["full_protocol"] is False
     assert report["lift_off_debounce_steps"] == debounce_steps
     assert f"{debounce_steps} control step" in report["definitions"]["lift_offs"]
+    # 20 ms (2 steps of 0.01 s) on the T. rex; floored at 40 ms (2 steps of 0.02 s) on the Compsognathus robot.
+    debounce_s = 0.040 if model_id == COMPSOGNATHUS_LONGIPES_ROBOT else 0.020
+    assert report["lift_off_debounce_s"] == pytest.approx(debounce_s)
+    assert f"debounced over {debounce_s * 1000:g} ms" in report["definitions"]["lift_offs"]
+    assert "no debounce at all" not in report["definitions"]["lift_offs"]
     assert report["parent"]["log_std"] == pytest.approx(parent.log_std.tolist())
     # A live walk ramps no reward weight: its commanded speeds start at the cruise ramp's 0.25.
     assert report["reward_weights"] == {}
@@ -987,7 +1068,21 @@ def test_a_smoke_scan_writes_the_table_and_the_json(
         for record in records:
             assert record["stood"] == (record["length"] == SMOKE_HORIZON and record["termination_reason"] is None)
     assert report["largest_all_standing"] == scan.largest_standing(report["settings"][2:])
+    # The fresh-seed panel: rolled at the answer on seeds 7042-7081 in one stream, or skipped with no answer.
+    confirmation = report["confirmation"]
+    assert confirmation["seeds"] == list(range(7042, 7082)) and confirmation["streams"] == 1
+    assert confirmation["log_std"] == report["largest_all_standing"]["log_std"]
+    assert confirmation["rolled"] == (confirmation["log_std"] is not None)
+    if confirmation["rolled"]:
+        records = confirmation["row"]["episode_records"]
+        assert [record["seed"] for record in records] == list(range(7042, 7082))
+        assert {record["stream"] for record in records} == {0}
+        assert confirmation["stood"] == sum(record["stood"] for record in records)
+    else:
+        assert confirmation["skipped"] == scan.NO_ANSWER
+    assert report["definitions"]["confirmation"] == scan.CONFIRMATION_RULE
     text = (tmp_path / "out" / scan.SCAN_TEXT).read_text(encoding="utf-8")
+    assert "Fresh-seed confirmation: " in text
     assert text in printed and report["recommendation"] in text
     assert "maintainer's decision" in report["recommendation"]
     assert "a shortened panel: 2 seeds x 1 stream to 12 of the walk's 1000 steps" in report["recommendation"]
@@ -1060,8 +1155,9 @@ def test_the_default_grid_rolls_a_first_pass_then_one_refinement_above_its_answe
     out = tmp_path / "out"
     assert scan.main(_default_grid_argv(tyrannosaurus_rex_parent, out)) == 0
     report = json.loads((out / scan.SCAN_JSON).read_text(encoding="utf-8"))
-    # Pilot 3's pattern: -2.0 stood and -1.75 fell, so the second pass rolls -1.875 alone.
-    assert rolled == [scan.MEAN, scan.OWN, *first, -1.875]
+    # Pilot 3's pattern: -2.0 stood and -1.75 fell, so the second pass rolls -1.875 alone; then the fresh-seed panel
+    # rolls the answer, -2.0, once more.
+    assert rolled == [scan.MEAN, scan.OWN, *first, -1.875, -2.0]
     assert report["grid"] == sorted([*first, -1.875])
     assert [row["label"] for row in report["settings"]] == [
         "mean",
@@ -1083,7 +1179,7 @@ def test_the_default_grid_adds_no_refinement_when_the_edge_lies_above_it(
     out = tmp_path / "out"
     assert scan.main(_default_grid_argv(tyrannosaurus_rex_parent, out)) == 0
     report = json.loads((out / scan.SCAN_JSON).read_text(encoding="utf-8"))
-    assert rolled == [scan.MEAN, scan.OWN, *first] and report["grid"] == list(first)
+    assert rolled == [scan.MEAN, scan.OWN, *first, first[-1]] and report["grid"] == list(first)
     assert "no refinement: the largest value stood every episode" in report["grid_rule"]
     assert report["largest_all_standing"]["edge_above_grid"] is True
 
@@ -1092,7 +1188,7 @@ def test_an_explicit_grid_is_rolled_as_given_without_a_refinement(tyrannosaurus_
     rolled = _fake_rolls(monkeypatch, lambda setting: isinstance(setting, str) or setting <= -2.0)
     argv = _default_grid_argv(tyrannosaurus_rex_parent, tmp_path / "out")
     assert scan.main([*argv, "--log-std", "-2.0", "-1.5"]) == 0
-    assert rolled == [scan.MEAN, scan.OWN, -2.0, -1.5]
+    assert rolled == [scan.MEAN, scan.OWN, -2.0, -1.5, -2.0]
 
 
 def test_an_interrupted_scan_keeps_the_settings_it_finished_and_its_out_dir_is_then_refused(
@@ -1180,6 +1276,8 @@ def test_the_jobs_path_rolls_both_passes_and_records_each_setting_once_in_order(
     refined = [*labels[:2], *[scan.setting_label(value) for value in sorted([*first_pass[2:], -1.875])]]
     expected = [(labels[index + 1 :], labels[: index + 1]) for index in range(len(labels))]
     expected += [(["-1.875"], labels), ([], refined)]
+    # The fresh-seed panel at the answer (-2.0): recorded as pending, then done; it adds no grid row.
+    expected += [(["fresh-seed confirmation at -2"], refined), ([], refined)]
     reports, recorded = {}, {}
     for mode, extra in (("serial", []), ("jobs", ["--jobs", "2"])):
         snapshots.clear()
@@ -1187,11 +1285,164 @@ def test_the_jobs_path_rolls_both_passes_and_records_each_setting_once_in_order(
         assert scan.main([*_default_grid_argv(tyrannosaurus_rex_parent, out), "--streams", "2", *extra]) == 0
         reports[mode] = json.loads((out / scan.SCAN_JSON).read_text(encoding="utf-8"))
         recorded[mode] = list(snapshots)
-    assert pools == [2, 2], "one pool per pass"
+    assert pools == [2, 2], "one pool per pass; the fresh-seed panel, one task, rolls in this process"
     assert recorded["jobs"] == recorded["serial"] == expected
-    for key in ("settings", "grid", "grid_rule", "largest_all_standing"):
+    for key in ("settings", "grid", "grid_rule", "largest_all_standing", "confirmation"):
         assert reports["jobs"][key] == reports["serial"][key], key
     assert [row["label"] for row in reports["jobs"]["settings"]] == refined
+
+
+# ---------------------------------------------------------------------------------------------------- the fresh seeds
+
+
+def _answer(value: float, *, next_value: float | None = None, stood: int = 120) -> dict[str, Any]:
+    rows = [_row(value, stood)] + ([] if next_value is None else [_row(next_value, 0)])
+    return scan.largest_standing(rows)
+
+
+def _fresh_row(value: float, stood: int, episodes: int = 40) -> dict[str, Any]:
+    return {**_row(value, stood, episodes), "ends": {"fallen": episodes - stood} if stood < episodes else {}}
+
+
+def test_a_fresh_seed_panel_that_stands_confirms_the_answer_and_leaves_the_headline():
+    answer = _answer(-2.0, next_value=-1.75)
+    confirmation = scan.confirmation_record(
+        seeds=scan.DEFAULT_CONFIRM_SEEDS,
+        answer=answer,
+        grid=[-2.25, -2.0, -1.75],
+        row=_fresh_row(-2.0, 40),
+        skipped=None,
+    )
+    assert (confirmation["all_stood"], confirmation["safer_log_std"], confirmation["stood"]) == (True, None, 40)
+    line = scan.recommendation_line(answer, walk_config="locomotion.toml", confirmation=confirmation)
+    assert line.startswith("Measured: the largest grid log_std at which every episode stood is -2 (std 0.135, 120/120)")
+    assert "on fresh seeds 7042-7081 (40 episodes, one noise stream) -2 stood 40/40 as well" in line
+
+
+def test_a_fresh_seed_fall_is_said_plainly_and_names_the_next_lower_grid_value():
+    """The headline stays the largest value at which every episode stood; the fall names the safer value."""
+    answer = _answer(-2.0, next_value=-1.75)
+    confirmation = scan.confirmation_record(
+        seeds=scan.DEFAULT_CONFIRM_SEEDS, answer=answer, grid=[-2.5, -2.25, -2.0, -1.75], row=_fresh_row(-2.0, 39),
+        skipped=None,
+    )  # fmt: skip
+    assert (confirmation["all_stood"], confirmation["safer_log_std"]) == (False, -2.25)
+    line = scan.recommendation_line(answer, walk_config="locomotion.toml", confirmation=confirmation)
+    assert "the largest grid log_std at which every episode stood is -2 " in line
+    assert (
+        "but on fresh seeds 7042-7081 (40 episodes, one noise stream) -2 stood only 39/40: 1 fresh-seed episode fell, "
+        "so -2 does not stand on every unseen seed; -2.25, the next grid value down, is the safer choice"
+    ) in line
+    # At the grid's smallest value there is no lower one to name.
+    lowest = scan.confirmation_record(
+        seeds=(7042, 7043), answer=answer, grid=[-2.0, -1.75], row=_fresh_row(-2.0, 0, 2), skipped=None
+    )
+    assert lowest["safer_log_std"] is None
+    assert "2 fresh-seed episodes fell" in scan.confirmation_text(lowest)
+    assert "no grid value lies below it, so scan lower values with --log-std" in scan.confirmation_text(lowest)
+
+
+def test_a_skipped_panel_says_why():
+    answer = _answer(-2.0, next_value=-1.75)
+    skipped = scan.confirmation_record(seeds=(), answer=answer, grid=[-2.0], row=None, skipped=scan.NO_CONFIRM)
+    assert (skipped["rolled"], skipped["stood"], skipped["row"]) == (False, None, None)
+    line = scan.recommendation_line(answer, walk_config="locomotion.toml", confirmation=skipped)
+    assert "no fresh-seed confirmation was rolled (--no-confirm)" in line
+    nothing = scan.largest_standing([_row(-2.0, 100)])
+    unanswered = scan.confirmation_record(
+        seeds=scan.DEFAULT_CONFIRM_SEEDS, answer=nothing, grid=[-2.0], row=None, skipped=scan.NO_ANSWER
+    )
+    assert "fresh" not in scan.recommendation_line(nothing, walk_config="locomotion.toml", confirmation=unanswered)
+
+
+def _fresh_fall_rolls(monkeypatch, *, answer: float, fall_seed: int) -> list[tuple[Any, tuple[int, ...]]]:
+    """Every setting at or below *answer* stands on every seed but *fall_seed*; anything above falls."""
+    rolled: list[tuple[Any, tuple[int, ...]]] = []
+
+    def roll_setting(context, setting, stream):
+        rolled.append((setting, tuple(context.seeds)))
+        episodes = []
+        for seed in context.seeds:
+            stood = isinstance(setting, str) or (setting <= answer and seed != fall_seed)
+            episodes.append(_episode(stream, seed, stood=stood, reason=None if stood else "fallen"))
+        return episodes
+
+    monkeypatch.setattr(scan, "roll_setting", roll_setting)
+    return rolled
+
+
+def test_the_scan_rolls_the_fresh_panel_at_the_answer_and_a_fall_names_the_safer_value(
+    tyrannosaurus_rex_parent, tmp_path, monkeypatch, capsys
+):
+    rolled = _fresh_fall_rolls(monkeypatch, answer=-2.0, fall_seed=7050)
+    out = tmp_path / "out"
+    argv = [*_default_grid_argv(tyrannosaurus_rex_parent, out), "--log-std", "-2.25", "-2.0", "-1.75"]
+    assert scan.main(argv) == 0
+    report = json.loads((out / scan.SCAN_JSON).read_text(encoding="utf-8"))
+    # The grid on the scan's seeds, then the answer once more on the 40 fresh seeds, in one stream.
+    assert rolled[-1] == (-2.0, scan.DEFAULT_CONFIRM_SEEDS)
+    assert [setting for setting, _ in rolled] == [scan.MEAN, scan.OWN, -2.25, -2.0, -1.75, -2.0]
+    assert all(seeds == (3042, 3043) for _, seeds in rolled[:-1])
+    assert report["largest_all_standing"]["log_std"] == -2.0, "the headline answer is unchanged"
+    confirmation = report["confirmation"]
+    assert (confirmation["log_std"], confirmation["stood"], confirmation["episodes"]) == (-2.0, 39, 40)
+    assert (confirmation["all_stood"], confirmation["safer_log_std"], confirmation["skipped"]) == (False, -2.25, None)
+    assert [record["seed"] for record in confirmation["row"]["episode_records"] if not record["stood"]] == [7050]
+    assert "-2.25, the next grid value down, is the safer choice" in report["recommendation"]
+    text = (out / scan.SCAN_TEXT).read_text(encoding="utf-8")
+    assert "Fresh-seed confirmation: but on fresh seeds 7042-7081" in text and "ends: fallen 1" in text
+    assert [row["label"] for row in report["settings"]] == ["mean", "own", "-2.25", "-2", "-1.75"]
+
+
+def test_the_fresh_panel_moves_with_its_options_and_is_skipped_on_request(
+    tyrannosaurus_rex_parent, tmp_path, monkeypatch
+):
+    rolled = _fresh_fall_rolls(monkeypatch, answer=-2.0, fall_seed=-1)
+    moved = tmp_path / "moved"
+    argv = [*_default_grid_argv(tyrannosaurus_rex_parent, moved), "--log-std", "-2.0", "-1.75"]
+    assert scan.main([*argv, "--confirm-seed", "9000", "--confirm-episodes", "3"]) == 0
+    assert rolled[-1] == (-2.0, (9000, 9001, 9002))
+    report = json.loads((moved / scan.SCAN_JSON).read_text(encoding="utf-8"))
+    assert report["confirmation"]["seeds"] == [9000, 9001, 9002] and report["confirmation"]["all_stood"] is True
+    assert "on fresh seeds 9000-9002 (3 episodes, one noise stream) -2 stood 3/3 as well" in report["recommendation"]
+    rolled.clear()
+    skipped = tmp_path / "skipped"
+    argv = [*_default_grid_argv(tyrannosaurus_rex_parent, skipped), "--log-std", "-2.0", "-1.75", "--no-confirm"]
+    assert scan.main(argv) == 0
+    assert [setting for setting, _ in rolled] == [scan.MEAN, scan.OWN, -2.0, -1.75]
+    report = json.loads((skipped / scan.SCAN_JSON).read_text(encoding="utf-8"))
+    assert (report["confirmation"]["rolled"], report["confirmation"]["skipped"]) == (False, scan.NO_CONFIRM)
+    assert "no fresh-seed confirmation was rolled (--no-confirm)" in report["recommendation"]
+
+
+def test_no_fresh_panel_is_rolled_without_an_answer(tyrannosaurus_rex_parent, tmp_path, monkeypatch):
+    rolled = _fresh_fall_rolls(monkeypatch, answer=-9.0, fall_seed=-1)
+    out = tmp_path / "out"
+    assert scan.main([*_default_grid_argv(tyrannosaurus_rex_parent, out), "--log-std", "-2.0", "-1.75"]) == 0
+    assert [setting for setting, _ in rolled] == [scan.MEAN, scan.OWN, -2.0, -1.75]
+    confirmation = json.loads((out / scan.SCAN_JSON).read_text(encoding="utf-8"))["confirmation"]
+    assert (confirmation["rolled"], confirmation["skipped"], confirmation["log_std"]) == (False, scan.NO_ANSWER, None)
+
+
+def test_an_interrupted_fresh_panel_keeps_the_grid_and_records_what_is_pending(
+    tyrannosaurus_rex_parent, tmp_path, monkeypatch
+):
+    calls: list[Any] = []
+
+    def roll_setting(context, setting, stream):
+        if tuple(context.seeds) == scan.DEFAULT_CONFIRM_SEEDS:
+            raise KeyboardInterrupt
+        calls.append(setting)
+        return [_episode(stream, seed, stood=True) for seed in context.seeds]
+
+    monkeypatch.setattr(scan, "roll_setting", roll_setting)
+    out = tmp_path / "out"
+    with pytest.raises(KeyboardInterrupt):
+        scan.main([*_default_grid_argv(tyrannosaurus_rex_parent, out), "--log-std", "-2.0", "-1.75"])
+    progress = json.loads((out / scan.SCAN_PROGRESS).read_text(encoding="utf-8"))
+    assert progress["complete"] is False and progress["pending"] == ["fresh-seed confirmation at -1.75"]
+    assert [row["label"] for row in progress["settings"]] == ["mean", "own", "-2", "-1.75"]
+    assert progress["confirmation"] is None and not (out / scan.SCAN_JSON).exists()
 
 
 def test_a_scan_into_a_directory_another_scan_is_running_in_is_refused_before_it_rolls(
@@ -1214,7 +1465,7 @@ def test_a_scan_into_a_directory_another_scan_is_running_in_is_refused_before_it
     rolled = _fake_rolls(monkeypatch, lambda setting: True, before=start_another)
     assert scan.main([*_default_grid_argv(tyrannosaurus_rex_parent, out), "--log-std", "-2.0"]) == 0
     assert "the record of a scan that is still running or was interrupted" in str(second[1])
-    assert rolled == [scan.MEAN, scan.OWN, -2.0]
+    assert rolled == [scan.MEAN, scan.OWN, -2.0, -2.0]
     report = json.loads((out / scan.SCAN_JSON).read_text(encoding="utf-8"))
     assert report["grid"] == [-2.0] and not (out / scan.SCAN_PROGRESS).exists()
 

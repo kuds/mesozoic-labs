@@ -11,12 +11,21 @@
 
 schema = "mesozoic.stage-manifest/v2"
 
+# Each node's status says how far its recipe can be trusted: tuned (recipe and bars settled; it trains to
+# certify), pilot (trainable, but its bars or recipe are provisional, so a result may need retraining) or held
+# (it waits on a named change; do not train it for a result), with a one-sentence reason and the doc that records
+# it. The SB3 notebook's resolve cell prints them in its chain table and warns before a held node trains; no
+# digest reads them.
+
 [[stages]]                       # quiet stance; gate reward-cleared by the statue (plan §4.8)
 id = "stance"
 config = "stance.toml"
 legacy_number = 1
 recipe = "stance"
 deliverable = true
+status = "held"
+status_reason = "The stance waits for its gate revision to the six-heading certificate, with bars measured on its own statue panel."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]
 id = "locomotion"
@@ -25,3 +34,6 @@ legacy_number = 2
 warm_start_from = "stance"
 recipe = "walk"
 deliverable = true
+status = "held"
+status_reason = "The walk waits for the gait symmetry reward revision, because today's term pays a motionless quadruped in full, and for a certified stance."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"

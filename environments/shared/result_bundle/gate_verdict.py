@@ -79,6 +79,11 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "std_reward",
     "mean_episode_length",
     "std_episode_length",
+    # The control step the episode lengths above are counted in: a summary
+    # built from the verdict (the chain loop's same-run reuse) prints length
+    # x sim_dt as sim time, and both Compsognathus models step at 0.02 s,
+    # not the summaries' 0.01 s fallback.
+    "sim_dt",
     "mean_forward_vel",
     "std_forward_vel",
     "mean_distance_traveled",

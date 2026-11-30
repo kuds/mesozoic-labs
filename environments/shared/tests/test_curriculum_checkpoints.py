@@ -615,6 +615,45 @@ class TestCheckpointRetentionCallback:
             CheckpointRetentionCallback(model_dir=tmp_path, name_prefix="stage1", save_freq=0)
 
 
+class TestCheckpointCadenceCallback:
+    """``train()`` records the stage duration through it on every periodic checkpoint (a capped session's time)."""
+
+    def _callback(self, hook, save_freq=10):
+        pytest.importorskip("stable_baselines3")
+        from environments.shared.curriculum import CheckpointCadenceCallback
+
+        cb = CheckpointCadenceCallback(hook, save_freq=save_freq, label="stage duration")
+        cb.model = MagicMock(num_timesteps=0)
+        return cb
+
+    def test_calls_the_hook_only_on_the_checkpoint_cadence(self):
+        calls = []
+        cb = self._callback(lambda: calls.append(cb.n_calls), save_freq=10)
+        for _ in range(25):
+            cb.n_calls += 1
+            assert cb._on_step() is True
+        assert calls == [10, 20], "the hook runs on the calls CheckpointCallback saves on, never between"
+
+    def test_a_failing_hook_is_logged_and_never_stops_training(self, caplog):
+        import logging
+
+        def failing():
+            raise OSError("Drive went away")
+
+        cb = self._callback(failing, save_freq=1)
+        cb.n_calls = 1
+        with caplog.at_level(logging.WARNING):
+            assert cb._on_step() is True
+        assert "Could not write the stage duration" in caplog.text
+
+    def test_rejects_a_save_freq_below_one(self):
+        pytest.importorskip("stable_baselines3")
+        from environments.shared.curriculum import CheckpointCadenceCallback
+
+        with pytest.raises(ValueError, match="save_freq"):
+            CheckpointCadenceCallback(lambda: None, save_freq=0, label="x")
+
+
 class TestCheckpointPairProblem:
     """``checkpoint_pair_problem``: the one check the notebook's RESUME cell and chain loop run before trusting a
     checkpoint pair a reclaimed runtime may have left truncated or orphaned (decision D-D16, amended)."""

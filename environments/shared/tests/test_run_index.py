@@ -1258,7 +1258,34 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
     assert "`stance` failed its gate:\n- min_avg_reward: evidence=0.5 threshold=1.0" in page
 
 
-@pytest.mark.parametrize("model_id", (TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES_ROBOT, ALLOSAURUS_FRAGILIS), ids=str)
+def test_the_allosaurus_stance_declares_no_probe_and_its_report_expects_none(tmp_path):
+    """The Allosaurus stance dropped its heading probe on 2026-11-30 (its zero-action statue falls in every episode,
+    so the probe measured nothing there): its committed stance declares no probe, and a stage judged by
+    generate_stage_artifacts holding none draws no missing-probe warning."""
+    from environments.shared.config import load_stage_config
+
+    curriculum = load_stage_config(ALLOSAURUS_FRAGILIS, "stance")["curriculum_kwargs"]
+    assert curriculum["gate_kind"] == "stance_quality/v1"
+    assert "stance_probe_spawn_yaw_deg" not in curriculum
+    assert stage_artifacts.declared_stance_probes(curriculum) == ()
+    run_dir = _run(tmp_path, ALLOSAURUS_FRAGILIS)
+    _provenance(run_dir, ALLOSAURUS_FRAGILIS)
+    stage_dir = run_dir / stage_dirname(ALLOSAURUS_FRAGILIS, "stance")
+    _verdict(
+        stage_dir,
+        ALLOSAURUS_FRAGILIS,
+        "stance",
+        passed=True,
+        curriculum=curriculum,
+        judged_by=stage_artifacts.GATE_VERDICT_JUDGED_BY,
+    )
+    (stage_dir / "stance_gate_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
+    index = run_index.build_run_index(run_dir)
+    assert not [warning for warning in index["warnings"] if "probe" in warning], index["warnings"]
+    assert index["summary"]["nodes"][0]["missing_probes"] == []
+
+
+@pytest.mark.parametrize("model_id", (TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES_ROBOT), ids=str)
 def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_path, model_id):
     """The committed stance stage of each model that declares probes: judged by the command-line curriculum (which
     writes the certificate and rolls no probe), it gets a note and no warning; judged by generate_stage_artifacts, a
@@ -1445,6 +1472,34 @@ def test_a_probe_value_that_is_no_number_declares_nothing_and_is_logged_at_stage
             report=_minimal_stance_report(),
         )
     assert f"{key} entry is not a number: {value[0]!r}; ignoring it" in caplog.text
+    assert not list(tmp_path.glob("stance_*probe*")), "nothing is probed"
+
+
+@pytest.mark.parametrize("key", ("stance_probe_filter_hz", "stance_probe_impulse_speeds", "stance_probe_spawn_yaw_deg"))
+@pytest.mark.parametrize("spelling", ("absent", "none"))
+def test_an_undeclared_probe_key_logs_nothing_at_stage_end(tmp_path, caplog, key, spelling):
+    """A stance that declares no probe key is skipped silently at stage end: no "entry is not a number: None"
+    warning (every stance but the T. rex's logged one for stance_probe_filter_hz before), and nothing is probed."""
+    from .test_stance_gate_report import _minimal_stance_report
+
+    (tmp_path / "models").mkdir()
+    for name in ("robust_best_model.zip", "robust_best_model_vecnorm.pkl"):
+        (tmp_path / "models" / name).write_bytes(b"pair")
+    curriculum: dict[str, Any] = {"gate_kind": "stance_quality/v1", "min_eval_episodes": 40}
+    if spelling == "none":
+        curriculum[key] = None
+    assert stage_artifacts.declared_stance_probes(curriculum) == ()
+    with caplog.at_level(logging.WARNING):
+        stage_artifacts._run_stance_probes(
+            model_id=TYRANNOSAURUS_REX,
+            stage=1,
+            stage_config={"curriculum_kwargs": curriculum, "env_kwargs": {}},
+            stage_dir=tmp_path,
+            model_dir=tmp_path / "models",
+            report=_minimal_stance_report(),
+        )
+    assert "is not a number" not in caplog.text
+    assert not [record for record in caplog.records if record.levelno >= logging.WARNING], caplog.text
     assert not list(tmp_path.glob("stance_*probe*")), "nothing is probed"
 
 

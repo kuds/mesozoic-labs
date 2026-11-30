@@ -97,7 +97,6 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     },
     BRACHIOSAURUS_ALTITHORAX: {
         "forward_vel_max": _FORWARD_ONLY,
-        "natural_pitch": "the pitch reference of the posture and nosedive terms the walk keeps on cruise steps",
         "idle_velocity_threshold": "the idle penalty's speed scale; the idle penalty is never paid at a zero command",
         "healthy_z_range": _TERMINATION,
     },

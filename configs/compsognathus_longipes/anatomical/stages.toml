@@ -16,12 +16,21 @@
 
 schema = "mesozoic.stage-manifest/v2"
 
+# Each node's status says how far its recipe can be trusted: tuned (recipe and bars settled; it trains to
+# certify), pilot (trainable, but its bars or recipe are provisional, so a result may need retraining) or held
+# (it waits on a named change; do not train it for a result), with a one-sentence reason and the doc that records
+# it. The SB3 notebook's resolve cell prints them in its chain table and warns before a held node trains; no
+# digest reads them.
+
 [[stages]]                       # quiet stance
 id = "stance"
 config = "stance.toml"
 legacy_number = 1
 recipe = "stance"
 deliverable = true               # the six-heading certificate (D-D32; v2 since D-D26)
+status = "pilot"
+status_reason = "The stance can train now, but a planned revision will pay its support reward on floor contact rather than touch sensors, and its lift-off check is still done by hand."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]                       # balance under pushes
 id = "recovery"
@@ -29,6 +38,9 @@ config = "recovery.toml"
 warm_start_from = "stance"
 recipe = "recover"
 deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
+status = "pilot"
+status_reason = "Recovery trains from a certified stance on its re-measured judge, but that stance is still a pilot."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]
 id = "locomotion"
@@ -37,3 +49,6 @@ legacy_number = 2
 warm_start_from = "stance"       # the previous advancing entry, as the v1 reader derived
 recipe = "walk"
 deliverable = true
+status = "pilot"
+status_reason = "Every walk is judged on provisional command-tracking bars until the T. rex walk pilot settles them, and this walk starts from a stance that is still a pilot."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"

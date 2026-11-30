@@ -125,6 +125,13 @@ schema `mesozoic.stage-manifest/v2`. Per `[[stages]]` entry:
 | `warm_start_from` | The id of an **earlier** entry this node initialises from; absent means root. A self or forward reference is fatal. |
 | `deliverable` | `true` when the node's certified checkpoint is a published policy. A v2 manifest with no deliverable is fatal. |
 | `recipe` | The behavior label the node belongs to. A label resolves to its deepest deliverable in manifest order. |
+| `status` | Optional: how far the node's recipe can be trusted. `tuned`: recipe and bars settled; it trains to certify. `pilot`: trainable, but its bars or recipe are provisional, so a result may need retraining. `held`: waits on a named change; do not train it for a result. The notebook's resolve cell prints it and warns before a `held` node trains. |
+| `status_reason` | Why, in one line of plain text ending in a full stop; required with `status`. |
+| `status_doc` | Optional: a repository-relative Markdown path, with an optional `#anchor`, to the record behind the status. |
+
+The three status keys are presentation only: they are no digest's input, so a
+changed label moves no digest and no reuse decision; a reason or link without
+a `status` is refused.
 
 Recipes are read off the edges, never declared in a second table, so adding a
 behavior is adding a node with an edge. The committed T-Rex manifest:
@@ -137,7 +144,10 @@ id = "stance"
 config = "stance.toml"
 legacy_number = 1
 recipe = "stance"
-deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no r10 seed yet (bar 2)
+deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no physics r12 seed yet (bar 2)
+status = "tuned"
+status_reason = "The physics r12 stance certification is written out in full: two seeds of 11M steps, each judged on the six-heading certificate."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]                       # balance under pushes
 id = "recovery"
@@ -145,6 +155,9 @@ config = "recovery.toml"
 warm_start_from = "stance"
 recipe = "recover"
 deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
+status = "held"
+status_reason = "Recovery waits for a pull request that re-measures its safe set on a certified physics r12 stance, because the committed safe set was measured on physics r7."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]
 id = "locomotion"
@@ -153,6 +166,9 @@ legacy_number = 2
 warm_start_from = "stance"       # the 2026-08-23 lineage rule, now declared;
 recipe = "walk"                  # flips to "recovery" once a recovery run passes (plan A2)
 deliverable = true
+status = "pilot"
+status_reason = "The T. rex walk is the walk pilot: it trains as a screen run (RUN_KIND = \"screen\") from a certified physics r12 stance, and its panel settles the provisional walk bars."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 ```
 
 The anatomical Compsognathus and the Compsognathus robot commit the same
@@ -277,26 +293,44 @@ parent's own learned `log_std`. Each further setting writes one value
 into every actuator's `log_std`, in memory only. By default the grid has
 two passes. The first rounds the parent's largest learned `log_std` to a
 multiple of 0.125 and runs from 0.5 below it to 1.0 above it in steps of
-0.25, 7 values. The second adds one value 0.125 above the largest that stood
-every episode, as walking pilot 3 added −1.875 between its −2.0 and −1.75
-(`--log-std` names other values, rolled as given). Each noisy setting rolls
-seeds 3042–3081 in three noise streams, 120 episodes, with actions sampled
-from the policy's own distribution, up to the walk's episode length. An
-episode stands when it reaches that horizon without a termination. The tool
-prints a table and writes it with a JSON file into `--out-dir`. The table
-gives the stand counts per stream, the causes of the early ends, and the
-lift-offs and slide of the standing episodes. Below it is the largest grid
-value at which every episode stood. If a smaller value fell, the line also
-names the largest value with every smaller value standing too. While it
+0.25, 7 values. On both Compsognathus models it starts 1.0 below it, 9
+values: their stances start at a `log_std` of −2.0, at the anatomical
+plant's noise cliff, so their edge may lie further down. The second pass
+adds one value 0.125 above the largest that stood every episode, as walking
+pilot 3 added −1.875 between its −2.0 and −1.75 (`--log-std` names other
+values, rolled as given). Each noisy setting rolls seeds 3042–3081 in three
+noise streams, 120 episodes, with actions sampled from the policy's own
+distribution, up to the walk's episode length: 1000 control steps, and the
+Allosaurus walk's full 3000. An episode stands when it reaches that horizon
+without a termination. The tool prints a table and writes it with a JSON
+file into `--out-dir`. The table gives the stand counts per stream, the
+causes of the early ends, and the lift-offs and slide of the standing
+episodes. A lift-off is read from the touch sensors, debounced over 20 ms,
+two control steps at 0.01 s; on both Compsognathus models, which step at
+0.02 s, it is debounced over 40 ms, their two steps. Below the table is the
+largest grid value at which every episode stood: the scan's answer. If a
+smaller value fell, the line also names the largest value with every
+smaller value standing too.
+
+A 120/120 pass on seeds 3042–3081 can still hide a small fall rate (walking
+pilot 3's check found one fall in 160 fresh-seed episodes at its −2.0), so
+the scan then rolls its answer once more on fresh seeds, 7042–7081 in one
+noise stream (40 episodes). `--confirm-seed` and `--confirm-episodes` move
+that panel and `--no-confirm` skips it. It checks the answer and does not
+replace it: if any fresh-seed episode falls, the line says so and names the
+next lower grid value as the safer choice. The JSON records the panel under
+`confirmation`. While it
 runs, `warm_start_noise_scan.partial.json` holds the settings finished so
 far, so an interrupted scan keeps what it measured; the scan creates it
 before its first setting rolls, so a second scan started into the same
 directory at the same time is refused before it rolls. The tool refuses an
 output directory inside a run or one that already holds a scan, finished,
 running or interrupted, and it changes no config. The default scan is at
-most 1.12 million control steps on the T-Rex, about 26 minutes of one CPU
-on the machine it was measured on; a Colab CPU runtime is slower, and
-`--jobs N` divides the time. Run it as a session of its own once the
+most 1.16 million control steps on the T-Rex, the fresh-seed panel
+included, about 27 minutes of one CPU on the machine it was measured on; a
+Colab CPU runtime is slower, and `--jobs N` divides the time of the grid
+(the fresh-seed panel is one task and rolls in one process). The Allosaurus
+scan's 3000-step episodes cost about three times as much. Run it as a session of its own once the
 parent's run is certified and published, not inside a training session:
 only a certified stance is a walk's parent, and the scan needs no GPU. An
 11M-step T-Rex stance trains in about 21h11m–21h31m on an L4, and setup,
@@ -428,15 +462,17 @@ verifying.
 ## In the notebook
 
 `notebooks/sb3_training.ipynb` exposes six knobs in its configuration cell,
-committed as:
+committed as (the notebook's section 2 explains each one; the paragraphs
+below give the full rules):
 
 ```python
-BEHAVIOR = "stance"  # the one deliverable this session trains: a recipe label or a deliverable's stage id
-TRUNK_FROM = "auto"  # "auto" (D-A25): the run in this model's certification tree (<algo>/, whatever RUN_KIND says) whose certified ancestors cover the most of the chain, the greatest run directory name on a tie (the newest timestamp id), chosen in the resolve cell and printed; a run id (resolved in <algo>/) or a path pins one (a screen pins a screen as ../<algo>_screen/<id>; a certification run refuses one under <algo>_screen/ or <algo>_quick_test/); "" reuses nothing from another run (the chain loop then stops at an ancestor this run does not hold certified, unless RETRAIN_FROM covers it or QUICK_TEST; D-D79)
-RETRAIN_FROM = ""  # optional chain node to train here with every node below it (empty = off; D-A19)
-RUN_LABEL = ""  # optional free-text label recorded beside each trained node's hyperparameter digest (D-A21)
-RUN_ID = ""  # "" = the run this runtime's storage cell resolved last (a fresh timestamped run on the first pass or after SPECIES, EMBODIMENT, ALGORITHM, RUN_KIND or QUICK_TEST changed); a new id starts a fresh run (letters, digits, _ and - only; refused if, in this ALGORITHM's trees, it names only another model's run: SPECIES and EMBODIMENT pick the model); an existing run id re-enters that run to finish an interrupted or partial run (section 5)
-RUN_KIND = "certify"  # "certify" = a run that may certify, under <algo>/, the tree TRUNK_FROM = "auto" and seed replication scan; "screen" = a branch screen, pilot or other experiment, under <algo>_screen/: never a trunk or a seed replicate of a certification run, though it reuses certified ancestors; set it again to re-enter or resume a screen; QUICK_TEST wins (<algo>_quick_test/)
+BEHAVIOR = "stance"  # @param ["stance", "recover", "walk"] {"allow-input":true}
+TRUNK_FROM = "auto"  # passed earlier stages from: "auto" = the best earlier run, a run id or path = that run, "" = none
+RETRAIN_FROM = ""  # optional: a stage of the chain to train again here, with every stage after it ("" = off)
+RUN_LABEL = ""  # optional free-text label saved with each stage this session trains
+# A new RUN_ID uses only letters, digits, _ and -, starting with a letter or a digit; an id another model's run has is refused.
+RUN_ID = ""  # "" = the run this runtime opened last, else a new one; a new id = a fresh run; an existing id = finish it (section 5)
+RUN_KIND = "certify"  # "certify" = results may be published and reused; "screen" = an experiment, saved apart, never a trunk
 ```
 
 `RUN_ID` names the run directory under `<LOG_BASE>/<species>/<embodiment>/<algorithm>/`,
@@ -462,9 +498,10 @@ loads, resumes or widens a screen's checkpoint (the manual node's
 certification run never trains from one. A screen's branch needs a notebook
 with the knob: on a branch cut before 2026-11-24 the storage cell ignores
 `RUN_KIND` and writes the run into `<algorithm>/`, so bring the change onto
-the branch first (merge `main`, or apply `environments/shared/run_tree.py` and
-the storage cell) and check that the storage cell's `Run directory:` line
-shows `<algorithm>_screen/` before training.
+the branch first (merge `main`: today's storage cell needs
+`environments/shared/notebook_session.py` and the modules it imports, not only
+`environments/shared/run_tree.py`) and check that the storage cell's
+`Run directory:` line shows `<algorithm>_screen/` before training.
 `""` keeps the run this runtime's storage cell resolved last in the tree that
 `SPECIES`, `EMBODIMENT`, `ALGORITHM`, `RUN_KIND` and `QUICK_TEST` select and mints a fresh timestamped
 run when there is none there (the first pass in a runtime, or after one of
@@ -475,16 +512,17 @@ cell prints whether it minted a new run or re-entered one. To start a fresh
 run in a runtime that already resolved one, set a new id (a timestamp such
 as `"20260924_120000"`, the format the storage cell mints). `SPECIES` and
 `EMBODIMENT` select the model, never the id (the maintainer's decisions of
-2026-11-26). Before anything is written, the storage cell refuses an
-explicit id that names no run of the model but a run of another model under
-`<LOG_BASE>`, in the trees of this `ALGORITHM`, naming every run of that id
-and the knobs that reach it; and it refuses a new id with characters other
-than letters, digits, `_` and `-` (a run the tree already holds is
+2026-11-26 and 2026-11-30). Before anything is written, the storage cell
+refuses an explicit id that a run of another model under `<LOG_BASE>` has,
+in its trees for either algorithm, naming every run of that id and the
+knobs that reach it, whether the id is new or names a run of this model
+(that run is carried on in a new id trunked from it); and it refuses a new
+id with characters other than letters, digits, `_` and `-`, or that does
+not start with a letter or a digit (a run the tree already holds is
 re-entered whatever its characters, with a note). Every explicit id prints
 a banner naming the model, its species and embodiment, the algorithm, the
 run tree, whether the run is new or re-entered, and every other run of that
-id under `<LOG_BASE>`, of any model and either algorithm (a run of the id
-under the other algorithm alone is named, not refused). These rules cover
+id under `<LOG_BASE>`. These rules cover
 the notebook's `RUN_ID` only: a run directory named on the command line
 (`--output-dir`, or `widen_checkpoint --to-stage-dir` below) is not checked,
 so name it by the same rule. A run whose bundle
@@ -542,9 +580,10 @@ One session trains one behavior (the maintainer's decision of 2026-11-28).
 manifest's last deliverable (the walk on every model), is gone: the
 configuration cell refuses it before anything is written. Train the stance in
 a session of its own, then the walk in a later session with `BEHAVIOR = "walk"`
-and `TRUNK_FROM` naming the run that certified the stance. Recipe labels and
-stage IDs go through `MANIFEST.resolve_behavior(BEHAVIOR)`.
-The cell obtains the chain with `MANIFEST.chain_for(TARGET_NODE.id)`. One `# ===== BEHAVIOR CHAIN LOOP =====`
+and `TRUNK_FROM` naming the run that certified the stance. The resolve cell's
+`notebook_session.resolve_chain` resolves recipe labels and stage IDs through
+`MANIFEST.resolve_behavior(BEHAVIOR)` and obtains the chain with
+`MANIFEST.chain_for(TARGET_NODE.id)`. One `# ===== BEHAVIOR CHAIN LOOP =====`
 cell then walks `CHAIN` root-first and, per node, reuses, judges or trains
 as described above, with one rule of its own: it trains only `BEHAVIOR`'s
 deliverable, a node `RETRAIN_FROM` covers, or, under `QUICK_TEST`, the whole
@@ -584,8 +623,9 @@ node, which most `partial` runs hold, and trains any node the run lacks. Run
 all works too when every node of the chain passed. The cell trains, judges and
 probes nothing and changes no stage file. It walks the chain as the loop does,
 an ancestor's `ancestors/` record standing for it, and stops after the first
-failed verdict, where the loop halted. Before it writes anything it refuses a
-`complete` run (already published and immutable), a `BEHAVIOR` whose target is
+failed verdict, where the loop halted. A `complete` run is already published
+and immutable: the cell says so, writes nothing and Run all goes on to the
+auto-disconnect. Before it writes anything it refuses a `BEHAVIOR` whose target is
 not the one the run's `provenance.json` records (publishing would retarget the
 run), a run that holds no node of the model (usually `RUN_ID = ""` in a fresh
 runtime, where the storage cell opens a new run), a node on the chain, up to
@@ -642,53 +682,146 @@ never feeds the chain. It refuses, before it writes anything, a run whose
 bundle is `complete` and a node that already holds a gate verdict, whatever
 `MANUAL_LOAD_MODE` says: a judged node is never trained further in place,
 so a new attempt is a fresh `RUN_ID`. The resume cell (`RESUME_STAGE`)
-continues an interrupted node from its newest intact periodic checkpoint under
-`resume_same_stage` and evaluates nothing (the loop's JUDGE branch evaluates
-the node from disk); the re-saved `stage_config.json` keeps the load lineage
-the record holds (an entered node's edge, or a root's first load) and
-records the continued-from checkpoint under `resume_load_path` /
+continues an interrupted node from its newest intact periodic checkpoint
+([Resuming an interrupted stage](#resuming-an-interrupted-stage)).
+
+### Resuming an interrupted stage
+
+Colab ends a runtime at its session cap, about 24 hours. A stage cut off
+there holds only its periodic checkpoints (every 100k steps, the newest
+five), and the notebook's resume cell (section 5, `RESUME_STAGE`) continues
+it from the newest intact one under `resume_same_stage`;
+`notebook_resume.plan_node_resume` makes every check below before anything
+is written. It sits ahead of the chain loop, so a resume is: leave `REPO_REF`
+at `main`, set `RUN_ID` to the interrupted run and `RESUME_STAGE` to its
+node, with `RUN_LABEL` and `RETRAIN_FROM` empty, `SPECIES`, `EMBODIMENT`,
+`BEHAVIOR`, `SEED`, `RUN_KIND`, `QUICK_TEST`, `CRITIC_PHASE` and the other
+recipe knobs as the interrupted session had them, and `TRUNK_FROM` as below,
+then Run all. The storage cell's `Run directory:` line reads "re-entering
+run", and the chain loop's "interrupted node" message names the node to set.
+
+**The commit.** Leave `REPO_REF` at `main`: the trainer refuses the resume
+when the stage's recipe, task or label differs from its record, so `main`
+continues an unchanged stage. Pinning `REPO_REF` to the `git_commit` the
+stage's `stage_config.json` records works only for a commit that has
+`environments/shared/notebook_session.py`, which the storage cell imports
+first (the resume and publish cells also import `notebook_resume.py` and
+`notebook_publish.py`). A stage first trained at a commit from before
+2026-11-24 resumes at `main` like any other: these checks compare it with its
+record, and the re-saved record keeps its first session. Opening the notebook
+itself at such a commit resumes it without these protections, since that
+trainer rewrites the record's identity and `diagnostics.npz`. The cell warns
+when the checkout is at another commit than the stage records; it trains the
+stage either way.
+
+**The trunk.** Set `TRUNK_FROM` to the value the run's `trunk_run.json`
+records; the resolve cell writes that file and prints it as `Trunk record:`
+(cleanup decision 4 (a)). Once the run holds an `ancestors/` record, the
+resume cell refuses a resume under any other trunk. If those records came
+through another trunk than the file names (a chain loop run after a
+`TRUNK_FROM` change without the resolve cell, see `docs/KNOWN_ISSUES.md`),
+remove the file and pin `TRUNK_FROM` by the nearest ancestor record, as
+below. A run without `trunk_run.json`, opened before that file existed, is
+resumed with `TRUNK_FROM` pinned to the trunk its resolve cell printed. If
+that output is lost, pin the run named by the `ancestors/<id>/ancestor.json`
+record of the reused ancestor nearest the interrupted node, which resolves
+the shallower ones through its own records; a shallower record names the run
+that certified that node, not necessarily the trunk. Never use `"auto"`,
+which may select a newer run, and use `""` only when that session trained
+every node itself: the loop never follows this run's own ancestor records, so
+it would stop at them (decision D-D79), or under `QUICK_TEST` train them
+again here.
+
+**Which stages resume.** `RESUME_STAGE` takes the node's id (`"locomotion"`)
+or its stage number, the N of its `stageN_*` checkpoint files (not the
+resolve table's `#` or the `NN_` directory prefix). A node off `BEHAVIOR`'s
+chain is refused, and so is one `RETRAIN_FROM` covers: the chain loop would
+train it again from its parent instead of judging it, so set
+`RETRAIN_FROM = ""`. The chain loop judges a node this run trained before it
+consults any trunk (cleanup decision 6 (b)), so a node trained here although
+the trunk certifies it is judged here too, and resumed the same way. A reused
+ancestor's record stays the node in the run (the loop takes it while a trunk
+certifies the node, and a bundle refuses one both reused and trained), so a
+node the run holds as an `ancestors/` record is never resumed: the cell
+refuses it. A run whose bundle is `complete` takes no
+resume.
+
+**What is left to train** (decision D-D16). A node with nothing left to
+train is never retrained: when it holds `gate_verdict.json` or an intact
+final checkpoint pair (`<stage_label>_final.zip` and its `_vecnorm.pkl`), the
+cell says so and trains nothing, so a `RESUME_STAGE` left set does not stop a
+later Run all, and the loop reuses, refuses or judges the node; training it
+further is a new attempt, in a fresh `RUN_ID`. A final pair cut short while
+it was being saved is resumed over from the newest intact periodic pair when
+that pair is within one checkpoint cadence (100k steps) of the budget, and
+refused further short (the node had stopped early); a spent budget without an
+intact final pair is refused too. Otherwise the cell trains the rest of the
+budget and evaluates nothing: it writes no gate verdict, summary or bundle,
+and the chain loop's JUDGE branch then evaluates and judges the node from
+disk and carries on down the chain.
+
+**PPO only.** SAC restarts its step counter on a load (its replay buffer is
+not saved), so a resume in place would rewrite the node's evaluation history,
+episode ledgers and best models from the new session alone. The cell refuses
+an `ALGORITHM` other than `"ppo"`, and `train` refuses such a load into a
+directory holding the node's records: train an interrupted SAC node again in a
+fresh `RUN_ID`, with `TRUNK_FROM` naming this run for its certified
+ancestors.
+
+**The checkpoint.** The cell resumes from the newest step-point whose
+`<stage_label>_<steps>_steps.zip` passes an integrity check and whose
+`<stage_label>_vecnormalize_<steps>_steps.pkl` VecNormalize file unpickles. It
+skips a broken pair with a warning and raises, naming every skipped file,
+when none survives: a policy is never resumed without its sidecar, since
+under fresh normalization statistics it collapses silently. The load is
+validated as `resume_same_stage`, so a checkpoint trained on another task, or
+a config edited between sessions, fails closed on the task fingerprint.
+Before it writes anything, the trainer also refuses a recipe whose
+`hyperparameters_sha256` (the `[ppo]` block and the warm-up and ramp keys,
+which the task fingerprint does not cover) differs from the one the node's
+`stage_config.json` records, naming the keys, and a `RUN_LABEL` other than
+the recorded label (an empty one keeps it). `REPO_REF` at `main`,
+`RUN_LABEL = ""`, and `CRITIC_PHASE` with any other recipe knob as the
+interrupted session had them pass both.
+
+**The target.** The cell warns when the run's `provenance.json` records
+another target deliverable than `BEHAVIOR` resolves to. It trains the same
+node either way, so to keep the run's target, interrupt the run before the
+chain loop starts, set `BEHAVIOR` as the interrupted session had it and Run
+all again.
+
+**What the records keep.** The re-saved `stage_config.json` keeps the first
+session's `git_commit`, `library_version`, `run.timesteps`, `run.label` and
+the load lineage the record holds (an entered node's edge, or a root's first
+load), and records the continued-from checkpoint under `resume_load_path` /
 `resume_checkpoint_sha256`, so a resumed-then-judged node still chains by
-digest and stays reusable. The record also keeps the first session's
-`git_commit`, `library_version`, `run.timesteps` and `run.label`, and each
-resume session's commit, library version, timesteps and continued-from
-checkpoint are appended to `run.resume_sessions` once its model has loaded
-(a resume refused or failed before training adds none). Only a PPO node is
-resumed: SAC restarts its step counter on a load (its replay buffer is not
-saved), so the cell refuses an `ALGORITHM` other than `"ppo"`, and `train`
-refuses such a load into a directory holding the node's records. The trainer
-refuses, before it writes anything, a checkpoint trained on another task, a
-resume whose `hyperparameters_sha256` differs from the node's record, naming
-the keys, and a `RUN_LABEL` other than the recorded label (an empty one keeps
-it). A node first trained at a commit from before 2026-11-24 resumes at
-`main` like any other: these checks compare it with its record, and the
-re-saved record keeps its first session. The cell warns
-when the run's `provenance.json` records another
-target deliverable than `BEHAVIOR` resolves to, and when the checkout's
-commit is not the one the node records; it trains the same node either way,
-so to keep the run's target, interrupt the run before the chain loop starts,
-set `BEHAVIOR` and Run all again. It sits ahead of the chain loop, so a
-resume is: leave `REPO_REF` at `main` (pinning the `git_commit` the node's
-`stage_config.json` records works only for a commit that has
-`environments/shared/run_tree.py`, which the storage cell imports), set
-`RUN_ID` to the interrupted run and
-`RESUME_STAGE` to its node, with `RUN_LABEL` and `RETRAIN_FROM` empty,
-`RUN_KIND`, `QUICK_TEST`, `CRITIC_PHASE` and the other recipe knobs as the
-interrupted session had them, and `TRUNK_FROM` set to the value the run's `trunk_run.json` records
-(unless the run's `ancestors/` records came through another trunk than the
-file names: then remove the file and pin by the nearest ancestor record, as
-`docs/KNOWN_ISSUES.md` describes; a run opened before that file existed is
-pinned by hand to the run the interrupted session resolved, `""` only when
-it trained every node itself), then Run all; the loop judges the node after
-the resume trains it, before it consults any trunk, so a node trained here
-although that trunk run certifies it is resumed the same way.
-Once the run holds an `ancestors/` record, the resume cell refuses a resume
-under another trunk than `trunk_run.json` names, and a resume of a node the
-run holds as such a record (the record stays that node in the run: the loop
-takes it while a trunk certifies the node, and a bundle refuses a node both
-reused and trained here). A node that already holds
-`gate_verdict.json` or an intact final checkpoint pair is never retrained: the
-cell trains nothing and the loop reuses, refuses or judges it (decision
-D-D16).
+digest and stays reusable. Each resume session's commit, library version,
+timesteps and continued-from checkpoint are appended to `run.resume_sessions`
+once its model has loaded (a resume refused or failed before training adds
+none). `diagnostics.npz` continues the earlier session's rows up to the
+checkpoint, and the file it replaces is kept as
+`diagnostics.prior_<UTC>.npz`. `run.duration_seconds` is the earlier
+sessions' time plus this one's, written at every periodic checkpoint and at
+the final save, so a session the cap cut off still counts its time up to its
+last checkpoint.
+
+**Re-entering a run.** Pointing `RUN_ID` at an old run re-enters that run in
+place, for three things only. While its bundle is not `complete`, the resume
+cell resumes the run's interrupted node (the chain loop then finishes the
+run), or the publish cell (`PUBLISH_RUN`) publishes a run the chain loop only
+reuses. A `complete` bundle is immutable and the resume cell refuses to train
+into one: a `complete` run is re-entered only to count a seed replicate that
+certified after it was published, by the hand-typed call
+[Result Bundles](https://github.com/kuds/mesozoic-labs/blob/main/docs/RESULT_BUNDLES.md#publishing-a-run-the-chain-loop-left-unpublished)
+names. Certified nodes of an earlier run come in through `TRUNK_FROM` in a
+**new** `RUN_ID`, never by pointing `RUN_ID` at the old run.
+
+**An older policy interface.** A checkpoint trained behind this checkout's
+policy interface is not resumed: it is widened on the command line into a new
+run, as [above](#in-the-notebook) describes (`python -m
+environments.shared.scripts.widen_checkpoint --help`), and the notebook then
+judges the widened root with `RUN_ID` set to that run, `SEED` set to the
+parent run's seed and `TRUNK_FROM = ""`.
 
 ## On the command line
 
@@ -864,7 +997,7 @@ The `run` block of each `stage_config.json` records:
 | `resume_sessions` | One entry per same-stage resume into this directory that reached training, oldest first: its `git_commit`, `library_version`, `timesteps` (the steps it was set to train), `resume_load_path`, `resume_checkpoint_sha256` and `resumed_at`. The top-level `git_commit` and `library_version` and the run block's `timesteps` and `label` stay the first session's. |
 | `hyperparameters_sha256` | A digest over the stage's `[ppo]` or `[sac]` block plus its `warmup_` / `ramp_` shaping keys, key-order independent, untouched by env kwargs, gate thresholds and the budget. Always written; a same-stage resume under another digest is refused. |
 | `label` | The free-text label from `--label` / `RUN_LABEL`, when one was given. A same-stage resume keeps it; another non-empty label is refused. |
-| `duration_seconds` | Seconds from `train_base.train`'s start (for a `curriculum` node, from the point the node is trained rather than reused) to the stage's final save, summed over the sessions that reached a final save in this stage directory: a same-stage resume into the same directory adds its session (D-A15). A notebook session stopped before its final save records nothing, so an interrupted-then-resumed node reports the resumed session only; a CLI resume into a fresh `--output-dir` records its own session. Written by the CLI `train` and `curriculum` subcommands (every node a curriculum trains, one a Ctrl-C ended included) and the notebook's `train_stage`. `curriculum_results.csv`'s `training_duration_seconds` is the time `learn()` alone took. |
+| `duration_seconds` | Seconds from `train_base.train`'s start (for a `curriculum` node, from the point the node is trained rather than reused) to the stage's final save, summed over the sessions in this stage directory: a same-stage resume into the same directory adds its session (D-A15). `train_base.train` also writes the sum at every periodic checkpoint, so a session stopped before its final save (a notebook session the Colab cap ends) counts up to its last periodic checkpoint, which the resume adds its own time to; a CLI resume into a fresh `--output-dir` records its own session. Written by the CLI `train` and `curriculum` subcommands (every node a curriculum trains, one a Ctrl-C ended included) and the notebook's `train_stage`. `curriculum_results.csv`'s `training_duration_seconds` is the time `learn()` alone took. |
 
 `gate_verdict.json` (schema `mesozoic.gate-verdict/v2`) records the species
 and embodiment, stage and stage id, the gate kind and schema version, `passed` and the list
@@ -912,8 +1045,8 @@ stage 3 they record) still reads:
   only change — anything else on a complete bundle is still refused as
   immutable. In the SB3 notebook the publish cell writes a `partial` run's
   bundle again, a chain stopped at a failed node included
-  (`PUBLISH_RUN = True`, [In the notebook](#in-the-notebook)); it refuses a
-  `complete` run, whose record a hand-typed
+  (`PUBLISH_RUN = True`, [In the notebook](#in-the-notebook)); it leaves a
+  `complete` run as it is, whose record a hand-typed
   `save_run_bundle(chain_results(), model_id=MODEL_ID)` call regenerates
   once the chain loop has re-entered the run, in a session run up to the
   loop rather than Run all, which ends in the notebook's auto-disconnect.

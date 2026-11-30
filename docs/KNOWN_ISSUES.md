@@ -14,11 +14,18 @@ lands, fold its open items in here and archive the review document.
 | [reviews/REPO_REVIEW_2026_06.md](reviews/REPO_REVIEW_2026_06.md) | Full repo: SB3 + JAX RL correctness, sweeps, configs, docs | ~25 verified bugs fixed in PRs #423–#425 |
 | [reviews/REPO_REVIEW_2026_07_RL_GCP.md](reviews/REPO_REVIEW_2026_07_RL_GCP.md) | GCP/Vertex integration, SB3/JAX/sweep delta pass, notebooks | ~30 verified bugs fixed in PR #426 (incl. the JAX eval/CLI follow-up pass) |
 | [reviews/VELOCIRAPTOR_PLANT_REVIEW.md](reviews/VELOCIRAPTOR_PLANT_REVIEW.md) (2026-07-27) | Raptor plant: anatomy vs published *Velociraptor* material, and mechanics | 11 findings; finding 7 (MJX termination) retired with the JAX/MJX runtime (D-D17, cleanup PR-B); execution was deferred until the T-Rex clears stages 1–3, until the maintainer's D-D25 (2026-10-06): velociraptor physics r3 fixes findings 2, 3 and 5 and replaces finding 1's reward gate with `stance_quality/v2`, and 4, 6 and 8–11 stayed open until velociraptor physics r5 (the maintainer's decision of 2026-11-08, `configs/plant_versions.toml` note 22) closed them all (the review's dated status note); see below |
-| [reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md](reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md) (2026-08-28) | SB3 training core, notebooks, env/physics, evaluation, JAX/MJX, configs and sweeps, CI, scripts; cleanup opportunities | 120 ids: 78 fixed (#514–#517, #519, #530, #534, #535), 25 retired by D-D17 (16 of them after a fix), 3 fixed with a residue, 6 duplicates; the 8 open ones and the three residues (SM7, DU4, CI8) are below (its appendix B, 2026-09-30) |
-| [reviews/SB3_NOTEBOOK_REVIEW_2026_11.md](reviews/SB3_NOTEBOOK_REVIEW_2026_11.md) (2026-11-22) | The SB3 training notebook, the pipeline behind it, every post-training artifact, the Drive summary, `results/` and the website, across all seven models | 141 verified findings in 30 themes, written before the hunt's removal (D-D59) and the command-driven walk (D-D62). Its status of 2026-11-25 (decision D-D63 (7)) finds 11 addressed, 20 moot and 110 open, each open one with what remains. Re-checked on 2026-11-26 (decision D-D65 (4)), no status changed, and the 110 open ones are folded in here as 52 new entries and 8 amendments to existing ones, each closing with "(2026-11 notebook review: ...)": by the entry that carries it, 1 is HIGH, 31 MEDIUM, 76 LOW and 2 unrated (the Post-training artifacts list has no severities), and 38 sit under Notebooks, 33 Infrastructure, 21 Training / RL, 15 Configs, docs & website, 2 Post-training artifacts and 1 Testing / CI. The review's addendum "Folded on 2026-11-26" records the counts, the amendments and what the re-check corrected, and a search of this file for an id finds the entry that carries it |
+| [reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md](reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md) (2026-08-28) | SB3 training core, notebooks, env/physics, evaluation, JAX/MJX, configs and sweeps, CI, scripts; cleanup opportunities | 120 ids: 78 fixed (#514–#517, #519, #530, #534, #535), 25 retired by D-D17 (16 of them after a fix), 3 fixed with a residue, 6 duplicates; the 8 open ones and the three residues (SM7, DU4, CI8) are below (its appendix B, 2026-09-30); CI8's residue was fixed on 2026-11-30 (decision D-D81 (30)) and its entry removed |
+| [reviews/SB3_NOTEBOOK_REVIEW_2026_11.md](reviews/SB3_NOTEBOOK_REVIEW_2026_11.md) (2026-11-22) | The SB3 training notebook, the pipeline behind it, every post-training artifact, the Drive summary, `results/` and the website, across all seven models | 141 verified findings in 30 themes, written before the hunt's removal (D-D59) and the command-driven walk (D-D62). Its status of 2026-11-25 (decision D-D63 (7)) finds 11 addressed, 20 moot and 110 open, each open one with what remains. Re-checked on 2026-11-26 (decision D-D65 (4)), no status changed, and the 110 open ones are folded in here as 52 new entries and 8 amendments to existing ones, each closing with "(2026-11 notebook review: ...)": by the entry that carries it, 1 is HIGH, 31 MEDIUM, 76 LOW and 2 unrated (the Post-training artifacts list has no severities), and 38 sit under Notebooks, 33 Infrastructure, 21 Training / RL, 15 Configs, docs & website, 2 Post-training artifacts and 1 Testing / CI. The review's addendum "Folded on 2026-11-26" records the counts, the amendments and what the re-check corrected, and a search of this file for an id finds the entry that carries it. Fixed on 2026-11-30 (decision D-D81) and removed here: probe-cutoffs-none-warning and probe-filter-none-warning (the spurious `stance_probe_filter_hz` warning); the entries that carry cmp-no-recipe-status-signal, cmp-allosaurus-heading-probe-on-heading-free-plant, knob-density-and-dropdowns, no-colab-cap-awareness-or-auto-resume and disconnect-only-on-gate record what that change fixed and what is left |
 
 Severity: **HIGH** = wrong results in common cases, **MEDIUM** = edge cases /
 robustness, **LOW** = cosmetic / QoL.
+
+A line number of `notebooks/sb3_training.ipynb` (`sb3_training.ipynb:N`) is a
+line of the `.ipynb` file as re-read on 2026-11-30, after the storage,
+resolve, RESUME and publish cells moved into the library (decision D-D81
+(1): `environments/shared/notebook_session.py`, `notebook_resume.py` and
+`notebook_publish.py`); an entry's own "read from the code" date is when its
+finding was read.
 
 ---
 
@@ -90,6 +97,15 @@ robustness, **LOW** = cosmetic / QoL.
     commands during the cruise ramp (D-D63 (3)). Candidates are ranked on
     the task that is certified, and the handoff is still chosen afterwards
     on the selection panel.
+  - *Update (2026-11-30, decision D-D81):* the pilot is named: the T. rex
+    walk, trained in the screen tree from a certified physics-r12 T. rex
+    stance (D-D81 (5)); its panel freezes the bars and settles
+    `longest_stop_s` and the start-overshoot charge. The Compsognathus
+    sigma, the Dibothrosuchus's commanded speeds, the Brachiosaurus
+    hind-pair alternation and the Velociraptor walk's missing flight cap
+    wait for each model's first learned walk (D-D81 (14)), and
+    `gait_symmetry` is revised before either quadruped walk (D-D81 (10)).
+    None of these has changed yet.
 - **HIGH** — **Completed short stance reward pilots remain uncertified;
   the base T-Rex stance reward is CoP-indifferent, and the velociraptor
   fails by an exploration-driven hop plus an unloaded digit IV.** The
@@ -750,10 +766,11 @@ robustness, **LOW** = cosmetic / QoL.
   *Update (2026-11-26):* a replicate that certifies after a run's last node
   cannot be counted by hand either. `save_run_bundle`'s docstring in the SB3
   notebook's helpers cell said "Re-run this cell once a replicate finishes to
-  count it" (`sb3_training.ipynb:939`, before the publish cell), but that cell
-  only defines the function: the chain loop (:1683) and the manual cell
-  (:2099) call it, and only after a node trains or judges, and a re-entry that
-  reuses every node `continue`s before the call (:1539). Fix: a "republish"
+  count it" (before the publish cell; the docstring is
+  `sb3_training.ipynb:704-723` now), but that cell
+  only defines the function: the chain loop (:1217) and the manual cell
+  (:1401) call it, and only after a node trains or judges, and a re-entry that
+  reuses every node `continue`s before the call (:1045). Fix: a "republish"
   cell after the chain loop that calls `save_run_bundle(chain_results())` (a
   `partial` bundle is rebuilt; a `complete` one regenerates its derived
   artifacts when the replication record is its only change), or a docstring
@@ -764,6 +781,10 @@ robustness, **LOW** = cosmetic / QoL.
   `complete` run's late replicate still takes a hand-typed
   `save_run_bundle(chain_results(), model_id=MODEL_ID)` once the chain loop
   has re-entered the run, as the cell's refusal of a complete run says.
+  *Update (2026-11-30, decision D-D81 (3) and (19)):* the maintainer kept
+  that route: the publish cell still never rewrites a `complete` run, but it
+  now prints that the run is already published, with the hand-typed call,
+  and returns, so Run all goes on (`notebook_publish.publish_run`).
 - **LOW (operational)** — **a re-entry that only reuses a `partial` or
   `failed` run's nodes stops at the bundle-verification cell (verified
   2026-09-24).** In a new runtime the storage cell's
@@ -815,7 +836,8 @@ robustness, **LOW** = cosmetic / QoL.
   and then the publish cell rebuild a `partial` run's bundle over
   `provenance.json` and `trunk_run.json`, and the bundle verifies again
   (`environments/shared/tests/test_publish_cell.py`). A `complete` run is
-  refused there, which this entry does not affect.
+  refused there (since 2026-11-30 reported as already published and skipped,
+  decision D-D81 (3)), which this entry does not affect.
 - **MEDIUM (operational)** — **a node's best-effort artifacts can go missing
   with nothing recording it, and a re-entry in place never regenerates them
   (read from the code 2026-11-26).** `generate_stage_artifacts` writes
@@ -824,7 +846,7 @@ robustness, **LOW** = cosmetic / QoL.
   and replays (rendered into local staging and published together on exit,
   `:2250`) and last the probes (`:2362`); the SB3 notebook's chain loop writes
   `training_summary.txt` and the bundle after it
-  (`notebooks/sb3_training.ipynb:1682-1683`). Each artifact step only logs its
+  (`notebooks/sb3_training.ipynb:1216-1217`). Each artifact step only logs its
   failure: one `try` covers the four older figure calls
   (`stage_artifacts.py:2256-2302`) and one both replays, so a failed selected
   replay skips the final one (`:2437-2541`; the renderer entry under
@@ -835,7 +857,7 @@ robustness, **LOW** = cosmetic / QoL.
   leaves a passed node that the reuse rule accepts on its verdict, digests and
   handoff pair (`find_certified_ancestor`, `ancestors.py`): a re-entry in the
   same `RUN_DIR` takes its results from the verdict (the `same_run` branch,
-  `sb3_training.ipynb:1511-1519`) and regenerates no figure, replay, probe or
+  `sb3_training.ipynb:1017-1025`) and regenerates no figure, replay, probe or
   bundle. A later node's bundle then seals the incomplete set, which verifies;
   with no later node, the chain loop rebuilds no bundle and the verification
   cell stops "Run all" (the entry "a re-entry that only reuses a `partial` or
@@ -1141,6 +1163,19 @@ robustness, **LOW** = cosmetic / QoL.
   after the pilot, once learned walks show how high they score. Still open:
   the brachiosaurus and dibothrosuchus stance floors (1310, 1870) stay
   absolute.
+  **Update 2026-11-30 (decision D-D81 (31)):** the Brachiosaurus walk's
+  `natural_pitch` is the stance's 0.0 (its -0.15 was not intentional), which
+  moves only the nosedive term, so the walk's statue reads 2501.32 +/- 481.57
+  over 40 episodes (cruise 2364.24, stand 4194.66) and its floor is
+  1.18 x 2501.3 = 2951.5, the midpoint of the stander's 9- and 10-stand
+  2913.4 and 2974.4 (the figures for the Brachiosaurus above are the -0.15
+  ones). The matched reference walker is expected at 4098.7 and arms it at
+  every k, and the reference walk under the committed commands, an expected
+  2982.3, now arms it on the family means from k = 4 (68% of seeds), so the
+  later collapse of a learned walk that tracks none of the committed
+  commands is mostly caught there. A return to standing still stops the
+  Brachiosaurus walk at no k. The pilot that decides the drop fraction is the
+  T. rex walk in the screen tree (D-D81 (5)).
 - **LOW** — **an early stop by the collapse backstop is invisible in the run
   records (verified 2026-09-23).** Run `20260923_020654` stopped both nodes
   at 1,450,000 steps; `stage_config.json` keeps the budget in `run.timesteps`
@@ -1155,7 +1190,7 @@ robustness, **LOW** = cosmetic / QoL.
   the stance statue, and calls a statue-level stance a failure (read from the
   code 2026-11-26).** A run keeps one statue reward: the SB3 notebook's
   preflight (cell 13) measures stage 1 only (`BASELINE_STAGE = 1`,
-  `notebooks/sb3_training.ipynb:763`) and copies the record, with its `stage`,
+  `notebooks/sb3_training.ipynb:466`) and copies the record, with its `stage`,
   into `RUN_DIR/zero_action_baseline.json`
   (`scripts/zero_action_baseline.py:385`, :417-432), and
   `read_zero_action_baseline` (`curriculum/baseline_watch.py:54-80`) takes no
@@ -1222,6 +1257,12 @@ robustness, **LOW** = cosmetic / QoL.
   gait plan keeps the code byte-identical and sets the weight to 0 in the
   quadruped `gait-r1` revisions ([gait plan](GAIT_QUALITY_PLAN_2026_09.md)
   §5.3, PR-G7); this entry stays while any TOML uses the term.
+  **Update (2026-11-30, decision D-D81 (10)):** the maintainer chose to
+  revise `gait_symmetry` before either quadruped walk trains, in one reward
+  pull request bundled with the Brachiosaurus and Dibothrosuchus stance
+  revisions of D-D74; both walks' task digests move then, while no
+  checkpoint of either exists. Until it lands both walks are held (their
+  recipe status, D-D81 (4)), and the term pays as above.
 
 - **LOW** — **contact-switch rate conflates bilateral↔single with
   bilateral↔airborne.** The PR #479 plant repair moved T-Rex's raw switch count
@@ -1389,7 +1430,8 @@ robustness, **LOW** = cosmetic / QoL.
   Compsognathus models, T. rex, velociraptor) and on the three recoveries, 30
   on the brachiosaurus and dibothrosuchus stances and on every walk. The SB3
   notebook passes `train_stage`'s default `eval_freq=50_000`
-  (`notebooks/sb3_training.ipynb:856`, a line of the `.ipynb` file), with no
+  (`notebooks/sb3_training.ipynb:555`, a line of the `.ipynb` file, 100,000
+  since the update below), with no
   knob, and no stage TOML has a key for it. On a 1,000-step stance that is up
   to 40,000 evaluation steps per 50,000 training steps, up to 8.8M over an
   11M-step stance at 40 episodes (6.6M at 30); the Allosaurus walk's
@@ -1942,7 +1984,7 @@ robustness, **LOW** = cosmetic / QoL.
   gate is re-frozen (D-D24); the plant is r12 now
   (`configs/plant_versions.toml` note 24), and the comment still names r10.
   The SB3 notebook freezes the T. rex recovery on it whenever the node trains
-  (cell 20, `sb3_training.ipynb:1619`; the manual cell, :2034); the freeze
+  (cell 20, `sb3_training.ipynb:1153`; the manual cell, :1336); the freeze
   summary's warnings (`freeze_recovery_gate.py:839-862`) say nothing of the
   judge, the quiet safe-set check that qualifies the parent on the other two
   models is skipped for it (:742-743), and neither `gate_resolution.json` nor
@@ -1959,7 +2001,7 @@ robustness, **LOW** = cosmetic / QoL.
   recovery can freeze is measured by `_quiet_brace_controller`
   (`harnesses/freeze_recovery_gate.py:411-470`, the bar at :425), which runs
   only inside `freeze_recovery_gate` when the chain loop starts the recovery
-  node (cell 20, `sb3_training.ipynb:1619`). Nothing measures it when the
+  node (cell 20, `sb3_training.ipynb:1153`). Nothing measures it when the
   stance is judged or handed off, so a stance can certify, and feed the walk,
   that the recovery freeze then refuses ("recalibrate the judge from qualified
   stance evidence before recovery training"), as the review's manual run of
@@ -2233,6 +2275,13 @@ robustness, **LOW** = cosmetic / QoL.
   needs a statue that stands, so until one does, drop the probe and say why.
   (2026-11 notebook review:
   cmp-allosaurus-heading-probe-on-heading-free-plant)
+  *Update (2026-11-30, decision D-D81 (11)):* that fix is made. The
+  Allosaurus stance keeps `stance_quality/v1`, no longer declares
+  `stance_probe_spawn_yaw_deg`, and its `stance.toml` says why (the statue
+  falls in every episode, so the probe measures nothing on this plant); its
+  stance and walk are labelled pilot (D-D81 (4)). Its heading stays
+  uncertified, by decision, until a plant or actuation revision gives a
+  statue that stands; the other three stances keep D-D74's revision.
 
 - **LOW** — **the pad centre-of-pressure bar leaves partial-edge stances
   open, and only the T. rex and the compsognathus declare it (measured
@@ -2386,21 +2435,25 @@ robustness, **LOW** = cosmetic / QoL.
 - **LOW** — `metrics.py` `velocity_consistency` explodes when mean velocity
   ≈ 0; thread-unsafe CSV appends under concurrent local runs. (June §3.3;
   CODE_REVIEW §2.1#1)
-- **LOW** — **a node re-entered from its own `gate_verdict.json` prints a
-  0.01 s control step in `training_summary.txt` (reproduced 2026-09-28).**
-  When the SB3 notebook's chain loop re-runs in the same `RUN_DIR`, it takes
-  a certified node's results from its verdict
-  (`NODE_RESULTS[NODE.id] = dict(stage_result)`, the `same_run` branch). The
-  verdict's `stage_result` projection (`_PERSISTED_STAGE_RESULT_KEYS`,
-  `result_bundle/gate_verdict.py:72`) omits `sim_dt`, so
-  `write_training_summary` falls back to 0.01 s
-  (`reporting/text_summaries.py:158`): a reused node of either
-  Compsognathus model shows 1,000 steps as "10.00s sim time" instead of
-  20 s, while a freshly trained one shows 20 s. No gate, verdict or digest
-  reads it. CU-2 fixed the other 0.01 s fallback, in summaries built from
-  `evaluations.npz`, but not this one. Fix: persist `sim_dt` in the
-  projection (new verdicts only), or give `write_training_summary` the
-  node's control step; no cleanup PR owns it yet. (2026-09 CU-2 review)
+- **LOW** — **a verdict `backfill_gate_verdict.py` writes for a
+  Compsognathus node records a 0.01 s control step (read from the code
+  2026-11-30).** **Fixed 2026-11-30 (decision D-D81 (21)) for the chain
+  loop:** the verdict's `stage_result` projection keeps `sim_dt`
+  (`_PERSISTED_STAGE_RESULT_KEYS`, `result_bundle/gate_verdict.py`), so a
+  node the chain loop re-enters from its own verdict in the same run reports
+  its own control step in `training_summary.txt` (a 1000-step Compsognathus
+  episode reads 20.00 s, not 10.00 s); a verdict written before keeps the
+  0.01 s fallback. Still open: `scripts/backfill_gate_verdict.py` builds its
+  stage results with `build_stage_results_from_eval_data` and no `sim_dt`
+  (:446-448), which falls back to `env_kwargs["sim_dt"]` or 0.01 s
+  (`reporting/stage_artifacts.py:177-178`), and no Compsognathus config
+  declares `sim_dt`, so a backfilled verdict of either Compsognathus model
+  now persists 0.01 s and a chain-loop re-entry from it prints half the sim
+  time, as every re-entry did before. The publish cell is not affected: it
+  takes each node's step from a bare env of its task even when the verdict
+  records one (`notebook_publish._judged_results`). Fix: pass the stage
+  env's control step, as the publish cell takes it from the task's env.
+  (2026-09 CU-2 review)
 - **LOW** — **the final-checkpoint replay runs on raw observations, with no
   warning, when the final pair has lost its sidecar (reproduced
   2026-10-01).** `_record_stage_replays` records the selected checkpoint only
@@ -2514,7 +2567,7 @@ robustness, **LOW** = cosmetic / QoL.
   `results/*/*/*/summary.json` (`species_catalog.py:1234-1237`) and never
   aggregates across bundles (D-B10, :917-920), and a cross-run ancestor writes
   no CSV row or summary stage in the run that reused it
-  (`sb3_training.ipynb:817-818`), so a chain built with `TRUNK_FROM`, or a
+  (`sb3_training.ipynb:530-532`), so a chain built with `TRUNK_FROM`, or a
   deliverable's seed replicates, cannot be published whole. Fix: a promotion
   tool and checklist built on `validate_result_bundle(...,
   require_publishable=True)` that refuses screens and quick tests, compares
@@ -2523,23 +2576,29 @@ robustness, **LOW** = cosmetic / QoL.
   `results/<species>/<embodiment>/<algo>/`. (2026-11 notebook review:
   no-promotion-path, no-staleness-or-current-status,
   results-layout-cannot-publish-trunked-chain)
+  *Update (2026-11-30, decision D-D81 (15)):* what promotion waits for is
+  decided: the physics-r12 T. rex and physics-r6 Velociraptor stances, each
+  certified on two seeds, the second run's bundle (replication 2) promoted.
+  A stance deliverable needs no trunked chain, so the layout gap bites only
+  once walks are promoted; the tool and checklist are still to build.
 - **LOW** — **the run summary and the CSV row leave out a node's verdict, its
   reasons and its certified statistic, and no page ties a run together (read
   from the code 2026-11-26).** `write_training_summary`
   (`reporting/text_summaries.py:188-256`) writes the `training_summary.txt`
   the SB3 notebook prints after every node
-  (`notebooks/sb3_training.ipynb:980`, called at :1682, :1943 (the publish
-  cell) and :2098): per node its timesteps, duration, final and best
+  (`notebooks/sb3_training.ipynb:669`, called at :1216, by the publish
+  cell's `notebook_publish.publish_run`, and at :1400): per node its
+  timesteps, duration, final and best
   evaluation and a "Best model:" path (`text_summaries.py:238-244`), the last
   even for a node that failed, and no gate kind, verdict, failure reason,
   reuse origin, certified statistic or handoff.
   `stage_summary.txt` has the verdict and the failures (:166-185) and, on a
   walk, the family statistics and the handoff (`_command_tracking_lines`,
   :37-80), but no gate kind, and on a stance not the bound its verdict records
-  (`stance_heading_clean_seed_lcb`, `result_bundle/gate_verdict.py:124`),
+  (`stance_heading_clean_seed_lcb`, `result_bundle/gate_verdict.py:129`),
   which reaches only the stance reports and the CSV row
   (`reporting/csv_output.py:345`). The chain loop's own line is `<node>: gate
-  PASSED (<kind>); handoff <stem>.zip` (cell 20, `sb3_training.ipynb:1690`),
+  PASSED (<kind>); handoff <stem>.zip` (cell 20, `sb3_training.ipynb:1224`),
   and the report paths go to `logger.info`, which the notebook never shows. In
   `collected_results.csv`, `CSV_METRIC_COLUMNS` (`csv_output.py:80-99`) still
   lists `gate_evaluable`, `gate_reason`, `quality_score` and `quality_rank`,
@@ -2582,12 +2641,12 @@ robustness, **LOW** = cosmetic / QoL.
   only `result.passed` and `result.failures` (`reporting/gates.py:1811-1831`),
   so the two numbers appear only inside a failure string.
   `gate_verdict._PERSISTED_STAGE_RESULT_KEYS`
-  (`result_bundle/gate_verdict.py:72-150`) has stance and command fields and
+  (`result_bundle/gate_verdict.py:72-155`) has stance and command fields and
   no recovery one, the CSV row adds statistic columns for the two stance kinds
   and the walk only (`reporting/csv_output.py:328-350`), `stage_summary.txt`
   prints none, and `gate_progress.png` has no recovery panel. The chain loop
   prints the panel's count, `<k>/<n> episodes recovered`
-  (`sb3_training.ipynb:1659`), and the per-episode evidence is on disk
+  (`sb3_training.ipynb:1193`), and the per-episode evidence is on disk
   (`recovery_episodes_<controller>.csv`, `recovery_evaluation.py:346-359`),
   but no artifact states the bounds. T. rex and the two Compsognathus models
   have a recovery node. Fix: return the result's counts and bounds from the
@@ -2608,28 +2667,12 @@ robustness, **LOW** = cosmetic / QoL.
   Compsognathus models the walk sits in `03_locomotion` and reads "Stage 2",
   and the recovery reads "Stage recovery"; the notebook explains the two
   numberings only for `RESUME_STAGE` (cell 17,
-  `notebooks/sb3_training.ipynb:1101`). The legacy numbers and the file
+  `notebooks/sb3_training.ipynb:808`). The legacy numbers and the file
   prefixes are deliberate (`stage_manifest.stage_dirname`,
-  `stage_manifest.py:612-639`); the display is not. Fix: show the node id in
+  `stage_manifest.py:697-724`); the display is not. Fix: show the node id in
   this text, the legacy number only in parentheses where a file name needs it.
   (2026-11 notebook review: stage-number-wording, and the legend half of
   figure-labels-units)
-- **LOW** — **every stance report but the T. rex's logs a spurious
-  `stance_probe_filter_hz` warning (read from the code 2026-11-26).** The
-  filtered-action probe passes
-  `curriculum_kwargs.get("stance_probe_filter_hz")` to `_probe_cutoffs`
-  (`environments/shared/reporting/stage_artifacts.py:1097`), which wraps a
-  missing key's `None` in a list, fails `float(None)` and logs
-  "stance_probe_filter_hz entry is not a number: None; ignoring it" at WARNING
-  (:1050-1057) before it returns no cutoff. The probe is skipped, as it should
-  be, under a warning that reads as a config error. Only the T. rex stance
-  sets the key (`configs/tyrannosaurus_rex/anatomical/stance.toml:1172`), so
-  the velociraptor, both Compsognathus models and the Allosaurus, whose
-  stances write a stance report, log it on every artifact pass (the review saw
-  it on the Allosaurus). The impulse and heading probes return early on a
-  missing key (`stage_artifacts.py:1317`, :1399). Fix: the same early return
-  for this key. (2026-11 notebook review: probe-cutoffs-none-warning,
-  probe-filter-none-warning)
 - **LOW** — **the older per-node figures mislabel, mis-scale or hide what they
   plot (read from the code 2026-11-26).** Report only: no gate or bundle check
   reads them. In `visualization.py`:
@@ -2718,8 +2761,8 @@ robustness, **LOW** = cosmetic / QoL.
   (`reporting/stage_artifacts.py:2437-2541`), so the first failure also skips
   the second. In Colab the SB3 notebook's setup cell (§1) sets `MUJOCO_GL=egl`
   and writes the NVIDIA EGL vendor file without checking for a GPU
-  (`notebooks/sb3_training.ipynb:55-60`), then prints "Colab setup complete
-  (EGL rendering enabled)." (`:134`) without rendering a frame: a runtime
+  (`notebooks/sb3_training.ipynb:65-72`), then prints "Colab setup complete
+  (EGL rendering enabled)." (`:142`) without rendering a frame: a runtime
   where EGL does not work first shows it as the replays' logged warning, after
   training. Fix: write the CSV in a `finally` (or before the videos), give
   each replay its own `try`, and have the setup cell render one frame and
@@ -2813,8 +2856,11 @@ robustness, **LOW** = cosmetic / QoL.
   `evaluation_protocols` entry per evaluation seed role, each with the single
   `evaluation_episodes` count
   (`environments/shared/result_bundle/provenance.py:289-296`), and the SB3
-  notebook passes 30 (`notebooks/sb3_training.ipynb:514`, cell 8, and :1013,
-  cell 15). What runs differs. The in-training evaluation, the
+  notebook passes 30 (cell 8 through
+  `notebook_session.initialize_session_provenance`,
+  `environments/shared/notebook_session.py:205`, and
+  `notebooks/sb3_training.ipynb:735`, cell 15). What runs differs. The
+  in-training evaluation, the
   `checkpoint_selection_evaluation` role, rolls `max(30, min_eval_episodes)`
   episodes (`train_base.py:239-253`): 40 on the five stances and the three
   recoveries that declare 40 (the velociraptor, the T. rex, both Compsognathus
@@ -3276,8 +3322,6 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 
 ## Configs, docs & website
 
-- Brachiosaurus stage-2 `natural_pitch = -0.15` while stages 1/3 use 0.0 —
-  intentional? (June §4)
 - `docs/investigations/REWARD_SCALE_REDESIGN.md` uses `*_bonus_weight` key
   names that don't exist. (June §5)
 - **LOW** — `website/static/img/logo.svg` is 38,406 bytes because it is not a
@@ -3322,7 +3366,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
     transitions"
     (`configs/velociraptor_mongoliensis/anatomical/locomotion.toml:135`,
     `configs/tyrannosaurus_rex/anatomical/locomotion.toml:165`,
-    `configs/brachiosaurus_altithorax/anatomical/locomotion.toml:132`,
+    `configs/brachiosaurus_altithorax/anatomical/locomotion.toml:134`,
     `configs/dibothrosuchus_elaphros/anatomical/locomotion.toml:137`), and
     [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md):105-108 counts it against
     forgetting between stages. Nothing in `environments/shared/` saves or
@@ -3337,7 +3381,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
     `locomotion.toml:168-169`, the dibothrosuchus' `stance.toml:75-76`), is 8
     transitions per update on the notebook's 4 envs and 16 on the CLI's 8; the
     brachiosaurus' 4 and 4, "Match train_freq to maintain update-to-data
-    ratio" (`stance.toml:59-60`, `locomotion.toml:135-136`), and the
+    ratio" (`stance.toml:59-60`, `locomotion.toml:137-138`), and the
     dibothrosuchus walk's
     (`configs/dibothrosuchus_elaphros/anatomical/locomotion.toml:139-140`) are
     4; both Compsognathus models' uncommented 4 and 1 is 16, and the
@@ -3400,13 +3444,15 @@ note 15 and the stance-hack audit's §11). What it leaves open:
     says a scalar reads NaN when none of its rows remain (:993-999), not that
     the whole file stays empty, as it does on the Allosaurus (the Allosaurus
     entry under Infrastructure);
-  - the paragraph after the recorder table (:761-765) says the velociraptor
-    has "no head-tip site, no neck hinge"; since physics r5 its MJCF has a
+  - the paragraph after the recorder table gave the velociraptor's reason
+    as "no head-tip site, no neck hinge"; since physics r5 its MJCF has a
     `head_tip` site
     (`environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml:181`)
     and `neck_pitch` and `neck_yaw` hinges (:164-165), so its posture columns
     are missing only because it has no box pad and so runs no recorder, the
-    gap D-D46 kept, and a recorder would now fill them;
+    gap D-D46 kept. *Fixed 2026-11-30:* the paragraph now gives that reason
+    (the recorder reads box pads, and the velociraptor's feet are capsules),
+    and the maintainer kept the gap that day;
   - the pad paragraphs say no dibothrosuchus foot declares digits (:125-128)
     and that the digit share exists only on the T. rex and the anatomical
     Compsognathus (:267-268), but the dibothrosuchus' `FOOT_SUPPORT` lists
@@ -3419,8 +3465,8 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   Fix: a table of expected artifacts by gate kind, model and role, with the
   Allosaurus where its set differs (the per-node `artifact_status.json` of the
   artifacts entry under Training / RL is the same list checked in code);
-  correct the passages above and the docstring; and put the velociraptor's
-  recorder gap back to the maintainer now that its stated reason has gone.
+  correct the passages above and the docstring (the velociraptor's recorder
+  gap went back to the maintainer, who kept it on 2026-11-30).
   (2026-11 notebook review: artifact-coverage-matrix-uneven,
   allosaurus-missing-from-artifact-docs,
   velociraptor-recorder-gap-premise-stale,
@@ -3494,7 +3540,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 - **LOW** — **the brachiosaurus walk's fall-floor comment gives a stance
   height the plant no longer settles at (measured 2026-11-26).** It explains
   `healthy_z_range = [0.85, 3.5]`
-  (`configs/brachiosaurus_altithorax/anatomical/locomotion.toml:46`) by a
+  (`configs/brachiosaurus_altithorax/anatomical/locomotion.toml:47`) by a
   "settled stance ~1.13 m" whose gait bob dips to ~1.10 m and by
   642-of-1000-step episodes under a 1.0 floor. On physics r7 the zero-action
   stance settles at 1.218-1.219 m of torso height on the stance and the walk
@@ -3558,13 +3604,13 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   training. (July §5)
 - **MEDIUM** — **`QUICK_TEST` shortens only the training budget, so it cannot
   smoke-test the SB3 notebook (read from the code 2026-11-26).** Cell 5 calls
-  it "a pipeline check, 50,000 steps a node (it may stop at a gate)"
-  (`notebooks/sb3_training.ipynb:195`), but besides the run's tree
+  it "a pipeline check of 50,000 steps per stage (it may stop at a check)"
+  (`notebooks/sb3_training.ipynb:220`), but besides the run's tree
   (`environments/shared/run_tree.py`) and the `Quick test:` line of
   `training_summary.txt` it changes only `node_budget` (cell 15,
-  `sb3_training.ipynb:836-843`); no other library code reads it. Everything
+  `sb3_training.ipynb:535-542`); no other library code reads it. Everything
   after training runs at full size: the evaluation cadence
-  (`eval_freq=50_000`, :856), the stance certification panels (40 seeds; the
+  (`eval_freq=100_000` since decision D-D79, :555), the stance certification panels (40 seeds; the
   six-heading certificate at each of six headings), the T. rex stance's probe
   battery (the probe-report entry under Configs, docs & website), and the
   replays with their extra camera views. Where a quick test stops depends on
@@ -3580,12 +3626,12 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   decision D-D79 of 2026-11-28 removed it; the default is `"stance"` since, and
   the one-behavior guard lets a quick test train the whole chain) every quick test
   should therefore end at a gate failure, and `halt`
-  (`environments/shared/notebook_runtime.py:51-57`, called at
-  `sb3_training.ipynb:1689`) raises before section 8: cells 26-32 (the
+  (`environments/shared/notebook_runtime.py:97-103`, called at
+  `sb3_training.ipynb:1223`) raises before section 8: cells 26-32 (the
   evaluation, the curves, the replays and the bundle check) never run, so the
   one end-to-end check open to a user never exercises them. In Colab with the
   defaults (`AUTO_DISCONNECT = True`, a run on Drive) the same halt releases
-  the runtime (`disconnect_runtime`, `notebook_runtime.py:18-48`) and ends in
+  the runtime (`disconnect_runtime`, `notebook_runtime.py:64-94`) and ends in
   an unqualified gate-failure `RuntimeError`, so a quick test costs its
   session; a run kept on the VM's disk is never released (`f3d3100`). Fix: a
   smoke mode (`QUICK_TEST = "smoke"`) that also shrinks the panels, skips the
@@ -3613,97 +3659,94 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   locomotion: the Compsognathus pair 11M + 3M, the T. rex and velociraptor
   11M + 8M, the brachiosaurus 11M + 16M), and the two 12M-step T. rex
   stances of 2026-11-07 took 23 h 07 min and 23 h 29 min on a Colab L4
-  (`docs/NEXT_STEPS.md:411-412`). The chain loop (cell 20) starts each node
+  (`docs/NEXT_STEPS.md:459-460`). The chain loop (cell 20) starts each node
   with no time check. The run memo is the kernel global `_ACTIVE_RUN_ID` (cell
-  8, `notebooks/sb3_training.ipynb:378-379,523`), so a fresh runtime mints a
+  8, `notebooks/sb3_training.ipynb:345,359`, which the storage cell passes to
+  `notebook_session.resolve_run_dir`), so a fresh runtime mints a
   new run unless `RUN_ID` is set; the loop recognises the interrupted node but
-  only raises with instructions (`:1593-1601`); and `RESUME_STAGE` takes a
-  node, not `"auto"` (cell 18, `:1164`). Section 5's procedure (cell 17,
-  `:1074-1105`) sets `RUN_ID`, the `TRUNK_FROM` that `trunk_run.json` records,
+  only raises with instructions (`:1100-1107`); and `RESUME_STAGE` takes a
+  node, not `"auto"` (cell 18, `:830`). Section 5's procedure (cell 17,
+  `:793-822`) sets `RUN_ID`, the `TRUNK_FROM` that `trunk_run.json` records,
   `RETRAIN_FROM = ""` and `RESUME_STAGE`, then a second Run all; `76b27b2`
   made the RESUME cell refuse what would not continue the node and warn on
   `BEHAVIOR = "auto"` (removed with decision D-D79, and its warning with it)
   and another commit, but the pass stays manual, as
-  decision D-D16 (c) chose. A session the cap cuts off before its final save
-  records no duration: `train_base.train` writes `run.duration_seconds` only
-  at the final save, summed over the sessions that reached one
-  (`train_base.py:2418-2420`, :2453-2455, :2492; decision D-A15), so a capped
-  segment drops out of `training_summary.txt`'s total. Fix: accept
+  decision D-D16 (c) chose. A session the cap cut off before its final save
+  recorded no duration: `train_base.train` wrote `run.duration_seconds` only
+  at the final save, summed over the sessions that reached one (decision
+  D-A15), so a capped segment dropped out of `training_summary.txt`'s total.
+  **Fixed 2026-11-30 (decision D-D81 (9)):** `train()` also writes
+  `run.duration_seconds` at every periodic checkpoint
+  (`curriculum.CheckpointCadenceCallback`), the earlier sessions' sum plus
+  this session's time, so a capped segment counts up to its last checkpoint
+  and a resume does not count it twice. The rest is declined for now: the
+  maintainer kept the manual two-pass resume (D-D16 (c)) and revisits it at
+  the first stance the cap stops. Fix, then: accept
   `RESUME_STAGE = "auto"` (adopt `trunk_run.json` and the interrupted node,
-  keeping every refusal), persist `RUN_ID` to the run tree on Drive, record
-  the duration at each periodic checkpoint, and add a session-budget knob that
-  refuses to start a node projected past the session's end. The same-stage
-  resume's lost reward ramp is the separate entry under Training / RL.
-  (2026-11 notebook review: no-colab-cap-awareness-or-auto-resume,
-  resume-is-manual-two-pass)
+  keeping every refusal), persist `RUN_ID` to the run tree on Drive, and add
+  a session-budget knob that refuses to start a node projected past the
+  session's end. The same-stage resume's lost reward ramp is the separate
+  entry under Training / RL. (2026-11 notebook review:
+  no-colab-cap-awareness-or-auto-resume, resume-is-manual-two-pass)
 - **MEDIUM** — **only a failed gate and the last cell release the Colab
   runtime; any other error keeps it assigned (read from the code
-  2026-11-26).** `AUTO_DISCONNECT` (`notebooks/sb3_training.ipynb:229`, lines
+  2026-11-26).** `AUTO_DISCONNECT` (`notebooks/sb3_training.ipynb:254`, lines
   of the `.ipynb` file) acts in two places: `halt` after a node fails its gate
-  (`:1689`; `notebook_runtime.py:51-57`) and the auto-disconnect cell at the
-  end (§9, `sb3_training.ipynb:2272`). Every other raise stops "Run all"
+  (`:1223`; `notebook_runtime.py:97-103`) and the auto-disconnect cell at the
+  end (§9, `sb3_training.ipynb:1572`). Every other raise stops "Run all"
   before §9 and leaves the GPU runtime assigned until Colab reclaims it: the
   chain loop's refusals of a node that already holds a FAILED verdict, or a
-  passed one the reuse rule refused (`:1549-1561`), and of an interrupted node
-  (`:1594-1601`); any exception out of training, `generate_stage_artifacts`,
-  the figure display or `save_run_bundle` (`:1638-1683`); the report cell's
-  refusal of an uncertified target (§8, `:2129-2133`); and the verification
-  cell's second `validate_result_bundle`, which nothing guards (`:2236`). The
+  passed one the reuse rule refused (`:1048-1067`), and of an interrupted node
+  (`:1100-1107`); any exception out of training, `generate_stage_artifacts`,
+  the figure display or `save_run_bundle` (`:1172-1217`); the report cell's
+  refusal of an uncertified target (§8, `:1429-1433`); and the verification
+  cell's second `validate_result_bundle`, which nothing guards (`:1534`). The
   re-entry that stops at the verification cell (the Training / RL entry "a
   re-entry that only reuses a `partial` or `failed` run's nodes stops at the
   bundle-verification cell", whose remedy is to run §9 by hand) is one case of
   this. No cell installs an exception hook. A run kept on the VM's own disk
-  keeps its runtime on purpose (`notebook_runtime.py:30-36`). Fix: in Colab,
+  keeps its runtime on purpose (`notebook_runtime.py:76-82`). Fix: in Colab,
   with `AUTO_DISCONNECT` and `RUNS_ON_DRIVE`, have the chain loop install an
   IPython custom exception handler (`set_custom_exc`) that writes the
   traceback to `RUN_DIR`, flushes Drive and releases the runtime, so that the
   report and verification cells are covered too. (2026-11 notebook review:
   disconnect-only-on-gate, exceptions-skip-auto-disconnect)
-- **MEDIUM** — **no stage or model says whether its recipe is tuned, a pilot
-  or held, so the SB3 notebook offers every chain alike (read from the code
-  2026-11-26).** No `stages.toml` entry and no model in
-  `configs/species_manifest.toml` has a status or hold field (the manifest's
-  `status` keys describe project capabilities, :44-62, and
-  `model_revision_status` its videos), and the chain table the resolve cell
-  prints (cell 9, `sb3_training.ipynb:632-641`) shows each node's id, name,
-  parent, recipe, deliverable flag and gate only. Until decision D-D79
-  (2026-11-28) `BEHAVIOR = "auto"` resolved to the last deliverable, the walk on
-  all seven models, so a plain Run all trained the stance and then the walk;
-  the default is now the stance alone, and a walk session refuses to train a
-  stance it cannot reuse. What the records say instead is
-  prose the notebook never shows:
-  - GQ-3 of [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md)
-    (:190, open) recommends three holds that bear on the notebook: the
-    brachiosaurus' session 5 until its `gait-r1`, any robot recovery session,
-    and any walker session on the rewards of the time; its hunt holds are
-    moot since D-D59, its T. rex and robot follow hold concerns the
-    `behaviors/` pilots, which no chain trains, and it was written before the
-    command-driven walk;
-  - every walk is judged on provisional bars, and no controller has passed a
-    committed walk panel (the first Training / RL entry); the seven model
-    pages say the bars are provisional (`website/docs/models/`), the notebook
-    does not;
-  - [NEXT_STEPS.md](NEXT_STEPS.md) asks, before any velociraptor walk, for a
-    `BEHAVIOR="stance"` session on at least two seeds, each re-judged on the
-    fresh seeds 7042-7081 (:136-142), and a scan of the stance parent's noise
-    tolerance in the locomotion env (:152-159). The default chain does neither
-    and warm-starts the walk from one seed's stance: `certification_seeds = 2`
-    is a publication bar, not a gate threshold
-    (`configs/velociraptor_mongoliensis/anatomical/stance.toml:633`);
-  - the Allosaurus, added 2026-11-21 and the only torque-driven plant, trains
-    on near-default tables, three `[ppo]` keys and two `[sac]` keys
-    (`configs/allosaurus_fragilis/anatomical/stance.toml:11-18`, copied into
-    the walk, `locomotion.toml:78-85`); neither its README nor its model page
-    calls it untuned, and its policy probe never runs (the Allosaurus entry
-    under Infrastructure).
+  *Update (2026-11-30, decision D-D81 (3)):* the publish cell's raise on a
+  run already published is gone: with `PUBLISH_RUN = True` left on in a
+  session whose chain loop published the run, the cell prints that, writes
+  nothing and returns (`notebook_publish.publish_run`), so Run all reaches
+  §9. Its other refusals, all before anything is written, still raise.
+- **LOW** — **a stage's recipe status shows only in the SB3 notebook (read
+  from the code 2026-11-26; updated 2026-11-30, decision D-D81 (4)).** Until
+  2026-11-30 no `stages.toml` entry or manifest model said whether a recipe
+  is tuned, a pilot or held, so the notebook offered every chain alike, the
+  Allosaurus's near-default tables, the Brachiosaurus hold of the gait plan's
+  GQ-3 and every walk on provisional bars included. **Fixed then in the
+  notebook:** every `[[stages]]` node of the eight manifests declares
+  `status` (`tuned`, `pilot` or `held`, `stage_manifest.RECIPE_STATUSES`), a
+  one-line `status_reason` and a `status_doc` link; the three fields compare
+  as no field, so a relabel moves no digest. The resolve cell's chain table
+  prints the status, and before a held node the session trains it warns (a
+  warning, not a refusal) and before a pilot node it adds a note
+  (`notebook_session.resolve_chain`, `recipe_status_notice`). Every walk is a
+  pilot or held, and the Allosaurus stance a pilot; the labels are proposals
+  awaiting the maintainer's review ([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md)
+  §6.2, D-D81 (4)). What is left:
+  - the species catalog and the model pages show no status (the same mark
+    there moves the generated catalog and the website adapter's declared
+    keys), and the command line's `curriculum` prints none;
+  - a quick test may train an ancestor it cannot reuse, and that ancestor
+    gets no warning (`resolve_chain` does not receive `QUICK_TEST`);
+  - before a Velociraptor walk the notebook does not print
+    [NEXT_STEPS.md](NEXT_STEPS.md)'s pre-walk protocol (two certified seeds,
+    each re-judged on the fresh seeds 7042-7081, and the scan of the parent's
+    noise tolerance); the walk's pilot note names only its provisional bars
+    and its collapse-backstop stop risk.
 
-  Fix: a per-node `status` in `stages.toml` (tuned, pilot or held, with a
-  reason and a doc link), printed in the chain table, a warning or refusal
-  before a held node unless an override is set, and the same mark on the
-  catalog and the model pages; mark the Allosaurus a pilot; until a
-  velociraptor stance certifies on two seeds, print the NEXT_STEPS protocol
-  when `BEHAVIOR` resolves to its walk. (2026-11 notebook review:
-  cmp-no-recipe-status-signal,
+  Fix: the same mark on the catalog, the model pages and the curriculum's
+  log, and the protocol printed while `BEHAVIOR` resolves to the Velociraptor
+  walk until a Velociraptor stance certifies on two seeds. (2026-11 notebook
+  review: cmp-no-recipe-status-signal,
   brachiosaurus-chain-hold-not-surfaced-in-notebook,
   dibothrosuchus-recipe-on-hold-not-surfaced,
   velociraptor-pre-walk-protocol-not-surfaced, allosaurus-least-instrumented)
@@ -3732,19 +3775,20 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   `--n-envs` says otherwise (:526-529, applied at :550-552 for `train` and
   :610-612 for `curriculum`), while the configuration cell (cell 6) of
   [notebooks/sb3_training.ipynb](../notebooks/sb3_training.ipynb) sets `N_ENVS
-  = 4` whatever `ALGORITHM` is (`sb3_training.ipynb:224`) and says nothing
+  = 4` whatever `ALGORITHM` is (`sb3_training.ipynb:249`) and says nothing
   about SAC. The two entry points' default SAC runs differ twofold in
   collection against gradient updates; `n_envs` is recorded, so the difference
   can be found but is never flagged. `ALGORITHM` is free text (`"ppo"` or
-  `"sac"`, :223), not a dropdown, and nothing marks SAC as untried: no SAC run
+  `"sac"`, :248), not a dropdown, and nothing marks SAC as untried: no SAC run
   is recorded on a current plant ([ROADMAP.md](ROADMAP.md):171 leaves "Run
   Stages 1-3 with SAC" open), and only the T. rex stance's `[sac]` says so
   (`configs/tyrannosaurus_rex/anatomical/stance.toml:558-563`). Of the cases
   the repository documents as PPO-only, only the resume is refused (cell 18,
-  :1225-1231). Under SAC:
+  in `notebook_resume.plan_node_resume`). Under SAC:
   - `CRITIC_PHASE = True` writes `[ppo] critic_phase = true` into every chain
-    node and prints "Critic phase on" (cell 9, :606-609; cell 6 prints it
-    too, :260), but SAC reads only its `[sac]` table
+    node and prints "Critic phase on" (cell 9, in
+    `notebook_session.resolve_chain`; cell 6 prints it too, :292), but SAC
+    reads only its `[sac]` table
     (`train_base.py:552-553`), so the switch does nothing (the configuration
     cell refuses it under SAC since decision D-D79, 2026-11-28);
   - the T. rex stance's mirror-symmetric PPO (`[ppo] symmetry = "mirror_kl"`,
@@ -3760,7 +3804,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
     that empty `[sac]` (`config.py:950-967`), so replicate matching ignores a
     change to the stance's `[sac]`;
   - with no trunk, the section-4 load preflight proves the load path on a
-    throwaway PPO (`policy_loading.py:826-828`), never on a SAC archive.
+    throwaway PPO (`policy_loading.py:832-834`), never on a SAC archive.
 
   Fix: a dropdown that labels SAC experimental; `N_ENVS` per algorithm, as the
   CLI does; refuse `CRITIC_PHASE`, a `[ppo]` symmetry and the T. rex recovery
@@ -3808,7 +3852,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   (2026-11 notebook review: quick-test-indistinguishable)
 - **LOW** — **the SB3 notebook's section 8 evaluation shows and keeps nothing,
   because no cell configures logging (read from the code 2026-11-26).** Cell
-  26 (`notebooks/sb3_training.ipynb:2134-2143`) rolls `evaluate()` on the
+  26 (`notebooks/sb3_training.ipynb:1427-1443`) rolls `evaluate()` on the
   deliverable's handoff for 30 episodes, but `evaluate()`
   (`environments/shared/evaluation.py:618`) reports only through `logger.info`
   (`_log_eval_results`, :801) and returns `None` (:797-798), and no cell of
@@ -3823,7 +3867,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   shows), the six-heading certificate's summary (:566), the command-tracking
   report's (:668) and the baseline watch's per-evaluation line
   (`curriculum/baseline_watch.py:141-147`). The chain loop prints its own
-  "gate PASSED" (`sb3_training.ipynb:1690`) and the reports are written to the
+  "gate PASSED" (`sb3_training.ipynb:1224`) and the reports are written to the
   stage directory, so nothing is lost, only unseen. Cell 26's seed
   (`DEFAULT_EVAL_SEED` = 2000, `evaluation.py:48`) differs from the bundle's
   evaluation seed (`EVALUATION_SEED`, 3000 above `SEED`) on purpose, for
@@ -3858,7 +3902,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   review: zero-action-preflight-verdicts)
 - **LOW** — **a day-long node shows no progress, ETA or notification in the
   SB3 notebook (read from the code 2026-11-26).** `VERBOSE` (cell 6, "0=quiet,
-  1=progress bar, 2=debug", `notebooks/sb3_training.ipynb:226`) is passed as
+  1=progress bar, 2=debug", `notebooks/sb3_training.ipynb:251`) is passed as
   SB3's own verbosity (`train_base.py:563`) as well as the progress bar's
   switch (`progress_bar=verbose >= 1`, :2021), so `VERBOSE = 1` also prints
   SB3's logger table every rollout, and the default 0 shows nothing for a node
@@ -3866,7 +3910,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   `progress.json` already holds a `projected_finish`
   (`curriculum/progress_report.py:449-466`) that no cell reads; cell 15 prints
   that the diagnostics "will log to TensorBoard"
-  (`sb3_training.ipynb:1033-1035`), but no cell opens it; and nothing tells the
+  (`sb3_training.ipynb:756-758`), but no cell opens it; and nothing tells the
   user when an unattended node finishes, fails its gate or crashes: status is
   pull-only, by opening `progress.json` on Drive. No doc says what a ~24 h run
   needs of the Colab tab and runtime tier. Fix: drive the progress bar from
@@ -3881,11 +3925,11 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 - **LOW** — **the SB3 notebook trains on whatever device torch finds, and
   neither chooses, prints nor records it (read from the code 2026-11-26).**
   The notebook's metadata opens Colab on an L4 GPU (`"accelerator": "GPU"`,
-  `"gpuType": "L4"`, `notebooks/sb3_training.ipynb:2282-2284`), and
+  `"gpuType": "L4"`, `notebooks/sb3_training.ipynb:1582-1584`), and
   `train_base` builds PPO and SAC at SB3's default `device="auto"`
   (`train_base.py:1058`, `:1061`), so a Colab run trains its small MLP policy
   on CUDA, with no stated reason. No knob chooses the device and the notebook
-  never prints it (`VERBOSE = 0`, `sb3_training.ipynb:226`, hides SB3's
+  never prints it (`VERBOSE = 0`, `sb3_training.ipynb:251`, hides SB3's
   "Using cuda device"); only SB3's GPU warning below names it, for a plain PPO
   policy alone. No record names it either: `stage_config.json` carries a `gpu`
   block whenever a GPU is present (`config.py:1398-1400`) and provenance the
@@ -3914,7 +3958,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   model eval: ... (at N steps)", `reporting/stage_artifacts.py:1970`),
   "Selected checkpoint: robust_best_model" (:2022) and, in the chain loop
   (cell 20), "gate PASSED (...); handoff robust_best_model.zip"
-  (`sb3_training.ipynb:1690`). A stance the hop watch stopped is judged as
+  (`sb3_training.ipynb:1224`). A stance the hop watch stopped is judged as
   usual, by design (`curriculum/hop_watch.py:20-23`), and the chain loop reads
   no `hop_watch.json`, so a stopped seed that certifies warm-starts the next
   node without a word. Fix: print the handoff's step and whether the hop watch
@@ -3975,16 +4019,16 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   older figures, but never shows the gate, command or history figures (read
   from the code 2026-11-26).** `notebook_runtime.display_stage_videos`
   (:60-73) base64-embeds every mp4 of a stage with `autoplay loop`. The chain
-  loop calls it after each node (cell 20, `sb3_training.ipynb:1676`), and the
+  loop calls it after each node (cell 20, `sb3_training.ipynb:1210`), and the
   replay cell embeds every certified node again, reused ancestors included
-  (cell 30, :2196-2205). A stance or recovery node records three camera views
+  (cell 30, :1492-1501). A stance or recovery node records three camera views
   of the final and the selected checkpoint
   (`reporting/stage_artifacts.py:2451-2452`), six clips; the review's executed
   Allosaurus notebook held about 4.5 MB of video for episodes of about 155
   steps, which scales to about 27 MB of base64 per 1000-step stance or
-  recovery node (2026-11-22). Cell 28 (:2169-2174) re-plots
+  recovery node (2026-11-22). Cell 28 (:1465-1470) re-plots
   `plot_training_curves` and `plot_diagnostics_graphs`, already drawn by the
-  chain loop (:1677-1678), while the saved `gate_progress.png`,
+  chain loop (:1211-1212), while the saved `gate_progress.png`,
   `foot_contacts.png`, a walk's `command_tracking.png` and
   `command_gate_progress.png`, and `training_history.html` are never shown
   inline (the last by design,
@@ -3998,7 +4042,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   nothing compares runs or draws a whole chain (read from the code
   2026-11-26).** Section 8 (cells 25-32) points to no script; the notebook
   names only `zero_action_baseline.py` (cell 12,
-  `notebooks/sb3_training.ipynb:736`) and `backfill_gate_verdict.py` (:1559).
+  `notebooks/sb3_training.ipynb:443`) and `backfill_gate_verdict.py` (:1065).
   `scripts/action_bound_report.py`, `scripts/observation_ablation_report.py`
   and `scripts/joint_excursion_report.py` are described only in plans,
   reviews and investigations (among them STAGE1_SPLIT_PLAN.md,
@@ -4025,21 +4069,21 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   refuses, and refuses several only after the run directory is written (read
   from the code 2026-11-26).** Cell 6 sets 16 knobs, three of them Colab
   `@param` fields (`SPECIES`, `EMBODIMENT` and `BEHAVIOR`,
-  `notebooks/sb3_training.ipynb:212-213`, :238); `ALGORITHM`, `QUICK_TEST`,
-  `AUTO_DISCONNECT` and the rest are free text, some under one-line comments
-  of several hundred characters of decision ids (`TRUNK_FROM`'s, :239). The
+  `notebooks/sb3_training.ipynb:239-240`, :264); `ALGORITHM`, `QUICK_TEST`,
+  `AUTO_DISCONNECT` and the rest are free text, some (until 2026-11-30, below)
+  under one-line comments of several hundred characters of decision ids. The
   two dropdowns make 12 pairs, 7 of them models; the other five are refused in
   that cell, before anything is written. `BEHAVIOR` offers `"recover"` on
-  every model, and three have it. Cells 12 and 13 still say "all six" models
-  (:734, :758). Three refusals come after the storage cell (cell 8) has
-  created the run directory and written `provenance.json` (`_run_dir.mkdir`,
-  :484; `initialize_result_bundle`, :498): a pinned `TRUNK_FROM` that is this
-  run, not a run or another model's (:554-579; only a trunk in a screen or
-  quick-test tree is refused first, :444); an unknown `BEHAVIOR`
-  (`MANIFEST.resolve_behavior`, cell 9, :602); and a `RETRAIN_FROM` that is no
-  node or off the chain (:612-618). A corrected Run all in the same runtime
-  re-enters that run id, so only a restarted runtime leaves the empty run
-  behind. Until decision D-D79 (2026-11-28) `CRITIC_PHASE = True` was refused
+  every model, and three have it. Three refusals come after the storage cell
+  (cell 8) has created the run directory and written `provenance.json`
+  (`_run_dir.mkdir`, :347; `notebook_session.initialize_session_provenance`,
+  :354): a pinned `TRUNK_FROM` that is this run, not a run or another model's
+  (`notebook_session.resolve_trunk_from`, :365; only a trunk in a screen or
+  quick-test tree is refused first, in `resolve_run_dir`); an unknown
+  `BEHAVIOR` and a `RETRAIN_FROM` that is no node or off the chain
+  (`notebook_session.resolve_chain`, cell 9, :392). A corrected Run all in
+  the same runtime re-enters that run id, so only a restarted runtime leaves
+  the empty run behind. Until decision D-D79 (2026-11-28) `CRITIC_PHASE = True` was refused
   later still, when the first node built its training env, on every model
   whose env defines no `stance_width_settle_steps` (the velociraptor, the
   notebook's default model, the brachiosaurus, the dibothrosuchus, the
@@ -4047,32 +4091,23 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   (`critic_phase.DEFAULT_SETTLE_STEPS`), and the configuration cell refuses
   `BEHAVIOR = "auto"` and `CRITIC_PHASE` under SAC before anything is written. Fix: one `MODEL` dropdown of the
   seven model ids; `@param` on the other knobs, with the decision prose in the
-  markdown cell; one call before cell 8 writes anything that validates
+  markdown cell; and one call before cell 8 writes anything that validates
   `BEHAVIOR`, `RETRAIN_FROM`, a pinned `TRUNK_FROM` and `CRITIC_PHASE` against
-  the model's env; and "all six" corrected. (2026-11 notebook review:
+  the model's env. (2026-11 notebook review:
   knob-density-and-dropdowns, knobs-validated-after-write,
   velociraptor-critic-phase-unsupported-on-raptor)
+  *Update (2026-11-30, decisions D-D81 (1) and (2)):* the prose half is
+  fixed: the knob comments are short and cite no decision, the decision
+  prose went to the markdown and the docs (a glossary and one link to the
+  decision table), and cells 12 and 13 no longer count six models. The
+  storage and resolve cells now call `notebook_session.py`, keeping their
+  checks' order, so the dropdowns and the one check before anything is
+  written are still to do.
 
 ## Testing / CI
 
 - TOML→env round-trip test: construct each env with each stage's
   `env_kwargs`, assert no unknown/unused keys. (June §6.8)
-- **LOW** — **the site deploy waits on nothing but its own build (read from
-  the code 2026-09-30).** `.github/workflows/deploy.yml` runs on a push to
-  `main` that touches `website/**`, a `summary.json` or the workflow itself
-  (:3-15), and its `deploy` job needs only the `build` job (`npm ci`, `tsc`,
-  `npm test`, the site build) and the `main` ref (:76-82). A push with a hand-edited or
-  stale `website/src/data/species.generated.json` therefore deploys while
-  python-ci's `species_catalog --check` (`python-ci.yml:127-130`) fails on the
-  same commit, and `main` has no required checks
-  ([CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §4.8 item 2). The
-  workflow's comment (:7-11) leaves the wait to a required-checks setting, but
-  it can be built in the tree. Fix: a `species_catalog --check` step in the
-  build job, or a `workflow_run` trigger on python-ci that deploys only when
-  it succeeds, with python-ci's path filters widened to all of `website/`
-  (today a push that touches only the site config never runs python-ci); turning on required checks (the cleanup plan's decision 18 (a))
-  closes it for everyone who cannot bypass them. No cleanup PR owns it.
-  (2026-08 gap review CI8)
 - **LOW** — **the SB3 notebook's own training and report cells are tested on
   the Compsognathus pair only (read from the code 2026-11-26).**
   `test_actual_notebook_training_stance_and_recovery_reports`

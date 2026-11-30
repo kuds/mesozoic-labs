@@ -1112,8 +1112,13 @@ def _probe_cutoffs(raw: Any, *, warn: bool = True) -> list[float]:
     depends on rather than merely that it depends on some.
 
     *warn* ``False`` drops the warning for an entry that is not a number
-    (:func:`declared_stance_probes`, which a report tool calls).
+    (:func:`declared_stance_probes`, which a report tool calls).  An
+    undeclared key (``None``) is no entry at all: it yields no cutoff and
+    logs nothing, as the other probes' switches skip an unset key; the
+    warning is kept for a declared value that is not a number.
     """
+    if raw is None:
+        return []
     values = raw if isinstance(raw, (list, tuple)) else [raw]
     cutoffs: list[float] = []
     for value in values:

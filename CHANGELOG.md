@@ -8,6 +8,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] — Into the Wild (v0.4.0)
 
 ### Added
+- **The SB3 notebook's storage, resolve, RESUME and publish cells call the
+  library (decision D-D81 (1), a partial move of D-D7's deferred one).**
+  `environments/shared/notebook_session.py` holds the storage and resolve
+  cells' work (`resolve_run_dir`, `initialize_session_provenance`,
+  `resolve_trunk_from`, `resolve_chain`, `settle_trunk`, `certification_tree`
+  and `recipe_status_notice`), with the Drive mount and log placement in
+  `notebook_runtime.place_log_base` and the run index's first lines in
+  `reporting.run_index.print_index_head`;
+  `environments/shared/notebook_resume.py` holds the RESUME cell's refusals,
+  warnings and report (`plan_node_resume`, which returns a `NodeResume` or
+  `None` for "Nothing to resume"); and `environments/shared/notebook_publish.py`
+  the publish cell (`publish_run`). Each has its own unit tests
+  (`test_notebook_session.py`, `test_notebook_resume.py`,
+  `test_notebook_publish.py`), the cells still run as integration tests, and
+  the AST pins on the moved code read the library's source. The four cells
+  shrink from 318, 109, 184 and 243 code lines to 57, 28, 29 and 13, and the
+  notebook from 1936 code lines to 1162. Each cell binds the globals the
+  later cells read, the run memo (`RUN_DIR`, `_ACTIVE_RUN_ID`,
+  `_RUN_ON_VM_DISK`) stays a kernel global the storage cell passes in, and the
+  library reads `result_bundle`, `plant_contract`, `ancestors`, `config` and
+  `curriculum` through their modules when called, so a test that patches them
+  reaches the call. Side-by-side runs of the old and new cells matched on
+  every scenario in printed lines, refusal messages and their order, files
+  written and provenance calls, except where this change means them to
+  differ (the publish cell's ending, the run-ID rules, the recipe status and
+  the messages' decision ids); only the globals a refused pass leaves bound
+  differ. The chain loop, with its AST pins, the helpers cell and the manual
+  cell stay in the notebook. None of the new modules imports
+  Stable-Baselines3, torch or Colab.
+- **A recipe status on every stage of the stage manifests (decision D-D81
+  (4)).** A schema-v2 `[[stages]]` entry may declare `status` (`tuned`,
+  `pilot` or `held`; `stage_manifest.RECIPE_STATUSES`, with
+  `RECIPE_STATUS_MEANINGS`, `RECIPE_STATUS_LEGEND` and `RECIPE_STATUS_KEYS`),
+  a one-line `status_reason` ending in a full stop, and a `status_doc`, a
+  repository-relative Markdown path with an optional anchor. The loader
+  refuses an unknown status, a status without its reason, a reason or a doc
+  without a status and a malformed doc; under schema v1 the keys are unknown
+  keys. The three `StageEntry` fields compare as no field (`compare=False`),
+  and no digest, generated file or catalog export reads them, so a relabel
+  moves nothing (`test_stage_manifest_status.py` proves it on copies of
+  `configs/` with every status cycled or stripped). All 19 nodes of the eight
+  `stages.toml` files carry a label, proposed for the maintainer's review;
+  every walk is a pilot or held while the walk bars are provisional, and no
+  node is trusted more than its parent. The resolve cell's chain table gains
+  a status column and a legend, and it warns before a held node the session
+  trains (a warning, not a refusal) and notes a pilot one.
+- **The warm-start noise scan confirms its answer on fresh seeds (decision
+  D-D81 (16) and (17)).** After the grid,
+  `environments/shared/scripts/warm_start_noise_scan.py` rolls its answer
+  again on seeds 7042-7081 in one noise stream (`--confirm-seed`,
+  `--confirm-episodes`, `--no-confirm`; a seed the scan also rolls is
+  refused) and reports the panel in its table and in the JSON's
+  `confirmation` block, naming any fall and the next lower grid value as the
+  safer choice; its headline answer is unchanged. Both Compsognathus models
+  now debounce a lift-off over 40 ms (two 0.02 s steps, `lift_off_debounce_s`
+  in the JSON) and start their default grid 1.0 below the learned `log_std`
+  (9 values, `GRID_BELOW_BY_MODEL`); the Allosaurus scan keeps the walk's
+  full 3000 steps, now named by `walk_episode_steps`. The JSON schema stays
+  v1: the new keys are additive.
+- **The site deploy checks the generated species catalog (decision D-D81
+  (30)).** `.github/workflows/deploy.yml`'s build job installs the package
+  with MuJoCo at the canonical version (no test or train extras) and runs
+  `python -m environments.shared.species_catalog --check` before the website
+  build, so a stale `website/src/data/species.generated.json` fails the
+  deploy itself instead of publishing while python-ci fails. No
+  required-checks setting changes (the cleanup plan's decision 18).
 - **The stance certificate and the recovery hand on the checkpoint their gate's
   statistic chooses (decision D-D80).** A `stance_quality_heading/v1` or
   `recovery_quality/v1` stage now chooses among `robust_best_model`,
@@ -3117,6 +3183,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, and its `zero_action_baseline.py` entry is deleted.
 
 ### Migration
+- **18 digest lines moved: the Brachiosaurus walk and its eleven behavior
+  recipes, and the Allosaurus stance's view digests** (decision D-D81 (11)
+  and (31)). The Brachiosaurus walk's `natural_pitch` is now 0.0, so its
+  `task_sha256`, both `stage_config_view_sha256` lines and its reward
+  `summary` and `rounded_values_sha256` move, as do the `task_sha256` lines of
+  the eleven Brachiosaurus behavior recipes, which inherit its `[env]`; the
+  Allosaurus stance no longer declares `stance_probe_spawn_yaw_deg`, so its
+  two view digests move and its task digest does not. No gate, stance,
+  recovery, plant or policy digest moves, and no checkpoint on a current
+  plant is stranded: no Brachiosaurus walk has trained on physics r7. A
+  Brachiosaurus walk trained before this change is refused by its moved task
+  digest.
+- **The SB3 notebook needs a library that has
+  `environments/shared/notebook_session.py`** (decision D-D81 (1)). The
+  storage cell's first statement refuses, before anything is mounted or
+  written, a `REPO_REF` that installed an older library, and says to set
+  `REPO_REF` to `main` or a commit that has the module. A run pinned to an
+  older commit is carried on by opening the notebook at that same commit,
+  which the trainer's refusal of a same-stage resume under a changed recipe
+  now says too, instead of naming only commits without `run_tree.py`.
+- **Two new run-ID refusals** (decision D-D81 (22)). A run of the session's
+  model is not re-entered while a run of another model has its id, and a new
+  id must start with a letter or digit; a new id that a run of another model
+  holds under the other algorithm is refused too, no longer only named in
+  the banner. So the T. rex run `stance6_r10LTSB_s60`, whose id the stray
+  Velociraptor run of 2026-10-27 also has, is no longer re-entered from the
+  notebook: carry its work on in a new run with `TRUNK_FROM` set to it. The
+  command line is unchanged.
+- **Every new `gate_verdict.json` records `sim_dt`** (decision D-D81 (21)).
+  A verdict written before keeps the summary's 0.01 s fallback when the chain
+  loop re-enters it.
 - **Four digest lines moved: the brachiosaurus and dibothrosuchus walks'
   `stage_config_view_sha256` (PPO and SAC)** (decision D-D65).
   `stage_config.json` records the curriculum, which loses
@@ -3775,6 +3872,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **The maintainer's answers of 2026-11-30 are recorded (decision D-D81,
+  `docs/BEHAVIOR_RECIPES_PLAN.md` §6.2).** Thirty-one open choices of a survey
+  of the records and the SB3 notebook were answered. Besides the changes in
+  this release's other entries: the walk pilot is the T. rex walk, trained in
+  the screen tree (`RUN_KIND = "screen"`) from a certified physics-r12 T. rex
+  stance, and its panel freezes the walk bars and the four settings left to
+  the pilot; the T. rex pair trains first, and its walk before its recovery,
+  which waits for a pull request that re-measures the safe set; the
+  Velociraptor certifies its committed recipe first, and the port of the
+  T. rex's LTSB stance recipe follows only a failure; the manual two-pass
+  resume stays (D-D16 (c)); a `gait_symmetry` revision comes before either
+  quadruped walk, bundled with their D-D74 stance revisions, and the
+  Compsognathus robot's D-D74 revision brings floor-truth support and a
+  foot-collision penalty; the Allosaurus stance stays on `stance_quality/v1`
+  as a pilot; promotion waits for the r12 T. rex and r6 Velociraptor stances,
+  two seeds each, the replication-2 bundle promoted; the seal of T. rex run
+  `20261121_175147` is dropped; a late replicate into a complete bundle keeps
+  the hand-typed route; the publish cell's rules, the run index's per-stage
+  reads and one robot model per species are confirmed; the open walk risks
+  wait for each model's first learned walk; and the Triceratops robot keeps
+  one evaluation-noise stream per seeded reset and its 1.10 s window, and its
+  D42 is read as aimed at the steering-recipe option (its design record's
+  D62); the revision of its stance bars, not asked, waits for its first
+  stance run. The
+  row amends D-A15, D-D7, D-D16, D-D62, D-D64 to D-D66, D-D69, D-D72 to
+  D-D75, D-D77 and D-D80, each of which says so; `docs/NEXT_STEPS.md` gives the new order
+  and steps in §3 and closes §7's fourteen questions;
+  `docs/GAIT_QUALITY_PLAN_2026_09.md` gains §19, which closes the overtaken
+  GQ decisions and keeps GQ-3's Brachiosaurus hold, GQ-5, GQ-13, GQ-14,
+  GQ-15 and GQ-17 (its order answered) open, which `docs/NEXT_STEPS.md` §7
+  puts as current choices; and `docs/KNOWN_ISSUES.md` removes the entries this change
+  fixes, updates the rest and re-reads its notebook line numbers.
+- **The SB3 notebook's text cites no decision (decision D-D81 (2)).** Its
+  markdown, comments, docstrings and messages, and the messages of
+  `notebook_session.py`, `notebook_resume.py`, `notebook_publish.py` and
+  `run_tree.py`, name no decision, plan section, date or run; the intro ends
+  with a short glossary (stage and node, check and gate, passed and
+  certified, handoff, trunk, partial and complete bundle, seed replicate,
+  tuned, pilot and held) and one link to the decision table for maintainers. What left the notebook is in
+  `website/docs/training/recipes.md` (a new "Resuming an interrupted stage"
+  section; its knob block copies the configuration cell line for line),
+  `docs/RESULT_BUNDLES.md` (a new "Publishing a run the chain loop left
+  unpublished"), `docs/DRIVE_LAYOUT.md` (the screen tree's rules) and the
+  docstrings of `critic_phase.py` and
+  `policy_loading.sb3_archive_load_preflight`.
+  `environments/shared/tests/test_notebook_text.py` keeps citations out of
+  the notebook and pins what moved. The notebook's markdown falls from 27,626
+  to 18,780 characters and its comments from 35,372 to 17,503. Messages
+  change only to drop a citation: the configuration cell's
+  `BEHAVIOR = "auto"` refusal and the storage cell's refusal of a new
+  `RUN_ID` with other characters drop their dates, and the publish cell's two
+  refusals drop their decision ids.
+- **The publish cell reports a run already published and skips it (decision
+  D-D81 (3)).** With `PUBLISH_RUN = True` left on in a session whose chain
+  loop published the run, the cell raised its refusal of a complete run,
+  which stopped Run all before section 9 released the runtime. It now prints the
+  old message, which still gives the hand-typed route for a late replicate,
+  with "Run all goes on", writes nothing and returns. A complete run is still
+  never rewritten, an unreadable manifest still raises, and every other
+  refusal still comes before anything is written.
+- **The storage cell's run-ID rules (a) to (d) (decision D-D81 (22)).** In
+  `environments/shared/run_tree.py`, which stays standard-library only:
+  `run_id_namesakes`, `refuse_run_id_of_another_model`,
+  `new_run_id_characters_ok` and `new_run_id_start_ok`. A new explicit
+  `RUN_ID` that a run of another model holds under either algorithm is
+  refused with D-D75's message; a run of the session's model is not
+  re-entered while a run of another model has its id, and the refusal offers
+  a new id with `TRUNK_FROM` set to the run (`../<tree>/<id>` from a screen or
+  quick test); a new id keeps to ASCII letters, digits, `_` and `-`, as
+  before, and starts with a letter or digit, the refusal offering the id
+  without its leading `-` or `_`. The banner notes a re-entered id that
+  starts with one. They run before anything is written, in the old order.
+  `docs/DRIVE_LAYOUT.md` and the recipes page state them.
+- **The Brachiosaurus walk's pitch reference is the stance's, and its
+  collapse floor is re-derived (decision D-D81 (31)).** Its `natural_pitch`
+  was -0.15, which was not intentional; at 0.0 only its nosedive term moves.
+  Re-measured with the earlier scripts: the zero-action statue reads
+  2501.32 +/- 481.57 over 40 episodes (2359.75 before), its cruise family
+  2364.24 +/- 10.16 and stand family 4194.66, so by the midpoint rule of
+  decision D-D65 (1) `collapse_peak_floor_reference = 2501.3` and
+  `collapse_peak_floor_fraction = 1.18`, a floor of 2951.5 (was 1.20 x
+  2359.7 = 2831.6), between a stander's 9- and 10-stand 2913.4 and 2974.4.
+  The matched reference walk is expected at 4098.7 (1.39 x the floor), and
+  under the committed commands at 2982.3, which now arms the floor on the
+  family means from 4 stands (68% of seeds). The TOML comments, the species
+  tests (`test_locomotion_walk.py`) and `test_walk_stand_block.py`, which no
+  longer lists `natural_pitch` as a deliberate difference, are updated. The
+  D-D60 pilot rollout golden replays the Brachiosaurus `follow_direction`
+  pilot with its captured -0.15 (`WALK_VALUES_AT_CAPTURE`), so it stays a pin
+  on the pipeline's code.
+- **The Allosaurus stance declares no heading probe, as a pilot on its
+  one-heading gate (decision D-D81 (11)).** Its zero-action statue falls in
+  every episode, so the report-only heading probe measured nothing on this
+  plant and there are no bars for the six-heading certificate:
+  `configs/allosaurus_fragilis/anatomical/stance.toml` drops
+  `stance_probe_spawn_yaw_deg`, says why, and keeps `stance_quality/v1`.
+  `test_stance_heading_probe.py` and `test_run_index.py` expect no probe on
+  it.
 - **A floor-truth stance's or a frozen-null recovery's in-training evaluation
   rolls the same episodes every time (decision D-D80 (3)).** Its evaluation
   env is reseeded with the run's evaluation seed (`seed + 1000`,
@@ -7941,6 +8136,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+- **A node the chain loop re-enters from its verdict reports its own control
+  step (decision D-D81 (21)).** `gate_verdict._PERSISTED_STAGE_RESULT_KEYS`
+  gains `sim_dt`, so the same-run REUSE branch hands `write_training_summary`
+  the Compsognathus pair's 0.02 s step: a reused 1000-step node reads
+  20.00 s of sim time, not 10.00 s. No digest moves. A verdict
+  `backfill_gate_verdict.py` writes records the 0.01 s fallback on the
+  Compsognathus pair (`docs/KNOWN_ISSUES.md`), so the publish cell
+  (`notebook_publish.publish_run`) takes each node's step from a bare env of
+  its task even when the verdict records one, as it did before.
+- **No spurious `stance_probe_filter_hz` warning (decision D-D81 (23)).**
+  The five stances judged by a stance gate that declare no filter probe (the
+  Velociraptor's, both Compsognathus models', the Allosaurus's and the
+  Triceratops robot's) logged "stance_probe_filter_hz entry is not a number:
+  None; ignoring it" at their end. `stage_artifacts._probe_cutoffs` now returns no cutoff for an
+  undeclared key and logs nothing; a declared value that is not a number
+  still warns.
+- **A session the Colab cap cuts off records its training time (decision
+  D-D81 (9)).** `train()` wrote `run.duration_seconds` only at the final
+  save, so a capped segment dropped out of the run's total. It now also
+  writes it at every periodic checkpoint
+  (`curriculum.CheckpointCadenceCallback`, appended last to the callbacks),
+  as the earlier sessions' sum plus this session's time, so a resume does not
+  count the capped segment twice; a failed write is logged and never stops
+  training. The command line's curriculum nodes, which never resume, are
+  unchanged.
+- **The Velociraptor's missing evaluation recorder is given its real reason
+  (decision D-D81 (26)).** `docs/TRAINING_ARTIFACT_PRESENTATION.md` said the
+  Velociraptor has "no head-tip site, no neck hinge", untrue since physics
+  r5; the recorder reads box pads, and its feet are capsules. The gap itself
+  stays, as D-D46 decided.
 - **The command-blind warm start reads a critic that keeps the episode phase.**
   A live walk warm-started from a command-free stance whose critic reads the
   phase, with `[ppo] critic_phase` on the walk too (the anatomical

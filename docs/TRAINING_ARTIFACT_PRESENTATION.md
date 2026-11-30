@@ -758,13 +758,18 @@ leg without a hip roll hinge. Where the recorder runs:
 | Compsognathus longipes (Robot) | `head_tip` | `nan` (no neck hinge) | `nan` | `r`, `l` (`right_hip_roll`, `left_hip_roll`) |
 | Dibothrosuchus elaphros | `snout_tip` | `neck_pitch` | `head_pitch` | `fr`, `fl`, `rr`, `rl` |
 
-The Velociraptor mongoliensis (Anatomical) (no head-tip site, no neck
-hinge; hip rolls on both legs) and the Brachiosaurus altithorax
+The Velociraptor mongoliensis (Anatomical) (`head_tip`, `neck_pitch`,
+`head_pitch`, hip rolls on both legs) and the Brachiosaurus altithorax
 (Anatomical) (`head_tip`, `neck_1_pitch` to `neck_4_pitch`,
-`head_pitch`, four hip rolls) have no box pad, so their evaluations run no
+`head_pitch`, four hip rolls) have every input these columns read, but
+neither has a box pad: the evaluation recorder is attached for the pad
+telemetry, which reads box soles, and the Velociraptor's feet are rounded
+capsule pads and the Brachiosaurus's ellipsoids. So their evaluations run no
 recorder and their ledgers hold none of the recorder's columns, these
 included. The maintainer's decision of 2026-10-25 17:42 UTC keeps that gap rather
-than attach a recorder for the posture columns alone, and the callback
+than attach a recorder for the posture columns alone (D-D46), and kept it again
+on 2026-11-30 for the Velociraptor, whose head-tip site and neck hinge came
+with its physics r5; the callback
 names none of them there either: `StageAwareEvalCallback.posture_columns`
 is empty on a model whose evaluation runs no recorder, as on one it cannot
 describe. Like the saturating-actuator columns, these are not

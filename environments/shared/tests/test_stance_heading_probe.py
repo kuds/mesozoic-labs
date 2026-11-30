@@ -36,14 +36,22 @@ from environments.shared.reporting.stance_report import (
 from environments.shared.species_names import model_entry, model_ids
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
+from .notebook_cells import REPO_ROOT
+
 #: Each model's gait, from the species manifest: every biped's stance without the six-heading certificate declares
-#: the heading probe, every stance with it declares none (the certificate replaces it, D-D32), and no other model's
-#: stance declares it, so a new model lands in one of the three tests below.
+#: the heading probe (but the pilot stances below), every stance with it declares none (the certificate replaces it,
+#: D-D32), and no other model's stance declares it, so a new model lands in one of the tests below.
 _GAITS = {model_id: model_entry(model_id)["gait"] for model_id in model_ids()}
 _CERTIFIED = {
     model_id
     for model_id in _GAITS
     if load_stage_config(model_id, "stance")["curriculum_kwargs"].get("gate_kind") == "stance_quality_heading/v1"
+}
+#: Bipeds whose stance declares neither the certificate nor the probe, with the reason: the maintainer's answer of
+#: 2026-11-30 for the Allosaurus, whose zero-action statue falls in every episode, so the probe (read against a
+#: standing control) measures nothing on its plant and the certificate has no statue panel to take its bars from.
+_PILOT_WITHOUT_PROBE = {
+    ModelId("allosaurus_fragilis", "anatomical"): "zero-action statue falls in every episode",
 }
 
 
@@ -211,7 +219,11 @@ class TestProbeTable:
 
     @pytest.mark.parametrize(
         "model_id",
-        sorted(m for m, gait in _GAITS.items() if gait == "Bipedal" and m not in _CERTIFIED),
+        sorted(
+            m
+            for m, gait in _GAITS.items()
+            if gait == "Bipedal" and m not in _CERTIFIED and m not in _PILOT_WITHOUT_PROBE
+        ),
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
     def test_the_probe_key_is_a_diagnostic_declared_by_every_biped_stance_without_the_certificate(self, model_id):
@@ -221,6 +233,17 @@ class TestProbeTable:
         curriculum = load_stage_config(model_id, "stance")["curriculum_kwargs"]
         assert curriculum["stance_probe_spawn_yaw_deg"] == [-90.0, -45.0, 45.0, 90.0]
         assert declares_heading_probe(curriculum)
+
+    @pytest.mark.parametrize("model_id", sorted(_PILOT_WITHOUT_PROBE), ids=lambda m: f"{m.species}-{m.embodiment}")
+    def test_a_pilot_stance_whose_statue_falls_declares_neither_the_probe_nor_the_certificate(self, model_id):
+        """The Allosaurus (2026-11-30): stance_quality/v1 without the heading probe, and the TOML says why."""
+        assert _GAITS[model_id] == "Bipedal" and model_id not in _CERTIFIED
+        curriculum = load_stage_config(model_id, "stance")["curriculum_kwargs"]
+        assert curriculum["gate_kind"] == "stance_quality/v1"
+        assert "stance_probe_spawn_yaw_deg" not in curriculum
+        assert not declares_heading_probe(curriculum)
+        toml = (model_id.path(REPO_ROOT / "configs") / "stance.toml").read_text()
+        assert _PILOT_WITHOUT_PROBE[model_id] in " ".join(line.lstrip("# ") for line in toml.splitlines())
 
     def test_the_heading_free_stances_declare_the_certificate_and_no_probe(self):
         """The maintainer's approval of 2026-10-11 (D-D32): T. rex and the anatomical compsognathus; the velociraptor

@@ -42,6 +42,16 @@ statistics would first see ``settled`` constant 0 (variance ~1e-8 until an episo
 then normalise to the clip) and would keep moving the critic's input.  The screen froze those slots at mean
 0 / variance 1, the same input up to the factor 1 / sqrt(1 + 1e-8).
 
+In the SB3 notebook.  ``CRITIC_PHASE = True`` makes the resolve cell write ``[ppo] critic_phase = true`` into every
+node of the chain (``notebook_session.resolve_chain``), so each trained node's ``stage_config.json`` and
+``hyperparameters_sha256`` record it, and a resume must set it again.  A same-stage resume refuses a checkpoint
+whose critic reads another phase, or none.  A warm start into the next node never does: into a node without the
+option the parent's three phase inputs are dropped from the critic (``run.critic_phase_dropped``), and into a node
+with it a parent whose critic reads another phase (the walk's discount is not the stance's) or none is given the
+node's, starting at zero (``run.critic_phase_rephased``); the actor is unchanged either way.  A certified node the
+chain loop reuses keeps the setting it was trained with, whatever the session sets: a note says so, never the
+``RETRAIN_FROM`` warning a real recipe edit gets.
+
 This module is numpy only (the no-SB3 CI legs import it).
 """
 

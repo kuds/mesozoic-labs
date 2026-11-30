@@ -47,11 +47,15 @@ commit 4f92d2b0, where D57 reads "amended (D58)") were decided before commit 5 w
 commit 5 lands on that head, and its gates compare with 02d5551e. D60 and D61 (29 Nov 2026, as at build commit 98db2932,
 where D55 reads "amended (D61)") were decided at the D54 review, after commit 5 was built on that head: they change only
 the stance's optional keys (§8.6, §8.12 item 2, §8 "Built in commit 5") and the route of the first stance (§8.6,
-"Training cost"); no notebook changes. D45, D47 and D48 (the no-spend checks, a battery cut-off, the room temperature of
+"Training cost"); no notebook changes. D62 (30 Nov 2026) is the owner's answer to three points this record left open,
+given on main with the maintainer's other answers of that day (main's decision D-D81, its items (12), (27) and (28))
+and recorded here as the next row of this series, with a note that D40's revision was listed that day but not asked,
+since it waits on the first stance run's panel (D-D81 (32)); this record cites no build commit for it. It changes no code,
+config or digest. D45, D47 and D48 (the no-spend checks, a battery cut-off, the room temperature of
 the heat rules) and D59 (the size after the 50-80 cm study) are outside the port. Where this record gives D32's scope,
 it uses D53's text.
 
-| Row | Decision (D32, D39, D50-D58, D60 and D61 in the log's words, with no PR number; the others condensed from the log's question and decision) | How this design meets it |
+| Row | Decision (D32, D39, D50-D58, D60 and D61 in the log's words, with no PR number; D62 in the words of main's D-D81; the others condensed from the log's question and decision) | How this design meets it |
 |---|---|---|
 | D32 (amended by D53) | **Also randomisation and noise**: the 60 cm robot becomes a main-pipeline model (Triceratops horridus, robot embodiment) on the main pipeline's own stance and walking stages, with the servo delay (D33), and mass, friction, servo-gain and force-limit randomisation and sensor noise as opt-in shared features, off by default for every existing model. Steering commands and heat costs stay in the build stack for now | D53's text governs (its row, below). §8 adds the model on main's stance and walk; §5-§7 add the features with `None`/`False` defaults; the walk follows main's whole-episode command (§8.6) and the recipes are main's own (§8.7), as D53 ports them; none of the build's steering or heat costs is ported (§11) |
 | D33 | Delay opt-in for all models, off by default; on for the 60 cm robot with 0-20 ms drawn per episode in training and a fixed 10 ms in evaluation | §5: `actuation_delay_range_s = [0.0, 0.020]`, `actuation_delay_eval_s = 0.010` in every robot stage and recipe; drawn in trainer rollout envs only (§4.3) |
@@ -77,6 +81,7 @@ it uses D53's text.
 | D58 | **Merge main 02d5551e into the PR now, before commit 5**: in a separate worktree, so the commit 5 build is not disturbed; every gate rerun against 02d5551e before the push (no force-push, no rewrite). The PR still carries commit 5 (D57); commit 5 is merged onto the new head when built and checked, and its gates are rerun against 02d5551e | §3, "Merged with main 02d5551e": main 02d5551e is merged into the branch in a worktree of its own and every gate is rerun against it; commit 5, built on e94efee9 and checked there against a232da31, is merged onto that head, and on the tree after that merge its gates compare with 02d5551e (§3, row 5; §9) |
 | D60 | **Approve the 12 as written** (the five copied bars, the five measured on the statue, D52's 900 reward and 95 % full-horizon rails); **add four optional checks at the T. rex's values**: `max_foot_contact_fraction` 0.02 (statue 0), `max_phantom_support_fraction` 0.05 (statue 0), `max_nonfoot_load_fraction` 0.02 (statue 0), `max_episode_yaw_change_deg` 25.0 (statue 0.6); **no statue-relative reward rail**. The first stance run is judged on these, fixed before it; D40's revision follows it, as D54 sets out. The tightest bar, the 0.8 mm window drift, is kept: if a stance that looks sound fails on it, it is revised after that run | §8.6 ("The certificate's optional keys" and the statue-relative rail), §8.12 item 2 and §8, "Built in commit 5" ("The owner's review (D60, D61), 29 Nov 2026"): `configs/triceratops_horridus/robot/stance.toml` keeps the twelve as written and declares the four beside them at the T. rex's values (at e94efee9, as §8 cites it: `configs/tyrannosaurus_rex/anatomical/stance.toml:807-811`, `:877`), each with the statue's worst value on the 28 Nov 2026 panels (0, 0, 0 and 0.594 deg in sample; 0, 0, 0 and 0.658 deg out of sample); `min_avg_reward_statue_ratio` stays out, and `test_robot_env.py` pins the sixteen in `STANCE_BARS` and that absence. None of the other candidates is taken. D60 does not touch the rest: the four sole bars stay excluded (unmeasured on this foot) and the hop watch stays not taken (the implementer's choice; the owner did not ask for it at the D54 review). The bars stay provisional (D40); D40's revision follows the first stance run (D54) |
 | D61 | **The notebook as it is**: `N_ENVS = 4`, one process; if the session cap stops the stance, it is continued in a second session with the notebook's resume (`RESUME_STAGE = "stance"`). Amends D55: the README does not ask for 8. No notebook change | §8.6 ("The first run", "Training cost") and §8, "Built in commit 5" (the training-speed item): the README keeps the notebook's `N_ENVS = 4` in one process, gives the projection (about 16-24 h on Colab before the certificate and the bundle, scaled from the sandbox: a projection, not a measurement on Colab) and the notebook's resume (its section 5, `RESUME_STAGE = "stance"`) for a stance the cap stops, and does not ask for 8; `notebooks/sb3_training.ipynb` is unchanged. The samples per update stay half the build's, the declared deviation of §8.6 |
+| D62 | **Confirm the reading of D42; accept the landed changes**: D42's "no shared test changes" was aimed at the other option, exempting the two steering recipes, and the shared test changes that came with the robot are accepted (D-D81 (28)). **Keep one stream per seeded reset** for the evaluation noise (D-D81 (12)). **Keep the bipeds' Froude branch, 1.10 s**, for the walk's tracking window (D-D81 (27)). Not asked, but listed that day as waiting on data: D40's revision of the stance bars, which follows the first stance run's panel (D-D81 (32), D54) | §8.9 and §11: the shared test changes stand as made, the terrain-scale test's control step among them, and D42's strict reading is no longer open; §7 and §3 ("After this PR: main's decision D-D80"): the noise stays one stream per seeded reset, so no task hash moves, the handoff choice and the certificate stay paired per seed in full and only the reward ranking of `best_model` and `robust_best_model` stays partly unpaired on noise; §8.6: `tracking_window_s = 1.10` stays, and the learned stride is checked against it after the first walk; §8.6 and §8.12: the first stance run is judged on the bars D60 approved, and D40's revision follows that run (D54). Records only |
 
 ## 3. Landing order
 
@@ -307,6 +312,7 @@ above are left as written, and where they differ this note holds (locations at t
   of the a232da31 note is exact for the plants and the delay, and for the noise only while episode lengths agree.
   One noise substream per episode would pair it in full, but moves the robot's task hash (the noise's
   implementation id is fingerprinted, `task_fingerprint.py:365`); D-D80's amendment leaves that to the owner.
+  **Decided (D62, 30 Nov 2026):** one stream per seeded reset is kept, and no task hash moves.
 - **The stance's handoff (§6, "Draws"; §8.6).** It is chosen as the walk's is: after the final save, train_base's
   end-of-training block (`train_base.py:2278`, and the JUDGE branch for a missing choice) rolls each distinct
   candidate (`robust_best_model`, `best_model`, the final pair) on a 40-seed six-heading grid from seed 2042
@@ -1460,7 +1466,8 @@ one, a recorded deviation. A warm-up that skips the SAC reseed at 0 would be a s
   (`frame_skip = 10 if compsognathus else 5`, `test_behavior_recipes.py:191-193`), which gives the robot 1250 x 5 x
   0.001 = 6.25 s, not 25 s, so it must read the model's own `frame_skip` and timestep (§8.9). That is an every-model
   generalisation a 1 ms model needs whatever recipes ship, not an exemption; if D42 is read strictly it is the owner's
-  to confirm (§11).
+  to confirm (§11). **Decided (D62, 30 Nov 2026):** the owner confirmed this reading and accepted the shared test
+  changes as made.
 - **What they inherit.** `read_recipe` copies the walk's `[env]` raw under the recipe's own, and nothing else: no
   `[commands]`, stand block, `[ppo]`, `[sac]` or `[curriculum]` (`train_behaviors.py:155-159`). So `frame_skip`,
   `timestep` and the whole feature block reach every recipe from the walk, and each recipe's `[env]` holds only
@@ -2481,7 +2488,10 @@ was held on 29 Nov 2026 (D60). What is still open follows them.
 route of the first stance were decided on 29 Nov 2026 (D60, D61; the second item below). The owner's next decision is
 D40's revision after the first stance run (D54). D42's strict reading (below) is still the owner's to give, and no row
 answers it; it does not hold up the first stance run, since the record keeps its reading and the one shared test
-change it bears on is put to main's maintainer with the others (below).
+change it bears on is put to main's maintainer with the others (below). **Decided (D62, 30 Nov 2026):** D42 is
+read as this record reads it, and the questions put to main's maintainer below are answered. D40's revision was listed
+that day but not asked (D-D81 (32)): it and the check of the learned stride against the window after the first walk
+are what stays open, and both wait on a run.
 
 - Measured in commit 5 (§8.12; the outcomes are in §8, "Built in commit 5"): the four-foot check, and so the stance
   kind (item 1, D52); the stance bars on the statue panel (item 2, D54; reviewed, D60); the training speed (item 3,
@@ -2507,7 +2517,7 @@ change it bears on is put to main's maintainer with the others (below).
   the two steering recipes, so the one shared test change the recipes need, the terrain-scale test's control step
   (§8.7, §8.9), is made. No row answers whether D42 was meant strictly (D42, 27 Nov 2026, is the row itself; D53 cites
   it only for the recipes, and D60 and D61 do not touch it), so the record keeps its reading, and a strict reading is
-  still the owner's to give.
+  still the owner's to give. **Decided (D62, 30 Nov 2026):** the reading is confirmed; the change is made and accepted.
 - For main's maintainer, asked with commit 5: whether a new model may land on `reward_and_length/v1` and still get a
   stance session (only if D52's fallback is taken; `docs/NEXT_STEPS.md` §3, D-D74); which branch of D-D64's window
   rule a quadruped with no reference walk takes (the bipeds' Froude branch is used, 1.10 s, §8.6); and the shared test
@@ -2530,6 +2540,9 @@ change it bears on is put to main's maintainer with the others (below).
   - a TRI branch for the leg tops in `test_gait_morphology.py` (`:231-234`): its leg tops are `<label>_roll_yoke`,
     not `<label>_thigh`;
   - and any further failure the whole suite shows.
+- **Decided (D62, 30 Nov 2026), for main's maintainer's questions above:** the window keeps the bipeds' Froude
+  branch, 1.10 s, and the shared test changes of §8.9 are accepted as made; the question of `reward_and_length/v1`
+  is moot, since the four-foot check passed.
 - After the first walk: its learned stride against the 1.10 s window, which the bipeds' Froude rule set with no
   reference walk on this plant (a stride longer than the window raises the boxcar's residual sway steeply, D-D64 (1));
   a change to the window trains the walk again (§8.6).

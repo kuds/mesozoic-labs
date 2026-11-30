@@ -6,7 +6,8 @@ None of the three names has a live meaning left in the library, the tests, the
 stage TOMLs, the SB3 notebook or the build and CI configuration, so a line that
 names one must say that it is retired ("retired" or "D-D17") on that line or
 the one before or after it, so that rewrapping a history note does not fail
-the check. The names are matched with their capitals: MuJoCo's ray casts, the
+the check. In the SB3 notebook only "retired" counts: its text names no
+decision (test_notebook_text). The names are matched with their capitals: MuJoCo's ray casts, the
 MJCF ``vertex`` attributes, the harness's blocked ``ray`` module and the kept
 ``_report_hpt_metrics`` identifier are all lowercase.
 
@@ -28,6 +29,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 RETIRED_TUNING_NAMES = re.compile(r"\b(?:Vertex|Ray|HPTs?)\b|\b(?:VertexAI|RayTune)")
 RETIRED_MARKERS = ("retired", "D-D17")
+#: The SB3 notebook names no decision, so there a history note is marked by the word alone.
+NOTEBOOK_MARKERS = ("retired",)
+NOTEBOOK = Path("notebooks") / "sb3_training.ipynb"
 
 
 def _living_files() -> list[Path]:
@@ -42,22 +46,26 @@ def _living_files() -> list[Path]:
     return files
 
 
-def _unmarked_mentions(text: str) -> list[tuple[int, str]]:
+def _unmarked_mentions(text: str, markers: "tuple[str, ...]" = RETIRED_MARKERS) -> list[tuple[int, str]]:
     """``(line number, line)`` of each mention with no marker on it or on the line before or after it."""
     lines = text.splitlines()
     return [
         (index + 1, line)
         for index, line in enumerate(lines)
         if RETIRED_TUNING_NAMES.search(line)
-        and not any(marker in near for near in lines[max(index - 1, 0) : index + 2] for marker in RETIRED_MARKERS)
+        and not any(marker in near for near in lines[max(index - 1, 0) : index + 2] for marker in markers)
     ]
+
+
+def _markers(path: Path) -> "tuple[str, ...]":
+    return NOTEBOOK_MARKERS if path.relative_to(REPOSITORY_ROOT) == NOTEBOOK else RETIRED_MARKERS
 
 
 def test_the_retired_tuning_routes_are_named_only_as_retired() -> None:
     unmarked = [
         f"{path.relative_to(REPOSITORY_ROOT).as_posix()}:{number}: {line.strip()}"
         for path in _living_files()
-        for number, line in _unmarked_mentions(path.read_text(encoding="utf-8"))
+        for number, line in _unmarked_mentions(path.read_text(encoding="utf-8"), _markers(path))
     ]
     assert not unmarked, (
         "these lines name Vertex AI, Ray Tune or the HPT report, which D-D17 retired, without saying so on the "
@@ -109,3 +117,9 @@ def test_a_marker_counts_only_on_the_mention_or_a_line_beside_it() -> None:
     assert _unmarked_mentions("a\nlog HPT eval\nb\nretired") == [(2, "log HPT eval")]
     assert _unmarked_mentions("retired\n\nthe Ray Tune worker") == [(3, "the Ray Tune worker")]
     assert _unmarked_mentions("the Ray Tune worker\n\nD-D17") == [(1, "the Ray Tune worker")]
+    # In the SB3 notebook a decision id is no marker: the word is.
+    assert _markers(REPOSITORY_ROOT / NOTEBOOK) == ("retired",)
+    assert _unmarked_mentions("since D-D17 there is no\nHPT report", _markers(REPOSITORY_ROOT / NOTEBOOK)) == [
+        (2, "HPT report")
+    ]
+    assert _unmarked_mentions("the retired\nHPT report", _markers(REPOSITORY_ROOT / NOTEBOOK)) == []

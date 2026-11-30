@@ -16,12 +16,21 @@
 
 schema = "mesozoic.stage-manifest/v2"
 
+# Each node's status says how far its recipe can be trusted: tuned (recipe and bars settled; it trains to
+# certify), pilot (trainable, but its bars or recipe are provisional, so a result may need retraining) or held
+# (it waits on a named change; do not train it for a result), with a one-sentence reason and the doc that records
+# it. The SB3 notebook's resolve cell prints them in its chain table and warns before a held node trains; no
+# digest reads them.
+
 [[stages]]                       # quiet stance
 id = "stance"
 config = "stance.toml"
 legacy_number = 1
 recipe = "stance"
 deliverable = true               # stance_quality/v1
+status = "held"
+status_reason = "The stance waits for the robot's revision that judges it on the six-heading certificate with bars from its own statue panel, pays support on floor contact and penalises foot collisions."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]                       # balance under pushes
 id = "recovery"
@@ -29,6 +38,9 @@ config = "recovery.toml"
 warm_start_from = "stance"
 recipe = "recover"
 deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
+status = "held"
+status_reason = "Recovery trains only from a certified stance, which waits for the robot's stance revision."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]
 id = "locomotion"
@@ -37,3 +49,6 @@ legacy_number = 2
 warm_start_from = "stance"       # the previous advancing entry, as the v1 reader derived
 recipe = "walk"
 deliverable = true
+status = "held"
+status_reason = "The walk trains only from a certified stance, which waits for the robot's stance revision."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"

@@ -194,13 +194,15 @@ stage's training records. The run block also always records
 `hyperparameters_sha256` and, when set, a `label`; `train_base.train` (the
 CLI `train` subcommand and the notebook's `train_stage`) and the CLI
 `curriculum` (each node it trains) add `duration_seconds` at the stage's final
-save (decision D-A15): the training time of the sessions that reached a final
-save in this stage directory. A same-stage resume into the same directory adds
-its session; a session stopped before its final save records nothing, so an
-interrupted-then-resumed notebook node reports the resumed session only, and a
-CLI resume into a fresh directory records its own session. A curriculum node
-never resumes, and a Ctrl-C saves it, so it records the one session that
-trained it.
+save (decision D-A15), and `train_base.train` also at every periodic
+checkpoint: the training time of the sessions in this stage directory, each
+counted to its final save or, for a session stopped before one, to its last
+periodic checkpoint (nothing when it wrote none). A same-stage resume into the
+same directory adds its session to the recorded sum, so an
+interrupted-then-resumed notebook node counts the interrupted session up to
+its last checkpoint, once; a CLI resume into a fresh directory records its own
+session. A curriculum node never resumes, and a Ctrl-C saves it, so it records
+the one session that trained it.
 
 A stage directory written by `environments/shared/scripts/widen_checkpoint.py`
 (BEHAVIOR_RECIPES_PLAN §4.6 "Widening instead of retraining"; decisions D-C8,
@@ -419,9 +421,11 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   bundle stays immutable, and a re-run that would change anything else is
   still refused.  In the SB3 notebook a session that reuses every node
   writes no bundle, so a `partial` run is written again by its publish cell
-  (`PUBLISH_RUN = True`, [Colab workflow](#colab-workflow)), a chain stopped
-  at a failed node included; that cell refuses a `complete` run, so a
-  complete bundle's replication record is regenerated only by a hand-typed
+  (`PUBLISH_RUN = True`,
+  [Publishing a run the chain loop left unpublished](#publishing-a-run-the-chain-loop-left-unpublished)),
+  a chain stopped at a failed node included; that cell leaves a `complete`
+  run as it is, so a complete bundle's replication record is regenerated only
+  by a hand-typed
   `save_run_bundle(chain_results(), model_id=MODEL_ID)` call once the chain
   loop has re-entered the run, in a session run up to the chain loop rather
   than Run all, which ends in the notebook's auto-disconnect.  A key naming
@@ -458,61 +462,6 @@ independent experiment. SB3's chain runs in one ordered notebook session
 because its stage objects are kept in memory; the bundle is saved after every
 node the chain loop trains or judges, growing from `partial` to `complete`
 when the target certifies.
-
-A node the chain loop reuses from the run's own records writes nothing, so a
-session that reuses every node writes no bundle. The notebook's publish cell,
-after the chain loop (section 6, `PUBLISH_RUN = True`; the maintainer's
-decision of 2026-11-26), writes the training summary and the bundle from the
-run's own records with the chain loop's two calls, then validates the bundle
-and prints its status and what it certified. It is for a run cut off after
-its last verdict but before its bundle (a stance node's probes run last and
-are report only, so a runtime lost during them leaves the verdict, the stage
-summary, figures and replays, and no `summary.json`, `collected_results.csv`
-or `artifact_manifest.json`), and for a `partial` run re-entered to count a
-replicate that certified later. A `partial` run usually holds a failed node,
-on which the chain loop raises, so the cell is run without it: every cell
-above section 5, then the publish cell, with `BEHAVIOR` and the other knobs
-as the run's session had them, and last the auto-disconnect cell (section
-9), which in Colab flushes Drive's buffered writes before it releases the
-runtime (with `AUTO_DISCONNECT = False`, `drive.flush_and_unmount()` does
-the flush by hand).
-
-It trains, judges and probes nothing and changes no stage file. It walks the
-chain as the chain loop does: root first, an ancestor's `ancestors/<id>/`
-record standing for it (the target never, D-A18), and stopping after the
-first failed verdict, where the chain loop halted after its write. Every
-other node it meets on the chain must hold a `gate_verdict.json` in its stage
-directory (found as the reuse rule finds one, `stage_dir_candidates`), whose
-`stage_result` re-enters the bundle, as the chain loop's reuse of a node of
-this run does. Before it writes anything it refuses a `complete` run (it is
-published and immutable; the cell's message says how a late replicate is
-counted into one), a `BEHAVIOR` whose target differs from the
-`target_deliverable` the run's `provenance.json` records (it would retarget
-the run, and a shallower target seals it `complete` without the nodes below),
-a run that holds no node of the model, neither a stage directory nor an
-`ancestors/` record (usually `RUN_ID = ""` in a fresh runtime, where the
-storage cell opens a new run), a node on the chain that is neither judged nor
-recorded (the chain loop judges
-or trains it first), a node judged in the run that the bundle would leave
-out (off the chain, or below the failed node), and a node whose verdict
-passed but whose stage directory no longer hands on the pair the verdict
-hashes (`select_handoff_checkpoint`, as the chain loop's reuse checks it; on
-the command-driven walk, the six-heading stance and the recovery the pair
-its handoff choice, `models/handoff_choice.json`, names, decisions D-D61 and
-D-D80). The walk node
-re-enters from its `command_tracking/v1` verdict, and the writer re-derives
-its pass from `command_tracking_panel_selected.csv`. A run that never wrote a
-bundle records no target, so for it the cell trusts `BEHAVIOR`. A missing
-report-only file, such as a probe the cut-off skipped, does not block it. A
-stage result recorded under another root (a run copied off Drive) is found
-again from its verdict's stage-directory-relative, hash-bound pair, and each
-node's control step, which a verdict does not record, comes from a bare env of
-its task, so the summary's sim time is right for the Compsognathus pair (0.02
-s). A bundle write the writer refuses puts the summary back. In a new
-runtime the storage cell appends its session to a `partial` run's
-`provenance.json`, which the verify cell then refuses
-([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publish cell rebuilds the bundle
-over it.
 
 `publication_gate_passed` is the promotion decision recomputed from the fixed
 publication evaluation and the frozen stage thresholds. A recorded pass must
@@ -572,6 +521,104 @@ inside a run (`result_bundle.refuse_output_inside_run`:
 target in a run whose bundle is `complete`, and
 `harnesses/freeze_recovery_gate.py` refuses such a run and a stage directory
 that holds `gate_verdict.json`, `--replace` or not.
+
+### Publishing a run the chain loop left unpublished
+
+A node the chain loop reuses from the run's own records writes nothing, so a
+session that reuses every node writes no bundle. The notebook's publish cell,
+after the chain loop (section 6, `PUBLISH_RUN = True`; the maintainer's
+decision of 2026-11-26), writes the training summary and the bundle from the
+run's own records with the chain loop's two calls, then validates the bundle
+and prints its status and what it certified. It reads the run's records, not
+the chain loop's state (`notebook_publish.publish_run`). It is for two kinds
+of run:
+
+- a run cut off after its last verdict but before its bundle: a stance
+  node's probes run last and are report only, so a runtime lost during them
+  leaves the verdict, the stage summary, figures and replays, and no
+  `summary.json`, `collected_results.csv` or `artifact_manifest.json`;
+- a `partial` run re-entered to count a seed replicate that certified after
+  its bundle was written (decision D-B10), usually one whose chain stopped at
+  a failed node.
+
+To publish one:
+
+1. Set `PUBLISH_RUN = True`, `RUN_ID` to the run, and every other knob of the
+   configuration cell as the run's session had them: `SPECIES`,
+   `EMBODIMENT`, `BEHAVIOR`, `ALGORITHM`, `SEED`, `N_ENVS`, `RUN_KIND`,
+   `QUICK_TEST` and `TRUNK_FROM`. `BEHAVIOR` matters most: it sets the chain
+   and the target, and a run that never wrote a bundle records no target, so
+   for it the cell trusts `BEHAVIOR`.
+2. Run every cell above section 5 (in Colab, select section 5's first cell
+   and choose Runtime > Run before), then the publish cell. Skip the resume
+   cell and the chain loop: the chain loop raises on a failed node, which
+   most `partial` runs hold, and trains the target node when the run lacks
+   it. Run all works too when every node of the chain passed (a run cut off
+   before its bundle).
+3. Run the auto-disconnect cell (section 9) last: in Colab it flushes Drive's
+   buffered writes of the bundle before it releases the runtime. With
+   `AUTO_DISCONNECT = False`, run
+   `from google.colab import drive; drive.flush_and_unmount()` before you
+   delete the runtime, which can otherwise lose the tail of a file written in
+   the session.
+
+It trains, judges and probes nothing and changes no stage file. It walks the
+chain as the chain loop does: root first, an ancestor's `ancestors/<id>/`
+record standing for it (the target never, D-A18), and stopping after the
+first failed verdict, where the chain loop halted after its write. Every
+other node it meets on the chain must hold a `gate_verdict.json` in its stage
+directory (found as the reuse rule finds one, `stage_dir_candidates`), whose
+`stage_result` re-enters the bundle, as the chain loop's reuse of a node of
+this run does. The walk node re-enters from its `command_tracking/v1`
+verdict, and the writer re-derives its pass from
+`command_tracking_panel_selected.csv`. A missing report-only file, such as a
+probe the cut-off skipped, does not block it. A stage result recorded under
+another root (a run copied off Drive) is found again from its verdict's
+stage-directory-relative, hash-bound pair, and each node's control step
+comes from a bare env of its task, even when the verdict records one (a
+verdict `backfill_gate_verdict.py` writes records the 0.01 s fallback), so
+the summary's sim time is right for the Compsognathus pair (0.02 s). A bundle
+write the writer refuses puts the summary back. In a new runtime the storage
+cell appends its session to a `partial` run's `provenance.json`, which the
+verify cell then refuses ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publish
+cell rebuilds the bundle over it.
+
+**A `complete` run.** A run whose bundle is `complete` is published and
+immutable, even when only its replication record would change: the cell says
+so, writes nothing and lets Run all go on to the auto-disconnect. A late
+replicate is counted into such a run by a hand-typed
+`save_run_bundle(chain_results(), model_id=MODEL_ID)` once the chain loop has
+re-entered the run, in a session run up to the chain loop rather than Run
+all, which ends in the auto-disconnect: the writer regenerates a complete
+bundle's derived artifacts when its replication record is the only change
+(see `replication` above).
+
+**What it refuses.** Before it writes anything, the publish cell refuses:
+
+- a `BEHAVIOR` whose target differs from the `target_deliverable` the run's
+  `provenance.json` records (it would retarget the run, and a shallower
+  target seals it `complete` without the nodes below);
+- a run that holds no node of the model, neither a stage directory nor an
+  `ancestors/` record (usually `RUN_ID = ""` in a fresh runtime, where the
+  storage cell opens a new run): set `RUN_ID` to the run;
+- a node on the chain, walked root first up to the first failed verdict, that
+  is neither judged in the run (a `gate_verdict.json` in its stage directory)
+  nor, for an ancestor, recorded as reused from another run
+  (`ancestors/<id>/ancestor.json`): the chain loop judges or trains it first;
+- a verdict that records no `stage_result` to re-enter the bundle with:
+  re-judge the node;
+- a node judged in the run that the bundle would leave out (off the chain, or
+  below the failed node);
+- a node judged on a checkpoint under another root whose hash-bound pair is
+  not in this run: open the run where it was judged;
+- a node whose verdict passed but whose stage directory no longer hands on
+  the pair the verdict hashes (`select_handoff_checkpoint`, as the chain
+  loop's reuse checks it; on the command-driven walk, the six-heading stance
+  and the recovery the pair its handoff choice, `models/handoff_choice.json`,
+  names, decisions D-D61 and D-D80): re-judge it first.
+
+Leave `PUBLISH_RUN = False` in a session that trains: the chain loop
+publishes every node it trains or judges, so the cell has nothing to add.
 
 ## The cross-run table and offline judgements
 

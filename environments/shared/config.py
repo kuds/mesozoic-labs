@@ -644,14 +644,14 @@ def _recorded_checkpoint_task_sha256(checkpoint: Path) -> str | None:
 
 
 #: Run-block key recording how long a stage trained, in seconds, summed over
-#: the sessions that reached a final save in this stage directory (decision
-#: D-A15; a session stopped before its final save records nothing, and a CLI
+#: the sessions in this stage directory (decision D-A15; a session stopped
+#: before its final save counts up to its last periodic checkpoint, and a CLI
 #: resume into a fresh directory records only its own session).  Written by
 #: :func:`record_stage_duration` when ``train_base.train`` saves the final
-#: model rather than by :func:`save_stage_config`, which runs BEFORE
-#: training: a node resumed by the notebook's resume cell and judged later
-#: would otherwise report the judge session's 0.0 seconds.  Not a lineage
-#: key — the audit ignores it.
+#: model and at each periodic checkpoint, rather than by
+#: :func:`save_stage_config`, which runs BEFORE training: a node resumed by the
+#: notebook's resume cell and judged later would otherwise report the judge
+#: session's 0.0 seconds.  Not a lineage key — the audit ignores it.
 STAGE_DURATION_KEY = "duration_seconds"
 
 
@@ -1159,11 +1159,12 @@ def refuse_resume_recipe_change(
             )
         raise ResumeRefusedError(
             f"{directory} records stage {recorded.get('stage')!r} trained under hyperparameters_sha256 "
-            f"{recorded_digest}, and this session's recipe digests to {current_digest} ({found}). {remedy} A "
-            "commit from before 2026-11-24 has no environments/shared/run_tree.py, so the current notebook cannot "
-            "install it: open the notebook at that commit too, which resumes without the trainer's resume "
-            "protections (its resume rewrites the record's identity and diagnostics.npz), so for a node recorded "
-            "there a fresh RUN_ID keeps the record whole. Nothing was written."
+            f"{recorded_digest}, and this session's recipe digests to {current_digest} ({found}). {remedy} The "
+            "current notebook installs only a commit that has environments/shared/notebook_session.py: for an older "
+            "commit, open the notebook at that commit too. At a commit older still, one with no "
+            "environments/shared/run_tree.py, the notebook resumes without the trainer's resume protections (that "
+            "trainer rewrites the record's identity and diagnostics.npz), so for a node recorded there a fresh "
+            "RUN_ID keeps the record whole. Nothing was written."
         )
     given = label.strip() if isinstance(label, str) and label.strip() else None
     recorded_label = run_block.get("label")

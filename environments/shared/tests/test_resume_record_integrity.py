@@ -519,7 +519,11 @@ class TestAResumeKeepsTheRecipe:
         assert named in message and recorded["run"]["hyperparameters_sha256"] in message
         assert f"set REPO_REF to the commit the stage recorded ({recorded['git_commit']})" in message
         assert "CRITIC_PHASE" in message and "fresh RUN_ID" in message
-        assert "has no environments/shared/run_tree.py, so the current notebook cannot install it" in message
+        assert (
+            "The current notebook installs only a commit that has environments/shared/notebook_session.py: for an "
+            "older commit, open the notebook at that commit too." in message
+        )
+        assert "At a commit older still, one with no environments/shared/run_tree.py, the notebook resumes" in message
         assert "resumes without the trainer's resume protections" in message
         assert _listing(stage_dir) == before
 
@@ -931,9 +935,15 @@ class TestTheResumeCellWarns:
         assert "WARNING" not in capsys.readouterr().out
 
     def test_the_auto_behavior_warning_left_with_auto(self):
-        """BEHAVIOR = "auto" left on 2026-11-28 (the configuration cell refuses it), and its RESUME warning with it."""
-        assert 'BEHAVIOR == "auto"' not in _cell(RESUME_CELL_MARKER)
-        assert "BEHAVIOR is 'auto'" not in _cell(RESUME_CELL_MARKER)
+        """BEHAVIOR = "auto" left on 2026-11-28 (the configuration cell refuses it), and its RESUME warning with it: in
+        the cell and in ``notebook_resume``, which holds the cell's warnings since its code moved there."""
+        import inspect
+
+        from environments.shared import notebook_resume
+
+        for src in (_cell(RESUME_CELL_MARKER), inspect.getsource(notebook_resume)):
+            assert 'BEHAVIOR == "auto"' not in src and 'behavior == "auto"' not in src
+            assert "BEHAVIOR is 'auto'" not in src
 
     def test_a_recorded_target_other_than_behaviors_is_warned(self, tmp_path, capsys):
         (tmp_path / "provenance.json").write_text(json.dumps({"target_deliverable": "3"}))
@@ -963,27 +973,25 @@ class TestTheResumeCellWarns:
             return
         assert f"recorded git_commit {'e' * 40} in its stage_config.json" in out
         assert f"this checkout is at {'f' * 40}" in out and f"set REPO_REF (section 1) to {'e' * 40}" in out
-        assert "this notebook needs a commit that has environments/shared/run_tree.py (2026-11-24 or later)" in out
+        assert "this notebook needs a commit that has environments/shared/notebook_session.py." in out
 
     def test_the_section_5_prose_states_the_rules(self):
+        """Section 5 states the rules a user meets: PPO only, ``REPO_REF`` at ``main``, the recipe knobs as the
+        interrupted session had them (the trainer refuses a changed recipe or label), and the two warnings. The detail
+        behind them (``hyperparameters_sha256``, older commits, what the re-saved records keep) is on the recipes
+        page's "Resuming an interrupted stage", pinned by test_notebook_text."""
         every = _all_cell_sources()
         prose = every[every.index(_cell(RESUME_CELL_MARKER)) - 1]
         for phrase in (
-            "Only a PPO node is resumed",
-            'refuses `ALGORITHM` other than `"ppo"`',
-            "`hyperparameters_sha256`",
+            "Only PPO stages can be resumed",
+            'an `ALGORITHM` other than `"ppo"`',
             # The step list itself names the recipe knobs a refusal would otherwise send the reader back for.
-            "1. Leave `REPO_REF` (section 1) at `main`: the trainer refuses the resume",
-            "`RUN_LABEL` empty (the resume keeps the recorded label)",
-            "`CRITIC_PHASE` (with any other recipe knob)",
-            "resumes at `main` like any other",
-            "Opening the notebook itself at such a commit\nresumes it without these protections",
-            "interrupt the run before the chain\nloop starts",
-            "load lineage",
-            "this checkout is at another commit and when the run's `provenance.json` records another target",
-            "`provenance.json` records another target deliverable",
-            "`run.resume_sessions`",
-            "`diagnostics.prior_<UTC>.npz`",
+            "1. Leave `REPO_REF` (section 1) at `main`.",
+            '`RUN_LABEL = ""` (the resume keeps the recorded label)',
+            "`QUICK_TEST` and `CRITIC_PHASE` as that session had them",
+            "The trainer then refuses a recipe or a `RUN_LABEL` that differs from the stage's record, naming what changed",
+            "this checkout is at another commit than the stage recorded",
+            "`BEHAVIOR` targets another stage than the run's `provenance.json` records",
         ):
             assert phrase in prose, phrase
 

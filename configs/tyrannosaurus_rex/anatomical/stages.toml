@@ -28,12 +28,21 @@
 
 schema = "mesozoic.stage-manifest/v2"
 
+# Each node's status says how far its recipe can be trusted: tuned (recipe and bars settled; it trains to
+# certify), pilot (trainable, but its bars or recipe are provisional, so a result may need retraining) or held
+# (it waits on a named change; do not train it for a result), with a one-sentence reason and the doc that records
+# it. The SB3 notebook's resolve cell prints them in its chain table and warns before a held node trains; no
+# digest reads them.
+
 [[stages]]                       # quiet stance
 id = "stance"
 config = "stance.toml"
 legacy_number = 1
 recipe = "stance"
-deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no r10 seed yet (bar 2)
+deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no physics r12 seed yet (bar 2)
+status = "tuned"
+status_reason = "The physics r12 stance certification is written out in full: two seeds of 11M steps, each judged on the six-heading certificate."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]                       # balance under pushes
 id = "recovery"
@@ -41,6 +50,9 @@ config = "recovery.toml"
 warm_start_from = "stance"
 recipe = "recover"
 deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
+status = "held"
+status_reason = "Recovery waits for a pull request that re-measures its safe set on a certified physics r12 stance, because the committed safe set was measured on physics r7."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]
 id = "locomotion"
@@ -49,3 +61,6 @@ legacy_number = 2
 warm_start_from = "stance"       # the 2026-08-23 lineage rule, now declared;
 recipe = "walk"                  # flips to "recovery" once a recovery run passes (plan A2)
 deliverable = true
+status = "pilot"
+status_reason = "The T. rex walk is the walk pilot: it trains as a screen run (RUN_KIND = \"screen\") from a certified physics r12 stance, and its panel settles the provisional walk bars."
+status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"

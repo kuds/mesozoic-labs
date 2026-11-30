@@ -69,6 +69,7 @@ from .baseline_watch import (
 from .checkpoints import (
     CHECKPOINT_ARCHIVE_KEY,
     DEFAULT_MAX_CHECKPOINTS,
+    CheckpointCadenceCallback,
     CheckpointRetentionCallback,
     PublishCheckpointPairCallback,
     PublishEvalArtifactsCallback,
@@ -136,6 +137,7 @@ __all__ = [
     "LinearSchedule",
     "EvalCollapseEarlyStopCallback",
     "GateSchemaError",
+    "CheckpointCadenceCallback",
     "CheckpointRetentionCallback",
     "CommandIdentityCallback",
     "CruiseRampCallback",

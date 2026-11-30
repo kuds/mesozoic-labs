@@ -28,12 +28,12 @@ and its strict promotion cell, which refuses a screen or a quick test), and the
 storage cell refuses, before anything is written, a ``RUN_ID`` that names a run in
 another tree of the model (:func:`refuse_run_id_of_another_tree`: a fresh runtime
 resets ``RUN_KIND`` and ``QUICK_TEST``) and a certification run's ``TRUNK_FROM``
-that pins a screen or a quick test (:func:`refuse_uncertified_trunk`).  The storage cell's own
-``RUN_ID`` rules (the maintainer's decisions of 2026-11-26: an id that names only another
-model's run, the characters of a new id, the banner an explicit id prints) are written in the
-cell over :func:`run_tree_names`, :func:`run_kind_of` and :data:`TREE_KNOBS`: the cell imports
-nothing this module lacked on 2026-11-24, so a ``REPO_REF`` at any commit that has it still runs
-the cell (``tests/test_run_id_rules.py``).
+that pins a screen or a quick test (:func:`refuse_uncertified_trunk`).  The other rules for
+an explicit ``RUN_ID`` are here too (:func:`refuse_run_id_of_another_model`, over the runs
+:func:`run_id_namesakes` finds): one id names one run across the models, and a new id is a
+plain name.  ``environments/shared/notebook_session.py`` applies them all, in the storage
+cell, before anything is written; a run directory named on the command line
+(``--output-dir``, ``widen_checkpoint --to-stage-dir``) is held to none of them.
 
 The tree guards those two scans and the pinned trunk only.  Nothing here refuses a
 certification run that loads, resumes or widens a screen's checkpoint (the manual
@@ -47,6 +47,9 @@ only.
 from __future__ import annotations
 
 import os
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 #: ``RUN_KIND`` for a run that may certify: the ``<algo>/`` tree.
@@ -209,3 +212,151 @@ def trunk_id_hint(trunk_from: str, *, log_dir: "str | Path", run_dir: "str | Pat
         for path in found
     )
     return f". A TRUNK_FROM run id resolves under {log_dir} whatever RUN_KIND says; {named}"
+
+
+# ---------------------------------------------------------------------------------------------- explicit RUN_IDs
+#: The characters a new explicit ``RUN_ID`` may use: ASCII letters, digits, ``_`` and ``-``.
+_NEW_RUN_ID_CHARACTERS = re.compile(r"[A-Za-z0-9_-]+")
+#: What a new explicit ``RUN_ID`` starts with: an ASCII letter or digit.
+_NEW_RUN_ID_START = re.compile(r"[A-Za-z0-9]")
+
+
+def new_run_id_characters_ok(run_id: str) -> bool:
+    """Whether *run_id* uses only ASCII letters, digits, ``_`` and ``-`` (``café_s42`` and ``a b`` do not)."""
+    return _NEW_RUN_ID_CHARACTERS.fullmatch(run_id) is not None
+
+
+def new_run_id_start_ok(run_id: str) -> bool:
+    """Whether *run_id* starts with an ASCII letter or digit (``-s42`` and ``_s42`` do not)."""
+    return _NEW_RUN_ID_START.match(run_id) is not None
+
+
+@dataclass(frozen=True)
+class RunModel:
+    """A model as the ``RUN_ID`` rules name it: its manifest IDs, its display name and its directory under ``LOG_BASE``."""
+
+    species: str
+    embodiment: str
+    display_name: str
+    directory: Path
+
+
+@dataclass(frozen=True)
+class RunIdNamesake:
+    """A run directory an explicit ``RUN_ID`` names: *path*, a run of *model* in one of its trees for *algorithm*."""
+
+    model: RunModel
+    path: Path
+    algorithm: str
+
+    @property
+    def reach(self) -> str:
+        """The configuration-cell knobs that reach this run."""
+        return (
+            f"SPECIES = {self.model.species!r}, EMBODIMENT = {self.model.embodiment!r}, "
+            f"ALGORITHM = {self.algorithm!r}, " + TREE_KNOBS[run_kind_of(self.path)]
+        )
+
+    def named(self) -> str:
+        """``<path>, a run of <model> (reached with <knobs>)``, as the refusals name a run."""
+        return f"{self.path}, a run of {self.model.display_name} (reached with {self.reach})"
+
+
+def run_id_namesakes(run_id: str, *, models: Sequence[RunModel], algorithm: str) -> list[RunIdNamesake]:
+    """Every run directory *run_id* names in the trees of *models*, for *algorithm* and for both ``ppo`` and ``sac``.
+
+    In the order of *models* (the session's model first), then of the algorithms (*algorithm*, ``ppo``,
+    ``sac``, each once), then of :func:`run_tree_names`.  ``""`` names none.  Only checks which directories exist.
+    """
+    if not run_id:
+        return []
+    return [
+        RunIdNamesake(model, model.directory / tree / run_id, each)
+        for model in dict.fromkeys(models)
+        for each in dict.fromkeys((algorithm.lower(), "ppo", "sac"))
+        for tree in run_tree_names(each)
+        if (model.directory / tree / run_id).is_dir()
+    ]
+
+
+def _trees_named(algorithm: str) -> str:
+    trees = run_tree_names(algorithm)
+    return ", ".join(tree + "/" for tree in trees[:-1]) + f" and {trees[-1]}/"
+
+
+def refuse_run_id_of_another_model(
+    run_id: str,
+    *,
+    model: RunModel,
+    algorithm: str,
+    run_dir: "str | Path",
+    namesakes: Sequence[RunIdNamesake],
+) -> None:
+    """Refuse an explicit ``RUN_ID`` that a run of another model also has, or a new one that is no plain name.
+
+    ``SPECIES`` and ``EMBODIMENT`` select the model, never ``RUN_ID``: on 2026-10-27 a fresh runtime, still on the
+    Velociraptor, opened ``velociraptor_mongoliensis/anatomical/ppo/stance6_r10LTSB_s60`` under a T. rex run's id.
+    *model* is the session's model, *run_dir* its run directory in the tree the session selects, and *namesakes*
+    every run of the id (:func:`run_id_namesakes`).  In this order, and only for an explicit id (``""`` passes):
+
+    * a new run (no run of *model* in its trees for *algorithm*) whose id a run of another model has, in any of
+      that model's trees for either algorithm, is refused, naming every run of the id;
+    * a new id uses only ASCII letters, digits, ``_`` and ``-`` (:func:`new_run_id_characters_ok`), and
+    * starts with a letter or a digit (:func:`new_run_id_start_ok`), the refusal offering an id that does;
+    * a run of *model* is re-entered whatever its characters, but not while a run of another model has its id:
+      the refusal names those runs and points at a new id trunked from this run.
+
+    The first two rules came with decision D-D75 (1), when a run of the id under the other algorithm was only named;
+    the maintainer's decision of 2026-11-30 added the other algorithm's runs, the first character and the refusal
+    to re-enter.  Raises ``ValueError``; it only reads *namesakes*, so the storage cell calls it before anything is
+    written, after :func:`refuse_run_id_of_another_tree`.
+    """
+    if not run_id:
+        return
+    run_dir = Path(run_dir)
+    session_trees = run_tree_names(algorithm)
+    trees_named = _trees_named(algorithm)
+    namesakes_named = "; ".join(namesake.named() for namesake in namesakes)
+    others = [namesake for namesake in namesakes if namesake.model != model]
+    if any(namesake.model == model and namesake.path.parent.name in session_trees for namesake in namesakes):
+        if not others:
+            return
+        trunk_from = run_id if run_kind_of(run_dir) == CERTIFY else f"../{run_dir.parent.name}/{run_id}"
+        also = "; ".join(namesake.named() for namesake in namesakes if namesake.path != run_dir)
+        raise ValueError(
+            f"RUN_ID={run_id!r} names {run_dir}, a run of {model.display_name}, and also {also}. SPECIES and "
+            "EMBODIMENT select the model, never RUN_ID, so a run is not re-entered while a run of another model "
+            f"has its id: to carry on with this run's work, start a new run of {model.display_name} with a RUN_ID "
+            f"that no model uses and TRUNK_FROM = {trunk_from!r} (the chain loop reuses that run's certified "
+            "nodes). Nothing has been written."
+        )
+    if others:
+        raise ValueError(
+            f"RUN_ID={run_id!r} names no run of {model.display_name} in its {trees_named} trees "
+            f"under {model.directory}, but it names {namesakes_named}. SPECIES and EMBODIMENT select the "
+            "model, never RUN_ID: to re-enter or resume one of those runs, set the knobs named to match it in the "
+            "configuration cell and run it and this cell again; to start a new run of "
+            f"{model.display_name}, choose a RUN_ID that no model uses. Nothing has been written."
+        )
+    if not new_run_id_characters_ok(run_id):
+        suggestion = re.sub(r"[^A-Za-z0-9-]+", "_", run_id).strip("_").lstrip("-_")
+        raise ValueError(
+            f"RUN_ID={run_id!r} names no run of this model in its {trees_named} trees, and a new RUN_ID may "
+            "use only letters (A-Z, a-z), digits (0-9), '_' and '-'; only a run that "
+            f"already exists under {run_dir.parent} is re-entered whatever its characters. "
+            + (f"It names {namesakes_named}. " if namesakes else "")
+            + "Choose a new RUN_ID of only those characters"
+            + (f" (such as {suggestion!r})" if suggestion else "")
+            + ", or set the knobs that reach the run you mean. Nothing has been written."
+        )
+    if not new_run_id_start_ok(run_id):
+        suggestion = run_id.lstrip("-_")
+        raise ValueError(
+            f"RUN_ID={run_id!r} names no run of this model in its {trees_named} trees, and a new RUN_ID starts "
+            "with a letter (A-Z, a-z) or a digit (0-9); only a run that already exists under "
+            f"{run_dir.parent} is re-entered whatever its first character. "
+            + (f"It names {namesakes_named}. " if namesakes else "")
+            + "Choose a new RUN_ID that starts with a letter or a digit"
+            + (f" (such as {suggestion!r})" if suggestion else "")
+            + ", or set the knobs that reach the run you mean. Nothing has been written."
+        )

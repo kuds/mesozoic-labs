@@ -787,7 +787,12 @@ def sb3_archive_load_preflight(
 
     The SB3 notebook's section-4 preflight: until cleanup CU-6 the body of the
     preflight cell, which runs right after the resolve cell (KNOWN_ISSUES, "SB3
-    archives are bound to the interpreter that saved them"). The archive is
+    archives are bound to the interpreter that saved them"). Colab's image
+    moved from Python 3.12.13 (the August 2026 runs) to 3.13.15 (already the
+    image of the 2026-09-14/15 runs), and the first sessions that loaded an
+    archive saved under the older image died in the load itself, inside the
+    widen tool's self-verification, with no traceback; this proves the load
+    path on a real archive before a session spends anything. The archive is
     the chain root's handoff in the trunk run *trunk_dir*: *root_reference*
     of *model_id*'s stage manifest, its directory found under either naming
     (:func:`~environments.shared.stage_manifest.stage_dir_candidates`, newest
@@ -810,7 +815,8 @@ def sb3_archive_load_preflight(
     handoff) or :func:`load_sb3_model` (foreign bytecode outside the schedule
     members), SB3's own error when the load fails and ``ImportError`` without
     SB3 propagate, so a failure halts the notebook's Run all before any
-    training. Trains nothing and writes nothing outside its temporary
+    training (the helpers cell and its runtime release come later, so nothing
+    is released either). Trains nothing and writes nothing outside its temporary
     directory. The project modules, gymnasium, numpy and SB3 are imported
     when it is called, and ``train_base`` never is.
     """

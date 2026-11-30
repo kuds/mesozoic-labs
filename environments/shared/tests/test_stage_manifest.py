@@ -993,7 +993,7 @@ class TestRecoveryStageConfig:
 
         from environments.shared.curriculum.gate_schema import validate_gate_config
 
-        recovery = tomllib.load(open("configs/tyrannosaurus_rex/anatomical/recovery.toml", "rb"))
+        recovery = tomllib.load(open(REPO_ROOT / "configs/tyrannosaurus_rex/anatomical/recovery.toml", "rb"))
         curriculum = recovery["curriculum"]
         # Frozen 2026-08-28 (plan P5): the none/v1 placeholder is gone and the
         # declared kind validates whether or not the run advances. Advancement

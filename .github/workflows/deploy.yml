@@ -7,8 +7,9 @@ on:
     # Only site-affecting paths: a python-only push used to burn a full
     # npm ci + docusaurus build and could deploy a stale generated catalog
     # while python-ci's catalog check failed in parallel (gap review CI8).
-    # Making deploy WAIT on python-ci needs a required-checks setting in
-    # the repo configuration; this filter narrows the trigger.
+    # The build job now runs that catalog check itself, before the website
+    # build, so a stale catalog fails the deploy here without waiting on
+    # python-ci or a required-checks setting; this filter narrows the trigger.
     paths:
       - "website/**"
       - "results/**/summary.json"
@@ -40,6 +41,28 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # The generated species catalog (website/src/data/species.generated.json,
+      # and the README and docs/SPECIES_CATALOG.md tables beside it) must match
+      # the configs it is generated from, as python-ci's plant-contract job
+      # checks. Run here, before the website is built, so the deploy waits on
+      # it. The check needs only the package's own dependencies (MuJoCo at the
+      # canonical version, gymnasium, numpy), not the test or train extras.
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the species catalog check's dependencies
+        working-directory: .
+        run: |
+          python -m pip install --upgrade pip
+          MUJOCO_VERSION=$(python -c "import tomllib; print(tomllib.load(open('configs/plant_versions.toml', 'rb'))['canonical_mujoco_version'])")
+          python -m pip install -e . "mujoco==${MUJOCO_VERSION}" -c constraints.txt
+
+      - name: Verify the generated species catalog
+        working-directory: .
+        run: python -m environments.shared.species_catalog --check
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

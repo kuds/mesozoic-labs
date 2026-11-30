@@ -1,24 +1,27 @@
-"""The SB3 notebook storage cell's rules for an explicit ``RUN_ID`` (the maintainer's decisions of 2026-11-26).
+"""The SB3 notebook storage cell's rules for an explicit ``RUN_ID``.
 
 ``SPECIES`` and ``EMBODIMENT`` select the model, never ``RUN_ID``. A fresh runtime opens on the Velociraptor, and on
 2026-10-27 a T. rex ``RUN_ID`` typed there opened ``velociraptor_mongoliensis/anatomical/ppo/stance6_r10LTSB_s60``, a
-new Velociraptor run under the T. rex run's id. The storage cell now:
+new Velociraptor run under the T. rex run's id. The storage cell (``notebook_session.resolve_run_dir``, over the rules
+of ``run_tree.refuse_run_id_of_another_model``) now, before anything is written:
 
-* refuses, before anything is written, an explicit ``RUN_ID`` that names no run of this model in its trees for
-  ``ALGORITHM`` but a run of another manifest model in that model's trees for ``ALGORITHM`` under ``LOG_BASE``, naming
-  every run of the id (either algorithm) and the knobs that reach it;
-* refuses a new explicit ``RUN_ID`` with characters other than letters, digits, ``_`` and ``-``, naming any run of the
-  id under the other algorithm and an id of allowed characters, while a run directory the selected tree already holds
-  is re-entered whatever its characters (Drive has a run named ``stance screen LTSB s52``), with a note;
+* refuses an explicit ``RUN_ID`` that names no run of this model in its trees for ``ALGORITHM`` but that a run of
+  another manifest model has, in that model's trees for either algorithm, naming every run of the id and the knobs
+  that reach it (the maintainer's decisions of 2026-11-26 for this algorithm's trees, of 2026-11-30 for the other's);
+* refuses re-entering a run of this model while a run of another model has its id (2026-11-30), pointing at a new id
+  trunked from it;
+* refuses a new explicit ``RUN_ID`` with characters other than ASCII letters, digits, ``_`` and ``-`` (2026-11-26),
+  or that does not start with a letter or a digit (2026-11-30), naming any run of the id under the other algorithm and
+  offering an id that passes, while a run directory the selected tree already holds is re-entered whatever its
+  characters (Drive has a run named ``stance screen LTSB s52``), with a note;
 * prints a banner for every explicit ``RUN_ID`` that names the model display name, its species and embodiment, the
-  algorithm, the run tree, whether the run is new or re-entered, and every other run of the id under ``LOG_BASE``, of
-  any manifest model and either algorithm (so re-entering the 2026-10-27 Velociraptor run says the T. rex run has its
-  id). A run of the id under the other algorithm alone is named, not refused.
+  algorithm, the run tree, whether the run is new or re-entered, and every other run of the id under ``LOG_BASE`` (now
+  only this model's own, in another tree or under the other algorithm).
 
-The rules sit in the cell, not in ``run_tree.py``, so a ``REPO_REF`` at any commit that has ``run_tree.py``
-(2026-11-24) still runs the cell. The cell runs as ``test_screen_run_tree.py`` and ``test_write_guards.py`` run it:
-executed in a namespace that supplies every name it reads (pinned below), with ``initialize_result_bundle`` recorded
-instead of run.
+The cell runs as ``test_screen_run_tree.py`` and ``test_write_guards.py`` run it: executed in a namespace that supplies
+every name it reads (pinned below), with ``initialize_result_bundle`` recorded instead of run. The library functions
+are unit-tested in ``test_notebook_session.py``. The cell needs a ``REPO_REF`` that has
+``environments/shared/notebook_session.py`` and refuses, before anything is written, a library without it.
 """
 
 from __future__ import annotations
@@ -47,24 +50,6 @@ COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 TYRANNOSAURUS_REX_RUN_ID = "stance6_r10LTSB_s60"
 #: A run on Drive named before the character rule, with spaces in its id.
 LEGACY_RUN_ID = "stance screen LTSB s52"
-#: The names run_tree.py had when it landed (29cd50405, 2026-11-24): the storage cell imports only these, so a
-#: REPO_REF at any commit with run_tree.py still runs it.
-RUN_TREE_NAMES_OF_2026_11_24 = frozenset(
-    {
-        "CERTIFY",
-        "SCREEN",
-        "RUN_KINDS",
-        "QUICK_TEST",
-        "TREE_SUFFIXES",
-        "TREE_KNOBS",
-        "run_tree_name",
-        "run_tree_names",
-        "run_kind_of",
-        "refuse_run_id_of_another_tree",
-        "refuse_uncertified_trunk",
-        "trunk_id_hint",
-    }
-)
 BAR = "!" * 72
 RULE = "a new RUN_ID may use only letters (A-Z, a-z), digits (0-9), '_' and '-'"
 #: The trees of the sessions below (ALGORITHM = "ppo"), as the refusals name them.
@@ -155,17 +140,45 @@ def test_the_namespace_supplies_every_name_the_storage_cell_reads(tmp_path, monk
     assert free <= set(namespace), sorted(free - set(namespace))
 
 
-def test_the_storage_cell_imports_only_what_run_tree_had_on_2026_11_24():
-    """The rules are written in the cell, so a REPO_REF at a commit from 2026-11-24 on (run_tree.py's first) still
-    runs it; a name run_tree.py gained later would make such a REPO_REF fail at the cell's import refusal."""
+def test_the_storage_cell_refuses_a_library_without_the_session_module_before_anything_is_written(
+    tmp_path, monkeypatch, capsys
+):
+    """The notebook is opened from main but imports the library at ``REPO_REF``: a ``REPO_REF`` from before
+    ``environments/shared/notebook_session.py`` cannot run this cell, which refuses first, before it mounts Drive,
+    places the logs or opens a run, and says what to do: a newer ``REPO_REF``, or the notebook at the run's own
+    commit."""
+    import sys
+
+    namespace, provenance_calls = _storage_namespace(tmp_path, monkeypatch, REPO_REF="29cd50405", USE_GOOGLE_DRIVE=True)
+    monkeypatch.setitem(sys.modules, "environments.shared.notebook_session", None)  # the import fails, as there
+    with pytest.raises(RuntimeError) as refusal:
+        _run_storage(namespace)
+    assert str(refusal.value) == (
+        "REPO_REF='29cd50405' installed a library without environments/shared/notebook_session.py, which this "
+        "notebook needs from this cell on. Set REPO_REF to main or another commit that has it, restart the runtime and "
+        "run setup again. To carry on a run pinned to an older commit, open this notebook at that same commit "
+        "instead. No run directory has been written."
+    )
+    assert isinstance(refusal.value.__cause__, ImportError)
+    assert provenance_calls == [] and not (tmp_path / "logs").exists() and capsys.readouterr().out == ""
+    assert not {"LOG_BASE", "RUN_DIR", "_ACTIVE_RUN_ID"} & set(namespace)
+
+
+def test_the_session_module_is_the_first_library_import_of_the_storage_and_resolve_cells():
+    """The guarded import is the storage cell's first statement, so nothing of the library runs before it; the
+    resolve cell, which Run all reaches only through the storage cell, imports the same module."""
     tree = ast.parse(code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER))
-    imported = {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "environments.shared.run_tree"
-        for alias in node.names
-    }
-    assert {"TREE_KNOBS", "run_kind_of", "run_tree_names"} <= imported <= RUN_TREE_NAMES_OF_2026_11_24
+    guard = tree.body[0]
+    assert isinstance(guard, ast.Try) and len(guard.handlers) == 1
+    [imported] = guard.body
+    assert isinstance(imported, ast.ImportFrom) and imported.module == "environments.shared.notebook_session"
+    handler = guard.handlers[0]
+    assert ast.unparse(handler.type) == "ImportError" and isinstance(handler.body[-1], ast.Raise)
+    assert ast.unparse(handler.body[-1].exc.func) == "RuntimeError" and ast.unparse(handler.body[-1].cause) == "_error"
+    resolve = ast.parse(code_cell(NOTEBOOK_PATH, "STAGE_CONFIGS = load_all_stages(MODEL_ID)"))
+    assert [node.module for node in ast.walk(resolve) if isinstance(node, ast.ImportFrom)] == [
+        "environments.shared.notebook_session"
+    ]
 
 
 # ---------------------------------------------------------------------------------------------- another model's id
@@ -246,34 +259,48 @@ class TestARunIdOfAnotherModel:
         with pytest.raises(ValueError, match=r"Tyrannosaurus rex \(Anatomical\).*; .*Compsognathus longipes \(Robot\)"):
             _run_storage(namespace)
 
-    def test_an_id_this_model_holds_re_enters_its_run_whatever_another_model_holds(self, tmp_path, monkeypatch, capsys):
-        """A run of this model wins: the id is this model's run (re-entered in its own tree; another tree's is the tree
-        refusal's), and a namesake of another model refuses nothing. The banner names it: retyping the T. rex id on the
-        Velociraptor re-enters the accidental run of 2026-10-27, and says the T. rex run has that id too."""
+    def test_an_id_another_model_also_holds_re_enters_no_run(self, tmp_path, monkeypatch, capsys):
+        """A run of this model is not re-entered while a run of another model has its id (the maintainer's decision of
+        2026-11-30): retyping the T. rex id on the Velociraptor no longer re-enters the accidental run of 2026-10-27, and
+        the T. rex run is refused alike. The refusal names every other run of the id and points at a new id trunked from
+        this run, before anything is written; in a screen the trunk is named by its path."""
         tyrannosaurus_rex_run = _run(tmp_path, TYRANNOSAURUS_REX, "ppo", TYRANNOSAURUS_REX_RUN_ID)
         own = _run(tmp_path, VELOCIRAPTOR_MONGOLIENSIS, "ppo", TYRANNOSAURUS_REX_RUN_ID)
         namespace, provenance_calls = _storage_namespace(tmp_path, monkeypatch, RUN_ID=TYRANNOSAURUS_REX_RUN_ID)
-        _run_storage(namespace)
-        assert namespace["RUN_DIR"] == own and provenance_calls[-1][0] == own
-        banner = TestTheExplicitRunIdBanner._banner(capsys.readouterr().out)
-        assert banner[0].startswith(
-            f"RUN_ID {TYRANNOSAURUS_REX_RUN_ID!r} RE-ENTERS the existing run of Velociraptor mongoliensis (Anatomical):"
+        with pytest.raises(ValueError) as refusal:
+            _run_storage(namespace)
+        assert str(refusal.value) == (
+            f"RUN_ID={TYRANNOSAURUS_REX_RUN_ID!r} names {own}, a run of Velociraptor mongoliensis (Anatomical), and also "
+            f"{tyrannosaurus_rex_run}, a run of Tyrannosaurus rex (Anatomical) (reached with {_reach(TYRANNOSAURUS_REX)}). "
+            "SPECIES and EMBODIMENT select the model, never RUN_ID, so a run is not re-entered while a run of another "
+            "model has its id: to carry on with this run's work, start a new run of Velociraptor mongoliensis (Anatomical) "
+            f"with a RUN_ID that no model uses and TRUNK_FROM = {TYRANNOSAURUS_REX_RUN_ID!r} (the chain loop reuses that "
+            "run's certified nodes). Nothing has been written."
         )
-        assert banner[1] == (
-            f"Note: {tyrannosaurus_rex_run}, a run of Tyrannosaurus rex (Anatomical), has this id too (reached with "
-            f"{_reach(TYRANNOSAURUS_REX)})."
-        )
-        assert len(banner) == 3 and str(own) not in "\n".join(banner)
-        namespace["RUN_KIND"] = "screen"
+        assert provenance_calls == [] and "RUN_DIR" not in namespace and list(own.iterdir()) == []
+        _use_model(namespace, TYRANNOSAURUS_REX)
         with pytest.raises(
-            ValueError, match=r"names no run under .*ppo_screen, the tree RUN_KIND and QUICK_TEST select"
+            ValueError, match=r"a run of Tyrannosaurus rex \(Anatomical\), and also .*velociraptor_mongoliensis"
         ):
-            _run_storage(namespace, "sb3_storage_own_other_tree")
+            _run_storage(namespace, "sb3_storage_tyrannosaurus_rex")
+        assert provenance_calls == [] and "Run directory:" not in capsys.readouterr().out
+        # The screen tree: the tree refusal still comes first; with the knob that reaches it, this refusal.
+        screen = _run(tmp_path, TYRANNOSAURUS_REX, "ppo_screen", "pilot_s42")
+        _run(tmp_path, COMPSOGNATHUS_LONGIPES_ROBOT, "sac", "pilot_s42")
+        namespace.update(RUN_ID="pilot_s42")
+        with pytest.raises(ValueError, match=r"names no run under .*ppo, the tree RUN_KIND and QUICK_TEST select"):
+            _run_storage(namespace, "sb3_storage_screen_default_kind")
+        namespace["RUN_KIND"] = "screen"
+        with pytest.raises(ValueError, match=r"TRUNK_FROM = '\.\./ppo_screen/pilot_s42'") as refusal:
+            _run_storage(namespace, "sb3_storage_screen")
+        assert f"names {screen}, a run of Tyrannosaurus rex (Anatomical), and also " in str(refusal.value)
+        assert f"(reached with {_reach(COMPSOGNATHUS_LONGIPES_ROBOT, 'sac')})" in str(refusal.value)
+        assert provenance_calls == []
 
-    def test_the_memo_a_new_id_and_another_algorithms_run_pass(self, tmp_path, monkeypatch):
-        """Only an explicit RUN_ID is checked, and only in the trees of this session's ALGORITHM: ``""`` mints a fresh
-        timestamp, an id no model holds starts a new run, and a T. rex SAC run's id is no PPO run of any model."""
-        _run(tmp_path, TYRANNOSAURUS_REX, "sac", "sac_only_s42")
+    def test_the_memo_a_new_id_and_this_models_other_algorithm_pass(self, tmp_path, monkeypatch):
+        """Only an explicit RUN_ID is checked: ``""`` mints a fresh timestamp, an id no model holds starts a new run, and
+        an id this model holds only under the other algorithm starts a new run in this algorithm's tree."""
+        _run(tmp_path, VELOCIRAPTOR_MONGOLIENSIS, "sac", "sac_only_s42")
         namespace, provenance_calls = _storage_namespace(tmp_path, monkeypatch)
         _run_storage(namespace)
         assert namespace["RUN_DIR"].parent == VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path / "logs") / "ppo"
@@ -283,27 +310,29 @@ class TestARunIdOfAnotherModel:
             assert namespace["RUN_DIR"] == VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path / "logs") / "ppo" / run_id
         assert len(provenance_calls) == 3
 
-    def test_a_run_of_the_id_under_the_other_algorithm_is_named_in_the_banner_not_refused(
+    def test_another_models_run_under_the_other_algorithm_is_refused_and_this_models_is_named(
         self, tmp_path, monkeypatch, capsys
     ):
-        """Only the trees of this session's ALGORITHM refuse: a T. rex PPO run's id on a Velociraptor SAC session, or
-        this model's own SAC run's id on a PPO session, starts a new run, and the banner names that run and the knobs
-        that reach it, ALGORITHM among them."""
+        """A run of another model refuses the id under either algorithm (the maintainer's decision of 2026-11-30; until
+        then the banner only named one under the other algorithm): a T. rex PPO run's id on a Velociraptor SAC session is
+        refused, naming the run and the knobs that reach it, ALGORITHM among them, before anything is written. This
+        model's own SAC run's id on a PPO session starts a new run, and the banner names that run."""
         tyrannosaurus_rex_run = _run(tmp_path, TYRANNOSAURUS_REX, "ppo", "tyrannosaurus_rex_stance_s44")
         namespace, provenance_calls = _storage_namespace(
             tmp_path, monkeypatch, RUN_ID="tyrannosaurus_rex_stance_s44", ALGORITHM="sac"
         )
-        _run_storage(namespace)
-        new_run = VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path / "logs") / "sac" / "tyrannosaurus_rex_stance_s44"
-        assert namespace["RUN_DIR"] == new_run and provenance_calls[-1][0] == new_run
-        banner = TestTheExplicitRunIdBanner._banner(capsys.readouterr().out)
-        assert banner[0].startswith(
-            "RUN_ID 'tyrannosaurus_rex_stance_s44' starts a NEW run of Velociraptor mongoliensis"
-        )
-        assert banner[1] == (
-            f"Note: {tyrannosaurus_rex_run}, a run of Tyrannosaurus rex (Anatomical), has this id too (reached with "
-            f"{_reach(TYRANNOSAURUS_REX)})."
-        )
+        with pytest.raises(ValueError) as refusal:
+            _run_storage(namespace)
+        message = str(refusal.value)
+        assert message.startswith(
+            "RUN_ID='tyrannosaurus_rex_stance_s44' names no run of Velociraptor mongoliensis (Anatomical) in its "
+            "sac/, sac_screen/ and sac_quick_test/ trees under "
+        ), message
+        assert (
+            f"but it names {tyrannosaurus_rex_run}, a run of Tyrannosaurus rex (Anatomical) (reached with "
+            f"{_reach(TYRANNOSAURUS_REX)}). SPECIES and EMBODIMENT select the model, never RUN_ID: "
+        ) in message
+        assert provenance_calls == [] and not VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path / "logs").exists()
         own_sac_run = _run(tmp_path, VELOCIRAPTOR_MONGOLIENSIS, "sac_screen", "sac_pilot_s42")
         namespace.update(RUN_ID="sac_pilot_s42", ALGORITHM="ppo")
         _run_storage(namespace, "sb3_storage_own_sac")
@@ -347,6 +376,7 @@ class TestTheCharactersOfANewRunId:
             ("tab\tinside", "tab_inside"),
             ("50%", "50"),
             ("%%", ""),
+            ("-a.b", "a_b"),  # the offered id starts with a letter or a digit too
         ],
     )
     def test_a_new_run_id_with_other_characters_is_refused_before_anything_is_written(
@@ -359,7 +389,7 @@ class TestTheCharactersOfANewRunId:
             _run_storage(namespace)
         message = str(refusal.value)
         assert message.startswith(f"RUN_ID={run_id!r} names no run of this model in its {PPO_TREES} trees, and {RULE}")
-        assert "the maintainer's decision of 2026-11-26" in message and message.endswith(
+        assert f"{RULE}; only a run that already exists under" in message and message.endswith(
             "Choose a new RUN_ID of only those characters"
             + (f" (such as {suggestion!r})" if suggestion else "")
             + ", or set the knobs that reach the run you mean. Nothing has been written."
@@ -375,6 +405,40 @@ class TestTheCharactersOfANewRunId:
         _run_storage(namespace)
         assert namespace["RUN_DIR"] == VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path / "logs") / "ppo" / run_id
         assert provenance_calls[-1][1]["run_id"] == run_id
+
+    @pytest.mark.parametrize(
+        ("run_id", "suggestion"), [("-s42", "s42"), ("_s42", "s42"), ("--x_1", "x_1"), ("_-_", "")]
+    )
+    def test_a_new_run_id_that_starts_with_another_character_is_refused_before_anything_is_written(
+        self, tmp_path, monkeypatch, run_id, suggestion
+    ):
+        """A new id starts with an ASCII letter or digit (the maintainer's decision of 2026-11-30); the refusal states
+        the rule and offers the id without its leading ``-`` and ``_`` (none when nothing is left)."""
+        namespace, provenance_calls = _storage_namespace(tmp_path, monkeypatch, RUN_ID=run_id)
+        with pytest.raises(ValueError) as refusal:
+            _run_storage(namespace)
+        ppo = VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path / "logs") / "ppo"
+        assert str(refusal.value) == (
+            f"RUN_ID={run_id!r} names no run of this model in its {PPO_TREES} trees, and a new RUN_ID starts with a "
+            f"letter (A-Z, a-z) or a digit (0-9); only a run that already exists under {ppo} is re-entered whatever its "
+            "first character. Choose a new RUN_ID that starts with a letter or a digit"
+            + (f" (such as {suggestion!r})" if suggestion else "")
+            + ", or set the knobs that reach the run you mean. Nothing has been written."
+        )
+        assert provenance_calls == [] and "RUN_DIR" not in namespace
+        assert not VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path / "logs").exists()
+
+    def test_a_run_whose_id_starts_with_another_character_is_re_entered_with_a_note(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        legacy = _run(tmp_path, TYRANNOSAURUS_REX, "ppo", "-s42")
+        namespace, provenance_calls = _storage_namespace(tmp_path, monkeypatch, TYRANNOSAURUS_REX, RUN_ID="-s42")
+        _run_storage(namespace)
+        assert namespace["RUN_DIR"] == legacy and provenance_calls[-1][1]["run_id"] == "-s42"
+        assert TestTheExplicitRunIdBanner._banner(capsys.readouterr().out)[1] == (
+            "Note: this id starts with a character a new RUN_ID may not start with (only a letter or a digit); it is "
+            "re-entered because this tree already holds that run."
+        )
 
     @pytest.mark.parametrize(("run_kind", "tree"), [("certify", "ppo"), ("screen", "ppo_screen")])
     def test_a_run_the_tree_already_holds_is_re_entered_whatever_its_characters_with_a_note(
@@ -472,65 +536,77 @@ class TestTheExplicitRunIdBanner:
         assert BAR not in out and "RUN_ID " not in out and out.count("Run directory: ") == 2
 
     def test_the_banner_comes_after_every_refusal_and_before_the_run_directory(self):
-        """It reports the run the cell is about to open: after the run-id, trunk and seed refusals, before the
-        ``Run directory:`` line and the first write."""
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
-        tree = ast.parse(src)
+        """It reports the run the cell is about to open: in ``notebook_session.resolve_run_dir``, after the run-id, trunk
+        and seed refusals and before the ``Run directory:`` line; the storage cell creates the directory and records the
+        provenance only once that call returned."""
+        from environments.shared import notebook_session
+
+        from .test_sb3_notebook_pins import _library_def
+
+        _, function = _library_def(notebook_session.resolve_run_dir)
+        calls = [node for node in ast.walk(function) if isinstance(node, ast.Call)]
         [banner] = [
-            node.lineno
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and ast.unparse(node.func) == "print" and "_banner" in ast.unparse(node)
+            node.lineno for node in calls if ast.unparse(node.func) == "print" and "banner" in ast.unparse(node)
         ]
         [run_directory] = [
-            node.lineno
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and ast.unparse(node.func) == "print"
-            and "Run directory:" in ast.unparse(node)
+            node.lineno for node in calls if ast.unparse(node.func) == "print" and "Run directory:" in ast.unparse(node)
         ]
         lines = {
-            name: min(
-                node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call) and ast.unparse(node.func) == name
-            )
+            name: min(node.lineno for node in calls if ast.unparse(node.func).split(".")[-1] == name)
             for name in (
                 "refuse_run_id_of_another_tree",
+                "refuse_run_id_of_another_model",
                 "refuse_uncertified_trunk",
                 "refuse_widened_seed_mismatch",
-                "_run_dir.mkdir",
-                "initialize_result_bundle",
             )
         }
-        refusals = [
-            node.lineno
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Raise) and "RUN_ID={RUN_ID!r} names no run of" in ast.unparse(node)
-        ]
-        assert len(refusals) == 2
         assert (
-            lines["refuse_run_id_of_another_tree"] < min(refusals) < max(refusals) < lines["refuse_uncertified_trunk"]
+            lines["refuse_run_id_of_another_tree"]
+            < lines["refuse_run_id_of_another_model"]
+            < lines["refuse_uncertified_trunk"]
+            < lines["refuse_widened_seed_mismatch"]
+            < banner
+            < run_directory
         )
-        assert lines["refuse_widened_seed_mismatch"] < banner < run_directory < lines["_run_dir.mkdir"]
-        assert lines["_run_dir.mkdir"] < lines["initialize_result_bundle"]
+        tree = ast.parse(code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER))
+        cell = {
+            ast.unparse(node.func): node.lineno
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and ast.unparse(node.func) in ("resolve_run_dir", "_run_dir.mkdir", "initialize_session_provenance")
+        }
+        assert cell["resolve_run_dir"] < cell["_run_dir.mkdir"] < cell["initialize_session_provenance"]
 
 
 # ---------------------------------------------------------------------------------------------- the prose
 def test_the_run_id_knob_and_its_configuration_bullet_state_the_rules():
+    """The knob's comments and section 2's bullet state the rules a user meets, in plain words and without the
+    decisions behind them; the full rules are docs/DRIVE_LAYOUT.md's "Run ids", which the bullet links and
+    test_notebook_text pins."""
     sources = cell_sources(NOTEBOOK_PATH)
     config_at = cell_index(sources, CONFIG_CELL_MARKER)
-    [knob] = [line for line in sources[config_at].splitlines() if line.startswith("RUN_ID = ")]
-    assert (
-        "a new id starts a fresh run (letters, digits, _ and - only; refused if, in this ALGORITHM's trees, it names "
-        "only another model's run: SPECIES and EMBODIMENT pick the model)"
-    ) in knob
+    lines = sources[config_at].splitlines()
+    [knob_at] = [index for index, line in enumerate(lines) if line.startswith("RUN_ID = ")]
+    knob, note = lines[knob_at], lines[knob_at - 1]
+    for phrase in (
+        '"" = the run this runtime opened last, else a new one',
+        "a new id = a fresh run",
+        "an existing id = finish it (section 5)",
+    ):
+        assert phrase in knob, phrase
+    assert note == (
+        "# A new RUN_ID uses only letters, digits, _ and -, starting with a letter or a digit; an id another model's "
+        "run has is refused."
+    )
     [bullet] = [line for line in sources[config_at - 1].splitlines() if line.startswith("- `RUN_ID`")]
     for phrase in (
         "`SPECIES` and `EMBODIMENT` select the model, never the id",
-        "an id that names no run of this model but a run of another model under `LOG_BASE`, in the trees of this "
-        "`ALGORITHM` (it names every run of that id)",
-        "a new id with characters other than letters, digits, `_` and `-` (a run the tree already holds is "
-        "re-entered whatever its characters)",
-        "an explicit id prints a banner naming the model, the algorithm, the run tree and whether the run is new, and "
-        "every other run of that id under `LOG_BASE`, of any model and either algorithm",
-        "the maintainer's decisions of 2026-11-26",
+        "it may use only letters, digits, `_` and `-`, and must start with a letter or a digit",
+        "an id that a run of another model also has is refused before anything is written, even when this model has "
+        "a run of that id too (carry that run on in a new id, with `TRUNK_FROM` set to it)",
+        "An explicit id prints a banner naming the model, the algorithm and the run folder it opens, and every other "
+        "run of that id",
+        "Re-run the storage cell after changing it",
+        "docs/DRIVE_LAYOUT.md#run-ids",
     ):
         assert phrase in bullet, phrase

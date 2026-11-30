@@ -30,4 +30,8 @@ settle_steps = 200
 min_eval_episodes = 40
 required_consecutive = 3
 # Deliberately omit a collapse floor until learned-controller runs establish a baseline.
-stance_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0, 90.0]
+# No heading probe (stance_probe_spawn_yaw_deg, removed 2026-11-30, the maintainer's answer that day): this plant's
+# zero-action statue falls in every episode (after about 90 of the 1,000 steps), so every row of the probe lacks the
+# standing control it is read against and the probe measures nothing here.  The six-heading certificate the other
+# heading-free bipeds declare needs a statue that stands for its bars, so this stance keeps stance_quality/v1 and is
+# a pilot: its heading is not certified.

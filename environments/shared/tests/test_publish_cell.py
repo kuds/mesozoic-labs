@@ -7,8 +7,11 @@ bundle (T. rex run ``20261121_175147``, whose runtime ended during its stance pr
 should count a replicate which certified later (decision D-B10). The opt-in cell after the chain loop writes both
 files with the chain loop's own two calls, from what the run holds: a node judged in this run re-enters from its
 ``gate_verdict.json``, as the chain loop's REUSE branch re-enters one, and an ancestor reused from another run is
-read from its ``ancestors/`` record by the bundle writer. Before anything is written it refuses a ``complete`` run
-and a chain node that is neither.
+read from its ``ancestors/`` record by the bundle writer. Before anything is written it refuses a chain node that is
+neither. A ``complete`` run is already published: the cell says so, writes nothing and raises nothing, so Run all
+goes on to section 9's auto-disconnect (the maintainer's answer of 2026-11-30). Since that day the cell is one call of
+``notebook_publish.publish_run``, handed the helpers cell's wrappers; its unit tests are in
+``test_notebook_publish.py``, and the cell is executed here as an integration test.
 
 The walk follows the chain loop: root first, an ancestor's ``ancestors/`` record standing for it, and stopping after
 the first FAILED verdict, where the chain loop halted after publishing it. Before anything is written the cell also
@@ -99,6 +102,7 @@ from .test_sb3_notebook_pins import (
     _call,
     _calls,
     _cell,
+    _library_def,
     _top_level_assigns,
 )
 
@@ -106,6 +110,8 @@ from .test_sb3_notebook_pins import (
 pytestmark = pytest.mark.usefixtures("stable_provenance")
 
 PUBLISH_CELL_MARKER = "# ===== PUBLISH THIS RUN"
+#: Section 9's auto-disconnect cell, the last of a Run all.
+FINAL_CELL_MARKER = 'f"Training finished — behavior {BEHAVIOR!r}'
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 #: Every model the notebook's SPECIES and EMBODIMENT menus select.
@@ -466,14 +472,17 @@ class TestTheCell:
             "gate_verdict.json",
             "ancestors/<id>/ancestor.json",
             "`provenance.json` records another target deliverable",
-            # A passed node whose stage hands on another pair than its verdict's (on the walk, its handoff choice's).
-            "`models/handoff_choice.json`",
+            # A passed node whose stage hands on another pair than its verdict's (the handoff choice's detail and the
+            # rest of the list are on RESULT_BUNDLES.md's publish section, pinned by test_notebook_text).
+            "a passed stage whose folder no longer hands on the checkpoint its check result names",
+            "docs/RESULT_BUNDLES.md#publishing-a-run-the-chain-loop-left-unpublished",
             "Skip the RESUME cell and the chain loop",
             # The publish path ends in section 9, whose disconnect flushes Drive's buffered writes of the bundle.
             "this cell, and last section 9's cell",
             "drive.flush_and_unmount()",
-            # A complete run's late replicate is typed after the chain loop, before the auto-disconnect.
-            "in a session run up to the chain loop rather than Run all",
+            # The cell itself reports a complete run and lets Run all go on (2026-11-30); the hand-typed route for a
+            # late replicate is on RESULT_BUNDLES.md and in the cell's printed message.
+            "the cell says so, writes nothing and Run all goes on",
             "`ALGORITHM`",
             "`N_ENVS`",
         ):
@@ -486,25 +495,78 @@ class TestTheCell:
         assert all(isinstance(node, (ast.Assign, ast.If)) for node in tree.body), "nothing runs outside the guard"
 
     def test_it_writes_with_the_chain_loops_two_calls_between_its_refusals_and_the_check(self):
+        """The cell is one ``notebook_publish.publish_run`` call (the maintainer's decision of 2026-11-30 moved its code
+        into the library), handed the session's chain and the helpers cell's ``chain_results``,
+        ``write_training_summary`` and ``save_run_bundle``. The function makes the chain loop's own two calls with
+        them, after every refusal and before the check; its record walk and the re-entry of each judged node refuse and
+        read, and write nothing."""
+        import inspect
+
+        from environments.shared import notebook_publish
+
         src = _cell(PUBLISH_CELL_MARKER)
         tree = ast.parse(src)
-        refuse = _call(tree, "refuse_write_into_complete_run")
-        assert [ast.unparse(arg) for arg in refuse.args] == ["RUN_DIR"]
-        summary, bundle = _call(tree, "write_training_summary"), _call(tree, "save_run_bundle")
-        assert ast.unparse(summary) == "write_training_summary(RUN_DIR, chain_results())"
-        assert ast.unparse(bundle) == "save_run_bundle(chain_results(), model_id=MODEL_ID)"
+        [guard] = [node for node in tree.body if isinstance(node, ast.If)]
+        call = _call(guard, "publish_run")
+        assert [ast.unparse(arg) for arg in call.args] == ["RUN_DIR"]
+        assert {keyword.arg: ast.unparse(keyword.value) for keyword in call.keywords} == {
+            "model_id": "MODEL_ID",
+            "manifest": "MANIFEST",
+            "chain": "CHAIN",
+            "target": "TARGET_NODE",
+            "behavior": "BEHAVIOR",
+            "species_cfg": "SPECIES_CFG",
+            "stage_configs": "STAGE_CONFIGS",
+            "node_results": "NODE_RESULTS",
+            "chain_results": "chain_results",
+            "write_training_summary": "write_training_summary",
+            "save_run_bundle": "save_run_bundle",
+        }, "the session's own chain, and the helpers cell's own wrappers"
         loop = _cell(CHAIN_CELL_MARKER)
-        assert ast.unparse(summary) in loop and ast.unparse(bundle) in loop, "the chain loop's own two calls"
-        check = _call(tree, "validate_result_bundle")
-        raises = [node for node in ast.walk(tree) if isinstance(node, ast.Raise)]
+        assert "write_training_summary(RUN_DIR, chain_results())" in loop, "the chain loop's own summary call"
+        assert "save_run_bundle(chain_results(), model_id=MODEL_ID)" in loop, "the chain loop's own bundle call"
+        _, publish = _library_def(notebook_publish.publish_run)
+        refuse = _call(publish, "refuse_write_into_complete_run")
+        assert [ast.unparse(arg) for arg in refuse.args] == ["run_dir"]
+        summary, bundle = _call(publish, "write_training_summary"), _call(publish, "save_run_bundle")
+        assert ast.unparse(summary) == "write_training_summary(run_dir, chain_results())"
+        assert ast.unparse(bundle) == "save_run_bundle(chain_results(), model_id=model_id)"
+        check = _call(publish, "validate_result_bundle")
+        walk, results = _call(publish, "_walk_records"), _call(publish, "_judged_results")
+        raises = [node for node in ast.walk(publish) if isinstance(node, ast.Raise)]
         refusals = [node for node in raises if node.exc is not None]
-        assert refuse.lineno < min(node.lineno for node in raises), "the complete-run refusal comes first"
-        assert max(node.lineno for node in refusals) < summary.lineno < bundle.lineno < check.lineno
+        assert refuse.lineno < min(node.lineno for node in raises), "the complete-run check comes first"
+        assert max(node.lineno for node in refusals) < walk.lineno < results.lineno < summary.lineno
+        assert summary.lineno < bundle.lineno < check.lineno
         # After the summary, only the re-raise of a refused bundle write, once the summary is put back.
         [reraise] = [node for node in raises if node.lineno > summary.lineno]
         assert reraise.exc is None and bundle.lineno < reraise.lineno < check.lineno
+        module = ast.parse(inspect.getsource(notebook_publish))
+        for name in ("_walk_records", "_judged_results"):
+            helper = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == name)
+            for writer in ("write_training_summary", "save_run_bundle", "write_bytes", "write_text", "unlink", "mkdir"):
+                assert not _calls(helper, writer), f"{name} calls {writer}: it refuses and reads, never writes"
         for name in NEVER_CALLED:
             assert not _calls(tree, name), f"the publish cell calls {name}"
+            assert not _calls(module, name), f"notebook_publish calls {name}"
+
+    def test_an_already_published_run_is_reported_and_skipped_never_raised(self):
+        """The maintainer's answer of 2026-11-30: a ``complete`` run is printed as already published and the function
+        returns before anything else, so a Run all that left ``PUBLISH_RUN`` on reaches section 9's auto-disconnect;
+        only an unreadable manifest is still raised there (executed below)."""
+        from environments.shared import notebook_publish
+
+        _, publish = _library_def(notebook_publish.publish_run)
+        first = next(node for node in publish.body if isinstance(node, ast.Try))
+        assert [ast.unparse(node) for node in first.body] == [
+            "result_bundle.refuse_write_into_complete_run(run_dir, what='Publishing this run')"
+        ]
+        [handler] = first.handlers
+        assert handler.type is not None and ast.unparse(handler.type) == "result_bundle.ResultBundleError"
+        assert [type(node) for node in handler.body] == [ast.If, ast.Expr, ast.Return]
+        assert ast.unparse(handler.body[0]) == "if result_bundle.read_bundle_status(run_dir) != 'complete':\n    raise"
+        assert _call(handler.body[1], "print") is handler.body[1].value
+        assert ast.unparse(handler.body[2]) == "return None"
 
 
 # ---------------------------------------------------------------------------------------------- executed
@@ -520,22 +582,55 @@ class TestOffByDefault:
 
 
 class TestRefusals:
-    def test_a_complete_run_is_refused_before_anything_is_written(self, tmp_path):
+    def test_a_complete_run_is_reported_and_skipped_before_anything_is_written(self, tmp_path, capsys):
+        """The maintainer's answer of 2026-11-30: nothing to publish is no error. The cell prints that the run is
+        already published, with the hand-typed route for a late replicate, writes nothing and raises nothing."""
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
         configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
         _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "stance", configs))
         assert read_bundle_status(run_dir) == "complete"
         before = _files(run_dir)
+        capsys.readouterr()
         namespace = _namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "stance", configs)
-        with pytest.raises(ResultBundleError, match=r"Run '20261121_175147' is already published") as refused:
-            _publish(namespace)
-        message = str(refused.value)
+        _publish(namespace)
+        [message] = capsys.readouterr().out.splitlines()
+        assert message.startswith("Run '20261121_175147' is already published: its result bundle is complete")
         # Nothing to publish: never the generic advice to train the target again in a fresh run.
-        assert "has nothing to write and has written nothing. Set PUBLISH_RUN = False." in message
+        assert "has nothing to write and has written nothing; Run all goes on. Set PUBLISH_RUN = False." in message
         assert "save_run_bundle(chain_results(), model_id=MODEL_ID) once the chain loop" in message
         assert "in a session run up to the chain loop rather than Run all" in message
         assert "fresh run" not in message and "Nothing has been trained" not in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
+        assert namespace["_published"] is None
+
+    def test_run_all_goes_on_past_an_already_published_run_to_the_auto_disconnect(self, tmp_path, capsys):
+        """``PUBLISH_RUN = True`` left on in a session whose chain loop completed the run used to raise here and keep
+        the runtime assigned. Run all now reaches section 9's cell, which releases it; the cell itself releases
+        nothing, and the run is left as it was."""
+        run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        _chain_loop_write(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "stance", configs), "stance")
+        assert read_bundle_status(run_dir) == "complete"
+        before = _files(run_dir)
+        released: list[tuple[str, dict[str, Any]]] = []
+        namespace = _namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "stance", configs)
+        namespace.update(
+            IN_COLAB=True,
+            AUTO_DISCONNECT=True,
+            RUNS_ON_DRIVE=True,
+            disconnect_runtime=lambda message, **flags: released.append((message, flags)),
+        )
+        capsys.readouterr()
+        for src in (_publish_cell(), _cell(FINAL_CELL_MARKER)):
+            exec(compile(src, "sb3_run_all", "exec"), namespace)
+        assert released == [
+            (
+                "Training finished — behavior 'stance' (stance) chain complete.",
+                {"in_colab": True, "auto": True, "flush_drive": True},
+            )
+        ]
+        assert "is already published" in capsys.readouterr().out
+        assert _files(run_dir) == before and namespace["bundle_calls"] == []
 
     def test_an_unreadable_manifest_is_refused_with_its_own_reason(self, tmp_path):
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
@@ -675,7 +770,7 @@ class TestRefusals:
         assert "refused before anything is written" in message and "Run the chain loop (section 6) first" in message
         assert "BEHAVIOR='walk' resolves to 'locomotion'" in message
         assert "re-run sections 2-3 and the helpers cell" in message
-        assert "the target is never reused from another run (D-A18)" in message
+        assert "the target is never reused from another run. Run the chain loop" in message, "no decision id"
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
         page = run_index.render_run_report(run_dir)
         assert "**State: judged_no_bundle.**" in page

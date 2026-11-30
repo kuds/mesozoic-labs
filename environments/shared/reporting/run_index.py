@@ -550,6 +550,26 @@ def report_dir_for(run_dir: "str | Path", model_dir: "str | Path") -> Path:
     return model / REPORTS_DIRNAME / relative
 
 
+def print_index_head(model_dir: "str | Path", *, lines: int = 12) -> None:
+    """Print the first *lines* lines of *model_dir*'s ``reports/INDEX.md``, as the SB3 notebook's storage cell does.
+
+    Nothing when the index does not exist yet. Read only and never fatal: an index that cannot be read (a Drive I/O
+    error, a ``reports/`` folder this session may not search, text that is not UTF-8) costs one line naming why.
+    """
+    index_md = Path(model_dir) / REPORTS_DIRNAME / INDEX_MD_FILENAME
+    try:
+        index_lines = index_md.read_text(encoding="utf-8").splitlines()
+    except (FileNotFoundError, NotADirectoryError):
+        return  # no index yet
+    except (OSError, ValueError) as error:
+        print(f"Run index:     {index_md} cannot be read ({error})")
+        return
+    print(f"\nRun index ({index_md}), first lines:")
+    print("\n".join(index_lines[:lines]))
+    if len(index_lines) > lines:
+        print(f"... ({len(index_lines) - lines} more lines)")
+
+
 def discover_runs(model_dir: "str | Path") -> list[Path]:
     """Every run of the model at *model_dir*: each run of each tree, and each flat run from before 2026-03-31.
 

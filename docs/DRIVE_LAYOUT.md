@@ -378,7 +378,15 @@ Screens and pilots trained before 2026-11-24 sit in `<algo>/`:
   screen, a pilot or another experiment trained through the notebook, the
   same run layout. Never a trunk or a seed replicate of a certification run;
   screens may count one another, and a screen still reuses certified
-  ancestors from `<algo>/`.
+  ancestors from `<algo>/`. The folder is the run's only record of its kind
+  (`run_tree.run_kind_of`): a fresh runtime resets `RUN_KIND`, so set it
+  again to re-enter or resume a screen. A screen pins a screen trunk as
+  `../<algo>_screen/<id>` or by its absolute path, since a bare `TRUNK_FROM`
+  id resolves under `<algo>/`; a certification run refuses a trunk under
+  `<algo>_screen/` or `<algo>_quick_test/` before anything is written
+  (`run_tree.refuse_uncertified_trunk`). Nothing refuses a certification run
+  that loads, resumes or widens a screen's checkpoint, so never train one
+  from a screen's weights.
 - **Command-line behavior pilots** (`environments.shared.train_behaviors`)
   write only into their `--output`, which has no default and must be new or
   empty. Nothing refuses a path under `logs/`; the operator guide's example
@@ -403,19 +411,25 @@ Screens and pilots trained before 2026-11-24 sit in `<algo>/`:
 ## Run ids
 
 The storage cell names the run directory from `RUN_ID` and applies every
-rule below before anything is written. The knob, the memo, the directory-name
+rule below before anything is written (`notebook_session.resolve_run_dir`,
+over the rules in `run_tree.py`). The knob, the memo, the directory-name
 rule and the re-entry of an existing id are decision D-D15's; the refusal of
-an id of another tree came with the screen tree on 2026-11-24 (`run_tree.py`);
-the characters of a new id, the refusal of another model's id and the banner
-are the maintainer's decisions of 2026-11-26.
+an id of another tree came with the screen tree on 2026-11-24; the characters
+of a new id, the refusal of another model's id and the banner are the
+maintainer's decisions of 2026-11-26, and the maintainer's decisions of
+2026-11-30 extended the refusal to another model's runs under the other
+algorithm and to re-entering a run, and added the first character.
 
 - `RUN_ID = ""` keeps the run the storage cell resolved last in this runtime,
   while it is in the tree this session selects, and otherwise mints a new id
-  from the time, `YYYYmmdd_HHMMSS`.
+  from the time, `YYYYmmdd_HHMMSS`. Re-running the configuration cell resets
+  the knob to `""`, which keeps the run; after setting another id, run the
+  storage cell again.
 - An id is a directory name: no path, no surrounding whitespace, not `.` or
   `..`.
-- A new id uses only letters, digits, `_` and `-`. A run the tree already
-  holds is re-entered whatever its characters.
+- A new id uses only ASCII letters, digits, `_` and `-`, and starts with a
+  letter or a digit. A run the tree already holds is re-entered whatever its
+  characters.
 - An existing id re-enters that run, to finish an interrupted node or a
   `partial` run, under the identity its `provenance.json` records (model,
   algorithm, seeds, plant). A `complete` run takes no new node: a new
@@ -423,12 +437,15 @@ are the maintainer's decisions of 2026-11-26.
 - One id names one run of a model, whatever its tree: an id that names no run
   in the selected tree but a run in another of the model's trees for
   `ALGORITHM` is refused (`run_tree.refuse_run_id_of_another_tree`).
-- `SPECIES` and `EMBODIMENT` select the model, never the id: an id that names
-  no run of this model in its trees for `ALGORITHM` but a run of another model
-  in that model's trees is refused, naming every run of the id.
+- `SPECIES` and `EMBODIMENT` select the model, never the id: an id that a run
+  of another model has, in any of that model's trees for either algorithm, is
+  refused, naming every run of the id. A new id is refused so, and so is
+  re-entering a run of this model: the refusal points at a new id with
+  `TRUNK_FROM` set to that run, whose certified nodes the chain loop reuses.
 - An explicit id prints a banner naming the model, the algorithm, the run
   tree and its kind, whether the run is new or re-entered, and every other
-  run of that id under `LOG_BASE`, of any model and either algorithm.
+  run of that id under `LOG_BASE` (this model's, in another tree or under the
+  other algorithm).
 
 A run directory named on the command line (`--output-dir`,
 `widen_checkpoint --to-stage-dir`) is held to none of these.

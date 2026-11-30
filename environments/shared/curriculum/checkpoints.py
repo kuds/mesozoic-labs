@@ -1298,3 +1298,42 @@ class CheckpointRetentionCallback(BaseCallback):  # type: ignore[misc]
         # or a budget that is not a multiple of save_freq), leaving the last
         # prune stale. Cheap once, at the end.
         self._prune()
+
+
+class CheckpointCadenceCallback(BaseCallback):  # type: ignore[misc]
+    """Call *hook* on the steps the periodic checkpoint is written, and never in between.
+
+    ``train()`` records the stage's ``run.duration_seconds`` this way, so a
+    session the Colab cap cuts off after a periodic checkpoint still counts
+    the time up to that checkpoint (decision D-A15's record, which the final
+    save alone used to write).  Place it **after** the ``CheckpointCallback``
+    (and the pair's publication) in the callback list, so the hook runs on the
+    call that saved the checkpoint.  The hook is best-effort: an exception it
+    raises is logged and training goes on.
+
+    Args:
+        hook: Called with no arguments.
+        save_freq: The paired ``CheckpointCallback``'s ``save_freq``, already
+            divided by ``n_envs`` (the trigger it uses).
+        label: Names the hook in the warning a failure logs.
+        verbose: Verbosity level.
+    """
+
+    def __init__(self, hook: Any, save_freq: int, label: str, verbose: int = 0):
+        if not sb3_compat._SB3_AVAILABLE:
+            raise ImportError("stable-baselines3 is required for CheckpointCadenceCallback.")
+        if save_freq < 1:
+            raise ValueError("save_freq must be at least 1")
+        super().__init__(verbose)
+        self.hook = hook
+        self.save_freq = int(save_freq)
+        self.label = label
+
+    def _on_step(self) -> bool:
+        # Same trigger CheckpointCallback uses.
+        if self.n_calls % self.save_freq == 0:
+            try:
+                self.hook()
+            except Exception:  # noqa: BLE001 - a record written beside a checkpoint must not stop training
+                logger.warning("Could not write the %s at step %s", self.label, self.num_timesteps, exc_info=True)
+        return True

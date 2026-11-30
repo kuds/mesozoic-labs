@@ -46,6 +46,22 @@ are unchanged.  Each entry may declare three more keys:
 recipe is a deliverable plus its ``warm_start_from`` chain
 (:meth:`StageManifest.chain_for`).
 
+A v2 entry may also say how far its recipe can be trusted (the maintainer's
+answer of 2026-11-30 to the SB3 notebook review), in three optional keys:
+
+* ``status`` — one of :data:`RECIPE_STATUSES`: ``tuned`` (recipe and bars
+  settled; it trains to certify), ``pilot`` (trainable, but its bars or
+  recipe are provisional, so a result may need retraining) or ``held``
+  (it waits on a named change; do not train it for a result);
+* ``status_reason`` — why, in one plain sentence, required with ``status``;
+* ``status_doc`` — a repository-relative Markdown path, with an optional
+  ``#anchor``, where the reason is recorded.
+
+They are presentation only. The SB3 notebook's resolve cell prints them in its
+chain table and warns before a held node trains, never refusing it. No digest,
+fingerprint, generated catalog or run record reads them, and two entries that
+differ only in them compare equal, so a status change moves nothing.
+
 Two vocabularies live on one manifest (plan §7):
 
 * **advancing** stages (:attr:`StageManifest.advancing_stages`) are the
@@ -74,7 +90,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .model_id import ModelId
@@ -111,8 +127,26 @@ _LEGACY_LABEL_SHAPE = re.compile(r"^stage[0-9]+$")
 #: The ``{position:02d}_{id}`` directory form (:func:`stage_dirname`).
 _POSITION_PREFIXED_DIRNAME = re.compile(r"^[0-9]{2}_(?P<id>[a-z][a-z0-9_]*)$")
 
+#: What each recipe status means, in the order of trust (module docstring).
+RECIPE_STATUS_MEANINGS: "dict[str, str]" = {
+    "tuned": "recipe and bars settled; it trains to certify",
+    "pilot": "trainable, but its bars or recipe are provisional, so a result may need retraining",
+    "held": "waits on a named change; do not train it for a result",
+}
+#: Every value an entry's ``status`` may take.
+RECIPE_STATUSES = tuple(RECIPE_STATUS_MEANINGS)
+#: The one-line key the SB3 notebook's chain table prints under its ``status`` column.
+RECIPE_STATUS_LEGEND = (
+    "status: tuned = settled, trains to certify; pilot = provisional, a result may need retraining; "
+    "held = waits on a named change, not trained for a result"
+)
+#: The optional presentation keys of a v2 entry; none of them is any digest's input.
+RECIPE_STATUS_KEYS = frozenset({"status", "status_reason", "status_doc"})
+#: A ``status_doc``: a repository-relative Markdown path, then an optional ``#anchor`` in GitHub's heading form.
+_STATUS_DOC_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*\.md(#[a-z0-9][a-z0-9_-]*)?$")
+
 _V1_ENTRY_KEYS = frozenset({"id", "config", "legacy_number"})
-_V2_ENTRY_KEYS = _V1_ENTRY_KEYS | {"warm_start_from", "deliverable", "recipe"}
+_V2_ENTRY_KEYS = _V1_ENTRY_KEYS | {"warm_start_from", "deliverable", "recipe"} | RECIPE_STATUS_KEYS
 
 #: How a recipe label was retired: renamed (its nodes live on under the
 #: replacement label) or removed (its nodes are gone; the replacement is the
@@ -185,6 +219,12 @@ class StageEntry:
     deliverable: bool = False
     #: The behavior label this node belongs to, or None.
     recipe: str | None = None
+    #: How far the node's recipe can be trusted (:data:`RECIPE_STATUSES`), its one-sentence reason and the
+    #: repository-relative doc that records it; None where the manifest says nothing. Presentation only: left out of
+    #: equality and hashing (``compare=False``), so two entries that differ only here are the same node.
+    status: str | None = field(default=None, compare=False)
+    status_reason: str | None = field(default=None, compare=False)
+    status_doc: str | None = field(default=None, compare=False)
 
     @property
     def reference(self) -> "int | str":
@@ -371,6 +411,46 @@ def _derive_legacy_edges(entries: "list[StageEntry]") -> "list[StageEntry]":
     return derived
 
 
+def _read_recipe_status(raw_stage: "dict[str, object]", owner: str) -> "tuple[str | None, str | None, str | None]":
+    """An entry's ``(status, status_reason, status_doc)``, validated; all None when the entry declares none.
+
+    ``status`` must be one of :data:`RECIPE_STATUSES` and comes with its ``status_reason``: one line of plain text
+    ending in a full stop. ``status_doc`` is optional: a repository-relative Markdown path, with no ``..`` part, and
+    an optional ``#anchor``. A reason or a doc without a status is refused, as is any other type. *owner* starts each
+    message.
+    """
+    status = raw_stage.get("status")
+    status_reason = raw_stage.get("status_reason")
+    status_doc = raw_stage.get("status_doc")
+    if status is None:
+        if status_reason is not None or status_doc is not None:
+            raise StageManifestError(f"{owner}: status_reason and status_doc describe a status; declare status too")
+        return None, None, None
+    if status not in RECIPE_STATUSES:
+        raise StageManifestError(f"{owner}: status {status!r} is not one of {list(RECIPE_STATUSES)}")
+    if (
+        not isinstance(status_reason, str)
+        or not status_reason.strip()
+        or status_reason != status_reason.strip()
+        or "\n" in status_reason
+        or not status_reason.endswith(".")
+    ):
+        raise StageManifestError(
+            f"{owner}: status {status!r} needs a status_reason, one line of plain text ending in a full stop "
+            f"(got {status_reason!r})"
+        )
+    if status_doc is not None and (
+        not isinstance(status_doc, str)
+        or _STATUS_DOC_PATTERN.match(status_doc) is None
+        or ".." in status_doc.split("#", 1)[0].split("/")
+    ):
+        raise StageManifestError(
+            f"{owner}: status_doc {status_doc!r} must be a repository-relative Markdown path, such as "
+            "'docs/NEXT_STEPS.md#3-recommended-training-sessions'"
+        )
+    return str(status), status_reason, status_doc
+
+
 def load_stage_manifest(model_id: ModelId, configs_dir: "Path | str | None" = None) -> StageManifest:
     """Load the model's declared manifest, ``configs/<species>/<embodiment>/stages.toml``.
 
@@ -404,9 +484,10 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
     not name an earlier entry, a non-boolean ``deliverable``, a recipe label
     that is malformed, retired (:data:`RETIRED_RECIPE_LABELS`, refused naming
     what to use instead) or equal to a stage id it does not resolve to, a
-    numbered reserved id without its legacy number, or a manifest with
-    nothing to publish.  A v1 body carrying v2 keys is fatal rather than
-    silently derived over.
+    numbered reserved id without its legacy number, a recipe status that is
+    unknown, lacks its reason or is malformed (:func:`_read_recipe_status`),
+    or a manifest with nothing to publish.  A v1 body carrying v2 keys is
+    fatal rather than silently derived over.
     """
     manifest_path = Path(path)
     model_dir = manifest_path.parent
@@ -474,6 +555,7 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
             raise StageManifestError(
                 f"{manifest_path} stage {stage_id!r}: recipe label {retired_recipe_label_message(recipe)}"
             )
+        status, status_reason, status_doc = _read_recipe_status(raw_stage, f"{manifest_path} stage {stage_id!r}")
         entries.append(
             StageEntry(
                 id=stage_id,
@@ -483,6 +565,9 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
                 warm_start_from=warm_start_from,
                 deliverable=deliverable,
                 recipe=recipe,
+                status=status,
+                status_reason=status_reason,
+                status_doc=status_doc,
             )
         )
         seen_ids.append(stage_id)

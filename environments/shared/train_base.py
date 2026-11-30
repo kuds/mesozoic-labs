@@ -1255,6 +1255,11 @@ def _create_or_load_model(
     return model
 
 
+def _checkpoint_stride(save_freq: int, n_envs: int) -> int:
+    """The periodic checkpoint's stride in callback calls: *save_freq* steps over *n_envs* workers, at least 1."""
+    return max(1, save_freq // n_envs)
+
+
 def _build_core_callbacks(
     sb3: dict,
     eval_env,
@@ -1351,7 +1356,7 @@ def _build_core_callbacks(
     # The periodic checkpoint's stride in callback calls; the report-only
     # records written on that cadence (eval_episodes.csv, train_episodes.csv,
     # policy_probe.npz) are rewritten on the same calls.
-    checkpoint_stride = max(1, save_freq // n_envs)
+    checkpoint_stride = _checkpoint_stride(save_freq, n_envs)
     # A live-command stage's evaluations all roll one command panel, and its robust pair is scored by family
     # (decision D-D62); None under command_mode "none".
     command_evaluation = _command_evaluation_plan(stage_config, seed)
@@ -1887,6 +1892,7 @@ def _train_stage_body(
     save_on_interrupt: bool,
     announce: bool,
     before_learn: Callable[[], Any] | None = None,
+    on_checkpoint: Callable[[], Any] | None = None,
 ) -> _TrainedStage:
     """Train one stage: the body :func:`train` and :func:`train_curriculum` share (cleanup CU-10b).
 
@@ -1924,7 +1930,11 @@ def _train_stage_body(
     callbacks are built, just before ``learn()``: ``train()`` records a
     same-stage resume's session there
     (:func:`~environments.shared.config.record_resume_session`), so a load
-    refused or failed before training records none.
+    refused or failed before training records none.  ``on_checkpoint`` is
+    called on every step a periodic checkpoint is written, after it
+    (:class:`~environments.shared.curriculum.CheckpointCadenceCallback`, last
+    in the list): ``train()`` records the stage's duration there, so a session
+    cut off before its final save still counts up to its last checkpoint.
     """
     config = stage_configs[stage]
 
@@ -2189,6 +2199,16 @@ def _train_stage_body(
     if cruise_ramp is not None:
         callbacks.append(cruise_ramp)
         cruise_ramp.prime(train_env)
+
+    if on_checkpoint is not None:
+        from .curriculum import CheckpointCadenceCallback
+
+        # Last, so it runs on the call that wrote (and published) the periodic checkpoint.
+        callbacks.append(
+            CheckpointCadenceCallback(
+                on_checkpoint, save_freq=_checkpoint_stride(save_freq, n_envs), label="stage duration", verbose=verbose
+            )
+        )
 
     callback_list = sb3["CallbackList"](callbacks)
     if before_learn is not None:
@@ -2457,7 +2477,11 @@ def train(
     construction is seeded with ``seed`` unless the algorithm block names its
     own (decision D-D11), and the time from this call to the final save is
     recorded as ``run.duration_seconds`` (decision D-A15), added to the value
-    already recorded in ``log_path`` on a same-stage resume.  The notebook
+    already recorded in ``log_path`` on a same-stage resume; the same sum, up
+    to that step, is recorded at every periodic checkpoint as well, so a
+    session cut off before its final save keeps its time to its last
+    checkpoint, which the session resuming from that checkpoint reads as its
+    prior value.  The notebook
     passes ``report_metrics=False`` (no post-training panels or
     ``metrics.json``: it evaluates the node itself) and
     ``save_on_interrupt=False`` (a ``KeyboardInterrupt`` in training
@@ -2695,6 +2719,12 @@ def train(
             (lambda: record_resume_session(log_path, load_path=str(load_path), timesteps=total_timesteps))
             if continues_record
             else None
+        ),
+        # D-A15 at every periodic checkpoint too: the earlier sessions' sum plus this session's time so far, SET
+        # (never added), so a session the Colab cap cuts off after a checkpoint still counts up to it, and the
+        # session that resumes from that checkpoint reads it as its prior sum above and counts it once.
+        on_checkpoint=lambda: record_stage_duration(
+            log_path, (prior_duration or 0.0) + (time.monotonic() - stage_start)
         ),
     )
     model, train_env, eval_env, final_path = trained.model, trained.train_env, trained.eval_env, trained.final_path

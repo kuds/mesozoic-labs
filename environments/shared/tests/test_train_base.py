@@ -2718,15 +2718,33 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
     ``report_metrics=False`` skips the ``metrics.json`` report (its only writer); and
     ``save_on_interrupt=False`` lets a KeyboardInterrupt from ``learn`` propagate before the final save."""
 
-    def _run(self, tmp_path, monkeypatch, *, interrupt=False, ppo_seed=None, **train_kwargs):
+    def _run(self, tmp_path, monkeypatch, *, interrupt=False, ppo_seed=None, checkpoint=False, **train_kwargs):
         from environments.shared import task_fingerprint, train_base
         from environments.shared.config import load_all_stages, read_stage_duration
+        from environments.shared.curriculum import CheckpointCadenceCallback
 
-        self.record = record = {"alg_kwargs": [], "vecnorm_paths": [], "vecnorm_plants": [], "finals": [], "hpt": []}
+        self.record = record = {
+            "alg_kwargs": [],
+            "vecnorm_paths": [],
+            "vecnorm_plants": [],
+            "finals": [],
+            "hpt": [],
+            "at_checkpoint": [],
+        }
         clock = [1000.0]
 
         def learn(**kwargs):
-            clock[0] += 7.0  # the only time that passes
+            if checkpoint:
+                # A periodic checkpoint 3 s in: the call that writes it runs the cadence callback (last in the list).
+                clock[0] += 3.0
+                [cadence] = [cb for cb in kwargs["callback"] if isinstance(cb, CheckpointCadenceCallback)]
+                assert kwargs["callback"][-1] is cadence
+                cadence.n_calls = cadence.save_freq
+                cadence._on_step()
+                record["at_checkpoint"].append(read_stage_duration(tmp_path / "01_stance"))
+                clock[0] += 4.0
+            else:
+                clock[0] += 7.0  # the only time that passes
             if interrupt:
                 raise KeyboardInterrupt
 
@@ -2817,6 +2835,69 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
         assert read_stage_duration(tmp_path / "01_stance") == 7.0, "the re-saved config keeps the recorded sum"
         self._run(tmp_path, monkeypatch, **resume)
         assert read_stage_duration(tmp_path / "01_stance") == 14.0
+
+    def test_a_session_cut_off_after_a_periodic_checkpoint_still_counts_up_to_it(self, tmp_path, monkeypatch):
+        """The Colab cap ends a session after a checkpoint and before its final save: its time to that checkpoint is
+        recorded (it used to record nothing), so training_summary.txt's total keeps the capped segment."""
+        from environments.shared.config import read_stage_duration
+
+        with pytest.raises(KeyboardInterrupt):
+            self._run(tmp_path, monkeypatch, interrupt=True, save_on_interrupt=False, checkpoint=True)
+        assert self.record["finals"] == [] and self.record["at_checkpoint"] == [3.0]
+        assert read_stage_duration(tmp_path / "01_stance") == 3.0
+
+    def test_a_resume_from_a_cut_off_session_counts_each_second_once(self, tmp_path, monkeypatch):
+        """The session that resumes from the checkpoint reads the recorded 3 s as its prior sum, and its own
+        checkpoint and final save SET prior + its own time: never the cut-off session's seconds twice."""
+        from environments.shared.config import read_stage_duration
+
+        with pytest.raises(KeyboardInterrupt):
+            self._run(tmp_path, monkeypatch, interrupt=True, save_on_interrupt=False, checkpoint=True)
+        periodic = tmp_path / "01_stance" / "models" / "stage1_10_steps.zip"
+        periodic.write_bytes(b"periodic")
+        resume = {"load_path": str(periodic), "task_load_mode": "resume_same_stage"}
+        # A resume cut off before its first periodic checkpoint keeps the recorded 3 s, which train() writes back
+        # after it re-saves the stage config.
+        with pytest.raises(KeyboardInterrupt):
+            self._run(tmp_path, monkeypatch, interrupt=True, save_on_interrupt=False, **resume)
+        assert read_stage_duration(tmp_path / "01_stance") == 3.0
+        self._run(tmp_path, monkeypatch, checkpoint=True, **resume)
+        assert self.record["at_checkpoint"] == [3.0 + 3.0], "prior 3 s plus this session's 3 s to its checkpoint"
+        assert read_stage_duration(tmp_path / "01_stance") == 3.0 + 7.0
+        # A second cut-off resume from the newest checkpoint: 10 s prior, plus 3 s to its own checkpoint.
+        with pytest.raises(KeyboardInterrupt):
+            self._run(tmp_path, monkeypatch, interrupt=True, save_on_interrupt=False, checkpoint=True, **resume)
+        assert read_stage_duration(tmp_path / "01_stance") == 10.0 + 3.0
+
+    def test_the_final_save_records_the_whole_session_after_its_checkpoints(self, tmp_path, monkeypatch):
+        """A session that reaches its final save records entry to final save, as before; the checkpoint's value is
+        overwritten, not added to."""
+        from environments.shared.config import read_stage_duration
+
+        record = self._run(tmp_path, monkeypatch, checkpoint=True)
+        assert record["at_checkpoint"] == [3.0] and record["hpt"] == [7.0]
+        assert read_stage_duration(tmp_path / "01_stance") == 7.0
+
+    def test_a_failed_checkpoint_record_never_stops_training(self, tmp_path, monkeypatch, caplog):
+        """The checkpoint's record is best-effort: a failing write is logged, training goes on to its final save."""
+        from environments.shared import config as config_module
+        from environments.shared.config import read_stage_duration
+
+        real = config_module.record_stage_duration
+        calls = []
+
+        def flaky(stage_dir, seconds):
+            calls.append(seconds)
+            if len(calls) == 1:
+                raise OSError("Drive went away")
+            return real(stage_dir, seconds)
+
+        monkeypatch.setattr(config_module, "record_stage_duration", flaky)
+        with caplog.at_level(logging.WARNING):
+            record = self._run(tmp_path, monkeypatch, checkpoint=True)
+        assert calls == [3.0, 7.0] and record["finals"]
+        assert "Could not write the stage duration" in caplog.text
+        assert read_stage_duration(tmp_path / "01_stance") == 7.0
 
     def test_the_notebook_skips_the_report_and_names_its_sidecar(self, tmp_path, monkeypatch):
         from environments.shared.config import read_stage_duration
@@ -3147,9 +3228,14 @@ class TestOneStageBody:
         eval_envs = [env for n_envs, _, env in self.record["envs"]][1::2]
         assert [kwargs["eval_env"] for kwargs in self.record["curriculum_kwargs"]] == eval_envs
         assert all(kwargs["eval_callback"] is eval_callback for kwargs in self.record["curriculum_kwargs"])
-        # train() inserts nothing between them.
+        # train() inserts nothing between them; it appends one callback last, after the shaping: the checkpoint
+        # cadence's, which records the stage's duration on every periodic checkpoint (the curriculum records none).
+        from environments.shared.curriculum import CheckpointCadenceCallback
+
         self._train(tmp_path, monkeypatch)
-        assert self.record["callbacks"] == [["core", "entropy decay", "shaping"]]
+        [callbacks] = self.record["callbacks"]
+        assert callbacks[:-1] == ["core", "entropy decay", "shaping"]
+        assert isinstance(callbacks[-1], CheckpointCadenceCallback) and callbacks[-1].label == "stage duration"
 
     def test_the_body_returns_both_environments_open(self, tmp_path, monkeypatch):
         self._train(tmp_path, monkeypatch)

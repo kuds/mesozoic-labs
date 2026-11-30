@@ -549,6 +549,20 @@ def test_the_replay_holds_only_the_walk_stand_term_settings_at_their_capture_val
     assert cited <= set(env_kwargs)
 
 
+@pytest.mark.parametrize("key", sorted(pilot_rollout_golden.WALK_VALUES_AT_CAPTURE), ids="/".join)
+def test_the_replay_sets_back_only_walk_values_that_moved_since_the_capture(key):
+    """Each walk ``[env]`` value the replay sets back (``WALK_VALUES_AT_CAPTURE``) reaches the pilot through
+    ``read_recipe`` at a value other than the captured one, and the recipe does not state it."""
+    from environments.shared.train_behaviors import read_recipe
+
+    model_id = ModelId(*key)
+    recipe = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / "follow_direction.toml"
+    parsed, _, _, env_kwargs = read_recipe(recipe, model_id)
+    for name, captured in pilot_rollout_golden.WALK_VALUES_AT_CAPTURE[key].items():
+        assert name in env_kwargs and name not in parsed.get("env", {}), name
+        assert env_kwargs[name] != captured, f"{name} is back at its captured {captured!r}: drop it from the table"
+
+
 @pytest.mark.parametrize(
     ("model_id", "recipe"),
     [

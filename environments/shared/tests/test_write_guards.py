@@ -711,18 +711,32 @@ class TestColabWithoutDriveKeepsItsRuntime:
         assert "RUNS_ON_DRIVE is False" in capsys.readouterr().out
 
     @staticmethod
-    def _resolve(**names):
-        """Run the storage cell's RUNS_ON_DRIVE statement and the note after it, alone, in a namespace of *names*."""
-        tree = ast.parse(code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER))
-        [at] = [
-            index
-            for index, node in enumerate(tree.body)
-            if isinstance(node, ast.Assign) and [ast.unparse(target) for target in node.targets] == ["RUNS_ON_DRIVE"]
+    def _resolve(monkeypatch, tmp_path, **names):
+        """The storage cell's placement of the logs (``notebook_runtime.place_log_base``, called with the knobs and
+        ``_RUN_ON_VM_DISK`` among *names*), alone, with Drive "mounted" under *tmp_path*; its ``RUNS_ON_DRIVE``."""
+        from environments.shared import notebook_runtime
+
+        module = types.ModuleType("google.colab")
+        module.drive = types.SimpleNamespace(mount=lambda path: None)
+        monkeypatch.setitem(sys.modules, "google.colab", module)
+        monkeypatch.setattr(notebook_runtime, "DRIVE_LOG_BASE", tmp_path / "drive" / "logs")
+        storage = ast.parse(code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER))
+        [placement] = [
+            node
+            for node in storage.body
+            if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "(LOG_BASE, RUNS_ON_DRIVE)"
         ]
-        module = ast.Module(body=tree.body[at : at + 2], type_ignores=[])
-        namespace = dict(names)
-        exec(compile(module, "sb3_storage_resolve", "exec"), namespace)
-        return namespace["RUNS_ON_DRIVE"]
+        assert ast.unparse(placement.value) == (
+            "place_log_base(use_google_drive=USE_GOOGLE_DRIVE, in_colab=IN_COLAB, repo_root=repo_root, "
+            "run_on_vm_disk=globals().get('_RUN_ON_VM_DISK', False))"
+        )
+        _, on_drive = notebook_runtime.place_log_base(
+            use_google_drive=names["USE_GOOGLE_DRIVE"],
+            in_colab=names["IN_COLAB"],
+            repo_root=tmp_path,
+            run_on_vm_disk=names.get("_RUN_ON_VM_DISK", False),
+        )
+        return on_drive
 
     @pytest.mark.parametrize(
         ("use_drive", "in_colab", "earlier", "on_drive"),
@@ -735,8 +749,10 @@ class TestColabWithoutDriveKeepsItsRuntime:
             (True, True, {"_RUN_ON_VM_DISK": True}, False),
         ],
     )
-    def test_runs_on_drive_is_false_once_a_run_was_kept_on_the_vm(self, use_drive, in_colab, earlier, on_drive, capsys):
-        resolved = self._resolve(USE_GOOGLE_DRIVE=use_drive, IN_COLAB=in_colab, **earlier)
+    def test_runs_on_drive_is_false_once_a_run_was_kept_on_the_vm(
+        self, monkeypatch, tmp_path, use_drive, in_colab, earlier, on_drive, capsys
+    ):
+        resolved = self._resolve(monkeypatch, tmp_path, USE_GOOGLE_DRIVE=use_drive, IN_COLAB=in_colab, **earlier)
         assert resolved is on_drive
         note = "an earlier pass of this cell kept a run on this VM's disk" in capsys.readouterr().out
         assert note == (use_drive and in_colab and not on_drive)
@@ -750,6 +766,8 @@ class TestColabWithoutDriveKeepsItsRuntime:
         assert namespace["RUNS_ON_DRIVE"] is False and "_RUN_ON_VM_DISK" not in namespace
         assert (
             self._resolve(
+                monkeypatch,
+                tmp_path,
                 USE_GOOGLE_DRIVE=True,
                 IN_COLAB=True,
                 **{key: namespace[key] for key in ("_RUN_ON_VM_DISK",) if key in namespace},

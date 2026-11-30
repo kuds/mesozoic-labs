@@ -1,27 +1,29 @@
 """The brachiosaurus walk under the live command (decision D-D62) on the real plant, and its collapse backstop.
 
 The numbers below were measured on the committed locomotion config (the end-state command) with the zero action
-and with the species' reference walk (``scripts/reference_walk.py``) on 2026-11-24 (physics r7, MuJoCo 3.10.0), and
-again on 2026-11-26 under the tracking window of decision D-D64:
+and with the species' reference walk (``scripts/reference_walk.py``) on 2026-11-24 (physics r7, MuJoCo 3.10.0),
+again on 2026-11-26 under the tracking window of decision D-D64, and the rewards again on 2026-11-30, when the walk's
+``natural_pitch`` moved from -0.15 to the stance's 0.0 (it moves only the nosedive term: the trajectories, the
+tracking and the gait figures are unchanged):
 
-- The statue earns 2214.82 +/- 10.17 a cruise episode (the 37 cruise episodes of seeds 3042-3081,
-  ``zero_action_baseline.score``; 2192.0 to 2236.2), 2195.5 of it from ``gait_symmetry``: both diagonal pairs land
+- The statue earns 2364.24 +/- 10.16 a cruise episode (the 37 cruise episodes of seeds 3042-3081,
+  ``zero_action_baseline.score``; 2341.5 to 2385.5), 2195.5 of it from ``gait_symmetry``: both diagonal pairs land
   on the settle's first steps and never lift again, so the alternation ratio holds at 1 and the term pays its whole
-  weight on every step.  A stand episode earns 4149.84 +/- 28.83 (the first 10 stand seeds from 3042: 3052, 3060,
-  3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130; 4100.6 to 4190.4), the stance's weights plus the tracking term
-  at a held stop.  The window moves only the cruise spread's last digit (10.16 scored per step): the statue's
+  weight on every step.  A stand episode earns 4194.66 +/- 28.83 (the first 10 stand seeds from 3042: 3052, 3060,
+  3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130; 4145.5 to 4235.2), the stance's weights plus the tracking term
+  at a held stop.  The window moves only the cruise spread's last digits (10.14 scored per step): the statue's
   tracking term is 0.0008 a cruise step either way, and a stop is scored per step.
 - The reference walk, unsteered at its own 0.35 m/s, on the walk panel's 20 cruise episodes (plan from 3042): every
   quadruped gait bar the walk declares clears on all 20 (flight 0, limb duty 0.59-0.61, pair alternation 0.79-0.92,
-  lead swaps 1.67-1.82 a stride), and it earns 2033 a cruise episode scored per step (2105 on the window), under
-  the statue's 2215: it walks slower than most cruise commands, and its lateral-sequence footfalls collect 0.71 of
+  lead swaps 1.67-1.82 a stride), and it earns 2182 a cruise episode scored per step (2254 on the window), under
+  the statue's 2364: it walks slower than most cruise commands, and its lateral-sequence footfalls collect 0.71 of
   ``gait_symmetry`` where the statue collects all of it.
 - The window (1.40 s, the reference walk's stride) removes the within-stride sway from the tracking measure.  Under
   a command matched to its 0.35 m/s along the spawn heading, the reference walk (unsteered, or its root servo
   steered to the commanded heading) reads a tracking quality of 0.98 after 2 s (0.34 per step), is in tolerance on
   every step after the settle (per step: 0.28-0.40 steered, 0.25-0.37 unsteered) and settles its heading on 20 of
   20 episodes (0 per step): it clears every cruise bar and passes the whole walk gate (stand seed 3053's stop_settle
-  aside, a stand being scored per step).  It earns 3.93 a step there, to the statue's 2.24.  The statue still reads
+  aside, a stand being scored per step).  It earns 4.08 a step there, to the statue's 2.39.  The statue still reads
   nothing in tolerance and fails every cruise episode.
 
 Under the live walk an in-training evaluation is a mix of the two families: its 30 episodes are each a stand with
@@ -31,10 +33,10 @@ evaluation seed before every evaluation, so a run has one stand count k, fixed b
 a superset of the real variance.
 
 Since decision D-D65 (1) the D-D62 (15) floor rule reads one basis on every model: the reference walk under a command
-matched to its own speed along the spawn heading.  There the steered reference earns 3932.87 a cruise episode, an
-expected evaluation of 0.85 x 3932.87 + 0.15 x 4149.84 = 3965.4, above a stander's 10-stand level (2859.8), so the
-floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``, 1.20 x 2359.7 = 2831.6) stands between a
-stander's 9-stand and 10-stand evaluations (2795.3, 2859.8), as on the velociraptor and the T. rex: a standing
+matched to its own speed along the spawn heading.  There the steered reference earns 4081.75 a cruise episode, an
+expected evaluation of 0.85 x 4081.75 + 0.15 x 4194.66 = 4098.7, above a stander's 10-stand level (2974.4), so the
+floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``, 1.18 x 2501.3 = 2951.5) stands between a
+stander's 9-stand and 10-stand evaluations (2913.4, 2974.4), as on the velociraptor and the T. rex: a standing
 plateau arms the backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a
 collapse, while a walk that tracks its command clears it.  The forward walk's absolute floor of 100, which a standing
 plateau armed once past the warm-up, is gone: a collapse from standing is no longer caught, and the dip while a
@@ -69,19 +71,20 @@ from environments.shared.tests import test_curriculum_early_stopping as early_st
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 
 #: The statue's episode reward on the committed walk, per family: mean and standard deviation.
-STATUE_CRUISE = (2214.82, 10.17)
-STATUE_STAND = (4149.84, 28.83)
+STATUE_CRUISE = (2364.24, 10.16)
+STATUE_STAND = (4194.66, 28.83)
 #: The tracking window (decision D-D64) and the reference walk's own speed (WalkCycle stride / period).
 TRACKING_WINDOW_S = 1.40
 REFERENCE_WALK_SPEED = 0.35
 #: The reference walk's cruise episode under a command matched to its own 0.35 m/s along the spawn heading (the walk
 #: panel's 20 cruise episodes from 3042, its root servo steered to the commanded heading, on the window): the walking
-#: level of the D-D62 (15) floor rule on the matched basis (decision D-D65 (1)).  Unsteered it reads 3854.42 +/-
-#: 181.32; scored per step, the steered trajectories read 2709.91.
-REFERENCE_WALK_MATCHED = (3932.87, 213.67)
+#: level of the D-D62 (15) floor rule on the matched basis (decision D-D65 (1)).  Unsteered it reads 4003.32 +/-
+#: 181.40; scored per step, the steered trajectories read 2858.79.
+REFERENCE_WALK_MATCHED = (4081.75, 213.73)
 #: The same walk on the committed walk panel's commands (0.375-0.75 m/s, faster than it walks), steered: the basis
-#: D-D64 read the rule on for this model, under which the floor stayed absolute.
-REFERENCE_WALK_COMMITTED = 2619.85
+#: D-D64 read the rule on for this model, under which the floor stayed absolute (it read 2619.85 there under the
+#: walk's former natural_pitch of -0.15).
+REFERENCE_WALK_COMMITTED = 2768.35
 #: Episodes per in-training evaluation (train_base._DEFAULT_EVAL_EPISODES) and its spacing in steps.
 EVAL_EPISODES = 30
 EVAL_FREQ = 50_000  # the spacing the traces are written at: the runs evaluated every 50,000 steps
@@ -142,22 +145,22 @@ def _mixed_evaluation(rng, stop_probability, cruise=STATUE_CRUISE):
 
 
 def test_the_floor_is_the_relative_pair_above_the_stander_and_the_cruise_statue():
-    """1.20 x 2359.7 = 2831.6, the midpoint of a stander's evaluations with 9 stands (2795.3) and 10 (2859.8), to the
+    """1.18 x 2501.3 = 2951.5, the midpoint of a stander's evaluations with 9 stands (2913.4) and 10 (2974.4), to the
     fraction's two decimals (decision D-D65 (1)); no absolute floor is set, since one would win over the pair."""
     curriculum = _walk()["curriculum_kwargs"]
     settings = _settings()
     assert "collapse_peak_floor" not in curriculum
-    assert curriculum["collapse_peak_floor_reference"] == 2359.7
-    assert curriculum["collapse_peak_floor_fraction"] == 1.2
-    assert settings["peak_floor"] == pytest.approx(1.2 * 2359.7)
+    assert curriculum["collapse_peak_floor_reference"] == 2501.3
+    assert curriculum["collapse_peak_floor_fraction"] == 1.18
+    assert settings["peak_floor"] == pytest.approx(1.18 * 2501.3)
     assert _stander_evaluation(STANDS_BELOW_THE_FLOOR) < settings["peak_floor"]
     assert _stander_evaluation(STANDS_BELOW_THE_FLOOR + 1) >= settings["peak_floor"]
     midpoint = 0.5 * (_stander_evaluation(STANDS_BELOW_THE_FLOOR) + _stander_evaluation(STANDS_BELOW_THE_FLOOR + 1))
-    assert settings["peak_floor"] == pytest.approx(midpoint, abs=0.005 * 2359.7)
+    assert settings["peak_floor"] == pytest.approx(midpoint, abs=0.005 * 2501.3)
     # The 40-episode statue reference is the family mix at the 3 stand episodes seeds 3042-3081 hold.
-    assert 37 / 40 * STATUE_CRUISE[0] + 3 / 40 * 4147.17 == pytest.approx(2359.7, abs=0.1)
-    # The statue's cruise episodes alone come to under 0.8 of it.
-    assert STATUE_CRUISE[0] < 0.80 * settings["peak_floor"]
+    assert 37 / 40 * STATUE_CRUISE[0] + 3 / 40 * 4192.00 == pytest.approx(2501.3, abs=0.1)
+    # The statue's cruise episodes alone come to 0.80 of it.
+    assert STATUE_CRUISE[0] < 0.81 * settings["peak_floor"]
 
 
 def test_the_walk_declares_the_d_b5_peak_warmup():
@@ -261,7 +264,7 @@ def test_the_run_20260923_shape_never_arms_with_or_without_the_warmup():
 
 def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_stops():
     """The matched reference walk's cruise family with stand episodes at the statue's: its expected evaluation
-    (3965.4) and its evaluation at the default seed's 4 stands (3961.8) clear the floor, and a simulated run that
+    (4098.7) and its evaluation at the default seed's 4 stands (4096.8) clear the floor, and a simulated run that
     stands to 3M, walks to 6M and then falls is stopped from a peak above the floor."""
     stop_probability = _walk()["env_kwargs"]["command_config"].stop_probability
     settings = _settings()
@@ -271,7 +274,7 @@ def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_
     assert _stander_evaluation(4, cruise=walker) > settings["peak_floor"]
     # It arms the floor at every stand count: its cruise episode alone clears it.
     assert walker > settings["peak_floor"]
-    # A walker clears the floor at a cruise-episode reward of (floor - 0.15 x stand) / 0.85 = 2599.
+    # A walker clears the floor at a cruise-episode reward of (floor - 0.15 x stand) / 0.85 = 2732.
     clearing = (settings["peak_floor"] - stop_probability * STATUE_STAND[0]) / (1 - stop_probability)
     assert STATUE_CRUISE[0] < clearing < walker
 
@@ -318,7 +321,7 @@ def test_the_statue_reads_the_family_rewards_the_floor_is_derived_from(walk_env,
     raw = walk_env.unwrapped
     assert full_horizon
     assert stand == (family == "stand")
-    low, high = {"cruise": (2190.0, 2240.0), "stand": (4095.0, 4195.0)}[family]
+    low, high = {"cruise": (2340.0, 2390.0), "stand": (4140.0, 4240.0)}[family]
     assert low <= reward <= high
     if family == "cruise":
         assert symmetry >= raw.gait_symmetry_weight * (raw.max_episode_steps - 5)
@@ -475,12 +478,15 @@ def test_the_statue_still_fails_every_cruise_episode_on_the_window(monkeypatch):
 def test_the_floor_rule_on_the_matched_basis_places_the_floor_above_the_stander():
     """The D-D62 (15) floor rule on the matched basis of decision D-D65 (1): a floor goes above a stander's evaluation
     mix where a walk as steady as the reference, under a command matched to its own speed, evaluates above the
-    stander's 10-stand level.  The matched steered reference evaluates at 3965.4, above it, so the floor stands
+    stander's 10-stand level.  The matched steered reference evaluates at 4098.7, above it, so the floor stands
     between the 9- and 10-stand levels.  On the committed panel's commands, the basis D-D64 read the rule on here,
-    the same walk evaluates at 2849.3, between those levels, which is why D-D64 kept the absolute 100."""
+    the same walk now evaluates at 2982.3, just above the 10-stand level, and at the default seed's 4 stands above the
+    floor; under the walk's former natural_pitch of -0.15 it evaluated at 2849.3, between the 9- and 10-stand levels,
+    which is why D-D64 kept the absolute 100."""
     floor = _settings()["peak_floor"]
     matched = 0.85 * REFERENCE_WALK_MATCHED[0] + 0.15 * STATUE_STAND[0]
     committed = 0.85 * REFERENCE_WALK_COMMITTED + 0.15 * STATUE_STAND[0]
     assert _stander_evaluation(9) < floor < _stander_evaluation(10) < matched
-    assert _stander_evaluation(9) < committed < _stander_evaluation(10)
+    assert _stander_evaluation(10) < committed < matched
+    assert _stander_evaluation(4, cruise=REFERENCE_WALK_COMMITTED) > floor
     assert "collapse_peak_floor" not in _walk()["curriculum_kwargs"]

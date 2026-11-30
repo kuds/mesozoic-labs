@@ -6,12 +6,21 @@
 
 schema = "mesozoic.stage-manifest/v2"
 
+# Each node's status says how far its recipe can be trusted: tuned (recipe and bars settled; it trains to
+# certify), pilot (trainable, but its bars or recipe are provisional, so a result may need retraining) or held
+# (it waits on a named change; do not train it for a result), with a one-sentence reason and the doc that records
+# it. The SB3 notebook's resolve cell prints them in its chain table and warns before a held node trains; no
+# digest reads them.
+
 [[stages]]                       # quiet stance on four feet
 id = "stance"
 config = "stance.toml"
 legacy_number = 1
 recipe = "stance"
 deliverable = true
+status = "pilot"
+status_reason = "The stance bars were measured on the robot's own statue panel and stay provisional until its first stance run has been reviewed."
+status_doc = "environments/triceratops_horridus/README.md#training"
 
 [[stages]]                       # the command-driven walk (D-D62), at a 0.15 m/s cruise (D51)
 id = "locomotion"
@@ -20,3 +29,6 @@ legacy_number = 2
 warm_start_from = "stance"
 recipe = "walk"
 deliverable = true
+status = "pilot"
+status_reason = "Every walk is judged on provisional command-tracking bars until the T. rex walk pilot settles them, and this walk starts from a stance whose bars are provisional."
+status_doc = "environments/triceratops_horridus/README.md#training"

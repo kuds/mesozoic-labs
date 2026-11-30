@@ -278,10 +278,19 @@ WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
     ("compsognathus_longipes", "anatomical"): ("support_force_aggregation", "foot_terms_min_support_force"),
 }
 
+#: The walk ``[env]`` values changed since the capture, by (species, embodiment): each key and its value at the
+#: capture.  Unlike the stand-term settings above, these move a pilot's reward, so the replay builds each pilot with
+#: the captured value and stays a pin on the pipeline's code.  Decision D-D81 (31) moved the Brachiosaurus walk's
+#: ``natural_pitch`` (the nosedive term's pitch reference) from -0.15 to 0.0.
+WALK_VALUES_AT_CAPTURE: dict[tuple[str, str], dict[str, Any]] = {
+    ("brachiosaurus_altithorax", "anatomical"): {"natural_pitch": -0.15},
+}
+
 
 def build_pilot_env(species: str, embodiment: str, recipe: str, run_seed: int) -> Any:
     """The env ``train_behaviors.main`` builds, unwrapped: ``read_recipe`` then ``create_behavior_env``, on the walk
-    ``[env]`` of the capture (:data:`WALK_STAND_SETTINGS_SINCE_CAPTURE` left out unless the recipe states them).
+    ``[env]`` of the capture (:data:`WALK_STAND_SETTINGS_SINCE_CAPTURE` left out and :data:`WALK_VALUES_AT_CAPTURE`
+    set back, unless the recipe states them).
 
     Training wraps it in ``Monitor(EpisodeManifestRecorder(...))``; neither wrapper changes a reward, a
     flag or an observation, and ``Monitor`` adds a wall-clock ``episode`` entry to the last step's info.
@@ -296,6 +305,9 @@ def build_pilot_env(species: str, embodiment: str, recipe: str, run_seed: int) -
     for key in WALK_STAND_SETTINGS_SINCE_CAPTURE.get((species, embodiment), ()):
         if key not in parsed.get("env", {}):
             env_kwargs.pop(key, None)
+    for key, value in WALK_VALUES_AT_CAPTURE.get((species, embodiment), {}).items():
+        if key not in parsed.get("env", {}):
+            env_kwargs[key] = value
     return create_behavior_env(model_id, commands=commands, terrain=terrain, run_seed=run_seed, **env_kwargs)
 
 

@@ -724,7 +724,7 @@ def save_result_bundle(
                 # a replicate that certified after publication changes it,
                 # and writing the bundle again counts it by regenerating the
                 # derived artifacts (in the SB3 notebook a hand-typed call:
-                # its publish cell refuses a complete run).  Every certified
+                # its publish cell skips a complete run).  Every certified
                 # artifact and every other result stays immutable.
                 if _without_replication(existing_summary) != _without_replication(prospective_summary):
                     raise ResultBundleError(

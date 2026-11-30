@@ -58,9 +58,9 @@ from .test_sb3_notebook_pins import (
     NOTEBOOK_PATH,
     STORAGE_CELL_MARKER,
     _bound_names,
+    _library_def,
     _loaded_names,
     _storage_namespace,
-    _top_level_assigns,
 )
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -389,61 +389,79 @@ class TestStorageCell:
         assert namespace["TRUNK_DIR"] == trunk
 
     def test_the_refusal_comes_before_the_first_write(self):
-        """In the cell's order: the tree is chosen from RUN_KIND, then the run-id and trunk refusals run on
-        ``_run_dir``, before the seed check, the directory and the provenance."""
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
-        tree = ast.parse(src)
+        """In ``notebook_session.resolve_run_dir``'s order: the tree is chosen from RUN_KIND, then the run-id and trunk
+        refusals run on the run directory, before the seed check; it creates nothing, and the storage cell creates the
+        directory only once that call returned, then records the provenance."""
+        from environments.shared import notebook_session
+
+        _, function = _library_def(notebook_session.resolve_run_dir)
+
+        def short(call: ast.Call) -> str:
+            return ast.unparse(call.func).split(".")[-1]
+
+        library_calls = [node for node in ast.walk(function) if isinstance(node, ast.Call)]
         lines = {
-            name: min(
-                node.lineno
-                for node in ast.walk(tree)
-                if isinstance(node, ast.Call) and ast.unparse(node.func) in (name, f"_run_dir.{name}")
-            )
+            name: min(node.lineno for node in library_calls if short(node) == name)
             for name in (
                 "run_tree_name",
                 "refuse_run_id_of_another_tree",
+                "refuse_run_id_of_another_model",
                 "refuse_uncertified_trunk",
                 "refuse_widened_seed_mismatch",
-                "mkdir",
             )
         }
         assert (
             lines["run_tree_name"]
             < lines["refuse_run_id_of_another_tree"]
+            < lines["refuse_run_id_of_another_model"]
             < lines["refuse_uncertified_trunk"]
             < lines["refuse_widened_seed_mismatch"]
-            < lines["mkdir"]
         )
-        calls = {
-            ast.unparse(node.func): ast.unparse(node)
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and ast.unparse(node.func).startswith("refuse_")
-        }
+        calls = {short(node): ast.unparse(node) for node in library_calls if short(node).startswith("refuse_")}
         assert calls["refuse_run_id_of_another_tree"] == (
-            "refuse_run_id_of_another_tree(RUN_ID, algorithm=ALGORITHM, run_dir=_run_dir)"
+            "refuse_run_id_of_another_tree(run_id, algorithm=algorithm, run_dir=run_dir)"
         ), "the knob itself: only an explicit RUN_ID is checked"
         assert calls["refuse_uncertified_trunk"] == (
-            f"refuse_uncertified_trunk(TRUNK_FROM, log_dir={CERTIFICATION_TREE}, run_dir=_run_dir)"
+            "refuse_uncertified_trunk(trunk_from, log_dir=certification_tree(log_base, model_id, algorithm), "
+            "run_dir=run_dir)"
         )
+        assert not any(short(node) in ("mkdir", "write_text", "write_bytes", "touch") for node in library_calls)
+        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
+        tree = ast.parse(src)
+        cell_calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+        (resolve,) = [node for node in cell_calls if ast.unparse(node.func) == "resolve_run_dir"]
+        (mkdir,) = [node for node in cell_calls if ast.unparse(node.func) == "_run_dir.mkdir"]
+        (provenance,) = [node for node in cell_calls if ast.unparse(node.func) == "initialize_session_provenance"]
+        assert resolve.lineno < mkdir.lineno < provenance.lineno
+        assert [ast.unparse(arg) for arg in resolve.args] == ["RUN_ID"]
+        assert {keyword.arg: ast.unparse(keyword.value) for keyword in resolve.keywords}["trunk_from"] == "TRUNK_FROM"
 
 
 # ---------------------------------------------------------------------------------------------- every cell
 #: The trunk helpers whose ``log_dir`` is the certification tree a ``TRUNK_FROM`` id resolves under: the storage
-#: cell's refusal and hint, the resolve cell's trunk record and the RESUME cell's trunk check.
+#: cell's refusal and hint, the resolve cell's trunk record and the RESUME cell's trunk check (in ``notebook_resume``).
 TRUNK_HELPERS = ("refuse_uncertified_trunk", "trunk_id_hint", "record_trunk_run", "refuse_trunk_other_than_recorded")
 
 
-def _model_trees(src: str) -> list[str]:
-    """Every outermost ``MODEL_ID.path(LOG_BASE) / ...`` expression in *src* that names an algorithm's tree (it reads
-    ``ALGORITHM``), unparsed; another directory of the model (a baseline's, say) is no run tree."""
+def _model_trees(src: str, root: str = "MODEL_ID.path(LOG_BASE)") -> list[str]:
+    """Every outermost ``<root> / ...`` expression in *src* that names an algorithm's tree (it reads ``ALGORITHM``, or
+    ``algorithm`` in the library), unparsed; another directory of the model (a baseline's, say) is no run tree. A
+    *root* ending in ``(`` matches any argument (``model_id.path(`` in the library)."""
     tree = ast.parse(src)
+
+    def rooted(node: ast.BinOp) -> bool:
+        leftmost = _leftmost(node)
+        return leftmost.startswith(root) if root.endswith("(") else leftmost == root
+
     hits = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and _leftmost(node) == "MODEL_ID.path(LOG_BASE)"
+        node for node in ast.walk(tree) if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and rooted(node)
     ]
     inner = {id(node.left) for node in hits}
-    return [ast.unparse(node) for node in hits if id(node) not in inner and "ALGORITHM" in ast.unparse(node)]
+    return [
+        ast.unparse(node)
+        for node in hits
+        if id(node) not in inner and ("ALGORITHM" in ast.unparse(node) or "algorithm" in ast.unparse(node))
+    ]
 
 
 def _path_strings(tree: ast.AST) -> set[str]:
@@ -469,15 +487,19 @@ def _leftmost(node: ast.expr) -> str:
 
 
 def test_every_cell_reads_the_run_tree_the_storage_cell_resolved():
-    """Only the storage cell builds a run's tree from ``RUN_KIND`` and ``QUICK_TEST`` (once, as ``_runs_root``) and
-    binds ``RUN_DIR``; every other algorithm tree a cell derives from the model's log directory is the certification
-    tree a ``TRUNK_FROM`` id resolves under and ``select_trunk`` scans: the storage cell's id resolution, refusal and
-    hint, the resolve cell's selection and trunk record, the RESUME cell's trunk check and the chain loop's selection
-    check. No cell builds a path from a screen or quick-test tree's name."""
+    """Only the storage cell reads ``RUN_KIND`` and ``QUICK_TEST``'s tree (through one ``resolve_run_dir`` call, whose
+    runs root is the only tree built from them) and binds ``RUN_DIR``; every other algorithm tree a cell or the
+    notebook's session library derives from the model's log directory is the certification tree a ``TRUNK_FROM`` id
+    resolves under and ``select_trunk`` scans: the storage cell's id resolution, refusal and hint, the resolve cell's
+    selection and trunk record, the RESUME cell's trunk check (``notebook_resume.plan_node_resume``) and the chain
+    loop's selection check. No cell builds a path from a screen or quick-test tree's name."""
+    import inspect
+
+    from environments.shared import notebook_resume, notebook_session
+
     cells = code_cell_sources(NOTEBOOK_PATH)
     config_at = cell_index(cells, CONFIG_CELL_MARKER)
     storage_at = cell_index(cells, STORAGE_CELL_MARKER)
-    runs_root = "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND, quick_test=QUICK_TEST)"
     trees: dict[int, list[str]] = {}
     for index, src in enumerate(cells):
         tree = ast.parse(src)
@@ -489,20 +511,40 @@ def test_every_cell_reads_the_run_tree_the_storage_cell_resolved():
             assert "_screen" not in value and "_quick_test" not in value, (index, value)
         if _model_trees(src):
             trees[index] = _model_trees(src)
-    assert ast.unparse(_top_level_assigns(cells[storage_at])["_runs_root"]) == runs_root
+    storage = ast.parse(cells[storage_at])
+    (resolve,) = [
+        node for node in ast.walk(storage) if isinstance(node, ast.Call) and ast.unparse(node.func) == "resolve_run_dir"
+    ]
+    reads = [node for node in ast.walk(storage) if isinstance(node, ast.Name) and node.id in ("RUN_KIND", "QUICK_TEST")]
+    assert reads and all(any(node is sub for sub in ast.walk(resolve)) for node in reads), "RUN_KIND reaches one call"
     every = [expression for found in trees.values() for expression in found]
-    assert every.count(runs_root) == 1 and runs_root in trees[storage_at]
-    others = [expression for expression in every if expression != runs_root]
-    assert set(others) == {CERTIFICATION_TREE, f"{CERTIFICATION_TREE} / TRUNK_FROM"}, sorted(set(others))
+    assert set(every) == {CERTIFICATION_TREE}, sorted(set(every))
+    library = inspect.getsource(notebook_session)
+    library_trees = _model_trees(library, root="model_id.path(")
+    runs_root = "model_id.path(log_base) / run_tree_name(algorithm, run_kind=run_kind, quick_test=quick_test)"
+    assert library_trees.count(runs_root) == 1
+    assert set(library_trees) == {runs_root, "model_id.path(Path(log_base)) / algorithm.lower()"}, library_trees
+    resume = inspect.getsource(notebook_resume)
+    assert not _model_trees(resume, root="model_id.path("), "the RESUME library builds the tree with certification_tree"
+    for value in _path_strings(ast.parse(library)) | _path_strings(ast.parse(resume)):
+        assert "_screen" not in value and "_quick_test" not in value, value
     # Each log_dir= a trunk helper takes is that tree (the chain loop compares the selection's own log_dir with it).
     log_dirs: dict[str, set[str]] = {}
-    for src in cells:
+    for src in [*cells, library, resume]:
         for node in ast.walk(ast.parse(src)):
             name = ast.unparse(node.func).split(".")[-1] if isinstance(node, ast.Call) else ""
             if name in TRUNK_HELPERS:
                 spelt = {ast.unparse(keyword.value) for keyword in node.keywords if keyword.arg == "log_dir"}
                 log_dirs.setdefault(name, set()).update(spelt)
-    assert log_dirs == {name: {CERTIFICATION_TREE} for name in TRUNK_HELPERS}, log_dirs
+    library_tree = "certification_tree(log_base, model_id, algorithm)"
+    assert log_dirs == {
+        "refuse_uncertified_trunk": {library_tree},
+        "trunk_id_hint": {"log_dir"},
+        "record_trunk_run": {library_tree},
+        "refuse_trunk_other_than_recorded": {library_tree},
+    }, log_dirs
+    _, trunk_from = _library_def(notebook_session.resolve_trunk_from)
+    assert ast.unparse(next(node for node in trunk_from.body if isinstance(node, ast.Assign)).value) == library_tree
 
 
 # ---------------------------------------------------------------------------------------------- replication

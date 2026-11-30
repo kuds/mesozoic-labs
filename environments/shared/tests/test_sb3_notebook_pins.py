@@ -154,6 +154,43 @@ def _top_level_def(src: str, name: str) -> ast.FunctionDef:
     return defs[0]
 
 
+def _library_def(function) -> tuple[str, ast.FunctionDef]:
+    """The source of a library *function* that a cell's code moved into (``notebook_session``), and its ``def``.
+
+    A pin on moved code reads it here, as it read the cell: ``_keyword_source(src, call, ...)`` takes this *src*.
+    """
+    import inspect
+    import textwrap
+
+    src = textwrap.dedent(inspect.getsource(function))
+    (node,) = ast.parse(src).body
+    assert isinstance(node, ast.FunctionDef), node
+    return src, node
+
+
+def _body_assigns(function: ast.FunctionDef) -> dict[str, str]:
+    """``name = value`` statements at the top level of a function body, unparsed, by name."""
+    return {
+        node.targets[0].id: ast.unparse(node.value)
+        for node in function.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+    }
+
+
+class _ProbeEnv:
+    """Stands in for ``EnvClass`` where the resolve cell's library call prints the environment's spaces."""
+
+    def __init__(self):
+        import types
+
+        self.observation_space = types.SimpleNamespace(shape=(3,))
+        self.action_space = types.SimpleNamespace(shape=(2,))
+        self.model = types.SimpleNamespace(nu=2)
+
+    def close(self):
+        pass
+
+
 def _define_node_budget(namespace: dict) -> None:
     """The infrastructure cell's real ``node_budget`` (never a stub), for an executed cell that reads the budget."""
     exec_top_level_def(_cell(INFRA_CELL_MARKER), "node_budget", namespace)
@@ -422,40 +459,62 @@ class TestChainResolution:
     """The chain is resolved ONCE, in the resolve cell, through the manifest."""
 
     def test_behavior_is_resolved_once_through_the_manifest(self):
+        """The resolve cell binds the chain from one ``notebook_session.resolve_chain`` call on this session's stage
+        configs, which resolves ``BEHAVIOR`` through the manifest (executed here for every model and recipe label)."""
+        from environments.shared import notebook_session
+        from environments.shared.config import load_all_stages
+
         cells = _code_cells()
-        resolve_src = cells[_cell_index(cells, RESOLVE_CELL_MARKER)]
+        resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
+        resolve_src = cells[resolve_at]
+        tree = ast.parse(resolve_src)
         assigns = _top_level_assigns(resolve_src)
-        assert ast.unparse(assigns["MANIFEST"]) == "load_stage_manifest(MODEL_ID)"
-        target_expression = compile(ast.Expression(assigns["TARGET_NODE"]), "<resolve cell>", "eval")
-        for model_id in MODELS_WITH_MANIFESTS:
-            manifest = load_stage_manifest(model_id)
-            # "auto" (the last deliverable) left on 2026-11-28: it is no recipe label, so the manifest refuses it too.
-            assert ast.unparse(assigns["TARGET_NODE"]) == "MANIFEST.resolve_behavior(BEHAVIOR)"
-            with pytest.raises(StageManifestError, match="has no behavior 'auto'"):
-                eval(target_expression, {"MANIFEST": manifest, "BEHAVIOR": "auto"})
-            for label in manifest.recipe_labels:
-                assert eval(target_expression, {"MANIFEST": manifest, "BEHAVIOR": label}) == manifest.resolve_behavior(
-                    label
-                )
-        assert ast.unparse(assigns["CHAIN"]) == "MANIFEST.chain_for(TARGET_NODE.id)"
-        # D-A19: RETRAIN_FROM is resolved beside the chain and must lie on it.
-        assert ast.unparse(assigns["RETRAIN_NODE"]) == "MANIFEST.resolve(RETRAIN_FROM) if RETRAIN_FROM else None"
+        (bind,) = [node for node in tree.body if isinstance(node, ast.Assign) and _calls(node, "resolve_chain")]
+        assert ast.unparse(bind.targets[0]) == "(MANIFEST, TARGET_NODE, CHAIN, RETRAIN_NODE)"
+        call = _call(bind, "resolve_chain")
+        assert [ast.unparse(arg) for arg in call.args] == ["MODEL_ID", "STAGE_CONFIGS"]
+        assert _keyword_source(resolve_src, call, "behavior") == "BEHAVIOR"
+        assert _keyword_source(resolve_src, call, "retrain_from") == "RETRAIN_FROM"
+        assert ast.unparse(assigns["STAGE_CONFIGS"]) == "load_all_stages(MODEL_ID)"
+        assert assigns["STAGE_CONFIGS"].lineno < bind.lineno
+        # The library resolves it once, through the manifest; D-A19: RETRAIN_FROM is resolved beside the chain and must
+        # lie on it.
+        src, function = _library_def(notebook_session.resolve_chain)
+        body = _body_assigns(function)
+        assert body["manifest"] == "load_stage_manifest(model_id)"
+        assert body["target"] == "manifest.resolve_behavior(behavior)"
+        assert body["chain"] == "manifest.chain_for(target.id)"
+        assert body["retrain_node"] == "manifest.resolve(retrain_from) if retrain_from else None"
         guard = _the_if(
-            ast.parse(resolve_src),
-            resolve_src,
-            lambda test: "RETRAIN_NODE" in test and "not in CHAIN" in test,
+            function,
+            src,
+            lambda test: "retrain_node" in test and "not in chain" in test,
             "refusing a RETRAIN_NODE off the chain",
         )
         assert _raises(guard, "RuntimeError"), "a RETRAIN_FROM off the chain is a RuntimeError, not a silent no-op"
+        for model_id in MODELS_WITH_MANIFESTS:
+            manifest = load_stage_manifest(model_id)
+            configs = load_all_stages(model_id)
+            # "auto" (the last deliverable) left on 2026-11-28: it is no recipe label, so the manifest refuses it too.
+            with pytest.raises(StageManifestError, match="has no behavior 'auto'"):
+                notebook_session.resolve_chain(
+                    model_id, configs, behavior="auto", retrain_from="", critic_phase=False, env_class=_ProbeEnv
+                )
+            for label in manifest.recipe_labels:
+                resolved = notebook_session.resolve_chain(
+                    model_id, configs, behavior=label, retrain_from="", critic_phase=False, env_class=_ProbeEnv
+                )
+                assert resolved.target == manifest.resolve_behavior(label)
+                assert resolved.chain == manifest.chain_for(resolved.target.id) and resolved.manifest == manifest
         # Nowhere else resolves a behavior or builds a chain — the loop walks CHAIN.
-        resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
-        for index, src in enumerate(cells):
+        for index, cell in enumerate(cells):
             if index == resolve_at:
                 continue
-            tree = ast.parse(src)
-            assert not _calls(tree, "resolve_behavior"), f"cell {index} re-resolves BEHAVIOR"
-            assert not _calls(tree, "chain_for"), f"cell {index} rebuilds the chain"
-            assert not _calls(tree, "load_stage_manifest"), f"cell {index} reloads the manifest"
+            cell_tree = ast.parse(cell)
+            for name in ("resolve_behavior", "chain_for", "load_stage_manifest", "resolve_chain"):
+                assert not _calls(cell_tree, name), (
+                    f"cell {index} calls {name}: only the resolve cell resolves the chain"
+                )
         assert resolve_at < _cell_index(cells, INFRA_CELL_MARKER) < _cell_index(cells, CHAIN_CELL_MARKER)
 
 
@@ -463,25 +522,36 @@ class TestReuseRule:
     """§4.2 / D-A17 / D-A18 / D-A19: which directories a node may be satisfied from, and how."""
 
     def test_trunk_from_resolves_to_a_bundle_before_training(self):
+        """The storage cell binds ``TRUNK_DIR`` and ``AUTO_TRUNK`` at its top level, before any node runs, from
+        ``notebook_session.resolve_trunk_from`` on the run it has just opened (bound to None and False first, so a refused
+        ``TRUNK_FROM`` leaves no trunk of an earlier pass). The function's three refusals are executed in
+        test_notebook_session.py."""
+        from environments.shared import notebook_session
+
         cells = _code_cells()
         storage_at = _cell_index(cells, STORAGE_CELL_MARKER)
         assert storage_at < _cell_index(cells, CHAIN_CELL_MARKER)
         src = cells[storage_at]
-        assigns = _top_level_assigns(src)
-        assert isinstance(assigns["TRUNK_DIR"], ast.Constant) and assigns["TRUNK_DIR"].value is None
         tree = ast.parse(src)
-        trunk_if = _the_if(tree, src, lambda test: test == "TRUNK_FROM", "resolving TRUNK_FROM")
-        body = _branch_source(src, trunk_if.body)
-        assert "load_provenance(TRUNK_DIR)" in body, "a trunk is a run WITH a provenance.json"
-        assert "except ResultBundleError" in body
-        assert "RUN_DIR.resolve()" in body, "a trunk is an EARLIER run, never this one"
-        assert "canonical_algorithm(ALGORITHM)" in body
-        assert '"stable-baselines3"' in body
-        assert len(_raises(trunk_if, "RuntimeError")) >= 3, (
+        first, resolved = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "(TRUNK_DIR, AUTO_TRUNK)"
+        ]
+        assert ast.unparse(first.value) == "(None, False)" and first.lineno < resolved.lineno
+        call = _call(resolved, "resolve_trunk_from")
+        assert [ast.unparse(arg) for arg in call.args] == ["TRUNK_FROM"]
+        assert _keyword_source(src, call, "run_dir") == "RUN_DIR", "a trunk is an EARLIER run, never this one"
+        assert _keyword_source(src, call, "run_id") == "_ACTIVE_RUN_ID"
+        library, function = _library_def(notebook_session.resolve_trunk_from)
+        assert "result_bundle.load_provenance(trunk_dir)" in library, "a trunk is a run WITH a provenance.json"
+        assert "except result_bundle.ResultBundleError" in library
+        assert "Path(run_dir).resolve()" in library
+        assert "result_bundle.canonical_algorithm(algorithm)" in library
+        assert '"stable-baselines3"' in library
+        assert len(_raises(function, "RuntimeError")) >= 3, (
             "missing provenance, this run's own directory, and a model/algorithm/backend mismatch each refuse"
         )
-        # The resolution happens BEFORE any node runs, at the top level of the storage cell.
-        assert trunk_if in tree.body
 
     def test_reuse_checks_verdict_plant_and_task_hash(self):
         src, loop = _chain_loop()
@@ -554,7 +624,7 @@ class TestReuseRule:
         # (result_bundle.unjudged_stage_dir). The candidates comment states it, and that a root widened beside it
         # is refused.
         assert "holds trained but unjudged (and not as an ancestors/ record) never comes from" in src
-        assert "or refused as an interrupted node or (rule 4) as trained on another parent." in src
+        assert "or refused as an interrupted node or as trained on another parent." in src
         assert "One the run holds as an ancestors/ record still consults the trunk (a root widened beside it" in src
         # Every refusal is printed (never silent), and the walk stops at the first success.
         handlers = [
@@ -1140,18 +1210,29 @@ class TestStorageCellRerun:
 
     def test_the_trunk_and_replicate_scans_never_follow_run_dir_into_the_quick_test_tree(self):
         """The two scans the quick-test tree hides from: the auto-trunk selection names the real ``<algo>/`` tree (not
-        ``RUN_DIR``'s parent), and replicate discovery scans ``RUN_DIR``'s own siblings."""
-        resolve = _cell(RESOLVE_CELL_MARKER)
-        select = _call(ast.parse(resolve), "select_trunk")
-        assert ast.unparse(select.args[0]) == "MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()"
-        storage = _cell(STORAGE_CELL_MARKER)
-        assigns = _top_level_assigns(storage)
-        assert ast.unparse(assigns["_runs_root"]) == (
-            "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND, quick_test=QUICK_TEST)"
+        ``RUN_DIR``'s parent), and replicate discovery scans ``RUN_DIR``'s own siblings, which the storage cell's
+        library call places in the tree ``run_tree_name`` picks."""
+        from environments.shared import notebook_session
+
+        _, settle = _library_def(notebook_session.settle_trunk)
+        select = _call(settle, "select_trunk")
+        assert ast.unparse(select.args[0]) == "certification_tree(log_base, model_id, algorithm)"
+        _, tree_def = _library_def(notebook_session.certification_tree)
+        assert ast.unparse(tree_def.body[-1]) == "return model_id.path(Path(log_base)) / algorithm.lower()"
+        _, resolve = _library_def(notebook_session.resolve_run_dir)
+        assigns = _body_assigns(resolve)
+        assert assigns["runs_root"] == (
+            "model_id.path(log_base) / run_tree_name(algorithm, run_kind=run_kind, quick_test=quick_test)"
         )
-        assert ast.unparse(assigns["_run_dir"]) == "_runs_root / _run_id"
+        assert assigns["run_dir"] == "runs_root / resolved_id"
+        storage = _cell(STORAGE_CELL_MARKER)
+        call = _call(ast.parse(storage), "resolve_run_dir")
+        for keyword, value in (("run_kind", "RUN_KIND"), ("quick_test", "QUICK_TEST"), ("algorithm", "ALGORITHM")):
+            assert _keyword_source(storage, call, keyword) == value, keyword
 
     def test_later_cells_read_the_resolved_run_id_never_the_knob(self):
+        from environments.shared import notebook_session
+
         cells = _code_cells()
         config_at = _cell_index(cells, CONFIG_CELL_MARKER)
         storage_at = _cell_index(cells, STORAGE_CELL_MARKER)
@@ -1163,17 +1244,20 @@ class TestStorageCellRerun:
                 assert "RUN_ID" not in _loaded_names(tree), f"code cell {index} reads RUN_ID; read _ACTIVE_RUN_ID"
         storage = cells[storage_at]
         tree = ast.parse(storage)
-        initialize = _call(tree, "initialize_result_bundle")
+        resolve = _call(tree, "resolve_run_dir")
+        assert [ast.unparse(arg) for arg in resolve.args] == ["RUN_ID"], "the knob is read here, and only here"
+        assert _keyword_source(storage, resolve, "active_run_dir") == 'globals().get("RUN_DIR")'
+        assert _keyword_source(storage, resolve, "active_run_id") == 'globals().get("_ACTIVE_RUN_ID", "")'
+        (resolved,) = [node for node in tree.body if isinstance(node, ast.Assign) and node.value is resolve]
+        assert ast.unparse(resolved.targets[0]) == "(_run_id, _run_dir)"
+        initialize = _call(tree, "initialize_session_provenance")
         assert [ast.unparse(arg) for arg in initialize.args] == ["_run_dir"]
         assert _keyword_source(storage, initialize, "run_id") == "_run_id"
         infra = cells[_cell_index(cells, INFRA_CELL_MARKER)]
         forwarded = _call(_top_level_def(infra, "save_run_bundle"), "_lib_save_result_bundle")
         assert _keyword_source(infra, forwarded, "run_id") == "_ACTIVE_RUN_ID"
-        # The widened-root seed check runs on the resolved directory before the cell creates the directory or mints
-        # the provenance, and RUN_DIR and the memo are bound only once the provenance accepted the run.
-        seed_check = _call(tree, "refuse_widened_seed_mismatch")
-        assert [ast.unparse(arg) for arg in seed_check.args] == ["_run_dir"]
-        assert _keyword_source(storage, seed_check, "seed") == "SEED"
+        # The run directory is created only once resolve_run_dir accepted it, and RUN_DIR and the memo are bound only
+        # once the provenance accepted the run; the TRUNK_FROM resolution reads RUN_DIR, bound above it.
         (bind,) = [
             node
             for node in tree.body
@@ -1181,55 +1265,91 @@ class TestStorageCellRerun:
         ]
         assert ast.unparse(bind.value) == "(_run_id, _run_dir)"
         mkdir = next(call for call in _calls(tree, "mkdir") if ast.unparse(call.func) == "_run_dir.mkdir")
-        assert seed_check.lineno < mkdir.lineno < initialize.lineno < bind.lineno
-        own_trunk = _call(tree, "load_provenance")  # the TRUNK_FROM block reads RUN_DIR, bound above it
-        assert bind.lineno < own_trunk.lineno
+        own_trunk = _call(tree, "resolve_trunk_from")
+        assert resolve.lineno < mkdir.lineno < initialize.lineno < bind.lineno < own_trunk.lineno
+        # In the library: the widened-root seed check runs on the resolved directory, which resolve_run_dir never
+        # creates, and the provenance records the resolved id.
+        library, function = _library_def(notebook_session.resolve_run_dir)
+        seed_check = _call(function, "refuse_widened_seed_mismatch")
+        assert [ast.unparse(arg) for arg in seed_check.args] == ["run_dir"]
+        assert _keyword_source(library, seed_check, "seed") == "seed"
+        assert not _calls(function, "mkdir") and not _calls(function, "write_text")
+        library, function = _library_def(notebook_session.initialize_session_provenance)
+        provenance = _call(function, "initialize_result_bundle")
+        assert [ast.unparse(arg) for arg in provenance.args] == ["run_dir"]
+        assert _keyword_source(library, provenance, "run_id") == "run_id"
 
 
 class TestAutoTrunk:
     """Decision D-A25: ``TRUNK_FROM = "auto"`` selects the trunk run in the resolve cell."""
 
-    def test_the_storage_cell_defers_auto_to_the_resolve_cell(self):
-        src = _cell(STORAGE_CELL_MARKER)
-        assigns = _top_level_assigns(src)
-        assert isinstance(assigns["AUTO_TRUNK"], ast.Constant) and assigns["AUTO_TRUNK"].value is False
-        tree = ast.parse(src)
-        trunk_if = _the_if(tree, src, lambda test: test == "TRUNK_FROM", "resolving TRUNK_FROM")
-        auto_if = _the_if(trunk_if, src, lambda test: test == 'TRUNK_FROM == "auto"', "on the auto sentinel")
-        auto_body = _branch_source(src, auto_if.body)
-        assert "AUTO_TRUNK = True" in auto_body
-        assert "TRUNK_DIR" not in auto_body, "auto resolves no directory here: the chain is not known yet"
-        # The explicit path is the else branch, unchanged: provenance, own-directory and identity refusals.
-        explicit = _branch_source(src, auto_if.orelse)
-        assert "load_provenance(TRUNK_DIR)" in explicit and "RUN_DIR.resolve()" in explicit
+    def test_the_storage_cell_defers_auto_to_the_resolve_cell(self, tmp_path, capsys):
+        """``TRUNK_FROM = "auto"`` resolves no directory in the storage cell, since the chain is not known yet: the
+        library reads nothing and returns ``(None, True)``, and the resolve cell selects the trunk. A pinned run takes the
+        provenance, own-directory and identity refusals (TestReuseRule; executed in test_notebook_session.py)."""
+        from environments.shared import notebook_session
+
+        model_id = ModelId("tyrannosaurus_rex", "anatomical")
+        log_base = tmp_path / "logs"
+        kwargs = {
+            "log_base": log_base,
+            "model_id": model_id,
+            "algorithm": "ppo",
+            "run_dir": log_base / "r",
+            "run_id": "r",
+        }
+        assert notebook_session.resolve_trunk_from("auto", **kwargs) == (None, True)
+        assert capsys.readouterr().out == (
+            f"Trunk run:     auto (selected in the resolve cell from {model_id.path(log_base) / 'ppo'})\n"
+        )
+        assert notebook_session.resolve_trunk_from("", **kwargs) == (None, False)
+        assert not log_base.exists(), "nothing is read or written for auto or no trunk"
+        library, function = _library_def(notebook_session.resolve_trunk_from)
+        auto_if = _the_if(function, library, lambda test: test == 'trunk_from == "auto"', "on the auto sentinel")
+        assert ast.unparse(auto_if.body[-1]) == "return (None, True)", "auto resolves no directory here"
 
     def test_the_resolve_cell_selects_the_trunk_after_the_chain_and_before_the_loop(self):
+        from environments.shared import notebook_session
+
         cells = _code_cells()
         storage_at = _cell_index(cells, STORAGE_CELL_MARKER)
         resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
         assert storage_at < resolve_at < _cell_index(cells, CHAIN_CELL_MARKER)
         src = cells[resolve_at]
         tree = ast.parse(src)
-        auto_if = _the_if(tree, src, lambda test: test == 'globals().get("AUTO_TRUNK", False)', "selecting the trunk")
-        assert auto_if in tree.body, "the selection runs at the top level of the resolve cell"
+        chain, settle = _call(tree, "resolve_chain"), _call(tree, "settle_trunk")
+        assert chain.lineno < settle.lineno, "the chain and RETRAIN_NODE the selection reads are bound first"
+        for keyword, value in (
+            ("chain", "CHAIN"),
+            ("stage_configs", "STAGE_CONFIGS"),
+            ("retrain_node", "RETRAIN_NODE"),
+            ("algorithm", "ALGORITHM"),
+            ("auto_trunk", 'globals().get("AUTO_TRUNK", False)'),
+            ("plant_identity", 'globals().get("PLANT_IDENTITY")'),
+            ("run_dir", 'globals().get("RUN_DIR")'),
+            ("log_base", 'globals().get("LOG_BASE")'),
+        ):
+            assert _keyword_source(src, settle, keyword) == value, keyword
+        (bind,) = [node for node in tree.body if isinstance(node, ast.Assign) and node.value is settle]
+        assert ast.unparse(bind.targets[0]) == "(TRUNK_DIR, _selection)"
+        selection_if = _the_if(tree, src, lambda test: test == "_selection is not None", "binding TRUNK_SELECTION")
+        assert selection_if in tree.body and ast.unparse(selection_if.body[0]) == "TRUNK_SELECTION = _selection"
+        # The library's selection: the siblings under this model/algorithm log directory are scanned.
+        library, function = _library_def(notebook_session.settle_trunk)
+        auto_if = _the_if(function, library, lambda test: test == "auto_trunk", "selecting the trunk")
+        assert auto_if in function.body, "the selection runs at the top level of the function"
         select = _call(auto_if, "select_trunk")
-        assert ast.unparse(select.args[0]) == "MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()", (
-            "the siblings under this model/algorithm log directory are scanned"
-        )
-        assert _keyword_source(src, select, "chain") == "CHAIN"
-        assert _keyword_source(src, select, "stage_configs") == "STAGE_CONFIGS"
-        assert _keyword_source(src, select, "plant_identity") == "PLANT_IDENTITY"
-        assert _keyword_source(src, select, "exclude") == "(RUN_DIR,)", "this run is never its own trunk"
-        assert _keyword_source(src, select, "retrain_from") == "RETRAIN_NODE", "D-A19 bounds what is consulted"
+        assert ast.unparse(select.args[0]) == "certification_tree(log_base, model_id, algorithm)"
+        assert _keyword_source(library, select, "chain") == "chain"
+        assert _keyword_source(library, select, "stage_configs") == "stage_configs"
+        assert _keyword_source(library, select, "plant_identity") == "plant_identity"
+        assert _keyword_source(library, select, "exclude") == "(run_dir,)", "this run is never its own trunk"
+        assert _keyword_source(library, select, "retrain_from") == "retrain_node", "D-A19 bounds what is consulted"
         assert "widen_from" not in _keyword_names(select), "D-D14: no widen session is special-cased"
-        assert _keyword_source(src, select, "algorithm") == "ALGORITHM", "a SAC run never trunks a PPO chain"
-        body = _branch_source(src, auto_if.body)
-        assert "TRUNK_DIR = TRUNK_SELECTION.run_dir" in body
-        assert "TRUNK_SELECTION.describe()" in body, "the choice and every refusal are printed"
-        # The chain and RETRAIN_NODE the selection reads are bound earlier in the same cell.
-        assigns = _top_level_assigns(src)
-        assert "CHAIN" in assigns and "RETRAIN_NODE" in assigns
-        assert assigns["CHAIN"].lineno < auto_if.lineno and assigns["RETRAIN_NODE"].lineno < auto_if.lineno
+        assert _keyword_source(library, select, "algorithm") == "algorithm", "a SAC run never trunks a PPO chain"
+        body = _branch_source(library, auto_if.body)
+        assert "trunk_dir = selection.run_dir" in body
+        assert "selection.describe()" in body, "the choice and every refusal are printed"
 
     def test_the_chain_loop_rederives_the_auto_trunk_from_the_selection(self):
         """A storage-cell rerun resets TRUNK_DIR to None (only a pinned TRUNK_FROM fills it there), so
@@ -1247,48 +1367,54 @@ class TestAutoTrunk:
         assert "WIDEN_FROM" not in src, "D-D14: widening is the command-line tool's; no widen session is special-cased"
 
     def test_the_resolve_cell_ends_with_the_complete_run_refusal_then_the_trunk_record(self):
-        """The guard on a bound ``RUN_DIR`` is last, once ``TRUNK_DIR`` is final. It refuses a session that would
-        write into a complete run, then records the trunk this session resolved in ``RUN_DIR/trunk_run.json``
-        (cleanup ROW-4/6, decision 4 (a); executed: TestTrunkRecord), so a refused session writes nothing, and section
-        3's markdown says so. D-C13's widened-root refusal left it with ROW-4/6's decision 6 (b): the chain loop
-        judges a widened root before it consults any trunk (executed: TestJudgeFirst). The function stays exported
-        for a notebook copy older than that change."""
+        """The guard on a bound ``RUN_DIR`` is last in ``notebook_session.settle_trunk``, the resolve cell's last call,
+        once ``TRUNK_DIR`` is final. It refuses a session that would write into a complete run, then records the trunk
+        this session resolved in ``RUN_DIR/trunk_run.json`` (cleanup ROW-4/6, decision 4 (a); executed: TestTrunkRecord),
+        so a refused session writes nothing, and section 3's markdown says so. D-C13's widened-root refusal left it with
+        ROW-4/6's decision 6 (b): the chain loop judges a widened root before it consults any trunk (executed:
+        TestJudgeFirst). The function stays exported for a notebook copy older than that change."""
         import environments.shared.result_bundle as result_bundle
+        from environments.shared import notebook_session
 
         cells = _code_cells()
         resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
         src = cells[resolve_at]
         tree = ast.parse(src)
-        auto_if = _the_if(tree, src, lambda test: test == 'globals().get("AUTO_TRUNK", False)', "selecting the trunk")
-        guard = _the_if(tree, src, lambda test: test == 'globals().get("RUN_DIR") is not None', "on a bound RUN_DIR")
-        assert guard is tree.body[-1] and guard.lineno > auto_if.end_lineno, "last, once TRUNK_DIR is final"
+        settle_bind, selection_if = tree.body[-2:]
+        assert isinstance(settle_bind, ast.Assign) and _calls(settle_bind, "settle_trunk"), "the cell's last call"
+        assert _keyword_source(src, _call(settle_bind, "settle_trunk"), "trunk_dir") == 'globals().get("TRUNK_DIR")'
+        assert isinstance(selection_if, ast.If) and not _calls(selection_if, "settle_trunk")
+        library, function = _library_def(notebook_session.settle_trunk)
+        auto_if = _the_if(function, library, lambda test: test == "auto_trunk", "selecting the trunk")
+        guard = _the_if(function, library, lambda test: test == "run_dir is not None", "on a bound RUN_DIR")
+        assert function.body[-2] is guard and isinstance(function.body[-1], ast.Return), "last, once TRUNK_DIR is final"
+        assert guard.lineno > auto_if.end_lineno
         complete = _call(guard, "refuse_complete_run_session")
-        assert [ast.unparse(arg) for arg in complete.args] == ["RUN_DIR"]
+        assert [ast.unparse(arg) for arg in complete.args] == ["run_dir"]
         for keyword, value in (
-            ("model_id", "MODEL_ID"),
-            ("chain", "CHAIN"),
-            ("target", "TARGET_NODE"),
-            ("retrain_from", "RETRAIN_NODE"),
-            ("trunk_dir", "TRUNK_DIR"),
+            ("model_id", "model_id"),
+            ("chain", "chain"),
+            ("target", "target"),
+            ("retrain_from", "retrain_node"),
+            ("trunk_dir", "trunk_dir"),
         ):
-            assert _keyword_source(src, complete, keyword) == value, keyword
-        imported, refused, recorded = guard.body
-        assert isinstance(imported, ast.ImportFrom) and [alias.name for alias in imported.names] == [
-            "record_trunk_run",
-            "refuse_complete_run_session",
-        ]
+            assert _keyword_source(library, complete, keyword) == value, keyword
+        _, refused, recorded = guard.body
         assert isinstance(refused, ast.Expr) and refused.value is complete, "the refusal comes first"
         assert isinstance(recorded, ast.Expr) and ast.unparse(recorded) == (
-            "print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))"
+            "print(result_bundle.record_trunk_run(run_dir, trunk_dir=trunk_dir, "
+            "log_dir=certification_tree(log_base, model_id, algorithm)))"
         ), "then the trunk record, printed, under the directory a TRUNK_FROM id resolves under"
         every = _all_cell_sources()
         section = every[every.index(_cell(STORAGE_CELL_MARKER)) - 1]
         assert section.startswith("## 3. ") and "records the trunk in the run's `trunk_run.json`" in section
         for index, cell in enumerate(every):
             assert "refuse_trunk_over_unjudged_widened_root" not in cell, f"cell {index} names D-C13's refusal"
+        assert "refuse_trunk_over_unjudged_widened_root" not in library
         assert "refuse_trunk_over_unjudged_widened_root" in result_bundle.__all__, "it stays exported"
         # A plain refusal: no disconnect (imported later, by the infrastructure cell), and the loop has not run yet.
-        assert not _calls(tree, "disconnect_runtime") and not _calls(tree, "halt")
+        for checked in (tree, function):
+            assert not _calls(checked, "disconnect_runtime") and not _calls(checked, "halt")
         assert resolve_at < _cell_index(cells, CHAIN_CELL_MARKER)
 
     def test_the_resolve_cell_refuses_a_complete_run_before_anything_is_written(self, tmp_path):
@@ -1477,8 +1603,16 @@ class TestLoadModeByEdge:
         assert _raises(unknown, "ValueError")
 
     def test_no_position_name_survives_in_the_training_or_chain_cell(self):
-        for marker in (INFRA_CELL_MARKER, CHAIN_CELL_MARKER, MANUAL_CELL_MARKER, RESUME_CELL_MARKER):
-            src = _cell(marker)
+        import inspect
+
+        from environments.shared import notebook_resume
+
+        sources = [
+            (marker, _cell(marker))
+            for marker in (INFRA_CELL_MARKER, CHAIN_CELL_MARKER, MANUAL_CELL_MARKER, RESUME_CELL_MARKER)
+        ]
+        sources.append(("notebook_resume.py, the RESUME cell's library", inspect.getsource(notebook_resume)))
+        for marker, src in sources:
             tree = ast.parse(src)
             assert "stage_position" not in _names(tree), f"{marker!r}: stage_position is back"
             position_compares = [
@@ -1894,8 +2028,8 @@ class TestChainLoop:
     def test_the_branch_numbers_follow_the_loop_order_in_the_code_and_the_prose(self):
         """Section 6 numbers the branches in the order the loop tries them, and the chain cell's labels agree (they
         carried BEHAVIOR_RECIPES_PLAN §4.7's numbers, 1 REUSE, 2 TRAIN, 3 JUDGE, until cleanup CU-5). Its Judge item
-        says the trunk is not consulted for a node this run trained but never judged (cleanup ROW-4/6, decision
-        6 (b))."""
+        says the trunk is not consulted for a node this run trained but never judged, which is judged only on the
+        parent it was trained from (cleanup ROW-4/6, decision 6 (b)); the notebook names no decision."""
         src = _cell(CHAIN_CELL_MARKER)
         labels = re.findall(r"#\s+\((\d)\) (REUSE|JUDGE|TRAIN)\b", src)
         assert labels == [("1", "REUSE"), ("2", "JUDGE"), ("3", "TRAIN")] * 2, "the header, then the branches"
@@ -1906,7 +2040,7 @@ class TestChainLoop:
         assert numbered == [("1", "Reuse"), ("2", "Judge"), ("3", "Train")]
         judge = prose[prose.index("2. **Judge**") : prose.index("3. **Train**")]
         assert "never replaced by a trunk's copy: the trunk is not consulted for it" in judge
-        assert "decision 6 (b)" in judge
+        assert "judged only on the parent it was trained from" in judge
 
     def test_a_reused_node_continues_without_training(self):
         src, loop = _chain_loop()
@@ -2601,9 +2735,18 @@ class TestPublication:
                 assert [ast.unparse(arg) for arg in call.args] == ["RUN_DIR", "chain_results()"], (
                     f"cell {index} line {call.lineno}"
                 )
-        assert bundle_calls == 3 and summary_calls == 3, (
-            "the chain loop, the publish cell (test_publish_cell.py) and the manual cell each write once"
-        )
+        assert bundle_calls == 2 and summary_calls == 2, "the chain loop and the manual cell each write once"
+        # The publish cell (test_publish_cell.py) writes through notebook_publish.publish_run, which calls the helpers
+        # cell's own two functions, passed in, as the chain loop calls them.
+        from environments.shared import notebook_publish
+
+        _, publish = _library_def(notebook_publish.publish_run)
+        assert [ast.unparse(call) for call in _calls(publish, "save_run_bundle")] == [
+            "save_run_bundle(chain_results(), model_id=model_id)"
+        ]
+        assert [ast.unparse(call) for call in _calls(publish, "write_training_summary")] == [
+            "write_training_summary(run_dir, chain_results())"
+        ]
         infra = cells[_cell_index(cells, INFRA_CELL_MARKER)]
         bundle_def = _top_level_def(infra, "save_run_bundle")
         forwarded = _call(bundle_def, "_lib_save_result_bundle")
@@ -2700,15 +2843,15 @@ class TestPublication:
 class TestSeedReplication:
     """Plan §4.5 (WS-B4): the certification_panel role and the discovered replicates reach the bundle."""
 
-    PROVENANCE_CELL_MARKER = "PROVENANCE_PATH = initialize_result_bundle("
-
     def test_seed_roles_declare_the_certification_panel(self):
-        """Both seed_roles dicts carry certification_panel sourced from PUBLICATION_SEED_START (D-B17)."""
-        for marker, func_name in (
-            (self.PROVENANCE_CELL_MARKER, "initialize_result_bundle"),
-            (INFRA_CELL_MARKER, "_lib_save_result_bundle"),
+        """Both seed_roles dicts carry certification_panel sourced from PUBLICATION_SEED_START (D-B17): the provenance
+        the storage cell records (``notebook_session.initialize_session_provenance``) and the bundle the helpers write."""
+        from environments.shared import notebook_session
+
+        for src, func_name in (
+            (_library_def(notebook_session.initialize_session_provenance)[0], "initialize_result_bundle"),
+            (_cell(INFRA_CELL_MARKER), "_lib_save_result_bundle"),
         ):
-            src = _cell(marker)
             call = _call(ast.parse(src), func_name)
             roles = next(keyword.value for keyword in call.keywords if keyword.arg == "seed_roles")
             assert isinstance(roles, ast.Dict), f"{func_name}(seed_roles=...) must be a literal dict"
@@ -2719,19 +2862,34 @@ class TestSeedReplication:
             }
             assert by_key.get("certification_panel") == "PUBLICATION_SEED_START", by_key
             assert {"training", "checkpoint_selection_evaluation", "publication_evaluation"} <= set(by_key)
-        assert "from environments.shared.constants import PUBLICATION_SEED_START" in _cell(self.PROVENANCE_CELL_MARKER)
+        # The helpers cell reads the name the storage cell imports.
+        assert "from environments.shared.constants import PUBLICATION_SEED_START" in _cell(STORAGE_CELL_MARKER)
 
     def test_the_checkpoint_selection_seed_role_is_the_seed_train_evaluates_on(self):
         """``train_stage`` trains through ``train_base.train`` (consolidation PR-14c), whose eval env is seeded
-        ``eval_env_seed(seed)`` in the stage body train() trains through (cleanup CU-10b); the storage cell
-        records the same value, ``SEED + 1000``, as the checkpoint-selection seed role."""
+        ``eval_env_seed(seed)`` in the stage body train() trains through (cleanup CU-10b); the storage cell's library
+        call records the same value, ``seed + 1000``, as the checkpoint-selection seed role."""
+        from environments.shared import notebook_session
         from environments.shared.train_base import eval_env_seed
 
-        selection = _top_level_assigns(_cell(STORAGE_CELL_MARKER))["CHECKPOINT_SELECTION_SEED"]
-        assert ast.unparse(selection) == "SEED + 1000"
-        notebook_value = compile(ast.Expression(selection), "CHECKPOINT_SELECTION_SEED", "eval")
+        _, function = _library_def(notebook_session.initialize_session_provenance)
+        (selection,) = [
+            node.value
+            for node in function.body
+            if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "checkpoint_selection_seed"
+        ]
+        assert ast.unparse(selection) == "seed + 1000"
+        notebook_value = compile(ast.Expression(selection), "checkpoint_selection_seed", "eval")
         for seed in (0, 7, 42, 1_000_003):
-            assert eval(notebook_value, {"SEED": seed}) == eval_env_seed(seed), seed
+            assert eval(notebook_value, {"seed": seed}) == eval_env_seed(seed), seed
+        storage = _cell(STORAGE_CELL_MARKER)
+        (bind,) = [
+            node
+            for node in ast.parse(storage).body
+            if isinstance(node, ast.Assign) and _calls(node, "initialize_session_provenance")
+        ]
+        assert ast.unparse(bind.targets[0]).startswith("(CHECKPOINT_SELECTION_SEED, EVALUATION_SEED, ")
+        assert notebook_session.SessionProvenance._fields[:2] == ("checkpoint_selection_seed", "evaluation_seed")
         train_src = TRAIN_BASE_PATH.read_text(encoding="utf-8")
         body = _call(_top_level_def(train_src, "train"), "_train_stage_body")
         assert _keyword_source(train_src, body, "seed") == "seed"
@@ -2870,7 +3028,6 @@ class TestNodeBudget:
                     )
         for marker, target, value in (
             (CHAIN_CELL_MARKER, "budget", "node_budget(stage)"),
-            (RESUME_CELL_MARKER, "budget_res", "node_budget(stage_res)"),
             (MANUAL_CELL_MARKER, "_manual_budget", "MANUAL_TIMESTEPS or node_budget(_manual_stage)"),
         ):
             assigns = [
@@ -2879,6 +3036,18 @@ class TestNodeBudget:
                 if isinstance(node, ast.Assign) and [ast.unparse(each) for each in node.targets] == [target]
             ]
             assert [ast.unparse(node.value) for node in assigns] == [value], marker
+        # The RESUME cell hands node_budget itself to notebook_resume.plan_node_resume, which reads the node's budget
+        # from it once and derives none of its own.
+        import inspect
+
+        from environments.shared import notebook_resume
+
+        resume = _cell(RESUME_CELL_MARKER)
+        assert _keyword_source(resume, _call(ast.parse(resume), "plan_node_resume"), "budget") == "node_budget"
+        _, plan = _library_def(notebook_resume.plan_node_resume)
+        assert _body_assigns(plan)["stage_budget"] == "budget(stage)"
+        assert [ast.unparse(call) for call in _calls(plan, "budget")] == ["budget(stage)"]
+        assert "curriculum_kwargs" not in inspect.getsource(notebook_resume)
 
     def test_executed_the_budget_is_the_toml_budget_or_the_quick_test_budget(self):
         from environments.shared.config import load_all_stages
@@ -2913,7 +3082,29 @@ class TestResumeCell:
         # ROW-4/6 for every node this cell trains), so this cell's train_stage skips its own evaluation.
         assert _keyword_source(src, train, "evaluate") == "False", "the RESUME cell evaluates nothing"
         assert "stage_position" not in _names(tree)
-        # It never judges: no verdict, no bundle — the chain loop's JUDGE branch does that.
+        # The plan is the library's (notebook_resume.plan_node_resume, executed below and in test_notebook_resume.py);
+        # the cell trains only what the plan returns, from the plan's own fields, and nothing when it returns None.
+        plan_call = _call(tree, "plan_node_resume")
+        assert [ast.unparse(arg) for arg in plan_call.args] == ["RESUME_STAGE"]
+        guard = _the_if(tree, src, lambda test: test == "_resume is not None", "on a plan")
+        assert train in [node for stmt in guard.body for node in ast.walk(stmt)] and not guard.orelse
+        assert plan_call.lineno < guard.lineno
+        bound = {
+            ast.unparse(node.targets[0]): ast.unparse(node.value) for node in guard.body if isinstance(node, ast.Assign)
+        }
+        assert bound["(stage_res, remaining_res)"] == "(_resume.stage, _resume.timesteps)"
+        assert bound["(ckpt_res, vecnorm_ckpt_res)"] == "(_resume.checkpoint, _resume.vecnorm)"
+        assert _keyword_source(src, train, "stage") == "stage_res"
+        assert _keyword_source(src, train, "timesteps") == "remaining_res"
+        assert _keyword_source(src, train, "vecnorm_path") == "str(vecnorm_ckpt_res)"
+
+        import inspect
+
+        from environments.shared import notebook_resume
+
+        library, plan = _library_def(notebook_resume.plan_node_resume)
+        module = ast.parse(inspect.getsource(notebook_resume))
+        # It never judges: no verdict, no bundle -- the chain loop's JUDGE branch does that; and only the cell trains.
         for name in (
             "generate_stage_artifacts",
             "save_run_bundle",
@@ -2921,46 +3112,51 @@ class TestResumeCell:
             "evaluate_stage_checkpoints",
         ):
             assert not _calls(tree, name), f"the RESUME cell calls {name}; judging belongs to the chain loop"
+            assert not _calls(module, name), f"notebook_resume calls {name}; judging belongs to the chain loop"
+        assert not _calls(module, "train_stage") and not _calls(module, "train"), "notebook_resume trains nothing"
         # A finished node -- a verdict or the final pair -- is skipped before the checkpoint scan: printed, never
         # raised, never trained, and pointed at the chain loop's JUDGE branch (decision D-D16).
         finished = _the_if(
-            tree,
-            src,
-            lambda test: (
-                test == "verdict_res is not None or (final_pair_res[0].exists() and final_problem_res is None)"
-            ),
+            plan,
+            library,
+            lambda test: test == "verdict is not None or (final_pair[0].exists() and final_problem is None)",
             "on a finished node",
         )
-        finished_src = _branch_source(src, finished.body)
+        finished_src = _branch_source(library, finished.body)
         assert "chain loop" in finished_src and "JUDGE" in finished_src and "fresh RUN_ID" in finished_src
         finished_body = ast.Module(finished.body, [])
         assert _calls(finished_body, "print") and not [
             node for node in ast.walk(finished_body) if isinstance(node, ast.Raise)
         ]
-        assert train in [node for stmt in finished.orelse for node in ast.walk(stmt)]
+        assert ast.unparse(finished.body[-1]) == "return None" and not finished.orelse
+        planned = [node for node in ast.walk(plan) if isinstance(node, ast.Return) and isinstance(node.value, ast.Call)]
+        assert [ast.unparse(node.value).split("(")[0] for node in planned] == ["NodeResume"]
+        assert finished.lineno < planned[0].lineno
         # ... and the checkpoint walk (with its two refusals) runs only for an unfinished node, over this node's own
         # models directory and label. Since cleanup CU-6 the walk is the library's, which reads the trainer's
-        # checkpoint-name pattern (test_curriculum_checkpoints.py): the cell globs and parses no name itself.
-        walks = _calls(tree, "newest_intact_periodic_pair")
-        assert [ast.unparse(call) for call in walks] == ["newest_intact_periodic_pair(model_dir_res, label_res)"]
-        assert walks[0] in [node for stmt in finished.orelse for node in ast.walk(stmt)]
-        assert not _calls(tree, "glob") and not _calls(tree, "rglob")
-        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
-        assert "re" not in imported and "re" not in _names(tree), "the cell compiles no pattern of its own"
-        assert "read_gate_verdict(stage_dir_res)" in src
+        # checkpoint-name pattern (test_curriculum_checkpoints.py): nothing here globs or parses a name itself.
+        walks = _calls(plan, "newest_intact_periodic_pair")
+        assert [ast.unparse(call) for call in walks] == ["curriculum.newest_intact_periodic_pair(model_dir, label)"]
+        assert finished.lineno < walks[0].lineno
+        assert not _calls(module, "glob") and not _calls(module, "rglob")
+        imported = {alias.name for node in ast.walk(module) if isinstance(node, ast.Import) for alias in node.names}
+        assert "re" not in imported and "re" not in _names(module), "the library compiles no pattern of its own"
+        assert "result_bundle.read_gate_verdict(stage_dir)" in library
         # One integrity check for every pair: the final pair here, each periodic candidate inside the walk.
-        checks = _calls(tree, "checkpoint_pair_problem")
-        assert [ast.unparse(call) for call in checks] == ["checkpoint_pair_problem(*final_pair_res)"]
+        checks = _calls(plan, "checkpoint_pair_problem")
+        assert [ast.unparse(call) for call in checks] == ["curriculum.checkpoint_pair_problem(*final_pair)"]
         # A spent budget WITHOUT the final pair (the runtime stopped between the last periodic save and the final
         # one) is refused: the JUDGE branch needs the final pair, and there is nothing left to train.
-        spent = _the_if(tree, src, lambda test: test == "remaining_res == 0", "on a spent budget")
-        spent_src = _branch_source(src, spent.body)
+        spent = _the_if(plan, library, lambda test: test == "remaining == 0", "on a spent budget")
+        spent_src = _branch_source(library, spent.body)
         assert "JUDGE" in spent_src and "fresh RUN_ID" in spent_src
         spent_body = ast.Module(spent.body, [])
-        assert _raises(spent_body, "RuntimeError") and not _calls(spent_body, "train_stage")
-        assert train in [node for stmt in spent.orelse for node in ast.walk(stmt)]
-        assert "entry_res = MANIFEST.resolve(RESUME_STAGE)" in src and "stage_res = entry_res.reference" in src
-        assert "stage_dirname(MODEL_ID, stage_res)" in src and "stage_label(stage_res)" in src
+        assert _raises(spent_body, "RuntimeError") and not [
+            n for n in ast.walk(spent_body) if isinstance(n, ast.Return)
+        ]
+        assert planned[0] in [node for stmt in spent.orelse for node in ast.walk(stmt)]
+        assert "entry = manifest.resolve(resume_stage)" in library and "stage = entry.reference" in library
+        assert "stage_dirname(model_id, stage)" in library and "stage_label(stage)" in library
 
     @staticmethod
     def _write_pair(zip_path: Path, vecnorm_path: Path) -> None:
@@ -3405,23 +3601,41 @@ class TestResumeCell:
         """A complete bundle is immutable (consolidation PR-14a): nothing is resumed into it; the spent-budget branch
         and the checkpoint scan stay read-only. Then, before anything trains, the trunk record (cleanup ROW-4/6,
         decision 4 (a)): a node the run holds as an ``ancestors/`` record, or another trunk than the recorded one, is
-        refused (executed below)."""
-        src = _cell(RESUME_CELL_MARKER)
-        tree = ast.parse(src)
-        spent = _the_if(tree, src, lambda test: test == "remaining_res == 0", "on a spent budget")
-        guard = _call(tree, "refuse_write_into_complete_run")
-        assert [ast.unparse(arg) for arg in guard.args] == ["RUN_DIR"]
+        refused (executed below). Both refusals are ``notebook_resume.plan_node_resume``'s last statements before it
+        returns the plan the cell trains."""
+        from environments.shared import notebook_resume
+
+        library, plan = _library_def(notebook_resume.plan_node_resume)
+        spent = _the_if(plan, library, lambda test: test == "remaining == 0", "on a spent budget")
+        guard = _call(plan, "refuse_write_into_complete_run")
+        assert [ast.unparse(arg) for arg in guard.args] == ["run_dir"]
         first = spent.orelse[0]
         assert isinstance(first, ast.Expr) and first.value is guard, "the first statement of the resuming branch"
-        assert guard.lineno < _call(tree, "train_stage").lineno
-        recorded = _call(tree, "refuse_trunk_other_than_recorded")
+        recorded = _call(plan, "refuse_trunk_other_than_recorded")
         second = spent.orelse[1]
         assert isinstance(second, ast.Expr) and second.value is recorded, "right after the complete-run guard"
         assert ast.unparse(recorded) == (
-            "refuse_trunk_other_than_recorded(RUN_DIR, trunk_dir=globals().get('TRUNK_DIR'), "
-            "log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower(), what=f'Resuming {stage_res!r}', resumed=entry_res)"
+            "result_bundle.refuse_trunk_other_than_recorded(run_dir, trunk_dir=trunk_dir, "
+            "log_dir=certification_tree(log_base, model_id, algorithm), what=f'Resuming {stage!r}', resumed=entry)"
         ), "the session's trunk, under the directory a TRUNK_FROM id resolves under, and the node to resume"
-        assert recorded.lineno < _call(tree, "train_stage").lineno
+        assert isinstance(spent.orelse[2], ast.Return) and len(spent.orelse) == 3, "then the plan is returned"
+        # The cell passes the session's run, trunk and certification tree, and trains only after the plan.
+        src = _cell(RESUME_CELL_MARKER)
+        tree = ast.parse(src)
+        plan_call = _call(tree, "plan_node_resume")
+        for keyword, value in (
+            ("run_dir", "RUN_DIR"),
+            ("trunk_dir", "globals().get('TRUNK_DIR')"),
+            ("log_base", "LOG_BASE"),
+            ("model_id", "MODEL_ID"),
+            ("algorithm", "ALGORITHM"),
+            ("retrain_node", "globals().get('RETRAIN_NODE')"),
+            ("manifest", "MANIFEST"),
+            ("chain", "CHAIN"),
+            ("behavior", "BEHAVIOR"),
+        ):
+            assert ast.unparse(next(kw.value for kw in plan_call.keywords if kw.arg == keyword)) == value, keyword
+        assert plan_call.lineno < _call(tree, "train_stage").lineno
 
     #: The trunk the ``trunk_run.json`` of the resume tests below records, under ``LOG_BASE/compsognathus_longipes/robot/ppo/``.
     RECORDED_TRUNK = "20260921_000000"
@@ -3547,28 +3761,22 @@ class TestResumeCell:
 
     def test_the_resume_prose_routes_old_checkpoints_to_the_command_line_widen(self):
         """The markdown right before the RESUME cell: ``RUN_ID`` is set in the configuration cell, never into a
-        complete run; an earlier run's certified nodes come in through ``TRUNK_FROM`` in a new run; a pre-bump
-        checkpoint is widened on the command line (D-C17's bound as the tool's flag) into a new run judged here
-        under the parent's seed (D-C14, D-D14), and since cleanup ROW-4/6 the chain loop judges it before it consults
-        any trunk (decision 6 (b)), where the resolve cell refused a trunk before. No copy of the old restart /
-        memo-reset remedy survives."""
+        complete run; an earlier run's certified nodes come in through ``TRUNK_FROM`` in a new run; a checkpoint of an
+        older policy interface is widened on the command line, which the prose names by the tool's ``--help``. The
+        widen route's flags, seed and trunk (D-C13, D-C14, D-C17, D-D14) moved with the other edge cases to the
+        recipes page's "Resuming an interrupted stage", which the prose links and
+        ``test_notebook_text.TestTheDocsHoldWhatLeftTheNotebook`` pins. No copy of the old restart / memo-reset
+        remedy survives."""
         every = _all_cell_sources()
         prose = every[every.index(_cell(RESUME_CELL_MARKER)) - 1]
         assert prose.startswith("## "), "a markdown section header sits right before the RESUME cell"
         for phrase in (
-            "`RUN_ID` in the configuration cell",
+            "set `RUN_ID` to the interrupted run's id",
             "`complete`",
             "`TRUNK_FROM`",
-            "environments.shared.scripts.widen_checkpoint",
-            "--max-revision-gap",
-            "--label",
-            "D-C17",
-            "D-C14",
-            "D-D14",
-            "`SEED`",
-            'TRUNK_FROM = ""',
+            "`python -m environments.shared.scripts.widen_checkpoint --help`",
             "re-entering run",
-            "the chain loop judges the widened root before it consults any trunk",
+            "website/docs/training/recipes.md#resuming-an-interrupted-stage",
         ):
             assert phrase in prose, f"the RESUME prose no longer names {phrase}"
         assert "**new** `RUN_ID`" in prose and "never by pointing `RUN_ID` at the old run" in prose
@@ -3582,44 +3790,33 @@ class TestResumeCell:
         ):
             assert gone not in prose, f"the RESUME prose still names {gone!r}"
 
-    def test_the_resume_prose_keeps_the_trunk_recovery_and_d_d16_rules(self):
-        """The recipe tells the operator which trunk a resume must re-supply and states D-D16's rules; cleanup CU-5's
-        cut of the markdown kept them. Since cleanup ROW-4/6 the run's ``trunk_run.json`` records the trunk (decision
-        4 (a)) and is the route; the manual route (the trunk the resolve cell printed, or the nearest ancestor record)
-        is the fallback for a run opened before that file existed. The chain loop judges a node this run trained
-        before it consults any trunk (decision 6 (b)), so the recipe no longer routes such a node through
-        ``BEHAVIOR``, and a node the run holds as an ancestor record, beside its own checkpoints, is never resumed."""
+    def test_the_resume_prose_keeps_the_trunk_record_and_the_finished_node_rules(self):
+        """The recipe tells the operator which trunk a resume must re-supply and the rules a user meets: the run's
+        ``trunk_run.json`` records the trunk (cleanup ROW-4/6, decision 4 (a)) and the RESUME cell refuses any other;
+        ``RETRAIN_FROM`` stays empty; a finished node is never retrained (D-D16), a new attempt is a fresh ``RUN_ID``;
+        a node the run reused from another run is never resumed. The chain loop judges a node this run trained before
+        it consults any trunk (decision 6 (b)), so the recipe no longer routes such a node through ``BEHAVIOR``. The
+        fallback for a run opened before ``trunk_run.json`` existed and the cadence edge cases moved to the recipes
+        page (pinned in test_notebook_text)."""
         every = _all_cell_sources()
         prose = every[every.index(_cell(RESUME_CELL_MARKER)) - 1]
         for phrase in (
-            # The run records its trunk (decision 4 (a)), and the resume takes TRUNK_FROM from that record ...
-            "`TRUNK_FROM` set to the value the run's `trunk_run.json` records",
-            "decision 4 (a)",
-            # ... and the RESUME cell refuses any other trunk once the run holds a record (decision 4 (a)'s reader);
-            # if those records came through a trunk the file does not name (cells run out of order), remove the file.
-            "this cell refuses a resume under any other trunk",
-            "remove the file and pin `TRUNK_FROM`",
-            "A run without `trunk_run.json`",
-            # ... and without that file, how to find the trunk, and the two ways a guess goes wrong (#559).
-            "nearest the interrupted node",
-            "not necessarily the trunk",
-            "may select a newer run",
-            "never follows this run's own ancestor records",
-            # D-D16 (a) and its amendment.
+            # The run records its trunk, and the resume takes TRUNK_FROM from that record, printed as the resolve
+            # cell's "Trunk record:" line ...
+            "set `TRUNK_FROM` to the value the run's `trunk_run.json` records",
+            "`Trunk record:`",
+            # ... and the RESUME cell refuses any other trunk, and a node the run reused from another run.
+            "a trunk other than the one `trunk_run.json` records",
+            "a stage this run reused from another run",
+            # The step list names the knobs a refusal would otherwise send the reader back for.
+            'set `RUN_LABEL = ""`',
+            '`RETRAIN_FROM = ""`',
+            # Which node: the one the chain loop's message names, by id or by its checkpoint files' N.
+            '"interrupted node"',
+            "`stageN_*`",
+            # A finished node is never retrained; training it further is a new attempt.
             "is never retrained",
-            'Set `RETRAIN_FROM = ""`',
-            "within one checkpoint cadence",
-            "spent budget without an intact final pair",
-            "a new attempt, in a fresh `RUN_ID`",
-            "never resumed without its sidecar",
-            "`gate_verdict.json` or an intact final pair",
-            # A node trained here is judged before any trunk is consulted (decision 6 (b)).
-            "decision 6 (b)",
-            "is judged here too",
-            "A reused ancestor's record stays the node",
-            "holds as an `ancestors/` record is never resumed (this cell refuses it)",
-            # The widened root is judged here (D-C13 as amended by D-D14).
-            "D-C13",
+            "training it further is a new attempt, in a fresh `RUN_ID`",
         ):
             assert phrase in prose, f"the RESUME prose no longer says {phrase!r}"
         assert "`BEHAVIOR` set to it" not in prose, "the BEHAVIOR route left with decision 6 (b)"
@@ -4055,7 +4252,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         assert walk["TARGET_NODE"].recipe == "walk"
         assert [node.id for node in walk["CHAIN"]] == ["stance", "locomotion"]
         auto = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        with pytest.raises(ValueError, match=r'BEHAVIOR = "auto" was removed .* one behavior'):
+        with pytest.raises(ValueError, match=r'BEHAVIOR = "auto" was removed: name the behavior .* one behavior'):
             exec(config.replace('BEHAVIOR = "stance"', 'BEHAVIOR = "auto"', 1), auto)
         assert "RUN_DIR" not in auto
         fresh = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
@@ -4115,24 +4312,24 @@ class TestNotebookWithoutTheDirectionTerrainMode:
     def test_the_walk_help_describes_the_command_driven_walk(self):
         """Decision D-D62: walk is the first live-command stage on every model, so ``BEHAVIOR``'s help in the
         configuration guide and on the knob itself names its command, its stand episodes and its post-stage
-        command-tracking judge; and every committed walk is what the help says (one forward cruise or an exactly
+        command-tracking judge, and the guide links the recipes page that gives the numbers (pinned there by
+        test_notebook_text); and every committed walk is what the help says (one forward cruise or an exactly
         zero command a reset, about 15% stands, a heading within 0.26 rad, speeds in [0.5, 1] x cruise, ramped in
         from a quarter over 2M steps, command_tracking/v1's walk profile)."""
         from environments.shared.config import load_all_stages
 
         sources = _all_cell_sources()
         guide = sources[_cell_index(sources, "- `BEHAVIOR`: the deliverable")]
-        walk_help = guide.split('`"walk"` is stance → locomotion', 1)[1].split('`"hunt"`', 1)[0]
+        walk_help = guide.split('`"walk"` is stance → locomotion', 1)[1].split("- `TRUNK_FROM`", 1)[0]
         for phrase in (
-            "the command-driven walk (decision D-D62)",
-            "a forward cruise at 0.5-1 × the model's cruise speed on a heading within ±15° of the spawn's",
-            "on about 15% of episodes, an exactly zero command (stand still)",
-            "from a quarter of them over the first 2M steps",
-            "(`command_tracking/v1`, walk profile)",
+            "follow a forward speed-and-heading command",
+            "stand still when the command is zero",
+            "judged once, after training",
+            "website/docs/training/recipes.md#one-trunk-one-leaf-per-behavior",
         ):
             assert phrase in walk_help, phrase
         knob = _cell(CONFIG_CELL_MARKER).split('#   "walk"', 1)[1].split("BEHAVIOR =", 1)[0]
-        for phrase in ("follow a forward cruise command with heading hold", "about 15% of episodes (D-D62)"):
+        for phrase in ("follow a forward cruise command with heading hold", "zero command of about 15% of episodes"):
             assert phrase in " ".join(line.lstrip("# ").strip() for line in knob.splitlines()), phrase
         assert "(command_tracking/v1)" in knob
         for model_id in MODELS_WITH_MANIFESTS:

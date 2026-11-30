@@ -112,7 +112,11 @@ Protocol:
   grid has two passes, as pilot 3's scan had.  The first is centred on the
   parent's largest learned ``log_std``, rounded to the nearest multiple of
   0.125, and runs from 0.5 below it to 1.0 above it in steps of 0.25: 7
-  values.  The second adds one value 0.125 above the largest first-pass
+  values.  On both Compsognathus models it runs from 1.0 below it (9
+  values): their stances start at ``log_std_init`` -2.0, which D-D26 puts at
+  the anatomical plant's noise cliff, so their edge may lie further below
+  the learned value (the maintainer's answer of 2026-11-30).  The second
+  adds one value 0.125 above the largest first-pass
   value at which every episode stood, halving the gap to the next value up.
   It adds none when no first-pass value stood every episode, or when the
   largest did.  Every default value is a multiple of 0.125, a number a stage
@@ -135,8 +139,11 @@ Protocol:
   episode length (``max_episode_steps``): 1000 control steps on seven of
   the eight models (10 s at a 0.01 s control step, as pilot 3's protocol on
   the T. rex; 20 s on the two Compsognathus models and the Triceratops
-  robot at 0.02 s) and 3000 on the allosaurus.  ``--horizon N`` rolls fewer steps, and the
-  recommendation line then says the panel was shortened.
+  robot at 0.02 s) and the walk's full 3000 on the allosaurus, which the
+  maintainer chose over a shorter default on 2026-11-30 (a course completion
+  no longer ends the episode, so the full horizon costs no stand, only CPU
+  time).  ``--horizon N`` rolls fewer steps, and the recommendation line
+  then says the panel was shortened.
 * **Stands.**  An episode stands when it reaches the horizon and the env
   reported no termination on any step (``terminated`` from ``env.step``,
   with ``info["termination_reason"]`` naming the cause).  A success
@@ -160,11 +167,14 @@ Readouts per setting, all cheap:
   half of the step's substeps (the env's own per-substep touch block).  The
   down state is debounced over 20 ms (``gait.events.debounce``, the
   repository's gait rule, which is set in seconds: 2 steps at a control
-  step of 0.01 s, but 1 step, which is no debounce at all, at the
-  Compsognathus models' 0.02 s), and a lift-off is a down-to-up edge after
+  step of 0.01 s), floored at 40 ms on both Compsognathus models, where
+  20 ms is 1 step of their 0.02 s, which is no debounce at all: 40 ms is
+  their 2 steps (the maintainer's answer of 2026-11-30;
+  ``LIFT_OFF_DEBOUNCE_FLOOR_S``).  The Triceratops robot also steps at
+  0.02 s and keeps the 20 ms, 1 step.  A lift-off is a down-to-up edge after
   the 0.1 s spawn grace (``SPAWN_GRACE_S``: the reset transient is the
-  plant's, not the policy's).  The JSON records the debounce and the grace
-  in steps.  These are the touch sensors, not the floor-truth contacts
+  plant's, not the policy's).  The JSON records the debounce in steps and
+  seconds and the grace in steps.  These are the touch sensors, not the floor-truth contacts
   pilot 3's probe read, and lift-offs after the grace, not its swings (a
   lift-off followed by a touchdown) over the whole episode.  Pilot 3's
   independent check counted swings on the touch sensors: 7.3-7.8 per
@@ -186,10 +196,24 @@ monotonically with the noise, so the JSON also records the largest value
 at which every episode stood with every smaller grid value standing too
 (``below_first_failure_log_std``), and the recommendation line names both
 when they differ.  The tool prints that one line, and it only reports the
-measurement: the reference rows, the next value up, and a shortened panel.
+measurement: the reference rows, the next value up, the fresh-seed panel
+below, and a shortened panel.
+
 Pilot 3's independent check found one fall in 160 fresh-seed episodes at its
 -2.0, so 120 of 120 on seeds 3042-3081 is a measurement on those seeds, not a
-guarantee.
+guarantee.  So once the grid has an answer the scan rolls it once more on
+fresh reset seeds, 7042-7081 in one noise stream (40 episodes, the same
+horizon and sampling; the maintainer's answer of 2026-11-30):
+``--confirm-seed`` and ``--confirm-episodes`` move the panel, a seed the
+scan also rolls is refused, and ``--no-confirm`` skips it.  The panel rolls
+in the scan's own process (one setting in one stream is one task), after the
+grid's passes.  It checks the answer and never replaces it: the headline
+stays the largest value at which every episode stood, and when any
+fresh-seed episode falls the recommendation line says so plainly and names
+the next lower grid value as the safer choice.  The JSON's ``confirmation``
+block records the panel (its seeds, the stand count, ``all_stood``,
+``safer_log_std`` and the row with every episode), or why it was not
+rolled (``skipped``: ``--no-confirm``, or no grid value to confirm).
 
 Limits: each setting is a fixed policy with fixed statistics and fixed
 commands.  In training, PPO moves the mean and ``log_std`` from the first
@@ -206,8 +230,8 @@ parent's per-actuator ``log_std``, the policy's classes, the warm start's
 commands (``command``: the mode, the ramp step and fraction, the commanded
 speeds, the stop probability and the seeds that draw a stand) and its
 policy preparation (``warm_start_policy``), the grid, the definitions
-above, the summary per setting with every episode's record, and the
-answer.  An ``--out-dir`` that already holds a scan, finished,
+above, the summary per setting with every episode's record, the answer and
+the fresh-seed panel (``confirmation``).  An ``--out-dir`` that already holds a scan, finished,
 running or interrupted, is refused, so a second parent's scan never
 replaces the first's; so is one inside a run directory (the nearest
 ancestor holding ``provenance.json``), or inside the stage directory of
@@ -229,15 +253,17 @@ writes nothing into any run.
 Cost: one process steps the T. rex's live walk at about 1.4 ms per control
 step with a [512, 256] policy (measured on a 4-CPU machine, which steps the
 same env without a command in 1.2 ms: the command tracking adds about a
-fifth).  The default scan is 40 ``mean`` episodes and at most 9 noisy
-settings (``own``, 7 first-pass values and the refinement) x 120 episodes,
-at 1000 steps each: at most 1.12M steps, fewer where episodes fall, about
-26 minutes of one CPU at that rate.  A slower CPU, such as a Colab CPU
+fifth).  The default scan is 40 ``mean`` episodes, at most 9 noisy
+settings (``own``, 7 first-pass values and the refinement) x 120 episodes
+and the 40 fresh-seed episodes, at 1000 steps each: at most 1.16M steps,
+fewer where episodes fall, about 27 minutes of one CPU at that rate (the
+Compsognathus models' two extra first-pass values add 240 episodes).  A slower CPU, such as a Colab CPU
 runtime's, takes longer.  ``--jobs N`` splits each pass's (setting, stream)
 pairs across N processes.  Each process loads its own copy of the pair,
 prepares it as the walk's warm start and gives torch one thread, and the
-records are the same for any N.  The allosaurus's 3000-step episodes triple
-the cost; ``--horizon`` shortens them.  Run the scan as a session of its
+records are the same for any N; the fresh-seed panel, one task, rolls in
+the scan's own process.  The allosaurus's 3000-step episodes triple the
+cost; ``--horizon`` shortens them.  Run the scan as a session of its
 own, once the parent's run is certified and published: only a certified
 stance is a walk's parent, and the scan needs no GPU.  An 11M-step T. rex
 stance trains in about 21h11m-21h31m on an L4, and setup, its certificate
@@ -262,6 +288,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import math
 import os
@@ -296,6 +323,28 @@ DEFAULT_SEEDS = tuple(range(PUBLICATION_SEED_START, PUBLICATION_SEED_START + DEF
 GRID_BELOW = 0.5
 GRID_ABOVE = 1.0
 GRID_STEP = 0.25
+#: The models whose first pass reaches further below the parent (the maintainer's answer of 2026-11-30): both
+#: Compsognathus stances start at log_std_init -2.0, which D-D26 puts at the anatomical plant's noise cliff, so
+#: their grid runs 1.0 below the parent's largest learned log_std (9 values, not 7).
+GRID_BELOW_BY_MODEL: Mapping[ModelId, float] = {
+    ModelId("compsognathus_longipes", "anatomical"): 1.0,
+    ModelId("compsognathus_longipes", "robot"): 1.0,
+}
+#: The lift-off debounce floor, by model (the maintainer's answer of 2026-11-30): both Compsognathus models step at
+#: 0.02 s, where the repository's 20 ms debounce (gait.constants.DEBOUNCE_S) is one control step, which is no
+#: debounce at all, so their lift-offs are debounced over 40 ms, two control steps, the count the 20 ms gives the
+#: models that step at 0.01 s.
+LIFT_OFF_DEBOUNCE_FLOOR_S: Mapping[ModelId, float] = {
+    ModelId("compsognathus_longipes", "anatomical"): 0.040,
+    ModelId("compsognathus_longipes", "robot"): 0.040,
+}
+#: The fresh-seed confirmation panel (the maintainer's answer of 2026-11-30): the answer rolled once more on reset
+#: seeds the scan never used, seeds 7042-7081 in one noise stream, 40 episodes.  ``--confirm-seed`` and
+#: ``--confirm-episodes`` move it and ``--no-confirm`` skips it.
+CONFIRM_SEED_START = 7042
+CONFIRM_EPISODES = 40
+CONFIRM_STREAMS = 1
+DEFAULT_CONFIRM_SEEDS = tuple(range(CONFIRM_SEED_START, CONFIRM_SEED_START + CONFIRM_EPISODES))
 #: The default grid's lattice and its one refinement step: the centre is rounded to a multiple of it, so every
 #: default value, the refinement included, is one a stage TOML can declare.
 REFINE_STEP = 0.125
@@ -326,17 +375,38 @@ ANSWER_RULE = (
     "the largest grid value at which every episode stood (docs/NEXT_STEPS.md: 'the largest value at which 120/120 "
     "episodes stand'); below_first_failure_log_std is the largest with every smaller grid value standing too"
 )
+#: Why a fresh-seed panel was not rolled (the JSON's ``confirmation.skipped``).
+NO_CONFIRM = "--no-confirm"
+NO_ANSWER = "no grid value stood every episode, so there is no answer to confirm"
+CONFIRMATION_RULE = (
+    "the answer rolled again on fresh reset seeds, in one noise stream, the same horizon and the same sampling: a "
+    "check that it holds on seeds the grid never saw, not a second answer; any fall names the next lower grid value "
+    "as the safer choice"
+)
 
 
-def lift_off_definition(*, debounce_steps: int, grace_steps: int, control_dt: float) -> str:
-    """The lift-off rule as this model's control step makes it, in words (the JSON and the table carry it)."""
+def lift_off_debounce_s(model_id: ModelId) -> float:
+    """The lift-off debounce in seconds: the gait rule's 20 ms, floored per :data:`LIFT_OFF_DEBOUNCE_FLOOR_S`."""
+    from environments.shared.gait.constants import DEBOUNCE_S
+
+    return max(DEBOUNCE_S, LIFT_OFF_DEBOUNCE_FLOOR_S.get(model_id, 0.0))
+
+
+def lift_off_definition(*, debounce_steps: int, grace_steps: int, control_dt: float, debounce_s: float = 0.020) -> str:
+    """The lift-off rule as this model's control step makes it, in words (the JSON and the table carry it).
+
+    *debounce_s* is :func:`lift_off_debounce_s` (the gait rule's 20 ms unless the model's floor raises it).
+    """
     debounce = f"{debounce_steps} control step{'s' if debounce_steps != 1 else ''} at {control_dt:g} s"
     if debounce_steps <= 1:
         debounce += ", which is no debounce at all"
+    rule = "the gait rule is set in seconds"
+    if debounce_s > 0.020 + 1e-12:
+        rule = "floored above the gait rule's 20 ms, which is one control step here"
     return (
         "standing episodes only: a foot is down on a step when its touch force exceeds 0.1 N on at least half of the "
-        f"step's substeps (the env's touch block); the down state is debounced over 20 ms ({debounce}; the gait "
-        f"rule is set in seconds), and a lift-off is a down-to-up edge after the 0.1 s spawn grace ({grace_steps} "
+        f"step's substeps (the env's touch block); the down state is debounced over {debounce_s * 1000:g} ms "
+        f"({debounce}; {rule}), and a lift-off is a down-to-up edge after the 0.1 s spawn grace ({grace_steps} "
         "steps)"
     )
 
@@ -361,11 +431,16 @@ def grid_centre(parent_log_std: Sequence[float]) -> float:
     return math.floor(grid_reference(parent_log_std) / REFINE_STEP + 0.5) * REFINE_STEP
 
 
-def default_grid(parent_log_std: Sequence[float]) -> tuple[float, ...]:
-    """The first pass's 7 values: the centre, from :data:`GRID_BELOW` below it to :data:`GRID_ABOVE` above it."""
+def grid_below(model_id: ModelId) -> float:
+    """How far the first pass reaches below the centre: :data:`GRID_BELOW`, or the model's :data:`GRID_BELOW_BY_MODEL`."""
+    return GRID_BELOW_BY_MODEL.get(model_id, GRID_BELOW)
+
+
+def default_grid(parent_log_std: Sequence[float], *, below: float = GRID_BELOW) -> tuple[float, ...]:
+    """The first pass: the centre, from *below* (:data:`GRID_BELOW`, 7 values) under it to :data:`GRID_ABOVE` over it."""
     centre = grid_centre(parent_log_std)
-    below, above = round(GRID_BELOW / GRID_STEP), round(GRID_ABOVE / GRID_STEP)
-    return tuple(centre + index * GRID_STEP for index in range(-below, above + 1))
+    steps_below, steps_above = round(below / GRID_STEP), round(GRID_ABOVE / GRID_STEP)
+    return tuple(centre + index * GRID_STEP for index in range(-steps_below, steps_above + 1))
 
 
 def refinement(rows: Sequence[Mapping[str, Any]]) -> float | None:
@@ -788,6 +863,7 @@ class ScanContext:
     debounce_steps: int
     grace_steps: int
     control_dt: float
+    debounce_s: float = 0.020
     parent_policy: Mapping[str, str] = field(default_factory=dict)
     preparation: Mapping[str, Any] = field(default_factory=dict)
 
@@ -900,7 +976,7 @@ def open_context(spec: ScanSpec) -> ScanContext:
     """
     from environments.shared.command_frame import COMMAND_MODE_NONE
     from environments.shared.config import build_env
-    from environments.shared.gait.constants import DEBOUNCE_S, SPAWN_GRACE_S
+    from environments.shared.gait.constants import SPAWN_GRACE_S
     from environments.shared.gait.events import steps_for
     from environments.shared.plant_contract import (
         PlantCompatibilityError,
@@ -954,14 +1030,16 @@ def open_context(spec: ScanSpec) -> ScanContext:
     except BaseException:
         env.close()
         raise
+    debounce_s = lift_off_debounce_s(spec.model_id)
     return ScanContext(
         policy,
         env,
         spec.horizon,
         tuple(spec.seeds),
-        debounce_steps=steps_for(DEBOUNCE_S, control_dt),
+        debounce_steps=steps_for(debounce_s, control_dt),
         grace_steps=steps_for(SPAWN_GRACE_S, control_dt),
         control_dt=control_dt,
+        debounce_s=debounce_s,
         parent_policy=parent_policy,
         preparation=preparation,
     )
@@ -1187,17 +1265,94 @@ def _protocol_note(*, seeds: Sequence[int], streams: int, horizon: int, episode_
     )
 
 
+def next_lower_grid_value(grid: Sequence[float], value: float) -> float | None:
+    """The largest grid value below *value*: the safer choice a fresh-seed fall names; ``None`` when there is none."""
+    below = [float(entry) for entry in grid if float(entry) < float(value) - 1e-12]
+    return max(below) if below else None
+
+
+def confirmation_record(
+    *,
+    seeds: Sequence[int],
+    answer: Mapping[str, Any],
+    grid: Sequence[float],
+    row: Mapping[str, Any] | None,
+    skipped: str | None,
+) -> dict[str, Any]:
+    """The JSON's ``confirmation`` block: the fresh-seed panel at the answer (:data:`CONFIRMATION_RULE`).
+
+    *row* is the panel's :func:`summarize_setting` row, ``None`` when it was
+    not rolled; *skipped* says why it was not (``--no-confirm``, or no grid
+    value stood every episode, so there is no answer to confirm).  When any
+    fresh-seed episode fell, ``safer_log_std`` is the next lower grid value
+    (:func:`next_lower_grid_value`; ``None`` when the answer is the grid's
+    smallest value).
+    """
+    value = answer["log_std"]
+    record: dict[str, Any] = {
+        "rule": CONFIRMATION_RULE,
+        "seeds": [int(seed) for seed in seeds],
+        "streams": CONFIRM_STREAMS,
+        "log_std": value,
+        "rolled": row is not None,
+        "skipped": skipped,
+        "stood": None,
+        "episodes": None,
+        "all_stood": None,
+        "safer_log_std": None,
+        "row": None if row is None else dict(row),
+    }
+    if row is not None:
+        all_stood = row["stood"] == row["episodes"]
+        record.update(
+            stood=row["stood"],
+            episodes=row["episodes"],
+            all_stood=all_stood,
+            safer_log_std=None if all_stood else next_lower_grid_value(grid, value),
+        )
+    return record
+
+
+def confirmation_text(confirmation: Mapping[str, Any] | None) -> str:
+    """The fresh-seed panel's result in words: one clause of the recommendation line and the table's footer."""
+    if confirmation is None:
+        return "no fresh-seed confirmation"
+    seeds = confirmation["seeds"]
+    panel = f"fresh seeds {seeds_text(seeds)} ({len(seeds)} episode{'s' if len(seeds) != 1 else ''}, one noise stream)"
+    if not confirmation["rolled"]:
+        return f"no fresh-seed confirmation was rolled ({confirmation['skipped']})"
+    value = f"{confirmation['log_std']:g}"
+    if confirmation["all_stood"]:
+        return f"on {panel} {value} stood {confirmation['stood']}/{confirmation['episodes']} as well"
+    fell = confirmation["episodes"] - confirmation["stood"]
+    safer = confirmation["safer_log_std"]
+    advice = (
+        f"{safer:g}, the next grid value down, is the safer choice"
+        if safer is not None
+        else "no grid value lies below it, so scan lower values with --log-std"
+    )
+    return (
+        f"but on {panel} {value} stood only {confirmation['stood']}/{confirmation['episodes']}: {fell} fresh-seed "
+        f"episode{'s' if fell != 1 else ''} fell, so {value} does not stand on every unseen seed; {advice}"
+    )
+
+
 def recommendation_line(
     answer: Mapping[str, Any],
     *,
     walk_config: str,
     references: Mapping[str, Mapping[str, Any]] | None = None,
     protocol: str | None = None,
+    confirmation: Mapping[str, Any] | None = None,
 ) -> str:
     """The one line the scan recommends from: the measurement, and whose decision it is.
 
     *references* are the :data:`MEAN` and :data:`OWN` rows; *protocol* is
-    :func:`_protocol_note`'s sentence for a shortened panel.
+    :func:`_protocol_note`'s sentence for a shortened panel; *confirmation*
+    is the fresh-seed panel's block (:func:`confirmation_record`), named right
+    after the answer.  The answer stays the largest grid value at which every
+    episode stood: a fresh-seed fall is said plainly beside it and names the
+    next lower grid value as the safer choice, never replaces it.
     """
     decision = (
         f"whether to declare [curriculum] warm_start_log_std in {walk_config} is the maintainer's decision; "
@@ -1224,6 +1379,8 @@ def recommendation_line(
                 f"{answer['next_stood']}/{answer['next_episodes']}"
             )
         parts.append(found)
+        if confirmation is not None and (confirmation["rolled"] or confirmation["skipped"] == NO_CONFIRM):
+            parts.append(confirmation_text(confirmation))
         if answer["failing_below"]:
             below = answer["below_first_failure_log_std"]
             parts.append(
@@ -1345,6 +1502,7 @@ def render_scan(report: Mapping[str, Any]) -> str:
         f"  lift-offs: {report['definitions']['lift_offs']}",
         f"  slide: {report['definitions']['slide']}",
         f"  answer: {report['definitions']['answer']}",
+        f"  fresh-seed confirmation: {report['definitions']['confirmation']}",
         "",
         f"{'log_std':>8} {'std':>11} {'stood per stream':>18} {'total':>9} {'mean len':>8} {'return':>9} "
         f"{'lifts/ep':>8} {'w/ lift':>9} {'slide m (sd)':>15} {'clipped':>8}  ends",
@@ -1367,6 +1525,17 @@ def render_scan(report: Mapping[str, Any]) -> str:
             f"{_number(row['lift_offs_per_standing_episode'], '.2f'):>8} {with_lift:>9} {slide:>15} "
             f"{_number(row['clipped_fraction'], '.4f'):>8}  {ends}"
         )
+    confirmation = report.get("confirmation")
+    if confirmation is not None:
+        lines += ["", f"Fresh-seed confirmation: {confirmation_text(confirmation)}"]
+        row = confirmation["row"]
+        if row is not None:
+            ends = ", ".join(f"{reason} {count}" for reason, count in row["ends"].items()) or "-"
+            lines.append(
+                f"  at log_std {confirmation['log_std']:g}: mean length {_number(row['mean_length'], '.1f')}, "
+                f"return {_number(row['mean_return'], '.1f')}, lift-offs per standing episode "
+                f"{_number(row['lift_offs_per_standing_episode'], '.2f')}, ends: {ends}"
+            )
     lines += ["", report["recommendation"]]
     return "\n".join(lines) + "\n"
 
@@ -1454,6 +1623,23 @@ def _seeds(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[i
     return tuple(args.seed + index for index in range(args.episodes))
 
 
+def _confirm_seeds(parser: argparse.ArgumentParser, args: argparse.Namespace, seeds: Sequence[int]) -> tuple[int, ...]:
+    """The confirmation panel's fresh seeds (none under ``--no-confirm``); a seed the scan also rolls is refused."""
+    if args.no_confirm:
+        return ()
+    if args.confirm_episodes < 1:
+        parser.error(f"--confirm-episodes must be at least 1, got {args.confirm_episodes}")
+    confirm = tuple(args.confirm_seed + index for index in range(args.confirm_episodes))
+    shared = sorted(set(confirm) & set(seeds))
+    if shared:
+        parser.error(
+            f"the confirmation panel's seeds must be fresh, but {seeds_text(shared)} "
+            f"{'is also one of' if len(shared) == 1 else 'are also'} the scan's reset seeds; move it with "
+            "--confirm-seed, or skip it with --no-confirm"
+        )
+    return confirm
+
+
 def _stage_reference(text: str) -> "int | str":
     return int(text) if text.isdigit() else text
 
@@ -1476,14 +1662,35 @@ def _parser() -> argparse.ArgumentParser:
         nargs="+",
         metavar="V",
         help=f"The grid, rolled as given (default: the parent's largest learned log_std, rounded to "
-        f"{REFINE_STEP:g}, -{GRID_BELOW:g} to +{GRID_ABOVE:g} in steps of {GRID_STEP:g}, then one value "
-        f"{REFINE_STEP:g} above the largest that stood every episode)",
+        f"{REFINE_STEP:g}, -{GRID_BELOW:g} (-{max(GRID_BELOW_BY_MODEL.values()):g} on both Compsognathus models) to "
+        f"+{GRID_ABOVE:g} in steps of {GRID_STEP:g}, then one value {REFINE_STEP:g} above the largest that stood "
+        "every episode)",
     )
     parser.add_argument("--seed", type=int, default=PUBLICATION_SEED_START, help="First reset seed (default 3042)")
     parser.add_argument("--episodes", type=int, default=DEFAULT_EPISODES, help="Seeds from --seed (default 40)")
     parser.add_argument("--seeds", help="Comma-separated reset seeds, instead of --seed and --episodes")
     parser.add_argument("--streams", type=int, default=DEFAULT_STREAMS, help="Noise streams per setting (default 3)")
-    parser.add_argument("--horizon", type=int, help="Steps per episode (default: the walk stage's max_episode_steps)")
+    parser.add_argument(
+        "--confirm-seed",
+        type=int,
+        default=CONFIRM_SEED_START,
+        help=f"First fresh reset seed of the confirmation panel at the answer (default {CONFIRM_SEED_START})",
+    )
+    parser.add_argument(
+        "--confirm-episodes",
+        type=int,
+        default=CONFIRM_EPISODES,
+        help=f"Fresh seeds from --confirm-seed, in one noise stream (default {CONFIRM_EPISODES})",
+    )
+    parser.add_argument(
+        "--no-confirm", action="store_true", help="Skip the fresh-seed confirmation panel at the answer"
+    )
+    parser.add_argument(
+        "--horizon",
+        type=int,
+        help="Steps per episode (default: the walk stage's whole episode, max_episode_steps: 3000 on the Allosaurus, "
+        "1000 elsewhere)",
+    )
     parser.add_argument("--jobs", type=int, default=1, help="Processes to split the scan across (default 1)")
     parser.add_argument(
         "--allow-legacy-plant",
@@ -1504,6 +1711,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     model_id = parsed_model_id(parser, args)
     seeds = _seeds(parser, args)
+    confirm_seeds = _confirm_seeds(parser, args, seeds)
     if args.model is not None and args.vecnorm is None:
         parser.error("--model needs --vecnorm: the scan runs on the parent's frozen statistics")
     if args.stage_dir is not None and args.vecnorm is not None:
@@ -1516,7 +1724,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     default_out = Path.cwd() / f"warm_start_noise_scan_{model_id.species}_{model_id.embodiment}"
     out_dir = args.out_dir if args.out_dir is not None else default_out
     try:
-        report, text = _scan(args, model_id, seeds, out_dir)
+        report, text = _scan(args, model_id, seeds, out_dir, confirm_seeds=confirm_seeds)
         print(text, end="")
         written = write_scan(out_dir, report, text)
     except NoiseScanError as exc:
@@ -1527,10 +1735,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
+def walk_episode_steps(config: Mapping[str, Any]) -> int:
+    """The walk stage's episode length (``max_episode_steps``), the scan's default horizon: 3000 on the Allosaurus,
+    whose full walk episode the maintainer chose to scan on 2026-11-30, and 1000 on every other committed walk."""
+    return int(config["env_kwargs"].get("max_episode_steps", 1000))
+
+
 def _scan(
-    args: argparse.Namespace, model_id: ModelId, seeds: tuple[int, ...], out_dir: Path
+    args: argparse.Namespace,
+    model_id: ModelId,
+    seeds: tuple[int, ...],
+    out_dir: Path,
+    *,
+    confirm_seeds: tuple[int, ...] = DEFAULT_CONFIRM_SEEDS,
 ) -> tuple[dict[str, Any], str]:
-    """Resolve the inputs, refuse what the module docstring refuses, roll every setting and build the report."""
+    """Resolve the inputs, refuse what the module docstring refuses, roll every setting and build the report.
+
+    *confirm_seeds* are the fresh seeds of the confirmation panel at the answer; empty skips it (``--no-confirm``).
+    """
     from environments.shared.config import load_stage_config
     from environments.shared.critic_phase import read_critic_phase
     from environments.shared.curriculum.command_evaluation import episode_command_family
@@ -1563,8 +1785,7 @@ def _scan(
 
     config = load_stage_config(model_id, walk.reference)
     walk_config = f"configs/{model_id.species}/{model_id.embodiment}/{walk.config_file}"
-    env_kwargs = dict(config["env_kwargs"])
-    episode_steps = int(env_kwargs.get("max_episode_steps", 1000))
+    episode_steps = walk_episode_steps(config)
     horizon = episode_steps if args.horizon is None else int(args.horizon)
     if horizon > episode_steps:
         raise NoiseScanError(
@@ -1637,6 +1858,7 @@ def _scan(
             "full_protocol": protocol is None,
             "control_dt": context.control_dt,
             "lift_off_debounce_steps": context.debounce_steps,
+            "lift_off_debounce_s": context.debounce_s,
             "lift_off_grace_steps": context.grace_steps,
             "reward_weights": dict(spec.reward_weights),
             "command": command,
@@ -1647,11 +1869,14 @@ def _scan(
                     debounce_steps=context.debounce_steps,
                     grace_steps=context.grace_steps,
                     control_dt=context.control_dt,
+                    debounce_s=context.debounce_s,
                 ),
                 "slide": SLIDE_DEFINITION,
                 "answer": ANSWER_RULE,
+                "confirmation": CONFIRMATION_RULE,
             },
             "settings": [],
+            "confirmation": None,
             "pending": [],
         }
         rows: list[dict[str, Any]] = []
@@ -1694,7 +1919,7 @@ def _scan(
             run_scan(spec, settings, streams=int(args.streams), jobs=args.jobs, context=context, on_setting=record)
 
         if args.log_std is None:
-            first = default_grid(parent_log_std)
+            first = default_grid(parent_log_std, below=grid_below(model_id))
             report["grid"] = list(first)
             report["grid_rule"] = (
                 f"the parent's largest learned log_std {grid_reference(parent_log_std):.4f} rounded to "
@@ -1719,6 +1944,31 @@ def _scan(
             report["grid"] = list(grid)
             report["grid_rule"] = "--log-std " + " ".join(f"{value:g}" for value in grid)
             roll([MEAN, OWN, *grid])
+
+        # The fresh-seed confirmation panel at the answer: one setting in one stream, so it rolls in this process
+        # (one task cannot be split across --jobs), on this process's context with the fresh seeds.
+        grid_answer = largest_standing([row for row in rows if row["kind"] == "grid"])
+        confirm_row: dict[str, Any] | None = None
+        skipped = NO_CONFIRM if not confirm_seeds else (NO_ANSWER if grid_answer["log_std"] is None else None)
+        if skipped is None:
+            value = float(grid_answer["log_std"])
+            report["pending"] = [f"fresh-seed confirmation at {setting_label(value)}"]
+            keep_progress()
+            fresh = dataclasses.replace(context, seeds=tuple(confirm_seeds))
+            [by_stream] = run_scan(
+                dataclasses.replace(spec, seeds=tuple(confirm_seeds)),
+                [value],
+                streams=CONFIRM_STREAMS,
+                jobs=1,
+                context=fresh,
+            )
+            confirm_row = summarize_setting(value, by_stream)
+        report["confirmation"] = confirmation_record(
+            seeds=confirm_seeds, answer=grid_answer, grid=report["grid"], row=confirm_row, skipped=skipped
+        )
+        report["pending"] = []
+        if confirm_row is not None:
+            keep_progress()
     except NoiseScanError:
         # A refusal once this scan claimed out_dir removes the claim with its rows: none is kept.  An interruption
         # or another error keeps them, and the out-dir stays refused until the file is removed.
@@ -1746,6 +1996,7 @@ def _scan(
         walk_config=walk_config,
         references={row["kind"]: row for row in rows if row["kind"] in (MEAN, OWN)},
         protocol=protocol,
+        confirmation=report["confirmation"],
     )
     return report, render_scan(report)
 
