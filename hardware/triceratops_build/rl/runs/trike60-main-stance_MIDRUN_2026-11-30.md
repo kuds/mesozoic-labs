@@ -143,3 +143,16 @@ stance_heading_report.txt, artifact_manifest.json or summary.json in either run 
 The runs diverge: stance1's body now slides far more over the floor (its drift penalty is about seven times what it
 was at 9M), while stance2 taps less and drifts less than at any time since 2M. Both runs' best and robust-best
 checkpoints are still 800k and 600k. Nothing to do; the next check-in is at 20:20 UTC.
+
+## Check-in, 30 Nov 2026 20:20 UTC
+
+- stance1: training ended. progress.json reads status "ended" at 20:05:44: 11,001,856 steps in 78,781 s (21.9 h,
+  139.7 steps/s), last evaluation 1493.95 (std 1.5; it was 1473 at 9.9M), no falls. models/ holds stage1_final.zip
+  and stage1_final_vecnorm.pkl (20:05:44) and the 11,000,000-step pair. No handoff_choice.json yet and nothing written
+  since 20:05:55: the handoff choice is under way inside the training session and prints nothing (sheet 3.8 f). With
+  best_model and robust_best_model the same 800k checkpoint, it rolls two grids, an estimated 0.75-1.15 h, so the
+  choice should land about 20:50-21:15 and the verdict about 21:40-22:00, near the about-22:00 cap.
+- stance2: 10,600,000 steps at 20:09:55 (138.2 steps/s), evaluation 1496.88 (std 0.27), no falls; training projected
+  to end 20:58 UTC.
+
+Nothing to do; the next check-in is at 21:20 UTC.
