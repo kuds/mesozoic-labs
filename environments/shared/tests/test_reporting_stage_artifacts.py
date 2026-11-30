@@ -1333,3 +1333,90 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
         assert results["mean_success_rate"] == pytest.approx(expected)
         assert results["best_model_success_rate"] == pytest.approx(expected)
         assert "task_success" in fieldnames
+
+
+@pytest.mark.parametrize("handoff", [True, False], ids=["handoff-pair", "final-fallback"])
+def test_evaluate_stage_checkpoints_measures_the_reward_and_length_the_floors_read(tmp_path, monkeypatch, handoff):
+    """The reward and length floors read only best_model_reward / best_model_length (gates.HANDOFF_MEASUREMENT_NOTE).
+
+    So both branches must fill them from the handed-on checkpoint's panel: the selected pair's when there is one,
+    the final model's when there is none (then the final is the handoff). The two panels differ here, so a value
+    from the wrong one, or a blank, fails, and the notebook's reward_and_length/v1 verdict is judged on them.
+    """
+    from types import SimpleNamespace
+
+    from environments.shared import curriculum, evaluation, plant_contract, train_base
+    from environments.shared.reporting import evaluate_stage_gate, stage_artifacts
+
+    stage_dir = tmp_path / "stage1"
+    models = stage_dir / "models"
+    models.mkdir(parents=True)
+    final_path = models / "stage1_final"
+    final_path.with_suffix(".zip").write_bytes(b"final weights")
+    final_vecnorm = models / "stage1_final_vecnorm.pkl"
+    final_vecnorm.write_bytes(b"final stats")
+    (models / "robust_best_model.zip").write_bytes(b"handoff weights")
+    (models / "robust_best_model_vecnorm.pkl").write_bytes(b"handoff stats")
+    final_model, handoff_model = object(), object()
+    panel = {id(final_model): (1500.0, 400), id(handoff_model): (2100.0, 900)}
+
+    def eval_policy(model, env, keys, *, n_episodes):
+        reward, length = panel[id(model)]
+        return [reward] * n_episodes, [length] * n_episodes, [0.0] * n_episodes, [], [0.0] * n_episodes
+
+    class Env:
+        dt = 0.01
+
+        def __init__(self, **_kwargs):
+            pass
+
+        def close(self):
+            pass
+
+    selected = ("robust_best_model", str(models / "robust_best_model"), str(models / "robust_best_model_vecnorm.pkl"))
+    monkeypatch.setattr(train_base, "create_vec_env", lambda *a, **k: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(curriculum, "load_vecnorm_stats", lambda *a, **k: True)
+    monkeypatch.setattr(evaluation, "eval_policy", eval_policy)
+    monkeypatch.setattr(plant_contract, "validate_model_plant", lambda *a, **k: None)
+    monkeypatch.setattr(stage_artifacts, "load_sb3_model", lambda *a, **k: handoff_model)
+    monkeypatch.setattr(stage_artifacts, "select_handoff_checkpoint", lambda _dir: selected if handoff else None)
+    monkeypatch.setattr(
+        stage_artifacts,
+        "build_stage_results_from_eval_data",
+        lambda *a, **k: {
+            "best_eval_reward": 2500.0,
+            "best_eval_length": 1000.0,
+            "best_eval_std": 0.0,
+            "best_eval_timestep": 1,
+        },
+    )
+    gate = {
+        "gate_kind": "reward_and_length/v1",
+        "gate_schema_version": 1,
+        "min_avg_reward": 2000.0,
+        "min_avg_episode_length": 800.0,
+    }
+    species_cfg = SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=Env, success_keys=[])
+    *_, results = stage_artifacts.evaluate_stage_checkpoints(
+        species_cfg,
+        {"env_kwargs": {}, "curriculum_kwargs": gate},
+        1,
+        "ppo",
+        stage_dir,
+        final_path=final_path,
+        final_vecnorm_path=final_vecnorm,
+        timesteps=1,
+        duration_seconds=1.0,
+        plant_identity=None,
+        evaluation_seed=101,
+        model=final_model,
+    )
+
+    expected_reward, expected_length = (2100.0, 900.0) if handoff else (1500.0, 400.0)
+    assert results["best_model_reward"] == pytest.approx(expected_reward)
+    assert results["best_model_length"] == pytest.approx(expected_length)
+    passed, failures = evaluate_stage_gate(gate, results, stage=1)
+    # The final model's panel fails both floors and the handoff's passes; the 2500 in-training best never counts.
+    assert passed is handoff, failures
+    if not handoff:
+        assert any("best model reward 1500.00 < 2000.00" in failure for failure in failures)

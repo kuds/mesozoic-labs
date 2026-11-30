@@ -506,3 +506,37 @@ class TestUnmeasuredPanelMetricsFailByName:
     def test_measured_metrics_still_judge_normally(self):
         results = {"best_model_reward": 10.0, "mean_forward_vel": 1.5}
         assert evaluate_stage_gate(self.CURRICULUM, results, stage=2) == (True, [])
+
+
+class TestUnmeasuredHandoffRefusal:
+    """gates.unmeasured_handoff_refusal: a passed verdict whose record shows a floor judged off an in-training summary."""
+
+    @staticmethod
+    def _verdict(kind, thresholds, stage_result):
+        return {
+            "gate": {"gate_kind": kind, "gate_schema_version": 1, "thresholds": thresholds},
+            "stage_result": stage_result,
+        }
+
+    def test_a_recovery_rail_without_the_handoffs_reward_is_named(self):
+        from environments.shared.reporting.gates import unmeasured_handoff_refusal
+
+        verdict = self._verdict("recovery_quality/v1", {"min_avg_reward": 50.0}, {"best_eval_reward": 80.0})
+        assert "min_avg_reward without best_model_reward" in (unmeasured_handoff_refusal(verdict) or "")
+        measured = self._verdict("recovery_quality/v1", {"min_avg_reward": 50.0}, {"best_model_reward": 80.0})
+        assert unmeasured_handoff_refusal(measured) is None
+
+    @pytest.mark.parametrize(
+        "kind", ["stance_quality/v1", "stance_quality/v2", "stance_quality_heading/v1", "command_tracking/v1"]
+    )
+    def test_a_kind_whose_rail_reads_its_own_report_is_never_refused(self, kind):
+        """The stance kinds' min_avg_reward rail is the report's panel on the handoff, not a stage_results key."""
+        from environments.shared.reporting.gates import unmeasured_handoff_refusal
+
+        assert unmeasured_handoff_refusal(self._verdict(kind, {"min_avg_reward": 2100.0}, {})) is None
+
+    def test_a_floor_the_gate_does_not_declare_needs_no_measurement(self):
+        from environments.shared.reporting.gates import unmeasured_handoff_refusal
+
+        verdict = self._verdict("reward_and_length/v1", {"min_avg_reward": 100.0}, {"best_model_reward": 150.0})
+        assert unmeasured_handoff_refusal(verdict) is None

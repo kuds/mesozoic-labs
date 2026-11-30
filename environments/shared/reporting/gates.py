@@ -240,17 +240,64 @@ def _recorded_stance_v2_gate(
 #: evaluation means, so it carries a winner's-curse bias (the expected
 #: maximum of 110-220 evaluations of equally good policies is about 2.5-2.8
 #: standard errors above their mean), and it measures whichever checkpoint
-#: peaked, not the one handed on.  ``mean_reward`` / ``mean_episode_length`` are the
-#: last evaluation's, or the final checkpoint's, or a fabricated 0.0 when
-#: ``evaluations.npz`` is absent.  All of them are report-only: no floor
-#: reads them, and a stage whose handoff was not measured fails as
-#: unmeasured.
+#: peaked, which is the handoff only when ``best_model`` is (the selector
+#: prefers ``robust_best_model``), and then still at its biased peak.
+#: ``mean_reward`` / ``mean_episode_length`` are the last evaluation's, or the
+#: final checkpoint's, or a fabricated 0.0 when ``evaluations.npz`` is absent.
+#: All of them are report-only: no floor reads them, and a stage whose results
+#: hold no measurement of its handoff fails as unmeasured.
 HANDOFF_MEASUREMENT_NOTE = (
-    "the handed-on checkpoint's post-training panel (best_model_reward / best_model_length, "
-    "evaluation_selected.csv) was not measured, and the in-training numbers (best_eval_reward, "
+    "these results hold no post-training panel on the handed-on checkpoint (best_model_reward / "
+    "best_model_length, from evaluation_selected.csv), and the in-training numbers (best_eval_reward, "
     "the highest evaluation mean, biased upward; mean_reward, the last evaluation's) are report-only. "
-    "Judge the stage through evaluate_stage_checkpoints, which rolls that panel"
+    "Judge the stage on the results evaluate_stage_checkpoints returns, which roll that panel "
+    "(the notebook's JUDGE branch / generate_stage_artifacts)"
 )
+
+
+def unmeasured_handoff_refusal(verdict: Mapping[str, Any]) -> str | None:
+    """Why a passed verdict's own record shows a reward or length floor judged without the handoff's panel.
+
+    Until the floors read only the handed-on checkpoint's post-training panel
+    (:data:`HANDOFF_MEASUREMENT_NOTE`), a ``reward_and_length/v1`` floor or a
+    ``recovery_quality/v1`` reward rail judged on results without it fell
+    back to ``best_eval_*`` and the last evaluation's means, and passed:
+    ``backfill_gate_verdict`` on a directory with only ``evaluations.npz``,
+    and ``generate_stage_artifacts`` called without ``stage_results``.  Such
+    a verdict records the floor in its ``gate`` thresholds and a
+    ``stage_result`` with no finite ``best_model_reward`` (or
+    ``best_model_length``), and no gate digest moved with the fix, so reuse
+    and replication ask this before they trust its ``passed``.  ``None`` for
+    every other verdict, and for one that records no ``stage_result`` at all
+    (the in-training manager's, decision D-A5), whose record cannot show it.
+    """
+    from environments.shared.curriculum.gate_schema import finite_gate_metric
+    from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
+
+    gate = verdict.get("gate")
+    stage_result = verdict.get("stage_result")
+    if not isinstance(gate, Mapping) or not isinstance(stage_result, Mapping):
+        return None
+    kind = gate.get("gate_kind")
+    thresholds = gate.get("thresholds")
+    if kind not in ("reward_and_length/v1", RECOVERY_GATE_KIND) or not isinstance(thresholds, Mapping):
+        return None
+    floors = [("min_avg_reward", "best_model_reward")]
+    if kind == "reward_and_length/v1":
+        floors.append(("min_avg_episode_length", "best_model_length"))
+    unmeasured = [
+        f"{floor} without {key}"
+        for floor, key in floors
+        if thresholds.get(floor) is not None and finite_gate_metric(stage_result.get(key)) is None
+    ]
+    if not unmeasured:
+        return None
+    return (
+        f"its {kind} verdict judged {', '.join(unmeasured)}: the floor was read off an in-training summary "
+        "(best_eval_reward, the highest evaluation mean, or the last evaluation's mean), not the handed-on "
+        "checkpoint's post-training panel, before that fallback was removed; re-judge the node (the notebook "
+        "JUDGE branch / generate_stage_artifacts) to certify it"
+    )
 
 
 def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
@@ -2058,8 +2105,11 @@ def evaluate_stage_gate(
     Args:
         curriculum: The stage's ``curriculum_kwargs`` block.
         stage_results: The stage result dict, read for the selected
-            checkpoint's metrics (``best_model_*``, falling back to
-            ``best_eval_*`` and then the live-eval means).
+            checkpoint's post-training metrics: ``best_model_reward`` and
+            ``best_model_length`` only (an in-training summary such as
+            ``best_eval_reward`` is report-only,
+            :data:`HANDOFF_MEASUREMENT_NOTE`), and ``best_model_fwd_vel``,
+            then ``metrics.json``'s ``mean_forward_vel`` panel on the handoff.
         stage: Stage identifier, used only in failure messages.
         stance_report: The stance gate report dict produced for this stage
             (``mesozoic.stance-gate-report/v4`` for ``stance_quality/v1``,

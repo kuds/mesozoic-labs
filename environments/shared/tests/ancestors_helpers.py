@@ -97,6 +97,7 @@ def build_trunk_run(
     algorithm: "str | None" = None,
     hyperparameters: "dict[str, Any] | None" = None,
     record_recipe_digest: bool = False,
+    stage_result: "dict[str, Any] | None" = None,
 ) -> Path:
     """A stage directory shaped like a judged run's: handoff pair, sidecars, verdict.
 
@@ -115,7 +116,8 @@ def build_trunk_run(
     blocks ``save_stage_config`` writes (absent by default, as before), and
     *record_recipe_digest* adds the D-A21 ``hyperparameters_sha256`` to the
     run block — the shapes replicate discovery (test_replication.py) tells
-    apart.
+    apart.  *stage_result* is the verdict's persisted ``stage_result`` (none
+    by default, as the in-training manager's verdict records).
     """
     plant = plant or trunk_plant()
     stage_dir = run_dir / stage_dirname
@@ -174,6 +176,7 @@ def build_trunk_run(
             checkpoint=zip_path,
             normalization=vecnorm,
             gate_config=gate_config_view(judged_under if judged_under is not None else curriculum),
+            stage_result=stage_result,
         )
     return stage_dir
 

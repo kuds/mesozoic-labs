@@ -2290,9 +2290,10 @@ def generate_stage_artifacts(
     When *stage_results* is ``None``, a results dict is built from on-disk
     eval data via :func:`build_stage_results_from_eval_data`.  Callers
     that already have richer metrics (e.g. the notebook, which runs a
-    full 30-episode eval) should pass their own *stage_results*.  That
-    dict holds no measurement of the handed-on checkpoint's reward or
-    length, so a ``reward_and_length/v1`` floor or a ``recovery_quality/v1``
+    full 30-episode eval) should pass their own *stage_results*.  The dict
+    built from disk holds no measurement of the handed-on checkpoint's
+    reward or length (it does not read an ``evaluation_selected.csv`` already
+    there), so a ``reward_and_length/v1`` floor or a ``recovery_quality/v1``
     reward rail fails on it as unmeasured (``gates.HANDOFF_MEASUREMENT_NOTE``);
     pass the dict :func:`evaluate_stage_checkpoints` returns for those.
 
