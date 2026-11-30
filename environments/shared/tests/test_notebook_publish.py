@@ -159,8 +159,8 @@ def test_a_refused_bundle_write_puts_the_summary_and_the_session_results_back(tm
 @pytest.mark.parametrize("recorded", [None, 0.01])
 def test_the_control_step_comes_from_a_bare_env_of_the_nodes_task_closed_after_use(tmp_path, recorded):
     """The function builds the node's environment from the species entry and the stage's ``env_kwargs`` it is given,
-    reads ``dt`` and closes it, even when the verdict records a ``sim_dt``: one ``backfill_gate_verdict.py`` writes
-    holds the 0.01 s fallback, which on the Compsognathus pair is half the real step."""
+    reads ``dt`` and closes it, even when the verdict records a ``sim_dt``; one written before ``sim_dt`` was persisted
+    records none, and the 0.01 s fallback is half the Compsognathus pair's real step."""
     namespace = _stance_run(tmp_path)
     verdict_path = namespace["RUN_DIR"] / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1) / "gate_verdict.json"
     verdict = json.loads(verdict_path.read_text())

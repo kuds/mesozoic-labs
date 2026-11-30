@@ -38,8 +38,8 @@ config = "recovery.toml"
 warm_start_from = "stance"
 recipe = "recover"
 deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
-status = "pilot"
-status_reason = "Recovery trains from a certified stance on its re-measured judge, but that stance is still a pilot."
+status = "held"
+status_reason = "Recovery waits for recovery_quality/v2, the recovery check with a support clause that its next session adopts, which a planned pull request registers."
 status_doc = "docs/NEXT_STEPS.md#3-recommended-training-sessions"
 
 [[stages]]

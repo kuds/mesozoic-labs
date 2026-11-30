@@ -441,10 +441,11 @@ def backfill_gate_verdict(
     }
     run_block = record.get("run") if isinstance(record.get("run"), Mapping) else {}
     timesteps = run_block.get("timesteps", 0) if isinstance(run_block, Mapping) else 0
+    sim_dt = _control_step(model_id, entry.reference)
     stage_results: dict[str, Any]
     if (stage_path / "evaluations.npz").is_file():
         stage_results = build_stage_results_from_eval_data(
-            stage_path, stage_for_results, stage_config, timesteps=int(timesteps or 0)
+            stage_path, stage_for_results, stage_config, timesteps=int(timesteps or 0), sim_dt=sim_dt
         )
     else:
         stage_results = {
@@ -452,6 +453,7 @@ def backfill_gate_verdict(
             "name": stage_config["name"],
             "description": stage_config["description"],
             "timesteps": int(timesteps or 0),
+            "sim_dt": sim_dt,
             "model_path": model_stem,
             "vecnorm_path": normalization,
         }
@@ -561,6 +563,31 @@ def _require_stance_report_scored_this_gate(
             "re-judge the node through the notebook JUDGE branch / generate_stage_artifacts, which measures a "
             "fresh panel under the current gate"
         )
+
+
+def _control_step(model_id: ModelId, stage_ref: "int | str") -> float:
+    """The node's control step in seconds, the ``sim_dt`` its results record.
+
+    Taken from a bare env of the checkout's task for the node, as ``generate_stage_artifacts``,
+    ``evaluate_stage_checkpoints`` and the publish cell (``notebook_publish._judged_results``) take it: summaries
+    multiply episode lengths by it to print sim time, and the results builder's fallback is 0.01 s, half the step of
+    both Compsognathus models and the Triceratops robot (0.02 s).  An env that cannot be built is a refusal, never
+    the fallback.  The step is the checkout's, as in those readers, not one the directory recorded: a node run at
+    another ``frame_skip`` or ``timestep`` than the checkout's would be given the checkout's step.
+    """
+    from environments.shared.config import load_stage_config
+    from environments.shared.species_registry import env_class
+
+    try:
+        env = env_class(model_id)(**load_stage_config(model_id, stage_ref).get("env_kwargs", {}))
+    except Exception as exc:  # noqa: BLE001 - any build failure leaves the control step unknown, never a default
+        raise BackfillError(
+            f"the {model_id} {stage_ref!r} env cannot be built to read its control step: {exc}"
+        ) from exc
+    try:
+        return float(env.dt)
+    finally:
+        env.close()
 
 
 def _current_curriculum_block(model_id: ModelId, stage_ref: "int | str") -> Mapping[str, Any]:

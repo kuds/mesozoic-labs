@@ -512,12 +512,14 @@ Validation: gate schema tests,
 dispatch fail-closed test, shared suite, one notebook smoke with `gate_kind`
 set. Prerequisites: PR-11, PR-12; D-D6, G4.
 
-Open since 2026-09-28: the gait-quality plan
+Since 2026-09-28 the gait-quality plan
 ([GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md)) proposes, as its
-GQ-18 (open), that `terrain_command/v1` gain a per-episode gait clause,
+GQ-18, that `terrain_command/v1` gain a per-episode gait clause,
 appended to D-D6, because the certificate tracks pelvis velocity and would
 certify a hop or a slide; its PR-G10 would add the clause inside PR-13.
-Nothing is decided, and D-D6 is unchanged.
+GQ-18 closed on 2026-11-30 (its §19): D-D61 built the per-episode gait clause
+into `command_tracking/v1`, and no terrain node is built yet. D-D6 is
+unchanged.
 
 ### PR-14. Notebook: one storage path, one disconnect path, `train_stage` over `train_base.train`, `RUN_ID` as a knob — split into PR-14a, PR-14b and PR-14c (decision D-D15)
 All three parts landed (status table above); full text at `20ab100` (`0.3.9`), as §3's note says.

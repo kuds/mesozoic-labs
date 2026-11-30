@@ -1555,7 +1555,8 @@ finding was read.
   `terrain_command/v1` (D-D6) would certify a hop, scoot or slide that tracks
   the command ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §3). The
   gait plan recommends a per-episode gait clause in that kind
-  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G10; GQ-18, open).
+  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G10; GQ-18, closed 2026-11-30
+  by its §19).
   **Update (2026-10-05, consolidation PR-9):** the behavior env's commands
   now come through the reserved hook and `step()`'s `_update_command()`
   (`BaseDinoEnv` owns the controller), and a behavior checkpoint's identity
@@ -1627,9 +1628,10 @@ finding was read.
      contact" (the floor's normal force on a leg above 0.1 N on at least
      half of a control step's substeps). Full evidence in
      investigations/GAIT_AUDIT_2026_09.md; the plan that acts on them is
-     GAIT_QUALITY_PLAN_2026_09.md, whose decisions (GQ-1..GQ-18) are all
-     open and whose code PRs build on 0.3.9 (2026-10-06: GQ-6 (a) and
-     GQ-7 (a) taken for stance only, as D-D23). The lunge-then-fall and
+     GAIT_QUALITY_PLAN_2026_09.md, whose decisions (GQ-1..GQ-18) were all
+     open when these items were entered and are closed or decided since
+     2026-11-30 (its §19), and whose code PRs build on 0.3.9 (2026-10-06:
+     GQ-6 (a) and GQ-7 (a) taken for stance only, as D-D23). The lunge-then-fall and
      falling-step hunt items were executed through the repository's own
      code before they were entered. -->
 
@@ -1650,7 +1652,8 @@ finding was read.
   `20260928_012318` skids on three legs at 4.3M and clears its gate as written
   ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §3–§4). Plan:
   `locomotion_gait/v1` in the six locomotion TOMLs, then retrains
-  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G5 and PR-G7; GQ-8, open).
+  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G5 and PR-G7; GQ-8, closed
+  2026-11-30 by its §19).
   *Update (2026-11-24, decisions D-D61 and D-D62):* this describes the walk
   gate before the command-driven walk. `reward_and_length/v1` now judges no
   locomotion stage: all seven `locomotion.toml` declare `command_tracking/v1`,
@@ -1677,7 +1680,9 @@ finding was read.
   floor never gives ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §5).
   Plan: the robot's `gait-r1` revisions, with floor-contact support and a
   foot-collision penalty ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G7;
-  GQ-14, open).
+  GQ-14 (a), scheduled with the robot's D-D74 stance revision by decision
+  D-D81 (13); its (c), narrower soles or wider hips, waits on that revision's
+  stance data).
   *Update (2026-11-23, decision D-D59, `configs/plant_versions.toml` note
   24):* the observation half is fixed. Since the robot's policy interface r4
   its two foot channels read each sole's normal force against the floor
@@ -1737,7 +1742,8 @@ finding was read.
   reward rail (the dibothrosuchus and the brachiosaurus,
   `reward_and_length/v1`). Plan: each remaining stance stage adopts v2, a gate
   revision with bars re-measured on that species' own statue panel
-  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §11–§16 and PR-G8; GQ-10, open);
+  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §11–§16 and PR-G8; GQ-10,
+  closed 2026-11-30 by its §19);
   each species stays open until its stance certifies under v2, the T-Rex,
   velociraptor and compsognathus included: no r2 compsognathus stance has
   trained yet; every r3 velociraptor stance trained so far is clean on 0/40
@@ -1945,7 +1951,8 @@ finding was read.
   judge also compares the speed rounded to two decimals (`reporting/stage_artifacts.py:1714`): a 0.996 m/s
   panel passed the 1.0 bar. Plan: per-episode qualification under
   `locomotion_gait/v1` ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §4.2, PR-G5;
-  GQ-7, open for locomotion; taken for stance only, as D-D23, on 2026-10-06).
+  GQ-7, taken for stance, as D-D23, on 2026-10-06 and closed 2026-11-30 by
+  its §19).
   *Update (2026-11-24, decisions D-D61 and D-D62):* this no longer applies to
   any committed stage. Every walk is judged per episode by
   `command_tracking/v1`'s walk profile: at 20 cruise episodes
@@ -1967,9 +1974,11 @@ finding was read.
   windows, and it drifts 0.67 m per episode
   ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §4). Plan:
   `recovery_quality/v2`, with windowed support clauses, registered and then
-  adopted per species ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G9; GQ-13,
-  open); allowing no two-footed touchdown in a push window, seed 44 scores
-  5/40.
+  adopted per species ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G9; GQ-13
+  (a), decision D-D81 (29): registered before the first recovery that adopts
+  it, and adopted at each recovery's next revision, the T. rex's at its
+  safe-set pull request; none adopts it now); allowing no two-footed
+  touchdown in a push window, seed 44 scores 5/40.
 
 - **MEDIUM** — **the T. rex recovery is frozen and judged on its physics-r7
   judge, with no warning and no mark in the verdict (read from the code
@@ -2435,25 +2444,6 @@ finding was read.
 - **LOW** — `metrics.py` `velocity_consistency` explodes when mean velocity
   ≈ 0; thread-unsafe CSV appends under concurrent local runs. (June §3.3;
   CODE_REVIEW §2.1#1)
-- **LOW** — **a verdict `backfill_gate_verdict.py` writes for a
-  Compsognathus node records a 0.01 s control step (read from the code
-  2026-11-30).** **Fixed 2026-11-30 (decision D-D81 (21)) for the chain
-  loop:** the verdict's `stage_result` projection keeps `sim_dt`
-  (`_PERSISTED_STAGE_RESULT_KEYS`, `result_bundle/gate_verdict.py`), so a
-  node the chain loop re-enters from its own verdict in the same run reports
-  its own control step in `training_summary.txt` (a 1000-step Compsognathus
-  episode reads 20.00 s, not 10.00 s); a verdict written before keeps the
-  0.01 s fallback. Still open: `scripts/backfill_gate_verdict.py` builds its
-  stage results with `build_stage_results_from_eval_data` and no `sim_dt`
-  (:446-448), which falls back to `env_kwargs["sim_dt"]` or 0.01 s
-  (`reporting/stage_artifacts.py:177-178`), and no Compsognathus config
-  declares `sim_dt`, so a backfilled verdict of either Compsognathus model
-  now persists 0.01 s and a chain-loop re-entry from it prints half the sim
-  time, as every re-entry did before. The publish cell is not affected: it
-  takes each node's step from a bare env of its task even when the verdict
-  records one (`notebook_publish._judged_results`). Fix: pass the stage
-  env's control step, as the publish cell takes it from the task's env.
-  (2026-09 CU-2 review)
 - **LOW** — **the final-checkpoint replay runs on raw observations, with no
   warning, when the final pair has lost its sidecar (reproduced
   2026-10-01).** `_record_stage_replays` records the selected checkpoint only
@@ -3099,9 +3089,9 @@ the velociraptor run `20260922_125248` reads 49% flight by touch against 33% (it
 15%), and the in-training dibothrosuchus re-run `20260928_012318` reads 0.39 body weights against
 1.00 with all of its floor load inside the touch-site volumes, its 10–30 ms contacts lost to the
 minimum ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §2.2). The gait plan measures gait on
-floor contact instead ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §3.2; GQ-6, open for gait and
-rewards; taken for the stance gate, as D-D23, on 2026-10-06, whose `stance_quality/v2` reads floor
-truth and never touch). `BaseDinoEnv.step` now also keeps every substep's per-foot force beside the
+floor contact instead ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §3.2; GQ-6, taken for the stance
+gate, as D-D23, on 2026-10-06, whose `stance_quality/v2` reads floor truth and never touch, and
+closed 2026-11-30 by its §19). `BaseDinoEnv.step` now also keeps every substep's per-foot force beside the
 minimum (D-D27, 2026-10-07): the T-Rex stance's floor-impact and airborne-substep terms read its peak
 and its airborne substeps, and the anatomical compsognathus stance's new support terms read its
 mean (D-D26); its legacy alive, posture and height terms keep the minimum on purpose, since that is what
@@ -3729,9 +3719,11 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   prints the status, and before a held node the session trains it warns (a
   warning, not a refusal) and before a pilot node it adds a note
   (`notebook_session.resolve_chain`, `recipe_status_notice`). Every walk is a
-  pilot or held, and the Allosaurus stance a pilot; the labels are proposals
-  awaiting the maintainer's review ([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md)
-  §6.2, D-D81 (4)). What is left:
+  pilot or held, and the Allosaurus stance a pilot; the maintainer accepted
+  the labels, with the anatomical Compsognathus recovery held until
+  `recovery_quality/v2` is registered
+  ([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §6.2, D-D81 (4)).
+  What is left:
   - the species catalog and the model pages show no status (the same mark
     there moves the generated catalog and the website adapter's declared
     keys), and the command line's `curriculum` prints none;

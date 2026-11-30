@@ -49,9 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and no digest, generated file or catalog export reads them, so a relabel
   moves nothing (`test_stage_manifest_status.py` proves it on copies of
   `configs/` with every status cycled or stripped). All 19 nodes of the eight
-  `stages.toml` files carry a label, proposed for the maintainer's review;
-  every walk is a pilot or held while the walk bars are provisional, and no
-  node is trusted more than its parent. The resolve cell's chain table gains
+  `stages.toml` files carry a label, which the maintainer accepted, except
+  that the anatomical Compsognathus recovery is held, not a pilot: its next
+  session adopts `recovery_quality/v2`, which PR-G9 registers and which is
+  not built yet; every walk is a pilot or held while the walk bars are
+  provisional, and no node is trusted more than its parent. The resolve
+  cell's chain table gains
   a status column and a legend, and it warns before a held node the session
   trains (a warning, not a refusal) and notes a pilot one.
 - **The warm-start noise scan confirms its answer on fresh seeds (decision
@@ -3874,14 +3877,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **The maintainer's answers of 2026-11-30 are recorded (decision D-D81,
   `docs/BEHAVIOR_RECIPES_PLAN.md` §6.2).** Thirty-one open choices of a survey
-  of the records and the SB3 notebook were answered. Besides the changes in
+  of the records and the SB3 notebook were answered, and seven follow-up
+  questions the same day. Besides the changes in
   this release's other entries: the walk pilot is the T. rex walk, trained in
   the screen tree (`RUN_KIND = "screen"`) from a certified physics-r12 T. rex
   stance, and its panel freezes the walk bars and the four settings left to
-  the pilot; the T. rex pair trains first, and its walk before its recovery,
-  which waits for a pull request that re-measures the safe set; the
-  Velociraptor certifies its committed recipe first, and the port of the
-  T. rex's LTSB stance recipe follows only a failure; the manual two-pass
+  the pilot; the T. rex pair trains first, then the Velociraptor, the
+  anatomical Compsognathus, the Allosaurus pilot and the Triceratops robot,
+  and each held model as soon as its revision lands; the T. rex's walk comes
+  before its recovery, which waits for a pull request that re-measures the
+  safe set; the Velociraptor certifies its committed recipe first, and the
+  port of the T. rex's LTSB stance recipe follows only a failure; the manual two-pass
   resume stays (D-D16 (c)); a `gait_symmetry` revision comes before either
   quadruped walk, bundled with their D-D74 stance revisions, and the
   Compsognathus robot's D-D74 revision brings floor-truth support and a
@@ -3900,9 +3906,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   D-D75, D-D77 and D-D80, each of which says so; `docs/NEXT_STEPS.md` gives the new order
   and steps in §3 and closes §7's fourteen questions;
   `docs/GAIT_QUALITY_PLAN_2026_09.md` gains §19, which closes the overtaken
-  GQ decisions and keeps GQ-3's Brachiosaurus hold, GQ-5, GQ-13, GQ-14,
-  GQ-15 and GQ-17 (its order answered) open, which `docs/NEXT_STEPS.md` §7
-  puts as current choices; and `docs/KNOWN_ISSUES.md` removes the entries this change
+  GQ decisions and records the answers to the live ones: GQ-5 (c) (a gate
+  reports only, then is enforced; the reward terms stay inert until each
+  model's revision turns them on just before its retrain; this applies to the
+  gates still to come, `locomotion_gait/v1` if it is built (the walk gate's
+  gait clause has taken its place) and `recovery_quality/v2`, and the checks
+  that already enforce stay as they are), GQ-13 (a)
+  (`recovery_quality/v2`, to be registered by PR-G9 before the first recovery
+  that adopts it, is adopted at each recovery's next revision, none now, so
+  the anatomical Compsognathus recovery is held until then), GQ-15
+  (a) (a clock-free event reward at floor-truth touchdowns; a phase clock
+  only if the walk pilots stall) and GQ-17 closed, with GQ-3's Brachiosaurus
+  hold to be lifted when the `gait_symmetry` revision lands and GQ-14 (a)
+  scheduled, its (c) waiting on stance data; `docs/NEXT_STEPS.md` §7 closes
+  each with its answer; and `docs/KNOWN_ISSUES.md` removes the entries this change
   fixes, updates the rest and re-reads its notebook line numbers.
 - **The SB3 notebook's text cites no decision (decision D-D81 (2)).** Its
   markdown, comments, docstrings and messages, and the messages of
@@ -8137,14 +8154,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A node the chain loop re-enters from its verdict reports its own control
-  step (decision D-D81 (21)).** `gate_verdict._PERSISTED_STAGE_RESULT_KEYS`
-  gains `sim_dt`, so the same-run REUSE branch hands `write_training_summary`
-  the Compsognathus pair's 0.02 s step: a reused 1000-step node reads
-  20.00 s of sim time, not 10.00 s. No digest moves. A verdict
-  `backfill_gate_verdict.py` writes records the 0.01 s fallback on the
-  Compsognathus pair (`docs/KNOWN_ISSUES.md`), so the publish cell
-  (`notebook_publish.publish_run`) takes each node's step from a bare env of
-  its task even when the verdict records one, as it did before.
+  step, and a backfilled verdict records it (decision D-D81 (21)).**
+  `gate_verdict._PERSISTED_STAGE_RESULT_KEYS` gains `sim_dt`, so the same-run
+  REUSE branch hands `write_training_summary` the Compsognathus pair's
+  0.02 s step: a reused 1000-step node reads 20.00 s of sim time, not
+  10.00 s. No digest moves. `backfill_gate_verdict.py` now records each
+  node's own step too, read from a bare env of its task (`_control_step`),
+  with or without `evaluations.npz`, so its verdicts of the Compsognathus
+  pair and the Triceratops robot record 0.02 s, not the 0.01 s fallback or no
+  step; a node whose env cannot be built is refused, with nothing written.
+  The `docs/KNOWN_ISSUES.md` entry on the backfilled step is removed. The publish cell
+  (`notebook_publish.publish_run`) still takes each node's step from a bare
+  env of its task even when the verdict records one, as it did before.
 - **No spurious `stance_probe_filter_hz` warning (decision D-D81 (23)).**
   The five stances judged by a stance gate that declare no filter probe (the
   Velociraptor's, both Compsognathus models', the Allosaurus's and the

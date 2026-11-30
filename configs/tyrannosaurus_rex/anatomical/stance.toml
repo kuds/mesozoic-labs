@@ -1034,9 +1034,9 @@ certification_seeds = 2                 # Publication bar, not a gate threshold 
                                         # seed 43 FAIL (run 20260815_014118) and seed 44 PASS (run 20260815_205206)
                                         # on the identical configuration, so one passing seed distinguishes "solved"
                                         # from "lucky" no better than a coin (measured on physics r7 under
-                                        # stance_quality/v1; the r8 task under v2 has no seed record yet, and the
-                                        # third seed the gait plan's GQ-12 asks for stays the maintainer's to
-                                        # schedule). Every other stage keeps the default 1.
+                                        # stance_quality/v1; the physics-r12 stance has no seed record yet, and the
+                                        # gait plan's GQ-12, which asked for a third seed, closed on 2026-11-30:
+                                        # the T. rex certifies on two seeds). Every other stage keeps the default 1.
                                         # Enters neither gate_sha256 nor hyperparameters_sha256 nor task_sha256:
                                         # raising it relabels published bundles and invalidates no verdict.
 max_checkpoints = 5                     # Periodic checkpoints kept (CheckpointRetentionCallback). At save_freq = 500k this stage

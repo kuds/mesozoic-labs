@@ -22,6 +22,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from environments.shared.config import load_all_stages
@@ -465,6 +466,80 @@ class TestBackfill:
         assert read_gate_verdict(backfill_gate_verdict(stage_dir).parent)["gate"] == gate_config_view(
             RECORDED_CURRICULUM
         )
+
+    @pytest.mark.parametrize("eval_data", [False, True], ids=["selected-evidence", "evaluations-npz"])
+    @pytest.mark.parametrize(
+        ("model_id", "control_step"),
+        [
+            (ModelId("compsognathus_longipes", "anatomical"), 0.02),
+            (ModelId("compsognathus_longipes", "robot"), 0.02),
+            (ModelId("triceratops_horridus", "robot"), 0.02),
+            (ModelId("tyrannosaurus_rex", "anatomical"), 0.01),
+        ],
+        ids=str,
+    )
+    def test_the_verdict_records_the_nodes_own_control_step(self, tmp_path, model_id, control_step, eval_data):
+        """The verdict persists ``sim_dt``, which a summary built from it (the chain loop's same-run reuse)
+        multiplies episode lengths by, so it is the node's own step, not the results builder's 0.01 s fallback,
+        with or without ``evaluations.npz``."""
+        stage_dir = _stage_dir(tmp_path, model_id=model_id)
+        if eval_data:
+            np.savez(
+                stage_dir / "evaluations.npz",
+                timesteps=np.array([500, 1000]),
+                results=np.array([[150.0, 150.0], [200.0, 200.0]]),
+                ep_lengths=np.array([[800, 800], [1000, 1000]]),
+            )
+        backfill_gate_verdict(stage_dir)
+        verdict = read_gate_verdict(stage_dir)
+        assert verdict is not None and verdict["passed"] is True
+        assert verdict["stage_result"]["sim_dt"] == pytest.approx(control_step, abs=1e-12)
+        assert ("mean_episode_length" in verdict["stage_result"]) is eval_data
+
+    @pytest.mark.parametrize("stage", [1, 2])
+    def test_the_control_step_comes_from_a_bare_env_of_the_checkouts_task_closed_after_use(
+        self, tmp_path, monkeypatch, stage
+    ):
+        """The env is built from the node's own stage, whose ``env_kwargs`` differ between the Dibothrosuchus
+        stance and walk."""
+        from environments.shared import species_registry
+        from environments.shared.config import load_stage_config
+
+        assert (
+            load_stage_config(DIBOTHROSUCHUS_ELAPHROS, 1)["env_kwargs"]
+            != load_stage_config(DIBOTHROSUCHUS_ELAPHROS, 2)["env_kwargs"]
+        )
+
+        built: list[dict[str, Any]] = []
+
+        class Env:
+            dt = 0.125
+
+            def __init__(self, **kwargs: Any) -> None:
+                built.append({"kwargs": kwargs, "closed": False})
+
+            def close(self) -> None:
+                built[-1]["closed"] = True
+
+        monkeypatch.setattr(species_registry, "env_class", lambda model_id: Env)
+        stage_dir = _stage_dir(tmp_path)
+        record_path = stage_dir / "stage_config.json"
+        record_path.write_text(json.dumps({**json.loads(record_path.read_text()), "stage": stage}), encoding="utf-8")
+        backfill_gate_verdict(stage_dir)
+        assert built == [{"kwargs": load_stage_config(DIBOTHROSUCHUS_ELAPHROS, stage)["env_kwargs"], "closed": True}]
+        assert read_gate_verdict(stage_dir)["stage_result"]["sim_dt"] == 0.125
+
+    def test_a_node_whose_env_cannot_be_built_is_refused_never_given_the_fallback(self, tmp_path, monkeypatch):
+        from environments.shared import species_registry
+
+        def broken(model_id: ModelId) -> type:
+            raise RuntimeError("no such env entrypoint")
+
+        monkeypatch.setattr(species_registry, "env_class", broken)
+        stage_dir = _stage_dir(tmp_path)
+        with pytest.raises(BackfillError, match="env cannot be built to read its control step: no such env entrypoint"):
+            backfill_gate_verdict(stage_dir)
+        assert read_gate_verdict(stage_dir) is None
 
 
 class TestStanceReports:

@@ -57,11 +57,13 @@ episode's floor-truth footfalls through its gait clause, at provisional bars.
 [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) proposes the fix
 (floor-truth gait measurement, per-episode gait gates, per-species reward
 revisions) and puts all of its code after the 0.3.9 cut and, by the
-maintainer's choice of 2026-10-02, after the deferred cleanup. Of its
-decisions (GQ-1..GQ-18) only GQ-3's Brachiosaurus hold, GQ-5, GQ-13, GQ-14,
-GQ-15 and GQ-17 (its order answered) are open: its §19 closes the others,
-each with what closed it (decision D-D81 (29), 2026-11-30; section 7 puts the
-open ones). The audit and the plan came with the plan's
+maintainer's choice of 2026-10-02, after the deferred cleanup. Since
+2026-11-30 (decision D-D81 (29)) none of its decisions (GQ-1..GQ-18) is left
+to ask: its §19 closes the overtaken ones, each with what closed it, and
+records the answers to the live ones, which section 7 gives (GQ-5 (c), GQ-13
+(a), GQ-15 (a), GQ-17 closed); GQ-3's Brachiosaurus hold lifts with the
+`gait_symmetry` revision, and GQ-14 (a) is scheduled, its (c) waiting on
+stance data. The audit and the plan came with the plan's
 docs-only PR-G0, outside D-D21's gate. *2026-10-06: the maintainer took GQ-6 (a)
 and GQ-7 (a) for stance only, as D-D23: the floor-truth stance gate
 `stance_quality/v2` is registered, with the stance part of the gait library,
@@ -589,13 +591,14 @@ once through its last cell, which builds every model's index for the runs
 already on Drive, and read the model's index before its next session.*
 
 *2026-11-30 (decision D-D81, which answers the order this note left open):
-the T. rex pair trains first, which answers the order the gait plan's GQ-17
-asks; GQ-17 stays open. Its steps
+the T. rex pair trains first; then the Velociraptor, the anatomical
+Compsognathus, the Allosaurus pilot and the Triceratops robot, the list's
+order; and each held model as soon as its revision lands. That closes the
+gait plan's GQ-17 (D-D81 (7)). The T. rex's steps
 below are the stance pair, its noise scan, read with a fresh-seed panel, the
 walk pilot in the screen tree, and the walk in the certification tree once
 the pilot has frozen the walk bars; its recovery waits for the pull request
-that re-measures the safe set. The order of the other models after it is not
-decided; the list keeps theirs. The Velociraptor certifies its committed
+that re-measures the safe set. The Velociraptor certifies its committed
 recipe; the anatomical Compsognathus stance and the Triceratops robot's can
 train now; the Allosaurus stance trains as a pilot; the Brachiosaurus and the
 Dibothrosuchus wait on their D-D74 revisions and the `gait_symmetry`
@@ -727,7 +730,10 @@ Triceratops robot, this section as its doc).*
       node trains, a pull request re-measures the recovery safe set on that
       stance, on the current plant, by the first-runs record's §4 protocol
       ([investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md](investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md)),
-      and is on `main` before the recovery session. The safe set is code:
+      and is on `main` before the recovery session. That pull request also
+      moves the recovery to `recovery_quality/v2`, the gait plan's support
+      clause, once PR-G9 has registered it (D-D81 (29), the gait plan's
+      GQ-13 (a)). The safe set is code:
       `CALIBRATED_POSTURE_ONLY` and its 0.9267 m reference
       `CALIBRATED_HEIGHT_REFERENCE_M` in
       `environments/shared/recovery_evaluation.py`, measured on the r7
@@ -804,14 +810,15 @@ Triceratops robot, this section as its doc).*
       first learned walk (D-D81 (14)).
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
    `stance_quality_heading/v1`) **and robot** (physics r2, policy interface
-   r4; `stance_quality/v1`). The anatomical model can train now, on the gate
-   it declares, as a pilot: a revision of its own will pay its support
+   r4; `stance_quality/v1`). The anatomical model's stance can train now, on
+   the gate it declares, as a pilot: a revision of its own will pay its support
    reward on floor contact (decision D-D81 (13)). The robot has no stance
    session until its D-D74 gate revision, `stance_quality_heading/v1` with
    bars measured on its own statue panel, is on `main`, together with its
    task revision `gait-r1`: support paid on floor contact rather than touch,
-   and a foot-collision penalty (D-D81 (13), the gait plan's GQ-14 (a)). No
-   config has changed for either yet; its website page already says its
+   and a foot-collision penalty (D-D81 (13), the gait plan's GQ-14 (a)); it
+   trains as soon as that revision lands (D-D81 (7)). No config has changed
+   for either yet; its website page already says its
    check is due to be replaced. Since #703
    its observation is heading-free, as the anatomical model's is, and its
    two foot channels read each sole's floor contact, not its touch sensors
@@ -824,9 +831,13 @@ Triceratops robot, this section as its doc).*
    parent, since a value measured on one plant does not carry to the other.
    On both, the scan debounces a lift-off over 40 ms (two 0.02 s steps) and
    its default grid starts 1.0 below the learned `log_std`, since both
-   stances start at their noise cliff (D-D81 (17)). The tracking sigma under
-   a home-width gait's sway (D-D62 (16) (b)) is revisited on each model's
-   first learned walk (D-D81 (14)).
+   stances start at their noise cliff (D-D81 (17)). Each recovery also moves
+   to `recovery_quality/v2` (D-D81 (29), the gait plan's GQ-13 (a)): the
+   robot's inside its revision, and the anatomical model's at its next
+   recovery session, which waits for PR-G9 to register it, so that recovery
+   is labelled held until then (D-D81 (4)). The tracking
+   sigma under a home-width gait's sway (D-D62 (16) (b)) is revisited on each
+   model's first learned walk (D-D81 (14)).
 4. **Brachiosaurus** (physics r7, policy interface r12;
    `reward_and_length/v1`), **Dibothrosuchus** (physics r4, policy interface
    r11; `reward_and_length/v1`) and **Allosaurus** (physics r2, policy
@@ -840,12 +851,14 @@ Triceratops robot, this section as its doc).*
    and #703 kept each on its gate kind (it re-measured the
    Dibothrosuchus's rail, 1560 → 1500). That revision also lifts the gait
    plan's hold on the Brachiosaurus (GQ-3 (a), session 5's row) once it
-   lands. The Allosaurus is D-D74's exception (D-D81 (11)): its statue
+   lands, and each of the two trains as soon as its revisions land (D-D81
+   (7)). The Allosaurus is D-D74's exception (D-D81 (11)): its statue
    falls in every episode, so there are no bars for the certificate, and
-   its stance trains now on `stance_quality/v1`, without the heading
-   probe, labelled a pilot. Since #703 none of these models observes the
-   world heading. Each then trains a fresh stance of 11M steps and the
-   walk, with the noise scan before each first walk. The Allosaurus walk
+   its stance can train now on `stance_quality/v1`, without the heading
+   probe, labelled a pilot; it comes after the anatomical Compsognathus and
+   before the Triceratops robot (D-D81 (7)). Since #703 none of these
+   models observes the world heading. Each then trains a fresh stance of
+   11M steps and the walk, with the noise scan before each first walk. The Allosaurus walk
    is 3000 steps, and its scan keeps that full horizon, about three times
    the T. rex's cost (D-D81 (17)). The Dibothrosuchus's commanded
    0.45-0.9 m/s, which no controller walks, and the Brachiosaurus
@@ -913,8 +926,9 @@ Triceratops robot, this section as its doc).*
    - Every node carries a recipe status in its `stages.toml` (`tuned`,
      `pilot` or `held`, with a reason and a doc), which the resolve cell
      prints in the chain table; it warns before a held node the session
-     trains, and notes a pilot one (D-D81 (4); the labels await the
-     maintainer's review). A held node trains only as a trial.
+     trains, and notes a pilot one (D-D81 (4); the maintainer accepted
+     the labels, with the anatomical Compsognathus recovery held until
+     PR-G9). A held node trains only as a trial.
    - After every bundle the SB3 notebook rebuilds the run's report and the
      model's `reports/INDEX.md`, best-effort (#705); for runs already on
      Drive the Drive summary notebook's last cell rebuilds them.
@@ -1014,8 +1028,8 @@ nothing depends on those records.
 | 1 | T-Rex | `BEHAVIOR="stand"`, `WIDEN_FROM="20260815_205206"`, `WIDEN_MAX_REVISION_GAP=2`, `SEED=44` | **Done.** Ran 2026-09-20 as `20260920_010912`: widen and re-panel PASSED in 15 minutes, the session died at the stance node's bundle write (fixed the same day, #546), and the in-place continuation from 21:38 UTC froze the recovery resolution, trained recovery 3M and PASSED its gate (28/40, LCB 0.56) at 01:16 UTC on 2026-09-21; bundle `complete`, T-Rex stance at replication 2 | panel 15 min, recovery 3h30m (measured) |
 | 2 | compsognathus | `BEHAVIOR="walk"`, `WIDEN_FROM="20260909_162812"`, `WIDEN_MAX_REVISION_GAP=1`, `SEED=42` | **Done.** Ran 2026-09-21 as `20260921_203149` on `main` = `25132fc`: widen and re-panel PASSED (verdict 20:38 UTC, about seven minutes after minting), locomotion 3M PASSED (00:31 UTC on 2026-09-22); bundle `complete` in one pass | panel 7 min, walk 3h49m (measured) |
 | 3 | velociraptor | `BEHAVIOR="walk"`, `SEED=42` | **Done.** Ran 2026-09-22 as `20260922_125248`: stance 6M PASSED (17:42 UTC; thin length margin, section 2), locomotion 8M PASSED (00:15 UTC on 2026-09-23); bundle `complete` | 4h46m + 6h30m (measured) |
-| 4 | dibothrosuchus | `BEHAVIOR="walk"`, `SEED=42`, `RETRAIN_FROM="stance"` | **Ran 2026-09-23 as `20260923_020654`, cut short**: the collapse backstop stopped both nodes at 1.45M (statue-level stance PASS, locomotion FAIL at 0.0012 m/s; section 2). Re-run on a `main` carrying the backstop fix; `RETRAIN_FROM = "stance"` keeps auto-trunk from reusing the statue-level stance (the resolve cell prints `RETRAIN_FROM 'stance': it and every node below it train here (no reuse)`): fresh stance 6M then locomotion 12M. The maintainer started the re-run on 2026-09-28 (a fresh run); its result is recorded here and in section 2 when it finishes. The gait audit of 2026-09-28 replayed that run, `20260928_012318` (on `main` = `7ae0a19`), while it trained: its 4.3M robust-best checkpoint skids on three legs at 2.20 m/s, and its gate as written would pass it (1.95 m/s, mean length 854); by 4.8M it rolls and tips. The replay read the run as reusing the statue-level stance `1d3527cc…` although this row sets `RETRAIN_FROM = "stance"`; that reuse needs confirming from the run's `ancestors/stance/ancestor.json` (the gait plan's GQ-2, open; the plan recommends letting the run finish and be judged). Risk: the locomotion reward pays a motionless statue about 2200, 89 percent of it gait symmetry (KNOWN_ISSUES), the optimum the first run's locomotion settled on. A resume of `20260928_012318` on `main` since the 0.3.9 cut merged (#584) also records `mesozoic_labs` 0.3.9.dev0 → 0.4.0.dev0 in `provenance.json` as environment drift, beside the commit drift, which is expected and moves no identity; only an install from the `0.3.9` tag (`20ab100`) reports `0.3.9`, since `main` never pointed at a commit that reads it. *2026-10-11: dibothrosuchus physics r2 (D-D30) strands `20260923_020654` and the re-run `20260928_012318`; the next session is a fresh stance and walk on r2.* | ~4.2 h + ~8.1 h (scaled from the measured 399 and 414 steps/s) |
-| 5 | brachiosaurus | `BEHAVIOR="stand"` then, in a second session, `BEHAVIOR="walk"` | stance 6M; the walk session reuses the certified stance through auto-trunk and trains locomotion 16M (both stages carry the 2026-09-23 backstop fix: peak warm-ups of 1.0M and 4.0M). On physics r6 the zero-action statue averages 2281.55 on locomotion and 1749.61 on stance over 40 episodes from seed 3042. It clears the 1050 stance reward floor. The gait plan recommends holding this session until the brachiosaurus task revision `gait-r1` (GQ-3, open). The anatomical reference walk uses a scripted controller. The next training session starts fresh on r6. | ~4.5 h then ~10 h |
+| 4 | dibothrosuchus | `BEHAVIOR="walk"`, `SEED=42`, `RETRAIN_FROM="stance"` | **Ran 2026-09-23 as `20260923_020654`, cut short**: the collapse backstop stopped both nodes at 1.45M (statue-level stance PASS, locomotion FAIL at 0.0012 m/s; section 2). Re-run on a `main` carrying the backstop fix; `RETRAIN_FROM = "stance"` keeps auto-trunk from reusing the statue-level stance (the resolve cell prints `RETRAIN_FROM 'stance': it and every node below it train here (no reuse)`): fresh stance 6M then locomotion 12M. The maintainer started the re-run on 2026-09-28 (a fresh run); its result is recorded here and in section 2 when it finishes. The gait audit of 2026-09-28 replayed that run, `20260928_012318` (on `main` = `7ae0a19`), while it trained: its 4.3M robust-best checkpoint skids on three legs at 2.20 m/s, and its gate as written would pass it (1.95 m/s, mean length 854); by 4.8M it rolls and tips. The replay read the run as reusing the statue-level stance `1d3527cc…` although this row sets `RETRAIN_FROM = "stance"`; that reuse needs confirming from the run's `ancestors/stance/ancestor.json` (the gait plan's GQ-2, closed as moot on 2026-11-30 by its §19, since physics r2 stranded the run). Risk: the locomotion reward pays a motionless statue about 2200, 89 percent of it gait symmetry (KNOWN_ISSUES), the optimum the first run's locomotion settled on. A resume of `20260928_012318` on `main` since the 0.3.9 cut merged (#584) also records `mesozoic_labs` 0.3.9.dev0 → 0.4.0.dev0 in `provenance.json` as environment drift, beside the commit drift, which is expected and moves no identity; only an install from the `0.3.9` tag (`20ab100`) reports `0.3.9`, since `main` never pointed at a commit that reads it. *2026-10-11: dibothrosuchus physics r2 (D-D30) strands `20260923_020654` and the re-run `20260928_012318`; the next session is a fresh stance and walk on r2.* | ~4.2 h + ~8.1 h (scaled from the measured 399 and 414 steps/s) |
+| 5 | brachiosaurus | `BEHAVIOR="stand"` then, in a second session, `BEHAVIOR="walk"` | stance 6M; the walk session reuses the certified stance through auto-trunk and trains locomotion 16M (both stages carry the 2026-09-23 backstop fix: peak warm-ups of 1.0M and 4.0M). On physics r6 the zero-action statue averages 2281.55 on locomotion and 1749.61 on stance over 40 episodes from seed 3042. It clears the 1050 stance reward floor. The gait plan recommends holding this session until the brachiosaurus task revision `gait-r1` (GQ-3; since 2026-11-30 the hold lifts with the `gait_symmetry` revision, the gait plan's §19). The anatomical reference walk uses a scripted controller. The next training session starts fresh on r6. | ~4.5 h then ~10 h |
 | 6 | Compsognathus robot | `BEHAVIOR="walk"`, `SEED=42` | **Done.** Ran from 2026-09-24 03:18 UTC as `20260924_031815` (`main` = `03d3a54`): stance 11M PASSED (22:57 UTC, section 2); locomotion trained from 22:58 UTC until the ~24 h Colab cap stopped it after `stage2_2800000_steps` (2026-09-25 03:17 UTC), about 200k steps short of its 3M. The maintainer resumed it in place on 2026-09-28 (provenance session 2 from 01:08:38 UTC, `main` = `7ae0a19`): the RESUME cell trained the last ~200k steps in 18m34s (to 3,000,704) and locomotion PASSED (01:36 UTC, 0.23 m/s, section 2); bundle `complete`, stance and locomotion certified. `provenance.json` records the expected environment drift (commit `03d3a54` → `7ae0a19`, `mesozoic_labs` 0.3.8.dev0 → 0.3.9.dev0), which moves no identity | 19h31m + ~4h19m to the cap + 18m34s resume (measured; the bundle's `total_training_time`, 19:49:58, omits the capped segment) |
 | 7 (optional) | T-Rex | `BEHAVIOR="walk"`, `SEED=44`, `TRUNK_FROM="20260920_010912"` (a fresh run) | **Done.** Ran 2026-09-25 03:35 → 12:03 UTC as `20260925_033501` (`main` = `9d729e8`): stance reused from `20260920_010912` (`ancestors/stance`; the verdict's task, gate and plant digests matched), locomotion 8M PASSED (12:03 UTC, 1.57 m/s, section 2); bundle `complete`. The plan was: reuses the seed-44 run's certified stance across runs (recorded under `ancestors/`), trains locomotion 8M and rolls its gate: a second r13 walker seed beside `20260914_123816`. Not in place: `20260920_010912`'s bundle is `complete`, and a complete bundle is immutable, so the notebook refuses an in-place session that would train into it before anything is trained (consolidation PR-14a; before it, the bundle write failed after training) | 8h24m (measured) |
 
@@ -1872,34 +1886,60 @@ was done and what is left.*
     the four settings above; the T. rex walk then trains again in the
     certification tree (section 3, the T. rex's step 3).*
 
-### The gait plan's open decisions
+### The gait plan's live decisions
 
 *2026-11-30 (D-D81 (29)): the decisions of
 [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) that its §19
-keeps open, put again as current choices. Its §2 table gives each one's
-options and recommendation.*
+kept open, put again as current choices. Its §2 table gives each one's
+options and recommendation. The maintainer answered GQ-5, GQ-13, GQ-15 and
+GQ-17 the same day, and GQ-3's hold and GQ-14 were not asked again; each
+item closes with its answer, and none is left to ask.*
 
 1. **GQ-3, the Brachiosaurus hold.** No Brachiosaurus walk trains before
    its reward revision. The `gait_symmetry` revision of D-D81 (10) is that
-   revision and lifts the hold once it lands.
+   revision and lifts the hold once it lands. *Answered 2026-11-30 by D-D81
+   (10), not asked again: the hold stands until that revision lands.*
 2. **GQ-5, gate, reward or both.** (a) Gate only, (b) reward only or (c)
    both (recommended). The gates are built and D-D81 (10) and (13) schedule
-   two reward revisions, but no option is taken.
+   two reward revisions. *Answered 2026-11-30 by D-D81 (29): (c), both. A
+   gate reports only, then is enforced; the reward terms stay inert until
+   each model's revision turns them on just before its retrain. That applies
+   to new gates only (`locomotion_gait/v1`, if it is built, since the walk
+   gate's gait clause has taken its place, and `recovery_quality/v2`): the
+   checks that already enforce (`stance_quality/v2`,
+   `stance_quality_heading/v1` and `command_tracking/v1`'s gait clause at its
+   provisional bars) stay as they are, and the T. rex walk pilot settles the
+   walk check's bars.*
 3. **GQ-13, a support clause for recovery (`recovery_quality/v2`).**
    Register it and adopt it at each recovery's next revision (recommended),
    adopt it now, or never. The T. rex recovery waits anyway for its safe-set
-   pull request (D-D81 (6)).
+   pull request (D-D81 (6)). *Answered 2026-11-30 by D-D81 (29): (a). No
+   recovery adopts it now: the T. rex recovery adopts it at its safe-set
+   pull request, the Compsognathus robot's inside its revision and the
+   anatomical Compsognathus's at its next recovery session. It is not
+   registered yet (the gate kind with its three metrics, the gait plan's
+   §4.1): PR-G9 registers it before the first recovery that adopts it, and
+   the anatomical Compsognathus recovery is labelled held until then (D-D81
+   (4)).*
 4. **GQ-14, the Compsognathus robot's feet.** (a), floor-truth support and
    a foot-collision penalty, goes into the robot's stance revision (D-D81
-   (13)). Left to choose: (c), narrower soles or wider hips, if that
-   revision's stance still stacks its feet.
+   (13)); (c), narrower soles or wider hips, is the fallback if that
+   revision's stance still stacks its feet. *Not asked again on 2026-11-30:
+   D-D81 (13) schedules (a) with the robot's revision, and (c) waits on that
+   revision's stance data.*
 5. **GQ-15, an alternation incentive.** (a) A clock-free reward at
    floor-truth touchdowns (recommended), (b) a phase clock in the
    observation, which needs fresh stances everywhere, or (c) penalties only.
+   *Answered 2026-11-30 by D-D81 (29): (a), the clock-free reward at
+   floor-truth touchdowns; (b)'s phase clock only if the walk pilots stall.*
 6. **GQ-17, the order across models.** The T. rex pair goes first (D-D81
-   (7)); the order of the other models after it, which section 3's list
-   keeps, is not decided. The robot budget and speed cap it also asked are
-   overtaken by D-D70 and D-D62.
+   (7)); the order of the other models after it was still to decide. The
+   robot budget and speed cap it also asked are overtaken by D-D70 and
+   D-D62. *Answered 2026-11-30 by D-D81 (7): keep section 3's order, and
+   GQ-17 is closed. After the T. rex pair come the Velociraptor, then the
+   anatomical Compsognathus, the Allosaurus pilot and the Triceratops robot;
+   each held model (the Compsognathus robot, the Brachiosaurus and the
+   Dibothrosuchus) trains as soon as its revision lands.*
 
 ### Earlier questions and risks
 
@@ -1983,7 +2023,10 @@ options and recommendation.*
   bonus while airborne, and nothing pays alternation; the audit's §5), so the
   gait plan warns that a gait gate alone turns each retrain into an 8 h FAIL,
   and recommends pairing the gate with per-species reward revisions
-  ([GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) GQ-5, open).
+  ([GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) GQ-5).
+  *2026-11-30 (decision D-D81 (29)): GQ-5 is answered (c), both: a gate
+  still to come reports only, then is enforced, and each model's reward revision comes
+  just before its retrain.*
 - The T-Rex stance on r8 (2026-10-07): one config trained into two basins
   (seed 44 escaped the early hop regime between 5.0M and 6.0M, seed 42 locked
   into a 12.5 Hz hop at 6.5M), and why is not established at n = 2. Whether
@@ -2045,8 +2088,8 @@ options and recommendation.*
    [investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md).
    The plan's §2 lists the decisions GQ-1..GQ-18, all open on 2026-09-28
    (GQ-6 and GQ-7 taken for stance only on 2026-10-06, as D-D23; its §11);
-   its §19 closes the overtaken ones on 2026-11-30 (D-D81 (29)), leaving
-   GQ-3's Brachiosaurus hold, GQ-5, GQ-13, GQ-14, GQ-15 and GQ-17 open; its
+   its §19 closes the overtaken ones on 2026-11-30 (D-D81 (29)) and records
+   the answers to the live ones the same day, so none is left to ask; its
    §6 puts every gait code PR after the 0.3.9 cut and, by the maintainer's
    choice of 2026-10-02, after the deferred cleanup (the cleanup plan's §3.1
    item 5); its §10 is a prompt for continuing the gait work in a fresh
@@ -2111,7 +2154,7 @@ the seed-42 columns stay empty with a pointer to `20260914_123816`.
 | Design of record, decision series | [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) |
 | Consolidation sequence, per-PR file lists, target architecture | [CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md) |
 | Remaining cleanup, the backend retirement and its frozen core, open cleanup decisions | [CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) |
-| Gait audit of the certified nodes (2026-09-28), the gait-quality plan and its decisions GQ-1..GQ-18 (six open since 2026-11-30, its §19) | [investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md), its evidence files in [investigations/gait_2026_09/](investigations/gait_2026_09/README.md); [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) |
+| Gait audit of the certified nodes (2026-09-28), the gait-quality plan and its decisions GQ-1..GQ-18 (none left to ask since 2026-11-30, its §19) | [investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md), its evidence files in [investigations/gait_2026_09/](investigations/gait_2026_09/README.md); [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) |
 | Stance-hack audit (2026-10-06) and the floor-truth stance gate `stance_quality/v2` (D-D23) | [investigations/STANCE_HACK_AUDIT_2026_10.md](investigations/STANCE_HACK_AUDIT_2026_10.md); `environments/shared/gait/` (the measurement), `environments/shared/curriculum/stance_gate_v2.py` (the statistic) |
 | Digest snapshot (every plant, policy, stage, recovery and behavior digest and the 21 stages' reward, info and termination captures, one value per line; `--exact` for a same-machine A/B) | `environments/shared/harnesses/digest_snapshot.py`; its committed golden, which CI checks, `configs/digest_snapshot.generated.txt` |
 | Drive state as surveyed 2026-09-17 | [investigations/DRIVE_RUN_SURVEY_2026_09.md](investigations/DRIVE_RUN_SURVEY_2026_09.md) |

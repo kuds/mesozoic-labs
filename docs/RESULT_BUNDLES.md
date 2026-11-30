@@ -576,8 +576,9 @@ probe the cut-off skipped, does not block it. A stage result recorded under
 another root (a run copied off Drive) is found again from its verdict's
 stage-directory-relative, hash-bound pair, and each node's control step
 comes from a bare env of its task, even when the verdict records one (a
-verdict `backfill_gate_verdict.py` writes records the 0.01 s fallback), so
-the summary's sim time is right for the Compsognathus pair (0.02 s). A bundle
+verdict written before `sim_dt` was persisted records none), so the
+summary's sim time is right for the Compsognathus pair and the Triceratops
+robot (0.02 s). A bundle
 write the writer refuses puts the summary back. In a new runtime the storage
 cell appends its session to a `partial` run's `provenance.json`, which the
 verify cell then refuses ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publish

@@ -272,9 +272,9 @@ def _judged_results(
     command-driven walk, the six-heading stance and the recovery is the pair its handoff choice
     (``models/handoff_choice.json``) names (decisions D-D61, D-D80). A failed verdict is published as the chain loop's
     write published it. The control step the summary multiplies episode lengths by comes from a bare env of the node's
-    task, as ``generate_stage_artifacts`` takes it (the Compsognathus pair steps at 0.02 s), even when the verdict
-    records one: a verdict written before ``sim_dt`` was persisted has none, and one ``backfill_gate_verdict.py``
-    writes records the 0.01 s fallback.
+    task, as ``generate_stage_artifacts`` and ``backfill_gate_verdict.py`` take it (the Compsognathus pair and the
+    Triceratops robot step at 0.02 s), even when the verdict records one: a verdict written before ``sim_dt`` was
+    persisted has none.
     """
     from environments.shared import curriculum, result_bundle
 
