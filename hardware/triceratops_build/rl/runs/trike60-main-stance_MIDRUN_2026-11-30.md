@@ -192,3 +192,58 @@ Nothing to do; the next check-in is at 21:20 UTC.
   near or past its about-22:40 cap.
 
 Next check-ins: 22:15 and 23:00 UTC.
+
+## stance1's verdict, read 30 Nov 2026 22:16 UTC: FAIL
+
+Simulation. Read from the run's own files on Drive, written by the notebook's certificate; the screen line (the
+third place of sheet 2.1) is the owner's to send.
+
+- `01_stance/gate_verdict.json` (judged_at 2026-11-30T21:41:40+00:00, judged_by
+  reporting.stage_artifacts.generate_stage_artifacts): "passed": false, checkpoint models/robust_best_model.zip
+  (sha256:fe1482a8..., the 800,000-step save named by handoff_choice.json), gate sha256:182fd039..., task
+  sha256:1c41ef61..., thresholds the sixteen of sheet 2.2.
+- `01_stance/stance_heading_report.txt` (21:41:39): its head names measurement floor-truth/v2
+  (sha256:b77dd6fa...), task sha256:1c41ef61... and gate sha256:182fd039..., the three of sheet 2.1. It ends:
+
+      GATE: FAIL
+       - clean_seed_lcb 0.0000 < 0.8000 (0/40 seeds clean at every heading of -90, -45, +0, +45, +90, +180)
+       - heading -90: clean_stance_lcb 0.0000 < 0.8000 (0/40 episodes clean)
+       ... and the same line for -45, +0, +45, +90 and +180.
+
+- The bundle followed: artifact_manifest.json at 21:42:42, provenance.json at 21:42:51. The run took 82,369 s
+  (22.9 h) by gate_verdict.json's duration_seconds, 11,001,856 steps.
+
+Every heading reads 0/40 clean, full horizon 1.0000 and reward 1499.2; the rails pass (reward 1499.2 against 900,
+full horizon 1.0 against 0.95). The heading table's statue columns read "-" and "nan": the gate declares no
+statue-relative key (D60), so no statue is rolled. The report's 0 degree cell, per-episode bars (fails out of 40;
+median and worst):
+
+| Bar | Fails | Median | Worst | Statue (2.2) |
+|---|---|---|---|---|
+| min_all_feet_support >= 0.98 | 40/40 | 0.3186 | 0.209 | 1.000 |
+| max_touchdown_rate <= 0.25 per foot per s | 40/40 | 7.608 | 8.325 | 0 |
+| max_window_displacement_m <= 0.0008 | 40/40 | 0.06622 | 0.1348 | 0.000196 |
+| min_foot_load_share >= 0.17 | 40/40 | 0.1274 | 0.08982 | 0.2153 |
+| max_settle_peak_floor_force_bw <= 1.23 | 40/40 | 2.976 | 5.994 | 1.068 |
+| max_settle_airborne_substeps <= 0 | 14/40 | 0 | 12 | 0 |
+| max_episode_yaw_change_deg <= 25 | 38/40 | 34.51 | 44.81 | 0.594 |
+| max_actuator_saturation_fraction <= 0.1 | 0/40 | 0 | 0 | 0 |
+| max_foot_contact_fraction <= 0.02 | 0/40 | 0 | 0 | 0 |
+| max_phantom_support_fraction <= 0.05 | 0/40 | 0 | 0 | 0 |
+| max_nonfoot_load_fraction <= 0.02 | 0/40 | 0 | 0 | 0 |
+
+Report-only lines of the same cell (median, max): window peak floor force 5.11 BW (6.315), settle-window
+touchdowns 16 (22), spawn-grace peak floor force 3.055 BW (5.331).
+
+In plain words: the policy does not stand still; it steps in place. Each foot touches down about 7.6 times a
+second, all four feet are down on about a third of the window's steps, the feet strike at up to about 5-6 body
+weights, and over the 19.5 s window the body slides a median 66 mm and turns a median 34.5 degrees. Its reward,
+1499.2 an episode, is 0.8 below the statue's 1500.0: the stance reward barely tells this stepping from standing
+still. The four guards (D60) pass; the failures are the five copied and measured bars above plus the yaw guard.
+
+This is the verdict for seed 42 (sheet 2.4 a). It is one seed: section 8.4's two-seed reading waits for stance2.
+
+stance2 at 22:16: handoff_choice.json written 21:56:42 selects robust_best_model (sha256:da41641d..., the 600,000-step
+save; best_model the same pair) with every candidate, stage1_final (sha256:ac4595d0...) included, at 0/40 seeds
+clean on the 2042 grid, as in stance1. Its 3042 evaluations followed (evaluation_final.csv 21:59:23,
+evaluation_selected.csv 22:02:18); the certificate is running, verdict expected about 22:35 UTC.
