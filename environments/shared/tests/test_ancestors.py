@@ -1552,3 +1552,45 @@ class TestRule8HeadingCertificate:
         other = tmp_path / "v1"
         build_trunk_run(other)
         assert _find(other).stage_id == "stance"
+
+
+#: A ``reward_and_length/v1`` block (the Brachiosaurus and Dibothrosuchus stances' kind) for the unmeasured-handoff
+#: rule: a PASS whose record shows a floor read off an in-training summary is never reused.
+REWARD_AND_LENGTH_CURRICULUM: "dict[str, Any]" = {
+    "gate_kind": "reward_and_length/v1",
+    "gate_schema_version": 1,
+    "min_avg_reward": 2000.0,
+    "min_avg_episode_length": 500.0,
+    "required_consecutive": 3,
+}
+
+
+class TestAPassReadOffAnInTrainingSummary:
+    """Reuse rule 2: a PASS the removed best_eval_* fallback minted (no gate digest moved with the fix) is refused."""
+
+    def _run(self, tmp_path, stage_result):
+        run = tmp_path / "20260901_120000"
+        run.mkdir()
+        build_trunk_run(run, curriculum=REWARD_AND_LENGTH_CURRICULUM, stage_result=stage_result)
+        return run
+
+    def test_a_pass_on_the_best_in_training_evaluation_is_refused(self, tmp_path):
+        run = self._run(tmp_path, {"best_eval_reward": 2010.0, "mean_reward": 1990.0, "best_eval_length": 1000.0})
+        with pytest.raises(AncestorReuseError, match="min_avg_reward without best_model_reward.*re-judge"):
+            _find(run, current_gate_config=REWARD_AND_LENGTH_CURRICULUM)
+
+    def test_a_pass_on_the_handoffs_panel_is_reused(self, tmp_path):
+        run = self._run(
+            tmp_path, {"best_model_reward": 2010.0, "best_model_length": 1000.0, "best_eval_reward": 2200.0}
+        )
+        assert _find(run, current_gate_config=REWARD_AND_LENGTH_CURRICULUM).stage_id == "stance"
+
+    def test_an_unmeasured_length_alone_is_refused(self, tmp_path):
+        run = self._run(tmp_path, {"best_model_reward": 2010.0, "best_model_length": "", "best_eval_length": 1000.0})
+        with pytest.raises(AncestorReuseError, match="min_avg_episode_length without best_model_length"):
+            _find(run, current_gate_config=REWARD_AND_LENGTH_CURRICULUM)
+
+    def test_a_verdict_recording_no_stage_result_is_left_to_its_rules(self, tmp_path):
+        """The in-training manager's verdict records none (decision D-A5): its record cannot show the fallback."""
+        run = self._run(tmp_path, None)
+        assert _find(run, current_gate_config=REWARD_AND_LENGTH_CURRICULUM).stage_id == "stance"

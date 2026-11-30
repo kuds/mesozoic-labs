@@ -3944,8 +3944,9 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   - the pivot (cell 14, its `s<N>_reward`, :1179) and the detailed table
     (:1267-1268) set the in-training best evaluation, `best_mean_reward`,
     beside `reward_threshold`, while the rail is judged on the selected
-    checkpoint's panel (`best_model_reward` first,
-    `environments/shared/reporting/gates.py:1720,1859`), the CSV's
+    checkpoint's panel (`best_model_reward` only since the in-training
+    fallback was removed, `environments/shared/reporting/gates.py`
+    `_reward_rail` and `_reward_and_length_stage_gate`), the CSV's
     `selected_model_mean_reward` (`reporting/csv_output.py:304`);
   - a walk is judged by `command_tracking/v1` on its own panels, and its
     family statistics reach the results CSV (the `command_*` columns,

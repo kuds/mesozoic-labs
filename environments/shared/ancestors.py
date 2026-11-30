@@ -48,7 +48,12 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    rule 1 resolves the stage directory, so a followed record re-applies it
    at the source;
 2. that directory carries a ``gate_verdict.json`` that PASSED, hashes both
-   files of its handoff pair, and judged this node's id;
+   files of its handoff pair, and judged this node's id, and whose own
+   record does not show a reward or length floor judged without the
+   handed-on checkpoint's post-training panel
+   (``reporting.gates.unmeasured_handoff_refusal``: a ``reward_and_length/v1``
+   or recovery-rail PASS read off ``best_eval_reward`` before that fallback
+   was removed);
 3. the verdict's ``task_sha256`` equals the fingerprint derived from the
    CURRENT stage config and the stage directory's own recorded task — exact
    equality, the same check ``resume_same_stage`` applies (the schema-v1
@@ -490,7 +495,7 @@ def _find_certified_ancestor(
     from .curriculum.checkpoints import select_handoff_checkpoint
     from .curriculum.gate_schema import gate_config_differences, gate_config_sha256, gate_config_view
     from .plant_contract import MODEL_IDENTITY_ATTRIBUTE, PlantCompatibilityError, validate_recorded_identity
-    from .reporting.gates import _current_task_sha256
+    from .reporting.gates import _current_task_sha256, unmeasured_handoff_refusal
     from .result_bundle import (
         ANCESTOR_RECORD_NAME,
         ANCESTORS_DIRNAME,
@@ -568,6 +573,9 @@ def _find_certified_ancestor(
         raise AncestorReuseError(
             f"{stage_dir}/gate_verdict.json judged stage {verdict.get('stage_id')!r}, not {entry.id!r}"
         )
+    unmeasured = unmeasured_handoff_refusal(verdict)
+    if unmeasured is not None:
+        raise AncestorReuseError(f"{stage_dir}/gate_verdict.json cannot be reused: {unmeasured}")
 
     # (3) The task: verdict == current config == the directory's own record.
     recorded_task = verdict.get("task_sha256")

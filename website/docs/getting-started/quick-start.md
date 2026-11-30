@@ -90,7 +90,10 @@ stage's records, a checkpoint trained on another task, another
 (decision D-D62; the recipes page lists the refusals). Hand-chained `train` runs are
 unjudged — `train` writes no `gate_verdict.json` — so they cannot serve as a
 later run's `--trunk-from` until re-judged with
-`python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`. The curriculum walks
+`python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`. A
+`reward_and_length/v1` stage cannot be re-judged that way: its floors read the
+post-training panel on the handoff (`evaluation_selected.csv`), which `train`
+does not write, so it is re-judged through the notebook's JUDGE branch. The curriculum walks
 to its `--target` (a recipe label, a deliverable's stage id or a legacy
 number; default the last advancing stage), so `curriculum --target walk`
 certifies a walk-only run on the command line as `BEHAVIOR = "walk"` does in

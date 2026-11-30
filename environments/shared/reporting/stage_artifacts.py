@@ -79,8 +79,13 @@ def build_stage_results_from_eval_data(
     ``std_forward_vel``, ``mean_distance_traveled``, ``mean_success_rate``)
     are read from ``metrics.json`` too.  When the panel was skipped or failed
     the keys are OMITTED rather than zeroed, so the gate reads them as
-    unmeasured; ``best_model_*`` default to ``""`` and can be filled by the
-    caller after running ``eval_policy``.
+    unmeasured.  ``best_model_*``, the handed-on checkpoint's post-training
+    panel, are left out (a caller fills them after rolling that panel, as
+    :func:`evaluate_stage_checkpoints` does), so a reward or length floor
+    judged on this dict alone fails as unmeasured.  ``best_eval_*`` (the
+    evaluation with the highest mean, biased upward) and ``mean_reward`` /
+    ``mean_episode_length`` (the last evaluation's, 0.0 without
+    ``evaluations.npz``) are report-only (``gates.HANDOFF_MEASUREMENT_NOTE``).
 
     *sim_dt* is the env's control step, which the summaries multiply episode
     lengths by to print sim time. Pass the env's ``dt``, as
@@ -2285,7 +2290,12 @@ def generate_stage_artifacts(
     When *stage_results* is ``None``, a results dict is built from on-disk
     eval data via :func:`build_stage_results_from_eval_data`.  Callers
     that already have richer metrics (e.g. the notebook, which runs a
-    full 30-episode eval) should pass their own *stage_results*.
+    full 30-episode eval) should pass their own *stage_results*.  The dict
+    built from disk holds no measurement of the handed-on checkpoint's
+    reward or length (it does not read an ``evaluation_selected.csv`` already
+    there), so a ``reward_and_length/v1`` floor or a ``recovery_quality/v1``
+    reward rail fails on it as unmeasured (``gates.HANDOFF_MEASUREMENT_NOTE``);
+    pass the dict :func:`evaluate_stage_checkpoints` returns for those.
 
     When *generate_graphs* is ``True`` (the default), training curves and
     diagnostic graphs are saved to the stage directory.  Requires

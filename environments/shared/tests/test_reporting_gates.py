@@ -219,14 +219,45 @@ class TestEvaluateStageGateRewardAndLength:
         passed, _ = evaluate_stage_gate(curriculum, {"best_model_reward": 150.0}, stage=3)
         assert passed is True
 
-    def test_falls_back_through_best_eval_to_the_live_mean(self):
-        """The trainers write "" for a metric they could not measure."""
-        passed, _ = evaluate_stage_gate(
+    def test_the_live_mean_does_not_stand_for_the_handoffs_reward(self):
+        """The trainers write "" for a metric they could not measure; the in-training numbers are report-only."""
+        passed, failures = evaluate_stage_gate(
             {"gate_kind": "reward_and_length/v1", "gate_schema_version": 1, "min_avg_reward": 100.0},
             {"best_model_reward": "", "best_eval_reward": "", "mean_reward": 150.0},
             stage=2,
         )
-        assert passed is True
+        assert passed is False
+        assert any("no reward measurement" in failure for failure in failures)
+
+    @pytest.mark.parametrize("best_model_reward", ["", None, float("nan")], ids=["blank", "null", "nan"])
+    def test_the_best_in_training_evaluation_does_not_clear_the_floor(self, best_model_reward):
+        """best_eval_reward is the highest evaluation mean: biased upward, and another checkpoint's."""
+        results = {"best_eval_reward": 2010.0, "mean_reward": 2010.0, "best_eval_length": 1000.0}
+        if best_model_reward is not None:
+            results["best_model_reward"] = best_model_reward
+        passed, failures = evaluate_stage_gate(
+            {
+                "gate_kind": "reward_and_length/v1",
+                "gate_schema_version": 1,
+                "min_avg_reward": 2000.0,
+                "min_avg_episode_length": 500.0,
+            },
+            results,
+            stage=2,
+        )
+        assert passed is False
+        assert any("no reward measurement" in failure and "best_eval_reward" in failure for failure in failures)
+        assert any("no episode-length measurement" in failure for failure in failures)
+
+    def test_the_best_in_training_evaluation_does_not_clear_a_recovery_rail(self):
+        from environments.shared.reporting.gates import _reward_rail
+
+        curriculum = {"min_avg_reward": 2000.0}
+        assert _reward_rail(curriculum, {"best_model_reward": 2010.0}, stage=3, kind_label="recovery") == []
+        failures = _reward_rail(
+            curriculum, {"best_eval_reward": 2010.0, "mean_reward": 2010.0}, stage=3, kind_label="recovery"
+        )
+        assert len(failures) == 1 and "no reward measurement" in failures[0]
 
     def test_an_unmeasurable_criterion_fails_rather_than_passing(self):
         passed, failures = evaluate_stage_gate(
@@ -371,14 +402,15 @@ class TestEvaluateStageGateAdversarial:
         )
         assert passed is False
 
-    def test_a_nan_still_falls_through_to_a_finite_fallback(self):
-        """Rejecting NaN must not break the best_model -> best_eval -> mean chain."""
-        passed, _ = evaluate_stage_gate(
+    def test_a_nan_is_unmeasured_and_no_in_training_number_stands_in(self):
+        """A NaN handoff reward is unmeasured; the in-training best_eval_reward beside it is report-only."""
+        passed, failures = evaluate_stage_gate(
             {"gate_kind": "reward_and_length/v1", "gate_schema_version": 1, "min_avg_reward": 100.0},
             {"best_model_reward": float("nan"), "best_eval_reward": 150.0},
             stage=2,
         )
-        assert passed is True
+        assert passed is False
+        assert any("no reward measurement" in failure for failure in failures)
 
     def test_a_declared_gate_with_no_threshold_checks_nothing_and_fails(self):
         """An empty conjunction is vacuously true, so it passed any policy."""
@@ -472,5 +504,39 @@ class TestUnmeasuredPanelMetricsFailByName:
         assert not any("0.00" in failure for failure in failures)
 
     def test_measured_metrics_still_judge_normally(self):
-        results = {"mean_reward": 10.0, "mean_forward_vel": 1.5}
+        results = {"best_model_reward": 10.0, "mean_forward_vel": 1.5}
         assert evaluate_stage_gate(self.CURRICULUM, results, stage=2) == (True, [])
+
+
+class TestUnmeasuredHandoffRefusal:
+    """gates.unmeasured_handoff_refusal: a passed verdict whose record shows a floor judged off an in-training summary."""
+
+    @staticmethod
+    def _verdict(kind, thresholds, stage_result):
+        return {
+            "gate": {"gate_kind": kind, "gate_schema_version": 1, "thresholds": thresholds},
+            "stage_result": stage_result,
+        }
+
+    def test_a_recovery_rail_without_the_handoffs_reward_is_named(self):
+        from environments.shared.reporting.gates import unmeasured_handoff_refusal
+
+        verdict = self._verdict("recovery_quality/v1", {"min_avg_reward": 50.0}, {"best_eval_reward": 80.0})
+        assert "min_avg_reward without best_model_reward" in (unmeasured_handoff_refusal(verdict) or "")
+        measured = self._verdict("recovery_quality/v1", {"min_avg_reward": 50.0}, {"best_model_reward": 80.0})
+        assert unmeasured_handoff_refusal(measured) is None
+
+    @pytest.mark.parametrize(
+        "kind", ["stance_quality/v1", "stance_quality/v2", "stance_quality_heading/v1", "command_tracking/v1"]
+    )
+    def test_a_kind_whose_rail_reads_its_own_report_is_never_refused(self, kind):
+        """The stance kinds' min_avg_reward rail is the report's panel on the handoff, not a stage_results key."""
+        from environments.shared.reporting.gates import unmeasured_handoff_refusal
+
+        assert unmeasured_handoff_refusal(self._verdict(kind, {"min_avg_reward": 2100.0}, {})) is None
+
+    def test_a_floor_the_gate_does_not_declare_needs_no_measurement(self):
+        from environments.shared.reporting.gates import unmeasured_handoff_refusal
+
+        verdict = self._verdict("reward_and_length/v1", {"min_avg_reward": 100.0}, {"best_model_reward": 150.0})
+        assert unmeasured_handoff_refusal(verdict) is None

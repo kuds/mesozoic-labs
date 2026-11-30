@@ -124,6 +124,7 @@ def discover_replicates(
     """
     from .ancestors import AncestorReuseError, run_id_for
     from .config import read_recorded_stage_config, recorded_hyperparameters_sha256
+    from .reporting.gates import unmeasured_handoff_refusal
     from .result_bundle import (
         GateVerdictError,
         ResultBundleError,
@@ -186,6 +187,10 @@ def discover_replicates(
             continue
         if verdict.get("stage_id") != entry.id:
             _skip(sibling, f"its verdict judged stage {verdict.get('stage_id')!r}, not {entry.id!r}")
+            continue
+        unmeasured = unmeasured_handoff_refusal(verdict)
+        if unmeasured is not None:
+            _skip(sibling, unmeasured)
             continue
         if verdict.get("task_sha256") != task_sha256:
             _skip(sibling, f"judged under task {verdict.get('task_sha256')}, not {task_sha256}")
