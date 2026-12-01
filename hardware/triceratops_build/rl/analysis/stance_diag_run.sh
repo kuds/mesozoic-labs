@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The stance diagnostic's rollouts for one checkpoint (D63 sheet, section 4): report only, nothing is certified.
+# The stance diagnostic's rollouts for one checkpoint (runs/trike60-main-stance-diag_STEPS.md, section 4): report
+# only, nothing is certified.
 #
 # Usage: stance_diag_run.sh REPO PYTHON OUT_DIR MODEL.zip VECNORM.pkl [EPISODES]
 #   REPO     the repository; its environments/ and configs/ must equal main 3b6b4576 (checked here and by the probe)

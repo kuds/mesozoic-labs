@@ -38,8 +38,9 @@ Drive is changed: I only read files from it.
        this branch with this sheet, in rl/analysis/:
          stance_floor_probe.py    one 40-episode panel at one heading, scored on the certificate's own per-episode
                                   bars (floor truth), with one probe change: an extra action filter, or a held pose,
-                                  or none; or the statue. Built only from the repository's own functions (its
-                                  docstring names them); it changes none of them.
+                                  or none; or the statue; or, for the rehearsal only, a scripted oscillation in place
+                                  of a policy. Built only from the repository's own functions (its docstring names
+                                  them); it changes none of them.
          stance_probe_compare.py  row-by-row comparison of two panels (the checks of section 5).
          stance_probe_summary.py  the readings of section 3, applied by code exactly as written there.
          stance_trace_spectra.py  per-actuator frequency content of the traces (question d).
@@ -51,8 +52,9 @@ Drive is changed: I only read files from it.
 
   1.3  Where and how long: my working copy (a Linux container, 4 CPUs), with mujoco 3.10.0 (the version the repository
        pins), stable-baselines3 2.9.2 and torch 2.15.0 (CPU). Four jobs at a time, each on one thread. The timing
-       test on a policy I made here (30 Nov to 1 Dec 2026): a 40-episode panel takes about 2.7 min; a six-heading
-       certificate about 16-17 min in one process. For both checkpoints: about 40-50 min. No Colab compute units.
+       test and the rehearsal on a policy I made here (1 Dec 2026): a 40-episode panel takes about 2.5 min; a
+       six-heading certificate about 15 min in one process; one checkpoint's whole set 16 min 44 s (section 8). For
+       both checkpoints and the statue: about 35-40 min. No Colab compute units.
 
   1.4  Safety: the checkpoint and normalisation files are files from outside the repository, so they are treated as
        untrusted, as the stance sheet's section 7 says. They are fetched only from your Drive, through the Drive tool,
@@ -99,7 +101,9 @@ Drive is changed: I only read files from it.
   (d) Which legs and joints carry the rhythm? episode_trace_report.py on seeds 3042-3045 at heading 0, and
       stance_trace_spectra.py on the traces: for each of the 12 joints, the peak frequency of the policy's command
       and the share of its fluctuation between 15 and 25 Hz; then each leg's share of that band. And, from the
-      control panel, each foot's touchdown rate.
+      control panel, each foot's touchdown rate. For scale: a command with no rhythm (white noise) puts about 40 %
+      of its fluctuation in that band, as the band is 10 of the 25 Hz the 50 Hz control rate can carry; the
+      rehearsal's barely trained policy read 0.35-0.48 there (48 joint-episodes).
 
 
 ## 3. HOW EACH PANEL IS READ, FIXED BEFORE ANYTHING IS ROLLED
@@ -171,7 +175,8 @@ Drive is changed: I only read files from it.
 ## 4. THE STEPS (mine)
 
   4.1  Before: this sheet FINAL (section 8) and your go. The five tools committed, and the commit recorded with the
-       results. The rehearsal of section 8 done on a policy I made here.
+       results. The rehearsal of section 8 done on a policy I made here, and the positive control: a scripted 19 Hz
+       oscillation in place of a policy, to show the panels register stepping and its removal.
 
   4.2  Fetch, then check before anything is opened (check V0). Through the Drive tool, into a new empty throwaway
        folder in my working copy's scratch area, the eight files of 1.1 (two checkpoints, two normalisation files, two
@@ -233,6 +238,17 @@ Drive is changed: I only read files from it.
 
 ## 8. CHECKS OF THIS SHEET (filled in before FINAL)
 
-  - The rehearsal: the whole of section 4.3-4.6 on a policy I made here (a fresh PPO of the stance's own settings,
-    briefly trained), 40 episodes: (to be filled).
+  - The rehearsal (1 Dec 2026, 01:05-01:25 UTC): sections 4.3-4.6 on a policy I made here (a PPO of the stance's own
+    settings, trained 4,096 steps with the repository's training code), 40 episodes, in the container of 1.3:
+      - stance_diag_run.sh: every job exit 0 (the stand-in passes the certificate, so exit 0 there), 16 min 44 s;
+        the statue panel 2 min.
+      - V2: "17 fields, 40 rows: all equal" (the control panel against the local certificate's 0 degree rows).
+      - V3: the statue 40/40 clean.
+      - V4: the noise-off copy differs from stance.toml in line 35 only ("observation_noise_eval = true" to
+        "false"); its report head names task sha256:35ba9ec4... and gate sha256:182fd039...; its rows differ from the
+        certificate's (1440 of 4080 values), so the setting took effect.
+      - The summary table: every panel S, 40/40 clean, median touchdown rate 0, support 1.000 (the barely trained
+        policy stands like the statue); the noise-off certificate 40/40 seeds clean. This checks the plumbing, not
+        whether the probes can see stepping: the positive control does that (below).
+  - The positive control: (to be filled).
   - The independent checks of this sheet and its tools: (to be filled).

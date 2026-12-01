@@ -66,6 +66,7 @@ def _from_probe(path: Path) -> dict:
         "per_foot": data["summary"]["touchdown_rate_per_foot_median"],
         "freq": data["action"]["effective_freq_hz"],
         "ac_rms": data["action"]["ac_rms"],
+        "scripted": bool(data.get("scripted_oscillation")),
     }
 
 
@@ -128,6 +129,8 @@ def main() -> int:
     classes = {label: classify(panel, control) for label, panel in panels.items()}
 
     print(f"{args.directory}: report only, not a verdict (40 episodes from seed 3042 at 0 degrees, floor truth)")
+    if any(panel.get("scripted") for panel in panels.values()):
+        print("  NOTE: scripted-oscillation panels (the rehearsal's positive control), not a policy")
     print(f"  {'panel':<38}{'class':>6}{'full':>6}{'clean':>6}{'touchdn/s':>11}{'support':>9}{'displ m':>10}{'settle BW':>10}{'yaw deg':>9}")
     for label, panel in panels.items():
         print(

@@ -26,11 +26,16 @@ mean must equal it). It is captured by wrapping the name stance_report imported,
 
 Nothing here is a gate verdict: the output says report_only, and no file is written in a run directory.
 
+For the sheet's rehearsal only, --scripted-oscillation HZ AMP stands in for a policy: the statue's command plus a
+sine of amplitude AMP at HZ on every actuator, each with its own fixed phase (numpy default_rng(0)), restarted every
+episode. It is a positive control, to show the probes can register stepping and its removal; it is never a result.
+
 Usage (the repository at main 3b6b4576 or a tree whose environments/ and configs/ equal it; the tool refuses
 otherwise):
   python -I -B stance_floor_probe.py --repo REPO --model M.zip --vecnorm V.pkl --out OUT.json
       [--filter-hz HZ | --hold {after_settle,after_settle_ramped,from_reset} --hold-from-report CERT.json]
   python -I -B stance_floor_probe.py --repo REPO --zero-action --out OUT.json
+  python -I -B stance_floor_probe.py --repo REPO --scripted-oscillation HZ AMP --out OUT.json [probe change]
 Options: --yaw DEG (default 0), --episodes N (default 40), --seed S (default 3042).
 Run with OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 when several run at once.
 """
@@ -89,6 +94,13 @@ def _check_tree(repo: Path) -> str:
     return head
 
 
+def _chained(outer, inner):
+    """Make *outer*'s per-episode reset also reset *inner* (run_panel resets only the predict it is given)."""
+    resets = [r for r in (getattr(outer, "reset", None), getattr(inner, "reset", None)) if callable(r)]
+    outer.reset = lambda: [r() for r in resets]
+    return outer
+
+
 def _median(values: list[float]) -> float:
     finite = sorted(v for v in values if isinstance(v, (int, float)) and math.isfinite(v))
     if not finite:
@@ -103,6 +115,8 @@ def main() -> int:
     parser.add_argument("--model")
     parser.add_argument("--vecnorm")
     parser.add_argument("--zero-action", action="store_true")
+    parser.add_argument("--scripted-oscillation", nargs=2, type=float, metavar=("HZ", "AMP"),
+                        help="rehearsal only: a scripted oscillation in place of a policy (a positive control)")
     parser.add_argument("--filter-hz", type=float)
     parser.add_argument("--hold", choices=sorted(HOLD_VARIANTS))
     parser.add_argument("--hold-from-report", type=Path, help="a stance_heading_report.json: its 0 deg cell's DC")
@@ -112,8 +126,8 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
-    if args.zero_action == bool(args.model):
-        parser.error("give exactly one of --model and --zero-action")
+    if sum((args.zero_action, bool(args.model), args.scripted_oscillation is not None)) != 1:
+        parser.error("give exactly one of --model, --zero-action and --scripted-oscillation")
     if args.model and not args.vecnorm:
         parser.error("--model needs --vecnorm (the loader would otherwise score the policy unnormalised)")
     if args.zero_action and (args.filter_hz is not None or args.hold):
@@ -162,6 +176,23 @@ def main() -> int:
     if args.zero_action:
         predict = sr._zero_action_predict(env_class, env_kwargs)
         load_note = "zero action (the statue)"
+    elif args.scripted_oscillation is not None:
+        hz, amp = args.scripted_oscillation
+        statue = sr._zero_action_predict(env_class, env_kwargs)
+        phases = None
+        clock = {"step": 0}
+
+        def predict(obs):
+            nonlocal phases
+            base = np.asarray(statue(obs), dtype=np.float64)
+            if phases is None:
+                phases = np.random.default_rng(0).uniform(0.0, 2.0 * math.pi, base.shape)
+            value = base + amp * np.sin(2.0 * math.pi * hz * clock["step"] * control_dt + phases)
+            clock["step"] += 1
+            return np.asarray(np.clip(value, -1.0, 1.0), dtype=np.float32)
+
+        predict.reset = lambda: clock.update(step=0)
+        load_note = f"scripted oscillation {hz:g} Hz, amplitude {amp:g} (rehearsal only: a positive control)"
     else:
         predict, load_note = sr._load_policy(
             args.model, args.vecnorm, lambda: env_class(**env_kwargs), plant_identity=plant
@@ -180,9 +211,9 @@ def main() -> int:
             label=args.hold,
             source=str(args.hold_from_report),
         )
-        predict = sr._hold_constant_predict(predict, hold)
+        predict = _chained(sr._hold_constant_predict(predict, hold), predict)
     if args.filter_hz is not None:
-        predict = sr._low_pass_predict(predict, args.filter_hz, control_dt)
+        predict = _chained(sr._low_pass_predict(predict, args.filter_hz, control_dt), predict)
 
     per_foot: list[list[float]] = []
     original = sr.episode_stance_metrics
@@ -270,6 +301,7 @@ def main() -> int:
         "vecnorm": args.vecnorm,
         "load_note": load_note,
         "zero_action": args.zero_action,
+        "scripted_oscillation": args.scripted_oscillation,
         "probe": {
             "filter_hz": args.filter_hz,
             "hold": None if hold is None else hold.as_dict(),

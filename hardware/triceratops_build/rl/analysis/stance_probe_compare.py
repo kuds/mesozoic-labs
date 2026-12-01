@@ -95,7 +95,7 @@ def main() -> int:
         left = {key: {f: _number(row[f]) for f in fields} for key, row in left_rows.items()}
     else:
         probe = json.loads(left_path.read_text(encoding="utf-8"))
-        if any(probe["probe"].values()) or probe["zero_action"]:
+        if any(probe["probe"].values()) or probe["zero_action"] or probe.get("scripted_oscillation"):
             print("refusing: the probe JSON is not the unmodified policy")
             return 2
         yaw = float(probe["yaw_deg"])
