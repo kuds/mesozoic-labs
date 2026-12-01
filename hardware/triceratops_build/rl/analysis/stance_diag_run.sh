@@ -3,7 +3,8 @@
 # only, nothing is certified.
 #
 # Usage: stance_diag_run.sh REPO PYTHON OUT_DIR MODEL.zip VECNORM.pkl [EPISODES]
-#   REPO     the repository; its environments/ and configs/ must equal main 3b6b4576 (checked here and by the probe)
+#   REPO     the repository: a throwaway clone of the build branch at the tools' commit (sheet 4.4), never the working
+#            copy that commits; its environments/ and configs/ must equal main 3b6b4576 (checked here and by the probe)
 #   PYTHON   the interpreter with the repository's dependencies (mujoco 3.10.0, stable-baselines3, torch)
 #   OUT_DIR  a new or empty directory outside every run folder; everything is written under it
 #   EPISODES 40 for the diagnostic (the default); fewer only for a rehearsal
@@ -13,7 +14,8 @@
 #   control.json, filter_25hz.json, filter_2p5hz.json, filter_1hz.json,
 #   hold_after_settle.json, hold_after_settle_ramped.json, hold_from_reset.json  (stance_floor_probe.py)
 #   trace/        episode_trace_report.py on seeds 3042-3045 at 0 degrees, and trace/spectra.json
-#   logs/         one log per job, with its exit status; stance_noise_off.toml and its one-line diff
+#   logs/         one log per job; logs/jobs.txt each job's start, end and exit status; the committed stance.toml,
+#                 stance_noise_off.toml's one-line diff; tools_commit.txt, the commit of the tools that ran
 # The statue panel is rolled once for both checkpoints, by the sheet's step 4.3, not here.
 set -euo pipefail
 
@@ -26,9 +28,26 @@ GATE="$REPO/environments/shared/scripts/stance_gate_report.py"
 TRACE="$REPO/environments/shared/scripts/episode_trace_report.py"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
 
-git -C "$REPO" diff --quiet "$COMMIT" -- environments configs || { echo "refusing: $REPO differs from $COMMIT"; exit 2; }
+git -C "$REPO" -c diff.autoRefreshIndex=false diff --quiet "$COMMIT" -- environments configs \
+  || { echo "refusing: $REPO differs from $COMMIT"; exit 2; }
+[ -z "$(git -C "$REPO" ls-files --others -- environments configs | grep -v '__pycache__/')" ] \
+  || { echo "refusing: untracked files under $REPO/environments or configs"; exit 2; }
+# The tools that run must be the committed ones: no change against HEAD, no untracked file beside them.
+git -C "$HERE" -c diff.autoRefreshIndex=false diff --quiet HEAD -- . \
+  || { echo "refusing: the tools in $HERE differ from their commit"; exit 2; }
+[ -z "$(git -C "$HERE" ls-files --others -- . | grep -v '__pycache__/')" ] \
+  || { echo "refusing: untracked files beside the tools in $HERE"; exit 2; }
 if [ -e "$OUT" ] && [ -n "$(ls -A "$OUT")" ]; then echo "refusing: $OUT is not empty"; exit 2; fi
+case "$(realpath -m "$OUT")/" in "$(realpath "$REPO")"/*) echo "refusing: $OUT is inside $REPO"; exit 2;; esac
+# Never inside a run directory or a checkpoint's stage directory: the repository's own check, before anything is written.
+"$PY" -I -B -c 'import sys; sys.path.insert(0, sys.argv[1])
+from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
+try:
+    refuse_output_inside_run(sys.argv[2], sys.argv[3:])
+except ResultBundleError as exc:
+    sys.exit(f"refusing: {exc}")' "$REPO" "$OUT" "$MODEL" "$VECNORM"
 mkdir -p "$OUT/logs"
+git -C "$HERE" rev-parse HEAD > "$OUT/logs/tools_commit.txt"
 
 # The noise-off stance: the committed file at the judged commit with one line changed, checked to be exactly one.
 git -C "$REPO" show "$COMMIT:configs/triceratops_horridus/robot/stance.toml" > "$OUT/logs/stance.toml"

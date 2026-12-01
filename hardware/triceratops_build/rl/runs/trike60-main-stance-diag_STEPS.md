@@ -3,7 +3,7 @@ checkpoints the first stances were judged on (runs trike60-main-stance1, seed 42
 3b6b4576; both FAIL, read in runs/trike60-main-stance_MIDRUN_2026-11-30.md). It is next step 1 of that note. The owner
 asked for this sheet on 1 Dec 2026; the diagnostic runs only after the owner's go on the FINAL sheet.
 
-THE LEAD'S CHECKS BEFORE USE: filled in when the sheet is marked FINAL (section 8).
+THE LEAD'S CHECKS BEFORE USE: section 8.
 -->
 
 # Triceratops 60 cm: why the robot's stance steps in place. A diagnostic, report only. The steps.
@@ -12,19 +12,21 @@ THE LEAD'S CHECKS BEFORE USE: filled in when the sheet is marked FINAL (section 
 
 Everything here is a simulation. Nothing touches the robot, nothing is trained, and nothing is judged: no bar is
 changed, no verdict is given or taken back, and the two runs' FAIL verdicts stand (stance sheet 2.5). It runs in my
-own working copy, not on Colab, so it costs no compute units, and you have nothing to do on Colab. Nothing on your
-Drive is changed: I only read files from it.
+own container, in a throwaway copy of the repository, not on Colab: it costs no compute units, and you have nothing
+to do on Colab. Nothing on your Drive is changed: I only read files from it.
 
 
 ## 1. WHAT RUNS
 
-  1.1  The two checkpoints the stances were judged on, each with its normalisation file, as each run's
-       01_stance/models/handoff_choice.json names them and its artifact_manifest.json seals them:
-         seed 42  trike60-main-stance1  robust_best_model.zip (800,000 steps)
+  1.1  The two checkpoints the stances were judged on, each with its normalisation file. The sha256 values are those
+       each run's 01_stance/models/handoff_choice.json names and its artifact_manifest.json lists (the copies
+       downloaded and checked on 30 Nov 2026); the step counts are gate_verdict.json's stage_result.best_eval_timestep
+       (best_model is the same pair in both runs):
+         seed 42  trike60-main-stance1  robust_best_model.zip, the 800,000-step save
                   sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3
                   robust_best_model_vecnorm.pkl
                   sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62
-         seed 43  trike60-main-stance2  robust_best_model.zip (600,000 steps)
+         seed 43  trike60-main-stance2  robust_best_model.zip, the 600,000-step save
                   sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929
                   robust_best_model_vecnorm.pkl
                   sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066
@@ -32,37 +34,48 @@ Drive is changed: I only read files from it.
        01_stance/stance_heading_report.json (the certificate's own per-episode rows and report).
 
   1.2  The code: the repository at the judged commit's tree, main 3b6b4576 (this branch's environments/ and configs/
-       are identical to it; every tool below refuses to run otherwise). The repository's own report tools, unchanged:
+       are identical to it; stance_diag_run.sh and stance_floor_probe.py refuse to run on a tree that differs, tracked
+       or untracked, and the runner checks before it calls the repository's two report tools; the compare, summary and
+       spectra tools only read files). The repository's own report tools, unchanged:
        environments/shared/scripts/stance_gate_report.py (the six-heading certificate) and
        environments/shared/scripts/episode_trace_report.py (per-step actuator traces). And five tools committed on
        this branch with this sheet, in rl/analysis/:
          stance_floor_probe.py    one 40-episode panel at one heading, scored on the certificate's own per-episode
                                   bars (floor truth), with one probe change: an extra action filter, or a held pose,
                                   or none; or the statue; or, for the rehearsal only, a scripted oscillation in place
-                                  of a policy. Built only from the repository's own functions (its docstring names
-                                  them); it changes none of them.
-         stance_probe_compare.py  row-by-row comparison of two panels (the checks of section 5).
-         stance_probe_summary.py  the readings of section 3, applied by code exactly as written there.
-         stance_trace_spectra.py  per-actuator frequency content of the traces (question d).
+                                  of a policy. Built from the repository's own functions (its docstring names them,
+                                  some of them private); it changes none of them. In its own process it wraps one
+                                  name, stance_report.episode_stance_metrics, to count each foot's touchdowns; the
+                                  wrapper returns the function's own result, and check V2 shows the rows unchanged.
+         stance_probe_compare.py  row-by-row comparison of two panels, with their stamps (checks V1, V2, V4).
+         stance_probe_summary.py  the classes of 3.1 and the answers of 3.2-3.3, applied by code as written there.
+         stance_trace_spectra.py  per-joint frequency content of the traces (question d).
          stance_diag_run.sh       runs one checkpoint's jobs, four at a time.
-       Why a tool of my own: the repository's probes (stance_gate_report.py --filter-actions and --hold-constant)
-       answer "does it fall?", read on the two front feet's touch sensors, and these two policies never fall (every
-       certificate episode reached the horizon). They cannot say whether the stepping stops. stance_floor_probe.py
-       asks that, on the same bars the certificate used.
+       Why a tool of my own: the repository's probes (stance_gate_report.py --filter-actions and --hold-constant) give,
+       on this stage, a stance_quality/v1 report that answers "does it fall?" (from episode length, and reward); its
+       only support figure is the two front feet's touch-sensor duty, printed but not a bar here. These two policies
+       never fall (every certificate episode reached the horizon). The repository's probes cannot say, on the
+       certificate's floor-truth bars, whether the stepping stops; stance_floor_probe.py asks that.
 
-  1.3  Where and how long: my working copy (a Linux container, 4 CPUs), with mujoco 3.10.0 (the version the repository
-       pins), stable-baselines3 2.9.2 and torch 2.15.0 (CPU). Four jobs at a time, each on one thread. The timing
-       test and the rehearsal on a policy I made here (1 Dec 2026): a 40-episode panel takes about 2.5 min; a
-       six-heading certificate about 15 min in one process; one checkpoint's whole set 16 min 44 s (section 8). For
-       both checkpoints and the statue: about 35-40 min. No Colab compute units.
+  1.3  Where and how long: my container (Linux, 4 CPUs), with mujoco 3.10.0, stable-baselines3 2.9.0 and gymnasium
+       1.3.0, the versions the repository's constraints.txt pins and Colab installed; torch 2.15.0 (CPU) and numpy
+       2.5.5, which constraints.txt leaves to the platform (Colab had its own). Four jobs at a time, each on one
+       thread. From the rehearsal on a policy that stands still (section 8): one checkpoint's set takes about 17 min,
+       the statue panel about 2 min; both checkpoints about 35-40 min of rollouts (a stepping policy makes more
+       contacts and may take longer), about 45-60 min with the fetching and the checks.
 
-  1.4  Safety: the checkpoint and normalisation files are files from outside the repository, so they are treated as
+  1.4  Safety: the checkpoint and normalisation files come from outside the repository, so they are treated as
        untrusted, as the stance sheet's section 7 says. They are fetched only from your Drive, through the Drive tool,
-       into a new throwaway folder; each is opened only after its sha256 matches both artifact_manifest.json and
-       handoff_choice.json (section 4.2); and only through the repository's own loader
-       (environments/shared/policy_loading.py, load_sb3_checkpoint, on the CPU, with the plant identity checked),
-       which every tool here uses. Nothing is ever loaded with PPO.load, VecNormalize.load or pickle.load called
-       directly. The sha256 check shows the files are the ones the runs sealed, not that they are safe.
+       into a new empty folder in the container's scratch area; each is opened only after its sha256 matches both
+       artifact_manifest.json and handoff_choice.json (section 4.2). Every tool here that opens a checkpoint
+       (stance_floor_probe.py, stance_gate_report.py, episode_trace_report.py) opens it through the repository's own
+       loader (environments/shared/policy_loading.py, load_sb3_checkpoint, on the CPU, with the plant identity
+       checked), and none calls PPO.load, VecNormalize.load or pickle.load itself. The loader still unpickles both
+       files: the .pkl through VecNormalize.load (and pickle.load if the statistics do not bind), the .zip through
+       stable-baselines3's load, which unpickles every member but the schedules it replaces. So each file is a pickle;
+       the sha256 check shows it is the file the run sealed, not that it is safe. They are opened only in a
+       throwaway clone of this branch made in the scratch area (4.3), never in the working copy that commits and
+       pushes; that clone is deleted after the results are written.
 
 
 ## 2. THE FOUR QUESTIONS, AND WHAT IS ROLLED FOR EACH
@@ -75,89 +88,106 @@ Drive is changed: I only read files from it.
   The control: the policy unchanged. It must reproduce the certificate's own 0 degree rows (check V2).
   The statue: action 0 every step, once for both checkpoints. It must stand clean (check V3).
 
-  (a) Does the stepping stop when the policy's fast action rhythm is filtered out? An extra first-order low-pass
-      between the policy and the robot (the repository's own probe filter; it stacks in front of the robot's own
-      5.2 Hz filter and the delay; the policy still sees unfiltered observations), at three cutoffs:
-        25 Hz   a mild cut: of the 18-20 Hz content in the policy's command, about 17 % reaches the servos instead
-                of 26 % today (the robot's own filter alone)
-        2.5 Hz  below the robot's own 5.2 Hz: about 4 % reaches them
+  (a) Does the stepping stop when the policy's faster action content is filtered out? An extra first-order low-pass
+      between the policy and the simulated robot (the repository's own probe filter; it stacks in front of the
+      model's own 5.2 Hz filter and the delay; the policy still sees unfiltered observations), at three cutoffs. Of
+      the 18-20 Hz content in the policy's command, this much reaches the simulated servos:
+        25 Hz   a mild cut: about 17 %, against 26 % with the model's own filter alone
+        2.5 Hz  below the model's own 5.2 Hz: about 4 %
         1.0 Hz  about 2 %
-      (First-order filters at the 50 Hz control rate, as the repository discretises them, worked out at 19 Hz; at
-      1 Hz, the 2.5 and 1.0 Hz filters pass about 88 % and 67 %, so slow corrections are kept in part.)
-  (b) Does the policy's mean pose stand still without its feedback? The pose held constant: each actuator's mean
-      command over steps 24-999 of the 0 degree cell's 40 episodes, as the local certificate measures it (the
+      (First-order filters at the 50 Hz control rate, as the repository discretises them, worked out at 19 Hz. At
+      1 Hz, the 2.5 and 1.0 Hz filters pass about 91 % and 69 %, or 88 % and 67 % together with the model's own
+      filter, so slow corrections are kept in part.)
+  (b) Does the policy's mean pose stop the stepping without its feedback? The pose held constant: each actuator's
+      mean command over steps 24-999 of the 0 degree cell's 40 episodes, as the local certificate measures it (the
       repository's own constant_hold_actions), in the repository's three hold variants:
+        hold from reset            the held pose from the first step, blended in over 50 steps from the home pose
         hold after settle          the policy acts for steps 0-23, then the held pose from step 24
-        hold after settle, ramped  the same, blended in over 50 steps (rules out a switching jolt)
-        hold from reset            the held pose from the first step, blended in over 50 steps
+        hold after settle, ramped  the same, blended in over 50 steps from the policy's last command
       The statue is the fourth variant (the home pose, action 0).
   (c) Does the stepping stop with the sensor noise off? The whole six-heading certificate (stance_gate_report.py,
       40 seeds from 3042), with one setting changed in a copy of stance.toml kept outside the repository:
-      observation_noise_eval = false. That turns off, in evaluation only, the per-step noise on all eight sensor
-      groups (joint positions 0.005 rad, joint velocities 0.05 rad/s, gravity direction 0.02, angular velocity
-      0.02 rad/s, velocity 0.02 m/s, acceleration 0.2 m/s^2, foot touch 2.5 N); the servo delay and the plant draws are
-      unchanged. It changes the task digest, so its report can never pass for a verdict (check V4). Read on its
-      0 degree cell like the panels above, and its six headings beside them.
-  (d) Which legs and joints carry the rhythm? episode_trace_report.py on seeds 3042-3045 at heading 0, and
-      stance_trace_spectra.py on the traces: for each of the 12 joints, the peak frequency of the policy's command
-      and the share of its fluctuation between 15 and 25 Hz; then each leg's share of that band. And, from the
-      control panel, each foot's touchdown rate. For scale: a command with no rhythm (white noise) puts about 40 %
-      of its fluctuation in that band, as the band is 10 of the 25 Hz the 50 Hz control rate can carry; the
-      rehearsal's barely trained policy read 0.35-0.48 there (48 joint-episodes).
+      observation_noise_eval = false. That turns off, in evaluation only, the per-step noise on the seven sensor
+      groups that carry it (stance.toml line 36 at 3b6b4576: joint positions 0.005 rad, joint velocities 0.05 rad/s,
+      gravity direction 0.02, angular velocity 0.02 rad/s, velocity 0.02 m/s, acceleration 0.2 m/s^2, foot touch
+      2.5 N; the eighth key, the command, is 0). The servo delay and the plant draws are unchanged. It changes the
+      task digest, so its report can never pass for a verdict (check V4). Read on its 0 degree cell like the panels
+      above, and its six headings beside them.
+  (d) Which legs and joints carry the rhythm? episode_trace_report.py on seeds 3042-3045 at heading 0 (the first four
+      episodes of the control panel), and stance_trace_spectra.py on the traces: for each of the 12 joints, the peak
+      frequency of the policy's command and the share of its fluctuation between 15 and 25 Hz; then each leg's share
+      of that band. And, from the control panel, each foot's touchdown rate. For scale: a command with no rhythm
+      (white noise) puts about 40 % of its fluctuation in that band, which is 10 of the 25 Hz the 50 Hz control rate
+      can carry; the rehearsal's barely trained policy read 0.35-0.47 there (48 joint-episodes, its spectra.json,
+      1 Dec 2026).
 
 
-## 3. HOW EACH PANEL IS READ, FIXED BEFORE ANYTHING IS ROLLED
+## 3. HOW EACH PANEL IS READ, FIXED BEFORE ANY CHECKPOINT IS ROLLED
 
-  3.1  Each 0 degree panel falls in one of four classes (stance_probe_summary.py applies them):
-         F  falls       fewer than 38 of its 40 episodes reach the 1000-step horizon (the certificate's 0.95 rail)
-         S  stops       38 or more reach it, the median touchdown rate is at most 0.25 per foot per second and the
-                        median all-feet support at least 0.98 (the two stepping bars of the certificate)
-         R  reduced     38 or more reach it, not S, and the median touchdown rate is at most half the control's
-         U  unchanged   none of these
-       Beside the class, every panel shows its clean episodes (all the certificate's per-episode bars), the medians
-       of window displacement, settle peak force and turn, and the touchdown rate per foot. The class is the reading;
-       the other figures are shown, not judged.
+  3.1  Each 0 degree panel but the control gets one class, decided in this order on two medians over its 40
+       episodes, the touchdown rate and the all-feet support (stance_probe_summary.py applies them):
+         F  falls                         fewer than 38 of the 40 reach the 1000-step horizon (the 0.95 rail)
+         S  stepping stops                touchdowns at most 0.25 a foot a second and support at least 0.98 (the
+                                          bars of these two figures)
+         L  little stepping, low support  touchdowns at most 0.25, support below 0.98
+         R  reduced                       touchdowns at most half the control's
+         W  worse                         touchdowns above 1.25 times the control's, or support below 0.8 times the
+                                          control's
+         U  unchanged                     none of these
+       The control is the reference and gets no class. A class says nothing about the other bars: each panel's clean
+       count, window displacement, settle peak force, turn and touchdowns per foot are shown beside it, not read. A
+       median can hide up to 19 of the 40 episodes.
 
-  3.2  What each class means, question by question:
-       (a) the filters, read at 2.5 Hz and 1.0 Hz:
-           S  the fast rhythm is not needed to stand; the stepping rides on it. It points to training that prices or
-              removes fast action content (next steps 4 and 5 of the note).
-           R  the fast rhythm carries part of the stepping, not all of it.
-           U  the stepping does not ride on fast content: it is slower than the cutoff, or it comes from somewhere
-              else than the commanded rhythm.
-           F  the policy needs its fast content to stand, or cannot stand with the filter's added lag; a filter
-              cannot tell these two apart.
-           The 25 Hz row is the mild end of the three: it shows whether a small cut already changes the stepping
-           (how the stepping responds as the cut deepens). It is reported, and not read for the cause.
-       (b) the holds, read on "hold from reset" first: the held pose from the first step, with none of the
-           policy's own motion before it. The two after-settle variants are read beside it, for whether the robot
-           settles into the held pose from the policy's own state at step 24; their settle bars (steps 5-23) still
-           carry the policy's own steps. (Set so after the positive control of section 8, before any checkpoint row
-           was rolled: there the ramped after-settle hold read R, all-feet support 0.956, while the robot was still
-           settling out of the scripted stepping, though the held pose itself stands, S, from reset.)
-           S  the mean pose stands still on its own: the stepping is motion around a pose that needs none of it.
-              Same pointer as (a) S, and the policy is close to a still solution it does not find.
+  3.2  The answer to each question, and what it means:
+       (a) is answered by the pair (2.5 Hz, 1.0 Hz). The same class at both: that class. S at one and R at the
+           other: R. S or R at 2.5 Hz with F at 1.0 Hz: "S/R then F". Anything else: "mixed".
+           S  the stepping stops when the content above the cutoff is removed: it rides on that content. It points
+              to training that prices or removes the faster action content (next steps 4 and 5 of the note).
+           R  that content carries part of the stepping, not all of it.
+           U  the stepping does not ride on content above the cutoff: it is slower, or it comes from somewhere else
+              than the commanded rhythm.
+           F  the policy needs that content to stand, or cannot stand with the filter's added lag; a filter cannot
+              tell these two apart.
+           "S/R then F", "mixed", L or W: reported as found, with no reading about the cause ("S/R then F": the
+           stepping stops with less filtering and the robot falls with more, which points to lag or lost slow
+           content, not to the rhythm).
+           The 25 Hz row is the mild end of the three: it shows how the stepping responds as the cut deepens. It is
+           reported, and not read for the cause.
+       (b) is answered by "hold from reset": the held pose from the first step, with none of the policy's own motion
+           before it.
+           S  with the mean pose held, the stepping stops: the stepping is motion around a pose that needs none of
+              it, so the policy is close to a still solution it does not find. Same pointer as (a) S.
            F  the pose needs feedback: the policy chose a pose it then has to fight. It points to the pose and the
               reward (next step 5 of the note), not to the action's rhythm alone.
-           U or R  a held pose that keeps stepping would be the robot bouncing on its own: unexpected; reported as
-              found, no reading.
-           A difference between the three hold variants is reported as found (for example a fall only without the
-           ramp, which would be the switch, not the pose; or S from reset with R or U after settle, which would be a
-           pose that stands still but that the robot does not settle into from its own stepping within the window).
-       (c) noise off, read on its 0 degree cell:
+           L, R, U or W: reported as found, no reading (a held pose that keeps stepping would be the robot bouncing
+           on its own: unexpected).
+           The two after-settle holds are reported beside it, as found, for whether the robot settles into the held
+           pose from the policy's own state at step 24. Their settle bars (steps 5-23) carry the policy's own steps.
+           If only the ramped one differs from the other two, it is put down to its ramp, which blends from the
+           policy's last instantaneous command, not from its mean (as in the positive control of section 8).
+           Changed after a result (the scripted positive control of section 8, 1 Dec 2026, before any checkpoint was
+           opened): (b) was "read on hold after settle, ramped first, then the other two"; it is now read on hold
+           from reset. Reason: in the positive control the ramped after-settle hold read R (all-feet support
+           0.954-0.959 in every episode, about 43 of the 976 window steps unsupported, close to its 50-step ramp),
+           while the hold after settle without a ramp (support 0.998-1.000) and the hold from reset read S. That
+           points to the ramp itself, blending from one instant of the oscillation (an inference from these numbers,
+           not a traced cause).
+       (c) is answered by the noise-off certificate's 0 degree cell, classed against the control like a panel.
            S  the stepping is driven by sensor noise reaching the policy: the trained policy turns the noise into
               steps. It points to the noise and robustness settings, which are yours to decide (D32, D37; next
               step 6 of the note).
            R  the noise drives part of it.
            U  the stepping is not driven by the evaluation noise; the policy makes it on its own.
-           F  unexpected (the policy stood on every certificate episode with the noise on): reported as found.
+           F, L or W: reported as found, no reading (unexpected).
            Its six-heading figures are reported beside it, as a report only: "N/40 seeds clean at every heading"
            under another task digest is not a pass of anything.
-       (d) descriptive only, no class: which joints carry most of the 15-25 Hz power, whether the rhythm sits on the
-           front or the hind legs, and whether that matches the feet that touch down most.
+       (d) descriptive only, no class: which joints carry most of the 15-25 Hz command power, whether the rhythm sits
+           on the front or the hind legs, and whether that matches the feet that touch down most.
 
-  3.3  Two seeds. A reading about the cause is given only where the two checkpoints fall in the same class. Where they
-       differ, the reading is "differs between the seeds", with both classes shown, and no cause is named from it.
+  3.3  Two seeds (stance_probe_summary.py combine). A question gets a reading about the cause only where both
+       checkpoints give it the same answer and that answer has a reading in 3.2. Where the answers differ: "differs
+       between the seeds", both shown, no cause named. If only one checkpoint passes the checks of section 5, its
+       answers are reported and no reading about the cause is given (one seed).
 
   3.4  What the readings lead to: proposals for you, nothing more. They feed the choice between next steps 4 (config
        pilots), 5 (code on main) and 6 (noise, delay or plant settings) of the note, and your revision of the bars
@@ -165,112 +195,124 @@ Drive is changed: I only read files from it.
 
   3.5  What this diagnostic cannot show:
        - The probes are rolled at heading 0 only (the noise-off certificate excepted). The certificate needs all six.
-       - 40 episodes a panel: enough to see a class, not to give a bound.
-       - A filter adds lag as well as removing content; it cannot separate "needs bandwidth" from "cannot take lag".
-       - The held pose is the command's mean passed through the robot's mapping, f(mean), not the mean of the mapped
-         commands; the repository documents the gap and when it matters (stance_report.constant_hold_actions).
+       - 40 episodes a panel, read on medians: enough to see a class, not to give a bound.
+       - The 2.5 and 1.0 Hz filters remove everything above about 2.5 Hz, not the 18-20 Hz rhythm alone; an S or R
+         says that content above the cutoff carries the stepping, not which band. A filter also adds lag; it cannot
+         separate "needs bandwidth" from "cannot take lag".
        - The action figures of a probe describe the command after the probe's change, not the policy's raw output.
-       - The noise-off certificate is another task: it shows what the noise does, not what a policy trained without
-         it would do.
+       - The held pose is the mean command; on this robot the command maps to servo targets in a straight line
+         (neutral + action x scale, environments/triceratops_horridus/scripts/derive_robot_model.py, step 4) and no
+         actuator saturated in either run, so the mean command gives the mean target.
+       - The after-settle holds carry the policy's own steps 0-23 in their settle bars, and the ramped one blends
+         from one instant of the policy's command (3.2 b).
+       - The policy and its observation scaling were learned with the noise on; with it off the policy sees steadier
+         inputs than it ever trained on, so (c) cannot separate "the noise drives the steps" from "the policy acts
+         differently on unfamiliar inputs". And it shows what the noise does, not what a policy trained without it
+         would do.
+       - The positive control of section 8 is open loop: a scripted shake cannot react to a filter or a hold, a
+         trained policy can. Its held pose was about the home pose.
+       - (d) uses four episodes and the command only (no foot data in the trace).
        - All of it is simulation. Nothing here says how the robot would stand.
 
-  3.6  Any change to a rule of this section after the first probe row is seen is labelled "changed after a result",
-       with the reason, and the reading under the rule as written is reported beside it.
+  3.6  Any change to a rule of this section after the sheet is marked FINAL is labelled "changed after a result",
+       with the reason, and the reading under the rule as written is reported beside it. Changes made before FINAL
+       are listed in section 8.
 
 
 ## 4. THE STEPS (mine)
 
-  4.1  Before: this sheet FINAL (section 8) and your go. The five tools committed, and the commit recorded with the
-       results. The rehearsal of section 8 done on a policy I made here, and the positive control: a scripted 19 Hz
-       oscillation in place of a policy, to show the panels register stepping and its removal.
+  4.1  Before: this sheet FINAL and your go. The five tools committed; the commit recorded with the results (the
+       runner writes it to logs/tools_commit.txt; every probe panel records its tool's sha256).
 
-  4.2  Fetch, then check before anything is opened (check V0). Through the Drive tool, into a new empty throwaway
-       folder in my working copy's scratch area, the eight files of 1.1 (two checkpoints, two normalisation files, two
-       panel CSVs, two report JSONs). For each: its sha256 against the run's artifact_manifest.json (the copies
-       checked on 30 Nov 2026; the manifest is sealed by the bundle); for the four model files, also against
-       handoff_choice.json's checkpoint_sha256 and normalization_sha256. Any difference: stop, open nothing, tell you.
+  4.2  Fetch, then check before anything is opened (check V0). Through the Drive tool, into a new empty folder in the
+       scratch area, the eight files of 1.1 (two checkpoints, two normalisation files, two panel CSVs, two report
+       JSONs). For each: its sha256 against the run's artifact_manifest.json (the copies downloaded and checked on
+       30 Nov 2026; nothing else in the bundle hashes the manifest, so these copies are the reference); for the four
+       model files, also against handoff_choice.json's checkpoint_sha256 and normalization_sha256. Any difference:
+       stop, open nothing, tell you.
 
-  4.3  The statue, once: stance_floor_probe.py --zero-action (40 episodes from 3042, heading 0).
+  4.3  The throwaway clone: git clone of this branch into a new folder in the scratch area, at the tools' commit. All of
+       4.4-4.6 runs from it, with --repo and the tools taken from it; the working copy is not used by any process that
+       opens a checkpoint. Its git status and HEAD are recorded before and checked unchanged before 4.8.
 
-  4.4  Each checkpoint, one after the other: stance_diag_run.sh with the repository, the interpreter, a new output
-       folder in the scratch area, the checkpoint and its normalisation file (40 episodes). It rolls the local
-       certificate, the noise-off certificate, the control, the three filters, the trace, then the three holds (whose
-       pose it takes from the local certificate's report), and writes one log per job with its exit status.
+  4.4  The statue, once: stance_floor_probe.py --zero-action (40 episodes from 3042, heading 0).
 
-  4.5  The checks of section 5, all of them, before any probe row is read.
+  4.5  Each checkpoint, one after the other: stance_diag_run.sh with the clone, the interpreter, a new output folder in
+       the scratch area, the checkpoint and its normalisation file (40 episodes). It refuses a tree or tools that
+       differ from their commits, an output folder that is not empty, inside the repository or inside a run or stage
+       directory. It rolls the local certificate, the noise-off certificate, the control, the three filters, the
+       trace, then the three holds (whose pose it takes from the local certificate's report, refusing one that scored
+       another checkpoint), and writes one log per job and logs/jobs.txt.
 
-  4.6  The readings: stance_probe_summary.py for each checkpoint (its table and its classes), stance_trace_spectra.py's
-       table, then 3.2 and 3.3 applied.
+  4.6  The checks of section 5, all of them, before any probe row is read.
 
-  4.7  The results go in runs/trike60-main-stance-diag_RESULTS.md: the checks with their outputs, both tables, the
-       classes, the readings, the limits of 3.5, every figure with its source and date, marked report only. The
-       summaries (each well under 500 KB) are committed beside it; the checkpoints, traces and panel files stay in the
-       scratch area and are never committed. Then committed, pushed, and I tell you.
+  4.7  The readings: stance_probe_summary.py one for each checkpoint (its table, classes and answers), then
+       stance_probe_summary.py combine for the two-seed reading of 3.3, and stance_trace_spectra.py's table for (d).
+
+  4.8  The results go in runs/trike60-main-stance-diag_RESULTS.md: the checks with their outputs, both tables, the
+       classes, the answers and readings, the limits of 3.5, every figure with its source and date, marked report
+       only. The summaries (each well under 500 KB) are copied into the working copy beside it; the checkpoints,
+       traces and panel files stay in the scratch area and are never committed. The clone is deleted. Then committed,
+       pushed, and I tell you.
 
 
 ## 5. THE CHECKS, BEFORE ANY PROBE ROW IS READ
 
   V0  The eight files' sha256 (4.2). A difference stops everything before anything is opened.
   V1  The local certificate reproduces the run's own: stance_probe_compare.py csv on the run's
-      stance_heading_panel_selected.csv and the local one, all six headings, 240 rows, 17 per-episode fields.
-        - all equal: reproduced.
-        - not all equal, but every heading's clean count equal (0/40 in both runs) and the 0 degree medians of
-          touchdown rate, all-feet support, window displacement and settle peak force each within 2 % of the run's: "reproduced closely". The probes are then compared with the local control only, and the
-          difference is reported with its size. (The run rolled on Colab's machine, with its own versions of the
-          libraries; a contact-rich simulation can drift apart from tiny floating-point differences.)
-        - otherwise: stop. Nothing is read, and I tell you what differed.
+      stance_heading_panel_selected.csv and the local one. It first requires the stamps of both files to match
+      (checkpoint, normalisation, task, gate, measurement, protocol, seeds, horizon, control step), then compares the
+      17 per-episode fields of all 240 rows.
+        - exit 0, all equal: reproduced.
+        - exit 3, not all equal but every heading's clean count equal and the 0 degree medians of touchdown rate,
+          all-feet support, window displacement and settle peak force each within 2 % of the run's (the tool prints
+          them): "reproduced closely". The probes are then compared with the local control only, and the difference
+          is reported with its size. (The run rolled on Colab's machine, with its own torch and numpy; a contact-rich
+          simulation can drift apart from tiny floating-point differences. The 2 % is a choice, not derived, and this
+          branch could not be rehearsed: no run certificate exists for a policy made here.)
+        - exit 1 or 2: stop that checkpoint's readings, and I tell you what differed.
   V2  The tool reproduces the certificate: stance_probe_compare.py probe on the control panel and the local
-      certificate's 0 degree rows, 40 rows, 17 fields. Must be all equal (same machine, same code path; it was on the
-      rehearsal). Otherwise: stop, the tool is at fault.
+      certificate's 0 degree rows (it also requires the certificate to have scored the probe's checkpoint), 40 rows,
+      17 fields. Must be all equal (same machine, same code path). Otherwise: stop that checkpoint's readings; the
+      tool is at fault.
   V3  The statue stands clean: at least 38 of its 40 episodes clean (the statue panels read 40/40 on these seeds,
-      stance sheet 2.2). Otherwise: stop, the panel set-up is at fault.
-  V4  The noise-off run is what it says: its noise-off copy of stance.toml differs from the committed one in exactly
-      the one line (the runner refuses otherwise); its report head names gate sha256:182fd039... (unchanged) and a task
-      digest other than sha256:1c41ef61...
-  V5  Every job ended: exit 0, or exit 1 for a certificate whose report ends in GATE: FAIL (the tool's exit code for a
-      FAIL); any other exit, or a Python error, stops the readings of that job and I report it.
+      stance sheet 2.2). Otherwise: stop all readings; the panel set-up is at fault.
+  V4  The noise-off run is what it says: the runner's one-line check of the noise-off copy of stance.toml; its report
+      head names gate sha256:182fd039... (unchanged) and another task digest than sha256:1c41ef61...; and
+      stance_probe_compare.py csv --other-task on the local and the noise-off panel CSVs exits 0 (the stamps match
+      but the task, and values differ: the setting took effect). Otherwise: stop (c) for that checkpoint.
+  V5  Every job of 4.5 has a line in logs/jobs.txt, with exit 0, or exit 1 for a certificate whose report ends in
+      GATE: FAIL (the tool's exit code for a FAIL). A failed or missing local certificate stops V1, the holds and all
+      of that checkpoint's readings; a failed or missing control stops all of that checkpoint's classes; any other
+      failed or missing job stops only its own panel or question.
+  stance_probe_summary.py repeats the identity checks before it classes anything: each panel is the probe its name
+  says, all policy panels one checkpoint and task, the certificates scored that checkpoint, the noise-off one under
+  the same gate and another task.
 
 
 ## 6. WHAT YOU DO
 
-  Only this: say go, once the sheet is FINAL. (Separately, still open from the runs: the last lines of section 6 from
-  both Colab tabs, the third place of each verdict, stance sheet 2.1.)
+  Only this: say go, once the sheet is FINAL. (Separately, still open from the runs: from each Colab tab, the end
+  lines of the notebook's section 6, the screen line that is the first of stance sheet 2.1's three places, and the
+  "Repository ref" line of the notebook's section 1.)
 
 
 ## 7. WHAT IT COSTS
 
-  About 40-50 min of my working copy's time; no Colab compute units; nothing bought, nothing on your Drive changed.
+  About 45-60 min of my container's time (1.3); no Colab compute units; nothing bought, nothing on your Drive changed.
 
 
-## 8. CHECKS OF THIS SHEET (filled in before FINAL)
+## 8. CHECKS OF THIS SHEET
 
-  - The rehearsal (1 Dec 2026, 01:05-01:25 UTC): sections 4.3-4.6 on a policy I made here (a PPO of the stance's own
-    settings, trained 4,096 steps with the repository's training code), 40 episodes, in the container of 1.3:
-      - stance_diag_run.sh: every job exit 0 (the stand-in passes the certificate, so exit 0 there), 16 min 44 s;
-        the statue panel 2 min.
-      - V2: "17 fields, 40 rows: all equal" (the control panel against the local certificate's 0 degree rows).
-      - V3: the statue 40/40 clean.
-      - V4: the noise-off copy differs from stance.toml in line 35 only ("observation_noise_eval = true" to
-        "false"); its report head names task sha256:35ba9ec4... and gate sha256:182fd039...; its rows differ from the
-        certificate's (1440 of 4080 values), so the setting took effect.
-      - The summary table: every panel S, 40/40 clean, median touchdown rate 0, support 1.000 (the barely trained
-        policy stands like the statue); the noise-off certificate 40/40 seeds clean. This checks the plumbing, not
-        whether the probes can see stepping: the positive control does that (below).
-  - The positive control (1 Dec 2026, 01:27-01:33 UTC): stance_floor_probe.py --scripted-oscillation 19 0.17 (the
-    statue's command plus a 19 Hz sine of amplitude 0.17 on every joint, rms 0.12, each joint with its own fixed
-    phase), 40 episodes from 3042 at 0 degrees, with each probe change:
-        panel                      class  full  clean  touchdown/s  support  displacement m  settle peak BW
-        control (the shake)          -     40     0       6.18      0.514     0.0933          2.81
-        filter 25 Hz                 R     40     0       0.999     0.921     0.101           2.36
-        filter 2.5 Hz                S     40     0       0          1.000     0.000652        1.41
-        filter 1.0 Hz                S     40     2       0          1.000     0.00112         1.24
-        hold after settle            S     40     0       0.0256     0.999     0.000858        2.81
-        hold after settle, ramped    R     40     0       0.0384     0.956     0.00202         2.81
-        hold from reset              S     40    40       0          1.000     0.000105        1.01
-    (classes worked out by hand with 3.1's rules; the hold's pose is the shake's own mean, about zero.) The panels
-    register the stepping and its removal: a filter below the shake's frequency, or the mean pose held, stops it,
-    and the mild 25 Hz cut reduces it. The shake alone, open loop, gives a failure much like the two runs' (6.2
-    touchdowns a foot a second, support 0.51, 93 mm, 2.8 body weights against the runs' 5.8-7.6, 0.32-0.52, 50-66 mm
-    and 2.6-3.0): a rehearsal observation, not a result about the checkpoints. Question (c) has no positive control
-    here (the noise-off run needs a policy that reads its sensors); V4 checks that its setting takes effect.
-  - The independent checks of this sheet and its tools: (to be filled).
+  - The rehearsal on the committed tools: (to be filled).
+  - The positive control on the committed tools: (to be filled).
+  - The first rehearsal and positive control (1 Dec 2026, 01:05-01:30 UTC) ran on the tools before and between their
+    first commits; they are kept as history in the scratch area and replaced by the two lines above.
+  - The independent check (1 Dec 2026, three lenses: the tools' code, the sheet's facts, the readings and rules): 49
+    findings, 3 high (class R decided on touchdowns alone; no reading for mixed filter classes, and 3.3 unclear on
+    what "the same class" means; the reason given for the change to (b) contradicted by the positive control's own
+    figures), 15 medium, 31 low. All are fixed in this version.
+  - Changes before FINAL, made after the rehearsal or the positive control but before any checkpoint was opened:
+    the 25 Hz row became the mild end of three cutoffs (it is not transparent at the 50 Hz control rate); (b) is read
+    on hold from reset (3.2 b, with the reason); the classes L and W were added and (a) is read on the pair of cutoffs
+    (from the independent check); stable-baselines3 2.9.0 and gymnasium 1.3.0 were installed to match constraints.txt.

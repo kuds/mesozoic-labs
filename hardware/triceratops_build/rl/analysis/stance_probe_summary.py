@@ -1,21 +1,27 @@
-"""The diagnostic sheet's readings, applied mechanically (runs/trike60-main-stance-diag_STEPS.md, section 3): fixed before any probe is rolled.
+"""The diagnostic sheet's classes and answers, applied by code (runs/trike60-main-stance-diag_STEPS.md, 3.1-3.3).
 
-Reads, for one checkpoint, the stance_floor_probe.py JSONs and the noise-off certificate's files, and the shared
-statue JSON; puts each panel in one of four classes against the bars and against the checkpoint's own control; and
-prints one table. The rules are the sheet's 3.1 and live here so that they are applied exactly as written.
+Fixed before any checkpoint is rolled. Two uses, both read-only (the files are read as data; nothing in them is run):
 
-  F  falls       fewer than 38 of the 40 episodes reach the 1000-step horizon
-  S  stops       at least 38 reach it, and the median touchdown rate is at most 0.25 per foot per second, and the
-                 median all-feet support is at least 0.98 (the bars of the two stepping criteria)
-  R  reduced     at least 38 reach it, not S, and the median touchdown rate is at most half the control's
-  U  unchanged   none of the above
+  python -I -B stance_probe_summary.py one DIR STATUE.json --out SUMMARY.json
+      One checkpoint. DIR is stance_diag_run.sh's output folder: control.json, filter_25hz.json, filter_2p5hz.json,
+      filter_1hz.json, hold_after_settle.json, hold_after_settle_ramped.json, hold_from_reset.json
+      (stance_floor_probe.py panels), certificate/ and noise_off/ (stance_gate_report.py). Each file is checked to be
+      the panel its name says, all policy panels the same checkpoint and task, the noise-off certificate the same
+      gate under another task; then every panel gets a class (3.1), and each question its answer (3.2).
+  python -I -B stance_probe_summary.py combine SEED42.json SEED43.json
+      The two checkpoints' answers side by side, with the reading of 3.3: a question is read only where both give
+      the same answer, and that answer has a reading.
 
-Usage (files are read as data; nothing in them is executed):
-  python -I -B stance_probe_summary.py DIR STATUE.json [--out SUMMARY.json]
-DIR holds control.json, filter_25hz.json, filter_2p5hz.json, filter_1hz.json, hold_after_settle.json,
-hold_after_settle_ramped.json, hold_from_reset.json (stance_floor_probe.py outputs) and noise_off/ (the
-stance_gate_report.py --out-dir of the noise-off certificate: stance_heading_panel_selected.csv and
-stance_heading_report.json). Nothing printed is a verdict.
+The classes, in this order (median over the panel's 40 episodes; 38 is the certificate's 0.95 full-horizon rail;
+0.25 and 0.98 are the bars of the touchdown rate and the all-feet support):
+  F  falls                       fewer than 38 episodes reach the 1000-step horizon
+  S  stepping stops              touchdowns at most 0.25 a foot a second, and all-feet support at least 0.98
+  L  little stepping, low support  touchdowns at most 0.25, support below 0.98
+  R  reduced                     touchdowns at most half the control's
+  W  worse                       touchdowns above 1.25 times the control's, or support below 0.8 times the control's
+  U  unchanged                   none of these
+The control is the reference and gets no class. A class reads touchdowns and support only: the clean count,
+displacement, settle force and turn are shown beside it and not read.
 """
 from __future__ import annotations
 
@@ -25,20 +31,28 @@ import json
 import math
 from pathlib import Path
 
-MIN_FULL = 38          # of 40: the certificate's full-horizon rail, 0.95
-TOUCHDOWN_BAR = 0.25   # max_touchdown_rate
-SUPPORT_BAR = 0.98     # min_all_feet_support
-REDUCED = 0.5          # "reduced": the median touchdown rate at most half the control's
+MIN_FULL = 38
+TOUCHDOWN_BAR = 0.25
+SUPPORT_BAR = 0.98
+REDUCED = 0.5
+WORSE_TOUCHDOWN = 1.25
+WORSE_SUPPORT = 0.8
+SEEDS = list(range(3042, 3082))
 
+# label, file, expected probe settings (filter_hz, hold label)
 PANELS = (
-    ("control", "control.json"),
-    ("filter 25 Hz (mild)", "filter_25hz.json"),
-    ("filter 2.5 Hz", "filter_2p5hz.json"),
-    ("filter 1.0 Hz", "filter_1hz.json"),
-    ("hold after settle", "hold_after_settle.json"),
-    ("hold after settle, ramped", "hold_after_settle_ramped.json"),
-    ("hold from reset", "hold_from_reset.json"),
+    ("control", "control.json", (None, None)),
+    ("filter 25 Hz (mild)", "filter_25hz.json", (25.0, None)),
+    ("filter 2.5 Hz", "filter_2p5hz.json", (2.5, None)),
+    ("filter 1.0 Hz", "filter_1hz.json", (1.0, None)),
+    ("hold after settle", "hold_after_settle.json", (None, "after_settle")),
+    ("hold after settle, ramped", "hold_after_settle_ramped.json", (None, "after_settle_ramped")),
+    ("hold from reset", "hold_from_reset.json", (None, "from_reset")),
 )
+STATUE = "statue (zero action)"
+NOISE = "noise off (certificate, 0 deg cell)"
+# The answers that carry a reading (3.2); any other answer is reported as found, with no reading about the cause.
+READ = {"a": {"S", "R", "U", "F"}, "b": {"S", "F"}, "c": {"S", "R", "U"}}
 
 
 def _median(values: list[float]) -> float:
@@ -49,106 +63,183 @@ def _median(values: list[float]) -> float:
     return finite[mid] if len(finite) % 2 else 0.5 * (finite[mid - 1] + finite[mid])
 
 
-def _from_probe(path: Path) -> dict:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not data.get("report_only") or data.get("yaw_deg") != 0.0 or data.get("episodes") != 40 or data.get("seed") != 3042:
-        raise SystemExit(f"{path}: not a 40-episode report-only probe at 0 degrees from seed 3042")
-    rows = data["rows"]
+def _figures(rows: list[dict], horizon: int) -> dict:
+    def column(name: str) -> list[float]:
+        return [float(row[name]) for row in rows]
+
+    names = ("touchdown_rate", "all_feet_support", "window_displacement_m", "settle_peak_floor_force_bw", "episode_yaw_change_deg")
     return {
         "n": len(rows),
-        "full": sum(row["length"] >= data["horizon"] for row in rows),
-        "clean": sum(bool(row["clean"]) for row in rows),
-        "touchdown": _median([row["touchdown_rate"] for row in rows]),
-        "support": _median([row["all_feet_support"] for row in rows]),
-        "displacement": _median([row["window_displacement_m"] for row in rows]),
-        "settle_peak": _median([row["settle_peak_floor_force_bw"] for row in rows]),
-        "yaw": _median([row["episode_yaw_change_deg"] for row in rows]),
-        "per_foot": data["summary"]["touchdown_rate_per_foot_median"],
-        "freq": data["action"]["effective_freq_hz"],
-        "ac_rms": data["action"]["ac_rms"],
-        "scripted": bool(data.get("scripted_oscillation")),
-    }
-
-
-def _from_certificate(directory: Path) -> tuple[dict, dict]:
-    with (directory / "stance_heading_panel_selected.csv").open(newline="", encoding="utf-8") as handle:
-        rows = [row for row in csv.DictReader(handle) if float(row["yaw_deg"]) == 0.0]
-    if len(rows) != 40:
-        raise SystemExit(f"{directory}: {len(rows)} rows at 0 degrees, not 40")
-
-    def column(name: str) -> list[float]:
-        return [float(row[name]) if row[name] not in ("", "nan", "None") else float("nan") for row in rows]
-
-    cell = {
-        "n": len(rows),
-        "full": sum(row["reached_horizon"] in ("True", "true", "1") for row in rows),
-        "clean": sum(row["clean"] in ("True", "true", "1") for row in rows),
+        "full": sum(float(row["length"]) >= horizon for row in rows),
+        "clean": sum(row["clean"] in (True, "True", "true", "1") for row in rows),
         "touchdown": _median(column("touchdown_rate")),
         "support": _median(column("all_feet_support")),
         "displacement": _median(column("window_displacement_m")),
         "settle_peak": _median(column("settle_peak_floor_force_bw")),
         "yaw": _median(column("episode_yaw_change_deg")),
-        "per_foot": None,
-        "freq": None,
-        "ac_rms": None,
+        "n_finite_min": min(sum(math.isfinite(v) for v in column(name)) for name in names),
     }
+
+
+def _probe(path: Path, expect: tuple | None, *, statue: bool = False) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    problems = []
+    if not data.get("report_only") or data.get("yaw_deg") != 0.0 or data.get("episodes") != 40 or data.get("seed") != 3042:
+        problems.append("not a 40-episode report-only panel at 0 degrees from seed 3042")
+    if [row["panel_seed"] for row in data["rows"]] != SEEDS:
+        problems.append("its seeds are not 3042-3081")
+    if data.get("scripted_oscillation"):
+        problems.append("a scripted oscillation, not a policy")
+    if statue:
+        if not data.get("zero_action") or any(data["probe"].values()):
+            problems.append("not the statue")
+    else:
+        hold = (data["probe"].get("hold") or {}).get("label")
+        if data.get("zero_action") or (data["probe"].get("filter_hz"), hold) != expect:
+            problems.append(f"probe {data['probe'].get('filter_hz')}, {hold}; expected {expect}")
+    if problems:
+        raise SystemExit(f"{path}: " + "; ".join(problems))
+    figures = _figures(data["rows"], data["horizon"])
+    figures.update(
+        per_foot=data["summary"]["touchdown_rate_per_foot_median"],
+        identity=(data.get("model_sha256"), data.get("vecnorm_sha256"), data.get("task_sha256")),
+        tool_sha256=data.get("tool_sha256"),
+        ac_rms=data["action"]["ac_rms"],
+        freq=data["action"]["effective_freq_hz"],
+    )
+    return figures
+
+
+def _certificate(directory: Path) -> tuple[dict, dict]:
     report = json.loads((directory / "stance_heading_report.json").read_text(encoding="utf-8"))
+    with (directory / "stance_heading_panel_selected.csv").open(newline="", encoding="utf-8") as handle:
+        rows = [row for row in csv.DictReader(handle) if row.get("role", "policy") == "policy" and float(row["yaw_deg"]) == 0.0]
+    if sorted(int(row["panel_seed"]) for row in rows) != SEEDS:
+        raise SystemExit(f"{directory}: the 0 degree rows are not seeds 3042-3081")
+    rows.sort(key=lambda row: int(row["panel_seed"]))
+    figures = _figures(rows, int(report["horizon"]))
+    figures.update(per_foot=None, ac_rms=None, freq=None)
     grid = {
         "task_sha256": report["task_sha256"],
         "gate_sha256": report["gate_sha256"],
+        "checkpoint_sha256": (report.get("handoff") or {}).get("checkpoint_sha256"),
         "n_clean_seeds": report["result"]["n_clean_seeds"],
         "n_seeds": report["result"]["n_seeds"],
         "clean_seed_lcb": report["result"]["clean_seed_lcb"],
-        "per_heading_clean": {str(h["yaw_deg"]): h["result"]["n_clean"] for h in report["headings"]},
+        "per_heading_clean": {f"{h['yaw_deg']:+g}": h["result"]["n_clean"] for h in report["headings"]},
     }
-    return cell, grid
+    return figures, grid
 
 
 def classify(panel: dict, control: dict) -> str:
     if panel["full"] < MIN_FULL:
         return "F"
-    if panel["touchdown"] <= TOUCHDOWN_BAR and panel["support"] >= SUPPORT_BAR:
-        return "S"
+    if panel["touchdown"] <= TOUCHDOWN_BAR:
+        return "S" if panel["support"] >= SUPPORT_BAR else "L"
     if panel["touchdown"] <= REDUCED * control["touchdown"]:
         return "R"
+    if panel["touchdown"] > WORSE_TOUCHDOWN * control["touchdown"] or panel["support"] < WORSE_SUPPORT * control["support"]:
+        return "W"
     return "U"
+
+
+def answer_a(c25: str, c10: str) -> str:
+    """Question (a) is answered by the pair (2.5 Hz, 1.0 Hz)."""
+    if c25 == c10:
+        return c25
+    if {c25, c10} == {"S", "R"}:
+        return "R"
+    if c25 in ("S", "R") and c10 == "F":
+        return "S/R then F"
+    return "mixed"
+
+
+def one(args: argparse.Namespace) -> int:
+    panels = {label: _probe(args.directory / name, expect) for label, name, expect in PANELS}
+    identities = {panel["identity"] for panel in panels.values()}
+    if len(identities) != 1 or None in next(iter(identities)):
+        raise SystemExit(f"the policy panels are not one checkpoint and task: {identities}")
+    panels[STATUE] = _probe(args.statue, None, statue=True)
+    local, local_grid = _certificate(args.directory / "certificate")
+    noise, noise_grid = _certificate(args.directory / "noise_off")
+    model_sha, _, task = next(iter(identities))
+    checks = {
+        "certificate scored this checkpoint": local_grid["checkpoint_sha256"] == model_sha,
+        "certificate is the stance's task": local_grid["task_sha256"] == task,
+        "noise-off scored this checkpoint": noise_grid["checkpoint_sha256"] == model_sha,
+        "noise-off is another task": noise_grid["task_sha256"] != task,
+        "noise-off has the same gate": noise_grid["gate_sha256"] == local_grid["gate_sha256"],
+    }
+    if not all(checks.values()):
+        raise SystemExit(f"{args.directory}: {checks}")
+    panels[NOISE] = noise
+    control = panels["control"]
+    classes = {label: ("-" if label == "control" else classify(panel, control)) for label, panel in panels.items()}
+    answers = {
+        "a": answer_a(classes["filter 2.5 Hz"], classes["filter 1.0 Hz"]),
+        "b": classes["hold from reset"],
+        "c": classes[NOISE],
+    }
+
+    print(f"{args.directory}: report only, not a verdict (40 episodes from seed 3042 at 0 degrees, floor truth)")
+    print(f"  checkpoint {model_sha}; task {task}; checks {sum(checks.values())}/{len(checks)}")
+    print(f"  {'panel':<38}{'class':>6}{'full':>6}{'clean':>6}{'touchdn/s':>11}{'support':>9}{'displ m':>10}{'settle BW':>10}{'yaw deg':>9}")
+    for label, panel in panels.items():
+        note = "" if panel["n_finite_min"] == panel["n"] else f"  (a median on {panel['n_finite_min']} finite values)"
+        print(
+            f"  {label:<38}{classes[label]:>6}{panel['full']:>6}{panel['clean']:>6}{panel['touchdown']:>11.4g}"
+            f"{panel['support']:>9.4g}{panel['displacement']:>10.4g}{panel['settle_peak']:>10.4g}{panel['yaw']:>9.4g}{note}"
+        )
+    print("  touchdowns per foot (median, /s):")
+    for label, panel in panels.items():
+        if panel["per_foot"] is not None:
+            print(f"    {label:<36} {panel['per_foot']}")
+    print(f"  control: action AC rms {control['ac_rms']:.4g}, effective frequency {control['freq']:.4g} Hz")
+    for name, grid in (("local certificate", local_grid), ("noise-off certificate", noise_grid)):
+        print(
+            f"  {name}, six headings: {grid['n_clean_seeds']}/{grid['n_seeds']} seeds clean at every heading "
+            f"(LCB95 {grid['clean_seed_lcb']:.4f}); per heading {grid['per_heading_clean']}; task {grid['task_sha256']}"
+        )
+    print(f"  answers: (a) {answers['a']}   (b) {answers['b']}   (c) {answers['c']}   (the noise-off task is not a verdict)")
+    if args.out:
+        args.out.write_text(
+            json.dumps({"directory": str(args.directory), "checkpoint_sha256": model_sha, "classes": classes,
+                        "answers": answers, "panels": panels, "certificate": local_grid, "noise_off": noise_grid},
+                       indent=1, allow_nan=True, default=list),
+            encoding="utf-8",
+        )
+    return 0
+
+
+def combine(args: argparse.Namespace) -> int:
+    first, second = (json.loads(path.read_text(encoding="utf-8")) for path in (args.first, args.second))
+    if first["checkpoint_sha256"] == second["checkpoint_sha256"]:
+        raise SystemExit("the two summaries are one checkpoint")
+    print(f"two checkpoints: {first['checkpoint_sha256']} / {second['checkpoint_sha256']}")
+    for question in ("a", "b", "c"):
+        pair = (first["answers"][question], second["answers"][question])
+        if pair[0] != pair[1]:
+            reading = "differs between the seeds: no reading about the cause"
+        elif pair[0] in READ[question]:
+            reading = f"both {pair[0]}: read as 3.2 ({question}) {pair[0]} says"
+        else:
+            reading = f"both {pair[0]}: reported as found, no reading about the cause"
+        print(f"  ({question}) {pair[0]} / {pair[1]}  ->  {reading}")
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("directory", type=Path)
-    parser.add_argument("statue", type=Path)
-    parser.add_argument("--out", type=Path)
+    sub = parser.add_subparsers(dest="mode", required=True)
+    p_one = sub.add_parser("one")
+    p_one.add_argument("directory", type=Path)
+    p_one.add_argument("statue", type=Path)
+    p_one.add_argument("--out", type=Path)
+    p_combine = sub.add_parser("combine")
+    p_combine.add_argument("first", type=Path)
+    p_combine.add_argument("second", type=Path)
     args = parser.parse_args()
-
-    panels = {label: _from_probe(args.directory / name) for label, name in PANELS}
-    panels["statue (zero action)"] = _from_probe(args.statue)
-    noise_cell, noise_grid = _from_certificate(args.directory / "noise_off")
-    panels["noise off (certificate, 0 deg cell)"] = noise_cell
-    control = panels["control"]
-    classes = {label: classify(panel, control) for label, panel in panels.items()}
-
-    print(f"{args.directory}: report only, not a verdict (40 episodes from seed 3042 at 0 degrees, floor truth)")
-    if any(panel.get("scripted") for panel in panels.values()):
-        print("  NOTE: scripted-oscillation panels (the rehearsal's positive control), not a policy")
-    print(f"  {'panel':<38}{'class':>6}{'full':>6}{'clean':>6}{'touchdn/s':>11}{'support':>9}{'displ m':>10}{'settle BW':>10}{'yaw deg':>9}")
-    for label, panel in panels.items():
-        print(
-            f"  {label:<38}{classes[label]:>6}{panel['full']:>6}{panel['clean']:>6}{panel['touchdown']:>11.4g}"
-            f"{panel['support']:>9.4g}{panel['displacement']:>10.4g}{panel['settle_peak']:>10.4g}{panel['yaw']:>9.4g}"
-        )
-    print(
-        f"  noise-off certificate, all six headings: {noise_grid['n_clean_seeds']}/{noise_grid['n_seeds']} seeds clean at "
-        f"every heading (LCB95 {noise_grid['clean_seed_lcb']:.4f}), per heading {noise_grid['per_heading_clean']}; "
-        f"task {noise_grid['task_sha256']}, gate {noise_grid['gate_sha256']} (another task: not a verdict)"
-    )
-    print(f"  control, touchdowns per foot (median, /s): {control['per_foot']}; action AC rms {control['ac_rms']}, ~{control['freq']} Hz")
-    if args.out:
-        args.out.write_text(
-            json.dumps({"classes": classes, "panels": panels, "noise_off_grid": noise_grid}, indent=1, allow_nan=True),
-            encoding="utf-8",
-        )
-    return 0
+    return one(args) if args.mode == "one" else combine(args)
 
 
 if __name__ == "__main__":

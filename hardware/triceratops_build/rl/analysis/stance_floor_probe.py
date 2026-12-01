@@ -24,7 +24,10 @@ One addition, read from the recorder trace the panel already reduces: each foot'
 second (the down mask and debounce of gait/stance_metrics.py), checked against the episode's touchdown_rate (their
 mean must equal it). It is captured by wrapping the name stance_report imported, in this process only.
 
-Nothing here is a gate verdict: the output says report_only, and no file is written in a run directory.
+Nothing here is a gate verdict: the output says report_only, and the tool refuses an output inside a run directory
+or a checkpoint's stage directory (result_bundle.refuse_output_inside_run, the check stance_gate_report.py makes). It
+also refuses a tree whose environments/ or configs/ differ from main 3b6b4576 (tracked or untracked), and a held pose
+taken from a certificate that scored another checkpoint. Its output records its own sha256 and the checkpoint's.
 
 For the sheet's rehearsal only, --scripted-oscillation HZ AMP stands in for a policy: the statue's command plus a
 sine of amplitude AMP at HZ on every actuator, each with its own fixed phase (numpy default_rng(0)), restarted every
@@ -42,6 +45,7 @@ Run with OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 when several run at once.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import subprocess
@@ -88,10 +92,21 @@ def _check_tree(repo: Path) -> str:
     head = _git(repo, "rev-parse", "HEAD").stdout.strip()
     if _git(repo, "cat-file", "-e", JUDGED_COMMIT).returncode != 0:
         raise SystemExit(f"refusing: {repo} does not hold commit {JUDGED_COMMIT}")
-    diff = _git(repo, "diff", "--quiet", JUDGED_COMMIT, "--", "environments", "configs")
+    # Without refreshing the index (a read-only check), and with untracked files, which a diff does not see.
+    diff = _git(repo, "-c", "diff.autoRefreshIndex=false", "diff", "--quiet", JUDGED_COMMIT, "--", "environments", "configs")
     if diff.returncode != 0:
         raise SystemExit(f"refusing: environments/ or configs/ at {repo} differ from {JUDGED_COMMIT}")
+    untracked = [
+        line for line in _git(repo, "ls-files", "--others", "--", "environments", "configs").stdout.splitlines()
+        if "/__pycache__/" not in f"/{line}"
+    ]
+    if untracked:
+        raise SystemExit(f"refusing: untracked files under environments/ or configs/ at {repo}: {untracked[:5]}")
     return head
+
+
+def _sha256(path: str | Path) -> str:
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def _chained(outer, inner):
@@ -144,6 +159,13 @@ def main() -> int:
     repo = args.repo.resolve()
     head = _check_tree(repo)
     sys.path.insert(0, str(repo))
+
+    from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
+
+    try:  # the check stance_gate_report.py makes: never write inside a run directory or a checkpoint's stage
+        refuse_output_inside_run(args.out.resolve().parent, [args.model, args.vecnorm])
+    except ResultBundleError as exc:
+        raise SystemExit(str(exc)) from exc
 
     import numpy as np
 
@@ -201,7 +223,19 @@ def main() -> int:
     hold = None
     if args.hold:
         source = json.loads(args.hold_from_report.read_text(encoding="utf-8"))
-        cell = sr.heading_zero_panel(source) if source.get("headings") else source
+        if source.get("headings"):
+            if source.get("schema") != sr.STANCE_HEADING_REPORT_SCHEMA:
+                raise SystemExit(f"refusing: {args.hold_from_report} is not a {sr.STANCE_HEADING_REPORT_SCHEMA} report")
+            if args.model:
+                recorded = (source.get("handoff") or {})
+                wanted = {"checkpoint_sha256": _sha256(args.model), "normalization_sha256": _sha256(args.vecnorm)}
+                if any(recorded.get(key) != value for key, value in wanted.items()):
+                    raise SystemExit(f"refusing: {args.hold_from_report} scored another checkpoint ({recorded})")
+            cell = sr.heading_zero_panel(source)
+        elif args.scripted_oscillation is not None:
+            cell = source  # the rehearsal's positive control holds its own control panel's mean
+        else:
+            raise SystemExit(f"refusing: {args.hold_from_report} is not a certificate report")
         actions = sr.constant_hold_actions(cell)
         handoff, ramp = HOLD_VARIANTS[args.hold]
         hold = sr.ConstantHold(
@@ -266,7 +300,8 @@ def main() -> int:
         row["reasons"] = list(decision.episode_reasons[index])
         row["touchdown_rate_per_foot"] = dict(zip(feet, rates))
         mean_rate = float(np.mean(rates))
-        if math.isfinite(row["touchdown_rate"]) and abs(mean_rate - row["touchdown_rate"]) > 1e-9:
+        finite = math.isfinite(row["touchdown_rate"])
+        if finite != math.isfinite(mean_rate) or (finite and abs(mean_rate - row["touchdown_rate"]) > 1e-9):
             raise SystemExit(
                 f"per-foot check failed on episode {index}: mean {mean_rate!r} != touchdown_rate {row['touchdown_rate']!r}"
             )
@@ -284,6 +319,10 @@ def main() -> int:
             )
             for field in FIELDS
         },
+        "n_finite": {
+            field: sum(isinstance(row[field], (int, float)) and math.isfinite(row[field]) for row in rows)
+            for field in FIELDS
+        },
         "touchdown_rate_per_foot_median": {
             foot: _median([row["touchdown_rate_per_foot"][foot] for row in rows]) for foot in feet
         },
@@ -295,6 +334,9 @@ def main() -> int:
         "report_only": True,
         "not_a_verdict": "a probe panel at one heading; it certifies nothing and changes no bar",
         "repo_head": head,
+        "tool_sha256": _sha256(__file__),
+        "model_sha256": _sha256(args.model) if args.model else None,
+        "vecnorm_sha256": _sha256(args.vecnorm) if args.vecnorm else None,
         "judged_commit_tree": JUDGED_COMMIT,
         "task_sha256": stage_task_fingerprint(model_id, 1, env_kwargs=env_kwargs, plant_identity=plant)["task_sha256"],
         "model": args.model,
