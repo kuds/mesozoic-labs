@@ -1,0 +1,9 @@
+OK      seed42 01_stance/models/robust_best_model.zip sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3 (and handoff_choice checkpoint_sha256)
+OK      seed42 01_stance/models/robust_best_model_vecnorm.pkl sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62 (and handoff_choice normalization_sha256)
+OK      seed42 01_stance/stance_heading_panel_selected.csv sha256:b8490ec779d2faa5e8703e955762b5d2c7c3c0c267a8e3f796b461ad1b5e066d
+OK      seed42 01_stance/stance_heading_report.json sha256:d9f815b6a3ffc5a0b9289aefc2e83166d163209d326409a958eff13e52dd5984
+OK      seed43 01_stance/models/robust_best_model.zip sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929 (and handoff_choice checkpoint_sha256)
+OK      seed43 01_stance/models/robust_best_model_vecnorm.pkl sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066 (and handoff_choice normalization_sha256)
+OK      seed43 01_stance/stance_heading_panel_selected.csv sha256:7cc9d58997b81b2a540ae03850c9d6ed2d84dd734d903b556e71d25f47e7d19d
+OK      seed43 01_stance/stance_heading_report.json sha256:7d4859ec85abcd172dadb175f80d6ae5097e0cebe1a7b58dd1e8565f2b905406
+V0: 8 files, 0 differ

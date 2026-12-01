@@ -1,0 +1,11 @@
+filter_25hz start 2026-12-01T13:59:31Z end 2026-12-01T14:02:43Z exit 0
+control start 2026-12-01T13:59:31Z end 2026-12-01T14:02:49Z exit 0
+filter_1hz start 2026-12-01T14:02:49Z end 2026-12-01T14:05:44Z exit 0
+filter_2p5hz start 2026-12-01T14:02:43Z end 2026-12-01T14:05:46Z exit 0
+trace start 2026-12-01T14:05:44Z end 2026-12-01T14:06:04Z exit 0
+noise_off start 2026-12-01T13:59:31Z end 2026-12-01T14:17:25Z exit 1
+certificate start 2026-12-01T13:59:31Z end 2026-12-01T14:18:07Z exit 1
+spectra start 2026-12-01T14:18:07Z end 2026-12-01T14:18:08Z exit 0
+hold_after_settle_ramped start 2026-12-01T14:18:07Z end 2026-12-01T14:20:28Z exit 0
+hold_after_settle start 2026-12-01T14:18:07Z end 2026-12-01T14:20:32Z exit 0
+hold_from_reset start 2026-12-01T14:18:07Z end 2026-12-01T14:20:32Z exit 0

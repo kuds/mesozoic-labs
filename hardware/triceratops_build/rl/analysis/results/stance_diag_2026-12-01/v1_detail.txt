@@ -1,0 +1,60 @@
+== seed42
+stance_heading_panel_selected.csv against stance_heading_panel_selected.csv:
+  length                              240/240 equal   largest difference 0
+  all_feet_support                    200/240 equal   largest difference 0.0307
+  touchdown_rate                      200/240 equal   largest difference 0.512
+  window_displacement_m                 0/240 equal   largest difference 0.0238
+  min_foot_load_share                   0/240 equal   largest difference 0.00388
+  settle_peak_floor_force_bw            0/240 equal   largest difference 1.16e-06
+  settle_airborne_substeps            240/240 equal   largest difference 0
+  episode_yaw_change_deg                0/240 equal   largest difference 7.16
+  max_actuator_saturation_fraction    240/240 equal   largest difference 0
+  foot_on_foot_fraction               240/240 equal   largest difference 0
+  phantom_support_fraction            240/240 equal   largest difference 0
+  nonfoot_load_fraction               240/240 equal   largest difference 0
+  flight_fraction                     228/240 equal   largest difference 0.00205
+  window_airborne_substeps            200/240 equal   largest difference 42
+  window_peak_floor_force_bw            0/240 equal   largest difference 1.14
+  settle_touchdowns                   240/240 equal   largest difference 0
+  max_foot_slide_m                      0/240 equal   largest difference 0.0477
+reproduced closely? (each heading's clean count; the 0 degree medians, relative to the first file)
+  heading -90: clean 0 / 0
+  heading -45: clean 0 / 0
+  heading +0: clean 0 / 0
+  heading +45: clean 0 / 0
+  heading +90: clean 0 / 0
+  heading +180: clean 0 / 0
+  0 deg median touchdown_rate               7.60758 / 7.57556  relative 0.0042  ok
+  0 deg median all_feet_support             0.318648 / 0.317623  relative 0.0032  ok
+  0 deg median window_displacement_m        0.0662226 / 0.0640729  relative 0.0325  OUTSIDE 2 %
+  0 deg median settle_peak_floor_force_bw   2.97577 / 2.97577  relative 0.0000  ok
+== seed43
+stance_heading_panel_selected.csv against stance_heading_panel_selected.csv:
+  length                              240/240 equal   largest difference 0
+  all_feet_support                    208/240 equal   largest difference 0.0102
+  touchdown_rate                      208/240 equal   largest difference 0.192
+  window_displacement_m                 0/240 equal   largest difference 0.0137
+  min_foot_load_share                   0/240 equal   largest difference 0.000534
+  settle_peak_floor_force_bw            0/240 equal   largest difference 1.18e-06
+  settle_airborne_substeps            240/240 equal   largest difference 0
+  episode_yaw_change_deg                0/240 equal   largest difference 1.54
+  max_actuator_saturation_fraction    240/240 equal   largest difference 0
+  foot_on_foot_fraction               240/240 equal   largest difference 0
+  phantom_support_fraction            240/240 equal   largest difference 0
+  nonfoot_load_fraction               240/240 equal   largest difference 0
+  flight_fraction                     240/240 equal   largest difference 0
+  window_airborne_substeps            216/240 equal   largest difference 5
+  window_peak_floor_force_bw            0/240 equal   largest difference 0.42
+  settle_touchdowns                   240/240 equal   largest difference 0
+  max_foot_slide_m                      0/240 equal   largest difference 0.0137
+reproduced closely? (each heading's clean count; the 0 degree medians, relative to the first file)
+  heading -90: clean 0 / 0
+  heading -45: clean 0 / 0
+  heading +0: clean 0 / 0
+  heading +45: clean 0 / 0
+  heading +90: clean 0 / 0
+  heading +180: clean 0 / 0
+  0 deg median touchdown_rate               5.75051 / 5.75051  relative 0.0000  ok
+  0 deg median all_feet_support             0.521516 / 0.521516  relative 0.0000  ok
+  0 deg median window_displacement_m        0.0497089 / 0.0492161  relative 0.0099  ok
+  0 deg median settle_peak_floor_force_bw   2.57197 / 2.57197  relative 0.0000  ok

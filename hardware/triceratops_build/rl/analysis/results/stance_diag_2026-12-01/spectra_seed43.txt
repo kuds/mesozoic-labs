@@ -1,0 +1,15 @@
+seed43 trace: 4 episodes (episode_trace_seed3042, episode_trace_seed3043, episode_trace_seed3044, episode_trace_seed3045), window steps [976, 976, 976, 976], band [15.0, 25.0] Hz
+  joint         cmd rms       peak Hz (4 eps)    band share
+  fl_roll        0.0940[21.3, 16.8, 11.3, 20.7]         0.606
+  fl_pitch       0.0680[23.1, 19.4, 20.2, 17.0]         0.696
+  fl_flexion     0.1079[20.2, 18.8, 18.6, 21.8]         0.793
+  fr_roll        0.1160[24.3, 17.0, 24.3, 19.7]         0.689
+  fr_pitch       0.0828[20.2, 24.6, 24.5, 24.4]         0.704
+  fr_flexion     0.0982[11.2, 10.9, 11.3, 12.0]         0.335
+  rl_roll        0.0987[21.2, 8.0, 24.3, 22.1]         0.496
+  rl_pitch       0.0900[24.9, 23.8, 20.1, 24.2]         0.797
+  rl_flexion     0.0699[24.4, 22.8, 16.6, 21.4]         0.764
+  rr_roll        0.1064[25.0, 24.0, 16.6, 21.7]         0.630
+  rr_pitch       0.0739[20.2, 20.0, 16.6, 19.7]         0.716
+  rr_flexion     0.0674[11.8, 18.3, 13.9, 16.9]         0.607
+  leg share of 15-25 Hz command power (mean of 4 episodes): {'fl': 0.278, 'fr': 0.274, 'rl': 0.234, 'rr': 0.214}

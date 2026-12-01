@@ -1,0 +1,45 @@
+V5: certificate reports end in GATE: FAIL, and no Python error in any job log
+seed42 certificate: GATE: FAIL
+seed42 noise_off: GATE: FAIL
+seed42 tracebacks: 0
+seed43 certificate: GATE: FAIL
+seed43 noise_off: GATE: FAIL
+seed43 tracebacks: 0
+== seed42
+V1 (run's CSV against the local one):
+  stamps: 9 equal; task sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82 / sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82
+17 fields, 240 rows: 1572 values differ
+reproduced closely? (each heading's clean count; the 0 degree medians, relative to the first file)
+reproduced closely: no
+V1 exit 1
+V2 (control against the local certificate's 0 degree rows):
+17 fields, 40 rows: all equal
+V2 exit 0
+V4:
+< observation_noise_eval = true                    # D37
+> observation_noise_eval = false                   # D37
+task                sha256:35ba9ec45dd43577200c134936830e89e50d7b735b32c3478052919db0fa7a78
+gate                sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d
+17 fields, 240 rows: 2550 values differ
+the other task's rows differ from these: the setting took effect
+V4 exit 0
+== seed43
+V1 (run's CSV against the local one):
+  stamps: 9 equal; task sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82 / sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82
+17 fields, 240 rows: 1528 values differ
+reproduced closely? (each heading's clean count; the 0 degree medians, relative to the first file)
+reproduced closely: yes
+V1 exit 3
+V2 (control against the local certificate's 0 degree rows):
+17 fields, 40 rows: all equal
+V2 exit 0
+V4:
+< observation_noise_eval = true                    # D37
+> observation_noise_eval = false                   # D37
+task                sha256:35ba9ec45dd43577200c134936830e89e50d7b735b32c3478052919db0fa7a78
+gate                sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d
+17 fields, 240 rows: 2412 values differ
+the other task's rows differ from these: the setting took effect
+V4 exit 0
+V3 (statue):
+statue clean 40 / 40 full 40 task sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82 tool sha256:e8ac45c5de45f273

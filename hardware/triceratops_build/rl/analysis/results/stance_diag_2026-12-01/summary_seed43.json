@@ -1,0 +1,270 @@
+{
+ "directory": "/tmp/claude-0/-home-user-mesozoic-labs/ccd22965-ed7a-50aa-9e57-30e96c9784a3/scratchpad/stance_diag/out/seed43",
+ "checkpoint_sha256": "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+ "classes": {
+  "control": "-",
+  "filter 25 Hz (mild)": "R",
+  "filter 2.5 Hz": "S",
+  "filter 1.0 Hz": "S",
+  "hold after settle": "S",
+  "hold after settle, ramped": "S",
+  "hold from reset": "S",
+  "statue (zero action)": "S",
+  "noise off (certificate, 0 deg cell)": "S"
+ },
+ "answers": {
+  "a": "S",
+  "b": "S",
+  "c": "S"
+ },
+ "panels": {
+  "control": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 5.7505122950819665,
+   "support": 0.5215163934426229,
+   "displacement": 0.049216098963694145,
+   "settle_peak": 2.57197368641019,
+   "yaw": 11.237865530345761,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 6.378073770491803,
+    "fl": 5.86577868852459,
+    "rr": 6.480532786885246,
+    "rl": 4.072745901639344
+   },
+   "identity": [
+    "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+    "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.09162180144822017,
+   "freq": 17.999802772211357
+  },
+  "filter 25 Hz (mild)": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 2.8624487704918034,
+   "support": 0.7448770491803278,
+   "displacement": 0.026514902393232915,
+   "settle_peak": 2.345300183213351,
+   "yaw": 5.808752080848228,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 3.048155737704918,
+    "fl": 2.5614754098360657,
+    "rr": 3.0225409836065573,
+    "rl": 2.5870901639344264
+   },
+   "identity": [
+    "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+    "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.05615263923557865,
+   "freq": 15.625778330840843
+  },
+  "filter 2.5 Hz": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.0,
+   "support": 1.0,
+   "displacement": 0.002179450727325593,
+   "settle_peak": 1.5875446096704096,
+   "yaw": 0.4813131730041956,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.0,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.0
+   },
+   "identity": [
+    "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+    "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.019114216582156097,
+   "freq": 13.028081425607805
+  },
+  "filter 1.0 Hz": {
+   "n": 40,
+   "full": 40,
+   "clean": 3,
+   "touchdown": 0.0,
+   "support": 1.0,
+   "displacement": 0.0011989637495076122,
+   "settle_peak": 1.3086629600547863,
+   "yaw": 0.48693114204980303,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.0,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.0
+   },
+   "identity": [
+    "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+    "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.01169655256620336,
+   "freq": 12.69454453607597
+  },
+  "hold after settle": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.012807377049180328,
+   "support": 1.0,
+   "displacement": 0.001022302450591422,
+   "settle_peak": 2.57197368641019,
+   "yaw": 0.7130995854717281,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.0,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.0
+   },
+   "identity": [
+    "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+    "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 9.524036749918877e-09,
+   "freq": NaN
+  },
+  "hold after settle, ramped": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.032018442622950824,
+   "support": 0.9912909836065573,
+   "displacement": 0.0027207138823745164,
+   "settle_peak": 2.57197368641019,
+   "yaw": 0.7570842365330348,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.05122950819672131,
+    "fl": 0.05122950819672131,
+    "rr": 0.05122950819672131,
+    "rl": 0.05122950819672131
+   },
+   "identity": [
+    "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+    "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.01154930677558572,
+   "freq": 1.1383748436222605
+  },
+  "hold from reset": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.0,
+   "support": 1.0,
+   "displacement": 0.0017496547433617873,
+   "settle_peak": 1.0074274581792824,
+   "yaw": 0.14454505076287133,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.0,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.0
+   },
+   "identity": [
+    "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+    "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.0009781753504065644,
+   "freq": 1.5950372542889506
+  },
+  "statue (zero action)": {
+   "n": 40,
+   "full": 40,
+   "clean": 40,
+   "touchdown": 0.0,
+   "support": 1.0,
+   "displacement": 0.00010513038988650987,
+   "settle_peak": 1.0069457855287425,
+   "yaw": 0.14238370993717714,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.0,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.0
+   },
+   "identity": [
+    null,
+    null,
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.0,
+   "freq": NaN
+  },
+  "noise off (certificate, 0 deg cell)": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.0,
+   "support": 1.0,
+   "displacement": 0.012055217169427621,
+   "settle_peak": 2.0022388427259776,
+   "yaw": 1.6509435522319893,
+   "n_finite_min": 40,
+   "per_foot": null,
+   "ac_rms": null,
+   "freq": null
+  }
+ },
+ "certificate": {
+  "task_sha256": "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82",
+  "gate_sha256": "sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d",
+  "checkpoint_sha256": "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+  "normalization_sha256": "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+  "n_clean_seeds": 0,
+  "n_seeds": 40,
+  "clean_seed_lcb": 0.0,
+  "per_heading_clean": {
+   "-90": 0,
+   "-45": 0,
+   "+0": 0,
+   "+45": 0,
+   "+90": 0,
+   "+180": 0
+  }
+ },
+ "noise_off": {
+  "task_sha256": "sha256:35ba9ec45dd43577200c134936830e89e50d7b735b32c3478052919db0fa7a78",
+  "gate_sha256": "sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d",
+  "checkpoint_sha256": "sha256:da41641d482088f91369e02825917dd8f4b1106c7cdb67c549e7351baa191929",
+  "normalization_sha256": "sha256:0d0cb5cad8b4e40f467cd4d99902f9ac2df5d601e308519c2266a74e330e4066",
+  "n_clean_seeds": 0,
+  "n_seeds": 40,
+  "clean_seed_lcb": 0.0,
+  "per_heading_clean": {
+   "-90": 0,
+   "-45": 0,
+   "+0": 0,
+   "+45": 0,
+   "+90": 0,
+   "+180": 0
+  }
+ }
+}

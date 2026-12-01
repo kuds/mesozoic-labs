@@ -1,0 +1,9 @@
+seed43: per-episode bars failed (episodes of 40), report only: shown, not read
+  control                    {'min_all_feet_support': 40, 'max_touchdown_rate': 40, 'max_window_displacement_m': 40, 'max_settle_airborne_substeps': 6, 'max_settle_peak_floor_force_bw': 40}
+  filter_25hz                {'min_all_feet_support': 40, 'max_touchdown_rate': 40, 'max_window_displacement_m': 40, 'max_settle_peak_floor_force_bw': 40}
+  filter_2p5hz               {'max_window_displacement_m': 39, 'max_settle_peak_floor_force_bw': 40}
+  filter_1hz                 {'max_window_displacement_m': 30, 'max_settle_peak_floor_force_bw': 29}
+  hold_after_settle          {'max_window_displacement_m': 28, 'max_settle_airborne_substeps': 6, 'max_settle_peak_floor_force_bw': 40}
+  hold_after_settle_ramped   {'min_all_feet_support': 18, 'max_window_displacement_m': 38, 'max_settle_airborne_substeps': 6, 'max_settle_peak_floor_force_bw': 40}
+  hold_from_reset            {'max_window_displacement_m': 40}
+  noise_off (0 deg cell)     {'max_window_displacement_m': 35, ' max_settle_peak_floor_force_bw': 35, 'max_settle_peak_floor_force_bw': 5, ' max_settle_airborne_substeps': 2}
