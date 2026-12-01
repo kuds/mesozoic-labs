@@ -54,8 +54,9 @@ verdict changed: both runs' FAIL verdicts stand.
     support 0.5215 / 0.5215, displacement 0.04971 / 0.04922 m (0.99 %), settle peak 2.572 / 2.572. "reproduced
     closely: yes", exit 3: its probes are compared with the local control only.
   - What differs: the settle (steps 0-23) is the same in both to about 1e-6 body weights, and the episode lengths,
-    settle airborne steps and touchdowns, saturation and the three guards are equal in every row; the window figures
-    drift apart after it. That fits the floating-point drift the sheet allowed for between Colab's machine and this
+    settle airborne steps and touchdowns, saturation and three of the four guards (contact between legs, phantom
+    support, non-foot load) are equal in every row; the fourth guard, the turn, differs in every row (up to 7.2
+    degrees in seed 42, 1.5 in seed 43), and the window figures drift apart after the settle. That fits the floating-point drift the sheet allowed for between Colab's machine and this
     one (section 5, V1); this run does not show it is the cause (v1_detail.txt).
 - **V2**: the control panel against the local certificate's 0 degree rows: "17 fields, 40 rows: all equal", both
   checkpoints.
@@ -67,7 +68,8 @@ verdict changed: both runs' FAIL verdicts stand.
 
 Classes in the tables below (sheet 3.1): S stepping stops (touchdowns at most 0.25 a foot a second and support at
 least 0.98); L little stepping, low support; R touchdowns at most half the control's; W worse; U none of these (fewer
-touchdowns but not halved counts as U); F falls. A class reads touchdowns and support only.
+touchdowns but not halved counts as U); F falls. A class reads only how many episodes reach the horizon, the
+touchdowns and the support.
 
 ## Seed 43 (the 600,000-step checkpoint), heading 0, 40 episodes from seed 3042
 
@@ -141,7 +143,9 @@ control (stance_probe_summary.py; summary_seed42.txt; identity checks 7/7):
   reading about the cause".
 - Touchdowns per foot (median, a second; front right, front left, rear right, rear left): control 10.96, 2.69, 2.69,
   13.78; filter 25 Hz 7.53, 0.77, 0.20, 8.73; filter 2.5 Hz 1.08, 0, 0, 1.10; filter 1.0 Hz 0.08, 0, 0, 0.13; holds
-  after settle 0.05, 0, 0, 0.05; hold from reset 0. What stepping is left stays on the diagonal pair. Shown, not read.
+  after settle 0.05, 0, 0, 0.05; hold from reset 0. What stepping is left stays mostly on the diagonal pair (front
+  left still 0.77 under the 25 Hz filter; only the diagonal pair under the 2.5 and 1.0 Hz filters and the holds after
+  settle). Shown, not read.
 - Bars still failing (episodes of 40; criteria_seed42.txt): hold from reset: the lightest foot's load share only (40,
   median 0.085 against 0.17). Filter 1.0 Hz: displacement 39, load share 40, settle peak 35, support 11, touchdowns
   4. Filter 2.5 Hz: support 38, touchdowns 35, displacement 40, load share 40, settle peak 40. Holds after settle:
@@ -157,16 +161,21 @@ control (stance_probe_summary.py; summary_seed42.txt; identity checks 7/7):
 
 ## What this does not show (the sheet's 3.5, for both seeds)
 
-- The probes are rolled at heading 0 only (the noise-off certificate excepted); 40 episodes a panel, read on medians:
-  enough to see a class, not to give a bound.
+- The probes are rolled at heading 0 only (the noise-off certificate excepted); the certificate needs all six. 40
+  episodes a panel, read on medians: enough to see a class, not to give a bound.
 - The 2.5 and 1.0 Hz filters cut everything above about 1-2.5 Hz more and more, not the 18-20 Hz rhythm alone (the
   2.5 Hz filter alone still passes about a third at 6-7 Hz): an S or R says content above the cutoff carries the
-  stepping, not which band. A filter also adds lag.
-- The held pose is the mean command; on this robot the command maps to servo targets in a straight line.
+  stepping, not which band. A filter also adds lag; it cannot separate "needs bandwidth" from "cannot take lag".
+- The held pose is the mean command; on this robot the command maps to servo targets in a straight line, and no
+  actuator saturated in either run, so the mean command gives the mean target.
+- The after-settle holds carry the policy's own steps 0-23 in their settle bars, and the ramped one blends from one
+  instant of the policy's command (3.2 b).
+- The action figures of a probe describe the command after the probe's change, not the policy's raw output.
 - The policy and its observation scaling were learned with the noise on: (c) cannot separate "the noise drives the
   steps" from "the policy acts differently on steadier inputs", and it shows what the noise does, not what a policy
   trained without it would do.
-- The positive control of the sheet's section 8 was open loop; a trained policy can react to a filter or a hold.
+- The positive control of the sheet's section 8 was open loop; a trained policy can react to a filter or a hold. Its
+  held pose was about the home pose.
 - (d) uses four episodes and the command only, with no foot data in the trace.
 - All of it is simulation: nothing here says how the physical robot would stand.
 
@@ -174,10 +183,11 @@ control (stance_probe_summary.py; summary_seed42.txt; identity checks 7/7):
 
 rl/analysis/results/stance_diag_2026-12-01/: v0.txt, checks.txt, v1_detail.txt, jobs_seed42.txt, jobs_seed43.txt,
 run.log, summary_seed42 and summary_seed43 (.txt and .json), combine.txt, criteria_seed42.txt and criteria_seed43.txt
-(the latter's noise-off line regenerated after the independent check, which found its reasons split without
-stripping; the figures are unchanged), spectra_seed42 and spectra_seed43 (.txt and .json), statue.json, and the
+(the latter regenerated after the independent check, which found its noise-off reasons split without stripping:
+that line now reads displacement 35, settle peak 40, settle airborne 2 in place of 35, 35 + 5, 2, and every other line
+now also shows the lightest foot's load-share median; the counts in this note are unchanged), spectra_seed42 and spectra_seed43 (.txt and .json), statue.json, and the
 working copy's three records. The checkpoints, the full panels and traces stay in the container's scratch area
 (stance_diag/), never committed.
 
-This note was checked independently after it was written (figures against the files; the sheet's rules and labels),
-and fixed (1 Dec 2026).
+This note was checked independently after it was written (figures against the files; the sheet's rules and labels;
+27 findings, none high), fixed, checked again (5 low findings, every figure confirmed) and fixed (1 Dec 2026).
