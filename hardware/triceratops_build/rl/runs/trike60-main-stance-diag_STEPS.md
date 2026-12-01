@@ -315,25 +315,32 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
 
 ## 8. CHECKS OF THIS SHEET
 
-  - The rehearsal on the committed tools (1 Dec 2026, 02:26-02:46 UTC), as 4.3-4.7 prescribe: a throwaway clone of
-    this branch at c72b35d5 in the scratch area; the statue; stance_diag_run.sh on a policy made here (a PPO of the
-    stance's own settings, trained 4,096 steps with the repository's training code), 40 episodes; then
-    stance_probe_summary.py one. Results:
-      - the runner: every job exit 0 (the stand-in passes the certificate, so exit 0 there), 17 min 1 s from the first job
-        to the last hold; logs/tools_commit.txt c72b35d5e1fa6e6ea29c5dafe462d4b46803e164; the statue panel 2 min.
+  - The rehearsal on the tools as committed at 2349805b (1 Dec 2026, 03:08-03:31 UTC), as 4.3-4.7 prescribe: the
+    working copy's record before (03:07:58: no changed file, HEAD 2349805b); a throwaway clone of this branch at
+    2349805b in the scratch area; the statue; stance_diag_run.sh on a policy made here (a PPO of the stance's own
+    settings, trained 4,096 steps with the repository's training code), 40 episodes; stance_probe_summary.py one;
+    the checks V2 and V4; the working copy's record after (03:31:25: no changed file, HEAD 2349805b); the clone
+    deleted. Results:
+      - the runner: every job exit 0 (the stand-in passes the certificate, so exit 0 there), 16 min 30 s from the
+        first job to the last hold; logs/tools_commit.txt 2349805b92ea4485c465d89f1982147b6393df64; the statue panel
+        about 2 min.
       - V2: "17 fields, 40 rows: all equal", exit 0. V3: the statue 40/40 clean.
       - V4: the noise-off copy differs from stance.toml in line 35 only ("observation_noise_eval = true" to
         "false"); its report head names task sha256:35ba9ec4... and gate sha256:182fd039...; compare --other-task:
         "17 fields, 240 rows: 1440 values differ ... the setting took effect", exit 0.
-      - The summary: identity checks 5/5; every panel S, 40/40 clean, median touchdown rate 0 and support 1.000 (the
+      - The summary: identity checks 7/7; every panel S, 40/40 clean, median touchdown rate 0 and support 1.000 (the
         barely trained policy stands like the statue); answers (a) S, (b) S, (c) S; both certificates 40/40 seeds
-        clean. The combine mode, tried on this summary and an altered copy, read a shared answer and refused two
-        different answers and one checkpoint twice. This checks the plumbing, not whether the probes can see
-        stepping: the positive control does that (below).
-      - The local certificate rows are equal, 240 of 240 rows and 17 of 17 fields, to the first rehearsal's, which
-        ran with stable-baselines3 2.9.2 and gymnasium 1.4.0: those versions did not change the rollouts here.
-      - The working copy was unchanged throughout (no file changed, HEAD c72b35d5 before and after).
-  - The positive control on the committed tools (1 Dec 2026, about 02:45-02:50 UTC, the same clone):
+        clean. This checks the plumbing, not whether the probes can see stepping: the positive control does that.
+      - The local certificate's 240 rows equal, in all 17 fields, the previous rehearsal's (on the tools of c72b35d5)
+        and the first one's (which ran with stable-baselines3 2.9.2 and gymnasium 1.4.0): neither the tool changes
+        nor those library versions changed the rollouts here.
+  - The summary tool's other paths, tried on copies of the rehearsal folder: with a filter panel and the noise-off
+    folder removed, it shows them "missing" and answers (a) and (c) "not read (missing panel)", (b) S; with the
+    noise-on certificate CSV put in the noise-off folder, it refuses ("the CSV's task_sha256 is not its report's");
+    combine, on this summary and an altered copy, read a shared answer, gave "differs between the seeds" with no
+    reading for two different answers, and refused one checkpoint given twice. The compare tool refuses a control
+    panel that records no checkpoint ("the probe's None").
+  - The positive control on the same tools (1 Dec 2026, about 03:27-03:31 UTC, the same clone):
     stance_floor_probe.py --scripted-oscillation 19 0.17 (the statue's command plus a 19 Hz sine of amplitude 0.17
     on every joint, rms 0.12, each joint with its own fixed phase), 40 episodes from 3042 at 0 degrees, with each
     probe change; classes by stance_probe_summary.py's classify, against the shake as control:
@@ -345,22 +352,37 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
         hold after settle            S     40     0       0.0256     0.999     0.000858        2.81
         hold after settle, ramped    L     40     0       0.0384     0.956     0.00202         2.81
         hold from reset              S     40    40       0          1.000     0.000105        1.01
-    Answer (a) S; (b) S. The panels register the stepping and its removal: a filter below the shake's frequency, or
-    the mean pose held from reset or switched in at once, stops it; the mild 25 Hz cut reduces it; the ramped
-    after-settle hold keeps little stepping but loses support during its ramp (L). Every value equals the first
-    positive control's (800 of 800 in the control panel). The shake alone, open loop, gives a failure much like the
-    two runs' (6.2 touchdowns a foot a second, support 0.51, 93 mm, 2.8 body weights, against the runs' 5.8-7.6,
-    0.32-0.52, 50-66 mm and 2.6-3.0: certificate 0 degree medians, runs/trike60-main-stance_MIDRUN_2026-11-30.md,
-    "The two runs side by side", 30 Nov 2026): a rehearsal observation, not a result about the checkpoints. Question
-    (c) has no positive control (the noise-off run needs a policy that reads its sensors); V4 checks that its setting
-    takes effect.
-  - The first rehearsal and positive control (1 Dec 2026, about 01:05-01:30 UTC) ran on the tools before and between
-    their first commits; their figures are the same as above, and they are kept as history in the scratch area.
-  - The independent check (1 Dec 2026, three lenses: the tools' code, the sheet's facts, the readings and rules): 49
-    findings, 3 high (class R decided on touchdowns alone; no reading for mixed filter classes, and 3.3 unclear on
-    what "the same class" means; the reason given for the change to (b) contradicted by the positive control's own
-    figures), 15 medium, 31 low. All are fixed in this version.
+    Answers (a) S, (b) S. Every value equals the previous positive control's (5,320 of 5,320 row values over the
+    seven panels) and the first one's. The panels register the stepping and its removal: a filter below the shake's
+    frequency, or the mean pose held from reset or switched in at once, stops it; the mild 25 Hz cut reduces it;
+    the ramped after-settle hold keeps little stepping but loses support during its ramp (L). The shake alone, open
+    loop, gives a failure much like the two runs' (6.2 touchdowns a foot a second, support 0.51, 93 mm, 2.8 body
+    weights, against the runs' 5.8-7.6, 0.32-0.52, 50-66 mm and 2.6-3.0: certificate 0 degree medians,
+    runs/trike60-main-stance_MIDRUN_2026-11-30.md, "The two runs side by side", 30 Nov 2026): a rehearsal
+    observation, not a result about the checkpoints. Question (c) has no positive control (the noise-off run needs
+    a policy that reads its sensors); V4 checks that its setting takes effect.
+  - Earlier runs, kept as history in the scratch area, with the same figures: the first rehearsal and positive
+    control (about 01:05-01:30 UTC, on the tools before and between their first commits) and the second (about
+    02:26-02:50 UTC, on c72b35d5).
+  - The checks of this sheet and its tools (1 Dec 2026):
+      - The independent check, three lenses (the tools' code, the sheet's facts, the readings and rules): 49
+        findings, 3 high (class R decided on touchdowns alone; no reading for mixed filter classes, and 3.3 unclear
+        on what "the same class" means; the reason given for the change to (b) contradicted by the positive
+        control's own figures), 15 medium, 31 low. All fixed in c72b35d5.
+      - A narrow recheck of those fixes, two lenses: 23 findings, none high, 6 medium (among them: the summary did
+        not check a certificate's rows against its own report, so a misplaced file could have given (c) a wrong
+        class; one missing side panel stopped every answer; (c)'s readings named one cause where 3.5 allows two;
+        section 8's list of changes was incomplete), 17 low. All fixed in 2349805b and in this version.
   - Changes before FINAL, made after the rehearsal or the positive control but before any checkpoint was opened:
-    the 25 Hz row became the mild end of three cutoffs (it is not transparent at the 50 Hz control rate); (b) is read
-    on hold from reset (3.2 b, with the reason); the classes L and W were added and (a) is read on the pair of cutoffs
-    (from the independent check); stable-baselines3 2.9.0 and gymnasium 1.3.0 were installed to match constraints.txt.
+      - the 25 Hz row became the mild end of three cutoffs (it is not transparent at the 50 Hz control rate; its
+        earlier wording, a "sanity row", was not committed);
+      - (b) is read on hold from reset (3.2 b, with the reason, and the first reason recorded as replaced), and a
+        difference in the ramped hold's class alone is put down to its ramp;
+      - from the independent check: the classes L and W were added and S renamed "stepping stops"; (a) is read on
+        the pair of cutoffs and its readings name "content above the cutoff", not "the fast rhythm"; (b) gives no
+        reading for L, R, U or W, (c) none for F, L or W; 3.3 compares answers per question, reads only an answer
+        that has a reading, and names no cause when only one checkpoint passes the checks (it compared classes
+        before); 3.6 applies from FINAL (it applied from the first probe row seen);
+      - from the recheck: (c)'s S and R readings name both possible causes; a missing panel leaves only its question
+        unread (V5);
+      - stable-baselines3 2.9.0 and gymnasium 1.3.0 were installed to match constraints.txt.
