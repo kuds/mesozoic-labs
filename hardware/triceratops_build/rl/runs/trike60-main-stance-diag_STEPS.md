@@ -3,12 +3,17 @@ checkpoints the first stances were judged on (runs trike60-main-stance1, seed 42
 3b6b4576; both FAIL, read in runs/trike60-main-stance_MIDRUN_2026-11-30.md). It is next step 1 of that note. The owner
 asked for this sheet on 1 Dec 2026; the diagnostic runs only after the owner's go on the FINAL sheet.
 
-THE LEAD'S CHECKS BEFORE USE: section 8.
+THE LEAD'S CHECKS BEFORE USE (1 Dec 2026), all in section 8: three rehearsals and three positive controls on a
+policy made here, the last on the tools of 2349805b from a throwaway clone, with every value equal across them; an
+independent check of the sheet and its tools (three lenses, 49 findings, 3 high), a narrow recheck of the fixes (two
+lenses, 23 findings, none high), and a final check (4 low findings, none high or medium), all fixed; a smoke run of
+the runner at 0eaf31f4, the tools as they stand. The tools for the run are those of the commit this sheet is FINAL
+at; the runner records it.
 -->
 
 # Triceratops 60 cm: why the robot's stance steps in place. A diagnostic, report only. The steps.
 
-*** DRAFT, 1 Dec 2026. Not to be run before it is marked FINAL and you say go. ***
+*** FINAL, 1 Dec 2026. It runs only after you say go. ***
 
 Everything here is a simulation. Nothing touches the robot, nothing is trained, and nothing is judged: no bar is
 changed, no verdict is given or taken back, and the two runs' FAIL verdicts stand (stance sheet 2.5). It runs in my
@@ -375,7 +380,16 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
       - A narrow recheck of those fixes, two lenses: 23 findings, none high, 6 medium (among them: the summary did
         not check a certificate's rows against its own report, so a misplaced file could have given (c) a wrong
         class; one missing side panel stopped every answer; (c)'s readings named one cause where 3.5 allows two;
-        section 8's list of changes was incomplete), 17 low. All fixed in 2349805b and in this version.
+        section 8's list of changes was incomplete), 17 low. All fixed in 2349805b and 35556b1e.
+      - A final check of those fixes and of this section against the rehearsal's files: all 23 fixed, the figures
+        of this section confirmed; 4 low findings (V4's stop did not keep (c) from the summary; the statue was said
+        to be checked for a checkpoint it has none of; the runner refused a symlinked clone; this section did not
+        say which folder the summary's other paths were tried on), all fixed in 0eaf31f4.
+      - The tools at 0eaf31f4 differ from the rehearsed 2349805b only by the runner's resolved path (pwd -P) and
+        wording. A smoke run at 0eaf31f4 (1 Dec 2026, 03:41-03:43 UTC; the stand-in policy, 2 episodes, the runner
+        called through a symlink to a throwaway clone): every job ran (the two certificates exit 1, a FAIL, as 2
+        episodes are fewer than the 40 the bound needs; every other job exit 0); the working copy's runner pointed at
+        that clone refused ("the tools in ... are not ...'s", exit 2); the working copy unchanged.
   - Changes before FINAL, made after the rehearsal or the positive control but before any checkpoint was opened:
       - the 25 Hz row became the mild end of three cutoffs (it is not transparent at the 50 Hz control rate; its
         earlier wording, a "sanity row", was not committed);
