@@ -304,10 +304,47 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
 
 ## 8. CHECKS OF THIS SHEET
 
-  - The rehearsal on the committed tools: (to be filled).
-  - The positive control on the committed tools: (to be filled).
-  - The first rehearsal and positive control (1 Dec 2026, 01:05-01:30 UTC) ran on the tools before and between their
-    first commits; they are kept as history in the scratch area and replaced by the two lines above.
+  - The rehearsal on the committed tools (1 Dec 2026, 02:26-02:46 UTC), as 4.3-4.7 prescribe: a throwaway clone of
+    this branch at c72b35d5 in the scratch area; the statue; stance_diag_run.sh on a policy made here (a PPO of the
+    stance's own settings, trained 4,096 steps with the repository's training code), 40 episodes; then
+    stance_probe_summary.py one. Results:
+      - the runner: every job exit 0 (the stand-in passes the certificate, so exit 0 there), 17 min 1 s from the first job
+        to the last hold; logs/tools_commit.txt c72b35d5e1fa6e6ea29c5dafe462d4b46803e164; the statue panel 2 min.
+      - V2: "17 fields, 40 rows: all equal", exit 0. V3: the statue 40/40 clean.
+      - V4: the noise-off copy differs from stance.toml in line 35 only ("observation_noise_eval = true" to
+        "false"); its report head names task sha256:35ba9ec4... and gate sha256:182fd039...; compare --other-task:
+        "17 fields, 240 rows: 1440 values differ ... the setting took effect", exit 0.
+      - The summary: identity checks 5/5; every panel S, 40/40 clean, median touchdown rate 0 and support 1.000 (the
+        barely trained policy stands like the statue); answers (a) S, (b) S, (c) S; both certificates 40/40 seeds
+        clean. The combine mode, tried on this summary and an altered copy, read a shared answer and refused two
+        different answers and one checkpoint twice. This checks the plumbing, not whether the probes can see
+        stepping: the positive control does that (below).
+      - The local certificate rows are equal, 240 of 240 rows and 17 of 17 fields, to the first rehearsal's, which
+        ran with stable-baselines3 2.9.2 and gymnasium 1.4.0: those versions did not change the rollouts here.
+      - The working copy was unchanged throughout (no file changed, HEAD c72b35d5 before and after).
+  - The positive control on the committed tools (1 Dec 2026, about 02:45-02:50 UTC, the same clone):
+    stance_floor_probe.py --scripted-oscillation 19 0.17 (the statue's command plus a 19 Hz sine of amplitude 0.17
+    on every joint, rms 0.12, each joint with its own fixed phase), 40 episodes from 3042 at 0 degrees, with each
+    probe change; classes by stance_probe_summary.py's classify, against the shake as control:
+        panel                      class  full  clean  touchdown/s  support  displacement m  settle peak BW
+        control (the shake)          -     40     0       6.18      0.514     0.0932          2.81
+        filter 25 Hz                 R     40     0       0.999     0.921     0.101           2.36
+        filter 2.5 Hz                S     40     0       0          1.000     0.000652        1.41
+        filter 1.0 Hz                S     40     2       0          1.000     0.00112         1.24
+        hold after settle            S     40     0       0.0256     0.999     0.000858        2.81
+        hold after settle, ramped    L     40     0       0.0384     0.956     0.00202         2.81
+        hold from reset              S     40    40       0          1.000     0.000105        1.01
+    Answer (a) S; (b) S. The panels register the stepping and its removal: a filter below the shake's frequency, or
+    the mean pose held from reset or switched in at once, stops it; the mild 25 Hz cut reduces it; the ramped
+    after-settle hold keeps little stepping but loses support during its ramp (L). Every value equals the first
+    positive control's (800 of 800 in the control panel). The shake alone, open loop, gives a failure much like the
+    two runs' (6.2 touchdowns a foot a second, support 0.51, 93 mm, 2.8 body weights, against the runs' 5.8-7.6,
+    0.32-0.52, 50-66 mm and 2.6-3.0: certificate 0 degree medians, runs/trike60-main-stance_MIDRUN_2026-11-30.md,
+    "The two runs side by side", 30 Nov 2026): a rehearsal observation, not a result about the checkpoints. Question
+    (c) has no positive control (the noise-off run needs a policy that reads its sensors); V4 checks that its setting
+    takes effect.
+  - The first rehearsal and positive control (1 Dec 2026, about 01:05-01:30 UTC) ran on the tools before and between
+    their first commits; their figures are the same as above, and they are kept as history in the scratch area.
   - The independent check (1 Dec 2026, three lenses: the tools' code, the sheet's facts, the readings and rules): 49
     findings, 3 high (class R decided on touchdowns alone; no reading for mixed filter classes, and 3.3 unclear on
     what "the same class" means; the reason given for the change to (b) contradicted by the positive control's own
