@@ -1,0 +1,25 @@
+/tmp/claude-0/-home-user-mesozoic-labs/ccd22965-ed7a-50aa-9e57-30e96c9784a3/scratchpad/stance_diag/out/seed42: report only, not a verdict (40 episodes from seed 3042 at 0 degrees, floor truth)
+  checkpoint sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3; task sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82; checks 7/7
+  panel                                  class  full clean  touchdn/s  support   displ m settle BW  yaw deg
+  control                                    -    40     0      7.576   0.3176   0.06407     2.976    34.35
+  filter 25 Hz (mild)                        U    40     0      4.297   0.5241   0.03906     2.368    1.411
+  filter 2.5 Hz                              R    40     0     0.5443   0.9196  0.005627     1.719    1.353
+  filter 1.0 Hz                              S    40     0    0.05123   0.9939  0.002671     1.404   0.6364
+  hold after settle                          S    40     0    0.02561    0.999  0.001146     2.976   0.5689
+  hold after settle, ramped                  L    40     0    0.03842   0.9708  0.002216     2.976   0.5927
+  hold from reset                            S    40     0          0        1 0.0001716     1.006   0.1236
+  statue (zero action)                       S    40    40          0        1 0.0001051     1.007   0.1424
+  noise off (certificate, 0 deg cell)        R    40     0      3.669   0.7106  0.009689     2.343    2.194
+  touchdowns per foot (median, /s; the probe panels only: the certificate CSV has none):
+    control                              {'fr': 10.963114754098362, 'fl': 2.689549180327869, 'rr': 2.689549180327869, 'rl': 13.780737704918034}
+    filter 25 Hz (mild)                  {'fr': 7.530737704918033, 'fl': 0.7684426229508197, 'rr': 0.20491803278688525, 'rl': 8.734631147540984}
+    filter 2.5 Hz                        {'fr': 1.0758196721311475, 'fl': 0.0, 'rr': 0.0, 'rl': 1.1014344262295082}
+    filter 1.0 Hz                        {'fr': 0.07684426229508197, 'fl': 0.0, 'rr': 0.0, 'rl': 0.1280737704918033}
+    hold after settle                    {'fr': 0.05122950819672131, 'fl': 0.0, 'rr': 0.0, 'rl': 0.05122950819672131}
+    hold after settle, ramped            {'fr': 0.05122950819672131, 'fl': 0.0, 'rr': 0.0, 'rl': 0.05122950819672131}
+    hold from reset                      {'fr': 0.0, 'fl': 0.0, 'rr': 0.0, 'rl': 0.0}
+    statue (zero action)                 {'fr': 0.0, 'fl': 0.0, 'rr': 0.0, 'rl': 0.0}
+  control: action AC rms 0.1217, effective frequency 18.64 Hz
+  local certificate, six headings: 0/40 seeds clean at every heading (LCB95 0.0000); per heading {'-90': 0, '-45': 0, '+0': 0, '+45': 0, '+90': 0, '+180': 0}; task sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82
+  noise-off certificate, six headings: 0/40 seeds clean at every heading (LCB95 0.0000); per heading {'-90': 0, '-45': 0, '+0': 0, '+45': 0, '+90': 0, '+180': 0}; task sha256:35ba9ec45dd43577200c134936830e89e50d7b735b32c3478052919db0fa7a78
+  answers: (a) R   (b) S   (c) R   (the noise-off task is not a verdict)

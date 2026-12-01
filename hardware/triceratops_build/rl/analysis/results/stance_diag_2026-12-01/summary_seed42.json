@@ -1,0 +1,270 @@
+{
+ "directory": "/tmp/claude-0/-home-user-mesozoic-labs/ccd22965-ed7a-50aa-9e57-30e96c9784a3/scratchpad/stance_diag/out/seed42",
+ "checkpoint_sha256": "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+ "classes": {
+  "control": "-",
+  "filter 25 Hz (mild)": "U",
+  "filter 2.5 Hz": "R",
+  "filter 1.0 Hz": "S",
+  "hold after settle": "S",
+  "hold after settle, ramped": "L",
+  "hold from reset": "S",
+  "statue (zero action)": "S",
+  "noise off (certificate, 0 deg cell)": "R"
+ },
+ "answers": {
+  "a": "R",
+  "b": "S",
+  "c": "R"
+ },
+ "panels": {
+  "control": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 7.575563524590164,
+   "support": 0.3176229508196722,
+   "displacement": 0.06407293262678186,
+   "settle_peak": 2.9757707452256046,
+   "yaw": 34.34566289948316,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 10.963114754098362,
+    "fl": 2.689549180327869,
+    "rr": 2.689549180327869,
+    "rl": 13.780737704918034
+   },
+   "identity": [
+    "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+    "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.12168736357008754,
+   "freq": 18.63783221493111
+  },
+  "filter 25 Hz (mild)": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 4.296875,
+   "support": 0.524077868852459,
+   "displacement": 0.03906002888304229,
+   "settle_peak": 2.368224637797054,
+   "yaw": 1.41099189552902,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 7.530737704918033,
+    "fl": 0.7684426229508197,
+    "rr": 0.20491803278688525,
+    "rl": 8.734631147540984
+   },
+   "identity": [
+    "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+    "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.07203908400310506,
+   "freq": 16.260612044635543
+  },
+  "filter 2.5 Hz": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.5443135245901639,
+   "support": 0.9195696721311475,
+   "displacement": 0.005627386196259027,
+   "settle_peak": 1.7192972247419238,
+   "yaw": 1.353422271356366,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 1.0758196721311475,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 1.1014344262295082
+   },
+   "identity": [
+    "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+    "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.02631626004729583,
+   "freq": 13.1354362137606
+  },
+  "filter 1.0 Hz": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.05122950819672131,
+   "support": 0.9938524590163934,
+   "displacement": 0.0026706699549794537,
+   "settle_peak": 1.4036884051897593,
+   "yaw": 0.6364415338788136,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.07684426229508197,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.1280737704918033
+   },
+   "identity": [
+    "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+    "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.0163971926381317,
+   "freq": 12.74036784774858
+  },
+  "hold after settle": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.025614754098360656,
+   "support": 0.9989754098360656,
+   "displacement": 0.0011463944185367394,
+   "settle_peak": 2.9757707452256046,
+   "yaw": 0.5688794144637156,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.05122950819672131,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.05122950819672131
+   },
+   "identity": [
+    "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+    "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 2.783336726949837e-09,
+   "freq": NaN
+  },
+  "hold after settle, ramped": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.038422131147540985,
+   "support": 0.9707991803278688,
+   "displacement": 0.002216170035688045,
+   "settle_peak": 2.9757707452256046,
+   "yaw": 0.5926571389688106,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.05122950819672131,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.05122950819672131
+   },
+   "identity": [
+    "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+    "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.01559579083797927,
+   "freq": 1.1383748408992156
+  },
+  "hold from reset": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 0.0,
+   "support": 1.0,
+   "displacement": 0.00017157895699682947,
+   "settle_peak": 1.005808683765409,
+   "yaw": 0.12356139602476997,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.0,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.0
+   },
+   "identity": [
+    "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+    "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.001169279888336788,
+   "freq": 1.5950358395054973
+  },
+  "statue (zero action)": {
+   "n": 40,
+   "full": 40,
+   "clean": 40,
+   "touchdown": 0.0,
+   "support": 1.0,
+   "displacement": 0.00010513038988650987,
+   "settle_peak": 1.0069457855287425,
+   "yaw": 0.14238370993717714,
+   "n_finite_min": 40,
+   "per_foot": {
+    "fr": 0.0,
+    "fl": 0.0,
+    "rr": 0.0,
+    "rl": 0.0
+   },
+   "identity": [
+    null,
+    null,
+    "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82"
+   ],
+   "tool_sha256": "sha256:e8ac45c5de45f2735c239696cd033f764c86e41715f5d54dcb358025af851367",
+   "ac_rms": 0.0,
+   "freq": NaN
+  },
+  "noise off (certificate, 0 deg cell)": {
+   "n": 40,
+   "full": 40,
+   "clean": 0,
+   "touchdown": 3.669313524590164,
+   "support": 0.7105532786885247,
+   "displacement": 0.009689166054740801,
+   "settle_peak": 2.343305915851025,
+   "yaw": 2.193947150175906,
+   "n_finite_min": 40,
+   "per_foot": null,
+   "ac_rms": null,
+   "freq": null
+  }
+ },
+ "certificate": {
+  "task_sha256": "sha256:1c41ef61f85b44ccc182c8ae52773198c4be875188009295f43a60775de72c82",
+  "gate_sha256": "sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d",
+  "checkpoint_sha256": "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+  "normalization_sha256": "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+  "n_clean_seeds": 0,
+  "n_seeds": 40,
+  "clean_seed_lcb": 0.0,
+  "per_heading_clean": {
+   "-90": 0,
+   "-45": 0,
+   "+0": 0,
+   "+45": 0,
+   "+90": 0,
+   "+180": 0
+  }
+ },
+ "noise_off": {
+  "task_sha256": "sha256:35ba9ec45dd43577200c134936830e89e50d7b735b32c3478052919db0fa7a78",
+  "gate_sha256": "sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d",
+  "checkpoint_sha256": "sha256:fe1482a8e5d776474700e9603c743c4898b86685860f4599c27977fa8f64ffb3",
+  "normalization_sha256": "sha256:9354a03584a097d67d4ad13335f8c7ba2eb8c02074c0fa141f4e7ceb21543e62",
+  "n_clean_seeds": 0,
+  "n_seeds": 40,
+  "clean_seed_lcb": 0.0,
+  "per_heading_clean": {
+   "-90": 0,
+   "-45": 0,
+   "+0": 0,
+   "+45": 0,
+   "+90": 0,
+   "+180": 0
+  }
+ }
+}
