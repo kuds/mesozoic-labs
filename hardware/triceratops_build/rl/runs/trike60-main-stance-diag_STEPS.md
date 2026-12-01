@@ -124,8 +124,9 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
 
 ## 3. HOW EACH PANEL IS READ, FIXED BEFORE ANY CHECKPOINT IS ROLLED
 
-  3.1  Each 0 degree panel but the control gets one class, decided in this order on two medians over its 40
-       episodes, the touchdown rate and the all-feet support (stance_probe_summary.py applies them):
+  3.1  Each 0 degree panel but the control gets one class, decided in this order on the count of its 40 episodes
+       that reach the horizon and on two medians over them, the touchdown rate and the all-feet support
+       (stance_probe_summary.py applies them):
          F  falls                         fewer than 38 of the 40 reach the 1000-step horizon (the 0.95 rail)
          S  stepping stops                touchdowns at most 0.25 a foot a second and support at least 0.98 (the
                                           bars of these two figures)
@@ -135,8 +136,8 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
                                           control's
          U  unchanged                     none of these
        The control is the reference and gets no class. A class says nothing about the other bars: each panel's clean
-       count, window displacement, settle peak force, turn and touchdowns per foot are shown beside it, not read. A
-       median can hide up to 19 of the 40 episodes.
+       count, window displacement, settle peak force, turn and, for the probe panels, touchdowns per foot are shown
+       beside it, not read. A median can hide up to half of the 40 episodes (20).
 
   3.2  The answer to each question, and what it means:
        (a) is answered by the pair (2.5 Hz, 1.0 Hz). The same class at both: that class. S at one and R at the
@@ -149,8 +150,8 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
            F  the policy needs that content to stand, or cannot stand with the filter's added lag; a filter cannot
               tell these two apart.
            "S/R then F", "mixed", L or W: reported as found, with no reading about the cause ("S/R then F": the
-           stepping stops with less filtering and the robot falls with more, which points to lag or lost slow
-           content, not to the rhythm).
+           stepping stops or is reduced with less filtering and the robot falls with more, which points to lag or lost
+           slow content, not to the rhythm).
            The 25 Hz row is the mild end of the three: it shows how the stepping responds as the cut deepens. It is
            reported, and not read for the cause.
        (b) is answered by "hold from reset": the held pose from the first step, with none of the policy's own motion
@@ -163,20 +164,25 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
            on its own: unexpected).
            The two after-settle holds are reported beside it, as found, for whether the robot settles into the held
            pose from the policy's own state at step 24. Their settle bars (steps 5-23) carry the policy's own steps.
-           If only the ramped one differs from the other two, it is put down to its ramp, which blends from the
-           policy's last instantaneous command, not from its mean (as in the positive control of section 8).
-           Changed after a result (the scripted positive control of section 8, 1 Dec 2026, before any checkpoint was
-           opened): (b) was "read on hold after settle, ramped first, then the other two"; it is now read on hold
-           from reset. Reason: in the positive control the ramped after-settle hold read R (all-feet support
-           0.954-0.959 in every episode, about 43 of the 976 window steps unsupported, close to its 50-step ramp),
-           while the hold after settle without a ramp (support 0.998-1.000) and the hold from reset read S. That
-           points to the ramp itself, blending from one instant of the oscillation (an inference from these numbers,
-           not a traced cause).
+           If only the ramped one's class differs from the other two's, it is put down to its ramp, which blends from
+           the policy's last instantaneous command, not from its mean (as in the positive control of section 8).
+           Changed after a result (the first scripted positive control, 1 Dec 2026, about 01:26-01:30 UTC, repeated
+           with the same figures in section 8; before any checkpoint was opened): (b) was "read on hold after settle,
+           ramped first, then the other two"; it is now read on hold from reset. Reason: in that positive control the
+           ramped after-settle hold read R under the four classes then in force (L under today's 3.1, as in section
+           8's table): all-feet support 0.954-0.959 in every episode, about 43 of the 976 window steps unsupported,
+           close to its 50-step ramp, while the hold after settle without a ramp (support 0.998-1.000) and the hold
+           from reset read S. That points to the ramp itself, blending from one instant of the oscillation; an
+           independent trace of four of its episodes put every unsupported window step in steps 25-69, inside the
+           ramp's steps 24-73. The reason first recorded (commit e3a2c339), that the robot was still settling out of
+           the scripted stepping, was contradicted by the hold without a ramp and replaced after the independent
+           check.
        (c) is answered by the noise-off certificate's 0 degree cell, classed against the control like a panel.
-           S  the stepping is driven by sensor noise reaching the policy: the trained policy turns the noise into
-              steps. It points to the noise and robustness settings, which are yours to decide (D32, D37; next
+           S  the stepping stops with the evaluation noise off: either the policy turns the sensor noise into steps,
+              or it acts differently on inputs steadier than it trained on (3.5); this probe cannot tell the two
+              apart. It points to the noise and robustness settings, which are yours to decide (D32, D37; next
               step 6 of the note).
-           R  the noise drives part of it.
+           R  turning the noise off reduces the stepping (with the same two possible causes).
            U  the stepping is not driven by the evaluation noise; the policy makes it on its own.
            F, L or W: reported as found, no reading (unexpected).
            Its six-heading figures are reported beside it, as a report only: "N/40 seeds clean at every heading"
@@ -196,9 +202,10 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
   3.5  What this diagnostic cannot show:
        - The probes are rolled at heading 0 only (the noise-off certificate excepted). The certificate needs all six.
        - 40 episodes a panel, read on medians: enough to see a class, not to give a bound.
-       - The 2.5 and 1.0 Hz filters remove everything above about 2.5 Hz, not the 18-20 Hz rhythm alone; an S or R
-         says that content above the cutoff carries the stepping, not which band. A filter also adds lag; it cannot
-         separate "needs bandwidth" from "cannot take lag".
+       - The 2.5 and 1.0 Hz filters cut everything above about 1-2.5 Hz more and more, not the 18-20 Hz rhythm alone
+         (the 2.5 Hz filter alone still passes about a third at 6-7 Hz); an S or R says that content above the cutoff
+         carries the stepping, not which band. A filter also adds lag; it cannot separate "needs bandwidth" from
+         "cannot take lag".
        - The action figures of a probe describe the command after the probe's change, not the policy's raw output.
        - The held pose is the mean command; on this robot the command maps to servo targets in a straight line
          (neutral + action x scale, environments/triceratops_horridus/scripts/derive_robot_model.py, step 4) and no
@@ -233,7 +240,8 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
 
   4.3  The throwaway clone: git clone of this branch into a new folder in the scratch area, at the tools' commit. All of
        4.4-4.6 runs from it, with --repo and the tools taken from it; the working copy is not used by any process that
-       opens a checkpoint. Its git status and HEAD are recorded before and checked unchanged before 4.8.
+       opens a checkpoint. The working copy's git status and HEAD are recorded in a file before 4.4 and checked, and
+       recorded again, unchanged before 4.8.
 
   4.4  The statue, once: stance_floor_probe.py --zero-action (40 episodes from 3042, heading 0).
 
@@ -269,7 +277,7 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
           them): "reproduced closely". The probes are then compared with the local control only, and the difference
           is reported with its size. (The run rolled on Colab's machine, with its own torch and numpy; a contact-rich
           simulation can drift apart from tiny floating-point differences. The 2 % is a choice, not derived, and this
-          branch could not be rehearsed: no run certificate exists for a policy made here.)
+          outcome of V1 could not be rehearsed: no run certificate exists for a policy made here.)
         - exit 1 or 2: stop that checkpoint's readings, and I tell you what differed.
   V2  The tool reproduces the certificate: stance_probe_compare.py probe on the control panel and the local
       certificate's 0 degree rows (it also requires the certificate to have scored the probe's checkpoint), 40 rows,
@@ -284,10 +292,13 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
   V5  Every job of 4.5 has a line in logs/jobs.txt, with exit 0, or exit 1 for a certificate whose report ends in
       GATE: FAIL (the tool's exit code for a FAIL). A failed or missing local certificate stops V1, the holds and all
       of that checkpoint's readings; a failed or missing control stops all of that checkpoint's classes; any other
-      failed or missing job stops only its own panel or question.
+      failed or missing job stops only its own panel or question: stance_probe_summary.py then shows that panel as
+      "missing" and the question that needs it as "not read", and reads the rest (its files are moved aside first
+      if a failed job left one behind).
   stance_probe_summary.py repeats the identity checks before it classes anything: each panel is the probe its name
-  says, all policy panels one checkpoint and task, the certificates scored that checkpoint, the noise-off one under
-  the same gate and another task.
+  says; all policy panels and the statue one checkpoint, normalisation and task; each certificate's rows the ones its
+  report stamps, scored on that checkpoint and normalisation; the noise-off one under the same gate and another
+  task. Any difference stops that checkpoint's readings.
 
 
 ## 6. WHAT YOU DO

@@ -3,8 +3,8 @@
 
 The 60 cm Triceratops robot's two first stances (main 3b6b4576, seeds 42 and 43) failed main's six-heading
 certificate because the policy steps in place. The repository's own probes (stance_gate_report.py --filter-actions and
---hold-constant) answer "does it fall?" on this stage, read on the two front feet's touch sensors, and these policies
-never fall. This tool rolls the certificate's 0 degree cell (seeds from 3042, the whole scene turned by --yaw,
+--hold-constant) answer "does it fall?" on this stage (a stance_quality/v1 report: falls read from episode length,
+plus reward; the front feet's touch duty is printed, not a bar), and these policies never fall. This tool rolls the certificate's 0 degree cell (seeds from 3042, the whole scene turned by --yaw,
 floor truth) with one probe change at a time and scores every episode on the certificate's own per-episode bars, so
 the probes can be read on touchdowns, support, displacement and the settle peak. It composes the repository's own
 functions and changes none of them:
@@ -95,7 +95,10 @@ def _check_tree(repo: Path) -> str:
     # Without refreshing the index (a read-only check), and with untracked files, which a diff does not see.
     diff = _git(repo, "-c", "diff.autoRefreshIndex=false", "diff", "--quiet", JUDGED_COMMIT, "--", "environments", "configs")
     if diff.returncode != 0:
-        raise SystemExit(f"refusing: environments/ or configs/ at {repo} differ from {JUDGED_COMMIT}")
+        raise SystemExit(
+            f"refusing: environments/ or configs/ at {repo} differ from {JUDGED_COMMIT}, or its index is stale "
+            f"(git -C {repo} update-index --refresh)"
+        )
     untracked = [
         line for line in _git(repo, "ls-files", "--others", "--", "environments", "configs").stdout.splitlines()
         if "/__pycache__/" not in f"/{line}"

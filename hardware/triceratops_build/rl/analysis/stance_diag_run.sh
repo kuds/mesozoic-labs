@@ -3,7 +3,7 @@
 # only, nothing is certified.
 #
 # Usage: stance_diag_run.sh REPO PYTHON OUT_DIR MODEL.zip VECNORM.pkl [EPISODES]
-#   REPO     the repository: a throwaway clone of the build branch at the tools' commit (sheet 4.4), never the working
+#   REPO     the repository: a throwaway clone of the build branch at the tools' commit (sheet 4.3), never the working
 #            copy that commits; its environments/ and configs/ must equal main 3b6b4576 (checked here and by the probe)
 #   PYTHON   the interpreter with the repository's dependencies (mujoco 3.10.0, stable-baselines3, torch)
 #   OUT_DIR  a new or empty directory outside every run folder; everything is written under it
@@ -16,7 +16,7 @@
 #   trace/        episode_trace_report.py on seeds 3042-3045 at 0 degrees, and trace/spectra.json
 #   logs/         one log per job; logs/jobs.txt each job's start, end and exit status; the committed stance.toml,
 #                 stance_noise_off.toml's one-line diff; tools_commit.txt, the commit of the tools that ran
-# The statue panel is rolled once for both checkpoints, by the sheet's step 4.3, not here.
+# The statue panel is rolled once for both checkpoints, by the sheet's step 4.4, not here.
 set -euo pipefail
 
 REPO=$1 PY=$2 OUT=$3 MODEL=$4 VECNORM=$5 EPISODES=${6:-40}
@@ -28,6 +28,9 @@ GATE="$REPO/environments/shared/scripts/stance_gate_report.py"
 TRACE="$REPO/environments/shared/scripts/episode_trace_report.py"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
 
+# The tools must be REPO's own (this script inside the clone), so the code that runs is the clone's.
+case "$HERE/" in "$(realpath "$REPO")"/*) ;; *) echo "refusing: the tools in $HERE are not $REPO's"; exit 2;; esac
+git -C "$REPO" update-index -q --refresh > /dev/null || true  # the clone's own index: a touched file is no difference
 git -C "$REPO" -c diff.autoRefreshIndex=false diff --quiet "$COMMIT" -- environments configs \
   || { echo "refusing: $REPO differs from $COMMIT"; exit 2; }
 [ -z "$(git -C "$REPO" ls-files --others -- environments configs | grep -v '__pycache__/')" ] \

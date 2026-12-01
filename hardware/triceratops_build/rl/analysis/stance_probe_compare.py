@@ -11,7 +11,8 @@
       clean count in both files, and the 0 degree medians of touchdown rate, all-feet support, window displacement
       and settle peak force with their relative difference.
   python -I -B stance_probe_compare.py probe PROBE.json LOCAL.csv
-      A stance_floor_probe.py control panel (the unmodified policy) against a certificate's rows at its heading (V2).
+      A stance_floor_probe.py control panel (the unmodified policy) against a certificate's rows at its heading (V2);
+      the certificate must have scored the probe's checkpoint and normalisation.
 
 Equal means == on the numbers (NaN equal to NaN). Exit status: 0 all equal; 3 not all equal but "reproduced
 closely" (csv mode: every heading's clean count equal and the four medians each within 2 % of the first file's);
@@ -198,10 +199,11 @@ def main() -> int:
     if not right_rows:
         print(f"rows do not match up: no rows at heading {yaw:g} in {right_path.name}")
         return 2
-    checkpoint = {row.get("checkpoint_sha256") for row in right_rows.values()}
-    if probe.get("model_sha256") and checkpoint != {probe["model_sha256"]}:
-        print(f"the certificate scored {sorted(map(str, checkpoint))}, the probe {probe['model_sha256']}")
-        return 2
+    for column, key in (("checkpoint_sha256", "model_sha256"), ("normalization_sha256", "vecnorm_sha256")):
+        seen = {row.get(column) for row in right_rows.values()}
+        if not probe.get(key) or seen != {probe[key]}:
+            print(f"the certificate's {column} is {sorted(map(str, seen))}, the probe's {probe.get(key)}")
+            return 2
     left = {(yaw, int(row["panel_seed"])): {field: float(row[field]) for field in FIELDS} for row in probe["rows"]}
     differing = _compare(left, _numbers(right_rows))
     return 2 if differing < 0 else (0 if differing == 0 else 1)

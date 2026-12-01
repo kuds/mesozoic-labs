@@ -6,8 +6,10 @@ Fixed before any checkpoint is rolled. Two uses, both read-only (the files are r
       One checkpoint. DIR is stance_diag_run.sh's output folder: control.json, filter_25hz.json, filter_2p5hz.json,
       filter_1hz.json, hold_after_settle.json, hold_after_settle_ramped.json, hold_from_reset.json
       (stance_floor_probe.py panels), certificate/ and noise_off/ (stance_gate_report.py). Each file is checked to be
-      the panel its name says, all policy panels the same checkpoint and task, the noise-off certificate the same
-      gate under another task; then every panel gets a class (3.1), and each question its answer (3.2).
+      the panel its name says, all policy panels and the statue the same checkpoint (and normalisation) and task,
+      each certificate's rows the ones its report stamps, the noise-off certificate the same gate under another task;
+      then every panel gets a class (3.1), and each question its answer (3.2). control.json and certificate/ are
+      required; any other missing panel is shown as "missing", and the question that needs it is "not read".
   python -I -B stance_probe_summary.py combine SEED42.json SEED43.json
       The two checkpoints' answers side by side, with the reading of 3.3: a question is read only where both give
       the same answer, and that answer has a reading.
@@ -117,12 +119,22 @@ def _certificate(directory: Path) -> tuple[dict, dict]:
     if sorted(int(row["panel_seed"]) for row in rows) != SEEDS:
         raise SystemExit(f"{directory}: the 0 degree rows are not seeds 3042-3081")
     rows.sort(key=lambda row: int(row["panel_seed"]))
+    handoff = report.get("handoff") or {}
+    for column, want in (
+        ("checkpoint_sha256", handoff.get("checkpoint_sha256")),
+        ("normalization_sha256", handoff.get("normalization_sha256")),
+        ("task_sha256", report["task_sha256"]),
+        ("gate_sha256", report["gate_sha256"]),
+    ):
+        if {row.get(column) for row in rows} != {want}:
+            raise SystemExit(f"{directory}: the CSV's {column} is not its report's ({want})")
     figures = _figures(rows, int(report["horizon"]))
     figures.update(per_foot=None, ac_rms=None, freq=None)
     grid = {
         "task_sha256": report["task_sha256"],
         "gate_sha256": report["gate_sha256"],
-        "checkpoint_sha256": (report.get("handoff") or {}).get("checkpoint_sha256"),
+        "checkpoint_sha256": handoff.get("checkpoint_sha256"),
+        "normalization_sha256": handoff.get("normalization_sha256"),
         "n_clean_seeds": report["result"]["n_clean_seeds"],
         "n_seeds": report["result"]["n_seeds"],
         "clean_seed_lcb": report["result"]["clean_seed_lcb"],
@@ -155,47 +167,73 @@ def answer_a(c25: str, c10: str) -> str:
 
 
 def one(args: argparse.Namespace) -> int:
-    panels = {label: _probe(args.directory / name, expect) for label, name, expect in PANELS}
+    # The control, the local certificate and the statue are required; any other missing panel is "missing", and the
+    # question that needs it is not read (sheet V5).
+    if not (args.directory / "control.json").is_file() or not (args.directory / "certificate").is_dir():
+        raise SystemExit(f"{args.directory}: no control.json or no certificate/: no class can be given")
+    panels, missing = {}, []
+    for label, name, expect in PANELS:
+        if (args.directory / name).is_file():
+            panels[label] = _probe(args.directory / name, expect)
+        else:
+            missing.append(label)
     identities = {panel["identity"] for panel in panels.values()}
     if len(identities) != 1 or None in next(iter(identities)):
         raise SystemExit(f"the policy panels are not one checkpoint and task: {identities}")
+    model_sha, vecnorm_sha, task = next(iter(identities))
     panels[STATUE] = _probe(args.statue, None, statue=True)
+    if panels[STATUE]["identity"][2] != task:
+        raise SystemExit(f"{args.statue}: the statue is another task ({panels[STATUE]['identity'][2]})")
     local, local_grid = _certificate(args.directory / "certificate")
-    noise, noise_grid = _certificate(args.directory / "noise_off")
-    model_sha, _, task = next(iter(identities))
     checks = {
         "certificate scored this checkpoint": local_grid["checkpoint_sha256"] == model_sha,
+        "certificate used this normalisation": local_grid["normalization_sha256"] == vecnorm_sha,
         "certificate is the stance's task": local_grid["task_sha256"] == task,
-        "noise-off scored this checkpoint": noise_grid["checkpoint_sha256"] == model_sha,
-        "noise-off is another task": noise_grid["task_sha256"] != task,
-        "noise-off has the same gate": noise_grid["gate_sha256"] == local_grid["gate_sha256"],
     }
+    noise_grid = None
+    if (args.directory / "noise_off").is_dir():
+        noise, noise_grid = _certificate(args.directory / "noise_off")
+        checks.update({
+            "noise-off scored this checkpoint": noise_grid["checkpoint_sha256"] == model_sha,
+            "noise-off used this normalisation": noise_grid["normalization_sha256"] == vecnorm_sha,
+            "noise-off is another task": noise_grid["task_sha256"] != task,
+            "noise-off has the same gate": noise_grid["gate_sha256"] == local_grid["gate_sha256"],
+        })
+        panels[NOISE] = noise
+    else:
+        missing.append(NOISE)
     if not all(checks.values()):
         raise SystemExit(f"{args.directory}: {checks}")
-    panels[NOISE] = noise
     control = panels["control"]
     classes = {label: ("-" if label == "control" else classify(panel, control)) for label, panel in panels.items()}
+    classes.update({label: "missing" for label in missing})
+    not_read = "not read (missing panel)"
     answers = {
-        "a": answer_a(classes["filter 2.5 Hz"], classes["filter 1.0 Hz"]),
-        "b": classes["hold from reset"],
-        "c": classes[NOISE],
+        "a": not_read if "missing" in (classes["filter 2.5 Hz"], classes["filter 1.0 Hz"])
+        else answer_a(classes["filter 2.5 Hz"], classes["filter 1.0 Hz"]),
+        "b": not_read if classes["hold from reset"] == "missing" else classes["hold from reset"],
+        "c": not_read if classes[NOISE] == "missing" else classes[NOISE],
     }
 
     print(f"{args.directory}: report only, not a verdict (40 episodes from seed 3042 at 0 degrees, floor truth)")
     print(f"  checkpoint {model_sha}; task {task}; checks {sum(checks.values())}/{len(checks)}")
     print(f"  {'panel':<38}{'class':>6}{'full':>6}{'clean':>6}{'touchdn/s':>11}{'support':>9}{'displ m':>10}{'settle BW':>10}{'yaw deg':>9}")
+    for label in missing:
+        print(f"  {label:<38}{'missing':>8}")
     for label, panel in panels.items():
         note = "" if panel["n_finite_min"] == panel["n"] else f"  (a median on {panel['n_finite_min']} finite values)"
         print(
             f"  {label:<38}{classes[label]:>6}{panel['full']:>6}{panel['clean']:>6}{panel['touchdown']:>11.4g}"
             f"{panel['support']:>9.4g}{panel['displacement']:>10.4g}{panel['settle_peak']:>10.4g}{panel['yaw']:>9.4g}{note}"
         )
-    print("  touchdowns per foot (median, /s):")
+    print("  touchdowns per foot (median, /s; the probe panels only: the certificate CSV has none):")
     for label, panel in panels.items():
         if panel["per_foot"] is not None:
             print(f"    {label:<36} {panel['per_foot']}")
     print(f"  control: action AC rms {control['ac_rms']:.4g}, effective frequency {control['freq']:.4g} Hz")
     for name, grid in (("local certificate", local_grid), ("noise-off certificate", noise_grid)):
+        if grid is None:
+            continue
         print(
             f"  {name}, six headings: {grid['n_clean_seeds']}/{grid['n_seeds']} seeds clean at every heading "
             f"(LCB95 {grid['clean_seed_lcb']:.4f}); per heading {grid['per_heading_clean']}; task {grid['task_sha256']}"
@@ -218,7 +256,9 @@ def combine(args: argparse.Namespace) -> int:
     print(f"two checkpoints: {first['checkpoint_sha256']} / {second['checkpoint_sha256']}")
     for question in ("a", "b", "c"):
         pair = (first["answers"][question], second["answers"][question])
-        if pair[0] != pair[1]:
+        if any(answer.startswith("not read") for answer in pair):
+            reading = "not read: a panel it needs is missing"
+        elif pair[0] != pair[1]:
             reading = "differs between the seeds: no reading about the cause"
         elif pair[0] in READ[question]:
             reading = f"both {pair[0]}: read as 3.2 ({question}) {pair[0]} says"
