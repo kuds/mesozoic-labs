@@ -288,7 +288,8 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
   V4  The noise-off run is what it says: the runner's one-line check of the noise-off copy of stance.toml; its report
       head names gate sha256:182fd039... (unchanged) and another task digest than sha256:1c41ef61...; and
       stance_probe_compare.py csv --other-task on the local and the noise-off panel CSVs exits 0 (the stamps match
-      but the task, and values differ: the setting took effect). Otherwise: stop (c) for that checkpoint.
+      but the task, and values differ: the setting took effect). Otherwise: stop (c) for that checkpoint: its
+      noise_off/ is moved aside before stance_probe_summary.py one, so (c) shows "not read".
   V5  Every job of 4.5 has a line in logs/jobs.txt, with exit 0, or exit 1 for a certificate whose report ends in
       GATE: FAIL (the tool's exit code for a FAIL). A failed or missing local certificate stops V1, the holds and all
       of that checkpoint's readings; a failed or missing control stops all of that checkpoint's classes; any other
@@ -296,9 +297,9 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
       "missing" and the question that needs it as "not read", and reads the rest (its files are moved aside first
       if a failed job left one behind).
   stance_probe_summary.py repeats the identity checks before it classes anything: each panel is the probe its name
-  says; all policy panels and the statue one checkpoint, normalisation and task; each certificate's rows the ones its
-  report stamps, scored on that checkpoint and normalisation; the noise-off one under the same gate and another
-  task. Any difference stops that checkpoint's readings.
+  says; all policy panels one checkpoint, normalisation and task, and the statue the same task; each certificate's
+  rows the ones its report stamps, scored on that checkpoint and normalisation; the noise-off one under the same gate
+  and another task. Any difference stops that checkpoint's readings.
 
 
 ## 6. WHAT YOU DO
@@ -334,12 +335,14 @@ to do on Colab. Nothing on your Drive is changed: I only read files from it.
       - The local certificate's 240 rows equal, in all 17 fields, the previous rehearsal's (on the tools of c72b35d5)
         and the first one's (which ran with stable-baselines3 2.9.2 and gymnasium 1.4.0): neither the tool changes
         nor those library versions changed the rollouts here.
-  - The summary tool's other paths, tried on copies of the rehearsal folder: with a filter panel and the noise-off
+  - The summary tool's other paths, tried on copies of the second rehearsal's folder (diag_rehearsal2, the same
+    values) with the tools of 2349805b (their outputs not saved; repeated by the final check below on the same tools,
+    with the same results, its outputs in the scratch area's diag_final_check): with a filter panel and the noise-off
     folder removed, it shows them "missing" and answers (a) and (c) "not read (missing panel)", (b) S; with the
     noise-on certificate CSV put in the noise-off folder, it refuses ("the CSV's task_sha256 is not its report's");
-    combine, on this summary and an altered copy, read a shared answer, gave "differs between the seeds" with no
-    reading for two different answers, and refused one checkpoint given twice. The compare tool refuses a control
-    panel that records no checkpoint ("the probe's None").
+    combine, on a summary and an altered copy, read a shared answer, gave "differs between the seeds" with no reading
+    for two different answers, and refused one checkpoint given twice. The compare tool refuses a control panel that
+    records no checkpoint ("the probe's None").
   - The positive control on the same tools (1 Dec 2026, about 03:27-03:31 UTC, the same clone):
     stance_floor_probe.py --scripted-oscillation 19 0.17 (the statue's command plus a 19 Hz sine of amplitude 0.17
     on every joint, rms 0.12, each joint with its own fixed phase), 40 episodes from 3042 at 0 degrees, with each

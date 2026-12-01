@@ -21,7 +21,7 @@ set -euo pipefail
 
 REPO=$1 PY=$2 OUT=$3 MODEL=$4 VECNORM=$5 EPISODES=${6:-40}
 COMMIT=3b6b4576be686c7dff047a21f0d1399eabed550f
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd -P)  # resolved, as REPO is below
 PROBE="$HERE/stance_floor_probe.py"
 SPECTRA="$HERE/stance_trace_spectra.py"
 GATE="$REPO/environments/shared/scripts/stance_gate_report.py"

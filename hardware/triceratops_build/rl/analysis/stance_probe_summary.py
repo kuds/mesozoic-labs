@@ -6,7 +6,7 @@ Fixed before any checkpoint is rolled. Two uses, both read-only (the files are r
       One checkpoint. DIR is stance_diag_run.sh's output folder: control.json, filter_25hz.json, filter_2p5hz.json,
       filter_1hz.json, hold_after_settle.json, hold_after_settle_ramped.json, hold_from_reset.json
       (stance_floor_probe.py panels), certificate/ and noise_off/ (stance_gate_report.py). Each file is checked to be
-      the panel its name says, all policy panels and the statue the same checkpoint (and normalisation) and task,
+      the panel its name says, all policy panels the same checkpoint, normalisation and task, the statue the same task,
       each certificate's rows the ones its report stamps, the noise-off certificate the same gate under another task;
       then every panel gets a class (3.1), and each question its answer (3.2). control.json and certificate/ are
       required; any other missing panel is shown as "missing", and the question that needs it is "not read".
