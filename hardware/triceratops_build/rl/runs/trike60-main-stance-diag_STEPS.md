@@ -129,7 +129,12 @@ Drive is changed: I only read files from it.
               cannot tell these two apart.
            The 25 Hz row is the mild end of the three: it shows whether a small cut already changes the stepping
            (how the stepping responds as the cut deepens). It is reported, and not read for the cause.
-       (b) the holds, read on "hold after settle, ramped" first, then the other two:
+       (b) the holds, read on "hold from reset" first: the held pose from the first step, with none of the
+           policy's own motion before it. The two after-settle variants are read beside it, for whether the robot
+           settles into the held pose from the policy's own state at step 24; their settle bars (steps 5-23) still
+           carry the policy's own steps. (Set so after the positive control of section 8, before any checkpoint row
+           was rolled: there the ramped after-settle hold read R, all-feet support 0.956, while the robot was still
+           settling out of the scripted stepping, though the held pose itself stands, S, from reset.)
            S  the mean pose stands still on its own: the stepping is motion around a pose that needs none of it.
               Same pointer as (a) S, and the policy is close to a still solution it does not find.
            F  the pose needs feedback: the policy chose a pose it then has to fight. It points to the pose and the
@@ -137,7 +142,8 @@ Drive is changed: I only read files from it.
            U or R  a held pose that keeps stepping would be the robot bouncing on its own: unexpected; reported as
               found, no reading.
            A difference between the three hold variants is reported as found (for example a fall only without the
-           ramp, which would be the switch, not the pose).
+           ramp, which would be the switch, not the pose; or S from reset with R or U after settle, which would be a
+           pose that stands still but that the robot does not settle into from its own stepping within the window).
        (c) noise off, read on its 0 degree cell:
            S  the stepping is driven by sensor noise reaching the policy: the trained policy turns the noise into
               steps. It points to the noise and robustness settings, which are yours to decide (D32, D37; next
@@ -250,5 +256,21 @@ Drive is changed: I only read files from it.
       - The summary table: every panel S, 40/40 clean, median touchdown rate 0, support 1.000 (the barely trained
         policy stands like the statue); the noise-off certificate 40/40 seeds clean. This checks the plumbing, not
         whether the probes can see stepping: the positive control does that (below).
-  - The positive control: (to be filled).
+  - The positive control (1 Dec 2026, 01:27-01:33 UTC): stance_floor_probe.py --scripted-oscillation 19 0.17 (the
+    statue's command plus a 19 Hz sine of amplitude 0.17 on every joint, rms 0.12, each joint with its own fixed
+    phase), 40 episodes from 3042 at 0 degrees, with each probe change:
+        panel                      class  full  clean  touchdown/s  support  displacement m  settle peak BW
+        control (the shake)          -     40     0       6.18      0.514     0.0933          2.81
+        filter 25 Hz                 R     40     0       0.999     0.921     0.101           2.36
+        filter 2.5 Hz                S     40     0       0          1.000     0.000652        1.41
+        filter 1.0 Hz                S     40     2       0          1.000     0.00112         1.24
+        hold after settle            S     40     0       0.0256     0.999     0.000858        2.81
+        hold after settle, ramped    R     40     0       0.0384     0.956     0.00202         2.81
+        hold from reset              S     40    40       0          1.000     0.000105        1.01
+    (classes worked out by hand with 3.1's rules; the hold's pose is the shake's own mean, about zero.) The panels
+    register the stepping and its removal: a filter below the shake's frequency, or the mean pose held, stops it,
+    and the mild 25 Hz cut reduces it. The shake alone, open loop, gives a failure much like the two runs' (6.2
+    touchdowns a foot a second, support 0.51, 93 mm, 2.8 body weights against the runs' 5.8-7.6, 0.32-0.52, 50-66 mm
+    and 2.6-3.0): a rehearsal observation, not a result about the checkpoints. Question (c) has no positive control
+    here (the noise-off run needs a policy that reads its sensors); V4 checks that its setting takes effect.
   - The independent checks of this sheet and its tools: (to be filled).
