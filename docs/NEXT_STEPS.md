@@ -825,10 +825,17 @@ already on Drive, and read the model's index before its next session.*
    the statue's value on it, approved the twelve as written and added four
    of the biped certificates' optional keys at the T. rex's values, with no
    statue-relative reward rail (the build's D54 and D60;
-   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). Then a fresh
-   stance of 11M steps, a certification run judged on those bars and
-   published as the chain publishes it, at the notebook's 4 environments
-   in one process, which its README keeps (the build's D61, amending
+   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). The first
+   stance round (seeds 42 and 43 at `main` 3b6b4576, 30 Nov 2026) failed
+   its certificates: both judged policies stepped in place (the build's
+   F32). On Colab it trained about 21.9 h and gave each verdict about
+   23.6-23.8 h after its run began, inside the ~24 h cap by minutes (the
+   build's run notes at build commit 939c81c3). The second round (the
+   build's D67, 3 Dec 2026) is a fresh stance of 11M steps on the same two
+   seeds, with the stance's smoothness weight 1.0 and spin weight 0.2
+   (0.02 each before) and every 100,000-step checkpoint kept, a
+   certification run judged on the same bars and published as the chain
+   publishes it, at the notebook's 4 environments in one process, which its README keeps (the build's D61, amending
    D55). Timed through the same trainer on
    a sandbox at the 100,000-step evaluation cadence (D-D79 (4)) and scaled
    by main's Colab stances of two models at 4 environments, each timed

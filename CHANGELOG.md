@@ -3775,6 +3775,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **The Triceratops robot's stance penalises jitter and spin more heavily, and
+  keeps every checkpoint (the build's decision D67, 3 Dec 2026).** Its first
+  stance round (seeds 42 and 43 at `main` 3b6b4576) failed both six-heading
+  certificates: the policies stepped in place. In
+  `configs/triceratops_horridus/robot/stance.toml` `smoothness_weight` goes
+  from 0.02 to 1.0 and `spin_penalty_weight` from 0.02 to 0.2; nothing else in
+  its task or training recipe changes. Reweighting the first round's recorded
+  evaluations this way raises the zero-action statue's lead over the best
+  stepping checkpoint from 0.78 and 0.68 to 5.03 and 4.11 per episode. The
+  statue reads 1499.99 +/- 0.00 over the 40 seeds from 3042 (1500.00 before),
+  so the 900 reward rail and the 1500.0 collapse reference stand.
+  `checkpoint_archive_every_timesteps = 100000` keeps every 100,000-step
+  checkpoint pair of the stance (110 on an 11M run) beside the newest 5. D60's
+  sixteen bars are unchanged. As D-D62's rule has it, the walk's stand block
+  (`locomotion.toml` `[commands.stand_weights]`) now pays the two new weights
+  on a zero command; its cruise steps keep 0.02, and the untrained walk's
+  `task_sha256` moves (e3b19d6d to 2a6093ab). The stance's `task_sha256`
+  (1c41ef61 to 1a48efc9) and both stages' `stage_config_view_sha256` lines
+  move, with the stance's reward capture; the gate and recipe digests do not.
+  `configs/digest_snapshot.generated.txt` was regenerated with the tool, and
+  the none-stage rollout golden's second fixture was recaptured on this
+  change's tree (only the reward and info components moved). A robot stance
+  trained before the change is not resumed under it (its task fingerprint
+  differs).
 - **A floor-truth stance's or a frozen-null recovery's in-training evaluation
   rolls the same episodes every time (decision D-D80 (3)).** Its evaluation
   env is reseeded with the run's evaluation seed (`seed + 1000`,

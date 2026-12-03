@@ -9,8 +9,13 @@ description = "Stand on four feet at the home pose"
 # plus the position hold, the smoothness and the spin terms.  Heading 0: a command-free heading-free stance observes no
 # heading error (D-D60 (1), D-D59).
 drift_penalty_weight = 0.5
-smoothness_weight = 0.02
-spin_penalty_weight = 0.02
+# Smoothness 1.0 and spin 0.2: x50 and x10 the first stance round's 0.02 (the owner's decision of 3 Dec 2026, D67).
+# Both seeds of that round (42 and 43, main 3b6b4576) learned to step in place; reweighting their recorded evaluations
+# this way grows the statue's lead over the best stepping checkpoint from +0.78 and +0.68 to +5.03 and +4.11 per
+# episode.  The statue reads 1499.99 under them (1500.00 before): its zero command costs no smoothness, and its
+# spin 0.009 an episode ([curriculum], min_avg_reward).
+smoothness_weight = 1.0
+spin_penalty_weight = 0.2
 heading_weight = 0.0
 # The episode: 50 Hz control on the model's 1 ms physics step (the shared control-step readers take the step from
 # here, 0.002 s when absent), a 20 s horizon, the build's 0.02 joint reset noise.
@@ -81,9 +86,11 @@ net_arch = [256, 256]
 # biped certificates' optional keys at the T. rex's values, with no statue-relative reward rail (D60; design record
 # §8.6 and §8.12, item 2).  The first stance run is judged on these, fixed before it, and D40's revision follows that
 # run (D54); the 0.8 mm window drift bar is kept, and is revised after that run if a stance that looks sound fails on
-# it (D60).  Statue values are the worst over the six headings (each heading reads the same to the last digit), in
-# sample (seeds 3042-3081) and out of sample (seeds 3082-3161), measured 2026-11-28 with
-# stance_gate_report.py --zero-action on physics r1.
+# it (D60).  The first round (seeds 42 and 43, 30 Nov 2026) failed them, stepping in place; the second (D67, with the
+# [env] smoothness and spin above) is judged on the same sixteen bars, unchanged, and D40's revision still follows.
+# Statue values are the worst over the six headings (each heading reads the same to the last digit), in sample (seeds
+# 3042-3081) and out of sample (seeds 3082-3161), measured 2026-11-28 with stance_gate_report.py --zero-action on
+# physics r1.
 gate_schema_version = 1                  # Fail-closed gate declaration; see
 gate_kind = "stance_quality_heading/v1"  # environments/shared/curriculum/gate_schema.py
 timesteps = 11000000                     # The rule for every stance (D-D70)
@@ -111,7 +118,8 @@ min_foot_load_share = 0.17               # The lightest foot's share of the wind
                                          # lightest, 0.2153 (0.172, rounded down); an even share is 0.25
 # D52's two rails, D40's numbers.
 min_avg_reward = 900.0                   # D40's 900: 0.60 x the statue's 1500.0 (zero_action_baseline.py --stage 1
-                                         # --episodes 40 --seed 3042: 1500.00 +/- 0.00, 40/40 full horizon)
+                                         # --episodes 40 --seed 3042: 1500.00 +/- 0.00, 40/40 full horizon; at D67's
+                                         # smoothness 1.0 and spin 0.2, 1499.99 +/- 0.00, 40/40, 3 Dec 2026)
 min_full_horizon_fraction = 0.95         # D40's "at least 950 of 1000 steps", read as the share of panel episodes
                                          # that reach the horizon. Statue 1.000 (1.000)
 # The four optional guards the owner added at the D54 review (D60, 29 Nov 2026), at the T. rex's values
@@ -128,6 +136,7 @@ max_episode_yaw_change_deg = 25.0        # The root's heading change over the ep
 # The collapse backstop (the implementer's choice): the relative floor of the two heading certificates that declare
 # one (the T. rex's and the Velociraptor's), measured on this statue.
 collapse_peak_floor_reference = 1500.0   # The statue's stance reward, 1500.00 +/- 0.00 over the 40 seeds from 3042
+                                         # (1499.99 +/- 0.00 at D67's weights, 3 Dec 2026: 1500.0 to one decimal)
 collapse_peak_floor_fraction = 0.45      # The T. rex's and the Velociraptor's: floor 675.0
 collapse_peak_warmup_timesteps = 1000000 # The untrained policy is the statue and its peak clears the floor at once
 collapse_min_evals = 10                  # The same two stances' detector settings: wait ~1M steps (10 evals x 100k)
@@ -139,3 +148,8 @@ collapse_drop_fraction = 0.5             # Only raw means >50% below the peak co
 statue_constants_physics_revision = 1    # The physics revision the reference was measured on
                                          # (test_statue_constant_freshness.py). Update it WITH the re-measurement.
 required_consecutive = 3                 # Scheduler hysteresis only: the in-training manager refuses the kind
+checkpoint_archive_every_timesteps = 100000  # Also keep the newest periodic checkpoint of every 100,000-step
+                                         # interval beside the newest 5: at the notebook's 100,000-step cadence,
+                                         # every one (110 pairs on an 11M run), so the second round can be read at
+                                         # any checkpoint (D67). A retention key: in no gate, task or hyperparameter
+                                         # digest; only the stage-config view digests move.

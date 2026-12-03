@@ -16,9 +16,11 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
   each of them ``command_mode = "none"``, and was captured on a committed
   tree.  A model added after decision D-D62 is pinned by a second fixture
   (``fixtures/none_stage_rollout_golden_added.json``) on the same rules, the
-  coverage reading the union of the two; it was captured on the tree of the
-  change that added the model, so it names that change's parent commit and the
-  files the change adds or modifies.
+  coverage reading the union of the two; it is captured on the tree of the
+  change that last moved one of its stages on purpose (first the change that
+  added the model; since the build's decision D67, the robot stance's reward
+  weights), so it names that change's parent commit and the files the change
+  adds or modifies.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -55,9 +57,11 @@ CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
 PROBE = (ModelId("allosaurus_fragilis", "anatomical"), "stance")
 #: The commit of decision D-D61 the fixture was captured on.
 SOURCE_COMMIT = "857b6dd"
-#: The commit the second fixture was captured on: the parent of the change that adds the Triceratops robot (the port
-#: branch's record of section 8, after its merge of main a232da31), with that change's files in place.
-ADDED_SOURCE_COMMIT = "ccaaf83"
+#: The commit the second fixture was captured on: the parent of the change that moves the Triceratops robot stance's
+#: smoothness and spin weights on purpose (its build's decision D67, 3 Dec 2026), main 3b6b457, with that change's files
+#: in place.  It was first captured on ccaaf83, the parent of the change that adds the robot (the port branch's record
+#: of section 8, after its merge of main a232da31).
+ADDED_SOURCE_COMMIT = "3b6b457"
 #: The construction path a rollout takes, unpatched (each tampered rollout below patches ``config.build_env`` anew).
 BUILD_ENV = config.build_env
 
@@ -125,130 +129,34 @@ def _assert_fixture_layout(fixture: dict[str, Any], specs: tuple[tuple[ModelId, 
     assert fixture["spec"] == [{**model_id.record(), "stage": stage} for model_id, stage in specs]
 
 
-#: The files the change that adds the Triceratops robot added or modified when the second fixture was captured, as
-#: the capture recorded them (``git diff --name-only HEAD``, every new file intent-to-added), the fixture excepted.
+#: The files the change that moves the robot stance's weights (D67) modified when the second fixture was captured, as
+#: the capture recorded them (``git diff --name-only HEAD``), the fixture excepted.
 ADDED_SOURCE_MODIFIED_FILES: list[str] = [
-    ".github/workflows/python-ci.yml",
     "CHANGELOG.md",
-    "README.md",
     "configs/digest_snapshot.generated.txt",
-    "configs/plant_manifest.generated.json",
-    "configs/plant_versions.toml",
-    "configs/species_manifest.toml",
-    "configs/triceratops_horridus/robot/behaviors/bumps_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/combined_mixed_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/combined_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/depressions_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/difficult_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/follow_direction.toml",
-    "configs/triceratops_horridus/robot/behaviors/follow_direction_difficult_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/follow_direction_speed.toml",
-    "configs/triceratops_horridus/robot/behaviors/mixed_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/sloped_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/terrain_contact.toml",
     "configs/triceratops_horridus/robot/locomotion.toml",
-    "configs/triceratops_horridus/robot/stages.toml",
     "configs/triceratops_horridus/robot/stance.toml",
-    "docs/DRIVE_LAYOUT.md",
     "docs/NEXT_STEPS.md",
     "docs/ROADMAP.md",
-    "docs/SPECIES_CATALOG.md",
-    "docs/SPECIES_NAMING.md",
     "docs/TRICERATOPS_ROBOT_PORT_2026_11.md",
-    "docs/hardware/README.md",
-    "environments/shared/data/plant_manifest.generated.json",
-    "environments/shared/scripts/warm_start_noise_scan.py",
-    "environments/shared/symmetry.py",
-    "environments/shared/tests/episode_physics_helpers.py",
-    "environments/shared/tests/heading_free_helpers.py",
-    "environments/shared/tests/none_stage_rollout_golden.py",
-    "environments/shared/tests/observation_noise_helpers.py",
-    "environments/shared/tests/test_actuation_delay.py",
-    "environments/shared/tests/test_behavior_env.py",
-    "environments/shared/tests/test_behavior_recipes.py",
-    "environments/shared/tests/test_cli.py",
-    "environments/shared/tests/test_curriculum_early_stopping.py",
-    "environments/shared/tests/test_curriculum_manager.py",
-    "environments/shared/tests/test_curriculum_rollout_ledger.py",
-    "environments/shared/tests/test_episode_physics.py",
-    "environments/shared/tests/test_eval_diagnostics.py",
-    "environments/shared/tests/test_gait_body_telemetry.py",
-    "environments/shared/tests/test_gait_morphology.py",
-    "environments/shared/tests/test_gait_pad_telemetry.py",
-    "environments/shared/tests/test_gait_posture_telemetry.py",
-    "environments/shared/tests/test_gait_recorder.py",
-    "environments/shared/tests/test_heading_free_observation.py",
-    "environments/shared/tests/test_mjcf_assets.py",
-    "environments/shared/tests/test_model_id.py",
+    "environments/shared/tests/test_curriculum_checkpoint_archive.py",
     "environments/shared/tests/test_none_stage_rollout_golden.py",
-    "environments/shared/tests/test_observation_noise.py",
-    "environments/shared/tests/test_phase_c_interface.py",
-    "environments/shared/tests/test_plant_contract_digest_snapshot.py",
-    "environments/shared/tests/test_plant_contract_heading_free.py",
-    "environments/shared/tests/test_plant_contract_layers.py",
-    "environments/shared/tests/test_plant_contract_manifest.py",
-    "environments/shared/tests/test_run_index.py",
-    "environments/shared/tests/test_sb3_notebook_pins.py",
-    "environments/shared/tests/test_species_catalog.py",
-    "environments/shared/tests/test_species_integration.py",
-    "environments/shared/tests/test_species_names.py",
-    "environments/shared/tests/test_stage_manifest.py",
-    "environments/shared/tests/test_stance_heading_probe.py",
-    "environments/shared/tests/test_symmetry.py",
-    "environments/shared/tests/test_tracking_window.py",
-    "environments/shared/tests/test_walk_command_distribution.py",
-    "environments/shared/tests/test_walk_stand_block.py",
-    "environments/shared/tests/test_warm_start_noise_scan.py",
     "environments/triceratops_horridus/README.md",
-    "environments/triceratops_horridus/__init__.py",
-    "environments/triceratops_horridus/base_env.py",
-    "environments/triceratops_horridus/data/robot_model_provenance.json",
-    "environments/triceratops_horridus/robot/__init__.py",
-    "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml",
-    "environments/triceratops_horridus/robot/env.py",
-    "environments/triceratops_horridus/scripts/__init__.py",
-    "environments/triceratops_horridus/scripts/derive_robot_model.py",
-    "environments/triceratops_horridus/scripts/view_model.py",
-    "environments/triceratops_horridus/tests/__init__.py",
-    "environments/triceratops_horridus/tests/test_robot_env.py",
-    "environments/triceratops_horridus/tests/test_robot_features.py",
-    "notebooks/sb3_training.ipynb",
-    "pyproject.toml",
-    "website/docs/api/overview.md",
-    "website/docs/getting-started/quick-start.md",
-    "website/docs/intro.md",
-    "website/docs/models/triceratops_horridus/_category_.json",
     "website/docs/models/triceratops_horridus/robot.mdx",
-    "website/docs/training/hyperparameters.md",
-    "website/docs/training/recipes.md",
-    "website/src/components/AnimalPage/interpretation.ts",
-    "website/src/data/animals.ts",
-    "website/src/data/species.generated.json",
     "website/src/data/triceratops.ts",
-    "website/static/img/animals/SOURCES.md",
-    "website/static/img/animals/triceratops_horridus-robot.webp",
-    "website/static/videos/turntables/triceratops_horridus-robot-dark.mp4",
-    "website/static/videos/turntables/triceratops_horridus-robot.mp4",
-    "website/static/videos/turntables/triceratops_horridus-robot.webp",
 ]
 
 
-def test_the_added_golden_was_captured_on_the_tree_that_adds_its_models():
-    """The second fixture names the parent of the change that adds the robot and that change's files, among them
-    everything the robot's stance capture reads; a later fix to one of them is recaptured on the same rule."""
+def test_the_added_golden_was_captured_on_the_tree_that_last_moved_its_models():
+    """The second fixture names the parent of the change that last moved its capture on purpose (the robot stance's
+    weights, D67; the change that added the robot before it) and that change's files, among them the stage config the
+    move is in; a later fix to anything the capture reads is recaptured on the same rule."""
     _assert_fixture_layout(ADDED, golden.ADDED_CAPTURE_SPECS)
     assert ADDED["source_commit"] == ADDED_SOURCE_COMMIT
     assert ADDED["source_modified_files"] == ADDED_SOURCE_MODIFIED_FILES
     # The first fixture is untouched, and the second is not in its own list (it is written after the capture).
     assert golden.FIXTURE_PATH.relative_to(REPOSITORY_ROOT).as_posix() not in ADDED["source_modified_files"]
-    assert {
-        "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml",
-        "environments/triceratops_horridus/base_env.py",
-        "environments/triceratops_horridus/robot/env.py",
-        "configs/triceratops_horridus/robot/stages.toml",
-        "configs/triceratops_horridus/robot/stance.toml",
-        "configs/species_manifest.toml",
-    } <= set(ADDED["source_modified_files"])
+    assert "configs/triceratops_horridus/robot/stance.toml" in ADDED["source_modified_files"]
     assert golden.ADDED_FIXTURE_PATH.relative_to(REPOSITORY_ROOT).as_posix() not in ADDED["source_modified_files"]
     for model_id, stage in golden.ADDED_CAPTURE_SPECS:
         stored = _stored(model_id, stage)
