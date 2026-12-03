@@ -139,9 +139,11 @@ ADDED_SOURCE_MODIFIED_FILES: list[str] = [
     "docs/NEXT_STEPS.md",
     "docs/ROADMAP.md",
     "docs/TRICERATOPS_ROBOT_PORT_2026_11.md",
+    "environments/shared/tests/none_stage_rollout_golden.py",
     "environments/shared/tests/test_curriculum_checkpoint_archive.py",
     "environments/shared/tests/test_none_stage_rollout_golden.py",
     "environments/triceratops_horridus/README.md",
+    "environments/triceratops_horridus/tests/test_robot_env.py",
     "website/docs/models/triceratops_horridus/robot.mdx",
     "website/src/data/triceratops.ts",
 ]

@@ -339,16 +339,19 @@ holds:
 
 - **The stance's `[env]` weights (§8.6, the table's "`[env]` weights" row).** `smoothness_weight` 1.0 and
   `spin_penalty_weight` 0.2 (0.02 each before); drift 0.5 and heading 0 as before. Reweighting the first round's
-  recorded evaluations, smoothness x50 with spin x10 raises the statue's lead over the best stepping checkpoint from
-  0.78 and 0.68 to 5.03 and 4.11 per episode (the build's sandbox, exploratory; D67). The stance's `task_sha256`
+  recorded evaluations, smoothness x50 with spin x10 raises the statue's lead over the best in-training evaluation
+  from 600,000 steps on (every one of them stepping) from 0.78 and 0.68 to 5.03 and 4.11 per episode (the build's
+  sandbox, exploratory; D67). The stance's `task_sha256`
   moves (1c41ef61 -> 1a48efc9); its gate (182fd039) and PPO and SAC recipe digests (b8d24d5c, c8713923) do not.
   **Measured** (simulation, zero action, 3 Dec 2026): the statue reads 1499.99 +/- 0.00 over the 40 seeds from 3042
   (1500.00 before; its zero command costs no smoothness or energy, its spin about 0.009 an episode), so D40's 900 rail
-  and the 1500.0 collapse reference stand.
+  and the 1500.0 collapse reference stand. The first round's runs (task 1c41ef61) are not resumed or re-judged on
+  this `main`: a re-judgment under revised bars (D54) runs on a checkout of 3b6b4576 with those bars.
 - **The walk's stand block (D-D62's rule).** A walk's zero command pays its stance's weights, so the walk's
   `[commands.stand_weights]` restates `smoothness_weight` 1.0 and `spin_penalty_weight` 0.2 beside the drift 0.5 it
   already held; its `[env]`, the cruise steps' weights, keeps 0.02 for both. The walk has not been trained; its
-  `task_sha256` moves (e3b19d6d -> 2a6093ab), and `test_walk_stand_block.py` passes unchanged.
+  `task_sha256` moves (e3b19d6d -> 2a6093ab). `test_walk_stand_block.py` passes unchanged, and `test_robot_env.py`
+  pins the three stand weights (drift alone before, §8.10).
 - **Retention (§8.6).** `checkpoint_archive_every_timesteps = 100000` keeps every 100,000-step checkpoint pair of
   the stance (110 on an 11M run, about 2 MB each), not only the newest 5; it moves only the stance's two
   `stage_config_view_sha256` lines.
@@ -1687,7 +1690,7 @@ shared SB3 files (§5).
   effector (D50); `timestep=0.002` raises; every stage declares `timestep = 0.001` and `frame_skip = 20`, and every
   recipe resolves to them through `read_recipe` (M8); the walk's command scaling is cruise 0.15 m/s and `speed_scale`
   0.225 (D51); the walk's window is 55 control steps and its comment's L matches the derived asset's gait-module leg
-  length within 1 mm; the stand block is drift alone; the zero-action statue, on one cruise and one stand episode of
+  length within 1 mm; the stand block is drift alone (drift, smoothness and spin since D67, §3); the zero-action statue, on one cruise and one stand episode of
   the certification plan, survives, and its cruise speed ratio is under the bar (the cheap form of D-D62 (18)).
 - **Gates**: the stance gate equals the kind commit 5 chose with its bars (D52), and the walk gate
   `PROVISIONAL_WALK_THRESHOLDS` with the quadruped clause and the lead-swap bar, each comment saying provisional (D40,

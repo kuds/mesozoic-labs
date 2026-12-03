@@ -310,7 +310,9 @@ def test_the_walks_command_scaling_window_and_stand_block():
     env = _stage("locomotion")
     try:
         assert env._tracking_window is not None and env._tracking_window.size == 55
-        assert env._stand_weights == {"drift_penalty_weight": 0.5}
+        # The stance's position hold, and since the second stance round (the build's D67) its smoothness and spin
+        # weights, which the walk's cruise steps keep at 0.02 (D-D62: a zero command pays the stance's weights).
+        assert env._stand_weights == {"drift_penalty_weight": 0.5, "smoothness_weight": 1.0, "spin_penalty_weight": 0.2}
     finally:
         env.close()
 

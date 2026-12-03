@@ -11,8 +11,8 @@ description = "Stand on four feet at the home pose"
 drift_penalty_weight = 0.5
 # Smoothness 1.0 and spin 0.2: x50 and x10 the first stance round's 0.02 (the owner's decision of 3 Dec 2026, D67).
 # Both seeds of that round (42 and 43, main 3b6b4576) learned to step in place; reweighting their recorded evaluations
-# this way grows the statue's lead over the best stepping checkpoint from +0.78 and +0.68 to +5.03 and +4.11 per
-# episode.  The statue reads 1499.99 under them (1500.00 before): its zero command costs no smoothness, and its
+# this way grows the statue's lead over the best evaluation from 600,000 steps on (all stepping) from +0.78 and +0.68
+# to +5.03 and +4.11 per episode.  The statue reads 1499.99 under them (1500.00 before): its zero command costs no smoothness, and its
 # spin 0.009 an episode ([curriculum], min_avg_reward).
 smoothness_weight = 1.0
 spin_penalty_weight = 0.2
