@@ -60,7 +60,7 @@ locomotion.toml and the notebook have not changed.
     was kept); its source (provenance.py, the field order and the (recorded, new) pair) was read. The
     drifted-environment line and the judge's task refusal were checked in the source only: no run printed them.
   - The tool of 2.7 (rl/analysis/stance_sound_but_tight.py, sha256
-    70ff33a2b9403fe751b49250373df588b161d4bfd1a80cd716f0263f0c216b81): its validation with this copy (2.7), the six
+    a65cf8a774a0b1a1676a942115d59634f8b251df59740d61372b2c300903830a): its validation with this copy (2.7), the six
     certificates reproduced with 0 differences and read as listed there, and the six negative controls given no
     reading (exit 3); the six certificates also read against the pull request's stance.toml at fe7d8176 (gate digest
     unchanged): the same outcomes. Its unit tests (rl/tests/test_stance_sound_but_tight.py): "65 passed".
@@ -80,8 +80,11 @@ Pending, at <COMMIT>, once the pull request has merged (and again at the commit 
   - the placeholders filled and the banner set to FINAL.
 Reviews: one independent check, 3 Dec 2026: 17 findings (16 low, 1 medium), all applied in this draft, the
 overlapping fixes to the tool of 2.7 as one; the dated note on D67's wording ([7]) is the lead's, in DECISION_LOG.md.
-A second independent check of those fixes, 3 Dec 2026: 9 findings (8 low, 1 medium: the remedy for a FAIL that names
-only the handoff choice was left to be chosen after the result; it is now fixed in 2.5), all applied in this draft.
+A second independent check of those fixes, 3 Dec 2026: 10 findings (9 low, 1 medium: the remedy for a FAIL that names
+only the handoff choice was left to be chosen after the result), all applied in this draft. A third, narrow check of
+those fixes, 3 Dec 2026: 6 findings, two of them the same (5 low, 1 medium: the re-judgment then fixed in 2.5 could not
+run in the notebook without deleting a file from the run's folder, which this sheet forbids; 2.5 now counts such a run
+as no seed, with nothing deleted), all applied in this draft.
 -->
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
@@ -406,21 +409,20 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        Whether revised bars are then applied to this run's checkpoints, which D54 allows after a failed stance without
        training again, is part of that revision, decided with you then; it would be a new verdict under new bars, not
        this one. It would also make the handoff choice again, by the revised bars (2.1), so it could fall on another of
-       the three checkpoints; it trains nothing, but it costs the choice's time (about 1-1.5 h, two or three grids) and
-       the certificate's on Colab again. A FAIL whose only reasons are about the handoff choice (3.9) is not a verdict
-       on the bars: nothing about the bars is read from it, so it gives D40's revision nothing on them (the revision
-       still follows this round, D60). Its remedy is fixed now, before the run: it is judged again under these same bars
-       at the run's judging commit, with the choice made again (no training; the choice's time again, about 1-1.5 h, and
-       the certificate's, about 36 min in the first round, 0.1), before D40's revision, and that verdict is the run's.
-       If that judgment cannot be run, or again ends in a FAIL that names only the handoff choice, the run counts as no
-       seed in 8.4's reading; training it again would be a new run, decided with you, outside this sheet's two-seed
-       reading. Any other remedy is labelled "changed after a result". A passed stance keeps its verdict: main publishes
-       it and it is not re-judged; changing its bars later means training the stance again, and any walk built on it
-       (D54). The 0.8 mm drift bar is kept; if a stance that looks sound fails on it, it is revised after this round
-       (D60). Each FAIL on the bars goes to D40's revision with its 2.7 reading ("sound but tight" or "not sound"), the
-       tight bars it failed, and their median and worst value per heading (8.4). The reading does not decide whether a
-       run is a stance that looks sound in D60's sense, nor which bar is revised: that is decided with you in the
-       revision. The reading of 2.7 is not a second reading under these bars: it changes no verdict.
+       the three checkpoints; it trains nothing, but it costs the choice's time (about 1 h for two grids, measured in
+       the first round, 0.1; about 1.5 h for three, an estimate, section 1) and the certificate's on Colab again. A FAIL
+       whose only reasons are about the handoff choice (3.9) is not a verdict on the bars: nothing about the bars is
+       read from it, so it gives D40's revision nothing on them (the revision still follows this round, D60). How it
+       counts is fixed now, before the run: such a run counts as no seed in 8.4's reading. Nothing is deleted from its
+       folder for it (the notebook judges a run again only once its gate_verdict.json is removed, and this sheet removes
+       nothing). Whether it is then judged again or trained again is decided with you after this round, and any verdict
+       that gives is reported as outside this sheet's two-seed reading. A passed stance keeps its verdict: main
+       publishes it and it is not re-judged; changing its bars later means training the stance again, and any walk built
+       on it (D54). The 0.8 mm drift bar is kept; if a stance that looks sound fails on it, it is revised after this
+       round (D60). Each FAIL on the bars goes to D40's revision with its 2.7 reading ("sound but tight" or "not
+       sound"), the tight bars it failed, and their median and worst value per heading (8.4). The reading does not
+       decide whether a run is a stance that looks sound in D60's sense, nor which bar is revised: that is decided with
+       you in the revision. The reading of 2.7 is not a second reading under these bars: it changes no verdict.
 
   2.6  WHAT ONE RUN SHOWS. If a run passes, its certificate is the pass for this stance at the main commit of
        section 1: the bundle publishes it as certified (the stance declares no number of certification seeds, so
@@ -485,7 +487,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        run's artifact_manifest.json (section 7). They are read as data: nothing in them is executed, and no checkpoint
        is loaded. The command, with Python in isolated mode, from hardware/triceratops_build on this repository's
        build branch (the clone of main has no hardware/ folder and serves only as --repo), with the copy of the tool
-       validated below (sha256 70ff33a2b9403fe751b49250373df588b161d4bfd1a80cd716f0263f0c216b81, checked with
+       validated below (sha256 a65cf8a774a0b1a1676a942115d59634f8b251df59740d61372b2c300903830a, checked with
        sha256sum before the reading; a reading made with any other copy is reported as a change after the sheet):
            python -I -B rl/analysis/stance_sound_but_tight.py --repo <clone> <cert dir> --out <summary.json>
        (<clone> the clone of <COMMIT>; <cert dir> the folder holding the two downloaded files; <summary.json> the
@@ -504,12 +506,13 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        What it does not check, and section 7 does first: that the certificate's checkpoint and normalisation digests
        are those of the chosen pair, and its task against the run's records (the tool checks the report's digests
        against the table's only).
-       The validation (3 Dec 2026, in the sandbox, with a clone of main 3b6b4576 as --repo): everything below was run
-       at 18:51 UTC with the tool as it stands here, sha256
-       70ff33a2b9403fe751b49250373df588b161d4bfd1a80cd716f0263f0c216b81, and gave the same output files, byte for
-       byte, as the previous copy (2c25d930...) at 17:52 UTC; the sixth negative control was run with this copy only.
-       Earlier drafts of the tool were run at about 15:27-15:39 and 16:19 UTC; on the six certificates, their outputs
-       at 16:19 are the same, line for line, as at 17:52.
+       The validation (3 Dec 2026, in the sandbox, with a clone of main 3b6b4576 as --repo): everything below but the
+       unit tests was run at 19:10-19:11 UTC with the tool as it stands here, sha256
+       a65cf8a774a0b1a1676a942115d59634f8b251df59740d61372b2c300903830a (one run of every certificate and control, its
+       log kept in the sandbox), and gave the same output files, byte for byte, as the two previous copies: 70ff33a2...
+       at 18:51 UTC and 2c25d930... at 17:52 UTC (which did not run the sixth negative control). Earlier drafts of the
+       tool were run at about 15:27-15:39 and 16:19 UTC; on the six certificates, their outputs at 16:19 are the same,
+       line for line, as at 17:52.
          - (a) reproduced all six certificates, each printing "(a) reproduction with every bar: REPRODUCED (binding
            problems 0, clean-flag mismatches 0, reason-text mismatches 0, reached-horizon mismatches 0, JSON result
            differences 0)":
@@ -538,7 +541,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
              the report JSON's checkpoint digest changed to 64 zeros: "binding: checkpoint_sha256: JSON
              sha256:0000... vs CSV sha256:da41641d... (the two files are not one certificate)", and the same last
              line as the first;
-             the report JSON without its result block (18:51 UTC): the one line "READING: none  (NOT VALID: <cert
+             the report JSON without its result block: the one line "READING: none  (NOT VALID: <cert
              dir>/stance_heading_report.json has no result block: (a) has nothing to reproduce)".
          - This round's bars: the settings pull request's stance.toml at fe7d8176 (the two weights and the archive
            key) has the same gate digest, 182fd039..., and all six certificates read against it give the same
@@ -546,7 +549,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          - The tool's unit tests, rl/tests/test_stance_sound_but_tight.py (its helpers, the NaN rule, the reading
            and the bound over the 40 seeds in (b), each no-reading case listed above and its exit, the digest checks
            between the table and the report, with a stand-in for main's gate code; and one test on main's own gate
-           code, that setting the three bars to None removes exactly those bars): "65 passed", 18:53 UTC.
+           code, that setting the three bars to None removes exactly those bars): "65 passed", 19:11 UTC.
        I report the reading with the verdict, for each run that fails on the bars, as 8.4 says.
 
 
@@ -881,7 +884,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
       the certificate's report scored; the bundle's status. Any difference is told to you before anything is read.
     - Then the verdict as 2.1 reads it, quoted from the tools' own output (gate_verdict.json and the last lines of
       stance_heading_report.txt), with each heading's result. For a FAIL that names only the handoff choice (3.9),
-      nothing about the bars is read from these lines: 2.5's remedy is run first.
+      nothing about the bars is read or reported from these lines: it counts as no seed (2.5, 8.4).
     - Then, for a run that fails on the bars, the "sound but tight" reading (2.7), on the certificate's two files
       only, with each tight bar's median and worst value per heading.
     - The checkpoints are files from outside the repository, so I treat them as untrusted. Each is opened only after
@@ -961,9 +964,8 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          judging commit, report and files as 2.1 and section 7 say).
        - A run counts as a seed only if it ends with a verdict on the bars that 2.1's checks admit. It counts as no
          seed if it ends with no verdict (2.4 c), with a FAIL that names only the handoff choice (3.9), or with 2.1's
-         checks failing ("no pass is claimed"). A handoff-only FAIL is judged again under these same bars at the run's
-         judging commit (2.5) and counts with its new verdict; if that judgment cannot be run or again names only the
-         handoff choice, the run counts as no seed, and a run trained again in its place is outside this reading (2.5).
+         checks failing ("no pass is claimed"). Nothing that follows a handoff-only FAIL (a judgment again or a run
+         trained again, decided with you after this round) enters this reading (2.5).
        - Both count, both PASS: the stance passes these bars on two of two seeds, in simulation, at <COMMIT>, with
          2.6's limit (standing still also passes these bars). No claim about the real robot, and none beyond these
          two seeds.

@@ -19,9 +19,9 @@ certificate fails on more than the three tight bars).
 Exits: 0 for PASS or SOUND BUT TIGHT, 1 for NOT SOUND, 3 for no reading.  No reading is either (a) computed but not
 reproduced (the report is printed with "NOT REPRODUCED", and its last line is "READING: <word>  (NOT VALID: (a) did
 not reproduce)"), or (a) not computed or compared at all (the only line on stdout is "READING: none  (NOT VALID:
-<why>)"): a missing CSV or report JSON, another gate kind, a table main's strict reader refuses, a grid main's gate
-refuses (a missing, repeated or off-grid cell), or any other error (its traceback goes to stderr first).  Nothing
-else exits 1 (argparse's own usage errors exit 2).
+<why>)"): a missing CSV or report JSON, a report JSON that is not an object or has no result block, another gate
+kind, a table main's strict reader refuses, a grid main's gate refuses (a missing, repeated or off-grid cell), or any
+other error (its traceback goes to stderr first).  Nothing else exits 1 (argparse's own usage errors exit 2).
 
 Usage (read-only; the CSV/JSON are read as data, nothing in them is run):
 
