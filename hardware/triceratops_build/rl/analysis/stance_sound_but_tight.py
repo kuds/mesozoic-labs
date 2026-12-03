@@ -48,7 +48,9 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-#: The three per-episode bars the reading sets aside (the owner's "tight" bars, stance.toml [curriculum]).
+#: The three per-episode bars the reading sets aside, as the step sheet's 2.7 fixes them before the run (D67's
+#: question named the drift and settle force bars as the tight ones; the load share bar, which the 20,000-step
+#: scout also fails, is the lead's addition). Their values come from stance.toml [curriculum].
 TIGHT_BARS: tuple[str, ...] = ("max_window_displacement_m", "max_settle_peak_floor_force_bw", "min_foot_load_share")
 DEFAULT_TOML = Path("configs/triceratops_horridus/robot/stance.toml")
 CSV_NAME = "stance_heading_panel_selected.csv"
@@ -238,6 +240,8 @@ def judge(repo: Path, csv_path: Path, toml_path: Path, json_path: Path) -> dict[
     )
 
     report = json.loads(json_path.read_text(encoding="utf-8"))  # data only; main() refuses a missing file
+    if not isinstance(report, dict) or not isinstance(report.get("result"), dict):
+        raise NoReading(f"{json_path} has no result block: (a) has nothing to reproduce")
     handoff = report.get("handoff") or {}
     for field, in_json, in_csv in (
         ("gate_sha256", report.get("gate_sha256"), evidence.gate_sha256),

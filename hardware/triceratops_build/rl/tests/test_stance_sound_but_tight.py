@@ -2,7 +2,7 @@
 three tight bars (``_tight_stats``: NaN counting, both directions, a value on its bar), and the reading, the
 reproduction check, the NaN note and the exit codes, run end to end through ``main()`` with a stand-in for main's gate
 code (``_import_repo`` replaced by a small fake that applies each declared bar and skips a bar that is None, as main's
-``classify_stance_episode`` does); each path that gives no reading (exit 3) has its own test. One test runs main's own
+``classify_stance_episode`` does); each no-reading case (exit 3) the step sheet's 2.7 lists has its own test. One test runs main's own
 gate code from this checkout (skipped only when it does not import): every name the tool imports exists, and setting
 the three tight bars to None removes exactly those bars. Whole certificates are read by the validation runs the step
 sheet records (runs/trike60-main-stance-r2_STEPS.md, 2.7). Report only; nothing trains. Run by hand:
@@ -539,3 +539,63 @@ def test_main_gate_code_has_every_name_the_tool_imports_and_setting_aside_remove
     stepping = dataclasses.replace(tight, all_feet_support=0.3)
     still_failing = [g["reason_key"](r) for r in classify_stance_episode(stepping, aside, horizon=1000)]
     assert "min_all_feet_support" in still_failing
+
+
+# ----- the recheck's additions: three more exit-3 paths, and the seed bound in (b) -----
+
+
+def _edit_report(cert, edit):
+    report = json.loads((cert / sbt.JSON_NAME).read_text(encoding="utf-8"))
+    edit(report)
+    (cert / sbt.JSON_NAME).write_text(json.dumps(report), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "edit,expect",
+    [
+        (lambda r: r.__setitem__("passed", not r["passed"]), "passed: re-derived"),
+        (lambda r: r.__setitem__("failures", ["another"]), "failures: the recorded list differs"),
+    ],
+)
+def test_a_report_whose_top_level_verdict_differs_is_not_reproduced_exit_3(monkeypatch, capsys, tmp_path, edit, expect):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    _edit_report(cert, edit)
+    code, text, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3
+    assert any(d.startswith(expect) for d in summary["reproduction"]["json_result_differences"])
+
+
+def test_a_report_without_its_handoff_block_beside_a_trained_table_is_not_one_certificate_exit_3(
+    monkeypatch, capsys, tmp_path
+):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    _edit_report(cert, lambda r: r.pop("handoff"))
+    code, text, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3
+    assert [p.split(":")[0] for p in summary["reproduction"]["binding_problems"]] == [
+        "checkpoint_sha256",
+        "normalization_sha256",
+    ]
+
+
+def test_a_report_without_its_result_block_gives_no_reading_exit_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    _edit_report(cert, lambda r: r.pop("result"))
+    code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3, text
+    assert text.strip().splitlines()[-1].startswith("READING: none  (NOT VALID: ")
+    assert "has no result block" in text
+
+
+def test_each_heading_passing_with_the_bars_set_aside_but_the_seed_bound_failing_reads_not_sound(
+    monkeypatch, capsys, tmp_path
+):
+    tight = {**STILL, "window_displacement_m": 0.012}
+    stepping = {(3042, -90.0), (3043, -45.0)}  # one stepping seed per heading: each heading 4/5, every heading 3/5
+    cert, toml, g = write_certificate(
+        tmp_path, lambda seed, yaw: {**tight, "all_feet_support": 0.3} if (seed, yaw) in stepping else tight
+    )
+    code, text, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert all(h["tight_set_aside"]["passed"] for h in summary["headings"])
+    assert summary["tight_set_aside"]["n_clean_seeds"] == 3
+    assert (code, summary["reading"]) == (1, "NOT SOUND")
