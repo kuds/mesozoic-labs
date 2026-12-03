@@ -5,14 +5,13 @@ checkpoint_archive_every_timesteps = 100000; hop watch off; D60's sixteen bars u
 but tight" reading of 2.7 fixed before the run), DECISION_LOG.md; F32 (the first round's result, section 0); and, as
 in the first round, D60 (the bars), D61 (the notebook as it is, a second session if the cap stops a run) and main's
 decision D-D80 (the handoff choice of 2.1). Its form follows the first round's sheet
-(runs/trike60-main-stance1_STEPS.md, FINAL 29 Nov 2026), section by section. "cell N" is the 0-based cell index in notebooks/sb3_training.ipynb and "line
-L" a line of that cell's source. The two lines a stop prints before the runtime disconnects, "Flushing Google Drive
-writes..." and "Disconnecting runtime in 5 seconds...", are not the notebook's: environments/shared/notebook_runtime.py
-prints them (:42, :46).
+(runs/trike60-main-stance1_STEPS.md, FINAL 29 Nov 2026), section by section. "cell N" is the 0-based cell index in
+notebooks/sb3_training.ipynb and "line L" a line of that cell's source. The two lines a stop prints before the
+runtime disconnects, "Flushing Google Drive writes..." and "Disconnecting runtime in 5 seconds...", are not the
+notebook's: environments/shared/notebook_runtime.py prints them (:42, :46).
 
-PLACEHOLDERS, filled once the settings pull request has merged (each appears below in angle brackets):
-  <PR>      the number of the pull request that carries D67's stance settings to main (kuds/mesozoic-labs#<PR>;
-            sections 0.4 and 1)
+PLACEHOLDERS, filled once the settings pull request, kuds/mesozoic-labs#712 (open, not merged), has merged (each
+appears below in angle brackets):
   <COMMIT>  main's 40-character commit after that merge: the commit of section 1 (sections 1, 2.1, 2.7, 3.1, 3.4,
             3.8 a, 4.2 and 8.4)
   <SHORT>   its first 8 characters (section 1)
@@ -22,44 +21,61 @@ PLACEHOLDERS, filled once the settings pull request has merged (each appears bel
   The banner's DRAFT turns FINAL, with the date I send the sheet, once the checks below marked pending have passed.
 
 THE LEAD'S CHECKS BEFORE USE.
-Done on 3 Dec 2026, on the settings pull request's tree: its commit ebbc894a, which is main 3b6b4576 with the change
-(not on main yet). The change touches no notebook and no library code: its 13 files are the robot's stance.toml and
-locomotion.toml, the digest snapshot, two shared tests and a test fixture, documents and two website files.
-  - The values of 2.2 and 2.3 against its stance.toml, key by key: "22 values checked (16 bars, 6 backstop), 0
-    differ"; the six other values of 2.3: "6 other values checked, 0 differ"; the two weights of section 1: "2 env
-    weights checked, 0 differ"; and the file's whole curriculum key set against the sheet's: "file curriculum keys 28,
-    sheet keys 28", none on one side only. Read with Python's tomllib: [curriculum] holds 28 keys (the first round's
-    27 and checkpoint_archive_every_timesteps); [env] differs from 3b6b4576's only in the two weights; [stage], [ppo]
-    and [sac] are unchanged.
+Done on 3 Dec 2026, on the settings pull request's tree (not on main yet): first at its commit ebbc894a, which is main
+3b6b4576 with the change, then at its head fe7d8176, after two review commits the same day (f6ff029d, fe7d8176). The
+change touches no notebook and no library code. At fe7d8176 its 15 files are:
+    - the robot's stance.toml and locomotion.toml;
+    - the digest snapshot;
+    - three shared test files (two tests and the golden rollout's capture module,
+      environments/shared/tests/none_stage_rollout_golden.py) and a test fixture;
+    - the robot's env test (environments/triceratops_horridus/tests/test_robot_env.py), which now pins the walk's
+      three stand weights: drift 0.5, smoothness 1.0, spin 0.2;
+    - five documents (CHANGELOG.md, docs/NEXT_STEPS.md, docs/ROADMAP.md, docs/TRICERATOPS_ROBOT_PORT_2026_11.md and the
+      robot's README) and two website files.
+Since ebbc894a, stance.toml has changed in one comment only: its parsed values are equal (tomllib). The snapshot,
+locomotion.toml and the notebook have not changed.
+  - The values of 2.2 and 2.3 against its stance.toml at fe7d8176, key by key: "22 values checked (16 bars, 6
+    backstop), 0 differ"; the six other values of 2.3: "6 other values checked, 0 differ"; the two weights of
+    section 1: "2 env weights checked, 0 differ"; and the file's whole curriculum key set against the sheet's: "file
+    curriculum keys 28, sheet keys 28", none on one side only. Read with Python's tomllib: [curriculum] holds 28 keys
+    (the first round's 27 and checkpoint_archive_every_timesteps); [env] differs from 3b6b4576's only in the two
+    weights; [stage], [ppo] and [sac] are unchanged.
   - The three digests of 2.1: the robot stance's task_sha256 and gate_sha256 in the pull request's
     configs/digest_snapshot.generated.txt, and the measurement, task and gate in the header of a one-seed zero-action
     stance_gate_report.py run on that tree (its verdict is FAIL, as one seed is fewer than the 40 the bound needs; only
-    the header is read): "5 digests checked, 0 differ".
-  - The notebook names and lines, on that tree's notebook (unchanged since 3b6b4576), with the first sheet's lists:
-    "88 strings checked, 0 missing"; the library lines and the notebook lines added after its reviews: "25 more strings
-    checked, 0 missing"; the D-D80 strings: "26 D-D80 strings checked, 0 missing". The lines this sheet quotes that the
-    first did not (the run index block of 3.8 c, the zero-action lines of 3.8 e and 4.6 b, the wrong-SEED refusal of
-    8.3, the task refusal of 4.2), in the notebook and library code: "9 new strings checked in the source, 0
-    missing"; the printed lines of 3.8 c-e against the local runs' logs (below): "22 printed lines checked in the
-    local runs' logs, 0 missing"; and those quotations in this sheet: "10 quotations checked in the sheet, 0
-    missing". The wrong-SEED line of 8.3 is the lead's record of a local run (no log of it was kept); its source
-    (provenance.py, the field order and the (recorded, new) pair) was read.
+    the header is read): "5 digests checked, 0 differ", at ebbc894a and again at fe7d8176.
+  - The notebook names and lines, at ebbc894a, on that tree's notebook (unchanged since 3b6b4576), with the first
+    sheet's lists: "88 strings checked, 0 missing"; the library lines and the notebook lines added after its reviews:
+    "25 more strings checked, 0 missing"; the D-D80 strings: "26 D-D80 strings checked, 0 missing". The notebook and
+    the library code are not among the pull request's files, so these were not run again at fe7d8176. The lines this
+    sheet quotes that the first did not (the run index block of 3.8 c, the zero-action lines of 3.8 e and 4.6 b, the
+    wrong-SEED refusal of 8.3, the drifted-environment line of 4.6 b and its seven field names, and 4.2's two
+    refusals, the resume's task refusal and the judge's), in the notebook and library code at fe7d8176: "19 new
+    strings checked in the source, 0 missing"; the printed lines of 3.8 c-e against the local runs' logs (below): "22
+    printed lines checked in the local runs' logs, 0 missing"; and those quotations in this sheet: "13 quotations
+    checked in the sheet, 0 missing". The wrong-SEED line of 8.3 is the lead's record of a local run (no log of it
+    was kept); its source (provenance.py, the field order and the (recorded, new) pair) was read. The
+    drifted-environment line and the judge's task refusal were checked in the source only: no run printed them.
   - The tool of 2.7 (rl/analysis/stance_sound_but_tight.py, sha256
-    97132011aca015946c6d1ed82ad45c25d05188d729eb34db86663ba488d973f6): its validation re-run with this copy (2.7),
-    the six certificates reproduced with 0 differences and read as listed there, the two negative controls refused
-    (exit 3); also read against the pull request's stance.toml (gate digest unchanged): the same outcomes. Its unit
-    tests (rl/tests/test_stance_sound_but_tight.py): "39 passed".
+    2c25d930c340d564460d9fdb2feb1c2df3e3331b7be8dc48d8e1cfca723824f2): its validation with this copy (2.7), the six
+    certificates reproduced with 0 differences and read as listed there, and the five negative controls given no
+    reading (exit 3); the six also read against the pull request's stance.toml at fe7d8176 (gate digest unchanged):
+    the same outcomes. Its unit tests (rl/tests/test_stance_sound_but_tight.py): "60 passed".
   - The changes against the first sheet in 3.8 c-e and 8.3 were taken from local runs of the notebook's cells 3, 4, 6,
     8, 9, 11 and 13 (not on Colab: Drive was a local stand-in holding the first round's two runs, rebuilt from their
     downloaded files) for both new RUN_IDs at 3b6b4576 with D67's stance.toml (the lead's mapping, 3 Dec 2026).
 Pending, at <COMMIT>, once the pull request has merged (and again at the commit I then send if main moves first):
   - every check above again at <COMMIT>, from the committed stance.toml, snapshot and notebook;
+  - the pull request's file list and count again in its merged form (git diff --stat 3b6b4576 <COMMIT>), and the
+    description above corrected to match;
   - the task digest in particular: it was computed on 3b6b4576's code with the pull request's change, so any other
     change to main's plant or fingerprint code by <COMMIT> moves it; 2.1 is then corrected before FINAL;
   - 2.7's validation again with a clone of <COMMIT> as --repo: the six certificates must again reproduce with 0
-    differences;
+    differences, and the five negative controls again give no reading;
   - the placeholders filled and the banner set to FINAL.
-Reviews: none yet. This draft has not been checked independently; that comes before FINAL.
+Reviews: one independent check, 3 Dec 2026: 17 findings (16 low, 1 medium), all applied in this draft, the
+overlapping fixes to the tool of 2.7 as one; the dated note on D67's wording ([7]) is the lead's, in DECISION_LOG.md.
+The sheet is checked again before FINAL.
 -->
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
@@ -135,12 +151,16 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        quote it).
        (a) Re-pricing the first round's recorded evaluations. On each run's own in-training evaluation panel (the same
            40 episodes at every evaluation, D-D80), the zero-action statue scores 1499.997 (seed 42's panel) and
-           1499.996 (seed 43's) and outranks every recorded evaluation, by 0.78 and 0.68 an episode over the best
-           (1499.218 at 800,000 steps, 1499.314 at 600,000): the stepping is not the reward's optimum on that panel.
-           Re-pricing the recorded reward terms with smoothness x50 and spin x10, D67's weights, raises standing
-           still's lead over the best stepping evaluation (those from 600,000 steps on) to 5.03 and 4.11 an episode.
-           This is arithmetic on recorded terms, not a training run: it does not show what a policy trained under the
-           new weights does.
+           1499.996 (seed 43's) and outranks every recorded evaluation (to 9.9M and 9.5M steps), by 0.78 and 0.68 an
+           episode over the best (1499.218 at 800,000 steps, 1499.314 at 600,000): the stepping is not the reward's
+           optimum on that panel. Re-pricing the recorded reward terms with smoothness x50 and spin x10, D67's
+           weights, raises standing still's lead over the best evaluation from 600,000 steps on (all stepping) from
+           0.78 and 0.68 to 5.03 and 4.11 an episode. Over every recorded evaluation its lead is smaller, 4.06 and
+           2.85: the best re-priced evaluations are earlier ones that barely step (seed 42's at 300,000 steps, both
+           front feet unloaded together 0.041 of the time; seed 43's at 100,000, 0.003). Read from each
+           run's gate_progress.npz as copied at 18:00 UTC on 30 Nov 2026 (evaluations to 9,900,000 and 9,500,000
+           steps). This is arithmetic on recorded terms, not a training run: it does not show what a policy trained
+           under the new weights does.
        (b) Short trainings, seed 42, at the first round's weights, each read on 40 episodes at 0 degrees from seed
            3042 with the build's report-only probe (rl/analysis/stance_floor_probe.py) against D60's bars:
            - a policy trained 4,096 steps: 40/40 clean (median slide 0.15 mm, settle peak 1.06 body weights). Its
@@ -165,7 +185,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        - D66: config settings first (not new reward terms on main, and not the bar review first); then, in chat the
          same day, a full 11M-step round on two seeds in place of short trials.
        - D67: Colab as before, with the settings merged into main by a pull request you merge (PR
-         kuds/mesozoic-labs#<PR>, opened by me). In the robot's stance.toml spin_penalty_weight 0.02 -> 0.2 and
+         kuds/mesozoic-labs#712, opened by me). In the robot's stance.toml spin_penalty_weight 0.02 -> 0.2 and
          smoothness_weight 0.02 -> 1.0, nothing else in its task or recipe changed. With them
          checkpoint_archive_every_timesteps = 100000, so that every 100,000-step checkpoint is kept (2.3): it was in the
          plan put to you that day, not in the question; it moves no task, gate or recipe digest, and it can be dropped
@@ -176,6 +196,11 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          [commands.stand_weights]) restates smoothness 1.0 and spin 0.2, as main's rule D-D62 has it (a walk's zero
          command pays its stance's weights), so the walk's task digest moves (e3b19d6d -> 2a6093ab). The walk is not
          trained in this round.
+       - The robot's env test (test_robot_env.py) now pins the walk's three stand weights (drift 0.5, smoothness 1.0,
+         spin 0.2). A stance trained before the change, as the first round's (task sha256:1c41ef61...), is not
+         resumed or re-judged on the new main. A re-judgment of the first round's runs under revised bars (D54) runs
+         on a checkout of 3b6b4576 with those bars (the robot's README, "Training"; the pull request's CHANGELOG
+         entry). At its head, fe7d8176, the pull request changes 15 files, none of them the notebook or library code.
        - The statue at the new weights (simulation, 3 Dec 2026, on the pull request's tree):
          zero_action_baseline.py --stage 1 --episodes 40 --seed 3042 printed "reward 1499.99 +/- 0.00 ... (40 of 40
          episodes reached the horizon)" (1500.00 at the old weights; exact means 1499.9887 against 1499.9967). Its
@@ -185,7 +210,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
 
 ## 1. WHAT RUNS
 
-    When:         once the banner above reads FINAL and PR kuds/mesozoic-labs#<PR> (the stance settings of D67) has
+    When:         once the banner above reads FINAL and PR kuds/mesozoic-labs#712 (the stance settings of D67) has
                   merged into main, at the commit of The code, below.
     The purpose:  train the stance of the robot model triceratops_horridus/robot (stand on four feet at the home
                   pose for 20 s) again, with two reward weights raised (D67: spin_penalty_weight 0.02 -> 0.2,
@@ -196,7 +221,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
                   (section 8). The stance only, hop watch off (D67). The walk is a later session with a sheet of its
                   own.
     The code:     one commit of main, 40 characters, used both in the address (3.1) and in REPO_REF (3.4):
-                    <COMMIT> (<SHORT>, main after PR #<PR>, <DATE>).
+                    <COMMIT> (<SHORT>, main after PR #712, <DATE>).
                   It holds D67's stance settings and main's decision D-D80 (the handoff choice of 2.1), which this
                   sheet describes. Do not use "main" itself: main can move between my check and your run; if it
                   does, I send you a new commit. Do not use 3b6b4576, the first round's commit: its stance has the old
@@ -244,9 +269,10 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          task         sha256:1a48efc96c67402c8907c568a9670e6493b410053777118f1975aea37eda37f1
          gate         sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d
        (the measurement and gate are the first round's, and the statue panels' of 2.2; the task is new with the two
-       weights, the first round's being sha256:1c41ef61...: the robot stance's task_sha256 line of the settings pull
-       request's configs/digest_snapshot.generated.txt, and the head of a one-seed zero-action stance_gate_report.py
-       run on its tree, 3 Dec 2026. The lead checks all three again at <COMMIT>.)
+       weights (the first round's was sha256:1c41ef61...). All three are the head of a one-seed zero-action
+       stance_gate_report.py run on the settings pull request's tree, 3 Dec 2026; the task and gate are also the robot
+       stance's task_sha256 and gate_sha256 lines of that tree's configs/digest_snapshot.generated.txt. The lead checks
+       all three again at <COMMIT>.)
        I check all of it against that commit and that report before anything else is read, and if any of it differs,
        no pass is claimed and I tell you.
        Nothing is judged during training. When training ends, still in the same session, the notebook chooses the
@@ -303,8 +329,8 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
                                                        body weights (nominal, 125.08 N)
          max_window_displacement_m          0.0008     the body moves at most 0.8 mm across the floor     0.000196 m /
                                                        over the window (about 19.5 s)                     0.000426 m
-         min_foot_load_share                0.17       the lightest foot carries at least 17 % of the     0.2153 / 0.2155
-                                                       floor load (an even share is 25 %)
+         min_foot_load_share                0.17       the lightest foot carries at least 17 % of the     0.2153 /
+                                                       floor load (an even share is 25 %)                 0.2155
          max_foot_contact_fraction          0.02       one leg touching another (any part of either) on   0 / 0
                                                        at most 2 % of the window's 1 ms physics steps
                                                        (guard, D60)
@@ -318,11 +344,12 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          min_eval_episodes                  40         seeds per heading, and seed groups                 40 / 80 seeds
          min_clean_stance_lcb               0.80       the 95 % lower bound on clean episodes (2.1)       40/40, 0.928 /
                                                                                                           80/80
-         min_avg_reward                     900.0      rail (D52, D40's number): mean episode reward      1500.0 / 1500.0
+         min_avg_reward                     900.0      rail (D52, D40's number): mean episode reward      1500.0 /
+                                                                                                          1500.0
          min_full_horizon_fraction          0.95       rail (D52, D40's number): share of episodes that   1.000 / 1.000
                                                        reach the horizon
-         settle_steps                       24         the split between the settle and the window, not   settled by step
-                                                       a bar                                              6 / 8
+         settle_steps                       24         the split between the settle and the window, not   settled by
+                                                       a bar                                              step 6 / 8
        The reward rail's statue values are at the first round's weights; with the new weights the statue reads
        1500.0 at 0 degrees to one decimal (1499.99, section 0); out of sample not re-measured.
        Not taken (D60): a reward rail relative to the statue (min_avg_reward_statue_ratio) and the other candidate
@@ -377,9 +404,11 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        then judged again under these same bars, with the choice made again, or trained again, and in what order with
        the revision, I put to you then. A passed stance keeps its verdict: main publishes it and it is not re-judged;
        changing its bars later means training the stance again, and any walk built on it (D54). The 0.8 mm drift bar
-       is kept. A FAIL on the bars that reads "sound but tight" (2.7) on both seeds is the case D60 names, a stance
-       that looks sound failing on the tight bars, and goes to D40's revision as that; on one seed it goes as one
-       seed's reading (8.4). The reading of 2.7 is not a second reading under these bars: it changes no verdict.
+       is kept; if a stance that looks sound fails on it, it is revised after this round (D60). Each FAIL on the bars
+       goes to D40's revision with its 2.7 reading ("sound but tight" or "not sound"), the tight bars it failed, and
+       their median and worst value per heading (8.4). The reading does not decide whether a run is a stance that
+       looks sound in D60's sense, nor which bar is revised: that is decided with you in the revision. The reading of
+       2.7 is not a second reading under these bars: it changes no verdict.
 
   2.6  WHAT ONE RUN SHOWS. If a run passes, its certificate is the pass for this stance at the main commit of
        section 1: the bundle publishes it as certified (the stance declares no number of certification seeds, so
@@ -406,9 +435,10 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        (main's evaluate_stance_heading_gate on the table as main's strict reader reads it; the tool re-implements no
        part of the rule):
          (a) with every bar of 2.2. This must reproduce the certificate exactly: the bars' gate digest against the one
-             the table records; the horizon, control step, protocol, heading grid and seed block; every episode's
-             clean flag, reasons and horizon flag; and the report's whole result block, value for value. If anything
-             differs, the reading is void: there is no reading, and I tell you why.
+             the table records; the horizon, control step, protocol, heading grid and seed block; the report's gate,
+             task, checkpoint and normalisation digests against the table's; every episode's clean flag, reasons and
+             horizon flag; and the report's whole result block, value for value. If anything differs, or (a) cannot
+             be computed at all, the reading is void: there is no reading, and I tell you why.
          (b) with three per-episode bars not applied: max_window_displacement_m 0.0008, max_settle_peak_floor_force_bw
              1.23 and min_foot_load_share 0.17, each set to None, as the gate skips an optional bar that is not
              declared. Everything else stays as in 2.1-2.2: the 1000-step horizon, the other thirteen keys (all-feet
@@ -440,33 +470,61 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        is loaded. The command, with Python in isolated mode, from hardware/triceratops_build:
            python -I -B rl/analysis/stance_sound_but_tight.py --repo <clone> <cert dir> --out <summary.json>
        (<clone> the clone of <COMMIT>; <cert dir> the folder holding the two downloaded files; <summary.json> the
-       summary it writes). It exits 0 for PASS or SOUND BUT TIGHT, 1 for NOT SOUND (its failing exit) and 3 when (a)
-       does not reproduce (no reading). What it does not check, and section 7 does first: that the certificate's
-       checkpoint and normalisation digests are those of the chosen pair, and its task against the run's records.
-       The validation (3 Dec 2026, in the sandbox; the tool as committed here, sha256
-       97132011aca015946c6d1ed82ad45c25d05188d729eb34db86663ba488d973f6, with a clone of main 3b6b4576 as --repo; all
-       run first at about 15:27-15:39 UTC with the draft of the tool, and again at 16:19 UTC with this copy, whose
-       outputs differ only in the third reading's word, FAIL in the draft and NOT SOUND now):
-         - (a) reproduced all six certificates with 0 differences (no binding problem; 0 clean-flag, reason-text and
-           horizon-flag mismatches; 0 differences from each report's result block):
+       summary it writes). It exits 0 for PASS or SOUND BUT TIGHT, 1 for NOT SOUND (its failing exit) and 3 for no
+       reading; nothing else exits 1 (a mistyped command exits 2, from Python's argument parser, with no reading).
+       No reading is one of two kinds:
+         - (a) computed but not reproduced: it prints its report with "(a) reproduction with every bar: NOT
+           REPRODUCED (...)" and the problem found, and its last line reads
+             READING: <word>  (NOT VALID: (a) did not reproduce)
+         - (a) not computed or compared at all: the only line it prints on standard output is
+             READING: none  (NOT VALID: <why>)
+           for a missing table or report JSON (both are required under their own names, so a report Drive saved as
+           "stance_heading_report (1).json" counts as missing), another gate kind in stance.toml, a table main's strict
+           reader refuses, a grid main's gate refuses (a missing, repeated or off-grid cell), or any other error (its
+           traceback comes first, on standard error).
+       What it does not check, and section 7 does first: that the certificate's checkpoint and normalisation digests
+       are those of the chosen pair, and its task against the run's records (the tool checks the report's digests
+       against the table's only).
+       The validation (3 Dec 2026, in the sandbox, with a clone of main 3b6b4576 as --repo): everything below was run
+       at 17:52 UTC with the tool as it stands here, sha256
+       2c25d930c340d564460d9fdb2feb1c2df3e3331b7be8dc48d8e1cfca723824f2. Earlier drafts of the tool were run at about
+       15:27-15:39 and 16:19 UTC; on the six certificates, its outputs at 17:52 are the same, line for line, as at
+       16:19.
+         - (a) reproduced all six certificates, each printing "(a) reproduction with every bar: REPRODUCED (binding
+           problems 0, clean-flag mismatches 0, reason-text mismatches 0, reached-horizon mismatches 0, JSON result
+           differences 0)":
              the first round's two certificates, fetched from Drive (seed 42, 800,000 steps; seed 43, 600,000): FAIL
              with every bar and FAIL with the three not applied (0/40 seeds both ways; each still fails all-feet
-             support and touchdowns in all 40 episodes at every heading): NOT SOUND, both;
-             the diagnostic's two noise-off certificates (1 Dec 2026, another task): seed 42 NOT SOUND; seed 43 SOUND
-             BUT TIGHT (0/40 seeds with every bar, 38/40 with the three not applied; the other 2 episodes at each
-             heading fail the settle's airborne bar);
-             the positive control, the 20,000-step scout's certificate (section 0.3): FAIL with every bar (0/40),
-             PASS with the three not applied (40/40, bound 0.928): SOUND BUT TIGHT;
-             the statue's certificate (zero action, 40 seeds from 3042): PASS both ways (40/40): PASS.
-         - Two negative controls, each refused (exit 3, no reading): a copy of the seed 43 noise-off table with one
-           clean flag flipped ("clean-flag mismatches 1"); and that certificate read against a stance.toml with
-           min_foot_load_share 0.16, caught by the gate digest (sha256:3448338d... against 182fd039...) although the
-           report's result block matched.
-         - This round's bars: the settings pull request's stance.toml (the two weights and the archive key) has the
-           same gate digest, 182fd039..., and read against it the 20,000-step and seed 43 noise-off certificates
-           reproduce and read SOUND BUT TIGHT, as above.
-         - The tool's unit tests, rl/tests/test_stance_sound_but_tight.py (its helpers, the NaN rule, the reading and
-           its exits, with a stand-in for main's gate code): "39 passed".
+             support and touchdowns in all 40 episodes at every heading): "READING: NOT SOUND", exit 1, both;
+             the diagnostic's two noise-off certificates (1 Dec 2026, another task): seed 42 "READING: NOT SOUND",
+             exit 1; seed 43 "READING: SOUND BUT TIGHT", exit 0 (0/40 seeds with every bar, 38/40 with the three not
+             applied, bound 0.851; the other 2 episodes at each heading fail the settle's airborne bar);
+             the positive control, the 20,000-step scout's certificate (section 0.3): 0/40 with every bar, 40/40 with
+             the three not applied (bound 0.928): "READING: SOUND BUT TIGHT", exit 0;
+             the statue's certificate (zero action, 40 seeds from 3042; neither of its two files carries a checkpoint
+             or normalisation digest): 40/40 both ways (bound 0.928): "READING: PASS", exit 0.
+         - Five negative controls, all copies of the seed 43 noise-off certificate, each given no reading (exit 3):
+             one clean flag flipped in the table: "(a) reproduction with every bar: NOT REPRODUCED (binding problems
+             0, clean-flag mismatches 1, ...)", last line "READING: SOUND BUT TIGHT  (NOT VALID: (a) did not
+             reproduce)";
+             read against a stance.toml with min_foot_load_share 0.16: "binding: gate_sha256: CSV sha256:182fd039...
+             vs TOML sha256:3448338d... (the bars are not the ones scored)", although the report's result block
+             matched (JSON result differences 0); the same last line;
+             no report JSON beside the table: the one line "READING: none  (NOT VALID: <cert
+             dir>/stance_heading_report.json does not exist: (a) must reproduce the report's result block)";
+             the table without its last row: the one line "READING: none  (NOT VALID: the table is not the complete
+             grid of its seed block x the six headings: 1 of 240 (seed, heading) cells are missing (+180 deg: 1); a
+             heading that was not measured fails the certificate and never falls back to another heading)";
+             the report JSON's checkpoint digest changed to 64 zeros: "binding: checkpoint_sha256: JSON
+             sha256:0000... vs CSV sha256:da41641d... (the two files are not one certificate)", and the same last
+             line as the first.
+         - This round's bars: the settings pull request's stance.toml at fe7d8176 (the two weights and the archive
+           key) has the same gate digest, 182fd039..., and all six certificates read against it give the same
+           reproduction, reading and exit as above.
+         - The tool's unit tests, rl/tests/test_stance_sound_but_tight.py (its helpers, the NaN rule, the reading,
+           each no-reading path and its exit, the digest checks between the table and the report, with a stand-in for
+           main's gate code; and one test on main's own gate code, that setting the three bars to None removes exactly
+           those bars): "60 passed".
        I report the reading with the verdict, for each run that fails on the bars, as 8.4 says.
 
 
@@ -520,11 +578,13 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
   3.6  Leave every other cell as it is, in particular RESUME_STAGE = None (section 5's code cell), PUBLISH_RUN =
        False (section 6, "Publish this run (opt-in)") and MANUAL_NODE = None (section 7).
 
-  3.7  First 8.2 (compute units and Drive space), and wait for my go. Then note the date and time, and menu Runtime >
-       Run all in seed 42's tab. Allow Google Drive when the storage cell asks. Start seed 43's Run all, in its own
-       tab, once seed 42's zero-action step (3.8 e) has printed its "Copied to run:" line, so that only one new
-       zero-action record is written; note that time too. Keep both tabs open, and the computer awake and on power,
-       until the end lines of 3.9 in both. If a tab closes, reopen the same copy, run nothing, and tell me.
+  3.7  First 8.2 (compute-unit balance, Drive space and the screenshots of 3.5), and wait for my go. Then note the
+       date and time, and menu Runtime > Run all in seed 42's tab. Allow Google Drive when the storage cell asks.
+       Start seed 43's Run all, in its own tab, once seed 42's zero-action step (3.8 e) has printed its "Copied to
+       run:" line, so that only one new zero-action record is written; note that time too. Once both runs are going,
+       read the usage rate in Colab's resources panel (for the 2 active sessions) and send it to me with seed 43's
+       start time. Keep both tabs open, and the computer awake and on power, until the end lines of 3.9 in both. If
+       a tab closes, reopen the same copy, run nothing, and tell me.
 
   3.8  Check these lines as they appear, in each tab:
        (a) Section 1:
@@ -660,9 +720,13 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        that commit). A stance started and resumed at the commit of section 1, <COMMIT>, with its own SEED meets
        neither of D-D80's resume refusals, nor the task refusal below. If a first session ran at 3b6b4576 (the first
        round's weights), do not resume it: tell me first (section 1). Resumed at <COMMIT> instead, a stance trained
-       at 3b6b4576 is refused with a red error that says "... was trained on a different task than it is being
-       resumed into ...": section 5. So is the storage cell's red "ResultBundleError: run directory already belongs
-       to a different run: ..." if SEED or another setting differs from the first session (8.3).
+       at 3b6b4576 and cut off during training is refused with a red error that says "... was trained on a
+       different task than it is being resumed into ...": section 5. One cut off after its final save is not
+       refused: section 5 prints "Nothing to resume: ..." and section 6 judges it on <COMMIT>'s code, rolling the
+       certificate (and the handoff choice, if needed) under <COMMIT>'s task, and writes a FAIL into the run ("...
+       stance report rolled task ..., but the stage ran task ..."). So never resume it. The storage cell's red
+       "ResultBundleError: run directory already belongs to a different run: ..." is section 5 too, if SEED or
+       another setting differs from the first session (8.3).
 
   4.3  Section 2: every value as in 3.5, unchanged (RUN_ID the run's own, "trike60-main-stance-r2-s42" or
        "trike60-main-stance-r2-s43", the interrupted run; RUN_LABEL ""; SPECIES, EMBODIMENT, BEHAVIOR, SEED, RUN_KIND,
@@ -682,10 +746,16 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
              RUN_ID 'trike60-main-stance-r2-s42' RE-ENTERS the existing run of Triceratops horridus (Robot): ...
              Run directory: ... (re-entering run 'trike60-main-stance-r2-s42': holds 01_stance; bundle status none)
            then, after the Provenance line, the run index block (3.8 c), which may now also list this round's runs
-           and end "... (<N> more lines)"; it is only read. In the zero-action step (3.8 e), "Unchanged: ..." and
-           "Run copy unchanged: ... holds the same baseline apart from its time" are expected here; "Saved: ..." and
-           "Copied to run: ..." are also fine (send them to me). The row must still end "OK — the statue passes the
-           stance gate".
+           and end "... (<N> more lines)"; it is only read. Near the Run directory and Provenance lines, a line with
+           the words "with a drifted environment (<names>); keeping the originally captured values and recording the
+           drift in the provenance sessions record" may also appear, perhaps starting "WARNING:" or "resuming run
+           trike60-main-stance-r2-s42" (-s43 for seed 43's). It means this runtime's Python, system or package
+           versions are not the first session's: the run keeps the first session's values and records the change.
+           If every name in the brackets is python_version, platform or dependency_versions, it is expected: let it
+           run and send me the line. If a name is repository_commit, repository_dirty, repository_patch_sha256 or
+           hardware, stop. In the zero-action step (3.8 e), "Unchanged: ..." and "Run copy unchanged: ... holds the
+           same baseline apart from its time" are expected here; "Saved: ..." and "Copied to run: ..." are also fine
+           (send them to me). The row must still end "OK — the statue passes the stance gate".
        (c) The resolve cell: "Trunk record:  ... names TRUNK_FROM = "<the value of 3.8 d>", this session's trunk."
        (d) Section 5:
              Resuming 'stance' (stage 1) from .../01_stance/models
@@ -730,8 +800,8 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
     Any red error other than the FAIL lines of 3.9; any line that starts "Refusing"; "CHECK GATE" in the zero-action
     table; "RE-ENTERS" in the first session; a "Repository ref" commit other than the one of section 1 or, in a
     second session, other than the first session's; "Result bundle is publishable but not complete"; anything else
-    in red except pip's dependency warnings and the lines 3.8 f and 4.6 e and f list as expected or as not a reason
-    to interrupt.
+    in red except pip's dependency warnings and the lines 3.8 f and 4.6 b, e and f list as expected or as not a
+    reason to interrupt.
     If, without RESUME_STAGE set, section 6 says the stance "holds checkpoints but no completed stage ... an
     interrupted node", the stance was cut off: change nothing, tell me and wait; I send you to section 4.
     Do not change any value, do not delete anything. Send me the line, with the run's name (8.1). Leave the tab and
@@ -827,10 +897,16 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          answer to name the run before you act on it (the stops above excepted).
 
   8.2  BEFORE EITHER RUN STARTS, send me three readings:
-       - In Colab's resources panel, the compute units an hour one L4 uses and your remaining balance. The first
-         round's two sessions ran about 23.7 h and 23.9 h each, about 110 units at the 2.33 an hour each you read on
-         29 Nov 2026 (2666.16 available then). This round projects about 110-115 units, up to about 120 if both runs
-         need a second session (a projection).
+       - In Colab's resources panel, your remaining compute-unit balance. With no runtime connected yet, the panel
+         shows no usage rate; that is expected, so do not connect one to read it (the rate comes in 3.7, once both
+         runs are going). The first round's two sessions ran about 23.7 h and 23.9 h each (an estimate, not a
+         reading: 23.69 h and 23.83 h from each session's first record, stance1's mistyped attempt at 22:01:25 UTC
+         and stance2's provenance.json at 22:44:21 on 29 Nov 2026, to each bundle's provenance.json at 21:42:51 and
+         22:33:51 on 30 Nov, plus the few minutes each session began earlier; when each runtime disconnected was not
+         recorded; runs/trike60-main-stance_MIDRUN_2026-11-30.md, "Timing against the session cap" and its
+         verdict sections). At the 2.33 units an hour each you read on 29 Nov 2026 with both runs going (2666.16
+         available then), that is about 110 units (arithmetic, not a Colab reading). This round projects about
+         110-115 units, up to about 120 if both runs need a second session (a projection).
        - Your free Google Drive space (Google Drive's Storage page). The two run folders need about 0.55 GB in all,
          most of it the kept checkpoints (about 224 MB a run, 2.3 and section 6), against about 0.12 GB for the first
          round's two (an estimate from the first round's files and the size of one checkpoint pair, about 2.03 MB).
@@ -874,10 +950,11 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          FAIL on the bars is read as 2.5 says.
        - Neither counts: no reading; I put the next step to you.
        - Each FAIL on the bars also carries its 2.7 reading, "sound but tight" or "not sound" (or none, if (a) does
-         not reproduce; I tell you why), with each tight bar's median and worst per heading. It changes no count and
-         no verdict. A "sound but tight" reading on both seeds is what goes to D40's revision as the case D60 names
-         (2.5); on one seed alone (the other passing, not sound, without a reading, or not a seed), it is reported as
-         one seed's reading.
+         not reproduce or cannot be computed; I tell you why), with the tight bars it failed and each tight bar's
+         median and worst per heading. It changes no count and no verdict. Both seeds' readings go to D40's revision
+         as they are (2.5), a "sound but tight" reading on one seed alone as one seed's reading. Whether either run
+         is the case D60 names (a stance that looks sound failing the 0.8 mm drift bar) is decided with you there,
+         not by the reading.
        - D40's revision follows whatever the verdicts (2.5, D60, D67); it waits until both runs are judged or have
          ended with no verdict, unless you want it sooner.
        - Which run the walk later starts from is not decided here; the walk's own sheet names it. (Left to

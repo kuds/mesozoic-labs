@@ -1,10 +1,11 @@
-"""The 'sound but tight' reading tool (``rl/analysis/stance_sound_but_tight.py``): the parts that need none of main's
-code. Its comparison helpers (``_same`` with NaN, tuples and bools; ``_diff_paths``), its per-heading statistics of the
+"""The 'sound but tight' reading tool (``rl/analysis/stance_sound_but_tight.py``). Its comparison helpers (``_same`` with NaN, tuples and bools; ``_diff_paths``), its per-heading statistics of the
 three tight bars (``_tight_stats``: NaN counting, both directions, a value on its bar), and the reading, the
 reproduction check, the NaN note and the exit codes, run end to end through ``main()`` with a stand-in for main's gate
 code (``_import_repo`` replaced by a small fake that applies each declared bar and skips a bar that is None, as main's
-``classify_stance_episode`` does). The real gate code is exercised by the validation runs the step sheet records
-(runs/trike60-main-stance-r2_STEPS.md, 2.7), not here. Report only; nothing trains. Run by hand:
+``classify_stance_episode`` does); each path that gives no reading (exit 3) has its own test. One test runs main's own
+gate code from this checkout (skipped only when it does not import): every name the tool imports exists, and setting
+the three tight bars to None removes exactly those bars. Whole certificates are read by the validation runs the step
+sheet records (runs/trike60-main-stance-r2_STEPS.md, 2.7). Report only; nothing trains. Run by hand:
     python -m pytest hardware/triceratops_build/rl/tests/test_stance_sound_but_tight.py
 """
 
@@ -237,7 +238,9 @@ def write_certificate(tmp_path, metrics_of, *, flip=None, gate_sha="sha256:bars"
             writer.writerow(["policy", ep.yaw_deg, ep.seed, "; ".join(r)])
     if with_json:
         result = fake_evaluate(policy, th, horizon=1000, seeds=SEEDS, statue_by_heading=None, control_dt=0.02)
-        report = {"passed": result.passed, "failures": list(result.failures), "result": result.as_dict()}
+        report = {"passed": result.passed, "failures": list(result.failures), "result": result.as_dict(),
+                  "gate_sha256": gate_sha, "task_sha256": "sha256:task",
+                  "handoff": {"checkpoint_sha256": "sha256:checkpoint", "normalization_sha256": "sha256:norm"}}  # fmt: skip
         (cert / sbt.JSON_NAME).write_text(json.dumps(report), encoding="utf-8")
     toml = tmp_path / "stance.toml"
     toml.write_text(TOML, encoding="utf-8")
@@ -245,7 +248,8 @@ def write_certificate(tmp_path, metrics_of, *, flip=None, gate_sha="sha256:bars"
         gate_sha256=gate_sha, horizon=1000, control_dt=0.02, protocol="whole_scene_yaw/v1", heading_grid_deg=GRID,
         policy_deterministic=True, seed_start=SEEDS[0], n_seeds=len(SEEDS), policy=policy, policy_clean=clean,
         policy_reached_horizon=[ep.metrics.length >= 1000 for ep in policy], absent_metrics=(), statue=[],
-        statue_by_heading={}, task_sha256="sha256:task", checkpoint_sha256="sha256:checkpoint")  # fmt: skip
+        statue_by_heading={}, task_sha256="sha256:task", checkpoint_sha256="sha256:checkpoint",
+        normalization_sha256="sha256:norm")  # fmt: skip
     g = {
         "PUBLICATION_SEED_START": 3042,
         "gate_config_sha256": lambda view: "sha256:bars",
@@ -277,7 +281,7 @@ def run_main(monkeypatch, capsys, tmp_path, cert, toml, g):
 
 
 def test_a_still_policy_reads_pass_and_exits_0(monkeypatch, capsys, tmp_path):
-    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL, with_json=True)
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
     code, text, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
     assert (code, summary["reading"], summary["reproduction"]["reproduced"]) == (0, "PASS", True)
     assert summary["reproduction"]["json_result_differences"] == []  # the JSON beside the CSV was found and compared
@@ -343,7 +347,7 @@ def test_other_bars_than_the_ones_scored_are_not_reproduced_and_exit_3(monkeypat
 
 
 def test_a_recorded_verdict_that_differs_from_the_rederived_one_exits_3(monkeypatch, capsys, tmp_path):
-    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL, with_json=True)
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
     report = json.loads((cert / sbt.JSON_NAME).read_text(encoding="utf-8"))
     report["result"]["n_clean_seeds"] = 4
     (cert / sbt.JSON_NAME).write_text(json.dumps(report), encoding="utf-8")
@@ -365,22 +369,24 @@ def run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g, *extra):
 def test_a_certificate_without_its_json_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
     cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL, with_json=False)
     code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
-    assert code == 3 and text.splitlines()[-1].startswith("READING: none  (NOT VALID: ")
-    assert sbt.JSON_NAME + " does not exist" in text
+    assert code == 3 and text.splitlines() == [
+        f"READING: none  (NOT VALID: {cert / sbt.JSON_NAME} does not exist: (a) must reproduce the report's result block)"
+    ]
 
 
 def test_an_explicit_json_that_is_missing_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
     cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
     missing = tmp_path / "nope.json"
     code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g, "--json", str(missing))
-    assert code == 3 and f"{missing} does not exist" in text
+    assert code == 3 and text.splitlines()[-1].startswith(f"READING: none  (NOT VALID: {missing} does not exist")
 
 
 def test_another_gate_kind_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
     cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
     toml.write_text(TOML.replace(KIND, "stance_quality/v2"), encoding="utf-8")
     code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
-    assert code == 3 and "declares gate_kind 'stance_quality/v2'" in text
+    assert code == 3 and text.splitlines()[-1].startswith("READING: none  (NOT VALID: ")
+    assert "declares gate_kind 'stance_quality/v2'" in text
 
 
 def test_a_table_the_strict_reader_refuses_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
@@ -391,7 +397,7 @@ def test_a_table_the_strict_reader_refuses_gives_no_reading_and_exits_3(monkeypa
 
     g["read_panel"] = refuse
     code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
-    assert code == 3 and "strict reader refuses the table" in text
+    assert code == 3 and text.splitlines()[-1].startswith("READING: none  (NOT VALID: main's strict reader refuses")
 
 
 def test_an_incomplete_grid_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
@@ -401,7 +407,8 @@ def test_an_incomplete_grid_gives_no_reading_and_exits_3(monkeypatch, capsys, tm
         [] if len(policy) == len(seeds) * len(grid) else ["1 of 30 (seed, heading) cells are missing (+180 deg: 1)"]
     )
     code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
-    assert code == 3 and "cells are missing" in text.splitlines()[-1]
+    assert code == 3 and text.splitlines()[-1].startswith("READING: none  (NOT VALID: the table is not the complete")
+    assert "cells are missing" in text.splitlines()[-1]
 
 
 def test_a_changed_reason_text_alone_is_not_reproduced_and_exits_3(monkeypatch, capsys, tmp_path):
@@ -443,6 +450,62 @@ def test_another_seed_block_is_not_reproduced_and_exits_3(monkeypatch, capsys, t
     g["PUBLICATION_SEED_START"] = 7042  # the table's block (3042) is then not the certification panel's
     code, _, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
     assert code == 3 and summary["reproduction"]["binding_problems"][0].startswith("seed_start: CSV 3042")
+
+
+def test_a_missing_csv_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    (cert / sbt.CSV_NAME).unlink()
+    code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3 and text.splitlines()[-1].startswith("READING: none  (NOT VALID: ")
+    assert f"{cert / sbt.CSV_NAME} does not exist" in text
+
+
+def test_any_other_error_in_the_judgement_gives_no_reading_and_exits_3_not_1(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+
+    def crash(*args, **kwargs):
+        raise KeyError("a cell main's gate did not expect")
+
+    g["evaluate"] = crash
+    monkeypatch.setattr(sbt, "_import_repo", lambda repo: g)
+    monkeypatch.setattr(sys, "argv", ["sbt", "--repo", str(tmp_path), str(cert), "--toml", str(toml)])
+    code = sbt.main()
+    captured = capsys.readouterr()
+    assert code == 3
+    assert captured.out.splitlines() == [
+        'READING: none  (NOT VALID: (a) could not be computed: KeyError: "a cell main\'s gate did not expect")'
+    ]
+    assert captured.err.startswith("Traceback") and "KeyError" in captured.err  # the traceback goes to stderr
+
+
+@pytest.mark.parametrize(
+    "where,key",
+    [(None, "gate_sha256"), (None, "task_sha256"), ("handoff", "checkpoint_sha256"), ("handoff", "normalization_sha256")],
+)  # fmt: skip
+def test_a_report_json_of_another_certificate_is_not_reproduced_and_exits_3(monkeypatch, capsys, tmp_path, where, key):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    report = json.loads((cert / sbt.JSON_NAME).read_text(encoding="utf-8"))
+    (report[where] if where else report)[key] = "sha256:another"
+    (cert / sbt.JSON_NAME).write_text(json.dumps(report), encoding="utf-8")
+    code, text, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    rep = summary["reproduction"]
+    assert code == 3 and rep["json_result_differences"] == []  # the result block alone would have matched
+    in_csv = getattr(g["read_panel"](None), key)
+    assert rep["binding_problems"] == [
+        f"{key}: JSON sha256:another vs CSV {in_csv} (the two files are not one certificate)"
+    ]
+    assert text.splitlines()[-1] == "READING: PASS  (NOT VALID: (a) did not reproduce)"
+
+
+def test_a_zero_action_certificate_has_no_checkpoint_in_either_file_and_reproduces(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    evidence = g["read_panel"](None)
+    evidence.checkpoint_sha256 = evidence.normalization_sha256 = None  # main's reader turns an empty stamp into None
+    report = json.loads((cert / sbt.JSON_NAME).read_text(encoding="utf-8"))
+    report["handoff"] = {"checkpoint": None, "checkpoint_sha256": None, "normalization_sha256": None}
+    (cert / sbt.JSON_NAME).write_text(json.dumps(report), encoding="utf-8")
+    code, _, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert (code, summary["reading"], summary["reproduction"]["binding_problems"]) == (0, "PASS", [])
 
 
 # ----- main's real gate code (the build branch holds a byte-identical copy) -----------------------------------------
