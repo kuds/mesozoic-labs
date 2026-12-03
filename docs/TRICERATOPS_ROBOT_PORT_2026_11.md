@@ -1690,7 +1690,7 @@ shared SB3 files (§5).
   effector (D50); `timestep=0.002` raises; every stage declares `timestep = 0.001` and `frame_skip = 20`, and every
   recipe resolves to them through `read_recipe` (M8); the walk's command scaling is cruise 0.15 m/s and `speed_scale`
   0.225 (D51); the walk's window is 55 control steps and its comment's L matches the derived asset's gait-module leg
-  length within 1 mm; the stand block is drift alone (drift, smoothness and spin since D67, §3); the zero-action statue, on one cruise and one stand episode of
+  length within 1 mm; the stand block is drift alone; the zero-action statue, on one cruise and one stand episode of
   the certification plan, survives, and its cruise speed ratio is under the bar (the cheap form of D-D62 (18)).
 - **Gates**: the stance gate equals the kind commit 5 chose with its bars (D52), and the walk gate
   `PROVISIONAL_WALK_THRESHOLDS` with the quadruped clause and the lead-swap bar, each comment saying provisional (D40,

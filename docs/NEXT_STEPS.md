@@ -835,17 +835,22 @@ already on Drive, and read the model's index before its next session.*
    certification run judged on the same bars and published as the chain
    publishes it, at the notebook's 4 environments in one process, which
    its README keeps (the build's D61, amending D55). The first round
-   measured its cost on Colab: about 21.9 h of training for 11M steps,
-   about 1 h for the handoff choice (decision D-D80, two grids) and about
-   37 min for the certificate and bundle, so each verdict came 23.6-23.8 h
-   after its run began, minutes inside the ~24 h cap (the build's run
-   notes at build commit 939c81c3). A sandbox timing scaled by
+   measured its cost on Colab: about 21.9-22.1 h of training for 11M
+   steps, about 1 h for the handoff choice (decision D-D80, two grids,
+   since `best_model` and `robust_best_model` were one checkpoint in both
+   runs) and about 37 min for the certificate and bundle, so each verdict
+   came 23.6-23.8 h after its run began, minutes inside the ~24 h cap (the
+   build's run notes at build commit 939c81c3). A sandbox timing scaled by
    main's Colab stances had projected 16-24 h before the certificate and
    bundle (15.6-17.0 h at the T. rex's scaling, 21.9-23.8 h at the
    Compsognathus robot's); the Compsognathus robot's scaling held. The
-   second round changes two reward weights, not the simulation, so it is
-   expected to cost the same: a stance the cap stops is finished in a
-   second session by the notebook's resume
+   second round changes two reward weights, not the simulation, so its
+   training is expected to take as long. Its handoff choice rolls one grid
+   per distinct candidate, two or three (about 0.5 h each on Colab; three
+   when `best_model` and `robust_best_model` are different policies), so a
+   third grid would bring its verdict about 24.1-24.3 h after the run
+   began, past the cap. A stance the cap stops is finished in a second
+   session by the notebook's resume
    (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
    shorten it in one process; they help only in subprocess environments,
    which the notebook does not run, so the route is the one the build's
