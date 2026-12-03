@@ -217,7 +217,7 @@ def fake_evaluate(policy, th, *, horizon, seeds, statue_by_heading, control_dt):
     return FakeResult(per_heading, len(seeds) - len(dirty))
 
 
-def write_certificate(tmp_path, metrics_of, *, flip=None, gate_sha="sha256:bars", with_json=False):
+def write_certificate(tmp_path, metrics_of, *, flip=None, gate_sha="sha256:bars", with_json=True):
     """A fake certificate directory: the CSV (role, reasons), a stage TOML, and the fake repository dict."""
     th = FakeThresholds.from_curriculum({key: bar for key, bar in
                                          (("min_all_feet_support", 0.98), ("max_window_displacement_m", 0.0008),
@@ -290,7 +290,7 @@ def test_a_policy_failing_only_the_three_tight_bars_reads_sound_but_tight_and_ex
     code, text, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
     assert (code, summary["reading"]) == (0, "SOUND BUT TIGHT")
     assert (summary["all_bars"]["passed"], summary["tight_set_aside"]["passed"]) == (False, True)
-    assert summary["reproduction"]["json_result_differences"] is None  # no JSON beside the CSV: n/a
+    assert summary["reproduction"]["json_result_differences"] == []  # the report's result block reproduced
     stats = summary["headings"][0]["tight_bar_values"]["max_window_displacement_m"]
     assert (stats["median"], stats["worst"], stats["n_fail"]) == (0.012, 0.012, len(SEEDS))  # how far over: reported
     assert all(h["episodes_failing_only_tight_bars"] == len(SEEDS) for h in summary["headings"])
@@ -350,3 +350,129 @@ def test_a_recorded_verdict_that_differs_from_the_rederived_one_exits_3(monkeypa
     code, _, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
     assert code == 3
     assert summary["reproduction"]["json_result_differences"] == ["result.n_clean_seeds: re-derived 5, recorded 4"]
+
+
+# ----- no reading: every path that stops (a) exits 3 ------------------------------------------------------------------
+
+
+def run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g, *extra):
+    monkeypatch.setattr(sbt, "_import_repo", lambda repo: g)
+    monkeypatch.setattr(sys, "argv", ["sbt", "--repo", str(tmp_path), str(cert), "--toml", str(toml), *extra])
+    code = sbt.main()
+    return code, capsys.readouterr().out
+
+
+def test_a_certificate_without_its_json_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL, with_json=False)
+    code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3 and text.splitlines()[-1].startswith("READING: none  (NOT VALID: ")
+    assert sbt.JSON_NAME + " does not exist" in text
+
+
+def test_an_explicit_json_that_is_missing_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    missing = tmp_path / "nope.json"
+    code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g, "--json", str(missing))
+    assert code == 3 and f"{missing} does not exist" in text
+
+
+def test_another_gate_kind_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    toml.write_text(TOML.replace(KIND, "stance_quality/v2"), encoding="utf-8")
+    code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3 and "declares gate_kind 'stance_quality/v2'" in text
+
+
+def test_a_table_the_strict_reader_refuses_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+
+    def refuse(path):
+        raise ValueError(f"{path} row 7 has an unparsable panel_seed cell 'x'")
+
+    g["read_panel"] = refuse
+    code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3 and "strict reader refuses the table" in text
+
+
+def test_an_incomplete_grid_gives_no_reading_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    g["read_panel"](None).policy.pop()  # the last (seed, heading) cell is gone
+    g["grid_refusals"] = lambda policy, seeds, grid: (
+        [] if len(policy) == len(seeds) * len(grid) else ["1 of 30 (seed, heading) cells are missing (+180 deg: 1)"]
+    )
+    code, text = run_main_no_summary(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3 and "cells are missing" in text.splitlines()[-1]
+
+
+def test_a_changed_reason_text_alone_is_not_reproduced_and_exits_3(monkeypatch, capsys, tmp_path):
+    tight = {**STILL, "window_displacement_m": 0.012}
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: tight)
+    path = cert / sbt.CSV_NAME
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    rows[1][3] = rows[1][3].replace("0.012 against", "0.0120 against")
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        csv.writer(handle).writerows(rows)
+    code, _, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    rep = summary["reproduction"]
+    assert code == 3 and (rep["clean_flag_mismatches"], rep["reason_text_mismatches"]) == (0, 1)
+
+
+def test_a_flipped_horizon_flag_alone_is_not_reproduced_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    g["read_panel"](None).policy_reached_horizon[0] = False
+    code, _, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    rep = summary["reproduction"]
+    assert code == 3 and (rep["clean_flag_mismatches"], rep["reached_horizon_mismatches"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("horizon", 999), ("control_dt", 0.021), ("protocol", "other/v1"), ("heading_grid_deg", GRID[:-1]),
+     ("policy_deterministic", False)],
+)  # fmt: skip
+def test_each_binding_stamp_that_differs_is_not_reproduced_and_exits_3(monkeypatch, capsys, tmp_path, field, value):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    setattr(g["read_panel"](None), field, value)
+    code, _, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3 and summary["reproduction"]["binding_problems"][0].startswith(field)
+
+
+def test_another_seed_block_is_not_reproduced_and_exits_3(monkeypatch, capsys, tmp_path):
+    cert, toml, g = write_certificate(tmp_path, lambda seed, yaw: STILL)
+    g["PUBLICATION_SEED_START"] = 7042  # the table's block (3042) is then not the certification panel's
+    code, _, summary = run_main(monkeypatch, capsys, tmp_path, cert, toml, g)
+    assert code == 3 and summary["reproduction"]["binding_problems"][0].startswith("seed_start: CSV 3042")
+
+
+# ----- main's real gate code (the build branch holds a byte-identical copy) -----------------------------------------
+
+
+def test_main_gate_code_has_every_name_the_tool_imports_and_setting_aside_removes_exactly_the_three_bars():
+    from conftest import REPO_ROOT
+
+    try:
+        g = sbt._import_repo(REPO_ROOT)
+        from environments.shared.curriculum.stance_gate_v2 import classify_stance_episode
+        from environments.shared.gait.stance_metrics import episode_stance_metrics
+        from environments.shared.tests.test_gait_stance_metrics import statue_trace
+    except ImportError as exc:  # pragma: no cover - only without main's code
+        pytest.skip(f"main's gate code does not import here: {exc}")
+    import tomllib
+
+    curriculum = tomllib.loads((REPO_ROOT / sbt.DEFAULT_TOML).read_text(encoding="utf-8"))["curriculum"]
+    assert curriculum["gate_kind"] == g["KIND"]
+    th = g["StanceV2Thresholds"].from_curriculum(curriculum)
+    aside = dataclasses.replace(th, **{key: None for key in sbt.TIGHT_BARS})
+    still = episode_stance_metrics(statue_trace(1000), settle_steps=int(curriculum.get("settle_steps", 200)))
+    tight = dataclasses.replace(
+        still, window_displacement_m=0.012, settle_peak_floor_force_bw=2.0, min_foot_load_share=0.16
+    )
+    for episode in (tight, dataclasses.replace(tight, all_feet_support=0.3)):
+        full_keys = [g["reason_key"](r) for r in classify_stance_episode(episode, th, horizon=1000)]
+        aside_keys = [g["reason_key"](r) for r in classify_stance_episode(episode, aside, horizon=1000)]
+        assert set(sbt.TIGHT_BARS) <= set(full_keys)
+        assert aside_keys == [key for key in full_keys if key not in sbt.TIGHT_BARS]
+    stepping = dataclasses.replace(tight, all_feet_support=0.3)
+    still_failing = [g["reason_key"](r) for r in classify_stance_episode(stepping, aside, horizon=1000)]
+    assert "min_all_feet_support" in still_failing

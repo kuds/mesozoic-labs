@@ -5,8 +5,9 @@ certificate's per-episode grid (stance_heading_panel_selected.csv) and the stage
 stance_quality_heading/v1 rule twice through the repository's own functions (no re-implementation of the rule):
 
   (a) with every declared bar -- this must reproduce the certificate's own verdict, its clean seed count, every
-      heading's clean count, rails and per-bar counts, and every episode's recorded clean flag and reasons, or the
-      tool stops (exit 3): a re-reading that cannot reproduce its source proves nothing;
+      heading's clean count, rails and per-bar counts, and every episode's recorded clean flag and reasons, and the
+      report JSON must name the table's gate, task, checkpoint and normalisation digests, or there is no reading
+      (exit 3): a re-reading that cannot reproduce its source proves nothing;
   (b) with the three tight per-episode bars set aside (max_window_displacement_m, max_settle_peak_floor_force_bw,
       min_foot_load_share): those three criteria are not applied at all, exactly as an undeclared optional
       criterion is not applied (stance_gate_v2.classify_stance_episode skips a bar that is None), and every other
@@ -15,6 +16,13 @@ stance_quality_heading/v1 rule twice through the repository's own functions (no 
 The reading is SOUND BUT TIGHT when (a) fails and (b) passes; PASS when (a) passes; otherwise NOT SOUND (the
 certificate fails on more than the three tight bars).
 
+Exits: 0 for PASS or SOUND BUT TIGHT, 1 for NOT SOUND, 3 for no reading.  No reading is either (a) computed but not
+reproduced (the report is printed with "NOT REPRODUCED", and its last line is "READING: <word>  (NOT VALID: (a) did
+not reproduce)"), or (a) not computed or compared at all (the only line on stdout is "READING: none  (NOT VALID:
+<why>)"): a missing CSV or report JSON, another gate kind, a table main's strict reader refuses, a grid main's gate
+refuses (a missing, repeated or off-grid cell), or any other error (its traceback goes to stderr first).  Nothing
+else exits 1 (argparse's own usage errors exit 2).
+
 Usage (read-only; the CSV/JSON are read as data, nothing in them is run):
 
   python -I -B stance_sound_but_tight.py --repo CLONE CERT_DIR_OR_CSV [--toml STAGE.toml] [--json REPORT.json]
@@ -22,7 +30,8 @@ Usage (read-only; the CSV/JSON are read as data, nothing in them is run):
 
 CLONE is a checkout of the repository whose environments/shared/curriculum code judged the certificate.  --toml
 defaults to CLONE/configs/triceratops_horridus/robot/stance.toml.  --json defaults to the stance_heading_report.json
-beside the CSV when it exists; when given, its recorded verdict is compared field by field with (a).
+beside the CSV and is required: its recorded verdict is compared field by field with (a), and its gate, task and
+handoff checkpoint and normalisation digests with the CSV's stamps.
 """
 
 from __future__ import annotations
@@ -35,6 +44,7 @@ import math
 import statistics
 import sys
 import tomllib
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +53,10 @@ TIGHT_BARS: tuple[str, ...] = ("max_window_displacement_m", "max_settle_peak_flo
 DEFAULT_TOML = Path("configs/triceratops_horridus/robot/stance.toml")
 CSV_NAME = "stance_heading_panel_selected.csv"
 JSON_NAME = "stance_heading_report.json"
+
+
+class NoReading(Exception):
+    """(a) cannot be re-derived from the certificate: there is no reading (exit 3)."""
 
 
 def _import_repo(repo: Path) -> dict[str, Any]:
@@ -134,13 +148,13 @@ def _tight_stats(values: list[float], direction: str, bar: float) -> dict[str, A
     }
 
 
-def judge(repo: Path, csv_path: Path, toml_path: Path, json_path: Path | None) -> dict[str, Any]:
+def judge(repo: Path, csv_path: Path, toml_path: Path, json_path: Path) -> dict[str, Any]:
     g = _import_repo(repo)
     config = tomllib.loads(toml_path.read_text(encoding="utf-8"))
     curriculum = dict(config.get("curriculum", {}))  # config.load_stage_config keeps it raw (config.py:515, :575)
     env = dict(config.get("env", {}))
     if curriculum.get("gate_kind") != g["KIND"]:
-        raise SystemExit(f"{toml_path} declares gate_kind {curriculum.get('gate_kind')!r}, not {g['KIND']!r}")
+        raise NoReading(f"{toml_path} declares gate_kind {curriculum.get('gate_kind')!r}, not {g['KIND']!r}")
     thresholds = g["StanceV2Thresholds"].from_curriculum(curriculum)
     # The stage's horizon and control step, as the certificate builder and the judge read them
     # (reporting/stance_report.py:2152-2153; reporting/gates.py:1068).
@@ -148,7 +162,10 @@ def judge(repo: Path, csv_path: Path, toml_path: Path, json_path: Path | None) -
     control_dt = float(env.get("timestep", 0.002)) * int(env.get("frame_skip", 5))
     gate_sha = g["gate_config_sha256"](g["gate_config_view"](curriculum))
 
-    evidence = g["read_panel"](csv_path)  # strict reader: refuses a v2 panel, a mixed stamp, an unparsable cell
+    try:
+        evidence = g["read_panel"](csv_path)  # strict reader: refuses a v2 panel, a mixed stamp, an unparsable cell
+    except ValueError as exc:
+        raise NoReading(f"main's strict reader refuses the table: {exc}") from exc
     binding: list[str] = []
     if evidence.gate_sha256 != gate_sha:
         binding.append(f"gate_sha256: CSV {evidence.gate_sha256} vs TOML {gate_sha} (the bars are not the ones scored)")
@@ -163,14 +180,18 @@ def judge(repo: Path, csv_path: Path, toml_path: Path, json_path: Path | None) -
     if not evidence.policy_deterministic:
         binding.append("policy_deterministic is false (the judge refuses a stochastic certificate)")
     seeds = list(range(evidence.seed_start, evidence.seed_start + evidence.n_seeds))
-    binding.extend(f"grid: {p}" for p in g["grid_refusals"](evidence.policy, seeds=seeds, grid=g["HEADING_GRID_DEG"]))
+    grid_problems = g["grid_refusals"](evidence.policy, seeds=seeds, grid=g["HEADING_GRID_DEG"])
+    if grid_problems:
+        raise NoReading(
+            "the table is not the complete grid of its seed block x the six headings: " + "; ".join(grid_problems)
+        )
     unrecorded = g["unrecorded_criteria"](thresholds, set(g["STANCE_METRIC_FIELDS"]) - set(evidence.absent_metrics))
     binding.extend(f"no column for the declared {key} ({metric})" for key, metric in unrecorded)
     notes: list[str] = []
     if evidence.seed_start != g["PUBLICATION_SEED_START"]:
-        notes.append(
-            f"seed block starts at {evidence.seed_start}, not the certification panel's "
-            f"{g['PUBLICATION_SEED_START']}: an audit grid, which the judge refuses as gate evidence"
+        binding.append(
+            f"seed_start: CSV {evidence.seed_start} vs the certification panel's {g['PUBLICATION_SEED_START']} "
+            "(an audit grid, which the judge refuses as gate evidence)"
         )
 
     # The statue reference: only a statue-relative criterion reads it (gates.py:1133-1149); when one is declared,
@@ -216,22 +237,28 @@ def judge(repo: Path, csv_path: Path, toml_path: Path, json_path: Path | None) -
         1 for ep, rec in zip(evidence.policy, evidence.policy_reached_horizon) if rec != (ep.metrics.length >= horizon)
     )
 
-    recorded: dict[str, Any] | None = None
-    json_diffs: list[str] | None = None
-    if json_path is not None:
-        report = json.loads(json_path.read_text(encoding="utf-8"))  # data only
-        recorded = {
-            "passed": report.get("passed"),
-            "n_clean_seeds": (report.get("result") or {}).get("n_clean_seeds"),
-            "clean_seed_lcb": (report.get("result") or {}).get("clean_seed_lcb"),
-            "per_heading_n_clean": [h.get("n_clean") for h in (report.get("result") or {}).get("per_heading", [])],
-            "gate_sha256": report.get("gate_sha256"),
-        }
-        json_diffs = _diff_paths(full.as_dict(), report.get("result"), "result")
-        if report.get("passed") != full.passed:
-            json_diffs.append(f"passed: re-derived {full.passed}, recorded {report.get('passed')}")
-        if list(report.get("failures") or []) != list(full.failures):
-            json_diffs.append("failures: the recorded list differs from the re-derived one")
+    report = json.loads(json_path.read_text(encoding="utf-8"))  # data only; main() refuses a missing file
+    handoff = report.get("handoff") or {}
+    for field, in_json, in_csv in (
+        ("gate_sha256", report.get("gate_sha256"), evidence.gate_sha256),
+        ("task_sha256", report.get("task_sha256"), evidence.task_sha256),
+        ("checkpoint_sha256", handoff.get("checkpoint_sha256"), evidence.checkpoint_sha256),
+        ("normalization_sha256", handoff.get("normalization_sha256"), evidence.normalization_sha256),
+    ):
+        if in_json != in_csv:  # a zero-action certificate has none in either file (None both ways)
+            binding.append(f"{field}: JSON {in_json} vs CSV {in_csv} (the two files are not one certificate)")
+    recorded: dict[str, Any] = {
+        "passed": report.get("passed"),
+        "n_clean_seeds": (report.get("result") or {}).get("n_clean_seeds"),
+        "clean_seed_lcb": (report.get("result") or {}).get("clean_seed_lcb"),
+        "per_heading_n_clean": [h.get("n_clean") for h in (report.get("result") or {}).get("per_heading", [])],
+        "gate_sha256": report.get("gate_sha256"),
+    }
+    json_diffs: list[str] = _diff_paths(full.as_dict(), report.get("result"), "result")
+    if report.get("passed") != full.passed:
+        json_diffs.append(f"passed: re-derived {full.passed}, recorded {report.get('passed')}")
+    if list(report.get("failures") or []) != list(full.failures):
+        json_diffs.append("failures: the recorded list differs from the re-derived one")
 
     reproduced = not (binding or flag_mismatch or reason_mismatch or reached_mismatch or json_diffs)
 
@@ -291,7 +318,7 @@ def judge(repo: Path, csv_path: Path, toml_path: Path, json_path: Path | None) -
     return {
         "csv": str(csv_path),
         "toml": str(toml_path),
-        "json": None if json_path is None else str(json_path),
+        "json": str(json_path),
         "gate_sha256_toml": gate_sha,
         "gate_sha256_csv": evidence.gate_sha256,
         "task_sha256_csv": evidence.task_sha256,
@@ -434,7 +461,7 @@ def main() -> int:
     parser.add_argument("certificate", help=f"the certificate directory or its {CSV_NAME}")
     parser.add_argument("--repo", required=True, help="a checkout of the repository (its gate code is used)")
     parser.add_argument("--toml", help=f"the stage TOML (default: REPO/{DEFAULT_TOML})")
-    parser.add_argument("--json", help=f"the certificate's {JSON_NAME} (default: beside the CSV, if present)")
+    parser.add_argument("--json", help=f"the certificate's {JSON_NAME} (default: beside the CSV; required)")
     parser.add_argument("--out", help="also write the summary as JSON here")
     args = parser.parse_args()
     repo = Path(args.repo)
@@ -442,12 +469,24 @@ def main() -> int:
     csv_path = target / CSV_NAME if target.is_dir() else target
     toml_path = Path(args.toml) if args.toml else repo / DEFAULT_TOML
     json_path = Path(args.json) if args.json else (csv_path.parent / JSON_NAME)
-    if not json_path.exists():
-        json_path = None
-    summary = judge(repo, csv_path, toml_path, json_path)
-    print(render(summary))
-    if args.out:
-        Path(args.out).write_text(json.dumps(summary, indent=1, default=str) + "\n", encoding="utf-8")
+    try:
+        if not csv_path.is_file():
+            raise NoReading(f"{csv_path} does not exist: there is no table to re-read")
+        if not json_path.is_file():
+            raise NoReading(f"{json_path} does not exist: (a) must reproduce the report's result block")
+        summary = judge(repo, csv_path, toml_path, json_path)
+        text = render(summary)
+        if args.out:
+            Path(args.out).write_text(json.dumps(summary, indent=1, default=str) + "\n", encoding="utf-8")
+    except NoReading as exc:
+        print(f"READING: none  (NOT VALID: {exc})")
+        return 3
+    except Exception as exc:  # anything else that stops (a) is no reading too, never NOT SOUND's exit 1
+        traceback.print_exc()
+        sys.stderr.flush()
+        print(f"READING: none  (NOT VALID: (a) could not be computed: {type(exc).__name__}: {exc})")
+        return 3
+    print(text)
     if not summary["reproduction"]["reproduced"]:
         return 3
     return {"PASS": 0, "SOUND BUT TIGHT": 0, "NOT SOUND": 1}[summary["reading"]]
