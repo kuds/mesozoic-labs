@@ -510,9 +510,11 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        unit tests was run at 19:10-19:11 UTC with the tool as it stands here, sha256
        a65cf8a774a0b1a1676a942115d59634f8b251df59740d61372b2c300903830a (one run of every certificate and control, its
        log kept in the sandbox), and gave the same output files, byte for byte, as the two previous copies: 70ff33a2...
-       at 18:51 UTC and 2c25d930... at 17:52 UTC (which did not run the sixth negative control). Earlier drafts of the
-       tool were run at about 15:27-15:39 and 16:19 UTC; on the six certificates, their outputs at 16:19 are the same,
-       line for line, as at 17:52.
+       at 18:51 UTC and 2c25d930... at 17:52 UTC (which did not run the sixth negative control). One file differs by a
+       line: at 18:51 the sixth negative control was run by hand, outside the script that appends each run's exit code,
+       so that file lacks the closing "exit 3"; its one READING line and its empty standard error are the same. Earlier
+       drafts of the tool were run at about 15:27-15:39 and 16:19 UTC; on the six certificates, their outputs at 16:19
+       are the same, line for line, as at 17:52.
          - (a) reproduced all six certificates, each printing "(a) reproduction with every bar: REPRODUCED (binding
            problems 0, clean-flag mismatches 0, reason-text mismatches 0, reached-horizon mismatches 0, JSON result
            differences 0)":
@@ -673,7 +675,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
                stance's top reward here, so a trained policy may never beat it; nothing is judged mid-run. Let it
                run.
            When training ends, the handoff choice of 2.1 runs: about 1 h (two grids, as in the first round) or about
-           1.5 h (three) with nothing new on screen. Let it run. Then:
+           1.5 h (three; an estimate, section 1) with nothing new on screen. Let it run. Then:
              Final model saved to: .../01_stance/models/stage1_final.zip
            and, a few lines later,
              Selected checkpoint: <name>
@@ -683,12 +685,12 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
            Send me the "Selected checkpoint" line. Then the certificate and the result bundle: about 40 min (37 min
            in the first round, a few minutes more for hashing the kept checkpoints, not timed) with little on
            screen. Let it run to the end lines of 3.9.
-           Not expected, but not a reason to interrupt either: a line that starts "Stage 1's handoff could not be
-           chosen by the gated statistic" or "Handoff choice for stage 1: candidate", each with a traceback under
-           it, or a line ".../01_stance/models/handoff_choice.json is ignored: ...". After either of the first two,
-           the notebook tries the choice once more, after the "Eval (final model)" and "Best model eval:" lines and
-           before "Selected checkpoint": up to about 1.5 h more with nothing new on screen, and the line may appear
-           again. The third, if it comes, comes just before "Selected checkpoint" and may repeat during the
+           Not expected, but not a reason to interrupt either: a line that starts "Stage 1's handoff could not be chosen
+           by the gated statistic" or "Handoff choice for stage 1: candidate", each with a traceback under it, or a line
+           ".../01_stance/models/handoff_choice.json is ignored: ...". After either of the first two, the notebook tries
+           the choice once more, after the "Eval (final model)" and "Best model eval:" lines and before "Selected
+           checkpoint": up to about 1.5 h more (an estimate, section 1) with nothing new on screen, and the line may
+           appear again. The third, if it comes, comes just before "Selected checkpoint" and may repeat during the
            certificate. Let it run to the end lines of 3.9 and send me these lines with them.
 
   3.9  THE END, in section 6, in each tab:
@@ -800,22 +802,24 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
                after it. Let it run, change nothing (not RUN_ID, whatever a message says), and send me every line
                from here to the end; a red error then goes to section 5.
        (e) After "Checkpoint steps:", section 5 trains the rest: a block between two lines of "=" with "Node stance
-           (stage 1): Stance (ppo)", "Timesteps: <rest>" and "VecNormalize loaded from: ...", then hours with little
-           on screen. When training ends, the handoff choice (2.1) runs, about 1-1.5 h more with nothing new on
-           screen, and then "Final model saved to: .../stage1_final.zip". Expected, and not a reason to change
-           anything: the GPU UserWarning, lines that start "EvalCollapseEarlyStop:" or "BaselineProgress:" (3.8 f),
-           and "WARNING: the final pair of 'stance' is incomplete ..." (the cap struck during the final save). Let it
-           run. The handoff choice's lines of 3.8 f that are not expected are not a reason to interrupt here either:
-           let it run and send them.
+           (stage 1): Stance (ppo)", "Timesteps: <rest>" and "VecNormalize loaded from: ...", then hours with little on
+           screen. When training ends, the handoff choice (2.1) runs, about 1 h more for two grids (measured in the
+           first round, 0.1) or about 1.5 h for three (an estimate, section 1), with nothing new on screen, and then
+           "Final model saved to: .../stage1_final.zip". Expected, and not a reason to change anything: the GPU
+           UserWarning, lines that start "EvalCollapseEarlyStop:" or "BaselineProgress:" (3.8 f), and "WARNING: the
+           final pair of 'stance' is incomplete ..." (the cap struck during the final save). Let it run. The handoff
+           choice's lines of 3.8 f that are not expected are not a reason to interrupt here either: let it run and send
+           them.
        (f) Section 6: the line "Behavior 'stance' -> stance; chain: stance" and the "# Node stance ..." header, as in
            3.8 f; then "Not reusing 'stance' from ...: .../01_stance has no gate_verdict.json, so its gate verdict is
-           unknown: ..." (expected: the stance is trained but not yet judged; do nothing it suggests); then
-           "Judging 'stance': ... holds trained checkpoints but no gate verdict." Then the final model's evaluation
-           lines ("Eval (final model): ...", "Best model eval: ..."). If the choice was not finished, or failed (in
-           the first session, or at the end of section 5's training), it is made next: about 1-1.5 h with nothing
-           new on screen. Then "Selected checkpoint: <name>" (robust_best_model, best_model or stage1_final, as in
-           3.8 f; the choice's lines of 3.8 f that are not expected are not a reason to interrupt), then the
-           certificate and the bundle, about 40 min, and the end as in 3.9.
+           unknown: ..." (expected: the stance is trained but not yet judged; do nothing it suggests); then "Judging
+           'stance': ... holds trained checkpoints but no gate verdict." Then the final model's evaluation lines ("Eval
+           (final model): ...", "Best model eval: ..."). If the choice was not finished, or failed (in the first
+           session, or at the end of section 5's training), it is made next: about 1 h for two grids (measured in the
+           first round, 0.1) or about 1.5 h for three (an estimate, section 1), with nothing new on screen. Then
+           "Selected checkpoint: <name>" (robust_best_model, best_model or stage1_final, as in 3.8 f; the choice's lines
+           of 3.8 f that are not expected are not a reason to interrupt), then the certificate and the bundle, about 40
+           min (as in 3.8 f), and the end as in 3.9.
 
   4.7  Tell me it happened, with these lines. If the cap stops the second session too, tell me before a third.
 
