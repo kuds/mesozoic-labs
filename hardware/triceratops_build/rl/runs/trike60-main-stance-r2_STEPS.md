@@ -83,8 +83,9 @@ fresh clone of it and on its files taken with git archive; the lead's sandbox):
     controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the clone's stance.toml
     path, printed in the "bars" line and "toml" field of 14 runs' reports and summaries (28 files; on 3 Dec a clone
     of 3b6b4576, or for the six pr_ runs the pull request's worktree). neg_toml prints its altered copy's path on
-    both days, and the three one-line controls print no path. The tool's unit tests, run on the build branch (its
-    copy of main's code is 3b6b4576's, whose gate code the pull request does not change): "65 passed" (01:18 UTC).
+    both days, and the three one-line controls print no stance.toml path. The tool's unit tests, run on the build
+    branch (its copy of main's code is 3b6b4576's, whose gate code the pull request does not change): "65 passed"
+    (01:18 UTC).
   - main's own CI on 15738acc: lint, build, plant-contract, plant-identity (windows), colab-install and deploy
     passed by 01:18 UTC; the seven test jobs were still running (checked again before FINAL).
 Reviews: one independent check, 3 Dec 2026: 17 findings (16 low, 1 medium), all applied in this draft, the
@@ -100,7 +101,9 @@ applied. A narrow check of those fixes, 4 Dec 2026: 1 finding (low: the file cou
 control neg_toml), applied, with three wording changes taken from findings it did not confirm (what happens if a check
 other than 2.1's digests differs at a newer commit, the dated records that stay, and 2.7's validation lead-in). A
 recheck of those, 4 Dec 2026: no finding confirmed; two wording changes taken from findings it did not confirm (which
-runs print the clone's stance.toml path; a moved digest of 2.1 also stops the round until it is settled).
+runs print the clone's stance.toml path; a moved digest of 2.1 also stops the round until it is settled). A last
+check of those, 4 Dec 2026: 1 finding (low: two of the one-line controls print a path, the report JSON's, though no
+stance.toml path), applied.
 -->
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
