@@ -15,10 +15,11 @@ THE COMMIT OF SECTION 1, filled in on 4 Dec 2026 after the settings pull request
   request #712 ...", 4 Dec 2026, 01:07 UTC; its parents are 3b6b4576 and the pull request's head fe7d8176), used in
   sections 1, 2.1, 2.7, 3.1, 3.4, 3.8 a, 4.2 and 8.4.
   If main moves before the run, I first run every check of the record below again at the newer commit (2.7's
-  validation with a clone of it as --repo included). If any digest of 2.1 moves, I correct 2.1, and I add a dated
-  record of these checks. Only then do I send you that commit and the sheet again, with the commit in section 1,
-  3.1, 3.4, 3.8 a, 4.2, 2.7's clone and 8.4. The dated records of 15738acc (the record below and 2.1's "Checked
-  again at 15738acc") stay as written.
+  validation with a clone of it as --repo included). If any digest of 2.1 moves, I correct 2.1; if any other check
+  differs, I tell you, and nothing runs until it is settled. I add a dated record of these checks. Only then do I
+  send you that commit and the sheet again, with the commit in section 1, 3.1, 3.4, 3.8 a, 4.2, 2.7's clone and
+  8.4. The dated records of 15738acc (the record below, 2.1's "Checked again at 15738acc" and 2.7's "Again on 4 Dec
+  2026") stay as written.
   Words in angle brackets (<name>, <steps>, <N>, <path> and the like) stand for what the screen shows, as in the
   first sheet.
 
@@ -79,9 +80,10 @@ fresh clone of it and on its files taken with git archive; the lead's sandbox):
     in the local runs' logs, 0 missing", "13 quotations checked in the sheet, 0 missing".
   - 2.7's validation with the clone of 15738acc as --repo (01:17:39-01:18:08 UTC, the tool at a65cf8a7...): the six
     certificates "REPRODUCED" with 0 differences and the same readings and exits as 2.7 lists; the six negative
-    controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the stance.toml path in each
-    report's "bars" line and each summary's "toml" field (28 files; on 3 Dec a clone of 3b6b4576, or for the six pr_
-    runs the pull request's worktree). The tool's unit tests, run on the build branch (its copy of main's code is
+    controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the stance.toml path in the
+    "bars" line and "toml" field of every run that reads the clone's stance.toml (28 files, 14 runs' reports and
+    summaries; on 3 Dec a clone of 3b6b4576, or for the six pr_ runs the pull request's worktree; not neg_toml, which
+    reads its altered copy on both days). The tool's unit tests, run on the build branch (its copy of main's code is
     3b6b4576's, whose gate code the pull request does not change): "65 passed" (01:18 UTC).
   - main's own CI on 15738acc: lint, build, plant-contract, plant-identity (windows), colab-install and deploy
     passed by 01:18 UTC; the seven test jobs were still running (checked again before FINAL).
@@ -94,7 +96,9 @@ run in the notebook without deleting a file from the run's folder, which this sh
 as no seed, with nothing deleted), all applied in this draft. A fourth check of those fixes, 3 Dec 2026: 2 findings
 (2.7's note on the 18:51 copy's sixth control; the handoff choice's times labelled as measured or estimated in 3.8 f
 and 4.6 e-f), both applied. A check of the sheet as filled in for 15738acc, 4 Dec 2026: 7 findings, all low, all
-applied.
+applied. A narrow check of those fixes, 4 Dec 2026: 1 finding (low: the file count of the 4 Dec record and the
+control neg_toml), applied, with three wording changes taken from findings it did not confirm (what happens if a check
+other than 2.1's digests differs at a newer commit, the dated records that stay, and 2.7's validation lead-in).
 -->
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
@@ -518,7 +522,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        are those of the chosen pair, and its task against the run's records (the tool checks the report's digests
        against the table's only).
        The validation (3 Dec 2026, in the sandbox, with a clone of main 3b6b4576 as --repo): everything below but the
-       unit tests was run at 19:10-19:11 UTC with the tool as it stands here, sha256
+       unit tests and the 4 Dec re-run (its own item) was run at 19:10-19:11 UTC with the tool as it stands here, sha256
        a65cf8a774a0b1a1676a942115d59634f8b251df59740d61372b2c300903830a (one run of every certificate and control, its
        log kept in the sandbox), and gave the same output files, byte for byte, as the two previous copies: 70ff33a2...
        at 18:51 UTC and 2c25d930... at 17:52 UTC (which did not run the sixth negative control). One file differs by a
