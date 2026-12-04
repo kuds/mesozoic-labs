@@ -14,9 +14,11 @@ THE COMMIT OF SECTION 1, filled in on 4 Dec 2026 after the settings pull request
   15738acce6311a8e400efb16bb5a08e649193c1b (15738acc), main's merge commit of the pull request ("Merge pull
   request #712 ...", 4 Dec 2026, 01:07 UTC; its parents are 3b6b4576 and the pull request's head fe7d8176), used in
   sections 1, 2.1, 2.7, 3.1, 3.4, 3.8 a, 4.2 and 8.4.
-  If main moves before the run and I send you a newer commit (section 1, 3.1), that commit becomes the commit of
-  section 1: it takes the place of 15738acc everywhere in this sheet (2.7's clone, 3.4, 3.8 a, 4.2 and 8.4
-  included), and I send you the sheet again with it filled in.
+  If main moves before the run, I first run every check of the record below again at the newer commit (2.7's
+  validation with a clone of it as --repo included). If any digest of 2.1 moves, I correct 2.1, and I add a dated
+  record of these checks. Only then do I send you that commit and the sheet again, with the commit in section 1,
+  3.1, 3.4, 3.8 a, 4.2, 2.7's clone and 8.4. The dated records of 15738acc (the record below and 2.1's "Checked
+  again at 15738acc") stay as written.
   Words in angle brackets (<name>, <steps>, <N>, <path> and the like) stand for what the screen shows, as in the
   first sheet.
 
@@ -64,8 +66,8 @@ locomotion.toml and the notebook have not changed.
   - The changes against the first sheet in 3.8 c-e and 8.3 were taken from local runs of the notebook's cells 3, 4, 6,
     8, 9, 11 and 13 (not on Colab: Drive was a local stand-in holding the first round's two runs, rebuilt from their
     downloaded files) for both new RUN_IDs at 3b6b4576 with D67's stance.toml (the lead's mapping, 3 Dec 2026).
-Again at the commit of section 1, 15738acc, 4 Dec 2026 (00:40-01:20 UTC, on a fresh clone of it and on its files
-taken with git archive; the lead's sandbox):
+Again at the commit of section 1, 15738acc, 4 Dec 2026 (01:08-01:20 UTC, after main was fetched at 01:08; on a
+fresh clone of it and on its files taken with git archive; the lead's sandbox):
   - Its files are the pull request's head's: git diff fe7d8176 15738acc is empty, and nothing else had merged into
     main since 3b6b4576 (git log --first-parent). git diff --stat 15738acc^1 15738acc lists the same 15 files as
     above ("15 files changed, 230 insertions(+), 205 deletions(-)").
@@ -77,8 +79,10 @@ taken with git archive; the lead's sandbox):
     in the local runs' logs, 0 missing", "13 quotations checked in the sheet, 0 missing".
   - 2.7's validation with the clone of 15738acc as --repo (01:17:39-01:18:08 UTC, the tool at a65cf8a7...): the six
     certificates "REPRODUCED" with 0 differences and the same readings and exits as 2.7 lists; the six negative
-    controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the clone's path in each
-    report's "bars" line. The tool's unit tests: "65 passed" (01:18 UTC).
+    controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the stance.toml path in each
+    report's "bars" line and each summary's "toml" field (28 files; on 3 Dec a clone of 3b6b4576, or for the six pr_
+    runs the pull request's worktree). The tool's unit tests, run on the build branch (its copy of main's code is
+    3b6b4576's, whose gate code the pull request does not change): "65 passed" (01:18 UTC).
   - main's own CI on 15738acc: lint, build, plant-contract, plant-identity (windows), colab-install and deploy
     passed by 01:18 UTC; the seven test jobs were still running (checked again before FINAL).
 Reviews: one independent check, 3 Dec 2026: 17 findings (16 low, 1 medium), all applied in this draft, the
@@ -87,7 +91,10 @@ A second independent check of those fixes, 3 Dec 2026: 10 findings (9 low, 1 med
 only the handoff choice was left to be chosen after the result), all applied in this draft. A third, narrow check of
 those fixes, 3 Dec 2026: 6 findings, two of them the same (5 low, 1 medium: the re-judgment then fixed in 2.5 could not
 run in the notebook without deleting a file from the run's folder, which this sheet forbids; 2.5 now counts such a run
-as no seed, with nothing deleted), all applied in this draft.
+as no seed, with nothing deleted), all applied in this draft. A fourth check of those fixes, 3 Dec 2026: 2 findings
+(2.7's note on the 18:51 copy's sixth control; the handoff choice's times labelled as measured or estimated in 3.8 f
+and 4.6 e-f), both applied. A check of the sheet as filled in for 15738acc, 4 Dec 2026: 7 findings, all low, all
+applied.
 -->
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
@@ -200,8 +207,9 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          kuds/mesozoic-labs#712, opened by me). In the robot's stance.toml spin_penalty_weight 0.02 -> 0.2 and
          smoothness_weight 0.02 -> 1.0, nothing else in its task or recipe changed. With them
          checkpoint_archive_every_timesteps = 100000, so that every 100,000-step checkpoint is kept (2.3): it was in the
-         plan put to you that day, not in the question; it moves no task, gate or recipe digest, and it can be dropped
-         from the pull request if you prefer (tell me before it merges). Hop watch off: each seed trains 11M steps.
+         plan put to you that day, not in the question; it moves no task, gate or recipe digest, and it is in the merged
+         settings (PR #712, merged into main as 15738acc); dropping it now would take a new commit of main and a new
+         sheet. Hop watch off: each seed trains 11M steps.
          D60's sixteen bars unchanged, with the report-only "sound but tight" reading fixed here before the run (2.7);
          D40's revision still follows (D60). Seeds 42 and 43; this sheet.
        - What the pull request also changes (its own text and files): the walk's stand block (locomotion.toml,
@@ -225,8 +233,8 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
 
 ## 1. WHAT RUNS
 
-    When:         once the banner above reads FINAL and PR kuds/mesozoic-labs#712 (the stance settings of D67) has
-                  merged into main, at the commit of The code, below.
+    When:         once the banner above reads FINAL, at the commit of The code, below (PR kuds/mesozoic-labs#712,
+                  the stance settings of D67, merged into main as 15738acc on 4 Dec 2026, 01:07 UTC).
     The purpose:  train the stance of the robot model triceratops_horridus/robot (stand on four feet at the home
                   pose for 20 s) again, with two reward weights raised (D67: spin_penalty_weight 0.02 -> 0.2,
                   smoothness_weight 0.02 -> 1.0; the first round stepped in place, F32, section 0). Use the main
@@ -551,6 +559,9 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          - This round's bars: the settings pull request's stance.toml at fe7d8176 (the two weights and the archive
            key) has the same gate digest, 182fd039..., and all six certificates read against it give the same
            reproduction, reading and exit as above.
+         - Again on 4 Dec 2026, with a clone of 15738acc (the commit of section 1) as --repo and the same copy of the
+           tool, 01:17:39-01:18:08 UTC: every reproduction, reading and exit as above, and every output file the same
+           but for the stance.toml path.
          - The tool's unit tests, rl/tests/test_stance_sound_but_tight.py (its helpers, the NaN rule, the reading
            and the bound over the 40 seeds in (b), each no-reading case listed above and its exit, the digest checks
            between the table and the report, with a stand-in for main's gate code; and one test on main's own gate
