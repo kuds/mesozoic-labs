@@ -86,8 +86,9 @@ fresh clone of it and on its files taken with git archive; the lead's sandbox):
     both days, and the three one-line controls print no stance.toml path. The tool's unit tests, run on the build
     branch (its copy of main's code is 3b6b4576's, whose gate code the pull request does not change): "65 passed"
     (01:18 UTC).
-  - main's own CI on 15738acc: lint, build, plant-contract, plant-identity (windows), colab-install and deploy
-    passed by 01:18 UTC; the seven test jobs were still running (checked again before FINAL).
+  - main's own CI on 15738acc: all 14 jobs passed (lint, build, plant-contract, plant-identity (windows),
+    colab-install, deploy, the six test jobs on Python 3.11-3.13, test-sb3 and coverage), the last at 02:31 UTC; read
+    at 02:35 UTC, when main was still 15738acc.
 Reviews: one independent check, 3 Dec 2026: 17 findings (16 low, 1 medium), all applied in this draft, the
 overlapping fixes to the tool of 2.7 as one; the dated note on D67's wording ([7]) is the lead's, in DECISION_LOG.md.
 A second independent check of those fixes, 3 Dec 2026: 10 findings (9 low, 1 medium: the remedy for a FAIL that names
@@ -108,8 +109,7 @@ stance.toml path), applied.
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
 
-*** DRAFT, 3 Dec 2026: do not run it. It runs only once this line reads FINAL, on the main commit of section 1, 15738acc
-(or one I send you later). ***
+*** FINAL, 4 Dec 2026. It runs only on the main commit of section 1, 15738acc (or one I send you later). ***
 
 Everything here is a simulation on Google's computers. Nothing touches the robot. The policy this trains reads
 simulator state the robot's own sensors do not give, so it cannot run on the robot as it is (the robot's README,
