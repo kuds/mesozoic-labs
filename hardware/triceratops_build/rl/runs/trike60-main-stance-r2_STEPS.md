@@ -15,11 +15,11 @@ THE COMMIT OF SECTION 1, filled in on 4 Dec 2026 after the settings pull request
   request #712 ...", 4 Dec 2026, 01:07 UTC; its parents are 3b6b4576 and the pull request's head fe7d8176), used in
   sections 1, 2.1, 2.7, 3.1, 3.4, 3.8 a, 4.2 and 8.4.
   If main moves before the run, I first run every check of the record below again at the newer commit (2.7's
-  validation with a clone of it as --repo included). If any digest of 2.1 moves, I correct 2.1; if any other check
-  differs, I tell you, and nothing runs until it is settled. I add a dated record of these checks. Only then do I
-  send you that commit and the sheet again, with the commit in section 1, 3.1, 3.4, 3.8 a, 4.2, 2.7's clone and
-  8.4. The dated records of 15738acc (the record below, 2.1's "Checked again at 15738acc" and 2.7's "Again on 4 Dec
-  2026") stay as written.
+  validation with a clone of it as --repo included). If any digest of 2.1 moves, or any other check differs, I tell
+  you, and nothing runs until it is settled (a moved digest is then corrected in 2.1). I add a dated record of these
+  checks. Only then do I send you that commit and the sheet again, with the commit in section 1, 3.1, 3.4, 3.8 a,
+  4.2, 2.7's clone and 8.4. The dated records of 15738acc (the record below, 2.1's "Checked again at 15738acc" and
+  2.7's "Again on 4 Dec 2026") stay as written.
   Words in angle brackets (<name>, <steps>, <N>, <path> and the like) stand for what the screen shows, as in the
   first sheet.
 
@@ -80,11 +80,11 @@ fresh clone of it and on its files taken with git archive; the lead's sandbox):
     in the local runs' logs, 0 missing", "13 quotations checked in the sheet, 0 missing".
   - 2.7's validation with the clone of 15738acc as --repo (01:17:39-01:18:08 UTC, the tool at a65cf8a7...): the six
     certificates "REPRODUCED" with 0 differences and the same readings and exits as 2.7 lists; the six negative
-    controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the stance.toml path in the
-    "bars" line and "toml" field of every run that reads the clone's stance.toml (28 files, 14 runs' reports and
-    summaries; on 3 Dec a clone of 3b6b4576, or for the six pr_ runs the pull request's worktree; not neg_toml, which
-    reads its altered copy on both days). The tool's unit tests, run on the build branch (its copy of main's code is
-    3b6b4576's, whose gate code the pull request does not change): "65 passed" (01:18 UTC).
+    controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the clone's stance.toml
+    path, printed in the "bars" line and "toml" field of 14 runs' reports and summaries (28 files; on 3 Dec a clone
+    of 3b6b4576, or for the six pr_ runs the pull request's worktree). neg_toml prints its altered copy's path on
+    both days, and the three one-line controls print no path. The tool's unit tests, run on the build branch (its
+    copy of main's code is 3b6b4576's, whose gate code the pull request does not change): "65 passed" (01:18 UTC).
   - main's own CI on 15738acc: lint, build, plant-contract, plant-identity (windows), colab-install and deploy
     passed by 01:18 UTC; the seven test jobs were still running (checked again before FINAL).
 Reviews: one independent check, 3 Dec 2026: 17 findings (16 low, 1 medium), all applied in this draft, the
@@ -98,7 +98,9 @@ as no seed, with nothing deleted), all applied in this draft. A fourth check of 
 and 4.6 e-f), both applied. A check of the sheet as filled in for 15738acc, 4 Dec 2026: 7 findings, all low, all
 applied. A narrow check of those fixes, 4 Dec 2026: 1 finding (low: the file count of the 4 Dec record and the
 control neg_toml), applied, with three wording changes taken from findings it did not confirm (what happens if a check
-other than 2.1's digests differs at a newer commit, the dated records that stay, and 2.7's validation lead-in).
+other than 2.1's digests differs at a newer commit, the dated records that stay, and 2.7's validation lead-in). A
+recheck of those, 4 Dec 2026: no finding confirmed; two wording changes taken from findings it did not confirm (which
+runs print the clone's stance.toml path; a moved digest of 2.1 also stops the round until it is settled).
 -->
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
