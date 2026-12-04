@@ -825,27 +825,32 @@ already on Drive, and read the model's index before its next session.*
    the statue's value on it, approved the twelve as written and added four
    of the biped certificates' optional keys at the T. rex's values, with no
    statue-relative reward rail (the build's D54 and D60;
-   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). Then a fresh
-   stance of 11M steps, a certification run judged on those bars and
-   published as the chain publishes it, at the notebook's 4 environments
-   in one process, which its README keeps (the build's D61, amending
-   D55). Timed through the same trainer on
-   a sandbox at the 100,000-step evaluation cadence (D-D79 (4)) and scaled
-   by main's Colab stances of two models at 4 environments, each timed
-   on the same sandbox at its own commit and the 50,000-step cadence it
-   trained at, the stance projects to about 16-24 h on Colab before its
-   certificate and bundle: about 15.6-17.0 h from the T. rex's two r10
-   stances (section 2's rows), about 21.9-23.8 h from the Compsognathus
-   robot's one, its 19h31m; the factor depends on the model. With the
-   certificate and bundle (about 0.8 h for the T. rex) and the handoff
-   choice before them (decision D-D80: one 40-seed six-heading grid per
-   distinct candidate, two or three, with no statue grid on this model;
-   about 0.75-1.7 h on Colab, an estimate from its episode times) it
-   projects to fit one ~24 h session at the T. rex's scaling, with 5 h or
-   more to spare, and to reach or pass the cap at the Compsognathus
-   robot's. These are
-   projections from about 1% of a stance, not a measured stance. A stance
-   the cap stops is finished in a second session by the notebook's resume
+   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §8.12). The first
+   stance round (seeds 42 and 43 at `main` 3b6b4576, 30 Nov 2026) failed
+   its certificates: both judged policies stepped in place (the build's
+   F32). The second round (the
+   build's D67, 3 Dec 2026) is a fresh stance of 11M steps on the same two
+   seeds, with the stance's smoothness weight 1.0 and spin weight 0.2
+   (0.02 each before) and every 100,000-step checkpoint kept, a
+   certification run judged on the same bars and published as the chain
+   publishes it, at the notebook's 4 environments in one process, which
+   its README keeps (the build's D61, amending D55). The first round
+   measured its cost on Colab: about 21.9-22.1 h of training for 11M
+   steps, about 1 h for the handoff choice (decision D-D80, two grids,
+   since `best_model` and `robust_best_model` were one checkpoint in both
+   runs) and about 37 min for the certificate and bundle, so each verdict
+   came 23.6-23.8 h after its run began, minutes inside the ~24 h cap (the
+   build's run notes at build commit 939c81c3). A sandbox timing scaled by
+   main's Colab stances had projected 16-24 h before the certificate and
+   bundle (15.6-17.0 h at the T. rex's scaling, 21.9-23.8 h at the
+   Compsognathus robot's); the Compsognathus robot's scaling held. The
+   second round changes two reward weights, not the simulation, so its
+   training is expected to take as long. Its handoff choice rolls one grid
+   per distinct candidate, two or three (about 0.5 h each on Colab; three
+   when `best_model` and `robust_best_model` are different policies), so a
+   third grid would bring its verdict about 24.1-24.3 h after the run
+   began, past the cap. A stance the cap stops is finished in a second
+   session by the notebook's resume
    (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
    shorten it in one process; they help only in subprocess environments,
    which the notebook does not run, so the route is the one the build's
