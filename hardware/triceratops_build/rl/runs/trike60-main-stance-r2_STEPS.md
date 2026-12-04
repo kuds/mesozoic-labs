@@ -10,18 +10,15 @@ notebooks/sb3_training.ipynb and "line L" a line of that cell's source. The two 
 runtime disconnects, "Flushing Google Drive writes..." and "Disconnecting runtime in 5 seconds...", are not the
 notebook's: environments/shared/notebook_runtime.py prints them (:42, :46).
 
-PLACEHOLDERS, filled once the settings pull request, kuds/mesozoic-labs#712 (open, not merged), has merged (each
-appears below in angle brackets):
-  <COMMIT>  main's 40-character commit after that merge: the commit of section 1 (sections 1, 2.1, 2.7, 3.1, 3.4,
-            3.8 a, 4.2 and 8.4)
-  <SHORT>   its first 8 characters (section 1)
-  <DATE>    the date of that commit (section 1)
+THE COMMIT OF SECTION 1, filled in on 4 Dec 2026 after the settings pull request, kuds/mesozoic-labs#712, merged:
+  15738acce6311a8e400efb16bb5a08e649193c1b (15738acc), main's merge commit of the pull request ("Merge pull
+  request #712 ...", 4 Dec 2026, 01:07 UTC; its parents are 3b6b4576 and the pull request's head fe7d8176), used in
+  sections 1, 2.1, 2.7, 3.1, 3.4, 3.8 a, 4.2 and 8.4.
   If main moves before the run and I send you a newer commit (section 1, 3.1), that commit becomes the commit of
-  section 1: it takes the place of <COMMIT>, <SHORT> and <DATE> everywhere in this sheet (2.7's clone, 3.4, 3.8 a,
-  4.2 and 8.4 included), and I send you the sheet again with it filled in.
-  Other words in angle brackets (<name>, <steps>, <N>, <path> and the like) stand for what the screen shows, as in
-  the first sheet; they are not placeholders.
-  The banner's DRAFT turns FINAL, with the date I send the sheet, once the checks below marked pending have passed.
+  section 1: it takes the place of 15738acc everywhere in this sheet (2.7's clone, 3.4, 3.8 a, 4.2 and 8.4
+  included), and I send you the sheet again with it filled in.
+  Words in angle brackets (<name>, <steps>, <N>, <path> and the like) stand for what the screen shows, as in the
+  first sheet.
 
 THE LEAD'S CHECKS BEFORE USE.
 Done on 3 Dec 2026, on the settings pull request's tree (not on main yet): first at its commit ebbc894a, which is main
@@ -67,17 +64,23 @@ locomotion.toml and the notebook have not changed.
   - The changes against the first sheet in 3.8 c-e and 8.3 were taken from local runs of the notebook's cells 3, 4, 6,
     8, 9, 11 and 13 (not on Colab: Drive was a local stand-in holding the first round's two runs, rebuilt from their
     downloaded files) for both new RUN_IDs at 3b6b4576 with D67's stance.toml (the lead's mapping, 3 Dec 2026).
-Pending, at <COMMIT>, once the pull request has merged (and again at the commit I then send if main moves first):
-  - every check above again at <COMMIT>, from the committed stance.toml, snapshot and notebook;
-  - the pull request's file list and count again in its merged form (git diff --stat M^1 M, M being the pull
-    request's own merge commit on main, "Merge pull request #712 ..."; git diff --stat 3b6b4576 <COMMIT> gives the
-    same list only if nothing else has merged into main since 3b6b4576), and the description above corrected to
-    match;
-  - the task digest in particular: it was computed on 3b6b4576's code with the pull request's change, so any other
-    change to main's plant or fingerprint code by <COMMIT> moves it; 2.1 is then corrected before FINAL;
-  - 2.7's validation again with a clone of <COMMIT> as --repo: the six certificates must again reproduce with 0
-    differences, and the six negative controls again give no reading;
-  - the placeholders filled and the banner set to FINAL.
+Again at the commit of section 1, 15738acc, 4 Dec 2026 (00:40-01:20 UTC, on a fresh clone of it and on its files
+taken with git archive; the lead's sandbox):
+  - Its files are the pull request's head's: git diff fe7d8176 15738acc is empty, and nothing else had merged into
+    main since 3b6b4576 (git log --first-parent). git diff --stat 15738acc^1 15738acc lists the same 15 files as
+    above ("15 files changed, 230 insertions(+), 205 deletions(-)").
+  - Every check above again on it, from its committed stance.toml, snapshot and notebook: "22 values checked (16
+    bars, 6 backstop), 0 differ", "6 other values checked, 0 differ", "2 env weights checked, 0 differ", "file
+    curriculum keys 28, sheet keys 28" (none on one side only); "5 digests checked, 0 differ" (the task digest
+    unchanged, sha256:1a48efc9..., 2.1); "88 strings checked, 0 missing", "25 more strings checked, 0 missing", "26
+    D-D80 strings checked, 0 missing"; "19 new strings checked in the source, 0 missing", "22 printed lines checked
+    in the local runs' logs, 0 missing", "13 quotations checked in the sheet, 0 missing".
+  - 2.7's validation with the clone of 15738acc as --repo (01:17:39-01:18:08 UTC, the tool at a65cf8a7...): the six
+    certificates "REPRODUCED" with 0 differences and the same readings and exits as 2.7 lists; the six negative
+    controls exit 3. All 51 output files are the same as the 19:10 run's on 3 Dec, but for the clone's path in each
+    report's "bars" line. The tool's unit tests: "65 passed" (01:18 UTC).
+  - main's own CI on 15738acc: lint, build, plant-contract, plant-identity (windows), colab-install and deploy
+    passed by 01:18 UTC; the seven test jobs were still running (checked again before FINAL).
 Reviews: one independent check, 3 Dec 2026: 17 findings (16 low, 1 medium), all applied in this draft, the
 overlapping fixes to the tool of 2.7 as one; the dated note on D67's wording ([7]) is the lead's, in DECISION_LOG.md.
 A second independent check of those fixes, 3 Dec 2026: 10 findings (9 low, 1 medium: the remedy for a FAIL that names
@@ -89,7 +92,7 @@ as no seed, with nothing deleted), all applied in this draft.
 
 # Triceratops 60 cm: the robot's second stance round on the main pipeline, two seeds, on Colab. The steps.
 
-*** DRAFT, 3 Dec 2026: do not run it. It runs only once this line reads FINAL, on the main commit of section 1, <COMMIT>
+*** DRAFT, 3 Dec 2026: do not run it. It runs only once this line reads FINAL, on the main commit of section 1, 15738acc
 (or one I send you later). ***
 
 Everything here is a simulation on Google's computers. Nothing touches the robot. The policy this trains reads
@@ -233,7 +236,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
                   (section 8). The stance only, hop watch off (D67). The walk is a later session with a sheet of its
                   own.
     The code:     one commit of main, 40 characters, used both in the address (3.1) and in REPO_REF (3.4):
-                    <COMMIT> (<SHORT>, main after PR #712, <DATE>).
+                    15738acce6311a8e400efb16bb5a08e649193c1b (15738acc, main after PR #712, merged 4 Dec 2026).
                   It holds D67's stance settings and main's decision D-D80 (the handoff choice of 2.1), which this
                   sheet describes. Do not use "main" itself: main can move between my check and your run; if it
                   does, I send you a new commit. Do not use 3b6b4576, the first round's commit: its stance has the old
@@ -284,8 +287,8 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        (the measurement and gate are the first round's, and the statue panels' of 2.2; the task is new with the two
        weights (the first round's was sha256:1c41ef61...). All three are the head of a one-seed zero-action
        stance_gate_report.py run on the settings pull request's tree, 3 Dec 2026; the task and gate are also the robot
-       stance's task_sha256 and gate_sha256 lines of that tree's configs/digest_snapshot.generated.txt. The lead checks
-       all three again at <COMMIT>.)
+       stance's task_sha256 and gate_sha256 lines of that tree's configs/digest_snapshot.generated.txt. Checked again at
+       15738acc, 4 Dec 2026: the same.)
        I check all of it against that commit and that report before anything else is read, and if any of it differs,
        no pass is claimed and I tell you.
        Nothing is judged during training. When training ends, still in the same session, the notebook chooses the
@@ -481,7 +484,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        any unmeasured value; in (b) the bar is not applied at all, so it cannot fail the episode. The tool counts such
        cells and prints a NOTE with the count ("NOTE: <N> (episode, tight bar) cells are unmeasured; ..."), and I give
        the count with the reading. None arose in the six certificates of the validation below.
-       How it is run: after the verdict, never during training, by me, in a throwaway clone of main at <COMMIT> (the
+       How it is run: after the verdict, never during training, by me, in a throwaway clone of main at 15738acc (the
        run's judging commit, whose stance.toml gives the bars), on the run's 01_stance/stance_heading_panel_selected.csv
        and 01_stance/stance_heading_report.json downloaded from your Drive, and only after their sha256 match the
        run's artifact_manifest.json (section 7). They are read as data: nothing in them is executed, and no checkpoint
@@ -490,7 +493,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        validated below (sha256 a65cf8a774a0b1a1676a942115d59634f8b251df59740d61372b2c300903830a, checked with
        sha256sum before the reading; a reading made with any other copy is reported as a change after the sheet):
            python -I -B rl/analysis/stance_sound_but_tight.py --repo <clone> <cert dir> --out <summary.json>
-       (<clone> the clone of <COMMIT>; <cert dir> the folder holding the two downloaded files; <summary.json> the
+       (<clone> the clone of 15738acc; <cert dir> the folder holding the two downloaded files; <summary.json> the
        summary it writes). It exits 0 for PASS or SOUND BUT TIGHT, 1 for NOT SOUND (its failing exit) and 3 for no
        reading; nothing else exits 1 (a mistyped command exits 2, from Python's argument parser, with no reading).
        No reading is one of two kinds:
@@ -558,7 +561,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
 ## 3. THE STEPS
 
   3.1  Open this address (the commit of section 1; if I send you a newer commit, its address with it):
-         https://colab.research.google.com/github/kuds/mesozoic-labs/blob/<COMMIT>/notebooks/sb3_training.ipynb
+         https://colab.research.google.com/github/kuds/mesozoic-labs/blob/15738acce6311a8e400efb16bb5a08e649193c1b/notebooks/sb3_training.ipynb
        Expect a notebook titled "Mesozoic Labs — Stable-Baselines3 Training".
 
   3.2  Menu File > Save a copy in Drive, twice: name one copy "trike60-main-stance-r2-s42" (seed 42) and the other
@@ -571,7 +574,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
        run nothing, and tell me.
 
   3.4  In each copy, section "1. Setup & Installation", its first code cell ("# Install dependencies ..."). Set
-       REPO_REF to the commit of section 1 (<COMMIT>).
+       REPO_REF to the commit of section 1 (15738acce6311a8e400efb16bb5a08e649193c1b).
        REPO_REF is a form field: type the 40 characters without quotation marks into the REPO_REF box beside the
        code, or edit the code line so that it reads REPO_REF = "<the 40 characters>", with the quotation marks.
 
@@ -616,7 +619,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
   3.8  Check these lines as they appear, in each tab:
        (a) Section 1:
              Repository ref: <the commit of section 1>; commit: <the same 40 characters>
-           (both read <COMMIT>).
+           (both read 15738acce6311a8e400efb16bb5a08e649193c1b).
            Send me the line. If either differs from the commit of section 1, stop. Then:
              Colab setup complete (EGL rendering enabled).
        (b) Section 2:
@@ -744,13 +747,13 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
   4.2  Section 1: REPO_REF = the 40 characters of the first session's "Repository ref" line (3.8 a), even if main
        has moved, so that the code and the bars cannot move between the two sessions (typed as in 3.4). The notebook
        allows this (its section 5, step 1: pinning the git_commit the stance's stage_config.json records, which is
-       that commit). A stance started and resumed at the commit of section 1, <COMMIT>, with its own SEED meets
+       that commit). A stance started and resumed at the commit of section 1, 15738acc, with its own SEED meets
        neither of D-D80's resume refusals, nor the task refusal below. If a first session ran at 3b6b4576 (the first
-       round's weights), do not resume it: tell me first (section 1). Resumed at <COMMIT> instead, a stance trained
+       round's weights), do not resume it: tell me first (section 1). Resumed at 15738acc instead, a stance trained
        at 3b6b4576 and cut off during training is refused with a red error that says "... was trained on a
        different task than it is being resumed into ...": section 5. One cut off after its final save is not
-       refused: section 5 prints "Nothing to resume: ..." and section 6 judges it on <COMMIT>'s code, rolling the
-       certificate (and the handoff choice, if needed) under <COMMIT>'s task, and writes a FAIL into the run ("...
+       refused: section 5 prints "Nothing to resume: ..." and section 6 judges it on 15738acc's code, rolling the
+       certificate (and the handoff choice, if needed) under 15738acc's task, and writes a FAIL into the run ("...
        stance report rolled task ..., but the stage ran task ..."). So never resume it. The storage cell's red
        "ResultBundleError: run directory already belongs to a different run: ..." is section 5 too, if SEED or
        another setting differs from the first session (8.3).
@@ -970,7 +973,7 @@ only in a tab whose name and RUN_ID line you have checked (8.1).
          seed if it ends with no verdict (2.4 c), with a FAIL that names only the handoff choice (3.9), or with 2.1's
          checks failing ("no pass is claimed"). Nothing that follows a handoff-only FAIL (a judgment again or a run
          trained again, decided with you after this round) enters this reading (2.5).
-       - Both count, both PASS: the stance passes these bars on two of two seeds, in simulation, at <COMMIT>, with
+       - Both count, both PASS: the stance passes these bars on two of two seeds, in simulation, at 15738acc, with
          2.6's limit (standing still also passes these bars). No claim about the real robot, and none beyond these
          two seeds.
        - Both count, one PASS and one FAIL: one seed of two passes, so passing is not shown to be reliable at these
