@@ -1,0 +1,722 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="Keuppia levante tabletop robot reference">
+  <compiler angle="radian" autolimits="true" />
+  <option timestep=".002" integrator="implicitfast" cone="elliptic" />
+  <statistic center=".015 0 .01" extent=".36" />
+  <default>
+    <joint armature=".00000006" />
+    <geom friction=".5 .002 .0001" solref=".008 1" condim="3" />
+    <site type="sphere" size=".0005" rgba="0 0 0 0" group="3" />
+    <default class="visual">
+      <geom contype="0" conaffinity="0" mass="0" />
+    </default>
+  </default>
+  <visual>
+    <global azimuth="120" elevation="-40" offwidth="960" offheight="720" />
+    <map znear=".002" />
+    <headlight ambient=".5 .5 .5" diffuse=".32 .32 .32" specular=".1 .1 .1" />
+  </visual>
+  <asset>
+    <material name="skin" rgba=".54 .22 .12 1" specular=".20" shininess=".16" />
+    <material name="suckers" rgba=".87 .61 .40 1" specular=".20" shininess=".16" />
+    <material name="eye" rgba=".77 .65 .35 1" specular=".20" shininess=".16" />
+    <material name="pupil" rgba=".09 .08 .07 1" specular=".20" shininess=".16" />
+    <material name="rim" rgba=".16 .22 .23 1" specular=".20" shininess=".16" />
+  </asset>
+  <worldbody>
+    <light pos="-.3 -.4 .8" dir=".2 .35 -1" directional="true" diffuse=".7 .68 .60" />
+    <geom name="background" type="plane" size="1 1 .02" pos="0 0 -.035" rgba=".27 .31 .31 1" contype="0" conaffinity="0" />
+    <geom name="plinth" type="box" pos=".035 0 -.018" size=".209 .215 .017" material="rim" contype="0" conaffinity="0" />
+    <geom name="deck" type="box" pos=".035 0 -.002" size=".205 .211 .002" rgba=".70 .64 .54 1" contype="1" conaffinity="2" />
+    <camera name="exhibit" pos=".14 -.46 .41" xyaxes=".97 .24 0 -.16 .65 .74" fovy="39" />
+    <camera name="overhead" pos=".025 0 .61" xyaxes="1 0 0 0 1 0" fovy="43" />
+    <body name="arm_crown" pos="0 0 .010">
+      <geom class="visual" name="mantle" type="ellipsoid" pos="-.058 0 .019" size=".056 .0315 .025" material="skin" />
+      <site name="mantle_rear" pos="-.114 0 .019" />
+      <geom class="visual" name="head" type="ellipsoid" pos="-.011 0 .008" size=".023 .025 .017" material="skin" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.107 0.01477579 0.021994348" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.046432668 0.0069445108 0.042831836" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.083865336 -0.02128669 0.033361485" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.023298004 0.015549879 0.034254328" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.060730672 -0.012636511 0.04186774" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.09816334 0.019882574 0.026383096" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.037596008 0.0011627143 0.042263189" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.075028676 -0.026087635 0.030770008" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.014461344 0.0093688075 0.032853496" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.051894012 -0.017704177 0.039497336" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.08932668 0.021170576 0.031128792" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.028759348 -0.0039609135 0.040088257" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.066192016 -0.029486882 0.026997387" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.10362468 0.0054844038 0.032827218" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.043057352 -0.021533893 0.035982892" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.08049002 0.019830562 0.035628078" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.019922688 -0.0076069264 0.03630874" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.057355356 0.029479636 0.027804502" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.094788024 0.0027805422 0.037719183" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.034220692 -0.023624108 0.031679496" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.07165336 0.01649309 0.039408485" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.011086028 -0.0085948359 0.030824963" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.048518696 0.026506515 0.03182701" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.085951364 -0.0019166932 0.040609682" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.025384032 -0.023514184 0.027044493" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.0628167 0.011718537 0.042105805" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.10024937 -0.013490127 0.031434724" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" rgba=".62 .32 .20 1" pos="-0.039682036 0.022078682 0.034845459" size=".002 .001 .0008" />
+      <geom class="visual" type="ellipsoid" material="eye" pos="-0.017 -0.022 0.015" size=".007 .005 .005" />
+      <geom class="visual" type="ellipsoid" material="pupil" pos="-0.015 -0.026 0.015" size=".0045 .0016 .0018" />
+      <geom class="visual" type="ellipsoid" material="eye" pos="-0.017 0.022 0.015" size=".007 .005 .005" />
+      <geom class="visual" type="ellipsoid" material="pupil" pos="-0.015 0.026 0.015" size=".0045 .0016 .0018" />
+      <body name="arm0_root" pos="-0 0 0" euler="0 0 0">
+        <site name="guide_root_A" pos="-0.002 0.003 0" />
+        <site name="guide_root_B" pos="-0.002 -0.0015 0.0025980762" />
+        <site name="guide_root_C" pos="-0.002 -0.0015 -0.0025980762" />
+        <body name="arm0_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm0_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm0_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm0_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <site name="guide_0_A" pos="0.01919 0.0027435 0" />
+          <site name="guide_0_B" pos="0.01919 -0.00137175 0.0023759407" />
+          <site name="guide_0_C" pos="0.01919 -0.00137175 -0.0023759407" />
+          <body name="arm0_1" pos="0.0202 0 0" euler="0 0 0">
+            <joint name="arm0_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm0_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm0_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <site name="guide_1_A" pos="0.01919 0.0024735 0" />
+            <site name="guide_1_B" pos="0.01919 -0.00123675 0.0021421138" />
+            <site name="guide_1_C" pos="0.01919 -0.00123675 -0.0021421138" />
+            <body name="arm0_2" pos="0.0202 0 0" euler="0 0 0">
+              <joint name="arm0_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm0_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm0_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <site name="guide_2_A" pos="0.01919 0.0022035 0" />
+              <site name="guide_2_B" pos="0.01919 -0.00110175 0.001908287" />
+              <site name="guide_2_C" pos="0.01919 -0.00110175 -0.001908287" />
+              <body name="arm0_3" pos="0.0202 0 0" euler="0 0 0">
+                <joint name="arm0_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm0_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm0_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <site name="guide_3_A" pos="0.01919 0.0019335 0" />
+                <site name="guide_3_B" pos="0.01919 -0.00096675 0.0016744601" />
+                <site name="guide_3_C" pos="0.01919 -0.00096675 -0.0016744601" />
+                <body name="arm0_4" pos="0.0202 0 0" euler="0 0 0">
+                  <joint name="arm0_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm0_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm0_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <site name="guide_4_A" pos="0.01919 0.0016635 0" />
+                  <site name="guide_4_B" pos="0.01919 -0.00083175 0.0014406333" />
+                  <site name="guide_4_C" pos="0.01919 -0.00083175 -0.0014406333" />
+                  <body name="arm0_5" pos="0.0202 0 0" euler="0 0 0">
+                    <joint name="arm0_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm0_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm0_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <site name="guide_5_A" pos="0.01919 0.0013935 0" />
+                    <site name="guide_5_B" pos="0.01919 -0.00069675 0.0012068064" />
+                    <site name="guide_5_C" pos="0.01919 -0.00069675 -0.0012068064" />
+                    <body name="arm0_6" pos="0.0202 0 0" euler="0 0 0">
+                      <joint name="arm0_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm0_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm0_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <site name="guide_6_A" pos="0.01919 0.0011235 0" />
+                      <site name="guide_6_B" pos="0.01919 -0.00056175 0.00097297954" />
+                      <site name="guide_6_C" pos="0.01919 -0.00056175 -0.00097297954" />
+                      <body name="arm0_7" pos="0.0202 0 0" euler="0 0 0">
+                        <joint name="arm0_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm0_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm0_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <site name="guide_7_A" pos="0.01919 0.0008535 0" />
+                        <site name="guide_7_B" pos="0.01919 -0.00042675 0.00073915268" />
+                        <site name="guide_7_C" pos="0.01919 -0.00042675 -0.00073915268" />
+                        <body name="arm0_8" pos="0.0202 0 0" euler="0 0 0">
+                          <joint name="arm0_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm0_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm0_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm0_9" pos="0.0202 0 0" euler="0 0 0">
+                            <joint name="arm0_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm0_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm0_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm0_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="arm1_root" pos="-0.0065811303 0.015264866 0" euler="0 0 1.012291">
+        <body name="arm1_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm1_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm1_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm1_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <body name="arm1_1" pos="0.0202 0 0" euler="0 0 0.064458213">
+            <joint name="arm1_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm1_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm1_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <body name="arm1_2" pos="0.0202 0 0" euler="0 0 0.043905107">
+              <joint name="arm1_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm1_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm1_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <body name="arm1_3" pos="0.0202 0 0" euler="0 0 0.0027027431">
+                <joint name="arm1_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm1_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm1_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <body name="arm1_4" pos="0.0202 0 0" euler="0 0 -0.039770763">
+                  <joint name="arm1_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm1_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm1_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <body name="arm1_5" pos="0.0202 0 0" euler="0 0 -0.18853946">
+                    <joint name="arm1_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm1_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm1_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <body name="arm1_6" pos="0.0202 0 0" euler="0 0 -0.30742455">
+                      <joint name="arm1_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm1_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm1_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <body name="arm1_7" pos="0.0202 0 0" euler="0 0 -0.39930198">
+                        <joint name="arm1_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm1_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm1_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <body name="arm1_8" pos="0.0202 0 0" euler="0 0 -0.47974981">
+                          <joint name="arm1_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm1_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm1_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm1_9" pos="0.0202 0 0" euler="0 0 -0.56972162">
+                            <joint name="arm1_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm1_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm1_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm1_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="arm2_root" pos="-0.013023409 0.017956153 0" euler="0 0 1.5009832">
+        <body name="arm2_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm2_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm2_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm2_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <body name="arm2_1" pos="0.0202 0 0" euler="0 0 0.027779692">
+            <joint name="arm2_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm2_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm2_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <body name="arm2_2" pos="0.0202 0 0" euler="0 0 -0.016610172">
+              <joint name="arm2_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm2_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm2_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <body name="arm2_3" pos="0.0202 0 0" euler="0 0 -0.053188012">
+                <joint name="arm2_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm2_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm2_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <body name="arm2_4" pos="0.0202 0 0" euler="0 0 -0.0647507">
+                  <joint name="arm2_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm2_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm2_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <body name="arm2_5" pos="0.0202 0 0" euler="0 0 0.079139879">
+                    <joint name="arm2_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm2_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm2_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <body name="arm2_6" pos="0.0202 0 0" euler="0 0 0.24459919">
+                      <joint name="arm2_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm2_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm2_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <body name="arm2_7" pos="0.0202 0 0" euler="0 0 0.41259858">
+                        <joint name="arm2_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm2_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm2_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <body name="arm2_8" pos="0.0202 0 0" euler="0 0 0.56291478">
+                          <joint name="arm2_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm2_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm2_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm2_9" pos="0.0202 0 0" euler="0 0 0.68364117">
+                            <joint name="arm2_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm2_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm2_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm2_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="arm3_root" pos="-0.020137196 0.016178293 0" euler="0 0 2.0245819">
+        <body name="arm3_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm3_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm3_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm3_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <body name="arm3_1" pos="0.0202 0 0" euler="0 0 -0.034439349">
+            <joint name="arm3_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm3_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm3_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <body name="arm3_2" pos="0.0202 0 0" euler="0 0 -0.061854135">
+              <joint name="arm3_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm3_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm3_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <body name="arm3_3" pos="0.0202 0 0" euler="0 0 -0.060177954">
+                <joint name="arm3_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm3_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm3_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <body name="arm3_4" pos="0.0202 0 0" euler="0 0 -0.030199142">
+                  <joint name="arm3_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm3_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm3_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <body name="arm3_5" pos="0.0202 0 0" euler="0 0 -0.1110172">
+                    <joint name="arm3_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm3_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm3_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <body name="arm3_6" pos="0.0202 0 0" euler="0 0 -0.19841159">
+                      <joint name="arm3_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm3_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm3_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <body name="arm3_7" pos="0.0202 0 0" euler="0 0 -0.31006881">
+                        <joint name="arm3_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm3_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm3_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <body name="arm3_8" pos="0.0202 0 0" euler="0 0 -0.45226419">
+                          <joint name="arm3_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm3_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm3_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm3_9" pos="0.0202 0 0" euler="0 0 -0.61691046">
+                            <joint name="arm3_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm3_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm3_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm3_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="arm4_root" pos="-0.026124356 0.009 0" euler="0 0 2.6179939">
+        <body name="arm4_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm4_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm4_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm4_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <body name="arm4_1" pos="0.0202 0 0" euler="0 0 -0.064995012">
+            <joint name="arm4_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm4_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm4_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <body name="arm4_2" pos="0.0202 0 0" euler="0 0 -0.050229692">
+              <joint name="arm4_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm4_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm4_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <body name="arm4_3" pos="0.0202 0 0" euler="0 0 -0.011840563">
+                <joint name="arm4_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm4_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm4_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <body name="arm4_4" pos="0.0202 0 0" euler="0 0 0.032117368">
+                  <joint name="arm4_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm4_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm4_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <body name="arm4_5" pos="0.0202 0 0" euler="0 0 0.18597">
+                    <joint name="arm4_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm4_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm4_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <body name="arm4_6" pos="0.0202 0 0" euler="0 0 0.31114749">
+                      <joint name="arm4_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm4_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm4_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <body name="arm4_7" pos="0.0202 0 0" euler="0 0 0.40756636">
+                        <joint name="arm4_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm4_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm4_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <body name="arm4_8" pos="0.0202 0 0" euler="0 0 0.48866876">
+                          <joint name="arm4_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm4_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm4_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm4_9" pos="0.0202 0 0" euler="0 0 0.57510042">
+                            <joint name="arm4_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm4_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm4_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm4_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="arm5_root" pos="-0.017623467 -0.017386665 0" euler="0 0 -1.8325957">
+        <body name="arm5_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm5_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm5_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm5_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <body name="arm5_1" pos="0.0202 0 0" euler="0 0 -0.03579456">
+            <joint name="arm5_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm5_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm5_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <body name="arm5_2" pos="0.0202 0 0" euler="0 0 0.0075756983">
+              <joint name="arm5_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm5_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm5_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <body name="arm5_3" pos="0.0202 0 0" euler="0 0 0.047382988">
+                <joint name="arm5_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm5_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm5_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <body name="arm5_4" pos="0.0202 0 0" euler="0 0 0.064905317">
+                  <joint name="arm5_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm5_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm5_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <body name="arm5_5" pos="0.0202 0 0" euler="0 0 -0.073098338">
+                    <joint name="arm5_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm5_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm5_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <body name="arm5_6" pos="0.0202 0 0" euler="0 0 -0.23551216">
+                      <joint name="arm5_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm5_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm5_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <body name="arm5_7" pos="0.0202 0 0" euler="0 0 -0.40473983">
+                        <joint name="arm5_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm5_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm5_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <body name="arm5_8" pos="0.0202 0 0" euler="0 0 -0.5599804">
+                          <joint name="arm5_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm5_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm5_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm5_9" pos="0.0202 0 0" euler="0 0 -0.68701125">
+                            <joint name="arm5_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm5_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm5_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm5_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="arm6_root" pos="-0.0080833443 -0.01631354 0" euler="0 0 -1.134464">
+        <body name="arm6_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm6_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm6_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm6_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <body name="arm6_1" pos="0.0202 0 0" euler="0 0 0.026315245">
+            <joint name="arm6_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm6_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm6_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <body name="arm6_2" pos="0.0202 0 0" euler="0 0 0.058416026">
+              <joint name="arm6_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm6_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm6_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <body name="arm6_3" pos="0.0202 0 0" euler="0 0 0.063042838">
+                <joint name="arm6_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm6_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm6_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <body name="arm6_4" pos="0.0202 0 0" euler="0 0 0.038019618">
+                  <joint name="arm6_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm6_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm6_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <body name="arm6_5" pos="0.0202 0 0" euler="0 0 0.12011518">
+                    <joint name="arm6_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm6_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm6_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <body name="arm6_6" pos="0.0202 0 0" euler="0 0 0.20450815">
+                      <joint name="arm6_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm6_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm6_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <body name="arm6_7" pos="0.0202 0 0" euler="0 0 0.31029664">
+                        <joint name="arm6_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm6_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm6_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <body name="arm6_8" pos="0.0202 0 0" euler="0 0 0.44651614">
+                          <joint name="arm6_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm6_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm6_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm6_9" pos="0.0202 0 0" euler="0 0 0.60788993">
+                            <joint name="arm6_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm6_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm6_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm6_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="arm7_root" pos="-0.0019996578 -0.0092706853 0" euler="0 0 -0.54105207">
+        <body name="arm7_0" pos="0 0 0" euler="0 0 0">
+          <joint name="arm7_0_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <joint name="arm7_0_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0091598387" damping="0.000402" />
+          <geom name="arm7_0_skin" type="capsule" material="skin" mass="0.0015192782" size="0.004775" contype="2" conaffinity="3" fromto="0.002865 0 0 0.017335 0 0" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00367675 -0.001719" size="0.0020055 0.00128925 0.0016235" />
+          <body name="arm7_1" pos="0.0202 0 0" euler="0 0 0.064230935">
+            <joint name="arm7_1_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <joint name="arm7_1_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0069221462" damping="0.000366" />
+            <geom name="arm7_1_skin" type="capsule" material="skin" mass="0.0012464153" size="0.004325" contype="2" conaffinity="3" fromto="0.002595 0 0 0.017605 0 0" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00333025 -0.001557" size="0.0018165 0.00116775 0.0014705" />
+            <body name="arm7_2" pos="0.0202 0 0" euler="0 0 0.055548929">
+              <joint name="arm7_2_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <joint name="arm7_2_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0051048438" damping="0.00033" />
+              <geom name="arm7_2_skin" type="capsule" material="skin" mass="0.0010005388" size="0.003875" contype="2" conaffinity="3" fromto="0.002325 0 0 0.017875 0 0" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00298375 -0.001395" size="0.0016275 0.00104625 0.0013175" />
+              <body name="arm7_3" pos="0.0202 0 0" euler="0 0 0.020741394">
+                <joint name="arm7_3_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <joint name="arm7_3_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0036641912" damping="0.000294" />
+                <geom name="arm7_3_skin" type="capsule" material="skin" mass="0.00078164885" size="0.003425" contype="2" conaffinity="3" fromto="0.002055 0 0 0.018145 0 0" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00263725 -0.001233" size="0.0014385 0.00092475 0.0011645" />
+                <body name="arm7_4" pos="0.0202 0 0" euler="0 0 -0.023821143">
+                  <joint name="arm7_4_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <joint name="arm7_4_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0025564487" damping="0.000258" />
+                  <geom name="arm7_4_skin" type="capsule" material="skin" mass="0.00058974529" size="0.002975" contype="2" conaffinity="3" fromto="0.001785 0 0 0.018415 0 0" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00229075 -0.001071" size="0.0012495 0.00080325 0.0010115" />
+                  <body name="arm7_5" pos="0.0202 0 0" euler="0 0 -0.18218022">
+                    <joint name="arm7_5_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <joint name="arm7_5_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0017378762" damping="0.000222" />
+                    <geom name="arm7_5_skin" type="capsule" material="skin" mass="0.00042482817" size="0.002525" contype="2" conaffinity="3" fromto="0.001515 0 0 0.018685 0 0" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00194425 -0.000909" size="0.0010605 0.00068175 0.0008585" />
+                    <body name="arm7_6" pos="0.0202 0 0" euler="0 0 -0.31364655">
+                      <joint name="arm7_6_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <joint name="arm7_6_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.0011647337" damping="0.000186" />
+                      <geom name="arm7_6_skin" type="capsule" material="skin" mass="0.00028689749" size="0.002075" contype="2" conaffinity="3" fromto="0.001245 0 0 0.018955 0 0" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00159775 -0.000747" size="0.0008715 0.00056025 0.0007055" />
+                      <body name="arm7_7" pos="0.0202 0 0" euler="0 0 -0.41517891">
+                        <joint name="arm7_7_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <joint name="arm7_7_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00079328125" damping="0.00015" />
+                        <geom name="arm7_7_skin" type="capsule" material="skin" mass="0.00017595324" size="0.001625" contype="2" conaffinity="3" fromto="0.000975 0 0 0.019225 0 0" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00125125 -0.000585" size="0.0006825 0.00043875 0.0005525" />
+                        <body name="arm7_8" pos="0.0202 0 0" euler="0 0 -0.4978145">
+                          <joint name="arm7_8_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <joint name="arm7_8_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00057977875" damping="0.000114" />
+                          <geom name="arm7_8_skin" type="capsule" material="skin" mass="9.1995434e-05" size="0.001175" contype="2" conaffinity="3" fromto="0.000705 0 0 0.019495 0 0" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00090475 -0.000423" size="0.0004935 0.00031725 0.0003995" />
+                          <body name="arm7_9" pos="0.0202 0 0" euler="0 0 -0.58147797">
+                            <joint name="arm7_9_yaw" axis="0 0 1" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <joint name="arm7_9_pitch" axis="0 1 0" range="-.8 .8" stiffness="0.00048048625" damping="7.8e-05" />
+                            <geom name="arm7_9_skin" type="capsule" material="skin" mass="3.5024065e-05" size="0.000725" contype="2" conaffinity="3" fromto="0.000435 0 0 0.019765 0 0" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 -0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <geom class="visual" type="ellipsoid" material="suckers" pos="0.00808 0.00055825 -0.000261" size="0.0003045 0.00019575 0.0002465" />
+                            <site name="arm7_tip" pos="0.0202 0 0" />
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <tendon>
+    <spatial name="line_A" width=".00015" rgba="0 0 0 0">
+      <site site="guide_root_A" />
+      <site site="guide_0_A" />
+      <site site="guide_1_A" />
+      <site site="guide_2_A" />
+      <site site="guide_3_A" />
+      <site site="guide_4_A" />
+      <site site="guide_5_A" />
+      <site site="guide_6_A" />
+      <site site="guide_7_A" />
+    </spatial>
+    <spatial name="line_B" width=".00015" rgba="0 0 0 0">
+      <site site="guide_root_B" />
+      <site site="guide_0_B" />
+      <site site="guide_1_B" />
+      <site site="guide_2_B" />
+      <site site="guide_3_B" />
+      <site site="guide_4_B" />
+      <site site="guide_5_B" />
+      <site site="guide_6_B" />
+      <site site="guide_7_B" />
+    </spatial>
+    <spatial name="line_C" width=".00015" rgba="0 0 0 0">
+      <site site="guide_root_C" />
+      <site site="guide_0_C" />
+      <site site="guide_1_C" />
+      <site site="guide_2_C" />
+      <site site="guide_3_C" />
+      <site site="guide_4_C" />
+      <site site="guide_5_C" />
+      <site site="guide_6_C" />
+      <site site="guide_7_C" />
+    </spatial>
+  </tendon>
+  <actuator>
+    <motor name="pull_A" tendon="line_A" gear="-1" ctrlrange="0 1.8" />
+    <motor name="pull_B" tendon="line_B" gear="-1" ctrlrange="0 1.8" />
+    <motor name="pull_C" tendon="line_C" gear="-1" ctrlrange="0 1.8" />
+  </actuator>
+</mujoco>

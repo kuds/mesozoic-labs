@@ -64,6 +64,10 @@ stays outside the table; the Triceratops row is the 60 cm robot (`triceratops_ho
 train with the shared servo delay, per-episode physics randomisation and sensor noise
 ([its README](environments/triceratops_horridus/README.md)).
 
+Two cephalopod references explore other settings. The [8 m *Nanaimoteuthis haggarti*](examples/nanaimoteuthis_haggarti/README.md)
+uses paired fins in still water. The [life-size *Keuppia levante*](examples/keuppia_levante/README.md) is a
+dry tabletop robot concept with a tendon-driven arm. Each example includes its measured scripted trial and replay.
+
 ## Getting started
 
 You need Python 3.11 or newer. Install from a clone and run the commands below from the repository root:
@@ -143,7 +147,7 @@ stage, the recovery stage and the notebook's settings.
 | [`results/`](results) | Published run summaries, metrics and GIFs (none is published at present), and the ledger of judgements made outside training |
 | [`docs/`](docs) | The generated species catalog, plans, design records, investigations, reviews and hardware notes |
 | [`website/`](website) | Source of [mesozoiclabs.com](https://mesozoiclabs.com) (Docusaurus) |
-| [`examples/`](examples) | Standalone models outside the catalog: the Stegosaurus reference and the adult Triceratops anatomical study, with their shared helpers |
+| [`examples/`](examples) | Standalone scripted studies of dinosaur walking, open-water swimming, and a tabletop octopus arm, with shared helpers |
 
 ## Documentation
 
