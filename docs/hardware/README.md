@@ -37,8 +37,8 @@ is no CAD, and in the model ten of the twelve leg drives have a structural membe
 layout that keeps every joint axis and the track does clear them. Two unmeasured drive figures (rotor inertia and
 continuous torque on the real mount) decide whether the adopted drives are enough to trot, so the review puts a drive
 bench and the leg CAD first. It also corrects three statements above: the adopted model weighs 12.751 kg, not about
-12 kg; the build's own cost tables land at $20.8k–$23.6k, and the review's estimate through a first demo is
-$24k–$26k; and "its trot passed every rule at 10 ms" describes a superseded model, not the adopted one.
+12 kg; the build's own cost tables land at $20.8k–$23.6k, and the review's estimate is about $24k for the same scope
+and $26k through a first demo; and "its trot passed every rule at 10 ms" describes a superseded model, not the adopted one.
 
 The T. rex study paused the same day with a 75 cm body as its lead size: a biped must balance at every moment, and its
 simulated controllers mostly fell under motor delay. The T. rex is kept as a later target, with a planning milestone of

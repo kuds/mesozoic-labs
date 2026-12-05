@@ -2424,8 +2424,9 @@ robustness, **LOW** = cosmetic / QoL.
   reaches +-0.150 rad, and standing with the soles 40 mm further out per
   side, the most useful single change for push tolerance in the review,
   needs 0.159 rad of fore abduction. The walk gate's gait clause counts a
-  grounded but unloaded foot as a step and rejected correct scripted gaits
-  at the neutral track (0 of 18) that pass at the wide one (24 of 24). A
+  grounded but unloaded foot as a step: a duty-0.70 scripted trot that walks
+  correctly fails it at the neutral track (0 of 18) and passes at the wide
+  one with a 1.0 s period (24 of 24; 10 of 18 with a 0.80 s period). A
   300k-step walk scout did not follow commands. Fix with the own-sensors
   schema: widen the roll reach to about 0.20 rad or adopt a wide home pose,
   add in-episode command changes, and state the gait clause on loaded
@@ -3346,9 +3347,9 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   friction, backlash, joint-zero error, IMU bias or ground tilt. On a model
   re-based to kp 500 / kd 5, 12 times the armature, 0.6 N m of joint
   friction and 20 ms of delay, a scripted crawl keeps every drive at or
-  under 0.82 of its continuous rating and a retimed trot runs at 0.7-1.0
-  depending on floor grip and joint-zero error; at 33 times the armature the
-  trot fails on those gains. The model's floor contact also lets a loaded
+  under 0.82 of its continuous rating and a retimed trot runs at 0.7 to
+  about 1.15 depending on speed, floor grip and joint-zero error; at 33
+  times the armature the trot runs over its rating on those gains. The model's floor contact also lets a loaded
   foot creep, which hides 0.07-0.19 of drive load. None of this is measured
   on hardware; the review lists the bench measurements that settle it.
   Fix when the drive is measured: re-base the servo and armature in the
