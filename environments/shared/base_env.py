@@ -188,6 +188,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     _substep_floor_hit_geom: "int | None" = None
     _substep_contact_step: int = -1
     _ground_geom_array: "np.ndarray | None" = None
+    # (array, model, table): the boolean table _ground_geom_table built from
+    # _ground_geom_array for that model.  Keyed on both objects rather than
+    # cleared where the array is: the behavior env's model swap resets the
+    # array alone, and either object changing rebuilds the table.
+    _ground_geom_lookup: "tuple[np.ndarray, mujoco.MjModel, np.ndarray] | None" = None
 
     # Site/body height checks aggregated per substep, declared per species in
     # _cache_ids as ("site" | "body", entity_id) pairs; () means "none".  The
@@ -1914,6 +1919,24 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 return self._step_body(action)
         return self._step_body(action)
 
+    def _ground_geom_table(self, ground_geoms: np.ndarray) -> np.ndarray:
+        """A boolean table over geom ids that is True at ``ground_geoms``, for the step's floor-strike scan.
+
+        ``table[g]`` equals ``np.isin(g, ground_geoms)`` for every id a MuJoCo
+        contact can carry: 0 to ngeom - 1, and -1, which marks a flex contact
+        and reads the one slot past the geoms (False unless -1 is listed).  An
+        id no contact can carry, if listed, is left out, as np.isin could never
+        match it.  Built once per array and model and cached.
+        """
+        cached = self._ground_geom_lookup
+        if cached is not None and cached[0] is ground_geoms and cached[1] is self.model:
+            return cached[2]
+        ngeom = int(self.model.ngeom)
+        table = np.zeros(ngeom + 1, dtype=bool)
+        table[ground_geoms[(ground_geoms >= -1) & (ground_geoms < ngeom)]] = True
+        self._ground_geom_lookup = (ground_geoms, self.model, table)
+        return table
+
     def _step_body(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
         """One environment step, under the reward weights :meth:`step` holds."""
         if self.direction_controller is not None:
@@ -1976,7 +1999,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         height_checks = self._substep_height_checks
         track_strikes = getattr(self, "_body_ground_geoms", None)
         floor_geom_id = getattr(self, "floor_geom_id", None)
-        ground_geoms: "np.ndarray | None" = None
+        is_ground_geom: "np.ndarray | None" = None
         if track_strikes and floor_geom_id is not None:
             if self._ground_geom_array is None:
                 # Cached sorted array of the terminating geoms for the
@@ -1984,7 +2007,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 # data.contact costs ~50 us per substep on the training hot
                 # path.
                 self._ground_geom_array = np.fromiter(sorted(track_strikes), dtype=np.int64)
-            ground_geoms = self._ground_geom_array
+            is_ground_geom = self._ground_geom_table(self._ground_geom_array)
         for substep in range(self.frame_skip):
             if delay_fifo is not None:
                 # This physics step's target goes in; the one appended k
@@ -2010,13 +2033,14 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                     count=len(height_checks),
                 )
                 min_heights = heights if min_heights is None else np.minimum(min_heights, heights)
-            if ground_geoms is not None and self._substep_floor_hit_geom is None:
+            if is_ground_geom is not None and self._substep_floor_hit_geom is None:
                 pairs = self.data.contact.geom
                 if len(pairs):
                     g1, g2 = pairs[:, 0], pairs[:, 1]
-                    hits = ((g2 == floor_geom_id) & np.isin(g1, ground_geoms)) | (
-                        (g1 == floor_geom_id) & np.isin(g2, ground_geoms)
-                    )
+                    # Indexing the cached table reads np.isin(g, ground geoms)
+                    # for every id a contact carries, without np.isin's setup
+                    # on each of its two calls a substep.
+                    hits = ((g2 == floor_geom_id) & is_ground_geom[g1]) | ((g1 == floor_geom_id) & is_ground_geom[g2])
                     hit_indices = np.flatnonzero(hits)
                     if hit_indices.size:
                         # First matching contact, matching the live scan's
