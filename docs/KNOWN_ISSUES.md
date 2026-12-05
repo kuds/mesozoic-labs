@@ -2426,8 +2426,8 @@ robustness, **LOW** = cosmetic / QoL.
   needs 0.159 rad of fore abduction. The walk gate's gait clause counts a
   grounded but unloaded foot as a step: a duty-0.70 scripted trot that walks
   correctly fails it at the neutral track (0 of 18) and passes at the wide
-  one with a 1.0 s period (24 of 24; 10 of 18 with a 0.80 s period). A
-  300k-step walk scout did not follow commands. Fix with the own-sensors
+  one with a 1.0 s period (24 of 24; 10 of 18 with a 0.80 s period). The
+  review's own 300k-step scout of this walk stage did not follow commands. Fix with the own-sensors
   schema: widen the roll reach to about 0.20 rad or adopt a wide home pose,
   add in-episode command changes, and state the gait clause on loaded
   contact. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) sections 4.2, 4.4 and 8.3; 2026-12 Triceratops
@@ -3349,7 +3349,8 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   friction and 20 ms of delay, a scripted crawl keeps every drive at or
   under 0.82 of its continuous rating and a retimed trot runs at 0.7 to
   about 1.15 depending on speed, floor grip and joint-zero error; at 33
-  times the armature the trot runs over its rating on those gains. The model's floor contact also lets a loaded
+  times the armature the trot runs at or over its rating on those gains
+  (0.97-1.23 on the flat). The model's floor contact also lets a loaded
   foot creep, which hides 0.07-0.19 of drive load. None of this is measured
   on hardware; the review lists the bench measurements that settle it.
   Fix when the drive is measured: re-base the servo and armature in the

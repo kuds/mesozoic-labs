@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   seven areas (91 findings, 34 more from the checkers), then three whole-robot
   configurations tested on a realistic drive model and attacked. Simulation
   and desk work only; nothing is built or measured. In simulation the robot
-  stands, crawls robustly at 0.05-0.10 m/s and trots on a level floor with
-  thin drive margins; the design cannot be built as drawn; the stance stage
+  stands, crawls straight at 0.05-0.10 m/s with a wide drive margin and
+  trots on a level floor with thin drive margins; the design cannot be built as drawn; the stance stage
   certifies the plant's hold and its training rounds fail it. Records only: no
   code, model, config or checkpoint changes. `docs/README.md`'s review list and
   `docs/KNOWN_ISSUES.md`'s review table list it, the five findings that

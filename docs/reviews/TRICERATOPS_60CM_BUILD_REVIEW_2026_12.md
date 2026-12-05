@@ -36,11 +36,27 @@ were session-local and are not committed; appendix B gives the recipe for the re
 
 | Question | Verdict | Short reason |
 |---|---|---|
-| Can it stand? | **Yes in simulation, with large margins.** On hardware the stand needs four additions. | Tip-over angles 26 deg sideways and 40 / 45 deg fore and aft; holding torques at most 44 % of the continuous rating; survives a 1.1 m/s sideways shove holding still *(sim, reproduced)*. A stiff four-point servo stand is statically indeterminate, so the real robot needs a softer standing gain, load-equalising trim, joint-zero calibration and physical joint stops. |
-| Can it walk? | **Yes in simulation: robustly as a slow crawl, thinly as a trot on a level floor.** No learned controller that could run on the robot exists. | A lateral-sequence crawl at 0.05-0.10 m/s kept every drive at or under 0.82 of its continuous rating in 64 of 64 conditions, including 16.5 kg, 5 deg slopes in any direction and the pessimistic rotor inertia. The trot at 0.15-0.25 m/s walks without a fall or a slow state on a level floor, but on a realistic drive model its limiting drive runs at 0.7-0.85 of rating in the benign case, and at 0.8-1.0 (0.15 m/s) or 1.03-1.16 (0.25 m/s) once the floor grips and the joint zeros are 0.5 deg out. |
-| Do the mechanics hold? | **The drive set is enough to crawl and marginal to trot; the transmission and bearing loading are unresolved.** | Which side of the line the trot falls on depends on two numbers nobody has measured (rotor inertia and the continuous torque on the real mount). The limiting drive is the hind hip pitch X4, not the hind knee. The overhung 28 mm crank, the hip output bearings and the gear teeth see loads nobody has compared with a rating. |
-| Can it be built? | **Not from what exists.** | There is no CAD. In the model 10 of the 12 leg drives have a structural member passing through the housing. A drive arrangement that clears every housing and keeps every joint axis, link length and the track does exist *(sim)*; the legs, hips, chassis, stops and feet still have to be designed. |
-| Is the programme feasible? | **Technically yes. Not at $20k all-in, and Q3 2027 only if hardware work starts this month.** | The project's own parts table lands at $20.8k-$23.6k; a realistic figure is about $24k for the same scope and $26k through a first demo (P90 $29k). Float to 30 Sep 2027 is about five weeks on likely durations. No hardware-side work has started: the last 58 build commits concern a simulation certificate that is off the critical path. |
+| Can it stand? | **Yes in simulation.** The margins are large on holding torque and fore-aft tipping; sideways is the weak axis. On hardware the stand needs four additions. | Tip-over angles 26 deg sideways and 40 / 45 deg fore and aft; holding torques under half the continuous rating (hind knee 43.5 % of the X4's 7.5 N m, 48 % of the build's 6.75 N m joint-side figure). Holding still it survives a sideways shove of 1.1 m/s-equivalent (14 N s over 0.1 s at body height); a sharp knock tips it at about 0.9 (12 N s) and a shove at frill height at 9 N s *(sim, reproduced)*. A stiff four-point servo stand is statically indeterminate, so the real robot needs a softer standing gain, load-equalising trim, joint-zero calibration and physical joint stops. |
+| Can it walk? | **Yes in simulation: as a slow, straight crawl with a wide drive margin, and thinly as a trot on a level floor.** No learned controller that could run on the robot exists. | A lateral-sequence crawl at 0.05-0.10 m/s kept every drive at or under 0.82 of its continuous rating in 64 of 64 conditions, including 16.5 kg, 5 deg slopes in any direction and the pessimistic rotor inertia. It was run straight only (no turning, stops, starts or change to the trot), and on a mount that does not conduct heat its margin shrinks to 0.61-0.97 *(calc)*. The trot at 0.15-0.25 m/s walks without a fall or a slow state on a level floor, but on a realistic drive model its limiting drive runs at 0.7-0.9 of rating in the benign case, and at 0.8-1.0 (0.15 m/s) or 1.03-1.16 (0.25 m/s) once the floor grips and the joint zeros are 0.5 deg out. |
+| Do the mechanics hold? | **The drive set is enough to crawl and marginal to trot; the transmission and bearing loading are unresolved.** | Which side of the line the trot falls on depends on two numbers nobody has measured (rotor inertia and the continuous torque on the real mount). In the trot on a level floor of ordinary grip, at 12 times the rotor inertia, the limiting drive is the hind hip pitch X4, not the hind knee. The hind knee limits instead in most crawl conditions and on a slippery floor, and on a heavy build with the high inertia the fore pitch, hind pitch and hind knee drives are within 0.15 of each other. The overhung 28 mm crank and the hip output bearings see loads for which the maker gives no moment rating. The X4 gear train can be judged only against the maker's 30 N m peak torque: simulated gear torque stays under it in steady walking at 12 times the inertia, reaches 20-50 N m at 33 times, and reaches 34-46 N m in a restart at 0.25 m/s. |
+| Can it be built? | **Not from what exists.** | There is no CAD. In the model 10 of the 12 leg drives have a structural member passing through the housing. A drive arrangement that clears every housing with the adopted drives and keeps every joint axis, link length and the track does exist *(sim)*; it has not been checked with an X6 at the hip-pitch or hind-knee stations. The legs, hips, chassis, stops and feet still have to be designed. |
+| Is the programme feasible? | **Technically yes. Not at $20k all-in. Q3 2027 needs hardware work to start this month and is uncertain even then.** | The project's own parts table lands at $20.8k-$23.6k; a realistic figure is about $24k for the same scope and $26k through a first demo (P90 $29k). Float to 30 Sep 2027 is about five weeks on likely durations, and the chance of being ready by then is somewhere between 5 % and 60 % depending on assumptions; it cannot be narrowed until one hardware task has a measured duration (section 9). No hardware-side work has started: the last 58 build commits concern a simulation certificate that is off the critical path. |
+
+**Terms used in this section** (each is defined in full in the section named).
+
+- *Realistic drive model:* the adopted model with the servo gains the drive documents (kp 500, kd 5), rotor inertia
+  12 times the model's (33 times where stated), 0.6 N m of joint friction, 20 ms of command delay and the X4's
+  speed-torque limit. It is assumed, not measured (sections 4.3 and 12).
+- *Floor that grips (non-creeping contact):* contact settings that stop a loaded foot sliding slowly, which the
+  model's default floor allows (section 7).
+- *A shove of x m/s (x m/s-equivalent):* a 0.1 s push whose impulse is the robot's mass times x; 1.1 m/s is 14 N s
+  (section 3).
+- *Comfortable, workable, marginal:* the worst drive's RMS torque is at most 0.70, 0.85 or 1.0 of its continuous
+  rating, with no fall and at least 0.9 of the commanded speed (section 10).
+- *Wide stance:* the soles commanded 40 mm further out per side by hip abduction, 0.36 m between soles (section
+  4.2).
+- *Retimed trot:* the build's scripted trot with each foot down for longer; in configuration A period 0.80 s, duty
+  0.65-0.70 and `k_pitch` 0, against 0.70 s, 0.55 and 0.6 as committed (sections 4.1 and 10.1).
 
 Four things matter more than the rest.
 
@@ -54,36 +70,55 @@ Four things matter more than the rest.
    is 12 times the model's and its continuous torque on the real mount is 7.5 N m, the adopted hardware trots on a
    level floor. If the inertia is 33 times and the mount gives 5.9 N m, the adopted hardware runs at about 1.0-1.5
    of rating on the flat at 15.5 kg, and no single change tested (knee crank ratio, X6 hind knees, battery position,
-   wider hips) brings it back. The nearest thing to a fix is X6 drives on the four hip-pitch joints and the hind
-   knees (+2.76 kg, +$954), which is workable on a level floor of ordinary grip with calibrated joint zeros and
-   the centre of mass at or aft of its adopted position, marginal to failing elsewhere, and judged against an X6
-   rating that has no source. One X4 and one X6 on a bench settle which case applies, with kit the plan already
-   contains.
-3. **The stance work is off the critical path and will not pass as set up.** The zero-action hold already passes
-   the certificate, a policy after one update passes it, every longer run fails it, and the second round (D67)
-   will fail the same way (section 8). A pass would not transfer either: main's policy reads 15 of 59 inputs the
-   robot will not have.
+   wider hips) brings the 0.25 m/s trot back under its rating; X6 hind knees alone bring back only the 0.15 m/s
+   trot on a level floor (0.78-0.85 in benign runs). The nearest thing to a fix is X6 drives on the four hip-pitch
+   joints and the hind knees (+2.76 kg, +$954). On a level floor of ordinary grip, with calibrated joint zeros and
+   the centre of mass at or aft of its adopted position, it is workable at 0.25 m/s (0.73-0.79) and workable to
+   marginal at 0.15 m/s (0.72-0.88). It is marginal to failing elsewhere, marginal at both speeds if the build's
+   0.90 pushrod factor is applied, and judged against an X6 rating that has no source. One X4 and one X6 on a
+   bench settle which case applies. The parts table already has a spare of each and a bench line with a supply, a
+   torque lever rig and a CAN adapter; what does not exist is a bench plan for them (the one in the records is the
+   75 cm foreleg's).
+3. **The stance work is off the critical path and will not pass as set up.** The zero-action hold already passes the
+   certificate, a policy after one update passes it, every longer run fails it, and the second stance round (D67:
+   spin weight x10, smoothness weight x50, 11M steps per seed) will fail the same way (section 8). A pass would not
+   transfer either: main's policy reads 15 of 59 inputs the robot will not have.
 4. **What blocks a build is mechanical design and bench measurement, and neither has started.** The four items the
    21 Nov review put before any order (send the maker questions, rewrite the bench plan for the 60 cm leg, fix the
-   clashes in CAD, close D3 and D5) are still open.
+   clashes in CAD, close the compute and chassis decisions, D3 and D5) are still open.
 
 What I would do, in order:
 
 1. Read the second stance round at its first 100k-step checkpoint and stop it if it is stepping (section 8);
    certify the zero-action hold as the stance; take the stance stage off the critical path.
-2. Send the maker questions and order the bench kit (three X4, one X6, CAN adapter, 48 V supply, lever and load
-   cell). Measure, in this order: reflected rotor inertia; the gains the drive will run and their units; continuous
-   torque on an aluminium and on a plastic mount; command-to-torque delay; the output-bearing moment rating;
-   behaviour above 83 rpm at 48 V; which X6 variant ships.
-3. Start leg CAD, hind leg first, on the kinematics-preserving hip layout with forked joints, a straddled crank and
-   energy-sized joint stops (section 6). **Draw the four hip-pitch and two hind-knee stations to accept either an X4
-   or an X6**, so the bench result can pick the drive without a redesign.
+2. Send the maker questions, rewrite the bench plan for the 60 cm leg (it is still the 75 cm foreleg's) and order
+   a drive-level bench kit: three X4 and one X6, a CAN adapter, a current-limited bench supply for 42-49 V, a lever
+   arm and load cell, a Teensy, an e-stop and a contactor (about $1.7k-$2.3k of hardware, *calc*). One X4 and one
+   X6 serve the measurements of section 10.5; a second X4 loads the first back to back for a heat test; the third,
+   the planned spare, completes a first hind leg. The bench supply is a generic lab supply, not the tether and
+   charger supply with the 12-week lead (section 9). Measure, in this order: reflected rotor inertia; the gains
+   the drive will run and their units; continuous torque on an aluminium and on a plastic mount; command-to-torque
+   delay; behaviour above 83 rpm at 48 V. Ask the maker for the output-bearing moment rating and which X6 variant
+   ships. Until the bench has decided, keep the four hip-pitch and two hind-knee drives out of any drive order
+   (section 10.5).
+3. Close D3 (compute) and D5 (chassis), which the decision log has due on 15 Dec 2026, and start leg CAD, hind
+   leg first, on the kinematics-preserving hip layout with forked joints, a straddled crank and energy-sized joint
+   stops (section 6). That layout was checked with an X4 at every hip station (smallest gap 5.0 mm), and an X6
+   housing is 12.5 mm larger in radius and 6.5 mm longer. **So first check whether an X6 fits the four hip-pitch
+   and two hind-knee stations, re-space the hip if it does not, and draw those six stations to accept either an X4
+   or an X6**, so the bench result can pick the drive without a redesign. Design the over-speed trip, the second
+   contactor, a belly skid or sit pads and the crank and knee guards in before the chassis CAD is frozen (section
+   9).
 4. Adopt configuration A of section 10 as the reference controller: the crawl as the first gait, the retimed trot
    with the wide stance for level floors, a separate soft standing mode. Re-base the simulated servo on what the
    drive can run, and report every walking claim on non-creeping contact with a joint-zero error as well as on the
-   nominal model.
-5. Plan the first public showing around standing, the crawl and the head, jaw and tail, with the trot as a stretch
-   goal on a level floor.
+   nominal model. Before relying on the crawl, test it turning, stopping and starting and tune its speed tracking:
+   it was run straight only and runs 4-15 % faster than commanded.
+5. Plan the first public showing around standing and the crawl, with the trot as a stretch goal on a level floor,
+   and decide the fallback showing now (section 9). Head, jaw and tail motion (the expression package adopted under
+   D14) can be added, but this review did not assess it: the jaw joint is not in the model, the neck and tail servo
+   torques looked adequate in one first-pass run that was not re-checked, and the head and tail still need their
+   own bearings and hard stops (section 6).
 6. Run the own-sensors training on the build stack with the realistic drive ranges randomised (sections 7 and 8).
 7. Re-baseline the budget and decide D6 (the T. rex restart), which competes for the same people from March and the
    same money from the second quarter (section 9).
@@ -96,9 +131,9 @@ What I would do, in order:
 
 | Date (2026) | What happened |
 |---|---|
-| 18 Nov | Build records start: PR #669 review, decision log, 75 cm T20 / T15 models; same day the owner adopts the 60 cm option C (D2) |
+| 18 Nov | Build records start: PR #669 review, decision log, 75 cm T20 / T15 models; same day the owner adopts the budget study's option C, 60 cm with the T. rex's drive set of 10 X4 and 2 X6 on 12S (D2) |
 | 21 Nov | First engineering review of the 60 cm design (`REVIEW_60CM.md` at `2ac57608`): gait an early prototype, parts and CAD not order-ready; sets a four-item gate before any order |
-| 22-26 Nov | Capsule sole and passive ankle (D19), 128 mm upper foreleg (D25), flat-ground scope (D28); four learned policies on the build stack meet the speed and heat rules (with 11 inputs the robot will not have) |
+| 22-26 Nov | Capsule sole and passive ankle (D19), 128 mm upper foreleg (D25), flat-ground scope (D28); four learned policies on the build stack meet the speed and heat rules in the records (with 11 inputs the robot will not have; this review did not re-run them) |
 | 27 Nov | Readiness review; the model is adopted for building (D41) |
 | 28 Nov | Packaging and pushrod findings F22-F24; form-factor study 50-80 cm (F30-F31); a 50 cm candidate is parked as a fallback and the owner chooses to iterate on 60 cm (D59) |
 | 27-29 Nov | Port to the main pipeline as `triceratops_horridus/robot` (design record in main PR #706, the model in #708); sixteen stance bars (D60) |
@@ -114,12 +149,17 @@ hardware-readings tool. `bench/BENCH_PLAN_FORELEG.md` has not changed since 18 N
 foreleg's plan. No CAD or board file for the Triceratops exists in either tree *(records, verified with git)*.
 
 **Main:** the robot model, its stance stage and gate, opt-in observation noise, actuation delay and physics
-randomisation arrived 27-29 Nov; the handoff-by-gate-statistic change (D-D80) on 28-29 Nov; the round-2 stance
-weights on 3 Dec. Main's walk for this robot draws commands from 0.075-0.15 m/s, never commands a turn, start or
-stop inside an episode, and its policy reads 15 of 59 inputs the robot will not have.
+randomisation arrived 27-29 Nov; main's decision D-D80 (a stance hands on the checkpoint its gate statistic chooses)
+on 28-29 Nov; the round-2 stance weights on 3 Dec. Main's walk for this robot draws commands from 0.075-0.15 m/s,
+never commands a turn, start or stop inside an episode, and its policy reads 15 of 59 inputs the robot will not
+have.
 
-**Open owner decisions against their dates:** D3 (compute) and D5 (chassis) with round 1 due 15 Dec 2026; D6, D7 and
-D8 with round 2 due 15 Jan 2027; F12 (hind knees). The renders due 8 Dec were delivered on 22 Nov and redrawn on
+**Open owner decisions against their dates** *(records)*: D3 (compute) and D5 (chassis), due from the owner by
+15 Dec 2026; D6 (what the T. rex milestone shows, which decides whether the T. rex restarts), D7 (whether to plan
+a bench pilot of the PLEM control platform) and D8 (pull-request triage), due by 15 Jan 2027; F12 (hind knees),
+open with no date. The decision log calls these two batches decision rounds 1 and 2; they are not the
+stance-training rounds of section 8. Decision ids D1-D67 are the build's decision log; D-D70 and D-D80 are main's
+own decisions. The renders due 8 Dec were delivered on 22 Nov and redrawn on
 26 Nov.
 
 **Reading.** The project has a careful, well-recorded simulation and an adopted model, and no hardware evidence at
@@ -140,8 +180,8 @@ cannot pass.
 | Mass; centre of mass at home | 12.751 kg; 24 mm ahead of mid-wheelbase, 285 mm high |
 | Support rectangle | 521 mm wheelbase by 281 mm track; front share 54.6 % |
 | Tip-over angles | 26 deg sideways, 40 deg forward, 45 deg rearward (simulated slope limits 24 / 38 / 43 deg) |
-| Holding torque at home | fore elbow 3.1 N m (26 % of 12), hind knee 3.26 N m (44 % of 7.5), roll 1.1, pitch 0.5-1.0 N m |
-| Shove tolerance holding still | sideways 1.1 m/s-equivalent (14 N s over 0.1 s), falls at 1.2; fore-aft never tips to 3 m/s (slides) |
+| Holding torque at home | fore elbow 3.1 N m (26 % of the X6's 12 N m; 29 % of the build's 10.8 N m joint-side figure), hind knee 3.26 N m (43.5 % of the X4's 7.5 N m; 48 % of the build's 6.75 N m joint-side figure, the base used in the bullets below), roll 1.1, pitch 0.5-1.0 N m |
+| Shove tolerance holding still | Sideways, pushed at the chassis: a 0.1 s shove of 1.1 m/s-equivalent (14 N s) is survived and 1.2 falls; a sharp knock (0.02 s, or an instant velocity step) is survived at 0.8-0.9 and falls at 0.9-1.0 (10-12 N s); a 0.1 s shove at frill height (0.55 m) is survived at 8 N s and falls at 9 N s. Fore-aft never tips to 3 m/s (slides) |
 | Floor friction, servo gain | stands at friction 0.05 and at gain x0.02 |
 | One servo dead | stays up in the three cases tried (with a dead hind knee it is a diagonal stand near rating) |
 | Stand-up from the power-off rest pose | succeeds with a 1-3 s joint ramp, peak 7-16 N m, no drive at its limit; it relies on joint stops that do not yet exist |
@@ -152,10 +192,12 @@ Sideways is the weak axis: the track (281 mm) is narrower than the centre of mas
 
 - **STAND-1 (medium to high). The four-point stand is statically indeterminate on stiff position servos.** At the
   model's gain, 1 mm of leg-length error moves 7 N between the diagonals on the simulator's creeping floor and 11-15
-  N on a floor that grips. A joint-zero error of 0.25-0.5 deg takes the lightest foot below the certificate's 17 %
-  share; about 1 deg leaves the robot on three feet with a hind knee at 6.7 N m, which is 99 % of the build's own
-  joint-side rating. The stand is bounded (worst case is a diagonal stand, not a fall), but the "statue passes"
-  result holds only because the simulated zeros are exact. The same is true horizontally, which the simulated floor
+  N on a floor that grips. A joint-zero error of 0.25-0.5 deg takes the lightest foot below 17 % of the total floor
+  load, the least that main's stance gate (the "certificate" of section 8) lets the lightest foot carry (an even
+  share is 25 %); about 1 deg leaves the robot on three feet with a hind knee at 6.7 N m, which is 99 % of the
+  build's own joint-side rating. The stand is bounded (worst case is a diagonal stand, not a fall), but the
+  zero-action hold (no policy output, the servos holding the home pose; the records call it the statue) passes the
+  certificate only because the simulated zeros are exact. The same is true horizontally, which the simulated floor
   hides: a 10 mm mismatch between where a foot stands and where its servos aim it holds 6.4 N m in a hip pitch drive
   (85 %) on a grippy floor.
 - **Remedies, tested together in the second pass** *(sim: +-0.5 deg zero errors on all twelve joints, a 3 mm shim
@@ -175,10 +217,11 @@ Sideways is the weak axis: the track (281 mm) is narrower than the centre of mas
   stop. Design the stops at the joints, with at least 4 deg of elastomer travel (about 5 J arrives at the four
   flexion stops), never on the crank or rod.
 - **A three-leg hold is a time-limited pose.** With the body shifted for a true tripod the loaded hind knee holds
-  6.7 N m, 0.99 of its rating, at 12.75 kg. Without a shift it reads 0.93 (1.13 at 15.5 kg), but the third foot
-  then carries 4 % of the weight, so that is a two-foot diagonal balance with almost no margin. Lifting a fore foot
-  from the home stance is statically unstable (the centre of mass is 11-12 mm on the fore side of both diagonals),
-  so any static gait needs a body shift first.
+  6.7 N m, 0.99 of its rating, at 12.75 kg. Without a shift (one hind foot's target raised 20 mm on the walking
+  gain, wide stance) the other hind knee reads 0.93-0.95 at 12.75 kg (6.3 N m on the checker's simulation and 6.4 N
+  m on the author's, over 6.75) and 1.13 at 15.5 kg, but the third foot then carries 4 % of the weight, so that is a
+  two-foot diagonal balance with almost no margin. Lifting a fore foot from the home stance is statically unstable
+  (the centre of mass is 11-12 mm on the fore side of both diagonals), so any static gait needs a body shift first.
 - The passive ankle and capsule sole do nothing at the stand. The model gives the ankle an assumed damper
   (0.09 N m s/rad) and an armature that a motorless joint will not have, so the real foot is lighter and would
   flap near 23 Hz; specify a damping element of about 0.02 N m s/rad.
@@ -191,7 +234,8 @@ Sideways is the weak axis: the track (281 mm) is narrower than the centre of mas
 
 ### 4.1 The slow gait is a controller property
 
-The build's scripted trot (period 0.70 s, duty 0.55, stance pitch-correction gain `k_pitch` 0.6) drops into a slow,
+The build's scripted trot as committed in `walk/walk60.py` (the "frozen trot" below, the records' own name: period
+0.70 s, duty 0.55, stance pitch-correction gain `k_pitch` 0.6, `k_roll` 0.6, lift 35 mm) drops into a slow,
 nose-up gait with the hind knees over their rating after pushes, small slopes or a small aft shift of the centre of
 mass (payload, a softer gain and delay also trigger it at the model's 1 ms physics step and fade at finer steps).
 Finding F26 records it; the failed simulation checks of the form-factor study, the thin margin of the readiness
@@ -237,10 +281,12 @@ third of the roll drives' rating) and, at 15.5 kg, raises the roll torque of a t
 ### 4.3 What the retimed trot and the crawl do on a realistic drive model
 
 "Realistic" here means: servo gains the drive documents (kp 500, kd 5), reflected rotor inertia 12 times the
-model's, 0.6 N m of dry friction per joint, 20 ms of command delay, the X4's speed-torque envelope, the robot's
-own sensors only, a 100 Hz controller. The figure in each cell is the worst drive's RMS torque over its continuous
-yardstick (7.5 N m for an X4); in every flat-floor cell that drive is the **hind hip pitch X4**. All *(sim)*, with
-the gait of configuration A (section 10).
+model's, 0.6 N m of dry friction per joint, 20 ms of command delay, the X4's speed-torque envelope, the robot's own
+sensors only, a 100 Hz controller. The figure in each cell is the worst drive's RMS torque over its continuous
+yardstick: 7.5 N m for an X4 and 12 N m for an X6, with the build's 0.90 pushrod factor applied to the hind knee
+(6.75 N m) and the fore elbow (10.8 N m). In every flat-floor trot cell that drive is the **hind hip pitch X4**, on
+the plain 7.5 N m; in most crawl conditions (52 of 64, on one reading of the checker's result file) it is the hind
+knee, on 6.75 N m. All *(sim)*, with the gait of configuration A (section 10).
 
 | Case | Nominal model contact | Contact that does not creep | Plus +-0.5 deg joint-zero error |
 |---|---|---|---|
@@ -249,6 +295,10 @@ the gait of configuration A (section 10).
 | Trot 0.15 m/s, flat, 15.5 kg | 0.78-0.81 | 0.91-0.92 | 0.92 (0.98-0.99 with the centre of mass 10 mm either way) |
 | Trot 0.25 m/s, flat, 12.75 kg | 0.69-0.80 | 0.82-0.85 | 1.04 |
 | Trot 0.25 m/s, flat, 15.5 kg | 0.77-0.86 | 0.93-0.95 | 1.07 (1.03-1.16 with the centre of mass 10 mm either way) |
+
+The table shows 12.75 and 15.5 kg only. The ranges in section 10.1 also cover 14.5 and 16.5 kg; 16.5 kg reads
+0.82-0.83 at 0.15 m/s and 0.81-0.88 at 0.25 m/s on the nominal contact, and 0.97-0.98 and 0.95-0.97 on contact that
+does not creep (it was not run with zero errors).
 
 There was no fall and no latched slow gait on the flat in any of these. Read across a row and the trot goes from
 workable to over its rating on conditions a real robot will meet: rubber soles on a show floor grip, and zeros are
@@ -261,18 +311,18 @@ Other limits of the trot on the realistic model *(sim)*:
 | Property | Result |
 |---|---|
 | Rotor inertia 33 times the model's | Over rating with the same timing and gains, though it still walks: 0.97-1.23 on the flat, 12-18 torque-limit hits per second. A longer period (1.05-1.15 s), kp 300 together with a 1.0 s period, or kp 200 on the unchanged timing (at 0.93-0.96 of the commanded speed) brings a level floor back to 0.72-0.98. Slopes and pushes with the soft gains were not run |
-| Limiting drive | Hind hip pitch X4 in all 24 flat cells (the hind knee on a slippery floor, friction 0.4); fore pitch and hind knee within 0.15 of it at the pessimistic build |
-| Slopes at 0.15 m/s | Uphill to 5 deg 0.73-0.86 (0.80-0.95 on grippy contact); 3 deg cross slope 0.76-0.94 (0.84-1.10) |
+| Limiting drive | Hind hip pitch X4 in all 24 flat trot cells at 12 times the inertia (the hind knee on a slippery floor, friction 0.4, and at 0.15 m/s at 33 times the inertia); fore pitch and hind knee within 0.15 of it at the pessimistic build |
+| Slopes at 0.15 m/s | Uphill to 5 deg 0.73-0.86 (0.80-0.95 on grippy contact); 3 deg cross slope 0.76-0.94 (0.84-1.10); 3 deg downhill 0.65-0.77 at 1.06-1.09 of the command with the centre of mass at or 10 mm aft of adopted, and 1.11 at 1.18 of the command with it 10 mm forward at 15.5 kg (nominal contact only); 5 deg downhill runs at 1.10-1.30 of the command (author's runs, not repeated by the checker) |
 | Slopes at 0.25 m/s | 3 deg uphill 0.88-1.01; 5 deg uphill slow; 3 deg downhill 1.09 and running ahead of the command; no cross slope supported |
 | Steady roll error | The trot is sensitive to it. With the 0.80 s period a 2 deg IMU roll offset costs 0.16; with a 1.05 s period a 1 deg cross slope or a 1.5 deg IMU roll offset puts it over rating. Level the IMU roll zero to under 0.5 deg |
 | Centre of mass | At 0.25 m/s the adopted position is the best case (0.69-0.85). 10 mm aft reads 0.81-0.93 and 10 mm forward 0.90-1.09; at 0.15 m/s 10 mm either way stays at 0.68-0.84. The frozen trot is sensitive in the opposite direction: it fails with the mass aft |
 | Payload | 1 kg above the centre of mass 0.73-0.83; the same 1 kg 0.20 m forward 1.08-1.18 |
 | Sideways push while trotting, wide stance | 1.25 m/s-equivalent: 0 falls in 144. 1.5 m/s is the edge (8 falls in 160). A centre of mass 17 mm higher, or (on the 1.05 s gait) a push 0.10 m above the centre of mass, lowers the limit to about 1.0-1.25 m/s |
-| Speed | X4 peaks 61-72 rpm at 0.25-0.30 m/s against the 83 rpm cap; push recovery uses 100-110 rpm |
+| Speed | X4 peaks 61-72 rpm at 0.25-0.30 m/s against the 83 rpm cap. Push recovery uses 100-110 rpm, which the drive model allows at reduced motoring torque (full to 83 rpm, zero at 111 rpm). If the real drive faults or stops at 83 rpm at 48 V, the push results in this table are not established for it. The only run with no motoring torque above 83 rpm is from the first pass, on the model's own servo: 0 falls in 28 pushes (side 1.25-1.5, fore-aft 1.0-1.5 m/s-equivalent) |
 | Control rate | 100 Hz. At 50 Hz the 0.25 m/s trot reads 0.98-1.07 |
 | Delay | 10-30 ms of command delay holds; 40 ms round the loop is the edge at 15.5 kg and above |
 | Turning | 0.3 rad/s at 0.71-0.91 |
-| Stop and restart *(not repeated by the checker)* | No falls in 36. Even with a ramp, a restart at 0.25 m/s puts 34-46 N m through an X4 gear train against its 30 N m peak rating; at 0.15 m/s 21-26 N m. Start and stop at 0.15 m/s or below |
+| Stop and restart *(not repeated by the checker)* | No falls in 36. Even with a ramp, a restart at 0.25 m/s puts 34-46 N m through an X4 gear train against the maker's 30 N m peak torque; at 0.15 m/s 21-26 N m (single-sample peaks at a 1 ms step, so upper-side estimates). Start and stop at 0.15 m/s or below |
 | Mass growth | Growth spread over every body, legs included, adds 0.06-0.10 at 0.25 m/s over the same mass as a chassis lump |
 
 On the model as adopted (its own servo, creeping contact, no joint friction) a retimed trot reads 0.61-0.76 on the
@@ -286,50 +336,58 @@ at 0.35 m/s.
 
 ### 4.4 What is not established
 
-- **No learned policy exists that could run on the robot.** The build stack's four policies read 11 of 68 inputs the
-  robot will not have; main's reads 15 of 59. The own-sensors training sheet is a draft. Main's walk scout at 300k
-  steps does not follow commands (its motion is a command-independent drift under exploration noise).
+- **No learned policy exists that could run on the robot.** The build stack's four policies *(records; not re-run)*
+  read 11 of 68 inputs the robot will not have; main's reads 15 of 59. The own-sensors training sheet is a draft.
+  This review's own 300k-step scout of main's walk stage (one seed, trained from scratch) does not follow commands
+  *(sim)*: with its exploration noise it drifts forward at about 0.04 m/s whether the command is 0.04 m/s or zero,
+  and without the noise it moves at 0.003 m/s.
 - **The scripted trot is brittle.** Three second-pass studies each found a different best timing (0.80 s with duty
   0.65-0.70; 1.05 s with duty 0.60; 1.15 s with duty 0.60 and the hind feet 30 mm aft for a heavy, aft-heavy
   build), the optimum is narrow (at the 33-times inertia, 0.95 s fails where 1.05 s is workable), and neighbouring
   gait cells differ by 0.2-0.4. It shows the robot can trot; it is not a controller to ship.
 - **Nothing turns at zero speed**, no steering policy exists, and no gait transition (crawl to trot) has been tested.
-- **A cross slope has no working trot above about 1-3 deg**, and downhill overspeeds. Neither has been tried with a
-  controller that adapts to tilted ground.
+- **A cross slope has no working trot above about 1-3 deg**, and downhill the trot runs ahead of the command. At
+  0.25 m/s 3 deg downhill is over rating (1.09). At 0.15 m/s 3 deg downhill holds (0.65-0.77) with the centre of
+  mass at or aft of adopted and fails with it 10 mm forward (1.11); 5 deg downhill runs 10-30 % fast. Neither has
+  been tried with a controller that adapts to tilted ground.
 - The lowest leg parts (ankle hubs 5 mm and limb covers 17 mm above the floor) have no collision shapes.
 
-**Verdict: walks in simulation.** The crawl works as it is. The trot works with changes on a level floor and its
-margin is not established until the drive is measured.
+**Verdict: walks in simulation.** The crawl holds its torque margin in straight walking as tested (0.48-0.82 over
+64 conditions, with mounts that conduct); it runs 4-15 % faster than commanded, is not in the build's controller
+set, and has not been tested turning, stopping, starting or changing to the trot. The trot works with changes on a
+level floor and its margin is not established until the drive is measured.
 
 ---
 
 ## 5. Mechanics: actuation, power and heat
 
-**Drive loading.** On the model as adopted the normal trot at 12.75 kg puts the hind knee at 4.1-5.6 N m RMS
-(0.60-0.83 of 6.75, over 13 flat runs) and the hip pitch drives at 5.1-5.5 N m (0.68-0.73 of 7.5) *(sim)*; the hind
-knee is "at or over rating" only in the slow gait, on a one-diagonal static hold, above 5 deg uphill, or with
-payload on a slope. On the realistic drive model the limit moves to the **hind hip pitch X4** (section 4.3), and at
-a heavy build with the pessimistic inertia the fore pitch, hind pitch and hind knee drives sit within 0.15 of each
-other, so a fix at one joint moves the limit to the next. The X6 fore elbow is not the limit on the adopted
-hardware.
+**Drive loading.** On the model as adopted the frozen trot at 12.75 kg, when it is not in its slow gait, puts the
+hind knee at 4.1-5.6 N m RMS (0.60-0.83 of 6.75, in 11 of 13 flat runs) and the hip pitch drives at 5.1-5.5 N m
+(0.68-0.73 of 7.5) *(sim)*; the hind knee is "at or over rating" only in the slow gait, on a one-diagonal static
+hold, above 5 deg uphill, or with payload on a slope. On the realistic drive model the limit moves to the **hind hip
+pitch X4** (section 4.3), and at a heavy build with the pessimistic inertia the fore pitch, hind pitch and hind knee
+drives sit within 0.15 of each other, so a fix at one joint moves the limit to the next. The X6 fore elbow is not
+the limit on the adopted hardware.
 
 | Finding | What it means |
 |---|---|
 | **The yardstick itself spans 5.1-8.6 N m.** | The X4's continuous torque is 7.5 N m on the maker's 83 rpm row, 8.0-8.5 N m at the 0-30 rpm the legs actually run, and about 5.1-6.6 N m on a mount that does not conduct heat (a bare housing sheds only 0.2 W/K). The 0.90 "pushrod efficiency" behind 6.75 N m has no source; a parallelogram is 1:1 and pin joints lose a few percent. The same 4.65 N m knee torque is 0.54 of rating on a good heat-conducting mount at 27 C and 0.91 on a plastic one at 45 C. Mount every drive on aluminium tied to the structure and measure it. |
-| **Rotor inertia is probably 12-33 times the model's** *(unverified datasheet reading)*. | The model uses 0.00324 kg m2 per X4 joint; the reseller figure reflects to 0.039 and the maker's listed figure to 0.106. At 12 times the trot walks with the margins of section 4.3. At 33 times it fails on the documented gains, and gear torque at foot strike peaks at 30-50 N m on the fore pitch drives against the X4's 30 N m peak rating *(sim; the size depends on contact softness)*. Measure it on the first drive. |
-| **The hind knees reach their 18.9 N m limit about once a stride and the fore pitch drives reach 21 N m five or six times a second** in the ordinary trot *(sim, model as adopted)*. | There is no peak-torque headroom at the modelled mass, and the limit-torque rod load is a walking load, not a fault load (section 6). |
+| **Rotor inertia is probably 12-33 times the model's** *(unverified datasheet reading)*. | The model uses 0.00324 kg m2 per X4 joint; the reseller figure reflects to 0.039 and the maker's listed figure to 0.106. At 12 times the trot walks with the margins of section 4.3. At 33 times it fails on the documented gains, and gear torque (motor torque less the rotor's inertia reaction) reaches 20-50 N m in steady walking, worst on the fore pitch drives, against the maker's 30 N m peak torque for the X4 (99.9th percentile over the flat cells in the second pass; 34-49 N m single-sample peaks at foot strike on a grippy floor in the first) *(sim; the size depends on contact softness)*. The 30 N m is a peak output torque, not a tooth or shock rating. Measure it on the first drive. |
+| **Each hind knee reaches its 18.9 N m limit about 0.9 times a second** (about 0.6 times a stride at the 0.70 s period, or 3,300 times an hour per knee) **and each fore pitch drive reaches 21 N m five or six times a second** in the frozen trot *(sim, model as adopted)*. | There is no peak-torque headroom at the modelled mass, and the limit-torque rod load is a walking load, not a fault load (section 6). |
 | **The X6-60's 12 N m continuous figure is a stand-in**, and the X4's 10.5 N m "rated" torque is an intermittent rating that reaches 100 C in 5-12 minutes. | Ask for the X6 equilibrium table or measure it. Every X6 result in section 10 rests on it. |
 | **The model's servo exceeds what the drive documents.** | kp 598.5 against a documented 0-500 (one paragraph says 0-1000), and damping 11.5 / 24.5 N m s/rad against 0-5 on older firmware. See section 7. |
-| **Run time is about an hour, not 84-96 minutes.** | Central estimate 57-61 min of continuous trotting on 110-117 Wh usable (46-70 min band); the records' figure needs a draw below the low case. Budget 45-50 min per pack. |
+| **Run time is about an hour per charge, not 84-96 minutes.** | Central estimate 57-61 min of continuous trotting on 110-117 Wh usable (46-70 min band); the records' figure needs a draw below the low case. Budget 45-50 min per charge of the two-pack set (the two 6S packs in series, 146.5 Wh); that is the high-draw end of the band. |
 | **Heat in the trunk is a battery and computer problem.** | The trunk shell is 0.21-0.35 m2 and holds 34-53 W (electronics and four roll drives); sealed it settles 22-67 K above the room on the central estimate (18-82 K at the extremes), which in a 35 C room is 57-102 C against the roughly 60 C upper limit of comparable packs (the chosen pack's own figure was not found). 6-10 CFM of through-flow holds +10 K. The leg drives sit outside the trunk and need conduction paths or vented covers, not trunk airflow. In the model the packs sit 8 mm from a hind roll drive. |
 | **Only 4.6-5.8 V separate a full pack from the drives' 55 V limit**, and the ideal diodes block regeneration. | A powered knock-over returns 3-4 J at up to 550 W. Fit about 13 mF at the distribution point or a clamp rated by peak power (5 ohm or less), set the drives' over-voltage trip near 54 V, and drop servo gains on a tilt trigger. |
 | **A 100 A main fuse on a 10-12 AWG trunk** leaves 40-100 A unprotected. | All twelve drives stalled draw 40 A; use a 50-60 A fuse and 15-20 A leg fuses, and give the limb power connector a rating. |
-| **A knock-over drives X4 joints to 150-310 rpm** against the 83 rpm cap. | Neither simulator models the cap or a torque-speed curve. Ask the maker what the drive does above rated speed at 48 V. |
+| **A knock-over drives X4 joints to 150-310 rpm** against the 83 rpm cap. | Neither the build's training environment nor main's enforces the cap or a torque-speed curve, so a trained policy is free to use speeds the drive is told not to reach. This review's realistic drive model does not stop a joint at 83 rpm either: it gives the full torque limit up to 83 rpm, fades the motoring torque to zero at the 111 rpm no-load speed and leaves braking torque unlimited. Ask the maker what the drive does above rated speed at 48 V. |
 
-**Hardware changes that do not help by themselves**, tested with a retuned gait on a pessimistic build *(sim,
-section 10.3)*: a hind-knee crank ratio of 1.2, 1.3 or 1.5 (the reflected inertia cancels the gain); X6 drives on
-the hind knees alone; X6 on the hind knee and hind pitch; X6 on the four pitch joints alone; moving the battery 50
-or 100 mm forward; hips 20 mm further out per side. From the first pass, on the frozen trot and the model as
+**Hardware changes that do not bring the 0.25 m/s trot under its rating by themselves** (0.97-1.17), tested with
+a retuned gait on a pessimistic build *(sim, section 10.3)*: a hind-knee crank ratio of 1.2, 1.3 or 1.5 (the
+reflected inertia cancels the gain); X6 drives on the hind knees alone; X6 on the hind knee and hind pitch; X6 on
+the four pitch joints alone; moving the battery 50 or 100 mm forward; hips 20 mm further out per side. At 0.15 m/s
+on a level floor X6 on the hind knees alone does help (0.78-0.85 in benign runs against 0.98-1.25 for the adopted
+drives), but it is slow on a 5 deg slope at that speed. From the first pass, on the frozen trot and the model as
 adopted and not re-tested with a retuned gait: a straighter hind leg raised the knee torque in the trot (5.1-5.4
 against 4.2 N m), and direct-drive knees gave no torque gain at a matched centre of mass (4.94 against 4.95 N m at
 16 kg), though they do remove the rod load and about 20 parts.
@@ -353,21 +411,22 @@ gap over the whole joint range is 5.0 mm; mass, centre of mass and the trot are 
 m/s). It still needs the frame members redrawn, the range-sensor mount moved, 1.2 mm off the tail base, and the hind
 upper link made as a plate beside the knee drive. Moving the leg plane 45 mm outboard, the other option tested,
 costs 60 % more roll torque, 15 % more hind-knee torque and 90 mm of width, and is not needed. The layout was
-checked with X4 pitch drives; an X6 at those stations (section 10.3) is 6.5 mm wider per side with 12.5 mm more
-housing radius and has not been checked.
+checked with X4 pitch drives. An X6 at those stations (section 10.3) needs 12.5 mm more housing radius and 6.5 mm
+more length, which is more than the 5.0 mm gap, and its fit there and at the hind knee has not been checked; the
+only X6 stations in the adopted design are the two fore elbows.
 
 | Finding | Status | What to do |
 |---|---|---|
-| **Overhung 28 mm crank loads the knee and elbow drive bearings.** Rod force is 1,500-1,640 N at the X6's limit in the range the trot uses and 675-750 N at the hind knee's limit, which the trot reaches about 3,300 times an hour. | Loads confirmed; the ratio to a bearing rating is unknown (the one listing found gives 1.3 kN radial, 1.0 kN axial for the X4, *unverified*) | Make the clevis the link itself: two side plates with both cranks and the rod between them in the leg plane, so the drive output carries torque only. Longer cranks do not fix it (holding the load to half a retailer's bearing figure needs 83-106 mm) |
+| **Overhung 28 mm crank loads the knee and elbow drive bearings.** With the crank at the angles the trot uses, rod force is 1,500-1,640 N at the X6's 42 N m limit and 675-750 N at the hind knee's 18.9-21 N m limit, which the frozen trot reaches about 0.9 times a second at each hind knee (about 3,300 times an hour per knee). At the flexion stop, which the trot does not approach, the rod meets the crank at 43 deg and the same limits give 2.2 kN and 1.1 kN. | Loads confirmed; the ratio to a bearing rating is unknown (the one listing found gives 1.3 kN radial, 1.0 kN axial for the X4, *unverified*) | Make the clevis the link itself: two side plates with both cranks and the rod between them in the leg plane, so the drive output carries torque only. Longer cranks do not fix it. On the first-pass reviewer's assumptions (the overhang makes the bearing load about 2.0 times the rod force on the X4 and 1.7 times on the X6; retailer radial figures of 1.5 kN and 2.0 kN; the drives' limit torques of 21 and 42 N m; the rod at 43 deg to the crank, as at the flexion stop), holding the bearing load to half the retailer figure needs an 83 mm crank at the hind knee and 106 mm at the fore elbow, and still 57 and 72 mm with the rod square to the crank *(calc; the overhang and bearing figures are assumed, and the X4 figure is 15 % worse on the 1.3 kN listing)* |
 | **Roll and pitch outputs carry the leg's bending moment**: 15-36 N m peak in the trot. Three quarters of it is intrinsic to a serial roll-pitch hip. | Loads confirmed by a second method; rating unknown | A support bearing opposite each drive (fork or cradle): 30 N m over 60 mm is 500 N per bearing. Ask the maker for the moment rating |
-| **A sideways tip-over lands on bare drives, the frill and a horn**: 1.8-2.0 kN on a fore X6, 1.1-1.2 kN on a hind X4, 165-300 N m through a fore roll flange. A 0.02 s knock of 10-12 N s tips the standing robot. | Confirmed (order of magnitude; contact-stiffness dependent) | Bumpers help (flange moment down to 61-158 N m) but do not bring it inside ratings; breakaway frill, horn and tail mounts; an overhead tether for all early walking is the only reliable protection |
+| **A sideways tip-over lands on bare drives, the frill and a horn**: 1.8-2.0 kN on a fore X6, 1.1-1.2 kN on a hind X4, 165-300 N m through a fore roll flange. The impulse that tips the standing robot depends on how sharp the push is: a 0.02 s knock at the chassis is survived at 10 N s and tips it at 12 N s (0.8-0.9 m/s-equivalent), against 14 and 15 N s for the 0.1 s shove of section 3. | Confirmed (order of magnitude; contact-stiffness dependent) | Bumpers help (flange moment down to 61-158 N m) but do not bring it inside ratings; breakaway frill, horn and tail mounts; an overhead tether for all early walking is the only reliable protection |
 | **Joint end stops do not exist**, yet the power-off rest pose and the stand-up rely on them. | Confirmed | Section 3: stops at the joints, sized by energy |
 | **The ladder chassis is torsionally soft**: 800 N m/rad, 3.1 mm of twist across the track in a diagonal stance, about as much again as the leg servos give. | Confirmed (calc) | A closed section is 29 times stiffer for the same mass, but the bay's electronics do not fit inside an 80 x 60 mm box; a 160 x 80 x 1.0 mm box that encloses the bay gives 66,000 N m/rad at 0.67 kg if its covers are structural. This is decision D5 |
 | **Placeholder leg parts fail hand stress checks at the drive limits**: 583 MPa in the 3 x 12 mm strap, 259-380 MPa in the 12.8 mm axle. | Confirmed (calc) | They are placeholders; a realistic estimate for frame, links, joints, feet and fasteners is 2.6-3.8 kg against the ledger's 1.84 kg |
 | **Built mass will exceed 12.75 kg.** 47 % of the mass is estimated; the shell in the model covers only an arch over the bay (0.15 m2 of about 1.1 m2); the harness is 0.23 kg for twelve 48 V drives. One reviewer's estimate is 15.5 kg. | The estimate is judgement and cannot be checked without CAD | Track mass per part from CAD. Growth spread over every body, legs included, costs more than the same mass as a chassis lump (0.06-0.10 on the worst drive at 0.25 m/s, 0.02-0.03 at 0.15 m/s, *sim*); growth in the legs alone was not run |
 | **Fore-aft centre of mass is a first-order design variable, and the safe direction depends on the gait.** The frozen trot fails with the mass aft (battery 50 mm aft: hind knee 0.63 to 0.92 of rating). The retimed trot is best at the adopted position and fails with the mass forward: at 0.25 m/s 10 mm aft reads 0.81-0.93 and 10 mm forward 0.90-1.09, and a tethered robot with its packs removed (15.9 mm forward) reads 0.89-1.08. Moving the battery is a trim, not a fix. | Confirmed in both passes *(sim)* | Make the adopted position the packaging target, with any error on the aft side and under 10 mm; weigh every build state on four scales; keep the packs or 1.01 kg of ballast at the pack position when tethered; randomise +-10 mm in training |
-| **Six drive stations may need a bigger drive.** | Section 10.3 | Draw the four hip-pitch and two hind-knee stations to accept an X4 or an X6, and size the chassis, feet and stops for 18.3 kg until the bench has decided |
-| **The fore cranks and rod sit 18-28 mm outside the limb cover** at child height, carrying 0.7-1.6 kN. | Seen in passing | Guard or gaiter; with the side-plate link above it moves inboard |
+| **Six drive stations may need a bigger drive.** | Section 10.3 | Check that an X6 fits the four hip-pitch and two hind-knee stations, then draw them to accept an X4 or an X6, and size the chassis, feet and stops for 18.3 kg until the bench has decided |
+| **The fore cranks and rod sit 18-28 mm outside the limb cover** at child height, carrying about 0.9 kN at the trot's peaks and 1.5-1.64 kN at the X6's limit. | Seen in passing | Guard or gaiter; with the side-plate link above it moves inboard |
 | Bay blocks 0-2.5 mm apart; head and tail hang on servo outputs with no bearing or stop; leg-to-leg clash region (1 % of poses, outside the walking range) | Recorded already or minor | Lay out the bay in CAD; carry head and tail on their own bearings with hard stops; coupled software limit on fore-aft pitch |
 
 Remaining mechanical design before a full build: about 80-125 person-days *(judgement, not checked)*.
@@ -384,7 +443,7 @@ What does not match a buildable robot:
 
 | Gap | Size | Action |
 |---|---|---|
-| **Servo model** | kp 598.5 N m/rad, kd 11.5 (pitch, flexion) and 24.5 (roll) N m s/rad on all twelve leg drives; the drive's motion mode documents kp 0-500 and kd 0-5 *(unverified, units unconfirmed)* | Re-base at kp 500, kd 5 or softer and say the loop runs inside the drive. With inertia 12 times the model's the joints are underdamped (damping ratio about 0.5) and the trot of section 10.1 walks inside its ratings on a level floor; at 33 times the ratio is about 0.35 and it walks only over its rating (0.97-1.23 on the flat). kp 300 reads lower than kp 500 on the hardest flat-floor reading (0.80-0.97 against 1.03-1.16 at 0.25 m/s) and is worth a proper test |
+| **Servo model** | kp 598.5 N m/rad, kd 11.5 (pitch, flexion) and 24.5 (roll) N m s/rad on all twelve leg drives; the drive's motion mode documents kp 0-500 and kd 0-5 *(unverified, units unconfirmed)* | Re-base at kp 500, kd 5 or softer and say the loop runs inside the drive. With inertia 12 times the model's the joints are underdamped (damping ratio about 0.5) and the trot of section 10.1 walks a level floor inside its ratings on the nominal contact (0.69-0.86), but not on every reading: on a floor that grips with +-0.5 deg zero errors it reads 0.82-0.99 at 0.15 m/s and 1.03-1.16 at 0.25 m/s. At 33 times the ratio is about 0.35 and it walks at or over its rating (0.97-1.23 on the flat). kp 300 reads lower than kp 500 on the hardest flat-floor reading (0.80-0.97 against 1.03-1.16 at 0.25 m/s) and is worth a proper test |
 | **Sensors** | 15 of main's 59 inputs and 11 of the build's 68 have no sensor on the parts list (body velocity, four foot loads, ankle angles and rates) | Minimum set: 12 drive encoders plus IMU gyro and gravity direction, all already on the parts list. Train the actor on those plus history; keep the rest for the critic. The scripted gaits of section 10 already run on that set |
 | **Calibration** | The trot needs joint zeros to about +-0.25 deg and a levelled IMU roll zero: on the 0.80 s gait a 2 deg roll offset costs 0.16, and the 1.05 s gait needs under 0.5 deg (section 4.3). The stand needs joint zeros to 0.25-0.5 deg (section 3). Neither procedure exists | A zeroing fixture and software offsets; level the IMU at the stand on a reference surface. The crawl tolerates 1 deg and a 2 deg roll offset |
 | **Randomisation** | Friction, mass, kp, force limit, delay (0-10 ms on the build stack, 0-20 ms on main) and zero-mean sensor noise are randomised. kd, rotor inertia, dry friction (zero on every joint), backlash, joint zeros, IMU bias and ground height are not | Add: inertia from 1 to 33 times until it is measured, friction 0-1 N m, kd 3-5, kp x0.6-1.1, backlash, joint zeros +-1 deg, IMU roll and pitch bias +-2 deg, centre of mass +-10 mm, floor friction up to 1.2, ground tilt +-3 deg and per-foot ground height +-3 mm; widen delay to 0-30 ms *(ranges are judgement)* |
@@ -421,6 +480,10 @@ drive unknowns are measured; it is not yet evidence about hardware.
 | Settle peak floor force (bar 1.23 body weights) | 2.98 | 2.57 | 1.02 |
 | Gate | fail, 0 of 40 | fail, 0 of 40 | pass, 40 of 40 |
 
+The table shows four of the certificate's sixteen bars (D60). "All four feet loaded" is the share of time with all
+four legs on the floor. The 17 % load-share bar of section 3 is a separate bar on how the load is split: the
+lightest foot's share of the total floor load.
+
 The certificate rows are those of the judged checkpoints (the 800k-step save for seed 42, the 600k-step save for
 seed 43); the 11M finals also scored 0 of 40. The zero-action drift and settle peak are this review's simulation
 (12 episodes at heading 0); its reward and 40 of 40 are from Drive.
@@ -455,9 +518,11 @@ departs from D67, so it is the owner's call.
 ### 8.3 What to do instead
 
 1. **Do not train the stance.** Certify the zero-action hold (or a 4,096-step policy) as the stance and move on.
-   This needs an owner decision (it runs against D-D70 and D67) and either a zero-policy checkpoint or a manifest
-   change, because the walk declares `warm_start_from = "stance"`. Common practice has no stance stage: standing is
-   a zero command inside the walking policy, with a fraction of standing episodes and a stand-still posture term.
+   This needs an owner decision (it runs against main's D-D70, under which every stance trains 11M steps, and the
+   build's D67, which sets the second round to the full 11M steps per seed) and either a zero-policy checkpoint or a
+   manifest change, because the walk declares `warm_start_from = "stance"`. Common practice has no stance stage:
+   standing is a zero command inside the walking policy, with a fraction of standing episodes and a stand-still
+   posture term.
 2. **Stand on hardware by switching to a servo hold** when the command is zero and the body has settled, on the
    soft standing gain of section 3. Feedback at the stand is possible if it is slow: gain-1 joint feedback through a
    0.4 Hz low-pass is 8 of 8 clean.
@@ -496,20 +561,24 @@ leg CAD, one-leg article and bench, four-leg order, lead time, assembly, bring-u
 about five weeks of float. The chance of readiness by then is somewhere between 5 % and 60 % depending on
 assumptions and cannot be narrowed until one hardware task has a measured duration; a four-week later start cuts it
 by a factor of 1.5 to 12 in every variant. The drive bench now also gates which drive goes on six stations, so it
-belongs at the front. Long-lead parts the records already know (main fuse 16-23 weeks, 48 V supply about 12 weeks,
-foot load cells 21-23 weeks) are in neither the schedule nor a first order. The T. rex restart (latest 1 Mar 2027 if
-D6 keeps it) takes the same people from March and the same cash from the second quarter (its drive order is $3.5k at
-list). Decide a fallback showing now: if the four-leg order is not placed by mid-April, Q3 2027 becomes a tethered
-walk under a catch line or a standing animatronic with simulation video. A showing planned around standing and the
-crawl is the lowest-risk version of the full one.
+belongs at the front. Long-lead parts the records already know are in neither the schedule nor a first order: the
+tether and charger supply (two Mean Well RSP-1000-48, about 12 weeks; the tethered fallback needs one) and the main
+fuse (the 100 A Littelfuse BF1, 16-23 weeks). Section 5 recommends a 50-60 A fuse instead, and its lead time is not
+in the records, so quote it now. Foot load cells (TE FX29, 21-23 weeks) are not in the adopted design and section
+10.6 does not recommend them for walking; if they are wanted after all they need ordering by about 28 Jan 2027. The
+drive bench does not wait on the 12-week supply: it uses a generic current-limited bench supply. The T. rex restart
+(latest 1 Mar 2027 if D6 keeps it) takes the same people from March and the same cash from the second quarter (its
+drive order is $3.5k at list). Decide a fallback showing now: if the four-leg order is not placed by mid-April, Q3
+2027 becomes a tethered walk under a catch line or a standing animatronic with simulation video. A showing planned
+around standing and the crawl is the lowest-risk version of the full one.
 
 **Safety** *(sim and calc)*.
 
 | Hazard | Finding | Action |
 |---|---|---|
-| Runaway | A periodic controller fault (targets alternating between extremes at 4 Hz) runs the robot upright at 1.6 m/s: 3.2 m in 2.5 s, tilt under 14 deg, controller alive. The planned watchdog (heartbeat, bus voltage, tilt) does not see it | Add an over-speed trip independent of the main controller: cutting 0.1 s after body speed passes 0.6-0.8 m/s holds every tested fault to 1.1-1.25 m. Set barrier distance from that |
+| Runaway | A periodic controller fault (targets alternating between extremes at 4 Hz) runs the robot upright at 1.6 m/s: 3.2 m in 2.5 s, tilt under 14 deg, controller alive. The planned watchdog (heartbeat, bus voltage, tilt) does not see it | Add an over-speed trip independent of the main controller. In simulation, cutting all torque 0.1 s after the body's true horizontal speed (any direction, read from the simulator) passes 0.6 m/s holds all 34 tested faults to 1.12 m, and at 0.8 m/s to 1.25 m; at 1.0 m/s it is 1.56 m and 7 of 24 random faults never trip. The robot has no body-velocity sensor, so the trip needs its own speed estimate (for example leg odometry from the drive encoders, or the IMU); that was not tested, and neither was the trip during walking or under pushes. A sideways shove of 1.0-1.25 m/s-equivalent, which the gaits are credited with surviving, is above the threshold and may trip it, and a trip is a 0.13 m collapse. Set barrier distance from the 1.1-1.25 m figure once the estimate and the threshold are settled |
 | Stop | A fast power cut is a 0.13 m collapse at up to 0.9 m/s | A belly skid or sit pads in the chassis CAD; a second contactor with monitored contacts; name and bench-test the radio stop |
-| Pinch | 205-756 N at the fore leg, 1.4-3.1 kN in the rod, against a 140 N finger limit for collaborative robots; close to the pivot and in the rod still over at half torque (189-378 N at 50 mm, 990 N) | Guard the cranks and knee gaps; "stop pressed and contactor open" before any hand enters a leg |
+| Pinch | At the model's joint torque limits: 205-756 N at the fore leg (at the ankle and 50 mm from the pivot) and 1.35-1.98 kN in the fore rod, from the crank square to the rod to the flexion stop (3.1 kN at the stop at the X6's 60 N m peak; section 6 gives 1.5-1.64 kN at the drive's 42 N m over the trot's crank angles). The finger limit for collaborative robots is 140 N. Close to the pivot and in the rod it is still over at half torque (189-378 N at 50 mm; up to 990 N in the fore rod) | Guard the cranks and knee gaps; "stop pressed and contactor open" before any hand enters a leg |
 | Tip | 4.1 J tips it sideways; 35 N at 0.55 m does it slowly. A push 0.10 m above the centre of mass fells the trotting robot at 1.25 m/s-equivalent (7 of 8, on the 1.05 s gait) | Rigid low barrier, two people per demo, soft horn tips |
 | Battery | 2 x 6S soft-pouch packs, 146.5 Wh, 198 A capability behind a 100 A fuse; the cut-off (D47) is in no wiring design; packs 8 mm from a drive housing | Fix the pack position and a thermal barrier in CAD; wire a cut-off temperature input to the pack face; ask the actual venue for its charging rule |
 
@@ -529,12 +598,17 @@ on separately written simulation code *(all sim)*:
   pessimistic rotor inertia (33 times) and the non-conducting-mount rating (5.9 N m).
 - **C, smaller or simpler:** whether a 50 or 55 cm robot, or a stripped one, is materially safer.
 
+A, B and C are this review's own study names. They are not the size options A-D of the project's 18 Nov budget
+study; that study's option C (60 cm with the T. rex's drive set, adopted under D2) is the design all three studies
+start from.
+
 Margin labels are the worst drive's RMS torque over its continuous yardstick: comfortable to 0.70, workable to
 0.85, marginal to 1.0, fails above that or if the robot falls or drops below 0.9 of the commanded speed.
 
 ### 10.1 Configuration A (recommended): the adopted robot, corrected
 
-No part changes. The joint axes, link lengths, track, drive set and mass ledger stay as adopted.
+No change to the drives or the kinematics. The joint axes, link lengths, track, drive set and mass ledger stay as
+adopted; the hip drives move and the frame is redrawn around them (section 6).
 
 | Item | Setting | Was |
 |---|---|---|
@@ -551,15 +625,16 @@ No part changes. The joint axes, link lengths, track, drive set and mass ledger 
 | Mounts | Every drive on aluminium tied to the structure | Undefined |
 | Controller rate | Gait targets at 100 Hz or faster | Undefined |
 
-**What it can be expected to do** *(sim; inertia 12 times the model's, 7.5 N m yardstick)*:
+**What it can be expected to do** *(sim; inertia 12 times the model's unless the row says otherwise; yardsticks as
+in section 4.3: 7.5 N m for an X4, 6.75 N m for the hind knee, 10.8 N m for the fore elbow)*:
 
 | Mode | Where | Worst drive over rating |
 |---|---|---|
 | Stand, soft gain with trim | +-0.5 deg zero errors and a 3 mm shim under one foot | Hind knee at 0.52-0.64 of its 6.75 N m at 12.75 kg and 0.73 at 15.5 kg; the lightest foot keeps 16-21 % of the weight in the worst draw (12.5-17 % on a floor that grips) |
 | Crawl, 0.05-0.10 m/s | To 16.5 kg; 5 deg up, down and across; floor friction 0.4-1.0; inertia 1 to 33 times; 30 ms delay; 1 deg zero errors; 2 deg IMU roll offset. Side pushes to 1.0 m/s-equivalent through the centre of mass | 0.48-0.82; 58 of 64 conditions at or under 0.70 |
-| Trot, 0.15 m/s | Level floor and up to 5 deg uphill; 3 deg downhill with the centre of mass at or aft of adopted; 3 deg cross slope at the modelled mass only | 0.70-0.83 nominal; 0.77-0.98 on a floor that grips; 0.82-0.99 with +-0.5 deg zero errors as well. On the flat workable at 12.75 kg and marginal above; marginal on the slopes (5 deg uphill 0.80-0.95, the 3 deg cross slope 0.91, on a floor that grips) |
-| Trot, 0.25 m/s | Level floor only, zeros at +-0.25 deg, centre of mass at the adopted position | 0.69-0.86 nominal (0.81-0.93 with the centre of mass 10 mm aft); 0.82-0.97 on a floor that grips; 1.03-1.16 with +-0.5 deg zero errors as well. Marginal at best |
-| Not supported | Inertia 33 times with these gains; a trot on any cross slope at 0.25 m/s or downhill at 0.25 m/s; payload ahead of the centre of mass; a 50 Hz gait update; tethered walking with the packs removed | |
+| Trot, 0.15 m/s | Level floor and up to 5 deg uphill; 3 deg downhill with the centre of mass at or aft of adopted; 3 deg cross slope at the modelled mass only | Over 12.75-16.5 kg with the centre of mass up to 10 mm either way: 0.70-0.83 nominal; 0.77-0.98 on a floor that grips (0.77-0.78 at 12.75 kg, 0.91-0.92 at 15.5 kg, 0.97-0.98 at 16.5 kg). With +-0.5 deg zero errors as well, run at 12.75-15.5 kg only: 0.82-0.99 (0.82 at 12.75 kg, 0.89 at 14.5 kg, 0.92 at 15.5 kg, 0.98-0.99 at 15.5 kg with the centre of mass 10 mm either way). On the flat workable at 12.75 kg and marginal above; marginal on the slopes (5 deg uphill 0.80-0.95, the 3 deg cross slope 0.91, on a floor that grips) |
+| Trot, 0.25 m/s | Level floor only, zeros at +-0.25 deg, centre of mass at the adopted position | 0.69-0.86 nominal at 12.75-15.5 kg and 0.81-0.88 at 16.5 kg (0.81-0.93 with the centre of mass 10 mm aft); 0.82-0.97 on a floor that grips (0.82-0.85 at 12.75 kg, 0.93-0.95 at 15.5 kg, 0.95-0.97 at 16.5 kg). With +-0.5 deg zero errors as well, run at 12.75-15.5 kg only: 1.04-1.11 with the centre of mass at the adopted position, 1.03 and 1.16 at 15.5 kg with it 10 mm aft and forward. Marginal at best |
+| Not supported | Inertia 33 times with these gains; a trot on any cross slope at 0.25 m/s or downhill at 0.25 m/s; payload ahead of the centre of mass; a 50 Hz gait update; a trot on external power with the packs removed and no ballast at the pack position | |
 
 On a mount that does not conduct (5.9 N m) the same figures scale by 1.27 *(calc)*: the crawl becomes 0.61-0.97 (up
 to 1.04 at 33 times the inertia) and the trot is not supported at all. The crawl runs 4-15 % faster than commanded,
@@ -570,7 +645,9 @@ and the trot's first steps load a foot to 3.8-4.8 body weights; neither has been
 1. Build it bare: no shells, frill or expression hardware (11.34 kg, centre of mass 6.9 mm aft). The worst drive
    reads a median 0.05 lower than on the dressed robot (16 of 21 conditions; not at 33 times the inertia), and
    every later problem is easier to see.
-2. Keep the two packs on board, or 1.01 kg of ballast at the pack position, whenever it walks on a tether.
+2. Keep the two packs on board whenever it walks. If it is run from an external supply with the packs taken out,
+   put 1.01 kg of ballast at the pack position first: without it the centre of mass is 15.9 mm forward and the trot
+   reads 0.89-1.08 in 6 of 7 conditions *(sim)*. The crawl was not run that way.
 3. Stand on the soft gain, then crawl, then trot at 0.15 m/s, then 0.25 m/s; under an overhead tether throughout.
 4. Dress it and repeat, re-weighing on four scales each time.
 
@@ -609,23 +686,27 @@ Figures are the worst drive at 0.25 / 0.15 m/s on the flat.
 | Hips 20 mm further out per side | - | 1.10 / 1.03 | No gain over abduction; one fall in 8 pushes |
 | Hip-pitch gain halved | - | 1.06 / 1.06 (1.07-1.35 without a gait retune) | No gain alone |
 | **B1: X6 hind knees with hip-pitch kp 250** | +0.92 kg, +$318; 16.42 kg | Median 0.81 / 0.73, range 0.70-0.92 | **Marginal, level floor only.** The gait alternates between a quiet and a rough state (to 0.97-1.01 over 10-15 s); 0.95-1.16 at floor friction 0.5-0.7 at 0.15 m/s; 0.92-1.00 with 1 deg zeros; 0.81-1.09 with the centre of mass 10 mm forward; slow on 5 deg. Fore-pitch X4 gear torque 21-52 N m against its 30 N m peak |
-| **B2: X6 on the four hip-pitch joints and the hind knees** (4 X4 + 8 X6) | +2.76 kg, +$954; 18.26 kg | 0.73-0.79 / 0.72-0.88 | **Workable on a level floor** at friction 0.85 or below with calibrated zeros and the centre of mass at or aft of adopted; 0.90-0.97 on 3-5 deg; 0.81-1.07 at friction 1.0 and above. With the 0.90 pushrod factor it reads 0.82-0.88 / 0.80-0.98, which is marginal. Comfortable (0.60-0.66) if the X6 rotor inertia is the lower of its two readings (0.0254 kg m2) |
+| **B2: X6 on the four hip-pitch joints and the hind knees** (4 X4 + 8 X6) | +2.76 kg, +$954; 18.26 kg | 0.73-0.79 / 0.72-0.88 | **Workable on a level floor at 0.25 m/s; workable to marginal at 0.15 m/s** (5 of 17 benign runs read 0.86-0.88, limited by the fore elbow). This holds at friction 0.85 or below with calibrated zeros and the centre of mass at or aft of adopted; 0.90-0.97 on 3-5 deg; 0.81-1.07 at friction 1.0 and above. With the 0.90 pushrod factor it reads 0.82-0.88 / 0.80-0.98, which is marginal at both speeds. Comfortable (0.60-0.66) if the X6 rotor inertia is the lower of its two readings (0.0254 kg m2) |
 
-Three things follow. First, no single-joint change works, because three joints are near the limit together.
-Second, where the pessimism is relaxed B1 is workable on a level floor in benign runs: 0.64-0.70 at 12 times the
-inertia, 0.55-0.72 on the 7.5 N m yardstick. It stays marginal under adverse conditions and does not relieve the
-fore-pitch gear torque. Third, the crank ratio, the battery position and the hip spacing can be left alone; none
-of them is a lever for trot margin (a higher crank ratio does lower the knee torque of a three-leg hold, and the
-battery remains a fore-aft trim). The crank-ratio, battery, hip-spacing and the two partial X6 rows were read but
-not re-simulated by the checker, and differences under about 0.15 between variants are not resolved.
+Three things follow. First, no single-joint change brings the 0.25 m/s trot under its rating (0.97-1.17), because
+three joints are near the limit together. X6 on the hind knees alone does bring the 0.15 m/s trot on a level floor
+to 0.78-0.85 in benign runs, against 0.98-1.25 for the adopted drives, but it is slow on a 5 deg slope at that
+speed. Second, where the pessimism is relaxed B1 is workable on a level floor in benign runs: 0.64-0.70 at 12 times
+the inertia, 0.55-0.72 on the 7.5 N m yardstick. It stays marginal under adverse conditions and does not relieve the
+fore-pitch gear torque. Third, the crank ratio, the battery position and the hip spacing can be left alone; none of
+them is a lever for trot margin (a higher crank ratio does lower the knee torque of a three-leg hold, and the
+battery remains a fore-aft trim). The checker re-simulated the adopted drives, X6 on the hind knees, B1 and B2, and
+the halved hip-pitch gain without a gait retune only. The crank-ratio, battery and hip-spacing rows and two of the
+three partial X6 rows (hind knees with hind pitch; the four pitch joints only) were read against the author's result
+files but not re-simulated, and differences under about 0.15 between variants are not resolved.
 
 ### 10.4 Configuration C: the size stays at 60 cm
 
 The form-factor study preferred smaller robots on heat. That preference rests on desk scaling of the learned
 policies' torque profiles (about 0.25 lower at 50 cm); its only simulation check used the frozen, un-retuned trot,
 whose slow gait disturbed it. Static loads do scale that way (the three-leg hold below); walking loads do not.
-With one retuned trot at every size *(sim, models from the build's own generator, 11.46
-and 12.06 kg at 50 and 55 cm)*:
+With one retuned trot at every size *(sim, models from the build's own generator, 11.46 and 12.06 kg at 50 and
+55 cm; yardsticks as in section 4.3)*:
 
 | | 60 cm | 55 cm | 50 cm |
 |---|---|---|---|
@@ -634,7 +715,7 @@ and 12.06 kg at 50 and 55 cm)*:
 | X4 peak speed, rpm | 49 | 52 | 58 |
 | Falls in 12 side pushes of 1.5 m/s-equivalent | 1 | 2 | 7 |
 | Lightest foot on a 3 mm shim, stiff gain | 10 % | 7 % | 2-3 % |
-| Three-leg hold without a body shift, hind knee torque over its rating | 0.95 | 0.82 | 0.71 |
+| Three-leg hold without a body shift, hind knee torque over its 6.75 N m (author's simulation; the checker's reads 0.93 / 0.81 / 0.71) | 0.95 | 0.82 | 0.71 |
 
 Over paired conditions the 50 cm robot is lower by a median 0.03 at 12 times the inertia on the checker's 18 pairs
 (0.06 over the author's 50 pairs at every inertia) and no better at 33 times, which is less than the scatter between
@@ -648,9 +729,9 @@ simplification does buy is the bare first article and the crawl, both already in
 | The bench finds | Crawl | Trot on the adopted drives | Drive set |
 |---|---|---|---|
 | Inertia near 12 times the model's; 7.5 N m or more on the aluminium mount | 0.48-0.76 | Level-floor mode: at 0.15 m/s workable at the modelled mass and marginal as the build gets heavier; at 0.25 m/s marginal at any mass (section 4.3) | **Adopted set.** B1 is an optional upgrade for trot margin |
-| Inertia near 33 times; 7.5 N m | 0.60-0.82 | 0.77-0.98 at 15.5 kg with a long-period gait at floor friction 1.0 or below, over rating on a grippier floor: marginal | Adopted set for a crawl-first robot; **B1** for a trot (0.55-0.72 in benign runs, but the fore-pitch gear torque stays over its peak rating) |
+| Inertia near 33 times; 7.5 N m | 0.60-0.82 | 0.77-0.98 at 15.5 kg with a long-period gait at floor friction 1.0 or below, over rating on a grippier floor: marginal | Adopted set for a crawl-first robot; **B1** for a trot (0.55-0.72 in benign runs, but it does not relieve the fore-pitch X4 gear torque: 29-48 N m at 0.25 m/s and 21-52 N m at 0.15 m/s against the 30 N m peak torque, under it only in the lowest readings) |
 | Inertia near 12 times; about 5.9 N m (mounts cannot be made to conduct) | 0.61-0.97 *(calc)* | 0.88-1.09 *(calc)*: not supported | **B1** (0.64-0.70) and fix the mounts |
-| Inertia near 33 times and about 5.9 N m | 0.77-1.04 *(calc)*: marginal, just over rating at 0.10 m/s on a floor that grips | 0.97-1.47: fails | **B2** for a level-floor trot, or show the crawl |
+| Inertia near 33 times and about 5.9 N m | 0.77-1.04 *(calc)*: marginal, just over rating at 0.10 m/s on a floor that grips | 0.97-1.47: fails | **B2** for a level-floor trot (workable at 0.25 m/s, 0.72-0.88 at 0.15 m/s; marginal at both with the 0.90 pushrod factor), or show the crawl |
 
 Measure, on one X4 and one X6, in this order: reflected rotor inertia (a no-load torque step in current mode,
 reading the acceleration from the encoder, at several torques and both directions); the gains the drive will run and
@@ -685,8 +766,9 @@ Statements in the records that this review found stale or wrong, for one tidy-up
 - "round 1 ... declined, so all decisions are open" (build README) and "T20 (recommended; decision D1 open)" (bench
   plan) against D1, D2 and D4 adopted on 18 Nov.
 - The slow gait's cause ("not investigated" in the walk report, whose next step 1 is to find it): the trot's timing.
-  A duty of 0.65-0.70 removes it at either stance width; `k_pitch` 0 or a longer period removes it at the neutral
-  stance only (section 4.1).
+  A duty of 0.65 removes it at either stance width, and 0.70 does with the wide stance (at the neutral stance 2 of
+  the 96 duty-0.70 cells stayed slow, both with a 1.0 s period at 0.15 m/s); `k_pitch` 0 or a longer period removes
+  it at the neutral stance only (section 4.1).
 - F12 frames the hind knee as the limiting drive. That is true of the frozen trot's slow gait. On a realistic drive
   model the hind hip pitch limits the retimed trot, and an X6 on the hind knee alone moves the limit to the next
   joint (sections 4.3 and 10.3).
@@ -721,9 +803,12 @@ Statements in the records that this review found stale or wrong, for one tidy-up
 - The crawl was tested at 60 cm only, without turning, stops or a transition to the trot.
 - Backlash was a dead band in the servo error, not a two-mass model. Chassis twist, supply sag and cable drag are
   not modelled.
-- No trained trike60 policy was available to test (the Drive checkpoints were too large to pull through the
-  connector). The only learned policies measured are this review's own short stance probes (section 8.2), and every
-  walking result is for a scripted gait.
+- No trained trike60 policy from the project was available to test (the Drive checkpoints were too large to pull
+  through the connector, and the build worktree stores no policy file). The only learned policies measured are this
+  review's own short training probes on main's environment, one seed each: the stance probes of section 8.2 and
+  two 300k-step scouts of main's walk stage, with and without its speed ramp (section 4.4). The four build-stack
+  policies of section 2 are quoted from the records and were not re-run. Every walking margin is for a scripted
+  gait.
 - The training probes are short (at most 300k of 11M steps, one seed each); the round-2 prediction rests on them and
   on the round-1 record.
 - Not checked: neck and tail servo loads in a tip-over, the 15.5 kg mass estimate line by line, CAN latency, the BMS,
@@ -736,7 +821,19 @@ Statements in the records that this review found stale or wrong, for one tidy-up
 Status: C confirmed by the independent checker; P confirmed with corrections (the text above carries the corrected
 claim); U could not be checked; N not re-checked. Finding titles are the first-pass authors' wording. Where a
 figure in a title differs from the body of this review (in some C rows too, for example TRAIN-5 and SAFE-4), the
-body carries the checker's value.
+body carries the checker's value. In these titles "stock trot", "ordinary walking" and "the baseline" mean the
+frozen trot. Rows marked "added by the checker" are the first-pass checkers' own points and had no second check in
+that pass.
+
+Several first-pass titles were overturned or narrowed by the second pass. Where a title and sections 4.1, 4.3 and
+10 differ, those sections hold. Overturned: the one-setting cures of the slow gait (Actuation added 1, Simulation
+added 1; only the longer duty survives the wide stance), the hind knee as the binding drive (Walking added 3,
+SIM-9; on the realistic drive model the hind hip pitch limits the trot) and the aft centre of mass as the unsafe
+direction (Mechanical added 1; that is the frozen trot, and the retimed trot fails with the mass forward).
+Narrowed to the frozen trot or to the model's own servo: KNEE-1, MASS-1, WALK-4, RAMP-1, SWAP-1, KNEE-2, Walking
+added 1 and added 2, and Standing added 3. HEAT-1's title was reversed by its own first-pass checker (section 5:
+the battery and computer overheat first). KNEE-2 was KNEE-1 in the mechanical reviewer's own numbering; it is
+renumbered here because the actuation reviewer used the same ID.
 
 **Standing** (reviewer's verdict: works with changes)
 
@@ -819,7 +916,7 @@ body carries the checker's value.
 | STRUCT-2 | medium | Leg parts as drawn fail hand stress checks at the drive limits | C |
 | SHELL-1 | medium | The 0.94 kg shell covers only an arch over the bay; full coverage in printed PA11 is 1.5-2.1 kg | N |
 | HEAD-1 | medium | Head and tail hang on small servo outputs with no support bearing, stop or breakaway | P |
-| KNEE-1 | medium | Two hind-knee fixes tested: a straighter hind leg makes it worse; a 1.2:1 crank helps only at moderate mass | P |
+| KNEE-2 | medium | Two hind-knee fixes tested: a straighter hind leg makes it worse; a 1.2:1 crank helps only at moderate mass | P |
 | BUILD-2 | medium | Remaining design work is about 80-125 person-days and the harness is under-budgeted | N |
 | PACK-1 | low | Leg-to-leg clash region confirmed but outside the walking range | N |
 | FOOT-1 | low | Foot and ankle concept is sound but nothing is designed; the sole gives almost no roll or yaw moment | N |

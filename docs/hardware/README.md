@@ -31,10 +31,11 @@ compute (the build's D3) and the rest of the chassis (its D5) stay open.
 An independent engineering review on 5 Dec 2026
 ([the review](../reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)) re-simulated the adopted design and re-checked the
 records, with every finding checked by a second reviewer. It is simulation and desk work only. In simulation the robot
-stands with large margins and walks: robustly as a slow crawl at 0.05–0.10 m/s, and as a trot at 0.15–0.25 m/s on a
-level floor with thin drive margins once the drive model is made realistic. It cannot be built from what exists: there
+stands (with large margins on holding torque; sideways is its weak axis) and walks: as a slow, straight crawl at
+0.05–0.10 m/s with a wide drive margin, and as a trot at 0.15–0.25 m/s on a level floor with thin drive margins once
+the drive model is made realistic. It cannot be built from what exists: there
 is no CAD, and in the model ten of the twelve leg drives have a structural member through the housing, though a hip
-layout that keeps every joint axis and the track does clear them. Two unmeasured drive figures (rotor inertia and
+layout that keeps every joint axis and the track does clear them with the adopted drives. Two unmeasured drive figures (rotor inertia and
 continuous torque on the real mount) decide whether the adopted drives are enough to trot, so the review puts a drive
 bench and the leg CAD first. It also corrects three statements above: the adopted model weighs 12.751 kg, not about
 12 kg; the build's own cost tables land at $20.8k–$23.6k, and the review's estimate is about $24k for the same scope
