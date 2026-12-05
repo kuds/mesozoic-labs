@@ -161,9 +161,9 @@ that day's tree; its 110 open findings are folded into KNOWN_ISSUES by
 decision D-D65 (4), as its addendum of 2026-11-26 records),
 [TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)
 (2026-12-05, an independent engineering review of the 60 cm Triceratops build
-at build commit `24e79822` and `main` `15738acc`: standing, walking,
-actuation, mechanical design, simulation fidelity, the stance rounds, cost,
-schedule and safety, each finding re-checked by a second reviewer, then three
+at build commit `24e79822` and `main` `15738acc`: standing, walking, actuation,
+mechanical design, simulation fidelity, the stance rounds, cost, schedule and
+safety, with a second reviewer re-checking 79 of the 91 findings, then three
 whole-robot configurations tested on a realistic drive model and attacked;
 simulation and desk work only, nothing built; the findings that concern this
 repository's pipeline are in KNOWN_ISSUES),

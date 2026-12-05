@@ -13,17 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reviews the build's hardware records (build commit `24e79822`) and its robot
   model on `main` for feasibility, buildability, mechanics, standing and
   walking, reads the commit history for where the project stands, and proposes
-  configurations. Two passes, each finding re-checked by a second reviewer:
-  seven areas (91 findings, 34 more from the checkers), then three whole-robot
-  configurations tested on a realistic drive model and attacked. Simulation
-  and desk work only; nothing is built or measured. In simulation the robot
-  stands, crawls straight at 0.05-0.10 m/s with a wide drive margin and
-  trots on a level floor with thin drive margins; the design cannot be built as drawn; the stance stage
-  certifies the plant's hold and its training rounds fail it. Records only: no
-  code, model, config or checkpoint changes. `docs/README.md`'s review list and
-  `docs/KNOWN_ISSUES.md`'s review table list it, the five findings that
-  concern this repository's pipeline are in `docs/KNOWN_ISSUES.md`, and
-  `docs/hardware/README.md` points to it.
+  configurations. Two passes, each with a second reviewer checking the first:
+  seven areas (91 findings, 79 of them re-checked, and 34 more from the
+  checkers), then three whole-robot configurations tested on a realistic drive
+  model and attacked. Simulation and desk work only; nothing is built or
+  measured. In simulation the robot stands, crawls straight at 0.05-0.10 m/s
+  with a wide drive margin on mounts that conduct heat, and trots on a level
+  floor with thin drive margins; the design cannot be built as drawn; the
+  stance stage certifies the plant's hold and its training rounds fail it.
+  Records only: no code, model, config or checkpoint changes.
+  `docs/README.md`'s review list and `docs/KNOWN_ISSUES.md`'s review table list
+  it, the five findings that concern this repository's pipeline are in
+  `docs/KNOWN_ISSUES.md`, and `docs/hardware/README.md` points to it.
 - **The stance certificate and the recovery hand on the checkpoint their gate's
   statistic chooses (decision D-D80).** A `stance_quality_heading/v1` or
   `recovery_quality/v1` stage now chooses among `robust_best_model`,
