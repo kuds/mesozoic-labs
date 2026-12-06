@@ -3397,10 +3397,12 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
   the neutral moment arms. (2026-12 cephalopod physics review: K5)
 - **LOW** — **the marine training tasks require reading the error once, not continuous feedback.** Each
-  episode starts from a random bearing or arm position, and a fixed command schedule makes the same move from
-  every start, so a schedule that ignores the error holds a goal from at most an eighth of the swimmer's
-  starts and a fifth of the tabletop's. The dynamics are deterministic, though, so a policy that reads the
-  first heading error or tip offset and then plays a fixed move for it still passes. Fix, if continuous
+  episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop), and a fixed
+  command schedule makes the same move from every start, so a schedule that ignores the error holds a goal
+  from at most an eighth of the swimmer's starts and a fifth of the tabletop's. The dynamics are
+  deterministic, though, so a policy that reads the first heading or tip error and then plays a fixed move
+  for it still passes: replaying the scripted controller's commands recorded for the same first error holds
+  all 30 evaluation episodes on each task. Fix, if continuous
   feedback matters: a disturbance during the episode (a current, a yaw impulse or a perturbing pull), with
   the scripted controller re-measured against it. (2026-12 cephalopod physics review: PR-7)
 

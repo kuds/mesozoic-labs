@@ -132,6 +132,6 @@ class FinHeadingEnv(MarinePilotEnv):
 
     def scripted_action(self):
         # These gains hold a 16 degree turn within 0.2 degrees; error / 6 - rate / 10 was still 1.4 degrees
-        # short when the episode ended.
+        # short on average over the final second.
         a = self.last_info["error_deg"] / 2 - self.last_info["yaw_rate_deg_s"] / 4
         return np.array([np.clip(a, -1, 1)], dtype=np.float32)

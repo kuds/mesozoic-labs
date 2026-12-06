@@ -100,7 +100,7 @@ def test_scripted_controller_holds_every_evaluation_goal(env_type):
 
 def test_fin_heading_success_requires_the_turn_to_stop():
     # A constant command, with no feedback at all, crosses a bearing 13.5 degrees from the start in the
-    # final second: closer on average than the scripted controller holds it, but still turning about
+    # final second: within 0.3 degrees on average, inside the 1 degree tolerance, but still turning about
     # 1.2 deg/s.
     env = FinHeadingEnv()
     env.reset(options={"target_heading_deg": 6, "start_heading_deg": -7.5})
@@ -152,9 +152,9 @@ def test_fin_heading_turns_the_same_from_every_start():
 
 
 def test_fin_heading_fixed_schedule_fails_from_another_start():
-    # Full action for round(goal / 0.33) decisions, then the straight stroke, held every goal when every
-    # episode started on the same bearing. It still holds 7.2 degrees from that bearing, but a start 2 degrees
-    # either side shifts its final heading by the same 2 degrees, beyond the 1 degree tolerance.
+    # Full action for round(goal / 0.33) decisions, then the straight stroke, held all six goals of the old
+    # fixed-start task (±15 degrees, 4 degree tolerance). It still holds 7.2 degrees from the zero start, but a
+    # start 2 degrees either side shifts its final heading by the same 2 degrees, beyond the 1 degree tolerance.
     env = FinHeadingEnv()
     goal = 0.9 * env.goal_limit
     turn_for = round(goal / 0.33)

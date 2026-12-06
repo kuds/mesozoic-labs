@@ -16,7 +16,8 @@ class MarinePilotEnv(gym.Env):
     ``scripted_action`` baseline. A subclass whose episodes start from a perturbed state also names that
     perturbation's option (``start_key``) and bound (``start_limit``), and ``_reset_task`` applies
     ``self.start``. Reset draws the goal and then the start uniformly within their bounds from
-    ``self.np_random``, unless the options pin them, so a seed fixes the whole episode.
+    ``self.np_random``, even when the options pin them (a pinned value replaces its draw), so a seed fixes the
+    whole episode and a pinned goal leaves the seed's start unchanged.
     """
 
     metadata = {"render_modes": []}

@@ -46,9 +46,10 @@ class TendonReachEnv(MarinePilotEnv):
     the frame's origin. Each episode sets the animal down a random distance along y from that origin
     (``start_y_m``), so the settled tip starts that far to the side and the first error shows it. A fixed
     command schedule moves the tip the same way from every start, so it holds a goal only from a band of
-    starts twice the 5 mm hold tolerance wide, a fifth of the range. A start left only in the arm, such as
-    a tip held off-centre by friction after an earlier pull, would not do: a full pull forgets it within
-    half a second, so a fixed counter-pull and pull reaches the same place from every such start.
+    starts at most twice the 5 mm hold tolerance wide, a fifth of the range. A start left only in the arm,
+    such as a tip held off-centre by friction after an earlier pull, would not do: a full pull forgets it
+    within half a second, so a fixed counter-pull and pull ends within about 2 mm of the same place from
+    every such start.
     """
 
     goal_key = "target_y_m"
@@ -67,6 +68,8 @@ class TendonReachEnv(MarinePilotEnv):
         self._state_type = mujoco.mjtState.mjSTATE_INTEGRATION
         self._settled = np.empty(mujoco.mj_stateSize(self.model, self._state_type))
         mujoco.mj_getState(self.model, self.data, self._settled, self._state_type)
+        # mj_step leaves positions at the previous substep; measure the origin at the settled state itself.
+        mujoco.mj_forward(self.model, self.data)
         self._tip = self.data.site("arm0_tip")
         self.origin = self._tip.xpos.copy()
         self.rest_lengths = self.data.ten_length.copy()
