@@ -24,12 +24,18 @@ START_FRACTIONS = (-0.9, -0.45, 0.0, 0.45, 0.9)
 
 
 def evaluation_options(env: MarinePilotEnv) -> list[dict[str, float]]:
-    """The reset options evaluate() runs, one per episode: each signed goal, from each pinned start if any."""
+    """The reset options evaluate() runs, one per episode: each signed goal, from each pinned start if any,
+    under each of the task's evaluation disturbances."""
     goals = [sign * fraction * env.goal_limit for fraction in GOAL_FRACTIONS for sign in (1, -1)]
-    if env.start_key is None:
-        return [{env.goal_key: goal} for goal in goals]
-    starts = [fraction * env.start_limit for fraction in START_FRACTIONS]
-    return [{env.goal_key: goal, env.start_key: start} for goal in goals for start in starts]
+    starts: list[dict[str, float]] = [{}]
+    if env.start_key is not None:
+        starts = [{env.start_key: fraction * env.start_limit} for fraction in START_FRACTIONS]
+    return [
+        {env.goal_key: goal, **start, **disturbance}
+        for goal in goals
+        for start in starts
+        for disturbance in env.evaluation_disturbances
+    ]
 
 
 def evaluate(env: MarinePilotEnv, act: Callable[[np.ndarray], np.ndarray]) -> list[dict]:

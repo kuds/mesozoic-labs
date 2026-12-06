@@ -15,9 +15,12 @@ class MarinePilotEnv(gym.Env):
     implements ``_reset_task``, ``_advance``, ``_measure``, ``_reward``, ``_successful`` and the
     ``scripted_action`` baseline. A subclass whose episodes start from a perturbed state also names that
     perturbation's option (``start_key``) and bound (``start_limit``), and ``_reset_task`` applies
-    ``self.start``. Reset draws the goal and then the start uniformly within their bounds from
-    ``self.np_random``, even when the options pin them (a pinned value replaces its draw), so a seed fixes the
-    whole episode and a pinned goal leaves the seed's start unchanged.
+    ``self.start``. A subclass that disturbs its episodes lists each disturbance option with its range in
+    ``disturbance_options``; reset draws them into ``self.disturbance`` and the subclass applies them.
+    ``evaluation_disturbances`` lists the pinned disturbances the evaluator runs from every goal and start.
+    Reset draws the goal, then the start, then each disturbance option in order, uniformly within its range
+    from ``self.np_random``, even when the options pin them (a pinned value replaces its draw), so a seed fixes
+    the whole episode and pinning one option leaves the seed's other draws unchanged.
     """
 
     metadata = {"render_modes": []}
@@ -25,6 +28,8 @@ class MarinePilotEnv(gym.Env):
     goal_limit: float
     start_key: str | None = None
     start_limit: float = 0.0
+    disturbance_options: tuple[tuple[str, float, float], ...] = ()
+    evaluation_disturbances: tuple[dict[str, float], ...] = ({},)
 
     def __init__(self, model: mujoco.MjModel, obs_size: int, decision_dt: float, duration: float):
         self.model = model
@@ -37,13 +42,14 @@ class MarinePilotEnv(gym.Env):
         self.observation_space = spaces.Box(-np.inf, np.inf, (obs_size,), np.float32)
         self._active = False
 
-    def _option(self, options, key: str, limit: float) -> float:
-        # Draw even when the option pins the value, so a seed gives the same start whichever goal is pinned.
-        value = self.np_random.uniform(-limit, limit)
+    def _option(self, options, key: str, low: float, high: float) -> float:
+        # Draw even when the option pins the value, so pinning one option leaves the seed's other draws unchanged.
+        value = self.np_random.uniform(low, high)
         if options and key in options:
             value = float(options[key])
-        if not np.isfinite(value) or abs(value) > limit:
-            raise ValueError(f"{key} must be finite and within ±{limit}")
+        if not np.isfinite(value) or not low <= value <= high:
+            bounds = f"±{high}" if low == -high else f"[{low}, {high}]"
+            raise ValueError(f"{key} must be finite and within {bounds}")
         return value
 
     def scripted_action(self) -> np.ndarray:
@@ -56,11 +62,19 @@ class MarinePilotEnv(gym.Env):
         self.steps = 0
         self.action = 0.0
         self.recent_errors.clear()
-        keys = [self.goal_key] if self.start_key is None else [self.goal_key, self.start_key]
+        keys = [
+            self.goal_key,
+            *([self.start_key] if self.start_key else []),
+            *(k for k, _, _ in self.disturbance_options),
+        ]
         if options and set(options) - set(keys):
-            raise ValueError(f"Expected only {' and '.join(keys)} in reset options")
-        self.goal = self._option(options, self.goal_key, self.goal_limit)
-        self.start = 0.0 if self.start_key is None else self._option(options, self.start_key, self.start_limit)
+            raise ValueError(f"Expected only {', '.join(keys)} in reset options")
+        self.goal = self._option(options, self.goal_key, -self.goal_limit, self.goal_limit)
+        if self.start_key is None:
+            self.start = 0.0
+        else:
+            self.start = self._option(options, self.start_key, -self.start_limit, self.start_limit)
+        self.disturbance = {key: self._option(options, key, low, high) for key, low, high in self.disturbance_options}
         mujoco.mj_resetData(self.model, self.data)
         self._reset_task()
         self.last_obs, self.last_info, _ = self._measure()
