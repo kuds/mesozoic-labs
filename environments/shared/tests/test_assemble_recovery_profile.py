@@ -45,10 +45,10 @@ EDITED_SINCE_MEASUREMENT = {
     # keys and a stage sets them, which no model does, so the off path calls nothing and draws nothing: the none golden
     # replays, every task_sha256 and digest is unchanged, the --exact capture is byte-identical, and reset() is
     # untouched.  2026-12-06: the step's floor-strike scan indexes a cached boolean table over geom ids
-    # (_ground_geom_table, built from a read-only ground-geom array) in place of its two np.isin calls a substep; the
-    # table equals np.isin on every id a contact carries, so the latch is the same: the none golden replays, every
-    # digest is unchanged, the --exact capture is byte-identical, and reset() is untouched.
-    "environments/shared/base_env.py": "d78b152ae8be336e5aa6874e057668249d5054cc36189dd08269022a0a175e31",
+    # (_ground_geom_table, which makes the ground-geom array it is keyed on read-only) in place of its two np.isin
+    # calls a substep; the table equals np.isin on every id a contact carries, so the latch is the same: the none
+    # golden replays, every digest is unchanged, the --exact capture is byte-identical, and reset() is untouched.
+    "environments/shared/base_env.py": "f16f1b2ccf18ab9e9b30c426dbb52ab8b463a647b37b1062282e1b852c001d41",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recovery's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",

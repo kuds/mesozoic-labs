@@ -1,5 +1,7 @@
 import contextlib
+import copy
 import math
+import pickle
 import sys
 import types
 
@@ -1313,7 +1315,7 @@ def test_the_ground_geom_table_is_np_isin_on_every_id_a_contact_carries(model_id
 
 
 def test_the_ground_geom_table_is_cached_per_array_and_model():
-    """One table per ground-geom array and model; the array is read-only, so the table cannot go stale under it."""
+    """One table per ground-geom array and model; the array is made read-only, so a write into it raises."""
     env = TyrannosaurusRexAnatomicalEnv()
     env.reset(seed=0)
     env.step(np.zeros(env.action_space.shape))
@@ -1337,6 +1339,26 @@ def test_the_ground_geom_table_is_cached_per_array_and_model():
         assert env._ground_geom_table(env._ground_geom_array) is not rebuilt
     finally:
         env.model = model
+    env.close()
+
+
+@pytest.mark.parametrize("clone", ["deepcopy", "pickle-4"])
+def test_a_cloned_envs_ground_geom_table_follows_its_own_array(clone):
+    """A copy of a stepped env gets the array back writeable; its next step locks it and rebuilds the table from it."""
+    env = TyrannosaurusRexAnatomicalEnv()
+    env.reset(seed=0)
+    env.step(np.zeros(env.action_space.shape))
+    copied = copy.deepcopy(env) if clone == "deepcopy" else pickle.loads(pickle.dumps(env, protocol=4))
+    ground = copied._ground_geom_array
+    assert ground.flags.writeable and copied._ground_geom_lookup[0] is ground  # the copy's cache still names it
+    listed = set(ground.tolist())
+    ground[0] = next(g for g in range(copied.model.ngeom) if g not in listed and g != copied.floor_geom_id)
+    copied.step(np.zeros(copied.action_space.shape))
+    ids = np.arange(-1, copied.model.ngeom)
+    np.testing.assert_array_equal(copied._ground_geom_lookup[2][ids], np.isin(ids, ground))
+    with pytest.raises(ValueError, match="read-only"):
+        ground[0] = ground[0]
+    copied.close()
     env.close()
 
 

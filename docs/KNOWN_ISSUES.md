@@ -2433,11 +2433,12 @@ robustness, **LOW** = cosmetic / QoL.
   contact. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) sections 4.2, 4.4 and 8.3; 2026-12 Triceratops
   build review: WALK-7, WALK-9, WALK added 1, TRAIN-10, PROG-2)
 - **LOW** — **the Triceratops robot's stance trains 2.7-3.8 times slower on
-  Colab than on a 4-core sandbox, for a reason not yet found (2026-12-05).**
-  Colab ran the stance at 137-140 steps/s; the first check is whether the
-  runtime puts a 256 x 256 MLP with four environments on the GPU. The
-  notebook's four environments step in one process; subprocess environments
-  gave a further 1.4 times in the review's sandbox.
+  Colab than on the review's 4-core sandbox, for a reason not yet found
+  (2026-12-05).** Colab ran the stance at 137-140 steps/s on `15738acc`,
+  before the lookup table; the first check is whether the runtime puts a
+  256 x 256 MLP with four environments on the GPU. The notebook's four
+  environments step in one process; subprocess environments give a further
+  1.4 times, per the review.
   ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) section 8.3; 2026-12 Triceratops build review: TRAIN-11;
   its other part, the contact pass's two `np.isin` scans a physics substep,
   about 28 % of each step, was fixed by a cached lookup table,

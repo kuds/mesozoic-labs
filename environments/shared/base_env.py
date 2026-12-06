@@ -192,7 +192,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     # _ground_geom_array for that model.  Keyed on both objects rather than
     # cleared where the array is: the behavior env's model swap resets the
     # array alone, and either object changing rebuilds the table.  The array
-    # is replaced, never edited in place: _step_body makes the one it builds
+    # is replaced, never edited in place: _ground_geom_table makes it
     # read-only, so an in-place write raises instead of leaving the table stale.
     _ground_geom_lookup: "tuple[np.ndarray, mujoco.MjModel, np.ndarray] | None" = None
 
@@ -1929,8 +1929,16 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         and reads the one slot past the geoms (False unless -1 is listed).  An
         id no contact can carry, if listed, is left out, as np.isin could never
         match it.  Built once per array and model and cached.
+
+        The table is keyed on the array object, so the array is made read-only:
+        a write into it raises instead of leaving the table stale.  An array
+        that comes back writeable (a copy.deepcopy, or a pickle below protocol
+        5, of a stepped env) is locked again and its table rebuilt.
         """
         cached = self._ground_geom_lookup
+        if ground_geoms.flags.writeable:
+            ground_geoms.flags.writeable = False
+            cached = None
         if cached is not None and cached[0] is ground_geoms and cached[1] is self.model:
             return cached[2]
         ngeom = int(self.model.ngeom)
@@ -2007,10 +2015,9 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 # The terminating geoms as an array: the source and the key of
                 # the boolean table the per-substep scan below indexes (a
                 # Python loop over data.contact costs ~50 us per substep on the
-                # training hot path).  Read-only, as the table is keyed on this
-                # object and would not see an in-place edit.
+                # training hot path).  _ground_geom_table makes it read-only,
+                # as the table is keyed on this object.
                 self._ground_geom_array = np.fromiter(sorted(track_strikes), dtype=np.int64)
-                self._ground_geom_array.flags.writeable = False
             is_ground_geom = self._ground_geom_table(self._ground_geom_array)
         for substep in range(self.frame_skip):
             if delay_fifo is not None:
