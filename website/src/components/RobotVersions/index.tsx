@@ -4,10 +4,12 @@ import {useLocation} from '@docusaurus/router';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import MovementStudy, {type MovementStudyProps} from '@site/src/components/AnimalPage/MovementStudy';
+import SpecimenExplorer from '@site/src/components/SpecimenExplorer';
 import styles from './styles.module.css';
 
 type RobotVersion = {
   slug: string;
+  modelId: string;
   label: string;
   name: string;
   studyLabel: string;
@@ -25,11 +27,12 @@ type RobotVersion = {
 export type RobotVersionList = readonly [RobotVersion, ...RobotVersion[]];
 
 type RobotVersionsProps = {
+  speciesName: string;
   speciesPath: string;
   versions: RobotVersionList;
 };
 
-export default function RobotVersions({speciesPath, versions}: RobotVersionsProps) {
+export default function RobotVersions({speciesName, speciesPath, versions}: RobotVersionsProps) {
   const location = useLocation();
   const isBrowser = useIsBrowser();
   const slug = isBrowser ? new URLSearchParams(location.search).get('version') : null;
@@ -63,6 +66,11 @@ export default function RobotVersions({speciesPath, versions}: RobotVersionsProp
             <p className={styles.label}>{version.studyLabel}</p>
             <h3>{version.title}</h3>
             <p>{version.description}</p>
+            <div className={styles.explorerAction}>
+              <SpecimenExplorer key={version.modelId} modelId={version.modelId} name={speciesName}
+                poster={version.image} alt={version.alt} modelLabel={`${version.label} robot · ${version.name}`}
+                source={version.source.href} />
+            </div>
             <dl>
               {version.facts.map(({label, value}) => (
                 <React.Fragment key={label}>

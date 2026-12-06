@@ -11,6 +11,8 @@ slug: /
 
 These docs cover the simulation tools behind the [animal collection](/animals). We use articulated MuJoCo models to study how animals walk, swim and control their limbs. In water, a giant finned octopus steers with paired fins. On a dry tabletop, a smaller octopus robot curls one arm with three tendons. Both trials have replays and measurements in [Aquatic models](/docs/aquatic-models).
 
+The [fossil record](/docs/fossil-record) links each species to its specimens and published research, with notes on how the lab reconstructs the animal.
+
 ## Key Features
 
 - **Physics-Based Models** - Articulated MuJoCo models inspired by Mesozoic animals

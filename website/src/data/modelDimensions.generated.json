@@ -1,0 +1,72 @@
+{
+  "allosaurus_fragilis-anatomical": {
+    "height": 2.83065,
+    "length": 7.274,
+    "width": 0.979978
+  },
+  "brachiosaurus_altithorax-anatomical": {
+    "height": 3.1032,
+    "length": 5.366407,
+    "width": 0.946
+  },
+  "compsognathus_longipes-anatomical": {
+    "height": 0.392891,
+    "length": 1.138,
+    "width": 0.122923
+  },
+  "compsognathus_longipes-robot": {
+    "height": 0.353,
+    "length": 0.471,
+    "width": 0.257585
+  },
+  "dibothrosuchus_elaphros-anatomical": {
+    "height": 0.401434,
+    "length": 1.296,
+    "width": 0.158
+  },
+  "keuppia_levante-robot": {
+    "height": 0.049686,
+    "length": 0.387896,
+    "width": 0.355744
+  },
+  "nanaimoteuthis_haggarti-anatomical": {
+    "height": 2.75694,
+    "length": 8.001487,
+    "width": 3.0
+  },
+  "stegosaurus_stenops-anatomical": {
+    "height": 2.7272,
+    "length": 5.79,
+    "width": 1.01
+  },
+  "triceratops-60cm-capsule": {
+    "height": 0.599756,
+    "length": 1.2,
+    "width": 0.3475
+  },
+  "triceratops-anatomical": {
+    "height": 3.210275,
+    "length": 7.186268,
+    "width": 1.8277
+  },
+  "triceratops-concept": {
+    "height": 0.75,
+    "length": 1.5,
+    "width": 0.43
+  },
+  "triceratops_horridus-robot": {
+    "height": 0.599922,
+    "length": 1.198829,
+    "width": 0.383948
+  },
+  "tyrannosaurus_rex-anatomical": {
+    "height": 1.336565,
+    "length": 2.88,
+    "width": 0.474
+  },
+  "velociraptor_mongoliensis-anatomical": {
+    "height": 0.793141,
+    "length": 1.793156,
+    "width": 0.26524
+  }
+}
