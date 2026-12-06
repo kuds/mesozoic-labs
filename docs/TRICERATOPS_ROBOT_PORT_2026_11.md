@@ -7,7 +7,8 @@ Status: this record alone is on `main` (commit 71ffe746); commits 2-5 continue o
 Main has no `hardware/` folder (removed in c42b6a93), so build files are cited by commit, never by a branch path:
 build commit 8198001c (the build tip when commits 2-4 were designed), f6deec9f (the commit that last wrote the source
 model), fb1e80c8 (the build reports §8 reads), 743b5c75 (the decision log with D45-D56, §2), 4f92d2b0 (the decision
-log with D57-D58, §2) or 98db2932 (the decision log with D59-D61, §2). Short build paths (`rl/trike_env.py`,
+log with D57-D58, §2), 98db2932 (the decision log with D59-D61, §2) or 939c81c3 (the decision log with F32 and
+D63-D67, the note "After the first stance round" in §3). Short build paths (`rl/trike_env.py`,
 `rl/train.py`, `rl/README.md`) are under
 `hardware/triceratops_build/` at 8198001c unless another commit is named.
 
@@ -48,8 +49,10 @@ commit 5 lands on that head, and its gates compare with 02d5551e. D60 and D61 (2
 where D55 reads "amended (D61)") were decided at the D54 review, after commit 5 was built on that head: they change only
 the stance's optional keys (§8.6, §8.12 item 2, §8 "Built in commit 5") and the route of the first stance (§8.6,
 "Training cost"); no notebook changes. D45, D47 and D48 (the no-spend checks, a battery cut-off, the room temperature of
-the heat rules) and D59 (the size after the 50-80 cm study) are outside the port. Where this record gives D32's scope,
-it uses D53's text.
+the heat rules) and D59 (the size after the 50-80 cm study) are outside the port. D67 (3 Dec 2026, as at build commit
+939c81c3, condensed) was decided after the first stance round failed: it changes the stance's smoothness and spin
+weights and its retention, and with them the walk's stand block (§3, "After the first stance round"). Where this
+record gives D32's scope, it uses D53's text.
 
 | Row | Decision (D32, D39, D50-D58, D60 and D61 in the log's words, with no PR number; the others condensed from the log's question and decision) | How this design meets it |
 |---|---|---|
@@ -77,6 +80,7 @@ it uses D53's text.
 | D58 | **Merge main 02d5551e into the PR now, before commit 5**: in a separate worktree, so the commit 5 build is not disturbed; every gate rerun against 02d5551e before the push (no force-push, no rewrite). The PR still carries commit 5 (D57); commit 5 is merged onto the new head when built and checked, and its gates are rerun against 02d5551e | §3, "Merged with main 02d5551e": main 02d5551e is merged into the branch in a worktree of its own and every gate is rerun against it; commit 5, built on e94efee9 and checked there against a232da31, is merged onto that head, and on the tree after that merge its gates compare with 02d5551e (§3, row 5; §9) |
 | D60 | **Approve the 12 as written** (the five copied bars, the five measured on the statue, D52's 900 reward and 95 % full-horizon rails); **add four optional checks at the T. rex's values**: `max_foot_contact_fraction` 0.02 (statue 0), `max_phantom_support_fraction` 0.05 (statue 0), `max_nonfoot_load_fraction` 0.02 (statue 0), `max_episode_yaw_change_deg` 25.0 (statue 0.6); **no statue-relative reward rail**. The first stance run is judged on these, fixed before it; D40's revision follows it, as D54 sets out. The tightest bar, the 0.8 mm window drift, is kept: if a stance that looks sound fails on it, it is revised after that run | §8.6 ("The certificate's optional keys" and the statue-relative rail), §8.12 item 2 and §8, "Built in commit 5" ("The owner's review (D60, D61), 29 Nov 2026"): `configs/triceratops_horridus/robot/stance.toml` keeps the twelve as written and declares the four beside them at the T. rex's values (at e94efee9, as §8 cites it: `configs/tyrannosaurus_rex/anatomical/stance.toml:807-811`, `:877`), each with the statue's worst value on the 28 Nov 2026 panels (0, 0, 0 and 0.594 deg in sample; 0, 0, 0 and 0.658 deg out of sample); `min_avg_reward_statue_ratio` stays out, and `test_robot_env.py` pins the sixteen in `STANCE_BARS` and that absence. None of the other candidates is taken. D60 does not touch the rest: the four sole bars stay excluded (unmeasured on this foot) and the hop watch stays not taken (the implementer's choice; the owner did not ask for it at the D54 review). The bars stay provisional (D40); D40's revision follows the first stance run (D54) |
 | D61 | **The notebook as it is**: `N_ENVS = 4`, one process; if the session cap stops the stance, it is continued in a second session with the notebook's resume (`RESUME_STAGE = "stance"`). Amends D55: the README does not ask for 8. No notebook change | §8.6 ("The first run", "Training cost") and §8, "Built in commit 5" (the training-speed item): the README keeps the notebook's `N_ENVS = 4` in one process, gives the projection (about 16-24 h on Colab before the certificate and the bundle, scaled from the sandbox: a projection, not a measurement on Colab) and the notebook's resume (its section 5, `RESUME_STAGE = "stance"`) for a stance the cap stops, and does not ask for 8; `notebooks/sb3_training.ipynb` is unchanged. The samples per update stay half the build's, the declared deviation of §8.6 |
+| D67 | **Colab as before**, the settings merged into `main` by a PR the owner merges: `spin_penalty_weight` 0.02 -> 0.2 and `smoothness_weight` 0.02 -> 1.0 in the robot's `stance.toml`, nothing else in its task or recipe; `checkpoint_archive_every_timesteps = 100000`; hop watch off; D60's sixteen bars unchanged, with a report-only "sound but tight" reading fixed before the run; seeds 42 and 43 (3 Dec 2026, decision log at build commit 939c81c3) | The note "After the first stance round" (§3) |
 
 ## 3. Landing order
 
@@ -325,6 +329,37 @@ above are left as written, and where they differ this note holds (locations at t
   JUDGE branch making the choice before it judges. The README of §8.11 and `docs/NEXT_STEPS.md` say so.
 - **The first stance run (D61).** It runs on a `main` that has D-D80. A stance trained on `main` between f6d2906
   and D-D80 records no `run.evaluation_seed`, and D-D80 refuses to continue such a stance from a periodic checkpoint.
+
+### After the first stance round: the second round's settings (D67, 3 Dec 2026)
+
+The first stance round, seeds 42 and 43 at `main` 3b6b4576, failed both six-heading certificates: the judged
+checkpoints step in place (the build's F32, decision log at build commit 939c81c3). The owner's D67 changes the
+robot's stance in the places below; §4-§8 and the notes above are left as written, and where they differ this note
+holds:
+
+- **The stance's `[env]` weights (§8.6, the table's "`[env]` weights" row).** `smoothness_weight` 1.0 and
+  `spin_penalty_weight` 0.2 (0.02 each before); drift 0.5 and heading 0 as before. Reweighting the first round's
+  recorded evaluations, smoothness x50 with spin x10 raises the statue's lead over the best in-training evaluation
+  from 600,000 steps on (every one of them stepping) from 0.78 and 0.68 to 5.03 and 4.11 per episode (the build's
+  sandbox, exploratory; D67). The stance's `task_sha256`
+  moves (1c41ef61 -> 1a48efc9); its gate (182fd039) and PPO and SAC recipe digests (b8d24d5c, c8713923) do not.
+  **Measured** (simulation, zero action, 3 Dec 2026): the statue reads 1499.99 +/- 0.00 over the 40 seeds from 3042
+  (1500.00 before; its zero command costs no smoothness or energy, its spin about 0.009 an episode), so D40's 900 rail
+  and the 1500.0 collapse reference stand. The first round's runs (task 1c41ef61) are not resumed or re-judged on
+  this `main`: a re-judgment under revised bars (D54) runs on a checkout of 3b6b4576 with those bars.
+- **The walk's stand block (D-D62's rule).** A walk's zero command pays its stance's weights, so the walk's
+  `[commands.stand_weights]` restates `smoothness_weight` 1.0 and `spin_penalty_weight` 0.2 beside the drift 0.5 it
+  already held; its `[env]`, the cruise steps' weights, keeps 0.02 for both. The walk has not been trained; its
+  `task_sha256` moves (e3b19d6d -> 2a6093ab). `test_walk_stand_block.py` passes unchanged, and `test_robot_env.py`
+  pins the three stand weights (drift alone before, §8.10).
+- **Retention (§8.6).** `checkpoint_archive_every_timesteps = 100000` keeps every 100,000-step checkpoint pair of
+  the stance (110 on an 11M run, about 2 MB each), not only the newest 5; it moves only the stance's two
+  `stage_config_view_sha256` lines.
+- **The bars (§8.12, item 2; D60).** Unchanged: the second round is judged on D60's sixteen, with the build's sheet
+  fixing a report-only "sound but tight" reading before the run.
+- **The none-stage rollout golden (§8.9).** Its second fixture is recaptured on this change's tree, since the change
+  moves the robot stance's reward and info on purpose; every rollout's flags, observations, resets and episodes are
+  unchanged.
 
 ## 4. Shared pieces
 

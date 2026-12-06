@@ -4,13 +4,13 @@ sidebar_position: 0
 
 # Behavior Recipes
 
-Every model trains a small set of named behaviors — stance and walk, and
+Each registered land model trains a small set of named behaviors — stance and walk, and
 recover on the models with a recovery stage — and each one is its own
 policy: certified against its own gate, published on
 its own, and built by reusing the certified trunk beneath it and training
 only what is missing above it. This page owns that vocabulary and workflow;
 the [PPO](ppo.md), [SAC](sac.md) and [hyperparameter](hyperparameters.md)
-pages link here instead of re-explaining it.
+pages link here instead of re-explaining it. For scripted cephalopod trials and a proposed swimming policy task, see [Aquatic models](/docs/aquatic-models#training-a-swimming-policy).
 
 ## One trunk, one leaf per behavior
 

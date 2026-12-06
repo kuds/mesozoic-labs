@@ -1,0 +1,104 @@
+<mujoco model="Nanaimoteuthis haggarti (8 m reference)">
+  <compiler angle="degree" autolimits="true" />
+  <include file="../shared/still_seawater.xml" />
+  <option timestep=".004" integrator="implicitfast" />
+  <statistic center="-2 0 0" extent="5" />
+  <default>
+    <geom contype="0" conaffinity="0" density="1025" />
+    <site size=".01" rgba="0 0 0 0" />
+    <default class="hydro">
+      <geom type="ellipsoid" fluidshape="ellipsoid" fluidcoef=".5 .25 1.5 1 1" group="3" rgba="0 0 0 0" />
+    </default>
+    <default class="arm_bend">
+      <joint type="hinge" limited="true" range="-25 25" />
+    </default>
+  </default>
+  <visual>
+    <global azimuth="110" elevation="-15" offwidth="1280" offheight="720" />
+    <headlight ambient=".46 .49 .51" diffuse=".67 .65 .62" specular=".1 .1 .1" />
+    <rgba haze=".11 .27 .33 1" />
+    <map fogstart="2" fogend="9" zfar="25" />
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1=".14 .34 .43" rgb2=".035 .09 .13" width="128" height="768" />
+    <texture type="2d" name="sand" builtin="checker" rgb1=".21 .31 .32" rgb2=".225 .325 .335" width="64" height="64" />
+    <material name="ocean_floor" texture="sand" texrepeat=".5 .5" texuniform="true" reflectance="0" />
+    <include file="surfaces.xml" />
+  </asset>
+  <worldbody>
+    <light pos="0 0 6" dir="0 0 -1" directional="true" castshadow="false" />
+    <!-- Visual reference 7 m below the animal; it has no collisions. -->
+    <geom name="seabed" type="plane" size="0 0 .5" pos="0 0 -7" material="ocean_floor" />
+    <body name="mantle" gravcomp="1">
+      <freejoint name="root" />
+      <!-- Swim heading +X (mantle first); +Y is left, +Z is up.
+           gravcomp=1 on every moving body assumes matched mass and buoyancy centers. -->
+      <geom class="hydro" name="mantle_hull" pos=".96 0 .01" size=".99 .57 .51" />
+      <geom class="hydro" name="head_hull" pos="-.14 0 0" size=".52 .48 .40" />
+      <site name="mantle_tip" pos="1.95 0 .01" />
+      <body name="left_fin" pos=".79 0.43 .015" gravcomp="1">
+        <joint name="left_flap" axis="1 0 0" range="-60 60" damping="22" armature="2" />
+        <joint name="left_pitch" axis="0 1 0" range="-65 65" damping="12" armature="1" />
+        <geom class="hydro" name="left_blade" pos="0 0.44 0" size=".46 .62 .065" />
+      </body>
+      <body name="right_fin" pos=".79 -0.43 .015" gravcomp="1">
+        <joint name="right_flap" axis="-1 0 0" range="-60 60" damping="22" armature="2" />
+        <joint name="right_pitch" axis="0 1 0" range="-65 65" damping="12" armature="1" />
+        <geom class="hydro" name="right_blade" pos="0 -0.44 0" size=".46 .62 .065" />
+      </body>
+      <!-- Alternating arm poses form a scalloped crown. Only the two fins are actuated. -->
+      <frame euler="0 0 0">
+        <replicate count="4" sep="_" euler="90 0 0">
+          <body name="long_arm_section_1" pos="-.35 .31 0" euler="0 0 -15" gravcomp="1">
+            <geom class="hydro" name="long_arm_hydro_1" pos="-0.5625 0 0" size="0.6375 0.144 0.144" />
+            <body name="long_arm_section_2" pos="-1.25 0 0" euler="0 0 6" gravcomp="1">
+              <joint class="arm_bend" name="long_arm_bend_1_lateral" axis="0 0 1" stiffness="250" damping="65" armature=".3" />
+              <joint class="arm_bend" name="long_arm_bend_1_vertical" axis="0 1 0" stiffness="250" damping="65" armature=".3" />
+              <geom class="hydro" name="long_arm_hydro_2" pos="-0.6975 0 0" size="0.7905 0.11 0.11" />
+              <body name="long_arm_section_3" pos="-1.55 0 0" euler="0 0 14" gravcomp="1">
+                <joint class="arm_bend" name="long_arm_bend_2_lateral" axis="0 0 1" stiffness="95" damping="25" armature=".3" />
+                <joint class="arm_bend" name="long_arm_bend_2_vertical" axis="0 1 0" stiffness="95" damping="25" armature=".3" />
+                <geom class="hydro" name="long_arm_hydro_3" pos="-0.7425 0 0" size="0.8415 0.0835 0.0835" />
+                <body name="long_arm_section_4" pos="-1.65 0 0" euler="0 0 10" gravcomp="1">
+                  <joint class="arm_bend" name="long_arm_bend_3_lateral" axis="0 0 1" stiffness="15" damping="3" armature=".3" />
+                  <joint class="arm_bend" name="long_arm_bend_3_vertical" axis="0 1 0" stiffness="15" damping="3" armature=".3" />
+                  <geom class="hydro" name="long_arm_hydro_4" pos="-0.614 0 0" size="0.69587 0.038 0.038" />
+                  <site name="arm_tip" pos="-1.36445 0 0" />
+                </body>
+              </body>
+            </body>
+          </body>
+        </replicate>
+      </frame>
+      <frame euler="45 0 0">
+        <replicate count="4" sep="_" euler="90 0 0">
+          <body name="curled_arm_section_1" pos="-.35 .31 0" euler="0 0 -35" gravcomp="1">
+            <geom class="hydro" name="curled_arm_hydro_1" pos="-0.5625 0 0" size="0.6375 0.144 0.144" />
+            <body name="curled_arm_section_2" pos="-1.25 0 0" euler="0 0 10" gravcomp="1">
+              <joint class="arm_bend" name="curled_arm_bend_1_lateral" axis="0 0 1" stiffness="250" damping="65" armature=".3" />
+              <joint class="arm_bend" name="curled_arm_bend_1_vertical" axis="0 1 0" stiffness="250" damping="65" armature=".3" />
+              <geom class="hydro" name="curled_arm_hydro_2" pos="-0.6975 0 0" size="0.7905 0.11 0.11" />
+              <body name="curled_arm_section_3" pos="-1.55 0 0" euler="0 0 32" gravcomp="1">
+                <joint class="arm_bend" name="curled_arm_bend_2_lateral" axis="0 0 1" stiffness="95" damping="25" armature=".3" />
+                <joint class="arm_bend" name="curled_arm_bend_2_vertical" axis="0 1 0" stiffness="95" damping="25" armature=".3" />
+                <geom class="hydro" name="curled_arm_hydro_3" pos="-0.7425 0 0" size="0.8415 0.0835 0.0835" />
+                <body name="curled_arm_section_4" pos="-1.65 0 0" euler="0 0 36" gravcomp="1">
+                  <joint class="arm_bend" name="curled_arm_bend_3_lateral" axis="0 0 1" stiffness="15" damping="3" armature=".3" />
+                  <joint class="arm_bend" name="curled_arm_bend_3_vertical" axis="0 1 0" stiffness="15" damping="3" armature=".3" />
+                  <geom class="hydro" name="curled_arm_hydro_4" pos="-0.614 0 0" size="0.69587 0.038 0.038" />
+                  <site name="arm_tip_curled" pos="-1.36445 0 0" />
+                </body>
+              </body>
+            </body>
+          </body>
+        </replicate>
+      </frame>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="left_flap_target" joint="left_flap" kp="5200" kv="220" ctrlrange="-1 1" forcerange="-1800 1800" />
+    <position name="left_pitch_target" joint="left_pitch" kp="1700" kv="80" ctrlrange="-1 1" forcerange="-1800 1800" />
+    <position name="right_flap_target" joint="right_flap" kp="5200" kv="220" ctrlrange="-1 1" forcerange="-1800 1800" />
+    <position name="right_pitch_target" joint="right_pitch" kp="1700" kv="80" ctrlrange="-1 1" forcerange="-1800 1800" />
+  </actuator>
+</mujoco>

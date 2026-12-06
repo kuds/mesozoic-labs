@@ -107,6 +107,16 @@ do not give (below), so they cannot run on the robot as they are.
   bars without training again (D54); whether it is, is part of D40's revision. A certified one keeps its verdict, and a
   revision trains it again. The window drift bar of 0.8 mm, which D60 calls the tightest, is kept; if a stance that
   looks sound fails on it, it is revised after that run (D60).
+- **The second stance round (the build's D67, 3 Dec 2026).** The first round (seeds 42 and 43 at `main` 3b6b4576)
+  failed its certificate on both seeds: the judged policies stepped in place (the build's F32). The stance now weights
+  command jitter and body rotation more heavily, `smoothness_weight` 1.0 and `spin_penalty_weight` 0.2 (0.02 each
+  before), with nothing else in its task or training recipe changed, and it keeps every 100,000-step checkpoint
+  (`checkpoint_archive_every_timesteps = 100000`), not only the newest five. It is judged on D60's sixteen bars,
+  unchanged. The statue reads 1499.99 under the new weights (1500.00 before; `zero_action_baseline.py --stage 1
+  --episodes 40 --seed 3042`), so the 900 rail and the 1500.0 collapse reference stand. The walk's stand block pays
+  the two new weights on a zero command, as D-D62's rule has it; its cruise steps keep 0.02. A stance trained before
+  the change has another task fingerprint and is not resumed under it, nor re-judged under it: a re-judgment of the
+  first round's runs under revised bars (D54) runs on a checkout of 3b6b4576 with those bars, never on a later `main`.
 - **The walk gate.** The walk is judged by main's shared `command_tracking/v1` walk profile with the quadruped gait
   clause and the lead-swap bar (D52). Its bars are main's provisional constants, to be frozen from main's first walk
   pilot; no controller has passed a committed walk panel, and nothing here calls them attainable. D40's walking
@@ -170,7 +180,9 @@ ran their worst drive at 0.70-0.83 of its rating at 0.15 m/s, against 0.83-0.95 
 heat cost. So the pipeline does not train the adopted design's 0.25 m/s walk. A Gaussian term pays tracking the
 commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.10 s at a moving command (the stride
 of the bipeds' Froude rule at this robot's leg length, D-D64); it subsumes the forward, heading, sideways and drift
-terms, which the walk sets to 0. On a zero command a stand block pays the stance's position hold. There is no course
+terms, which the walk sets to 0. On a zero command a stand block pays the stance's position hold (drift 0.5) and,
+since the second stance round (D67), its smoothness and spin weights (1.0 and 0.2, against the cruise steps' 0.02).
+There is no course
 and no arrival bonus (D50): nothing ends an episode but a fall.
 
 The observation is main's `quadrupedal-heading-free/v1` (59 values): the joint positions and velocities, the torso's

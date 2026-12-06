@@ -18,6 +18,11 @@ ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "website" / "static" / "videos" / "turntables"
 WIDTH, HEIGHT = 800, 450
 FPS, SECONDS = 24, 30
+# Elevated three-quarter views keep the fins and the fan of arms visible on small cards.
+CEPHALOPOD_VIEWS = {
+    "nanaimoteuthis_haggarti-anatomical": (248, -29),
+    "keuppia_levante-robot": (113, -32),
+}
 
 
 def subjects(triceratops_xml):
@@ -28,6 +33,8 @@ def subjects(triceratops_xml):
             yield f"{species}-{version}", path
     yield "stegosaurus_stenops-anatomical", ROOT / "examples/stegosaurus_stenops/model.xml"
     yield "triceratops-anatomical", triceratops_xml or ROOT / "examples/triceratops_horridus/anatomical.xml"
+    for name in CEPHALOPOD_VIEWS:
+        yield name, ROOT / "examples" / name.rsplit("-", 1)[0] / "model.xml"
 
 
 def studio(model):
@@ -58,7 +65,7 @@ def set_background(model, color):
         model.tex_data[address : address + count * channels].reshape(count, channels)[:, :3] = color
 
 
-def orbit_camera(model, data, scene, options):
+def orbit_camera(model, data, scene, options, elevation, fit_full_orbit=False):
     # Use the world-space bounds of both rigid geometry and deformed skins.
     corners = []
     for i, group in enumerate(model.geom_group):
@@ -74,7 +81,7 @@ def orbit_camera(model, data, scene, options):
     low, high = points.min(axis=0), points.max(axis=0)
     camera = mujoco.MjvCamera()
     camera.lookat[:] = (low + high) / 2
-    camera.elevation = -11
+    camera.elevation = elevation
     # Fit the broadside view and the longest diagonal at this camera elevation.
     centered = points - camera.lookat
     radius = np.linalg.norm(centered[:, :2], axis=1)
@@ -82,10 +89,21 @@ def orbit_camera(model, data, scene, options):
     elevation = np.deg2rad(abs(camera.elevation))
     half_height = np.max(abs(centered[:, 2]) * np.cos(elevation) + radius * np.sin(elevation))
     camera.distance = max(radius.max() * HEIGHT / WIDTH, half_height) * 1.09 / slope + 0.32 * radius.max()
+    if fit_full_orbit:
+        # Perspective fit over every possible camera azimuth. A point near the camera
+        # projects farther off-centre than the same point viewed from the opposite side.
+        z = centered[:, 2]
+        cosine, sine = np.cos(elevation), np.sin(elevation)
+        vertical = 1.08 / slope
+        horizontal = vertical * HEIGHT / WIDTH
+        distances = [radius * np.hypot(cosine, horizontal) + z * sine]
+        for sign in (-1, 1):
+            distances.append(radius * abs(cosine - sign * vertical * sine) + z * (sine + sign * vertical * cosine))
+        camera.distance = np.max(distances)
     return camera
 
 
-def render_orbit(model, data, options, destination):
+def render_orbit(model, data, options, destination, azimuth, elevation, fit_full_orbit):
     ffmpeg = os.environ.get("FFMPEG", "ffmpeg")
     command = [
         ffmpeg,
@@ -135,11 +153,11 @@ def render_orbit(model, data, options, destination):
         scene = renderer.scene
         for flag in ("mjRND_FOG", "mjRND_HAZE", "mjRND_REFLECTION", "mjRND_SHADOW"):
             scene.flags[getattr(mujoco.mjtRndFlag, flag)] = False
-        camera = orbit_camera(model, data, scene, options)
+        camera = orbit_camera(model, data, scene, options, elevation, fit_full_orbit)
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
             with encoder.stdin:
                 for frame in range(FPS * SECONDS):
-                    camera.azimuth = 102 + 360 * frame / (FPS * SECONDS)
+                    camera.azimuth = azimuth + 360 * frame / (FPS * SECONDS)
                     mujoco.mjv_updateCamera(model, data, camera, scene)
                     mujoco.mjv_makeLights(model, data, scene)
                     rgb = renderer.render()
@@ -153,7 +171,20 @@ def render_orbit(model, data, options, destination):
 
 
 def render(path, name):
-    model = mujoco.MjModel.from_xml_path(str(path))
+    if name == "keuppia_levante-robot":
+        # The tabletop experiment has no skybox. Add one to the studio scene so
+        # the light/dark plates and their transparent poster share the site palette.
+        spec = mujoco.MjSpec.from_file(str(path))
+        spec.add_texture(
+            type=mujoco.mjtTexture.mjTEXTURE_SKYBOX,
+            builtin=mujoco.mjtBuiltin.mjBUILTIN_FLAT,
+            name="studio_sky",
+            width=4,
+            height=24,
+        )
+        model = spec.compile()
+    else:
+        model = mujoco.MjModel.from_xml_path(str(path))
     data = mujoco.MjData(model)
     if model.nkey:
         mujoco.mj_resetDataKeyframe(model, data, 0)
@@ -169,17 +200,32 @@ def render(path, name):
     # Encode into temporary files so an interrupted render preserves the published assets.
     with TemporaryDirectory(dir=OUTPUT) as temp:
         stage = Path(temp)
+        view = CEPHALOPOD_VIEWS.get(name, (102, -11))
         # Match the sRGB light and dark specimen panels in the site stylesheet.
         set_background(model, (243, 243, 235))
-        light = render_orbit(model, data, options, stage / f"{name}.mp4").astype(float)
+        light = render_orbit(model, data, options, stage / f"{name}.mp4", *view, name in CEPHALOPOD_VIEWS).astype(float)
         set_background(model, (34, 46, 39))
-        dark = render_orbit(model, data, options, stage / f"{name}-dark.mp4").astype(float)
+        dark = render_orbit(model, data, options, stage / f"{name}-dark.mp4", *view, name in CEPHALOPOD_VIEWS).astype(
+            float
+        )
 
         # The difference between the two backgrounds gives edge coverage at each pixel.
         alpha = np.clip(1 - np.mean((light - dark) / (light[0, 0] - dark[0, 0]), axis=2), 0, 1)[..., None]
         rgb = np.divide(dark - dark[0, 0] * (1 - alpha), alpha, out=np.zeros_like(dark), where=alpha > 0)
         rgba = np.concatenate((rgb, alpha * 255), axis=2).clip(0, 255).round().astype("uint8")
-        Image.fromarray(rgba).save(stage / f"{name}.webp", quality=92, method=6)
+        poster = Image.fromarray(rgba)
+        poster.save(stage / f"{name}.webp", quality=92, method=6)
+        if name in CEPHALOPOD_VIEWS:
+            # Cards also need a static image. Fit the opening view to the card independently
+            # of the larger margins that keep all angles of the orbit inside its frame.
+            specimen = poster.crop(poster.getchannel("A").getbbox())
+            scale = min(WIDTH * 0.91 / specimen.width, HEIGHT * 0.88 / specimen.height)
+            specimen = specimen.resize(
+                (round(specimen.width * scale), round(specimen.height * scale)), Image.Resampling.LANCZOS
+            )
+            card = Image.new("RGBA", (WIDTH, HEIGHT))
+            card.paste(specimen, ((WIDTH - specimen.width) // 2, (HEIGHT - specimen.height) // 2))
+            card.save(ROOT / "website" / "static" / "img" / "animals" / f"{name}.webp", quality=94, method=6)
         for asset in stage.iterdir():
             asset.replace(OUTPUT / asset.name)
 

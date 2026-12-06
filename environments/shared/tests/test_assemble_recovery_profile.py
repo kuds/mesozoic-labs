@@ -44,8 +44,11 @@ EDITED_SINCE_MEASUREMENT = {
     # (design record docs/TRICERATOPS_ROBOT_PORT_2026_11.md sections 4-7); each is off unless the species lists its
     # keys and a stage sets them, which no model does, so the off path calls nothing and draws nothing: the none golden
     # replays, every task_sha256 and digest is unchanged, the --exact capture is byte-identical, and reset() is
-    # untouched.
-    "environments/shared/base_env.py": "a288de4aa7a191468e78aaa7bd15eed0c6069620df7ab48a412aea704e3857fb",
+    # untouched.  2026-12-06: the step's floor-strike scan indexes a cached boolean table over geom ids
+    # (_ground_geom_table, which makes the ground-geom array it is keyed on read-only) in place of its two np.isin
+    # calls a substep; the table equals np.isin on every id a contact carries, so the latch is the same: the none
+    # golden replays, every digest is unchanged, the --exact capture is byte-identical, and reset() is untouched.
+    "environments/shared/base_env.py": "f16f1b2ccf18ab9e9b30c426dbb52ab8b463a647b37b1062282e1b852c001d41",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recovery's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",

@@ -628,8 +628,9 @@ a ROS 2 bridge, or published sim-to-real validation results.
   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md)). It trains on the main
   pipeline's stance and command-driven walk and is the first model to turn on the
   shared opt-in sim-to-real features: the actuation delay, the per-episode physics
-  randomisation and the observation noise. It has not been trained; no policy of it
-  runs on hardware.
+  randomisation and the observation noise. Its first stance round (two seeds,
+  30 Nov 2026) failed its certificates, and a second is set (the build's D67); no
+  policy of it runs on hardware.
 
 - **Where robot code goes** (decision D-D33, 2026-10-11): a robot is an
   embodiment of its species, at `environments/<species>/robot/` and

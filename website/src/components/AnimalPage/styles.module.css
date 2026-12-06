@@ -191,10 +191,45 @@
 
 .versions a:hover { text-decoration: underline; }
 
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem 2rem;
+  margin: 2rem 0 0;
+  border-top: 1px solid var(--museum-rule);
+  padding-top: 1.25rem;
+}
+
+.detail img { display: block; width: 100%; height: auto; }
+.detail h2 { margin: 0 0 .5rem; font-size: clamp(1.6875rem, 3vw, 2.375rem); }
+.detail p { margin-bottom: .5rem; }
+.detail a { text-decoration: underline; }
+
+.trialTable {
+  display: table;
+  width: min(100%, 40rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.trialTable caption {
+  padding-bottom: .5rem;
+  text-align: left;
+  color: var(--museum-muted);
+  font-size: .875rem;
+}
+
+.trialTable th, .trialTable td {
+  padding: .55rem clamp(.25rem, 1.2vw, .875rem);
+  text-align: right;
+}
+
+.trialTable th:first-child { text-align: left; }
+
 @media (max-width: 740px) {
   .page { width: calc(100% - 2.25rem); padding-top: 1rem; }
   .titleRow { flex-direction: column; align-items: start; margin-block: .95rem; }
-  .plate, .studyGrid { grid-template-columns: 1fr; }
+  .plate, .studyGrid, .detail { grid-template-columns: 1fr; }
   .plateText, .compactSpecimen .plateText { padding: 1.125rem; }
   .specimenImage { max-height: 17.5rem; }
   .sectionHead { margin-top: 1.375rem; }

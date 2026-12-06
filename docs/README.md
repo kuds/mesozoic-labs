@@ -35,10 +35,14 @@ past a couple of files get their own subdirectory (`investigations/`,
   guide for the #540/#541 pilot pipeline (2026-09-15), command line only since
   the notebook-only PR-12 slice (D-D13); pilot outputs are evaluation-only
   (D-D9) until the nodes are re-homed as manifest nodes (consolidation PR-11).
-- [SPECIES_CATALOG.md](SPECIES_CATALOG.md) — the generated species catalog:
-  every species' specifications, current stages with their budgets and gates,
-  success definitions, and the provenance-labelled historical run summaries;
-  written whole by `python -m environments.shared.species_catalog`, never by hand.
+- [SPECIES_CATALOG.md](SPECIES_CATALOG.md) lists the **registered training environments**, with their
+  specifications, stage budgets, gates, success definitions and historical run summaries.
+  `python -m environments.shared.species_catalog` generates the whole file.
+- [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) covers marine animals and the physics
+  of their simulated tasks. The [*Nanaimoteuthis* experiment](../examples/nanaimoteuthis_haggarti/README.md)
+  measures open-water swimming and turning. The [*Keuppia* experiment](../examples/keuppia_levante/README.md)
+  measures a tendon-driven arm on a dry bench. Each includes a scripted replay and reproduction commands.
+  The [contributor guide](../CONTRIBUTING.md#adding-a-marine-reference) describes how to add another sea animal.
 - [SPECIES_NAMING.md](SPECIES_NAMING.md) — the species IDs, the
   embodiments and the one rule that derives every model identifier from the
   pair (species, embodiment); the display names that
@@ -159,6 +163,14 @@ removal and the command-driven walk; its appended status of 2026-11-25,
 decision D-D63 (7), marks each of its 141 findings addressed, moot or open on
 that day's tree; its 110 open findings are folded into KNOWN_ISSUES by
 decision D-D65 (4), as its addendum of 2026-11-26 records),
+[TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)
+(2026-12-05, an independent engineering review of the 60 cm Triceratops build
+at build commit `24e79822` and `main` `15738acc`: standing, walking, actuation,
+mechanical design, simulation fidelity, the stance rounds, cost, schedule and
+safety, with a second reviewer re-checking 79 of the 91 findings, then three
+whole-robot configurations tested on a realistic drive model and attacked;
+simulation and desk work only, nothing built; the findings that concern this
+repository's pipeline are in KNOWN_ISSUES),
 [CODE_REVIEW.md](reviews/CODE_REVIEW.md) (superseded). Open findings live in
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md), not here.
 

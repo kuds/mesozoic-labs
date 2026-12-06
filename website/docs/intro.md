@@ -9,20 +9,20 @@ slug: /
 
 ## What is Mesozoic Labs?
 
-These docs cover the simulation tools behind the [animal collection](/animals). We use articulated MuJoCo models to study balance, locomotion and species-specific behaviors. The anatomical models simplify body proportions and joints for these experiments. The [Triceratops project](/animals/triceratops) shows how an anatomical study informs a robot design.
+These docs cover the simulation tools behind the [animal collection](/animals). We use articulated MuJoCo models to study how animals walk, swim and control their limbs. In water, a giant finned octopus steers with paired fins. On a dry tabletop, a smaller octopus robot curls one arm with three tendons. Both trials have replays and measurements in [Aquatic models](/docs/aquatic-models).
 
 ## Key Features
 
-- **Physics-Based Models** - Articulated MuJoCo models inspired by dinosaur morphology
+- **Physics-Based Models** - Articulated MuJoCo models inspired by Mesozoic animals
 - **Reinforcement Learning** - PPO and SAC algorithms for training locomotion
 - **Behavior Recipes** - Models train the behaviors in their own stage graph, including stance and walk, declared in `configs/<species>/<embodiment>/stages.toml`
 - **Eight training models across seven species** - Anatomical models of T-Rex, Velociraptor, Brachiosaurus, Dibothrosuchus, Compsognathus and Allosaurus, plus the Compsognathus robot and the 60 cm Triceratops robot. Each model has a species and an embodiment (`anatomical` or `robot`)
 - **Sim-to-Real Roadmap** - Planned hardware, system-identification, and transfer experiments; not yet validated
 - **Open Source** - Fully open codebase for research and education
 
-The [eight-animal collection](/animals) also includes separate [Triceratops](/animals/triceratops) and [Stegosaurus](/animals/stegosaurus) studies.
+The [animal collection](/animals) also includes scripted [Triceratops](/animals/triceratops) and [Stegosaurus](/animals/stegosaurus) studies alongside the [Nanaimoteuthis swimmer](/animals/nanaimoteuthis_haggarti) and [Keuppia tabletop model](/animals/keuppia_levante).
 
-## Species Catalog and Published Results
+## Training catalog and published policy results
 
 The model pages render observation and action dimensions, compiled-model facts,
 current curriculum stages, and published result summaries from the generated
@@ -40,7 +40,7 @@ gate kind certifies:
 - [Allosaurus fragilis (Anatomical)](/docs/models/allosaurus_fragilis/anatomical)
 - [Triceratops horridus (Robot)](/docs/models/triceratops_horridus/robot)
 
-No result summary is published at present: the historical ladder runs,
+No training result summary is published at present: the historical ladder runs,
 which had no per-deliverable records and were marked unverified, were
 deleted with the hunt nodes their last stage trained (decision D-D59), and
 their schema is retired (decision D-D63). A published result certifies at
