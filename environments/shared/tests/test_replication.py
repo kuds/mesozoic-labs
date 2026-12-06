@@ -295,3 +295,23 @@ def test_a_pre_d_a21_node_derives_its_own_recipe_digest(log_base: Path) -> None:
     assert discover_replicates_for_run(this_run, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant()) == {
         "1": [{"run_id": "20260902_120000", "training_seed": 43}]
     }
+
+
+def test_a_sibling_passed_on_the_best_in_training_evaluation_is_skipped(log_base: Path, caplog: Any) -> None:
+    """A reward_and_length/v1 PASS read off best_eval_reward (the removed fallback) is no replicate."""
+    curriculum = {
+        "gate_kind": "reward_and_length/v1",
+        "gate_schema_version": 1,
+        "min_avg_reward": 2000.0,
+        "required_consecutive": 3,
+    }
+    digest = hyperparameters_sha256({"ppo_kwargs": RECIPE, "curriculum_kwargs": curriculum}, "PPO")
+    gate = gate_config_sha256(gate_config_view(curriculum))
+    this_run = _run(log_base, "20260901_120000", seed=42, curriculum=curriculum)
+    _run(log_base, "20260902_120000", seed=43, curriculum=curriculum, stage_result={"best_eval_reward": 2010.0})
+    _run(log_base, "20260903_120000", seed=44, curriculum=curriculum, stage_result={"best_model_reward": 2010.0})
+
+    with caplog.at_level(logging.INFO, logger="environments.shared.replication"):
+        replicates = _discover(this_run, gate_sha256=gate, hyperparameters_sha256=digest)
+    assert [replicate["run_id"] for replicate in replicates] == ["20260903_120000"]
+    assert any("min_avg_reward without best_model_reward" in record.getMessage() for record in caplog.records)

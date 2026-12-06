@@ -156,7 +156,8 @@ was judged under —
 `gate_sha256`, its digest (decision D-A22) — which reuse rule 7 compares with
 the reusing run's gate; a verdict written before D-A22 lacks both and is not
 a trunk until re-backfilled with `--force` (`--gate current` after a threshold
-edit, for a `reward_and_length/v1` directory) — never, in a run whose bundle
+edit, for a `reward_and_length/v1` directory that holds `evaluation_selected.csv`)
+— never, in a run whose bundle
 is `complete`, whose verdicts stay as published (decision D-B8 as amended
 2026-11-24) — and a copied verdict whose
 `gate_sha256` is not the digest of its `gate` block fails the audit.

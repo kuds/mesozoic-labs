@@ -414,7 +414,11 @@ no `gate_sha256` and is refused by rule 7. `--gate recorded` (the default) judge
 `stage_config.json` recorded and digests it; `--gate current` judges under
 the checkout's block for the stage and digests that one, the re-judge path
 after a threshold edit for a `reward_and_length/v1` directory, whose episode
-rows are re-aggregated under the new floors. A `stance_quality/v1` verdict is
+rows (`evaluation_selected.csv`, the post-training panel on its handoff) are
+re-aggregated under the new floors. A `reward_and_length/v1` directory without
+that file is refused: `evaluations.npz` holds only in-training evaluations,
+whose best mean is biased upward and is report-only, and only the notebook's
+judge writes the panel. A `stance_quality/v1` verdict is
 read off `stance_gate_report.json` and re-derives nothing, so the tool refuses
 a report whose recorded `thresholds` are not the ones being judged under
 (under either `--gate`): a stance directory whose rail moved is re-judged
@@ -759,7 +763,9 @@ one), and it writes into its own `--output-dir` — by default
 root — not into a `<run>/01_stance/`
 layout. A hand-chained ladder therefore cannot be passed as `--trunk-from`
 until each stage directory has been re-judged from its recorded evidence
-with the backfill tool above.
+with the backfill tool above. A `reward_and_length/v1` stage has no such
+evidence (`train` writes no `evaluation_selected.csv`), so it is re-judged
+through the notebook's JUDGE branch instead.
 
 Refusals:
 
@@ -963,7 +969,7 @@ thresholds. That one fact decides what an edit does to a trunked run:
 |---|---|---|
 | Algorithm block (`[ppo]`, `[sac]`, `warmup_` / `ramp_` shaping) | unchanged | Reuses the old certified checkpoint unless the node is the run's target or `--retrain-from` / `RETRAIN_FROM` covers it. The reuse prints a warning naming the differing keys (`ppo.learning_rate`, `shaping.warmup_timesteps`) and pointing at the retrain knob — never a refusal. |
 | Environment block (`[env]`, pushes, plant) | changes | Rule 3 refuses the old checkpoint; the node and everything below it retrain. Older checkpoints stay valid in the runs that certified them. |
-| Gate thresholds | unchanged | Rule 7 refuses the old verdict, naming the thresholds that differ (`gate_sha256` no longer matches). Re-judge the directory under the current gate — the notebook JUDGE branch / `generate_stage_artifacts`, or `backfill_gate_verdict.py --force --gate current` for a `reward_and_length/v1` directory — never retrain; until then a trunked run trains the node itself. A run whose bundle is `complete` is never re-judged in place, so for its verdict the trunked run's training is the only route. |
+| Gate thresholds | unchanged | Rule 7 refuses the old verdict, naming the thresholds that differ (`gate_sha256` no longer matches). Re-judge the directory under the current gate — the notebook JUDGE branch / `generate_stage_artifacts`, or `backfill_gate_verdict.py --force --gate current` for a `reward_and_length/v1` directory that holds `evaluation_selected.csv` — never retrain; until then a trunked run trains the node itself. A run whose bundle is `complete` is never re-judged in place, so for its verdict the trunked run's training is the only route. |
 
 Two variants of one node are two runs: writing into a stage directory that
 already records a node is refused, so give each variant a fresh

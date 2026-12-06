@@ -513,7 +513,8 @@ block you edited. The task digest a verdict is bound to covers the effective
    trunked run then trains the node itself. The remedy is a re-judge under
    the current gate — the notebook JUDGE branch / `generate_stage_artifacts`,
    or `backfill_gate_verdict.py --force --gate current` for a
-   `reward_and_length/v1` directory — never a retrain, except for a run
+   `reward_and_length/v1` directory that holds `evaluation_selected.csv` (the
+   notebook's judge writes it) — never a retrain, except for a run
    whose bundle is `complete`: it is immutable and never re-judged in place,
    so the trunked run's own training of the node is the remedy there.
 
