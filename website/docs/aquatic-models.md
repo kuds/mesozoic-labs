@@ -5,7 +5,7 @@ description: Run the scripted Nanaimoteuthis fin and Keuppia tendon trials in Mu
 
 # Aquatic models
 
-Two marine cephalopods answer different engineering questions. Can a pair of fins propel and steer an 8 m animal through still water? Can tendons curl and release a life-size octopus arm on a tabletop? Both experiments run directly in MuJoCo with scripted actuators. You can inspect the models and reproduce the measurements before developing a learning task.
+Two marine cephalopods answer different engineering questions. Can a pair of fins propel and steer an 8 m animal through still water? Can tendons curl and release a life-size octopus arm on a tabletop? Both experiments include a scripted MuJoCo reference and a focused Gymnasium task. You can reproduce the reference motion and then train a policy on fin steering or tabletop arm positioning.
 
 | Model | What the trial measures | Watch |
 | --- | --- | --- |
@@ -68,6 +68,17 @@ For fully submerged models, include `../shared/still_seawater.xml` from an MJCF 
 
 A new swimmer can pass its compiled MJCF, body name and controller to `examples.shared.open_water.sample_swimmer(model, root_body, control, seconds)`. The body must contain the moving animal as its subtree and face along local +X. The controller receives `(model, data)` and sets actuator commands each physics step. The returned trace contains poses for replay, and `trace.metrics()` reports displacement, turn angle, depth change and peak simultaneous contacts. Record a neutral control and a fluid-off run alongside the commanded motions. Set tolerances for the new body size and stroke period.
 
-### Training a swimming policy
+### Train the preliminary control tasks
 
-The cephalopod trials use prescribed commands. To train a swimmer, wrap the free-body model in a Gymnasium environment with a reset pose and actions mapped to the fin actuators. Supply body-frame velocity, depth error, angular velocity, joint state and the requested heading or turn rate. Start with repeated straight swims, then vary the heading command. Score forward progress, heading and depth tracking over each rollout, and compare the policy with the scripted baseline from the same starting poses. A crawling policy would instead need a load-bearing surface and observations of arm contact. The site's [training recipes](/docs/training/recipes) describe the registered land environments.
+The giant's policy steers a prescribed fin stroke toward a bearing within ±15°. It has 12 seconds to swim forward and hold that bearing. Keuppia's policy pulls one tendon or an opposing pair to reach a lateral tip target within ±40 mm on a dry tabletop. Its action is capped at 0.22 N per line. These are standalone research tasks in the source checkout. The SB3 species dropdown covers the registered land environments.
+
+Install the training dependencies from the repository root with `python -m pip install -c constraints.txt -e ".[train]"`. Construct either environment directly and pass it to Stable-Baselines3:
+
+```python
+from stable_baselines3 import PPO
+from examples.keuppia_levante.training import TendonReachEnv
+from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
+
+env = TendonReachEnv()  # Use FinHeadingEnv() for the swimmer.
+policy = PPO("MlpPolicy", env, device="cpu")
+```
