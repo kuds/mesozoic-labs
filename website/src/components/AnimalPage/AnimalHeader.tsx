@@ -8,6 +8,7 @@ interface AnimalHeaderProps {
   scientificName: string;
   classification: string;
   collection: string;
+  collectionTo?: string;
   modelLabel: string;
   title: string;
   description: string;
@@ -20,7 +21,7 @@ interface AnimalHeaderProps {
 }
 
 export function AnimalHeader({
-  name, scientificName, classification, collection, modelLabel, title, description,
+  name, scientificName, classification, collection, collectionTo, modelLabel, title, description,
   image, alt, caption, source, sourceLabel = 'Model source', compact = false,
 }: AnimalHeaderProps) {
   const motion = useTurntableMotion();
@@ -28,7 +29,8 @@ export function AnimalHeader({
     <>
       <div className={styles.breadcrumb}>
         <Link to="/animals">Animal collection</Link>
-        <span aria-hidden="true"> / </span>{collection}
+        <span aria-hidden="true"> / </span>
+        {collectionTo ? <Link to={collectionTo}>{collection}</Link> : collection}
       </div>
       <div className={styles.titleRow}>
         <div>

@@ -14,7 +14,7 @@ A **model** is the pair (species, embodiment); in code it is a `ModelId`
 (`model` means a policy or an MjModel). There are no aliases: machine
 interfaces accept the canonical IDs only.
 
-`configs/species_manifest.toml` owns the species, their embodiments and the
+`configs/species_manifest.toml` owns the registered species, their embodiments and the
 display names. A species display name is the binomial in scientific form:
 the genus capitalized, the epithet lowercase ("Tyrannosaurus rex",
 "Compsognathus longipes"), plain text in the manifest, never capitalized
@@ -44,6 +44,13 @@ normalization statistics and checkpoint identity; the two Compsognathus models
 share their species' base class, task, rewards and stage graph. The Triceratops
 robot is its species' only model: the adult anatomical study in
 `examples/triceratops_horridus` is not in the manifest.
+
+Standalone experiments also use the binomial in their directory names. For
+example, [*Nanaimoteuthis haggarti*](../examples/nanaimoteuthis_haggarti/README.md)
+and [*Keuppia levante*](../examples/keuppia_levante/README.md) currently run as
+scripted MuJoCo examples. Their animal profiles use `/animals/<genus>_<epithet>`.
+Reserve Gymnasium IDs and entries in the table above for registered training
+environments. [Adding a marine reference](../CONTRIBUTING.md#adding-a-marine-reference)
 
 ## One rule names everything
 

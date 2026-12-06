@@ -1,4 +1,10 @@
-# Reusing the walking courses
+# Shared physics and measurements
+
+Use the [walking courses](#reusing-the-walking-courses) for terrain and foot-contact experiments.
+For a free swimmer, start with the [submerged physics and trajectory measurements](#add-another-fully-submerged-animal).
+The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) also covers dry experiments with marine animal designs.
+
+## Reusing the walking courses
 
 The shared helpers build MuJoCo terrain, issue timed curvature commands and measure foot contact and body motion. Each species supplies its MJCF, foot collision geoms, controller, and acceptance criteria. The working examples below run from a source checkout with MuJoCo and NumPy installed.
 
@@ -78,3 +84,24 @@ The first recorded arc position, its heading and the signed radius define the re
 ## Choose species-specific limits
 
 Set course radius, entry time, slope and obstacle size for the animal's stride and body scale. Specify which contacts count as support, the minimum clearance for a step, expected footfall order and acceptable pad slip and path error. For example, the Triceratops tests look for sustained three-foot support and a lateral-sequence walk. A biped needs its own support and phase criteria. Keep thresholds, reported results and any controller adjustments with the species so the same physical measurements can serve different gaits. [Triceratops course definitions](../triceratops_horridus/courses.py) · [Triceratops terrain checks](../triceratops_horridus/check_terrain.py)
+
+## Add another fully submerged animal
+
+Include [still_seawater.xml](still_seawater.xml) in the species MJCF. It sets the fluid density (1,025 kg/m³),
+dynamic viscosity (0.00105 Pa·s), and zero current. MuJoCo applies these properties globally. A dry robot or
+a land animal uses its own scene. A seafloor crawler can combine this water with physical terrain and contact
+measurements. A shoreline or partial submersion needs a separate treatment of the displaced volume and drag
+of the immersed parts.
+
+The species owns the body, masses, buoyancy assumptions, fluid geoms, and actuators. Specify ellipsoid
+fluid forces on body or appendage geoms where appropriate. Give decorative overlapping geoms zero
+fluid coefficients when a body already has a hydrodynamic proxy. For the reference swimmer, gravity
+compensation approximates neutral buoyancy independently for each link. A model with measured displacement
+and a separate center of buoyancy should apply that force and torque explicitly.
+
+For a free swimmer with local +X forward, pass its swimming-root body name, fin or limb controller, and
+duration to [sample_swimmer](open_water.py). The trace records the whole subtree's center of mass, body heading,
+contacts and poses; its metrics use the initial horizontal heading and report depth excursion separately.
+Keep propulsion tests, turning targets and pass criteria with the animal. Walking footfall and clearance
+criteria remain appropriate for terrestrial walking. See the [paired-fin experiment](../nanaimoteuthis_haggarti/README.md)
+and the [MuJoCo fluid-force reference](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html).

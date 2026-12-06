@@ -45,6 +45,32 @@
   line-height: 1.55;
 }
 
+.habitats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  padding-bottom: .875rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--museum-rule);
+}
+
+.habitats span {
+  margin-right: .375rem;
+  font: .8125rem var(--museum-mono);
+  color: var(--museum-muted);
+}
+
+.habitats a {
+  padding: .375rem .75rem;
+  color: var(--museum-green);
+}
+
+.habitats a[aria-current='page'] {
+  background: var(--museum-green);
+  color: var(--museum-paper);
+}
+
 .catalog {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

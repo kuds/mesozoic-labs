@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] — Into the Wild (v0.4.0)
 
 ### Added
+
+- Two marine cephalopod [MuJoCo examples](README.md#marine-animal-examples) include measured trials and replays.
+  The 8 m *Nanaimoteuthis haggarti* swims straight and turns in still water using scripted fin strokes.
+  The life-size *Keuppia levante* robot curls and releases a tendon-driven arm on a dry tabletop.
+  The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) explains how to extend these experiments.
 - **The stance certificate and the recovery hand on the checkpoint their gate's
   statistic chooses (decision D-D80).** A `stance_quality_heading/v1` or
   `recovery_quality/v1` stage now chooses among `robust_best_model`,
