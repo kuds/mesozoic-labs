@@ -25,7 +25,8 @@ re-rendering.
 - **The pull request's API is sound.** Both environments pass the Gymnasium and SB3 checkers, reset
   deterministically and refuse malformed actions. Their scripted controllers succeed on every goal of a dense
   grid. PPO at 16,384 decisions reached 6 of 6 signed goals on both tasks with two seeds. The swimmer's
-  success test, though, also passes turns made without any feedback (PR-7).
+  success test, though, also passes turns made without any feedback (PR-7). With a turn-rate bound added,
+  its PPO policies need 65,536 decisions to hold every goal (section 1.4).
 - **The tabletop "hold" was a creep.** MuJoCo's default soft friction lets the arm slide at a speed
   proportional to its load. Under the scripted controller the tip was still moving 0.4–0.6 mm/s through the
   scored second, so success depended on where the episode stopped. `impratio` 1000 gives a true stick.
@@ -88,11 +89,17 @@ rows use its success test with the turn-rate bound, and its runs went four at a 
 | Tabletop | 16,384 | 1 | 6/6 | 0.21–1.76 mm | 0.034 mm/s | 6/6 | 0.95–3.19 mm | 1.8 min |
 | Swimmer | 16,384 | 0 | 2/6 | 0.79–3.02° | 1.16°/s | 6/6 | 0.29–0.98° | 4.3 min |
 | Swimmer | 16,384 | 1 | 3/6 | 0.17–1.25° | 0.81°/s | 6/6 | 0.29–0.98° | 4.3 min |
+| Swimmer | 65,536 | 0 | 6/6 | 0.16–0.33° | 0.35°/s | 6/6 | 0.29–0.98° | 14.8 min |
+| Swimmer | 65,536 | 1 | 6/6 | 0.04–0.58° | 0.43°/s | 6/6 | 0.29–0.98° | 14.7 min |
 
 Every tabletop policy reached all six goals and held still, closer than the scripted controller, whose
 breakaway feedforward is fixed. At 16,384 decisions the swimmer policies reach 2 and 3 of 6. They hold the
 bearing within 4° but are still turning at the end, at up to 1.16°/s against the 0.5°/s bound (PR-7). They are
-the same policies the earlier runs trained, which scored 6/6 under the old test.
+the same policies the earlier runs trained, which scored 6/6 under the old test. At 65,536 decisions, with the
+reward unchanged, both seeds reach 6/6, holding within 0.58° and closer than the scripted controller. Seed 1's
++13.5° hold turns at 0.435°/s, close to the bound. A yaw-rate penalty in the reward did not help at 16,384
+decisions: with a penalty of 1/15 or 0.3 per °/s the seeds still reached only 2 or 3 of 6 (measured once); the
+training budget did.
 
 ## 2. *Nanaimoteuthis* swimmer
 

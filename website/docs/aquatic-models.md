@@ -81,14 +81,14 @@ The tabletop task changes two settings of the reference model. It raises `imprat
 
 The swimmer's turning partly relies on the added-mass simplification described above. Holding a full action for 12 seconds turns this model about 20°, and about 13° once the missing term is added, so the ±15° targets sit near the edge of reach.
 
-Install the training dependencies from the repository root with `python -m pip install -c constraints.txt -e ".[train]"`. The following commands train PPO for 16,384 decisions. They then score the policy and the scripted feedback controller on six signed targets, at a third, two thirds and nine tenths of each bound, and print JSON.
+Install the training dependencies from the repository root with `python -m pip install -c constraints.txt -e ".[train]"`. The following commands train PPO for 16,384 decisions on the tabletop and 65,536 on the swimmer, which needs the larger budget to hold a bearing still. They then score the policy and the scripted feedback controller on six signed targets, at a third, two thirds and nine tenths of each bound, and print JSON.
 
 ```bash
 python -m examples.shared.train_marine keuppia_levante --seed 0
-python -m examples.shared.train_marine nanaimoteuthis_haggarti --seed 0
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --seed 0 --timesteps 65536
 ```
 
-On one CPU core a run takes about 2 minutes for the tabletop and 4 minutes for the swimmer. The script runs PyTorch on one thread, so a seed gives the same JSON on a machine whatever its core count. In the [cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md#14-ppo-with-the-distilled-tasks)'s runs, every tabletop policy reached all six targets, holding within 2 mm with the tip still. At 16,384 decisions the swimmer policies reached only 2 and 3 of 6: they found each bearing but were still turning at the end.
+On one CPU core a run takes about 2 minutes for the tabletop and 15 minutes for the swimmer. The script runs PyTorch on one thread, so a seed gives the same JSON on a machine whatever its core count. In the [cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md#14-ppo-with-the-distilled-tasks)'s runs, every tabletop policy reached all six targets, holding within 2 mm with the tip still. At 16,384 decisions the swimmer policies reached only 2 and 3 of 6: they found each bearing but were still turning at the end. At 65,536 decisions both swimmer seeds reached all six bearings and held them within 0.6°.
 
 To train with your own settings, construct an environment directly. Run this in `python` or a notebook started at the repository root, because `examples` is part of the source checkout and is not installed:
 
