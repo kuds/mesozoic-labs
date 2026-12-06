@@ -12,20 +12,27 @@ from .validate import MODEL_PATH
 
 
 class FinHeadingEnv(MarinePilotEnv):
-    """Swim forward and acquire a small target bearing in still water."""
+    """Swim forward and acquire a small target bearing in still water.
 
-    limit_deg = 15.0
+    The action shrinks the inside fin's pitch command, as the scripted turns do. About a third of that
+    yaw authority comes from MuJoCo's velocity-dependent added-mass force on the fins; the engine omits
+    the matching acceleration term. Holding a full action for 12 s turns this model about 20 degrees,
+    and about 13 degrees once the omitted term is added, so the ±15 degree goals sit near the edge of
+    what the stroke can reach.
+    """
+
+    goal_key = "target_heading_deg"
+    goal_limit = 15.0
 
     def __init__(self):
-        super().__init__(MODEL_PATH, obs_size=9, decision_dt=0.20, duration=12.0)
+        super().__init__(mujoco.MjModel.from_xml_path(str(MODEL_PATH)), obs_size=9, decision_dt=0.20, duration=12.0)
         self._mantle = self.data.body("mantle")
 
     def _heading(self):
         forward = self._mantle.xmat.reshape(3, 3)[:, 0]
         return degrees(atan2(forward[1], forward[0]))
 
-    def _reset_task(self, options):
-        self.target_heading_deg = self.target(options, "target_heading_deg", self.limit_deg)
+    def _reset_task(self):
         mujoco.mj_forward(self.model, self.data)
         self.origin = self._mantle.subtree_com.copy()
         self.previous_forward = 0.0
@@ -47,17 +54,17 @@ class FinHeadingEnv(MarinePilotEnv):
         forward, lateral, vertical = self._mantle.subtree_com - self.origin
         self.peak_vertical = max(abs(vertical), self.peak_vertical)
         heading = self._heading()
-        error = (self.target_heading_deg - heading + 180) % 360 - 180
+        error = (self.goal - heading + 180) % 360 - 180
         turn_rate = ((heading - self.previous_heading + 180) % 360 - 180) / self.decision_dt
         speed = (forward - self.previous_forward) / self.decision_dt
         phase = 2 * pi * self.data.time / STROKE_PERIOD
         obs = np.array(
             [
-                error / self.limit_deg,
+                error / self.goal_limit,
                 turn_rate / 3,
                 speed / 0.25,
                 vertical / 0.25,
-                self.target_heading_deg / self.limit_deg,
+                self.goal / self.goal_limit,
                 sin(phase),
                 cos(phase),
                 self.action,
@@ -66,7 +73,7 @@ class FinHeadingEnv(MarinePilotEnv):
             dtype=np.float32,
         )
         info = {
-            "target_heading_deg": self.target_heading_deg,
+            "target_heading_deg": self.goal,
             "heading_deg": float(heading),
             "error_deg": error,
             "yaw_rate_deg_s": float(turn_rate),
@@ -81,7 +88,7 @@ class FinHeadingEnv(MarinePilotEnv):
     def _reward(self, info):
         return (
             1
-            - abs(info["error_deg"]) / self.limit_deg
+            - abs(info["error_deg"]) / self.goal_limit
             + 0.15 * info["forward_speed_m_s"] / 0.25
             - 0.1 * abs(info["vertical_m"])
         )

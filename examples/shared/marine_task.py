@@ -1,7 +1,6 @@
 """Shared Gymnasium episode accounting for the two experimental control tasks."""
 
 from collections import deque
-from pathlib import Path
 
 import gymnasium as gym
 import mujoco
@@ -10,22 +9,30 @@ from gymnasium import spaces
 
 
 class MarinePilotEnv(gym.Env):
-    """One bounded action per decision, with a one-second tracking evaluation window."""
+    """One bounded action per decision toward a signed goal, judged over the episode's final second.
+
+    A subclass names its goal option (``goal_key``) and bound (``goal_limit``), builds its model, and
+    implements ``_reset_task``, ``_advance``, ``_measure``, ``_reward``, ``_successful`` and the
+    ``scripted_action`` baseline.
+    """
 
     metadata = {"render_modes": []}
+    goal_key: str
+    goal_limit: float
 
-    def __init__(self, model_path: Path, obs_size: int, decision_dt: float, duration: float):
-        self.model = mujoco.MjModel.from_xml_path(str(model_path))
-        self.data = mujoco.MjData(self.model)
+    def __init__(self, model: mujoco.MjModel, obs_size: int, decision_dt: float, duration: float):
+        self.model = model
+        self.data = mujoco.MjData(model)
         self.decision_dt = decision_dt
-        self.substeps = round(decision_dt / self.model.opt.timestep)
+        self.substeps = round(decision_dt / model.opt.timestep)
         self.max_steps = round(duration / decision_dt)
         self.recent_errors: deque[float] = deque(maxlen=round(1 / decision_dt))
         self.action_space = spaces.Box(-1.0, 1.0, (1,), np.float32)
         self.observation_space = spaces.Box(-np.inf, np.inf, (obs_size,), np.float32)
         self._active = False
 
-    def target(self, options, key, limit):
+    def _goal(self, options) -> float:
+        key, limit = self.goal_key, self.goal_limit
         if options and set(options) - {key}:
             raise ValueError(f"Expected only {key} in reset options")
         value = float(options[key]) if options and key in options else self.np_random.uniform(-limit, limit)
@@ -33,14 +40,19 @@ class MarinePilotEnv(gym.Env):
             raise ValueError(f"{key} must be finite and within ±{limit}")
         return value
 
+    def scripted_action(self) -> np.ndarray:
+        """The hand-written controller's action for the current state: the baseline a policy must match."""
+        raise NotImplementedError
+
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         self._active = False
         self.steps = 0
         self.action = 0.0
         self.recent_errors.clear()
+        self.goal = self._goal(options)
         mujoco.mj_resetData(self.model, self.data)
-        self._reset_task(options)
+        self._reset_task()
         self.last_obs, self.last_info, _ = self._measure()
         self._active = True
         return self.last_obs.copy(), {**self.last_info, "physics_failure": False, "is_success": False}
