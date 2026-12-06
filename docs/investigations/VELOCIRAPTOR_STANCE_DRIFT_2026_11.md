@@ -112,6 +112,20 @@ A run's `01_stance/stage_config.json` records the task and recipe digests, so ch
 A run launched with `CRITIC_PHASE = False` records arm A's 637ec12d or arm B's 18fa72a2 instead; it is not one of
 these screens.
 
+The launch refs below also carry PR #714 (main 9349cd56). It changes how each physics substep checks for a ground
+strike: a cached lookup table replaces two `np.isin` calls. No digest or number moves:
+
+- trained from seed 43 for 8,192 steps with the critic phase on, arm A's first ref (ae95d3a2) and its rebuilt
+  ref (40379991) wrote the same policy and optimizer weights, normalisation statistics, `evaluations.npz`,
+  `gate_progress.npz`, `diagnostics.npz`, `train_episodes.csv`, `eval_episodes.csv` and `policy_probe.npz`
+  (all but its wall-clock `bank_build_seconds`);
+- `stance_gate_report.py --episodes 8` on that run's final checkpoint wrote the same report at both refs;
+- random-action rollouts that include ground strikes stepped bit for bit alike on both arms' old and new refs.
+
+It only saves time. On a 4-core sandbox, 106,496 steps of arm A's training plus one 40-episode evaluation took 229
+and 252 s at 40379991 against 261 and 268 s at ae95d3a2 (two interleaved pairs), 6-12 % less. On an L4 that would
+be about 7-15 minutes of a 2M screen if Colab splits its time the same way; this was not measured on Colab.
+
 Arm A's statue, measured with `zero_action_baseline.py --model-id velociraptor_mongoliensis anatomical
 --episodes 40 --seed 3042`, scores **3728.36 ± 14.29**, 40/40 at the horizon:
 
@@ -134,7 +148,7 @@ Run four Colab sessions, two at a time, with these settings. Seeds 43 and 44 are
 certification takes two seeds the screens did not train.
 
 ```python
-REPO_REF = "ae95d3a23a1a827f1c24f258c2170fbe29bdf101"   # arm A; arm B: "ca6c37cddbfb67721800260181501cc42ebea0f3"
+REPO_REF = "40379991c05f9a7ba7dbb0b44122b41312051237"   # arm A; arm B: "760d287121a9f9bf0e836a37acca1a659a4e4aa7"
 SPECIES = "velociraptor_mongoliensis"
 EMBODIMENT = "anatomical"
 ALGORITHM = "ppo"
@@ -150,7 +164,8 @@ QUICK_TEST = False
 
 `REPO_REF` takes the full 40-character sha: the notebook fetches it by name, and a short sha is not a ref. A later
 commit on this branch that leaves the configs alone trains the same arm; the judge reads the arm from the run's
-recorded digests, not from the commit.
+recorded digests, not from the commit. The first refs, ae95d3a23a1a827f1c24f258c2170fbe29bdf101 (A) and
+ca6c37cddbfb67721800260181501cc42ebea0f3 (B), train the same arms without PR #714's lookup table.
 
 Leave `[curriculum] timesteps` at 11M and stop the session once `models/stage1_2000000_steps.zip` is saved,
 about 2 h on an L4. A shorter budget would compress the cosine learning rate and flatter the arm. The archive rule
