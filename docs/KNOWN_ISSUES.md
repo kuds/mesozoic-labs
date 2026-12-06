@@ -3395,7 +3395,10 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
 - **MEDIUM** — **one tendon guide per link makes the distal moment arms depend on angle.** At the trial's
   curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
-  the neutral moment arms. (2026-12 cephalopod physics review: K5)
+  the neutral moment arms. Either shortens line A's full pull in `TendonReachEnv` from 56.2 to 49.5 or
+  47.6 mm, short of the task's 55 mm largest move (the scripted controller then holds 29 or 24 of the 30
+  evaluation episodes), so the task's goal and start bounds need re-baselining with it. (2026-12 cephalopod
+  physics review: K5)
 - **LOW** — **the marine training tasks require reading the error once, not continuous feedback.** Each
   episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop), and a fixed
   command schedule makes the same move from every start, so a schedule that ignores the error holds a goal

@@ -52,7 +52,7 @@ re-rendering.
 | --- | --- |
 | `gymnasium.utils.env_checker.check_env`, `stable_baselines3.common.env_checker.check_env` | Pass for both tasks; only the expected warning about unbounded observation boxes |
 | Seeded reset, repeatability, malformed actions, physics-failure path | Covered by the pull request's tests; all pass |
-| Scripted controller over a dense goal grid | Tabletop 17/17 goals in ±40 mm (hold error ≤ 2.4 mm; ≤ 3.6 mm in the distilled task); swimmer 11/11 in ±15° (≤ 1.21°) |
+| Scripted controller over a dense goal grid | Tabletop 17/17 goals in ±40 mm (hold error ≤ 2.4 mm; ≤ 3.6 mm with the distilled task's friction from the fixed start); swimmer 11/11 in ±15° (≤ 1.21°) |
 | Step cost | Tabletop 100 decisions/s, swimmer 85 decisions/s on one core |
 | PPO, 16,384 decisions, seeds 0 and 1, goals ±⅓, ±⅔, ±0.9 of the bound | 6/6 on every run. One swimmer seed held −13.5° with a 3.0° error and still passed the 4° threshold |
 | Merge onto `main` at `9349cd5` | Clean |
@@ -90,7 +90,7 @@ re-rendering.
 **Random starts (the current tasks).** Each controller runs 30 episodes: the six signed goals, each from the
 five pinned starts. The runs shared a four-core machine with up to five other jobs:
 
-| Task | Decisions | Seed | Policy | Policy hold error | Policy's largest final-second mean speed | Scripted | Scripted hold error | Wall time |
+| Task | Decisions | Seed | Policy | Policy hold error | Policy's largest final-second mean speed or yaw rate | Scripted | Scripted hold error | Wall time |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tabletop | 16,384 | 0 | 29/30 | 0.02–5.003 mm | 0.282 mm/s | 30/30 | 0.02–3.58 mm | 2.0 min |
 | Tabletop | 16,384 | 1 | 30/30 | 0.22–2.90 mm | 0.153 mm/s | 30/30 | 0.02–3.58 mm | 2.0 min |
@@ -102,16 +102,17 @@ five pinned starts. The runs shared a four-core machine with up to five other jo
 Both tabletop seeds learned the random-start task at 16,384 decisions. Seed 0 missed one episode, goal +27 mm
 from start +11.25 mm, holding 5.003 mm against the 5 mm tolerance. That 15.75 mm move from the arm's rest lies
 in the band where the scripted controller also holds least closely. At 16,384 decisions the swimmer policies held
-28 and 22 of 30. Every miss was a still hold just outside the 1° tolerance (1.05–1.50°, turning at most
-0.20°/s), mostly at goals of −5.33° and −7.2°. Those policies steer by the error, since a policy that ignores it
+28 and 22 of 30. Every miss was a still hold outside the 1° tolerance (1.05–1.50°, turning at most 0.20°/s),
+nine of the ten at goals of −5.33° and −7.2°. Those policies steer by the error, since a policy that ignores it
 holds at most 6 of 30, but they do not settle close enough. At 65,536 decisions both swimmer seeds held all 30,
-within 0.12° and turning at most 0.25°/s, about as close as the scripted controller.
+within 0.12° and turning at most 0.25°/s. Their worst holds match the scripted controller's 0.11°, but it holds 16
+of its 30 episodes within 0.01° and turns at most 0.07°/s.
 
-**Fixed start (before the random starts).** The same tasks with every episode starting from one state: goals of
-±40 mm and ±15°, a 4° swimmer tolerance with the turn-rate bound, and six episodes per controller. The swimmer's
-runs went four at a time on a four-core machine:
+**Fixed start (before the random starts).** The earlier tasks, in which every episode started from one state:
+goals of ±40 mm and ±15°, a 4° swimmer tolerance with the turn-rate bound, the scripted swimmer's old gains
+(error/6 − rate/10) and six episodes per controller. The swimmer's runs went four at a time on a four-core machine:
 
-| Task | Decisions | Seed | Policy | Policy hold error | Policy's largest final-second mean speed | Scripted | Scripted hold error | Wall time |
+| Task | Decisions | Seed | Policy | Policy hold error | Policy's largest final-second mean speed or yaw rate | Scripted | Scripted hold error | Wall time |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tabletop | 16,384 | 0 | 6/6 | 0.12–1.94 mm | 0.004 mm/s | 6/6 | 0.95–3.19 mm | 1.7 min |
 | Tabletop | 16,384 | 1 | 6/6 | 0.21–1.76 mm | 0.034 mm/s | 6/6 | 0.95–3.19 mm | 1.8 min |
@@ -121,11 +122,12 @@ runs went four at a time on a four-core machine:
 | Swimmer | 65,536 | 1 | 6/6 | 0.04–0.58° | 0.43°/s | 6/6 | 0.29–0.98° | 14.7 min |
 
 Every tabletop policy reached all six goals and held still. On five of the six it held closer than the scripted
-controller, whose breakaway feedforward is fixed; at −36 mm the policies held 1.05 and 1.08 mm against its 0.95 mm. At 16,384 decisions the swimmer policies reach 2 and 3 of 6. They hold the
-bearing within 4° but are still turning at the end, at up to 1.16°/s against the 0.5°/s bound (PR-7). They are
-the same policies the earlier runs trained, which scored 6/6 under the old test. At 65,536 decisions, with the
-reward unchanged, both seeds reach 6/6, holding within 0.58° and closer than the scripted controller. Seed 1's
-+13.5° hold turns at 0.435°/s, close to the bound. A yaw-rate penalty in the reward did not help at 16,384
+controller, whose breakaway feedforward is fixed; at −36 mm the policies held 1.05 and 1.08 mm against its 0.95 mm.
+At 16,384 decisions the swimmer policies reached 2 and 3 of 6. They held the bearing within 4° but were still
+turning at the end, at up to 1.16°/s against the 0.5°/s bound (PR-7). They were the same policies the earlier runs
+trained, which scored 6/6 under the old test. At 65,536 decisions, with the reward unchanged, both seeds reached
+6/6, holding within 0.58° and closer than the scripted controller. Seed 1's +13.5° hold turned at 0.435°/s, close
+to the bound. A yaw-rate penalty in the reward did not help at 16,384
 decisions: with a penalty of 1/15 or 0.3 per °/s the seeds still reached only 2 or 3 of 6 (measured once); the
 training budget did.
 
@@ -139,7 +141,7 @@ training budget did.
 | S4 | High | **Consistent added mass changes the benchmark.** Straight 2.21 m (−8%), turns ±13.3–13.4° (the validator's 15° turn check fails), vertical excursion halves, actuator power +29–34%. Flap peaks reach 77–86% of the 1800 N·m limit; nothing saturates or hits a joint limit. Scaling the servo gains by the hinge-inertia ratio (flap kp 26800, kv 1133; pitch kp 5560, kv 262) restores tracking, and turns then reach 15.0–15.2°, on the threshold. | Two independent implementations (real water mass plus a lagged anisotropic correction; a stateless projected solve) agree at 0.5 ms. | Corrected |
 | S5 | Medium | **Joint-armature and isotropic-mass shortcuts mislead.** Lamb's inertia as armature on the fin hinges and the free joint's rotation increases distance 16% and breaks the 1 mm fluid-off check (3.2 mm). Isotropic extra mass adds 2936 kg in surge where Lamb gives 642 kg. | | Confirmed |
 | S6 | High | **The fins act as poor wings.** In this model the fin's best lift-to-drag ratio is 0.99, at 45° incidence, because MuJoCo's blunt-drag area is 2.5–3.5 times the true projected area at 10–20°. The repo stroke runs at Strouhal 2.6 (living cruisers 0.2–0.4, Taylor et al. 2003), Froude efficiency 2.8% and dimensionless cost of transport 0.38. | Isolated-fin polar at 0.25–4 m/s. | Confirmed |
-| S7 | Medium | **Fin angular drag dominates the power.** With the default coefficient 1.5, the angular term dissipates most of the 2.7 kW put into the water and adds no thrust. Fin `fluidcoef=".5 .25 .5 1 0"` cuts actuator power 45% (2839 to 1574 W) at +2% speed. Turns stay ±19.3° and the env's scripted controller still scores 11/11. | Knockout attribution, because MuJoCo's torque terms do not add. Its comparison with strip theory depends on the assumed normal-force coefficient. | Corrected |
+| S7 | Medium | **Fin angular drag dominates the power.** With the default coefficient 1.5, the angular term dissipates most of the 2.7 kW put into the water and adds no thrust. Fin `fluidcoef=".5 .25 .5 1 0"` cuts actuator power 45% (2839 to 1574 W) at +2% speed. Turns stay ±19.3°, and the scripted controller still holds all 30 evaluation episodes of the random-start task (worst 0.18°, 0.14°/s). | Knockout attribution, because MuJoCo's torque terms do not add. Its comparison with strip theory depends on the assumed normal-force coefficient. | Corrected |
 | S8 | Medium | **The servos do not deliver the commanded stroke.** Pitch reaches 0.51 of 0.67 rad (77%) with 28° lag, flap 0.735 of 0.76 rad with 21° lag, and the realized pitch-flap phase is 83°, not 90°. In vacuum both track within 4%. The commanded 90° phase partly compensates for the lag. | | Confirmed |
 | S9 | Medium | **Stroke sweeps exploit S3.** 875 strokes per model variant (period 1–3 s, amplitudes, phase 0–180°): each of the 27 strokes that beat the repo stroke on both speed and power in the shipped model gets 72–142% of its fin thrust from the velocity-only term (17 of the 27 swim backward without it), and speed rankings anti-correlate between the two variants (r = −0.54). Near the current phase, amplitude and period rankings agree (r ≈ 0.9). Keep the repo stroke. | | Corrected |
 | S10 | Medium | **The arm crown is a bluff body.** The arms give 66–68% of tow drag, 77% of drag while stroking and 94% of rigid-body yaw damping, and they make the animal directionally stable. 91% of their drag is MuJoCo's blunt term on segments 5–43° off the flow. The first arm section has no joint; it is fixed at 15° or 35° of splay and carries a third of the arm drag. Halving or doubling arm stiffness changes speed by less than 1%. Scaling each arm geom's blunt coefficient by its true projected-area ratio (0.20–0.68) gives +21% distance and turns of 20.2°. | Locked-fin tow tests; frontal drag coefficient 3.9. | Confirmed |
@@ -155,7 +157,7 @@ training budget did.
 | K2 | High | **Friction dominates the arm's elasticity.** With Coulomb-like friction the tension-to-position loop is about 40 mm wide for line A and 57 mm for B and C. A tip released from a full pull rests about 28 mm from neutral. After the tension starts to fall, the tip keeps advancing until about 0.165 N (A); the truly motionless band is about 0.01 N. Under default friction the loop depends on ramp rate. | 10 s and 40 s ramps. | Corrected |
 | K3 | Medium | **The published return error is transient.** The trial's 1.26 mm is the 6 s reading of a tip moving about 1.2 mm/s; it reads 0.52 mm at 8 s and 4.61 mm at 20 s. With `impratio` 1000 the trial gives 105.8 mm displacement, 2.20 mm shortening and a stationary 3.15 mm return error. Every solver, timestep and contact variant passes the validator's checks. | 18 variants. | Confirmed |
 | K4 | Medium | **Passive arms interpenetrate at the neutral pose.** Six pairs overlap by up to 1.9 mm. The two root contacts settle at 0.77 and 0.57 N against a 0.48 N model weight, and arms 1 and 3 creep 6–7 mm over 30 s, so the model never comes to rest. Giving the passive arms' skins `contype="2" conaffinity="0"` (they keep deck and arm-0 contact) brings the whole model to rest by 3.5 s. Arm 0 is not involved. | | Confirmed |
-| K5 | Medium | **Single guides per link make the distal moment arms depend on angle.** Each straight span runs 1 mm on the parent and 19 mm on the child. At the trial's curl, B's and C's yaw moment arm at joint 7 reverses (−0.073 of neutral) while A's grows to 1.33. This causes PR-4's 19% asymmetry. Pairs of guides 0.5 mm either side of each joint reduce it to 4%; fixed tendons with the neutral moment arms remove it. Both variants pass the validator (93.4 and 89.1 mm), and the scripted task controller scores 9/9 on them. | Finite differences of tendon length. | Confirmed |
+| K5 | Medium | **Single guides per link make the distal moment arms depend on angle.** Each straight span runs 1 mm on the parent and 19 mm on the child. At the trial's curl, B's and C's yaw moment arm at joint 7 reverses (−0.073 of neutral) while A's grows to 1.33. This causes PR-4's 19% asymmetry. Pairs of guides 0.5 mm either side of each joint reduce it to 4%; fixed tendons with the neutral moment arms remove it. Both variants pass the validator (93.4 and 89.1 mm), and pull request #715's scripted task controller scores 9/9 on them over ±40 mm. In the random-start task they shorten line A's full pull to 49.5 and 47.6 mm, short of the 55 mm largest move, and the scripted controller holds 29 and 24 of the 30 evaluation episodes. | Finite differences of tendon length. | Confirmed |
 | K6 | Low | **The stiffness law is a robot design, not tissue.** k = 0.010(r/r0)³ + 0.00045 N·m/rad implies a bending modulus of 0.45 MPa at the root (about a Dragon Skin 30-class silicone) rising to 44.7 MPa at the tip. A constant-modulus r⁴ profile leaves the tip too compliant to straighten on the deck and fails the validator (68 mm return error). | Literature values from search snippets only. | Single |
 | K7 | Low | **The deck holds the inner joints.** Friction holds joints 0–2 still, or bends them slightly against the command, so the curl is distal. On the deck the tip reaches 10–60% of its free-space displacement. | | Single |
 | K8 | Low | Confirmed sound: neutral moment arms equal the guide geometry to four figures; signs are right (A toward +y; B and C split the yaw moment, and their pitch moments cancel); the anchor is on link 7, leaving a 41 mm passive tip; free-space equilibrium matches θ = −J·T/k (within 0.4–2.5% at 0.02 N); tendon spans stay inside the tissue; no joint limit is reached; results are timestep-robust from 1 to 4 ms; the 0.22 N cap reaches 61 mm (+y) and 72 mm (−y). A hardware note: while A shortens 2.23 mm, B and C lengthen only 0.74 and 0.67 mm, so the lines need independent take-up. | | Confirmed |
@@ -172,7 +174,8 @@ These move published numbers and replays, so each belongs in its own change with
    and the 2/3 and 6/7 curls. Excluding only the root pairs is not enough. Add a validator check that no
    arm-arm pair penetrates at the neutral pose.
 3. **Keuppia routing (K5).** Route each line through a guide pair at ±0.5 mm around every active joint (or
-   use fixed tendons if a constant-moment-arm ideal is intended).
+   use fixed tendons if a constant-moment-arm ideal is intended). Either shortens line A's full pull in
+   `TendonReachEnv` to 49.5 or 47.6 mm, short of its 55 mm largest move, so the task's bounds change with it.
 4. **Swimmer fluid calibration before any stroke tuning (S6, S7, S10).** Fin `fluidcoef=".5 .25 .5 1 0"` first:
    45% less power, turns ±19.3°. Then consider scaling the arm blunt coefficients by their projected-area
    ratios.
