@@ -26,12 +26,13 @@ mesozoic-labs/
 ├── results/              # curated run summaries and GIFs (see results/README.md)
 ├── docs/                 # plans, records, living reference and the generated species catalog
 │                         # (map: docs/README.md)
+├── examples/             # standalone MuJoCo experiments, with common scenes and measurements in shared/
 └── website/              # the documentation site (Docusaurus)
 ```
 
-A model is the pair (species, embodiment): `environments/<species>/` holds
+For registered environments a model is the pair (species, embodiment). `environments/<species>/` holds
 species-level material and `environments/<species>/<embodiment>/` holds one
-model. Every identifier is derived from the pair by the one rule of
+registered model. Its identifiers follow the rule in
 [docs/SPECIES_NAMING.md](docs/SPECIES_NAMING.md).
 
 ## Development Setup
@@ -131,13 +132,41 @@ the first and holds the certification code and the statue baselines in);
 `harnesses/digest_snapshot.py` is the one exception, checked by its own CI
 step.
 
+## Adding a marine reference
+
+1. Put the standalone MJCF and its controller under `examples/<genus>_<epithet>/`. Describe the animal's
+   habitat, which measurements come from fossils, and what you chose for the reconstruction. Specify what
+   the simulation represents. An animal from the sea can be the basis for either a free swimmer or a dry
+   mechanism study. See the [fin swimmer](examples/nanaimoteuthis_haggarti/README.md) and
+   [tabletop arm](examples/keuppia_levante/README.md).
+2. Choose physics and measurements for the experiment. For a fully submerged swimmer, reuse the
+   [shared water preset and trajectory sampler](examples/shared/README.md#add-another-fully-submerged-animal).
+   Choose the animal's mass, buoyancy, fluid geoms and actuator layout. A seafloor crawler also needs
+   terrain contact. For a dry mechanism, use gravity, joints and surface contacts appropriate to the bench.
+   For soft anatomy that crosses joints, MuJoCo skins can follow several bodies. The anatomical T. rex
+   and Velociraptor use the [skin builder](environments/shared/skin_builder.py) for this. Give collision,
+   mass and fluid response to the underlying physics geoms. Compare trajectories before and after a
+   visual change, and inspect both the resting and fully actuated poses for gaps or detached detail.
+3. Publish a reproducible scripted trial. For swimming, measure forward and lateral travel, heading and
+   depth from a common starting pose. Compare to the same model with neutral controls and with fluid forces
+   disabled. For an arm, report tendon tension, tip displacement and return error. Put the run commands,
+   pass criteria, measured results and replay alongside the model.
+4. Add an animal profile under `website/src/pages/animals/` and a directory entry in
+   [animals.ts](website/src/data/animals.ts). Link the profile, experiment and replay from the
+   [marine examples](README.md#marine-animal-examples) and the
+   [aquatic modeling guide](website/docs/aquatic-models.md). Label the animal's habitat, the simulated
+   medium and the controller on the profile.
+
+Scripted references run directly in MuJoCo. To make an animal selectable for policy training, also
+implement a Gymnasium environment with observations, actions, rewards and evaluation criteria for
+its task. The steps below cover registration and the training catalog.
+
 ## Adding a species
 
-The project is designed to make adding new dinosaur species straightforward. A
-new species starts with its first embodiment, normally `anatomical`; a robot of
-an existing species is the next section. Every name below follows
-[docs/SPECIES_NAMING.md](docs/SPECIES_NAMING.md): `<species>` is the binomial in
-snake_case, and `<Species>` its PascalCase form. Follow this checklist:
+A new registered species starts with its first embodiment, normally `anatomical`. The
+[embodiment guide](#adding-an-embodiment-a-robot) covers a robot of an existing species.
+Use the binomial in snake_case for `<species>` and its PascalCase form for `<Species>`.
+[Naming conventions](docs/SPECIES_NAMING.md)
 
 > **Note:** The training and test scripts use shared base modules in
 > `environments/shared/`; every model trains through the shared CLI,
@@ -457,4 +486,4 @@ unchanged.
 Use the GitHub issue templates:
 - **Bug Report**: For environment crashes, training failures, or incorrect behavior
 - **Feature Request**: For new capabilities or improvements
-- **New Species**: For proposing a new dinosaur species
+- **New Species** for proposing a Mesozoic animal, including a marine species

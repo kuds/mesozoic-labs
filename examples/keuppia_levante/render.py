@@ -20,7 +20,7 @@ def render(path: Path):
     options = mujoco.MjvOption()
     options.sitegroup[:] = 0
     options.flags[mujoco.mjtVisFlag.mjVIS_TENDON] = 0
-    width, height = 320, 220
+    width, height = 416, 280
     frames = []
     tip_history = []
     bg, ink, accent = "#1a2425", "#f3f1e9", "#f5bf74"

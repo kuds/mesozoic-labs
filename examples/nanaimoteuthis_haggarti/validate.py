@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import xml.etree.ElementTree as ET
 from functools import partial
 from pathlib import Path
 
@@ -72,9 +73,18 @@ def run_validation(trajectory: Path | None = None, *, timestep_factor: float = 1
             and sign * row["lateral_m"] > 0.16
             and row["forward_m"] > 0.8
         )
+    visual_manifest = MODEL_PATH.with_name("surfaces.xml")
+    visual_files = [
+        visual_manifest,
+        *(MODEL_PATH.parent / node.attrib["file"] for node in ET.parse(visual_manifest).iterfind(".//*[@file]")),
+    ]
     return {
         "mujoco_version": mujoco.__version__,
         "model_sha256": hashlib.sha256(MODEL_PATH.read_bytes()).hexdigest(),
+        "visual_sha256": {
+            path.relative_to(MODEL_PATH.parent).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(visual_files)
+        },
         "medium_sha256": hashlib.sha256(MEDIUM_PATH.read_bytes()).hexdigest(),
         "stroke_program_sha256": hashlib.sha256(MODEL_PATH.with_name("strokes.py").read_bytes()).hexdigest(),
         "medium": medium,

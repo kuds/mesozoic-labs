@@ -1,6 +1,21 @@
 {
   "mujoco_version": "3.10.0",
-  "model_sha256": "f36acb41405d8e2aeb6f665c1e4ea918d09e84a5dec7be7598636d87249301ac",
+  "model_sha256": "c99fc956fc4caf0d13733d400f732968986e193b5964269bb4e82fc209d42cc4",
+  "visual_sha256": {
+    "surfaces.xml": "096bb0c8f1aed57e355365d55c3a738f1fb6b1e1e0fb4bb07b57dc7c1fcee693",
+    "visual/arms.skn": "c6c04f97193b9e657ba25217111a842c03fa5c3252c7f9ac5c7ae3ca91fcca06",
+    "visual/cirri.skn": "3686d972aa2ca9a0703543f2d529ef8ea6cedb2cdbc88b42589d84d4e4087bcc",
+    "visual/cups.skn": "b830499bdc689ac4f4b30c8c7c00ac759e0fd0536460b2467442218713fd147f",
+    "visual/eye.skn": "2ead28467946b660e250d390c41010fb9a3a040418688eb69aef7e45ec446dc0",
+    "visual/fin.skn": "59fba8af83e7fabe6abf5752b0d7cf2d3677fdbe5bd4aca95e3a10ae064dae7c",
+    "visual/glint.skn": "f9728ee9d957832b6936cc1ac00c7fad6ba0e8d25eb92d178ff5ed7d66dd3443",
+    "visual/iris.skn": "f2d5e657a14b8d7b64a73b597de63053d8a579c649bf150af6a1e5f6579a0931",
+    "visual/mantle.skn": "b8455cca94f3042caac36746b05b3410630933bc46b2b16815cb81e67dc88e0e",
+    "visual/membrane.png": "44c30fe39218f6f1f7c77b9db162b7de313b3c0b887d8dbce8c3751dfa4fe108",
+    "visual/oral.skn": "b47fc6abf74cfce7126c84a2ddb8255436059a8e3c352bbbf4874aa294ee797c",
+    "visual/pigment.png": "4f9ad676c7df1d12b1a65139ef5f7a5e0f24f9d87857d90e4cd0d1f9895e9e0b",
+    "visual/web.skn": "382efbc43670da044337024a3b28e564428dc0128f6dbf299793735c067d2f88"
+  },
   "medium_sha256": "e46bc82071a6c6ca8816c69cd599ed4db1e5e38c0bdd1130977550301eeb9f1f",
   "stroke_program_sha256": "c7f0c816dde09065754019f79c2cd4770e1bbdbd73a049aa59baa6d6844c2cfa",
   "medium": {

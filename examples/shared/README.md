@@ -1,5 +1,9 @@
 # Shared physics and measurements
 
+Use the [walking courses](#reusing-the-walking-courses) for terrain and foot-contact experiments.
+For a free swimmer, start with the [submerged physics and trajectory measurements](#add-another-fully-submerged-animal).
+The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) also covers dry experiments with marine animal designs.
+
 ## Reusing the walking courses
 
 The shared helpers build MuJoCo terrain, issue timed curvature commands and measure foot contact and body motion. Each species supplies its MJCF, foot collision geoms, controller, and acceptance criteria. The working examples below run from a source checkout with MuJoCo and NumPy installed.

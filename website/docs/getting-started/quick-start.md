@@ -4,9 +4,21 @@ sidebar_position: 2
 
 # Quick Start
 
-Train your first dinosaur-inspired simulated agent.
+Run a scripted cephalopod experiment or train your first land animal.
 
-## Option 1: Google Colab (Easiest)
+## Try a scripted cephalopod trial
+
+From a local checkout, install the core dependencies and run either experiment.
+
+```bash
+python -m pip install -c constraints.txt -e .
+python -m examples.nanaimoteuthis_haggarti.validate
+python -m examples.keuppia_levante.validate
+```
+
+The *Nanaimoteuthis* trial tests fin propulsion and turning in still water. The *Keuppia* trial measures a single tendon-driven arm on a dry deck. Both print their measurements and pass/fail checks. [Watch the replays and reproduce the results](/docs/aquatic-models).
+
+## Train a land animal in Google Colab
 
 Open the [training notebook in Google Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
 
@@ -14,7 +26,7 @@ Open the [training notebook in Google Colab](https://colab.research.google.com/g
 
 The notebook handles dependency installation automatically.
 
-## Option 2: Local Setup
+## Train a land animal locally
 
 ```bash
 # Clone and setup
@@ -38,7 +50,7 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 
 ### Train with Curriculum Learning
 
-Every model trains from the repository root through the shared CLI,
+Every registered training model trains from the repository root through the shared CLI,
 `python -m environments.shared.train --species <species> --embodiment <embodiment>`,
 which takes both flags and the canonical IDs only. The `curriculum` command
 runs the model's advancing stages (stance,

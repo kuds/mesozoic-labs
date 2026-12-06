@@ -5,6 +5,8 @@ Three pull-only spatial tendons actuate the forward arm. The other seven bend pa
 their joints under gravity and surface contact. The replay shows the active arm curling
 across the deck, followed by an opposing tendon pull and release.
 
+[Animal profile](https://mesozoiclabs.com/animals/keuppia_levante) · [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models)
+
 ![Scripted tabletop arm trial](arm.gif)
 
 ## Reproduce the trial
@@ -38,6 +40,25 @@ around the centerline, and anchor roughly 16 cm along the arm. The terminal 4 cm
 bends passively. Positive commands pull a line. The simulation applies idealized
 tensions at the root and leaves winch dynamics, cable stretch, and sheath friction
 for hardware calibration. The suckers are decorative. The body stays fixed to the deck.
+
+### Visible anatomy
+
+The holotype preserves eight similar arms and paired rows of circular suckers that decrease in
+diameter from about 5 mm at the base. Figure 3B shows the two rows aligned. Impressions suggest
+a broad junction between the sac-like mantle and the head. The model follows those features with
+a continuous mantle and head surface, tapered arms and two rows of recessed cups per arm.
+The amount of webbing and the fin outline are unresolved in this specimen. The reconstruction
+keeps the arm bases close to the crown and leaves the mantle outline simple.
+[Fuchs, Bracchi and Weis, 2009](https://doi.org/10.1111/j.1475-4983.2008.00828.x)
+
+The lateral eye folds, horizontal pupils and short ventral funnel draw on living octopuses.
+The rust-colored mottling, mantle depth, eye color, sucker spacing and resting curls are artistic
+choices. Each visible arm and its cups bend across the physical links. The links carry the mass
+and contacts, and three tendons bend the active arm. Select the `portrait` camera in the
+MuJoCo viewer for a close view of the eye and crown.
+[Common octopus pupil study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7530272/) · [MuJoCo surface generator](surface.py)
+
+![Earlier and revised MuJoCo surfaces, including the crown and paired suckers viewed from below](../../docs/media/keuppia_levante-comparison.webp)
 
 ## Measured result
 

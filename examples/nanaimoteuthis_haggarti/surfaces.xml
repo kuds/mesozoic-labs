@@ -1,0 +1,23 @@
+<mujocoinclude>
+  <!-- Render skins are bound to the simulated skeleton. Rebuild with build_surfaces.py. -->
+  <texture name="chromatophores" type="2d" file="visual/pigment.png"/>
+  <material name="skin_tone" texture="chromatophores" specular=".20" shininess=".29"/>
+  <texture name="membrane_tone" type="2d" file="visual/membrane.png"/>
+  <material name="fin_tone" texture="membrane_tone" specular=".19" shininess=".30"/>
+  <texture name="sucker_gradient" type="2d" builtin="gradient" rgb1=".85 .63 .48" rgb2=".30 .16 .14" width="8" height="128"/>
+  <material name="sucker_tone" texture="sucker_gradient" specular=".22" shininess=".25"/>
+  <texture name="iris_gradient" type="2d" builtin="gradient" rgb1=".66 .47 .24" rgb2=".32 .19 .10" width="8" height="128"/>
+  <material name="iris_gold" texture="iris_gradient" specular=".23" shininess=".42"/>
+  <material name="eye_dark" rgba=".063 .042 .037 1" specular=".32" shininess=".48"/>
+  <material name="eye_glint" rgba=".67 .59 .46 1" specular=".24" shininess=".51"/>
+  <skin name="mantle_head_and_funnel" file="visual/mantle.skn" material="skin_tone" group="1"/>
+  <skin name="funnel_lumen" file="visual/oral.skn" material="eye_dark" group="1"/>
+  <skin name="orbital_rims_and_pupils" file="visual/eye.skn" material="eye_dark" group="1"/>
+  <skin name="irises" file="visual/iris.skn" material="iris_gold" group="1"/>
+  <skin name="eye_highlights" file="visual/glint.skn" material="eye_glint" group="1"/>
+  <skin name="paired_fins" file="visual/fin.skn" material="fin_tone" group="1"/>
+  <skin name="arm_crown" file="visual/arms.skn" material="skin_tone" group="1"/>
+  <skin name="interbrachial_web" file="visual/web.skn" material="fin_tone" group="1"/>
+  <skin name="sucker_cups" file="visual/cups.skn" material="sucker_tone" group="1"/>
+  <skin name="paired_cirri" file="visual/cirri.skn" material="sucker_tone" group="1"/>
+</mujocoinclude>

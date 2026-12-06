@@ -24,7 +24,11 @@ The 75 cm robot plate is a crop from the original design study. [Original study 
 
 ## Rotating views
 
-The Animals collection and specimen pages use 30-second camera orbits rendered from each model’s standing pose in MuJoCo 3.10.0. Each orbit has a light and dark H.264 version and a transparent WebP poster made from the opening frame. A keyframe every half second keeps the video responsive when visitors drag to change the view. The anatomical and robot Compsognathus views use their respective models, including the robot hardware meshes credited above. The Triceratops robot's view uses its robot model.
+The *Nanaimoteuthis haggarti* plate shows the 8 m swimming model at rest. The paired fins sit beside the mantle and the eight arms trail behind it. Body proportions and surface colors are design choices. The swimming replay on the specimen page uses the recorded poses and center-of-mass tracks from the scripted trials. [Source model, measurements and replay](../../../../examples/nanaimoteuthis_haggarti/README.md)
+
+The *Keuppia levante* plate shows the tabletop robot in its unloaded reference pose, with the deck hidden to reveal the eight arms. The tendon replay marks the driven arm’s tip in two camera views. Each specimen has its own camera scale. [Source model, measurements and replay](../../../../examples/keuppia_levante/README.md)
+
+The Animals collection and specimen pages use 30-second camera orbits rendered from each model’s reference pose in MuJoCo 3.10.0. Each orbit has a light and dark H.264 version and a transparent WebP poster made from the opening frame. A keyframe every half second keeps the video responsive when visitors drag to change the view. The anatomical and robot Compsognathus views use their respective models, including the robot hardware meshes credited above. The Triceratops robot's view uses its robot model.
 
 To regenerate all rotating views, install the repository’s rendering dependencies and an FFmpeg build with libx264, then run this command from the repository root.
 

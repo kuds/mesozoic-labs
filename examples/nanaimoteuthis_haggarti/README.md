@@ -5,6 +5,10 @@ Both fins flap through the same angle. Rotating each blade about its second axis
 meets the water during the stroke. Equal blade rotations propel the animal straight. Reducing
 pitch amplitude on the inside fin to one quarter steers the animal toward that side.
 
+[Animal profile](https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti) · [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models)
+
+[Compare the earlier and revised MuJoCo surfaces](../../docs/media/nanaimoteuthis_haggarti-comparison.webp)
+
 ![Four synchronized fin trials with measured center-of-mass paths](swim.gif)
 
 ## How far does it swim?
@@ -57,6 +61,28 @@ model mass are reconstruction parameters. [Ikegami et al., 2026](https://doi.org
   [In situ observations of cirrates](https://doi.org/10.1007/s002270050152)
 
 ## Reproduce
+
+### Inspect or rebuild the anatomy
+
+The viewer loads the checked-in [surface definitions](surfaces.xml) with the model. The mantle
+and head share a continuous surface. The fins blend onto the mantle at their bases. The web
+between each pair of arms follows both arms as they bend. A view into the arm crown shows the
+oral disk, beak tips and a single series of recessed suckers flanked by paired cirri. This
+arrangement draws on living finned octopuses. The web depth, sucker count, fin outline and skin
+pigmentation are illustrative. [Living cirrate anatomy](https://doi.org/10.1016/j.dsr.2022.103706)
+
+As on the project's anatomical *T. rex* and *Velociraptor*, the visible skin has bone weights
+across moving joints. The swimmer's 36 underlying ellipsoids supply its mass and fluid forces.
+The [surface generator](build_surfaces.py) samples the neutral bind pose, shapes the tissues and
+writes native MuJoCo skins and textures. To regenerate those assets, install the authoring
+dependencies and run the following commands from the repository root.
+
+```bash
+python -m pip install -e '.[test,viz]'
+python -m examples.nanaimoteuthis_haggarti.build_surfaces
+```
+
+### Run the swim trials
 
 From the repository root with the project installed, run:
 
