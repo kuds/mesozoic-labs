@@ -1,11 +1,13 @@
 import React from 'react';
 import Link from '@docusaurus/Link';
+import SpecimenExplorer from '@site/src/components/SpecimenExplorer';
 import {RotationButton, Turntable, useTurntableMotion} from './Turntable';
 import styles from './styles.module.css';
 
 interface AnimalHeaderProps {
   name: string;
   scientificName: string;
+  researchSlug: string;
   classification: string;
   collection: string;
   collectionTo?: string;
@@ -21,10 +23,11 @@ interface AnimalHeaderProps {
 }
 
 export function AnimalHeader({
-  name, scientificName, classification, collection, collectionTo, modelLabel, title, description,
+  name, scientificName, researchSlug, classification, collection, collectionTo, modelLabel, title, description,
   image, alt, caption, source, sourceLabel = 'Model source', compact = false,
 }: AnimalHeaderProps) {
   const motion = useTurntableMotion();
+  const modelId = image.slice(image.lastIndexOf('/') + 1).replace(/\.webp$/, '');
   return (
     <>
       <div className={styles.breadcrumb}>
@@ -46,6 +49,11 @@ export function AnimalHeader({
             <p className={styles.meta}>{modelLabel}</p>
             <h2>{title}</h2>
             <p>{description}</p>
+            <div className={styles.explorerAction}>
+              <SpecimenExplorer key={modelId} modelId={modelId} name={name} poster={image}
+                alt={alt} modelLabel={modelLabel} source={source} />
+              <Link to={'/docs/fossil-record/' + researchSlug}>Fossil record and references</Link>
+            </div>
           </div>
         </div>
         <figcaption className={styles.caption}>

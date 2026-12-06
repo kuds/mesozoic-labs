@@ -29,7 +29,7 @@ export default function Animals(): React.JSX.Element {
         <header className={styles.intro}>
           <h1>Animals</h1>
           <div className={styles.introTools}>
-            <p>Drag, swipe or use the left and right arrow keys to rotate an animal. Select it to explore its anatomy, movement and robot designs.</p>
+            <p>Drag, swipe or use the left and right arrow keys to turn a preview. Open an animal and select <strong>Explore in 3D</strong> to zoom in or compare its size with a person.</p>
             <RotationButton motion={motion} plural />
           </div>
         </header>
@@ -48,7 +48,7 @@ export default function Animals(): React.JSX.Element {
                 <Turntable image={animal.image} alt="" className={styles.specimen} motion={motion}
                   catalogLink={{to: `/animals/${animal.slug}`, className: styles.entry}}>
                   <div className={styles.label}>
-                    <h2>{animal.name}</h2>
+                    <h2>{animal.name}{animal.models.length === 1 && animal.models[0].embodiment === 'robot' && ' training robot'}</h2>
                     <i>{animal.scientificName}</i>
                   </div>
                 </Turntable>

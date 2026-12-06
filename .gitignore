@@ -43,6 +43,7 @@ models/
 # ignores already-tracked files, so this only ever bit new files and did so
 # without any warning from `git add -A`.
 !website/docs/models/
+!website/static/models/
 *.zip
 *.pkl
 # The cross-interpreter SB3 archive fixtures are committed on purpose (test_policy_loading.py).

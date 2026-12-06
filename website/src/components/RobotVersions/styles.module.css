@@ -110,6 +110,8 @@
   padding: clamp(1rem, 2vw, 1.75rem);
 }
 
+.explorerAction { margin-top: 1rem; }
+
 .details p, .details dd {
   margin: 0;
   line-height: 1.5;

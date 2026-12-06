@@ -18,6 +18,7 @@ export default function StegosaurusPage() {
         <AnimalHeader
           name={STEGOSAURUS.name}
           scientificName={STEGOSAURUS.scientificName}
+          researchSlug="stegosaurus_stenops"
           classification="Late Jurassic · Stegosaur"
           collection="Anatomical studies"
           modelLabel="Anatomical reference"

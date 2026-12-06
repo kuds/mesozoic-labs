@@ -101,8 +101,9 @@ function SpeciesSpread({animal}: {animal: Animal}) {
         <AnimalHeader
           name={animal.name}
           scientificName={animal.scientificName}
+          researchSlug={model.species}
           classification={study?.classification ?? model.gait}
-          collection={hasVersions ? 'Anatomy & robotics' : 'Anatomical studies'}
+          collection={hasVersions ? 'Anatomy & robotics' : isRobot ? 'Robot studies' : 'Anatomical studies'}
           modelLabel={isRobot ? 'Robot model' : 'Anatomical model'}
           title={details?.title ?? model.specialty}
           description={details?.anatomy ?? animal.summary}

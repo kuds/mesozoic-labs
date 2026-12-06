@@ -31,6 +31,7 @@ export default function NanaimoteuthisPage() {
         <AnimalHeader
           name={NANAIMOTEUTHIS.name}
           scientificName={NANAIMOTEUTHIS.scientificName}
+          researchSlug={NANAIMOTEUTHIS.slug}
           classification="Late Cretaceous · Marine finned octopus"
           collection="Marine animals"
           collectionTo="/animals?habitat=marine"

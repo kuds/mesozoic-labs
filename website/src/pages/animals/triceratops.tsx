@@ -16,6 +16,7 @@ export default function TriceratopsPage() {
           compact
           name="Triceratops"
           scientificName="Triceratops horridus"
+          researchSlug="triceratops_horridus"
           classification="Late Cretaceous · Ceratopsian"
           collection="Anatomy & robotics"
           modelLabel="Anatomical reference"
@@ -28,7 +29,7 @@ export default function TriceratopsPage() {
           sourceLabel="Anatomy and walking tests"
         />
         <TriceratopsScale />
-        <RobotVersions speciesPath="/animals/triceratops" versions={triceratopsVersions} />
+        <RobotVersions speciesName="Triceratops" speciesPath="/animals/triceratops" versions={triceratopsVersions} />
       </main>
     </Layout>
   );

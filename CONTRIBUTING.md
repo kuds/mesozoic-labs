@@ -328,8 +328,13 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
       counts those pages state, as step 6 of the next section lists them
     - Add the animal page's still image
       `website/static/img/animals/<species>-anatomical.webp` and its rotating
-      view (`python website/scripts/render_turntables.py <species>-anatomical`),
-      as step 6 of the next section describes
+      view (`python website/scripts/render_turntables.py <species>-anatomical`).
+      Run `python website/scripts/export_specimens.py <species>-anatomical` to
+      export the 3D explorer's GLB and update its reference-pose dimensions.
+    - Write `website/docs/fossil-record/<species>.md` for the species profile.
+      Identify the fossil material, cite the published descriptions or studies,
+      and explain the assumptions used to reconstruct the model. Robot and
+      anatomical versions of the same species share this page.
 
 ## Adding an embodiment (a robot)
 
@@ -399,6 +404,10 @@ until one is adopted (the maintainer's decision of 2026-11-26):
      renders it from the robot's MJCF into `website/static/videos/turntables/`
      (`website/tests/animal_images.test.mjs` fails for a catalog model
      without both)
+   - the 3D model and dimensions for comparison with a person or a metre cube.
+     Run `python website/scripts/export_specimens.py <species>-robot` and commit
+     the GLB in `website/static/models/` and the updated
+     `website/src/data/modelDimensions.generated.json`.
    - the robot page's text in
      `website/src/components/AnimalPage/interpretation.ts`: a `robot` entry
      under the species (the page header) and, in its `studies`, a label for

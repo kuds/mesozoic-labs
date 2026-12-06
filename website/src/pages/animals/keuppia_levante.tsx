@@ -19,6 +19,7 @@ export default function KeuppiaPage() {
         <AnimalHeader
           name={KEUPPIA.name}
           scientificName={KEUPPIA.scientificName}
+          researchSlug={KEUPPIA.slug}
           classification="Late Cretaceous · Marine octopus"
           collection="Marine animals"
           collectionTo="/animals?habitat=marine"
