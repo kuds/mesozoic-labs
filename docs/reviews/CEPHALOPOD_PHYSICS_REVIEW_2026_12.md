@@ -25,8 +25,9 @@ re-rendering.
 - **The pull request's API is sound.** Both environments pass the Gymnasium and SB3 checkers, reset
   deterministically and refuse malformed actions. Their scripted controllers succeed on every goal of a dense
   grid. PPO at 16,384 decisions reached 6 of 6 signed goals on both tasks with two seeds. The swimmer's
-  success test, though, also passes turns made without any feedback (PR-7). With a turn-rate bound added,
-  its PPO policies need 65,536 decisions to hold every goal (section 1.4).
+  success test, though, also passes turns made without any feedback (PR-7). A turn-rate bound now
+  rejects turns still in progress, and the PPO policies need 65,536 decisions to hold every goal (section 1.4).
+  Every episode starts from the same state, though, so a fixed turn followed by the straight stroke still passes.
 - **The tabletop "hold" was a creep.** MuJoCo's default soft friction lets the arm slide at a speed
   proportional to its load. Under the scripted controller the tip was still moving 0.4–0.6 mm/s through the
   scored second, so success depended on where the episode stopped. `impratio` 1000 gives a true stick.
@@ -64,7 +65,7 @@ re-rendering.
 | PR-4 | Low | **The ± actions are not symmetric.** Pulling B and C moves the tip 19% farther than line A at the same command (−72.0 vs +60.6 mm after 3 s at full action), because of the guide routing (K5). The scripted controller is unaffected. | Confirmed |
 | PR-5 | Low | **The pull request description's PPO results cannot be reproduced from the repository.** The documentation example constructs PPO but never trains or scores it. | — |
 | PR-6 | Low | **The swimmer task's difficulty depends on the added-mass gap (S1).** A full action held 12 s turns this model 19.8°; with consistent added mass, 12.3–13.1°. The scripted controller still succeeds, but its ±15° hold error rises from 1.21° to 3.25–3.67° against a 4° threshold. | Confirmed |
-| PR-7 | Medium | **The swimmer's success test cannot tell heading control from a timed turn.** It checks the final second's mean heading error, not whether the turn has stopped. A constant command scaled to the goal (a = goal/19.3), which never reads the heading, scores 6/6 with holds of 0.28–0.31°, tighter than the scripted controller's 0.29–0.98°, while still turning up to 1.23°/s. Full-left/full-right control on the sign of the error also scores 6/6 (0.31–0.34°) while swinging about 1°/s. | Confirmed |
+| PR-7 | Medium | **The swimmer's success test cannot tell heading control from a timed turn.** It checks the final second's mean heading error, not whether the turn has stopped. A constant command scaled to the goal (a = goal/19.3), which never reads the heading, scores 6/6 with holds of 0.28–0.31°, tighter than the scripted controller's 0.29–0.98°, while still turning up to 1.23°/s. Full-left/full-right control on the sign of the error also scores 6/6 (0.31–0.34°) while swinging about 1°/s. The turn-rate bound (section 1.3) rejects turns still in progress, but every episode starts from the same state, so a fixed schedule still passes: full action for round(\|goal\|/0.33) decisions, then the straight stroke, scores 6/6, holding within 1.06° at 0.018°/s or less. | Confirmed; partly corrected (KNOWN_ISSUES) |
 
 ### 1.3 What the distilled version changes
 
@@ -72,7 +73,7 @@ re-rendering.
 | --- | --- |
 | `TendonReachEnv` builds its model with `examples.keuppia_levante.training.task_model()`: `impratio` 1000 (default Newton solver, elliptic cones), and the passive arms keep their molded pose with gravity compensation and no contacts | Tip drift under a held command falls from about 1 mm to 0.006 mm per second. The active arm's trajectory matches the reference model with the same friction to 5e-11 m. On one core, decisions per second rise from about 105 to 175 under random actions and from about 110 to 250 under the scripted controller: freezing the passive arms alone gives 2.2–2.7×, and `impratio` 1000 takes back 15–32% |
 | Tabletop success also requires a mean tip speed of at most 0.5 mm/s over the final second | The scripted controller's holds measure ≤ 0.006 mm/s. A bang-bang controller near a 20 mm goal measures 208 mm/s at ±0.9 and about 255 mm/s at ±1, and fails |
-| Swimmer success also requires a mean absolute yaw rate of at most 0.5°/s over the final second | The scripted controller turns at most 0.251°/s in its holds on the six goals and 0.315°/s over a 0–15° grid (17/17). The goal-scaled constant command drops from 6/6 to 2/6 and full-left/full-right control from 6/6 to 0/6 (PR-7). PPO needs a larger budget (section 1.4) |
+| Swimmer success also requires a mean absolute yaw rate of at most 0.5°/s over the final second | The scripted controller turns at most 0.251°/s in its holds on the six goals and 0.315°/s over a 0–15° grid (17/17). The goal-scaled constant command drops from 6/6 to 2/6 and full-left/full-right control from 6/6 to 0/6. A full turn for a fixed time followed by the straight stroke still scores 6/6 (PR-7). PPO needs a larger budget (section 1.4) |
 | The goal option, bound and parsing move to `MarinePilotEnv` (`goal_key`, `goal_limit`, `self.goal`), the base takes a compiled model, and it declares the `scripted_action` baseline | The subclasses lose their duplicate option handling; one evaluator serves both tasks |
 | `python -m examples.shared.train_marine <task> --seed N` trains PPO on one PyTorch thread and scores it and the scripted controller on the six signed goals, printing JSON with the decisions actually trained | Makes PR-5's claims reproducible (results in section 1.4). On one thread a seed gives the same JSON on a machine whatever its core count; with four threads the tabletop's seed 0 held 0.14–2.08 mm instead of 0.12–1.94 mm, and ran no faster |
 | Tests: every evaluation goal under the scripted controller; equality of the active arm's motion with and without the frozen passive arms; no contact between the active and passive arms at full tension; creep in the reference versus none in the task model; a constant swimmer command that crosses the goal still turning, which must fail; a check that MuJoCo still omits the added-mass acceleration term, which the documentation now states; and, in the SB3 job, one rollout of the training script and its report | `environments/shared/tests/test_marine_training.py`, `test_open_water_reference.py`, `test_marine_training_ppo.py` |
@@ -92,8 +93,8 @@ rows use its success test with the turn-rate bound, and its runs went four at a 
 | Swimmer | 65,536 | 0 | 6/6 | 0.16–0.33° | 0.35°/s | 6/6 | 0.29–0.98° | 14.8 min |
 | Swimmer | 65,536 | 1 | 6/6 | 0.04–0.58° | 0.43°/s | 6/6 | 0.29–0.98° | 14.7 min |
 
-Every tabletop policy reached all six goals and held still, closer than the scripted controller, whose
-breakaway feedforward is fixed. At 16,384 decisions the swimmer policies reach 2 and 3 of 6. They hold the
+Every tabletop policy reached all six goals and held still. On five of the six it held closer than the scripted
+controller, whose breakaway feedforward is fixed; at −36 mm the policies held 1.05 and 1.08 mm against its 0.95 mm. At 16,384 decisions the swimmer policies reach 2 and 3 of 6. They hold the
 bearing within 4° but are still turning at the end, at up to 1.16°/s against the 0.5°/s bound (PR-7). They are
 the same policies the earlier runs trained, which scored 6/6 under the old test. At 65,536 decisions, with the
 reward unchanged, both seeds reach 6/6, holding within 0.58° and closer than the scripted controller. Seed 1's

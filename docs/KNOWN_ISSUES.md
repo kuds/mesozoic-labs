@@ -3364,8 +3364,8 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
 The swimmer and tabletop references keep MuJoCo defaults and simplifications where the review measured a
-fidelity cost. Each item moves published trial numbers and replays, so each needs a regenerated
-`validation.json`, README table, aquatic guide and GIF.
+fidelity cost. Each reference-model item moves published trial numbers and replays, so each needs a
+regenerated `validation.json`, README table, aquatic guide and GIF. The last item concerns the training tasks.
 
 - **HIGH** — **MuJoCo 3.10 applies only the velocity-dependent half of added mass.** The swimmer's fins
   get 34% of their thrust, and the scripted turn 39% of its yaw moment, from that half, whose complete form
@@ -3395,6 +3395,13 @@ fidelity cost. Each item moves published trial numbers and replays, so each need
   curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
   the neutral moment arms. (2026-12 cephalopod physics review: K5)
+- **LOW** — **the marine training tasks cannot require feedback.** Both start every episode from the same
+  state and observe the goal, so a fixed command schedule chosen for the goal can pass. On the swimmer, full
+  action for round(|goal|/0.33) decisions and then the straight stroke holds all six evaluation goals within
+  1.06° at 0.018°/s or less; on the tabletop, searched fixed pulls pass at least five of the six. The
+  final-second stillness bounds reject only motion still in progress. Fix: randomize the reset (swimmer
+  heading offset, yaw rate or stroke phase; tabletop tip offset or line preload) and add a test that a fixed
+  schedule fails. (2026-12 cephalopod physics review: PR-7)
 
 ## Configs, docs & website
 

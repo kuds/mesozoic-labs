@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `python -m examples.shared.train_marine <task>` trains PPO and scores it against a scripted controller.
   The tabletop task uses near-rigid Coulomb friction, because MuJoCo's default soft contacts let the held arm creep,
   and it freezes the passive arms, which the active arm never touches. Each task counts a goal as reached only when
-  the tip or heading is held still over the final second, so a timed open-loop turn no longer passes. The swimmer
-  then needs about 65,536 PPO decisions instead of 16,384.
+  the tip or heading is held still over the final second, so a turn still in progress when the episode ends no
+  longer passes. The swimmer then needs about 65,536 PPO decisions instead of 16,384. Every episode starts from
+  the same state, so a fixed command schedule chosen for the goal can still pass without feedback.
 - **A physics review of the marine examples (2026-12-06).** `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md`
   reports five simulator experiments, each re-measured by a second reviewer. MuJoCo 3.10 omits the acceleration
   half of the added-mass force, and the retained half supplies about a third of the swimmer's thrust. The swimmer's
