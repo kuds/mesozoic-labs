@@ -191,7 +191,9 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     # (array, model, table): the boolean table _ground_geom_table built from
     # _ground_geom_array for that model.  Keyed on both objects rather than
     # cleared where the array is: the behavior env's model swap resets the
-    # array alone, and either object changing rebuilds the table.
+    # array alone, and either object changing rebuilds the table.  The array
+    # is replaced, never edited in place: _step_body makes the one it builds
+    # read-only, so an in-place write raises instead of leaving the table stale.
     _ground_geom_lookup: "tuple[np.ndarray, mujoco.MjModel, np.ndarray] | None" = None
 
     # Site/body height checks aggregated per substep, declared per species in
@@ -2002,11 +2004,13 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         is_ground_geom: "np.ndarray | None" = None
         if track_strikes and floor_geom_id is not None:
             if self._ground_geom_array is None:
-                # Cached sorted array of the terminating geoms for the
-                # vectorized per-substep scan below -- a Python loop over
-                # data.contact costs ~50 us per substep on the training hot
-                # path.
+                # The terminating geoms as an array: the source and the key of
+                # the boolean table the per-substep scan below indexes (a
+                # Python loop over data.contact costs ~50 us per substep on the
+                # training hot path).  Read-only, as the table is keyed on this
+                # object and would not see an in-place edit.
                 self._ground_geom_array = np.fromiter(sorted(track_strikes), dtype=np.int64)
+                self._ground_geom_array.flags.writeable = False
             is_ground_geom = self._ground_geom_table(self._ground_geom_array)
         for substep in range(self.frame_skip):
             if delay_fifo is not None:
@@ -2037,9 +2041,12 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 pairs = self.data.contact.geom
                 if len(pairs):
                     g1, g2 = pairs[:, 0], pairs[:, 1]
-                    # Indexing the cached table reads np.isin(g, ground geoms)
+                    # Indexing the cached table reads np.isin(g, ground_geoms)
                     # for every id a contact carries, without np.isin's setup
-                    # on each of its two calls a substep.
+                    # on each of its two calls a substep.  Symmetric on
+                    # purpose: MuJoCo lists a plane or heightfield floor as
+                    # geom 0 of its contacts today, but the scan does not rely
+                    # on that order.
                     hits = ((g2 == floor_geom_id) & is_ground_geom[g1]) | ((g1 == floor_geom_id) & is_ground_geom[g2])
                     hit_indices = np.flatnonzero(hits)
                     if hit_indices.size:

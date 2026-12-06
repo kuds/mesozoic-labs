@@ -2432,16 +2432,16 @@ robustness, **LOW** = cosmetic / QoL.
   add in-episode command changes, and state the gait clause on loaded
   contact. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) sections 4.2, 4.4 and 8.3; 2026-12 Triceratops
   build review: WALK-7, WALK-9, WALK added 1, TRAIN-10, PROG-2)
-- **LOW** — **two `np.isin` scans in the contact pass cost about 28 % of each
-  Triceratops-robot environment step (2026-12-05).**
-  `environments/shared/base_env.py` tests every contact against the ground
-  geoms with `np.isin` twice a step; a boolean lookup table indexed by geom
-  id is bit-identical and about 1.3 times faster on that model, and
-  subprocess environments gave another 1.4 times. Colab ran the stance at
-  137-140 steps/s, 2.7-3.8 times slower than a 4-core sandbox, for a reason
-  not yet found; the first check is whether the runtime puts a 256 x 256 MLP
-  with four environments on the GPU. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) section 8.3; 2026-12
-  Triceratops build review: TRAIN-11)
+- **LOW** — **the Triceratops robot's stance trains 2.7-3.8 times slower on
+  Colab than on a 4-core sandbox, for a reason not yet found (2026-12-05).**
+  Colab ran the stance at 137-140 steps/s; the first check is whether the
+  runtime puts a 256 x 256 MLP with four environments on the GPU. The
+  notebook's four environments step in one process; subprocess environments
+  gave a further 1.4 times in the review's sandbox.
+  ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) section 8.3; 2026-12 Triceratops build review: TRAIN-11;
+  its other part, the contact pass's two `np.isin` scans a physics substep,
+  about 28 % of each step, was fixed by a cached lookup table,
+  `BaseDinoEnv._ground_geom_table`.)
 
 ## Infrastructure
 

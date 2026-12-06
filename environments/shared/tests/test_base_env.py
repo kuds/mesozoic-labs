@@ -1313,12 +1313,16 @@ def test_the_ground_geom_table_is_np_isin_on_every_id_a_contact_carries(model_id
 
 
 def test_the_ground_geom_table_is_cached_per_array_and_model():
+    """One table per ground-geom array and model; the array is read-only, so the table cannot go stale under it."""
     env = TyrannosaurusRexAnatomicalEnv()
     env.reset(seed=0)
     env.step(np.zeros(env.action_space.shape))
     ground = env._ground_geom_array
     table = env._ground_geom_table(ground)
     assert env._ground_geom_table(ground) is table
+    # The table is keyed on the array object, so an in-place edit raises rather than leaving it stale.
+    with pytest.raises(ValueError, match="read-only"):
+        ground[0] = ground[0]
     # A new array object (the behavior env's model swap resets the array) builds a new table.
     env._ground_geom_array = None
     env.step(np.zeros(env.action_space.shape))
