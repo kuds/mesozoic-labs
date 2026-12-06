@@ -66,15 +66,15 @@ Choose the scene and measurements for the behavior you want to test.
 
 For fully submerged models, include `../shared/still_seawater.xml` from an MJCF in `examples/<species>/`. The preset applies a uniform density of 1,025 kg/m³, dynamic viscosity of 0.00105 Pa·s and zero current throughout the scene. *Nanaimoteuthis* uses MuJoCo's ellipsoid fluid forces on selected geoms and applies gravity compensation to each link as a neutral-buoyancy approximation. That approximation omits a restoring torque from an offset center of buoyancy, so a roll or pitch offset persists and turns forward strokes into a climb or dive. For a species with known displaced volume and center of buoyancy, apply the buoyant force there. The uniform medium is suitable for comparing prescribed strokes. Resolving fin wakes or flow at the surface calls for a different fluid model.
 
-MuJoCo 3.10's ellipsoid model applies only the velocity-dependent half of potential-flow added mass. The engine disables the acceleration reaction, so every link accelerates with its dry inertia. For *Nanaimoteuthis* the omitted inertia is about 2,900 kg in heave for the whole animal (dry mass 2,842 kg) and about 400 kg broadside on each 80 kg fin. The retained half supplies about a third of the fins' thrust. Adding the missing term consistently shortens the straight trial to about 2.2 m and the scripted turns to about ±13°. Before trusting accelerations, turn rates or servo tuning for a new swimmer, compare `model.opt.density * model.geom_fluid[:, 6:12]` (each geom's added mass and inertia) with its body masses. [Cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) [Shared water preset and measurements](https://github.com/kuds/mesozoic-labs/tree/main/examples/shared#add-another-fully-submerged-animal) · [MuJoCo fluid forces](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
+MuJoCo 3.10's ellipsoid model applies only the velocity-dependent half of potential-flow added mass. The engine disables the acceleration reaction, so every link accelerates with its dry inertia. For *Nanaimoteuthis* the omitted inertia is about 2,900 kg in heave for the whole animal (dry mass 2,842 kg) and about 400 kg broadside on each 80 kg fin. The retained half supplies about a third of the fins' thrust. Adding the missing term consistently shortens the straight trial to about 2.2 m and the scripted turns to about ±13°. Before trusting accelerations, turn rates or servo tuning for a new swimmer, compare `model.opt.density * model.geom_fluid[:, 6:12]` (each geom's added mass and inertia) with its body masses. [Cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) · [Shared water preset and measurements](https://github.com/kuds/mesozoic-labs/tree/main/examples/shared#add-another-fully-submerged-animal) · [MuJoCo fluid forces](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
 
 A new swimmer can pass its compiled MJCF, body name and controller to `examples.shared.open_water.sample_swimmer(model, root_body, control, seconds)`. The body must contain the moving animal as its subtree and face along local +X. The controller receives `(model, data)` and sets actuator commands each physics step. The returned trace contains poses for replay, and `trace.metrics()` reports displacement, turn angle, depth change and peak simultaneous contacts. Record a neutral control and a fluid-off run alongside the commanded motions. Set tolerances for the new body size and stroke period.
 
-### Train the preliminary control tasks
+## Train the preliminary control tasks
 
 Two standalone Gymnasium tasks in the source checkout build on these models. The SB3 species dropdown covers only the registered land environments.
 
-- `FinHeadingEnv` steers the giant toward a bearing within ±15°. Each action shrinks one inside fin's pitch command, as the scripted turns do. Within 12 seconds the animal must hold the bearing to a mean error of 4° over the final second, swim at least 1 m forward and stay within 0.4 m of its starting depth.
+- `FinHeadingEnv` steers the giant toward a bearing within ±15°. Each action shrinks one inside fin's pitch command, as the scripted turns do. Within 12 seconds the animal must hold the bearing to a mean error of 4° over the final second while turning no faster than 0.5°/s on average, swim at least 1 m forward and stay within 0.4 m of its starting depth.
 - `TendonReachEnv` pulls line A, or lines B and C together, at up to 0.22 N per line to move Keuppia's tip to a lateral target within ±40 mm. Over the final second of the 3-second episode the tip must average within 5 mm of the target, and its lateral speed, averaged over that second, must not exceed 0.5 mm/s.
 
 The tabletop task changes two settings of the reference model. It raises `impratio` to 1000, so the deck holds the arm like dry Coulomb friction instead of letting it creep. It also freezes the seven passive arms, which never touch the active arm. The active arm's motion is unchanged, and the task runs 1.7 to 2.3 times as many decisions per second as the reference model. Friction holds the arm wherever it stops, so no single tension maps to one position, and the tip starts to slide only near 0.04 N. At full action the B and C pair moves the tip about 22% farther than line A (69 against 56 mm), because of how the lines are routed near the tip.
@@ -88,13 +88,17 @@ python -m examples.shared.train_marine keuppia_levante --seed 0
 python -m examples.shared.train_marine nanaimoteuthis_haggarti --seed 0
 ```
 
-On one CPU core a run takes about 2 minutes for the tabletop and 4 minutes for the swimmer. In the [cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md#14-ppo-with-the-distilled-tasks)'s runs, every policy reached all six targets, as did the scripted controller. Tabletop policies held within 2 mm with the tip still. The swimmer's success test does not yet require the turn to stop, and one policy passed while still turning 1.2°/s.
+On one CPU core a run takes about 2 minutes for the tabletop and 4 minutes for the swimmer. The script runs PyTorch on one thread, so a seed gives the same JSON on a machine whatever its core count. In the [cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md#14-ppo-with-the-distilled-tasks)'s runs, every tabletop policy reached all six targets, holding within 2 mm with the tip still. At 16,384 decisions the swimmer policies reached only 2 and 3 of 6: they found each bearing but were still turning at the end.
 
-To train with your own settings, construct an environment directly:
+To train with your own settings, construct an environment directly. Run this in `python` or a notebook started at the repository root, because `examples` is part of the source checkout and is not installed:
 
 ```python
 from stable_baselines3 import PPO
+
 from examples.keuppia_levante.training import TendonReachEnv
+from examples.shared.train_marine import evaluate
 
 policy = PPO("MlpPolicy", TendonReachEnv(), device="cpu").learn(16_384)
+rows = evaluate(TendonReachEnv(), lambda obs: policy.predict(obs, deterministic=True)[0])
+print(sum(row["is_success"] for row in rows), "of", len(rows), "goals held")
 ```

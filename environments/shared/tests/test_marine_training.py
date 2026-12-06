@@ -78,6 +78,20 @@ def test_scripted_controller_holds_every_evaluation_goal(env_type):
     if env_type is TendonReachEnv:
         # Under Coulomb-like friction the tip stops where it sticks rather than creeping through the goal.
         assert max(row["hold_speed_m_s"] for row in rows) < 1e-4
+    else:
+        # The scripted holds still close on the goal, at 0.25 deg/s or less against the 0.5 deg/s bound.
+        assert max(row["hold_yaw_rate_deg_s"] for row in rows) < 0.3
+
+
+def test_fin_heading_success_requires_the_turn_to_stop():
+    # A constant command, with no feedback at all, crosses 13.5 degrees in the final second: closer
+    # on average than the scripted controller holds it, but still turning about 1.2 deg/s.
+    env = FinHeadingEnv()
+    env.reset(options={"target_heading_deg": 13.5})
+    for _ in range(env.max_steps):
+        *_, info = env.step(np.array([0.7], dtype=np.float32))
+    assert info["hold_error"] < 0.5 and info["hold_yaw_rate_deg_s"] > 1.0
+    assert not info["is_success"]
 
 
 def _tabletop_tips(model, commands, seconds_each=0.1):

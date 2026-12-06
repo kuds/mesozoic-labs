@@ -38,7 +38,12 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
+    import torch
     from stable_baselines3 import PPO
+
+    # A 64x64 MLP gains nothing from more threads, and on one thread a seed gives the same report on a machine
+    # whatever its core count.
+    torch.set_num_threads(1)
 
     model = PPO("MlpPolicy", TASKS[args.task](), device="cpu", seed=args.seed, verbose=0)
     model.learn(args.timesteps)

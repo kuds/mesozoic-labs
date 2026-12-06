@@ -3364,8 +3364,8 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
 The swimmer and tabletop references keep MuJoCo defaults and simplifications where the review measured a
-fidelity cost. Each reference-model item moves published trial numbers and replays, so each needs a
-regenerated `validation.json`, README table, aquatic guide and GIF. The last item concerns a training task.
+fidelity cost. Each item moves published trial numbers and replays, so each needs a regenerated
+`validation.json`, README table, aquatic guide and GIF.
 
 - **HIGH** — **MuJoCo 3.10 applies only the velocity-dependent half of added mass.** The swimmer's fins
   get 34% of their thrust, and the scripted turn 39% of its yaw moment, from that half, whose complete form
@@ -3395,11 +3395,6 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
   the neutral moment arms. (2026-12 cephalopod physics review: K5)
-- **LOW** — **`FinHeadingEnv` success does not check that the turn has stopped.** A policy can pass
-  while still turning: PPO seed 0's −13.5° hold ended at −16.95° and 1.23°/s, inside the 4° mean-error
-  threshold, while the scripted holds end at 0.25°/s or less. Fix: a final-second yaw-rate bound like
-  `TendonReachEnv`'s speed bound, with the scripted controller and PPO re-scored. (2026-12 cephalopod
-  physics review: section 1.4)
 
 ## Configs, docs & website
 
