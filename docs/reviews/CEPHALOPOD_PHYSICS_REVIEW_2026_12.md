@@ -25,9 +25,11 @@ re-rendering.
 - **The pull request's API is sound.** Both environments pass the Gymnasium and SB3 checkers, reset
   deterministically and refuse malformed actions. Their scripted controllers succeed on every goal of a dense
   grid. PPO at 16,384 decisions reached 6 of 6 signed goals on both tasks with two seeds. The swimmer's
-  success test, though, also passes turns made without any feedback (PR-7). A turn-rate bound now
-  rejects turns still in progress, and the PPO policies need 65,536 decisions to hold every goal (section 1.4).
-  Every episode starts from the same state, though, so a fixed turn followed by the straight stroke still passes.
+  success test, though, also passes turns made without any feedback (PR-7). A turn-rate bound now rejects
+  turns still in progress. Each episode of both tasks now starts from a random bearing or deck placement that
+  shows only in the observed error, so a fixed schedule holds a goal from at most an eighth or a fifth of the
+  starts (section 1.3). On these tasks PPO held 29 and 30 of 30 tabletop episodes at 16,384 decisions, and
+  every swimmer episode at 65,536 (section 1.4).
 - **The tabletop "hold" was a creep.** MuJoCo's default soft friction lets the arm slide at a speed
   proportional to its load. Under the scripted controller the tip was still moving 0.4–0.6 mm/s through the
   scored second, so success depended on where the episode stopped. `impratio` 1000 gives a true stick.
@@ -83,8 +85,31 @@ re-rendering.
 
 ### 1.4 PPO with the distilled tasks
 
-`python -m examples.shared.train_marine <task> --seed <seed> [--timesteps N]`, on one CPU thread. The swimmer
-rows use its success test with the turn-rate bound, and its runs went four at a time on a four-core machine:
+`python -m examples.shared.train_marine <task> --seed <seed> [--timesteps N]`, on one CPU thread.
+
+**Random starts (the current tasks).** Each controller runs 30 episodes: the six signed goals, each from the
+five pinned starts. The runs shared a four-core machine with up to five other jobs:
+
+| Task | Decisions | Seed | Policy | Policy hold error | Policy's largest final-second mean speed | Scripted | Scripted hold error | Wall time |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tabletop | 16,384 | 0 | 29/30 | 0.02–5.003 mm | 0.282 mm/s | 30/30 | 0.02–3.58 mm | 2.0 min |
+| Tabletop | 16,384 | 1 | 30/30 | 0.22–2.90 mm | 0.153 mm/s | 30/30 | 0.02–3.58 mm | 2.0 min |
+| Swimmer | 16,384 | 0 | 28/30 | 0.02–1.09° | 0.27°/s | 30/30 | 0.00–0.11° | 5.5 min |
+| Swimmer | 16,384 | 1 | 22/30 | 0.06–1.50° | 0.39°/s | 30/30 | 0.00–0.11° | 5.3 min |
+| Swimmer | 65,536 | 0 | 30/30 | 0.06–0.11° | 0.25°/s | 30/30 | 0.00–0.11° | 15.9 min |
+| Swimmer | 65,536 | 1 | 30/30 | 0.01–0.12° | 0.11°/s | 30/30 | 0.00–0.11° | 16.0 min |
+
+Both tabletop seeds learned the random-start task at 16,384 decisions. Seed 0 missed one episode, goal +27 mm
+from start +11.25 mm, holding 5.003 mm against the 5 mm tolerance. That 15.75 mm move from the arm's rest lies
+in the band where the scripted controller also holds least closely. At 16,384 decisions the swimmer policies held
+28 and 22 of 30. Every miss was a still hold just outside the 1° tolerance (1.05–1.50°, turning at most
+0.20°/s), mostly at goals of −5.33° and −7.2°. Those policies steer by the error, since a policy that ignores it
+holds at most 6 of 30, but they do not settle close enough. At 65,536 decisions both swimmer seeds held all 30,
+within 0.12° and turning at most 0.25°/s, about as close as the scripted controller.
+
+**Fixed start (before the random starts).** The same tasks with every episode starting from one state: goals of
+±40 mm and ±15°, a 4° swimmer tolerance with the turn-rate bound, and six episodes per controller. The swimmer's
+runs went four at a time on a four-core machine:
 
 | Task | Decisions | Seed | Policy | Policy hold error | Policy's largest final-second mean speed | Scripted | Scripted hold error | Wall time |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
