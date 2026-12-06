@@ -81,11 +81,12 @@ re-rendering.
 | Tabletop | 0 | 6/6 | 0.12–1.94 mm | 0.004 mm/s (mean over final second) | 6/6 | 0.95–3.19 mm | 1.7 min |
 | Tabletop | 1 | 6/6 | 0.21–1.76 mm | 0.034 mm/s (mean over final second) | 6/6 | 0.95–3.19 mm | 1.8 min |
 | Swimmer | 0 | 6/6 | 0.79–3.02° | 1.23°/s (yaw rate at the end) | 6/6 | 0.29–0.98° | 4.0 min |
+| Swimmer | 1 | 6/6 | 0.17–1.25° | 0.87°/s (yaw rate at the end) | 6/6 | 0.29–0.98° | 3.7 min |
 
 Each policy matched the scripted controller's success count. On the tabletop the policies held closer than
 the scripted controller, whose breakaway feedforward is fixed, and every hold was still. The swimmer task has
-no such stillness check. Seed 0's −13.5° hold ended at −16.95° and was still turning at 1.23°/s, while every
-scripted hold ended at 0.25°/s or less. A final-second yaw-rate bound, like the tabletop's speed bound, would
+no such stillness check. Seed 0's −13.5° hold ended at −16.95° and was still turning at 1.23°/s, and seed 1's holds
+ended turning at up to 0.87°/s, while every scripted hold ended at 0.25°/s or less. A final-second yaw-rate bound, like the tabletop's speed bound, would
 separate them. It is left open because it changes the task's difficulty (KNOWN_ISSUES).
 
 ## 2. *Nanaimoteuthis* swimmer
