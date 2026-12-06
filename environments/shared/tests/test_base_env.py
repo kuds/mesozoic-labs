@@ -1,5 +1,7 @@
 import contextlib
+import copy
 import math
+import pickle
 import sys
 import types
 
@@ -1270,3 +1272,125 @@ def test_the_substep_force_block_and_hook_leave_every_model_bit_identical(model_
     np.testing.assert_array_equal(plain._substep_foot_force_block()[0], plain._foot_contact_forces())
     plain.close()
     probed.close()
+
+
+def _stance_env(model_id):
+    from environments.shared.config import load_stage_config
+    from environments.shared.species_registry import get_species_config
+
+    return get_species_config(model_id).env_class(**load_stage_config(model_id, "stance")["env_kwargs"])
+
+
+def _np_isin_first_strike(env, ground_geoms: np.ndarray) -> int | None:
+    """The floor-strike scan as it was written with np.isin: the first contact of a ground geom with the floor."""
+    pairs = env.data.contact.geom
+    if not len(pairs):
+        return None
+    g1, g2 = pairs[:, 0], pairs[:, 1]
+    floor = env.floor_geom_id
+    hits = np.flatnonzero(((g2 == floor) & np.isin(g1, ground_geoms)) | ((g1 == floor) & np.isin(g2, ground_geoms)))
+    if not hits.size:
+        return None
+    first = int(hits[0])
+    return int(g1[first] if g2[first] == floor else g2[first])
+
+
+@pytest.mark.parametrize("model_id", _SUBSTEP_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
+def test_the_ground_geom_table_is_np_isin_on_every_id_a_contact_carries(model_id):
+    """``table[g]`` is ``np.isin(g, ground)`` for g in -1 (a flex contact) .. ngeom - 1, whatever the array holds."""
+    env = _stance_env(model_id)
+    env.reset(seed=0)
+    env.step(np.zeros(env.action_space.shape))
+    ground = env._ground_geom_array
+    assert ground is not None and ground.size  # every model terminates on a ground strike
+    ids = np.arange(-1, env.model.ngeom)
+    table = env._ground_geom_table(ground)
+    assert table.shape == (env.model.ngeom + 1,) and table.dtype == bool
+    np.testing.assert_array_equal(table[ids], np.isin(ids, ground))
+    assert not table[-1]  # no model lists -1, so a flex contact never reads as a ground geom
+    # Ids no contact can carry are left out, as np.isin never matched them; a listed -1 reads the trailing slot.
+    odd = np.array([-7, -1, 0, env.model.ngeom - 1, env.model.ngeom, env.model.ngeom + 5], dtype=np.int64)
+    np.testing.assert_array_equal(env._ground_geom_table(odd)[ids], np.isin(ids, odd))
+    env.close()
+
+
+def test_the_ground_geom_table_is_cached_per_array_and_model():
+    """One table per ground-geom array and model; the array is made read-only, so a write into it raises."""
+    env = TyrannosaurusRexAnatomicalEnv()
+    env.reset(seed=0)
+    env.step(np.zeros(env.action_space.shape))
+    ground = env._ground_geom_array
+    table = env._ground_geom_table(ground)
+    assert env._ground_geom_table(ground) is table
+    # The table is keyed on the array object, so an in-place edit raises rather than leaving it stale.
+    with pytest.raises(ValueError, match="read-only"):
+        ground[0] = ground[0]
+    # A new array object (the behavior env's model swap resets the array) builds a new table.
+    env._ground_geom_array = None
+    env.step(np.zeros(env.action_space.shape))
+    assert env._ground_geom_array is not ground
+    rebuilt = env._ground_geom_table(env._ground_geom_array)
+    assert rebuilt is not table
+    np.testing.assert_array_equal(rebuilt, table)
+    # So does a new model under the same array.
+    model = env.model
+    try:
+        env.model = mujoco.MjModel.from_xml_path(str(env.MODEL_PATH))
+        assert env._ground_geom_table(env._ground_geom_array) is not rebuilt
+    finally:
+        env.model = model
+    env.close()
+
+
+@pytest.mark.parametrize("clone", ["deepcopy", "pickle-4"])
+def test_a_cloned_envs_ground_geom_table_follows_its_own_array(clone):
+    """A copy of a stepped env gets the array back writeable; its next step locks it and rebuilds the table from it."""
+    env = TyrannosaurusRexAnatomicalEnv()
+    env.reset(seed=0)
+    env.step(np.zeros(env.action_space.shape))
+    copied = copy.deepcopy(env) if clone == "deepcopy" else pickle.loads(pickle.dumps(env, protocol=4))
+    ground = copied._ground_geom_array
+    assert ground.flags.writeable and copied._ground_geom_lookup[0] is ground  # the copy's cache still names it
+    listed = set(ground.tolist())
+    ground[0] = next(g for g in range(copied.model.ngeom) if g not in listed and g != copied.floor_geom_id)
+    copied.step(np.zeros(copied.action_space.shape))
+    ids = np.arange(-1, copied.model.ngeom)
+    np.testing.assert_array_equal(copied._ground_geom_lookup[2][ids], np.isin(ids, ground))
+    with pytest.raises(ValueError, match="read-only"):
+        ground[0] = ground[0]
+    copied.close()
+    env.close()
+
+
+@pytest.mark.parametrize("model_id", _SUBSTEP_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
+def test_the_floor_strike_latch_is_the_np_isin_scans_on_every_model(model_id):
+    """Laid on its side, every model strikes the floor, and the step latches the geom the np.isin scan finds first.
+
+    The probe hook runs after each substep's physics, before the step's own
+    scan, and computes the np.isin reading of the same contacts; the latch
+    keeps the first substep's strike.
+    """
+    env = _stance_env(model_id)
+    env.reset(seed=1)
+    ground = np.fromiter(sorted(env._body_ground_geoms), dtype=np.int64)
+    readings: list[int | None] = []
+    env._substep_probe_hook = lambda: readings.append(_np_isin_first_strike(env, ground))
+    # A quarter turn about the spawn heading puts the animal on its side above the floor.
+    half = np.pi / 4
+    axis = np.append(env._reference_heading_2d, 0.0)
+    roll = np.concatenate(([np.cos(half)], np.sin(half) * axis))
+    quat = np.empty(4)
+    mujoco.mju_mulQuat(quat, roll, env.data.qpos[3:7].copy())
+    env.data.qpos[3:7] = quat
+    mujoco.mj_forward(env.model, env.data)
+    env._invalidate_substep_aggregates()
+    struck = 0
+    for _ in range(80):  # the tallest models (trex, brachiosaurus, allosaurus) land after 41-56 steps
+        readings.clear()
+        env.step(np.zeros(env.action_space.shape))
+        assert len(readings) == env.frame_skip
+        expected = next((geom for geom in readings if geom is not None), None)
+        assert env._substep_floor_hit_geom == expected
+        struck += expected is not None
+    assert struck  # the comparison saw real strikes, not only empty scans
+    env.close()

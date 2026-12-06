@@ -28,6 +28,19 @@ script, it is now the robot model `triceratops_horridus/robot` in simulation. Ad
 21 Nov 2026 finding that it is not ready to order stands, the one-foreleg bench test comes before any order, and the
 compute (the build's D3) and the rest of the chassis (its D5) stay open.
 
+An independent engineering review on 5 Dec 2026 ([the review](../reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md))
+re-simulated the adopted design and re-checked the records, with a second reviewer re-checking 79 of its 91 findings. It
+is simulation and desk work only. In simulation the robot stands (with large margins on holding torque; sideways is its
+weak axis) and walks: as a slow, straight crawl at 0.05–0.10 m/s with a wide drive margin on mounts that conduct heat,
+and as a trot at 0.15–0.25 m/s on a level floor with thin drive margins once the drive model is made realistic. It
+cannot be built from what exists: there is no CAD, and in the model ten of the twelve leg drives have a structural
+member through the housing, though a hip layout that keeps every joint axis and the track does clear them with the
+adopted drives. Two unmeasured drive figures (rotor inertia and continuous torque on the real mount) decide whether the
+adopted drives are enough to trot, so the review puts a drive bench and the leg CAD first. It also corrects three
+statements above: the adopted model weighs 12.751 kg, not about 12 kg; the build's own cost tables land at
+$20.8k–$23.6k, and the review's estimate is about $24k for the same scope and $26k through a first demo; and "its trot
+passed every rule at 10 ms" describes a superseded model, not the adopted one.
+
 The T. rex study paused the same day with a 75 cm body as its lead size: a biped must balance at every moment, and its
 simulated controllers mostly fell under motor delay. The T. rex is kept as a later target, with a planning milestone of
 end 2027 or early 2028. Notes from July 2026 had found no proven sub-$10k recipe for a two-legged runner (control was

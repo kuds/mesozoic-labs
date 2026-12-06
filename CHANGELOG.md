@@ -13,6 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The 8 m *Nanaimoteuthis haggarti* swims straight and turns in still water using scripted fin strokes.
   The life-size *Keuppia levante* robot curls and releases a tendon-driven arm on a dry tabletop.
   The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) explains how to extend these experiments.
+- **An independent engineering review of the 60 cm Triceratops build
+  (2026-12-05).** `docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`
+  reviews the build's hardware records (build commit `24e79822`) and its robot
+  model on `main` for feasibility, buildability, mechanics, standing and
+  walking, reads the commit history for where the project stands, and proposes
+  configurations. Two passes, each with a second reviewer checking the first:
+  seven areas (91 findings, 79 of them re-checked, and 34 more from the
+  checkers), then three whole-robot configurations tested on a realistic drive
+  model and attacked. Simulation and desk work only; nothing is built or
+  measured. In simulation the robot stands, crawls straight at 0.05-0.10 m/s
+  with a wide drive margin on mounts that conduct heat, and trots on a level
+  floor with thin drive margins; the design cannot be built as drawn; the
+  stance stage certifies the plant's hold and its training rounds fail it.
+  Records only: no code, model, config or checkpoint changes.
+  `docs/README.md`'s review list and `docs/KNOWN_ISSUES.md`'s review table list
+  it, the five findings that concern this repository's pipeline are in
+  `docs/KNOWN_ISSUES.md`, and `docs/hardware/README.md` points to it.
 - **The stance certificate and the recovery hand on the checkpoint their gate's
   statistic chooses (decision D-D80).** A `stance_quality_heading/v1` or
   `recovery_quality/v1` stage now chooses among `robust_best_model`,
@@ -3780,6 +3797,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **The step's floor-strike scan reads a cached lookup table instead of
+  `np.isin` (2026-12 Triceratops build review: TRAIN-11).**
+  `BaseDinoEnv._step_body` tested every contact against the terminating
+  ground geoms with two `np.isin` calls per physics substep, about 28 % of a
+  Triceratops-robot environment step in the review. It now indexes a boolean
+  table over geom ids (`BaseDinoEnv._ground_geom_table`, with one slot past
+  the geoms for MuJoCo's flex-contact id -1), built once per ground-geom array
+  and model and cached in `_ground_geom_lookup`, so the behavior env's
+  plane/terrain swap rebuilds it. The table is keyed on the array, so the
+  array is made read-only, and locked again with its table rebuilt if a
+  copied env brings it back writeable: an in-place edit raises instead of
+  leaving the table stale. The table equals `np.isin` on every id a contact
+  can carry, so every trajectory, reward, termination and digest is
+  unchanged: `--check` passes against the unchanged
+  `configs/digest_snapshot.generated.txt`, the harness's `--exact` captures
+  at `15738acc` and at this change are byte-identical (36,649 lines), and
+  Triceratops-robot stance training, its in-training evaluation, the handoff
+  choice and the six-heading certificate replay bit-identically against
+  `15738acc` (short runs, made before the array was read-only, which changes
+  no value; simulation, in a sandbox). Measured in a 4-core sandbox, that
+  stance trains at 680 instead of 530 steps/s (about 147 s instead of 189 s
+  per 100k steps at those rates), a 40-episode evaluation takes about 76 s
+  instead of 96 s, and every model's stance step takes 12-33 % less time. On
+  Colab the saving is a desk projection, not a measurement: about 1.9 to 4.8
+  hours over an 11M-step stance. `test_assemble_recovery_profile.py`
+  re-explains the `base_env.py` edit. TRAIN-11's other parts, Colab's
+  slowness and subprocess environments, stay open in `docs/KNOWN_ISSUES.md`.
 - **The Triceratops robot's stance penalises jitter and spin more heavily, and
   keeps every checkpoint (the build's decision D67, 3 Dec 2026).** Its first
   stance round (seeds 42 and 43 at `main` 3b6b4576) failed both six-heading
