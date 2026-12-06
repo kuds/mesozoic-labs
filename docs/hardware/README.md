@@ -2,8 +2,8 @@
 
 High-level notes on the robot versions of the simulated species: the parts and costs considered, the sizes tried, what
 happened and what was learned. This repository holds simulation only; hardware implementation will get its own
-repository. Nothing has been built or bought: every result is from simulation or a desk estimate. The robot models
-kept here are the Compsognathus revision B ([model](../../environments/compsognathus_longipes/README.md),
+repository. Nothing has been built or bought: every result is from simulation or a desk estimate. The registered
+robot models are the Compsognathus revision B ([model](../../environments/compsognathus_longipes/README.md),
 [design record](../reviews/COMPSOGNATHUS_ROBOT_DESIGN.md)) and the 60 cm Triceratops, `triceratops_horridus/robot`
 ([model](../../environments/triceratops_horridus/README.md),
 [design record](../TRICERATOPS_ROBOT_PORT_2026_11.md)), adopted for building by the build's decision D41 and made that
@@ -51,6 +51,7 @@ cited that advice; the Triceratops replaces the July pick with a larger quadrupe
 
 | Concept | Body plan | Size | Status | Last updated |
 |---|---|---|---|---|
+| [*Keuppia levante* tabletop arm](../../examples/keuppia_levante/README.md) | 8 arms, 3 tendons in one active arm | 31.6 cm from mantle back to forward arm tip | fixed-base simulation with a measured pull and release | 5 Dec 2026 |
 | Triceratops, 60 cm | 4 legs | 60 cm frill, 1.2 m long | adopted design; robot model in simulation | 27 Nov 2026 |
 | Triceratops, 75 cm (20 kg and 15 kg lists) | 4 legs | 75 cm frill, 1.5 m long | not adopted | 18 Nov 2026 |
 | T. rex, 75 cm Hybrid body | 2 legs | 75 cm crown | lead size; study paused | 18 Nov 2026 |

@@ -35,10 +35,14 @@ past a couple of files get their own subdirectory (`investigations/`,
   guide for the #540/#541 pilot pipeline (2026-09-15), command line only since
   the notebook-only PR-12 slice (D-D13); pilot outputs are evaluation-only
   (D-D9) until the nodes are re-homed as manifest nodes (consolidation PR-11).
-- [SPECIES_CATALOG.md](SPECIES_CATALOG.md) — the generated species catalog:
-  every species' specifications, current stages with their budgets and gates,
-  success definitions, and the provenance-labelled historical run summaries;
-  written whole by `python -m environments.shared.species_catalog`, never by hand.
+- [SPECIES_CATALOG.md](SPECIES_CATALOG.md) lists the **registered training environments**, with their
+  specifications, stage budgets, gates, success definitions and historical run summaries.
+  `python -m environments.shared.species_catalog` generates the whole file.
+- [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) covers marine animals and the physics
+  of their simulated tasks. The [*Nanaimoteuthis* experiment](../examples/nanaimoteuthis_haggarti/README.md)
+  measures open-water swimming and turning. The [*Keuppia* experiment](../examples/keuppia_levante/README.md)
+  measures a tendon-driven arm on a dry bench. Each includes a scripted replay and reproduction commands.
+  The [contributor guide](../CONTRIBUTING.md#adding-a-marine-reference) describes how to add another sea animal.
 - [SPECIES_NAMING.md](SPECIES_NAMING.md) — the species IDs, the
   embodiments and the one rule that derives every model identifier from the
   pair (species, embodiment); the display names that

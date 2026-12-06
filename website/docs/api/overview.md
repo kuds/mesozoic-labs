@@ -4,7 +4,7 @@ sidebar_position: 1
 
 # API Overview
 
-Reference documentation for the Mesozoic Labs environments.
+The training API below covers the registered land environments. The cephalopod examples run directly in MuJoCo. For the free-swimmer sampling API, recorded metrics and commands for both examples, see [Aquatic models](/docs/aquatic-models).
 
 ## Gymnasium Registration
 
@@ -73,7 +73,7 @@ obs, reward, terminated, truncated, info = env.step(action)
 
 ### Observation and Action Spaces
 
-Every model's observation reads no world heading and no target. It is, in
+Every registered land model's observation reads no world heading and no target. It is, in
 order: the joint positions and velocities, the direction of gravity in the root
 body's frame, the root's gyro, the root's linear velocity in its
 gravity-aligned heading frame, its accelerometer, the foot-contact channels and

@@ -18,6 +18,7 @@
 
 # MuJoCo models
 *.xml text
+*.skn binary
 
 # Images (binary)
 *.gif binary
