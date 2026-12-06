@@ -16,12 +16,13 @@ PASSIVE_ARM = re.compile(r"arm[1-7]_")
 def task_model() -> mujoco.MjModel:
     """The tabletop reference with Coulomb-like deck friction and the seven passive arms frozen.
 
-    With MuJoCo's default soft friction a loaded contact slides at a speed proportional to its load, so
-    the reference arm creeps about 0.5 mm/s under any held tension and never comes to rest. Raising
+    With MuJoCo's default soft friction a loaded contact slides at a speed that rises with its load, so
+    the reference arm creeps under any held tension (about 0.3 to 1 mm/s across the task's tensions) and
+    never comes to rest. Raising
     impratio to 1000 (default Newton solver, elliptic cones) gives a true stick that agrees with a
     converged no-slip solve to about 0.1 mm. The active arm never touches the other seven within the
     task's tension range, so they keep their molded pose without gravity or contacts. That leaves arm
-    0's trajectory unchanged and makes each step about 2.5 times faster.
+    0's trajectory unchanged and makes each step 2.2 to 2.7 times faster.
     """
     spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
     spec.option.impratio = 1000

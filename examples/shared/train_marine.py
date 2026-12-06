@@ -45,7 +45,9 @@ def main() -> None:
     env = TASKS[args.task]()
     report = {
         "task": args.task,
-        "timesteps": args.timesteps,
+        # PPO finishes its last rollout, so it can train past the request (to a multiple of n_steps).
+        "timesteps": model.num_timesteps,
+        "requested_timesteps": args.timesteps,
         "seed": args.seed,
         "policy": evaluate(env, lambda obs: model.predict(obs, deterministic=True)[0]),
         "scripted": evaluate(env, lambda obs: env.scripted_action()),

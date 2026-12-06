@@ -3385,7 +3385,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   and the body sinks 0.40 m. A buoyancy couple equivalent to a 5 cm offset, an assumed value, rights it with
   less than 1% change to the 12 s trials. (2026-12 cephalopod physics review: S11)
 - **HIGH** — **the tabletop reference creeps and its passive arms interpenetrate.** Default soft
-  friction lets a loaded contact slide at a speed proportional to its load (about 0.5 mm/s at the task's
+  friction lets a loaded contact slide at a speed that rises with its load (about 0.3–1 mm/s across the task's
   tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the
   model never comes to rest. Fix: `impratio="1000"` in `build.py` (105.8 mm, 2.20 mm and a stationary
   3.15 mm), and passive skins `contype="2" conaffinity="0"`, with a validator check for neutral-pose
