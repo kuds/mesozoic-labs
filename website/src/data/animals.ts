@@ -119,4 +119,6 @@ for (const animal of ANIMALS) {
   const name = animal.scientificName.toLowerCase();
   if (!byScientificName.has(name)) byScientificName.set(name, animal);
 }
-export const ANIMAL_COLLECTION = [...byScientificName.values()];
+export const ANIMAL_COLLECTION = [...byScientificName.values()].sort((a, b) =>
+  a.name.localeCompare(b.name, 'en') || a.scientificName.localeCompare(b.scientificName, 'en'),
+);

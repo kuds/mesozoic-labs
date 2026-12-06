@@ -15,6 +15,8 @@ function mainContent(route) {
 test('every collection card opens a 3D explorer and its species fossil record', () => {
   const cards = [...mainContent('/animals').matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/g)];
   assert.ok(cards.length > 0, 'Animal collection has no specimen cards');
+  const names = cards.map(([, card]) => card.match(/<h2>([^<]+)<\/h2>/)[1]);
+  assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')), 'Collection should open in A–Z order');
   const speciesRoutes = new Map();
   for (const [, card] of cards) {
     const route = card.match(/href="(\/animals\/[a-z_]+)"/)?.[1];
