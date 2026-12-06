@@ -15,10 +15,13 @@ function mainContent(route) {
 test('every collection card opens a 3D explorer and its species fossil record', () => {
   const cards = [...mainContent('/animals').matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/g)];
   assert.ok(cards.length > 0, 'Animal collection has no specimen cards');
+  const speciesRoutes = new Map();
   for (const [, card] of cards) {
     const route = card.match(/href="(\/animals\/[a-z_]+)"/)?.[1];
     const species = card.match(/<i>([^<]+)<\/i>/)?.[1];
     assert.ok(route && species, 'Each card needs a specimen route and scientific name');
+    assert.ok(!speciesRoutes.has(species), `Duplicate collection entry for ${species}`);
+    speciesRoutes.set(species, route);
     const profile = mainContent(route);
     assert.match(profile, /<button\b[^>]*aria-label="Explore in 3D\b/i, `Missing explorer on ${route}`);
 
@@ -30,4 +33,12 @@ test('every collection card opens a 3D explorer and its species fossil record', 
     const references = record.match(/<h2\b[^>]*id="references"[^>]*>[\s\S]*?<\/h2>([\s\S]*?)<\/ul>/)?.[1];
     assert.match(references ?? '', /href="https?:\/\//, `Missing published source links on ${referenceRoute}`);
   }
+
+  const triceratops = speciesRoutes.get('Triceratops horridus');
+  assert.equal(triceratops, '/animals/triceratops');
+  const robotRoute = '/animals/triceratops_horridus';
+  assert.ok(mainContent(triceratops).includes(`href="${robotRoute}"`), 'Triceratops must link to its training robot');
+  const robot = mainContent(robotRoute);
+  assert.match(robot, /<button\b[^>]*aria-label="Explore in 3D: Triceratops, Robot model"/);
+  assert.ok(robot.includes('href="/docs/fossil-record/triceratops_horridus"'));
 });

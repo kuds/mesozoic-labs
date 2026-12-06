@@ -4,7 +4,7 @@ import {useLocation} from '@docusaurus/router';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import Layout from '@theme/Layout';
 import {RotationButton, Turntable, useTurntableMotion} from '@site/src/components/AnimalPage/Turntable';
-import {ANIMALS} from '@site/src/data/animals';
+import {ANIMAL_COLLECTION} from '@site/src/data/animals';
 import styles from './index.module.css';
 
 const filters = [
@@ -19,7 +19,7 @@ export default function Animals(): React.JSX.Element {
   const isBrowser = useIsBrowser();
   const query = isBrowser ? new URLSearchParams(search).get('habitat') : null;
   const habitat = filters.find(filter => filter.habitat === query)?.habitat ?? 'all';
-  const animals = ANIMALS.filter(animal => habitat === 'all' || animal.habitat === habitat);
+  const animals = ANIMAL_COLLECTION.filter(animal => habitat === 'all' || animal.habitat === habitat);
   return (
     <Layout
       title="Animals"
@@ -48,7 +48,7 @@ export default function Animals(): React.JSX.Element {
                 <Turntable image={animal.image} alt="" className={styles.specimen} motion={motion}
                   catalogLink={{to: `/animals/${animal.slug}`, className: styles.entry}}>
                   <div className={styles.label}>
-                    <h2>{animal.name}{animal.models.length === 1 && animal.models[0].embodiment === 'robot' && ' training robot'}</h2>
+                    <h2>{animal.name}</h2>
                     <i>{animal.scientificName}</i>
                   </div>
                 </Turntable>
