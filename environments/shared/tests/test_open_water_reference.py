@@ -51,3 +51,23 @@ def test_open_water_propulsion_and_mirrored_turns(tmp_path):
     left = result["metrics"]["left"]
     right = result["metrics"]["right"]
     np.testing.assert_allclose(left["yaw_deg"], -right["yaw_deg"], rtol=0.05, atol=1)
+
+
+def test_fluid_forces_omit_the_added_mass_acceleration_term():
+    # The README and aquatic guide state that MuJoCo 3.10 applies only the velocity-dependent half of
+    # potential-flow added mass. If an engine upgrade adds the acceleration reaction, re-baseline the swim.
+    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+    blade = model.geom("left_blade").id
+    # Lamb's added mass for broadside motion of the 0.92 x 1.24 m fin is about five times its own mass.
+    heave_added_mass = model.opt.density * model.geom_fluid[blade, 8]
+    assert 4.5 < heave_added_mass / model.body_mass[model.geom_bodyid[blade]] < 5.5
+    lone = mujoco.MjModel.from_xml_string(
+        """<mujoco><option density="1025" viscosity="0.00105" gravity="0 0 0"/><worldbody><body>
+        <freejoint/><geom type="ellipsoid" size=".46 .62 .065" density="1025" fluidshape="ellipsoid"/>
+        </body></worldbody></mujoco>"""
+    )
+    data = mujoco.MjData(lone)
+    data.qfrc_applied[2] = 100.0
+    mujoco.mj_forward(lone, data)
+    # Pushed broadside from rest, the fin accelerates with its dry mass alone.
+    np.testing.assert_allclose(100.0 / data.qacc[2], lone.body_mass[1], rtol=1e-9)

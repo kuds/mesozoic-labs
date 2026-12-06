@@ -17,6 +17,7 @@ lands, fold its open items in here and archive the review document.
 | [reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md](reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md) (2026-08-28) | SB3 training core, notebooks, env/physics, evaluation, JAX/MJX, configs and sweeps, CI, scripts; cleanup opportunities | 120 ids: 78 fixed (#514–#517, #519, #530, #534, #535), 25 retired by D-D17 (16 of them after a fix), 3 fixed with a residue, 6 duplicates; the 8 open ones and the three residues (SM7, DU4, CI8) are below (its appendix B, 2026-09-30) |
 | [reviews/SB3_NOTEBOOK_REVIEW_2026_11.md](reviews/SB3_NOTEBOOK_REVIEW_2026_11.md) (2026-11-22) | The SB3 training notebook, the pipeline behind it, every post-training artifact, the Drive summary, `results/` and the website, across all seven models | 141 verified findings in 30 themes, written before the hunt's removal (D-D59) and the command-driven walk (D-D62). Its status of 2026-11-25 (decision D-D63 (7)) finds 11 addressed, 20 moot and 110 open, each open one with what remains. Re-checked on 2026-11-26 (decision D-D65 (4)), no status changed, and the 110 open ones are folded in here as 52 new entries and 8 amendments to existing ones, each closing with "(2026-11 notebook review: ...)": by the entry that carries it, 1 is HIGH, 31 MEDIUM, 76 LOW and 2 unrated (the Post-training artifacts list has no severities), and 38 sit under Notebooks, 33 Infrastructure, 21 Training / RL, 15 Configs, docs & website, 2 Post-training artifacts and 1 Testing / CI. The review's addendum "Folded on 2026-11-26" records the counts, the amendments and what the re-check corrected, and a search of this file for an id finds the entry that carries it |
 | [reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) (2026-12-05) | The 60 cm Triceratops build (hardware records at build commit `24e79822`) and its robot model on `main` at `15738acc`: standing, walking, actuation, mechanical design, simulation fidelity, the stance rounds, cost, schedule and safety. Simulation and desk work only | 91 first-pass findings (47 confirmed by a second reviewer, 32 confirmed with corrections, 2 not checkable, 10 not re-checked) and 34 added by the checkers; three whole-robot configurations then tested and attacked. Most findings concern the hardware build and stay in the review. The five that concern this repository's pipeline are below, four under Training / RL and one under MuJoCo models, each closing with "(2026-12 Triceratops build review: ...)" |
+| [reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) (2026-12-06) | Pull request #715's Gymnasium tasks and the physics of the two marine references (`examples/nanaimoteuthis_haggarti`, `examples/keuppia_levante`) on `main` at `9349cd5`: swimmer added mass, propulsion, hydrostatics and arms; arm contact numerics and tendon mechanics. Simulation only | Five experiments, each re-measured by a second reviewer (13 swimmer and 8 arm findings). The tasks were distilled with the arm's creep fixed in the task model and the docs corrected. The open reference-model changes are under MuJoCo models, each closing with "(2026-12 cephalopod physics review: ...)" |
 
 Severity: **HIGH** = wrong results in common cases, **MEDIUM** = edge cases /
 robustness, **LOW** = cosmetic / QoL.
@@ -3359,6 +3360,46 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   and read headline results on non-creeping contact as well. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)
   sections 4.3, 5, 7 and 10; 2026-12 Triceratops build review: SIM-1, SIM-5,
   SIM-8, KP-1, MODEL-1)
+
+### Marine cephalopod references — open (2026-12 cephalopod physics review)
+
+The swimmer and tabletop references keep MuJoCo defaults and simplifications where the review measured a
+fidelity cost. Each reference-model item moves published trial numbers and replays, so each needs a
+regenerated `validation.json`, README table, aquatic guide and GIF. The last item concerns a training task.
+
+- **HIGH** — **MuJoCo 3.10 applies only the velocity-dependent half of added mass.** The swimmer's fins
+  get 34% of their thrust, and the scripted turn 39% of its yaw moment, from that half, whose complete form
+  averages near zero. Added consistently, the omitted inertia shortens the straight trial to about 2.21 m
+  and the turns to about ±13.3°, which fails the validator's 15° check. Fix, if adopted: a density-scaled
+  helper (real isotropic water mass plus an explicit anisotropic correction), servo gains scaled by the
+  hinge-inertia ratio, and re-baselined thresholds. Never add it as joint armature. The README and guide
+  state the limitation, and `test_open_water_reference.py` fails if MuJoCo adds the term. (2026-12
+  cephalopod physics review: S1-S5)
+- **MEDIUM** — **the swimmer's fluid coefficients are uncalibrated defaults.** The fins' best lift-to-drag
+  ratio is 0.99 (Strouhal 2.6, Froude efficiency 2.8%). Fin angular drag 1.5 dissipates most of the
+  2.7 kW put into the water, and the splayed arm crown supplies two thirds of the drag through the blunt term. Fix: fin
+  `fluidcoef=".5 .25 .5 1 0"` (45% less power, +2% speed, turns ±19.3°) before any stroke tuning, then
+  arm blunt coefficients scaled by their projected-area ratios. (2026-12 cephalopod physics review: S6,
+  S7, S10)
+- **MEDIUM** — **the swimmer has no righting moment.** Over 60 s of straight strokes the trim drifts −1.9°
+  and the body sinks 0.40 m. A buoyancy couple equivalent to a 5 cm offset, an assumed value, rights it with
+  less than 1% change to the 12 s trials. (2026-12 cephalopod physics review: S11)
+- **HIGH** — **the tabletop reference creeps and its passive arms interpenetrate.** Default soft
+  friction lets a loaded contact slide at a speed proportional to its load (about 0.5 mm/s at the task's
+  tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the
+  model never comes to rest. Fix: `impratio="1000"` in `build.py` (105.8 mm, 2.20 mm and a stationary
+  3.15 mm), and passive skins `contype="2" conaffinity="0"`, with a validator check for neutral-pose
+  overlaps. `TendonReachEnv` already applies the friction fix in its own task model. (2026-12 cephalopod
+  physics review: K1-K4)
+- **MEDIUM** — **one tendon guide per link makes the distal moment arms depend on angle.** At the trial's
+  curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
+  by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
+  the neutral moment arms. (2026-12 cephalopod physics review: K5)
+- **LOW** — **`FinHeadingEnv` success does not check that the turn has stopped.** A policy can pass
+  while still turning: PPO seed 0's −13.5° hold ended at −16.95° and 1.23°/s, inside the 4° mean-error
+  threshold, while the scripted holds end at 0.25°/s or less. Fix: a final-second yaw-rate bound like
+  `TendonReachEnv`'s speed bound, with the scripted controller and PPO re-scored. (2026-12 cephalopod
+  physics review: section 1.4)
 
 ## Configs, docs & website
 

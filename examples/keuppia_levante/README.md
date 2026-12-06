@@ -70,3 +70,13 @@ checks require 50 mm of displacement, 0.5 mm of line shortening, a final error u
 10 mm, and a finite state with zero MuJoCo warnings. These thresholds describe this
 unloaded demonstration. Grasping, locomotion, and performance of a fabricated arm
 remain untested. [Full trial output](validation.json)
+
+The trial uses MuJoCo's default soft contacts, which let a loaded arm creep across the deck at
+a speed proportional to its load. The return error is therefore the 6 s value of a tip that is
+still moving about 1 mm/s. It grows to 4.6 mm by 20 s. With near-rigid Coulomb friction
+(`impratio` 1000) the arm stops about 3.2 mm from its start and stays there; the displacement and
+shortening change by less than 2%. With that friction, a tip slowly released from a 0.22 N pull
+rests about 28 mm from neutral, so no single tension maps to one position. The deck holds the
+inner joints still, and the curl happens in the outer ones. The tendon reach task in
+[training.py](training.py) uses the stiffer friction.
+[Physics review](../../docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)
