@@ -29,6 +29,8 @@ pip install -e ".[train]"
 pip install -e ".[all]"
 ```
 
+To run the cephalopod validators, the core package is sufficient (`pip install -c constraints.txt -e .` from the repository root). The `viz` extra adds replay rendering. [Run a swim or tendon trial](/docs/aquatic-models#reproduce-the-trials).
+
 For a reproducible install, add `-c constraints.txt`: it pins MuJoCo, Stable-Baselines3 and Gymnasium to the versions CI tests and Colab trains with (`pip install -e ".[train]" -c constraints.txt`). It leaves torch and numpy unpinned, so a CUDA torch you already have is kept.
 
 On Windows, the repository forces LF line endings on checkout (`.gitattributes`), because the plant contract hashes the checked-out MJCF and TOML bytes. A clone made before LF was forced (November 2026) must be re-cloned or re-checked out, or training and evaluation refuse with "generated plant manifest is stale". To re-check out, commit or stash your local edits first, since `git reset --hard` discards them, then run `git rm --cached -r . && git reset --hard`.

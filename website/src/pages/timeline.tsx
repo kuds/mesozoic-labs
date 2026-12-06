@@ -47,6 +47,12 @@ const recorded: Milestone[] = [
     description: 'The 60 cm Triceratops completed ten trials in each of four simulated floor conditions. It stayed upright in all forty. A separate test on a 5° ramp reduced its speed by 27%.',
     href: walkingResults, linkText: 'See the walking trial results',
   },
+  {
+    id: 'marine-cephalopods', when: '5 Dec 2026', dateTime: '2026-12-05', category: 'Simulation result',
+    title: 'The first two marine cephalopods',
+    description: 'The 8 m Nanaimoteuthis model swam 2.41 m in 12 seconds with equal fin strokes and turned about 21° when one fin pitched less. On a simulated tabletop, Keuppia moved its arm tip 107 mm with a tendon pull.',
+    href: '/docs/aquatic-models', linkText: 'Explore the two trials and replays',
+  },
 ];
 
 const planned: Milestone[] = [

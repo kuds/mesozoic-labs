@@ -1,0 +1,16 @@
+.replay {
+  margin: 1rem 0;
+  border-block: 1px solid var(--museum-rule);
+}
+
+.replay summary {
+  padding-block: .75rem;
+  cursor: pointer;
+  color: var(--museum-green);
+  font-weight: 600;
+}
+
+.replay summary:hover { text-decoration: underline; }
+.replay figure { margin: 0 0 1rem; }
+.replay img { display: block; max-width: 100%; height: auto; }
+.replay figcaption { margin-top: .5rem; color: var(--museum-muted); font-size: .875rem; }

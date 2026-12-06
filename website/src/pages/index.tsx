@@ -39,6 +39,12 @@ const featured = [
     description: 'What can the surviving bones tell us about this long-necked animal?',
     link: 'Explore the fossil evidence',
   },
+  {
+    href: '/animals?habitat=marine',
+    name: 'Marine cephalopods',
+    description: 'Watch an eight-metre swimmer steer with its fins and a life-size Keuppia curl a tendon-driven arm.',
+    link: 'Explore the marine animals',
+  },
 ];
 
 function SectionHeading({id, children}: {id: string; children: string}) {
@@ -94,14 +100,14 @@ export default function Home(): React.JSX.Element {
   return (
     <Layout
       title="Building robots inspired by Mesozoic animals"
-      description="Explore Mesozoic animal models, follow a Triceratops robot from anatomy into simulation, and read the lab’s build journal."
+      description="Explore land and marine animals in MuJoCo, from a walking Triceratops robot to a fin-driven cephalopod and a tabletop octopus arm."
     >
       <SharePreview page="home" />
       <main className={styles.page} id="main-content">
         <header className={styles.intro}>
           <h1>Building robots inspired by Mesozoic animals.</h1>
           <div>
-            <p>We start with an animal’s anatomy. Our first planned build is a Triceratops robot that stands 60 cm at the frill. Today, every walking trial takes place in simulation.</p>
+            <p>We use simulation to study how Mesozoic animals walked, swam and moved their arms. Our first planned robot build is a Triceratops that stands 60 cm at the frill.</p>
             <div className={styles.introLinks}>
               <Link className={styles.primary} to="/animals/triceratops">Follow the Triceratops build</Link>
               <Link className={styles.textLink} to="/collaborate">Collaborate with us</Link>

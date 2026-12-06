@@ -16,6 +16,7 @@ lands, fold its open items in here and archive the review document.
 | [reviews/VELOCIRAPTOR_PLANT_REVIEW.md](reviews/VELOCIRAPTOR_PLANT_REVIEW.md) (2026-07-27) | Raptor plant: anatomy vs published *Velociraptor* material, and mechanics | 11 findings; finding 7 (MJX termination) retired with the JAX/MJX runtime (D-D17, cleanup PR-B); execution was deferred until the T-Rex clears stages 1–3, until the maintainer's D-D25 (2026-10-06): velociraptor physics r3 fixes findings 2, 3 and 5 and replaces finding 1's reward gate with `stance_quality/v2`, and 4, 6 and 8–11 stayed open until velociraptor physics r5 (the maintainer's decision of 2026-11-08, `configs/plant_versions.toml` note 22) closed them all (the review's dated status note); see below |
 | [reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md](reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md) (2026-08-28) | SB3 training core, notebooks, env/physics, evaluation, JAX/MJX, configs and sweeps, CI, scripts; cleanup opportunities | 120 ids: 78 fixed (#514–#517, #519, #530, #534, #535), 25 retired by D-D17 (16 of them after a fix), 3 fixed with a residue, 6 duplicates; the 8 open ones and the three residues (SM7, DU4, CI8) are below (its appendix B, 2026-09-30) |
 | [reviews/SB3_NOTEBOOK_REVIEW_2026_11.md](reviews/SB3_NOTEBOOK_REVIEW_2026_11.md) (2026-11-22) | The SB3 training notebook, the pipeline behind it, every post-training artifact, the Drive summary, `results/` and the website, across all seven models | 141 verified findings in 30 themes, written before the hunt's removal (D-D59) and the command-driven walk (D-D62). Its status of 2026-11-25 (decision D-D63 (7)) finds 11 addressed, 20 moot and 110 open, each open one with what remains. Re-checked on 2026-11-26 (decision D-D65 (4)), no status changed, and the 110 open ones are folded in here as 52 new entries and 8 amendments to existing ones, each closing with "(2026-11 notebook review: ...)": by the entry that carries it, 1 is HIGH, 31 MEDIUM, 76 LOW and 2 unrated (the Post-training artifacts list has no severities), and 38 sit under Notebooks, 33 Infrastructure, 21 Training / RL, 15 Configs, docs & website, 2 Post-training artifacts and 1 Testing / CI. The review's addendum "Folded on 2026-11-26" records the counts, the amendments and what the re-check corrected, and a search of this file for an id finds the entry that carries it |
+| [reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) (2026-12-05) | The 60 cm Triceratops build (hardware records at build commit `24e79822`) and its robot model on `main` at `15738acc`: standing, walking, actuation, mechanical design, simulation fidelity, the stance rounds, cost, schedule and safety. Simulation and desk work only | 91 first-pass findings (47 confirmed by a second reviewer, 32 confirmed with corrections, 2 not checkable, 10 not re-checked) and 34 added by the checkers; three whole-robot configurations then tested and attacked. Most findings concern the hardware build and stay in the review. The five that concern this repository's pipeline are below, four under Training / RL and one under MuJoCo models, each closing with "(2026-12 Triceratops build review: ...)" |
 
 Severity: **HIGH** = wrong results in common cases, **MEDIUM** = edge cases /
 robustness, **LOW** = cosmetic / QoL.
@@ -2380,6 +2381,68 @@ robustness, **LOW** = cosmetic / QoL.
   (`configs/plant_versions.toml` note 24, 159.7 N at 1.5) they pushed about
   115.8 N and 203.0 N; it now converts 120 N and 210 N to multiples on the
   plant it builds (`multiple_for_force`, through `derive_push_parameters`).
+- **HIGH** — **the Triceratops robot's stance stage certifies the plant's
+  hold, not a learned policy, and its trained policies fail it (2026-12-05).**
+  On `triceratops_horridus/robot` the zero action passes all sixteen stance
+  bars (40 of 40) and a policy after one PPO update passes them (240 of 240
+  across the headings), while both first-round seeds at 11M steps fail every
+  episode by stepping in place (all four feet loaded 0.32 and 0.52 against
+  0.98; 5.8-7.6 touchdowns per foot per second against 0.25; drift 50-66 mm
+  against 0.8 mm). Measured causes: one unit of action moves a foot
+  77-118 mm against a leg 52-96 N/mm stiff, so action noise of 0.01 of full
+  scale already breaks the settle-peak bar and 0.02 the drift bar, where PPO
+  starts exploring at 0.2; the reward gap between marching and standing is
+  0.05-0.064 % of the return; and the policy's gain on its noisy inputs
+  grows with training. A 200k-step probe at the second round's weights
+  fails the same way (stepping by 49k steps), so the review expects that
+  round to fail. Options, each an owner decision: read a round at its first
+  100k checkpoint and stop a stepping one; certify the zero-action hold as
+  the stance; or re-base the drift and settle bars on what a quiet closed
+  loop can do and add a direct load-share term. A 200k-step scout with the
+  gate's deterministic measures answers each such question in minutes.
+  ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) section 8; 2026-12 Triceratops build review: TRAIN-1 to
+  TRAIN-9, STAND-3, STAND-4)
+- **HIGH** — **nothing trained on the Triceratops robot can run on the
+  robot's own sensors (2026-12-05).** Fifteen of the 59 inputs of
+  `quadrupedal-heading-free/v1` have no sensor on the build's parts list (the
+  body velocity, the four foot loads, the four ankle angles and their
+  speeds; the species README records the deviation), and the observation
+  omits the action-filter state that sits between the policy and the joints,
+  which the build's own environment carries. A stance or walk pass on this
+  schema is therefore no evidence about the hardware. The minimum set is the
+  twelve drive encoders plus the IMU's gyro and gravity direction: train the
+  actor on those with history and keep the rest for the critic. The scripted
+  crawl and trot in the review run on that set with stance decided by the
+  gait clock. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) sections 7 and 8.3; 2026-12 Triceratops build
+  review: SIM-3, SIM-13, TRAIN added 2)
+- **MEDIUM** — **the Triceratops robot's walk trains a narrower task than the
+  build needs, and two of its limits exclude gaits that walk (2026-12-05).**
+  `configs/triceratops_horridus/robot/locomotion.toml` draws one command per
+  episode from 0.075-0.15 m/s or zero, so a policy never sees a turn, a start
+  or a stop inside an episode, nor the 0.05-0.10 m/s crawl speeds or the
+  0.25 m/s trot the review's reference controller covers. The roll action
+  reaches +-0.150 rad, and standing with the soles 40 mm further out per
+  side, the most useful single change for push tolerance in the review,
+  needs 0.159 rad of fore abduction. The walk gate's gait clause counts a
+  grounded but unloaded foot as a step: a duty-0.70 scripted trot that walks
+  correctly fails it at the neutral track (0 of 18) and passes at the wide
+  one with a 1.0 s period (24 of 24; 10 of 18 with a 0.80 s period). The
+  review's own 300k-step scout of this walk stage did not follow commands. Fix with the own-sensors
+  schema: widen the roll reach to about 0.20 rad or adopt a wide home pose,
+  add in-episode command changes, and state the gait clause on loaded
+  contact. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) sections 4.2, 4.4 and 8.3; 2026-12 Triceratops
+  build review: WALK-7, WALK-9, WALK added 1, TRAIN-10, PROG-2)
+- **LOW** — **the Triceratops robot's stance trains 2.7-3.8 times slower on
+  Colab than on the review's 4-core sandbox, for a reason not yet found
+  (2026-12-05).** Colab ran the stance at 137-140 steps/s on `15738acc`,
+  before the lookup table; the first check is whether the runtime puts a
+  256 x 256 MLP with four environments on the GPU. The notebook's four
+  environments step in one process; subprocess environments give a further
+  1.4 times, per the review.
+  ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) section 8.3; 2026-12 Triceratops build review: TRAIN-11;
+  its other part, the contact pass's two `np.isin` scans a physics substep,
+  about 28 % of each step, was fixed by a cached lookup table,
+  `BaseDinoEnv._ground_geom_table`.)
 
 ## Infrastructure
 
@@ -3273,6 +3336,29 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   density, 854–871 kg/m³ per segment, is below soft tissue only because the
   fixed 178 g fills oversized meshes; the distribution, not the absolute
   value, is the correction.
+- **MEDIUM** — **the Triceratops robot's simulated drives are not ones the
+  hardware can be commanded to be, and the randomisation leaves out every
+  drive parameter in doubt (2026-12-05).** The twelve leg actuators use kp
+  598.5 N m/rad with 11.5 or 24.5 N m s/rad of damping, where the drive's
+  motion mode documents kp 0-500 and kd 0-5 (reseller documentation, units
+  unconfirmed). The joint armature is 0.00324 kg m2 on an X4 joint where
+  two datasheet readings reflect to 0.039 and 0.106 (12 and 33 times). Dry
+  friction is zero on every joint. The opt-in physics randomisation covers
+  friction, mass, kp and the force limit, and not kd, rotor inertia, joint
+  friction, backlash, joint-zero error, IMU bias or ground tilt. On a model
+  re-based to kp 500 / kd 5, 12 times the armature, 0.6 N m of joint
+  friction and 20 ms of delay, a scripted crawl keeps every drive at or
+  under 0.82 of its continuous rating and a retimed trot runs at 0.7 to
+  about 1.15 depending on speed, floor grip and joint-zero error; at 33
+  times the armature the trot runs at or over its rating on those gains
+  (0.97-1.23 on the flat). The model's floor contact also lets a loaded
+  foot creep, which hides 0.07-0.19 of drive load. None of this is measured
+  on hardware; the review lists the bench measurements that settle it.
+  Fix when the drive is measured: re-base the servo and armature in the
+  build's model and re-derive, add the missing ranges to the randomisation,
+  and read headline results on non-creeping contact as well. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)
+  sections 4.3, 5, 7 and 10; 2026-12 Triceratops build review: SIM-1, SIM-5,
+  SIM-8, KP-1, MODEL-1)
 
 ## Configs, docs & website
 

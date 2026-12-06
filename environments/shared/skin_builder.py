@@ -5,7 +5,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.interpolate import PchipInterpolator
 
 
 def format_vector(values):
@@ -77,6 +76,8 @@ class SkinBuilder:
         subdivisions=2,
         exponent=1,
     ):
+        from scipy.interpolate import PchipInterpolator
+
         # Cross sections are (x,y,z,half-width,half-depth). The end caps stay inside a neighbouring surface.
         rows = np.array(stations, dtype=float)
         distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(rows[:, :3], axis=0), axis=1))]

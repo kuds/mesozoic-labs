@@ -1,0 +1,30 @@
+{
+  "mujoco_version": "3.10.0",
+  "simulation_seconds": 6.0,
+  "timestep_seconds": 0.002,
+  "settled_tip_m": [
+    0.20167301933640802,
+    -5.338295842680517e-20,
+    0.0007047190531453645
+  ],
+  "curled_tip_m": [
+    0.14056462885606485,
+    0.08834146454067561,
+    0.000688827235666802
+  ],
+  "released_tip_m": [
+    0.2013182213405058,
+    -0.0012060687812713914,
+    0.0007110706266268728
+  ],
+  "tip_displacement_m": 0.10741717738257417,
+  "tip_return_error_m": 0.0012571888742505543,
+  "line_A_shortening_m": 0.002231017631365184,
+  "checks": {
+    "tip_displacement_above_50_mm": true,
+    "shortening_above_0_5_mm": true,
+    "unloaded_return_within_10_mm": true,
+    "finite_state_without_warnings": true
+  },
+  "passed": true
+}

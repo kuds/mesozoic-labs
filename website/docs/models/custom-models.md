@@ -4,13 +4,15 @@ sidebar_position: 99
 
 # Custom Models
 
-Learn how to create your own dinosaur models for Mesozoic Labs.
+For a free swimmer or a seafloor crawler, start with the [aquatic model guide](/docs/aquatic-models#add-another-marine-animal). It covers the shared water preset, buoyancy, contact geometry, controllers and measurements. Standalone scripted experiments live under `examples/<species>/`.
+
+The instructions below cover adding a land animal to the Gymnasium training catalog.
 
 ## Architecture Overview
 
-A model is a species and an embodiment (`anatomical`, the animal-proportioned
-model, or `robot`, a buildable robot of the species). Every species in
-Mesozoic Labs follows the same structure, with one folder per embodiment:
+A registered model is a species and an embodiment (`anatomical`, the animal-proportioned
+model, or `robot`, a buildable robot of the species). Each species in
+the training catalog follows the same structure, with one folder per embodiment:
 
 ```
 environments/<species>/
@@ -29,9 +31,9 @@ environments/<species>/
 
 You also need a stage manifest and TOML config files under
 `configs/<species>/<embodiment>/` for each training stage (see
-[Stage manifest](#stage-manifest) below). Every implemented model must also
+[Stage manifest](#stage-manifest) below). Each registered training model must also
 have an entry in `configs/species_manifest.toml`; the generated public catalog
-and its CI drift check use that manifest as their source of truth. Every model
+and its CI drift check use that manifest as their source of truth. Every registered model
 trains through the shared CLI,
 `python -m environments.shared.train --species <species> --embodiment <embodiment> ...`;
 there is no per-species training script.
@@ -75,7 +77,7 @@ Dinosaur models are defined using MuJoCo's MJCF XML format. Here's a minimal ske
 </mujoco>
 ```
 
-## Model Requirements
+## Walking model requirements
 
 1. **Free joint on torso** — The root body must have a `type="free"` joint
 2. **Bipedal or quadrupedal stance** — At least 2 legs with hip, knee, and ankle joints

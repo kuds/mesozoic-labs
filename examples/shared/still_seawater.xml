@@ -1,0 +1,4 @@
+<mujocoinclude>
+  <!-- Fully submerged, uniform still water. Buoyancy and geometry belong to the animal. -->
+  <option density="1025" viscosity="0.00105" wind="0 0 0"/>
+</mujocoinclude>

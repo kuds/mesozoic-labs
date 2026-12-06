@@ -73,8 +73,10 @@ fixture was captured on, so its command-free stages are captured into a
 second fixture (``fixtures/none_stage_rollout_golden_added.json``,
 :data:`ADDED_CAPTURE_SPECS`) by ``--added``, which the first leaves as it
 was: recapturing the first would lose its point as a pin taken before the
-live walk.  The second is captured on the tree of the change that adds the
-model, which cannot name its own commit: its ``source_commit`` is that
+live walk.  The second is captured on the tree of the change that last
+moved one of its stages on purpose (first the change that adds the model;
+since the Triceratops build's decision D67, the robot stance's reward
+weights), which cannot name its own commit: its ``source_commit`` is that
 change's parent and its ``source_modified_files`` the files the change adds
 or modifies at capture (each new file at least intent-to-added, ``git add
 -N``, since untracked files are not listed), the fixture itself excepted::
