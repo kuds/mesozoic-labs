@@ -5,7 +5,7 @@ description: Run the scripted Nanaimoteuthis fin and Keuppia tendon trials in Mu
 
 # Aquatic models
 
-Two marine cephalopods answer different engineering questions. Can a pair of fins propel and steer an 8 m animal through still water? Can tendons curl and release a life-size octopus arm on a tabletop? Both experiments run directly in MuJoCo with scripted actuators. You can inspect the models and reproduce the measurements before developing a learning task.
+Two marine cephalopods answer different engineering questions. Can a pair of fins propel and steer an 8 m animal through still water? Can tendons curl and release a life-size octopus arm on a tabletop? Both experiments include a scripted MuJoCo reference and a focused Gymnasium task. You can reproduce the reference motion and then train a policy on fin steering or tabletop arm positioning.
 
 | Model | What the trial measures | Watch |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ Ikegami and colleagues identified *Nanaimoteuthis* as a long-bodied finned octop
 
 The *Keuppia* holotype preserves a 112 mm mantle and eight arms roughly 202 mm long. Its arms bear two rows of circular suckers that decrease in size toward the tips. In the model, the rims and recessed centers of those suckers follow the bending arms. Skin color and eye detail are reconstruction choices. Three simulated cables run through guides spaced around the forward arm and anchor about 16 cm along it. An off-center pull bends that arm while the other seven arms respond passively to gravity and the deck. [Fuchs, Bracchi and Weis, *Palaeontology* (2009)](https://doi.org/10.1111/j.1475-4983.2008.00828.x)
 
-During the six-second dry trial a 0.32 N pull shortened one cable by **2.23 mm** and moved the unloaded tip **107.4 mm**. A pull on the opposite pair followed by release brought the tip within **1.26 mm** of its starting point. This measures a fixed-base mechanism. Testing a physical arm would also require characterizing cable stretch, friction and actuator response. [Recorded arm validation](https://github.com/kuds/mesozoic-labs/blob/main/examples/keuppia_levante/validation.json)
+During the six-second dry trial a 0.32 N pull shortened one cable by **2.23 mm** and moved the unloaded tip **107.4 mm**. A pull on the opposite pair followed by release brought the tip within **1.26 mm** of its starting point. MuJoCo's default soft contacts let the loaded arm creep across the deck, so that figure is the 6-second reading of a tip still moving about 1 mm/s. With near-rigid Coulomb friction the arm stops about 3.2 mm from its start and stays there. This measures a fixed-base mechanism. Testing a physical arm would also require characterizing cable stretch, friction and actuator response. [Recorded arm validation](https://github.com/kuds/mesozoic-labs/blob/main/examples/keuppia_levante/validation.json)
 
 ## Add another marine animal
 
@@ -64,10 +64,43 @@ Choose the scene and measurements for the behavior you want to test.
 | Open-water swimming | Free body in the water preset with clearance from terrain | Center-of-mass travel, heading, vertical excursion, contacts |
 | Crossing a shoreline | A water surface and a model that varies buoyancy and fluid forces with the immersed part of each link | Depth, submerged volume and load transferred to land |
 
-For fully submerged models, include `../shared/still_seawater.xml` from an MJCF in `examples/<species>/`. The preset applies a uniform density of 1,025 kg/m³, dynamic viscosity of 0.00105 Pa·s and zero current throughout the scene. *Nanaimoteuthis* uses MuJoCo's ellipsoid fluid forces on selected geoms and applies gravity compensation to each link as a neutral-buoyancy approximation. That approximation omits a restoring torque from an offset center of buoyancy. For a species with known displaced volume and center of buoyancy, apply the buoyant force there. The uniform medium is suitable for comparing prescribed strokes. Resolving fin wakes or flow at the surface calls for a different fluid model. [Shared water preset and measurements](https://github.com/kuds/mesozoic-labs/tree/main/examples/shared#add-another-fully-submerged-animal) · [MuJoCo fluid forces](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
+For fully submerged models, include `../shared/still_seawater.xml` from an MJCF in `examples/<species>/`. The preset applies a uniform density of 1,025 kg/m³, dynamic viscosity of 0.00105 Pa·s and zero current throughout the scene. *Nanaimoteuthis* uses MuJoCo's ellipsoid fluid forces on selected geoms and applies gravity compensation to each link as a neutral-buoyancy approximation. That approximation omits a restoring torque from an offset center of buoyancy, so a roll or pitch offset persists and turns forward strokes into a climb or dive. For a species with known displaced volume and center of buoyancy, apply the buoyant force there. The uniform medium is suitable for comparing prescribed strokes. Resolving fin wakes or flow at the surface calls for a different fluid model.
+
+MuJoCo 3.10's ellipsoid model applies only the velocity-dependent half of potential-flow added mass. The engine disables the acceleration reaction, so every link accelerates with its dry inertia. For *Nanaimoteuthis* the omitted inertia is about 2,900 kg in heave for the whole animal (dry mass 2,842 kg) and about 400 kg broadside on each 80 kg fin. The retained half supplies about a third of the fins' thrust. Adding the missing term consistently shortens the straight trial to about 2.2 m and the scripted turns to about ±13°. Before trusting accelerations, turn rates or servo tuning for a new swimmer, compare `model.opt.density * model.geom_fluid[:, 6:12]` (each geom's added mass and inertia) with its body masses. [Cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) · [Shared water preset and measurements](https://github.com/kuds/mesozoic-labs/tree/main/examples/shared#add-another-fully-submerged-animal) · [MuJoCo fluid forces](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
 
 A new swimmer can pass its compiled MJCF, body name and controller to `examples.shared.open_water.sample_swimmer(model, root_body, control, seconds)`. The body must contain the moving animal as its subtree and face along local +X. The controller receives `(model, data)` and sets actuator commands each physics step. The returned trace contains poses for replay, and `trace.metrics()` reports displacement, turn angle, depth change and peak simultaneous contacts. Record a neutral control and a fluid-off run alongside the commanded motions. Set tolerances for the new body size and stroke period.
 
-### Training a swimming policy
+## Train the preliminary control tasks
 
-The cephalopod trials use prescribed commands. To train a swimmer, wrap the free-body model in a Gymnasium environment with a reset pose and actions mapped to the fin actuators. Supply body-frame velocity, depth error, angular velocity, joint state and the requested heading or turn rate. Start with repeated straight swims, then vary the heading command. Score forward progress, heading and depth tracking over each rollout, and compare the policy with the scripted baseline from the same starting poses. A crawling policy would instead need a load-bearing surface and observations of arm contact. The site's [training recipes](/docs/training/recipes) describe the registered land environments.
+Two standalone Gymnasium tasks in the source checkout build on these models. The SB3 species dropdown covers only the registered land environments.
+
+- `FinHeadingEnv` starts the giant at rest on a random bearing within ±8° and steers it toward a target bearing, also within ±8° of the same fixed direction, so a turn can reach 16°. Each action shrinks one inside fin's pitch command, as the scripted turns do. Within 12 seconds the animal must hold the target to a mean error of 1° over the final second while turning no faster than 0.5°/s on average, swim at least 1 m forward along its starting bearing and stay within 0.4 m of its starting depth.
+- `TendonReachEnv` pulls line A, or lines B and C together, at up to 0.22 N per line to move Keuppia's tip to a lateral target within ±30 mm. Each episode sets the animal down at a random offset within ±25 mm along the same axis, so the settled tip starts that far from the targets' origin. Over the final second of the 3-second episode the tip must average within 5 mm of the target, and its lateral speed, averaged over that second, must not exceed 0.5 mm/s.
+
+Each task observes its target and the current error, and the random start shows only in that error. Still water and the flat deck treat every start alike, so a fixed command schedule makes the same move from each start. Such a schedule can hold a target only from a band of starts at most twice the hold tolerance wide: at most an eighth of the swimmer's starts and a fifth of the tabletop's. A policy that ignores the error therefore fails from most starts. The dynamics are deterministic, though, so a policy can read the error once at the start and then play a fixed move: replaying the scripted controller's commands recorded for the same first error holds all 30 evaluation episodes on each task. The tasks require reading the error, not continuous feedback.
+
+The tabletop task changes two settings of the reference model. It raises `impratio` to 1000, so the deck holds the arm like dry Coulomb friction instead of letting it creep. It also freezes the seven passive arms, which never touch the active arm. The active arm's motion is unchanged, and the task runs 1.7 to 2.3 times as many decisions per second as the reference model. Friction holds the arm wherever it stops, so no single tension maps to one position, and the tip starts to slide only near 0.04 N. At full action the B and C pair moves the tip about 22% farther than line A (69 against 56 mm), because of how the lines are routed near the tip. The target and start bounds keep the largest move, 55 mm, within line A's reach.
+
+The swimmer's turning partly relies on the added-mass simplification described above. Holding a full action for 12 seconds turns this model about 20°, and about 13° once the missing term is added. The scripted controller can turn about 18.5° and still stop within the episode, so the largest turns, up to 16°, sit near the edge of reach. With the missing term added they would be out of reach.
+
+Install the training dependencies from the repository root with `python -m pip install -c constraints.txt -e ".[train]"`. The following commands train PPO for 16,384 decisions on the tabletop and 65,536 on the swimmer, which needs the larger budget to settle within its 1° tolerance. They then score the policy and the scripted feedback controller on six signed targets, at a third, two thirds and nine tenths of each bound, each from five starts at 0, ±0.45 and ±0.9 of the start bound (30 episodes), and print JSON. The starts lie farther apart than twice the hold tolerance, so a policy that ignores the error can hold each target from at most one of them.
+
+```bash
+python -m examples.shared.train_marine keuppia_levante --seed 0
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --seed 0 --timesteps 65536
+```
+
+The script runs PyTorch on one thread, so a seed gives the same JSON on a machine whatever its core count. In the [cephalopod physics review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md#14-ppo-with-the-distilled-tasks)'s runs, on a shared four-core machine, a run took about 2 minutes for the tabletop and 16 minutes for the swimmer. The tabletop policies held 29 and 30 of the 30 episodes; seed 0's one miss held 5.003 mm against the 5 mm tolerance. At 16,384 decisions the swimmer policies held 28 and 22 of 30: they steered by the error but settled up to 1.5° off. At 65,536 decisions both swimmer seeds held all 30 within 0.12°.
+
+To train with your own settings, construct an environment directly. Run this in `python` or a notebook started at the repository root, because `examples` is part of the source checkout and is not installed:
+
+```python
+from stable_baselines3 import PPO
+
+from examples.keuppia_levante.training import TendonReachEnv
+from examples.shared.train_marine import evaluate
+
+policy = PPO("MlpPolicy", TendonReachEnv(), device="cpu").learn(16_384)
+rows = evaluate(TendonReachEnv(), lambda obs: policy.predict(obs, deterministic=True)[0])
+print(sum(row["is_success"] for row in rows), "of", len(rows), "episodes held their target")
+```

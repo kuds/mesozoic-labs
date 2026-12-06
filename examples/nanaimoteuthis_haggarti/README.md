@@ -48,14 +48,27 @@ length of 6.6–18.6 m using the proportions of living relatives. Eight metres i
 The neutral model spans 8.00 m along its swimming axis, from the mantle tip to the farthest trailing arm tip. Fins, arm poses, colors, stiffness, and the 2,842 kg
 model mass are reconstruction parameters. [Ikegami et al., 2026](https://doi.org/10.1126/science.aea6285)
 
-- The mantle has a free joint. Each fin has flap and pitch actuators. Eight tapered arms follow
-  the water and the mantle passively, with four sections and three two-axis bending joints per
-  arm. The action order, limits and gains are defined in [model.xml](model.xml).
+- The mantle has a free joint. Each fin has flap and pitch actuators. Eight tapered arms have
+  four sections each. The first is fixed to the mantle, splayed 15° or 35°, and springs at three
+  two-axis bending joints hold the rest of the arm in a crown. The strokes bend those joints at
+  most about 12°. The action order, limits and gains are defined in [model.xml](model.xml).
 - The [water preset](../shared/still_seawater.xml) represents a fully submerged animal in uniform
-  seawater. Each moving link has neutral gravity compensation at its center of mass. The
-  [MuJoCo ellipsoid model](https://mujoco.readthedocs.io/en/stable/computation/fluid.html)
-  supplies approximate hydrodynamic forces on the mantle, head, fins and arm proxies. The model
-  does not resolve wakes or arm-to-arm flow. It has no jet, active depth controller or RL policy.
+  seawater. Each moving link has neutral gravity compensation at its center of mass, so the body
+  has no righting moment: a roll or pitch offset persists, and over 60 s of straight strokes the
+  trim drifts about 2° nose-down and the body sinks about 0.4 m. The
+  [MuJoCo ellipsoid model](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
+  supplies approximate hydrodynamic forces on the mantle, head, fins and arm proxies, all with
+  MuJoCo's default coefficients. The model does not resolve wakes or arm-to-arm flow. It has no
+  jet or active depth controller. [training.py](training.py) adds a heading-control task.
+- Speeds and turn rates are properties of this fluid model. Its fins act as poor wings, with lift
+  at most about equal to drag, so the stroke runs at a Strouhal number near 2.6, against about
+  0.2–0.4 for living cruisers. The splayed arms supply about two thirds of the drag. MuJoCo 3.10
+  also applies only the velocity-dependent half of potential-flow added mass: the engine disables
+  the acceleration reaction, so each link accelerates with its dry inertia. That half supplies
+  about a third of the fins' thrust and of the scripted turn's yaw moment. Each fin's omitted
+  broadside added mass is about 400 kg, against 80 kg dry. Adding the acceleration term
+  consistently shortens the straight trial to about 2.2 m and the turns to about ±13°.
+  [Physics review](../../docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)
 - The ordinary flapping gait is inspired by observations of living finned octopuses. These runs
   demonstrate motion in this simulator; the animal's actual stroke and speed are unknown.
   [In situ observations of cirrates](https://doi.org/10.1007/s002270050152)

@@ -171,6 +171,10 @@ safety, with a second reviewer re-checking 79 of the 91 findings, then three
 whole-robot configurations tested on a realistic drive model and attacked;
 simulation and desk work only, nothing built; the findings that concern this
 repository's pipeline are in KNOWN_ISSUES),
+[CEPHALOPOD_PHYSICS_REVIEW_2026_12.md](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)
+(2026-12-06, pull request #715's Gymnasium tasks and the physics of the two marine references: five
+simulator experiments, each re-measured by a second reviewer; its open reference-model changes are in
+KNOWN_ISSUES),
 [CODE_REVIEW.md](reviews/CODE_REVIEW.md) (superseded). Open findings live in
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md), not here.
 

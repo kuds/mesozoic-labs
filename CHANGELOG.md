@@ -13,6 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The 8 m *Nanaimoteuthis haggarti* swims straight and turns in still water using scripted fin strokes.
   The life-size *Keuppia levante* robot curls and releases a tendon-driven arm on a dry tabletop.
   The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) explains how to extend these experiments.
+- Two standalone Gymnasium tasks build on the marine examples: `FinHeadingEnv` steers the *Nanaimoteuthis*
+  fin stroke toward a bearing, and `TendonReachEnv` moves and holds the *Keuppia* arm tip at a lateral target.
+  `python -m examples.shared.train_marine <task>` trains PPO and scores it against a scripted controller.
+  The tabletop task uses near-rigid Coulomb friction, because MuJoCo's default soft contacts let the held arm creep,
+  and it freezes the passive arms, which the active arm never touches. Each task counts a goal as reached only when
+  the tip or heading is held still over the final second, so a turn still in progress when the episode ends no
+  longer passes. Each episode starts from a random bearing or deck placement that shows only in the observed
+  error, so a fixed command schedule chosen for the goal holds it from at most an eighth of the swimmer's starts
+  and a fifth of the tabletop's. The evaluator scores each goal from five pinned starts, of which such a schedule
+  passes at most one. In the review's runs PPO held 29 and 30 of the 30 tabletop episodes at 16,384 decisions;
+  the swimmer needed 65,536 to hold all 30 within its 1° tolerance.
+- **A physics review of the marine examples (2026-12-06).** `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md`
+  reports five simulator experiments, each re-measured by a second reviewer. MuJoCo 3.10 omits the acceleration
+  half of the added-mass force, and the retained half supplies about a third of the swimmer's thrust. The swimmer's
+  speed is set by default fluid coefficients that make the fins poor wings and the arm crown a bluff body. The
+  arm creeps under default contacts. Its single guide per link reverses one line pair's distal moment arm when
+  curled. The swimmer and arm READMEs and the aquatic guide now state these limits. The reference-model changes
+  the review recommends are in `docs/KNOWN_ISSUES.md`.
 - **An independent engineering review of the 60 cm Triceratops build
   (2026-12-05).** `docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`
   reviews the build's hardware records (build commit `24e79822`) and its robot

@@ -10,7 +10,7 @@ policy: certified against its own gate, published on
 its own, and built by reusing the certified trunk beneath it and training
 only what is missing above it. This page owns that vocabulary and workflow;
 the [PPO](ppo.md), [SAC](sac.md) and [hyperparameter](hyperparameters.md)
-pages link here instead of re-explaining it. For scripted cephalopod trials and a proposed swimming policy task, see [Aquatic models](/docs/aquatic-models#training-a-swimming-policy).
+pages link here instead of re-explaining it. For the cephalopods' scripted trials, see [Aquatic models](/docs/aquatic-models); for their fin-steering and tendon-reach Gymnasium tasks, see [Train the preliminary control tasks](/docs/aquatic-models#train-the-preliminary-control-tasks).
 
 ## One trunk, one leaf per behavior
 
