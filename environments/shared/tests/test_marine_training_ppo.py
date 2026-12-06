@@ -26,6 +26,7 @@ def test_train_marine_prints_a_complete_report(monkeypatch, capsys):
     report = json.loads(capsys.readouterr().out)
     assert report["task"] == "keuppia_levante" and report["seed"] == 0
     assert report["requested_timesteps"] == 1 and report["timesteps"] == 2048
-    assert len(report["policy"]) == len(report["scripted"]) == 6
-    assert report["scripted_successes"] == 6
+    episodes = len(train_marine.evaluation_options(train_marine.TASKS["keuppia_levante"]()))
+    assert len(report["policy"]) == len(report["scripted"]) == episodes
+    assert report["scripted_successes"] == episodes
     assert report["policy_successes"] == sum(row["is_success"] for row in report["policy"])

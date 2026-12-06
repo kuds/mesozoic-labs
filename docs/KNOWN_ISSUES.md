@@ -3372,7 +3372,8 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   averages near zero. Added consistently, the omitted inertia shortens the straight trial to about 2.21 m
   and the turns to about ±13.3°, which fails the validator's 15° check. Fix, if adopted: a density-scaled
   helper (real isotropic water mass plus an explicit anisotropic correction), servo gains scaled by the
-  hinge-inertia ratio, and re-baselined thresholds. Never add it as joint armature. The README and guide
+  hinge-inertia ratio, and re-baselined thresholds, including `FinHeadingEnv`'s ±8° goal and start bounds,
+  whose largest turn (16°) it would put out of reach. Never add it as joint armature. The README and guide
   state the limitation, and `test_open_water_reference.py` fails if MuJoCo adds the term. (2026-12
   cephalopod physics review: S1-S5)
 - **MEDIUM** — **the swimmer's fluid coefficients are uncalibrated defaults.** The fins' best lift-to-drag
@@ -3395,13 +3396,13 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
   the neutral moment arms. (2026-12 cephalopod physics review: K5)
-- **LOW** — **the marine training tasks cannot require feedback.** Both start every episode from the same
-  state and observe the goal, so a fixed command schedule chosen for the goal can pass. On the swimmer, full
-  action for round(|goal|/0.33) decisions and then the straight stroke holds all six evaluation goals within
-  1.06° at 0.018°/s or less; on the tabletop, searched fixed pulls pass at least five of the six. The
-  final-second stillness bounds reject only motion still in progress. Fix: randomize the reset (swimmer
-  heading offset, yaw rate or stroke phase; tabletop tip offset or line preload) and add a test that a fixed
-  schedule fails. (2026-12 cephalopod physics review: PR-7)
+- **LOW** — **the marine training tasks require reading the error once, not continuous feedback.** Each
+  episode starts from a random bearing or arm position, and a fixed command schedule makes the same move from
+  every start, so a schedule that ignores the error holds a goal from at most an eighth of the swimmer's
+  starts and a fifth of the tabletop's. The dynamics are deterministic, though, so a policy that reads the
+  first heading error or tip offset and then plays a fixed move for it still passes. Fix, if continuous
+  feedback matters: a disturbance during the episode (a current, a yaw impulse or a perturbing pull), with
+  the scripted controller re-measured against it. (2026-12 cephalopod physics review: PR-7)
 
 ## Configs, docs & website
 

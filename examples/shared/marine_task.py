@@ -13,12 +13,17 @@ class MarinePilotEnv(gym.Env):
 
     A subclass names its goal option (``goal_key``) and bound (``goal_limit``), builds its model, and
     implements ``_reset_task``, ``_advance``, ``_measure``, ``_reward``, ``_successful`` and the
-    ``scripted_action`` baseline.
+    ``scripted_action`` baseline. A subclass whose episodes start from a perturbed state also names that
+    perturbation's option (``start_key``) and bound (``start_limit``), and ``_reset_task`` applies
+    ``self.start``. Reset draws the goal and then the start uniformly within their bounds from
+    ``self.np_random``, unless the options pin them, so a seed fixes the whole episode.
     """
 
     metadata = {"render_modes": []}
     goal_key: str
     goal_limit: float
+    start_key: str | None = None
+    start_limit: float = 0.0
 
     def __init__(self, model: mujoco.MjModel, obs_size: int, decision_dt: float, duration: float):
         self.model = model
@@ -31,11 +36,11 @@ class MarinePilotEnv(gym.Env):
         self.observation_space = spaces.Box(-np.inf, np.inf, (obs_size,), np.float32)
         self._active = False
 
-    def _goal(self, options) -> float:
-        key, limit = self.goal_key, self.goal_limit
-        if options and set(options) - {key}:
-            raise ValueError(f"Expected only {key} in reset options")
-        value = float(options[key]) if options and key in options else self.np_random.uniform(-limit, limit)
+    def _option(self, options, key: str, limit: float) -> float:
+        # Draw even when the option pins the value, so a seed gives the same start whichever goal is pinned.
+        value = self.np_random.uniform(-limit, limit)
+        if options and key in options:
+            value = float(options[key])
         if not np.isfinite(value) or abs(value) > limit:
             raise ValueError(f"{key} must be finite and within ±{limit}")
         return value
@@ -50,7 +55,11 @@ class MarinePilotEnv(gym.Env):
         self.steps = 0
         self.action = 0.0
         self.recent_errors.clear()
-        self.goal = self._goal(options)
+        keys = [self.goal_key] if self.start_key is None else [self.goal_key, self.start_key]
+        if options and set(options) - set(keys):
+            raise ValueError(f"Expected only {' and '.join(keys)} in reset options")
+        self.goal = self._option(options, self.goal_key, self.goal_limit)
+        self.start = 0.0 if self.start_key is None else self._option(options, self.start_key, self.start_limit)
         mujoco.mj_resetData(self.model, self.data)
         self._reset_task()
         self.last_obs, self.last_info, _ = self._measure()

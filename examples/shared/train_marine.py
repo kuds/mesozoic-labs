@@ -1,4 +1,4 @@
-"""Train PPO on a marine control task and score it, and the scripted controller, on fixed signed goals."""
+"""Train PPO on a marine control task and score it, and the scripted controller, on fixed signed goals and starts."""
 
 import argparse
 import json
@@ -16,13 +16,27 @@ TASKS: dict[str, Callable[[], MarinePilotEnv]] = {
 }
 # Six signed goals: a third, two thirds and nine tenths of the task's bound, on both sides.
 GOAL_FRACTIONS = (1 / 3, 2 / 3, 0.9)
+# A task that perturbs its start runs each goal from five pinned starts, these fractions of its start bound.
+# A command schedule that ignores the observed error makes the same move from every start, so it holds a goal
+# only from starts within twice the hold tolerance of each other: 2 degrees on the swimmer, 10 mm on the
+# tabletop. These starts lie 3.6 degrees and 11.25 mm apart, so such a policy passes at most one per goal.
+START_FRACTIONS = (-0.9, -0.45, 0.0, 0.45, 0.9)
+
+
+def evaluation_options(env: MarinePilotEnv) -> list[dict[str, float]]:
+    """The reset options evaluate() runs, one per episode: each signed goal, from each pinned start if any."""
+    goals = [sign * fraction * env.goal_limit for fraction in GOAL_FRACTIONS for sign in (1, -1)]
+    if env.start_key is None:
+        return [{env.goal_key: goal} for goal in goals]
+    starts = [fraction * env.start_limit for fraction in START_FRACTIONS]
+    return [{env.goal_key: goal, env.start_key: start} for goal in goals for start in starts]
 
 
 def evaluate(env: MarinePilotEnv, act: Callable[[np.ndarray], np.ndarray]) -> list[dict]:
-    """Run one episode per signed goal and return its final info, as JSON-ready floats and booleans."""
+    """Run one episode per evaluation option and return its final info, as JSON-ready floats and booleans."""
     rows = []
-    for goal in (sign * fraction * env.goal_limit for fraction in GOAL_FRACTIONS for sign in (1, -1)):
-        obs, _ = env.reset(options={env.goal_key: goal})
+    for options in evaluation_options(env):
+        obs, _ = env.reset(options=options)
         done = False
         while not done:
             obs, _, terminated, truncated, info = env.step(act(obs))
