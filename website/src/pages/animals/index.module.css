@@ -45,20 +45,39 @@
   line-height: 1.55;
 }
 
-.habitats {
+.controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .4rem;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
   padding-bottom: .875rem;
   margin-bottom: 1.5rem;
   border-bottom: 1px solid var(--museum-rule);
 }
 
-.habitats span {
-  margin-right: .375rem;
+.habitats, .sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+
+.habitats span, .sort {
   font: .8125rem var(--museum-mono);
   color: var(--museum-muted);
+}
+
+.habitats span { margin-right: .375rem; }
+
+.sort select {
+  min-height: 2.5rem;
+  padding: .375rem .625rem;
+  border: 1px solid var(--museum-rule);
+  border-radius: .2rem;
+  color: var(--museum-ink);
+  background: var(--museum-paper);
+  font: inherit;
 }
 
 .habitats a {

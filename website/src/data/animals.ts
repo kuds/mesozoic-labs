@@ -91,14 +91,14 @@ const standalone: Animal[] = [
   STEGOSAURUS,
 ];
 
-const bySpecies = new Map(standalone.map(animal => [animal.slug, animal]));
+const byProfileSlug = new Map(standalone.map(animal => [animal.slug, animal]));
 for (const model of ALL_MODELS) {
-  const existing = bySpecies.get(model.species);
+  const existing = byProfileSlug.get(model.species);
   if (existing) {
     existing.models.push(model);
   } else {
     const [name, ...epithets] = model.speciesName.split(' ');
-    bySpecies.set(model.species, {
+    byProfileSlug.set(model.species, {
       slug: model.species,
       name,
       scientificName: [name, ...epithets.map((epithet) => epithet.toLowerCase())].join(' '),
@@ -110,4 +110,15 @@ for (const model of ALL_MODELS) {
   }
 }
 
-export const ANIMALS = [...bySpecies.values()];
+export const ANIMALS = [...byProfileSlug.values()];
+
+// A species can have both a curated profile and a separate training-model route.
+// Curated profiles appear first and are the entry points for the collection.
+const byScientificName = new Map<string, Animal>();
+for (const animal of ANIMALS) {
+  const name = animal.scientificName.toLowerCase();
+  if (!byScientificName.has(name)) byScientificName.set(name, animal);
+}
+export const ANIMAL_COLLECTION = [...byScientificName.values()].sort((a, b) =>
+  a.name.localeCompare(b.name, 'en') || a.scientificName.localeCompare(b.scientificName, 'en'),
+);
