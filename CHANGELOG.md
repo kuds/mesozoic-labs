@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   four roles: hold, recover, locomote and reach. Those become the behaviour names on every model: `stance` becomes
   `hold`, `walk` and the `locomotion` stage become `locomote`, and the `recovery` stage becomes `recover`. The
   rename reaches the stage ids, config files, run folders, gate kinds, report schemas, config keys and code names,
-  in four PRs that refuse the old names with a pointer to the new ones. Results saved under the old names stop
+  in four PRs; the old names are refused with a pointer to the new ones. Results saved under the old names stop
   resolving. The *Nanaimoteuthis* swimmer joins with a single `locomote` stage and no hold stage, because nothing in
   the simulation makes holding still hard. It is graded by a `swim` profile of the walk's gate, with a depth-and-tilt
   check in place of the gait check. It stays neutrally stable, because no published righting moment fits it, and
