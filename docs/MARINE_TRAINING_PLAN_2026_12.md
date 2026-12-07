@@ -36,9 +36,9 @@ behaviours should be standardised across land and sea, and whether a second trai
 ## 2. Decisions (the maintainer, 2026-12-07)
 
 Answers to questions put in chat after the research. Where the answer differs from the research's recommendation the
-last column says so. D-D81 records 1, 3–8, 12, 14–16, 19, 20, 22, 37 and 38, and the roles of 2; D-D82 records 2, 9–11,
-13, 17, 18, 20, 21, 23–36 and 39 (20 is in both). Answer 1 adopted the research's design for what no question covered
-(§4–§5).
+last column says so. D-D81 records 1, 3–8, 12, 14–16, 19, 20, 22, 37, 38, 40 and 41, and the roles of 2; D-D82 records
+2, 9–11, 13, 17, 18, 20, 21, 23–36, 39 and 42 (20 is in both). Decisions 40–42 were asked after an independent check of
+this plan. Answer 1 adopted the research's design for what no question covered (§4–§5).
 
 | # | Question | Decision | |
 |---|---|---|---|
@@ -81,6 +81,9 @@ last column says so. D-D81 records 1, 3–8, 12, 14–16, 19, 20, 22, 37 and 38,
 | 37 | The righting-moment search | None found: neutral stability (decision 19). The swimmer-physics PR's KNOWN_ISSUES entry cites *Nautilus* as the only measured case and says it does not transfer (§5) | |
 | 38 | Pinning neutral stability | A test: a held 10° roll gives at most 1e-9 N·m about the root | |
 | 39 | Decision records | D-D81 and D-D82 now; each rename PR appends a dated amendment to D-D82, and D-D38 and D-D59 get one for their pointers | |
+| 40 | *Keuppia*'s embodiment, asked again once the check found its README titled "tabletop robot", review K6's "a robot design, not tissue" and D-D33 keeping `anatomical` for the non-robot model | `anatomical` kept; the promotion rewords the README and records why (§7) | not the recommendation (`robot`) |
+| 41 | Whether the swimmer-physics PR waits for the rename | It lands any time after PR 0; the other PRs follow the rename (decision 17) | |
+| 42 | "heading hold" in the eight stage descriptions | Reworded "keeping its heading" too, as in the notebook (decision 36) | |
 
 ## 3. Behaviour roles and names
 
@@ -99,9 +102,10 @@ every `warm_start_from`, `extends` and behaviour-recipe `parent`, the species ma
 (`01_hold`, `02_recover`, `03_locomote`, or `02_locomote` where there is no recover stage), `ancestors/<id>/` records
 and the recover stage's checkpoint prefix (the hold and locomote checkpoints keep `stage1_` and `stage2_`), the gate
 kinds (`stance_quality/v1`, `/v2`, `stance_quality_heading/v1` and `recovery_quality/v1` → `hold_quality/v1`, `/v2`,
-`hold_quality_heading/v1` and `recover_quality/v1`), the display names, the report schema ids (their version numbers
-continue: `mesozoic.stance-gate-report/v5` → `mesozoic.hold-gate-report/v6`) and artifact file names, the `[curriculum]`
-keys, and module, class and function names. Legacy numbers stay with the stages: 1 is `hold` and 2 is `locomote`
+`hold_quality_heading/v1` and `recover_quality/v1`), the display names ("heading hold" in the eight "Walk: …"
+descriptions reads "keeping its heading", decision 42), the report schema ids (their version numbers continue:
+`mesozoic.stance-gate-report/v5` → `mesozoic.hold-gate-report/v6`) and artifact file names, the `[curriculum]` keys, and
+module, class and function names. Legacy numbers stay with the stages: 1 is `hold` and 2 is `locomote`
 (`LEGACY_STAGE_IDS`, `environments/shared/stage_manifest.py:102`), and the loader's "a legacy claim must not rewrite
 history" is reworded for this rename.
 
@@ -278,8 +282,11 @@ seven models" predates the eighth, `triceratops_horridus/robot`.
 
 *Keuppia* is promoted once the swimmer's PRs have landed, reusing its role, schema and gate work. It registers as
 `keuppia_levante/anatomical` (D-D33 allows `anatomical` and `robot`, `environments/shared/model_id.py:34`; the welded
-base is a mount, not a different body). Its behaviour is `reach`, from `TendonReachEnv`'s reach-and-hold task
-(PPO held 120/120 and 118/120 of the evaluation episodes in the review's runs). Open before it starts:
+base is a mount, not a different body). Its README is titled "tabletop robot" and review K6 calls its stiffness law "a
+robot design, not tissue", while D-D33 keeps `anatomical` for the non-robot model; asked again, the maintainer kept
+`anatomical` (decision 40), so the promotion rewords the README and records the reason. Its behaviour is `reach`, from
+`TendonReachEnv`'s reach-and-hold task (PPO held 120/120 and 118/120 of the evaluation episodes in the review's runs).
+Open before it starts:
 
 - **The goal command.** A reach goal does not fit the shared 3-wide command segment, which is the same on every
   schema. Both options are measured before choosing: a *Keuppia*-only command segment (does every land fingerprint
@@ -308,12 +315,12 @@ base is a mount, not a different body). Its behaviour is `reach`, from `TendonRe
 | 7 | Docs and website: aquatic guide, recipes page, a CONTRIBUTING step for swimmers, catalog and model page | green CI | 1–2 |
 | 8 | Compute: a quick test, then a 1–3M-decision screen to size the PPO budget | — | compute |
 
-PRs 1–8 follow R4, so every line they add uses the new names (decision 17); PR 2 touches `examples/`, the marine section
-of `docs/KNOWN_ISSUES.md` and the aquatic guide, and no renamed name. About 7–10 days (PRs 1–4) to the first screen and
-14–21 (PRs 1–6) to a certifiable `locomote` for the swimmer, after the rename. R1–R4's day sizes are this plan's
-guesses. The rename survey estimated R1 at 150–300 lines and R2 at 3,000–3,300 changed lines in over 300 files; only its
-137 config and code files (+252 −229) were measured, and its test and doc counts are heuristic. R3 and R4 were not
-sized.
+PR 2 touches `examples/`, the marine section of `docs/KNOWN_ISSUES.md` and the aquatic guide, and no renamed name, so it
+lands any time after PR 0 (decision 41). PR 1 and PRs 3–8 follow R4, so every line they add uses the new names (decision
+17). About 7–10 days (PRs 1–4; 6–8 if PR 2 has landed) to the first screen and 14–21 (PRs 1–6; 13–19 if PR 2 has landed)
+to a certifiable `locomote` for the swimmer, after the rename. R1–R4's day sizes are this plan's guesses. The rename
+survey estimated R1 at 150–300 lines and R2 at 3,000–3,300 changed lines in over 300 files; only its 137 config and code
+files (+252 −229) were measured, and its test and doc counts are heuristic. R3 and R4 were not sized.
 
 ## 9. Not determined
 
