@@ -3406,7 +3406,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   partway through an unseen disturbance moves the animal: a one-second yaw couple of up to ±450 N·m starting
   between 4 and 8.5 s on the swimmer, and a knock to a new random place between 0.8 and 1.3 s on the
   tabletop. A move fixed at reset, even one chosen for the first error, now fails most episodes: replaying
-  the scripted controller's undisturbed commands for the same first error held about 37% of random swimmer
+  the scripted controller's undisturbed commands for the same first error held 36–39% of random swimmer
   episodes and 18–21% of tabletop ones, and 0 of 60 and 23 of 120 evaluation episodes. One more reading after
   the disturbance is enough, though. A swimmer policy that read the heading and yaw rate again at 8.6 or 9 s,
   inferred the couple and played commands simulated from that estimate held 40 of 40 random episodes at each

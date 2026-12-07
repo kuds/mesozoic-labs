@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enough, so the tasks still do not need continuous feedback. The evaluator scores each goal from five pinned
   starts under each task's evaluation disturbances: the strongest couple each way at 8.5 s (60 episodes) and
   four knocks at 1.3 s (120 episodes). The scripted controllers were retuned to recover from them.
-  CHANGELOG_PPO_PLACEHOLDER
+  In the review's runs PPO held 120 and 118 of the 120 tabletop episodes at 16,384 decisions; the swimmer needed
+  65,536 to recover from the late couple and hold all 60 within its 1° tolerance.
 - **A physics review of the marine examples (2026-12-06).** `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md`
   reports five simulator experiments, each re-measured by a second reviewer. MuJoCo 3.10 omits the acceleration
   half of the added-mass force, and the retained half supplies about a third of the swimmer's thrust. The swimmer's
