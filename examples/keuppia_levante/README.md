@@ -78,5 +78,6 @@ still moving about 1 mm/s. It grows to 4.6 mm by 20 s. With near-rigid Coulomb f
 shortening change by less than 2%. With that friction, a tip slowly released from a 0.22 N pull
 rests about 28 mm from neutral, so no single tension maps to one position. The deck holds the
 inner joints still, and the curl happens in the outer ones. The tendon reach task in
-[training.py](training.py) uses the stiffer friction.
+[training.py](training.py) uses the stiffer friction and knocks the animal to a new place partway
+through each episode.
 [Physics review](../../docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)
