@@ -26,10 +26,14 @@ class FinHeadingEnv(MarinePilotEnv):
     sideways load, such as an eddy or a bump against the arm crown (about 110-150 N acting 3-4 m behind
     the centre of mass), and is about 1.3 times the fins' full steering moment (a constant couple of about
     350 N m turns the gliding animal as fast as a full action, about 1.8 degrees/s). Uncorrected, it shifts
-    the bearing by 5.2-6.6 degrees per 1000 N m s, up to about 2.7 degrees, after a peak about 25% larger.
-    The observation does not include it, so commands fixed at reset, even ones chosen for the first error,
-    miss the 1 degree tolerance whenever the couple shifts the bearing by more than that. The scripted
-    feedback controller is back within 0.25 degrees of its course within about 2.4 s of the onset. One
+    the bearing by 5.2-6.6 degrees per 1000 N m s, up to about 3 degrees, after a peak up to about 25% larger.
+    The observation does not include it, so commands fixed at reset to reach the goal undisturbed, even
+    ones chosen for the first error, miss the 1 degree tolerance whenever the couple shifts the bearing by
+    more than that; commands aimed off the goal hold only the couples whose shift brings them back within
+    it. When the couple lands during a hold or a small turn, the scripted feedback controller is back within
+    0.25 degrees of its undisturbed course within about 2.1-2.4 s of the onset; one that lands during a large
+    turn, with the fins already at full action, keeps it off that course for up to about 7 s, and it still
+    holds the goal. One
     more reading after the couple is enough, though: a policy that reads the heading and yaw rate once
     more at about 8.6 to 9 s, infers the couple and then plays commands simulated from that estimate held
     nearly every episode tested, so the task needs feedback after the push, not continuous feedback.
@@ -38,7 +42,7 @@ class FinHeadingEnv(MarinePilotEnv):
     authority comes from MuJoCo's velocity-dependent added-mass force on the fins; the engine omits the
     matching acceleration term. Holding a full action for 12 s turns this model about 20 degrees, and about
     13 degrees once the omitted term is added. The scripted controller can turn about 19 degrees and stop
-    within the episode, so the largest turn against the strongest couple, about 18.6 degrees in all, sits
+    within the episode, so the largest turn against the strongest couple, about 19 degrees in all, sits
     near the edge of reach.
     """
 
@@ -171,8 +175,8 @@ class FinHeadingEnv(MarinePilotEnv):
 
     def scripted_action(self):
         # These gains hold the 16 degree turn against the strongest couple, at any onset, within about 0.1
-        # degrees and turning under 0.3 deg/s. error / 2 - rate / 4 released the turn about 3 degrees early and closed the
-        # rest slowly: it ended that turn still turning 0.5 deg/s, and error / 6 - rate / 10 was 1.4 degrees
-        # short of a plain 16 degree turn.
+        # degrees and turning under 0.3 deg/s. error / 2 - rate / 4 released the turn about 3 degrees early and
+        # closed the rest slowly: it ended that turn still turning 0.5 deg/s, and error / 6 - rate / 10 was
+        # 1.4 degrees short of a plain 16 degree turn.
         a = 3 * self.last_info["error_deg"] - 0.75 * self.last_info["yaw_rate_deg_s"]
         return np.array([np.clip(a, -1, 1)], dtype=np.float32)

@@ -45,8 +45,9 @@ class TendonReachEnv(MarinePilotEnv):
     The target is measured in the deck's frame, from where the settled tip rests when the animal sits at
     the frame's origin. Each episode sets the animal down a random distance along y from that origin
     (``start_y_m``), so the settled tip starts that far to the side and the first error shows it. A fixed
-    command schedule moves the tip the same way from every start, so it holds a goal only from a band of
-    starts at most twice the 5 mm hold tolerance wide, a fifth of the range. A start left only in the arm,
+    command schedule moves the tip the same way from every start, so without the knock described below it
+    would hold a goal only from a band of starts at most twice the 5 mm hold tolerance wide, a fifth of the
+    range. A start left only in the arm,
     such as a tip held off-centre by friction after an earlier pull, would not do: a full pull forgets it
     within half a second, so a fixed counter-pull and pull ends within about 2 mm of the same place from
     every such start.
@@ -78,9 +79,10 @@ class TendonReachEnv(MarinePilotEnv):
     # The knock, drawn after the goal and the start: where it leaves the animal, and when.
     disturbance_options = (("knock_y_m", -0.025, 0.025), ("knock_time_s", 0.8, 1.3))
     # The evaluator runs every goal and start under each of these knocks, all at the latest knock time, so they
-    # land just after the 1.3 s observation. The places lie 15 mm apart, so a policy that ignores the error
-    # after 1.3 s holds each goal and start under at most one of them: 30 of the 120 episodes, which doing
-    # nothing already reaches. A single read after the knock can hold all 120.
+    # land just after the 1.3 s observation. The places lie 15 mm apart, so a policy that reads nothing after
+    # 1.3 s holds each goal and start under at most one of them: 30 of the 120 episodes, which doing nothing
+    # already reaches. The knock shows in the speed as well as the error, so ignoring only the error is not
+    # enough. A single read after the knock can hold all 120.
     evaluation_disturbances = tuple(
         {"knock_y_m": place, "knock_time_s": 1.3} for place in (-0.0225, -0.0075, 0.0075, 0.0225)
     )

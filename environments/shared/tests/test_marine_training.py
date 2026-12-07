@@ -91,15 +91,16 @@ def test_scripted_controller_holds_every_evaluation_goal(env_type):
     np.testing.assert_allclose(goals[3:], np.array([1 / 3, 2 / 3, 0.9]) * env.goal_limit)
     np.testing.assert_allclose(goals[:3], -np.array(goals[3:][::-1]))
     # Each goal is held from five starts lying farther apart than twice the hold tolerance, so on the swimmer a
-    # command schedule that ignores the observed error holds it from at most one of them.
+    # command schedule that ignores the observed error holds it from at most one of them under each couple (a
+    # different one under each couple is possible).
     tolerance = env.hold_tolerance_m if env_type is TendonReachEnv else env.hold_tolerance_deg
     starts = sorted({row[env.start_key] for row in rows})
     assert len(starts) == 5 and np.diff(starts).min() > 2 * tolerance
     if env_type is TendonReachEnv:
         # Each goal and start is also knocked, at the latest knock time, to four places lying farther apart than
-        # twice the hold tolerance, so a schedule that ignores the error after the start holds at most one of
-        # them (30 of 120). The knock overrides the start here: a schedule that ignores the error entirely, even
-        # doing nothing, holds a goal from all five starts under one knock. Under Coulomb-like friction the tip
+        # twice the hold tolerance, so a policy that reads nothing after 1.3 s holds at most one of them (30 of
+        # 120). The knock overrides the start here: a schedule that ignores the error entirely, even doing
+        # nothing, holds a goal from all five starts under a knock or from none. Under Coulomb-like friction the tip
         # stops where it sticks rather than creeping through the goal.
         knocks = sorted({(row["knock_y_m"], row["knock_time_s"]) for row in rows})
         assert [time for _, time in knocks] == [1.3] * 4 and np.diff(
@@ -261,7 +262,7 @@ def test_fin_heading_disturbance_defeats_replayed_commands_but_not_feedback():
 
 def test_fin_heading_holds_the_largest_turn_against_the_strongest_couple():
     # The 16 degree turn with the strongest couple against it, at the earliest and the latest onset, needs about
-    # 18.6 degrees of turning: still within reach, still within 0.1 degrees and turning under 0.35 deg/s (about
+    # 19 degrees of turning: still within reach, still within 0.1 degrees and turning under 0.35 deg/s (about
     # 0.29 at the latest onset).
     env = FinHeadingEnv()
     (torque_key, _, torque_high), (onset_key, onset_low, onset_high) = env.disturbance_options

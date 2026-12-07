@@ -3373,7 +3373,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   and the turns to about ±13.3°, which fails the validator's 15° check. Fix, if adopted: a density-scaled
   helper (real isotropic water mass plus an explicit anisotropic correction), servo gains scaled by the
   hinge-inertia ratio, and re-baselined thresholds, including `FinHeadingEnv`'s ±8° goal and start bounds
-  and its ±450 N·m yaw couple, whose largest turn (16°, about 18.6° against the strongest couple) it would put
+  and its ±450 N·m yaw couple, whose largest turn (16°, about 19° against the strongest couple) it would put
   out of reach. Never add it as joint armature. The README and guide
   state the limitation, and `test_open_water_reference.py` fails if MuJoCo adds the term. (2026-12
   cephalopod physics review: S1-S5)
@@ -3408,13 +3408,13 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   tabletop. A move fixed at reset, even one chosen for the first error, now fails most episodes: replaying
   the scripted controller's undisturbed commands for the same first error held 36–39% of random swimmer
   episodes and 18–21% of tabletop ones, and 0 of 60 and 23 of 120 evaluation episodes. One more reading after
-  the disturbance is enough, though. A swimmer policy that read the heading and yaw rate again at 8.6 or 9 s,
-  inferred the couple and played commands simulated from that estimate held 40 of 40 random episodes at each
-  time. A tabletop policy that did nothing until 1.4 s, read the error once and then played the scripted
+  the disturbance is enough, though. A swimmer policy that read the heading and yaw rate again at 9 s,
+  inferred the couple and played commands simulated from that estimate held 40 of 40 random episodes, and 39 of
+  40 reading at 8.6 s. A tabletop policy that did nothing until 1.4 s, read the error once and then played the scripted
   controller's simulated commands held 1,400 of 1,400 and all 120 evaluation episodes. Any disturbance that
   ends before the scored final second leaves this open, since one reading after it tells a policy what
   continuous feedback would. The swimmer's couple is also capped by its reach, so the best fixed schedule per
-  move still holds about 40% of episodes (the tabletop's at most 20%). Fix, if continuous feedback matters: a
+  move still holds about 40% of episodes (the tabletop's about 20%, at most 20% in expectation). Fix, if continuous feedback matters: a
   disturbance that keeps acting through the scored second, such as a fluctuating current, with the hold
   criterion and the scripted controllers re-measured against it. Pushes on the tabletop arm alone do not
   work, because an open-loop hold at the edge of the friction band absorbs pushes toward rest. (2026-12

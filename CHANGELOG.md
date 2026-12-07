@@ -20,10 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and it freezes the passive arms, which the active arm never touches. Each task counts a goal as reached only when
   the tip or heading is held still over the final second, so a turn still in progress when the episode ends no
   longer passes. Each episode starts from a random bearing or deck placement that shows only in the observed
-  error, so a fixed command schedule chosen for the goal holds it from at most an eighth of the swimmer's starts
-  and a fifth of the tabletop's. Partway through each episode an unseen disturbance moves the animal: a
-  one-second yaw couple of up to 450 N·m starting between 4 and 8.5 s on the swimmer, and a knock to a new random
-  place between 0.8 and 1.3 s on the tabletop. A move fixed at reset, even one chosen from the first error, then
+  error, so a fixed command schedule chosen for the goal holds it from at most an eighth of the swimmer's starts.
+  Partway through each episode an unseen disturbance moves the animal: a one-second yaw couple of up to 450 N·m
+  starting between 4 and 8.5 s on the swimmer, and a knock to a new random place between 0.8 and 1.3 s on the
+  tabletop, which overrides the start, so there such a schedule holds a goal for at most a fifth of the places
+  the knock can land. A move fixed at reset, even one chosen from the first error, then
   fails most episodes, so a policy has to read the error again after the disturbance; one reading after it is
   enough, so the tasks still do not need continuous feedback. The evaluator scores each goal from five pinned
   starts under each task's evaluation disturbances: the strongest couple each way at 8.5 s (60 episodes) and

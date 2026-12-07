@@ -59,7 +59,8 @@ model mass are reconstruction parameters. [Ikegami et al., 2026](https://doi.org
   [MuJoCo ellipsoid model](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
   supplies approximate hydrodynamic forces on the mantle, head, fins and arm proxies, all with
   MuJoCo's default coefficients. The model does not resolve wakes or arm-to-arm flow. It has no
-  jet or active depth controller. [training.py](training.py) adds a heading-control task with an unseen mid-episode yaw push.
+  jet or active depth controller. [training.py](training.py) adds a heading-control task with an
+  unseen mid-episode yaw push.
 - Speeds and turn rates are properties of this fluid model. Its fins act as poor wings, with lift
   at most about equal to drag, so the stroke runs at a Strouhal number near 2.6, against about
   0.2–0.4 for living cruisers. The splayed arms supply about two thirds of the drag. MuJoCo 3.10
