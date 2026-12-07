@@ -19,7 +19,9 @@ GOAL_FRACTIONS = (1 / 3, 2 / 3, 0.9)
 # A task that perturbs its start runs each goal from five pinned starts, these fractions of its start bound.
 # A command schedule that ignores the observed error makes the same move from every start, so it holds a goal
 # only from starts within twice the hold tolerance of each other: 2 degrees on the swimmer, 10 mm on the
-# tabletop. These starts lie 3.6 degrees and 11.25 mm apart, so such a policy passes at most one per goal.
+# tabletop. These starts lie 3.6 degrees and 11.25 mm apart, so such a policy passes at most one per goal on
+# the swimmer. On the tabletop a knock moves the animal to a new place partway through, which overrides the
+# start: there the evaluation knocks, not the starts, bound such a policy, to one knock place per goal and start.
 START_FRACTIONS = (-0.9, -0.45, 0.0, 0.45, 0.9)
 
 

@@ -35,13 +35,14 @@ def test_seeded_reset_restores_full_state_and_rejects_invalid_actions(env_type):
 @pytest.mark.parametrize(
     ("env_type", "target", "value", "start"),
     [
-        (TendonReachEnv, "target_y_m", 0.027, {"start_y_m": -0.01}),
-        (FinHeadingEnv, "target_heading_deg", 7, {"start_heading_deg": -4}),
+        # With no disturbance: the knock leaves the animal where it started, and the couple is zero.
+        (TendonReachEnv, "target_y_m", 0.027, {"start_y_m": -0.01, "knock_y_m": -0.01}),
+        (FinHeadingEnv, "target_heading_deg", 7, {"start_heading_deg": -4, "yaw_torque_N_m": 0.0}),
     ],
 )
 def test_feedback_reaches_signed_targets_and_beats_unguided_command(env_type, target, value, start):
     env = env_type()
-    offset = sum(start.values())
+    offset = start[env.start_key]
     for goal, feedback in ((value, False), (value, True), (-value, True)):
         env.reset(options={target: goal, **start})
         for i in range(env.max_steps):
@@ -64,6 +65,8 @@ def test_goal_bounds_and_failure_transition(env_type, target, limit):
     bad = [{target: limit * 2}, {target: np.nan}, {"unrecognized": 0.0}, {target: 0.0, "unrecognized": 0.0}]
     if env.start_key is not None:
         bad += [{env.start_key: env.start_limit * 1.1}, {env.start_key: -np.inf}, {target: 0.0, env.start_key: np.nan}]
+    for key, low, high in env.disturbance_options:
+        bad += [{key: high + (high - low) / 10}, {key: low - (high - low) / 10}, {target: 0.0, key: np.nan}]
     for opts in bad:
         with pytest.raises(ValueError):
             env.reset(options=opts)
@@ -79,22 +82,35 @@ def test_goal_bounds_and_failure_transition(env_type, target, limit):
 def test_scripted_controller_holds_every_evaluation_goal(env_type):
     env = env_type()
     rows = evaluate(env, lambda obs: env.scripted_action())
-    assert len(rows) == len(evaluation_options(env)) == 30
+    assert len(rows) == len(evaluation_options(env)) == 30 * len(env.evaluation_disturbances)
     assert all(row["is_success"] and not row["physics_failure"] for row in rows)
+    # Every goal and start runs under every evaluation disturbance.
+    for disturbance in env.evaluation_disturbances:
+        assert sum(all(row[key] == value for key, value in disturbance.items()) for row in rows) == 30
     goals = sorted({row[env.goal_key] for row in rows})
     np.testing.assert_allclose(goals[3:], np.array([1 / 3, 2 / 3, 0.9]) * env.goal_limit)
     np.testing.assert_allclose(goals[:3], -np.array(goals[3:][::-1]))
-    # Each goal is held from five starts lying farther apart than twice the hold tolerance, so a command
-    # schedule that ignores the observed error holds it from at most one of them.
+    # Each goal is held from five starts lying farther apart than twice the hold tolerance, so on the swimmer a
+    # command schedule that ignores the observed error holds it from at most one of them.
     tolerance = env.hold_tolerance_m if env_type is TendonReachEnv else env.hold_tolerance_deg
     starts = sorted({row[env.start_key] for row in rows})
     assert len(starts) == 5 and np.diff(starts).min() > 2 * tolerance
     if env_type is TendonReachEnv:
-        # Under Coulomb-like friction the tip stops where it sticks rather than creeping through the goal.
+        # Each goal and start is also knocked, at the latest knock time, to four places lying farther apart than
+        # twice the hold tolerance, so a schedule that ignores the error after the start holds at most one of
+        # them (30 of 120). The knock overrides the start here: a schedule that ignores the error entirely, even
+        # doing nothing, holds a goal from all five starts under one knock. Under Coulomb-like friction the tip
+        # stops where it sticks rather than creeping through the goal.
+        knocks = sorted({(row["knock_y_m"], row["knock_time_s"]) for row in rows})
+        assert [time for _, time in knocks] == [1.3] * 4 and np.diff(
+            [place for place, _ in knocks]
+        ).min() > 2 * tolerance
+        assert max(row["hold_error"] for row in rows) < 0.0025
         assert max(row["hold_speed_m_s"] for row in rows) < 1e-4
     else:
-        # Within 0.2 deg and turning at 0.15 deg/s or less, against the 1 deg and 0.5 deg/s bounds.
-        assert max(row["hold_error"] for row in rows) < 0.2
+        # Against the strongest yaw couple each way at the latest onset: within 0.1 deg and turning at
+        # 0.15 deg/s or less, against the 1 deg and 0.5 deg/s bounds.
+        assert max(row["hold_error"] for row in rows) < 0.1
         assert max(row["hold_yaw_rate_deg_s"] for row in rows) < 0.15
 
 
@@ -103,7 +119,7 @@ def test_fin_heading_success_requires_the_turn_to_stop():
     # final second: within 0.3 degrees on average, inside the 1 degree tolerance, but still turning about
     # 1.2 deg/s.
     env = FinHeadingEnv()
-    env.reset(options={"target_heading_deg": 6, "start_heading_deg": -7.5})
+    env.reset(options={"target_heading_deg": 6, "start_heading_deg": -7.5, "yaw_torque_N_m": 0.0})
     for _ in range(env.max_steps):
         *_, info = env.step(np.array([0.7], dtype=np.float32))
     assert info["hold_error"] < 0.5 and info["hold_yaw_rate_deg_s"] > 1.0
@@ -143,8 +159,10 @@ def test_fin_heading_turns_the_same_from_every_start():
     actions = np.random.default_rng(0).uniform(-1, 1, (env.max_steps, 1)).astype(np.float32)
     keys = ("heading_deg", "yaw_rate_deg_s", "forward_m", "lateral_m", "vertical_m")
     traces = []
+    # The yaw couple acts about the vertical, so it too is the same from every start.
+    push = {"yaw_torque_N_m": 300.0, "torque_onset_s": 5.0}
     for start in (0.0, -6.5, 7.25):
-        env.reset(options={"target_heading_deg": 0.0, "start_heading_deg": start})
+        env.reset(options={"target_heading_deg": 0.0, "start_heading_deg": start, **push})
         rows = [env.step(action)[4] for action in actions]
         traces.append(np.array([[row[key] for key in keys] for row in rows]) - [start, 0, 0, 0, 0])
     np.testing.assert_allclose(traces[1], traces[0], atol=1e-9)
@@ -160,7 +178,7 @@ def test_fin_heading_fixed_schedule_fails_from_another_start():
     turn_for = round(goal / 0.33)
 
     def final(start):
-        env.reset(options={"target_heading_deg": goal, "start_heading_deg": start})
+        env.reset(options={"target_heading_deg": goal, "start_heading_deg": start, "yaw_torque_N_m": 0.0})
         for i in range(env.max_steps):
             *_, info = env.step(np.array([1.0 if i < turn_for else 0.0], dtype=np.float32))
         return info
@@ -172,6 +190,123 @@ def test_fin_heading_fixed_schedule_fails_from_another_start():
         assert not info["is_success"]
         assert info["hold_error"] == pytest.approx(2.0, abs=0.2)
         assert info["hold_yaw_rate_deg_s"] == pytest.approx(timed["hold_yaw_rate_deg_s"], abs=1e-9)
+
+
+def _fin_heading_episode(env, options, actions=None):
+    """One episode under the scripted controller, or replaying actions; returns the actions, headings and final info."""
+    env.reset(options=options)
+    played, headings = [], []
+    for i in range(env.max_steps):
+        played.append(env.scripted_action() if actions is None else actions[i])
+        *_, info = env.step(played[-1])
+        headings.append(info["heading_deg"])
+    return played, np.array(headings), info
+
+
+def test_fin_heading_disturbance_is_seeded_pinnable_and_unobserved():
+    env = FinHeadingEnv()
+    (torque_key, torque_low, torque_high), (onset_key, onset_low, onset_high) = env.disturbance_options
+    # A seed draws the couple after the goal and the start: pinning either, or the onset, leaves the rest of the
+    # seed's draws unchanged, and a fresh environment draws the same.
+    pins = {"target_heading_deg": 1.0, "start_heading_deg": -1.0, torque_key: 100.0, onset_key: 6.0}
+    for seed in range(5):
+        drawn = env.reset(seed=seed)[1]
+        assert FinHeadingEnv().reset(seed=seed)[1] == drawn
+        assert torque_low <= drawn[torque_key] <= torque_high and onset_low <= drawn[onset_key] <= onset_high
+        for key, value in pins.items():
+            info = env.reset(seed=seed, options={key: value})[1]
+            assert info[key] == value
+            assert all(info[other] == drawn[other] for other in pins if other != key)
+    assert len({env.reset(seed=seed)[1][torque_key] for seed in range(5)}) == 5
+
+    # The couple shows only through the motion it causes: until its onset the episode is bit-identical to a calm
+    # one, and the observation keeps its size and contents.
+    goal = {"target_heading_deg": 3.0, "start_heading_deg": -2.0}
+    calm_obs = [env.reset(options={**goal, torque_key: 0.0})[0]]
+    calm_obs += [env.step(np.array([0.4], dtype=np.float32))[0] for _ in range(env.max_steps)]
+    pushed_obs = [env.reset(options={**goal, torque_key: torque_high, onset_key: 6.0})[0]]
+    pushed_obs += [env.step(np.array([0.4], dtype=np.float32))[0] for _ in range(env.max_steps)]
+    onset_step = round(6.0 / env.decision_dt)
+    np.testing.assert_array_equal(np.array(pushed_obs[: onset_step + 1]), np.array(calm_obs[: onset_step + 1]))
+    assert not np.array_equal(pushed_obs[onset_step + 1], calm_obs[onset_step + 1])
+    assert pushed_obs[0].shape == env.observation_space.shape
+    # Without the couple the onset changes nothing.
+    _, calm_late, _ = _fin_heading_episode(env, {**goal, torque_key: 0.0, onset_key: onset_high})
+    _, calm_early, _ = _fin_heading_episode(env, {**goal, torque_key: 0.0, onset_key: onset_low})
+    np.testing.assert_array_equal(calm_late, calm_early)
+
+
+def test_fin_heading_disturbance_defeats_replayed_commands_but_not_feedback():
+    # The scripted commands recorded for a goal and start with no disturbance hold it when replayed in calm water,
+    # but each evaluation couple shifts the replayed heading about 2.5 degrees, beyond the 1 degree tolerance.
+    # Feedback holds the same goal under each couple. Commands recorded under one evaluation couple hold its
+    # episode and miss under the other: the two leave the same schedule's final-second headings about 5 degrees
+    # apart, well over twice the tolerance, so a policy that ignores observations after reset holds at most one.
+    env = FinHeadingEnv()
+    options = {"target_heading_deg": 5.0, "start_heading_deg": -2.0}
+    calm, _, held = _fin_heading_episode(env, {**options, "yaw_torque_N_m": 0.0})
+    assert held["is_success"]
+    recorded = []
+    for disturbance in env.evaluation_disturbances:
+        *_, replayed = _fin_heading_episode(env, {**options, **disturbance}, calm)
+        assert not replayed["is_success"] and 2.0 < replayed["hold_error"] < 3.0
+        actions, headings, feedback = _fin_heading_episode(env, {**options, **disturbance})
+        assert feedback["is_success"]
+        recorded.append((actions, headings))
+    for (actions, own), other in zip(recorded, env.evaluation_disturbances[::-1], strict=True):
+        _, headings, info = _fin_heading_episode(env, {**options, **other}, actions)
+        assert not info["is_success"]
+        assert np.abs(headings[-5:] - own[-5:]).mean() > 4 * env.hold_tolerance_deg
+
+
+def test_fin_heading_holds_the_largest_turn_against_the_strongest_couple():
+    # The 16 degree turn with the strongest couple against it, at the earliest and the latest onset, needs about
+    # 18.6 degrees of turning: still within reach, still within 0.1 degrees and turning under 0.35 deg/s (about
+    # 0.29 at the latest onset).
+    env = FinHeadingEnv()
+    (torque_key, _, torque_high), (onset_key, onset_low, onset_high) = env.disturbance_options
+    for sign in (1, -1):
+        for onset in (onset_low, onset_high):
+            options = {"target_heading_deg": 8.0 * sign, "start_heading_deg": -8.0 * sign}
+            *_, info = _fin_heading_episode(env, {**options, torque_key: -torque_high * sign, onset_key: onset})
+            assert info["is_success"]
+            assert info["hold_error"] < 0.1 and info["hold_yaw_rate_deg_s"] < 0.35
+
+
+def test_fin_heading_couple_acts_for_one_second_from_its_onset(monkeypatch):
+    # The couple is applied on every physics step of a one-second window that starts at the step nearest its
+    # onset, whether or not the onset falls on a step, and only to the mantle's vertical torque.
+    env = FinHeadingEnv()
+    timestep = env.model.opt.timestep
+    log = []
+    step = mujoco.mj_step
+
+    def logged(model, data):
+        log.append((data.time, data.xfrc_applied.copy()))
+        step(model, data)
+
+    monkeypatch.setattr(mujoco, "mj_step", logged)
+    mantle = env.model.body("mantle").id
+    for onset in (4.0, 5.3333, 8.5):
+        log.clear()
+        env.reset(
+            options={
+                "target_heading_deg": 0.0,
+                "start_heading_deg": 0.0,
+                "yaw_torque_N_m": -300.0,
+                "torque_onset_s": onset,
+            }
+        )
+        for _ in range(env.max_steps):
+            env.step(np.zeros(1, dtype=np.float32))
+        times = np.array([t for t, _ in log])
+        wrench = np.array([w for _, w in log])
+        on = np.flatnonzero(wrench[:, mantle, 5])
+        assert len(on) == round(env.torque_duration_s / timestep)
+        assert np.all(np.diff(on) == 1) and abs(times[on[0]] - onset) <= timestep / 2 + 1e-9
+        assert np.all(wrench[on, mantle, 5] == -300.0)
+        wrench[on, mantle, 5] = 0.0
+        assert not wrench.any()
 
 
 def test_tabletop_start_is_seeded_pinnable_and_moves_the_whole_arm():
@@ -187,7 +322,7 @@ def test_tabletop_start_is_seeded_pinnable_and_moves_the_whole_arm():
 
     # The deck holds the arm the same way wherever it sits, so a fixed schedule moves the tip the same distance.
     def travel(start):
-        env.reset(options={"target_y_m": 0.0, "start_y_m": start})
+        env.reset(options={"target_y_m": 0.0, "start_y_m": start, "knock_y_m": start})
         for a in [-1.0] * 4 + [0.6] * 16 + [0.0] * 10:
             *_, info = env.step(np.array([a], dtype=np.float32))
         return info["tip_y_m"] - start
@@ -201,22 +336,124 @@ def test_tabletop_replayed_commands_hold_the_goal_only_from_their_own_start():
     # tolerance. Feedback holds the goal from each of them.
     env = TendonReachEnv()
     goal = 0.9 * env.goal_limit
-    env.reset(options={"target_y_m": goal, "start_y_m": 0.0})
+    env.reset(options={"target_y_m": goal, "start_y_m": 0.0, "knock_y_m": 0.0})
     schedule = []
     for _ in range(env.max_steps):
         schedule.append(env.scripted_action())
         *_, timed = env.step(schedule[-1])
     assert timed["is_success"]
     for start in (-0.0225, -0.01125, 0.01125, 0.0225):
-        env.reset(options={"target_y_m": goal, "start_y_m": start})
+        env.reset(options={"target_y_m": goal, "start_y_m": start, "knock_y_m": start})
         for action in schedule:
             *_, info = env.step(action)
         assert not info["is_success"]
         assert info["tip_y_m"] - start == pytest.approx(timed["tip_y_m"], abs=1e-8)
-        env.reset(options={"target_y_m": goal, "start_y_m": start})
+        env.reset(options={"target_y_m": goal, "start_y_m": start, "knock_y_m": start})
         for _ in range(env.max_steps):
             *_, info = env.step(env.scripted_action())
         assert info["is_success"]
+
+
+def test_tabletop_knock_is_seeded_pinnable_and_reported():
+    env = TendonReachEnv()
+    # A seed draws the knock after the goal and the start, so pinning them leaves the seed's knock unchanged, and
+    # pinning the knock leaves the seed's goal and start unchanged.
+    drawn = [env.reset(seed=seed)[1] for seed in range(5)]
+    for seed, info in enumerate(drawn):
+        assert abs(info["knock_y_m"]) <= env.start_limit and 0.8 <= info["knock_time_s"] <= 1.3
+        pinned = env.reset(seed=seed, options={"target_y_m": 0.01, "start_y_m": -0.02})[1]
+        assert (pinned["knock_y_m"], pinned["knock_time_s"]) == (info["knock_y_m"], info["knock_time_s"])
+        knocked = env.reset(seed=seed, options={"knock_y_m": -0.025, "knock_time_s": 0.8})[1]
+        assert (knocked["target_y_m"], knocked["start_y_m"]) == (info["target_y_m"], info["start_y_m"])
+        assert (knocked["knock_y_m"], knocked["knock_time_s"]) == (-0.025, 0.8)
+    assert len({info["knock_y_m"] for info in drawn}) == len({info["knock_time_s"] for info in drawn}) == 5
+
+    # reset(seed) twice, and in a fresh environment, gives the same episode, knock included.
+    def episode(env, seed):
+        rows = [env.reset(seed=seed)]
+        for _ in range(env.max_steps):
+            rows.append(env.step(env.scripted_action()))
+        return rows
+
+    # Seed 1 knocks the animal 40 mm at 1.27 s, and the scripted controller still holds the goal.
+    first = episode(env, 1)
+    assert abs(first[0][1]["knock_y_m"] - first[0][1]["start_y_m"]) > 0.03 and first[-1][4]["is_success"]
+    for repeat in (episode(env, 1), episode(TendonReachEnv(), 1)):
+        for a, b in zip(first, repeat, strict=True):
+            np.testing.assert_array_equal(a[0], b[0])
+            assert a[1:] == b[1:]
+
+
+def test_tabletop_knock_acts_only_from_its_time_and_a_knock_in_place_leaves_the_task_unchanged():
+    env = TendonReachEnv()
+    commands = np.random.default_rng(1).uniform(-1, 1, env.max_steps).astype(np.float32)
+    # Knocked to where it already sits, the animal's episode is the plain rollout of the task model from the
+    # settled arm, to the last bit.
+    raw = _tabletop_tips(task_model(), [0.0] * 5 + [float(a) for a in commands])
+    env.reset(options={"target_y_m": 0.01, "start_y_m": 0.0, "knock_y_m": 0.0})
+    tips = [env.step(np.array([a], dtype=np.float32))[4]["tip_y_m"] for a in commands]
+    np.testing.assert_array_equal(tips, raw[5:, 1] - raw[4, 1])
+    # A knock leaves every decision before it unchanged and moves the tip with the animal in the decision it
+    # lands in.
+    env.reset(options={"target_y_m": 0.01, "start_y_m": 0.0, "knock_y_m": -0.02, "knock_time_s": 1.23})
+    knocked = [env.step(np.array([a], dtype=np.float32))[4]["tip_y_m"] for a in commands]
+    np.testing.assert_array_equal(knocked[:12], tips[:12])
+    assert knocked[12] - tips[12] == pytest.approx(-0.02, abs=0.002)
+
+
+def test_tabletop_knock_moves_the_whole_arm_so_a_fixed_schedule_ends_where_the_knock_puts_it():
+    # The arm moves with the crown and the flat deck holds it the same way anywhere, so after the knock a fixed
+    # schedule leaves the tip the same distance from the animal's new place whatever that place, and wherever the
+    # animal started: it holds a goal only for knocks to a band of places at most twice the hold tolerance wide.
+    env = TendonReachEnv()
+    commands = np.random.default_rng(2).uniform(-1, 1, (env.max_steps, 1)).astype(np.float32)
+
+    def offsets(start, place):
+        env.reset(options={"target_y_m": 0.0, "start_y_m": start, "knock_y_m": place, "knock_time_s": 1.0})
+        return np.array([env.step(a)[4]["tip_y_m"] for a in commands])[10:] - place
+
+    reference = offsets(0.0, 0.0)
+    for start, place in ((0.0, -0.025), (0.0, 0.0125), (-0.02, 0.025), (0.025, -0.01)):
+        np.testing.assert_allclose(offsets(start, place), reference, atol=1e-8)
+
+
+def test_tabletop_replayed_commands_fail_after_a_knock_that_feedback_holds():
+    # The scripted commands that hold a goal with no knock, replayed as a fixed schedule (what a policy that reads
+    # only the first error can do), miss after each evaluation knock by the knock's distance: 7.5 mm or more, beyond
+    # the 5 mm tolerance. Feedback holds every one.
+    env = TendonReachEnv()
+    goal = 0.9 * env.goal_limit
+    start = 0.0
+    env.reset(options={"target_y_m": goal, "start_y_m": start, "knock_y_m": start})
+    schedule = []
+    for _ in range(env.max_steps):
+        schedule.append(env.scripted_action())
+        *_, held = env.step(schedule[-1])
+    assert held["is_success"]
+    for knock in env.evaluation_disturbances:
+        env.reset(options={"target_y_m": goal, "start_y_m": start, **knock})
+        for action in schedule:
+            *_, info = env.step(action)
+        assert not info["is_success"]
+        assert info["tip_y_m"] - held["tip_y_m"] == pytest.approx(knock["knock_y_m"] - start, abs=1e-8)
+        env.reset(options={"target_y_m": goal, "start_y_m": start, **knock})
+        for _ in range(env.max_steps):
+            *_, info = env.step(env.scripted_action())
+        assert info["is_success"]
+
+
+@pytest.mark.parametrize("knock_time_s", [0.8, 1.3])
+def test_tabletop_feedback_holds_the_largest_knocks_at_either_end_of_the_window(knock_time_s):
+    # A knock across the whole ±25 mm range turns the shortest move to an edge goal, 5 mm, into the longest, 55 mm,
+    # or the longest into the shortest: feedback makes the 50 mm correction and holds the goal.
+    env = TendonReachEnv()
+    for sign in (1, -1):
+        for start, place in ((0.025, -0.025), (-0.025, 0.025)):
+            options = {"target_y_m": sign * 0.03, "start_y_m": sign * start, "knock_y_m": sign * place}
+            env.reset(options={**options, "knock_time_s": knock_time_s})
+            for _ in range(env.max_steps):
+                *_, info = env.step(env.scripted_action())
+            assert info["is_success"] and info["hold_error"] < 0.0025, options
 
 
 def _tabletop_tips(model, commands, seconds_each=0.1):

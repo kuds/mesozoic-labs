@@ -50,6 +50,21 @@ class TendonReachEnv(MarinePilotEnv):
     such as a tip held off-centre by friction after an earlier pull, would not do: a full pull forgets it
     within half a second, so a fixed counter-pull and pull ends within about 2 mm of the same place from
     every such start.
+
+    Partway through each episode, at a random time between 0.8 and 1.3 s (``knock_time_s``), a knock moves
+    the animal to a new random place along y within the same ±25 mm (``knock_y_m``), drawn independently of
+    the start. ``knock_y_m`` is where the animal ends up, not how far it moves: pin it equal to ``start_y_m``
+    for an episode with no knock. The arm moves with the crown at once and keeps its shape, as when the
+    animal was set down: an idealization of a knock that slides the whole animal, which would also flex a
+    real arm. The knock shows only in the error and speed it causes, and it never asks the arm to reach
+    farther than a start could. A fixed command schedule moves the tip the same way relative to the crown
+    whatever the knock, so after it the tip ends where the new place puts it: such a schedule holds a goal
+    only for knocks to a band of places at most twice the 5 mm hold tolerance wide, a fifth of the range,
+    even one chosen from the first error. The knock also overrides the start, so a schedule that ignores
+    the error entirely holds a goal from every start or from none. One read of the error after the knock
+    is enough, though: doing nothing until 1.4 s, reading the error once and then playing the scripted
+    controller's commands simulated from that state holds every knock, so the task needs feedback after
+    the knock, not continuous feedback.
     """
 
     goal_key = "target_y_m"
@@ -60,6 +75,15 @@ class TendonReachEnv(MarinePilotEnv):
     # Success: mean |error| and mean |tip speed| over the final second.
     hold_tolerance_m = 0.005
     still_m_s = 0.0005
+    # The knock, drawn after the goal and the start: where it leaves the animal, and when.
+    disturbance_options = (("knock_y_m", -0.025, 0.025), ("knock_time_s", 0.8, 1.3))
+    # The evaluator runs every goal and start under each of these knocks, all at the latest knock time, so they
+    # land just after the 1.3 s observation. The places lie 15 mm apart, so a policy that ignores the error
+    # after 1.3 s holds each goal and start under at most one of them: 30 of the 120 episodes, which doing
+    # nothing already reaches. A single read after the knock can hold all 120.
+    evaluation_disturbances = tuple(
+        {"knock_y_m": place, "knock_time_s": 1.3} for place in (-0.0225, -0.0075, 0.0075, 0.0225)
+    )
 
     def __init__(self):
         super().__init__(task_model(), obs_size=9, decision_dt=0.1, duration=3.0)
@@ -90,7 +114,16 @@ class TendonReachEnv(MarinePilotEnv):
         self.last_y_m = self._tip.xpos[1] - self.origin[1]
         a = self.action
         self.data.ctrl[:] = self.tension_n * np.array([max(0, a), max(0, -a), max(0, -a)])
-        mujoco.mj_step(self.model, self.data, nstep=self.substeps)
+        # The knock lands on the physics step nearest its time, counted from the episode's start.
+        knock = round(self.disturbance["knock_time_s"] / self.model.opt.timestep) - (self.steps - 1) * self.substeps
+        if not 0 <= knock < self.substeps:
+            mujoco.mj_step(self.model, self.data, nstep=self.substeps)
+            return
+        if knock:
+            mujoco.mj_step(self.model, self.data, nstep=knock)
+        # Moving the crown carries the arm with it unchanged, as at the start.
+        self.model.body_pos[self._crown, 1] = self._crown_y + self.disturbance["knock_y_m"]
+        mujoco.mj_step(self.model, self.data, nstep=self.substeps - knock)
 
     def _measure(self):
         dx, dy, _ = self._tip.xpos - self.origin
@@ -116,6 +149,8 @@ class TendonReachEnv(MarinePilotEnv):
             "tip_y_m": float(dy),
             "error_m": float(error),
             "hold_speed_m_s": float(np.mean(self.recent_speeds)) if self.recent_speeds else 0.0,
+            "knock_y_m": self.disturbance["knock_y_m"],
+            "knock_time_s": self.disturbance["knock_time_s"],
         }
         return obs, info, error
 
@@ -126,10 +161,15 @@ class TendonReachEnv(MarinePilotEnv):
         return info["hold_error"] <= self.hold_tolerance_m and info["hold_speed_m_s"] <= self.still_m_s
 
     def scripted_action(self):
-        # Breakaway feedforward (the tip starts to slide near 0.04 N) plus proportional correction. The
-        # feedforward aims at the target as seen from the arm's own rest position, which sits where the tip
-        # started (the goal minus the first error).
-        target = self.goal - self.start
-        feedforward = np.sign(target) * (0.045 + 2.7 * abs(target)) / self.tension_n
-        a = feedforward + 12 * self.last_info["error_m"]
+        # The tension that holds the tip at the target against the arm's stiffness (2.7 N/m), plus the breakaway
+        # tension (the tip starts to slide near 0.04 N) in the direction the error asks for, faded out within
+        # 4 mm of the target, plus proportional correction. The target is taken from the arm's own rest
+        # position, which moves with the animal: the tip's offset from it, read from the observed line lengths
+        # (within about 1 mm rms), plus the error. A breakaway that follows the error rather than the target
+        # lets the controller pull back a tip that a knock has left beyond the target.
+        error = self.last_info["error_m"]
+        lengths = self.data.ten_length - self.rest_lengths
+        target = error - 37 * (lengths[0] - (lengths[1] + lengths[2]) / 2)
+        tension = 2.7 * target + 0.045 * np.clip(error / 0.004, -1, 1)
+        a = tension / self.tension_n + 40 * error
         return np.array([np.clip(a, -1, 1)], dtype=np.float32)
