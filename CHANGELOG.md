@@ -21,9 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the tip or heading is held still over the final second, so a turn still in progress when the episode ends no
   longer passes. Each episode starts from a random bearing or deck placement that shows only in the observed
   error, so a fixed command schedule chosen for the goal holds it from at most an eighth of the swimmer's starts
-  and a fifth of the tabletop's. The evaluator scores each goal from five pinned starts, of which such a schedule
-  passes at most one. In the review's runs PPO held 29 and 30 of the 30 tabletop episodes at 16,384 decisions;
-  the swimmer needed 65,536 to hold all 30 within its 1° tolerance.
+  and a fifth of the tabletop's. Partway through each episode an unseen disturbance moves the animal: a
+  one-second yaw couple of up to 450 N·m starting between 4 and 8.5 s on the swimmer, and a knock to a new random
+  place between 0.8 and 1.3 s on the tabletop. A move fixed at reset, even one chosen from the first error, then
+  fails most episodes, so a policy has to read the error again after the disturbance; one reading after it is
+  enough, so the tasks still do not need continuous feedback. The evaluator scores each goal from five pinned
+  starts under each task's evaluation disturbances: the strongest couple each way at 8.5 s (60 episodes) and
+  four knocks at 1.3 s (120 episodes). The scripted controllers were retuned to recover from them.
+  CHANGELOG_PPO_PLACEHOLDER
 - **A physics review of the marine examples (2026-12-06).** `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md`
   reports five simulator experiments, each re-measured by a second reviewer. MuJoCo 3.10 omits the acceleration
   half of the added-mass force, and the retained half supplies about a third of the swimmer's thrust. The swimmer's

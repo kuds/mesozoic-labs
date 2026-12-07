@@ -3372,8 +3372,9 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   averages near zero. Added consistently, the omitted inertia shortens the straight trial to about 2.21 m
   and the turns to about ±13.3°, which fails the validator's 15° check. Fix, if adopted: a density-scaled
   helper (real isotropic water mass plus an explicit anisotropic correction), servo gains scaled by the
-  hinge-inertia ratio, and re-baselined thresholds, including `FinHeadingEnv`'s ±8° goal and start bounds,
-  whose largest turn (16°) it would put out of reach. Never add it as joint armature. The README and guide
+  hinge-inertia ratio, and re-baselined thresholds, including `FinHeadingEnv`'s ±8° goal and start bounds
+  and its ±450 N·m yaw couple, whose largest turn (16°, about 18.6° against the strongest couple) it would put
+  out of reach. Never add it as joint armature. The README and guide
   state the limitation, and `test_open_water_reference.py` fails if MuJoCo adds the term. (2026-12
   cephalopod physics review: S1-S5)
 - **MEDIUM** — **the swimmer's fluid coefficients are uncalibrated defaults.** The fins' best lift-to-drag
@@ -3396,18 +3397,28 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
   the neutral moment arms. Either shortens line A's full pull in `TendonReachEnv` from 56.2 to 49.5 or
-  47.6 mm, short of the task's 55 mm largest move (the scripted controller then holds 29 or 24 of the 30
-  evaluation episodes), so the task's goal and start bounds need re-baselining with it. (2026-12 cephalopod
-  physics review: K5)
-- **LOW** — **the marine training tasks require reading the error once, not continuous feedback.** Each
-  episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop), and a fixed
-  command schedule makes the same move from every start, so a schedule that ignores the error holds a goal
-  from at most an eighth of the swimmer's starts and a fifth of the tabletop's. The dynamics are
-  deterministic, though, so a policy that reads the first heading or tip error and then plays a fixed move
-  for it still passes: replaying the scripted controller's commands recorded for the same first error holds
-  all 30 evaluation episodes on each task. Fix, if continuous
-  feedback matters: a disturbance during the episode (a current, a yaw impulse or a perturbing pull), with
-  the scripted controller re-measured against it. (2026-12 cephalopod physics review: PR-7)
+  47.6 mm, short of the task's 55 mm largest move (the earlier scripted controller then held 29 or 24 of the
+  30 evaluation episodes, measured before the knock), so the task's goal, start and knock bounds need
+  re-baselining with it, and the scripted controller's line-length estimate of the arm's rest needs
+  refitting. (2026-12 cephalopod physics review: K5)
+- **LOW** — **the marine training tasks need feedback after their disturbance, not continuous feedback.**
+  Each episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop), and
+  partway through an unseen disturbance moves the animal: a one-second yaw couple of up to ±450 N·m starting
+  between 4 and 8.5 s on the swimmer, and a knock to a new random place between 0.8 and 1.3 s on the
+  tabletop. A move fixed at reset, even one chosen for the first error, now fails most episodes: replaying
+  the scripted controller's undisturbed commands for the same first error held about 37% of random swimmer
+  episodes and 18–21% of tabletop ones, and 0 of 60 and 23 of 120 evaluation episodes. One more reading after
+  the disturbance is enough, though. A swimmer policy that read the heading and yaw rate again at 8.6 or 9 s,
+  inferred the couple and played commands simulated from that estimate held 40 of 40 random episodes at each
+  time. A tabletop policy that did nothing until 1.4 s, read the error once and then played the scripted
+  controller's simulated commands held 1,400 of 1,400 and all 120 evaluation episodes. Any disturbance that
+  ends before the scored final second leaves this open, since one reading after it tells a policy what
+  continuous feedback would. The swimmer's couple is also capped by its reach, so the best fixed schedule per
+  move still holds about 40% of episodes (the tabletop's at most 20%). Fix, if continuous feedback matters: a
+  disturbance that keeps acting through the scored second, such as a fluctuating current, with the hold
+  criterion and the scripted controllers re-measured against it. Pushes on the tabletop arm alone do not
+  work, because an open-loop hold at the edge of the friction band absorbs pushes toward rest. (2026-12
+  cephalopod physics review: PR-7)
 
 ## Configs, docs & website
 
