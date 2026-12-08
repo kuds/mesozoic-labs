@@ -1,0 +1,17 @@
+{
+ "mj_step (today's model)": 232.5725883335205,
+ "step, added_mass=False": 231.44927333366164,
+ "step, complete, refresh every step": 330.3189496667377,
+ "step, complete, refresh every 25 steps (0.1 s)": 261.850841667183,
+ "step, aonly (no bias term)": 308.9401709997522
+}
+{
+ "dense geom maps (X, J), validation only": 35.45975199934522,
+ "compact maps (X, J on ancestor dofs)": 30.562773333561687,
+ "compact A increments (bincount)": 32.54260566609446,
+ "compact c_A": 15.980293666264817,
+ "geom maps (X, J)": 35.45968600034636,
+ "A = J^T J": 24.405679666718548,
+ "bias c_A": 9.850613666155066,
+ "inject into M + mj_factorM": 8.127860666718334
+}

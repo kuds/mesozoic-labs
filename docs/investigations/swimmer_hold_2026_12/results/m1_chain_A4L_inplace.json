@@ -1,0 +1,52 @@
+[
+ {
+  "tag": "A4L_inplace",
+  "delta": 0.0002,
+  "controller": "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4L_inplace_d0.0002.json",
+  "search_wall_s": 734.2593171596527,
+  "inits": [
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4L_inplace_d0.0005.json"
+  ],
+  "agg": {
+   "n": 8,
+   "held_0.25": 6,
+   "held_0.5": 8,
+   "held_1.0": 8,
+   "inplace": 8,
+   "loiter": 8,
+   "worst_dz": 0.320148052389092,
+   "worst_tilt": 14.747114551561458,
+   "drift_end": 1.4604979603298514,
+   "drift_max": 1.4715507648050905,
+   "fmax_frac": 1.0,
+   "sat_share": 0.36866666666666664,
+   "warn": 0,
+   "mean_abs_a": 0.9603156884278455,
+   "sat_share_mean": 0.3667958333333333,
+   "min_exit_0.5": 120.0,
+   "chatter": 0.04362477506828358
+  },
+  "pass_": true,
+  "agg_1ms": {
+   "n": 8,
+   "held_0.25": 0,
+   "held_0.5": 0,
+   "held_1.0": 8,
+   "inplace": 0,
+   "loiter": 0,
+   "worst_dz": 0.6963328634440927,
+   "worst_tilt": 9.698753849638514,
+   "drift_end": 2.8568051149570572,
+   "drift_max": 2.961717881048004,
+   "fmax_frac": 1.0,
+   "sat_share": 0.3635833333333333,
+   "warn": 0,
+   "mean_abs_a": 0.9311337063850473,
+   "sat_share_mean": 0.36183750000000003,
+   "min_exit_0.5": 76.7,
+   "chatter": 0.04056370040152571
+  },
+  "pass_1ms": false,
+  "recheck_wall_s": 317.07274413108826
+ }
+]

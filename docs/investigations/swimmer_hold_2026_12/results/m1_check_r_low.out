@@ -1,0 +1,4 @@
+A4_inplace_r@low                   d= 0.05% full T=120 held 4/8/8 of 8 inplace 1 loiter 6 dz 0.431 tilt 12.7 driftmax 5.44 |a| 0.88 sat 0.973 F/Fmax 1.00 exit.5 120.0 chatter 0.888 warn 0
+A4_inplace_r@low                   d= 0.03% full T=120 held 0/0/1 of 8 inplace 0 loiter 0 dz 2.615 tilt 24.5 driftmax 14.00 |a| 0.92 sat 0.957 F/Fmax 1.00 exit.5 60.9 chatter 0.723 warn 0
+A4_inplace_r@low                   d= 0.02% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 2.925 tilt 27.3 driftmax 15.48 |a| 0.92 sat 0.952 F/Fmax 1.00 exit.5 62.0 chatter 0.716 warn 0
+# 24 episodes in 248 s

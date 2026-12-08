@@ -1,0 +1,9 @@
+shipped shipped am=0 dt=0.5ms straight fwd 2.393 yaw   +0.00 lat +0.000 vert 0.097 P   2470 (last4s   2830) flapPk   987 pitchPk  413 sat 0.000 ok True 6s
+shipped shipped am=0 dt=0.5ms left     fwd 1.783 yaw  +20.51 lat +0.982 vert 0.091 P   2205 (last4s   2536) flapPk  1040 pitchPk  409 sat 0.000 ok True 6s
+shipped shipped am=0 dt=0.5ms right    fwd 1.783 yaw  -20.51 lat -0.982 vert 0.091 P   2205 (last4s   2536) flapPk  1040 pitchPk  409 sat 0.000 ok True 6s
+shipped shipped am=1 dt=0.5ms straight fwd 2.197 yaw   -0.00 lat -0.000 vert 0.050 P   3253 (last4s   3654) flapPk  1363 pitchPk  426 sat 0.000 ok True 8s
+shipped shipped am=1 dt=0.5ms left     fwd 1.856 yaw  +13.40 lat +0.463 vert 0.051 P   3088 (last4s   3484) flapPk  1445 pitchPk  423 sat 0.000 ok True 8s
+shipped shipped am=1 dt=0.5ms right    fwd 1.856 yaw  -13.40 lat -0.463 vert 0.051 P   3088 (last4s   3484) flapPk  1445 pitchPk  423 sat 0.000 ok True 8s
+shipped scaled  am=1 dt=0.5ms straight fwd 2.018 yaw   -0.00 lat -0.000 vert 0.047 P   2996 (last4s   3366) flapPk  1027 pitchPk  479 sat 0.000 ok True 8s
+shipped scaled  am=1 dt=0.5ms left     fwd 1.684 yaw  +15.18 lat +0.497 vert 0.048 P   2648 (last4s   2979) flapPk  1209 pitchPk  485 sat 0.000 ok True 8s
+shipped scaled  am=1 dt=0.5ms right    fwd 1.684 yaw  -15.18 lat -0.497 vert 0.048 P   2648 (last4s   2979) flapPk  1209 pitchPk  485 sat 0.000 ok True 8s

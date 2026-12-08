@@ -1,0 +1,106 @@
+C120_crC_V0.27_d0.001      fresh B      d=0.1% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=4.305 tilt=74.0 drift=28.51-32.45 sat=0.85-0.95 ratio=0.886-1.012 track=0 exits=[45.4, 50.7, 65.5, 81.5, 83.5, 85.2, 97.1, 103.6]
+C120_crC_V0.27_d0.005      fresh B      d=0.5% dt=4ms n= 8 held.5= 7 inpl= 0 loit= 0 dz=0.310 tilt=16.5 drift=31.04-32.22 sat=0.89-0.93 ratio=0.977-1.020 track=7 exits=[114.6]
+C_crC_V0.25_d0.003         fresh B      d=0.3% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=1.470 tilt=38.7 drift=5.89-10.95 sat=0.87-0.95 ratio=0.403-1.108 track=0 exits=[14.7, 18.0, 18.7, 18.8, 27.0, 28.7, 30.6, 32.0]
+C_crC_V0.25_d0.003         hard  B      d=0.3% dt=4ms n= 6 held.5= 3 inpl= 0 loit= 0 dz=1.496 tilt=47.6 drift=9.05-11.15 sat=0.84-0.93 ratio=0.936-1.180 track=1 exits=[10.5, 12.8, 20.8]
+C_crC_V0.27_d0             fresh B      d=0% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.209 tilt=13.4 drift=9.67-10.42 sat=0.92-0.96 ratio=0.918-1.002 track=6
+C_crC_V0.27_d0             hard  B      d=0% dt=4ms n= 6 held.5= 6 inpl= 0 loit= 0 dz=0.288 tilt=14.3 drift=9.66-10.98 sat=0.90-0.97 ratio=0.923-1.034 track=4
+C_crC_V0.27_d0.0005        fresh B      d=0.05% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.250 tilt=15.0 drift=9.66-10.73 sat=0.92-0.97 ratio=0.921-1.016 track=7
+C_crC_V0.27_d0.0005        hard  B      d=0.05% dt=4ms n= 6 held.5= 6 inpl= 0 loit= 0 dz=0.442 tilt=14.9 drift=9.76-11.32 sat=0.80-0.97 ratio=0.932-1.074 track=3
+C_crC_V0.27_d0.001         fresh B      d=0.1% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.207 tilt=13.8 drift=10.12-10.42 sat=0.94-0.97 ratio=0.964-1.001 track=8
+C_crC_V0.27_d0.001         hard  B      d=0.1% dt=4ms n= 6 held.5= 5 inpl= 0 loit= 0 dz=1.518 tilt=28.8 drift=9.93-11.15 sat=0.78-0.97 ratio=0.945-1.045 track=4 exits=[20.5]
+C_crC_V0.27_d0.003         fresh B      d=0.3% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.278 tilt=10.0 drift=9.99-10.39 sat=0.95-0.96 ratio=0.992-1.035 track=8
+C_crC_V0.27_d0.003         hard  B      d=0.3% dt=4ms n= 6 held.5= 6 inpl= 0 loit= 0 dz=0.287 tilt=13.3 drift=10.24-10.53 sat=0.95-0.96 ratio=0.975-1.037 track=6
+C_crC_V0.27_d0.005         fresh B      d=0.5% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.299 tilt=13.5 drift=9.81-10.62 sat=0.82-0.94 ratio=0.955-1.025 track=8
+C_crC_V0.27_d0.005         hard  B      d=0.5% dt=4ms n= 6 held.5= 4 inpl= 0 loit= 0 dz=2.658 tilt=14.5 drift=9.69-12.39 sat=0.76-0.92 ratio=0.943-1.220 track=3 exits=[10.7, 20.6]
+C_open_0.8                 fresh B      d=0% dt=4ms n= 4 held.5= 1 inpl= 0 loit= 0 dz=0.610 tilt=6.1 drift=8.93-8.94 sat=0.22-0.22 speed=0.232-0.233 exits=[32.6, 36.8, 38.4]
+C_open_1.0                 fresh B      d=0% dt=4ms n= 4 held.5= 1 inpl= 0 loit= 0 dz=0.852 tilt=6.7 drift=11.20-11.22 sat=0.33-0.33 speed=0.288-0.289 exits=[24.5, 26.9, 28.5]
+DC_crC_V0.27_d0.001        fresh B      d=0.1% dt=1ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.217 tilt=11.1 drift=10.04-10.69 sat=0.93-0.95 ratio=0.959-1.024 track=8
+DC_crC_V0.27_d0.001        hard  B      d=0.1% dt=1ms n= 6 held.5= 4 inpl= 0 loit= 0 dz=2.174 tilt=18.7 drift=9.82-11.28 sat=0.73-0.94 ratio=0.930-1.038 track=3 exits=[12.6, 37.5]
+DC_crC_V0.27_d0.005        fresh B      d=0.5% dt=1ms n= 8 held.5= 7 inpl= 0 loit= 0 dz=1.810 tilt=14.6 drift=9.71-12.32 sat=0.78-0.93 ratio=0.935-1.239 track=6 exits=[14.4]
+DC_crC_V0.27_d0.005        hard  B      d=0.5% dt=1ms n= 6 held.5= 3 inpl= 0 loit= 0 dz=2.021 tilt=15.1 drift=9.70-12.46 sat=0.74-0.92 ratio=0.953-1.225 track=3 exits=[12.8, 22.5, 36.7]
+D_A4L_0.03                 fresh B      d=0.03% dt=1ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=0.777 tilt=9.5 drift=1.84-3.37 sat=0.36-0.36 exits=[72.5, 72.5, 78.7, 82.7, 90.7, 94.5, 104.5, 110.7]
+D_A4_0.1                   fresh B      d=0.1% dt=1ms n= 8 held.5= 8 inpl= 7 loit= 8 dz=0.202 tilt=11.6 drift=0.95-2.33 sat=0.97-0.98
+D_A4_0.1                   hard  B      d=0.1% dt=1ms n= 6 held.5= 6 inpl= 6 loit= 6 dz=0.100 tilt=12.3 drift=0.72-1.73 sat=0.98-0.98
+D_A8L_0.1                  fresh B      d=0.1% dt=1ms n= 8 held.5= 4 inpl= 3 loit= 4 dz=0.871 tilt=13.2 drift=0.62-2.82 sat=0.54-0.67 exits=[92.5, 96.7, 104.8, 114.7]
+D_A8L_0.1                  hard  B      d=0.1% dt=1ms n= 6 held.5= 2 inpl= 2 loit= 2 dz=1.207 tilt=12.9 drift=1.04-3.12 sat=0.52-0.65 exits=[54.7, 58.7, 68.5, 78.6]
+D_A8_in_0.05               fresh B      d=0.05% dt=1ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.282 tilt=13.8 drift=0.42-0.85 sat=0.95-0.97
+D_A8_in_0.05               hard  B      d=0.05% dt=1ms n= 6 held.5= 6 inpl= 6 loit= 6 dz=0.405 tilt=14.6 drift=0.45-1.22 sat=0.95-0.97
+E_A4asA8_0.1               fresh B      d=0.1% dt=4ms n= 2 held.5= 2 inpl= 2 loit= 2 dz=0.071 tilt=10.9 drift=0.97-1.50 sat=0.98-0.98
+H_A4L_0.02                 fresh B      d=0.02% dt=4ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.329 tilt=14.1 drift=0.91-1.99 sat=0.36-0.37
+H_A4L_0.02                 hard  B      d=0.02% dt=4ms n= 6 held.5= 3 inpl= 3 loit= 3 dz=0.491 tilt=18.9 drift=1.09-1.72 sat=0.36-0.37 exits=[51.7, 91.7, 103.7]
+H_A4L_0.03                 fresh B      d=0.03% dt=4ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.393 tilt=14.3 drift=0.85-1.79 sat=0.37-0.37
+H_A4L_0.03                 hard  B      d=0.03% dt=4ms n= 6 held.5= 3 inpl= 3 loit= 3 dz=0.552 tilt=18.8 drift=0.84-1.67 sat=0.36-0.37 exits=[55.7, 95.6, 111.6]
+H_A4L_0.05                 fresh B      d=0.05% dt=4ms n= 8 held.5= 1 inpl= 0 loit= 1 dz=0.581 tilt=13.8 drift=1.31-2.71 sat=0.36-0.37 exits=[94.7, 104.5, 110.6, 110.6, 112.7, 114.6, 116.6]
+H_A4L_0.05                 hard  B      d=0.05% dt=4ms n= 6 held.5= 0 inpl= 0 loit= 0 dz=0.569 tilt=17.8 drift=1.06-2.65 sat=0.35-0.37 exits=[81.7, 91.6, 95.7, 96.6, 104.7, 110.7]
+H_A4_0.02                  fresh B      d=0.02% dt=4ms n= 8 held.5= 8 inpl= 4 loit= 8 dz=0.292 tilt=10.2 drift=1.09-4.42 sat=0.97-0.99
+H_A4_0.02                  hard  B      d=0.02% dt=4ms n= 6 held.5= 4 inpl= 2 loit= 4 dz=0.237 tilt=16.3 drift=0.85-3.05 sat=0.98-0.99 exits=[7.5, 71.7]
+H_A4_0.03                  fresh B      d=0.03% dt=4ms n= 8 held.5= 8 inpl= 5 loit= 8 dz=0.231 tilt=12.0 drift=0.95-2.19 sat=0.99-0.99
+H_A4_0.03                  hard  B      d=0.03% dt=4ms n= 6 held.5= 5 inpl= 4 loit= 5 dz=1.309 tilt=20.5 drift=0.84-7.01 sat=0.76-0.99 exits=[11.2]
+H_A4_0.05                  fresh B      d=0.05% dt=4ms n= 8 held.5= 8 inpl= 4 loit= 7 dz=0.144 tilt=11.7 drift=0.87-8.00 sat=0.96-0.98
+H_A4_0.05                  hard  B      d=0.05% dt=4ms n= 6 held.5= 6 inpl= 4 loit= 6 dz=0.109 tilt=10.7 drift=1.09-3.06 sat=0.97-0.98
+H_A4_0.1                   fresh B      d=0.1% dt=4ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.118 tilt=12.4 drift=0.76-1.50 sat=0.98-0.98
+H_A4_0.1                   hard  B      d=0.1% dt=4ms n= 6 held.5= 6 inpl= 5 loit= 6 dz=0.188 tilt=12.4 drift=0.99-3.07 sat=0.98-0.99
+H_A4in_0.2                 fresh B      d=0.2% dt=4ms n= 8 held.5= 2 inpl= 2 loit= 2 dz=1.711 tilt=44.4 drift=0.73-3.23 sat=0.85-0.98 exits=[23.2, 39.5, 49.5, 71.8, 89.9, 107.2]
+H_A4in_0.2                 hard  B      d=0.2% dt=4ms n= 6 held.5= 1 inpl= 1 loit= 1 dz=2.158 tilt=72.6 drift=1.35-3.69 sat=0.80-0.98 exits=[30.9, 33.4, 51.2, 69.5, 83.4]
+H_A4lo_0.2                 fresh B      d=0.2% dt=4ms n= 8 held.5= 3 inpl= 2 loit= 3 dz=3.013 tilt=21.7 drift=0.79-13.00 sat=0.80-0.99 exits=[35.1, 43.1, 45.1, 105.8, 119.2]
+H_A4lo_0.2                 hard  B      d=0.2% dt=4ms n= 6 held.5= 4 inpl= 4 loit= 4 dz=2.210 tilt=19.2 drift=0.60-5.61 sat=0.87-0.99 exits=[63.1, 82.3]
+H_A8L_0.05                 fresh B      d=0.05% dt=4ms n= 8 held.5= 8 inpl= 6 loit= 8 dz=0.198 tilt=11.7 drift=0.59-2.88 sat=0.82-0.91
+H_A8L_0.05                 hard  B      d=0.05% dt=4ms n= 6 held.5= 6 inpl= 4 loit= 6 dz=0.380 tilt=14.5 drift=1.51-3.29 sat=0.51-0.89
+H_A8L_0.1                  fresh B      d=0.1% dt=4ms n= 8 held.5= 7 inpl= 6 loit= 7 dz=0.287 tilt=15.4 drift=0.65-2.17 sat=0.58-0.66 exits=[99.6]
+H_A8L_0.1                  hard  B      d=0.1% dt=4ms n= 6 held.5= 4 inpl= 2 loit= 4 dz=1.341 tilt=28.3 drift=0.95-3.86 sat=0.53-0.65 exits=[29.3, 109.4]
+H_A8_in_0.05               fresh B      d=0.05% dt=4ms n= 8 held.5= 7 inpl= 7 loit= 7 dz=0.299 tilt=15.3 drift=0.39-1.02 sat=0.95-0.97 exits=[97.6]
+H_A8_in_0.05               hard  B      d=0.05% dt=4ms n= 6 held.5= 6 inpl= 6 loit= 6 dz=0.313 tilt=12.3 drift=0.55-0.95 sat=0.95-0.97
+H_A8in_0.1                 fresh B      d=0.1% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=3.095 tilt=28.2 drift=1.59-3.44 sat=0.88-0.93 exits=[16.2, 21.1, 22.1, 22.8, 22.9, 26.4, 29.7, 40.5]
+H_A8in_0.1                 hard  B      d=0.1% dt=4ms n= 6 held.5= 0 inpl= 0 loit= 0 dz=3.097 tilt=29.2 drift=2.26-3.47 sat=0.89-0.93 exits=[13.1, 17.0, 17.2, 27.2, 32.3, 44.6]
+H_A8lo_0.1                 fresh B      d=0.1% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 8 dz=0.397 tilt=12.9 drift=2.67-4.35 sat=0.95-0.97
+H_A8lo_0.1                 hard  B      d=0.1% dt=4ms n= 6 held.5= 4 inpl= 0 loit= 4 dz=3.778 tilt=15.8 drift=2.83-7.01 sat=0.73-0.96 exits=[16.7, 74.6]
+M_A4_0.05_ctl0.1           fresh B      d=0.05% dt=4ms n= 8 held.5= 8 inpl= 2 loit= 6 dz=0.487 tilt=14.4 drift=1.59-7.89 sat=0.95-0.97
+M_A4_0.15                  fresh B      d=0.15% dt=4ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.254 tilt=10.8 drift=0.52-1.53 sat=0.99-0.99
+M_A4_0.15                  hard  B      d=0.15% dt=4ms n= 6 held.5= 5 inpl= 5 loit= 5 dz=3.054 tilt=85.4 drift=0.67-3.55 sat=0.92-0.99 exits=[17.0]
+M_A4_0.15_1ms              fresh B      d=0.15% dt=1ms n= 8 held.5= 7 inpl= 6 loit= 7 dz=0.574 tilt=26.7 drift=0.73-2.64 sat=0.97-0.99 exits=[93.0]
+M_A4_0.2_ctl0.1            fresh B      d=0.2% dt=4ms n= 8 held.5= 2 inpl= 2 loit= 2 dz=3.260 tilt=74.1 drift=0.82-2.95 sat=0.94-0.99 exits=[47.8, 53.1, 75.7, 91.6, 91.8, 93.8]
+M_A8L_0.15                 fresh B      d=0.15% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=1.954 tilt=9.9 drift=2.67-2.76 sat=0.53-0.55 exits=[24.6, 26.7, 44.4, 46.9, 48.6, 48.8, 48.8, 58.7]
+M_A8L_0.15                 hard  B      d=0.15% dt=4ms n= 6 held.5= 0 inpl= 0 loit= 0 dz=1.935 tilt=12.8 drift=2.28-2.75 sat=0.52-0.56 exits=[26.4, 28.7, 42.8, 44.6, 50.6, 54.8]
+M_A8L_0.2                  fresh B      d=0.2% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=2.636 tilt=10.0 drift=2.62-2.76 sat=0.53-0.56 exits=[18.5, 18.6, 20.6, 20.7, 22.6, 22.8, 24.5, 26.6]
+M_A8L_0.2                  hard  B      d=0.2% dt=4ms n= 6 held.5= 0 inpl= 0 loit= 0 dz=2.909 tilt=9.7 drift=2.62-2.75 sat=0.55-0.59 exits=[14.6, 16.9, 18.5, 19.0, 22.7, 24.7]
+N_A4_0.1_noxf              fresh B      d=0.1% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.130 tilt=13.4 drift=6.47-7.62 sat=0.98-0.99
+N_A8L_0.1_noxf             fresh B      d=0.1% dt=4ms n= 8 held.5= 8 inpl= 3 loit= 8 dz=0.313 tilt=14.4 drift=0.56-4.25 sat=0.58-0.64
+N_A8_in_0.05_noxf          fresh B      d=0.05% dt=4ms n= 8 held.5= 8 inpl= 6 loit= 8 dz=0.328 tilt=12.4 drift=1.02-2.21 sat=0.95-0.97
+N_cr_0.005_noxf            fresh B      d=0.5% dt=4ms n= 8 held.5= 7 inpl= 0 loit= 0 dz=0.362 tilt=21.2 drift=9.09-11.15 sat=0.85-0.92 ratio=0.885-1.089 track=4 exits=[25.8]
+P_A4_0.5_full              fresh B      d=0.5% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=8.129 tilt=25.4 drift=1.74-1.92 sat=0.81-0.86 exits=[6.5, 6.7, 6.9, 6.9, 6.9, 7.3, 7.3, 8.4]
+P_A4_0.5_today             fresh today_shipped d=0.5% dt=4ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.237 tilt=6.1 drift=0.61-0.99 sat=0.35-0.37
+P_A8_1.0_full              fresh B      d=1% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=3.647 tilt=65.4 drift=10.67-13.50 sat=0.80-0.83 exits=[5.6, 5.6, 5.7, 5.8, 6.0, 6.2, 6.5, 6.7]
+P_A8_1.0_today             fresh today_shipped d=1% dt=4ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.136 tilt=7.9 drift=0.86-1.63 sat=0.43-0.45
+S_0                        fresh B      d=0% dt=4ms n= 8 held.5= 6 inpl= 6 loit= 6 dz=0.333 tilt=19.2 drift=0.09-0.57 sat=0.00-0.00 exits=[74.6, 97.0]
+S_0                        hard  B      d=0% dt=4ms n= 6 held.5= 3 inpl= 3 loit= 3 dz=0.832 tilt=23.1 drift=0.52-1.29 sat=0.00-0.00 exits=[18.1, 64.4, 67.0]
+S_0.02                     fresh B      d=0.02% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=3.155 tilt=26.5 drift=0.76-1.45 sat=0.00-0.00 exits=[31.6, 31.6, 32.4, 32.5, 32.8, 36.1, 37.9, 37.9]
+S_0.03                     fresh B      d=0.03% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=3.864 tilt=30.0 drift=0.93-1.83 sat=0.00-0.00 exits=[26.2, 26.3, 26.8, 26.9, 27.1, 29.2, 30.4, 30.4]
+S_0.05                     fresh B      d=0.05% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=5.091 tilt=35.5 drift=0.78-2.42 sat=0.00-0.00 exits=[20.6, 20.7, 21.0, 21.1, 21.2, 22.5, 23.1, 23.2]
+S_0.1                      fresh B      d=0.1% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=7.318 tilt=44.5 drift=1.55-3.45 sat=0.00-0.00 exits=[14.9, 14.9, 15.1, 15.1, 15.2, 15.8, 16.1, 16.1]
+S_0.2                      fresh B      d=0.2% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=10.556 tilt=54.5 drift=3.13-4.75 sat=0.00-0.00 exits=[10.7, 10.7, 10.8, 10.8, 10.8, 11.1, 11.3, 11.3]
+S_0.3                      fresh B      d=0.3% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=13.129 tilt=60.3 drift=4.15-5.62 sat=0.00-0.00 exits=[8.8, 8.8, 8.8, 8.9, 8.9, 9.1, 9.2, 9.2]
+S_0.5                      fresh B      d=0.5% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=17.325 tilt=67.1 drift=5.49-6.79 sat=0.00-0.00 exits=[6.8, 6.9, 6.9, 6.9, 6.9, 7.0, 7.1, 7.1]
+S_0.75                     fresh B      d=0.75% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=21.619 tilt=71.8 drift=6.60-7.78 sat=0.00-0.00 exits=[5.6, 5.6, 5.6, 5.7, 5.7, 5.7, 5.8, 5.8]
+S_0_1ms                    fresh B      d=0% dt=1ms n= 8 held.5= 6 inpl= 6 loit= 6 dz=0.333 tilt=19.2 drift=0.09-0.57 sat=0.00-0.00 exits=[74.6, 97.0]
+S_0_today                  fresh today  d=0% dt=4ms n= 8 held.5= 8 inpl= 8 loit= 8 dz=0.287 tilt=14.5 drift=0.04-0.55 sat=0.00-0.00
+S_0_today                  hard  today  d=0% dt=4ms n= 6 held.5= 5 inpl= 5 loit= 5 dz=0.481 tilt=15.2 drift=0.52-0.99 sat=0.00-0.00 exits=[91.5]
+S_1                        fresh B      d=1% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=25.312 tilt=74.7 drift=7.40-8.50 sat=0.00-0.00 exits=[4.9, 4.9, 4.9, 4.9, 4.9, 5.0, 5.0, 5.0]
+XC_crC_V0.27_d0.001        fresh A      d=0.1% dt=4ms n= 8 held.5= 8 inpl= 0 loit= 0 dz=0.219 tilt=13.4 drift=9.91-10.42 sat=0.94-0.97 ratio=0.953-0.996 track=8
+XC_crC_V0.27_d0.001        hard  A      d=0.1% dt=4ms n= 6 held.5= 6 inpl= 0 loit= 0 dz=0.256 tilt=14.2 drift=10.04-10.70 sat=0.91-0.95 ratio=0.963-1.014 track=6
+XC_crC_V0.27_d0.005        fresh A      d=0.5% dt=4ms n= 8 held.5= 6 inpl= 0 loit= 0 dz=1.893 tilt=18.8 drift=9.82-12.31 sat=0.78-0.95 ratio=0.970-1.234 track=3 exits=[12.6, 17.9]
+XC_crC_V0.27_d0.005        hard  A      d=0.5% dt=4ms n= 6 held.5= 3 inpl= 0 loit= 0 dz=3.131 tilt=15.1 drift=10.23-12.45 sat=0.75-0.95 ratio=1.013-1.216 track=2 exits=[8.8, 10.5, 14.8]
+XM_A4_0.15                 fresh A      d=0.15% dt=4ms n= 8 held.5= 7 inpl= 7 loit= 7 dz=2.530 tilt=82.0 drift=0.53-4.58 sat=0.91-0.99 exits=[15.2]
+XM_A4_0.15                 hard  A      d=0.15% dt=4ms n= 6 held.5= 6 inpl= 6 loit= 6 dz=0.269 tilt=12.0 drift=0.57-1.54 sat=0.99-0.99
+XS_0                       fresh A      d=0% dt=4ms n= 8 held.5= 6 inpl= 6 loit= 6 dz=0.333 tilt=19.2 drift=0.09-0.57 sat=0.00-0.00 exits=[74.6, 97.0]
+XS_0                       hard  A      d=0% dt=4ms n= 6 held.5= 3 inpl= 3 loit= 3 dz=0.832 tilt=23.1 drift=0.52-1.29 sat=0.00-0.00 exits=[18.1, 64.4, 67.0]
+XS_0.02                    fresh A      d=0.02% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=3.155 tilt=26.5 drift=0.76-1.45 sat=0.00-0.00 exits=[31.6, 31.6, 32.4, 32.5, 32.8, 36.1, 37.9, 37.9]
+XS_0.1                     fresh A      d=0.1% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=7.318 tilt=44.5 drift=1.55-3.45 sat=0.00-0.00 exits=[14.9, 14.9, 15.1, 15.1, 15.2, 15.8, 16.1, 16.1]
+XS_1                       fresh A      d=1% dt=4ms n= 8 held.5= 0 inpl= 0 loit= 0 dz=25.312 tilt=74.7 drift=7.40-8.50 sat=0.00-0.00 exits=[4.9, 4.9, 4.9, 4.9, 4.9, 5.0, 5.0, 5.0]
+X_A4L_0.03                 fresh A      d=0.03% dt=4ms n= 8 held.5= 6 inpl= 6 loit= 6 dz=0.369 tilt=16.3 drift=1.16-1.84 sat=0.37-0.38 exits=[105.7, 115.7]
+X_A4L_0.03                 hard  A      d=0.03% dt=4ms n= 6 held.5= 3 inpl= 3 loit= 3 dz=0.529 tilt=20.8 drift=1.34-2.01 sat=0.37-0.37 exits=[51.6, 75.6, 79.7]
+X_A4_0.1                   fresh A      d=0.1% dt=4ms n= 8 held.5= 7 inpl= 7 loit= 7 dz=0.197 tilt=15.6 drift=0.82-1.91 sat=0.98-0.99 exits=[39.1]
+X_A4_0.1                   hard  A      d=0.1% dt=4ms n= 6 held.5= 6 inpl= 2 loit= 6 dz=0.093 tilt=13.5 drift=1.16-2.71 sat=0.98-0.98
+X_A8L_0.1                  fresh A      d=0.1% dt=4ms n= 8 held.5= 6 inpl= 6 loit= 6 dz=0.294 tilt=15.4 drift=0.88-2.20 sat=0.62-0.67 exits=[93.7, 99.9]
+X_A8L_0.1                  hard  A      d=0.1% dt=4ms n= 6 held.5= 4 inpl= 4 loit= 4 dz=0.252 tilt=15.4 drift=1.13-1.65 sat=0.64-0.66 exits=[97.7, 111.7]
+X_A8_in_0.05               fresh A      d=0.05% dt=4ms n= 8 held.5= 7 inpl= 7 loit= 7 dz=0.287 tilt=19.1 drift=0.39-1.02 sat=0.96-0.97 exits=[77.3]
+X_A8_in_0.05               hard  A      d=0.05% dt=4ms n= 6 held.5= 5 inpl= 5 loit= 5 dz=0.530 tilt=42.7 drift=0.44-3.37 sat=0.92-0.97 exits=[63.6]

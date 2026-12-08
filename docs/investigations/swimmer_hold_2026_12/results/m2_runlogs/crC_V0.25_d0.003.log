@@ -1,0 +1,20 @@
+  init cruise_A8_d0.01.json: score -104.74 ratio [nan, nan, nan] dz 1.513 tilt 20.1
+  init crC_V0.27_d0.003.json: score 64.39 ratio [1.132, 1.145, 1.058] dz 0.246 tilt 10.8
+  init crC_V0.27_d0.json: score 50.63 ratio [1.142, 1.201, 1.183] dz 0.572 tilt 8.9
+  init crC_V0.27_d0.005.json: score 64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  init hold2cruise_A8_lo_d0.001.json: score -75.33 ratio [0.288, nan, nan] dz 1.503 tilt 20.7
+  init cruise_A8_d0.01.json: score -104.74 ratio [nan, nan, nan] dz 1.513 tilt 20.1
+  init crC_V0.27_d0.003.json: score 64.39 ratio [1.132, 1.145, 1.058] dz 0.246 tilt 10.8
+  init crC_V0.27_d0.005.json: score 64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  init crC_V0.27_d0.json: score 50.63 ratio [1.142, 1.201, 1.183] dz 0.572 tilt 8.9
+  init hold2cruise_A8_lo_d0.001.json: score -75.33 ratio [0.288, nan, nan] dz 1.503 tilt 20.7
+  init feedforward_only: score -10.22 ratio [0.933, nan, 0.933] dz 1.507 tilt 9.7
+  gen  1 t=  135s sigma=0.144 gen_best=  61.12 best=  64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  gen  2 t=  216s sigma=0.140 gen_best=  61.37 best=  64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  gen  3 t=  296s sigma=0.137 gen_best=  62.45 best=  64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  gen  4 t=  386s sigma=0.134 gen_best=  61.47 best=  64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  gen  5 t=  465s sigma=0.131 gen_best=  63.35 best=  64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  gen  6 t=  546s sigma=0.129 gen_best=  67.79 best=  67.79 ratio [0.97, 1.085, 1.026] dz 0.322 tilt 15.6
+  gen  7 t=  626s sigma=0.128 gen_best=  69.86 best=  69.86 ratio [0.977, 1.048, 1.056] dz 0.301 tilt 14.1
+  gen  8 t=  713s sigma=0.126 gen_best=  68.65 best=  69.86 ratio [0.977, 1.048, 1.056] dz 0.301 tilt 14.1
+EVAL crC_V0.25_d0.003: held.5 4/8 ratio 0.726-1.127 dz 1.048 tilt 20.4 yaw 11.0 sat 0.92

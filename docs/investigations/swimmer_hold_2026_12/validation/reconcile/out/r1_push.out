@@ -1,0 +1,16 @@
+A dt=0.004: dry diag 2846.2 2846.6 2847.0 1204.1 7408.7 7562.7
+   added (0.1-0.2 s): surge +641.4 sway +1842.0 heave +2877.2 roll +1454.7 pitch +6663.3 yaw +5500.9  rot ratio 1.208 0.899 0.727
+   added (first step): surge +2932.3 sway +2932.0 heave +2931.5 roll +1449.0 pitch +7089.2 yaw +7643.7
+   off-diag sway-yaw -658.8  heave-pitch -389.5
+B dt=0.004: dry diag 2846.2 2846.6 2847.0 1204.1 7408.7 7562.7
+   added (0.1-0.2 s): surge +641.6 sway +1842.1 heave +2877.2 roll +1454.7 pitch +6663.4 yaw +5501.1  rot ratio 1.208 0.899 0.727
+   added (first step): surge +638.2 sway +1839.3 heave +2874.7 roll +1448.9 pitch +6646.5 yaw +5483.7
+   off-diag sway-yaw -658.8  heave-pitch -389.5
+A dt=0.0005: dry diag 2846.1 2846.5 2846.9 1203.9 7408.1 7562.0
+   added (0.1-0.2 s): surge +641.6 sway +1842.1 heave +2877.3 roll +1454.8 pitch +6663.7 yaw +5501.3  rot ratio 1.208 0.900 0.727
+   added (first step): surge +2932.4 sway +2932.0 heave +2931.6 roll +1449.3 pitch +7089.9 yaw +7644.3
+   off-diag sway-yaw -658.9  heave-pitch -389.4
+B dt=0.0005: dry diag 2846.1 2846.5 2846.9 1203.9 7408.1 7562.0
+   added (0.1-0.2 s): surge +641.6 sway +1842.1 heave +2877.3 roll +1454.8 pitch +6663.7 yaw +5501.4  rot ratio 1.208 0.900 0.727
+   added (first step): surge +638.3 sway +1839.4 heave +2874.8 roll +1449.2 pitch +6647.2 yaw +5484.4
+   off-diag sway-yaw -658.9  heave-pitch -389.4

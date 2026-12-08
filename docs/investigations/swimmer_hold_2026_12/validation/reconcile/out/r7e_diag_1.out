@@ -1,0 +1,2 @@
+nolim {'dcom_at_10_20_30_40': [0.031, 0.142, 0.303, 0.458], 'max_dcom': 0.462, 'max_drot': 3.985, 'fmax': 1800.0, 'lim_share': 0.0, 'qvel_peak': 6.58}
+noforce {'dcom_at_10_20_30_40': [0.068, 0.179, 0.242, 0.578], 'max_dcom': 0.578, 'max_drot': 1.955, 'fmax': 60034.007, 'lim_share': 0.25, 'qvel_peak': 18.329}

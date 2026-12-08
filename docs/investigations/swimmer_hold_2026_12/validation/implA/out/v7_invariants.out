@@ -1,0 +1,6 @@
+added_mass=False dt=4.0 ms: max|E_total/E0-1| 9.14e-01  max|E_dry/E0-1| 2.83e-01  max|P-P0|/|P0| 1.02e+00
+added_mass=False dt=2.0 ms: max|E_total/E0-1| 7.43e-01  max|E_dry/E0-1| 6.99e-02  max|P-P0|/|P0| 9.97e-01
+added_mass=False dt=0.5 ms: max|E_total/E0-1| 6.74e-01  max|E_dry/E0-1| 1.66e-02  max|P-P0|/|P0| 1.07e+00
+added_mass=True  dt=4.0 ms: max|E_total/E0-1| 2.31e-02  max|E_dry/E0-1| 1.77e-01  max|P-P0|/|P0| 7.69e-03
+added_mass=True  dt=2.0 ms: max|E_total/E0-1| 1.22e-02  max|E_dry/E0-1| 1.95e-01  max|P-P0|/|P0| 4.05e-03
+added_mass=True  dt=0.5 ms: max|E_total/E0-1| 2.42e-03  max|E_dry/E0-1| 1.88e-01  max|P-P0|/|P0| 7.77e-04

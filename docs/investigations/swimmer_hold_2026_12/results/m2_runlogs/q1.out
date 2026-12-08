@@ -1,0 +1,17 @@
+  init cruise_A8_d0.01.json: score -85.86 ratio [nan, nan] dz 1.512 tilt 22.6
+  init hold2cruise_A8_in_d0.0005.json: score -66.97 ratio [nan, nan] dz 1.507 tilt 22.7
+  init feedforward_only: score 63.09 ratio [0.862, 0.862] dz 0.409 tilt 4.6
+  gen  1 t=   67s sigma=0.193 gen_best=   7.14 best=  63.09 ratio [0.862, 0.862] dz 0.409 tilt 4.6
+  gen  2 t=  118s sigma=0.187 gen_best=  73.27 best=  73.27 ratio [1.023, 1.051] dz 0.162 tilt 8.8
+  gen  3 t=  172s sigma=0.183 gen_best=  69.83 best=  73.27 ratio [1.023, 1.051] dz 0.162 tilt 8.8
+  gen  4 t=  234s sigma=0.180 gen_best=  62.49 best=  73.27 ratio [1.023, 1.051] dz 0.162 tilt 8.8
+  gen  5 t=  287s sigma=0.177 gen_best=  16.98 best=  73.27 ratio [1.023, 1.051] dz 0.162 tilt 8.8
+  gen  6 t=  342s sigma=0.175 gen_best=  48.33 best=  73.27 ratio [1.023, 1.051] dz 0.162 tilt 8.8
+  gen  7 t=  396s sigma=0.173 gen_best=  50.98 best=  73.27 ratio [1.023, 1.051] dz 0.162 tilt 8.8
+  gen  8 t=  457s sigma=0.171 gen_best=  55.82 best=  73.27 ratio [1.023, 1.051] dz 0.162 tilt 8.8
+EVAL crB_V0.27_d0: held.5 6/8 ratio 0.795-1.044 dz 0.247 tilt 41.8 yaw 19.9 sat 0.97
+CELL crB_V0.27_d0: tracks=False held.5 6/8 ratio 0.7953866682415744-1.0441078998036406 dz 0.24698614359843435 tilt 41.809296966501215
+  init cruise_A8_d0.01.json: score -92.43 ratio [nan, nan] dz 1.510 tilt 22.8
+  init crB_V0.27_d0.json: score 71.42 ratio [1.023, 1.069] dz 0.192 tilt 9.9
+  init hold2cruise_A8_in_d0.0005.json: score -81.41 ratio [nan, nan] dz 1.510 tilt 23.1
+  init feedforward_only: score 56.69 ratio [0.862, 0.861] dz 0.638 tilt 5.7

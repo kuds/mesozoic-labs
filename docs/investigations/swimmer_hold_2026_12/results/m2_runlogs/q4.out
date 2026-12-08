@@ -1,0 +1,5 @@
+  init cruise_A8_d0.01.json: score -104.74 ratio [nan, nan, nan] dz 1.513 tilt 20.1
+  init crC_V0.27_d0.003.json: score 64.39 ratio [1.132, 1.145, 1.058] dz 0.246 tilt 10.8
+  init crC_V0.27_d0.json: score 50.63 ratio [1.142, 1.201, 1.183] dz 0.572 tilt 8.9
+  init crC_V0.27_d0.005.json: score 64.46 ratio [0.937, 1.021, 0.927] dz 0.202 tilt 15.9
+  init hold2cruise_A8_lo_d0.001.json: score -75.33 ratio [0.288, nan, nan] dz 1.503 tilt 20.7

@@ -1,0 +1,14 @@
+A vs mj_jacGeom ref: max abs diff 1.8189894035458565e-12 max |A| 6628.9292670200775
+A outside M pattern: 0.0
+fin lam (kg, kg m2): [2.14240e+01 1.00990e+01 1.10000e-01 8.97700e+00 5.63300e+00 3.95729e+02]
+inject into qM only: fullM changed by 0; solveM matches M+A: 0.275, matches M: 7.77e-16
+inject into M only: fullM changed by 6.63e+03; solveM matches M+A: 2.78e-16, matches M: 0.275
+qM after inject - (M0+A): 0.0
+solveM uses M+A: 6.661338147750939e-16  vs M0: 0.5323607243519282
+  qDeriv asymmetry: 6.821210263296962e-13 max|D| 20083.969568889104
+  implicitfast: |a_real - (M+A-hD)^-1 f| [full D] = 2.454e-14  (|a|max 1.201e+00)
+  implicitfast: |a_real - (M+A-hD)^-1 f| [sym D] = 2.465e-14  (|a|max 1.201e+00)
+  implicitfast: |a_real - (M+A-hD)^-1 f| [sym D on M pattern] = 2.465e-14  (|a|max 1.201e+00)
+  explicit (M+A)^-1 f vs realised: 0.14901817964304565
+  M0 check (Mfull - A == mujoco M): n/a
+  euler: |a_real - (M+A+hB)^-1 f| = 3.880e-14; explicit |a_real-(M+A)^-1 f| = 4.520e-03

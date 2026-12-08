@@ -6,7 +6,9 @@ on**: `main` @ 7074709. **Decisions**: D-D81 (this plan) and D-D82 (the behaviou
 **Companions**: `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md` (the marine physics review; its item ids S1–S11,
 K1–K8 and PR-7 are used below), the marine section of `docs/KNOWN_ISSUES.md`, and `website/docs/aquatic-models.md`.
 Statements about current code cite `file:line` at the baseline; read them as anchors, not contracts. Measurements were
-made with throwaway scripts on 2026-12-06 to 2026-12-08 and are re-measured by the PRs that depend on them.
+made with scratch scripts on 2026-12-06 to 2026-12-08 and are re-measured by the PRs that depend on them; the code,
+controllers and results of the hold measurement (§4.7) are kept in
+[investigations/swimmer_hold_2026_12/](investigations/swimmer_hold_2026_12/README.md).
 
 ## 1. The question and the answer
 
@@ -282,7 +284,8 @@ cirrates' gelatinous tissue and observed drifting puts the deficit at 0–1%, ne
 model and the scaled servo gains, so it enters with them in PR 6: on today's model the fins hold 0.75%, and with the
 shipped gains and complete added mass the same fin patterns push the body down.
 
-**The measurement** (decision 43; 2026-12-07 and 2026-12-08, throwaway scripts; S7 fins; servo gains scaled by the
+**The measurement** (decision 43; 2026-12-07 and 2026-12-08; code, controllers, raw results and reports in
+[investigations/swimmer_hold_2026_12/](investigations/swimmer_hold_2026_12/README.md); S7 fins; servo gains scaled by the
 hinge-inertia ratio as review S4 prescribes: flap kp 26800, kv 1133, feather kp 5560, kv 262). Two independent
 implementations of the complete added-mass force, an exact solve of (M + A)·q̈ = f − c_A at each step and real water
 mass with a one-step-lagged correction, reproduce review S2–S4 (added mass +641, +1842, +2877 kg; the S4 straight trial
@@ -318,7 +321,10 @@ at 1 ms (decision 50).
 
 These are lower bounds on what a full-state controller can do after small searches (5–12 CMA-ES generations), not
 physical limits, and PPO policies see less. PR 6 re-runs them with the repository's added-mass code, at 1 ms and on the
-harder starts, before either stage certifies (decision 52).
+harder starts, before either stage certifies (decision 52). The two implementations, the episode harness, the task
+queues and the controllers it can start from are in
+[investigations/swimmer_hold_2026_12/](investigations/swimmer_hold_2026_12/README.md), with checks that they reproduce
+the saved episodes exactly.
 
 ## 5. Physics and packaging before the swimmer is registered or certified
 

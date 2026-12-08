@@ -1,0 +1,4 @@
+added_mass=False roll10 net F [   0.       0.    -139.406] | tau_com [ 0.  0. -0.] | check [0. 0. 0.] | tau_root [  0.126 -36.753  -0.   ] | max internal 4.92 | after 10 s roll 7.227 pitch 7.955 com z -1.255
+added_mass=False pitch10 net F [   0.       0.    -139.406] | tau_com [-0.  0. -0.] | check [0. 0. 0.] | tau_root [ -0.    -36.069  -0.   ] | max internal 4.989 | after 10 s roll -0.000 pitch 17.440 com z -1.136
+added_mass=True roll10 net F [   0.       0.    -139.406] | tau_com [ 0.  0. -0.] | check [0. 0. 0.] | tau_root [  0.126 -36.753  -0.   ] | max internal 4.92 | after 10 s roll 8.672 pitch 3.276 com z -0.919
+added_mass=True pitch10 net F [   0.       0.    -139.406] | tau_com [-0.  0. -0.] | check [0. 0. 0.] | tau_root [ -0.    -36.069  -0.   ] | max internal 4.989 | after 10 s roll 0.000 pitch 13.253 com z -0.854

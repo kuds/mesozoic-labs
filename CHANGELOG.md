@@ -50,7 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   holding its depth and attitude takes work; a new `hold_trim/v1` gate grades it. `locomote` is graded by a `swim`
   profile of the walk's gate, with a depth-and-tilt check in place of the gait check. It stays neutrally stable,
   because no published righting moment fits it, and nothing is certified before the added-mass force is implemented.
-  *Keuppia* follows the swimmer, as a `reach` behaviour.
+  *Keuppia* follows the swimmer, as a `reach` behaviour. The measurement behind the 0.05% is kept in
+  `docs/investigations/swimmer_hold_2026_12/`: two implementations of the complete added-mass force, the episode
+  harness, the controllers, the raw results and the reports, with five quick tests outside CI.
 - **An independent engineering review of the 60 cm Triceratops build
   (2026-12-05).** `docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`
   reviews the build's hardware records (build commit `24e79822`) and its robot
