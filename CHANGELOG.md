@@ -39,18 +39,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   curled. The swimmer and arm READMEs and the aquatic guide now state these limits. The reference-model changes
   the review recommends are in `docs/KNOWN_ISSUES.md`.
 - **A plan for training the marine models in the SB3 notebook, and a rename of the behaviours (decisions D-D81
-  and D-D82, 2026-12-07).** `docs/MARINE_TRAINING_PLAN_2026_12.md` records the research and the maintainer's
-  answers; nothing in it is built yet. The SB3 notebook stays the only training notebook. Every behaviour is one of
-  four roles: hold, recover, locomote and reach. Those become the behaviour names on every model: `stance` becomes
-  `hold`, `walk` and the `locomotion` stage become `locomote`, and the `recovery` stage becomes `recover`. The
-  rename reaches the stage ids, config files, run folders, gate kinds, report schemas, config keys and code names,
-  in four PRs; the old names are refused with a pointer to the new ones. Results saved under the old names stop
-  resolving. The *Nanaimoteuthis* swimmer joins with a `hold` stage and a `locomote` stage. It is made 0.05% heavier
-  than water, about half of what its fins can hold once the added-mass force is complete, so holding its depth and
-  attitude takes work; a new `hold_trim/v1` gate grades it. `locomote` is graded by a `swim` profile of the walk's
-  gate, with a depth-and-tilt check in place of the gait check. It stays neutrally stable, because no published
-  righting moment fits it, and nothing is certified before the added-mass force is implemented. *Keuppia* follows the
-  swimmer, as a `reach` behaviour.
+  and D-D82, 2026-12-07; D-D81's hold-stage answers 2026-12-08).** `docs/MARINE_TRAINING_PLAN_2026_12.md` records the
+  research and the maintainer's answers; nothing in it is built yet. The SB3 notebook stays the only training
+  notebook. Every behaviour is one of four roles: hold, recover, locomote and reach. Those become the behaviour names
+  on every model: `stance` becomes `hold`, `walk` and the `locomotion` stage become `locomote`, and the `recovery`
+  stage becomes `recover`. The rename reaches the stage ids, config files, run folders, gate kinds, report schemas,
+  config keys and code names, in four PRs; the old names are refused with a pointer to the new ones. Results saved
+  under the old names stop resolving. The *Nanaimoteuthis* swimmer joins with a `hold` stage and a `locomote` stage.
+  It is made 0.05% heavier than water, about half of what its fins can hold once the added-mass force is complete, so
+  holding its depth and attitude takes work; a new `hold_trim/v1` gate grades it. `locomote` is graded by a `swim`
+  profile of the walk's gate, with a depth-and-tilt check in place of the gait check. It stays neutrally stable,
+  because no published righting moment fits it, and nothing is certified before the added-mass force is implemented.
+  *Keuppia* follows the swimmer, as a `reach` behaviour.
 - **An independent engineering review of the 60 cm Triceratops build
   (2026-12-05).** `docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`
   reviews the build's hardware records (build commit `24e79822`) and its robot

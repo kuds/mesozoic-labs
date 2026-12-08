@@ -25,11 +25,13 @@ behaviours should be standardised across land and sea, and whether a second trai
 - **The swimmer holds, slightly heavier than water.** Marine animals do hold posture and station (hovering, trim,
   station-keeping; the tripodfish stands on its fin rays). In this simulator every swimmer body is gravity-compensated
   with no righting moment, mass randomisation is cancelled body by body (a 0.9× and 1.1× mass scale moved the mantle's
-  centre of mass 1.78e-13 m and 6.18e-15 m in 10 s), and the water has no current, so an exactly neutral swimmer holds
-  by doing nothing and a hold policy would learn to output zero. Made 0.05% heavier than water (decision 44), it sinks
-  out of a ±0.5 m depth band in about 21 s unless it works its fins, so it gets a `hold` stage before `locomote`, as on
-  land (decision 45). 0.05% is the model's limit, not a density: once added mass is complete, its fins hold only about
-  0.1%, a fifth of the 0.5% that published observations of cirrates suggest (§4.7).
+  centre of mass 1.78e-13 m and 6.18e-15 m in 10 s), and the water has no current, so an exactly neutral swimmer nearly
+  holds by doing nothing (under a complete added-mass model it tilts past 15° on only 2 of 8 starts in 120 s, §4.7) and
+  a hold policy would have almost nothing to learn. Made 0.05% heavier than water (decision 44), it sinks out of a ±0.5
+  m depth band in about 21 s unless it works its fins, so it gets a `hold` stage before `locomote`, as on land (decision
+  45). 0.05% is half the model's limit, not a density: once added mass is complete, its fins hold only about 0.1%, a
+  fifth of the 0.5% that an estimate from cirrates' gelatinous tissue and observed drifting suggests; no cirrate's
+  density has been measured (§4.7).
 - **Timing: staged.** Prepare the notebook and fix the swimmer's physics now, register the swimmer for uncertified
   screens, and certify nothing until added mass (S1) is implemented: a reused ancestor must match the current plant
   exactly, with no legacy allowance (`environments/shared/ancestors.py:107-108`), so a certificate minted before a
@@ -54,7 +56,7 @@ the research's design for what no question covered (§4–§5).
 | 7 | Swim grading | A `swim` profile of `command_tracking/v1` (§4.4) | |
 | 8 | Swim action | Four values, one signed amplitude per fin actuator (§4.2); first answered six, changed once the per-actuator assumptions of §4.2 were shown | |
 | 9 | Rename depth | Labels and stage ids, with config files, run folders and gate kinds (§3) | |
-| 10 | The swimmer's behaviour | `locomote`, as on land; its zero-command episodes reported as "hover" | |
+| 10 | The swimmer's behaviour | `locomote`, as on land; its zero-command episodes reported as "hover". Amended by 45: `hold` and `locomote` | |
 | 11 | Old names | Refused with a message naming the new one; no aliases (D-D33, D-D38) | |
 | 12 | `train_marine.py --output-dir` | Not added | |
 | 13 | Results under old stage ids | Accepted to stop resolving (D-D33's precedent) | |
@@ -66,7 +68,7 @@ the research's design for what no question covered (§4–§5).
 | 19 | Righting moment if nothing is sourced | The swimmer stays neutrally stable | |
 | 20 | How the PRs land | The maintainer reviews and merges the decision rows and the rename PRs R1–R3; the rest merge on green CI | |
 | 21 | Legacy numbers | Kept: 1 names `hold` and 2 `locomote`; the loader's "must not rewrite history" message is reworded; the `stage1_` and `stage2_` checkpoint prefixes are unchanged | |
-| 22 | The swimmer's stage id | `locomote` with legacy number 2 if the notebook and the command-line curriculum work with a lone stage 2 (checked in PR 4); otherwise id `swim`, label `locomote` | |
+| 22 | The swimmer's stage id | `locomote` with legacy number 2 if the notebook and the command-line curriculum work with a lone stage 2; otherwise id `swim`, label `locomote`. Moot after 45: with `hold` at legacy 1 the id is `locomote` (legacy 2), and PR 4 does not check a lone stage 2 | |
 | 23 | `recovery_quality/v1` | Renamed `recover_quality/v1` | |
 | 24 | Other names | All renamed: display names (`[stage] name`, the "Walk: …" descriptions, the catalog's labels and definitions), report schema ids and artifact file names, `[curriculum]` keys, and module, class and function names | beyond the recommendation (display names only) |
 | 25 | Code identifiers inside fingerprinted code | Renamed everywhere; each plant whose fingerprint moves gets a new revision, and its checkpoints stop loading | not the recommendation (skip fingerprinted code) |
@@ -82,7 +84,7 @@ the research's design for what no question covered (§4–§5).
 | 35 | Versions of renamed report schemas | The numbering continues (`stance-gate-report/v5` → `hold-gate-report/v6`) | |
 | 36 | "heading hold" in the notebook's walk help | Reworded "keeping its heading" | |
 | 37 | The righting-moment search | None found: neutral stability (decision 19). The swimmer-physics PR's KNOWN_ISSUES entry cites *Nautilus* as the only measured case and says it does not transfer (§5) | |
-| 38 | Pinning neutral stability | A test: a held 10° roll gives at most 1e-9 N·m about the root | |
+| 38 | Pinning neutral stability | A test: a held 10° roll gives at most 1e-9 N·m about the root; restated about the centre of mass by 55 | |
 | 39 | Decision records | D-D81 and D-D82 now; each rename PR appends a dated amendment to D-D82, and D-D38 and D-D59 get one for their pointers | |
 | 40 | *Keuppia*'s embodiment, asked again once the check found its README titled "tabletop robot", review K6's "a robot design, not tissue" and D-D33 keeping `anatomical` for the non-robot model | `anatomical` kept; the promotion rewords the README and records why (§7) | not the recommendation (`robot`) |
 | 41 | Whether the swimmer-physics PR waits for the rename | It lands any time after PR 0; the other PRs follow the rename (decision 17) | |
@@ -194,17 +196,19 @@ roll, depth and pitch controllable only while stroking; speed changes take 5.8�
 ### 4.2 Action: `fin-stroke-generator/v1`
 
 Four values in [−1, 1], one per fin actuator. Each scales its actuator's term of the published 2 s stroke
-(`examples/nanaimoteuthis_haggarti/strokes.py`: flap 0.76 sin, feather −0.67 cos) by 1.25 × a. Zero is neutral fins: an
-exact hover from rest (from a cruise the body coasts, falling to 10% of cruise speed in about 20 s); the sign of flap
-times the sign of feather sets the thrust direction. The amplitudes are free every 0.1 s (decision 46). Decision 8 took
-the stroke shape to be fixed, because free phase changes are artifacts of the missing added-mass term: the 315° phase
-stroke falls from 0.325 to 0.121 m/s once the fins' added-mass coefficients, which MuJoCo applies only through velocity
-terms, are zeroed (measured in the research; review S3 and S9 describe the same exploitation), while amplitude scaling
-and counter-stroking hold up. The shape is not fixed: with the stroke phase in the observation, four free amplitudes
-reshape the stroke, and under a complete added-mass model that reshaping is what holds (§4.7). The controllers that hold
-flip an amplitude's sign on about half of their decisions; with the amplitudes latched for each 2 s stroke, nothing held
-robustly. One value per actuator keeps the mirror symmetry (`environments/shared/symmetry.py:1125` requires it), the
-episode trace (`environments/shared/reporting/episode_trace.py:272`) and the action labels
+(`examples/nanaimoteuthis_haggarti/strokes.py`: flap 0.76 sin, feather −0.67 cos) by 1.25 × a. Zero is neutral fins: on
+today's neutral model an exact hover from rest (from a cruise the body coasts, falling to 10% of cruise speed in about
+20 s), and once the 0.05% weight lands (PR 6) a slow sink, nose down, out of the ±0.5 m band in 21–23 s (§4.7); the sign
+of flap times the sign of feather sets the thrust direction. The amplitudes are free every 0.1 s (decision 46). Decision
+8 took the stroke shape to be fixed, because free phase changes are artifacts of the missing added-mass term: the 315°
+phase stroke falls from 0.325 to 0.121 m/s once the fins' added-mass coefficients, which MuJoCo applies only through
+velocity terms, are zeroed (measured in the research; review S3 and S9 describe the same exploitation), while amplitude
+scaling and counter-stroking hold up. The shape is not fixed: with the stroke phase in the observation, four free
+amplitudes reshape the stroke, and under a complete added-mass model that reshaping is what holds (§4.7). The
+controllers that hold flip an amplitude's sign on about half of their decisions; with the amplitudes latched for each 2
+s stroke, nothing held robustly. One value per actuator keeps the mirror symmetry
+(`environments/shared/symmetry.py:1125` requires it), the episode trace
+(`environments/shared/reporting/episode_trace.py:272`) and the action labels
 (`environments/shared/reporting/training_history.py:1628`) working unchanged. A variant adding a feather bias per fin
 (six values), driven by the same scripted controller, gave mixed results over 40 s (worst depth change 0.084 m against
 0.102 m, worst tilt 2.6° against 2.4°); it can come later as a new action version if trained policies need trim. An
@@ -254,12 +258,12 @@ reset, step, live command draw and 2 s tracking average. The settle step does no
 (`base_env.py:2240`, `:2302`). A scripted feedback controller (reading privileged state) on 20 seeds: 18 of 18 cruise
 episodes reached the horizon, in tolerance 100% of the time after a candidate swim settle allowance (4 s + |initial
 heading error| ÷ 0.03 rad/s + 2 s), speed ratio after 10 s at least 0.929, worst depth change 0.102 m, worst tilt 2.4°;
-both hover episodes held by doing nothing. The prototype used a scratch copy of the model with a `home` keyframe and a
-mantle IMU, zero reset noise, a widened healthy-height range, a placeholder `midpoint` action mapping and no
-`plant_versions` entry. 155–163 decisions/s on one thread (about 1.7 h per million decisions per core). No policy has
-been trained. Editing `BaseDinoEnv.reset` would re-version every land model (the home reset is fingerprinted,
-`policy_layer.py:440-441`): the swimmer is a subclass and never edits it, nor `_scale_action` or
-`heading_observation.HEADING_FREE_FUNCTIONS`.
+both hover episodes held by doing nothing (neutral, on today's model; at the 0.05% weight the statue fails hover, §4.4).
+The prototype used a scratch copy of the model with a `home` keyframe and a mantle IMU, zero reset noise, a widened
+healthy-height range, a placeholder `midpoint` action mapping and no `plant_versions` entry. 155–163 decisions/s on one
+thread (about 1.7 h per million decisions per core). No policy has been trained. Editing `BaseDinoEnv.reset` would
+re-version every land model (the home reset is fingerprinted, `policy_layer.py:440-441`): the swimmer is a subclass and
+never edits it, nor `_scale_action` or `heading_observation.HEADING_FREE_FUNCTIONS`.
 
 ### 4.7 Hold: `hold_trim/v1`, and the swimmer's weight in water
 
@@ -286,7 +290,7 @@ mass with a one-step-lagged correction, reproduce review S2–S4 (added mass +64
 flap peak (81% against 77–86%). The controllers were phase-scheduled linear feedback on the full simulator state, found
 by CMA-ES and judged on 8 fresh and 6 harder starts for 120 s, at 4 ms, at 1 ms and on the second implementation:
 
-- Doing nothing sinks nose down at any deficit: the statue leaves the ±0.5 m band after 31–38 s at 0.02%, 21–23 s at
+- Doing nothing sinks nose down at any deficit: the statue leaves the ±0.5 m band after 32–38 s at 0.02%, 21–23 s at
   0.05% and 7 s at 0.5%. Exactly neutral, it still tilts past 15° on 2 of 8 starts in 120 s, because nothing rights it.
 - With the mantle welded, the best fin pattern lifts 38.6 N, 0.14% of the weight. Today's model lifts 277 N with that
   pattern and 687 N with phase-locked flapping, which lifts 2.4 N here.
@@ -296,7 +300,8 @@ by CMA-ES and judged on 8 fresh and 6 harder starts for 120 s, at 4 ms, at 1 ms 
   the 1800 N·m force limit in 98% of physics steps.
 - At 0.05%, an eight-value controller held within 2 m on 13 of 14 starts at 4 ms, 14 of 14 at 1 ms and 12 of 14 on the
   second implementation. No four-value controller tuned to 0.05% held better than the 0.1% one did at 0.1%, so the
-  margin of two is in lift, not shown by a controller; each controller worked only at the deficit it was tuned for.
+  margin of two is in lift, not shown by a controller. Each controller did worse away from the deficit it was tuned for,
+  below it above all: the 0.1% controller held 0.05% within 2 m on 2 of 8 fresh starts, and 0.02–0.03% on none.
 - Four amplitudes latched for each 2 s stroke held 0.03% on 8 of 8 fresh starts at 4 ms (3 of 6 harder ones), still
   slowly sinking, and none at 1 ms.
 - Without its horizontal position, the 0.1% controller still held depth and tilt but drifted 6.5–7.6 m (decision 47).
@@ -306,9 +311,10 @@ by CMA-ES and judged on 8 fresh and 6 harder starts for 120 s, at 4 ms, at 1 ms 
   reaches ±9.9° with the S7 fins under complete added mass, against ±19.3° today) make both unlikely.
 
 **The timestep.** Under a chattering action the complete model is not converged at 4 ms: in one 40 s run it ended 2.04 m
-from a 0.5 ms reference, against 0.36 m at 2 ms and 0.045 m at 1 ms. The controllers above kept their counts at 1 ms,
-but a trained policy could exploit the error, so training stays at 4 ms and a policy certifies only if its gate also
-passes when re-run at 1 ms (decision 50).
+from a 0.5 ms reference, against 0.36 m at 2 ms and 0.045 m at 1 ms. The free-amplitude hold controllers kept their
+counts at 1 ms, but the latched one lost all 8 fresh starts and the 0.5% cruise controller 2 of 8; a trained policy
+could also exploit the error, so training stays at 4 ms and a policy certifies only if its gate also passes when re-run
+at 1 ms (decision 50).
 
 These are lower bounds on what a full-state controller can do after small searches (5–12 CMA-ES generations), not
 physical limits, and PPO policies see less. PR 6 re-runs them with the repository's added-mass code, at 1 ms and on the
@@ -336,19 +342,21 @@ harder starts, before either stage certifies (decision 52).
   review's −1.9°; the pitch swings from about −4.1° to +0.1° within a stroke, so one sample at 60 s reads about −1°. The
   swimmer-physics PR states the limitation in KNOWN_ISSUES and the model's comments and pins it with a test (a held 10°
   roll gives at most 1e-9 N·m about the centre of mass, decisions 38 and 55; about the root, the 0.05% net weight,
-  acting 0.26 m behind it, gives 0.013 N·m of roll and 3.7 N·m of pitch), so a later offset is a deliberate change. With
-  no righting moment a tilt persists until the policy corrects it, so attitude is part of the control task the trim
-  check grades.
+  acting 0.26 m behind and 0.005 m above it, gives 3.7 N·m of pitch when level and 0.013 N·m of roll at the held 10°
+  roll), so a later offset is a deliberate change. With no righting moment a tilt persists until the policy corrects it,
+  so attitude is part of the control task the trim check grades.
 - Regenerate `validation.json`, the README table, the aquatic guide and the GIF.
 
 **Before any certification (screens may run earlier):** added mass, S1/S4. MuJoCo leaves out the acceleration term
 ("disabled due to dependency on qacc", `engine_passive.c`, MuJoCo 3.10.0), and it must never be added as joint armature
-(KNOWN_ISSUES). Implementing it slows turns by about 35% and distance by about 8% (with the S7 fins, the scripted 12 s
-turn falls from ±19.3° to about ±10°), so the speed range (decision 54), the swim bars, the maximum turn rate and
-`FinHeadingEnv` are re-baselined with it. With it come the servo gains scaled by the hinge-inertia ratio (review S4) and
-the 0.05% weight (decisions 44 and 52), the limits of §4.7 re-measured with the repository's added-mass code at 1 ms and
-on hard starts, and the 1 ms re-run of the gates (decision 50). A later change to the servo gains or the 1800 N·m force
-limit re-measures the weight: with the shipped gains the fins push the body down.
+(KNOWN_ISSUES). Implementing it slows turns by about 35% and distance by about 8% with the shipped fins and gains
+(review S4); with the S7 fins and the scaled gains the scripted 12 s turn falls by about half, from ±19.3° to ±9.9°, and
+distance by about 14%, so the speed range (decision 54), the swim bars, the maximum turn rate and `FinHeadingEnv` are
+re-baselined with it. With it come the servo gains scaled by the hinge-inertia ratio (review S4) and the 0.05% weight
+(decisions 44 and 52), the limits of §4.7 re-measured with the repository's added-mass code at 1 ms and on hard starts,
+and the 1 ms re-run of the gates (decision 50). A later change to the servo gains or the 1800 N·m force limit
+re-measures the weight: with the shipped gains the lifting fin patterns push the body down, and a controller tuned with
+the scaled gains held 0.05% on only 4 of 8 starts.
 
 **Packaging.** The model moves to `environments/nanaimoteuthis_haggarti/anatomical/assets/` with `surfaces.xml` and
 `visual/` (3.3 MB), and `strokes.py` to `environments/nanaimoteuthis_haggarti/`; the examples import from there, so
@@ -420,6 +428,9 @@ and code files (+252 −229) were measured, and its test and doc counts are heur
   heading commands under the 0.05% weight.
 - How the limits of §4.7 move with the added-mass coefficients (Lamb's, which the review calls upper-end values), and
   lift that MuJoCo's quasi-steady fluid forces leave out.
+- Whether a policy can hold over a range of weights, which randomising the weight (decision 51) needs: each controller
+  of §4.7 did worse away from its own deficit; and whether hovering or slow circling holds 0.3–0.5%, which was not
+  searched.
 - Colab throughput with more than one environment.
 - The swimmer's `recover` design.
 - Biology: neither fossil preserves locomotion; fin-swimming and hovering for *Nanaimoteuthis* are inferred from
