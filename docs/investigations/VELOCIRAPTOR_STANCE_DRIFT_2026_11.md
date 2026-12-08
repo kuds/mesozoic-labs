@@ -1,11 +1,13 @@
 # Velociraptor stance: the forward-lean drift and the leg-term screens
 
-**Date:** 2026-11-29 (the analysis of 2026-11-28 and 2026-11-29)
+**Date:** 2026-11-29 (the analysis of 2026-11-28 and 2026-11-29); screen results 2026-12-08
 
-**Status:** analysis complete; two screen arms (§5) are committed on the branch
-`claude/peaceful-mccarthy-6as9qx`. Their runs are **not yet launched**, and no result is recorded. Nothing
-here changes `main`. The judge that decides each arm is fixed before launch:
-[velociraptor_stance_2026_11/screen_judge.py](velociraptor_stance_2026_11/screen_judge.py).
+**Status:** the registered screen (§5) is judged: **both arms fail**, every seed under the judge fixed before
+launch ([velociraptor_stance_2026_11/screen_judge.py](velociraptor_stance_2026_11/screen_judge.py)). Arm A fails
+on a real left-right drift, which the decision rule sends to arm C (§6). Arm B fails on readouts that misfire, with
+no drift. An amended screen B′ for arm B, written after those results, is committed on the branch
+`claude/peaceful-mccarthy-6as9qx` before any of its seeds train; its runs are **not yet launched**. Nothing here
+changes `main`.
 
 ## 1. The runs
 
@@ -253,9 +255,136 @@ lists the difference, renumbers the citations, regenerates `configs/digest_snaps
 rollout golden, and adds the Velociraptor to the committed maps that `website/docs/training/mirror-symmetry.md`
 names.
 
+### Results of the registered screen (2026-12-08)
+
+All four seeds trained from the launch refs above on Colab CPU runtimes (no L4 was free), at 255-395 steps/s, and
+were judged with the judge at 94302b0f. Every seed fails, so both arms fail.
+
+| Readout (FAIL if) | A s43 | A s44 | B s43 | B s44 |
+|---|---|---|---|---|
+| Critic lean onset (before 1M) | 172032 **FAIL** | 860160 **FAIL** | none | 950272 **FAIL** |
+| Hip pitch DC at 1M (above 2°) | 0.28 | 0.30 | 0.23 | 0.31 |
+| Worse ankle DC at 1M (below −1°) | −0.33 | −0.53 | −0.17 | −0.27 |
+| CoM fore-aft, truncated episodes, 0.5-1M (above 0.075 m) | 0.062 | 0.063 | 0.063 | 0.063 |
+| Training falls 0.5-1M / 1-2M (above 18.7 / 7.8%) | 5.6 / 4.2% | 6.1 / 4.7% | 3.3 / 1.1% | 6.5 / 5.3% |
+| Offline 1M: seeds with pad ≥ 0.15 / duty and coverage / early ends | 39 / 39 / 1 **FAIL** | 38 / 38 / 2 **FAIL** | 39 / 39 / 1 **FAIL** | 39 / 39 / 1 **FAIL** |
+| Offline 2M, the same | 0 / 30 / 1 **FAIL** | 0 / 38 / 0 **FAIL** | 40 / 40 / 0 | 39 / 39 / 1 **FAIL** |
+| Seed verdict | FAIL | FAIL | FAIL | FAIL |
+
+The early ends (panel seed, episode length): A s43 3069 (191 at 1M, 244 at 2M); A s44 3063 (327) and 3069 (252)
+at 1M; B s43 3069 (354) at 1M; B s44 3063 (162 at 1M, 256 at 2M).
+
+On the panel seeds that stood, the median metatarsal pad shares (right / left; the statue 0.296 / 0.307) and the
+live ankle split:
+
+| | Pads at 1M | Pads at 2M | Ankle L−R at 1M / 2M |
+|---|---|---|---|
+| A s43 | 0.257 / 0.333 | 0.007 / 0.560 | −0.36 / −3.25° |
+| A s44 | 0.225 / 0.350 | 0.093 / 0.497 | −0.79 / −2.94° |
+| B s43 | 0.300 / 0.283 | 0.284 / 0.296 | +0.05 / −0.08° |
+| B s44 | 0.285 / 0.278 | 0.277 / 0.316 | −0.03 / −0.22° |
+
+**Under the decision rule,** arm A fails on the pad share with its hip lean under 2° (at most 0.46° to 2M) on
+both seeds, which goes to arm C (§6). Arm B fails on the critic probe (s44) and on one early-ended panel seed per
+archive (s43 at 1M; s44 at 1M and 2M); it does not drift.
+
+### What the failures are
+
+**Arm A drifts left-right, not forward.** On both seeds the ankles split from about 1M and the knees and hips
+follow (A s44 at 2M: ankle −2.94°, knee −1.48°, hip pitch −0.96° L−R), while the hip-pitch mean stays at 0.2-0.5°.
+The right metatarsal pad unloads, to 0.007 (s43) and 0.093 (s44) at 2M, against a left pad of 0.50-0.56. Both
+seeds drift the same way (left ankle lower, right pad unloading); with two seeds that may be chance. No live
+readout catches it: the probe's bank rows move both ankles together, and the worse ankle at 1M is still above −1°.
+The 1M pad shares already lean right-light on both seeds (0.257 / 0.225 against 0.333 / 0.350).
+
+**The single early ends are early-training fragility.** The five early ends of the A s43, B s43 and B s44
+archives reproduce exactly with `stance_gate_report.py --seed <seed> --episodes 1` at every heading, and all are
+the same slow fall to the left:
+
+- the reset on 3063 and 3069 leaves the body drifting left (root velocity 0.034 and 0.031 m/s to the left; 3063's
+  left-leg reset noise is the panel's largest), and the statue rides it out;
+- the policy, instead of returning the legs to home, pushes a lopsided leg posture (both hip rolls negative, the
+  right ankle extending and the left flexing); the roll grows to −5 to −16° by step 150, the right foot unloads
+  and lifts, and the body tips over the planted left foot. It is neither a hop nor a nosedive;
+- the statue and every control checkpoint tried (1M, 3M, 6M and robust_best of both control seeds) stand on 3063
+  and 3069; the control has its own early weak seed (s42 at 1M nosedives on 3050);
+- arm B outgrows it: B s43 stands on both seeds at 2M, and B s44 from 3M (3M, 4M, 5M and 5.4M). On 3063 the
+  largest multiple of the seed's own reset noise that B s44 survives rises from 0.5 at 1M to 2 or more at 4M;
+- with each seed's reset noise mirrored left-right, arm B falls the other way at about the same step, but
+  A s43 stands: arm A's weakness is one-sided, arm B's symmetric.
+
+A s44's two early ends at 1M fall on the same two seeds; they were not traced.
+
+**The critic probe's sign-only rule misfires on the arms.** It separates the control's symmetric forward lean
+(gap +0.15 to +0.19, held from 0.14-0.17M, before the hip lean passes 2°) from the arms. Within the arms it fires
+by chance:
+
+- once an arm's gap settles near zero (a mean of −0.03 to +0.003 after 0.6M), a 25-update positive hold before 1M
+  happens by chance in about 40-70% of runs (37-56% under AR(1) noise fitted to the arms' own series at a zero
+  mean);
+- B s44's onset held at a mean gap of +0.008 and came mostly from V(statue) falling; A s44's at +0.006. A s43's
+  onset (172032) was an early bump that ended by 0.66M, about 1M before its drift;
+- with a margin of 0.02 the onsets read: the controls 237568 and 278528; A s43 180224 (its early bump: 55
+  updates, mean +0.070); A s44, B s43 and B s44 none. That margin was chosen after seeing these runs.
+
+### The amended screen B′
+
+Written on 2026-12-08, after the four registered seeds were judged and before any B′ seed trained. It changes no
+registered verdict: seeds 43 and 44 fail as recorded, and `screen_judge.py --screen b-prime` prints their
+readouts with the verdict NOT COUNTED.
+
+**Why.** Arm B kept both pads loaded at the statue's level through 2M on both seeds, B s44's live readouts show
+no drift through 5.4M, and it failed only on the two readouts above. B′ asks whether it passes a screen whose probe needs a margin and whose
+offline bars allow the one early-ended panel seed that the stance gate's own panel rail allows (one hop or fall
+per heading). Arm A's result does not hinge on either rule: its 2M pad share fails both screens.
+
+**Rules.** Everything is as registered except:
+
+- the critic lean probe fails only if the 8-update smoothed gap stays above **0.02** for 25 updates from before 1M
+  (the controls: 237568 and 278528);
+- each archive allows **one** panel seed that ends early; the duty and coverage bars are read on the seeds that
+  reach the horizon (an episode that ends early cannot pass them), and the pad bar is unchanged (36 of 40, an
+  early-ended seed counting against it);
+- B′ judges arm B only, on training seeds no earlier raptor stance run used: **45 and 47** (42 and 46 are the
+  controls, 43 and 44 the registered screens). The arm passes only if both seeds pass.
+
+Both changed bars were chosen after seeing these runs, and under them B s43 and B s44 would pass. That is why only
+new seeds count.
+
+**Launch.** Two Colab sessions with the registered settings (Launch, above), arm B's ref and new seeds:
+
+```python
+REPO_REF = "760d287121a9f9bf0e836a37acca1a659a4e4aa7"   # arm B, the ref its registered seeds trained from
+SPECIES = "velociraptor_mongoliensis"
+EMBODIMENT = "anatomical"
+ALGORITHM = "ppo"
+BEHAVIOR = "stance"
+RUN_KIND = "screen"
+CRITIC_PHASE = True
+SEED = 45            # and 47
+RUN_ID = "vr_screenBp_s45"   # and vr_screenBp_s47
+TRUNK_FROM = ""
+RETRAIN_FROM = ""
+QUICK_TEST = False
+```
+
+Stop, resume and the offline reports are as above. Train each seed once: a dropped session resumes its `RUN_ID`
+(`RESUME_STAGE = "stance"`) rather than starting the seed again.
+
+**Judging.** As above, with `--screen b-prime` on the judge's command:
+
+```bash
+python docs/investigations/velociraptor_stance_2026_11/screen_judge.py $STAGE --report-1m $OUT/1M --report-2m $OUT/2M --screen b-prime
+```
+
+**Then.** If both seeds pass, arm B goes on as a passing arm would (the decision rule above): a `main` PR that
+states it passed the amended screen, then a certify run on two seeds no screen trained (48 and 49) for 11M. If
+either fails, arm C (§6), where the registered result already points.
+
 ## 6. Not on this branch
 
-- **Arm C.** Two changes, both needing code:
+- **Arm C.** The registered screen's arm A result points here (§5, Results); it waits on B′. Two changes, both
+  needing code:
   - the leg term's broad component: `leg_home_pose_broad_fraction = 0.25`, `leg_home_pose_broad_scale = 6.0`. That
     is about six lines in `environments/velociraptor_mongoliensis/base_env.py` (its soft-home-pose call passes
     no broad arguments; `reward_functions.reward_soft_home_pose` takes them). Past about 0.1 rad the narrow term
@@ -298,3 +427,10 @@ The impulse probe's default grid is above anything the raptor survives (the stat
   the CoP band was added; arm C is the answer if so.
 - From 4M a late fall cluster sits at episode steps 150-250 (seed 42: 58 of 70 training falls, 17 of 22
   evaluation falls). It is unexplained, and no raptor run with the critic phase off exists to test the clock.
+- The screen ran two seeds per arm. Both arm A seeds unloaded the right pad; whether that is chance or an
+  asymmetry in the plant or the resets is unchecked.
+- B′'s two changed bars were set after seeing these runs (§5, The amended screen B′), and its null-model figures
+  come from four arm runs and two controls. The fall traces, the reset-noise ablations and the null model were run
+  from a session scratchpad and are not committed; their inputs are the runs' Drive folders and archives.
+- No live readout watches the ankle split, which is how arm A drifted; the worse-ankle readout reads the 1M
+  evaluation only.

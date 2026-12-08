@@ -38,6 +38,16 @@ The offline bars, per archive report (the policy rows; 40 seeds x 6 headings, ro
 
 A report rolled on another panel size or start seed reads ``not reached``, as do the same checkpoint given twice.
 The bars are proposed values set nearer the statue than the drift, not calibrated ones.
+
+``--screen b-prime`` judges the amended screen B′ instead (§5, "The amended screen B′"). It was written after the
+registered screen's four seeds were judged and committed before B′'s own seeds trained, so it judges only arm B, and
+only on a training seed no earlier raptor stance run used (the controls 42 and 46, the screens 43 and 44): an
+earlier seed's readouts print, but its verdict reads NOT COUNTED. Two rules differ; everything else is the same:
+
+* the critic lean probe fails only if the smoothed gap stays above 0.02 (not 0) for 25 updates from before 1M;
+* each archive allows one panel seed that ends early (the stance gate's own panel rail allows one hop or fall per
+  heading), and the duty and coverage bars are read on the seeds that reach the horizon, since an episode that
+  ends early cannot pass them. The pad bar is unchanged: an early-ended seed counts against its 36 of 40.
 """
 
 from __future__ import annotations
@@ -64,6 +74,10 @@ ARMS = {
     ("04770e4f", "08ac74b7"): "arm B",
 }
 SCREEN_ARMS = {"arm A", "arm B"}
+#: The amended screen B′: its probe threshold, its allowance of early-ended panel seeds per archive, the one arm it
+#: judges, and the training seeds earlier raptor stance runs used (the controls, then the registered screens).
+BPRIME_LEAN_DELTA, BPRIME_MAX_EARLY, BPRIME_ARM = 0.02, 1, "arm B"
+USED_SEEDS = frozenset({42, 43, 44, 46})
 STAGE_FILES = ("gate_progress.npz", "policy_probe.npz", "train_episodes.csv")
 PANEL_CSV = "stance_heading_panel_selected.csv"
 
@@ -80,8 +94,19 @@ def arm_of(stage: Path) -> tuple[str | None, str]:
     return arm, f"{arm} (task {task}, recipe {recipe})"
 
 
-def lean_readout(stage: Path) -> tuple[bool | None, int | None]:
-    """(verdict, onset step): FAIL on an onset before 1M; ok once LEAN_HOLD smoothed updates past 1M show none."""
+def seed_of(stage: Path) -> int | None:
+    """The training seed the run's stage_config.json records (None without one)."""
+    path = stage / "stage_config.json"
+    if not path.exists():
+        return None
+    return int(json.loads(path.read_text(encoding="utf-8"))["run"]["seed"])
+
+
+def lean_readout(stage: Path, delta: float = 0.0) -> tuple[bool | None, int | None]:
+    """(verdict, onset step): FAIL on an onset before 1M; ok once LEAN_HOLD smoothed updates past 1M show none.
+
+    The onset is the first smoothed update from which the smoothed gap stays above ``delta`` for LEAN_HOLD updates.
+    """
     probe = np.load(stage / "policy_probe.npz", allow_pickle=False)
     labels = [str(label) for label in probe["bank_labels"]]
     value, steps = probe["bank_value_now"], probe["update_timesteps"]
@@ -94,7 +119,7 @@ def lean_readout(stage: Path) -> tuple[bool | None, int | None]:
     ends = steps[LEAN_SMOOTH - 1 :]  # smooth[i] is the mean of the updates ending at ends[i]
     onset = None
     for i in range(len(smooth) - LEAN_HOLD + 1):
-        if (smooth[i : i + LEAN_HOLD] > 0).all():
+        if (smooth[i : i + LEAN_HOLD] > delta).all():
             onset = int(ends[i])
             break
     if onset is not None and onset < ONE_M:
@@ -128,13 +153,14 @@ def _shares(cell: str) -> list[float]:
     return [float(part) for part in cell.strip().strip("[]").split(",") if part.strip()]
 
 
-def offline(report: Path) -> dict[str, object]:
+def offline(report: Path, max_early: int = 0) -> dict[str, object]:
+    """The offline bars of one archive's panel; ``max_early`` > 0 is B′'s allowance of early-ended panel seeds."""
     with open(report / PANEL_CSV, newline="", encoding="utf-8") as handle:
         rows = [row for row in csv.DictReader(handle) if row["role"] == "policy"]
     seeds: dict[int, list[dict[str, str]]] = {}
     for row in rows:
         seeds.setdefault(int(row["panel_seed"]), []).append(row)
-    pad_ok = duty_ok = early = 0
+    pad_ok = duty_ok = duty_ok_stood = early = 0
     least_pad = math.inf
     for cells in seeds.values():
         pads = []
@@ -144,11 +170,14 @@ def offline(report: Path) -> dict[str, object]:
             pads.append(pad if math.isfinite(pad) else -math.inf)  # NaN: below every bar
         least_pad = min(least_pad, *pads)
         pad_ok += min(pads) >= PAD_BAR
-        duty_ok += all(
+        duty = all(
             float(cell["min_support_geom_duty"]) >= 0.5 and float(cell["min_support_geom_coverage"]) >= 0.8
             for cell in cells
         )
-        early += any(cell["reached_horizon"] not in ("True", "true", "1") for cell in cells)
+        ended = any(cell["reached_horizon"] not in ("True", "true", "1") for cell in cells)
+        duty_ok += duty
+        duty_ok_stood += duty and not ended
+        early += ended
     n = len(seeds)
     starts = {row.get("seed_start") for row in rows}
     checkpoints = {row.get("checkpoint_sha256") for row in rows}
@@ -157,12 +186,17 @@ def offline(report: Path) -> dict[str, object]:
         note = f"rolled on {n} seeds: roll the full {PANEL_SEEDS}-seed panel (leave --episodes at its default)"
     elif starts != {str(PANEL_START)}:
         note = f"rolled from seed {sorted(map(str, starts))}: roll the certification panel (seed {PANEL_START})"
-    passed = pad_ok >= PAD_MIN_SEEDS and duty_ok == n and early == 0
+    if max_early == 0:
+        passed = pad_ok >= PAD_MIN_SEEDS and duty_ok == n and early == 0
+    else:  # B′: the duty and coverage bars on the seeds that reach the horizon
+        passed = pad_ok >= PAD_MIN_SEEDS and duty_ok_stood == n - early and early <= max_early
     return {
         "seeds": n,
         "pad_ok": pad_ok,
         "least_pad": least_pad,
         "duty_ok": duty_ok,
+        "duty_ok_stood": duty_ok_stood,
+        "stood": n - early,
         "early": early,
         "checkpoint": next(iter(checkpoints)) if len(checkpoints) == 1 else "mixed",
         "note": note,
@@ -183,7 +217,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("stage", type=Path, help="the run's 01_stance directory")
     parser.add_argument("--report-1m", type=Path, help="stance_gate_report.py --out-dir of the 1M archive")
     parser.add_argument("--report-2m", type=Path, help="stance_gate_report.py --out-dir of the 2M archive")
+    parser.add_argument(
+        "--screen",
+        choices=("registered", "b-prime"),
+        default="registered",
+        help="the registered screen (default) or the amended screen B′ (arm B on seeds no earlier run trained)",
+    )
     args = parser.parse_args(argv)
+    bprime = args.screen == "b-prime"
+    lean_delta = BPRIME_LEAN_DELTA if bprime else 0.0
+    max_early = BPRIME_MAX_EARLY if bprime else 0
     missing = [name for name in STAGE_FILES if not (args.stage / name).is_file()]
     for name, report in (("--report-1m", args.report_1m), ("--report-2m", args.report_2m)):
         if report is not None and not (report / PANEL_CSV).is_file():
@@ -194,10 +237,18 @@ def main(argv: list[str] | None = None) -> int:
     verdicts: list[bool | None] = []
 
     arm, arm_line = arm_of(args.stage)
-    print(f"run trained              {arm_line}")
-    ok, onset = lean_readout(args.stage)
+    seed = seed_of(args.stage)
+    print(f"run trained              {arm_line}, seed {seed}")
+    if bprime:
+        print(
+            f"screen                   B′ (probe gap > {BPRIME_LEAN_DELTA}; at most {BPRIME_MAX_EARLY} early-ended seed)"
+        )
+    ok, onset = lean_readout(args.stage, lean_delta)
     verdicts.append(ok)
-    print(f"critic lean onset        {onset!s:>10}   control 139264 / 172032   FAIL before 1M        {_mark(ok)}")
+    if bprime:
+        print(f"critic lean > 0.02 onset {onset!s:>10}   control 237568 / 278528   FAIL before 1M        {_mark(ok)}")
+    else:
+        print(f"critic lean onset        {onset!s:>10}   control 139264 / 172032   FAIL before 1M        {_mark(ok)}")
 
     progress = dict(np.load(args.stage / "gate_progress.npz", allow_pickle=False))
     hip = at_one_million(progress, "leg_dc_l_r_mean_hip_pitch_deg")
@@ -246,11 +297,17 @@ def main(argv: list[str] | None = None) -> int:
             verdicts.append(None)
             print(f"offline {name}: not given")
             continue
-        got = offline(report)
+        got = offline(report, max_early)
         reports[name] = got
+        duty_line = (
+            f"duty+coverage {got['duty_ok_stood']}/{got['stood']} seeds that stood, "
+            f"early ends {got['early']} (at most {max_early})"
+            if bprime
+            else f"duty+coverage {got['duty_ok']}/{got['seeds']}, early ends {got['early']}"
+        )
         print(
             f"offline {name}: pad >= {PAD_BAR} on {got['pad_ok']}/{got['seeds']} seeds (least {_least(got['least_pad'])}),"
-            f" duty+coverage {got['duty_ok']}/{got['seeds']}, early ends {got['early']}   {_mark(got['verdict'])}"
+            f" {duty_line}   {_mark(got['verdict'])}"
             f"   [checkpoint {str(got['checkpoint']).removeprefix('sha256:')[:12]}]"
             + (f"\n    {got['note']}" if got["note"] else "")
         )
@@ -261,6 +318,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if arm is not None and arm not in SCREEN_ARMS:
         verdict = "NOT A SCREEN RUN"
+    elif bprime and arm is None:
+        verdict = "UNVERIFIED (B′ reads the arm and the seed from stage_config.json)"
+    elif bprime and arm != BPRIME_ARM:
+        verdict = f"NOT A B′ RUN (B′ judges {BPRIME_ARM} only)"
+    elif bprime and seed in USED_SEEDS:
+        verdict = f"NOT COUNTED (seed {seed} trained before B′ was written; B′ counts only seeds no earlier run used)"
     elif any(v is False for v in verdicts):
         verdict = "FAIL"
     elif any(v is None for v in verdicts):
