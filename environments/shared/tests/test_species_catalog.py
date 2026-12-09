@@ -295,7 +295,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         ALLOSAURUS_FRAGILIS: 2,
         VELOCIRAPTOR_MONGOLIENSIS: 7,
         TYRANNOSAURUS_REX: 6,
-        BRACHIOSAURUS_ALTITHORAX: 4,
+        BRACHIOSAURUS_ALTITHORAX: 6,
         DIBOTHROSUCHUS_ELAPHROS: 3,
     }
     for revisions in (expected_physics_revisions, expected_visual_revisions):
