@@ -3874,6 +3874,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of reading its folder. Every digest is
   unchanged: the three `--check` commands pass against the unchanged
   generated files.
+- The anatomical Brachiosaurus has a shorter head, deeper rib cage and textured hide that follows its joints.
+  Its MuJoCo viewer opens in the measured standing pose.
+  The [anatomical review](docs/reviews/BRACHIOSAURUS_ANATOMICAL_REFERENCE.md) compares the model’s dimensions
+  with the fossil limb bones, reports its standing loads and walking speed, and documents the evidence for the skin.
 - **The step's floor-strike scan reads a cached lookup table instead of
   `np.isin` (2026-12 Triceratops build review: TRAIN-11).**
   `BaseDinoEnv._step_body` tested every contact against the terminating

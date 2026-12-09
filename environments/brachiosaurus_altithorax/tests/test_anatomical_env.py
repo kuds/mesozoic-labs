@@ -18,6 +18,60 @@ def env():
     e.close()
 
 
+def test_back_rises_smoothly_into_the_neck(env):
+    skin = env.model.skin("axial_hide")
+    first, count = int(skin.vertadr[0]), int(skin.vertnum[0])
+    vertices = env.model.skin_vert[first : first + count]
+    # The axial bind pose is the standing pose. Its sections lie in transverse
+    # planes, so their uppermost vertices trace the lateral silhouette.
+    x, section = np.unique(vertices[:, 0], return_inverse=True)
+    upper = np.full(x.shape, -np.inf)
+    np.maximum.at(upper, section, vertices[:, 2])
+    spacing = 0.025
+    outline = np.interp(np.arange(-0.85, 1.55, spacing), x, upper)
+    rises = np.diff(outline)
+    assert np.all(rises > 0)
+    # A shelf in the previous mesh turned 14 degrees in one such interval.
+    # Use a fixed distance to catch the corner regardless of tessellation.
+    slopes = np.rad2deg(np.arctan2(rises, spacing))
+    assert np.max(np.abs(np.diff(slopes))) < 6.0
+
+
+def test_axial_hide_follows_the_skeleton_through_a_browsing_pose(env):
+    model, data = env.model, env.data
+    skin = model.skin("axial_hide")
+    first, count = int(skin.vertadr[0]), int(skin.vertnum[0])
+    bind = model.skin_vert[first : first + count]
+    # The terminal section is perpendicular to the snout in head coordinates.
+    muzzle = np.isclose(bind[:, 0], bind[:, 0].max())
+    first_face = int(skin.faceadr[0])
+    faces = model.skin_face[first_face : first_face + int(skin.facenum[0])]
+    options, camera = mujoco.MjvOption(), mujoco.MjvCamera()
+    scene = mujoco.MjvScene(model, maxgeom=1000)
+
+    def update_surface():
+        mujoco.mj_forward(model, data)
+        mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_ALL, scene)
+        vertices = scene.skinvert.reshape(-1, 3)[first : first + count].copy()
+        normals = scene.skinnormal.reshape(-1, 3)[first : first + count]
+        assert np.all(np.linalg.norm(normals, axis=1) > 0.9)
+        triangle = vertices[faces]
+        areas = np.linalg.norm(np.cross(triangle[:, 1] - triangle[:, 0], triangle[:, 2] - triangle[:, 0]), axis=1)
+        assert np.all(areas > 0)
+        np.testing.assert_allclose(vertices[muzzle].mean(axis=0), data.site("head_tip").xpos, atol=1e-5)
+        return vertices
+
+    mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+    home = update_surface()
+    for link in range(1, 5):
+        data.joint(f"neck_{link}_pitch").qpos[0] += 0.2
+    data.joint("tail_1_yaw").qpos[0] += 0.1
+    bent = update_surface()
+    assert home[muzzle, 2].mean() - bent[muzzle, 2].mean() > 0.7
+    tip = np.isclose(bind[:, 0], bind[:, 0].min())
+    assert np.linalg.norm(bent[tip].mean(axis=0) - home[tip].mean(axis=0)) > 0.15
+
+
 class TestBrachiosaurusAltithoraxSpecific:
     """Brachiosaurus-specific observation and info tests."""
 

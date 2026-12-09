@@ -33,6 +33,7 @@ if __name__ == "__main__":
             model_path=model_id.asset_path(ENVIRONMENTS_ROOT),
             species_name=str(model_id),
             height_label="Torso height",
+            initial_keyframe="home",
             camera_distance=8.0,
             camera_lookat_z=1.5,
         )
