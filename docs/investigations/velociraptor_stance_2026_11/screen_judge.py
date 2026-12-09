@@ -4,7 +4,7 @@ Reads one stance stage directory (``<run>/01_stance``) as the notebook writes it
 ``stance_gate_report.py`` output directories of its 1M and 2M archives, and prints each pre-registered
 readout beside the control's value and its bar, then the verdict for that seed. It reads files only:
 ``numpy.load(..., allow_pickle=False)`` and the csv module, so a downloaded run directory is safe to point at.
-Run it from the root of a checkout of the screen branch's tip:
+Run it from the root of a checkout of the screen branch (§5 names the commit of this file that judges B'):
 
     python docs/investigations/velociraptor_stance_2026_11/screen_judge.py STAGE_DIR \\
         --report-1m OUT/1M --report-2m OUT/2M
@@ -49,13 +49,17 @@ is the same:
   heading); an early-ended seed fails the pad bar, so it counts against the pad bar's 36 of 40;
 * the duty and coverage bars are read on the seeds that reach the horizon.
 
-B' counts only arm B, on the training seeds in ``BPRIME_SEEDS`` (whose four training environments, seed to
-seed + 3, no earlier raptor stance run used), trained from a commit B' was already written in: the arm B commits
-that predate it (``PRE_BPRIME_REFS``) do not count. Its offline reports must roll the stage's own
-archives: ``STAGE/models/stage1_<N>_steps.zip`` must be present and its sha256 must be the report's
-``checkpoint_sha256``, or the archive reads ``not reached``. Any other run prints its readouts with the verdict
-NOT A B' RUN (another arm), NOT COUNTED (another seed or commit) or UNVERIFIED (no stage_config.json, or no seed or
-commit in it).
+B' counts only arm B, trained with four environments (seeded seed to seed + 3) on the training seeds in
+``BPRIME_SEEDS``, whose environments no run of this screen used (the controls 42 and 46 and the registered screens
+43 and 44 used 42-49), from B''s launch commit (``BPRIME_REFS``): a run that records any other commit, the arm B
+commits that predate B' (``PRE_BPRIME_REFS``) among them, does not count. Its offline reports must roll the stage's
+own archives and task: ``STAGE/models/stage1_<N>_steps.zip`` and ``stage1_vecnormalize_<N>_steps.pkl`` must be
+present with the sha256s the report records (``checkpoint_sha256``, ``normalization_sha256``), and the report's
+``task_sha256`` must be the one stage_config.json records. Otherwise that archive reads ``not reached``, and the seed
+reads INCOMPLETE until the archive is rolled again (or copied, when ``models/`` is missing). Any other run prints its
+readouts with the verdict NOT A B' RUN (another arm), NOT COUNTED (another seed, environment count or commit) or
+UNVERIFIED (no stage_config.json; or no seed, environment count or full 40-character commit in it). In B' mode the
+judge prints its own sha256, so each verdict names the judge that gave it.
 """
 
 from __future__ import annotations
@@ -65,6 +69,7 @@ import csv
 import hashlib
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -88,6 +93,12 @@ SCREEN_ARMS = {"arm A", "arm B"}
 #: (42, 46) and the registered screens (43, 44) used 42-49, so B' takes 50 (50-53) and 54 (54-57).
 BPRIME_LEAN_DELTA, BPRIME_MAX_EARLY, BPRIME_ARM = 0.02, 1, "arm B"
 BPRIME_SEEDS = frozenset({50, 54})
+#: The environments each B' run steps: its seeds keep their environments apart from 42-49 only at four.
+BPRIME_N_ENVS = 4
+#: B''s launch commit, the only commit a B' run may record. Its training code is arm B's launch ref (760d2871); it
+#: differs from that ref only in this file and the investigation doc.
+BPRIME_REFS = frozenset({"6239796699dc905d177d17b3e3cde44fab0f8c24"})
+FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
 #: The commits that train arm B and predate B' (arm B, its review fixes, its PR 714 rebuild, the launch refs).
 PRE_BPRIME_REFS = frozenset(
     {
@@ -113,38 +124,74 @@ def arm_of(stage: Path) -> tuple[str | None, str]:
     return arm, f"{arm} (task {task}, recipe {recipe})"
 
 
-def recorded(stage: Path) -> tuple[int | None, str | None]:
-    """The training seed and the git commit the run's stage_config.json records (None for either when absent)."""
+def recorded(stage: Path) -> dict[str, int | str | None]:
+    """The training seed, environment count, git commit and task digest the run's stage_config.json records.
+
+    Each is None when absent or of the wrong type.
+    """
     path = stage / "stage_config.json"
-    if not path.exists():
-        return None, None
-    record = json.loads(path.read_text(encoding="utf-8"))
-    seed = record.get("run", {}).get("seed")
-    commit = record.get("git_commit")
-    return (seed if isinstance(seed, int) and not isinstance(seed, bool) else None), (
-        commit if isinstance(commit, str) and commit else None
-    )
+    record = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    run = record.get("run") if isinstance(record.get("run"), dict) else {}
+    fingerprint = record.get("task_fingerprint") if isinstance(record.get("task_fingerprint"), dict) else {}
+
+    def count(value: object) -> int | None:
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    def text(value: object) -> str | None:
+        return value if isinstance(value, str) and value else None
+
+    return {
+        "seed": count(run.get("seed")),
+        "n_envs": count(run.get("n_envs")),
+        "commit": text(record.get("git_commit")),
+        "task": text(fingerprint.get("task_sha256")),
+    }
 
 
-def bprime_standing(arm: str | None, seed: int | None, commit: str | None) -> str | None:
-    """Why a run cannot count toward B' (None when it can): its arm, seed or commit."""
-    if arm is None or seed is None or commit is None:
-        return "UNVERIFIED (B' reads the arm, the seed and the commit from stage_config.json)"
+def bprime_standing(arm: str | None, run: dict[str, int | str | None]) -> str | None:
+    """Why a run cannot count toward B' (None when it can): its arm, seed, environment count or commit."""
+    seed, n_envs, commit = run["seed"], run["n_envs"], run["commit"]
+    if arm is None:
+        return "UNVERIFIED (B' reads the arm from stage_config.json)"
     if arm != BPRIME_ARM:
         return f"NOT A B' RUN (B' judges {BPRIME_ARM} only)"
+    if seed is None or n_envs is None or commit is None:
+        return "UNVERIFIED (B' reads the seed, the environment count and the commit from stage_config.json)"
+    if not FULL_COMMIT.fullmatch(str(commit)):
+        return f"UNVERIFIED (git_commit {str(commit)[:40]!a} is not a full 40-character commit)"
     if seed not in BPRIME_SEEDS:
         return f"NOT COUNTED (seed {seed}: B' counts only seeds {sorted(BPRIME_SEEDS)})"
+    if n_envs != BPRIME_N_ENVS:
+        return f"NOT COUNTED ({n_envs} training environments: B' counts only runs with {BPRIME_N_ENVS})"
     if commit in PRE_BPRIME_REFS:
-        return f"NOT COUNTED (trained from {commit[:8]}, which predates B')"
+        return f"NOT COUNTED (trained from {str(commit)[:8]}, which predates B')"
+    if commit not in BPRIME_REFS:
+        launch = ", ".join(ref[:8] for ref in sorted(BPRIME_REFS))
+        return f"NOT COUNTED (trained from {str(commit)[:8]}, not B''s launch commit {launch})"
     return None
 
 
-def checkpoint_sha(stage: Path, steps: int) -> str | None:
-    """The sha256 of the stage's own archive at ``steps`` (None when the stage has no such file)."""
-    path = stage / "models" / f"stage1_{steps}_steps.zip"
-    if not path.is_file():
-        return None
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def unbound(stage: Path, steps: int, got: dict[str, object], task: str | None) -> tuple[str, bool] | None:
+    """Why a report does not roll the stage's own archive and task at ``steps`` (None when it does).
+
+    The flag is True when the report rolls something else (roll it again), False when the stage lacks the file.
+    """
+    for label, name, key in (
+        ("checkpoint", f"stage1_{steps}_steps.zip", "checkpoint"),
+        ("vecnormalize", f"stage1_vecnormalize_{steps}_steps.pkl", "normalization"),
+    ):
+        path = stage / "models" / name
+        if not path.is_file():
+            return f"no models/{name} in the stage to match it: copy the stage with its models/ folder", False
+        own = hashlib.sha256(path.read_bytes()).hexdigest()
+        rolled = str(got[key]).removeprefix("sha256:")
+        if rolled != own:
+            return f"its {label} is {rolled[:12]}, not the stage's {name} ({own[:12]}): roll that archive", True
+    rolled = str(got["task"]).removeprefix("sha256:")
+    if task is None or rolled != task.removeprefix("sha256:"):
+        shown = "none" if task is None else task.removeprefix("sha256:")[:12]
+        return f"it rolls task {rolled[:12]}, not the stage's task ({shown})", True
+    return None
 
 
 def lean_readout(stage: Path, delta: float = 0.0, strict: bool = False) -> tuple[bool | None, int | None]:
@@ -229,6 +276,8 @@ def offline(report: Path, max_early: int = 0) -> dict[str, object]:
     n = len(seeds)
     starts = {row.get("seed_start") for row in rows}
     checkpoints = {row.get("checkpoint_sha256") for row in rows}
+    normalizations = {row.get("normalization_sha256") for row in rows}
+    tasks = {row.get("task_sha256") for row in rows}
     note = ""
     if n != PANEL_SEEDS:
         note = f"rolled on {n} seeds: roll the full {PANEL_SEEDS}-seed panel (leave --episodes at its default)"
@@ -247,6 +296,8 @@ def offline(report: Path, max_early: int = 0) -> dict[str, object]:
         "stood": n - early,
         "early": early,
         "checkpoint": next(iter(checkpoints)) if len(checkpoints) == 1 else "mixed",
+        "normalization": next(iter(normalizations)) if len(normalizations) == 1 else "mixed",
+        "task": next(iter(tasks)) if len(tasks) == 1 else "mixed",
         "note": note,
         "verdict": None if note else passed,
     }
@@ -285,10 +336,11 @@ def main(argv: list[str] | None = None) -> int:
     verdicts: list[bool | None] = []
 
     arm, arm_line = arm_of(args.stage)
-    seed, commit = recorded(args.stage)
-    print(f"run trained              {arm_line}, seed {seed}")
+    run = recorded(args.stage)
+    print(f"run trained              {arm_line}, seed {run['seed']}")
     if bprime:
-        print(f"screen                   B' (trained from {str(commit)[:8]})")
+        judge = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]
+        print(f"screen                   B' (trained from {str(run['commit'])[:8]!a}; judge sha256 {judge})")
     ok, onset = lean_readout(args.stage, lean_delta, strict=bprime)
     verdicts.append(ok)
     if bprime:
@@ -341,20 +393,18 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     reports = {}
+    reroll = False
     for name, report in (("1M", args.report_1m), ("2M", args.report_2m)):
         if report is None:
             verdicts.append(None)
             print(f"offline {name}: not given")
             continue
         got = offline(report, max_early)
-        if bprime and got["verdict"] is not None:  # B': the report must roll this stage's own archive
-            steps = ONE_M if name == "1M" else TWO_M
-            own = checkpoint_sha(args.stage, steps)
-            rolled = str(got["checkpoint"]).removeprefix("sha256:")
-            if own is None:
-                got["verdict"], got["note"] = None, f"no models/stage1_{steps}_steps.zip in the stage to match it"
-            elif rolled != own:
-                got["verdict"], got["note"] = None, f"rolls {rolled[:12]}, not the stage's archive {own[:12]}"
+        if bprime and got["verdict"] is not None:  # B': the report must roll this stage's own archive and task
+            problem = unbound(args.stage, ONE_M if name == "1M" else TWO_M, got, run["task"])  # type: ignore[arg-type]
+            if problem is not None:
+                got["verdict"], got["note"] = None, problem[0]
+                reroll = reroll or problem[1]
         reports[name] = got
         duty_line = (
             f"duty+coverage {got['duty_ok_stood']}/{got['stood']} seeds that stood, "
@@ -375,10 +425,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if arm is not None and arm not in SCREEN_ARMS:
         verdict = "NOT A SCREEN RUN"
-    elif bprime and bprime_standing(arm, seed, commit) is not None:
-        verdict = str(bprime_standing(arm, seed, commit))
+    elif bprime and bprime_standing(arm, run) is not None:
+        verdict = str(bprime_standing(arm, run))
     elif any(v is False for v in verdicts):
         verdict = "FAIL"
+    elif reroll:
+        verdict = "INCOMPLETE (an offline report does not roll this stage's archive: roll it again)"
     elif any(v is None for v in verdicts):
         verdict = "INCOMPLETE (nothing failed yet)"
     else:

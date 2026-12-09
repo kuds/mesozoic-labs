@@ -5,10 +5,10 @@
 **Status:** the registered screen (§5) is judged: **both arms fail**, every seed under the judge fixed before
 launch ([velociraptor_stance_2026_11/screen_judge.py](velociraptor_stance_2026_11/screen_judge.py)). Arm A fails
 on a left-right drift that unloads the right pad, which the decision rule sends to arm C (§6). Arm B shows no pad
-drift through 2M; it fails on the probe's sign-only hold near a zero gap (s44) and on one real early fall per
-archive on reset seeds 3063 and 3069, which it outgrows by 2-3M. An amended screen B′ for arm B, written after
-those results, is committed on the branch `claude/peaceful-mccarthy-6as9qx` before any of its seeds train; its
-runs are **not yet launched**. Nothing here changes `main`.
+drift through 2M; it fails on the probe's sign-only hold near a zero gap (s44) and on one real early fall in
+three of its four archives, on reset seeds 3063 and 3069, which it outgrows by 2-3M. An amended screen B′ for arm
+B, written after those results, is committed on the branch `claude/peaceful-mccarthy-6as9qx` before any of its
+seeds train; its runs are **not yet launched**. Nothing here changes `main`.
 
 ## 1. The runs
 
@@ -258,8 +258,8 @@ names.
 
 ### Results of the registered screen (2026-12-08)
 
-All four seeds trained from the launch refs above on Colab CPU runtimes (no L4 was free), at 255-395 steps/s, and
-were judged with the judge at 94302b0f. Every seed fails, so both arms fail.
+All four seeds trained from the launch refs above on Colab CPU runtimes (no L4 GPU was free, the maintainer
+reported), at 255-395 steps/s, and were judged with the judge at 94302b0f. Every seed fails, so both arms fail.
 
 | Readout (FAIL if) | A s43 | A s44 | B s43 | B s44 |
 |---|---|---|---|---|
@@ -323,7 +323,7 @@ The 1M pad shares already lean right-light on both seeds (0.257 / 0.225 against 
 1-3.3M, held from 0.14-0.17M, before the hip lean passes 2°) from the arms. Within the arms it in effect tests
 whether the mean gap is above zero; it switches within about ±0.005:
 
-- at a zero mean, a 25-update positive hold before 1M happens by chance 40-70% of the time under AR noise models
+- at a zero mean, a 25-update positive hold before 1M happens by chance 37-73% of the time under AR noise models
   fitted to the B s43, B s44 and A s43 series (37-56% under AR(1)); at B s43's mean (−0.031) it does not happen;
 - B s44 (a mean of +0.008 over its hold, +0.001 over 1-1.5M) and A s44 (+0.006) fired near zero; B s44's hold
   came mostly from V(statue) falling;
@@ -335,15 +335,16 @@ whether the mean gap is above zero; it switches within about ±0.005:
 
 ### The amended screen B′
 
-Written on 2026-12-08, after the four registered seeds were judged, and revised after review before any B′ seed
-trained. It changes no registered verdict: seeds 43 and 44 fail as recorded, and `screen_judge.py --screen
-b-prime` prints their readouts with the verdict NOT COUNTED.
+Written on 2026-12-08, after the four registered seeds were judged, and revised after review on 2026-12-09,
+before any B′ seed trained. It changes no registered verdict: seeds 43 and 44 fail as recorded, and
+`screen_judge.py --screen b-prime` prints their readouts with the verdict NOT COUNTED.
 
 **Why.** Arm B kept both pads at the statue's level through 2M on both seeds, and B s44's gate readouts (hip
 ≤ 0.49°, ankle L−R ≤ 0.43°) show no drift through 5.4M. It failed on the probe's near-zero hold and on one real
-early fall per archive, which it outgrew by 2-3M. B′ asks whether it passes a screen whose probe needs a margin and
-whose offline bars allow the one early-ended panel seed that the stance gate's own panel rail allows (one hop or
-fall per heading). Arm A's result does not hinge on these rules: its 2M pad share fails both screens.
+early fall in three of its four archives, which it outgrew by 2-3M. B′ asks whether it passes a screen whose probe
+needs a margin and whose offline bars allow the one early-ended panel seed that the stance gate's own panel rail
+allows (one hop or fall per heading). Arm A's result does not hinge on these rules: its 2M pad share fails both
+screens.
 
 **Rules.** Everything is as registered except three rules:
 
@@ -356,12 +357,16 @@ fall per heading). Arm A's result does not hinge on these rules: its 2M pad shar
 All three were chosen after seeing these runs, and under them B s43 and B s44 would pass. That is why only new
 seeds count, and the judge enforces it:
 
-- arm B only, on training seeds **50 and 54**. Each run steps four environments seeded seed to seed + 3; the
-  controls (42, 46) and the registered screens (43, 44) used 42-49;
-- trained from a commit that already holds B′: a run that records arm B's pre-B′ commits (ca6c37cd, d0489efb,
-  760d2871 or 94302b0f) in `stage_config.json` does not count;
-- each report must roll the stage's own archive: the judge checks the report's `checkpoint_sha256` against
-  `models/stage1_<N>_steps.zip` in the stage directory.
+- arm B only, on training seeds **50 and 54**, with four environments (`run.n_envs` 4). Each run steps its
+  environments seeded seed to seed + 3; the controls (42, 46) and the registered screens (43, 44) used 42-49;
+- trained from B′'s launch commit, 62397966, whose training code is arm B's launch ref 760d2871 (it differs only
+  in this doc and the judge). A run whose `stage_config.json` records any other commit does not count: arm B's
+  pre-B′ commits (ca6c37cd, d0489efb, 760d2871, 94302b0f), later commits, and a missing, shortened or `unknown`
+  one;
+- each report must roll the stage's own archive and task: the judge checks the report's `checkpoint_sha256` and
+  `normalization_sha256` against `models/stage1_<N>_steps.zip` and `models/stage1_vecnormalize_<N>_steps.pkl` in
+  the stage directory, and its `task_sha256` against the one `stage_config.json` records. A report that rolls
+  anything else leaves the seed INCOMPLETE until the archive is rolled again.
 
 The arm passes only if both seeds pass. The same panel (3042-3081) judges B′, and its allowance was set knowing
 that panel's 3063 and 3069; the fresh-seed panel below is reported beside it for that reason.
@@ -369,7 +374,7 @@ that panel's 3063 and 3069; the fresh-seed panel below is reported beside it for
 **Launch.** Two Colab sessions with the registered settings (Launch, above) and B′'s ref and seeds:
 
 ```python
-REPO_REF = "(set by the next commit)"   # a commit holding B′; its configs train arm B (04770e4f / 08ac74b7)
+REPO_REF = "6239796699dc905d177d17b3e3cde44fab0f8c24"   # B′'s launch commit: arm B (04770e4f / 08ac74b7)
 SPECIES = "velociraptor_mongoliensis"
 EMBODIMENT = "anatomical"
 ALGORITHM = "ppo"
@@ -383,12 +388,15 @@ RETRAIN_FROM = ""
 QUICK_TEST = False
 ```
 
-Stop and resume as above. Train each seed once: a dropped session resumes its `RUN_ID` (`RESUME_STAGE =
-"stance"`). Only a session that died before its first 100k checkpoint, leaving no model, relaunches, under the same
-seed and ref as `vr_screenBp_s50b`.
+Set `REPO_REF` to exactly that sha, not the branch or a later commit (the judge counts no other), and leave
+`N_ENVS = 4`. Stop and resume as above. Train each seed once: a dropped session resumes its `RUN_ID`
+(`RESUME_STAGE = "stance"`). Only a session that died before its first 100k checkpoint, leaving no model,
+relaunches, under the same seed and ref as `vr_screenBp_s50b` (or `vr_screenBp_s54b`).
 
-**Judging.** As above, except that `STAGE` is copied with its `models/` folder (the judge reads the archives' hashes
-there), and with `--screen b-prime` on the judge's command:
+**Judging.** B′ is judged by the `screen_judge.py` whose sha256 is
+`a853c93dc07434d4abee9d61227895dc577735209c9d21af6f7992ebdcc015ea` (it prints the first 12 characters on its
+`screen` line); a later change to the file does not change B′. As above, except that `STAGE` is copied with its
+`models/` folder (the judge hashes the archives there), and with `--screen b-prime` on the judge's command:
 
 ```bash
 python docs/investigations/velociraptor_stance_2026_11/screen_judge.py $STAGE --report-1m $OUT/1M --report-2m $OUT/2M --screen b-prime
@@ -402,7 +410,9 @@ beside the verdict; they do not enter it.
 seeds pass, arm B goes on as a passing arm would (the decision rule above): a `main` PR that states it failed the
 registered screen and passed B′, whose rules were set after seeing those results, then a certify run on two seeds
 whose training environments no screen used (58 and 62) for 11M; arm C is set aside. If either fails, arm C (§6),
-where the registered result already points.
+where the registered result already points. Arm C's changes aim at drift; if B′ fails on something else (a second
+early end in an archive, a fall share), arm C's own commit, which fixes its base and screen before it trains, says
+how it answers that failure.
 
 ## 6. Not on this branch
 
@@ -460,6 +470,7 @@ The impulse probe's default grid is above anything the raptor survives (the stat
   traces, the reset-noise ablations and the null model were run from a session scratchpad and are not committed;
   their inputs are the runs' Drive folders and archives.
 - Each training seed's four environments are seeded seed to seed + 3, so the registered screens' seeds 43 and 44
-  shared environment seeds with each other and with the controls (42-49).
+  shared environment seeds with each other and with the controls (42-49). B′'s 50 and 54 (50-57) and the certify
+  seeds 58 and 62 (58-65) share none, at four environments.
 - No live readout watches the ankle split, which is how arm A drifted; the worse-ankle readout reads the 1M
   evaluation only.
