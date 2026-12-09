@@ -393,9 +393,10 @@ Set `REPO_REF` to exactly that sha, not the branch or a later commit (the judge 
 (`RESUME_STAGE = "stance"`). Only a session that died before its first 100k checkpoint, leaving no model,
 relaunches, under the same seed and ref as `vr_screenBp_s50b` (or `vr_screenBp_s54b`).
 
-**Judging.** B′ is judged by the `screen_judge.py` whose sha256 is
-`a853c93dc07434d4abee9d61227895dc577735209c9d21af6f7992ebdcc015ea` (it prints the first 12 characters on its
-`screen` line); a later change to the file does not change B′. As above, except that `STAGE` is copied with its
+**Judging.** B′ is judged by the `screen_judge.py` of commit 900e5eeda857a25fc00b0e0dd4526755a5767580, whose
+sha256 is `a853c93dc07434d4abee9d61227895dc577735209c9d21af6f7992ebdcc015ea` (it prints the first 12 characters
+on its `screen` line); a later change to the file does not change B′. Judge from the root of a checkout of that
+commit (`git checkout 900e5eeda857a25fc00b0e0dd4526755a5767580`), as above, except that `STAGE` is copied with its
 `models/` folder (the judge hashes the archives there), and with `--screen b-prime` on the judge's command:
 
 ```bash
