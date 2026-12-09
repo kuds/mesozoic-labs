@@ -39,21 +39,30 @@ The offline bars, per archive report (the policy rows; 40 seeds x 6 headings, ro
 A report rolled on another panel size or start seed reads ``not reached``, as do the same checkpoint given twice.
 The bars are proposed values set nearer the statue than the drift, not calibrated ones.
 
-``--screen b-prime`` judges the amended screen B′ instead (§5, "The amended screen B′"). It was written after the
-registered screen's four seeds were judged and committed before B′'s own seeds trained, so it judges only arm B, and
-only on a training seed no earlier raptor stance run used (the controls 42 and 46, the screens 43 and 44): an
-earlier seed's readouts print, but its verdict reads NOT COUNTED. Two rules differ; everything else is the same:
+``--screen b-prime`` judges the amended screen B' instead (§5, "The amended screen B′"). B' was written after the
+registered screen's four seeds were judged, and before its own seeds trained. Three rules differ; everything else
+is the same:
 
-* the critic lean probe fails only if the smoothed gap stays above 0.02 (not 0) for 25 updates from before 1M;
+* the critic lean probe fails only if the smoothed gap stays above 0.02 (not 0) for 25 updates from before 1M; a
+  non-finite probe value reads ``not reached``;
 * each archive allows one panel seed that ends early (the stance gate's own panel rail allows one hop or fall per
-  heading), and the duty and coverage bars are read on the seeds that reach the horizon, since an episode that
-  ends early cannot pass them. The pad bar is unchanged: an early-ended seed counts against its 36 of 40.
+  heading); an early-ended seed fails the pad bar, so it counts against the pad bar's 36 of 40;
+* the duty and coverage bars are read on the seeds that reach the horizon.
+
+B' counts only arm B, on the training seeds in ``BPRIME_SEEDS`` (whose four training environments, seed to
+seed + 3, no earlier raptor stance run used), trained from a commit B' was already written in: the arm B commits
+that predate it (``PRE_BPRIME_REFS``) do not count. Its offline reports must roll the stage's own
+archives: ``STAGE/models/stage1_<N>_steps.zip`` must be present and its sha256 must be the report's
+``checkpoint_sha256``, or the archive reads ``not reached``. Any other run prints its readouts with the verdict
+NOT A B' RUN (another arm), NOT COUNTED (another seed or commit) or UNVERIFIED (no stage_config.json, or no seed or
+commit in it).
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import sys
@@ -74,10 +83,20 @@ ARMS = {
     ("04770e4f", "08ac74b7"): "arm B",
 }
 SCREEN_ARMS = {"arm A", "arm B"}
-#: The amended screen B′: its probe threshold, its allowance of early-ended panel seeds per archive, the one arm it
-#: judges, and the training seeds earlier raptor stance runs used (the controls, then the registered screens).
+#: The amended screen B': its probe threshold, its allowance of early-ended panel seeds per archive, the one arm it
+#: judges, and its two training seeds. Each run steps four environments seeded seed to seed + 3; the controls
+#: (42, 46) and the registered screens (43, 44) used 42-49, so B' takes 50 (50-53) and 54 (54-57).
 BPRIME_LEAN_DELTA, BPRIME_MAX_EARLY, BPRIME_ARM = 0.02, 1, "arm B"
-USED_SEEDS = frozenset({42, 43, 44, 46})
+BPRIME_SEEDS = frozenset({50, 54})
+#: The commits that train arm B and predate B' (arm B, its review fixes, its PR 714 rebuild, the launch refs).
+PRE_BPRIME_REFS = frozenset(
+    {
+        "ca6c37cddbfb67721800260181501cc42ebea0f3",
+        "d0489efb40cccc6b376ed88bf67077a32876ac3d",
+        "760d287121a9f9bf0e836a37acca1a659a4e4aa7",
+        "94302b0fe67915cd0dc09308b894799ba3a249ba",
+    }
+)
 STAGE_FILES = ("gate_progress.npz", "policy_probe.npz", "train_episodes.csv")
 PANEL_CSV = "stance_heading_panel_selected.csv"
 
@@ -94,18 +113,45 @@ def arm_of(stage: Path) -> tuple[str | None, str]:
     return arm, f"{arm} (task {task}, recipe {recipe})"
 
 
-def seed_of(stage: Path) -> int | None:
-    """The training seed the run's stage_config.json records (None without one)."""
+def recorded(stage: Path) -> tuple[int | None, str | None]:
+    """The training seed and the git commit the run's stage_config.json records (None for either when absent)."""
     path = stage / "stage_config.json"
     if not path.exists():
+        return None, None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    seed = record.get("run", {}).get("seed")
+    commit = record.get("git_commit")
+    return (seed if isinstance(seed, int) and not isinstance(seed, bool) else None), (
+        commit if isinstance(commit, str) and commit else None
+    )
+
+
+def bprime_standing(arm: str | None, seed: int | None, commit: str | None) -> str | None:
+    """Why a run cannot count toward B' (None when it can): its arm, seed or commit."""
+    if arm is None or seed is None or commit is None:
+        return "UNVERIFIED (B' reads the arm, the seed and the commit from stage_config.json)"
+    if arm != BPRIME_ARM:
+        return f"NOT A B' RUN (B' judges {BPRIME_ARM} only)"
+    if seed not in BPRIME_SEEDS:
+        return f"NOT COUNTED (seed {seed}: B' counts only seeds {sorted(BPRIME_SEEDS)})"
+    if commit in PRE_BPRIME_REFS:
+        return f"NOT COUNTED (trained from {commit[:8]}, which predates B')"
+    return None
+
+
+def checkpoint_sha(stage: Path, steps: int) -> str | None:
+    """The sha256 of the stage's own archive at ``steps`` (None when the stage has no such file)."""
+    path = stage / "models" / f"stage1_{steps}_steps.zip"
+    if not path.is_file():
         return None
-    return int(json.loads(path.read_text(encoding="utf-8"))["run"]["seed"])
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def lean_readout(stage: Path, delta: float = 0.0) -> tuple[bool | None, int | None]:
+def lean_readout(stage: Path, delta: float = 0.0, strict: bool = False) -> tuple[bool | None, int | None]:
     """(verdict, onset step): FAIL on an onset before 1M; ok once LEAN_HOLD smoothed updates past 1M show none.
 
     The onset is the first smoothed update from which the smoothed gap stays above ``delta`` for LEAN_HOLD updates.
+    ``strict`` (B') reads a probe holding any non-finite value as not reached.
     """
     probe = np.load(stage / "policy_probe.npz", allow_pickle=False)
     labels = [str(label) for label in probe["bank_labels"]]
@@ -115,6 +161,8 @@ def lean_readout(stage: Path, delta: float = 0.0) -> tuple[bool | None, int | No
     if not statue or not lean:
         raise SystemExit(f"{stage}/policy_probe.npz has no statue / ankle_minus_0.03 bank rows: {sorted(set(labels))}")
     gap = value[:, lean].mean(axis=1) - value[:, statue].mean(axis=1)
+    if strict and not np.isfinite(gap).all():
+        return None, None
     smooth = np.convolve(gap, np.ones(LEAN_SMOOTH) / LEAN_SMOOTH, mode="valid")
     ends = steps[LEAN_SMOOTH - 1 :]  # smooth[i] is the mean of the updates ending at ends[i]
     onset = None
@@ -154,7 +202,7 @@ def _shares(cell: str) -> list[float]:
 
 
 def offline(report: Path, max_early: int = 0) -> dict[str, object]:
-    """The offline bars of one archive's panel; ``max_early`` > 0 is B′'s allowance of early-ended panel seeds."""
+    """The offline bars of one archive's panel; ``max_early`` > 0 is B''s allowance of early-ended panel seeds."""
     with open(report / PANEL_CSV, newline="", encoding="utf-8") as handle:
         rows = [row for row in csv.DictReader(handle) if row["role"] == "policy"]
     seeds: dict[int, list[dict[str, str]]] = {}
@@ -169,12 +217,12 @@ def offline(report: Path, max_early: int = 0) -> dict[str, object]:
             pad = min(shares[i] for i in PAD_INDICES) if len(shares) == 6 else math.nan
             pads.append(pad if math.isfinite(pad) else -math.inf)  # NaN: below every bar
         least_pad = min(least_pad, *pads)
-        pad_ok += min(pads) >= PAD_BAR
+        ended = any(cell["reached_horizon"] not in ("True", "true", "1") for cell in cells)
+        pad_ok += min(pads) >= PAD_BAR and not (max_early and ended)  # B': an early-ended seed fails the pad bar
         duty = all(
             float(cell["min_support_geom_duty"]) >= 0.5 and float(cell["min_support_geom_coverage"]) >= 0.8
             for cell in cells
         )
-        ended = any(cell["reached_horizon"] not in ("True", "true", "1") for cell in cells)
         duty_ok += duty
         duty_ok_stood += duty and not ended
         early += ended
@@ -188,7 +236,7 @@ def offline(report: Path, max_early: int = 0) -> dict[str, object]:
         note = f"rolled from seed {sorted(map(str, starts))}: roll the certification panel (seed {PANEL_START})"
     if max_early == 0:
         passed = pad_ok >= PAD_MIN_SEEDS and duty_ok == n and early == 0
-    else:  # B′: the duty and coverage bars on the seeds that reach the horizon
+    else:  # B': the duty and coverage bars on the seeds that reach the horizon
         passed = pad_ok >= PAD_MIN_SEEDS and duty_ok_stood == n - early and early <= max_early
     return {
         "seeds": n,
@@ -221,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
         "--screen",
         choices=("registered", "b-prime"),
         default="registered",
-        help="the registered screen (default) or the amended screen B′ (arm B on seeds no earlier run trained)",
+        help="the registered screen (default) or the amended screen B' (arm B, seeds 50 and 54)",
     )
     args = parser.parse_args(argv)
     bprime = args.screen == "b-prime"
@@ -237,16 +285,17 @@ def main(argv: list[str] | None = None) -> int:
     verdicts: list[bool | None] = []
 
     arm, arm_line = arm_of(args.stage)
-    seed = seed_of(args.stage)
+    seed, commit = recorded(args.stage)
     print(f"run trained              {arm_line}, seed {seed}")
     if bprime:
-        print(
-            f"screen                   B′ (probe gap > {BPRIME_LEAN_DELTA}; at most {BPRIME_MAX_EARLY} early-ended seed)"
-        )
-    ok, onset = lean_readout(args.stage, lean_delta)
+        print(f"screen                   B' (trained from {str(commit)[:8]})")
+    ok, onset = lean_readout(args.stage, lean_delta, strict=bprime)
     verdicts.append(ok)
     if bprime:
-        print(f"critic lean > 0.02 onset {onset!s:>10}   control 237568 / 278528   FAIL before 1M        {_mark(ok)}")
+        print(
+            f"critic lean > {BPRIME_LEAN_DELTA} onset {onset!s:>10}   control 237568 / 278528   "
+            f"FAIL before 1M        {_mark(ok)}"
+        )
     else:
         print(f"critic lean onset        {onset!s:>10}   control 139264 / 172032   FAIL before 1M        {_mark(ok)}")
 
@@ -298,6 +347,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"offline {name}: not given")
             continue
         got = offline(report, max_early)
+        if bprime and got["verdict"] is not None:  # B': the report must roll this stage's own archive
+            steps = ONE_M if name == "1M" else TWO_M
+            own = checkpoint_sha(args.stage, steps)
+            rolled = str(got["checkpoint"]).removeprefix("sha256:")
+            if own is None:
+                got["verdict"], got["note"] = None, f"no models/stage1_{steps}_steps.zip in the stage to match it"
+            elif rolled != own:
+                got["verdict"], got["note"] = None, f"rolls {rolled[:12]}, not the stage's archive {own[:12]}"
         reports[name] = got
         duty_line = (
             f"duty+coverage {got['duty_ok_stood']}/{got['stood']} seeds that stood, "
@@ -318,12 +375,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if arm is not None and arm not in SCREEN_ARMS:
         verdict = "NOT A SCREEN RUN"
-    elif bprime and arm is None:
-        verdict = "UNVERIFIED (B′ reads the arm and the seed from stage_config.json)"
-    elif bprime and arm != BPRIME_ARM:
-        verdict = f"NOT A B′ RUN (B′ judges {BPRIME_ARM} only)"
-    elif bprime and seed in USED_SEEDS:
-        verdict = f"NOT COUNTED (seed {seed} trained before B′ was written; B′ counts only seeds no earlier run used)"
+    elif bprime and bprime_standing(arm, seed, commit) is not None:
+        verdict = str(bprime_standing(arm, seed, commit))
     elif any(v is False for v in verdicts):
         verdict = "FAIL"
     elif any(v is None for v in verdicts):
