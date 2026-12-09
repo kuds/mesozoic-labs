@@ -2,19 +2,19 @@
 
 **Date:** 2026-11-29 (the analysis of 2026-11-28 and 2026-11-29); screen results 2026-12-08; B′ results 2026-12-09
 
-**Status:** the registered screen (§5) is judged: **both arms fail**, every seed under the judge fixed before
-launch ([velociraptor_stance_2026_11/screen_judge.py](velociraptor_stance_2026_11/screen_judge.py)). Arm A fails
-on a left-right drift that unloads the right pad, which the decision rule sends to arm C (§6). Arm B shows no pad
-drift through 2M; it fails on the probe's sign-only hold near a zero gap (s44) and on one real early fall in
-three of its four archives, on reset seeds 3063 and 3069, which it outgrows by 2-3M. The amended screen B′ for
-arm B, written after those results and committed before its seeds trained, **fails too**, on both seeds: each
-ended more panel seeds early in its 1M archive than the one B′ allows (s50 two, s54 three; each ended 3063 and
-3069, the two that allowance was set knowing, and s54 also 3057), and seed 50 also fails the critic lean probe (its
-smoothed gap held above 0.02 from 458752 to 1.5M), while its hip pitch DC stayed under 0.4° through 2.4M. Both
-seeds' pads stayed at the statue's level at 1M and 2M on the panel seeds that stood, and both 2M archives pass the
-offline bars. On a fresh panel, which does not enter the verdicts, the 1M archives ended three and six panel seeds
-early, and the 2M archives none. B′'s Then paragraph (§5) now sends the work to arm C (§6), whose own commit says
-how it answers the early ends. Nothing here changes `main`.
+**Status:** the registered screen (§5) is judged: **both arms fail**, every seed under the judge fixed before launch
+([velociraptor_stance_2026_11/screen_judge.py](velociraptor_stance_2026_11/screen_judge.py)). Arm A fails on a
+left-right drift that unloads the right pad, which the decision rule sends to arm C (§6). Arm B shows no pad drift
+through 2M; it fails on the probe's sign-only hold near a zero gap (s44) and on one real early fall in three of its
+four archives, on reset seeds 3063 and 3069, which it outgrows by 2-3M. The amended screen B′ for arm B, written after
+those results and committed before its seeds trained, **fails too**, on both seeds: each ended more panel seeds early
+in its 1M archive than the one B′ allows (s50 two, s54 three; each ended 3063 and 3069, the two that allowance was set
+knowing, and s54 also 3057), and seed 50 also fails the critic lean probe (its smoothed gap held above 0.02 from
+458752 to 1.5M), while its hip pitch DC stayed under 0.4° through 2.4M. Both seeds' pads stayed at the statue's level
+at 1M and 2M on the panel seeds that stood, and both 2M archives pass the offline bars. On a fresh panel (7042-7081),
+which does not enter the verdicts, the 1M archives ended three (s50) and six (s54) panel seeds early, and the 2M
+archives none. B′'s Then paragraph (§5) now sends the work to arm C (§6), whose own commit says how it answers the
+early ends. Nothing here changes `main`.
 
 ## 1. The runs
 
@@ -117,7 +117,7 @@ archive can therefore roll fewer episodes with `--episodes 8`, but judging a scr
 | A | `[env] leg_home_pose_weight = 1.0`, `leg_home_pose_tolerance = 0.05` (the T. rex's LTSB values, narrow only). `[curriculum] collapse_peak_floor_reference = 3728.4`. | none | **04770e4f** | 752fd4bd | 3db02ead |
 | B | arm A, plus `[ppo] symmetry = "mirror_kl"`, `symmetry_kappa = 0.3`, `symmetry_sigma_floor = 0.01`, `symmetry_mirror_critic = true`, and the derived `mirror_map.json` beside the config | none | 04770e4f | **08ac74b7** | 3db02ead |
 
-A run's `01_stance/stage_config.json` records the task and recipe digests, so check them to tell which arm a run trained.
+A run's `01_stance/stage_config.json` records the task and recipe digests; check them to tell which arm a run trained.
 A run launched with `CRITIC_PHASE = False` records arm A's 637ec12d or arm B's 18fa72a2 instead; it is not one of
 these screens.
 
@@ -423,17 +423,16 @@ how it answers that failure.
 
 ### Results of B′ (2026-12-09)
 
-Both seeds trained from 6239796699dc (each `stage_config.json` records the full commit, and its provenance
-`repository_dirty` false) with arm B's digests 04770e4f / 08ac74b7 and four environments, each in one session with
-no resume or relaunch, on Colab T4 GPU runtimes (the registered seeds ran on CPU), at 256-267 steps/s. The judge at
-900e5eed (sha256 a853c93dc074, as it prints) counts both: neither reads NOT COUNTED or UNVERIFIED. The offline
-reports were rolled from the root of a clean checkout of 900e5eed, which differs from 62397966 only in this doc and
-the judge, and each binds to its stage's archive and task. The judge was run as a byte-identical copy of that
-commit's file (the sha256 it prints); run from the checkout's root, it prints the same output. **B′ fails on both
-seeds:** each ended more panel seeds early
-in its 1M archive than the one B′ allows, and seed 50 also fails the critic lean probe; the arm passes only if both
-seeds pass. So arm B goes neither to a `main` PR nor to a certify run, and the work goes to arm C (§6), as B′'s
-Then paragraph says.
+Both seeds trained from 6239796699dc (each `stage_config.json` records the full commit, and each run's
+`provenance.json` records `repository_dirty` false) with arm B's digests 04770e4f / 08ac74b7 and four environments,
+each in one session with no resume or relaunch, on Colab T4 GPU runtimes (the registered seeds ran on CPU), at 256-267
+steps/s. The judge at 900e5eed (sha256 a853c93dc074, as it prints) counts both: neither reads NOT COUNTED or
+UNVERIFIED. The offline reports were rolled from the root of a clean checkout of 900e5eed, which differs from 62397966
+only in this doc and the judge, and each binds to its stage's archive and task. The judge was run as a byte-identical
+copy of that commit's file (the sha256 it prints); run from the checkout's root, it prints the same output. **B′ fails
+on both seeds:** each ended more panel seeds early in its 1M archive than the one B′ allows, and seed 50 also fails
+the critic lean probe; the arm passes only if both seeds pass. So arm B goes neither to a `main` PR nor to a certify
+run, and the work goes to arm C (§6), as B′'s Then paragraph says.
 
 | Readout (FAIL if) | s50 | s54 |
 |---|---|---|
@@ -447,8 +446,8 @@ Then paragraph says.
 | Seed verdict | FAIL | FAIL |
 
 Both sessions ran on past the 2M stop (s50 to 2.4M, s54 to 2.3M when their files were copied; both `progress.json`
-files still read `training`). The verdicts read only the 1M and 2M archives; the later evaluations enter only the
-analysis below.
+files still read `training`). The verdicts read the 1M and 2M archives and, of the live logs, the probe, the 1M
+evaluation and the training episodes to 2M; the later evaluations enter only the analysis below.
 
 The early ends (panel seed, episode length), all at 1M: s50 3063 (251) and 3069 (242); s54 3057 (517), 3063
 (232) and 3069 (219). Neither 2M archive ended a panel seed early. On the panel seeds that stood, the median
@@ -476,31 +475,33 @@ returns of one to nine updates, and stayed above 0 through 2.4M, apart from thre
 rule). Seed 54's smoothed gap stayed below zero after 0.27M, where one update reached +0.015 (raw −0.034, −0.033
 and −0.066 over the same windows), like B s43's after its early excursion (smoothed peak +0.175 at 0.25M).
 
-**No physical lean followed** by 2.4M, the latest evaluation in seed 50's copied files: from 1M to 2M its hip
-pitch DC stayed at 0.19-0.32°, its worse ankle at −0.29 to −0.10° and its ankle L−R within −0.16 to +0.28°,
-against the control's hip lean of 6° at 1M. Seed 54's were 0.25-0.36°, −0.30 to −0.09° and ±0.21°.
+**No physical lean followed** by 2.4M, the latest evaluation in seed 50's copied files: from 1M to 2M its hip pitch DC
+stayed at 0.19-0.32°, its worse ankle at −0.29 to −0.10° and its ankle L−R within −0.16 to +0.28°, against the
+control's hip lean of 6° at 1M. Seed 54's were 0.25-0.36°, −0.30 to −0.09° and ±0.21°, and at its later evaluations
+(2.1-2.3M, the latest in its copied files) 0.30-0.44°, −0.21 to +0.20° and +0.05 to +0.65°.
 
 **Seed 50 fell more early on.** At 0.5-1M 11.5% of its training episodes ended in falls (tilt 27, skull low 24,
 nosedive 12), against 8.4% for s54 and 3.3 / 6.5% for B s43 / s44, under the 18.7% bar; at 1-2M 4.3%. Both seeds'
 evaluations ended one to five of 40 episodes early at most points from 0.2-0.3M to 1.3-1.5M, and none after 1.5M
 (s50) or one at 2.2M and 2.3M (s54); seed 50's notebook flagged the 92.5% full-horizon plateau at 0.6M and 1.2M.
 
-**B′'s early ends.** At 1M every registered seed ended 3063, 3069 or both early (§5, Results: A s43 3069, A s44
-both, B s43 3069, B s44 3063), and B′'s allowance of one was set knowing them: it covers each of registered arm B's
-1M archives, which ended one each, but not A s44's, which ended both. Both B′ seeds ended both at 1M, so each
-exceeds the allowance on the two panel seeds it was set knowing, and s54 also ended 3057, which no registered
-archive ended. On 3063 and 3069 the B′ ends resemble the registered ones in the reports: they came at steps 219-251
-(162-354 in the registered archives), with the right foot carrying 0.08-0.15 of the load (0.00-0.20). 3057 does
-not: it ended at step 517, with the left foot carrying the smaller share (0.24 against 0.76) and its left
-metatarsal pad unloaded (share and duty 0). None of B′'s early ends was traced. At 2M neither B′ seed ended any,
-nor did B s43 or A s44; B s44 still ended 3063 and A s43 3069. The B′ seeds also fell more in training at 0.5-1M
-(above), though not at 1-2M (4.3 and 3.7% against B s43 / s44's 1.1 / 5.3%); these comparisons cross the T4 / CPU
-difference and the training seeds (§8). Seed 50 also fails the probe, so the arm's verdict does not rest on the
-allowance; seed 54's rests on it alone. The fresh panel (above) shows the 1M early ends are not confined to the
-panel seeds the allowance was set knowing: both 1M archives also ended more than one there. Of its nine, three
-ended with the right foot light, as on 3063 and 3069 (s50's 7047 and 7077, s54's 7077: 0.10-0.26 of the load), and
-six with the left foot carrying 0.04-0.16 of the load and the left pad unloaded, as on 3057 (s50's 7049 and five
-of s54's six).
+**B′'s early ends.** At 1M every registered seed ended 3063, 3069 or both early (§5, Results of the registered screen:
+A s43 3069, A s44 both, B s43 3069, B s44 3063), and B′'s allowance of one was set knowing them: it covers each of
+registered arm B's 1M archives, which ended one each, but not A s44's, which ended both. Both B′ seeds ended both at
+1M, so each exceeds the allowance on the two panel seeds it was set knowing, and s54 also ended 3057, which no
+registered archive ended. On 3063 and 3069 the B′ ends resemble the registered ones in the reports: they came at steps
+219-251 (162-354 in the registered archives), with the right foot carrying 0.08-0.15 of the load (0.00-0.20). 3057
+does not: it ended at step 517, with the left foot carrying the smaller share (0.24 against 0.76) and its left
+metatarsal pad unloaded (share and duty 0). None of B′'s early ends, on either panel, was traced. At 2M neither B′
+seed ended any, nor did B s43 or A s44; B s44 still ended 3063 and A s43 3069. The B′ seeds also fell more in training
+at 0.5-1M (above), though not at 1-2M (4.3 and 3.7% against B s43 / s44's 1.1 / 5.3%); these comparisons cross the T4
+/ CPU difference and the training seeds (§8). Seed 50 also fails the probe, so the arm's verdict does not rest on the
+allowance; seed 54's rests on it alone. The fresh panel (above), which does not enter the verdicts, shows the 1M early
+ends are not confined to the panel seeds the allowance was set knowing: both 1M archives also ended more than one
+there. Of its nine early ends, three came with the right foot light, as on 3063 and 3069, at steps 213-402 with
+0.09-0.26 of the load, against 162-354 and 0.00-0.20 on those two in every archive (s50's 7047 and 7077, s54's 7077);
+six with the left foot light, as on 3057, but at steps 193-254 with 0.03-0.16, against its 517 and 0.24 (s50's 7049
+and five of s54's six). Each had the light foot's metatarsal pad at duty 0, as every early end on 3042-3081 had.
 
 **For arm C.** B′ failed on one of the screen's lean readouts, seed 50's critic lean probe, though no lean
 followed (above), and on something else, the early ends of both seeds' 1M archives. Under its Then paragraph the
@@ -510,11 +511,11 @@ ends.
 
 ## 6. Not on this branch
 
-- **Arm C.** The registered screen's arm A result points here (§5, Results), and B′ failed (§5, Results of B′),
-  so it is next. Its base (arm A, or arm B with mirror-KL) and the screen that judges it are to be fixed in its own
-  commit before it trains, and that commit says how it answers the 1M early ends on which both B′ seeds failed.
-  Arm A drifted left-right rather than forward: the pad-load term below aims at the pad it unloaded, the broad
-  component at a forward lean it did not show. Two changes, both needing code:
+- **Arm C.** The registered screen's arm A result points here (§5, Results of the registered screen), and B′ failed
+  (§5, Results of B′), so it is next. Its base (arm A, or arm B with mirror-KL) and the screen that judges it are to
+  be fixed in its own commit before it trains, and that commit says how it answers the 1M early ends on which both B′
+  seeds failed. Arm A drifted left-right rather than forward: the pad-load term below aims at the pad it unloaded, the
+  broad component at a forward lean it did not show. Two changes, both needing code:
   - the leg term's broad component: `leg_home_pose_broad_fraction = 0.25`, `leg_home_pose_broad_scale = 6.0`. That
     is about six lines in `environments/velociraptor_mongoliensis/base_env.py` (its soft-home-pose call passes
     no broad arguments; `reward_functions.reward_soft_home_pose` takes them). Past about 0.1 rad the narrow term
@@ -553,9 +554,9 @@ The impulse probe's default grid is above anything the raptor survives (the stat
 
 - Posture and feedback were not separated: no feedback policy that holds the home pose was tested.
 - The ankle-as-lever result rests on open-loop holds on two reset seeds.
-- Arm A held fore-aft balance (CoM 0.062-0.063 m at 0.5-1M, hip lean under 0.5°) but drifted left-right and
-  unloaded the right pad (§5, Results). T. rex r10 arm L had this leg term and still went onto its toes until the
-  CoP band was added.
+- Arm A held fore-aft balance (CoM 0.062-0.063 m at 0.5-1M, hip lean under 0.5°) but drifted left-right and unloaded
+  the right pad (§5, Results of the registered screen). T. rex r10 arm L had this leg term and still went onto its
+  toes until the CoP band was added.
 - From 4M a late fall cluster sits at episode steps 150-250 (seed 42: 58 of 70 training falls, 17 of 22
   evaluation falls). It is unexplained, and no raptor run with the critic phase off exists to test the clock.
 - The screen ran two seeds per arm. Both arm A seeds unloaded the right pad; whether that is chance or an
@@ -568,17 +569,17 @@ The impulse probe's default grid is above anything the raptor survives (the stat
   shared environment seeds with each other and with the controls (42-49). B′'s 50 and 54 (50-57) and the certify
   seeds 58 and 62 (58-65) share none, at four environments.
 - The B′ seeds trained on T4 GPU runtimes and the registered seeds on CPU runtimes (neither on the L4 the Launch
-  paragraph assumed), so their policy updates ran on different hardware and B′'s runs are not like-for-like with
-  the registered ones. Seed 54 on the same T4 showed no lean preference, so the T4 does not by itself produce one;
-  with one seed each, whether the hardware changes the odds is untested. Comparisons across the two cross that
-  difference, and the training seeds, two against two: at 0.5-1M the fall shares were 11.5 and 8.4% on the T4
-  against 3.3 and 6.5% for arm B on CPU (5.6 and 6.1% for arm A), and the 1M archives ended two and three panel
-  seeds early against one and one (one and two for arm A); at 1-2M the fall shares (4.3 and 3.7% against 1.1 and
-  5.3%) and the 2M early ends (none and none against none and one) do not differ that way.
+  paragraph assumed), so their policy updates ran on different hardware and B′'s runs are not like-for-like with the
+  registered ones. Seed 54, also on a T4, showed no lean preference, so the T4 does not by itself produce one; with
+  two seeds on T4s, whether the hardware changes the odds is untested. Comparisons across the two cross that
+  difference, and the training seeds, two against two: at 0.5-1M the fall shares were 11.5 and 8.4% on the T4 against
+  3.3 and 6.5% for arm B on CPU (5.6 and 6.1% for arm A), and the 1M archives ended two and three panel seeds early
+  against one and one (one and two for arm A); at 1-2M the fall shares (4.3 and 3.7% against 1.1 and 5.3%) and the 2M
+  early ends (none and none against none and one) do not differ that way.
 - Seed 50's probe held above 0.02 from 458752 to 1.5M while its hip pitch DC stayed under 0.4° through 2.4M and its
   pads stayed at the statue's level at 1M and 2M; in the control the probe led the lean (§5, The critic probe's
-  sign-only rule). Whether the probe predicts a lean under the arms' 1.0 / 0.05 leg term is untested: under the
-  0.02 margin it has fired on two arm seeds, A s43 (an early excursion that ended by 0.66M) and B′ s50 (a hold to
-  1.5M), and neither leaned forward (hip pitch DC under 0.5° to 2M).
+  sign-only rule). Whether the probe predicts a lean under the arms' 1.0 / 0.05 leg term is open: under the 0.02
+  margin it has fired on two arm seeds, A s43 (an early excursion that ended by 0.66M) and B′ s50 (a hold to 1.5M),
+  and neither leaned forward (hip pitch DC under 0.5° to 2M).
 - No live readout watches the ankle split, which is how arm A drifted; the worse-ankle readout reads the 1M
   evaluation only.
