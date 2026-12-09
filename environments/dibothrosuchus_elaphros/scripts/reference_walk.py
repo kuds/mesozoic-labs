@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -72,24 +73,34 @@ class ReferenceWalk(QuadrupedReferenceWalk):
         return feet, root, velocity, phase
 
 
-def run_walk(seed: int = 0, reset_noise: float = 0.0, strides: int = 9) -> tuple[EpisodeTrace, np.ndarray]:
+def run_walk(
+    seed: int = 0, reset_noise: float = 0.0, strides: int = 9, *, stand_seconds: float = 0.0, replay: Path | None = None
+) -> tuple[EpisodeTrace, np.ndarray]:
     """Advance a freely moving animal and measure the lowest point of each entire support foot."""
     if strides < 5:
         raise ValueError("The walk needs three startup strides and at least two measured strides.")
     # The progress terms measure along the spawn's heading, +x at the home keyframe.
     env = DibothrosuchusElaphrosAnatomicalEnv(reset_noise_scale=reset_noise)
     try:
-        env.max_episode_steps = round((START + strides * PERIOD) / env.dt)
+        if not np.isfinite(stand_seconds) or stand_seconds < 0:
+            raise ValueError("stand_seconds must be finite and nonnegative")
+        stand_steps = round(stand_seconds / env.dt)
+        env.max_episode_steps = stand_steps + round((START + strides * PERIOD) / env.dt)
         morph = Morphology.from_env(env, MODEL)
         recorder = SubstepContactRecorder(env, morph, balance=True)
         recorder.record_slip().record_sites([env.snout_tip_site_id, env.tail_tip_site_id]).attach()
         env.reset(seed=seed)
         walk = ReferenceWalk(env)
-        clearance = []
-        while True:
-            action = walk.action(env.data, env.dt)
+        clearance, poses = [], []
+        for step in range(env.max_episode_steps):
+            if step < stand_steps:
+                action = np.zeros(env.model.nu, dtype=np.float32)
+            else:
+                action = walk.action(env.data, env.dt, elapsed=env.data.time - stand_steps * env.dt)
             _, reward, terminated, truncated, info = env.step(action)
             recorder.end_step(action, reward)
+            if replay is not None:
+                poses.append(env.data.qpos.copy())
             clearance.append(
                 [
                     min(
@@ -103,16 +114,31 @@ def run_walk(seed: int = 0, reset_noise: float = 0.0, strides: int = 9) -> tuple
                 trace = recorder.end_episode(
                     terminated=terminated, truncated=truncated, termination_reason=info.get("termination_reason", "")
                 )
+                if replay is not None:
+                    names = {"fr": "RF", "fl": "LF", "rr": "RH", "rl": "LH"}
+                    np.savez_compressed(
+                        replay,
+                        time=np.arange(1, trace.length + 1) * trace.dt,
+                        qpos=poses,
+                        contacts=trace.leg_floor_mean > 0.01 * trace.body_weight_n,
+                        feet=[names[leg] for leg in trace.labels],
+                        walk_start_s=stand_steps * env.dt,
+                    )
                 return trace, np.array(clearance)
+        raise RuntimeError("Walk did not truncate at its configured horizon")
     finally:
         env.close()
 
 
-def measure(trace: EpisodeTrace, clearance: np.ndarray) -> dict:
+def measure(trace: EpisodeTrace, clearance: np.ndarray, *, stand_seconds: float = 0.0) -> dict:
     """Measure steady strides from contact forces and actual foot poses."""
-    report = measure_walk(trace, clearance, WINDOW_START, 0.025)
+    window_start = round(stand_seconds / trace.dt) * trace.dt + WINDOW_START
+    report = measure_walk(trace, clearance, window_start, 0.025)
+    report["total_seconds"] = trace.length * trace.dt
+    report["episode_nonleg_peak_load_n"] = float(trace.nonleg_floor_max.max())
+    report["total_forward_displacement_m"] = float(trace.root_pos[-1, 0] - trace.spawn_root_pos[0])
     if report["completed"]:
-        window = slice(round(WINDOW_START / trace.dt), None)
+        window = slice(round(window_start / trace.dt), None)
         loaded = trace.leg_floor_mean[window] > 0.01 * trace.body_weight_n
         # The recorder defines positive pitch as toe up. Quantify heel rise
         # on a *loaded* foot rather than accepting a freely pitched swing foot.
@@ -141,5 +167,10 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--reset-noise", type=float, default=0.0)
     parser.add_argument("--strides", type=int, default=9, help="Total strides, including three for startup")
+    parser.add_argument("--stand-seconds", type=float, default=0.0, help="Hold the home servos before gait startup")
+    parser.add_argument("--replay", type=Path, help="Write poses, control-step times and measured contacts to NPZ")
     args = parser.parse_args()
-    print(json.dumps(measure(*run_walk(args.seed, args.reset_noise, args.strides)), indent=2))
+    trace, clearance = run_walk(
+        args.seed, args.reset_noise, args.strides, stand_seconds=args.stand_seconds, replay=args.replay
+    )
+    print(json.dumps(measure(trace, clearance, stand_seconds=args.stand_seconds), indent=2))

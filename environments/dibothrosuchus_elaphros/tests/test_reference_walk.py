@@ -1,5 +1,8 @@
 """Require observed four-beat footfalls and clearance under the normal actuator path."""
 
+import numpy as np
+import pytest
+
 from environments.dibothrosuchus_elaphros.scripts.reference_walk import measure, run_walk
 
 
@@ -27,3 +30,28 @@ def test_slow_walk_loads_and_clears_each_foot():
     assert 67 <= len(strikes) <= 69  # 17 measured strides with four beats each
     first = cycle.index(strikes[0])
     assert strikes == [cycle[(first + i) % 4] for i in range(len(strikes))]
+
+
+def test_replay_keeps_standing_state_and_measures_contacts_on_the_delayed_walk(tmp_path):
+    """A walk started after a hold used to evaluate its first action several strides in."""
+    path = tmp_path / "replay.npz"
+    trace, clearance = run_walk(stand_seconds=3.0, strides=5, replay=path)
+    report = measure(trace, clearance, stand_seconds=3.0)
+    assert report["completed"]
+    assert report["measurement_seconds"] == pytest.approx(1.6)
+    assert report["episode_nonleg_peak_load_n"] == 0
+    with np.load(path) as frames:
+        time = frames["time"]
+        assert time[-1] == pytest.approx(7.5)
+        np.testing.assert_allclose(np.diff(time), trace.dt)
+        assert frames["walk_start_s"] == 3.0
+        settled = (time > 1.0) & (time <= frames["walk_start_s"])
+        assert frames["contacts"][settled].all()
+        assert np.all(trace.action[settled] == 0)
+        assert np.ptp(frames["qpos"][settled, 0]) < 0.002
+        assert frames["qpos"][-1, 0] - frames["qpos"][settled, 0][-1] > 0.5
+        assert list(frames["feet"]) == ["RF", "LF", "RH", "LH"]
+        np.testing.assert_array_equal(frames["contacts"], trace.leg_floor_mean > 0.01 * trace.body_weight_n)
+        # Every foot unloads during the walk. The movie uses these observed
+        # support intervals, including the transition, rather than target phases.
+        assert (~frames["contacts"][time > 4.0]).any(axis=0).all()

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The [Dibothrosuchus review](docs/reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md) compares the model with the
+  referred Yunnan skeleton, corrects the skull width, frontal ridges and cervical armor, and follows the neck and tail through
+  a continuous stand-to-walk replay. Matched renders, measured foot contacts and separate speed and steering
+  trials document the limits of the scripted gait.
+
 - Two marine cephalopod [MuJoCo examples](README.md#marine-animal-examples) include measured trials and replays.
   The 8 m *Nanaimoteuthis haggarti* swims straight and turns in still water using scripted fin strokes.
   The life-size *Keuppia levante* robot curls and releases a tendon-driven arm on a dry tabletop.

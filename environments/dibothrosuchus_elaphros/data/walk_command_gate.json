@@ -1,0 +1,442 @@
+{
+  "seeds": [
+    3042,
+    3043,
+    3044,
+    3045,
+    3046,
+    3047,
+    3048,
+    3049,
+    3050,
+    3051,
+    3052,
+    3053,
+    3054,
+    3055,
+    3056,
+    3057,
+    3058,
+    3059,
+    3060,
+    3061,
+    3062,
+    3063,
+    3074,
+    3082,
+    3112
+  ],
+  "result": {
+    "passed": false,
+    "failures": [
+      "cruise family: success_lcb 0.0000 < 0.6000 (0/20 episodes tracked the command)"
+    ],
+    "profile": "walk",
+    "n_episodes": 25,
+    "families": [
+      {
+        "family": "cruise",
+        "n_episodes": 20,
+        "n_survived": 20,
+        "n_success": 0,
+        "success_fraction": 0.0,
+        "survival_lcb": 0.8608916593317345,
+        "success_lcb": 0.0,
+        "criterion_failures": [
+          [
+            "heading_settle",
+            20
+          ],
+          [
+            "min_cruise_tracking_fraction",
+            20
+          ],
+          [
+            "min_cruise_speed_ratio",
+            20
+          ]
+        ],
+        "command_exposure": []
+      },
+      {
+        "family": "stand",
+        "n_episodes": 5,
+        "n_survived": 5,
+        "n_success": 5,
+        "success_fraction": 1.0,
+        "survival_lcb": null,
+        "success_lcb": null,
+        "criterion_failures": [],
+        "command_exposure": []
+      }
+    ],
+    "episode_reasons": [
+      [
+        "heading_settle: the initial heading error 0.1443 rad did not settle within 2.28 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.196267 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.115 rad did not settle within 2.18 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.23289 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.07439 rad did not settle within 2.05 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.278719 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.08962 rad did not settle within 2.1 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.17363 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.1659 rad did not settle within 2.35 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.246527 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.003835 rad did not settle within 1.81 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.180588 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.06898 rad did not settle within 2.03 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.320907 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.01578 rad did not settle within 1.85 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.184723 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.1497 rad did not settle within 2.3 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.194558 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.06116 rad did not settle within 2 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.215506 < 0.5"
+      ],
+      [],
+      [
+        "heading_settle: the initial heading error 0.2195 rad did not settle within 2.53 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.23845 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.0595 rad did not settle within 2 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.328869 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.2562 rad did not settle within 2.65 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.315772 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.02132 rad did not settle within 1.87 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.330953 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.1574 rad did not settle within 2.32 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.241175 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.2041 rad did not settle within 2.48 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.204372 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.08646 rad did not settle within 2.09 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.187081 < 0.5"
+      ],
+      [],
+      [
+        "heading_settle: the initial heading error 0.201 rad did not settle within 2.47 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.268095 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.08294 rad did not settle within 2.08 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.265228 < 0.5"
+      ],
+      [
+        "heading_settle: the initial heading error 0.2141 rad did not settle within 2.51 s and hold for 1 s",
+        "min_cruise_tracking_fraction: tracking_fraction_after_settle 0 < 0.6",
+        "min_cruise_speed_ratio: speed_ratio 0.220054 < 0.5"
+      ],
+      [],
+      [],
+      []
+    ],
+    "paired_delta_lcb": null,
+    "n_pairs": null
+  },
+  "summary": {
+    "protocol": "command_panel/v2",
+    "all": {
+      "n_episodes": 25,
+      "n_survived": 25,
+      "termination_reasons": {},
+      "seeds": [
+        3042,
+        3043,
+        3044,
+        3045,
+        3046,
+        3047,
+        3048,
+        3049,
+        3050,
+        3051,
+        3052,
+        3053,
+        3054,
+        3055,
+        3056,
+        3057,
+        3058,
+        3059,
+        3060,
+        3061,
+        3062,
+        3063,
+        3074,
+        3082,
+        3112
+      ],
+      "tracking_fraction": {
+        "mean": 0.19852,
+        "unmeasured": 0
+      },
+      "tracking_fraction_after_settle": {
+        "mean": 0.2,
+        "unmeasured": 0
+      },
+      "first_event_settled": 5,
+      "speed_ratio": {
+        "mean": 0.24121815462621835,
+        "unmeasured": 0
+      },
+      "stand_hold_fraction": {
+        "mean": 1.0,
+        "unmeasured": 0
+      },
+      "longest_stop_s": {
+        "mean": 1.7925,
+        "unmeasured": 0,
+        "max": 8.0
+      },
+      "mean_reward": 2790.736490124815,
+      "gait": {
+        "alternation_index": {
+          "mean": null,
+          "unmeasured": 25
+        },
+        "pair_alternation_index": {
+          "mean": 1.0,
+          "unmeasured": 5
+        },
+        "simultaneous_fraction": {
+          "mean": 0.0,
+          "unmeasured": 5
+        },
+        "hop_flight_fraction": {
+          "mean": 0.0,
+          "unmeasured": 0
+        },
+        "lead_swaps_per_stride": {
+          "mean": 2.0383666983804294,
+          "unmeasured": 5
+        },
+        "foot_contact_fraction": {
+          "mean": 0.0,
+          "unmeasured": 0
+        },
+        "phantom_support_fraction": {
+          "mean": 0.0,
+          "unmeasured": 0
+        },
+        "flight_fraction": {
+          "mean": 0.0,
+          "unmeasured": 0
+        },
+        "min_limb_duty": {
+          "mean": 0.7170222222222222,
+          "unmeasured": 0
+        }
+      }
+    },
+    "families": {
+      "cruise": {
+        "n_episodes": 20,
+        "n_survived": 20,
+        "termination_reasons": {},
+        "seeds": [
+          3042,
+          3043,
+          3044,
+          3045,
+          3046,
+          3047,
+          3048,
+          3049,
+          3050,
+          3051,
+          3053,
+          3054,
+          3055,
+          3056,
+          3057,
+          3058,
+          3059,
+          3061,
+          3062,
+          3063
+        ],
+        "tracking_fraction": {
+          "mean": 0.0,
+          "unmeasured": 0
+        },
+        "tracking_fraction_after_settle": {
+          "mean": 0.0,
+          "unmeasured": 0
+        },
+        "first_event_settled": 0,
+        "speed_ratio": {
+          "mean": 0.24121815462621835,
+          "unmeasured": 0
+        },
+        "stand_hold_fraction": {
+          "mean": null,
+          "unmeasured": 0
+        },
+        "longest_stop_s": {
+          "mean": 1.7925,
+          "unmeasured": 0,
+          "max": 8.0
+        },
+        "mean_reward": 2244.4813133105017,
+        "gait": {
+          "alternation_index": {
+            "mean": null,
+            "unmeasured": 20
+          },
+          "pair_alternation_index": {
+            "mean": 1.0,
+            "unmeasured": 0
+          },
+          "simultaneous_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "hop_flight_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "lead_swaps_per_stride": {
+            "mean": 2.0383666983804294,
+            "unmeasured": 0
+          },
+          "foot_contact_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "phantom_support_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "flight_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "min_limb_duty": {
+            "mean": 0.6462777777777778,
+            "unmeasured": 0
+          }
+        }
+      },
+      "stand": {
+        "n_episodes": 5,
+        "n_survived": 5,
+        "termination_reasons": {},
+        "seeds": [
+          3052,
+          3060,
+          3074,
+          3082,
+          3112
+        ],
+        "tracking_fraction": {
+          "mean": 0.9926,
+          "unmeasured": 0
+        },
+        "tracking_fraction_after_settle": {
+          "mean": 1.0,
+          "unmeasured": 0
+        },
+        "first_event_settled": 5,
+        "speed_ratio": {
+          "mean": null,
+          "unmeasured": 0
+        },
+        "stand_hold_fraction": {
+          "mean": 1.0,
+          "unmeasured": 0
+        },
+        "longest_stop_s": {
+          "mean": null,
+          "unmeasured": 0,
+          "max": null
+        },
+        "mean_reward": 4975.7571973820695,
+        "gait": {
+          "alternation_index": {
+            "mean": null,
+            "unmeasured": 5
+          },
+          "pair_alternation_index": {
+            "mean": null,
+            "unmeasured": 5
+          },
+          "simultaneous_fraction": {
+            "mean": null,
+            "unmeasured": 5
+          },
+          "hop_flight_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "lead_swaps_per_stride": {
+            "mean": null,
+            "unmeasured": 5
+          },
+          "foot_contact_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "phantom_support_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "flight_fraction": {
+            "mean": 0.0,
+            "unmeasured": 0
+          },
+          "min_limb_duty": {
+            "mean": 1.0,
+            "unmeasured": 0
+          }
+        }
+      }
+    }
+  }
+}

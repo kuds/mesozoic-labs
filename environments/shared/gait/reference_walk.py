@@ -121,9 +121,11 @@ class QuadrupedReferenceWalk:
                 return np.asarray(full.T @ forces.ravel())
             jacobians.pop(lightest)
 
-    def action(self, data: mujoco.MjData, dt: float) -> np.ndarray:
+    def action(self, data: mujoco.MjData, dt: float, *, elapsed: float | None = None) -> np.ndarray:
+        """Use the walk clock when it starts partway through a continuous episode."""
+        time = data.time if elapsed is None else elapsed
         model = self.model
-        feet, root, velocity, phase = self.targets(data.time)
+        feet, root, velocity, phase = self.targets(time)
         previous = self.ref.qpos[self.actuated_qpos].copy()
         self._place_legs(feet, root)
         desired = self.ref.qpos[self.actuated_qpos]
@@ -135,9 +137,7 @@ class QuadrupedReferenceWalk:
         inertia = np.zeros((model.nv, model.nv))
         mujoco.mj_fullM(model, data, inertia)
         wrench[3:] += inertia[3:6, 3:6] @ (-100 * data.qpos[4:7] * np.sign(data.qpos[3]) - 8 * data.qvel[3:6])
-        support = self._support_torque(
-            data, (phase < self.cycle.stance_fraction) | (data.time < self.cycle.start), wrench
-        )
+        support = self._support_torque(data, (phase < self.cycle.stance_fraction) | (time < self.cycle.start), wrench)
         dofs = self.actuated_dofs
         torque = (data.qfrc_bias - data.qfrc_spring - support)[dofs] + model.dof_damping[dofs] * (
             desired - previous

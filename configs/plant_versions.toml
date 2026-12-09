@@ -1076,10 +1076,11 @@ observation_schema = "quadrupedal-heading-free/v1"
 # Dibothrosuchus policy interface r10: note 23, above
 # [plants.brachiosaurus_altithorax.anatomical] (SB3-only, the frozen MJX
 # interface core removed).
+# Visual r4 revises the skull roof, cervical armor and deforming axial surface.
 [plants.dibothrosuchus_elaphros.anatomical]
 physics_revision = 4
 policy_interface_revision = 11
-visual_revision = 3
+visual_revision = 4
 observation_schema = "quadrupedal-heading-free/v1"
 
 # Initial training interfaces for the anatomical and Rev B robot variants.
