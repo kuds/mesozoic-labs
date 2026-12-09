@@ -12,7 +12,8 @@ ended more panel seeds early in its 1M archive than the one B′ allows (s50 two
 3069, the two that allowance was set knowing, and s54 also 3057), and seed 50 also fails the critic lean probe (its
 smoothed gap held above 0.02 from 458752 to 1.5M), while its hip pitch DC stayed under 0.4° through 2.4M. Both
 seeds' pads stayed at the statue's level at 1M and 2M on the panel seeds that stood, and both 2M archives pass the
-offline bars. B′'s Then paragraph (§5) now sends the work to arm C (§6), whose own commit says
+offline bars. On a fresh panel, which does not enter the verdicts, the 1M archives ended three and six panel seeds
+early, and the 2M archives none. B′'s Then paragraph (§5) now sends the work to arm C (§6), whose own commit says
 how it answers the early ends. Nothing here changes `main`.
 
 ## 1. The runs
@@ -458,7 +459,13 @@ metatarsal pad shares (right / left; the statue 0.296 / 0.307) and the live ankl
 | B′ s50 | 0.283 / 0.288 | 0.312 / 0.280 | +0.16 / +0.15° |
 | B′ s54 | 0.279 / 0.279 | 0.290 / 0.296 | −0.04 / 0.00° |
 
-The fresh panel's reports (`--seed 7042`) are still being rolled; they do not enter the verdicts.
+On the fresh panel (7042-7081, rolled from the same archives beside the verdicts and not entering them; the
+statue stands on all 40, with pads 0.302 / 0.304), the 1M archives ended more panel seeds early than on 3042-3081:
+s50 three, 7047 (402), 7049 (193) and 7077 (213), with 37 / 37 seeds passing the pad and the duty and coverage bars;
+s54 six, 7044 (209), 7049 (197), 7055 (243), 7067 (254), 7073 (241) and 7077 (309), with 34 / 34. Both 2M archives
+read 40 / 40 / 0. The median pads on the seeds that stood were s50 0.299 / 0.279 at 1M and 0.311 / 0.281 at 2M,
+s54 0.277 / 0.278 and 0.290 / 0.295. No registered archive was rolled on this panel, so it has no registered
+comparison.
 
 **Seed 50's probe.** Its smoothed gap held above 0 from 409600 (the registered sign-only rule's onset, so it
 fails that rule too) and above 0.02 from 458752, which it stayed above for 128 updates, to 1.5M. Its raw gap
@@ -489,12 +496,17 @@ metatarsal pad unloaded (share and duty 0). None of B′'s early ends was traced
 nor did B s43 or A s44; B s44 still ended 3063 and A s43 3069. The B′ seeds also fell more in training at 0.5-1M
 (above), though not at 1-2M (4.3 and 3.7% against B s43 / s44's 1.1 / 5.3%); these comparisons cross the T4 / CPU
 difference and the training seeds (§8). Seed 50 also fails the probe, so the arm's verdict does not rest on the
-allowance; seed 54's rests on it alone.
+allowance; seed 54's rests on it alone. The fresh panel (above) shows the 1M early ends are not confined to the
+panel seeds the allowance was set knowing: both 1M archives also ended more than one there. Of its nine, three
+ended with the right foot light, as on 3063 and 3069 (s50's 7047 and 7077, s54's 7077: 0.10-0.26 of the load), and
+six with the left foot carrying 0.04-0.16 of the load and the left pad unloaded, as on 3057 (s50's 7049 and five
+of s54's six).
 
 **For arm C.** B′ failed on one of the screen's lean readouts, seed 50's critic lean probe, though no lean
 followed (above), and on something else, the early ends of both seeds' 1M archives. Under its Then paragraph the
-work goes to arm C (§6), whose changes aim at drift, and arm C's own commit, which fixes its base and its whole screen (the probe's rule and
-the early-end allowance included) before it trains, says how it answers the early ends.
+work goes to arm C (§6), whose changes aim at drift, and arm C's own commit, which fixes its base and its whole
+screen (the probe's rule and the early-end allowance included) before it trains, says how it answers the early
+ends.
 
 ## 6. Not on this branch
 
