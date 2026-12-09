@@ -14,12 +14,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from environments.dibothrosuchus_elaphros.scripts.measure_anatomy import section
+from environments.shared.paths import REPOSITORY_ROOT
 
 SPECIES = Path(__file__).resolve().parents[1]
-ROOT = SPECIES.parents[1]
 MODEL = SPECIES / "anatomical/assets/dibothrosuchus_elaphros_anatomical.xml"
 BASE = "a9344c940562a17108bf7ddb4d0d84f2b7db32ea"
-VIDEOS = ROOT / "website/static/videos"
+VIDEOS = REPOSITORY_ROOT / "website/static/videos"
 STEM = "dibothrosuchus_elaphros_anatomical_reference_walk"
 VIEWS = {"Side": (90, 0, 1.94), "Front": (180, -2, 1.85), "Three-quarter": (125, -12, 2.0)}
 WIDTH, HEIGHT, FPS = 800, 400, 25
@@ -136,7 +136,9 @@ def neck_corner(model, data, scene):
 
 
 def review_plates(trace, model, out):
-    original = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{BASE}:{MODEL.relative_to(ROOT)}"])
+    original = subprocess.check_output(
+        ["git", "-C", str(REPOSITORY_ROOT), "show", f"{BASE}:{MODEL.relative_to(REPOSITORY_ROOT)}"]
+    )
     before = mujoco.MjModel.from_xml_string(original.decode())
 
     def joints(m):
