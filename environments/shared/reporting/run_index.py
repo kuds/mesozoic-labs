@@ -1276,7 +1276,8 @@ def _nodes(
     from it.  Without *detail* a reused node is known by its record's name
     alone.  A node whose id the model's manifest no longer declares (the
     hunt's ``behavior``, decision D-D59) comes after the declared ones, as
-    ``retired``.
+    ``retired``.  A record named with a retired stage id is no node: it is
+    one warning saying why it does not resolve (decision D-D82 (5)).
     """
     own = dict(stage_dirs)
     records: dict[str, Path] = {}
@@ -1286,6 +1287,11 @@ def _nodes(
             records = {path.name: path for path in sorted(ancestors.iterdir()) if path.is_dir()}
         except OSError as exc:
             warnings.append(f"{ANCESTORS_DIRNAME}/ cannot be listed: {exc}")
+    for name in list(records):
+        note = retired_stage_dir_message(name, within=ANCESTORS_DIRNAME)
+        if note is not None:
+            warnings.append(note)
+            del records[name]
     manifest = _manifest_of(model_id)
     order = [entry.id for entry in manifest.stages] if manifest is not None else []
     ids = [stage_id for stage_id in order if stage_id in own or stage_id in records]
@@ -1514,10 +1520,10 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     that no longer exist or changed size, declared probes a stage lacks, the
     handoff checkpoint and normalization a verdict or an ancestor record
     names that no longer exist, and records that cannot be read; a folder
-    named with a retired stage id is one warning saying why it does not
-    resolve (``stage_manifest.retired_stage_dir_message``, decision D-D82
-    (5)), its files left out of the unclassified one.  Schema
-    :data:`RUN_INDEX_SCHEMA`.
+    or ``ancestors/`` record named with a retired stage id is one warning
+    saying why it does not resolve (``stage_manifest.retired_stage_dir_message``,
+    decision D-D82 (5)), a folder's files left out of the unclassified one.
+    Schema :data:`RUN_INDEX_SCHEMA`.
     """
     run = Path(run_dir).resolve()
     model = Path(model_dir).resolve() if model_dir is not None else model_dir_of(run)

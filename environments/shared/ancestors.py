@@ -518,17 +518,17 @@ def _find_certified_ancestor(
         record_name = f"{ANCESTORS_DIRNAME}/{entry.id}/{ANCESTOR_RECORD_NAME}"
         record_path = run_path / ANCESTORS_DIRNAME / entry.id / ANCESTOR_RECORD_NAME
         reason = f"{run_path} has no stage directory for {entry.id!r} (looked for {', '.join(candidates)})"
-        # A folder or record named with the stage's retired id is explained, never read (decision D-D82 (5)).
-        note = retired_stage_dir_note(run_path, entry.id) or retired_stage_dir_note(
-            run_path, entry.id, within=ANCESTORS_DIRNAME
-        )
-        retired = f"; {note}" if note is not None else ""
         if not record_path.is_file():
+            # A folder or record named with the stage's retired id is explained, never read (decision D-D82 (5)).
+            note = retired_stage_dir_note(run_path, entry.id) or retired_stage_dir_note(
+                run_path, entry.id, within=ANCESTORS_DIRNAME
+            )
+            retired = f"; {note}" if note is not None else ""
             raise AncestorReuseError(reason + (f" and no {record_name} to follow" if follow_records else "") + retired)
         if not follow_records:
             raise AncestorReuseError(
                 f"{reason}; it holds {record_name} for a reuse it made itself, which is not followed here "
-                f"(follow_records=False: only another run's record may stand in for its stage directory){retired}"
+                "(follow_records=False: only another run's record may stand in for its stage directory)"
             )
         return _follow_ancestor_record(
             run_path,

@@ -2475,7 +2475,8 @@ def train(
     A retired stage id (``stage_manifest.RETIRED_STAGE_IDS``) and a stage
     config declaring a retired or renamed gate kind or ``[curriculum]`` key
     (``curriculum.gate_schema.retired_gate_declarations``) are refused before
-    anything is built, naming the replacement (decision D-D82 (5)).
+    anything is built, naming the replacement of a renamed name and the
+    decision that removed a removed one (decision D-D82 (5)).
     """
     stage_start = time.monotonic()
     _validate_post_eval_episodes(post_eval_episodes)

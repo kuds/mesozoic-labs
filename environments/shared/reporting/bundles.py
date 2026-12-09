@@ -365,11 +365,14 @@ def save_result_bundle(
     config_paths = [find_stage_dir(run_path, ref) / "stage_config.json" for ref in ordered_refs]
     missing_configs = [path for path in config_paths if not path.is_file()]
     if missing_configs:
-        # A folder named with a stage's retired id is explained beside the missing configs (decision D-D82 (5)).
+        # A folder named with a stage's retired id is explained beside the missing configs of a stage with no
+        # folder (decision D-D82 (5)); beside the live folder it is neither read nor named.
         notes = [
             f"stage {ref}: {note}"
             for ref, path in zip(ordered_refs, config_paths, strict=True)
-            if not path.is_file() and (note := retired_stage_dir_note(run_path, ref)) is not None
+            if not path.is_file()
+            and not path.parent.is_dir()
+            and (note := retired_stage_dir_note(run_path, ref)) is not None
         ]
         raise ResultBundleError(
             f"result bundle is missing resolved stage configs: {missing_configs}" + "".join(f"; {n}" for n in notes)

@@ -869,14 +869,19 @@ class TestStageConfigExtends:
             "'stance')"
         ) in str(excinfo.value)
 
-    def test_a_config_path_load_under_a_retired_stage_id_is_refused(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize(
+        "body",
+        ['[stage]\nname = "recovery"\n\n[commands]\nmode = "heading"\n', '[stage]\nname = "recovery"\n'],
+        ids=["with-commands", "command-free"],
+    )
+    def test_a_config_path_load_under_a_retired_stage_id_is_refused(self, tmp_path, monkeypatch, body):
         """A ``config_path`` load names its stage by the id it is given; a retired one is refused with
-        ``by_id``'s text before the ``[commands]`` check, which would otherwise read the stage as the old id
-        and could miss the stance's command-free rule (decision D-D60)."""
+        ``by_id``'s text before the file is read, with or without a ``[commands]`` table (whose check would
+        otherwise read the stage as the old id and could miss the stance's command-free rule, decision D-D60)."""
         from environments.shared.stage_manifest import RETIRED_STAGE_IDS, StageManifestError
 
         monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
-        species_dir = self._tree(tmp_path, '[stage]\nname = "recovery"\n\n[commands]\nmode = "heading"\n')
+        species_dir = self._tree(tmp_path, body)
         with pytest.raises(StageManifestError) as excinfo:
             load_stage_config(TYRANNOSAURUS_REX, "old_stance", config_path=str(species_dir / "recovery.toml"))
         assert str(excinfo.value) == (

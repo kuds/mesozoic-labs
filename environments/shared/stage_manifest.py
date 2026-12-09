@@ -145,25 +145,14 @@ RETIRED_RECIPE_LABELS: "dict[str, tuple[str, str, str]]" = {
 #: Stage ids retired by a decision: the old id, mapped to the id that replaced
 #: it and the decision.  Renames only: a node removed with its id keeps that id
 #: reserved instead (``behavior``, decision D-D59), because the runs that
-#: trained it still name it.  A retired id is no alias.  It does not resolve,
+#: trained it still name it.  A retired id is no alias and does not resolve,
 #: under decision D-D33's rule for retired identifiers, so results saved under
-#: it stop resolving (decision D-D82 (6)).  Every place that takes a stage id
-#: refuses it, naming the replacement (:func:`retired_stage_id_message`):
-#: :meth:`StageManifest.by_id` (:func:`refuse_retired_stage_id`), and through
-#: it every stage reference (``resolve``, ``chain_for``, ``stage_dirname``,
-#: ``resolve_stage_key``, ``config.load_stage_config`` and a stage TOML's
-#: ``extends``); ``train_base.train`` and ``config._resolved_stage_id``,
-#: before they index or fall back; :meth:`StageManifest.resolve_behavior`;
-#: the loader, for a manifest that declares one as an id, a
-#: ``warm_start_from`` or a recipe label; the CLI's ``--override``,
-#: ``train --stage`` and ``eval --stage`` and ``evaluation.evaluate``
-#: (:func:`unknown_stage_message`); a behavior recipe's ``parent``; and a
-#: checkpoint's recorded task fingerprint
-#: (``task_fingerprint.validate_declared_parent``).  A run folder or an
-#: ``ancestors/<id>/`` record named with a retired id is explained, never read
-#: (:func:`retired_stage_dir_message`, decision D-D82 (5)).  When a
-#: replacement is itself retired, the pointer follows it, naming the id in use
-#: together with its history.  No id is retired yet: decision D-D82 retires
+#: it stop resolving (decision D-D82 (6)).  :meth:`StageManifest.by_id`, and so
+#: every stage reference, refuses one naming its replacement
+#: (:func:`refuse_retired_stage_id`), as do the entry points that take a stage
+#: id before they reach a manifest; a run folder or ``ancestors/<id>/`` record
+#: named with one is explained, never read (:func:`retired_stage_dir_message`,
+#: decision D-D82 (5)).  No id is retired yet: decision D-D82 retires
 #: ``stance``, ``locomotion`` and ``recovery`` (renamed ``hold``, ``locomote``
 #: and ``recover``) in the change that renames them.
 RETIRED_STAGE_IDS: "dict[str, tuple[str, str]]" = {}
@@ -248,7 +237,7 @@ def refuse_retired_stage_id(owner: object, stage: object) -> None:
     'stance': 'stance' was renamed to 'hold' (decision D-D82); use 'hold'"``,
     so an entry point that takes a stage id before it reaches a manifest
     (``train_base.train`` before it indexes its stage configs,
-    ``config._resolved_stage_id`` before it falls back) gives the same one.
+    ``config.load_stage_config`` given a ``config_path``) gives the same one.
     """
     if isinstance(stage, str) and stage in RETIRED_STAGE_IDS:
         raise StageManifestError(f"{owner} has no stage {stage!r}: {retired_stage_id_message(stage)}")
@@ -270,16 +259,15 @@ def unknown_stage_message(stage_ref: object, available: "Iterable[object]") -> s
 def _check_retired_names() -> None:
     """Refuse retirement tables that could misstate a name: called once at import, and by the tests.
 
-    Each table is checked on its own, then the two together: every name is
-    a valid stage id or label; no chain is a cycle, so each ends in a name
-    in use; no retired id is still reserved or a legacy number's id (a rename
-    replaces it there in the same change, decision D-D82 (2)); a rename is
-    one to one, so a legacy number's earlier names are found by walking
-    back; a name retired both as a stage id and as a recipe label has one
-    pointer; and no chain ends in a name the other table retires, so every
-    pointer is one hop.  Deliberately a raise, not an assert, as
-    ``curriculum.gate_schema``'s import checks are: ``python -O`` strips
-    asserts.
+    Each table is checked on its own, then the two together: every name is a
+    valid stage id or label; no chain is a cycle, so each ends in a name in
+    use; no retired id is still reserved or a legacy number's id (a rename
+    replaces it there in the same change, decision D-D82 (2)); a rename is one
+    to one, so a legacy number names the one id it replaced; a name retired
+    both as a stage id and as a recipe label has one pointer; and no chain
+    ends in a name the other table retires, so every pointer is one hop.
+    Deliberately a raise, not an assert, as ``curriculum.gate_schema``'s
+    import checks are: ``python -O`` strips asserts.
     """
     tables: "dict[str, Mapping[str, tuple[str, ...]]]" = {
         "RETIRED_RECIPE_LABELS": RETIRED_RECIPE_LABELS,
@@ -552,28 +540,16 @@ def _legacy_meaning(stage_id: "str | None") -> str:
 
     ``historically means 'locomotion'`` for an id never renamed, the text the
     refusal has always had, and ``means 'hold' (named 'stance' before decision
-    D-D82)`` for one renamed since, its earlier names oldest first: a legacy
-    number stays with its stage through a rename (decision D-D82 (2)), so the
-    message names the id in use and the names it had.  The earlier names are
-    found by walking :data:`RETIRED_STAGE_IDS` back, which is one to one
-    (:func:`_check_retired_names`).
+    D-D82)`` for one renamed since: a legacy number stays with its stage
+    through a rename (decision D-D82 (2)), so the message names the id in use
+    and the id it replaced (:data:`RETIRED_STAGE_IDS` is one to one,
+    :func:`_check_retired_names`).
     """
-    earlier: list[tuple[str, str]] = []
-    current = stage_id
-    while True:
-        previous = [
-            (old, entry[1])
-            for old, entry in RETIRED_STAGE_IDS.items()
-            if entry[0] == current and all(old != seen for seen, _ in earlier)
-        ]
-        if not previous:
-            break
-        earlier.insert(0, previous[0])
-        current = previous[0][0]
+    earlier = [(old, decision) for old, (new, decision) in RETIRED_STAGE_IDS.items() if new == stage_id]
     if not earlier:
         return f"historically means {stage_id!r}"
-    named = " and ".join(f"{old!r} before decision {decision}" for old, decision in earlier)
-    return f"means {stage_id!r} (named {named})"
+    old, decision = earlier[0]
+    return f"means {stage_id!r} (named {old!r} before decision {decision})"
 
 
 def load_stage_manifest(model_id: ModelId, configs_dir: "Path | str | None" = None) -> StageManifest:
@@ -895,13 +871,16 @@ def find_stage_dir(run_path: "Path | str", stage: "int | str") -> "Path":
     Returns the first directory that exists; when none does, returns the
     historical name so callers' missing-file errors keep reading the way
     they always have.  A folder named with a retired stage id is never
-    found; :func:`retired_stage_dir_note` explains it (decision D-D82 (5)).
+    found; :func:`retired_stage_dir_note` explains it, and a retired stage id
+    itself is refused naming its replacement (:class:`StageManifestError`,
+    decision D-D82 (5) and (6)).
     """
     root = Path(run_path)
     if isinstance(stage, int) and not isinstance(stage, bool):
         legacy_name = f"stage{stage}"
         stage_id = LEGACY_STAGE_IDS.get(stage)
     elif isinstance(stage, str):
+        refuse_retired_stage_id(f"run {str(root)!r}", stage)
         legacy_name = stage
         stage_id = stage
     else:
@@ -972,8 +951,10 @@ def stage_ref_from_dirname(name: str, *, model_id: "ModelId | None" = None) -> "
     return None
 
 
-#: train()'s single-stage directory suffix (``01_stance_20261201_120000``),
-#: which comes off before a folder name is read, as evaluation strips it.
+#: train()'s default single-stage directory is ``{stage_dirname}_{timestamp}``
+#: ("02_recovery_20260821_142144") — the timestamp must come off before the
+#: component can be recognized as an id-based stage directory (here and in
+#: ``evaluation``'s stage auto-detection).
 _RUN_TIMESTAMP_SUFFIX = re.compile(r"_\d{8}_\d{6}$")
 
 
@@ -997,13 +978,14 @@ def _retired_stage_folder_message(shown: str, stage_id: str) -> str:
     )
 
 
-def retired_stage_dir_message(name: str) -> "str | None":
+def retired_stage_dir_message(name: str, *, within: "str | None" = None) -> "str | None":
     """Why a folder named with a retired stage id does not resolve, or None for any other name.
 
     For ``01_stance`` once decision D-D82 retires ``stance`` it reads
     ``"folder '01_stance' predates the rename of its stage id, so it does
     not resolve: 'stance' was renamed to 'hold' (decision D-D82); results
     saved under a retired stage id are not migrated"`` (decision D-D82 (5)).
+    With *within* (``"ancestors"``) the folder is named ``within/<name>``.
     Callers use it after their own lookup failed: :func:`stage_ref_from_dirname`
     still returns None for such a name and :func:`find_stage_dir` never finds
     it, as no reader accepts both names (decision D-D82 (6)).
@@ -1011,7 +993,9 @@ def retired_stage_dir_message(name: str) -> "str | None":
     if not isinstance(name, str):
         return None
     stage_id = _retired_stage_dirname(name)
-    return None if stage_id is None else _retired_stage_folder_message(name, stage_id)
+    if stage_id is None:
+        return None
+    return _retired_stage_folder_message(f"{within}/{name}" if within is not None else name, stage_id)
 
 
 def retired_stage_dir_note(run_path: "Path | str", stage: "int | str", *, within: "str | None" = None) -> "str | None":

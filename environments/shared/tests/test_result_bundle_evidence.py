@@ -1718,7 +1718,8 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
     tmp_path: Path, stable_provenance: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Decision D-D82 (5): a run whose only folder for a stage is named with that stage's retired id is refused
-    naming the rename, at publication and when the bundle is written.  Synthetic names: no committed id moves."""
+    naming the rename, at publication and when the bundle is written; beside the stage's live folder, an old one
+    is neither read nor named.  Synthetic names: no committed id moves."""
     from environments.shared import stage_manifest
 
     from .result_bundle_helpers import _legacy_stage_dirname
@@ -1733,6 +1734,9 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
         "stage 1: folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
         "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
     )
+    (run_dir / "01_old_stance").mkdir()
+    validate_evaluation_evidence(run_dir, summary, provenance)
+    (run_dir / "01_old_stance").rmdir()
     (run_dir / "stage1").rename(run_dir / "01_old_stance")
     with pytest.raises(ResultBundleError) as refused:
         validate_evaluation_evidence(run_dir, summary, provenance)
@@ -1761,3 +1765,20 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
             run_id="velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-test",
         )
     assert str(refused.value).endswith(f"; {note}")
+
+    live = tmp_path / "live"
+    stage_results, stage_configs = _complete_bundle_inputs(live, algorithm="PPO")
+    (live / "01_old_stance").mkdir()
+    (live / "stage2" / "stage_config.json").unlink()
+    with pytest.raises(ResultBundleError, match="result bundle is missing resolved stage configs") as refused:
+        _save_bundle(live, stage_results, stage_configs)
+    assert "predates the rename" not in str(refused.value)
+    # The same stage's live folder, missing only its config: the old folder beside it is not blamed.
+    (live / "stage2" / "stage_config.json").write_text("{}\n", encoding="utf-8")
+    (live / "stage1" / "stage_config.json").unlink()
+    with pytest.raises(ResultBundleError, match="result bundle is missing resolved stage configs") as refused:
+        _save_bundle(live, stage_results, stage_configs)
+    assert "predates the rename" not in str(refused.value)
+    stage_results, stage_configs = _complete_bundle_inputs(tmp_path / "written", algorithm="PPO")
+    (tmp_path / "written" / "01_old_stance").mkdir()
+    assert _save_bundle(tmp_path / "written", stage_results, stage_configs)["summary"].is_file()

@@ -17,7 +17,7 @@ from .model_id import ModelId
 from .plant_contract import PlantIdentity
 from .policy_loading import load_sb3_model
 from .species_names import model_display_name
-from .stage_manifest import stage_display_name, stage_label, unknown_stage_message
+from .stage_manifest import _RUN_TIMESTAMP_SUFFIX, stage_display_name, stage_label, unknown_stage_message
 
 
 def replay_seed(seed: int, stage: "int | str") -> int:
@@ -538,10 +538,6 @@ def _merge_pad_columns(
             logger.warning("Could not detach the replay's floor-truth recorder.", exc_info=True)
 
 
-#: train()'s default single-stage directory is ``{stage_dirname}_{timestamp}``
-#: ("02_recovery_20260821_142144") — the timestamp must come off before the
-#: component can be recognized as an id-based stage directory.
-_RUN_TIMESTAMP_SUFFIX = re.compile(r"_\d{8}_\d{6}$")
 #: ``stage{N}`` must match as a whole token: a raw substring scan reads
 #: "stage1" inside "stage1b"/"stage10" and misclassifies the checkpoint.
 _PATH_TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9]+")
@@ -674,10 +670,15 @@ def evaluate(
     training seed, and before the first reset — so every episode is drawn
     from one deterministic stream (see :data:`DEFAULT_EVAL_SEED`).
 
-    A checkpoint whose deepest stage folder is named with a retired stage id
-    is refused when its stage is auto-detected, saying why the folder does
-    not resolve, and an explicit retired *stage* is refused naming its
-    replacement, both before any environment is built (decision D-D82 (5)).
+    When the stage is auto-detected, the deepest path component that names a
+    stage decides: a folder named with a retired stage id is refused, saying
+    why it does not resolve, while a file name carrying the legacy
+    ``stage{N}`` token (the final and periodic checkpoints,
+    ``stage1_final.zip``, prefixes decision D-D82 (2) keeps) is still read
+    from that token, so under such a folder only ``best_model`` and
+    ``robust_best_model`` are refused.  An explicit retired *stage* is refused
+    naming its replacement.  Both refusals come before any environment is
+    built (decision D-D82 (5)).
     """
     from .metrics import LocomotionMetrics
     from .metrics import env_dt as _env_dt

@@ -438,7 +438,7 @@ RETIRED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {
 #: Gate kinds renamed by a decision: the old kind, mapped to the registered kind
 #: that replaced it and the decision.  They are refused like a removed kind
 #: (:func:`retired_gate_declarations`), but the refusal names the replacement.
-#: No reader accepts both names (decision D-D82 (5)), so a stage declares the
+#: No reader accepts both names (decision D-D82 (6)), so a stage declares the
 #: new kind, and a frozen record that declares the old one is not re-read under
 #: it.  The replacement must be registered (checked at import), so a kind
 #: renamed twice would need its entry chained, as ``stage_manifest``'s tables

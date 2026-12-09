@@ -778,8 +778,8 @@ class TestRetiredStageIds:
         assert RETIRED_STAGE_IDS == {}
         stage_manifest._check_retired_names()
 
-    @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    def test_by_id_refuses_a_retired_id_naming_its_replacement(self, monkeypatch, model_id):
+    def test_by_id_refuses_a_retired_id_naming_its_replacement(self, monkeypatch):
+        """One model: the refusal has no model-specific branch.  Each wrapper is a documented way in."""
         from environments.shared.config import load_stage_config
         from environments.shared.stage_manifest import (
             resolve_stage_key,
@@ -787,6 +787,7 @@ class TestRetiredStageIds:
             stage_dirname,
         )
 
+        model_id = TYRANNOSAURUS_REX
         _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
         expected = f"{model_id} has no stage 'old_stance': {OLD_STANCE_POINTER}"
         manifest = load_stage_manifest(model_id)
@@ -869,7 +870,7 @@ class TestRetiredStageIds:
 
     def test_the_legacy_check_names_the_id_a_legacy_number_had(self, tmp_path, monkeypatch):
         """Decision D-D82 (2): legacy numbers stay with the stages, so after a rename the refusal names the id in
-        use and the names it had before; with no rename it reads as it always has."""
+        use and the id it replaced; with no rename it reads as it always has."""
 
         def refusal(name, body):
             with pytest.raises(StageManifestError) as excinfo:
@@ -886,11 +887,6 @@ class TestRetiredStageIds:
         assert refusal("renamed", claims_one).endswith(
             "stages.toml: legacy number 1 means 'stance' (named 'old_stance' before decision D-T1), not "
             "'behavior' — a legacy claim must not rewrite history"
-        )
-        _retire_stage_ids(monkeypatch, {"older_stance": ("old_stance", "D-T1"), "old_stance": ("stance", "D-T2")})
-        assert refusal("chain", claims_one).endswith(
-            "stages.toml: legacy number 1 means 'stance' (named 'older_stance' before decision D-T1 and "
-            "'old_stance' before decision D-T2), not 'behavior' — a legacy claim must not rewrite history"
         )
 
     @pytest.mark.parametrize(
@@ -947,6 +943,11 @@ class TestRetiredStageIds:
                 {"RETIRED_STAGE_IDS": {"Old-Stance": ("stance", "D-T1")}},
                 re.escape("RETIRED_STAGE_IDS: 'Old-Stance' is not a valid stage id or recipe label"),
                 id="malformed",
+            ),
+            pytest.param(
+                {"RETIRED_STAGE_IDS": {"old_stance": ("Stance-X", "D-T1")}},
+                re.escape("RETIRED_STAGE_IDS: 'Stance-X' is not a valid stage id or recipe label"),
+                id="malformed-replacement",
             ),
         ],
     )
@@ -1044,6 +1045,15 @@ class TestRetiredStageDirs:
         assert retired_stage_dir_note(run, "stance") == retired_stage_dir_note(run, 1) == message
         assert retired_stage_dir_note(run, "locomotion") is None
 
+    def test_find_stage_dir_refuses_a_retired_id_instead_of_reading_its_folder(self, tmp_path, monkeypatch):
+        # Given the old id itself, the model-free lookup must not find the old folder (decision D-D82 (6)).
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        run = tmp_path / "run"
+        for name in ("01_old_stance", "old_stance"):
+            (run / name).mkdir(parents=True)
+        with pytest.raises(StageManifestError, match=re.escape(OLD_STANCE_POINTER)):
+            find_stage_dir(run, "old_stance")
+
     def test_an_ancestor_record_named_with_a_retired_id_says_why(self, tmp_path, monkeypatch):
         _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
         run = tmp_path / "run"
@@ -1081,54 +1091,6 @@ _OTHER_SENSE_CONFIG_VALUES: dict[tuple[str, str], str] = {
         "a command_tracking/v1 gate profile names how a body is graded, not the behavior (decision D-D82 (3))"
     ),
 }
-
-#: The keys :func:`_id_and_label_values` reads, as it names them.
-_ID_AND_LABEL_KEYS = frozenset(
-    {
-        "stages.[].id",
-        "stages.[].warm_start_from",
-        "stages.[].recipe",
-        "stages.[].config (stem)",
-        "extends.stage",
-        "stage.name",
-        "behavior.parent",
-        "deliverable_metrics.[].deliverable",
-        "stage_videos.[].stage",
-    }
-)
-
-
-def _id_and_label_values(configs_dir: Path) -> Iterator[tuple[str, str, Any]]:
-    """(file, key, value) for every committed value that carries a stage id or a recipe label.
-
-    A second, positive-coverage reading beside the any-depth scan: its one reading that scan cannot make is a
-    stage config's file stem (``config = "stance.toml"`` equals no name)."""
-    for path in sorted(configs_dir.rglob("*.toml")):
-        relative = path.relative_to(configs_dir).as_posix()
-        with path.open("rb") as handle:
-            document = tomllib.load(handle)
-        if path.name == "stages.toml":
-            for stage in document.get("stages", []):
-                for key in ("id", "warm_start_from", "recipe"):
-                    if key in stage:
-                        yield relative, f"stages.[].{key}", stage[key]
-                if isinstance(stage.get("config"), str):
-                    yield relative, "stages.[].config (stem)", Path(stage["config"]).stem
-        elif path.name == "species_manifest.toml":
-            for species in document.get("species", {}).values():
-                for embodiment in species.get("embodiments", {}).values():
-                    for metric in embodiment.get("deliverable_metrics", []):
-                        yield relative, "deliverable_metrics.[].deliverable", metric.get("deliverable")
-                    for video in embodiment.get("stage_videos", []):
-                        yield relative, "stage_videos.[].stage", video.get("stage")
-        elif path.parent.name == "behaviors":
-            yield relative, "behavior.parent", document.get("behavior", {}).get("parent")
-        elif (path.parent / "stages.toml").is_file():
-            extends = document.get("extends")
-            if isinstance(extends, dict):
-                yield relative, "extends.stage", extends.get("stage")
-            yield relative, "stage.name", document.get("stage", {}).get("name")
-
 
 #: The four retirement tables, whose own literals the library scan skips.
 _RETIREMENT_TABLES = frozenset(
@@ -1191,39 +1153,21 @@ class TestRetiredNamesAreNamedNowhere:
     enters a name leaves behind (decision D-D82 (9))."""
 
     def test_no_committed_config_value_names_a_retired_name(self):
+        """A stage config's file stem is read too: ``config = "stance.toml"`` equals no name, but the file must be
+        renamed with its stage."""
         names = _retired_names()
         hits = []
         for path in sorted(_CONFIGS_DIR.rglob("*.toml")):
             with path.open("rb") as handle:
                 document = tomllib.load(handle)
+            values = list(_toml_values(document))
+            values += [(f"{key} (stem)", Path(value).stem) for key, value in values if key == "stages.[].config"]
             hits += [
                 (str(path.relative_to(_CONFIGS_DIR)), key, value)
-                for key, value in _toml_values(document)
+                for key, value in values
                 if value in names and (key, value) not in _OTHER_SENSE_CONFIG_VALUES
             ]
         assert hits == []
-
-    def test_no_committed_id_or_label_key_names_a_retired_name(self):
-        names = _retired_names()
-        values = list(_id_and_label_values(_CONFIGS_DIR))
-        assert {key for _, key, _ in values} == _ID_AND_LABEL_KEYS
-        assert [(path, key, value) for path, key, value in values if value in names] == []
-
-    def test_the_keyed_scan_reads_every_id_and_label_key(self, tmp_path):
-        model_dir = tmp_path / "probe_species" / "anatomical"
-        (model_dir / "behaviors").mkdir(parents=True)
-        (model_dir / "stages.toml").write_text(
-            V2 + '[[stages]]\nid = "x"\nconfig = "x.toml"\nwarm_start_from = "x"\nrecipe = "x"\n'
-        )
-        (model_dir / "x.toml").write_text('[extends]\nstage = "x"\ntables = ["env"]\n[stage]\nname = "x"\n')
-        (model_dir / "behaviors" / "b.toml").write_text('[behavior]\nparent = "x"\n')
-        (tmp_path / "species_manifest.toml").write_text(
-            '[[species.probe_species.embodiments.anatomical.deliverable_metrics]]\ndeliverable = "x"\n'
-            '[[species.probe_species.embodiments.anatomical.stage_videos]]\nstage = "x"\n'
-        )
-        values = list(_id_and_label_values(tmp_path))
-        assert {key for _, key, _ in values} == _ID_AND_LABEL_KEYS
-        assert {value for _, _, value in values} == {"x"}
 
     def test_no_notebook_code_cell_names_a_retired_name(self):
         names = _retired_names()

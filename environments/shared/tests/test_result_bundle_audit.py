@@ -1576,9 +1576,15 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
     tmp_path: Path, stable_provenance: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Decision D-D82 (5): the audit of a bundle whose only folder for a stage is named with that stage's retired
-    id says why the folder does not resolve, beside the missing paths.  Synthetic names: no committed id moves."""
+    id says why the folder does not resolve, once: through the evidence check for a publishable bundle, through
+    its own lookup of the stage's paths for one that is not.  Beside the live folder an old one is never named.
+    Synthetic names: no committed id moves."""
     from environments.shared import stage_manifest
 
+    note = (
+        "stage 1: folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
+        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+    )
     run_dir = tmp_path / "run"
     _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
     assert audit_result_bundle(run_dir)["errors"] == []
@@ -1590,7 +1596,17 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
     write_artifact_manifest(run_dir, status="complete")
     report = audit_result_bundle(run_dir)
     assert report["status"] == "canonical-conflict"
-    assert (
-        "stage 1: folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
-        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
-    ) in report["errors"]
+    assert report["errors"].count(note) == 1
+    # Not publishable: a complete manifest without summary.json, which the evidence check never reads.
+    (run_dir / "summary.json").unlink()
+    write_artifact_manifest(run_dir, status="complete")
+    errors = audit_result_bundle(run_dir)["errors"]
+    assert "complete bundle is missing summary.json" in errors
+    assert errors.count(note) == 1
+    # The live folder back beside an empty old one: the stage resolves, and the old folder is not named.
+    (run_dir / "01_old_stance").rename(run_dir / "stage1")
+    (run_dir / "01_old_stance").mkdir()
+    write_artifact_manifest(run_dir, status="complete")
+    errors = audit_result_bundle(run_dir)["errors"]
+    assert "complete bundle is missing summary.json" in errors
+    assert not [error for error in errors if "predates the rename" in error]

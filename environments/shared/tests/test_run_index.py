@@ -504,6 +504,28 @@ def test_a_folder_named_with_a_retired_stage_id_is_explained_not_unclassified(tm
     assert [node["id"] for node in index["summary"]["nodes"]] == ["stance"]
 
 
+def test_an_ancestor_record_named_with_a_retired_stage_id_is_explained_not_read(tmp_path, _retired_old_stance):
+    """Decision D-D82 (5): an ``ancestors/<id>/`` record named with a retired id is no node (no row, no "declares
+    no such node" note), and the index says why in one warning."""
+    from .result_bundle_helpers import _write_ancestor_record
+
+    model_id = COMPSOGNATHUS_LONGIPES_ROBOT
+    run_dir = _run(tmp_path / "logs", model_id)
+    _provenance(run_dir, model_id)
+    _write_ancestor_record(run_dir, 1, model_id=model_id, source_run_dir=run_dir.parent / "20261120_090000")
+    (run_dir / "ancestors" / "stance").rename(run_dir / "ancestors" / "old_stance")
+    index = run_index.build_run_index(run_dir)
+    assert [node["id"] for node in index["summary"]["nodes"]] == []
+    note = (
+        "folder 'ancestors/old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
+        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+    )
+    assert index["warnings"].count(note) == 1
+    page = run_index.render_run_report(run_dir, index=index)
+    assert f"- {note}" in page
+    assert "old_stance`: the model's stage manifest declares no such node" not in page
+
+
 def test_a_run_holding_only_retired_stage_folders_is_still_a_run(tmp_path, monkeypatch):
     """A run from before result bundles is recognised by its stage folders; one named with a retired id
     counts, so the run is listed (with the warning above) rather than dropped."""

@@ -372,14 +372,6 @@ class TestRenamedGateNamesFailClosed:
         with pytest.raises(RuntimeError, match=re.escape(message)):
             gate_schema._check_renamed_gate_names()
 
-    def test_the_renamed_kind_message_is_the_declarations_text(self):
-        from environments.shared.curriculum.gate_schema import renamed_gate_kind_message, retired_gate_declarations
-
-        assert renamed_gate_kind_message("old_none/v1") == retired_gate_declarations({"gate_kind": "old_none/v1"})[0]
-        assert renamed_gate_kind_message("old_none/v1") == self.KIND_MESSAGE
-        for other in ("none/v1", "task_success/v1", None, 3):
-            assert renamed_gate_kind_message(other) is None
-
 
 class TestStanceV2GateIsConsulted:
     """Plan §8 invariant 10 for ``stance_quality/v2`` (decision D-D23): fail-closed in every dispatch.

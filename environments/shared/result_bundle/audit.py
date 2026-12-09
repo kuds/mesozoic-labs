@@ -409,9 +409,10 @@ def audit_result_bundle(
                 for stage in ordered_stage_refs:
                     stage_dir_name = find_stage_dir(run_path, stage).name
                     # A folder named with the stage's retired id is explained beside the missing paths (decision
-                    # D-D82 (5)).
+                    # D-D82 (5)); a publishable bundle's evidence check below gives the same note.
                     if (
-                        not (run_path / stage_dir_name).is_dir()
+                        not publishable
+                        and not (run_path / stage_dir_name).is_dir()
                         and (note := retired_stage_dir_note(run_path, stage)) is not None
                     ):
                         errors.append(f"stage {stage}: {note}")
