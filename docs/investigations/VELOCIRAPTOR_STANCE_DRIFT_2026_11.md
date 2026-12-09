@@ -522,6 +522,10 @@ ends.
     pulls back more weakly than the 0.5 / 0.20 term does.
   - a window-aggregated pad-load term on the Compsognathus `support_geom_coverage_weight` model, opt-in, sized
     against the +172 noise trade and calibrated on the deterministic and noisy statue.
+
+  A draft plan for arm C (2026-12-09, not yet agreed) is in `velociraptor_stance_2026_11/ARM_C_PLAN.md`. It puts
+  the pad-load term on arm A's recipe, leaves the broad component out, runs arm B's training beside it on new seeds,
+  and lists corrections to this section and to §2 and §8. `TELEMETRY.md` beside it ranks the logging that would help.
 - **Telemetry.** The in-training floor-truth screen returns early for feet without a box sole
   (`eval_diagnostics._begin_pad_capture`), so the `screen_v2_*` counts never reach the raptor's
   `gate_progress.npz`. They would have flagged the pad lift live at 0.5-1M.
