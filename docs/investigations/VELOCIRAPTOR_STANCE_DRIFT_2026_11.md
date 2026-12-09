@@ -1,14 +1,15 @@
 # Velociraptor stance: the forward-lean drift and the leg-term screens
 
-**Date:** 2026-11-29 (the analysis of 2026-11-28 and 2026-11-29); screen results 2026-12-08
+**Date:** 2026-11-29 (the analysis of 2026-11-28 and 2026-11-29); screen results 2026-12-08; B′ results 2026-12-09
 
 **Status:** the registered screen (§5) is judged: **both arms fail**, every seed under the judge fixed before
 launch ([velociraptor_stance_2026_11/screen_judge.py](velociraptor_stance_2026_11/screen_judge.py)). Arm A fails
 on a left-right drift that unloads the right pad, which the decision rule sends to arm C (§6). Arm B shows no pad
 drift through 2M; it fails on the probe's sign-only hold near a zero gap (s44) and on one real early fall in
-three of its four archives, on reset seeds 3063 and 3069, which it outgrows by 2-3M. An amended screen B′ for arm
-B, written after those results, is committed on the branch `claude/peaceful-mccarthy-6as9qx` before any of its
-seeds train; its runs are **not yet launched**. Nothing here changes `main`.
+three of its four archives, on reset seeds 3063 and 3069, which it outgrows by 2-3M. The amended screen B′ for
+arm B, written after those results and committed before its seeds trained, **fails too**: seed 50's critic
+prefers the lean pose from 0.46M (the probe), though no physical lean followed by 2.4M; seed 54 passes every live readout, and its offline reports are pending.
+The decision rule now sends the work to arm C (§6). Nothing here changes `main`.
 
 ## 1. The runs
 
@@ -415,10 +416,51 @@ where the registered result already points. Arm C's changes aim at drift; if B�
 early end in an archive, a fall share), arm C's own commit, which fixes its base and screen before it trains, says
 how it answers that failure.
 
+### Results of B′ (2026-12-09)
+
+Both seeds trained from 62397966 with four environments, on Colab T4 GPU runtimes (the registered seeds ran on
+CPU), at 255-267 steps/s, and were judged with the judge at 900e5eed. **B′ fails:** seed 50 fails the critic lean
+probe, and the arm passes only if both seeds pass. So arm B goes no further, and arm C (§6) is next.
+
+| Readout (FAIL if) | s50 | s54 |
+|---|---|---|
+| Critic lean onset, gap > 0.02 (before 1M) | 458752 **FAIL** | none |
+| Hip pitch DC at 1M (above 2°) | 0.29 | 0.32 |
+| Worse ankle DC at 1M (below −1°) | −0.24 | −0.30 |
+| CoM fore-aft, truncated episodes, 0.5-1M (above 0.075 m) | 0.064 | 0.063 |
+| Training falls 0.5-1M / 1-2M (above 18.7 / 7.8%) | 11.5 / 4.3% | 8.4 / 3.7% |
+| Offline 1M: seeds with pad ≥ 0.15 / duty and coverage on the seeds that stood / early ends (at most 1) | pending | pending |
+| Offline 2M, the same | pending | pending |
+| Seed verdict | FAIL | INCOMPLETE (offline pending) |
+
+The offline reports of both seeds' 1M and 2M archives (on the panel 3042, and on the fresh panel 7042 beside
+it) are being rolled; this section records them when they finish. They cannot change B′'s verdict.
+
+**Seed 50's probe.** Its smoothed gap passed 0 at 409600 and 0.02 at 458752, and stayed above 0.02 for 128
+updates, to 1.5M. Its raw gap averaged +0.038 over 0.5-1M, +0.032 over 1-1.5M and +0.014 over 1.5-2M: a steady
+preference for the lean pose, about a fifth of the control's +0.17 to +0.19, that faded after 1.5M. It is not
+the near-zero hold B′'s margin was set against (§5, The critic probe's sign-only rule). Seed 54's gap stayed below
+zero throughout (raw −0.034, −0.033 and −0.066 over the same windows), like B s43's.
+
+**No physical lean followed** by 2.4M, the last evaluation seed 50's session wrote: from 1M to 2M its hip pitch DC
+stayed at 0.19-0.32°, its worse ankle at −0.29 to −0.10° and its ankle L−R within −0.16 to +0.28°, against the
+control's hip lean of 6° at 1M. Seed 54's were 0.25-0.36°, −0.30 to −0.09° and ±0.21°.
+
+**Seed 50 fell more early on.** At 0.5-1M 11.5% of its training episodes ended in falls (tilt 27, skull low 24,
+nosedive 12), against 8.4% for s54 and 3.3 / 6.5% for B s43 / s44, under the 18.7% bar; at 1-2M 4.3%. Both seeds'
+evaluations ended one to five of 40 episodes early at most points from 0.2-0.3M to 1.3-1.5M, and none after 1.5M
+(s50) or one at 2.2M and 2.3M (s54); seed 50's notebook flagged the 92.5% full-horizon plateau at 0.6M and 1.2M.
+
+**For arm C.** B′ failed on the probe, the screen's lean readout, without the posture following. Arm C's commit,
+which fixes its base and its screen before it trains, has to say whether a critic lean of this size without a
+physical lean should fail it, and its base (arm A, or arm B with mirror-KL) can weigh that arm B's three seeds with
+a probe below +0.02 (s43, s44, s54) showed no drift through 2M.
+
 ## 6. Not on this branch
 
-- **Arm C.** The registered screen's arm A result points here (§5, Results); it waits on B′. Its base (arm A, or
-  arm B with mirror-KL) and the screen that judges it are to be fixed in its own commit before it trains. Arm A
+- **Arm C.** The registered screen's arm A result points here (§5, Results), and B′ failed (§5, Results of B′),
+  so it is next. Its base (arm A, or arm B with mirror-KL) and the screen that judges it are to be fixed in its own
+  commit before it trains. Arm A
   drifted left-right rather than forward: the pad-load term below aims at the pad it unloaded, the broad component
   at a forward lean it did not show. Two changes, both needing code:
   - the leg term's broad component: `leg_home_pose_broad_fraction = 0.25`, `leg_home_pose_broad_scale = 6.0`. That
@@ -473,5 +515,8 @@ The impulse probe's default grid is above anything the raptor survives (the stat
 - Each training seed's four environments are seeded seed to seed + 3, so the registered screens' seeds 43 and 44
   shared environment seeds with each other and with the controls (42-49). B′'s 50 and 54 (50-57) and the certify
   seeds 58 and 62 (58-65) share none, at four environments.
+- The B′ seeds trained on T4 GPU runtimes and the registered seeds on CPU runtimes, so the policy updates ran on
+  different hardware. Seed 54 on the same hardware showed no lean preference, so the hardware does not explain
+  seed 50's.
 - No live readout watches the ankle split, which is how arm A drifted; the worse-ankle readout reads the 1M
   evaluation only.
