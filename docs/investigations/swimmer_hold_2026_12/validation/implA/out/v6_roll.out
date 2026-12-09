@@ -1,0 +1,10 @@
+today_model_gravcomp_1-delta   roll10  F [   0.       0.    -139.406] N  |tau_root|   36.753  tau_root [  0.126 -36.753  -0.   ]  |tau_dryCOM| 6.04e-12 N m   |tau_wetCOM| 0.000
+today_model_gravcomp_1-delta   pitch10 F [   0.       0.    -139.406] N  |tau_root|   36.069  tau_root [ -0.    -36.069  -0.   ]  |tau_dryCOM| 6.98e-12 N m   |tau_wetCOM| 0.000
+today_model_gravcomp_1-delta   yaw10   F [   0.       0.    -139.406] N  |tau_root|   36.753  tau_root [  6.382 -36.194   0.   ]  |tau_dryCOM| 4.76e-12 N m   |tau_wetCOM| 0.000
+complete                       roll10  F [   0.       0.    -139.406] N  |tau_root|   36.753  tau_root [  0.126 -36.753   0.   ]  |tau_dryCOM| 1.64e-12 N m   |tau_wetCOM| 9.164
+complete                       pitch10 F [   0.       0.    -139.406] N  |tau_root|   36.069  tau_root [  0.    -36.069   0.   ]  |tau_dryCOM| 1.08e-12 N m   |tau_wetCOM| 9.050
+complete                       yaw10   F [   0.       0.    -139.406] N  |tau_root|   36.753  tau_root [  6.382 -36.194   0.   ]  |tau_dryCOM| 7.94e-12 N m   |tau_wetCOM| 9.164
+complete_without_couple        roll10  F [   0.       0.    -139.406] N  |tau_root|   35.708  tau_root [  0.127 -35.707   0.   ]  |tau_dryCOM| 1.05e+00 N m   |tau_wetCOM| 8.119
+complete_without_couple        pitch10 F [   0.       0.    -139.406] N  |tau_root|   35.038  tau_root [  0.    -35.038   0.   ]  |tau_dryCOM| 1.03e+00 N m   |tau_wetCOM| 8.019
+complete_without_couple        yaw10   F [   0.       0.    -139.406] N  |tau_root|   35.707  tau_root [  6.201 -35.165   0.   ]  |tau_dryCOM| 1.05e+00 N m   |tau_wetCOM| 8.119
+expected net weight 0.005*M_dry*g = 139.40633094305406

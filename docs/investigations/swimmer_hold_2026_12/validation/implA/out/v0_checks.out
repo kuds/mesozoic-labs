@@ -1,0 +1,15 @@
+arrays differing (added_mass=False): []
+dry total 2842.1270324781663 water total 2936.4386515092615
+  mantle                       water  1212.11 kg  COM shift [0.012805 0.       0.000116]  triangle_ok True
+  left_fin                     water   395.73 kg  COM shift [0. 0. 0.]  triangle_ok False
+  right_fin                    water   395.73 kg  COM shift [0. 0. 0.]  triangle_ok False
+  long_arm_section_1_0         water    49.74 kg  COM shift [0. 0. 0.]  triangle_ok True
+bodies with COM shift: ['mantle']
+bodies without an ellipsoid-fluid geom but with geoms: []
+animal dry COM [-0.26363782  0.          0.00518774]  COM incl. water [-0.19790214  0.          0.00622128]  dry_com() on complete: [-2.63637823e-01 -4.21881518e-18  5.18773918e-03]
+velocity terms: max |qfrc_fluid(base)-qfrc_fluid(complete)| / max|qfrc_fluid| = 1.087771491304258e-15
+step(False)==mj_step: True  step1+step2==step: True
+added_mass=False delta=0.0: 264.3 us/step
+added_mass=False delta=0.005: 239.4 us/step
+added_mass=True delta=0.0: 323.3 us/step
+added_mass=True delta=0.005: 319.1 us/step

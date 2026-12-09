@@ -1,0 +1,88 @@
+{
+ "model_arrays_identical": true,
+ "timestep_factor_1.0": {
+  "all_bitwise": true,
+  "trials": {
+   "locked": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 2.7755575615628914e-16,
+    "yaw_deg": -7.321718723749461e-16
+   },
+   "straight": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 2.4061339838992946,
+    "yaw_deg": 1.1626721503727646e-15
+   },
+   "left": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 1.7973791362197968,
+    "yaw_deg": 20.534728908127303
+   },
+   "right": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 1.797379136219796,
+    "yaw_deg": -20.534728908127324
+   }
+  },
+  "validator_passed": true,
+  "validator_checks": {
+   "no_contacts": true,
+   "locked_fins_stay_at_rest": true,
+   "no_fluid_no_propulsion": true,
+   "straight_progress": true,
+   "straight_course": true,
+   "left_turn": true,
+   "right_turn": true
+  }
+ },
+ "timestep_factor_0.125": {
+  "all_bitwise": true,
+  "trials": {
+   "locked": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 2.7755575615628914e-16,
+    "yaw_deg": -1.354893630668968e-15
+   },
+   "straight": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 2.3931901711413905,
+    "yaw_deg": 1.804804558418659e-15
+   },
+   "left": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 1.7834809989839036,
+    "yaw_deg": 20.514859209688566
+   },
+   "right": {
+    "qpos_trace_bitwise_equal": true,
+    "metrics_equal_to_run_validation": true,
+    "forward_m": 1.7834809989839033,
+    "yaw_deg": -20.514859209688556
+   }
+  },
+  "validator_passed": true,
+  "validator_checks": {
+   "no_contacts": true,
+   "locked_fins_stay_at_rest": true,
+   "no_fluid_no_propulsion": true,
+   "straight_progress": true,
+   "straight_course": true,
+   "left_turn": true,
+   "right_turn": true
+  }
+ },
+ "timing_us_per_step": {
+  "mj_step": 244.79782166599762,
+  "amB.step added_mass=False": 233.57842600065246,
+  "amB.step refresh every step": 642.6328603338334,
+  "amB.step refresh every 25 steps": 264.89986266824417,
+  "joint_added_mass alone": 363.018418665888
+ }
+}

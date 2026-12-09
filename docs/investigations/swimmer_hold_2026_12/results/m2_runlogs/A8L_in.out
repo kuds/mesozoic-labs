@@ -1,0 +1,31 @@
+=== A8L_in A8L inplace delta 0.001 ===
+search: T 120.0 starts [7101, 7102] pop 8 gens 8 sigma 0.3 stop {'ez': 1.0, 'tilt': 30.0} drift_free 2.0
+  init studyB_A8_d0.001.json: score -11.80 dz 0.813 tilt 22.5 drift 5.82 exit.5 [48.6, 36.4]
+  init extra_A8L_in_d0.001_T30.json: score 6.77 dz 0.606 tilt 30.4 drift 4.08 exit.5 [31.700000000000003, 73.60000000000001]
+  init zero: score -24.10 dz 1.005 tilt 5.9 drift 0.20 exit.5 [15.9, 15.200000000000001]
+  gen  1 t=  165s sigma=0.287 gen_best=  36.98 med=  -3.64 best=  36.98 [dz 0.341 tilt 30.1 drift 2.52 |a| 0.87 sat 0.77 held.5 0/2]
+  gen  2 t=  295s sigma=0.279 gen_best=  33.07 med=   8.83 best=  36.98 [dz 0.341 tilt 30.1 drift 2.52 |a| 0.87 sat 0.77 held.5 0/2]
+  gen  3 t=  440s sigma=0.272 gen_best=  58.93 med=  15.60 best=  58.93 [dz 1.006 tilt 10.8 drift 3.79 |a| 0.90 sat 0.57 held.5 0/2]
+  gen  4 t=  578s sigma=0.267 gen_best=  63.39 med= -16.61 best=  63.39 [dz 0.744 tilt 12.8 drift 2.54 |a| 0.91 sat 0.52 held.5 1/2]
+  gen  5 t=  696s sigma=0.262 gen_best=  34.76 med=   2.86 best=  63.39 [dz 0.744 tilt 12.8 drift 2.54 |a| 0.91 sat 0.52 held.5 1/2]
+  gen  6 t=  837s sigma=0.256 gen_best=  93.70 med=  29.03 best=  93.70 [dz 0.239 tilt 13.8 drift 2.01 |a| 0.90 sat 0.66 held.5 2/2]
+  gen  7 t=  961s sigma=0.251 gen_best=  57.89 med=  11.41 best=  93.70 [dz 0.239 tilt 13.8 drift 2.01 |a| 0.90 sat 0.66 held.5 2/2]
+  gen  8 t= 1120s sigma=0.248 gen_best=  64.40 med=  25.37 best=  93.70 [dz 0.239 tilt 13.8 drift 2.01 |a| 0.90 sat 0.66 held.5 2/2]
+CONFIRM A8L_in d=0.001: held .25/.5/1 6/8/8 inplace 5 loiter 8 dz 0.268 tilt 13.9 driftmax 2.24 |a| 0.89 sat 0.64 min_exit.5 120.0 -> fail
+0.1 % failed: trying 0.05 %
+=== A8L_in A8L inplace delta 0.0005 ===
+search: T 120.0 starts [7101, 7102] pop 8 gens 8 sigma 0.3 stop {'ez': 1.0, 'tilt': 30.0} drift_free 2.0
+  init prev: score 74.45 dz 0.459 tilt 16.8 drift 2.52 exit.5 [99.7, 111.5]
+  init extra_A8L_in_d0.001_T30.json: score -11.04 dz 0.477 tilt 30.1 drift 4.69 exit.5 [27.700000000000003, 53.6]
+  init zero: score -15.50 dz 1.003 tilt 6.3 drift 0.26 exit.5 [22.700000000000003, 21.200000000000003]
+  gen  1 t=  172s sigma=0.287 gen_best=  92.84 med=  11.42 best=  92.84 [dz 0.167 tilt 15.9 drift 0.65 |a| 0.83 sat 0.49 held.5 1/2]
+  gen  2 t=  327s sigma=0.276 gen_best=  78.02 med=  36.89 best=  92.84 [dz 0.167 tilt 15.9 drift 0.65 |a| 0.83 sat 0.49 held.5 1/2]
+  gen  3 t=  478s sigma=0.268 gen_best=  93.49 med=  21.30 best=  93.49 [dz 0.168 tilt 12.3 drift 2.54 |a| 0.87 sat 0.88 held.5 2/2]
+  gen  4 t=  631s sigma=0.263 gen_best=  65.17 med=  -5.22 best=  93.49 [dz 0.168 tilt 12.3 drift 2.54 |a| 0.87 sat 0.88 held.5 2/2]
+  gen  5 t=  780s sigma=0.260 gen_best=  83.03 med=  20.47 best=  93.49 [dz 0.168 tilt 12.3 drift 2.54 |a| 0.87 sat 0.88 held.5 2/2]
+  gen  6 t=  935s sigma=0.258 gen_best=  96.00 med=  49.22 best=  96.00 [dz 0.165 tilt 9.4 drift 1.82 |a| 0.91 sat 0.89 held.5 2/2]
+  gen  7 t= 1076s sigma=0.255 gen_best=  77.22 med=   6.43 best=  96.00 [dz 0.165 tilt 9.4 drift 1.82 |a| 0.91 sat 0.89 held.5 2/2]
+  gen  8 t= 1246s sigma=0.253 gen_best=  90.93 med=  19.22 best=  96.00 [dz 0.165 tilt 9.4 drift 1.82 |a| 0.91 sat 0.89 held.5 2/2]
+CONFIRM A8L_in d=0.0005: held .25/.5/1 8/8/8 inplace 6 loiter 8 dz 0.236 tilt 11.9 driftmax 2.25 |a| 0.90 sat 0.92 min_exit.5 120.0 -> fail
+two consecutive failures: stop going up
+chain done: [(0.001, False), (0.0005, False)]

@@ -1,0 +1,12 @@
+published_stroke         added_mass=False: max|COM 4ms - COM 0.5ms|   1.8 mm (excursion 2595 mm)
+published_stroke         added_mass=True : max|COM 4ms - COM 0.5ms|   1.9 mm (excursion 2199 mm)
+    {'steps_with_corr_over_3kN': 0, 'of_which_joint_limit_active': 0}
+A4_all_sign_flip_0.1s    added_mass=False: max|COM 4ms - COM 0.5ms|  27.8 mm (excursion 1152 mm)
+A4_all_sign_flip_0.1s    added_mass=True : max|COM 4ms - COM 0.5ms|  17.4 mm (excursion 829 mm)
+    {'steps_with_corr_over_3kN': 0, 'of_which_joint_limit_active': 0}
+A4_random_signs_0.1s     added_mass=False: max|COM 4ms - COM 0.5ms|  42.5 mm (excursion 1759 mm)
+A4_random_signs_0.1s     added_mass=True : max|COM 4ms - COM 0.5ms|  36.0 mm (excursion 868 mm)
+    {'steps_with_corr_over_3kN': 51, 'of_which_joint_limit_active': 1}
+A8_random_signs_0.1s     added_mass=False: max|COM 4ms - COM 0.5ms|  61.0 mm (excursion 1395 mm)
+A8_random_signs_0.1s     added_mass=True : max|COM 4ms - COM 0.5ms|  44.1 mm (excursion 619 mm)
+    {'steps_with_corr_over_3kN': 133, 'of_which_joint_limit_active': 11}

@@ -1,0 +1,21 @@
+=== A8_lo A8 loiter delta 0.001 ===
+search: T 120.0 starts [7101, 7102] pop 8 gens 8 sigma 0.3 stop {'ez': 1.0, 'tilt': 30.0} drift_free 5.0
+  init prev: score 32.20 dz 0.581 tilt 13.7 drift 2.00 exit.5 [30.6, 32.7]
+  init studyB_A8_d0.001.json: score -22.68 dz 1.011 tilt 22.7 drift 4.17 exit.5 [18.7, 14.0]
+  init extra_A8_in_d0.0005.json: score 43.74 dz 0.418 tilt 17.8 drift 1.17 exit.5 [45.400000000000006, 120.0]
+  init zero: score -24.10 dz 1.005 tilt 5.9 drift 0.20 exit.5 [15.9, 15.200000000000001]
+  gen  1 t=  128s sigma=0.287 gen_best=  -5.19 med= -12.33 best=  43.74 [dz 0.418 tilt 17.8 drift 1.17 |a| 0.89 sat 0.96 held.5 1/2]
+  gen  2 t=  223s sigma=0.278 gen_best=  55.93 med= -10.98 best=  55.93 [dz 0.398 tilt 16.8 drift 2.51 |a| 0.90 sat 0.94 held.5 1/2]
+  gen  3 t=  328s sigma=0.271 gen_best=  74.02 med=  -5.41 best=  74.02 [dz 0.338 tilt 11.6 drift 1.92 |a| 0.89 sat 0.97 held.5 2/2]
+  gen  4 t=  484s sigma=0.266 gen_best=  68.38 med=  50.60 best=  74.02 [dz 0.338 tilt 11.6 drift 1.92 |a| 0.89 sat 0.97 held.5 2/2]
+  gen  5 t=  622s sigma=0.262 gen_best=  69.45 med=  44.01 best=  74.02 [dz 0.338 tilt 11.6 drift 1.92 |a| 0.89 sat 0.97 held.5 2/2]
+  gen  6 t=  762s sigma=0.258 gen_best=  95.42 med=  47.61 best=  95.42 [dz 0.232 tilt 12.6 drift 3.30 |a| 0.90 sat 0.96 held.5 2/2]
+  gen  7 t=  916s sigma=0.254 gen_best=  87.22 med=  67.13 best=  95.42 [dz 0.232 tilt 12.6 drift 3.30 |a| 0.90 sat 0.96 held.5 2/2]
+  gen  8 t= 1035s sigma=0.250 gen_best=  80.13 med=  30.87 best=  95.42 [dz 0.232 tilt 12.6 drift 3.30 |a| 0.90 sat 0.96 held.5 2/2]
+CONFIRM A8_lo d=0.001: held .25/.5/1 2/7/7 inplace 0 loiter 7 dz 0.369 tilt 15.1 driftmax 3.62 |a| 0.89 sat 0.97 min_exit.5 81.9 -> fail
+=== A8_lo A8 loiter delta 0.002 ===
+search: T 120.0 starts [7101, 7102] pop 8 gens 8 sigma 0.3 stop {'ez': 1.0, 'tilt': 30.0} drift_free 5.0
+  init prev: score -16.04 dz 1.004 tilt 8.9 drift 2.38 exit.5 [14.8, 18.8]
+  init studyB_A8_d0.002.json: score -22.24 dz 1.013 tilt 14.5 drift 2.27 exit.5 [15.4, 14.8]
+  init extra_A8_in_d0.0005.json: score -16.07 dz 1.006 tilt 12.9 drift 2.23 exit.5 [20.8, 27.5]
+A8_lo 0.2% cell stopped by hand at 21:40 (after 0.1% loiter failed 7/8) to free the process for cruise: dropped

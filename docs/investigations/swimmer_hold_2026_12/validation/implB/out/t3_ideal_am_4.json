@@ -1,0 +1,39 @@
+{
+ "config": {
+  "fins": "shipped",
+  "gains": "shipped",
+  "added_mass": true,
+  "dt_ms": 4.0,
+  "integrator": "implicitfast",
+  "refresh_every": 1,
+  "variant": "full"
+ },
+ "ideal": {
+  "forward_m": 0.6059466816152781,
+  "lateral_m": -3.5500548471247603e-16,
+  "vertical_m": 0.015151863863532098,
+  "max_cross_track_m": 3.5500548471247603e-16,
+  "max_vertical_excursion_m": 0.03694933769776957,
+  "max_com_displacement_m": 0.6061360902793251,
+  "yaw_deg": -1.479061795292189e-14,
+  "max_abs_yaw_deg": 1.479061795292189e-14,
+  "second_half_yaw_deg": -1.5286166424378572e-14,
+  "second_half_forward_m": 0.3434817440589875,
+  "max_contacts": 0,
+  "power_mean_W": 250.85221938479685,
+  "power_mean_last2_W": 206.60741682797374,
+  "power_pos_mean_W": 767.425640581686,
+  "flap_peak_Nm": 1132.695086039303,
+  "pitch_peak_Nm": 319.2632177844482,
+  "ok": true,
+  "forward_at_2s_m": [
+   0.040778752515406774,
+   0.15127383703255481,
+   0.2624649375562906,
+   0.37532232516553027,
+   0.48983308261475006,
+   0.6059466816152781
+  ],
+  "wall_s": 1.0323741436004639
+ }
+}

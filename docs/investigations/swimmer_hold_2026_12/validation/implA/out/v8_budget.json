@@ -1,0 +1,58 @@
+{
+ "amFalse_straight": {
+  "thrust_total_N": 285.3706104214677,
+  "yaw_total_Nm": 6.337637773375777e-15,
+  "thrust_am_vel_N": 95.20110745172377,
+  "yaw_am_vel_Nm": 2.9407587476271146e-15,
+  "thrust_am_acc_N": -118.00556462553843,
+  "yaw_am_acc_Nm": -2.5441426743100238e-14,
+  "thrust_am_full_N": -22.804457173814654,
+  "yaw_am_full_Nm": -2.2500667995473123e-14,
+  "worldx_total_N": 288.0958429847982,
+  "worldx_am_vel_N": 98.06591912444134,
+  "worldx_am_acc_N": -95.7383065923177,
+  "worldx_am_full_N": 2.327612532123638
+ },
+ "amFalse_left": {
+  "thrust_total_N": 202.34685876821572,
+  "yaw_total_Nm": 180.45526122337841,
+  "thrust_am_vel_N": 28.770062136661497,
+  "yaw_am_vel_Nm": 69.93856109994853,
+  "thrust_am_acc_N": -52.66436964816485,
+  "yaw_am_acc_Nm": -77.4373423579896,
+  "thrust_am_full_N": -23.894307511503353,
+  "yaw_am_full_Nm": -7.4987812580410775,
+  "worldx_total_N": 183.44748736508993,
+  "worldx_am_vel_N": 12.566263838455981,
+  "worldx_am_acc_N": -11.534983715965776,
+  "worldx_am_full_N": 1.0312801224902053
+ },
+ "amTrue_straight": {
+  "thrust_total_N": 287.08927278097786,
+  "yaw_total_Nm": 9.547458473016725e-14,
+  "thrust_am_vel_N": 22.73862566877697,
+  "yaw_am_vel_Nm": 1.4801315728618647e-13,
+  "thrust_am_acc_N": -49.71404275359258,
+  "yaw_am_acc_Nm": -9.640421794188114e-14,
+  "thrust_am_full_N": -26.97541708481561,
+  "yaw_am_full_Nm": 5.1608939344305324e-14,
+  "worldx_total_N": 287.82550546966286,
+  "worldx_am_vel_N": 26.95671186218356,
+  "worldx_am_acc_N": -24.424354544080536,
+  "worldx_am_full_N": 2.532357318103024
+ },
+ "amTrue_left": {
+  "thrust_total_N": 207.56052403198174,
+  "yaw_total_Nm": 234.03525263309092,
+  "thrust_am_vel_N": -18.7252941420212,
+  "yaw_am_vel_Nm": 69.5798529584035,
+  "thrust_am_acc_N": -13.416823236310082,
+  "yaw_am_acc_Nm": -71.43609267347509,
+  "thrust_am_full_N": -32.14211737833128,
+  "yaw_am_full_Nm": -1.856239715071581,
+  "worldx_total_N": 195.98020713859398,
+  "worldx_am_vel_N": -23.69334684516262,
+  "worldx_am_acc_N": 25.127860114570314,
+  "worldx_am_full_N": 1.4345132694076952
+ }
+}

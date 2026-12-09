@@ -1,0 +1,64 @@
+base  shipped stroke a=.8 (thrust)                                 Fx  +409.4 Fz    +0.1 My    +4.1 | flap [-0.77,+0.77] | free rise +0.071 m dx +2.271 pitch +1.2
+base  shipped A4 flap a=+S (lift)                                  Fx    +0.0 Fz  +674.9 My  -711.0 | flap [-0.00,+0.95] | free rise +2.333 m dx -0.325 pitch +45.6
+base  shipped A4 flap a=+S, feather a=+S                           Fx  +297.5 Fz  +633.8 My  -564.8 | flap [+0.00,+0.95] | free rise +1.823 m dx +2.087 pitch +23.1
+base  shipped A4 flap .8, feather a=S (double-freq feather couple) Fx    +0.1 Fz    -0.0 My  +138.8 | flap [-0.78,+0.78] | free rise +0.067 m dx +0.024 pitch -9.5
+base  shipped flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.0 Fz  +251.3 My  -264.8 | flap [-0.48,+1.03] | free rise +1.187 m dx -0.292 pitch +25.0
+base  shipped flap 1 + flap bias +1                                Fx    -0.0 Fz  +247.6 My  -260.9 | flap [-0.67,+1.04] | free rise +1.083 m dx -0.337 pitch +23.0
+base  shipped flap .8 + feather bias -1 (A6p couple)               Fx    +0.1 Fz    -0.0 My  +128.2 | flap [-0.78,+0.78] | free rise +0.119 m dx -0.112 pitch -9.5
+base  shipped flap 1 + flap bias +1 + feather bias -1              Fx    +1.2 Fz  +233.8 My   -90.3 | flap [-0.68,+1.04] | free rise +0.853 m dx +0.829 pitch +6.9
+proxy shipped stroke a=.8 (thrust)                                 Fx  +438.6 Fz    +0.1 My    +4.2 | flap [-0.78,+0.78] | free rise -0.014 m dx +2.131 pitch -0.2
+proxy shipped A4 flap a=+S (lift)                                  Fx    -0.0 Fz    -3.7 My    +3.8 | flap [-0.00,+0.95] | free rise -0.231 m dx +0.239 pitch -4.8
+proxy shipped A4 flap a=+S, feather a=+S                           Fx  +410.5 Fz    -2.8 My  +141.3 | flap [-0.00,+0.95] | free rise -0.465 m dx +2.529 pitch -9.1
+proxy shipped A4 flap .8, feather a=S (double-freq feather couple) Fx    -0.2 Fz    +0.2 My  +135.9 | flap [-0.78,+0.78] | free rise -0.057 m dx +0.606 pitch -10.1
+proxy shipped flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.0 Fz    -0.1 My    +0.1 | flap [-0.48,+1.03] | free rise -0.193 m dx +0.207 pitch -3.4
+proxy shipped flap 1 + flap bias +1                                Fx    -0.0 Fz    +2.0 My    -2.1 | flap [-0.67,+1.04] | free rise -0.204 m dx +0.368 pitch -3.3
+proxy shipped flap .8 + feather bias -1 (A6p couple)               Fx    +0.2 Fz    +0.2 My    +1.6 | flap [-0.78,+0.78] | free rise +0.012 m dx +0.033 pitch +0.4
+proxy shipped flap 1 + flap bias +1 + feather bias -1              Fx    +1.0 Fz    +2.0 My    +1.8 | flap [-0.68,+1.04] | free rise -0.179 m dx +0.074 pitch -3.1
+A     shipped stroke a=.8 (thrust)                                 Fx  +543.6 Fz    -0.8 My    +6.3 | flap [-0.90,+0.90] | free rise +0.029 m dx +2.201 pitch +0.8
+A     shipped A4 flap a=+S (lift)                                  Fx    -0.1 Fz    +3.1 My    -3.2 | flap [+0.05,+0.90] | free rise -0.155 m dx -0.393 pitch -4.0
+A     shipped A4 flap a=+S, feather a=+S                           Fx  +107.2 Fz    +3.9 My   +29.0 | flap [+0.04,+0.91] | free rise -0.422 m dx +2.072 pitch -8.9
+A     shipped A4 flap .8, feather a=S (double-freq feather couple) Fx    +0.3 Fz    -0.9 My  +198.4 | flap [-0.93,+0.93] | free rise +0.009 m dx +0.142 pitch -11.5
+A     shipped flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.1 Fz   -40.1 My   +42.2 | flap [-0.66,+1.06] | free rise -0.157 m dx -0.327 pitch -3.2
+A     shipped flap 1 + flap bias +1                                Fx    -0.1 Fz   -69.9 My   +73.7 | flap [-0.89,+1.06] | free rise -0.194 m dx -0.368 pitch -3.9
+A     shipped flap .8 + feather bias -1 (A6p couple)               Fx    +0.1 Fz    -1.0 My   -20.1 | flap [-0.93,+0.93] | free rise +0.011 m dx -0.291 pitch +1.9
+A     shipped flap 1 + flap bias +1 + feather bias -1              Fx   +30.4 Fz   -62.2 My   +37.1 | flap [-0.88,+1.06] | free rise -0.252 m dx -0.060 pitch -2.9
+B     shipped stroke a=.8 (thrust)                                 Fx  +544.1 Fz    -0.8 My    +6.4 | flap [-0.90,+0.90] | free rise +0.028 m dx +2.203 pitch +0.8
+B     shipped A4 flap a=+S (lift)                                  Fx    -0.1 Fz    +3.1 My    -3.3 | flap [+0.05,+0.90] | free rise -0.150 m dx -0.396 pitch -3.9
+B     shipped A4 flap a=+S, feather a=+S                           Fx  +107.3 Fz    +3.9 My   +29.0 | flap [+0.04,+0.91] | free rise -0.417 m dx +2.068 pitch -8.8
+B     shipped A4 flap .8, feather a=S (double-freq feather couple) Fx    +0.3 Fz    -0.9 My  +199.1 | flap [-0.93,+0.93] | free rise +0.009 m dx +0.140 pitch -11.6
+B     shipped flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.1 Fz   -41.0 My   +43.2 | flap [-0.66,+1.06] | free rise -0.157 m dx -0.329 pitch -3.2
+B     shipped flap 1 + flap bias +1                                Fx    -0.2 Fz   -70.8 My   +74.6 | flap [-0.89,+1.06] | free rise -0.194 m dx -0.372 pitch -3.9
+B     shipped flap .8 + feather bias -1 (A6p couple)               Fx    +0.0 Fz    -1.0 My   -20.2 | flap [-0.93,+0.93] | free rise +0.012 m dx -0.292 pitch +2.0
+B     shipped flap 1 + flap bias +1 + feather bias -1              Fx   +30.6 Fz   -63.0 My   +37.8 | flap [-0.88,+1.07] | free rise -0.253 m dx -0.059 pitch -2.9
+base  scaled  stroke a=.8 (thrust)                                 Fx  +455.6 Fz    +1.4 My    +3.1 | flap [-0.76,+0.76] | free rise +0.022 m dx +2.320 pitch +0.3
+base  scaled  A4 flap a=+S (lift)                                  Fx    -0.0 Fz  +685.3 My  -722.0 | flap [+0.00,+0.95] | free rise +2.482 m dx -0.331 pitch +47.4
+base  scaled  A4 flap a=+S, feather a=+S                           Fx  +439.7 Fz  +638.4 My  -525.9 | flap [+0.00,+0.95] | free rise +1.578 m dx +2.732 pitch +17.7
+base  scaled  A4 flap .8, feather a=S (double-freq feather couple) Fx    -0.0 Fz    +1.2 My  +164.3 | flap [-0.76,+0.76] | free rise +0.055 m dx -0.022 pitch -10.5
+base  scaled  flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.1 Fz  +270.8 My  -285.3 | flap [-0.46,+1.00] | free rise +1.236 m dx -0.347 pitch +26.3
+base  scaled  flap 1 + flap bias +1                                Fx    -0.1 Fz  +278.4 My  -293.4 | flap [-0.65,+1.00] | free rise +1.142 m dx -0.449 pitch +25.1
+base  scaled  flap .8 + feather bias -1 (A6p couple)               Fx    +0.0 Fz    +1.3 My  +142.5 | flap [-0.76,+0.76] | free rise +0.122 m dx -0.221 pitch -10.4
+base  scaled  flap 1 + flap bias +1 + feather bias -1              Fx    -2.2 Fz  +258.4 My   -87.1 | flap [-0.65,+1.00] | free rise +0.846 m dx +1.006 pitch +6.3
+proxy scaled  stroke a=.8 (thrust)                                 Fx  +461.9 Fz    +1.3 My    +3.1 | flap [-0.76,+0.76] | free rise -0.040 m dx +2.202 pitch -0.8
+proxy scaled  A4 flap a=+S (lift)                                  Fx    -0.0 Fz    -0.1 My    +0.1 | flap [+0.00,+0.95] | free rise -0.237 m dx +0.203 pitch -4.7
+proxy scaled  A4 flap a=+S, feather a=+S                           Fx  +461.4 Fz    -0.1 My  +158.9 | flap [+0.00,+0.95] | free rise -0.503 m dx +2.651 pitch -9.6
+proxy scaled  A4 flap .8, feather a=S (double-freq feather couple) Fx    -0.1 Fz    +1.3 My  +158.7 | flap [-0.76,+0.76] | free rise -0.065 m dx +0.563 pitch -12.0
+proxy scaled  flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.0 Fz    +1.7 My    -1.8 | flap [-0.46,+1.00] | free rise -0.202 m dx +0.184 pitch -3.5
+proxy scaled  flap 1 + flap bias +1                                Fx    -0.0 Fz    +4.9 My    -5.1 | flap [-0.65,+1.00] | free rise -0.212 m dx +0.321 pitch -3.5
+proxy scaled  flap .8 + feather bias -1 (A6p couple)               Fx    +0.1 Fz    +1.3 My    -0.4 | flap [-0.76,+0.76] | free rise +0.008 m dx +0.036 pitch +0.2
+proxy scaled  flap 1 + flap bias +1 + feather bias -1              Fx    -1.0 Fz    +4.9 My    -2.6 | flap [-0.65,+1.00] | free rise -0.187 m dx +0.104 pitch -3.3
+A     scaled  stroke a=.8 (thrust)                                 Fx  +448.7 Fz    +3.7 My    +0.9 | flap [-0.79,+0.79] | free rise -0.033 m dx +1.955 pitch -0.5
+A     scaled  A4 flap a=+S (lift)                                  Fx    -0.1 Fz    +5.4 My    -5.7 | flap [-0.00,+0.89] | free rise -0.156 m dx -0.623 pitch -4.1
+A     scaled  A4 flap a=+S, feather a=+S                           Fx   -60.2 Fz    +5.8 My   -24.5 | flap [-0.01,+0.91] | free rise -0.500 m dx +2.454 pitch -9.7
+A     scaled  A4 flap .8, feather a=S (double-freq feather couple) Fx    +1.0 Fz    +2.6 My  +165.0 | flap [-0.78,+0.78] | free rise -0.008 m dx +0.056 pitch -11.6
+A     scaled  flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.0 Fz    +7.1 My    -7.5 | flap [-0.49,+1.05] | free rise -0.116 m dx -0.365 pitch -2.5
+A     scaled  flap 1 + flap bias +1                                Fx    -0.1 Fz   +40.2 My   -42.4 | flap [-0.69,+1.06] | free rise -0.063 m dx -0.482 pitch -1.5
+A     scaled  flap .8 + feather bias -1 (A6p couple)               Fx    -0.6 Fz    +2.7 My    -3.5 | flap [-0.78,+0.78] | free rise -0.023 m dx -0.270 pitch -0.4
+A     scaled  flap 1 + flap bias +1 + feather bias -1              Fx    -9.7 Fz   +35.2 My   -39.2 | flap [-0.68,+1.05] | free rise -0.110 m dx -0.292 pitch -2.3
+B     scaled  stroke a=.8 (thrust)                                 Fx  +449.0 Fz    +3.8 My    +0.8 | flap [-0.79,+0.79] | free rise -0.034 m dx +1.957 pitch -0.5
+B     scaled  A4 flap a=+S (lift)                                  Fx    -0.1 Fz    +5.5 My    -5.8 | flap [-0.00,+0.89] | free rise -0.152 m dx -0.623 pitch -4.0
+B     scaled  A4 flap a=+S, feather a=+S                           Fx   -59.8 Fz    +6.1 My   -24.7 | flap [-0.00,+0.91] | free rise -0.490 m dx +2.429 pitch -9.6
+B     scaled  A4 flap .8, feather a=S (double-freq feather couple) Fx    +1.0 Fz    +2.7 My  +165.7 | flap [-0.78,+0.78] | free rise -0.009 m dx +0.056 pitch -11.6
+B     scaled  flap .8 + flap bias +1 (A6f/A8 lift)                 Fx    -0.1 Fz    +7.3 My    -7.6 | flap [-0.49,+1.05] | free rise -0.114 m dx -0.367 pitch -2.4
+B     scaled  flap 1 + flap bias +1                                Fx    -0.1 Fz   +40.5 My   -42.7 | flap [-0.69,+1.06] | free rise -0.060 m dx -0.486 pitch -1.4
+B     scaled  flap .8 + feather bias -1 (A6p couple)               Fx    -0.7 Fz    +2.8 My    -3.6 | flap [-0.78,+0.78] | free rise -0.023 m dx -0.270 pitch -0.4
+B     scaled  flap 1 + flap bias +1 + feather bias -1              Fx    -9.9 Fz   +35.3 My   -39.5 | flap [-0.68,+1.06] | free rise -0.108 m dx -0.293 pitch -2.3

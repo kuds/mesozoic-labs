@@ -1,0 +1,20 @@
+analytic rigid diag (dry, added, added/dry):
+  surge     2842.13     642.35  0.226
+  sway      2842.13    1843.83  0.649
+  heave     2842.13    2879.64  1.013
+  roll      1191.41    1461.67  1.227
+  pitch     7377.40    6677.83  0.905
+  yaw       7531.96    5514.40  0.732
+added 6x6 (lin;rot) at CoM, mantle axes:
+ [[ 642.3    0.    -0.     0.    -0.2   -0. ]
+ [   0.  1843.8   -0.     1.8   -0.  -662.2]
+ [  -0.    -0.  2879.6    0.  -385.8   -0. ]
+ [   0.     1.8    0.  1461.7   -0.   -12.9]
+ [  -0.2   -0.  -385.8   -0.  6677.8    0. ]
+ [  -0.  -662.2   -0.   -12.9    0.  5514.4]]
+rigid (joints removed) added_mass False {'surge': 2842.1, 'sway': 2842.1, 'heave': 2842.1, 'roll': 1191.4, 'pitch': 7377.4, 'yaw': 7531.7}
+rigid (joints removed) added_mass True {'surge': 3484.5, 'sway': 4652.3, 'heave': 5711.2, 'roll': 2653.0, 'pitch': 14029.2, 'yaw': 12952.5}
+articulated (joints free) added_mass False {'surge': 2842.1, 'sway': 2842.1, 'heave': 2842.1, 'roll': 426.4, 'pitch': 2056.7, 'yaw': 2240.3}
+articulated (joints free) added_mass True {'surge': 3468.4, 'sway': 4678.5, 'heave': 5173.7, 'roll': 644.9, 'pitch': 3509.5, 'yaw': 3542.4}
+analytic push-effective (1/compliance) dry: {'surge': 2842.1, 'sway': 2842.1, 'heave': 2842.1, 'roll': 1191.4, 'pitch': 7377.4, 'yaw': 7531.7}
+analytic push-effective complete: {'surge': 3484.5, 'sway': 4652.3, 'heave': 5711.2, 'roll': 2653.0, 'pitch': 14029.2, 'yaw': 12952.4}

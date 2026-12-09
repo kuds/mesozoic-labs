@@ -1,0 +1,4 @@
+ideal flow, added_mass=False, dt=4.0 ms: forward -0.191 m, vertical -0.226, yaw -0.00, stable True
+ideal flow, added_mass=False, dt=0.5 ms: forward -0.220 m, vertical -0.223, yaw +0.00, stable True
+ideal flow, added_mass=True, dt=4.0 ms: forward +0.584 m, vertical +0.019, yaw +0.00, stable True
+ideal flow, added_mass=True, dt=0.5 ms: forward +0.579 m, vertical +0.013, yaw -0.00, stable True

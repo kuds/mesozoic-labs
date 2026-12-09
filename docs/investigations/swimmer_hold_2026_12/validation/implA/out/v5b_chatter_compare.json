@@ -1,0 +1,54 @@
+[
+ {
+  "case": "published_stroke",
+  "amFalse": {
+   "max_dev_m": 0.0018282187274831273,
+   "excursion_m": 2.5948349644230464
+  },
+  "steps_with_corr_over_3kN": 0,
+  "of_which_joint_limit_active": 0,
+  "amTrue": {
+   "max_dev_m": 0.0018510980417455651,
+   "excursion_m": 2.1991011852186433
+  }
+ },
+ {
+  "case": "A4_all_sign_flip_0.1s",
+  "amFalse": {
+   "max_dev_m": 0.02778943959649188,
+   "excursion_m": 1.151516662817883
+  },
+  "steps_with_corr_over_3kN": 0,
+  "of_which_joint_limit_active": 0,
+  "amTrue": {
+   "max_dev_m": 0.01743496640214789,
+   "excursion_m": 0.8292386177776128
+  }
+ },
+ {
+  "case": "A4_random_signs_0.1s",
+  "amFalse": {
+   "max_dev_m": 0.04247362074159725,
+   "excursion_m": 1.7588753045714618
+  },
+  "steps_with_corr_over_3kN": 51,
+  "of_which_joint_limit_active": 1,
+  "amTrue": {
+   "max_dev_m": 0.035951783233154185,
+   "excursion_m": 0.8676423449552203
+  }
+ },
+ {
+  "case": "A8_random_signs_0.1s",
+  "amFalse": {
+   "max_dev_m": 0.06098766092616527,
+   "excursion_m": 1.3953876292319138
+  },
+  "steps_with_corr_over_3kN": 133,
+  "of_which_joint_limit_active": 11,
+  "amTrue": {
+   "max_dev_m": 0.04405826971868986,
+   "excursion_m": 0.618899338829308
+  }
+ }
+]

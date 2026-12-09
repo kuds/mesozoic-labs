@@ -1,0 +1,3 @@
+EVALC dt1ms:crC_V0.27_d0: tracks=False held.5 8/8 ratio 0.922-1.005 dz 0.239 tilt 13.1 yaw 6.9 sat max 0.97 mean 0.95
+EVALC dt1ms:crC_V0.27_d0.0005: tracks=False held.5 8/8 ratio 0.955-1.062 dz 0.224 tilt 14.0 yaw 9.1 sat max 0.97 mean 0.94
+EVALC dt1ms:crC_V0.27_d0.001: tracks=True held.5 8/8 ratio 0.962-1.032 dz 0.323 tilt 12.9 yaw 9.6 sat max 0.95 mean 0.94

@@ -1,0 +1,8 @@
+=== A8L_lo A8L loiter delta 0.002 ===
+search: T 120.0 starts [7101, 7102] pop 8 gens 8 sigma 0.3 stop {'ez': 1.0, 'tilt': 30.0} drift_free 5.0
+  init prev: score -14.73 dz 1.005 tilt 9.3 drift 1.42 exit.5 [22.5, 18.5]
+  init studyB_A8_d0.002.json: score -22.11 dz 1.005 tilt 7.6 drift 5.82 exit.5 [19.400000000000002, 17.5]
+  init zero: score -30.21 dz 1.009 tilt 5.5 drift 0.16 exit.5 [11.200000000000001, 10.8]
+  gen  1 t=   79s sigma=0.287 gen_best=  12.41 med= -12.92 best=  12.41 [dz 1.004 tilt 8.5 drift 2.66 |a| 0.93 sat 0.74 held.5 0/2]
+  gen  2 t=  155s sigma=0.276 gen_best=  11.45 med=  -6.25 best=  12.41 [dz 1.004 tilt 8.5 drift 2.66 |a| 0.93 sat 0.74 held.5 0/2]
+  gen  3 t=  272s sigma=0.267 gen_best=  76.67 med=   5.06 best=  76.67 [dz 0.376 tilt 13.7 drift 1.26 |a| 0.91 sat 0.75 held.5 2/2]

@@ -1,0 +1,114 @@
+{
+ "added_mass=False roll10": {
+  "net_weight_N": 139.40633094305414,
+  "net_force_world_N": [
+   0.0,
+   0.0,
+   -139.40633094308578
+  ],
+  "torque_about_com_Nm": [
+   8.482103908136196e-14,
+   5.9614535530272406e-12,
+   -1.117268849809795e-12
+  ],
+  "torque_about_com_check_Nm": [
+   0.0,
+   4.551914400963142e-14,
+   0.0
+  ],
+  "torque_about_root_Nm": [
+   0.12558300186778482,
+   -36.752781540161436,
+   -1.117268849809795e-12
+  ],
+  "com_minus_root_m": null,
+  "max_internal_joint_torque_Nm": 4.919983674028458,
+  "after_10s_roll_deg": 7.226703630229403,
+  "after_10s_pitch_deg": 7.955017981432042,
+  "after_10s_com_dz_m": -1.2547994925048975
+ },
+ "added_mass=False pitch10": {
+  "net_weight_N": 139.40633094305414,
+  "net_force_world_N": [
+   0.0,
+   0.0,
+   -139.40633094308578
+  ],
+  "torque_about_com_Nm": [
+   -6.989975424938193e-14,
+   6.991740519879386e-12,
+   -1.7641524260816034e-14
+  ],
+  "torque_about_com_check_Nm": [
+   3.0531133177191805e-16,
+   2.6201263381153694e-14,
+   0.0
+  ],
+  "torque_about_root_Nm": [
+   -6.989975424938193e-14,
+   -36.068841203646116,
+   -1.7641524260816034e-14
+  ],
+  "com_minus_root_m": null,
+  "max_internal_joint_torque_Nm": 4.988851397211647,
+  "after_10s_roll_deg": -3.288453714538787e-14,
+  "after_10s_pitch_deg": 17.44032437735451,
+  "after_10s_com_dz_m": -1.1362087390013242
+ },
+ "added_mass=True roll10": {
+  "net_weight_N": 139.40633094305414,
+  "net_force_world_N": [
+   0.0,
+   0.0,
+   -139.40633094308578
+  ],
+  "torque_about_com_Nm": [
+   8.482103908136196e-14,
+   5.9614535530272406e-12,
+   -1.117268849809795e-12
+  ],
+  "torque_about_com_check_Nm": [
+   0.0,
+   4.551914400963142e-14,
+   0.0
+  ],
+  "torque_about_root_Nm": [
+   0.12558300186778482,
+   -36.752781540161436,
+   -1.117268849809795e-12
+  ],
+  "com_minus_root_m": null,
+  "max_internal_joint_torque_Nm": 4.919983674028458,
+  "after_10s_roll_deg": 8.671842338472365,
+  "after_10s_pitch_deg": 3.2764122949611854,
+  "after_10s_com_dz_m": -0.9189170613190345
+ },
+ "added_mass=True pitch10": {
+  "net_weight_N": 139.40633094305414,
+  "net_force_world_N": [
+   0.0,
+   0.0,
+   -139.40633094308578
+  ],
+  "torque_about_com_Nm": [
+   -6.989975424938193e-14,
+   6.991740519879386e-12,
+   -1.7641524260816034e-14
+  ],
+  "torque_about_com_check_Nm": [
+   3.0531133177191805e-16,
+   2.6201263381153694e-14,
+   0.0
+  ],
+  "torque_about_root_Nm": [
+   -6.989975424938193e-14,
+   -36.068841203646116,
+   -1.7641524260816034e-14
+  ],
+  "com_minus_root_m": null,
+  "max_internal_joint_torque_Nm": 4.988851397211647,
+  "after_10s_roll_deg": 3.302286244871533e-14,
+  "after_10s_pitch_deg": 13.253169170755127,
+  "after_10s_com_dz_m": -0.8540126910370132
+ }
+}

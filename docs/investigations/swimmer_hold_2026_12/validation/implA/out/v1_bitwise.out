@@ -1,0 +1,10 @@
+1.0 locked {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 2.7755575615628914e-16, 'yaw_deg': -7.321718723749461e-16, 'equals_validation_json': True}
+1.0 straight {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 2.4061339838992946, 'yaw_deg': 1.1626721503727646e-15, 'equals_validation_json': True}
+1.0 left {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 1.7973791362197968, 'yaw_deg': 20.534728908127303, 'equals_validation_json': True}
+1.0 right {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 1.797379136219796, 'yaw_deg': -20.534728908127324, 'equals_validation_json': True}
+1.0 fluid_off {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 4.2175800382737716e-05, 'yaw_deg': -8.048244305196449e-16, 'equals_validation_json': True}
+0.125 locked {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 2.7755575615628914e-16, 'yaw_deg': -1.354893630668968e-15}
+0.125 straight {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 2.3931901711413905, 'yaw_deg': 1.804804558418659e-15}
+0.125 left {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 1.7834809989839036, 'yaw_deg': 20.514859209688566}
+0.125 right {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 1.7834809989839033, 'yaw_deg': -20.514859209688556}
+0.125 fluid_off {'qpos_bitwise': True, 'com_bitwise': True, 'metrics_equal': True, 'forward_m': 5.116368251401049e-06, 'yaw_deg': 8.992256829085928e-15}

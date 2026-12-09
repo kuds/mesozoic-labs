@@ -1,0 +1,31 @@
+[
+ {
+  "tag": "A4L_inplace",
+  "delta": 0.001,
+  "controller": "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4L_inplace_d0.001.json",
+  "search_wall_s": 802.5441155433655,
+  "inits": [
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold/search/results/final/A4_d0.001.json"
+  ],
+  "agg": {
+   "n": 8,
+   "held_0.25": 0,
+   "held_0.5": 0,
+   "held_1.0": 0,
+   "inplace": 0,
+   "loiter": 0,
+   "worst_dz": 1.4789212845385076,
+   "worst_tilt": 11.192440449782922,
+   "drift_end": 1.6717356014787133,
+   "drift_max": 2.8686246322717386,
+   "fmax_frac": 1.0,
+   "sat_share": 0.36923333333333336,
+   "warn": 0,
+   "mean_abs_a": 0.9536019904038586,
+   "sat_share_mean": 0.3546666666666667,
+   "min_exit_0.5": 38.300000000000004,
+   "chatter": 0.023997202511154524
+  },
+  "pass_": false
+ }
+]

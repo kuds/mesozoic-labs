@@ -1,0 +1,8 @@
+shipped  straight: fins' thrust   285.4 N (MuJoCo total), velocity-only AM   +95.2, accel part  -118.0, complete AM   -22.8 | yaw    +0.0 N m, vel-only   +0.0, complete AM   -0.0
+                    along fixed world x: total   288.1, vel-only   +98.1, complete AM    +2.3
+shipped  left    : fins' thrust   202.3 N (MuJoCo total), velocity-only AM   +28.8, accel part   -52.7, complete AM   -23.9 | yaw  +180.5 N m, vel-only  +69.9, complete AM   -7.5
+                    along fixed world x: total   183.4, vel-only   +12.6, complete AM    +1.0
+complete straight: fins' thrust   287.1 N (MuJoCo total), velocity-only AM   +22.7, accel part   -49.7, complete AM   -27.0 | yaw    +0.0 N m, vel-only   +0.0, complete AM   +0.0
+                    along fixed world x: total   287.8, vel-only   +27.0, complete AM    +2.5
+complete left    : fins' thrust   207.6 N (MuJoCo total), velocity-only AM   -18.7, accel part   -13.4, complete AM   -32.1 | yaw  +234.0 N m, vel-only  +69.6, complete AM   -1.9
+                    along fixed world x: total   196.0, vel-only   -23.7, complete AM    +1.4

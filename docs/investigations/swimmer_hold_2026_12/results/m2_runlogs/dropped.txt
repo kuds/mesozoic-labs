@@ -1,0 +1,3 @@
+Mon Dec  7 21:56:11 UTC 2026: killed the 2-start cruise searches crB d0.0005 (q1) and crB d0.003 (q2) at their init stage; replaced by 3-start searches crC (the crB d0 cell, 6/8, is kept as a first attempt)
+Mon Dec  7 22:09:11 UTC 2026: planned 1 ms re-checks of crC V0.27 d0.003/d0.005 replaced by a V 0.25 fallback search at 0.3 % and 0.5 % (worker 2)
+Mon Dec  7 22:21:35 UTC 2026: the V 0.25 fallback at 0.5 % was dropped (0.27 tracked at 0.5 %); its 0.3 % search restarted after the 1 ms re-check of the 0.5 % controller

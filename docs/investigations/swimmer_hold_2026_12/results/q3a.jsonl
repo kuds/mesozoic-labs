@@ -1,0 +1,17 @@
+{"label": "S_0_1ms", "impl": "B", "delta": 0.0, "ctlpath": "zero", "seed": 9005, "T": 120.0, "dt": 0.001}
+{"label": "S_0_1ms", "impl": "B", "delta": 0.0, "ctlpath": "zero", "seed": 9008, "T": 120.0, "dt": 0.001}
+{"label": "N_A4_0.1_noxf", "impl": "B", "delta": 0.001, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/s_A4_inplace_r_d0.001.json#noxf", "seed": 9005, "T": 120.0, "dt": 0.004}
+{"label": "N_A4_0.1_noxf", "impl": "B", "delta": 0.001, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/s_A4_inplace_r_d0.001.json#noxf", "seed": 9008, "T": 120.0, "dt": 0.004}
+{"label": "N_A8_in_0.05_noxf", "impl": "B", "delta": 0.0005, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/A8_in_d0.0005.json#noxf", "seed": 9003, "T": 120.0, "dt": 0.004}
+{"label": "N_A8_in_0.05_noxf", "impl": "B", "delta": 0.0005, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/A8_in_d0.0005.json#noxf", "seed": 9006, "T": 120.0, "dt": 0.004}
+{"label": "N_A8L_0.1_noxf", "impl": "B", "delta": 0.001, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/A8L_in_d0.001.json#noxf", "seed": 9001, "T": 120.0, "dt": 0.004}
+{"label": "N_A8L_0.1_noxf", "impl": "B", "delta": 0.001, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/A8L_in_d0.001.json#noxf", "seed": 9004, "T": 120.0, "dt": 0.004}
+{"label": "N_A8L_0.1_noxf", "impl": "B", "delta": 0.001, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/A8L_in_d0.001.json#noxf", "seed": 9007, "T": 120.0, "dt": 0.004}
+{"label": "S_0_today", "impl": "today", "delta": 0.0, "ctlpath": "zero", "seed": 9002, "T": 120.0, "dt": 0.004}
+{"label": "S_0_today", "impl": "today", "delta": 0.0, "ctlpath": "zero", "seed": 9005, "T": 120.0, "dt": 0.004}
+{"label": "S_0_today", "impl": "today", "delta": 0.0, "ctlpath": "zero", "seed": 9008, "T": 120.0, "dt": 0.004}
+{"label": "S_0_today", "impl": "today", "delta": 0.0, "ctlpath": "zero", "seed": 8003, "T": 120.0, "dt": 0.004}
+{"label": "S_0_today", "impl": "today", "delta": 0.0, "ctlpath": "zero", "seed": 8006, "T": 120.0, "dt": 0.004}
+{"label": "XS_0", "impl": "A", "delta": 0.0, "ctlpath": "zero", "seed": 8003, "T": 120.0, "dt": 0.004}
+{"label": "XS_0", "impl": "A", "delta": 0.0, "ctlpath": "zero", "seed": 8006, "T": 120.0, "dt": 0.004}
+{"label": "N_cr_0.005_noxf", "impl": "B", "delta": 0.005, "ctlpath": "docs/investigations/swimmer_hold_2026_12/controllers/crC_V0.27_d0.005.json#noxf", "seed": 9007, "T": 40.0, "dt": 0.004}

@@ -1,0 +1,342 @@
+{
+ "model_arrays_differing_added_mass_False": [],
+ "per_body": {
+  "mantle": {
+   "water_kg": 1212.1109625951417,
+   "com_shift_m": [
+    0.012804615579401712,
+    0.0,
+    0.00011640559617637908
+   ],
+   "triangle_ok": true
+  },
+  "left_fin": {
+   "water_kg": 395.7287584803307,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": false
+  },
+  "right_fin": {
+   "water_kg": 395.7287584803307,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": false
+  },
+  "long_arm_section_1_0": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_2_0": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_3_0": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_4_0": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_1_1": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_2_1": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_3_1": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_4_1": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_1_2": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_2_2": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_3_2": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_4_2": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_1_3": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_2_3": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_3_3": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "long_arm_section_4_3": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_1_0": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_2_0": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_3_0": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_4_0": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_1_1": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_2_1": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_3_1": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_4_1": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_1_2": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_2_2": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_3_2": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_4_2": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_1_3": {
+   "water_kg": 49.74024117509415,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_2_3": {
+   "water_kg": 38.42043327343249,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_3_3": {
+   "water_kg": 24.20054185455034,
+   "com_shift_m": [
+    -1.1102230246251565e-16,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  },
+  "curled_arm_section_4_3": {
+   "water_kg": 4.247555191105297,
+   "com_shift_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "triangle_ok": true
+  }
+ },
+ "total_water_kg": 2936.4386515092615,
+ "dry_total_kg": 2842.1270324781663,
+ "bodies_with_com_shift": [
+  "mantle"
+ ],
+ "animal_dry_com": [
+  -0.26363782255464524,
+  0.0,
+  0.005187739175457805
+ ],
+ "animal_com_with_water": [
+  -0.1979021443964099,
+  0.0,
+  0.006221278294986796
+ ],
+ "qfrc_fluid_max_rel_diff": 1.087771491304258e-15,
+ "step_false_bitwise_500": true,
+ "step1_step2_equals_step": true,
+ "us_per_step_amFalse_delta0.0": 264.2732353330454,
+ "us_per_step_amFalse_delta0.005": 239.38005033293544,
+ "us_per_step_amTrue_delta0.0": 323.29981233366806,
+ "us_per_step_amTrue_delta0.005": 319.1041656670374
+}

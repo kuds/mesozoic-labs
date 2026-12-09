@@ -1,0 +1,90 @@
+[
+ {
+  "tag": "A4_inplace",
+  "delta": 0.001,
+  "controller": "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_inplace_d0.001.json",
+  "search_wall_s": 961.1359372138977,
+  "inits": [
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold/search/results/final/A4_d0.001.json"
+  ],
+  "agg": {
+   "n": 8,
+   "held_0.25": 5,
+   "held_0.5": 5,
+   "held_1.0": 5,
+   "inplace": 3,
+   "loiter": 5,
+   "worst_dz": 1.1775685080496534,
+   "worst_tilt": 31.332915043427857,
+   "drift_end": 2.771360765325538,
+   "drift_max": 3.1271035573447166,
+   "fmax_frac": 1.0,
+   "sat_share": 0.9799666666666667,
+   "warn": 0,
+   "mean_abs_a": 0.8192783361736412,
+   "sat_share_mean": 0.9675875,
+   "min_exit_0.5": 29.200000000000003,
+   "chatter": 0.9580232303771321
+  },
+  "pass_": false
+ },
+ {
+  "tag": "A4_inplace",
+  "delta": 0.0005,
+  "controller": "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_inplace_d0.0005.json",
+  "search_wall_s": 975.1069142818451,
+  "inits": [
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_inplace_d0.001.json"
+  ],
+  "agg": {
+   "n": 8,
+   "held_0.25": 7,
+   "held_0.5": 7,
+   "held_1.0": 8,
+   "inplace": 6,
+   "loiter": 7,
+   "worst_dz": 0.5460866226144794,
+   "worst_tilt": 10.143346894947252,
+   "drift_end": 2.75823842990638,
+   "drift_max": 2.75823842990638,
+   "fmax_frac": 1.0,
+   "sat_share": 0.9860333333333333,
+   "warn": 0,
+   "mean_abs_a": 0.7931299660927972,
+   "sat_share_mean": 0.95065,
+   "min_exit_0.5": 77.60000000000001,
+   "chatter": 1.076172222185717
+  },
+  "pass_": false
+ },
+ {
+  "tag": "A4_inplace",
+  "delta": 0.002,
+  "controller": "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_inplace_d0.002.json",
+  "search_wall_s": 978.4623117446899,
+  "inits": [
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_inplace_d0.001.json",
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold/search/results/final/A4_d0.002.json"
+  ],
+  "agg": {
+   "n": 8,
+   "held_0.25": 0,
+   "held_0.5": 2,
+   "held_1.0": 2,
+   "inplace": 2,
+   "loiter": 2,
+   "worst_dz": 1.7172611176412838,
+   "worst_tilt": 49.84135679937788,
+   "drift_end": 2.96793259452639,
+   "drift_max": 3.4868535936692364,
+   "fmax_frac": 1.0,
+   "sat_share": 0.9854666666666667,
+   "warn": 0,
+   "mean_abs_a": 0.9170783502368623,
+   "sat_share_mean": 0.9199416666666667,
+   "min_exit_0.5": 41.800000000000004,
+   "chatter": 0.8059569307484027
+  },
+  "pass_": false
+ }
+]

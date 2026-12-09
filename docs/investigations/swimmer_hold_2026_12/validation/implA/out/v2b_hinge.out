@@ -1,0 +1,8 @@
+left_flap  added_mass=False dt=4.0 ms: effective hinge inertia   23.60 kg m^2 (settled),   23.60 (whole 0.1 s push)
+left_pitch added_mass=False dt=4.0 ms: effective hinge inertia    4.44 kg m^2 (settled),    4.44 (whole 0.1 s push)
+left_flap  added_mass=False dt=0.5 ms: effective hinge inertia   23.60 kg m^2 (settled),   23.60 (whole 0.1 s push)
+left_pitch added_mass=False dt=0.5 ms: effective hinge inertia    4.44 kg m^2 (settled),    4.44 (whole 0.1 s push)
+left_flap  added_mass=True  dt=4.0 ms: effective hinge inertia  121.63 kg m^2 (settled),  121.62 (whole 0.1 s push)
+left_pitch added_mass=True  dt=4.0 ms: effective hinge inertia   14.53 kg m^2 (settled),   14.53 (whole 0.1 s push)
+left_flap  added_mass=True  dt=0.5 ms: effective hinge inertia  121.63 kg m^2 (settled),  121.62 (whole 0.1 s push)
+left_pitch added_mass=True  dt=0.5 ms: effective hinge inertia   14.53 kg m^2 (settled),   14.53 (whole 0.1 s push)

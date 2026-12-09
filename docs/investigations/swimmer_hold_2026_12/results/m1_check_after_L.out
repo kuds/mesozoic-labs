@@ -1,0 +1,4 @@
+A4L_inplace@0.02                   d= 0.02% full T=120 held 7/7/7 of 8 inplace 7 loiter 7 dz 0.257 tilt 15.1 driftmax 1.61 |a| 0.94 sat 0.367 F/Fmax 1.00 exit.5 117.7 chatter 0.036 warn 0
+statue                             d= 0.02% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 3.246 tilt 25.3 driftmax 1.01 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 30.9 chatter 0.000 warn 0
+statue                             d= 0.03% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 4.008 tilt 29.5 driftmax 1.32 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 25.8 chatter 0.000 warn 0
+# 24 episodes in 242 s

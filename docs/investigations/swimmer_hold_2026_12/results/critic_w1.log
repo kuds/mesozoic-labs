@@ -1,0 +1,14 @@
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9001 dt=0.001 full=True t_end=120.0 dz=0.075 tilt=9.2 drift=0.71 inpl=True loit=True sat=0.98 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9002 dt=0.001 full=True t_end=120.0 dz=0.071 tilt=9.1 drift=1.59 inpl=True loit=True sat=0.97 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9003 dt=0.001 full=True t_end=120.0 dz=0.054 tilt=8.7 drift=2.75 inpl=False loit=True sat=0.97 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9004 dt=0.001 full=True t_end=120.0 dz=0.097 tilt=7.3 drift=1.54 inpl=True loit=True sat=0.97 wall=43s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9005 dt=0.001 full=True t_end=120.0 dz=0.098 tilt=6.9 drift=3.07 inpl=False loit=True sat=0.96 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9006 dt=0.001 full=True t_end=120.0 dz=0.068 tilt=7.6 drift=0.93 inpl=True loit=True sat=0.97 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9007 dt=0.001 full=True t_end=120.0 dz=0.094 tilt=10.7 drift=0.87 inpl=True loit=True sat=0.97 wall=43s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=9008 dt=0.001 full=True t_end=120.0 dz=0.054 tilt=10.0 drift=1.02 inpl=True loit=True sat=0.97 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=8001 dt=0.001 full=True t_end=120.0 dz=0.074 tilt=7.8 drift=2.06 inpl=False loit=True sat=0.97 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=8002 dt=0.001 full=True t_end=120.0 dz=0.094 tilt=9.2 drift=3.00 inpl=False loit=True sat=0.97 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=8003 dt=0.001 full=True t_end=120.0 dz=0.129 tilt=12.3 drift=2.00 inpl=True loit=True sat=0.97 wall=41s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=8004 dt=0.001 full=True t_end=120.0 dz=0.079 tilt=10.1 drift=2.28 inpl=False loit=True sat=0.97 wall=42s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=8005 dt=0.001 full=True t_end=120.0 dz=0.117 tilt=9.9 drift=1.80 inpl=True loit=True sat=0.96 wall=41s
+CR_A4_0.05_1ms impl=B d=0.0005 seed=8006 dt=0.001 full=True t_end=120.0 dz=0.125 tilt=20.6 drift=4.42 inpl=False loit=False sat=0.96 wall=41s

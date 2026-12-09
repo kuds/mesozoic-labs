@@ -1,0 +1,25 @@
+analytic (sum of independent ellipsoids, about dry COM, mantle axes)
+  roll   dry   1191.4  added   1461.7  added/dry 1.227
+  pitch  dry   7377.4  added   6677.8  added/dry 0.905
+  yaw    dry   7532.0  added   5514.4  added/dry 0.732
+  surge  dry   2842.1  added    642.3  added/dry 0.226
+  sway   dry   2842.1  added   1843.8  added/dry 0.649
+  heave  dry   2842.1  added   2879.6  added/dry 1.013
+locked_amFalse_dt0.004: second-half (0.1-0.2 s, lag settled) added diag [12.7 31.3 30.7  4.1  4.5  4.9]
+locked_amFalse_dt0.004: effective diag [1198.6 7394.9 7549.1 2844.5 2844.7 2844.9]
+   minus dry diag: [ 7.2 17.5 17.1  2.4  2.5  2.8]   vs Lamb: [1461.7 6677.8 5514.4  642.3 1843.8 2879.6]
+   largest off-diagonal mismatch vs dry+Lamb: 4.36
+locked_amFalse_dt0.0005: second-half (0.1-0.2 s, lag settled) added diag [12.4 30.7 30.   4.   4.4  4.8]
+locked_amFalse_dt0.0005: effective diag [1198.4 7394.4 7548.6 2844.4 2844.6 2844.8]
+   minus dry diag: [ 7.  17.  16.7  2.3  2.5  2.7]   vs Lamb: [1461.7 6677.8 5514.4  642.3 1843.8 2879.6]
+   largest off-diagonal mismatch vs dry+Lamb: 4.27
+locked_amTrue_dt0.004: second-half (0.1-0.2 s, lag settled) added diag [1467.4 6694.7 5531.5  645.5 1846.5 2882.1]
+locked_amTrue_dt0.004: effective diag [ 2656.1 14071.9 13097.9  3532.8  4709.3  5724.1]
+   minus dry diag: [1464.7 6694.5 5565.9  690.7 1867.2 2882. ]   vs Lamb: [1461.7 6677.8 5514.4  642.3 1843.8 2879.6]
+   largest off-diagonal mismatch vs dry+Lamb: 19.85
+locked_amTrue_dt0.0005: second-half (0.1-0.2 s, lag settled) added diag [1467.3 6694.4 5531.4  645.6 1846.5 2882.1]
+locked_amTrue_dt0.0005: effective diag [ 2656.  14063.9 13059.7  3492.1  4690.1  5723.1]
+   minus dry diag: [1464.6 6686.5 5527.7  650.  1847.9 2881. ]   vs Lamb: [1461.7 6677.8 5514.4  642.3 1843.8 2879.6]
+   largest off-diagonal mismatch vs dry+Lamb: 1.9
+free joints am=False: impulse/dxi diag [ 645.  2570.5 2722.1 2774.7 2000.7 1977.4]
+free joints am=True: impulse/dxi diag [1149.9 4169.3 4098.1 3437.6 3215.  3413.2]

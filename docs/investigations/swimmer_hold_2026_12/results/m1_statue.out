@@ -1,0 +1,9 @@
+statue                             d= 0.00% full T=120 held 4/8/8 of 8 inplace 8 loiter 8 dz 0.375 tilt 10.1 driftmax 0.58 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 120.0 chatter 0.000 warn 0
+statue                             d= 0.05% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 5.158 tilt 35.3 driftmax 1.84 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 20.4 chatter 0.000 warn 0
+statue                             d= 0.10% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 7.343 tilt 44.4 driftmax 2.81 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 14.7 chatter 0.000 warn 0
+statue                             d= 0.20% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 10.566 tilt 54.5 driftmax 4.20 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 10.6 chatter 0.000 warn 0
+statue                             d= 0.30% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 13.138 tilt 60.3 driftmax 5.16 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 8.7 chatter 0.000 warn 0
+statue                             d= 0.50% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 17.340 tilt 67.1 driftmax 6.43 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 6.8 chatter 0.000 warn 0
+statue                             d= 0.75% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 21.641 tilt 71.7 driftmax 7.48 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 5.6 chatter 0.000 warn 0
+statue                             d= 1.00% full T=120 held 0/0/0 of 8 inplace 0 loiter 0 dz 25.340 tilt 74.7 driftmax 8.24 |a| 0.00 sat 0.000 F/Fmax 0.58 exit.5 4.9 chatter 0.000 warn 0
+# 64 episodes in 322 s

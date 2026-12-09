@@ -1,0 +1,62 @@
+[
+ {
+  "tag": "A4_loiter",
+  "delta": 0.001,
+  "controller": "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_loiter_d0.001.json",
+  "search_wall_s": 493.8707571029663,
+  "inits": [
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold/search/results/final/A4_d0.001.json",
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_inplace_d0.001.json"
+  ],
+  "agg": {
+   "n": 8,
+   "held_0.25": 5,
+   "held_0.5": 5,
+   "held_1.0": 5,
+   "inplace": 3,
+   "loiter": 5,
+   "worst_dz": 1.1775685080496534,
+   "worst_tilt": 31.332915043427857,
+   "drift_end": 2.771360765325538,
+   "drift_max": 3.1271035573447166,
+   "fmax_frac": 1.0,
+   "sat_share": 0.9799666666666667,
+   "warn": 0,
+   "mean_abs_a": 0.8192783361736412,
+   "sat_share_mean": 0.9675875,
+   "min_exit_0.5": 29.200000000000003,
+   "chatter": 0.9580232303771321
+  },
+  "pass_": false
+ },
+ {
+  "tag": "A4_loiter",
+  "delta": 0.002,
+  "controller": "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_loiter_d0.002.json",
+  "search_wall_s": 815.3377695083618,
+  "inits": [
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold_full/m1/s_A4_loiter_d0.001.json",
+   "/tmp/claude-0/s/614504503704/scratchpad/marine_nb/hold/search/results/final/A4_d0.002.json"
+  ],
+  "agg": {
+   "n": 8,
+   "held_0.25": 5,
+   "held_0.5": 5,
+   "held_1.0": 5,
+   "inplace": 4,
+   "loiter": 5,
+   "worst_dz": 2.259827266121457,
+   "worst_tilt": 20.838470484632165,
+   "drift_end": 6.405033866109636,
+   "drift_max": 6.405033866109636,
+   "fmax_frac": 1.0,
+   "sat_share": 0.9903666666666666,
+   "warn": 0,
+   "mean_abs_a": 0.8988738985611995,
+   "sat_share_mean": 0.9315,
+   "min_exit_0.5": 45.2,
+   "chatter": 0.8488056082299362
+  },
+  "pass_": false
+ }
+]

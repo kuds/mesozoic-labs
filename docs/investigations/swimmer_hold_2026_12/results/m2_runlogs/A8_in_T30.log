@@ -1,0 +1,19 @@
+=== A8_in A8 inplace delta 0.001 ===
+  init studyB_A8_d0.001.json: score 34.19 dz 0.858 tilt 22.7 drift 2.78 exit.5 [18.7, 14.0]
+  init zero: score 42.54 dz 1.451 tilt 9.2 drift 0.35 exit.5 [15.9, 15.200000000000001]
+  gen  1 t=   70s sigma=0.285 gen_best=  64.94 med=  23.27 best=  64.94 [dz 0.571 tilt 14.7 drift 2.79 |a| 0.67 sat 0.95 held.5 1/2]
+  gen  2 t=  130s sigma=0.275 gen_best=  80.83 med=  43.11 best=  80.83 [dz 0.531 tilt 12.1 drift 1.72 |a| 0.77 sat 0.99 held.5 1/2]
+  gen  3 t=  190s sigma=0.268 gen_best=  96.39 med=  47.57 best=  96.39 [dz 0.151 tilt 9.2 drift 1.49 |a| 0.68 sat 0.75 held.5 2/2]
+  gen  4 t=  254s sigma=0.262 gen_best=  81.81 med=  62.47 best=  96.39 [dz 0.151 tilt 9.2 drift 1.49 |a| 0.68 sat 0.75 held.5 2/2]
+  gen  5 t=  314s sigma=0.258 gen_best=  94.55 med=  72.70 best=  96.39 [dz 0.151 tilt 9.2 drift 1.49 |a| 0.68 sat 0.75 held.5 2/2]
+  gen  6 t=  374s sigma=0.255 gen_best=  93.52 med=  55.04 best=  96.39 [dz 0.151 tilt 9.2 drift 1.49 |a| 0.68 sat 0.75 held.5 2/2]
+  gen  7 t=  434s sigma=0.254 gen_best=  92.60 med=  73.71 best=  96.39 [dz 0.151 tilt 9.2 drift 1.49 |a| 0.68 sat 0.75 held.5 2/2]
+  stop: patience
+CONFIRM A8_in d=0.001: held .25/.5/1 0/0/0 inplace 0 loiter 0 dz 7.216 tilt 32.6 driftmax 31.24 |a| 0.93 sat 0.56 min_exit.5 30.5 -> fail
+0.1 % failed: trying 0.05 %
+=== A8_in A8 inplace delta 0.0005 ===
+  init prev: score 54.14 dz 0.117 tilt 7.0 drift 6.73 exit.5 [30.0, 30.0]
+  init zero: score 66.77 dz 0.876 tilt 5.4 drift 0.22 exit.5 [22.700000000000003, 21.200000000000003]
+  gen  1 t=   69s sigma=0.286 gen_best=  65.10 med=  37.35 best=  66.77 [dz 0.876 tilt 5.4 drift 0.22 |a| 0.00 sat 0.00 held.5 0/2]
+  gen  2 t=  129s sigma=0.277 gen_best=  90.05 med=  58.75 best=  90.05 [dz 0.312 tilt 8.4 drift 0.83 |a| 0.79 sat 0.99 held.5 2/2]
+  gen  3 t=  189s sigma=0.270 gen_best=  93.47 med=  78.21 best=  93.47 [dz 0.276 tilt 13.4 drift 1.77 |a| 0.86 sat 0.99 held.5 2/2]

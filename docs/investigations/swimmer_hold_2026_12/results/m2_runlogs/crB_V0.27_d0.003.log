@@ -1,0 +1,5 @@
+  init cruise_A8_d0.01.json: score -105.17 ratio [nan, nan] dz 1.504 tilt 20.9
+  init crB_V0.27_d0.json: score 31.42 ratio [1.164, 1.205] dz 0.953 tilt 7.1
+  init hold2cruise_A8_lo_d0.001.json: score -87.50 ratio [nan, nan] dz 1.501 tilt 16.6
+  init feedforward_only: score -31.19 ratio [0.864, nan] dz 1.507 tilt 9.7
+  gen  1 t=   74s sigma=0.192 gen_best=  53.22 best=  53.22 ratio [1.211, 1.205] dz 0.483 tilt 7.8

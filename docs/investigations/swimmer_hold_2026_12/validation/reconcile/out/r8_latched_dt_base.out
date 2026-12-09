@@ -1,0 +1,3 @@
+base 1 {'dcom_at_10_20_30_40': [0.023, 0.031, 0.02, 0.023], 'max_dcom': 0.033, 'max_drot': 0.426, 'disp_end': 1.654, 'finite': True, 'warn': 0}
+base 2 {'dcom_at_10_20_30_40': [0.006, 0.016, 0.012, 0.019], 'max_dcom': 0.019, 'max_drot': 0.755, 'disp_end': 3.533, 'finite': True, 'warn': 0}
+base 3 {'dcom_at_10_20_30_40': [0.006, 0.007, 0.028, 0.025], 'max_dcom': 0.029, 'max_drot': 0.361, 'disp_end': 2.926, 'finite': True, 'warn': 0}
