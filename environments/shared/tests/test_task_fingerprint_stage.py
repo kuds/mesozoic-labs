@@ -322,3 +322,33 @@ def test_a_stage_the_manifest_does_not_name_is_refused_not_hashed(stage):
         task_fingerprint.stage_task_fingerprint(
             ModelId("tyrannosaurus_rex", "anatomical"), stage, stage_config={}, plant_identity={}
         )
+
+
+def test_a_parent_recorded_under_a_retired_stage_id_names_its_replacement(monkeypatch):
+    """Decision D-D82 (5) and (6): a parent whose fingerprint records a stage id renamed since is refused naming the
+    id in use, not told to load "that parent's checkpoint", which no reader takes under the new id.  Synthetic
+    names: no committed id moves."""
+    from environments.shared import stage_manifest
+
+    monkeypatch.setitem(stage_manifest.RETIRED_STAGE_IDS, "old_recovery", ("recovery", "D-T1"))
+    model_id = ModelId("tyrannosaurus_rex", "anatomical")
+
+    def check(stage: str) -> None:
+        task_fingerprint.validate_declared_parent(
+            {"species": model_id.species, "embodiment": model_id.embodiment, "stage": stage},
+            declared_parent=1,
+            model_id=model_id,
+            child_stage=2,
+            artifact="parent.zip",
+        )
+
+    with pytest.raises(task_fingerprint.TaskFingerprintError) as refused:
+        check("old_recovery")
+    assert str(refused.value) == (
+        f"parent.zip records {model_id} stage 'old_recovery': 'old_recovery' was renamed to 'recovery' "
+        "(decision D-T1); use 'recovery'; results saved under a retired stage id are not migrated"
+    )
+    # A recorded stage that is no retired id keeps today's text.
+    with pytest.raises(task_fingerprint.TaskFingerprintError, match="Load that parent's checkpoint") as refused:
+        check("stnce")
+    assert "renamed" not in str(refused.value)

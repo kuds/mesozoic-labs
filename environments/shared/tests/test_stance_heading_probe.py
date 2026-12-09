@@ -16,7 +16,8 @@ import math
 import numpy as np
 import pytest
 
-from environments.shared.config import load_stage_config, save_stage_config
+from environments.shared.config import STAGE_CONFIG_FILENAME, load_stage_config, save_stage_config
+from environments.shared.curriculum import gate_schema
 from environments.shared.curriculum.gate_schema import _DIAGNOSTIC_KEYS
 from environments.shared.model_id import ModelId
 from environments.shared.reporting.stance_report import (
@@ -454,6 +455,30 @@ class TestHandoffWarning:
         assert stage_heading_probe_warnings(brachiosaurus_altithorax) == []
         assert stage_heading_probe_warnings(old_compsognathus_longipes_robot) == []
         assert stage_heading_probe_warnings(compsognathus_longipes_robot, declared=False) == []
+
+    def test_a_recorded_renamed_heading_kind_warns_naming_the_new_one(self, tmp_path, monkeypatch):
+        # Decision D-D82 (6): a stage recorded under a stance kind renamed since reads neither its certificate nor
+        # its probe under the old name; one warning names the new kind.  Synthetic names: no committed kind moves.
+        monkeypatch.setitem(
+            gate_schema.RENAMED_GATE_KINDS, "old_stance_quality_heading/v1", ("stance_quality_heading/v1", "D-T1")
+        )
+        monkeypatch.setitem(gate_schema.RENAMED_GATE_KINDS, "old_none/v1", ("none/v1", "D-T1"))
+        heading, other = tmp_path / "heading", tmp_path / "other"
+        for stage_dir, kind in ((heading, "old_stance_quality_heading/v1"), (other, "old_none/v1")):
+            stage_dir.mkdir()
+            (stage_dir / STAGE_CONFIG_FILENAME).write_text(
+                json.dumps({"stage": "stance", "curriculum": {"gate_kind": kind}}), encoding="utf-8"
+            )
+        assert stage_heading_probe_warnings(heading) == [
+            f"{heading / STAGE_CONFIG_FILENAME}: gate_kind 'old_stance_quality_heading/v1' was renamed to "
+            "'stance_quality_heading/v1' (decision D-T1); use 'stance_quality_heading/v1' (no reader accepts both "
+            "names, so a frozen record declaring the old one cannot be re-judged: retrain the stage); its heading "
+            "certificate and probe are not read under the old name, so heading robustness is unverified"
+        ]
+        # Whatever the caller declares, the record's renamed kind decides.
+        assert stage_heading_probe_warnings(heading, declared=False) == stage_heading_probe_warnings(heading)
+        # A renamed kind that is no stance kind is not this reader's: no probe declared, none missing.
+        assert stage_heading_probe_warnings(other) == []
 
     def test_declares_heading_probe(self):
         assert not declares_heading_probe(

@@ -1710,6 +1710,22 @@ class TestTrainCurriculumWalksTheManifest:
         ):
             self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, stage_configs=stage_configs)
 
+    def test_a_node_declaring_a_renamed_kind_is_refused_before_any_node_trains(self, tmp_path, monkeypatch, caplog):
+        """A renamed kind (decision D-D82 (5); a synthetic one, renamed to none/v1, since nothing is renamed before
+        the rename itself), set on the fixture leaf, is refused naming its replacement before any node trains."""
+        from environments.shared.config import load_all_stages
+        from environments.shared.curriculum.gate_schema import RENAMED_GATE_KINDS, GateSchemaError
+
+        monkeypatch.setitem(RENAMED_GATE_KINDS, "old_none/v1", ("none/v1", "D-T1"))
+        stage_configs = load_all_stages(TYRANNOSAURUS_REX)
+        stage_configs[3]["curriculum_kwargs"] = {"gate_schema_version": 1, "gate_kind": "old_none/v1"}
+        with pytest.raises(GateSchemaError) as excinfo:
+            self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, stage_configs=stage_configs)
+        assert (
+            "gate_kind 'old_none/v1' was renamed to 'none/v1' (decision D-T1); use 'none/v1' (no reader accepts both "
+            "names, so a frozen record declaring the old one cannot be re-judged: retrain the stage)"
+        ) in str(excinfo.value)
+
     def test_an_interrupted_node_records_no_verdict_and_stops_the_curriculum(self, tmp_path, monkeypatch, caplog):
         """A Ctrl-C partway through a budget is not a gate failure: no verdict, no handoff, loop stops."""
         record = self._run(

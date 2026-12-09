@@ -178,6 +178,76 @@ class TestPostEvalEpisodesRejectsNegatives:
                 post_eval_episodes=-1,
             )
 
+    def test_train_refuses_a_retired_stage_id_before_indexing(self, tmp_path, monkeypatch):
+        """Decision D-D82 (5): a retired stage id (a synthetic one; none is retired before the rename) names its
+        replacement, with ``by_id``'s text, rather than failing as a bare ``KeyError`` on the stage configs."""
+        from types import SimpleNamespace
+
+        from environments.shared import train_base
+        from environments.shared.stage_manifest import RETIRED_STAGE_IDS, StageManifestError
+
+        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+        output_dir = tmp_path / "stage"
+        with pytest.raises(StageManifestError) as excinfo:
+            train_base.train(
+                species_cfg=SimpleNamespace(model_id=TYRANNOSAURUS_REX),
+                stage_configs={},
+                stage="old_stance",
+                total_timesteps=10,
+                output_dir=str(output_dir),
+            )
+        assert str(excinfo.value) == (
+            f"{TYRANNOSAURUS_REX} has no stage 'old_stance': 'old_stance' was renamed to 'stance' (decision D-T1); "
+            "use 'stance'"
+        )
+        assert list(tmp_path.iterdir()) == []
+
+    @pytest.mark.parametrize(
+        ("curriculum", "renamed", "message"),
+        [
+            (
+                {"gate_kind": "old_none/v1"},
+                True,
+                "stage 1: gate_kind 'old_none/v1' was renamed to 'none/v1' (decision D-T1); use 'none/v1'",
+            ),
+            ({"gate_kind": "task_success/v1"}, False, "stage 1: gate_kind 'task_success/v1' was removed with the hunt"),
+            (
+                {"min_success_rate": 0.5},
+                False,
+                "stage 1: [curriculum] key 'min_success_rate' was removed with the hunt",
+            ),
+        ],
+        ids=["renamed-kind", "removed-kind", "removed-key"],
+    )
+    def test_train_refuses_a_retired_or_renamed_gate_declaration_before_anything_is_built(
+        self, tmp_path, monkeypatch, curriculum, renamed, message
+    ):
+        """A stage config declaring a renamed gate name (decision D-D82 (5); a synthetic one here) or a removed one
+        (decision D-D59) is refused before the plant identity, the task fingerprint or the stage directory: the
+        post-stage judge would refuse it only after the whole budget."""
+        from types import SimpleNamespace
+
+        from environments.shared import train_base
+        from environments.shared.curriculum.gate_schema import RENAMED_GATE_KINDS, GateSchemaError
+
+        if renamed:
+            monkeypatch.setitem(RENAMED_GATE_KINDS, "old_none/v1", ("none/v1", "D-T1"))
+
+        def built(*args, **kwargs):
+            raise AssertionError("train() built something before refusing the gate declaration")
+
+        monkeypatch.setattr(train_base, "current_plant_identity", built)
+        with pytest.raises(GateSchemaError) as excinfo:
+            train_base.train(
+                species_cfg=SimpleNamespace(model_id=TYRANNOSAURUS_REX),
+                stage_configs={1: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": curriculum}},
+                stage=1,
+                total_timesteps=10,
+                output_dir=str(tmp_path / "stage"),
+            )
+        assert str(excinfo.value).startswith(message)
+        assert list(tmp_path.iterdir()) == []
+
 
 class TestAdvisoriesAnchorOnTheActualBudget:
     def test_collapse_warmup_sanity_log_uses_the_passed_total(self, monkeypatch, caplog):

@@ -1712,3 +1712,52 @@ def test_a_command_tracking_panel_is_read_against_the_recorded_command(tmp_path:
 
     with pytest.raises(ResultBundleError, match=r"records no live command_config"):
         _save_bundle(run_dir, stage_results, stage_configs)
+
+
+def test_a_stage_folder_named_with_a_retired_id_is_explained(
+    tmp_path: Path, stable_provenance: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Decision D-D82 (5): a run whose only folder for a stage is named with that stage's retired id is refused
+    naming the rename, at publication and when the bundle is written.  Synthetic names: no committed id moves."""
+    from environments.shared import stage_manifest
+
+    from .result_bundle_helpers import _legacy_stage_dirname
+
+    run_dir = tmp_path / "run"
+    paths, _, _ = _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
+    validate_evaluation_evidence(run_dir, summary, provenance)
+    monkeypatch.setitem(stage_manifest.RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+    note = (
+        "stage 1: folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
+        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+    )
+    (run_dir / "stage1").rename(run_dir / "01_old_stance")
+    with pytest.raises(ResultBundleError) as refused:
+        validate_evaluation_evidence(run_dir, summary, provenance)
+    assert str(refused.value) == note
+
+    other = tmp_path / "other"
+    stage_results, stage_configs = _complete_bundle_inputs(
+        other,
+        algorithm="PPO",
+        dirname=lambda stage: "01_old_stance" if stage == 1 else _legacy_stage_dirname(stage),
+    )
+    with pytest.raises(ResultBundleError, match="result bundle is missing resolved stage configs") as refused:
+        save_result_bundle(
+            stage_results,
+            stage_configs,
+            VELOCIRAPTOR_MONGOLIENSIS,
+            "PPO",
+            42,
+            other,
+            backend="stable-baselines3",
+            backend_version="test-backend-1.0",
+            parallel_envs=4,
+            evaluation_episodes=3,
+            evaluation_seeds=[101, 102, 103],
+            plant_identity=_plant_identity(VELOCIRAPTOR_MONGOLIENSIS),
+            run_id="velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-test",
+        )
+    assert str(refused.value).endswith(f"; {note}")

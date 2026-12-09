@@ -318,9 +318,13 @@ def _resolved_stage_id(model_id: Any, stage: "int | str") -> "str | None":
 
     The fallback serves a ``config_path`` load whose model or stage the
     manifest does not resolve: the stance (legacy stage 1) is still named.
+    A retired stage id (``stage_manifest.RETIRED_STAGE_IDS``) is refused
+    naming its replacement first, never read as itself (decision D-D82 (5)):
+    the fallback would name the stage by its old id.
     """
-    from .stage_manifest import LEGACY_STAGE_IDS, StageManifestError, load_stage_manifest
+    from .stage_manifest import LEGACY_STAGE_IDS, StageManifestError, load_stage_manifest, refuse_retired_stage_id
 
+    refuse_retired_stage_id(model_id, stage)
     try:
         return load_stage_manifest(model_id).resolve(stage).id
     except (StageManifestError, AttributeError, TypeError, ValueError):

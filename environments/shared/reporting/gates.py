@@ -75,7 +75,11 @@ kind or key (``gate_schema.RETIRED_GATE_KINDS`` and
 ``RETIRED_CURRICULUM_KEYS``: ``task_success/v1``, ``min_success_rate``,
 ``min_success_lcb`` and ``task_success_panel_episodes``, removed with the
 hunt nodes by decision D-D59) is refused naming the decision, so a frozen
-record of a hunt stage is never judged on the thresholds it still has.
+record of a hunt stage is never judged on the thresholds it still has; one
+that declares a renamed kind or key (``gate_schema.RENAMED_GATE_KINDS`` and
+``RENAMED_CURRICULUM_KEYS``, decision D-D82) is refused naming the
+replacement, and a stance report scored under a renamed kind is refused
+naming the rename rather than as another gate's.
 """
 
 from __future__ import annotations
@@ -264,6 +268,20 @@ def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
     return None
 
 
+def _renamed_scored_kind(scored: object, declared: str) -> "str | None":
+    """The renamed-kind refusal when *scored* is a gate kind renamed to *declared*, else None.
+
+    A stance report scored before the rename carries the old name; it is
+    refused naming the rename (``gate_schema.renamed_gate_kind_message``),
+    not as a verdict for a different gate (decision D-D82 (5) and (6)).
+    """
+    from environments.shared.curriculum.gate_schema import RENAMED_GATE_KINDS, renamed_gate_kind_message
+
+    if not isinstance(scored, str) or RENAMED_GATE_KINDS.get(scored, (None,))[0] != declared:
+        return None
+    return renamed_gate_kind_message(scored)
+
+
 def _stance_stage_gate(
     gate_kind: str,
     stance_report: Mapping[str, Any] | None,
@@ -285,6 +303,11 @@ def _stance_stage_gate(
         ]
     reported_kind = stance_report.get("gate_kind")
     if reported_kind != gate_kind:
+        renamed = _renamed_scored_kind(reported_kind, gate_kind)
+        if renamed is not None:
+            return False, [
+                f"stage {stage} declares {gate_kind} but the stance report scored {reported_kind!r}: {renamed}"
+            ]
         return False, [
             f"stage {stage} declares {gate_kind} but the stance report scored "
             f"{reported_kind!r}; a verdict for a different gate cannot certify this one"
@@ -537,10 +560,14 @@ def _stance_report_identity_refusals(
         refusals.append(f"stage {stage} stance report has schema {report.get('schema')!r}, not {schema!r}")
     scored = report.get("scored_gate_kind")
     if scored != kind:
-        refusals.append(
-            f"stage {stage} declares {kind} but the stance report was scored by {scored!r}; a report the "
-            f"{kind} code did not score cannot certify it, whatever kind it echoes"
-        )
+        renamed = _renamed_scored_kind(scored, kind)
+        if renamed is not None:
+            refusals.append(f"stage {stage} declares {kind} but the stance report was scored by {scored!r}: {renamed}")
+        else:
+            refusals.append(
+                f"stage {stage} declares {kind} but the stance report was scored by {scored!r}; a report the "
+                f"{kind} code did not score cannot certify it, whatever kind it echoes"
+            )
     if report.get("gate_kind") != kind:
         refusals.append(
             f"stage {stage} stance report records declared gate_kind {report.get('gate_kind')!r}, not {kind!r}"

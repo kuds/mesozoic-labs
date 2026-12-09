@@ -3837,6 +3837,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **Old behaviour names will be refused naming their replacements: the refusal
+  machinery for the rename (decision D-D82, PR R1 of four).** Nothing is
+  renamed yet and no name in use is refused. The tables the rename fills are
+  still empty of its names; R2 and R3 enter the names they retire.
+
+  `stage_manifest.RETIRED_STAGE_IDS` (old id → new id, decision) is read by
+  `StageManifest.by_id`. So every stage reference reads it: `resolve`,
+  `chain_for`, `stage_dirname`, `resolve_stage_key`, `load_stage_config`, a
+  stage TOML's `extends`, saved summaries and `ancestors/<id>/` records. It is
+  also read by:
+  - `train()`, before it indexes its stage configs, and a `config_path` load;
+  - `resolve_behavior`;
+  - the manifest loader, for an id, a `warm_start_from` or a recipe label;
+  - `--override STAGE.…`, `train --stage`, `eval --stage` and
+    `evaluate(stage=…)`;
+  - a behaviour recipe's `parent`, and the stage a checkpoint's task
+    fingerprint records.
+
+  Each refusal will read `'stance' was renamed to 'hold' (decision D-D82); use
+  'hold'` once R2 retires `stance`. A retired label or id whose replacement is
+  retired too points one hop to the name in use, with its history. After R2,
+  `stand` will read `'stand' was renamed to 'stance' (decision D-D38) and
+  'stance' to 'hold' (decision D-D82); use 'hold'`. Today's `stand` and `hunt`
+  texts are unchanged.
+
+  `curriculum/gate_schema.py` gains `RENAMED_GATE_KINDS` and
+  `RENAMED_CURRICULUM_KEYS`, which `retired_gate_declarations` refuses naming
+  the new name, and `renamed_gate_kind_message` for the readers that route on
+  a recorded kind: `widen_checkpoint` refuses a parent whose record declares
+  an old kind, the heading-probe warning names the new kind, and the
+  stance-report checks name it instead of calling it a different gate. D-D59's
+  removed names keep their messages.
+
+  `train()` now refuses a stage config that declares a removed or renamed gate
+  name before it builds anything, on the notebook, the command-line `train`
+  (`--override` included) and the recover stage, which the command-line
+  curriculum's schema skips. Until now such a stage trained its full budget
+  and the post-stage judge refused it.
+
+  A run folder or `ancestors/` record named with a retired id (`01_stance`,
+  `02_recovery_<timestamp>`, a bare `stance`) still does not resolve.
+  Evaluation's stage auto-detection, the trunk-reuse lookup, the run index,
+  publication, the audit and the bundle writer now say why; auto-detection
+  used to read such a checkpoint as stage 1, and the run index now lists such
+  a run instead of skipping it.
+
+  The loader's "a legacy claim must not rewrite history" names the id a legacy
+  number had before a rename, and reads as before where there was none. The
+  tables are checked at import.
+
+  A guard test, generalised from the `stand` one, checks that no committed
+  config value at any depth, no notebook constant and no library string
+  constant names a retired label, stage id or renamed gate name. The gate
+  profile `walk` and the `stand` command family are other names and are
+  exempted with their reasons.
+
+  Every digest is unchanged: the three `--check` commands pass against the
+  unchanged generated files.
 - **The step's floor-strike scan reads a cached lookup table instead of
   `np.isin` (2026-12 Triceratops build review: TRAIN-11).**
   `BaseDinoEnv._step_body` tested every contact against the terminating

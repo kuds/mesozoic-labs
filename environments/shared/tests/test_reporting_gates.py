@@ -163,6 +163,65 @@ class TestEvaluateStageGate:
         assert passed is False
         assert any("different gate" in failure for failure in failures)
 
+    def test_a_report_scored_under_a_renamed_kind_names_the_new_one(self, tmp_path, monkeypatch):
+        # Decision D-D82 (5) and (6): a stance report scored before its kind was renamed carries the old name and is
+        # refused naming the rename, not as a verdict for a different gate.  Synthetic names: no committed kind moves.
+        from environments.shared.curriculum import gate_schema
+
+        from .stance_heading_helpers import HEADING_CURRICULUM, heading_report
+
+        monkeypatch.setitem(gate_schema.RENAMED_GATE_KINDS, "old_stance_quality/v1", ("stance_quality/v1", "D-T1"))
+        monkeypatch.setitem(
+            gate_schema.RENAMED_GATE_KINDS, "old_stance_quality_heading/v1", ("stance_quality_heading/v1", "D-T1")
+        )
+
+        def renamed(old, new):
+            return (
+                f"{old!r}: gate_kind {old!r} was renamed to {new!r} (decision D-T1); use {new!r} (no reader accepts "
+                "both names, so a frozen record declaring the old one cannot be re-judged: retrain the stage)"
+            )
+
+        passed, failures = evaluate_stage_gate(
+            self.STANCE_CURRICULUM,
+            self.STANCE_RESULTS,
+            stage=1,
+            stance_report=self._report(True, gate_kind="old_stance_quality/v1"),
+        )
+        assert (passed, failures) == (
+            False,
+            [
+                "stage 1 declares stance_quality/v1 but the stance report scored "
+                + renamed("old_stance_quality/v1", "stance_quality/v1")
+            ],
+        )
+        report = heading_report(tmp_path)
+        assert evaluate_stage_gate(
+            HEADING_CURRICULUM, {"best_model_reward": 1e9}, stage=1, stance_report=report, stage_dir=tmp_path
+        ) == (True, [])
+        passed, failures = evaluate_stage_gate(
+            HEADING_CURRICULUM,
+            {"best_model_reward": 1e9},
+            stage=1,
+            stance_report={**report, "scored_gate_kind": "old_stance_quality_heading/v1"},
+            stage_dir=tmp_path,
+        )
+        assert passed is False
+        assert (
+            "stage 1 declares stance_quality_heading/v1 but the stance report was scored by "
+            + renamed("old_stance_quality_heading/v1", "stance_quality_heading/v1")
+        ) in failures
+        # A report scored by an unrelated kind keeps today's text.
+        _, failures = evaluate_stage_gate(
+            self.STANCE_CURRICULUM,
+            self.STANCE_RESULTS,
+            stage=1,
+            stance_report=self._report(True, gate_kind="stance_quality_heading/v1"),
+        )
+        assert failures == [
+            "stage 1 declares stance_quality/v1 but the stance report scored 'stance_quality_heading/v1'; a verdict "
+            "for a different gate cannot certify this one"
+        ]
+
     @pytest.mark.parametrize("verdict", [None, "true", 1])
     def test_stance_stage_rejects_a_non_boolean_verdict(self, verdict):
         passed, _ = evaluate_stage_gate(

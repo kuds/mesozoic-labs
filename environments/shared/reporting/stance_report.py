@@ -62,9 +62,15 @@ from typing import Any
 import numpy as np
 
 from ..action_filter import low_pass_alpha
-from ..config import read_recorded_stage_config
+from ..config import STAGE_CONFIG_FILENAME, read_recorded_stage_config
 from ..constants import PUBLICATION_SEED_START
-from ..curriculum.gate_schema import STANCE_GATE_KINDS, gate_config_sha256, gate_config_view
+from ..curriculum.gate_schema import (
+    RENAMED_GATE_KINDS,
+    STANCE_GATE_KINDS,
+    gate_config_sha256,
+    gate_config_view,
+    renamed_gate_kind_message,
+)
 from ..curriculum.stance_gate import (
     STANCE_GATE_KIND,
     StanceGateThresholds,
@@ -3613,10 +3619,21 @@ def stage_heading_probe_warnings(
     exactly when the certificate re-derives to a pass.  The curriculum's
     handoff and reuse already refuse a failed one, but a manual load
     (``train(..., task_load_mode="initialize_next_stage")``) reads no
-    verdict, so there the warning is the only notice.
+    verdict, so there the warning is the only notice.  A recorded block that
+    declares a stance kind renamed since (``gate_schema.RENAMED_GATE_KINDS``,
+    decision D-D82) gives one warning naming the new kind: neither its
+    certificate nor its probe is read under the old name.
     """
     record = read_recorded_stage_config(stage_dir) or {}
     recorded_curriculum = record.get("curriculum", record.get("curriculum_kwargs"))
+    if isinstance(recorded_curriculum, Mapping):
+        recorded_kind = recorded_curriculum.get("gate_kind")
+        renamed = renamed_gate_kind_message(recorded_kind)
+        if renamed is not None and RENAMED_GATE_KINDS[str(recorded_kind)][0] in STANCE_GATE_KINDS:
+            return [
+                f"{Path(stage_dir) / STAGE_CONFIG_FILENAME}: {renamed}; its heading certificate and probe are not "
+                "read under the old name, so heading robustness is unverified"
+            ]
     if isinstance(recorded_curriculum, Mapping) and recorded_curriculum.get("gate_kind") == STANCE_HEADING_GATE_KIND:
         return stage_heading_certificate_warnings(stage_dir, recorded_curriculum, stage=record.get("stage", "?"))
     path = Path(stage_dir) / HEADING_PROBE_JSON

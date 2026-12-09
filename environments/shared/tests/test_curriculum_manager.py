@@ -434,10 +434,14 @@ class TestThresholdsFromConfigs:
         assert curriculum["min_eval_episodes"] == 40
 
     def test_no_committed_stage_declares_a_retired_kind_or_key(self):
-        """task_success/v1 and min_success_rate left with every hunt (decision D-D59), and no stage names them."""
+        """task_success/v1 and min_success_rate left with every hunt (decision D-D59), and no stage names them;
+        nor any renamed kind or key (decision D-D82), of which there is none before the rename itself."""
         from environments.shared.config import load_all_stages
         from environments.shared.curriculum.gate_schema import (
             GATE_KINDS,
+            NON_THRESHOLD_CURRICULUM_KEYS,
+            RENAMED_CURRICULUM_KEYS,
+            RENAMED_GATE_KINDS,
             RETIRED_CURRICULUM_KEYS,
             RETIRED_GATE_KINDS,
             retired_gate_declarations,
@@ -446,9 +450,16 @@ class TestThresholdsFromConfigs:
 
         assert set(RETIRED_GATE_KINDS) == {"task_success/v1"}
         assert set(RETIRED_CURRICULUM_KEYS) == {"min_success_rate", "min_success_lcb", "task_success_panel_episodes"}
-        # A retired name is no longer registered, so nothing can declare it as live.
-        assert not set(RETIRED_GATE_KINDS) & set(GATE_KINDS)
-        assert not set(RETIRED_CURRICULUM_KEYS) & frozenset().union(*GATE_KINDS.values())
+        # D-D82's second change renames the four stance and recovery kinds, its third the keys that name a behavior.
+        assert RENAMED_GATE_KINDS == {}
+        assert RENAMED_CURRICULUM_KEYS == {}
+        live_keys = frozenset().union(*GATE_KINDS.values()) | NON_THRESHOLD_CURRICULUM_KEYS
+        # A retired or renamed name is no longer registered, so nothing can declare it as live; a renamed one
+        # names a registered replacement.
+        assert not (set(RETIRED_GATE_KINDS) | set(RENAMED_GATE_KINDS)) & set(GATE_KINDS)
+        assert not (set(RETIRED_CURRICULUM_KEYS) | set(RENAMED_CURRICULUM_KEYS)) & live_keys
+        assert {replacement for replacement, _ in RENAMED_GATE_KINDS.values()} <= set(GATE_KINDS)
+        assert {replacement for replacement, _ in RENAMED_CURRICULUM_KEYS.values()} <= live_keys
         for model_id in model_ids():
             for stage, cfg in load_all_stages(model_id).items():
                 assert retired_gate_declarations(cfg["curriculum_kwargs"]) == [], (model_id, stage)

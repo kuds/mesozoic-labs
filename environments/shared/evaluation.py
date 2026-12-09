@@ -17,7 +17,7 @@ from .model_id import ModelId
 from .plant_contract import PlantIdentity
 from .policy_loading import load_sb3_model
 from .species_names import model_display_name
-from .stage_manifest import stage_display_name, stage_label
+from .stage_manifest import stage_display_name, stage_label, unknown_stage_message
 
 
 def replay_seed(seed: int, stage: "int | str") -> int:
@@ -615,6 +615,38 @@ def _retired_hunt_path_component(
     return None
 
 
+def _retired_stage_path_note(model_path: str, model_id: ModelId) -> "str | None":
+    """Why *model_path*'s stage cannot be detected when its deepest stage component is a retired-id folder.
+
+    Walks the components deepest-first as :func:`detect_stage_from_path`
+    does: the first that names a live stage (any reading
+    :func:`~environments.shared.stage_manifest.stage_ref_from_dirname` makes,
+    with or without the model, or a whole ``stage{N}`` token) gives None, and
+    the first named with a retired stage id gives its
+    :func:`~environments.shared.stage_manifest.retired_stage_dir_message`.
+    Detection would read such a folder as nothing and fall back to stage 1,
+    scoring the checkpoint on the stance (decision D-D82 (5)).
+    """
+    from .stage_manifest import LEGACY_STAGE_IDS, RETIRED_STAGE_IDS, retired_stage_dir_message, stage_ref_from_dirname
+
+    if not RETIRED_STAGE_IDS:
+        return None
+    legacy_tokens = {f"stage{number}" for number in LEGACY_STAGE_IDS}
+    for part in reversed(Path(model_path).parts):
+        note = retired_stage_dir_message(part)
+        if note is not None:
+            return note
+        candidate = _RUN_TIMESTAMP_SUFFIX.sub("", part)
+        if (
+            stage_ref_from_dirname(candidate, model_id=model_id) is not None
+            or stage_ref_from_dirname(candidate) is not None
+        ):
+            return None
+        if any(token in legacy_tokens for token in _PATH_TOKEN_SPLIT.split(part)):
+            return None
+    return None
+
+
 def evaluate(
     species_cfg,
     stage_configs: "dict[int | str, dict[str, Any]]",
@@ -641,6 +673,11 @@ def evaluate(
     since SB3's ``load()`` re-seeds the env with a checkpoint's saved
     training seed, and before the first reset — so every episode is drawn
     from one deterministic stream (see :data:`DEFAULT_EVAL_SEED`).
+
+    A checkpoint whose deepest stage folder is named with a retired stage id
+    is refused when its stage is auto-detected, saying why the folder does
+    not resolve, and an explicit retired *stage* is refused naming its
+    replacement, both before any environment is built (decision D-D82 (5)).
     """
     from .metrics import LocomotionMetrics
     from .metrics import env_dt as _env_dt
@@ -653,6 +690,14 @@ def evaluate(
     logger.info("Loading model from: %s", model_path)
 
     if stage is None:
+        # The deepest stage component decides, so a folder named with a retired stage id is refused saying why
+        # (decision D-D82 (5)) before the hunt check, which reads such a folder as no stage.
+        retired_note = _retired_stage_path_note(model_path, species_cfg.model_id)
+        if retired_note is not None:
+            raise ValueError(
+                f"auto-detection cannot read the stage of {model_path!r}: {retired_note}; pass --stage to name "
+                "the stage of this model to evaluate it on"
+            )
         hunt_component = _retired_hunt_path_component(model_path, stage_configs, species_cfg.model_id)
         if hunt_component is not None:
             # Never fall back to the stance: that scores a hunt policy on
@@ -666,7 +711,7 @@ def evaluate(
         stage = detect_stage_from_path(model_path, model_id=species_cfg.model_id)
         logger.info("Auto-detected stage %s from filename", stage)
     if stage not in stage_configs:
-        raise ValueError(f"unknown stage {stage!r} for this model; available: {sorted(map(str, stage_configs))}")
+        raise ValueError(unknown_stage_message(stage, stage_configs))
 
     env_kwargs = stage_configs[stage]["env_kwargs"].copy()
 

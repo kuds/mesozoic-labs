@@ -29,7 +29,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
 from environments.shared.species_names import add_model_arguments, model_ids, parsed_model_id
 from environments.shared.species_registry import get_species_config
-from environments.shared.stage_manifest import load_stage_manifest
+from environments.shared.stage_manifest import RETIRED_STAGE_IDS, load_stage_manifest, retired_stage_id_message
 from environments.shared.terrain import TerrainConfig
 from environments.shared.terrain_sampling import TerrainSamplerConfig
 
@@ -54,7 +54,9 @@ def read_recipe(
 
     ``[behavior]`` must declare both ``species`` and ``embodiment``, and they
     must name *model_id* (decision D-D33).  The recipe's directory is not
-    checked here, because a recipe may live outside ``configs/``.
+    checked here, because a recipe may live outside ``configs/``.  A
+    ``parent`` that is a retired stage id is refused naming its replacement
+    (decision D-D82 (5)).
     """
     with path.open("rb") as stream:
         recipe = tomllib.load(stream)
@@ -66,7 +68,11 @@ def read_recipe(
         raise ValueError("behavior requires species, embodiment, name and parent")
     if not isinstance(metadata["name"], str) or not metadata["name"].strip():
         raise ValueError("behavior.name must be a nonempty string")
-    if metadata["parent"] != "locomotion":
+    parent = metadata["parent"]
+    if isinstance(parent, str) and parent in RETIRED_STAGE_IDS:
+        # Named with its replacement, not refused as any other parent (decision D-D82 (5)).
+        raise ValueError(f"behavior.parent {retired_stage_id_message(parent)}")
+    if parent != "locomotion":
         raise ValueError("behavior.parent must be locomotion")
     if not model_id.matches(metadata):
         raise ValueError(

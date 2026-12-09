@@ -643,6 +643,55 @@ class TestApplyOverridesStageScoping:
             _apply_overrides(self._configs(), ["alive_bonus=1.0"])
 
 
+class TestRetiredNamesInTheCli:
+    """Decision D-D82 (5): a retired stage id is refused naming its replacement by ``--override STAGE.…``,
+    ``train --stage`` and ``eval --stage``, never listed as a typo.  No id is retired before the rename, so a
+    synthetic one is entered for each test; its replacement is a committed id."""
+
+    POINTER = "'old_stance' was renamed to 'stance' (decision D-T1); use 'stance'"
+
+    @pytest.fixture(autouse=True)
+    def _retire_old_stance(self, monkeypatch):
+        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+
+        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+
+    @pytest.fixture
+    def species_cfg(self):
+        cfg = MagicMock()
+        cfg.model_id = VELOCIRAPTOR_MONGOLIENSIS
+        cfg.stage_descriptions = "1=stance, 2=locomotion"
+        return cfg
+
+    @pytest.mark.parametrize("model_id", [None, TYRANNOSAURUS_REX], ids=["no-model", "tyrannosaurus_rex"])
+    def test_an_override_naming_a_retired_stage_names_its_replacement(self, model_id):
+        configs = TestApplyOverridesStageScoping()._configs()
+        with pytest.raises(ValueError) as excinfo:
+            _apply_overrides(configs, ["old_stance.env.alive_bonus=1"], model_id)
+        assert str(excinfo.value) == (
+            f"--override 'old_stance.env.alive_bonus' names unknown stage 'old_stance': {self.POINTER}"
+        )
+        with pytest.raises(ValueError, match="unknown stage 'stnce'.*available"):
+            _apply_overrides(configs, ["stnce.env.x=1"], model_id)
+
+    @pytest.mark.parametrize("command", ["train", "eval"])
+    def test_train_and_eval_stage_name_the_replacement(self, species_cfg, command, capsys):
+        argv = ["prog", "train", "--timesteps", "1000"] if command == "train" else ["prog", "eval", "/tmp/model.zip"]
+        mock_load = MagicMock(return_value={1: {"env_kwargs": {}, "ppo_kwargs": {}}, 2: {"env_kwargs": {}}})
+        with (
+            patch("environments.shared.config.load_all_stages", mock_load),
+            patch("environments.shared.train_base.train") as mock_train,
+            patch("environments.shared.evaluation.evaluate") as mock_eval,
+            patch("sys.argv", [*argv, "--stage", "old_stance"]),
+            pytest.raises(SystemExit) as excinfo,
+        ):
+            main(species_cfg)
+        assert excinfo.value.code == 2
+        assert f"unknown stage 'old_stance' for this model: {self.POINTER}" in capsys.readouterr().err
+        mock_train.assert_not_called()
+        mock_eval.assert_not_called()
+
+
 class TestNestedOverrides:
     """A dotted key deep-sets into a nested table, in the all-stages and the STAGE forms.
 

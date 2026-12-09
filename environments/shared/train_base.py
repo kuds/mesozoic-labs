@@ -56,7 +56,13 @@ from .critic_phase import CHECKPOINT_ATTRIBUTE as CRITIC_PHASE_ATTRIBUTE
 from .critic_phase import CriticPhaseError, CriticPhaseSpec, pop_critic_phase, read_critic_phase
 from .curriculum.checkpoints import select_handoff_checkpoint as _select_handoff_checkpoint  # re-exported (docstring)
 from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-from .curriculum.gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, WARM_START_LOG_STD_KEY, declared_warm_start_log_std
+from .curriculum.gate_schema import (
+    FLOOR_TRUTH_STANCE_GATE_KINDS,
+    WARM_START_LOG_STD_KEY,
+    GateSchemaError,
+    declared_warm_start_log_std,
+    retired_gate_declarations,
+)
 from .curriculum.schedules import CosineSchedule, LinearSchedule
 from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
@@ -74,7 +80,7 @@ from .plant_contract import (
 )
 from .policy_loading import load_sb3_model
 from .species_names import model_display_name
-from .stage_manifest import StageEntry, StageManifest, stage_display_name, stage_label
+from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
 from .symmetry import SymmetryConfig, pop_symmetry_config
 from .tb_sync import (  # noqa: F401  (used internally; test_train_base also imports them from here)
     _is_gcs_path,
@@ -2465,6 +2471,11 @@ def train(
     finishes the stage from the periodic checkpoints).  Everything from the
     environments to the final save is :func:`_train_stage_body`, which the
     command-line curriculum runs for each node it trains (cleanup CU-10b).
+
+    A retired stage id (``stage_manifest.RETIRED_STAGE_IDS``) and a stage
+    config declaring a retired or renamed gate kind or ``[curriculum]`` key
+    (``curriculum.gate_schema.retired_gate_declarations``) are refused before
+    anything is built, naming the replacement (decision D-D82 (5)).
     """
     stage_start = time.monotonic()
     _validate_post_eval_episodes(post_eval_episodes)
@@ -2487,8 +2498,16 @@ def train(
         validate_recorded_task,
     )
 
-    config = stage_configs[stage]
     model_id = species_cfg.model_id
+    # A retired stage id names its replacement (decision D-D82 (5)) rather than failing as a bare KeyError below.
+    refuse_retired_stage_id(model_id, stage)
+    config = stage_configs[stage]
+    # A retired or renamed gate name, before anything is built: the post-stage judge would refuse the stage only
+    # after its whole budget, and a renamed kind would skip the handoff choice and the evaluation reseeding below.
+    # The command-line curriculum refuses one through thresholds_from_configs before any node trains.
+    retired = retired_gate_declarations(config.get("curriculum_kwargs", {}))
+    if retired:
+        raise GateSchemaError(f"stage {stage}: " + "; ".join(retired) + ".")
     plant_identity = current_plant_identity(model_id)
     # A live stage's command section is its [commands] controller manifest, derived from the config the env
     # is built from (and checked against the built env in _train_stage_body); a "none" stage has none.

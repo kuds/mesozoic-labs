@@ -565,6 +565,11 @@ def validate_declared_parent(
     2026-08-15) cannot be checked; it warns and continues — the same dated
     valve :func:`validate_recorded_task` applies, kept so the historical
     checkpoints stay loadable until fingerprinted ones are the norm.
+
+    A recorded stage that is a retired stage id
+    (``stage_manifest.RETIRED_STAGE_IDS``) and is not the expected one is
+    refused naming its replacement: results saved under it are not migrated
+    (decision D-D82 (6)).
     """
     if recorded is None:
         _logger.warning(
@@ -593,6 +598,15 @@ def validate_declared_parent(
     )
     if matches:
         return
+    from .stage_manifest import RETIRED_STAGE_IDS, retired_stage_id_message
+
+    if isinstance(recorded_stage, str) and recorded_stage in RETIRED_STAGE_IDS:
+        # Named with its replacement (decisions D-D82 (5), (6)): "load that parent's checkpoint" would misstate a
+        # parent trained before the rename, which no reader takes under its new id.
+        raise TaskFingerprintError(
+            f"{artifact} records {model_id} stage {recorded_stage!r}: {retired_stage_id_message(recorded_stage)}; "
+            "results saved under a retired stage id are not migrated"
+        )
     recorded_desc = _describe_stage(model_id, recorded_stage)
     child_desc = _describe_stage(model_id, child_stage)
     if declared_parent is None:
