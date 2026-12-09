@@ -12,11 +12,18 @@ why the zero-action statue used to fall on every episode. Separate
 actuator-disabled tests characterize the truly passive plant. All four feet contact the ground in the noiseless home pose.
 """
 
+import runpy
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock
+
 import mujoco
+import mujoco.viewer
 import numpy as np
 import pytest
 
 from environments.brachiosaurus_altithorax.anatomical.env import BrachiosaurusAltithoraxAnatomicalEnv
+from environments.brachiosaurus_altithorax.scripts.measure_anatomy import home_measurements
 from environments.shared.tests.static_balance_helpers import (
     ActuatorDisabledPassiveBase,
     JointLimitsAtHomeBase,
@@ -39,12 +46,31 @@ def env():
     e.close()
 
 
+def test_viewer_starts_in_measured_stance(monkeypatch):
+    def check_pose(model, data):
+        np.testing.assert_allclose(data.qpos, model.key("home").qpos)
+        np.testing.assert_allclose(data.ctrl, model.key("home").ctrl)
+        viewer = MagicMock()
+        viewer.__enter__.return_value.is_running.return_value = False
+        return viewer
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "view_model.py"
+    monkeypatch.setattr(mujoco.viewer, "launch_passive", check_pose)
+    monkeypatch.setattr(sys, "argv", [str(script), "--embodiment", "anatomical"])
+    runpy.run_path(str(script), run_name="__main__")
+
+
 class TestHomePoseCOM:
     """Verify the home keyframe COM and foot contact properties."""
 
     def test_foot_contacts_exist(self, env):
         for name in FOOT_GEOM_NAMES:
             assert len(get_foot_contacts_xy(env.model, env.data, [name])) == 1, name
+
+    def test_visible_length_reaches_the_tail_and_snout_landmarks(self, env):
+        span = home_measurements(env.model, env.data)["visible_xyz_spans_m"][0]
+        landmark_span = env.data.site("head_tip").xpos[0] - env.data.site("tail_tip").xpos[0]
+        assert span == pytest.approx(landmark_span, abs=0.025)
 
     def test_limb_proportions_and_stance(self, env):
         model = env.model

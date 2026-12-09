@@ -87,7 +87,7 @@ Gentle Giant Herbivore. **Specialty:** Long-necked quadrupedal walking.
 | Action dimension / actuators | 30 |
 | Generalized coordinates / velocities | nq=38, nv=37 |
 | Compiled dynamic model mass | 175.3 kg |
-| Plant contract revisions | policy r12; physics r7; visual r4 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r12; physics r7; visual r5 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/brachiosaurus_altithorax/anatomical/assets/brachiosaurus_altithorax_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | SB3 early-advancement gate |

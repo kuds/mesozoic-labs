@@ -1,9 +1,8 @@
 # Brachiosaurus altithorax
 
 A sauropod-inspired quadruped with a long, articulated neck, a tapering tail and shoulders that stand higher than its
-hips. It walks with a slow four-beat, lateral-sequence gait that keeps at least two feet on the ground. The model is
-for learning to stand and to walk. It is a research abstraction at model scale, not a validated model of how the
-animal moved.
+hips. It is built for learning to stand and to walk. Its level-ground reference walk has four beats, with at least two
+feet carrying weight throughout the measured strides.
 
 ## Models
 
@@ -17,24 +16,35 @@ animal moved.
 | Catalog entry | [Brachiosaurus altithorax (Anatomical)](../../docs/SPECIES_CATALOG.md#brachiosaurus_altithorax-anatomical) |
 | Model page | [mesozoiclabs.com/docs/models/brachiosaurus_altithorax/anatomical](https://mesozoiclabs.com/docs/models/brachiosaurus_altithorax/anatomical) |
 
-Dimensions, stage budgets, gates and published results are generated in the catalog entry; this page does not repeat
-them.
+The catalog lists the compiled model specifications, stage budgets, gates and published results.
 
 ## Anatomical review
 
-- **Proportions.** The humerus and femur are nearly equal in length, as the holotype supports. The humerus, radius
-  and metacarpus follow the ratio of the referred Potter Creek material, so the forelimb gains its extra height
-  through the forearm and metacarpus. The chest deepens toward the shoulders. The skull outline, browsing angle,
-  distal tail and skin contours draw on other brachiosaurids. Loads and speeds apply at model scale.
-- **Joints.** A free torso carries position servos at four neck pitch joints, a neck yaw joint and head pitch; at each
-  leg's hip pitch, hip roll, elbow or knee, wrist or ankle, and toe; and at the first three tail segments. The last
-  tail joint is a passive spring. The elbows and hind knees fold in opposite directions.
+- **Size.** In the standing display pose the skin spans 5.36 m horizontally, 0.83 m across and 3.10 m vertically.
+  The shoulder and hip joints sit 1.12 m and 1.01 m above the ground at home. The model humerus and femur measure 0.540 m
+  and 0.535 m between joints, about one quarter the lengths of the type specimen’s bones. Riggs measured 2.04 m
+  and 2.03 m on FMNH P 25107. Taylor restored the weathered end of the humerus to an estimated complete length
+  of 2.16 m. The simulator uses a separately assigned mass of 175.3 kg. Loads and speeds apply at model scale.
+  [Riggs (1904), p. 241](https://archive.org/details/riggs1904-brachiosaurus-altithorax-good-scan) ·
+  [Taylor (2009)](https://doi.org/10.1671/039.029.0309)
+- **Forelimb.** The 0.540, 0.360 and 0.150 m segments approximate the proportions of the humerus, radius and
+  first metacarpal from the Potter Creek specimen (2.06, 1.34 and 0.57 m, table 10). Its assignment to this species
+  is tentative. [D’Emic and Carrano (2020)](https://doi.org/10.1002/ar.24198)
+- **Joints.** Position servos drive four neck pitch joints, neck yaw and head pitch. In each limb, servos drive
+  shoulder or hip pitch and roll, elbow or knee flexion, wrist or ankle flexion, and the toe joint. The elbows and
+  hind knees fold in opposite directions. Four servos drive pitch at the first three tail joints and yaw at the base.
+  The final joint is a passive spring.
 - **Feet.** The compact forefoot carries weight through a near-vertical metacarpus. The longer hindfoot has an
   inclined metatarsus, a fleshy heel and three claws on the inner digits. On level ground each foot stands on one
   smooth sole ellipsoid, sized differently for forefoot and hindfoot. The claws and sculpted soft tissue are visual
-  only, so the model cannot show individual toe pressures.
-- **Neck and tail.** The neck holds the head up under the neutral command, and the snout lowers for browsing and
-  recovers when the command is released. The tail tapers from a fleshy base.
+  only. The contact forces describe the whole foot. The hind pad follows comparative sauropod biomechanics.
+  [Jannel et al. (2022)](https://doi.org/10.1126/sciadv.abm8280)
+- **Neck and tail.** The holotype lacks a skull and neck and preserves only the base of the tail. The tall head
+  carriage, available joint motion and distal tail are reconstructions. In simulation the neck holds the head up
+  under the neutral command, and the snout lowers and recovers under a browsing command.
+- **Skin.** The scale texture draws on the rounded to polygonal scales preserved in other sauropods, including
+  *Haestasaurus*. The body-wide distribution of scales, shading and skin coloration are artistic choices.
+  [Pittman et al. (2022)](https://doi.org/10.1038/s42003-022-03062-z)
 - **Known limits.** The reference walk covers one slow speed on flat ground. A policy that stands still can earn a
   high locomotion reward, so reward alone does not show walking. The published training results come from earlier
   versions of the model.
@@ -42,12 +52,17 @@ them.
 The full review, with measurements, sources, standing balance, the walking trials and browsing, is
 [docs/reviews/BRACHIOSAURUS_ANATOMICAL_REFERENCE.md](../../docs/reviews/BRACHIOSAURUS_ANATOMICAL_REFERENCE.md).
 
+From the repository root, run `python -m environments.brachiosaurus_altithorax.scripts.measure_anatomy` to
+measure the visible home pose, the joint spans and the forelimb load during a 20 s stand.
+
 ## Reference walk
 
 A scripted controller ([`scripts/reference_walk.py`](scripts/reference_walk.py)) shows that the model can walk under
-its own servos. It asks for a lateral-sequence walk with diagonal couplets (left hind, left fore, right
-hind, right fore) and sends ordinary normalized actions; the joint servos, gravity and floor contact determine the
-motion. Run it from the repository root:
+its own servos. It asks for a lateral-sequence walk with diagonal couplets (left hind, left fore, right hind, right
+fore). Sauropod trackways motivate this choice. Their trackmakers are of uncertain species. Joint servos, gravity
+and floor contact determine the resulting motion. [Lallensack and Falkingham (2022)](https://doi.org/10.1016/j.cub.2022.02.012)
+
+Run the controller from the repository root.
 
 ```bash
 python -m environments.brachiosaurus_altithorax.scripts.reference_walk
@@ -173,9 +188,9 @@ tail touches the floor. The thresholds are in `base_env.py`.
 |---|---|
 | [`base_env.py`](base_env.py) | `BrachiosaurusAltithoraxEnv`, the species base: task, observation, action mapping, rewards and termination |
 | [`anatomical/env.py`](anatomical/env.py) | `BrachiosaurusAltithoraxAnatomicalEnv`, the registered model, with its foot contact geoms |
-| [`anatomical/assets/`](anatomical/assets/) | The MJCF model |
+| [`anatomical/assets/`](anatomical/assets/) | The MJCF model and its skin texture |
 | [`data/`](data/) | The review's figure |
-| [`scripts/`](scripts/) | The viewer (`view_model.py`), the smoke test (`test_env.py`), the reference walk (`reference_walk.py`) and the soft-tissue mesh builder (`axial_surface.py` with `limb_surface.py`) that rewrites the skin meshes in the MJCF |
+| [`scripts/`](scripts/) | The viewer (`view_model.py`), the smoke test (`test_env.py`), the reference walk (`reference_walk.py`) and the surface generator (`axial_surface.py`) that rebuilds the meshes, articulated skin and texture |
 | [`tests/`](tests/) | Environment, reward, actuator-bound, static-balance, stance-quality and reference-walk tests |
 
 ## Further reading

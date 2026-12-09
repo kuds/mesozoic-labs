@@ -1060,10 +1060,11 @@ observation_schema = "bipedal-heading-free/v1"
 #     and dibothrosuchus r9 checkpoint is invalidated (the plant check
 #     compares the interface digest), so neither can seed a warm start or a
 #     trunk reuse on the new revision.
+# The pebbled skin and revised surface shading are visual revision 5.
 [plants.brachiosaurus_altithorax.anatomical]
 physics_revision = 7
 policy_interface_revision = 12
-visual_revision = 4
+visual_revision = 5
 observation_schema = "quadrupedal-heading-free/v1"
 
 # The revised forelimbs, digital contacts and centered torso inertia change the

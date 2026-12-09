@@ -6,7 +6,6 @@ the assertions necessarily span source, policy, physics, and visual."""
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET
 from dataclasses import replace
 
 import mujoco
@@ -18,7 +17,6 @@ from environments.compsognathus_longipes.anatomical.env import CompsognathusLong
 from environments.compsognathus_longipes.base_env import CompsognathusLongipesEnv
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import (
-    GENERATED_MANIFEST_PATH,
     PlantContractError,
     PlantVersion,
     fingerprint_model_layers,
@@ -147,20 +145,13 @@ def test_heightfield_samples_change_physics_and_visual_fingerprints(velociraptor
 def test_noncolliding_fluid_geom_changes_physics_fingerprint():
     env = BrachiosaurusAltithoraxAnatomicalEnv(reset_noise_scale=0.0)
     try:
-        source = (
-            GENERATED_MANIFEST_PATH.parent.parent
-            / "environments/brachiosaurus_altithorax/anatomical/assets/brachiosaurus_altithorax_anatomical.xml"
-        ).read_text()
-        root = ET.fromstring(source)
-        option = root.find("option")
-        assert option is not None
-        option.set("density", "1")
-        base_source = ET.tostring(root, encoding="unicode")
-        geom = root.find(".//geom[@name='neck_1_geom']")
-        assert geom is not None and geom.get("contype") == geom.get("conaffinity") == "0"
-        geom.set("fluidshape", "ellipsoid")
-        geom.set("fluidcoef", "1 1 1 1 1")
-        changed_source = ET.tostring(root, encoding="unicode")
+        spec = mujoco.MjSpec.from_file(str(env.MODEL_PATH))
+        spec.option.density = 1
+        base_model = spec.compile()
+        geom = spec.geom("neck_1_geom")
+        assert geom.contype == geom.conaffinity == 0
+        geom.fluid_ellipsoid = 1
+        geom.fluid_coefs = [1, 1, 1, 1, 1]
         version = PlantVersion(
             model_id=BRACHIOSAURUS_ALTITHORAX,
             physics_revision=1,
@@ -168,8 +159,8 @@ def test_noncolliding_fluid_geom_changes_physics_fingerprint():
             visual_revision=1,
             observation_schema="quadrupedal-heading-free/v1",
         )
-        base = fingerprint_model_layers(mujoco.MjModel.from_xml_string(base_source), env, version)
-        changed = fingerprint_model_layers(mujoco.MjModel.from_xml_string(changed_source), env, version)
+        base = fingerprint_model_layers(base_model, env, version)
+        changed = fingerprint_model_layers(spec.compile(), env, version)
     finally:
         env.close()
 
