@@ -7,10 +7,12 @@ launch ([velociraptor_stance_2026_11/screen_judge.py](velociraptor_stance_2026_1
 on a left-right drift that unloads the right pad, which the decision rule sends to arm C (§6). Arm B shows no pad
 drift through 2M; it fails on the probe's sign-only hold near a zero gap (s44) and on one real early fall in
 three of its four archives, on reset seeds 3063 and 3069, which it outgrows by 2-3M. The amended screen B′ for
-arm B, written after those results and committed before its seeds trained, **fails too**: seed 50 fails the
-critic lean probe (its smoothed gap held above 0.02 from 458752 to 1.5M), while its hip pitch DC stayed under 0.4°
-through 2.4M; seed 54 passes every live readout, and its offline reports, which cannot change the arm's verdict,
-are pending. B′'s Then paragraph (§5) now sends the work to arm C (§6). Nothing here changes `main`.
+arm B, written after those results and committed before its seeds trained, **fails too**, on both seeds: each
+ended more panel seeds early in its 1M archive than the one B′ allows (s50 two, s54 three; each ended 3063 and
+3069), and seed 50 also fails the critic lean probe (its smoothed gap held above 0.02 from 458752 to 1.5M), while
+its hip pitch DC stayed under 0.4° through 2.4M. Both seeds' pads stayed at the statue's level, and both 2M
+archives pass the offline bars. B′'s Then paragraph (§5) now sends the work to arm C (§6), whose own commit says
+how it answers the early ends. Nothing here changes `main`.
 
 ## 1. The runs
 
@@ -422,9 +424,12 @@ how it answers that failure.
 Both seeds trained from 6239796699dc (each `stage_config.json` records the full commit, and its provenance
 `repository_dirty` false) with arm B's digests 04770e4f / 08ac74b7 and four environments, each in one session with
 no resume or relaunch, on Colab T4 GPU runtimes (the registered seeds ran on CPU), at 256-267 steps/s. The judge at
-900e5eed (sha256 a853c93dc074, as it prints) counts both: neither reads NOT COUNTED or UNVERIFIED. **B′ fails:**
-seed 50 fails the critic lean probe, and the arm passes only if both seeds pass. So arm B goes neither to a `main`
-PR nor to a certify run, and the work goes to arm C (§6), as B′'s Then paragraph says.
+900e5eed (sha256 a853c93dc074, as it prints) counts both: neither reads NOT COUNTED or UNVERIFIED. The offline
+reports were rolled from a clean checkout of 900e5eed, whose code differs from 62397966 only in this doc and the
+judge, and each binds to its stage's archive and task. **B′ fails on both seeds:** each ended more panel seeds early
+in its 1M archive than the one B′ allows, and seed 50 also fails the critic lean probe; the arm passes only if both
+seeds pass. So arm B goes neither to a `main` PR nor to a certify run, and the work goes to arm C (§6), as B′'s
+Then paragraph says.
 
 | Readout (FAIL if) | s50 | s54 |
 |---|---|---|
@@ -433,16 +438,24 @@ PR nor to a certify run, and the work goes to arm C (§6), as B′'s Then paragr
 | Worse ankle DC at 1M (below −1°) | −0.24 | −0.30 |
 | CoM fore-aft, truncated episodes, 0.5-1M (above 0.075 m) | 0.064 | 0.063 |
 | Training falls 0.5-1M / 1-2M (above 18.7 / 7.8%) | 11.5 / 4.3% | 8.4 / 3.7% |
-| Offline 1M: seeds with pad ≥ 0.15 / duty and coverage on the seeds that stood / early ends (at most 1) | pending | pending |
-| Offline 2M, the same | pending | pending |
-| Seed verdict | FAIL | INCOMPLETE (offline pending) |
+| Offline 1M: seeds with pad ≥ 0.15 / duty and coverage on the seeds that stood / early ends (at most 1) | 38 / 38 / 2 **FAIL** | 37 / 37 / 3 **FAIL** |
+| Offline 2M, the same | 40 / 40 / 0 | 40 / 40 / 0 |
+| Seed verdict | FAIL | FAIL |
 
 Both sessions ran on past the 2M stop (s50 to 2.4M, s54 to 2.3M when their files were copied; both `progress.json`
 files still read `training`). The verdicts read only the 1M and 2M archives; the later evaluations enter only the
 analysis below.
 
-The offline reports of both seeds' 1M and 2M archives (on the panel 3042, and on the fresh panel 7042 beside
-it) are being rolled; this section records them when they finish. They cannot change B′'s verdict.
+The early ends (panel seed, episode length), all at 1M: s50 3063 (251) and 3069 (242); s54 3057 (517), 3063
+(232) and 3069 (219). Neither 2M archive ended a panel seed early. On the panel seeds that stood, the median
+metatarsal pad shares (right / left; the statue 0.296 / 0.307) and the live ankle split:
+
+| | Pads at 1M | Pads at 2M | Ankle L−R at 1M / 2M |
+|---|---|---|---|
+| B′ s50 | 0.283 / 0.288 | 0.312 / 0.280 | +0.16 / +0.15° |
+| B′ s54 | 0.279 / 0.279 | 0.290 / 0.296 | −0.04 / 0.00° |
+
+The fresh panel's reports (`--seed 7042`) are still being rolled; they do not enter the verdicts.
 
 **Seed 50's probe.** Its smoothed gap held above 0 from 409600 (the registered sign-only rule's onset, so it
 fails that rule too) and above 0.02 from 458752, which it stayed above for 128 updates, to 1.5M. Its raw gap
@@ -462,16 +475,23 @@ nosedive 12), against 8.4% for s54 and 3.3 / 6.5% for B s43 / s44, under the 18.
 evaluations ended one to five of 40 episodes early at most points from 0.2-0.3M to 1.3-1.5M, and none after 1.5M
 (s50) or one at 2.2M and 2.3M (s54); seed 50's notebook flagged the 92.5% full-horizon plateau at 0.6M and 1.2M.
 
-**For arm C.** B′ failed on the critic lean probe, one of the screen's lean readouts, so under its Then paragraph
-the work goes to arm C (§6), whose changes aim at drift; the clause on failures other than drift does not apply.
-Arm C's commit fixes its base and its whole screen, the probe's rule included, before it trains.
+**The early ends.** Every registered series ended 3063, 3069 or both early at 1M (§5, Results: A s43 3069, A s44
+both, B s43 3069, B s44 3063), and B′'s allowance of one was set knowing them. Both B′ seeds ended both, and s54
+also 3057, where registered arm B ended one each. Neither B′ seed ended any at 2M, where B s44 still ended 3063.
+The B′ seeds also fell more in training at 0.5-1M (above); both comparisons cross the T4 / CPU difference (§8).
+
+**For arm C.** B′ failed on drift, through seed 50's critic lean probe, one of the screen's lean readouts, and on
+something else, the early ends of both seeds' 1M archives. Under its Then paragraph the work goes to arm C (§6),
+whose changes aim at drift, and arm C's own commit, which fixes its base and its whole screen (the probe's rule and
+the early-end allowance included) before it trains, says how it answers the early ends.
 
 ## 6. Not on this branch
 
 - **Arm C.** The registered screen's arm A result points here (§5, Results), and B′ failed (§5, Results of B′),
   so it is next. Its base (arm A, or arm B with mirror-KL) and the screen that judges it are to be fixed in its own
-  commit before it trains. Arm A drifted left-right rather than forward: the pad-load term below aims at the pad it
-  unloaded, the broad component at a forward lean it did not show. Two changes, both needing code:
+  commit before it trains, and that commit says how it answers the 1M early ends on which both B′ seeds failed.
+  Arm A drifted left-right rather than forward: the pad-load term below aims at the pad it unloaded, the broad
+  component at a forward lean it did not show. Two changes, both needing code:
   - the leg term's broad component: `leg_home_pose_broad_fraction = 0.25`, `leg_home_pose_broad_scale = 6.0`. That
     is about six lines in `environments/velociraptor_mongoliensis/base_env.py` (its soft-home-pose call passes
     no broad arguments; `reward_functions.reward_soft_home_pose` takes them). Past about 0.1 rad the narrow term
@@ -528,10 +548,11 @@ The impulse probe's default grid is above anything the raptor survives (the stat
   paragraph assumed), so their policy updates ran on different hardware and B′'s runs are not like-for-like with
   the registered ones. Seed 54 on the same T4 showed no lean preference, so the T4 does not by itself produce one;
   with one seed each, whether the hardware changes the odds is untested. Comparisons across the two (the 0.5-1M
-  fall shares: 11.5 and 8.4% on the T4 against 3.3 and 6.5% on CPU) cross that difference.
-- Seed 50's probe held above 0.02 from 458752 to 1.5M while its hip pitch DC stayed under 0.4° through 2.4M; in the
-  control the probe led the lean (§5, The critic probe's sign-only rule). Whether the probe predicts a lean under
-  the arms' 1.0 / 0.05 leg term is untested: one seed has fired without one so far, and its offline pad shares are
-  pending.
+  fall shares: 11.5 and 8.4% on the T4 against 3.3 and 6.5% on CPU; the 1M early ends: two and three against one
+  and one) cross that difference.
+- Seed 50's probe held above 0.02 from 458752 to 1.5M while its hip pitch DC stayed under 0.4° through 2.4M and its
+  pads stayed at the statue's level at 1M and 2M; in the control the probe led the lean (§5, The critic probe's
+  sign-only rule). Whether the probe predicts a lean under the arms' 1.0 / 0.05 leg term is untested: one seed has
+  fired without one so far.
 - No live readout watches the ankle split, which is how arm A drifted; the worse-ankle readout reads the 1M
   evaluation only.
