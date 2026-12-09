@@ -22,17 +22,17 @@ SIDES = 20
 # shoulder ahead of them, with the belly hanging between the limb girdles.
 # The published lateral restoration does not determine the transverse widths.
 TRUNK = [
-    (-1.12, -0.020, 0.190, 0.182),
-    (-0.88, -0.060, 0.246, 0.230),
+    (-1.12, -0.029, 0.190, 0.173),
+    (-0.88, -0.057, 0.246, 0.233),
     (-0.72, -0.108, 0.305, 0.312),
     (-0.49, -0.155, 0.375, 0.399),
     (-0.18, -0.123, 0.405, 0.468),
     (0.15, -0.052, 0.415, 0.537),
-    (0.43, 0.009, 0.380, 0.545),
-    (0.62, 0.055, 0.330, 0.515),
-    (0.77, 0.138, 0.280, 0.441),
-    (0.89, 0.284, 0.235, 0.385),
-    (1.00, 0.462, 0.200, 0.343),
+    (0.43, 0.004, 0.380, 0.540),
+    (0.62, 0.057, 0.330, 0.517),
+    (0.77, 0.159, 0.280, 0.462),
+    (0.89, 0.297, 0.235, 0.398),
+    (1.00, 0.456, 0.200, 0.337),
 ]
 
 # The caudal cranium to fleshy muzzle spans 0.238 m here. Taylor (2009,
@@ -164,7 +164,7 @@ def rebuild(path=ASSET):
             surfaces.append(mesh(f"{region}_{i}_surface", chain_sections(link), math.atan(dz / dx)))
     surfaces.extend(limb_surfaces(mesh))
     xml = path.read_text()
-    surfaces.extend((axial_skin(xml, TRUNK, NECK, TAIL, SKULL, SIDES), limb_skins(xml, SIDES)))
+    surfaces.extend((axial_skin(xml, TRUNK, NECK, TAIL, SKULL), limb_skins(xml, SIDES)))
     write_hide(path.parent / "textures/hide.png")
     before, body = xml.split(START)
     _, after = body.split(END)

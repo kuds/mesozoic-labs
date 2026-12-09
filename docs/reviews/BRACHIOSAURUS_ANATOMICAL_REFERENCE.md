@@ -1,6 +1,6 @@
 # Brachiosaurus altithorax anatomy and reference walk
 
-**December 9, 2026 · MuJoCo 3.10.0 · physics r7 · visual r5**
+**December 9, 2026 · MuJoCo 3.10.0 · physics r7 · visual r6**
 
 The standing model spans **5.359 m from snout to tail in horizontal projection, 0.830 m across and 3.102 m vertically**. The near-equal upper-arm and thigh lengths match the North American type specimen. The raised shoulders agree with Taylor’s reconstruction using additional brachiosaurid material. The four-beat reference walk is repeatable on level ground. Resting neck angle, soft tissues, pigmentation and adult gait remain reconstructions.
 
@@ -33,7 +33,11 @@ The November 2026 revision (physics r6) corrected the original stance. The origi
 | Snout height at home → after 20 s of standing | 2.550 → 1.112 m | 2.977 → 2.974 m |
 | Forelimb share of settled floor load | 37.4% | 56.2% |
 
-At the home keyframe the deepest trunk section now spans 1.090 m vertically, compared with 0.970 m before this review. The lowest point of the belly moved from 0.800 to 0.620 m above ground, between the girdles. The top of the back rises 0.351 m from the hip station to the shoulder station (formerly 0.216 m). Taylor’s figure 7 shows a low rib basket and rising back. Its side view guides these contours, while chest width and the amount of flesh remain estimates. [Taylor (2009), fig. 7](https://doi.org/10.1671/039.029.0309)
+At the home keyframe the deepest trunk section now spans 1.089 m vertically, compared with 0.970 m before this review. The lowest point of the belly moved from 0.800 to 0.625 m above ground, between the girdles. The top of the back rises 0.354 m from the hip station to the shoulder station (formerly 0.216 m). Taylor’s figure 7 shows a low rib basket and rising back. Its side view guides these contours, while chest width and the amount of flesh remain estimates. [Taylor (2009), fig. 7](https://doi.org/10.1671/039.029.0309)
+
+![Previous and revised shoulder contours at the same scale, viewed from the side and at the oblique angle used for the specimen plate](../../environments/brachiosaurus_altithorax/data/withers_comparison.webp)
+
+The oblique view foreshortens the back and makes the turn into the neck look steeper. The earlier surface also had a short, nearly level ledge followed by a sudden upward bend, visible even in an unlit side outline. The revised surface follows a continuous rise from the back over the shoulder into the neck. Across the neck base in the standing pose, the largest turn between adjacent 25 mm segments of the side outline fell from 14° to about 3°. This measures smoothness of the rendered surface. The exact contour of the muscles and skin here is reconstructed.
 
 A long mid-thoracic rib provides a specimen-specific reason to give the chest considerable depth. Taylor and Wedel catalogued the same holotype as FMNH PR 25107. Riggs reported a length of 2.745 m for one rib. A re-examination found incomplete distal ends and could not identify which surviving rib gave that measurement. Length along the bone does not give the vertical distance from the back to the belly. [Taylor and Wedel (2023), pp. 710 and 714](https://doi.org/10.4202/app.01105.2023)
 

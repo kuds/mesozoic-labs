@@ -18,6 +18,25 @@ def env():
     e.close()
 
 
+def test_back_rises_smoothly_into_the_neck(env):
+    skin = env.model.skin("axial_hide")
+    first, count = int(skin.vertadr[0]), int(skin.vertnum[0])
+    vertices = env.model.skin_vert[first : first + count]
+    # The axial bind pose is the standing pose. Its sections lie in transverse
+    # planes, so their uppermost vertices trace the lateral silhouette.
+    x, section = np.unique(vertices[:, 0], return_inverse=True)
+    upper = np.full(x.shape, -np.inf)
+    np.maximum.at(upper, section, vertices[:, 2])
+    spacing = 0.025
+    outline = np.interp(np.arange(-0.85, 1.55, spacing), x, upper)
+    rises = np.diff(outline)
+    assert np.all(rises > 0)
+    # A shelf in the previous mesh turned 14 degrees in one such interval.
+    # Use a fixed distance to catch the corner regardless of tessellation.
+    slopes = np.rad2deg(np.arctan2(rises, spacing))
+    assert np.max(np.abs(np.diff(slopes))) < 6.0
+
+
 def test_axial_hide_follows_the_skeleton_through_a_browsing_pose(env):
     model, data = env.model, env.data
     skin = model.skin("axial_hide")
