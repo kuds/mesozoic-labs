@@ -54,7 +54,7 @@
     },
     "brachiosaurus_altithorax": {
       "anatomical": {
-        "bundle_sha256": "sha256:7df162858632109132b476a7758588d3dd19a8503a6561d100496400356b84cf",
+        "bundle_sha256": "sha256:57e6ce690f5db3ee734a560f281dac355938ed13b85ed086b7fcfc0ddc3b960f",
         "embodiment": "anatomical",
         "env_entrypoint": "environments.brachiosaurus_altithorax.anatomical.env:BrachiosaurusAltithoraxAnatomicalEnv",
         "model_path": "environments/brachiosaurus_altithorax/anatomical/assets/brachiosaurus_altithorax_anatomical.xml",
@@ -75,12 +75,17 @@
           "sha256": "sha256:c2a8ca187497af99de136b3f44c72b285f227d7be553672052bb8eb0edc5cd4e"
         },
         "source": {
-          "closure_sha256": "sha256:b26f0dbcbc9fa1f6beb05cab6828a648d726193e763608342ac023123c48bd2d",
+          "closure_sha256": "sha256:47ebddaf28ffaafa791220b2e8598e9da148b1dacd1e788e1cd010549860f142",
           "dependencies": [
             {
-              "content_sha256": "sha256:63a188a06b166d4b321ca447205d33f127dd02b73b196c225a98554ccc77e019",
+              "content_sha256": "sha256:dc13bcc0f447c3be6f4ec7c1637329c661c79283ccaddbeec4b70805102d746e",
               "kind": "mjcf",
               "logical_path": "environments/brachiosaurus_altithorax/anatomical/assets/brachiosaurus_altithorax_anatomical.xml"
+            },
+            {
+              "content_sha256": "sha256:ac50b18a84299531fdd8717ff5e3ba6205185c48e4c2d51833c8fb978cfafc3a",
+              "kind": "asset",
+              "logical_path": "environments/brachiosaurus_altithorax/anatomical/assets/textures/hide.png"
             }
           ],
           "root": "environments/brachiosaurus_altithorax/anatomical/assets/brachiosaurus_altithorax_anatomical.xml",
@@ -88,9 +93,9 @@
         },
         "species": "brachiosaurus_altithorax",
         "visual": {
-          "revision": 4,
+          "revision": 6,
           "schema": "mesozoic.mujoco-visual/v1",
-          "sha256": "sha256:c0fb1f72fc3e5fc76846380dedd0707510b156cff8b711f6c675e8eab2bf57a0"
+          "sha256": "sha256:b0fe2aa741d1f8402be082a8be1cb55de7479a96c2d29be8abe6442e611d5580"
         }
       }
     },

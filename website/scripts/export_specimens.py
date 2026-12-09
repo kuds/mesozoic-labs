@@ -173,6 +173,9 @@ def export(name, path, temp, packer):
     sampling = ["-si", "0.7"]
     if name == "compsognathus_longipes-robot":
         sampling = ["-si", "0.025", "-sp"]
+    elif name == "brachiosaurus_altithorax-anatomical":
+        # Keep the sampled withers and neck outline visible in close-up.
+        sampling = ["-si", "1"]
     elif name.startswith(("keuppia_", "nanaimoteuthis_")):
         sampling = ["-si", "0.56"]
     subprocess.run(

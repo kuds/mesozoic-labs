@@ -1,9 +1,9 @@
-// Estimated total lengths, in metres, for anatomical models built at a reduced scale.
+// Reference lengths in metres for displaying reduced-scale anatomical models at estimated life size.
 export const LIFE_SIZE: Readonly<Record<string, {length: number; source: string; label: string}>> = {
   'brachiosaurus_altithorax-anatomical': {
-    length: 22,
-    source: 'https://www.nhm.ac.uk/discover/dino-directory/brachiosaurus.html',
-    label: 'Natural History Museum, London',
+    length: 20,
+    source: 'https://doi.org/10.1671/039.029.0309',
+    label: 'Approximate horizontal span of the reconstructed pose, Taylor (2009), fig. 7',
   },
   'compsognathus_longipes-anatomical': {
     length: 1.4,

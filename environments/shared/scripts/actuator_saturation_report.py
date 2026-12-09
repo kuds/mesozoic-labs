@@ -22,7 +22,6 @@ Usage (``--model-id`` repeats; with none, the four anatomical models of
 """
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
@@ -57,8 +56,7 @@ DEFAULT_MODEL_IDS = (
 )
 
 
-def _run(xml_str, gait, steps, hz, amplitude):
-    model = mujoco.MjModel.from_xml_string(xml_str)
+def _run(model, gait, steps, hz, amplitude):
     data = mujoco.MjData(model)
     if model.nkey:
         mujoco.mj_resetDataKeyframe(model, data, 0)
@@ -71,16 +69,16 @@ def _run(xml_str, gait, steps, hz, amplitude):
         mujoco.mj_step(model, data)
         clip_hits += np.abs(data.actuator_force) >= CLIP_EPS * np.maximum(fr, 1e-9)
         zs.append(data.qpos[2])
-    return model, clip_hits / steps, np.array(zs)
+    return clip_hits / steps, np.array(zs)
 
 
 def report(model_id: ModelId, hz=GAIT_HZ, amplitude=GAIT_AMPLITUDE, steps=2500):
-    xml = model_id.asset_path(ENVIRONMENTS_ROOT).read_text()
-    xml_unbounded = re.sub(r' forcerange="[^"]*"', "", xml)
-
-    model, clip_home_control, _ = _run(xml, gait=False, steps=steps, hz=hz, amplitude=amplitude)
-    _, clip_gait, z_bounded = _run(xml, gait=True, steps=steps, hz=hz, amplitude=amplitude)
-    _, _, z_unbounded = _run(xml_unbounded, gait=True, steps=steps, hz=hz, amplitude=amplitude)
+    # Load from the MJCF path so its relative texture and mesh references resolve.
+    model = mujoco.MjModel.from_xml_path(str(model_id.asset_path(ENVIRONMENTS_ROOT)))
+    clip_home_control, _ = _run(model, gait=False, steps=steps, hz=hz, amplitude=amplitude)
+    clip_gait, z_bounded = _run(model, gait=True, steps=steps, hz=hz, amplitude=amplitude)
+    model.actuator_forcelimited[:] = False
+    _, z_unbounded = _run(model, gait=True, steps=steps, hz=hz, amplitude=amplitude)
 
     names = [mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_ACTUATOR, i) for i in range(model.nu)]
     is_position = model.actuator_biasprm[:, 1] < 0

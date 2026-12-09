@@ -85,6 +85,7 @@ include = ["environments*", "configs*"]
 [tool.setuptools.package-data]
 "*" = ["assets/*.xml", "assets/meshes/*.stl", "references/*"]
 "environments.allosaurus_fragilis.anatomical" = ["assets/textures/*.png"]
+"environments.brachiosaurus_altithorax.anatomical" = ["assets/textures/*.png"]
 # Only the data/ files runtime code reads (compsognathus_longipes/model.py, plant_contract/constants.py); the
 # rest of each species' data/ is evidence the docs link to, read from a checkout and not shipped.
 "environments.compsognathus_longipes" = ["data/model_parameters.json"]

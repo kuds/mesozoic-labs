@@ -23,22 +23,29 @@ export default function BrachiosaurusEvidence({image}: {image: string}) {
           <ol className={styles.key}>
             <li>
               <strong>Upper arm and thigh</strong>
-              <p>The Field Museum holds the specimen used to describe this species. Its upper arm
-                and thigh bones are nearly equal in length, a proportion carried into the model. <a href="https://www.miketaylor.org.uk/dino/pubs/taylor2009/">Taylor (2009)</a></p>
+              <p>The Field Museum’s type specimen has a 2.04 m upper arm as preserved and a roughly
+                2.03 m thigh. Taylor estimated the complete upper arm at 2.16 m. The model uses 0.540 m and
+                0.535 m, respectively. <a href="https://doi.org/10.1671/039.029.0309">Taylor (2009)</a></p>
             </li>
             <li>
               <strong>The tall forelimb</strong>
-              <p>The model’s forearm and hand proportions come from a second skeleton found at
-                Potter Creek. Its assignment to <i>B. altithorax</i> is tentative. <a href="https://scholarlyworks.adelphi.edu/esploro/outputs/journalArticle/Redescription-of-Brachiosaurid-Sauropod-Dinosaur-Material/991004306399906266">D’Emic and Carrano (2020)</a></p>
+              <p>The model’s lower forelimb proportions draw on the radius and first metacarpal
+                from Potter Creek. Researchers tentatively assign this specimen to <i>B. altithorax</i>. <a href="https://doi.org/10.1002/ar.24198">D’Emic and Carrano (2020)</a></p>
             </li>
             <li>
               <strong>Head shape and browsing posture</strong>
-              <p>The model’s skull outline and browsing angle draw on comparisons with related
-                long-necked dinosaurs. Its feeding pose is a reconstruction. <a href="https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/BRACHIOSAURUS_ANATOMICAL_REFERENCE.md#anatomy-and-design">Model measurements and assumptions</a></p>
+              <p>The type specimen lacks a skull and neck. The Felch Quarry skull, tentatively
+                referred to this species, offers a comparison. The raised neck is one possible pose. <a href="https://doi.org/10.1002/ar.24198">D’Emic and Carrano (2020)</a></p>
             </li>
           </ol>
         </figcaption>
       </figure>
+      <details className={styles.prediction}>
+        <summary>What do we know about the skin?</summary>
+        <p>Skin from the forelimb of another sauropod, <i>Haestasaurus</i>, preserves rounded and
+          polygonal scales. It provides a comparison for the model’s surface. The colors and markings are
+          artistic choices. <a href="https://doi.org/10.1038/s42003-022-03062-z">Pittman et al. (2022)</a></p>
+      </details>
       <details className={styles.prediction}>
         <summary>Does the simulation train the model to reach for food?</summary>
         <p>Not any more. The model trains to stand and then to walk on command. A food-reach task, which

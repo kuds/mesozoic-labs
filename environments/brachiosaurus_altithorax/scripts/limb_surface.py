@@ -104,6 +104,81 @@ def manus_hollow(x, y, z):
 
 def limb_surfaces(mesh):
     surfaces = [mesh(f"{name}_surface", sections) for name, sections in LONG_BONES.items()]
-    surfaces.append(mesh("manus_surface", FEET["manus"], point_map=manus_hollow))
-    surfaces.append(mesh("pes_surface", FEET["pes"]))
+
+    def pad_uv(x, depth, angle):
+        return x / 1.35, 0.48 + 0.55 * depth * math.asin(math.sin(angle))
+
+    surfaces.append(mesh("manus_surface", FEET["manus"], point_map=manus_hollow, uv_map=pad_uv))
+    surfaces.append(mesh("pes_surface", FEET["pes"], uv_map=pad_uv))
     return surfaces
+
+
+def limb_skins(xml, sides):
+    """Continuous muscle envelopes bound across each shoulder, elbow and wrist."""
+    import numpy as np
+
+    from environments.shared.skin_builder import SkinBuilder
+
+    skin = SkinBuilder(xml)
+    for leg in ("fr", "fl", "rr", "rl"):
+        fore = leg.startswith("f")
+        anchor = f"{leg}_thigh"
+        origin = skin.bind_positions[anchor]
+        mirror = 1 if leg.endswith("l") else -1
+        profiles = ("arm", "forearm", "carpus") if fore else ("thigh", "shank", "tarsus")
+        bones = [f"{leg}_{part}" for part in ("thigh", "shin", "meta", "foot")]
+        joints = [(skin.bind_positions[bone] - origin) / 1000 for bone in bones]
+        stations = []
+        for segment, profile in enumerate(profiles):
+            bx, _, bz = joints[segment]
+            length = bz - joints[segment + 1][2]
+            for down, offset, width, radius in LONG_BONES[profile]:
+                # Keep the flesh between joints. Each transition now has one
+                # shared cross-section rather than two interpenetrating caps.
+                if (segment and down < 0) or down >= length:
+                    continue
+                # The proximal cap starts underneath the ribcage. Its smooth
+                # exit at the shoulder/hip follows the moving upper limb.
+                inset = 0 if segment else 0.09 * np.clip((0.44 - down) / 0.6, 0, 1)
+                if not segment:
+                    # Flatten the proximal muscles against the side of the
+                    # thorax. Broaden the attachment in the fore-aft direction.
+                    taper = np.clip((0.42 - down) / 0.47, 0, 1)
+                    width *= 1 - 0.29 * taper
+                    radius *= 1 + 0.24 * taper
+                stations.append((bx + offset, -mirror * inset, bz - down, width, radius))
+        fx, _, fz = joints[-1]
+        stations.extend([(fx, 0, fz, 0.076, 0.068), (fx, 0, fz - 0.039, 0.065, 0.053)])
+        rings = np.asarray(stations) * 1000
+
+        def weights(point):
+            height = point[2] / 1000
+            for pivot, upper, lower, half_width in zip(
+                joints, ["torso", *bones[:-1]], bones, [0.165, 0.11, 0.055, 0.035]
+            ):
+                if height > pivot[2] + half_width:
+                    return {upper: 1}
+                if height > pivot[2] - half_width:
+                    t = (pivot[2] + half_width - height) / (2 * half_width)
+                    t = t * t * (3 - 2 * t)
+                    return {upper: 1 - t, lower: t}
+            return {bones[-1]: 1}
+
+        skin.tube(leg, "hide", rings, anchor, weights=weights, spokes=sides, subdivisions=3)
+        surface = skin.layers[(leg, "hide")]
+        vertices = np.asarray(surface.vertices)
+        x, _, z = ((vertices * 1000 - origin) / 1000).T
+        down = -z
+        # At the girdle, continue the trunk's fore-aft pigment field and match
+        # its ventral shade. Farther down, unwrap the skin along the weight-bearing column.
+        longitude = x + origin[0] / 1000 + np.maximum(down, 0)
+        radius = np.repeat(np.ptp(vertices[:, 0].reshape(-1, sides), axis=1) / 2, sides)
+        arc = radius * np.tile(np.arcsin(np.sin(np.arange(sides) * math.tau / sides)), len(radius) // sides)
+        root_z = skin.bind_positions["torso"][2] / 1000
+        upper = 0.61 + 0.33 * (vertices[:, 2] - root_z)
+        lower = 0.48 + 0.55 * arc
+        blend = np.clip((down + 0.02) / 0.37, 0, 1)
+        surface.texcoords = list(zip(longitude / 1.35, (1 - blend) * upper + blend * lower))
+    return skin.xml({}, comment="Limb skin bridges the shoulder, elbow and wrist or hip, knee and ankle.").replace(
+        'material="skin_hide"', 'material="body_mat"'
+    )
