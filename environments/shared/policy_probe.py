@@ -67,13 +67,20 @@ rollout buffer (SAC) there is no bank and no row.
 cadence and at training end; a same-stage resume keeps the prior session's
 rows at or before the resumed step when its bank equals this session's
 (the same labels, seeds, kept steps, offsets, sides and raw observations,
-in the same order).  A bank change drops the earlier rows: a resume of a
-stage whose file was written before the one-sided rows existed (ten or
-fewer rows, no ``bank_ankle_side``) keeps none of them, with one warning,
-and the file starts again at this session's first update.  A prior file
-without ``bank_ankle_side`` reads as every row mirror-even, so a bank that
-holds no one-sided row (a model without a sagittal ankle pair keeps its
-statue rows only) still keeps its prior rows.
+in the same order).  A prior file without ``bank_ankle_side`` reads as
+every row mirror-even, so a bank that holds no one-sided row (a model
+without a sagittal ankle pair keeps its statue rows only) still keeps its
+prior rows.  A file written before the one-sided rows existed (ten or fewer
+rows, no ``bank_ankle_side``) whose bank is this session's mirror-even rows
+alone (equal to its first rows, every row after them one-sided) keeps its
+rows at or before the resumed step too: their ``bank_value_now``,
+``bank_value_frozen``, ``bank_action_now`` and ``bank_action_frozen`` read
+NaN at the one-sided rows, which that session did not probe, so
+``value_ankle_left_minus_minus_statue`` and
+``value_ankle_right_minus_minus_statue`` read NaN on those rows; every other
+array of them is as that file held it.  Any other bank change drops the
+earlier rows, with one warning, and the file starts again at this
+session's first update.
 TensorBoard gets ``policy_probe/*`` (never the console) and
 ``progress.json`` the latest row (:meth:`PolicyProbeCallback.latest`).
 
@@ -456,6 +463,44 @@ def _forward_batches(bank: StateBank) -> list[np.ndarray]:
     return [rows for rows in (np.flatnonzero(sides == BOTH), np.flatnonzero(sides != BOTH)) if rows.size]
 
 
+def _bank_prefix_equal(
+    prior: Mapping[str, np.ndarray], labels: Sequence[str], sides: Sequence[str], bank: StateBank
+) -> bool:
+    """Whether a prior file's bank (its *labels* and *sides* read) is *bank*'s first ``len(labels)`` rows.
+
+    The same labels, seeds, kept steps, offsets, raw observations and sides, in the same order (a bank of as many
+    rows is equal to *bank*).
+    """
+    held = len(labels)
+    return (
+        list(labels) == list(bank.labels[:held])
+        and np.array_equal(prior["bank_seeds"], bank.seeds[:held])
+        and np.array_equal(prior["bank_steps"], bank.steps[:held])
+        and np.array_equal(prior["bank_ankle_offset"], bank.ankle_offset[:held])
+        and np.array_equal(prior["bank_raw_obs"], bank.raw_obs[:held])
+        and list(sides) == list(bank_sides(bank)[:held])
+    )
+
+
+def _held_shapes(row: Mapping[str, Any], held: int, nu: int) -> bool:
+    """Whether a prior row's per-actuator and bank arrays are those of a bank of *held* rows and *nu* actuators."""
+    return (
+        np.asarray(row["std_per_actuator"]).shape == (nu,)
+        and all(np.asarray(row[key]).shape == (held,) for key in ("bank_value_now", "bank_value_frozen"))
+        and all(np.asarray(row[key]).shape == (held, nu) for key in ("bank_action_now", "bank_action_frozen"))
+    )
+
+
+def _widened_row(row: Mapping[str, Any], added: int, nu: int) -> dict[str, Any]:
+    """A prior row on a bank of the first rows alone, its ``bank_*`` arrays NaN at the *added* rows after them."""
+    widened = dict(row)
+    for key in ("bank_value_now", "bank_value_frozen"):
+        widened[key] = np.concatenate([np.asarray(row[key]), np.full(added, np.nan, dtype=np.float32)])
+    for key in ("bank_action_now", "bank_action_frozen"):
+        widened[key] = np.vstack([np.asarray(row[key]), np.full((added, nu), np.nan, dtype=np.float32)])
+    return widened
+
+
 def _mirror_even(actions: np.ndarray, pairs: np.ndarray, signs: np.ndarray) -> np.ndarray:
     """(B, nu) -> (B,): ``(sL a_L + sR a_R) / 2`` averaged over the ankle pairs; NaN without one."""
     if not len(pairs):
@@ -673,7 +718,8 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
             self._frozen = (np.array(mean, dtype=np.float64), np.array(var, dtype=np.float64), int(self.num_timesteps))
 
     def _adopt_prior_rows(self) -> None:
-        """The deferred check of :meth:`seed_prior_record`: keep the held rows when the prior bank is this one."""
+        """The deferred check of :meth:`seed_prior_record`: keep the held rows when the prior bank is this one, or
+        this one's mirror-even rows alone (a file written before the one-sided rows: NaN at those rows)."""
         prior, self._prior_bank = self._prior_bank, None
         if prior is None or self.bank is None:
             return
@@ -681,20 +727,35 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
         labels = [str(label) for label in prior["bank_labels"]]
         # A file written before the one-sided rows holds mirror-even rows only.
         sides = [str(side) for side in prior.get(_BANK_SIDE_KEY, (BOTH,) * len(labels))]
-        same = (
-            labels == list(bank.labels)
-            and np.array_equal(prior["bank_seeds"], bank.seeds)
-            and np.array_equal(prior["bank_steps"], bank.steps)
-            and np.array_equal(prior["bank_ankle_offset"], bank.ankle_offset)
-            and np.array_equal(prior["bank_raw_obs"], bank.raw_obs)
-            and sides == list(bank_sides(bank))
-        )
+        held, rows = len(labels), len(bank.labels)
+        nu = int(np.prod(self.model.action_space.shape or ()))
+        same = held == rows and _bank_prefix_equal(prior, labels, sides, bank)
         if same and self._prior_rows:
             first = self._prior_rows[0]
-            nu = int(np.prod(self.model.action_space.shape or ()))
             same = np.asarray(first["std_per_actuator"]).shape == (nu,) and np.asarray(
                 first["bank_value_now"]
             ).shape == (len(bank.labels),)
+        # This bank's mirror-even rows alone, every row after them one-sided: the file was written before the
+        # one-sided rows existed.  Its rows are kept, their bank_* arrays NaN at the rows it did not probe.
+        widened = (
+            not same
+            and 0 < held < rows
+            and all(side == BOTH for side in sides)
+            and all(side != BOTH for side in bank_sides(bank)[held:])
+            and _bank_prefix_equal(prior, labels, sides, bank)
+            and bool(self._prior_rows)
+            and _held_shapes(self._prior_rows[0], held, nu)
+        )
+        if widened:
+            self._prior_rows = [_widened_row(row, rows - held, nu) for row in self._prior_rows]
+            logger.info(
+                "Policy probe: the prior session's state bank is this one's %d mirror-even rows alone; its %d rows "
+                "are kept, NaN at the %d one-sided rows it did not probe.",
+                held,
+                len(self._prior_rows),
+                rows - held,
+            )
+            return
         if not same:
             if self._prior_rows:
                 self._warn_once(

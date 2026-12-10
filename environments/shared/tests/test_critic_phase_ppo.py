@@ -492,6 +492,55 @@ def test_the_policy_probe_gives_each_bank_state_its_own_phase():
     assert int(row["rollout_rows"]) > 0 and np.all(np.isfinite(row["rollout_mu_mean"]))
 
 
+def test_the_policy_probe_gives_each_row_of_each_forward_batch_its_own_phase():
+    """A bank with a one-sided row goes through the policy in two batches (``policy_probe._forward_batches``): each
+    row's critic reads its own row's phase, not the batch's first rows'."""
+    from environments.shared.policy_probe import PolicyProbeCallback, StateBank, _forward_batches
+
+    model = _make()
+    model.learn(total_timesteps=64)
+    rng = np.random.default_rng(11)
+    # Distinct kept steps before the settle step: every post-settle step has the same phase and would hide a mis-index.
+    steps = np.array([0, 1, 3], dtype=np.int64)
+    assert len({tuple(features) for features in SPEC.matrix(steps + 1).tolist()}) == 3
+    bank = StateBank(
+        labels=("early", "earlier", "early_left"),
+        seeds=np.array([1, 2, 1]),
+        steps=steps,
+        ankle_offset=np.array([0.0, 0.0, -0.03]),
+        raw_obs=rng.normal(0.3, 1.5, (3, 59)),
+        com_fore_aft_m=np.zeros(3),
+        ankle_actuators=np.zeros((0, 2), dtype=np.int64),
+        ankle_signs=np.zeros((0, 2)),
+        horizon=1000,
+        build_seconds=0.0,
+        ankle_side=("both", "both", "left"),
+    )
+    assert [rows.tolist() for rows in _forward_batches(bank)] == [[0, 1], [2]]
+    probe = PolicyProbeCallback(
+        model_id=TYRANNOSAURUS_REX,
+        env_factory=lambda horizon: None,
+        stage_horizon=1000,
+        probe_dir=None,
+        flush_every_calls=1,
+    )
+    probe.init_callback(model)
+    probe.bank = bank
+    row = probe._row()
+    venv = model.get_vec_normalize_env()
+    normalized = np.clip((bank.raw_obs - venv.obs_rms.mean) / np.sqrt(venv.obs_rms.var + venv.epsilon), -10, 10)
+    for rows in ([0, 1], [2]):
+        obs = torch.as_tensor(normalized[rows], dtype=torch.float32)
+        critic = torch.cat([obs, torch.as_tensor(SPEC.matrix(steps[rows] + 1), dtype=torch.float32)], dim=1)
+        with torch.no_grad():
+            np.testing.assert_array_equal(
+                row["bank_value_now"][rows], model.policy.predict_values(critic).flatten().numpy()
+            )
+            np.testing.assert_array_equal(
+                row["bank_action_now"][rows], model.policy.get_distribution(obs).mode().numpy()
+            )
+
+
 # ---------------------------------------------------------------------------------------------------- 6. checkpoints
 def test_the_checkpoint_loads_on_the_deploy_path_with_the_env_s_own_observation(tmp_path):
     from environments.shared.policy_loading import load_sb3_checkpoint

@@ -9,7 +9,8 @@ rollout clip shares are the rollout buffer's own samples and the policy's
 means at the buffer's observations, read with a full buffer without moving
 anything; its learning rate is the one the coming ``train()`` applies; and
 its file is written on the checkpoint cadence and seeded on a resume (a
-file written before the rollout arrays included).
+file written before the rollout arrays, or before the one-sided rows,
+included).
 """
 
 from __future__ import annotations
@@ -779,9 +780,11 @@ MIRROR_EVEN_FILE_KEYS = (
 )
 
 
-def _mirror_even_bank(bank):
-    """*bank* without its one-sided rows and without sides: the T. rex bank as built before they existed."""
-    rows = TYRANNOSAURUS_REX_BATCHES[0]
+def _mirror_even_bank(bank, rows=TYRANNOSAURUS_REX_BATCHES[0]):
+    """*bank* without its one-sided rows and without sides: the T. rex bank as built before they existed.
+
+    *rows* (a slice of the mirror-even rows) keeps fewer of them.
+    """
     return bank._replace(
         labels=bank.labels[rows],
         seeds=bank.seeds[rows],
@@ -985,18 +988,64 @@ class TestTheOneSidedRows:
         assert list(older) == list(MIRROR_EVEN_FILE_KEYS)
         np.savez(path, **older)
 
-    def test_a_resume_from_a_file_written_before_them_drops_its_rows_with_one_warning(
+    def test_a_resume_from_a_file_written_before_them_keeps_its_rows_nan_at_the_one_sided_rows(
         self, bank, monkeypatch, tmp_path, caplog
     ):
-        """A bank change drops the earlier rows on a resume: the module docstring says so."""
+        """Its bank is this one's mirror-even rows alone: its rows are kept, their bank_* arrays NaN-padded."""
+        from environments.shared.policy_probe import _ROLLOUT_KEYS, _UPDATE_KEYS, POLICY_PROBE_FILENAME
+
         self._file_written_before_the_sides(_mirror_even_bank(bank[0]), monkeypatch, tmp_path)
+        path = tmp_path / POLICY_PROBE_FILENAME
+        with np.load(path, allow_pickle=False) as data:
+            before = {key: data[key] for key in data.files}
+        model = _ppo()
+        model.num_timesteps = 128
+        resumed = _probe(model, bank=bank[0], monkeypatch=monkeypatch, probe_dir=tmp_path)
+        assert resumed.seed_prior_record(tmp_path, max_timesteps=128) == 2  # read without error
+        with caplog.at_level(logging.INFO, logger="environments.shared.policy_probe"):
+            resumed.on_training_start({}, {})
+        assert not [r for r in caplog.records if "differs from this one's" in r.getMessage()]
+        assert len([r for r in caplog.records if "mirror-even rows alone" in r.getMessage()]) == 1
+        # Before this session's first update, latest() reads the last kept row: its one-sided gaps NaN.
+        latest = resumed.latest()
+        assert latest["update_timesteps"] == 128 and math.isfinite(latest["value_ankle_minus_minus_statue"])
+        assert all(math.isnan(latest[key]) for key in ONE_SIDED_SCALARS)
+        _update(model, resumed)
+        resumed.on_training_end()
+        n, rows = TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS, TYRANNOSAURUS_REX_BANK_ROWS
+        with np.load(path, allow_pickle=False) as data:
+            assert data.files == [*MIRROR_EVEN_FILE_KEYS, "bank_ankle_side"]
+            assert data["update_timesteps"].tolist() == [64, 128, 192]
+            assert data["frozen_reference_timesteps"].tolist() == [0, 0, 128]
+            assert data["bank_ankle_side"].tolist() == ["both"] * n + ["left", "right"] * 2
+            for key in ("bank_value_now", "bank_value_frozen", "bank_action_now", "bank_action_frozen"):
+                assert data[key].shape[:2] == (3, rows) and data[key].dtype == np.float32, key
+                # The kept rows' mirror-even entries are the file's own, byte for byte; the one-sided ones NaN.
+                assert data[key][:2, :n].tobytes() == before[key][:2].tobytes(), key
+                assert np.isnan(data[key][:2, n:]).all() and np.isfinite(data[key][2]).all(), key
+            for key in (*_UPDATE_KEYS, *_ROLLOUT_KEYS):
+                if not key.startswith("bank_"):
+                    assert data[key][:2].tobytes() == before[key][:2].tobytes(), key
+
+    @pytest.mark.parametrize("change", ["observations", "fewer_rows"])
+    def test_a_file_of_other_mirror_even_rows_drops_them_with_one_warning(
+        self, bank, monkeypatch, tmp_path, caplog, change
+    ):
+        """Only this bank's own mirror-even rows, every row after them one-sided, are kept: other banks drop."""
+        older = _mirror_even_bank(bank[0])
+        if change == "observations":
+            older = older._replace(raw_obs=older.raw_obs + 1.0)
+        else:  # the file's rows are this bank's first ones, but a mirror-even row of this bank comes after them
+            older = _mirror_even_bank(bank[0], slice(0, TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS - 1))
+        self._file_written_before_the_sides(older, monkeypatch, tmp_path)
         model = _ppo()
         model.num_timesteps = 192
         resumed = _probe(model, bank=bank[0], monkeypatch=monkeypatch, probe_dir=tmp_path)
         assert resumed.seed_prior_record(tmp_path, max_timesteps=None) == 3  # read without error
-        with caplog.at_level(logging.WARNING, logger="environments.shared.policy_probe"):
+        with caplog.at_level(logging.INFO, logger="environments.shared.policy_probe"):
             resumed.on_training_start({}, {})
         assert len([r for r in caplog.records if "differs from this one's" in r.getMessage()]) == 1
+        assert not [r for r in caplog.records if "mirror-even rows alone" in r.getMessage()]
         _update(model, resumed)
         resumed.on_training_end()
         with np.load(tmp_path / "policy_probe.npz", allow_pickle=False) as data:
