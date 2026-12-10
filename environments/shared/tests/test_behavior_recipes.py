@@ -264,6 +264,25 @@ def test_bad_recipe_refuses_before_environment_or_policy_loading(tmp_path, conte
         read_recipe(path, TYRANNOSAURUS_REX)
 
 
+def test_a_recipe_parent_naming_a_retired_stage_id_names_its_replacement(tmp_path, monkeypatch):
+    """Decision D-D82 (5): a recipe ``parent`` that is a retired stage id (a synthetic one here; none is
+    retired before the rename) is refused naming the id in use, not as any other parent."""
+    from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+    from environments.shared.train_behaviors import read_recipe
+
+    monkeypatch.setitem(RETIRED_STAGE_IDS, "old_locomotion", ("locomotion", "D-T1"))
+    path = tmp_path / "retired.toml"
+    path.write_text(_BEHAVIOR_HEADER.replace('parent = "locomotion"', 'parent = "old_locomotion"'))
+    with pytest.raises(ValueError) as excinfo:
+        read_recipe(path, TYRANNOSAURUS_REX)
+    assert str(excinfo.value) == (
+        "behavior.parent 'old_locomotion' was renamed to 'locomotion' (decision D-T1); use 'locomotion'"
+    )
+    path.write_text(_BEHAVIOR_HEADER.replace('parent = "locomotion"', 'parent = "x"'))
+    with pytest.raises(ValueError, match="behavior.parent must be locomotion"):
+        read_recipe(path, TYRANNOSAURUS_REX)
+
+
 def test_a_recipe_of_the_other_embodiment_or_naming_half_its_model_is_refused(tmp_path):
     """Decision D-D33 (review H3): a recipe names its model by both fields.  The anatomical Compsognathus's
     recipe is refused for the robot, and a recipe without its embodiment is refused, never matched."""

@@ -140,7 +140,13 @@ from ..result_bundle.gate_verdict import GATE_VERDICT_FILENAME, read_gate_verdic
 from ..result_bundle.manifest import _is_ignored_litter, read_bundle_status
 from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
 from ..run_tree import run_kind_of, run_tree_names
-from ..stage_manifest import LEGACY_STAGE_IDS, StageManifest, StageManifestError, load_stage_manifest
+from ..stage_manifest import (
+    LEGACY_STAGE_IDS,
+    StageManifest,
+    StageManifestError,
+    load_stage_manifest,
+    retired_stage_dir_message,
+)
 from ..stage_manifest import stage_ref_from_dirname as _stage_ref_from_dirname
 from . import stage_layout
 
@@ -502,7 +508,10 @@ def is_run_dir(path: "str | Path") -> bool:
     cell on), ``artifact_manifest.json`` or ``collected_results.csv``, or a
     child named like a stage directory (``NN_<stage_id>``, ``stage<N>`` or a
     bare reserved id) that holds a stage's records, as the Drive summary
-    notebook recognises a run from before result bundles.
+    notebook recognises a run from before result bundles.  A child named with
+    a retired stage id counts too (decision D-D82 (5)), so such a run is
+    listed, with :func:`build_run_index`'s warning saying why that folder
+    does not resolve, rather than dropped.
     """
     root = Path(path)
     if not root.is_dir():
@@ -517,7 +526,7 @@ def is_run_dir(path: "str | Path") -> bool:
         return False
     # The name first: it costs no filesystem call (Drive FUSE).
     return any(
-        _stage_ref_from_dirname(child.name) is not None
+        (_stage_ref_from_dirname(child.name) is not None or retired_stage_dir_message(child.name) is not None)
         and child.is_dir()
         and (any((child / name).exists() for name in _STAGE_MARKERS) or (child / "models").is_dir())
         for child in children
@@ -1267,7 +1276,8 @@ def _nodes(
     from it.  Without *detail* a reused node is known by its record's name
     alone.  A node whose id the model's manifest no longer declares (the
     hunt's ``behavior``, decision D-D59) comes after the declared ones, as
-    ``retired``.
+    ``retired``.  A record named with a retired stage id is no node: it is
+    one warning saying why it does not resolve (decision D-D82 (5)).
     """
     own = dict(stage_dirs)
     records: dict[str, Path] = {}
@@ -1277,6 +1287,11 @@ def _nodes(
             records = {path.name: path for path in sorted(ancestors.iterdir()) if path.is_dir()}
         except OSError as exc:
             warnings.append(f"{ANCESTORS_DIRNAME}/ cannot be listed: {exc}")
+    for name in list(records):
+        note = retired_stage_dir_message(name, within=ANCESTORS_DIRNAME)
+        if note is not None:
+            warnings.append(note)
+            del records[name]
     manifest = _manifest_of(model_id)
     order = [entry.id for entry in manifest.stages] if manifest is not None else []
     ids = [stage_id for stage_id in order if stage_id in own or stage_id in records]
@@ -1504,8 +1519,11 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     hashed.  ``warnings`` names unclassified files, files the manifest lists
     that no longer exist or changed size, declared probes a stage lacks, the
     handoff checkpoint and normalization a verdict or an ancestor record
-    names that no longer exist, and records that cannot be read.  Schema
-    :data:`RUN_INDEX_SCHEMA`.
+    names that no longer exist, and records that cannot be read; a folder
+    or ``ancestors/`` record named with a retired stage id is one warning
+    saying why it does not resolve (``stage_manifest.retired_stage_dir_message``,
+    decision D-D82 (5)), a folder's files left out of the unclassified one.
+    Schema :data:`RUN_INDEX_SCHEMA`.
     """
     run = Path(run_dir).resolve()
     model = Path(model_dir).resolve() if model_dir is not None else model_dir_of(run)
@@ -1525,6 +1543,17 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
             entry.update(size=size, sha256=None, hash_source="none")
         entries.append(entry)
     unclassified = [entry["path"] for entry in entries if entry["role"] == UNCLASSIFIED]
+    # A folder named with a retired stage id is explained once, not listed file by file under advice to name its
+    # files in ARTIFACT_ROLES (decision D-D82 (5)); its files stay unclassified.
+    retired_folders: dict[str, str] = {}
+    for path in unclassified:
+        parts = PurePosixPath(path).parts
+        if len(parts) > 1 and parts[0] not in retired_folders:
+            note = retired_stage_dir_message(parts[0])
+            if note is not None:
+                retired_folders[parts[0]] = note
+    warnings.extend(retired_folders.values())
+    unclassified = [path for path in unclassified if PurePosixPath(path).parts[0] not in retired_folders]
     if unclassified:
         warnings.append(
             f"{len(unclassified)} file(s) no writer names: {_named(unclassified)} (when a writer does write one, add "

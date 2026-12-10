@@ -139,11 +139,16 @@ def _apply_overrides(configs: dict, overrides: list | None, model_id: "ModelId |
     train the full multi-hour stage budget at unmodified hyperparameters
     with nothing in the log but the absence of an "override" line, and the
     semantic ``recovery`` stage — the active training focus — could not be
-    targeted at all (gap review TC10/CI6).
+    targeted at all (gap review TC10/CI6).  A retired stage id
+    (``stage_manifest.RETIRED_STAGE_IDS``) is refused naming its
+    replacement (decision D-D82 (5)).  A retired or renamed gate name is
+    left to ``train()`` and the curriculum's schema, which refuse it before
+    anything is built.
     """
     if not overrides:
         return
     from .config import _RETIRED_CURRICULUM_TABLE
+    from .stage_manifest import RETIRED_STAGE_IDS, retired_stage_id_message
 
     def is_section(token: str) -> bool:
         return any(_kwargs_key(token) in cfg for cfg in configs.values())
@@ -154,6 +159,11 @@ def _apply_overrides(configs: dict, overrides: list | None, model_id: "ModelId |
         parts = key.split(".")
         stage_key = _resolve_override_stage_token(parts[0], configs, model_id) if len(parts) >= 3 else None
         if len(parts) >= 3 and (stage_key is None or stage_key not in configs):
+            # A retired stage id names its replacement (decision D-D82 (5)), with or without a model.
+            if parts[0] in RETIRED_STAGE_IDS:
+                raise ValueError(
+                    f"--override {key!r} names unknown stage {parts[0]!r}: {retired_stage_id_message(parts[0])}"
+                )
             # The token was meant as a stage whenever the MIDDLE token is a
             # real config section and the head is not: a typo'd semantic id
             # ('recvery.env.x') must get the stage-flavored error with the
@@ -293,6 +303,7 @@ def main(species_cfg):
     """Parse arguments and dispatch to train/curriculum/evaluate."""
     from .config import load_all_stages
     from .evaluation import DEFAULT_EVAL_SEED, evaluate
+    from .stage_manifest import unknown_stage_message
     from .train_base import train, train_curriculum
 
     logging.basicConfig(
@@ -556,7 +567,7 @@ def main(species_cfg):
 
         stage_ref = _resolve_stage_ref(args.stage, stage_configs, species_cfg.model_id)
         if stage_ref is None:
-            parser.error(f"unknown stage {args.stage!r} for this model; available: {sorted(map(str, stage_configs))}")
+            parser.error(unknown_stage_message(args.stage, stage_configs))
 
         # Resolve after overrides so --override curriculum.timesteps=... wins
         if args.timesteps is None:
@@ -673,9 +684,7 @@ def main(species_cfg):
         if eval_stage is not None:
             eval_stage = _resolve_stage_ref(args.stage, stage_configs, species_cfg.model_id)
             if eval_stage is None:
-                parser.error(
-                    f"unknown stage {args.stage!r} for this model; available: {sorted(map(str, stage_configs))}"
-                )
+                parser.error(unknown_stage_message(args.stage, stage_configs))
         evaluate(
             species_cfg=species_cfg,
             stage_configs=stage_configs,

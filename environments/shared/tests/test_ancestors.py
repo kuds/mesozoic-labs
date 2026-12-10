@@ -672,6 +672,43 @@ def _rejudge_rewritten_stance(stage_dir: Path) -> None:
     )
 
 
+class TestRetiredStageFolders:
+    """Decision D-D82 (5) and (6): a run whose only folder or record for the node is named with a retired stage
+    id still has no stage directory, and the refusal says why that folder does not resolve.  No id is retired
+    before the rename, so a synthetic one, renamed to the committed ``stance``, is entered."""
+
+    FOLDER = (
+        "folder {name!r} predates the rename of its stage id, so it does not resolve: 'old_stance' was renamed to "
+        "'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+    )
+
+    @pytest.fixture(autouse=True)
+    def _retire_old_stance(self, monkeypatch):
+        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+
+        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+
+    def test_a_run_holding_only_a_retired_stage_folder_says_why(self, tmp_path):
+        run_dir = tmp_path / "run"
+        (run_dir / "01_old_stance").mkdir(parents=True)
+        for find in (_find, _follow):
+            with pytest.raises(AncestorReuseError) as excinfo:
+                find(run_dir)
+            message = str(excinfo.value)
+            assert message.startswith(f"{run_dir} has no stage directory for 'stance' (looked for ")
+            assert message.endswith("; " + self.FOLDER.format(name="01_old_stance"))
+
+    def test_a_run_holding_only_a_retired_ancestor_record_says_why(self, tmp_path):
+        run_dir = tmp_path / "run"
+        (run_dir / ANCESTORS_DIRNAME / "old_stance").mkdir(parents=True)
+        (run_dir / ANCESTORS_DIRNAME / "old_stance" / ANCESTOR_RECORD_NAME).write_text("{}\n", encoding="utf-8")
+        with pytest.raises(AncestorReuseError) as excinfo:
+            _follow(run_dir)
+        message = str(excinfo.value)
+        assert f"and no {ANCESTORS_DIRNAME}/stance/{ANCESTOR_RECORD_NAME} to follow" in message
+        assert message.endswith("; " + self.FOLDER.format(name=f"{ANCESTORS_DIRNAME}/old_stance"))
+
+
 class TestTrunksCompose:
     """Decision D-A23: rule 1 follows a run's ``ancestors/<stage_id>/ancestor.json`` to the run that
     certified the node, so a run that reused a node can serve as a trunk for it.  The result

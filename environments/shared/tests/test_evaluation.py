@@ -1354,3 +1354,79 @@ class TestEvaluateRefusesAHuntCheckpointPath:
             )
 
         species_cfg.env_class.assert_not_called()
+
+
+class TestEvaluateRefusesARetiredStageFolder:
+    """Decision D-D82 (5): a checkpoint under a folder named with a retired stage id is refused saying why that
+    folder does not resolve, never scored on the stance that detection would fall back to, and an explicit
+    retired stage names its replacement.  No id is retired before the rename, so synthetic ones are entered,
+    each renamed to a committed id."""
+
+    @pytest.fixture(autouse=True)
+    def _retire_synthetic_ids(self, monkeypatch):
+        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+
+        for old, new in (("old_stance", "stance"), ("old_recovery", "recovery"), ("old_locomotion", "locomotion")):
+            monkeypatch.setitem(RETIRED_STAGE_IDS, old, (new, "D-T1"))
+
+    @staticmethod
+    def _refusal(path, **kwargs):
+        from environments.shared.config import load_all_stages
+
+        mock_sb3 = _mock_sb3()
+        species_cfg = SimpleNamespace(
+            model_id=TYRANNOSAURUS_REX, env_class=MagicMock(), height_label="Pelvis height", success_keys=[]
+        )
+        with (
+            patch("environments.shared.policy_loading._ensure_sb3", return_value=mock_sb3),
+            pytest.raises(ValueError) as refused,
+        ):
+            evaluate(
+                species_cfg=species_cfg,
+                stage_configs=load_all_stages(TYRANNOSAURUS_REX),
+                model_path=path,
+                render=False,
+                **kwargs,
+            )
+        species_cfg.env_class.assert_not_called()
+        mock_sb3["DummyVecEnv"].assert_not_called()
+        return str(refused.value)
+
+    @pytest.mark.parametrize(
+        ("path", "folder", "old", "new"),
+        [
+            ("/runs/x/02_old_recovery/models/best_model.zip", "02_old_recovery", "old_recovery", "recovery"),
+            (
+                "/runs/x/03_old_locomotion_20261201_120000/models/best_model.zip",
+                "03_old_locomotion_20261201_120000",
+                "old_locomotion",
+                "locomotion",
+            ),
+            ("/runs/20260819/old_recovery/models/best_model.zip", "old_recovery", "old_recovery", "recovery"),
+        ],
+    )
+    def test_a_retired_folder_path_is_refused_saying_why(self, path, folder, old, new):
+        message = self._refusal(path)
+        assert message == (
+            f"auto-detection cannot read the stage of {path!r}: folder {folder!r} predates the rename of its stage "
+            f"id, so it does not resolve: {old!r} was renamed to {new!r} (decision D-T1); results saved under a "
+            "retired stage id are not migrated; pass --stage to name the stage of this model to evaluate it on"
+        )
+
+    def test_the_deepest_component_decides(self):
+        from environments.shared.evaluation import _retired_stage_path_note
+
+        # The checkpoint's own stage{N} token, and a live stage folder nearer the checkpoint, win.
+        assert _retired_stage_path_note("/runs/x/03_old_locomotion/models/stage2_final.zip", TYRANNOSAURUS_REX) is None
+        assert _retired_stage_path_note("/runs/01_old_stance/02_locomotion/models/best.zip", TYRANNOSAURUS_REX) is None
+        # A retired folder nearer the checkpoint than a hunt folder is refused for what it is.
+        message = self._refusal("/runs/stage3/01_old_stance/models/best.zip")
+        assert "folder '01_old_stance' predates the rename of its stage id" in message
+        assert "D-D59" not in message
+
+    def test_an_explicit_retired_stage_names_its_replacement(self):
+        assert self._refusal("/tmp/model.zip", stage="old_stance") == (
+            "unknown stage 'old_stance' for this model: 'old_stance' was renamed to 'stance' (decision D-T1); "
+            "use 'stance'"
+        )
+        assert "unknown stage 'stnce' for this model; available: [" in self._refusal("/tmp/model.zip", stage="stnce")

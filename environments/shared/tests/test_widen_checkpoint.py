@@ -2083,6 +2083,60 @@ def test_a_command_stage_parent_is_widened_from_the_pair_its_choice_names(narrow
     assert task is not None and "command" in task and task["stage"] == parent["reference"]
 
 
+def test_a_parent_recording_a_renamed_kind_is_refused_naming_the_new_one(tmp_path, monkeypatch):
+    """Decision D-D82 (5) and (6): the choice check routes on the recorded kind, so a parent recording a renamed
+    heading kind (a synthetic one here; nothing is renamed before the rename itself) would read as a kind that
+    chooses nothing and widen the reward-chosen pair.  It is refused naming the new kind instead; unrenamed, the
+    same record is an unknown kind and takes the path it always has."""
+    from environments.shared.curriculum.gate_schema import RENAMED_GATE_KINDS
+
+    stage_dir = tmp_path / PARENT_RUN_NAME / "01_stance"
+    (stage_dir / "models").mkdir(parents=True)
+    for name in ("robust_best_model.zip", "robust_best_model_vecnorm.pkl"):
+        (stage_dir / "models" / name).write_bytes(b"pair")
+    (stage_dir / GATE_VERDICT_FILENAME).write_text(json.dumps({"passed": True}), encoding="utf-8")
+
+    def record(kind: str) -> None:
+        (stage_dir / "stage_config.json").write_text(
+            json.dumps(
+                {
+                    "curriculum": {"gate_kind": kind},
+                    "run": {"seed": 1, "n_envs": 1, "timesteps": 10},
+                    "algorithm": "PPO",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def resolve():
+        return widen_module._resolve_parent(
+            parent_stage_dir=stage_dir,
+            model_zip=None,
+            vecnorm_pkl=None,
+            algorithm=None,
+            seed=None,
+            n_envs=None,
+            timesteps=None,
+            parent_run_id="parent-run",
+        )
+
+    record("old_stance_quality_heading/v1")
+    assert resolve().handoff_name == "robust_best_model"
+    monkeypatch.setitem(RENAMED_GATE_KINDS, "old_stance_quality_heading/v1", ("stance_quality_heading/v1", "D-T1"))
+    with pytest.raises(WidenError) as excinfo:
+        resolve()
+    assert str(excinfo.value) == (
+        f"{stage_dir / 'stage_config.json'}: gate_kind 'old_stance_quality_heading/v1' was renamed to "
+        "'stance_quality_heading/v1' (decision D-T1); use 'stance_quality_heading/v1' (no reader accepts both "
+        "names, so a frozen record declaring the old one cannot be re-judged: retrain the stage); a parent whose "
+        "record declares the old name is not widened"
+    )
+    # The new name on the same record reaches the choice check, which refuses a stage with no choice.
+    record("stance_quality_heading/v1")
+    with pytest.raises(WidenError, match="is a stance_quality_heading/v1 stage"):
+        resolve()
+
+
 @pytest.mark.parametrize("case", ["no_choice", "stale_choice", "explicit_final_pair"])
 def test_a_command_stage_parent_without_a_current_choice_is_refused(narrow_parent_ppo, tmp_path, case):
     """Fail closed: a command_tracking/v1 parent whose choice is missing or stale (a pair it never ranked) would

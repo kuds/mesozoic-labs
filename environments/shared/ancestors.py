@@ -329,7 +329,10 @@ def find_certified_ancestor(
     chain loop) must not, since the record it finds there is the reuse it
     made itself and following it would present the trunk's node as this
     run's own.  Without it such a *run_dir* is refused as one with no stage
-    directory, naming the record it holds.
+    directory, naming the record it holds.  A run whose only folder or record
+    for the node is named with a retired stage id is refused the same way,
+    the refusal saying why that folder does not resolve
+    (``stage_manifest.retired_stage_dir_note``, decision D-D82 (5)).
     """
     return _find_certified_ancestor(
         Path(run_dir),
@@ -500,7 +503,7 @@ def _find_certified_ancestor(
         verdict_is_reusable,
     )
     from .run_exclusions import excluded_run_reason
-    from .stage_manifest import stage_dir_candidates
+    from .stage_manifest import retired_stage_dir_note, stage_dir_candidates
     from .task_fingerprint import read_checkpoint_attribute
 
     if not run_path.is_dir():
@@ -516,7 +519,12 @@ def _find_certified_ancestor(
         record_path = run_path / ANCESTORS_DIRNAME / entry.id / ANCESTOR_RECORD_NAME
         reason = f"{run_path} has no stage directory for {entry.id!r} (looked for {', '.join(candidates)})"
         if not record_path.is_file():
-            raise AncestorReuseError(reason + (f" and no {record_name} to follow" if follow_records else ""))
+            # A folder or record named with the stage's retired id is explained, never read (decision D-D82 (5)).
+            note = retired_stage_dir_note(run_path, entry.id) or retired_stage_dir_note(
+                run_path, entry.id, within=ANCESTORS_DIRNAME
+            )
+            retired = f"; {note}" if note is not None else ""
+            raise AncestorReuseError(reason + (f" and no {record_name} to follow" if follow_records else "") + retired)
         if not follow_records:
             raise AncestorReuseError(
                 f"{reason}; it holds {record_name} for a reuse it made itself, which is not followed here "

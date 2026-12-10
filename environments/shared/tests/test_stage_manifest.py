@@ -20,10 +20,12 @@ import json
 import re
 import tomllib
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from environments.shared import stage_manifest
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import (
@@ -31,14 +33,21 @@ from environments.shared.stage_manifest import (
     LEGACY_STAGE_IDS,
     RESERVED_STAGE_IDS,
     RETIRED_RECIPE_LABELS,
+    RETIRED_REMOVED,
+    RETIRED_RENAMED,
+    RETIRED_STAGE_IDS,
     STAGE_ID_PATTERN,
     STAGE_MANIFEST_SCHEMA_V1,
     STAGE_MANIFEST_SCHEMA_V2,
     STAGE_MANIFEST_SCHEMAS,
     StageEntry,
     StageManifestError,
+    find_stage_dir,
     load_stage_manifest,
     retired_recipe_label_message,
+    retired_stage_dir_message,
+    retired_stage_dir_note,
+    retired_stage_id_message,
     stage_ref_from_dirname,
 )
 
@@ -736,40 +745,432 @@ class TestRecipeLabels:
             assert manifest.resolve_behavior(label) is manifest.by_id(label)
         assert set(manifest.recipe_labels) & set(RESERVED_STAGE_IDS) == {"stance"}
         assert not set(manifest.recipe_labels) & set(RETIRED_RECIPE_LABELS)
+        assert not set(manifest.recipe_labels) & set(RETIRED_STAGE_IDS)
 
 
-def _toml_strings(value: Any) -> Iterator[str]:
-    """Every string value of a parsed TOML document, at any depth."""
+#: A synthetic retired stage id whose replacement is a committed id, so every committed manifest serves unchanged.
+OLD_STANCE = ("old_stance", ("stance", "D-T1"))
+#: The pointer :data:`OLD_STANCE` is refused with.
+OLD_STANCE_POINTER = "'old_stance' was renamed to 'stance' (decision D-T1); use 'stance'"
+#: The folder message for a folder named with :data:`OLD_STANCE`, with ``{name}`` for the folder.
+OLD_STANCE_FOLDER = (
+    "folder {name!r} predates the rename of its stage id, so it does not resolve: 'old_stance' was renamed to "
+    "'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+)
+
+
+def _retire_stage_ids(monkeypatch, entries):
+    """Enter synthetic *entries* (old id -> (new id, decision)) in RETIRED_STAGE_IDS for one test."""
+    for old, entry in entries.items():
+        monkeypatch.setitem(RETIRED_STAGE_IDS, old, entry)
+
+
+class TestRetiredStageIds:
+    """Decision D-D82 (5): a retired stage id is refused naming its replacement wherever a stage id is taken,
+    never aliased (decision D-D33's rule), and results saved under it stop resolving (D-D82 (6)).
+
+    No id is retired before the rename itself (D-D82 (9): R1 is the machinery, each later change enters the
+    names it retires), so these tests enter synthetic ids whose replacement is a committed id: every committed
+    manifest serves unchanged under them."""
+
+    def test_no_stage_id_is_retired_before_the_rename(self):
+        # D-D82's R2 enters stance, locomotion and recovery (renamed hold, locomote and recover).
+        assert RETIRED_STAGE_IDS == {}
+        stage_manifest._check_retired_names()
+
+    def test_by_id_refuses_a_retired_id_naming_its_replacement(self, monkeypatch):
+        """One model: the refusal has no model-specific branch.  Each wrapper is a documented way in."""
+        from environments.shared.config import load_stage_config
+        from environments.shared.stage_manifest import (
+            resolve_stage_key,
+            stage_dir_candidates,
+            stage_dirname,
+        )
+
+        model_id = TYRANNOSAURUS_REX
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        expected = f"{model_id} has no stage 'old_stance': {OLD_STANCE_POINTER}"
+        manifest = load_stage_manifest(model_id)
+        with pytest.raises(StageManifestError) as excinfo:
+            manifest.by_id("old_stance")
+        assert str(excinfo.value) == expected
+        for reference in (
+            lambda: manifest.resolve("old_stance"),
+            lambda: manifest.chain_for("old_stance"),
+            lambda: stage_dirname(model_id, "old_stance"),
+            lambda: stage_dir_candidates(model_id, "old_stance"),
+            lambda: resolve_stage_key(model_id, "old_stance"),
+            lambda: load_stage_config(model_id, "old_stance"),
+        ):
+            with pytest.raises(StageManifestError) as excinfo:
+                reference()
+            assert expected in str(excinfo.value)
+        with pytest.raises(StageManifestError, match=re.escape("has no stage 'stnce'; declared stages: [")):
+            manifest.by_id("stnce")
+
+    def test_a_chain_of_renames_points_one_hop_to_the_id_in_use(self, monkeypatch):
+        _retire_stage_ids(monkeypatch, {"older_stance": ("old_stance", "D-T1"), "old_stance": ("stance", "D-T2")})
+        stage_manifest._check_retired_names()
+        assert retired_stage_id_message("older_stance") == (
+            "'older_stance' was renamed to 'old_stance' (decision D-T1) and 'old_stance' to 'stance' "
+            "(decision D-T2); use 'stance'"
+        )
+        assert (
+            retired_stage_id_message("old_stance")
+            == "'old_stance' was renamed to 'stance' (decision D-T2); use 'stance'"
+        )
+
+    def test_resolve_behavior_refuses_a_retired_id_whatever_the_manifest_declares(self, tmp_path, monkeypatch):
+        _retire_stage_ids(monkeypatch, {"old_recovery": ("recovery", "D-T1")})
+        legacy = load_stage_manifest(
+            TYRANNOSAURUS_REX,
+            configs_dir=_write_manifest(tmp_path / "v1", TYRANNOSAURUS_REX, TYRANNOSAURUS_REX_V1_BODY),
+        )
+        open_ids = load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path / "v2", PROBE, OPEN_ID_BODY))
+        for manifest in (load_stage_manifest(TYRANNOSAURUS_REX), legacy, open_ids):
+            with pytest.raises(StageManifestError) as excinfo:
+                manifest.resolve_behavior("old_recovery")
+            assert str(excinfo.value) == (
+                f"{manifest.model_id} has no behavior 'old_recovery': 'old_recovery' was renamed to 'recovery' "
+                "(decision D-T1); use 'recovery'"
+            )
+        with pytest.raises(StageManifestError, match=re.escape("has no behavior 'hold'; recipe labels: [")):
+            load_stage_manifest(TYRANNOSAURUS_REX).resolve_behavior("hold")
+
+    def test_the_loader_refuses_a_retired_id_as_an_id_an_edge_or_a_label(self, tmp_path, monkeypatch):
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        stance = '[[stages]]\nid = "stance"\nconfig = "stance.toml"\nlegacy_number = 1\ndeliverable = true\n'
+        cases = {
+            "id": (
+                V2 + '[[stages]]\nid = "old_stance"\nconfig = "stance.toml"\ndeliverable = true\n',
+                f"stages.toml stage 1: stage id {OLD_STANCE_POINTER}",
+            ),
+            # The retired id is refused first: the legacy check never misreads it as rewriting history.
+            "id with its legacy number": (
+                V2 + '[[stages]]\nid = "old_stance"\nconfig = "stance.toml"\nlegacy_number = 1\ndeliverable = true\n',
+                f"stages.toml stage 1: stage id {OLD_STANCE_POINTER}",
+            ),
+            "edge": (
+                V2 + stance + '[[stages]]\nid = "locomotion"\nconfig = "locomotion.toml"\nlegacy_number = 2\n'
+                'warm_start_from = "old_stance"\ndeliverable = true\n',
+                f"stage 'locomotion': warm_start_from {OLD_STANCE_POINTER}",
+            ),
+            "label": (
+                V2 + '[[stages]]\nid = "stance"\nconfig = "stance.toml"\nlegacy_number = 1\nrecipe = "old_stance"\n'
+                "deliverable = true\n",
+                f"stage 'stance': recipe label {OLD_STANCE_POINTER}",
+            ),
+        }
+        for name, (body, ending) in cases.items():
+            root = _write_manifest(tmp_path / name.replace(" ", "_"), PROBE, body)
+            with pytest.raises(StageManifestError) as excinfo:
+                load_stage_manifest(PROBE, configs_dir=root)
+            assert str(excinfo.value).endswith(ending), name
+            assert "must not rewrite history" not in str(excinfo.value)
+
+    def test_the_legacy_check_names_the_id_a_legacy_number_had(self, tmp_path, monkeypatch):
+        """Decision D-D82 (2): legacy numbers stay with the stages, so after a rename the refusal names the id in
+        use and the id it replaced; with no rename it reads as it always has."""
+
+        def refusal(name, body):
+            with pytest.raises(StageManifestError) as excinfo:
+                load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path / name, PROBE, body))
+            return str(excinfo.value)
+
+        claims_two = V1 + '[[stages]]\nid = "behavior"\nconfig = "stance.toml"\nlegacy_number = 2\n'
+        claims_one = V1 + '[[stages]]\nid = "behavior"\nconfig = "stance.toml"\nlegacy_number = 1\n'
+        assert refusal("plain", claims_two).endswith(
+            "stages.toml: legacy number 2 historically means 'locomotion', not 'behavior' — a legacy claim must "
+            "not rewrite history"
+        )
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        assert refusal("renamed", claims_one).endswith(
+            "stages.toml: legacy number 1 means 'stance' (named 'old_stance' before decision D-T1), not "
+            "'behavior' — a legacy claim must not rewrite history"
+        )
+
+    @pytest.mark.parametrize(
+        ("entries", "message"),
+        [
+            pytest.param(
+                {"RETIRED_STAGE_IDS": {"old_a": ("old_b", "D-T1"), "old_b": ("old_a", "D-T2")}},
+                "retired names form a cycle through 'old_a'",
+                id="cycle",
+            ),
+            pytest.param(
+                {"RETIRED_STAGE_IDS": {"recovery": ("recover", "D-T1")}},
+                re.escape("RETIRED_STAGE_IDS retires ['recovery'], which RESERVED_STAGE_IDS or LEGACY_STAGE_IDS"),
+                id="still-reserved",
+            ),
+            pytest.param(
+                {"RETIRED_STAGE_IDS": {"behavior": ("bite", "D-T1")}},
+                re.escape("RETIRED_STAGE_IDS retires ['behavior']"),
+                id="behavior-still-reserved",
+            ),
+            pytest.param(
+                {"RETIRED_STAGE_IDS": {"old_stance": ("stance", "D-T1"), "older_stance": ("stance", "D-T2")}},
+                re.escape("RETIRED_STAGE_IDS renames ['old_stance', 'older_stance'] to one id; a rename is one to one"),
+                id="not-one-to-one",
+            ),
+            pytest.param(
+                {
+                    "RETIRED_STAGE_IDS": {"old_stance": ("stance", "D-T1")},
+                    "RETIRED_RECIPE_LABELS": {"old_stance": ("stance", "D-T2", RETIRED_RENAMED)},
+                },
+                re.escape("'old_stance' is retired as a stage id and as a recipe label with different pointers"),
+                id="two-pointers",
+            ),
+            pytest.param(
+                {
+                    "RETIRED_RECIPE_LABELS": {"old_walk": ("old_locomotion", "D-T1", RETIRED_RENAMED)},
+                    "RETIRED_STAGE_IDS": {"old_locomotion": ("locomotion", "D-T2")},
+                },
+                re.escape(
+                    "RETIRED_RECIPE_LABELS: 'old_walk' points to 'old_locomotion', which RETIRED_STAGE_IDS retires; "
+                    "enter 'old_locomotion' in RETIRED_RECIPE_LABELS too"
+                ),
+                id="label-chain-ends-in-a-retired-id",
+            ),
+            pytest.param(
+                {
+                    "RETIRED_STAGE_IDS": {"old_x": ("old_y", "D-T1")},
+                    "RETIRED_RECIPE_LABELS": {"old_y": ("stance", "D-T2", RETIRED_RENAMED)},
+                },
+                re.escape("RETIRED_STAGE_IDS: 'old_x' points to 'old_y', which RETIRED_RECIPE_LABELS retires"),
+                id="id-chain-ends-in-a-retired-label",
+            ),
+            pytest.param(
+                {"RETIRED_STAGE_IDS": {"Old-Stance": ("stance", "D-T1")}},
+                re.escape("RETIRED_STAGE_IDS: 'Old-Stance' is not a valid stage id or recipe label"),
+                id="malformed",
+            ),
+            pytest.param(
+                {"RETIRED_STAGE_IDS": {"old_stance": ("Stance-X", "D-T1")}},
+                re.escape("RETIRED_STAGE_IDS: 'Stance-X' is not a valid stage id or recipe label"),
+                id="malformed-replacement",
+            ),
+        ],
+    )
+    def test_malformed_tables_are_refused(self, monkeypatch, entries, message):
+        for table_name, table_entries in entries.items():
+            for old, entry in table_entries.items():
+                monkeypatch.setitem(getattr(stage_manifest, table_name), old, entry)
+        with pytest.raises(RuntimeError, match=message):
+            stage_manifest._check_retired_names()
+
+    def test_every_retired_name_points_at_a_name_in_use(self):
+        """Each chain ends in a name some committed manifest uses (R1: ``stand`` -> ``stance`` and ``hunt`` ->
+        ``walk``; no id is retired), and no committed manifest declares a retired name; the import check cannot
+        see the configs."""
+        manifests = [load_stage_manifest(model_id) for model_id in MODEL_IDS]
+        labels = {label for manifest in manifests for label in manifest.recipe_labels}
+        ids = {entry.id for manifest in manifests for entry in manifest.stages}
+        for label in RETIRED_RECIPE_LABELS:
+            assert stage_manifest._retirement_hops(RETIRED_RECIPE_LABELS, label)[-1][1] in labels, label
+        for stage_id in RETIRED_STAGE_IDS:
+            assert stage_manifest._retirement_hops(RETIRED_STAGE_IDS, stage_id)[-1][1] in ids, stage_id
+        assert not (labels | ids) & (set(RETIRED_RECIPE_LABELS) | set(RETIRED_STAGE_IDS))
+
+
+class TestRetiredLabelChains:
+    """Decision D-D82 (5): a retired label whose replacement is retired too points one hop to the name in use,
+    with its history; until a later rename, ``stand`` and ``hunt`` read exactly as before."""
+
+    def test_without_a_later_rename_stand_and_hunt_read_as_before(self):
+        assert retired_recipe_label_message("stand") == STAND_POINTER
+        assert retired_recipe_label_message("hunt") == HUNT_POINTER
+
+    def test_decision_d_d82_gives_stand_and_hunt_one_hop_with_their_history(self, monkeypatch):
+        """Decision D-D82's own texts, on its two label renames entered here: true now and once they are real."""
+        # Loaded first: every committed manifest declares stance and walk, which the loader would refuse.
+        manifest = load_stage_manifest(TYRANNOSAURUS_REX)
+        monkeypatch.setitem(RETIRED_RECIPE_LABELS, "stance", ("hold", "D-D82", RETIRED_RENAMED))
+        monkeypatch.setitem(RETIRED_RECIPE_LABELS, "walk", ("locomote", "D-D82", RETIRED_RENAMED))
+        stand = "'stand' was renamed to 'stance' (decision D-D38) and 'stance' to 'hold' (decision D-D82); use 'hold'"
+        assert retired_recipe_label_message("stand") == stand
+        assert retired_recipe_label_message("hunt") == (
+            "'hunt' was removed with every node it labelled (decision D-D59) and 'walk', the behavior those nodes "
+            "were trained from, was renamed to 'locomote' (decision D-D82); use 'locomote'"
+        )
+        with pytest.raises(StageManifestError) as excinfo:
+            manifest.resolve_behavior("stand")
+        assert str(excinfo.value) == f"{TYRANNOSAURUS_REX} has no behavior 'stand': {stand}"
+
+    def test_a_removal_after_a_rename_and_a_rename_after_a_removal_read_in_order(self, monkeypatch):
+        for old, entry in {
+            "old_a": ("old_b", "D-T1", RETIRED_RENAMED),
+            "old_b": ("old_c", "D-T2", RETIRED_REMOVED),
+            "old_x": ("old_y", "D-T3", RETIRED_REMOVED),
+            "old_y": ("old_z", "D-T4", RETIRED_RENAMED),
+            "old_z": ("old_w", "D-T5", RETIRED_RENAMED),
+        }.items():
+            monkeypatch.setitem(RETIRED_RECIPE_LABELS, old, entry)
+        assert retired_recipe_label_message("old_a") == (
+            "'old_a' was renamed to 'old_b' (decision D-T1) and 'old_b' was removed with every node it labelled "
+            "(decision D-T2); use 'old_c', the behavior those nodes were trained from"
+        )
+        assert retired_recipe_label_message("old_x") == (
+            "'old_x' was removed with every node it labelled (decision D-T3) and 'old_y', the behavior those nodes "
+            "were trained from, was renamed to 'old_z' (decision D-T4) and 'old_z' to 'old_w' (decision D-T5); "
+            "use 'old_w'"
+        )
+
+
+class TestRetiredStageDirs:
+    """Decision D-D82 (5) and (6): a run folder named with a retired stage id still resolves to nothing (no
+    reader accepts both names), and :func:`retired_stage_dir_message` says why."""
+
+    @pytest.mark.parametrize("name", ["01_old_stance", "03_old_stance_20261201_120000", "old_stance"])
+    def test_a_folder_named_with_a_retired_id_says_why_it_does_not_resolve(self, monkeypatch, name):
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        assert retired_stage_dir_message(name) == OLD_STANCE_FOLDER.format(name=name)
+
+    @pytest.mark.parametrize(
+        "name", ["01_stance", "stage1", "models", "ancestors", "01_old_stance_x", "old_stance.zip"]
+    )
+    def test_any_other_folder_has_no_message(self, monkeypatch, name):
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        assert retired_stage_dir_message(name) is None
+
+    def test_the_lookups_keep_their_contracts_and_the_note_says_why(self, tmp_path, monkeypatch):
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        run = tmp_path / "run"
+        (run / "01_old_stance").mkdir(parents=True)
+        assert stage_ref_from_dirname("01_old_stance") is None
+        assert stage_ref_from_dirname("01_old_stance", model_id=TYRANNOSAURUS_REX) is None
+        # The historical name still comes back for a missing folder (decision D-D82 (6): nothing is migrated).
+        assert find_stage_dir(run, "stance") == run / "stance"
+        assert find_stage_dir(run, 1) == run / "stage1"
+        message = OLD_STANCE_FOLDER.format(name="01_old_stance")
+        assert retired_stage_dir_note(run, "stance") == retired_stage_dir_note(run, 1) == message
+        assert retired_stage_dir_note(run, "locomotion") is None
+
+    def test_find_stage_dir_refuses_a_retired_id_instead_of_reading_its_folder(self, tmp_path, monkeypatch):
+        # Given the old id itself, the model-free lookup must not find the old folder (decision D-D82 (6)).
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        run = tmp_path / "run"
+        for name in ("01_old_stance", "old_stance"):
+            (run / name).mkdir(parents=True)
+        with pytest.raises(StageManifestError, match=re.escape(OLD_STANCE_POINTER)):
+            find_stage_dir(run, "old_stance")
+
+    def test_an_ancestor_record_named_with_a_retired_id_says_why(self, tmp_path, monkeypatch):
+        _retire_stage_ids(monkeypatch, dict([OLD_STANCE]))
+        run = tmp_path / "run"
+        (run / "ancestors" / "old_stance").mkdir(parents=True)
+        (run / "ancestors" / "old_stance" / "ancestor.json").write_text("{}\n")
+        assert retired_stage_dir_note(run, "stance") is None
+        assert retired_stage_dir_note(run, "stance", within="ancestors") == OLD_STANCE_FOLDER.format(
+            name="ancestors/old_stance"
+        )
+
+
+def _retired_names() -> set[str]:
+    """Every name a table retires, read when a test runs, so a patched entry counts."""
+    from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, RENAMED_GATE_KINDS
+
+    return set(RETIRED_RECIPE_LABELS) | set(RETIRED_STAGE_IDS) | set(RENAMED_GATE_KINDS) | set(RENAMED_CURRICULUM_KEYS)
+
+
+def _toml_values(value: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[str, str]]:
+    """Every string value of a parsed TOML document, at any depth, with its dotted key path (``[]`` for a list
+    item: ``stages.[].id``, ``curriculum.profile``)."""
     if isinstance(value, str):
-        yield value
+        yield ".".join(path), value
     elif isinstance(value, dict):
-        for item in value.values():
-            yield from _toml_strings(item)
+        for key, item in value.items():
+            yield from _toml_values(item, (*path, key))
     elif isinstance(value, list):
         for item in value:
-            yield from _toml_strings(item)
+            yield from _toml_values(item, (*path, "[]"))
 
 
-class TestRetiredRecipeLabelsAreNamedNowhere:
-    """Decision D-D38 under decision D-D33's rule for retired identifiers: ``stand`` was renamed to ``stance``,
-    and nothing resolves or offers it. The loader and ``resolve_behavior`` refuse it (above); here, no
-    committed configuration value (a stage manifest's ``recipe``, a species-manifest ``deliverable``) and no
-    notebook code cell (a string constant, or an ``@param`` dropdown option) names it, so no shipped default
-    or choice leads to the refusal. Prose may still say "stand"."""
+#: Committed config values that equal a retired name in another sense, by (key path, value), with the reason.
+_OTHER_SENSE_CONFIG_VALUES: dict[tuple[str, str], str] = {
+    ("curriculum.profile", "walk"): (
+        "a command_tracking/v1 gate profile names how a body is graded, not the behavior (decision D-D82 (3))"
+    ),
+}
 
-    def test_no_committed_config_value_is_a_retired_recipe_label(self):
+#: The four retirement tables, whose own literals the library scan skips.
+_RETIREMENT_TABLES = frozenset(
+    {"RETIRED_RECIPE_LABELS", "RETIRED_STAGE_IDS", "RENAMED_GATE_KINDS", "RENAMED_CURRICULUM_KEYS"}
+)
+
+
+def _library_string_constants(root: Path) -> Iterator[tuple[str, int, str]]:
+    """(path relative to *root*'s parent, line, value) for every string constant of ``root/**/*.py``.
+
+    Skips ``tests/``, docstrings (the first statement of a module, class or function) and the literals of an
+    assignment to one of :data:`_RETIREMENT_TABLES`."""
+    for path in sorted(root.rglob("*.py")):
+        if "tests" in path.relative_to(root).parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        skipped: set[int] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+                first = node.body[0]
+                if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                    skipped.add(id(first.value))
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if any(isinstance(target, ast.Name) and target.id in _RETIREMENT_TABLES for target in targets):
+                    skipped.update(id(sub) for sub in ast.walk(node.value))
+        relative = path.relative_to(root.parent).as_posix()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skipped:
+                yield relative, node.lineno, node.value
+
+
+#: Library string constants that equal a retired name in another sense, by (path, value), with the reason.
+_OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
+    **{
+        (path, "stand"): "the walk profile's stand command family (decision D-D62), not the retired label"
+        for path in (
+            "environments/shared/curriculum/command_tracking_gate.py",
+            "environments/shared/train_base.py",
+            "environments/shared/visualization.py",
+        )
+    },
+    **{
+        (f"environments/{species}/scripts/audit_motion.py", "stand"): "the reference controller's standing mode"
+        for species in ("allosaurus_fragilis", "tyrannosaurus_rex", "velociraptor_mongoliensis")
+    },
+}
+
+
+class TestRetiredNamesAreNamedNowhere:
+    """Decision D-D33's rule for retired identifiers, for every name a table retires: a recipe label
+    (``RETIRED_RECIPE_LABELS``), a stage id (``RETIRED_STAGE_IDS``), a gate kind or a ``[curriculum]`` key
+    (``gate_schema.RENAMED_GATE_KINDS`` and ``RENAMED_CURRICULUM_KEYS``).  The loaders refuse them (above); here,
+    no committed config value at any depth, no notebook constant or ``@param`` option and no library string
+    constant names one, so no shipped default, choice or code path leads to the refusal, except the allowlisted
+    uses of a name in another sense (the gate profile ``walk``, decision D-D82 (3); the ``stand`` command family;
+    the audit modes).  A ``[curriculum]`` key, a TOML key rather than a value, is covered by
+    ``test_curriculum_manager``'s loop over every committed stage, and no behavior recipe has a ``[curriculum]``
+    table.  Prose may still say the old names.  Passes before the rename, and fails on every use the change that
+    enters a name leaves behind (decision D-D82 (9))."""
+
+    def test_no_committed_config_value_names_a_retired_name(self):
+        """A stage config's file stem is read too: ``config = "stance.toml"`` equals no name, but the file must be
+        renamed with its stage."""
+        names = _retired_names()
         hits = []
         for path in sorted(_CONFIGS_DIR.rglob("*.toml")):
             with path.open("rb") as handle:
                 document = tomllib.load(handle)
+            values = list(_toml_values(document))
+            values += [(f"{key} (stem)", Path(value).stem) for key, value in values if key == "stages.[].config"]
             hits += [
-                (str(path.relative_to(_CONFIGS_DIR)), value)
-                for value in _toml_strings(document)
-                if value in RETIRED_RECIPE_LABELS
+                (str(path.relative_to(_CONFIGS_DIR)), key, value)
+                for key, value in values
+                if value in names and (key, value) not in _OTHER_SENSE_CONFIG_VALUES
             ]
         assert hits == []
 
-    def test_no_notebook_code_cell_names_a_retired_recipe_label(self):
+    def test_no_notebook_code_cell_names_a_retired_name(self):
+        names = _retired_names()
         notebooks = sorted((REPO_ROOT / "notebooks").glob("*.ipynb"))
         assert notebooks
         hits = []
@@ -785,10 +1186,37 @@ class TestRetiredRecipeLabelsAreNamedNowhere:
                     if "# @param [" in line:
                         found, _ = json.JSONDecoder().raw_decode(line.split("# @param ", 1)[1])
                         options += found
-                hits += [
-                    (notebook.name, index, value) for value in constants + options if value in RETIRED_RECIPE_LABELS
-                ]
+                hits += [(notebook.name, index, value) for value in constants + options if value in names]
         assert hits == []
+
+    def test_no_library_string_constant_names_a_retired_name(self):
+        names = _retired_names()
+        hits = [
+            (path, line, value)
+            for path, line, value in _library_string_constants(REPO_ROOT / "environments")
+            if value in names and (path, value) not in _OTHER_SENSE_CONSTANTS
+        ]
+        assert hits == []
+
+    def test_the_library_scan_skips_docstrings_and_the_tables_only(self, tmp_path):
+        package = tmp_path / "environments" / "probe"
+        package.mkdir(parents=True)
+        (package / "tests").mkdir()
+        (package / "tests" / "test_probe.py").write_text('NAME = "old_stance"\n')
+        (package / "module.py").write_text(
+            '"""old_stance"""\n'
+            'RETIRED_STAGE_IDS: "dict[str, tuple[str, str]]" = {"old_stance": ("stance", "D-T1")}\n'
+            'RENAMED_GATE_KINDS = {"old_none/v1": ("none/v1", "D-T1")}\n'
+            "def stage():\n"
+            '    """old_stance"""\n'
+            '    return "old_stance"\n'
+            'KIND = "old_none/v1"\n'
+        )
+        names = {"old_stance", "old_none/v1"}
+        assert sorted(hit for hit in _library_string_constants(tmp_path / "environments") if hit[2] in names) == [
+            ("environments/probe/module.py", 6, "old_stance"),
+            ("environments/probe/module.py", 7, "old_none/v1"),
+        ]
 
 
 class TestCommittedManifestsAreV2:

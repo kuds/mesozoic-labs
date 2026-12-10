@@ -472,6 +472,73 @@ def test_a_file_no_writer_names_is_unclassified_and_a_warning(tmp_path):
     assert any(warning.startswith("3 file(s) no writer names: ") for warning in index["warnings"])
 
 
+@pytest.fixture
+def _retired_old_stance(monkeypatch):
+    """A synthetic retired stage id renamed to the committed ``stance`` (no id is retired before the rename,
+    decision D-D82 (9)), with the cached directory-name reading cleared around the test."""
+    from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+
+    run_index._stage_id.cache_clear()
+    monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+    yield
+    run_index._stage_id.cache_clear()
+
+
+def test_a_folder_named_with_a_retired_stage_id_is_explained_not_unclassified(tmp_path, _retired_old_stance):
+    """Decision D-D82 (5): such a folder still reads as no stage, and the index says why in one warning
+    rather than listing its files under advice to name them in ARTIFACT_ROLES."""
+    run_dir = _run(tmp_path / "logs", COMPSOGNATHUS_LONGIPES_ROBOT)
+    _provenance(run_dir, COMPSOGNATHUS_LONGIPES_ROBOT)
+    _verdict(run_dir / "01_stance", COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
+    (run_dir / "01_old_stance" / "models").mkdir(parents=True)
+    (run_dir / "01_old_stance" / "stage_config.json").write_text("{}", encoding="utf-8")
+    (run_dir / "01_old_stance" / "models" / "best_model.zip").write_bytes(b"checkpoint")
+    index = run_index.build_run_index(run_dir)
+    roles = {entry["path"]: entry["role"] for entry in index["files"]}
+    assert roles["01_old_stance/stage_config.json"] == roles["01_old_stance/models/best_model.zip"] == "unclassified"
+    assert (
+        "folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' was "
+        "renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+    ) in index["warnings"]
+    assert not [warning for warning in index["warnings"] if "no writer names" in warning]
+    assert [node["id"] for node in index["summary"]["nodes"]] == ["stance"]
+
+
+def test_an_ancestor_record_named_with_a_retired_stage_id_is_explained_not_read(tmp_path, _retired_old_stance):
+    """Decision D-D82 (5): an ``ancestors/<id>/`` record named with a retired id is no node (no row, no "declares
+    no such node" note), and the index says why in one warning."""
+    from .result_bundle_helpers import _write_ancestor_record
+
+    model_id = COMPSOGNATHUS_LONGIPES_ROBOT
+    run_dir = _run(tmp_path / "logs", model_id)
+    _provenance(run_dir, model_id)
+    _write_ancestor_record(run_dir, 1, model_id=model_id, source_run_dir=run_dir.parent / "20261120_090000")
+    (run_dir / "ancestors" / "stance").rename(run_dir / "ancestors" / "old_stance")
+    index = run_index.build_run_index(run_dir)
+    assert [node["id"] for node in index["summary"]["nodes"]] == []
+    note = (
+        "folder 'ancestors/old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
+        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+    )
+    assert index["warnings"].count(note) == 1
+    page = run_index.render_run_report(run_dir, index=index)
+    assert f"- {note}" in page
+    assert "old_stance`: the model's stage manifest declares no such node" not in page
+
+
+def test_a_run_holding_only_retired_stage_folders_is_still_a_run(tmp_path, monkeypatch):
+    """A run from before result bundles is recognised by its stage folders; one named with a retired id
+    counts, so the run is listed (with the warning above) rather than dropped."""
+    from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+
+    run_dir = tmp_path / "20260901_120000"
+    (run_dir / "01_old_stance").mkdir(parents=True)
+    (run_dir / "01_old_stance" / "stage_config.json").write_text("{}", encoding="utf-8")
+    assert not run_index.is_run_dir(run_dir)
+    monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+    assert run_index.is_run_dir(run_dir)
+
+
 # ---------------------------------------------------------------------------------------------- states
 def _state_run(state: str, logs: Path) -> tuple[Path, str]:
     """A run in *state*, and the layout it is in."""

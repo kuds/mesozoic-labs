@@ -408,13 +408,15 @@ NON_THRESHOLD_CURRICULUM_KEYS = frozenset(
 #: removed it and what it was removed with.  A retired kind is no alias and
 #: no longer a key of :data:`GATE_KINDS`; every gate reader refuses it naming
 #: the decision (:func:`retired_gate_declarations`), whether a stage TOML
-#: declares it (:func:`validate_gate_config`) or a frozen record does (a
-#: ``stage_config.json`` read by the in-training manager, the post-stage
-#: judge ``reporting.gates.evaluate_stage_gate``, the recorded-history
-#: reading and publication), and none of them judges such a stage on the
-#: reward conjunction instead.  ``task_success/v1`` was removed with the
-#: hunt nodes, the T. rex bite having been the only stage that declared it
-#: (decision D-D59).
+#: declares it (:func:`validate_gate_config`, and ``train_base.train`` before
+#: it builds anything) or a frozen record does (a ``stage_config.json`` read
+#: by the in-training manager, the post-stage judge
+#: ``reporting.gates.evaluate_stage_gate``, the recorded-history reading and
+#: publication), and none of them judges such a stage on the reward
+#: conjunction instead.  ``task_success/v1`` was removed with the hunt nodes,
+#: the T. rex bite having been the only stage that declared it (decision
+#: D-D59).  A kind renamed rather than removed is in
+#: :data:`RENAMED_GATE_KINDS`.
 RETIRED_GATE_KINDS: dict[str, tuple[str, str]] = {
     "task_success/v1": ("D-D59", "the hunt nodes"),
 }
@@ -433,6 +435,74 @@ RETIRED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {
     "task_success_panel_episodes": ("D-D59", "the hunt nodes"),
 }
 
+#: Gate kinds renamed by a decision: the old kind, mapped to the registered kind
+#: that replaced it and the decision.  They are refused like a removed kind
+#: (:func:`retired_gate_declarations`), but the refusal names the replacement.
+#: No reader accepts both names (decision D-D82 (6)), so a stage declares the
+#: new kind, and a frozen record that declares the old one is not re-read under
+#: it.  The replacement must be registered (checked at import), so a kind
+#: renamed twice would need its entry chained, as ``stage_manifest``'s tables
+#: are.  None yet: decision D-D82 renames ``stance_quality/v1``, ``/v2``,
+#: ``stance_quality_heading/v1`` and ``recovery_quality/v1`` in the change that
+#: renames the stages (its second PR).
+RENAMED_GATE_KINDS: dict[str, tuple[str, str]] = {}
+
+#: ``[curriculum]`` keys renamed by a decision, refused the same way: the old
+#: key, mapped to the key that replaced it and the decision.  None yet:
+#: decision D-D82 renames the keys that name a behavior in its third PR.
+RENAMED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {}
+
+
+def _check_renamed_gate_names() -> None:
+    """Refuse a renamed gate kind or key that is still live or whose replacement is not.
+
+    Called once at import, and by the tests on patched tables.  An old name
+    still registered (or retired as removed) would be accepted, or refused
+    with another text, under the name it lost; a replacement that is not
+    registered would point at a name no reader accepts.  Deliberately a
+    raise, not an assert (see the required-keys check above).
+    """
+    live_keys = _ALL_THRESHOLD_KEYS | NON_THRESHOLD_CURRICULUM_KEYS
+    for old, (replacement, _decision) in RENAMED_GATE_KINDS.items():
+        if old in GATE_KINDS or old in RETIRED_GATE_KINDS:
+            raise RuntimeError(
+                f"RENAMED_GATE_KINDS renames {old!r}, which GATE_KINDS or RETIRED_GATE_KINDS still holds"
+            )
+        if replacement not in GATE_KINDS:
+            raise RuntimeError(f"RENAMED_GATE_KINDS renames {old!r} to {replacement!r}, which is not a registered kind")
+    for old, (replacement, _decision) in RENAMED_CURRICULUM_KEYS.items():
+        if old in live_keys or old in RETIRED_CURRICULUM_KEYS or old == _RETIRED_BACKEND_TABLE:
+            raise RuntimeError(
+                f"RENAMED_CURRICULUM_KEYS renames {old!r}, which is still a [curriculum] key or retired as removed"
+            )
+        if replacement not in live_keys:
+            raise RuntimeError(
+                f"RENAMED_CURRICULUM_KEYS renames {old!r} to {replacement!r}, which is not a [curriculum] key"
+            )
+
+
+_check_renamed_gate_names()
+
+
+def _renamed_gate_message(subject: str, replacement: str, decision: str, verb: str) -> str:
+    return (
+        f"{subject} was renamed to {replacement!r} (decision {decision}); use {replacement!r} (no reader accepts "
+        f"both names, so a frozen record {verb} the old one cannot be re-judged: retrain the stage)"
+    )
+
+
+def renamed_gate_kind_message(kind: object) -> "str | None":
+    """The refusal for a renamed gate kind (:data:`RENAMED_GATE_KINDS`), or None for any other value.
+
+    The same text :func:`retired_gate_declarations` gives, for the readers of a frozen record that route on its
+    kind by membership or equality: they refuse or warn with it rather than read the record as another kind
+    (decision D-D82 (5) and (6)).
+    """
+    if not isinstance(kind, str) or kind not in RENAMED_GATE_KINDS:
+        return None
+    replacement, decision = RENAMED_GATE_KINDS[kind]
+    return _renamed_gate_message(f"gate_kind {kind!r}", replacement, decision, "declaring")
+
 
 def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
     """One refusal per retired gate kind or ``[curriculum]`` key *curriculum* declares; empty when none.
@@ -447,7 +517,14 @@ def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
     'min_success_rate' was removed with the hunt nodes (decision D-D59);
     ..."``.  The kind comes first, then the keys in sorted order; a retired
     ``[curriculum.jax]`` override table is searched too, since a frozen record
-    written before the stage loader refused the table may carry one.
+    written before the stage loader refused the table may carry one.  A
+    renamed kind or key (:data:`RENAMED_GATE_KINDS`,
+    :data:`RENAMED_CURRICULUM_KEYS`) is refused the same way, naming its
+    replacement: ``"gate_kind 'stance_quality/v1' was renamed to
+    'hold_quality/v1' (decision D-D82); use 'hold_quality/v1' (no reader
+    accepts both names, so a frozen record declaring the old one cannot be
+    re-judged: retrain the stage)"`` once decision D-D82 enters it; the keys
+    are sorted across both tables.
     """
     messages: list[str] = []
     kind = curriculum.get("gate_kind")
@@ -459,16 +536,22 @@ def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
             f"instead, e.g. 'command_tracking/v1' for a walk; known kinds: {sorted(GATE_KINDS)}; a frozen "
             "record cannot be re-judged, so retrain the stage)"
         )
+    elif (renamed := renamed_gate_kind_message(kind)) is not None:
+        messages.append(renamed)
     keys = set(curriculum)
     overrides = curriculum.get(_RETIRED_BACKEND_TABLE)
     if isinstance(overrides, Mapping):
         keys |= set(overrides)
-    for key in sorted(keys & set(RETIRED_CURRICULUM_KEYS)):
-        decision, removed_with = RETIRED_CURRICULUM_KEYS[key]
-        messages.append(
-            f"[curriculum] key {key!r} was removed with {removed_with} (decision {decision}); no gate "
-            "reader evaluates it, so a stage or record setting it is refused (delete the key)"
-        )
+    for key in sorted(keys & (set(RETIRED_CURRICULUM_KEYS) | set(RENAMED_CURRICULUM_KEYS))):
+        if key in RETIRED_CURRICULUM_KEYS:
+            decision, removed_with = RETIRED_CURRICULUM_KEYS[key]
+            messages.append(
+                f"[curriculum] key {key!r} was removed with {removed_with} (decision {decision}); no gate "
+                "reader evaluates it, so a stage or record setting it is refused (delete the key)"
+            )
+        else:
+            replacement, decision = RENAMED_CURRICULUM_KEYS[key]
+            messages.append(_renamed_gate_message(f"[curriculum] key {key!r}", replacement, decision, "setting"))
     return messages
 
 
@@ -663,7 +746,9 @@ def validate_gate_config(
             declares a ``warm_start_log_std`` that is not a finite number,
             declares a retired gate kind or ``[curriculum]`` key
             (:data:`RETIRED_GATE_KINDS`, :data:`RETIRED_CURRICULUM_KEYS`;
-            the message names the decision that retired it), declares a
+            the message names the decision that retired it) or a renamed
+            one (:data:`RENAMED_GATE_KINDS`, :data:`RENAMED_CURRICULUM_KEYS`;
+            the message names the replacement), declares a
             ``command_tracking/v1`` block its profile's reader refuses
             (``command_tracking_gate.thresholds_from_curriculum``: an
             unknown profile, a missing profile bar, the other profile's key
@@ -679,7 +764,8 @@ def validate_gate_config(
             "table; the shared [curriculum] thresholds are the stage's only bar."
         )
     # Before the unknown-key and unknown-kind checks, so a retired name is
-    # refused with the decision that retired it rather than as a typo.
+    # refused with the decision that retired it, and a renamed one with its
+    # replacement, rather than as a typo.
     retired = retired_gate_declarations(curriculum_kwargs)
     if retired:
         raise GateSchemaError(f"{_describe(stage)}: " + "; ".join(retired) + ".")

@@ -319,6 +319,19 @@ def _resolve_parent(
         record = _load_json(stage_dir / "stage_config.json", what="stage_config.json")
         if not isinstance(record, Mapping):
             raise WidenError(f"{stage_dir / 'stage_config.json'} must hold a JSON object")
+        # A renamed gate kind first (decision D-D82 (5) and (6)): the choice check below routes on the recorded kind,
+        # and would read the old name as a kind that chooses nothing and widen the reward-chosen pair.
+        from environments.shared.curriculum.gate_schema import renamed_gate_kind_message
+
+        recorded_curriculum = record.get("curriculum")
+        renamed = renamed_gate_kind_message(
+            recorded_curriculum.get("gate_kind") if isinstance(recorded_curriculum, Mapping) else None
+        )
+        if renamed is not None:
+            raise WidenError(
+                f"{stage_dir / 'stage_config.json'}: {renamed}; a parent whose record declares the old name is not "
+                "widened"
+            )
         # A choosing stage's choice is checked first whenever it holds a pair it could have chosen (its final pair
         # included); with none complete, the missing pair is the reason.
         if _complete_candidate_pairs(stage_dir / "models"):
@@ -436,7 +449,8 @@ def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any])
     invalid, which for these kinds is a pair the current judge refuses (a stance or recovery certified before D-D80
     has no choice: its verdict certified the reward-chosen pair under the old rule, and its judge refuses it now).
     Only the stage-directory form reads a choice; the explicit-pair form takes the pair it is given.  A stage of any
-    other kind passes.
+    other kind passes.  A record that declares a renamed kind (``gate_schema.RENAMED_GATE_KINDS``) never reaches this
+    check: ``_resolve_parent`` refuses it naming the new kind (decision D-D82), since it is in no kind set here.
     """
     from environments.shared.curriculum.checkpoints import (
         HANDOFF_CHOICE_FILENAME,

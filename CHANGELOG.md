@@ -3837,7 +3837,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
-
+- **Old behaviour names will be refused naming their replacements: the refusal
+  machinery for the rename (decision D-D82, PR R1 of four).** Nothing is
+  renamed yet and no name in use is refused: the new tables are empty of the
+  rename's names, which R2 and R3 enter.
+  `stage_manifest.RETIRED_STAGE_IDS` (old id → new id, decision) is read by
+  `StageManifest.by_id`, so by every stage reference, and by the entry points
+  that take a stage id before a manifest (`train()`, a `config_path` load,
+  `--override`, `train --stage`, `eval --stage`, `evaluate()`), by
+  `resolve_behavior`, the manifest loader, a recipe's `parent` and a
+  checkpoint's recorded task fingerprint: once R2 retires `stance` each reads
+  `'stance' was renamed to 'hold' (decision D-D82); use 'hold'`.
+  `curriculum/gate_schema.py` gains `RENAMED_GATE_KINDS` and
+  `RENAMED_CURRICULUM_KEYS`, refused naming the new name wherever a removed
+  name is, and the readers that route on a recorded kind (`widen_checkpoint`,
+  the heading-probe warning, the stance-report checks) name the new kind.
+  `train()` now refuses a removed or renamed gate name before it builds
+  anything; until now a stage declaring a D-D59 name trained its full budget
+  and the post-stage judge refused it. A retired name whose replacement is
+  retired too points one hop to the name in use with its history (after R2,
+  `'stand' was renamed to 'stance' (decision D-D38) and 'stance' to 'hold'
+  (decision D-D82); use 'hold'`); today's `stand` and `hunt` texts are
+  unchanged. A run folder or `ancestors/` record named with a retired id
+  (`01_stance`, `02_recovery_<timestamp>`, `ancestors/stance`) still does not
+  resolve, and evaluation's auto-detection, the trunk-reuse lookup, the run
+  index, publication, the audit and the bundle writer say why. Before,
+  auto-detection read a `best_model` or `robust_best_model` under such a
+  folder as stage 1 (a `stage{N}_…` checkpoint is still read from its name),
+  the run index skipped such a run unless a bundle file marked it, and the
+  others reported a missing file. The loader's "a legacy claim must not
+  rewrite history" names the id a legacy number replaced. The tables are
+  checked at import, and a guard test checks that no committed config value,
+  notebook constant or library string constant names a retired name (the gate
+  profile `walk`, the `stand` command family and the motion audits' `stand`
+  mode exempted). `find_stage_dir` given a retired id itself refuses it
+  instead of reading its folder. Every digest is
+  unchanged: the three `--check` commands pass against the unchanged
+  generated files.
 - The anatomical Brachiosaurus has a shorter head, deeper rib cage and textured hide that follows its joints.
   Its MuJoCo viewer opens in the measured standing pose.
   The [anatomical review](docs/reviews/BRACHIOSAURUS_ANATOMICAL_REFERENCE.md) compares the model’s dimensions

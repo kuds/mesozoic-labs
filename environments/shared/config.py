@@ -474,6 +474,9 @@ def load_stage_config(
         hashes it; [env] itself may not name either.
 
     Raises:
+        StageManifestError: If *stage* is a retired stage id
+            (``stage_manifest.RETIRED_STAGE_IDS``), with or without
+            *config_path*; the message names its replacement.
         ValueError: If the file declares a top-level table outside
             :data:`_STAGE_CONFIG_TABLES` (the retired ``[jax]`` among them),
             one of those tables written as something other than a table, the
@@ -485,6 +488,11 @@ def load_stage_config(
     """
     stage_id: "str | None" = None
     if config_path is not None:
+        # A retired stage id is refused naming its replacement, as the manifest refuses it below (decision D-D82
+        # (5)); _resolved_stage_id's fallback would otherwise name the stage by its old id.
+        from .stage_manifest import refuse_retired_stage_id
+
+        refuse_retired_stage_id(model_id, stage)
         path = Path(config_path)
     else:
         # Every stage reference resolves through the model's manifest, which

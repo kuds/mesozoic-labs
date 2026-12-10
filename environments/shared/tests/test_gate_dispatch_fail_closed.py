@@ -267,6 +267,112 @@ class TestRetiredTaskSuccessGateFailsClosed:
         assert calls and min(calls) < unknown
 
 
+class TestRenamedGateNamesFailClosed:
+    """A renamed gate kind or ``[curriculum]`` key (``gate_schema.RENAMED_GATE_KINDS`` and
+    ``RENAMED_CURRICULUM_KEYS``) is refused by every reader that refuses a removed one, naming its replacement:
+    no reader accepts both names (decision D-D82 (5) and (6)).  Nothing is renamed before the rename itself, so
+    synthetic names are entered, each renamed to a registered one."""
+
+    KIND_MESSAGE = (
+        "gate_kind 'old_none/v1' was renamed to 'none/v1' (decision D-T1); use 'none/v1' (no reader accepts both "
+        "names, so a frozen record declaring the old one cannot be re-judged: retrain the stage)"
+    )
+    KEY_MESSAGE = (
+        "[curriculum] key 'old_min_avg_reward' was renamed to 'min_avg_reward' (decision D-T1); use "
+        "'min_avg_reward' (no reader accepts both names, so a frozen record setting the old one cannot be "
+        "re-judged: retrain the stage)"
+    )
+
+    @pytest.fixture(autouse=True)
+    def _rename_synthetic_names(self, monkeypatch):
+        from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, RENAMED_GATE_KINDS
+
+        monkeypatch.setitem(RENAMED_GATE_KINDS, "old_none/v1", ("none/v1", "D-T1"))
+        monkeypatch.setitem(RENAMED_CURRICULUM_KEYS, "old_min_avg_reward", ("min_avg_reward", "D-T1"))
+
+    def test_every_reader_refuses_a_renamed_kind_naming_its_replacement(self, tmp_path, caplog):
+        from environments.shared.curriculum.gate_schema import validate_gate_config
+        from environments.shared.reporting import evaluate_recorded_gate, evaluate_stage_gate
+
+        block = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "old_none/v1"}
+        with pytest.raises(GateSchemaError) as caught:
+            validate_gate_config(1, dict(block), advancement_enabled=True)
+        assert str(caught.value) == f"stage 1: {self.KIND_MESSAGE}."
+        assert "unknown gate_kind" not in str(caught.value)
+        stage_results = TestRetiredTaskSuccessGateFailsClosed.STAGE_RESULTS
+        assert evaluate_stage_gate(dict(block), stage_results, stage=1, stage_dir=tmp_path) == (
+            False,
+            [f"stage 1: {self.KIND_MESSAGE}"],
+        )
+        evaluations = [{"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 30}] * 5
+        assert evaluate_recorded_gate(dict(block, required_consecutive=1), evaluations) is None
+        # A threshold built by hand past the schema still refuses, naming the rename.
+        mgr = _manager("old_none/v1")
+        with caplog.at_level(logging.ERROR, logger="environments.shared.curriculum.manager"):
+            for _ in range(3):
+                assert not mgr.should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
+        assert mgr.summary()["consecutive_passes"][1] == 0
+        assert self.KIND_MESSAGE in caplog.text
+
+    def test_a_renamed_key_is_refused_before_the_unknown_key_check(self):
+        from environments.shared.curriculum.gate_schema import validate_gate_config
+
+        block = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "reward_and_length/v1"}
+        with pytest.raises(GateSchemaError) as caught:
+            validate_gate_config(1, dict(block, old_min_avg_reward=1.0), advancement_enabled=True)
+        assert str(caught.value) == f"stage 1: {self.KEY_MESSAGE}."
+        assert "unrecognised" not in str(caught.value)
+
+    def test_the_kind_comes_first_then_keys_sorted_across_both_tables(self, monkeypatch):
+        from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, retired_gate_declarations
+
+        monkeypatch.setitem(RENAMED_CURRICULUM_KEYS, "legacy_min_eval_episodes", ("min_eval_episodes", "D-T1"))
+        messages = retired_gate_declarations(
+            {
+                "old_min_avg_reward": 1.0,
+                "min_success_rate": 0.5,
+                "legacy_min_eval_episodes": 30,
+                "gate_kind": "old_none/v1",
+            }
+        )
+        assert [message.split(" was ", 1)[0] for message in messages] == [
+            "gate_kind 'old_none/v1'",
+            "[curriculum] key 'legacy_min_eval_episodes'",
+            "[curriculum] key 'min_success_rate'",
+            "[curriculum] key 'old_min_avg_reward'",
+        ]
+        assert messages[0] == self.KIND_MESSAGE and messages[3] == self.KEY_MESSAGE
+        assert "was removed with the hunt nodes (decision D-D59)" in messages[2]
+
+    @pytest.mark.parametrize(
+        ("table", "old", "entry", "message"),
+        [
+            ("RENAMED_GATE_KINDS", "none/v1", ("reward_and_length/v1", "D-T1"), "which GATE_KINDS or RETIRED"),
+            ("RENAMED_GATE_KINDS", "task_success/v1", ("none/v1", "D-T1"), "which GATE_KINDS or RETIRED"),
+            ("RENAMED_GATE_KINDS", "old_none/v1", ("nothing/v1", "D-T1"), "which is not a registered kind"),
+            ("RENAMED_CURRICULUM_KEYS", "min_avg_reward", ("min_eval_episodes", "D-T1"), "still a [curriculum] key"),
+            ("RENAMED_CURRICULUM_KEYS", "min_success_rate", ("min_avg_reward", "D-T1"), "retired as removed"),
+            ("RENAMED_CURRICULUM_KEYS", "jax", ("min_avg_reward", "D-T1"), "retired as removed"),
+            ("RENAMED_CURRICULUM_KEYS", "old_rail", ("min_avg_rewrd", "D-T1"), "which is not a [curriculum] key"),
+        ],
+        ids=[
+            "kind-still-registered",
+            "kind-retired-as-removed",
+            "kind-replacement-unregistered",
+            "key-still-live",
+            "key-retired-as-removed",
+            "key-is-the-retired-backend-table",
+            "key-replacement-unknown",
+        ],
+    )
+    def test_the_renamed_tables_are_checked_at_import(self, monkeypatch, table, old, entry, message):
+        from environments.shared.curriculum import gate_schema
+
+        monkeypatch.setitem(getattr(gate_schema, table), old, entry)
+        with pytest.raises(RuntimeError, match=re.escape(message)):
+            gate_schema._check_renamed_gate_names()
+
+
 class TestStanceV2GateIsConsulted:
     """Plan §8 invariant 10 for ``stance_quality/v2`` (decision D-D23): fail-closed in every dispatch.
 

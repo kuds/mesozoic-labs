@@ -23,7 +23,7 @@ from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
-from ..stage_manifest import find_stage_dir
+from ..stage_manifest import find_stage_dir, retired_stage_dir_note
 from .errors import ResultBundleError
 
 _logger = logging.getLogger(__name__)
@@ -1259,8 +1259,12 @@ def validate_evaluation_evidence(
         stage_summary = stages.get(stage_key)
         if not isinstance(stage_summary, Mapping):
             raise ResultBundleError(f"summary is missing stage {stage}")
+        stage_dir = find_stage_dir(run_path, stage)
+        # A folder named with the stage's retired id is explained, never read (decision D-D82 (5)).
+        if not stage_dir.is_dir() and (note := retired_stage_dir_note(run_path, stage)) is not None:
+            raise ResultBundleError(f"stage {stage}: {note}")
         selected_aggregates = _evaluation_evidence_aggregates(
-            find_stage_dir(run_path, stage) / "evaluation_selected.csv",
+            stage_dir / "evaluation_selected.csv",
             checkpoint_label="selected",
             expected_episodes=expected_episodes,
             evaluation_seeds=evaluation_seeds,

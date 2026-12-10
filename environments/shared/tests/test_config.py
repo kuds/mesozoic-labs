@@ -854,6 +854,41 @@ class TestStageConfigExtends:
         with pytest.raises(ValueError, match="extends stage 'balance'.*this stage manifest has no stage 'balance'"):
             self._load(species_dir)
 
+    def test_extending_a_retired_stage_id_names_its_replacement(self, tmp_path, monkeypatch):
+        """Decision D-D82 (5): ``extends`` resolves through ``by_id``, so a retired id (a synthetic one here)
+        is refused naming the id in use, inside the unchanged extends wrapper."""
+        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+
+        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+        species_dir = self._tree(tmp_path, 'extends = { stage = "old_stance", tables = ["env"] }\n')
+        with pytest.raises(ValueError) as excinfo:
+            self._load(species_dir)
+        assert (
+            "extends stage 'old_stance', which the stage manifest of its own directory does not resolve (this "
+            "stage manifest has no stage 'old_stance': 'old_stance' was renamed to 'stance' (decision D-T1); use "
+            "'stance')"
+        ) in str(excinfo.value)
+
+    @pytest.mark.parametrize(
+        "body",
+        ['[stage]\nname = "recovery"\n\n[commands]\nmode = "heading"\n', '[stage]\nname = "recovery"\n'],
+        ids=["with-commands", "command-free"],
+    )
+    def test_a_config_path_load_under_a_retired_stage_id_is_refused(self, tmp_path, monkeypatch, body):
+        """A ``config_path`` load names its stage by the id it is given; a retired one is refused with
+        ``by_id``'s text before the file is read, with or without a ``[commands]`` table (whose check would
+        otherwise read the stage as the old id and could miss the stance's command-free rule, decision D-D60)."""
+        from environments.shared.stage_manifest import RETIRED_STAGE_IDS, StageManifestError
+
+        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+        species_dir = self._tree(tmp_path, body)
+        with pytest.raises(StageManifestError) as excinfo:
+            load_stage_config(TYRANNOSAURUS_REX, "old_stance", config_path=str(species_dir / "recovery.toml"))
+        assert str(excinfo.value) == (
+            f"{TYRANNOSAURUS_REX} has no stage 'old_stance': 'old_stance' was renamed to 'stance' (decision D-T1); "
+            "use 'stance'"
+        )
+
     def test_a_listed_table_the_parent_lacks_is_refused(self, tmp_path):
         stance = self.PARENT.replace("[sac]\nlearning_rate = 3e-4\nbatch_size = 256\n\n", "")
         species_dir = self._tree(tmp_path, 'extends = { stage = "stance", tables = ["env", "sac"] }\n', stance=stance)

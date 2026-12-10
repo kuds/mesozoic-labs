@@ -12,7 +12,7 @@ from typing import Any, Mapping
 from ..curriculum.gate_schema import GateSchemaError, declared_certification_seeds
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
-from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key
+from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from . import evidence, hashing
 from .ancestors import load_ancestor_records, project_ancestor_records
 from .constants import (
@@ -408,6 +408,14 @@ def audit_result_bundle(
                 # not required: pre-Phase-A bundles never wrote one.
                 for stage in ordered_stage_refs:
                     stage_dir_name = find_stage_dir(run_path, stage).name
+                    # A folder named with the stage's retired id is explained beside the missing paths (decision
+                    # D-D82 (5)); a publishable bundle's evidence check below gives the same note.
+                    if (
+                        not publishable
+                        and not (run_path / stage_dir_name).is_dir()
+                        and (note := retired_stage_dir_note(run_path, stage)) is not None
+                    ):
+                        errors.append(f"stage {stage}: {note}")
                     required_paths.update(
                         {
                             f"{stage_dir_name}/stage_config.json",
