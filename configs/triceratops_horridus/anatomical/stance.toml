@@ -44,6 +44,7 @@ ent_coef = "auto"
 net_arch = [256, 256]
 
 [curriculum]
+# Deliberately omit a collapse floor until adult policy training has established a learning curve.
 gate_schema_version = 1
 gate_kind = "stance_quality/v2"
 # A zero-action adult on seeds 3042–3081 reached all 40 ten-second horizons.

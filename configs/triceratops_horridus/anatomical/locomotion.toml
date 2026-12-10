@@ -71,6 +71,7 @@ ent_coef = "auto"
 net_arch = [256, 256]
 
 [curriculum]
+# Deliberately omit a collapse floor until adult policy training has established a learning curve.
 gate_schema_version = 1
 gate_kind = "command_tracking/v1"
 timesteps = 10000000

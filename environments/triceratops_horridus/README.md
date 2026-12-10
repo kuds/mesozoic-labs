@@ -31,6 +31,13 @@ The CLI selects the same adult explicitly.
 python -m environments.shared.train --species triceratops_horridus --embodiment anatomical train --stage 1 --algorithm ppo
 ```
 
+A CPU notebook check trained the adult stance with one environment and seed 42. With
+`RUN_KIND = "screen"`, the manual stance node ran 4,096 steps under PPO and 11,024 under SAC.
+Both saved policies reloaded with their matched observation normalization. On the 40-seed
+stance panel, the selected PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed
+upright for ten seconds in all 40, but moved too far to pass any. The adult also passed the
+panel with zero torque. The short runs verify the training path and measure stance only.
+
 The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
 
 ## Robot derivation
