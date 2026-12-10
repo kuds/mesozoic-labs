@@ -456,10 +456,10 @@ EXPECTED_BALANCE_COLUMNS = (
     "l_touch_share_pad",
     *(f"{hinge}_error_deg" for hinge in LEG_HINGES),
 )
-VELOCIRAPTOR_SEEDS = (3063, 3069)
+VELOCIRAPTOR_MONGOLIENSIS_SEEDS = (3063, 3069)
 
 
-def _velociraptor():
+def _velociraptor_mongoliensis():
     from environments.shared.model_id import ModelId
 
     return ModelId("velociraptor_mongoliensis", "anatomical")
@@ -476,10 +476,10 @@ def _short_config(model_id):
 
 
 @pytest.fixture(scope="module")
-def raptor_statue():
-    config = _short_config(_velociraptor())
+def velociraptor_mongoliensis_statue():
+    config = _short_config(_velociraptor_mongoliensis())
     report, traces = build_episode_trace(
-        _velociraptor(), 1, stage_config=config, seeds=VELOCIRAPTOR_SEEDS, zero_action=True
+        _velociraptor_mongoliensis(), 1, stage_config=config, seeds=VELOCIRAPTOR_MONGOLIENSIS_SEEDS, zero_action=True
     )
     return config, report, traces
 
@@ -528,7 +528,7 @@ def _independent_statue(config, seed):
 
     from environments.shared.species_registry import env_class
 
-    env = env_class(_velociraptor())(**config["env_kwargs"])
+    env = env_class(_velociraptor_mongoliensis())(**config["env_kwargs"])
     try:
         model, data = env.unwrapped.model, env.unwrapped.data
         root = model.body("pelvis").id
@@ -578,10 +578,12 @@ def _independent_statue(config, seed):
     return rows, reads, spawn, rewards
 
 
-def test_the_balance_columns_read_the_raptor_statue_as_mjdata_holds_it(raptor_statue):
+def test_the_balance_columns_read_the_velociraptor_mongoliensis_statue_as_mjdata_holds_it(
+    velociraptor_mongoliensis_statue,
+):
     from environments.shared.rollout_ledger import side_columns
 
-    config, report, traces = raptor_statue
+    config, report, traces = velociraptor_mongoliensis_statue
     assert report["zero_action"] is True and report["foot_labels"] == ["r", "l"]
     assert report["leg_error_joints"] == list(LEG_HINGES)
     assert report["body_weight_n"] == pytest.approx(15.0 * 9.81)
@@ -617,22 +619,22 @@ def test_the_balance_columns_read_the_raptor_statue_as_mjdata_holds_it(raptor_st
     assert lateral == [0.034, 0.031]
 
 
-def test_the_zero_action_trace_is_the_statue_panels_rollout(raptor_statue):
+def test_the_zero_action_trace_is_the_statue_panels_rollout(velociraptor_mongoliensis_statue):
     from environments.shared.plant_contract import current_plant_identity
     from environments.shared.reporting import stance_report
     from environments.shared.species_registry import env_class
 
-    config, report, traces = raptor_statue
+    config, report, traces = velociraptor_mongoliensis_statue
     env_kwargs = config["env_kwargs"]
     result = stance_report.run_panel(
-        _velociraptor(),
-        predict=stance_report._zero_action_predict(env_class(_velociraptor()), env_kwargs),
+        _velociraptor_mongoliensis(),
+        predict=stance_report._zero_action_predict(env_class(_velociraptor_mongoliensis()), env_kwargs),
         episodes=1,
-        seed=VELOCIRAPTOR_SEEDS[0],
+        seed=VELOCIRAPTOR_MONGOLIENSIS_SEEDS[0],
         settle_steps=SETTLE_STEPS,
         horizon=HORIZON,
         env_kwargs=env_kwargs,
-        plant_identity=current_plant_identity(_velociraptor()),
+        plant_identity=current_plant_identity(_velociraptor_mongoliensis()),
     )
     # run_panel rolls consecutive seeds from its first; the fixture's first is the same episode.
     assert traces[0].length == int(result["lengths"][0])
@@ -818,7 +820,7 @@ def test_a_summary_written_before_the_balance_fields_still_renders(deterministic
     assert "spawn root velocity" in render_episode_trace(deterministic[0])
 
 
-def test_no_balance_name_collides_or_ends_in_a_foot_suffix(deterministic, raptor_statue):
+def test_no_balance_name_collides_or_ends_in_a_foot_suffix(deterministic, velociraptor_mongoliensis_statue):
     from environments.shared.gait.balance_telemetry import FOOT_FORCE_FIELDS
     from environments.shared.gait.pad_telemetry import (
         FOOT_COP_EPISODE_FIELDS,
@@ -836,7 +838,7 @@ def test_no_balance_name_collides_or_ends_in_a_foot_suffix(deterministic, raptor
         *(name for name, _key in RAIL_EPISODE_FIELDS),
         *FOOT_FORCE_FIELDS,
     }
-    for report, traces in (deterministic, raptor_statue[1:]):
+    for report, traces in (deterministic, velociraptor_mongoliensis_statue[1:]):
         names = report["actuator_names"]
         existing = {"step", "time_s", "in_window", "reward"} | {
             f"{a}_{f}" for a in names for f in episode_trace.TRACE_FIELDS

@@ -62,10 +62,10 @@ from .critic_phase_off_scenario import pre_landing_stance
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 #: The sole-less model of the raptor pair: its feet's touch layout is the metatarsal pad and digits III and IV.
-VELOCIRAPTOR = ModelId("velociraptor_mongoliensis", "anatomical")
+VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 #: The raptor pair's training envs: more than one, so the training ledger reads several envs' spawns at training start
 #: and at their dones, and the evaluations run beside a multi-env rollout.
-RAPTOR_ENVS = 2
+VELOCIRAPTOR_MONGOLIENSIS_ENVS = 2
 #: The reward keys the r10 LTSB stance recipe (the stance-landing decision of 2026-11-06) added to
 #: DiagnosticsCallback.REWARD_KEYS.
 LTSB_REWARD_KEYS = ("reward_lateral_lean", "reward_stance_stagger", "reward_stance_cop_band")
@@ -333,17 +333,19 @@ def trained_symmetric(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def trained_raptor(tmp_path_factory):
+def trained_velociraptor_mongoliensis(tmp_path_factory):
     """The Velociraptor's stance trained with and without the additions over two envs: its sole-less touch layout in
     both ledgers, the spawns of several training envs, and its evaluation's touch, ``live_`` and achieved leg captures,
     which run with no recorder."""
-    return _train_pair(tmp_path_factory, symmetry=False, model_id=VELOCIRAPTOR, n_envs=RAPTOR_ENVS)
+    return _train_pair(
+        tmp_path_factory, symmetry=False, model_id=VELOCIRAPTOR_MONGOLIENSIS, n_envs=VELOCIRAPTOR_MONGOLIENSIS_ENVS
+    )
 
 
 #: Both pairs: the stock PPO and the mirror-symmetric one.
 PAIRS = ("trained", "trained_symmetric")
 #: The pairs whose two runs must train, evaluate and save alike: both T. rex pairs and the raptor's.
-IDENTITY_PAIRS = (*PAIRS, "trained_raptor")
+IDENTITY_PAIRS = (*PAIRS, "trained_velociraptor_mongoliensis")
 
 
 def _keys(path: Path) -> dict[str, np.ndarray]:
@@ -415,18 +417,20 @@ def test_the_training_side_telemetry_draws_no_random_number_and_changes_no_updat
     assert full["learn_end"] == plain["learn_end"]
 
 
-def test_the_raptor_pairs_full_run_took_the_paths_the_pair_proves_inert(trained_raptor):
+def test_the_velociraptor_mongoliensis_pairs_full_run_took_the_paths_the_pair_proves_inert(
+    trained_velociraptor_mongoliensis,
+):
     """The raptor's identity (the two tests above) covers its own paths: the training ledger read the sole-less feet's
     touch sensors and each of the two envs' spawns (at training start, then at every done), and every evaluation read
     the touch shares, the ``live_`` fall side and spawn and the achieved leg angles with no recorder.  The plain run
     wrote neither ledger, and every key it wrote to gate_progress.npz the full run wrote alike."""
     from environments.shared.rollout_ledger import SPAWN_COLUMNS
 
-    full, plain = trained_raptor
+    full, plain = trained_velociraptor_mongoliensis
     touch = [f"{foot}_touch_share_{stem}" for foot in ("r", "l") for stem in ("pad", "toe_d3", "toe_d4", "digits")]
     with open(full / "train_episodes.csv", newline="", encoding="utf-8") as handle:
         train_rows = list(csv.DictReader(handle))
-    for env in range(RAPTOR_ENVS):
+    for env in range(VELOCIRAPTOR_MONGOLIENSIS_ENVS):
         episodes = [int(row["env_episode"]) for row in train_rows if int(row["env"]) == env]
         assert len(episodes) >= 2 and episodes == list(range(len(episodes))), env
     assert all(np.isfinite(float(row[column])) for row in train_rows for column in SPAWN_COLUMNS)

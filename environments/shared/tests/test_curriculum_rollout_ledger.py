@@ -350,7 +350,9 @@ class TestTheColumnSet:
         ],
         ids=str,
     )
-    def test_the_touch_shares_exist_on_the_tyrannosaurus_rex_and_the_velociraptor(self, model_id, tmp_path):
+    def test_the_touch_shares_exist_on_the_tyrannosaurus_rex_and_the_velociraptor_mongoliensis(
+        self, model_id, tmp_path
+    ):
         from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS, TRAIN_LEDGER_SIDE_COLUMNS
 
         vec = _vec_env(model_id, n_envs=1, horizon=6)
@@ -795,7 +797,7 @@ class TestTheFileAndTheResume:
         with open(tmp_path / "train_episodes.csv", newline="", encoding="utf-8") as handle:
             assert [int(row["timesteps"]) for row in csv.DictReader(handle)] == [5, 10, 17]
 
-    def test_a_velociraptor_resume_from_a_file_without_touch_shares_keeps_its_rows(self, tmp_path):
+    def test_a_velociraptor_mongoliensis_resume_from_a_file_without_touch_shares_keeps_its_rows(self, tmp_path):
         """A prior session's file from before the Velociraptor had touch shares seeds; its rows read empty there."""
         from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS, TRAIN_LEDGER_SIDE_COLUMNS
 

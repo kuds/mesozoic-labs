@@ -713,7 +713,7 @@ class TestTheFileAndTheResume:
             assert data["update_timesteps"].tolist() == [256]
 
 
-VELOCIRAPTOR = ModelId("velociraptor_mongoliensis", "anatomical")
+VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 #: The one-sided rows (ARM_C_PLAN T6), appended after the ten mirror-even rows of the bank.
 ONE_SIDED_ROWS = (
     ("ankle_left_minus_0.03", 3042, -0.03, 599, "left"),
@@ -797,12 +797,14 @@ def _mirror_even_bank(bank, rows=TYRANNOSAURUS_REX_BATCHES[0]):
 
 
 @pytest.fixture(scope="module")
-def raptor_banks():
+def velociraptor_mongoliensis_banks():
     """The raptor stance's bank, and the one of its ten mirror-even rows alone, each built on its own env."""
     from environments.shared.policy_probe import BANK_SPEC, build_state_bank
 
-    full = build_state_bank(_factory(VELOCIRAPTOR), VELOCIRAPTOR, stage_horizon=240)
-    mirror_even = build_state_bank(_factory(VELOCIRAPTOR), VELOCIRAPTOR, BANK_SPEC[:10], stage_horizon=240)
+    full = build_state_bank(_factory(VELOCIRAPTOR_MONGOLIENSIS), VELOCIRAPTOR_MONGOLIENSIS, stage_horizon=240)
+    mirror_even = build_state_bank(
+        _factory(VELOCIRAPTOR_MONGOLIENSIS), VELOCIRAPTOR_MONGOLIENSIS, BANK_SPEC[:10], stage_horizon=240
+    )
     return full, mirror_even
 
 
@@ -826,7 +828,9 @@ class TestTheOneSidedRows:
             bank_rows((("lean", 7, 0.03, 300, "left", "again"),))
 
     @pytest.mark.parametrize(
-        ("model_id", "pairs"), [(VELOCIRAPTOR, 1), (ModelId("dibothrosuchus_elaphros", "anatomical"), 2)], ids=str
+        ("model_id", "pairs"),
+        [(VELOCIRAPTOR_MONGOLIENSIS, 1), (ModelId("dibothrosuchus_elaphros", "anatomical"), 2)],
+        ids=str,
     )
     def test_a_one_sided_row_moves_only_its_side_of_every_ankle_pair(self, model_id, pairs):
         from environments.shared.policy_probe import build_state_bank
@@ -853,8 +857,10 @@ class TestTheOneSidedRows:
         assert not np.array_equal(built.raw_obs[1], built.raw_obs[2])
         assert not np.array_equal(built.raw_obs[0], built.raw_obs[1])
 
-    def test_the_mirror_even_rows_are_the_ones_a_bank_without_the_one_sided_rows_gives(self, raptor_banks):
-        full, mirror_even = raptor_banks
+    def test_the_mirror_even_rows_are_the_ones_a_bank_without_the_one_sided_rows_gives(
+        self, velociraptor_mongoliensis_banks
+    ):
+        full, mirror_even = velociraptor_mongoliensis_banks
         assert full.labels[:10] == mirror_even.labels and full.labels[10:] == tuple(row[0] for row in ONE_SIDED_ROWS)
         assert full.ankle_side == ("both",) * 10 + ("left", "right") * 2 and mirror_even.ankle_side == ("both",) * 10
         for field in ("seeds", "steps", "ankle_offset", "raw_obs", "com_fore_aft_m"):
