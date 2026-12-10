@@ -1125,6 +1125,9 @@ def _library_string_constants(root: Path) -> Iterator[tuple[str, int, str]]:
 
 #: Library string constants that equal a retired name in another sense, by (path, value), with the reason.
 _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
+    ("environments/dibothrosuchus_elaphros/scripts/review_trials.py", "stand"): (
+        "the published review_trials.json key for the measured neutral standing trial"
+    ),
     **{
         (path, "stand"): "the walk profile's stand command family (decision D-D62), not the retired label"
         for path in (
