@@ -93,7 +93,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    digests, so a checkpoint rewritten after judging is refused;
 8. the evidence, for a node whose CURRENT gate is the six-heading hold
    certificate (``hold_quality_heading/v1``, decision D-D32): the stage
-   directory's ``stance_heading_report.json`` must be admitted by the
+   directory's ``hold_heading_report.json`` must be admitted by the
    judge's own checks (``reporting.gates.stance_heading_report_refusals``:
    bound to this gate, protocol, grid, certification seeds, measurement,
    task and the handoff pair selected now) and its verdict, RE-DERIVED from
@@ -700,7 +700,7 @@ def _check_heading_certificate(
     """Reuse rule 8: a heading-certificate node is reused only on a certificate that re-derives to a pass.
 
     A no-op for any other current gate kind.  Reads
-    ``<stage_dir>/stance_heading_report.json`` and judges it through
+    ``<stage_dir>/hold_heading_report.json`` and judges it through
     ``reporting.gates._stance_heading_stage_gate`` -- the judge's admission
     (``stance_heading_report_refusals``) and its re-derivation from every
     (seed, heading) row -- so a passed verdict is never the evidence.

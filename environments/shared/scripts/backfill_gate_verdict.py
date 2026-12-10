@@ -10,7 +10,7 @@ evidence the directory already holds, through the one shared judge
 ``reporting.gates.evaluate_stage_gate``, and writes it with
 ``judged_by = "backfill"``:
 
-* ``hold_quality/v1`` — from ``stance_gate_report.json`` (the same input
+* ``hold_quality/v1`` — from ``hold_gate_report.json`` (the same input
   ``generate_stage_artifacts`` certifies from), whose recorded ``thresholds``
   must state the gate being judged under: the judge reads the report's
   verdict off the panel it scored and re-derives nothing, so a report
@@ -18,7 +18,7 @@ evidence the directory already holds, through the one shared judge
   refused (a hold directory whose rail moved is re-judged through the
   notebook JUDGE branch / ``generate_stage_artifacts``, which measures a
   fresh panel under the current gate — never through ``--gate current``);
-* ``hold_quality/v2`` — from ``stance_gate_report.json`` too, and
+* ``hold_quality/v2`` — from ``hold_gate_report.json`` too, and
   refused (never written as a FAIL) unless the report is admissible for
   the judged block and the handoff picked now: scored by the v2 code
   (``scored_gate_kind``), under the judged block's thresholds over every v2
@@ -33,7 +33,7 @@ evidence the directory already holds, through the one shared judge
   declared criterion reads (``StanceEpisodeMetrics`` fields added later,
   such as the pad's fore-aft centre of pressure): re-roll its panel;
 * ``hold_quality_heading/v1`` (the six-heading certificate, D-D32) --
-  from ``stance_heading_report.json`` ONLY, refused (never written as a
+  from ``hold_heading_report.json`` ONLY, refused (never written as a
   FAIL) unless the judge would admit it
   (``reporting.gates.stance_heading_report_refusals``: the v2 bindings plus
   protocol, grid, certification seeds, determinism, frozen normalization
@@ -364,12 +364,12 @@ def backfill_gate_verdict(
     command_report: dict[str, Any] | None = None
     rederived_command: CommandTrackingResult | None = None
     if gate_kind == STANCE_GATE_KIND:
-        stance_report = _load_json(stage_path / "stance_gate_report.json", what="stance_gate_report.json")
+        stance_report = _load_json(stage_path / "hold_gate_report.json", what="hold_gate_report.json")
         if not isinstance(stance_report, Mapping):
-            raise BackfillError(f"{stage_path / 'stance_gate_report.json'} must hold a JSON object")
+            raise BackfillError(f"{stage_path / 'hold_gate_report.json'} must hold a JSON object")
         stance_report = dict(stance_report)
         _require_stance_report_scored_this_gate(
-            stance_report, curriculum, report_path=stage_path / "stance_gate_report.json", stage_id=entry.id, gate=gate
+            stance_report, curriculum, report_path=stage_path / "hold_gate_report.json", stage_id=entry.id, gate=gate
         )
         logger.warning(
             "The hold report records no checkpoint path; the verdict binds to the handoff pair selected now "
@@ -377,9 +377,9 @@ def backfill_gate_verdict(
             handoff_name,
         )
     elif gate_kind == STANCE_GATE_V2_KIND:
-        stance_report = _load_json(stage_path / "stance_gate_report.json", what="stance_gate_report.json")
+        stance_report = _load_json(stage_path / "hold_gate_report.json", what="hold_gate_report.json")
         if not isinstance(stance_report, Mapping):
-            raise BackfillError(f"{stage_path / 'stance_gate_report.json'} must hold a JSON object")
+            raise BackfillError(f"{stage_path / 'hold_gate_report.json'} must hold a JSON object")
         stance_report = dict(stance_report)
         # The judge's own admissibility check, run here so a report that does
         # not describe this gate, measurement, handoff or task -- or that
@@ -389,7 +389,7 @@ def backfill_gate_verdict(
         refusals = stance_v2_report_refusals(curriculum, stance_report, stage=entry.reference, stage_dir=stage_path)
         if refusals:
             raise BackfillError(
-                f"{stage_path / 'stance_gate_report.json'} cannot back a {gate_kind} verdict under the {gate} "
+                f"{stage_path / 'hold_gate_report.json'} cannot back a {gate_kind} verdict under the {gate} "
                 f"{entry.id!r} block: {'; '.join(refusals)}. Re-judge the node through the notebook JUDGE branch "
                 "/ generate_stage_artifacts, which rolls a fresh panel on the handoff pair under the current gate"
             )

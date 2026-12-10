@@ -191,7 +191,7 @@ def test_the_stance_declares_the_heading_certificate_and_validates_as_it(stage, 
     assert curriculum["gate_kind"] == STANCE_HEADING_GATE_KIND
     assert validate_gate_config("hold", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
     # The certificate replaces the report-only heading probe (config load would refuse it beside the kind).
-    assert "stance_probe_spawn_yaw_deg" not in curriculum
+    assert "hold_probe_spawn_yaw_deg" not in curriculum
     thresholds = StanceV2Thresholds.from_curriculum(curriculum)
     env = stage["env_kwargs"]
     thresholds.validate_settle_window(float(env.get("timestep", 0.002)) * int(env.get("frame_skip", 5)))
@@ -253,7 +253,7 @@ def test_the_jittered_statue_is_clean_where_the_edge_bars_refused_it(curriculum,
 
 def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
     n = curriculum["min_eval_episodes"]
-    bar = curriculum["min_clean_stance_lcb"]
+    bar = curriculum["min_clean_hold_lcb"]
     assert n == 40
     assert binomial_lcb(37, n) >= bar > binomial_lcb(36, n)
     assert binomial_lcb(40, n) == pytest.approx(0.9278, abs=1e-4)

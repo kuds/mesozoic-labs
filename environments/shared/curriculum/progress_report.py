@@ -206,7 +206,7 @@ def screen_block(entry: Mapping[str, Any], curriculum: Mapping[str, Any]) -> dic
         "clean": entry.get("n_clean"),
         "episodes": entry.get("n_episodes"),
         "clean_lcb": _number(entry.get("clean_lcb"), POSTURE_DIGITS),
-        "bar": _declared_bar(curriculum, "min_clean_stance_lcb"),
+        "bar": _declared_bar(curriculum, "min_clean_hold_lcb"),
         "yaw0_bars_met": bool(entry.get("passed")),
     }
     if entry.get("hop_or_fall_episodes") is not None:

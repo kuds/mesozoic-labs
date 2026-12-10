@@ -121,7 +121,7 @@ GATE_KINDS: dict[str, frozenset[str]] = {
     # module), passing only when v2 passes at every heading AND the exact
     # bound on seeds clean at every heading clears the bar.  Exactly v2's
     # keys (``STANCE_HEADING_THRESHOLD_KEYS``), so a hold stage moves to it by
-    # its gate_kind alone; ``min_eval_episodes`` and ``min_clean_stance_lcb``
+    # its gate_kind alone; ``min_eval_episodes`` and ``min_clean_hold_lcb``
     # then state both the per-heading and the grouped panel.  Registering it
     # adds no key, so it moves no digest of a stage that does not declare it.
     # See :mod:`environments.shared.curriculum.stance_heading_gate`.
@@ -297,7 +297,7 @@ _DIAGNOSTIC_KEYS = frozenset(
         "diagnostics_plateau_window",
         "diagnostics_plateau_min_relative_variation",
         "supplementary_episodes",
-        "stance_report_episodes",
+        "hold_report_episodes",
         "baseline_warn_after_budget_fraction",
         # The posture-drift advisory (curriculum/posture_watch.py): a warning
         # line, never a stop; like the baseline warning, in no digest.
@@ -309,11 +309,11 @@ _DIAGNOSTIC_KEYS = frozenset(
         "posture_trend_warn_consecutive_evals",
         "posture_trend_window_evals",
         "posture_trend_warn_repeat_evals",
-        "stance_probe_filter_hz",
-        "stance_probe_hold_constant",
-        "stance_probe_release_ablation",
-        "stance_probe_impulse_speeds",
-        "stance_probe_spawn_yaw_deg",
+        "hold_probe_filter_hz",
+        "hold_probe_hold_constant",
+        "hold_probe_release_ablation",
+        "hold_probe_impulse_speeds",
+        "hold_probe_spawn_yaw_deg",
     }
 )
 
@@ -747,7 +747,7 @@ def validate_gate_config(
             (``stance_gate_v2.CRITERION_BAR_RANGES``) or a window hop bar
             below its floor (``stance_gate_v2.WINDOW_HOP_KEY_FLOORS``),
             declares the report-only heading probe
-            (``stance_probe_spawn_yaw_deg``) beside the heading certificate,
+            (``hold_probe_spawn_yaw_deg``) beside the heading certificate,
             declares a ``warm_start_log_std`` that is not a finite number,
             declares a retired gate kind or ``[curriculum]`` key
             (:data:`RETIRED_GATE_KINDS`, :data:`RETIRED_CURRICULUM_KEYS`;
@@ -873,13 +873,13 @@ def validate_gate_config(
         except ValueError as exc:
             raise GateSchemaError(f"{_describe(stage)}: {exc}.") from exc
 
-    if declared_kind == STANCE_HEADING_GATE_KIND and "stance_probe_spawn_yaw_deg" in curriculum_kwargs:
+    if declared_kind == STANCE_HEADING_GATE_KIND and "hold_probe_spawn_yaw_deg" in curriculum_kwargs:
         # The maintainer's decision of 2026-10-11 (D-D32): the certificate rolls every seed at every heading,
         # and the report-only probe's whole-scene rows are bit-identical replays of its first 8 seeds at four of
         # them, so declaring both would roll the same episodes twice and warn on what the gate already judged.
         raise GateSchemaError(
             f"{_describe(stage)}: gate_kind {declared_kind!r} rolls the six-heading certificate, which replaces "
-            "the report-only heading probe; remove stance_probe_spawn_yaw_deg (a stage without the certificate "
+            "the report-only heading probe; remove hold_probe_spawn_yaw_deg (a stage without the certificate "
             "keeps the probe)."
         )
 

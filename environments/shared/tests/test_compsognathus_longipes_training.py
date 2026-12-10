@@ -115,7 +115,7 @@ def smoke_configs(model_id):
         if config["curriculum_kwargs"].get("gate_kind") == "hold_quality_heading/v1":
             # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a
             # diagnostic key, in no gate or recipe digest.
-            config["curriculum_kwargs"]["stance_report_episodes"] = 1
+            config["curriculum_kwargs"]["hold_report_episodes"] = 1
     return configs
 
 
@@ -467,14 +467,14 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         # report is written beside it.  The 32-step smoke horizon ends inside
         # the production 200-step settle, so no episode has a scored window,
         # none is clean at any heading, and the certificate's counts say so.
-        assert not (directory / "stance_gate_report.json").exists()
-        report = json.loads((directory / "stance_heading_report.json").read_text())
+        assert not (directory / "hold_gate_report.json").exists()
+        report = json.loads((directory / "hold_heading_report.json").read_text())
         assert [heading["yaw_deg"] for heading in report["headings"]] == [-90.0, -45.0, 0.0, 45.0, 90.0, 180.0]
         assert all(heading["metrics"]["n_clean"] == 0 for heading in report["headings"])
         assert report["result"]["n_clean_seeds"] == 0
         assert report["result"]["clean_seed_lcb"] == 0.0
     else:
-        report = json.loads((directory / "stance_gate_report.json").read_text())
+        report = json.loads((directory / "hold_gate_report.json").read_text())
         # A 64-step policy may fall before the horizon in every panel episode;
         # the unsupported duty is measured on full-horizon episodes only, so the
         # panel then records an infinite duty, which the report serialises as

@@ -570,16 +570,16 @@ class TestRecordAncestor:
 
     @staticmethod
     def _heading_probe(stage_dir: Path, scene_fraction: float) -> None:
-        """A ``stance_heading_probe.json`` whose whole-scene -90 deg row the policy stands on *scene_fraction*."""
+        """A ``hold_heading_probe.json`` whose whole-scene -90 deg row the policy stands on *scene_fraction*."""
         row = {"yaw_deg": -90.0, "whole_scene": True}
         payload = {
-            "schema": "mesozoic.stance-heading-probe/v1",
+            "schema": "mesozoic.hold-heading-probe/v2",
             "probe_episodes": 8,
             "rows": [
                 {**row, "policy": {"full_horizon_fraction": scene_fraction}, "statue": {"full_horizon_fraction": 1.0}}
             ],
         }
-        (stage_dir / "stance_heading_probe.json").write_text(json.dumps(payload), encoding="utf-8")
+        (stage_dir / "hold_heading_probe.json").write_text(json.dumps(payload), encoding="utf-8")
 
     def test_recording_an_ancestor_whose_heading_probe_warns_logs_it_and_copies_nothing_more(
         self, trunk_run, tmp_path, caplog
@@ -596,7 +596,7 @@ class TestRecordAncestor:
             "full-horizon fraction is below 0.95"
         )
         assert sorted(p.name for p in target.iterdir()) == sorted((ANCESTOR_RECORD_NAME, *ANCESTOR_COPIED_FILES))
-        assert "stance_heading_probe.json" not in ANCESTOR_COPIED_FILES
+        assert "hold_heading_probe.json" not in ANCESTOR_COPIED_FILES
 
     def test_recording_an_ancestor_without_a_probe_is_silent(self, trunk_run, tmp_path, caplog):
         """An undeclared, absent probe and one that stands at every whole-scene row warn nothing."""
@@ -610,7 +610,7 @@ class TestRecordAncestor:
     def test_recording_an_ancestor_that_declares_a_missing_probe_warns_unmeasured(self, tmp_path, caplog):
         run = tmp_path / "20260901_120000"
         run.mkdir()
-        build_trunk_run(run, curriculum={**STANCE_CURRICULUM, "stance_probe_spawn_yaw_deg": [-90.0, 90.0]})
+        build_trunk_run(run, curriculum={**STANCE_CURRICULUM, "hold_probe_spawn_yaw_deg": [-90.0, 90.0]})
         ancestor = _find(run)
         with caplog.at_level(logging.WARNING, logger="environments.shared.ancestors"):
             record_ancestor(tmp_path / "child", ancestor)
@@ -1490,7 +1490,7 @@ class TestSelectTrunk:
 
 class TestRule8HeadingCertificate:
     """Reuse rule 8 (decision D-D32): a node whose current gate is the six-heading certificate is reused only on a
-    ``stance_heading_report.json`` the judge admits and whose verdict re-derives to a pass -- the evidence is
+    ``hold_heading_report.json`` the judge admits and whose verdict re-derives to a pass -- the evidence is
     re-read, never trusted through the passed verdict that rules 2-7 check."""
 
     @staticmethod
@@ -1526,10 +1526,10 @@ class TestRule8HeadingCertificate:
 
     def test_a_passed_verdict_whose_heading_certificate_is_missing_is_refused(self, tmp_path):
         run, stage_dir = self._trunk(tmp_path)
-        (stage_dir / "stance_heading_report.json").unlink()
-        with pytest.raises(AncestorReuseError, match=r"stance_heading_report\.json is absent or unreadable.*rule 8"):
+        (stage_dir / "hold_heading_report.json").unlink()
+        with pytest.raises(AncestorReuseError, match=r"hold_heading_report\.json is absent or unreadable.*rule 8"):
             self._find_heading(run)
-        (stage_dir / "stance_heading_report.json").write_text("{truncated", encoding="utf-8")
+        (stage_dir / "hold_heading_report.json").write_text("{truncated", encoding="utf-8")
         with pytest.raises(AncestorReuseError, match="absent or unreadable"):
             self._find_heading(run)
 
@@ -1543,7 +1543,7 @@ class TestRule8HeadingCertificate:
         assert "heading -90" in str(excinfo.value)
         # A certificate edited after judging: one fall at -90 under a clean flag that says it stood.
         run, stage_dir = self._trunk(tmp_path / "edited")
-        path = stage_dir / "stance_heading_report.json"
+        path = stage_dir / "hold_heading_report.json"
         certificate = json.loads(path.read_text(encoding="utf-8"))
         certificate["headings"][0]["episode_evidence"][0]["length"] = 75
         path.write_text(json.dumps(certificate), encoding="utf-8")

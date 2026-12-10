@@ -138,13 +138,13 @@ function formatGate(gate: AdvancementGate): string {
     return recoveryCriteria.join('; ');
   }
   // A hold_quality/v2 verdict is produced once, post-stage, from the
-  // floor-truth stance_gate_report.json rolled on the handoff pair at the
+  // floor-truth hold_gate_report.json rolled on the handoff pair at the
   // certification panel seeds; the in-training manager refuses the kind, so
   // the consecutive-passes tail is not rendered. Every declared per-episode
   // criterion is listed under its TOML key, in the gate's order; both rails
   // read "reward rail" so the generic path's "reward ≥ " stays unique to it.
   if (gate.gateKind === 'hold_quality/v2') {
-    const lcb = requireCriterion(gate, gate.minCleanStanceLcb, 'min_clean_stance_lcb').toLocaleString();
+    const lcb = requireCriterion(gate, gate.minCleanStanceLcb, 'min_clean_hold_lcb').toLocaleString();
     const settle = requireCriterion(gate, gate.settleSteps, 'settle_steps').toLocaleString();
     const stanceCriteria = [
       `clean hold episodes LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} episodes (settle ${settle} steps)`,
@@ -164,18 +164,18 @@ function formatGate(gate: AdvancementGate): string {
       stanceCriteria.push(`reward rail ≥ ${gate.minAverageRewardStatueRatio.toLocaleString()} × the statue's`);
     }
     stanceCriteria.push(
-      'verdict from the floor-truth stance_gate_report.json on the handoff pair (post-stage; fail-closed when absent)',
+      'verdict from the floor-truth hold_gate_report.json on the handoff pair (post-stage; fail-closed when absent)',
     );
     return stanceCriteria.join('; ');
   }
   // A hold_quality_heading/v1 verdict (the six-heading certificate) is
-  // produced once, post-stage, from stance_heading_report.json: the v2
+  // produced once, post-stage, from hold_heading_report.json: the v2
   // criteria at every heading of the fixed whole-scene grid, each heading's
   // full v2 decision, and the bound on seeds clean at every heading, so
-  // min_eval_episodes and min_clean_stance_lcb read as both the per-heading
+  // min_eval_episodes and min_clean_hold_lcb read as both the per-heading
   // and the grouped panel. No consecutive-passes tail, as for v2.
   if (gate.gateKind === 'hold_quality_heading/v1') {
-    const lcb = requireCriterion(gate, gate.minCleanStanceLcb, 'min_clean_stance_lcb').toLocaleString();
+    const lcb = requireCriterion(gate, gate.minCleanStanceLcb, 'min_clean_hold_lcb').toLocaleString();
     const settle = requireCriterion(gate, gate.settleSteps, 'settle_steps').toLocaleString();
     const headingCriteria = [
       `seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} seeds (settle ${settle} steps)`,
@@ -200,7 +200,7 @@ function formatGate(gate: AdvancementGate): string {
       );
     }
     headingCriteria.push(
-      'handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading stance_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)',
+      'handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)',
     );
     return headingCriteria.join('; ');
   }

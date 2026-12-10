@@ -113,7 +113,7 @@ def refuse_output_inside_run(out_dir: str | Path, inputs: Sequence[str | Path | 
     reads (``None`` entries are skipped); one inside a ``models/`` directory
     also protects that directory's stage directory, by the layout, for a run
     without ``provenance.json``: a report there can replace the stage's own
-    evidence (``stance_gate_report.json`` is what the gate judge and
+    evidence (``hold_gate_report.json`` is what the gate judge and
     ``backfill_gate_verdict.py`` read).  Reads only; raises
     :class:`ResultBundleError`.
     """

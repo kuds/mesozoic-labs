@@ -56,7 +56,7 @@ gate_kind = "hold_quality/v2"
 # --species triceratops_horridus --embodiment anatomical --zero-action --seed 3042
 timesteps = 11000000
 min_eval_episodes = 40
-min_clean_stance_lcb = 0.80
+min_clean_hold_lcb = 0.80
 min_full_horizon_fraction = 0.95
 settle_steps = 75
 min_all_feet_support = 0.98

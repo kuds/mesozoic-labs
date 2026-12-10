@@ -264,7 +264,7 @@ def _record_choice(
 
 
 def stance_certificate_episodes(curriculum: Mapping[str, Any]) -> int:
-    """The six-heading certificate's seeds per heading: ``stance_report_episodes``, else ``min_eval_episodes``.
+    """The six-heading certificate's seeds per heading: ``hold_report_episodes``, else ``min_eval_episodes``.
 
     The count ``stage_artifacts`` rolls the certificate with, so the
     selection grid ranks candidates on the panel size the gate certifies at.
@@ -272,7 +272,7 @@ def stance_certificate_episodes(curriculum: Mapping[str, Any]) -> int:
     from ..curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
 
     declared = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE))
-    report = curriculum.get("stance_report_episodes")
+    report = curriculum.get("hold_report_episodes")
     return declared if report is None else int(report)
 
 
@@ -325,7 +325,7 @@ def choose_stance_heading_handoff(
     episodes = int(plan["episodes"])
     if episodes < 1:
         raise HandoffChoiceError(
-            f"stage {stage} rolls its certificate on {episodes} episodes (stance_report_episodes), so there is no "
+            f"stage {stage} rolls its certificate on {episodes} episodes (hold_report_episodes), so there is no "
             "grid to choose its handoff on"
         )
     certification = [PUBLICATION_SEED_START + index for index in range(episodes)]

@@ -13,7 +13,7 @@ A stage that declares ``hold_quality/v2`` (decision D-D23) is scored by
 :mod:`~environments.shared.curriculum.stance_gate_v2` instead: the same
 rollout with the floor-truth recorder (``environments.shared.gait``)
 attached, a statue panel on the same seeds when the gate's statue-relative
-criteria need one, and a ``mesozoic.stance-gate-report/v5`` report that
+criteria need one, and a ``mesozoic.hold-gate-report/v6`` report that
 records what scored it, under which thresholds and measurement, for which
 handoff pair -- everything ``reporting.gates`` checks before it re-derives
 the verdict.  Probes on such a stage stay v1-shaped and unrecorded.
@@ -23,9 +23,9 @@ certified by :func:`build_stance_heading_report` instead: the v2 panel and
 its statue panel rolled at each heading of the fixed whole-scene grid
 (:data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`),
 scored by :mod:`~environments.shared.curriculum.stance_heading_gate` into a
-``mesozoic.stance-heading-report/v2`` certificate and its
-``stance_heading_panel_selected.csv``.  Such a stage writes no
-``stance_gate_report.*``; its probes annotate the certificate's 0 degree
+``mesozoic.hold-heading-report/v3`` certificate and its
+``hold_heading_panel_selected.csv``.  Such a stage writes no
+``hold_gate_report.*``; its probes annotate the certificate's 0 degree
 cell (:func:`heading_zero_panel`).
 
 It lives in the reporting package because the training pipeline emits the
@@ -829,12 +829,12 @@ def _roll_episodes(
 #: report among them); the number is the REPORT's revision, not the gate
 #: kind's.  /v4 since decision D-D33 (the report names its model by
 #: ``species`` and ``embodiment``): /v3 already named the v2 kind's report.
-REPORT_SCHEMA = "mesozoic.stance-gate-report/v4"
+REPORT_SCHEMA = "mesozoic.hold-gate-report/v7"
 
 #: A report that scored ``hold_quality/v2`` (decision D-D23) has another
 #: shape (per-episode floor-truth rows, the measurement manifest, the handoff
 #: digests, the statue block) and its own revision,
-#: ``stance_gate_v2.STANCE_V2_REPORT_SCHEMA`` = ``mesozoic.stance-gate-report/v5``.
+#: ``stance_gate_v2.STANCE_V2_REPORT_SCHEMA`` = ``mesozoic.hold-gate-report/v6``.
 
 
 def _low_pass_predict(predict: Any, cutoff_hz: float, control_dt: float) -> Any:
@@ -1211,7 +1211,7 @@ def build_stance_gate_report(
     A stage declaring ``hold_quality/v2`` is scored under THAT kind
     (:func:`_stance_v2_report`): strict thresholds, the floor-truth recorder
     on the panel, a statue panel on the same seeds when a statue-relative
-    criterion is declared, and a ``mesozoic.stance-gate-report/v5`` report
+    criterion is declared, and a ``mesozoic.hold-gate-report/v6`` report
     that records which code scored it (``scored_gate_kind``), the handoff
     digests and the measurement manifest, so the judge can refuse a report
     that does not describe this gate, this checkpoint or this measurement.
@@ -1640,10 +1640,10 @@ def _stance_v2_report(
 #: single ``is not None`` test, and a second probe added beside it would have
 #: silently inherited the certification filenames.
 _PROBE_MARKERS: dict[str, str] = {
-    "filter_actions_hz": "stance_gate_probe_filtered",
-    "hold_constant": "stance_gate_probe_constant",
-    "impulse": "stance_gate_probe_impulse",
-    "spawn_yaw": "stance_gate_probe_heading",
+    "filter_actions_hz": "hold_gate_probe_filtered",
+    "hold_constant": "hold_gate_probe_constant",
+    "impulse": "hold_gate_probe_impulse",
+    "spawn_yaw": "hold_gate_probe_heading",
 }
 
 
@@ -1886,7 +1886,7 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
         f"task                {report.get('task_sha256')}",
         "",
         f"clean episodes         {result['n_clean']:4d} / {n}   LCB95 {_fmt(result['clean_lcb'], '.4f')}   "
-        f"(>= {float(thresholds['min_clean_stance_lcb']):.4f}, min_eval_episodes "
+        f"(>= {float(thresholds['min_clean_hold_lcb']):.4f}, min_eval_episodes "
         f"{thresholds['min_eval_episodes']})",
         f"full_horizon_fraction  {_fmt(result['full_horizon_fraction'], '9.4f')}",
         f"reward                 {metrics['reward_mean']:9.1f} +/- {metrics['reward_std']:.1f}",
@@ -2005,7 +2005,7 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     ``stage_summary.txt``, and the JSON is what later tooling can read without
     parsing prose.
 
-    Three forms, and the third is load-bearing. ``stance_panel_selected.csv``
+    Three forms, and the third is load-bearing. ``hold_panel_selected.csv``
     is the per-episode duty evidence ``result_bundle.evidence`` needs to
     certify a hold-gated stage: it used to refuse such bundles outright
     because ``evaluation_selected.csv`` records reward and length but no duty,
@@ -2024,7 +2024,7 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     """
     if report.get("schema") == STANCE_HEADING_REPORT_SCHEMA:
         # Decision 7 of 2026-10-11 (D-D32): a heading-kind stage writes its certificate's files only, never a
-        # stance_gate_report.* or stance_panel_selected.csv a reader could take for a yaw-zero verdict.
+        # hold_gate_report.* or hold_panel_selected.csv a reader could take for a yaw-zero verdict.
         raise ValueError(
             "a six-heading certificate is written by write_stance_heading_report, not as a hold gate report"
         )
@@ -2033,13 +2033,13 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     # A filtered rollout scored a MODIFIED policy, so it gets its own filenames
     # and never the certification ones. Derived here rather than passed in so a
     # caller cannot land a probe on top of the real verdict by forgetting an
-    # argument -- and `stance_panel_selected.csv` is skipped entirely below,
+    # argument -- and `hold_panel_selected.csv` is skipped entirely below,
     # because that file is the per-episode evidence `result_bundle.evidence`
     # certifies a hold-gated stage from. Writing a filtered panel there would
     # certify a policy that was never run.
     stem = probe_stem(report)
     probe = stem is not None
-    stem = stem or "stance_gate_report"
+    stem = stem or "hold_gate_report"
     text_path = directory / f"{stem}.txt"
     json_path = directory / f"{stem}.json"
     atomic_write_text(text_path, render_stance_gate_report(report) + "\n")
@@ -2523,7 +2523,7 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
         f"gate                {report.get('gate_sha256')}",
         "",
         f"seeds clean at every heading   {result['n_clean_seeds']:4d} / {result['n_seeds']}   LCB95 "
-        f"{_fmt(result['clean_seed_lcb'], '.4f')}   (>= {float(thresholds['min_clean_stance_lcb']):.4f}, "
+        f"{_fmt(result['clean_seed_lcb'], '.4f')}   (>= {float(thresholds['min_clean_hold_lcb']):.4f}, "
         f"min_eval_episodes {thresholds['min_eval_episodes']}: the statistic)",
     ]
     pooled = result.get("pooled_episodes") or {}
@@ -2578,11 +2578,11 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
 def write_stance_heading_report(stage_dir: "str | Path", report: dict[str, Any]) -> dict[str, Path]:
     """Write the certificate beside the stage's other artifacts: the text, the JSON, then the grid CSV.
 
-    ``stance_heading_report.{txt,json}`` and ``stance_heading_panel_selected.csv``,
+    ``hold_heading_report.{txt,json}`` and ``hold_heading_panel_selected.csv``,
     each atomically, in that order: the CSV is publication's evidence, so a
     write that stops part-way leaves a certificate publication refuses for
     want of it -- never a CSV without the report it came from.  Never
-    ``stance_gate_report.*`` or ``stance_panel_selected.csv``.
+    ``hold_gate_report.*`` or ``hold_panel_selected.csv``.
     """
     if report.get("schema") != STANCE_HEADING_REPORT_SCHEMA:
         raise ValueError(f"not a {STANCE_HEADING_REPORT_SCHEMA} certificate ({report.get('schema')!r})")
@@ -2613,7 +2613,7 @@ def write_action_filter_sweep(
     bandwidth to stand (issue #491), and a future policy that reaches the
     horizon at a low cutoff is one that could survive a real actuator.
 
-    Deliberately does not write ``stance_panel_selected.csv``: that file is the
+    Deliberately does not write ``hold_panel_selected.csv``: that file is the
     per-episode evidence a hold-gated bundle is certified from, and none of
     these panels scored the policy that would be certified.
     """
@@ -2677,8 +2677,8 @@ def write_action_filter_sweep(
         "passes essentially untouched, so a short episode means the policy depends on",
         "content well above the frequency band the task itself requires.",
     ]
-    text_path = directory / "stance_gate_probe_filtered.txt"
-    json_path = directory / "stance_gate_probe_filtered.json"
+    text_path = directory / "hold_gate_probe_filtered.txt"
+    json_path = directory / "hold_gate_probe_filtered.json"
     atomic_write_text(text_path, "\n".join(lines) + "\n")
     atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
     return {"action_filter_sweep_txt": text_path, "action_filter_sweep_json": json_path}
@@ -2714,7 +2714,7 @@ def render_constant_hold_probe(reports: list[dict[str, Any]], *, probe_episodes:
     switch falls and the ramped one stands, the transient was the cause and
     neither row says anything about the pose.
 
-    Deliberately does not write ``stance_panel_selected.csv``: no row here
+    Deliberately does not write ``hold_panel_selected.csv``: no row here
     scored the policy that would be certified.
     """
     rows = [
@@ -3345,16 +3345,16 @@ def write_impulse_probe(
     directory = Path(stage_dir)
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_impulse_probe(policy_reports, statue_reports, probe_episodes=probe_episodes)
-    text_path = directory / "stance_gate_probe_impulse.txt"
-    json_path = directory / "stance_gate_probe_impulse.json"
+    text_path = directory / "hold_gate_probe_impulse.txt"
+    json_path = directory / "hold_gate_probe_impulse.json"
     atomic_write_text(text_path, text)
     atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
     return {"impulse_probe_txt": text_path, "impulse_probe_json": json_path}
 
 
 #: The heading probe's JSON file and the schema it declares (``write_heading_probe``).
-HEADING_PROBE_JSON = "stance_heading_probe.json"
-HEADING_PROBE_SCHEMA = "mesozoic.stance-heading-probe/v1"
+HEADING_PROBE_JSON = "hold_heading_probe.json"
+HEADING_PROBE_SCHEMA = "mesozoic.hold-heading-probe/v2"
 
 #: The full-horizon fraction below which a whole-scene heading-probe row warns: v2's
 #: per-panel rail (``min_full_horizon_fraction``, 0.95 on every v2 hold stage).  Warn only,
@@ -3493,7 +3493,7 @@ def write_heading_probe(
     directory = Path(stage_dir)
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_heading_probe(policy_reports, statue_reports, probe_episodes=probe_episodes)
-    text_path = directory / "stance_heading_probe.txt"
+    text_path = directory / "hold_heading_probe.txt"
     json_path = directory / HEADING_PROBE_JSON
     atomic_write_text(text_path, text)
     atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
@@ -3602,7 +3602,7 @@ def declares_heading_probe(curriculum: Any) -> bool:
         return False
     if curriculum.get("gate_kind") == STANCE_HEADING_GATE_KIND:
         return False
-    raw = curriculum.get("stance_probe_spawn_yaw_deg")
+    raw = curriculum.get("hold_probe_spawn_yaw_deg")
     values: list[Any] = list(raw) if isinstance(raw, (list, tuple)) else [raw]
     for value in values:
         try:
@@ -3674,7 +3674,7 @@ def stage_heading_certificate_warnings(
     """One warning unless *stage_dir*'s six-heading certificate re-derives to a pass under *curriculum*.  Never raises.
 
     The handoff warning of a stage that declares ``hold_quality_heading/v1``
-    (D-D32), in place of the probe's: ``stance_heading_report.json`` judged
+    (D-D32), in place of the probe's: ``hold_heading_report.json`` judged
     through ``reporting.gates._stance_heading_stage_gate`` (admission, then
     the re-derivation from every (seed, heading) row) under the block the
     stage recorded.  Empty when it passes; otherwise one message naming
@@ -3904,14 +3904,14 @@ def write_constant_hold_ablation(
 ) -> dict[str, Path]:
     """Write the release ablation beside the stage's other artifacts.
 
-    Its own filenames, and never ``stance_panel_selected.csv`` -- same
+    Its own filenames, and never ``hold_panel_selected.csv`` -- same
     discipline as the other two probes, for the same reason.
     """
     directory = Path(stage_dir)
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_constant_hold_ablation(reports, probe_episodes=probe_episodes)
-    text_path = directory / "stance_gate_probe_release.txt"
-    json_path = directory / "stance_gate_probe_release.json"
+    text_path = directory / "hold_gate_probe_release.txt"
+    json_path = directory / "hold_gate_probe_release.json"
     atomic_write_text(text_path, text)
     atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_ablation_txt": text_path, "constant_hold_ablation_json": json_path}
@@ -3922,15 +3922,15 @@ def write_constant_hold_probe(
 ) -> dict[str, Path]:
     """Write the constant-hold probe beside the stage's other artifacts.
 
-    Its own filenames, and never ``stance_panel_selected.csv`` -- the same
+    Its own filenames, and never ``hold_panel_selected.csv`` -- the same
     discipline the filtered probe follows, for the same reason: no row here
     scored the policy a bundle would be certified from.
     """
     directory = Path(stage_dir)
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_constant_hold_probe(reports, probe_episodes=probe_episodes)
-    text_path = directory / "stance_gate_probe_constant.txt"
-    json_path = directory / "stance_gate_probe_constant.json"
+    text_path = directory / "hold_gate_probe_constant.txt"
+    json_path = directory / "hold_gate_probe_constant.json"
     atomic_write_text(text_path, text)
     atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_probe_txt": text_path, "constant_hold_probe_json": json_path}
@@ -4103,7 +4103,7 @@ def constant_hold_variants(
     ]
 
 
-#: Column order of ``stance_panel_selected.csv``.  ``unsupported_duty`` is
+#: Column order of ``hold_panel_selected.csv``.  ``unsupported_duty`` is
 #: empty for an episode whose duty could not be measured (one shorter than the
 #: settling window); the auditor treats empty as unmeasured rather than zero,
 #: because zero is the statue's value and the best possible score.
@@ -4151,7 +4151,7 @@ def write_stance_panel_evidence(stage_dir: "str | Path", report: dict[str, Any])
     # Every row is built before the file is touched, and the table is
     # published atomically: a bad episode or a reclaim leaves the previous
     # file, never a partial one (CU-3; the bytes are unchanged).
-    return atomic_write_csv(Path(stage_dir) / "stance_panel_selected.csv", STANCE_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(Path(stage_dir) / "hold_panel_selected.csv", STANCE_PANEL_FIELDNAMES, rows)
 
 
 def _optional_float_cell(value: Any) -> str | float:
@@ -4204,7 +4204,7 @@ def _write_stance_v2_panel_evidence(stage_dir: Path, report: dict[str, Any]) -> 
         }
         row.update(stamps)
         rows.append(row)
-    return atomic_write_csv(stage_dir / "stance_panel_selected.csv", STANCE_V2_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(stage_dir / "hold_panel_selected.csv", STANCE_V2_PANEL_FIELDNAMES, rows)
 
 
 def _panel_episode_cells(episode: Mapping[str, Any]) -> dict[str, Any]:

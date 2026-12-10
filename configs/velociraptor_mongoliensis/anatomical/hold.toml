@@ -394,7 +394,7 @@ timesteps = 11000000
 min_eval_episodes = 40                   # The panel the bound is specified at (seeds 3042-3081, D-B17). At n = 40
                                          # the bound is 0.928 at 40 clean, 0.887 at 39, 0.851 at 38, 0.817 at 37
                                          # and 0.786 at 36.
-min_clean_stance_lcb = 0.80              # Admits 37/40 and refuses 36/40 (the gait plan's GQ-7 (a), as on trex).
+min_clean_hold_lcb = 0.80              # Admits 37/40 and refuses 36/40 (the gait plan's GQ-7 (a), as on trex).
 settle_steps = 100                       # Splits each episode: the max_settle_* bars read steps 10-99 (after the
                                          # 0.1 s spawn grace), every other bar steps 100-999. Measured on the r3
                                          # statue: both feet are down by step 5, the floor force is within 10% BW
@@ -657,6 +657,6 @@ hop_watch_after_timesteps = 7000000      # = ent_coef_decay_timesteps in [ppo], 
 hop_watch_stop = true                    # Stop rather than warn: a seed still hopping when its entropy has run out
                                          # did not escape on the T-Rex's r8. Restart it on a new seed; a stop
                                          # certifies nothing.
-# stance_probe_spawn_yaw_deg (the report-only heading probe, D-D27, turned on 2026-10-11) is not declared: the
+# hold_probe_spawn_yaw_deg (the report-only heading probe, D-D27, turned on 2026-10-11) is not declared: the
 # six-heading certificate above rolls every seed at every heading, and config load refuses the key beside it
 # (D-D32). The r3 statue stood 8/8 on every row of the probe.

@@ -370,7 +370,7 @@ class TestJudge:
     @pytest.mark.parametrize(
         ("edit", "expected"),
         [
-            (lambda r: r.update(schema="mesozoic.stance-gate-report/v5"), "has schema"),
+            (lambda r: r.update(schema="mesozoic.hold-gate-report/v6"), "has schema"),
             (lambda r: r.update(scored_gate_kind="hold_quality/v2"), "was scored by"),
             (lambda r: r.update(protocol="command_panel/v0"), "protocol"),
             (lambda r: r.update(policy_deterministic=False), "policy_deterministic"),

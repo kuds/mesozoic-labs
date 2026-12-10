@@ -437,7 +437,7 @@ def _validate_stance_panel_evidence(
     """Re-derive the hold verdict from the panel's per-episode measurements.
 
     Deliberately recomputes rather than reading the verdict recorded in
-    ``stance_gate_report.json``.  The whole point of an evidence file is that
+    ``hold_gate_report.json``.  The whole point of an evidence file is that
     the published claim is reproducible from the episodes behind it; trusting
     a stored ``passed`` would certify the summary rather than the measurement,
     and a summary is exactly what cannot be re-checked.
@@ -581,7 +581,7 @@ def _validate_stance_v2_panel_evidence(
 
     The v2 twin of :func:`_validate_stance_panel_evidence`, and stricter on
     the binding: the published claim must be reproducible from
-    ``stance_panel_selected.csv`` alone, and those rows must be shown to
+    ``hold_panel_selected.csv`` alone, and those rows must be shown to
     describe the published policy.  Refused:
 
     * an absent file, a v1 panel file (it lacks the v2 columns), or any row
@@ -768,7 +768,7 @@ def _validate_stance_heading_panel_evidence(
     """Re-derive a six-heading certificate's pass (``hold_quality_heading/v1``, D-D32) from its grid CSV alone.
 
     The certificate twin of :func:`_validate_stance_v2_panel_evidence`: the
-    published claim must be reproducible from ``stance_heading_panel_selected.csv``
+    published claim must be reproducible from ``hold_heading_panel_selected.csv``
     -- never the report's recorded ``passed`` -- and those rows must describe
     the published policy on the registered seeds at every heading.  Refused:
 
@@ -1413,7 +1413,7 @@ def validate_evaluation_evidence(
                     f"(stage {stage}): the hold panel rows are bound to that seed block"
                 )
             _validate_stance_panel_evidence(
-                find_stage_dir(run_path, stage) / "stance_panel_selected.csv",
+                find_stage_dir(run_path, stage) / "hold_panel_selected.csv",
                 curriculum,
                 # `save_stage_config` names the env block `reward_weights`;
                 # `env_kwargs` is the in-memory name the same dict carries.
@@ -1435,7 +1435,7 @@ def validate_evaluation_evidence(
                 )
             recorded_task = config_value.get("task_fingerprint")
             _validate_stance_v2_panel_evidence(
-                find_stage_dir(run_path, stage) / "stance_panel_selected.csv",
+                find_stage_dir(run_path, stage) / "hold_panel_selected.csv",
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
                 stage=stage,

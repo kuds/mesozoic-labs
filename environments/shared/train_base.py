@@ -3092,12 +3092,12 @@ CURRICULUM_MANAGER_JUDGED_BY = "train_base.train_curriculum/CurriculumManager"
 #: the floor-truth hold report rolled on the node's handoff pair at the
 #: certification panel seeds -- the same report and judge
 #: ``generate_stage_artifacts`` uses, reached from the CLI.
-STANCE_V2_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_gate_report"
+STANCE_V2_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/hold_gate_report"
 
 #: The same for a ``hold_quality_heading/v1`` node (decision D-D32): the
 #: post-training judgement of the six-heading certificate rolled on the
 #: node's handoff pair, through the same report writer and judge.
-STANCE_HEADING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_heading_report"
+STANCE_HEADING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/hold_heading_report"
 
 
 def _post_training_stance_verdict(
@@ -4168,7 +4168,7 @@ def _record_stage_result(
         judged = stance_result or {}
         result_row.update(
             {
-                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_stance_lcb", ""),
+                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_hold_lcb", ""),
                 "stance_eval_episodes": cur_kwargs.get("min_eval_episodes", ""),
                 "stance_clean_count": judged.get("stance_clean_count", ""),
                 "stance_clean_lcb": judged.get("stance_clean_lcb", ""),
@@ -4180,7 +4180,7 @@ def _record_stage_result(
         judged = stance_result or {}
         result_row.update(
             {
-                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_stance_lcb", ""),
+                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_hold_lcb", ""),
                 "stance_eval_episodes": cur_kwargs.get("min_eval_episodes", ""),
                 "stance_heading_clean_seeds": judged.get("stance_heading_clean_seeds", ""),
                 "stance_heading_clean_seed_lcb": judged.get("stance_heading_clean_seed_lcb", ""),

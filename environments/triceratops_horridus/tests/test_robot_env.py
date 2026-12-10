@@ -392,7 +392,7 @@ def test_the_stance_gate_is_the_kind_the_four_foot_check_chose_with_its_bars():
 #: patience a count of 10).
 STANCE_BARS = {
     "min_eval_episodes": 40,
-    "min_clean_stance_lcb": 0.80,
+    "min_clean_hold_lcb": 0.80,
     "min_all_feet_support": 0.98,
     "max_touchdown_rate": 0.25,
     "max_actuator_saturation_fraction": 0.10,

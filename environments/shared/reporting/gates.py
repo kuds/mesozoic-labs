@@ -16,7 +16,7 @@ inline and knew nothing about ``gate_kind``; when T-Rex stage 1 moved to
 silently degraded to *reward alone* — the one criterion the zero-action statue
 clears by 68%, and the exact reading the hold gate exists to refute.  Run
 ``20260802_203215`` advanced to stage 2 with ``publication_gate_passed = True``
-recorded beside a ``stance_gate_report.txt`` reading ``GATE: FAIL`` at 10.6x
+recorded beside a ``hold_gate_report.txt`` reading ``GATE: FAIL`` at 10.6x
 the duty ceiling.
 
 So this function is the only implementation, it dispatches on the declared
@@ -49,7 +49,7 @@ rows through
 and must agree with the recorded one -- a report that cannot be re-derived
 is refused, never judged a FAIL.
 ``hold_quality_heading/v1`` (the six-heading certificate, decision D-D32)
-is judged from the stage's ``stance_heading_report.json`` the same way --
+is judged from the stage's ``hold_heading_report.json`` the same way --
 :func:`stance_heading_report_refusals` binds it like a v2 report and to its
 protocol, grid, seed list, determinism, frozen normalization and gate
 digest, and the verdict is re-derived from every (seed, heading) row through
@@ -198,7 +198,7 @@ def _recorded_stance_v2_gate(
 
     Each evaluation needs ``stance_clean_count`` and ``n_stance_samples``
     (the scalars an in-training screen would record); the binomial bound
-    over them must clear ``min_clean_stance_lcb`` at ``n_stance_samples >=
+    over them must clear ``min_clean_hold_lcb`` at ``n_stance_samples >=
     min_eval_episodes``, ``required_consecutive`` times in a row.  This is a
     reading of the RECORDED history only, so it is never a certificate: the
     v2 verdict is the post-stage report's, and the statue-relative criteria
@@ -231,7 +231,7 @@ def _recorded_stance_v2_gate(
             incomplete = True
             consecutive = 0
             continue
-        passes = n >= thresholds.min_eval_episodes and binomial_lcb(k, n) >= thresholds.min_clean_stance_lcb
+        passes = n >= thresholds.min_eval_episodes and binomial_lcb(k, n) >= thresholds.min_clean_hold_lcb
         consecutive = consecutive + 1 if passes else 0
         if consecutive >= thresholds.required_consecutive:
             return True
@@ -881,9 +881,9 @@ def stance_heading_report_refusals(
     only ever a certificate whose rows re-derive cleanly to a failing
     verdict.  Refused, each by name:
 
-    * no certificate; a ``hold_quality/v2`` report (``mesozoic.stance-gate-report/v5``),
+    * no certificate; a ``hold_quality/v2`` report (``mesozoic.hold-gate-report/v6``),
       which certifies yaw zero only and cannot be promoted; the report-only
-      heading probe (``mesozoic.stance-heading-probe/v1``); any other schema;
+      heading probe (``mesozoic.hold-heading-probe/v2``); any other schema;
     * everything a v2 report is refused for
       (:func:`_stance_report_identity_refusals`,
       :func:`_stance_report_stage_refusals`): the scored and declared kind,
@@ -2054,10 +2054,10 @@ def evaluate_stage_gate(
             ``best_eval_*`` and then the live-eval means).
         stage: Stage identifier, used only in failure messages.
         stance_report: The hold gate report dict produced for this stage
-            (``mesozoic.stance-gate-report/v4`` for ``hold_quality/v1``,
+            (``mesozoic.hold-gate-report/v7`` for ``hold_quality/v1``,
             ``/v5`` for ``hold_quality/v2`` -- the report revisions, bumped
             from /v2 and /v3 by decision D-D33, not the kinds -- the
-            ``mesozoic.stance-heading-report/v2`` certificate for
+            ``mesozoic.hold-heading-report/v3`` certificate for
             ``hold_quality_heading/v1``), required by every hold kind
             and ignored by every other kind.
         stage_dir: The stage's own directory, required by

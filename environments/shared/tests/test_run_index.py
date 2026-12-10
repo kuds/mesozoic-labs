@@ -97,18 +97,18 @@ REAL_STAGE_FILES = (
     "progress.json",
     "stage_config.json",
     "stage_summary.txt",
-    "stance_gate_probe_filtered.json",
-    "stance_gate_probe_filtered.txt",
-    "stance_gate_probe_impulse.json",
-    "stance_gate_probe_impulse.txt",
-    "stance_gate_report.json",
-    "stance_gate_report.txt",
-    "stance_heading_panel_selected.csv",
-    "stance_heading_probe.json",
-    "stance_heading_probe.txt",
-    "stance_heading_report.json",
-    "stance_heading_report.txt",
-    "stance_panel_selected.csv",
+    "hold_gate_probe_filtered.json",
+    "hold_gate_probe_filtered.txt",
+    "hold_gate_probe_impulse.json",
+    "hold_gate_probe_impulse.txt",
+    "hold_gate_report.json",
+    "hold_gate_report.txt",
+    "hold_heading_panel_selected.csv",
+    "hold_heading_probe.json",
+    "hold_heading_probe.txt",
+    "hold_heading_report.json",
+    "hold_heading_report.txt",
+    "hold_panel_selected.csv",
     "task_fingerprint.json",
     "tensorboard/PPO_1/events.out.tfevents.1795744964.vm.1270.0",
     "train_episodes.csv",
@@ -121,10 +121,10 @@ OTHER_STAGE_FILES = (
     "gate_resolution.json",
     "recovery_policy_panel_policy.csv",
     "widen_report.json",
-    "stance_gate_probe_constant.txt",
-    "stance_gate_probe_constant.json",
-    "stance_gate_probe_release.txt",
-    "stance_gate_probe_release.json",
+    "hold_gate_probe_constant.txt",
+    "hold_gate_probe_constant.json",
+    "hold_gate_probe_release.txt",
+    "hold_gate_probe_release.json",
     "models/stage1_100000_steps.zip",
     "models/stage1_vecnormalize_100000_steps.pkl",
     # The retired in-run K3 panel's files, which the three stance6_r10LTSB screen runs keep.
@@ -281,9 +281,9 @@ def test_every_file_a_real_stage_and_run_hold_is_classified(model_id):
     assert not [path for path, (_, role) in classified.items() if role == run_index.UNCLASSIFIED]
     assert {role for _, role in classified.values()} <= set(run_index.ROLES)
     assert classified[f"{stage}/gate_verdict.json"] == ("hold", "verdict")
-    assert classified[f"{stage}/stance_heading_report.txt"] == ("hold", "certificate")
-    assert classified[f"{stage}/stance_heading_panel_selected.csv"] == ("hold", "evidence")
-    assert classified[f"{stage}/stance_gate_probe_impulse.txt"] == ("hold", "probe")
+    assert classified[f"{stage}/hold_heading_report.txt"] == ("hold", "certificate")
+    assert classified[f"{stage}/hold_heading_panel_selected.csv"] == ("hold", "evidence")
+    assert classified[f"{stage}/hold_gate_probe_impulse.txt"] == ("hold", "probe")
     assert classified[f"{stage}/models/robust_best_model_vecnorm.pkl"] == ("hold", "normalization")
     assert classified[f"{stage}/models/stage1_vecnormalize_64_steps.pkl"] == ("hold", "normalization")
     assert classified[f"{stage}/models/stage1_final.zip"] == ("hold", "checkpoint")
@@ -783,9 +783,9 @@ def test_an_ancestor_record_beside_the_runs_own_stage_directory_stands_for_the_n
     _judged_run(run_dir, model_id, (1,), failed=(1,) if own_stance == "failed" else ())
     own = run_dir / "01_hold"
     # What would make the page read the stage directory: a certificate and a declared probe it lacks.
-    (own / "stance_gate_report.txt").write_text("GATE: FAIL\n", encoding="utf-8")
+    (own / "hold_gate_report.txt").write_text("GATE: FAIL\n", encoding="utf-8")
     config = json.loads((own / "stage_config.json").read_text(encoding="utf-8"))
-    config["curriculum_kwargs"].update(gate_kind="hold_quality/v1", stance_probe_hold_constant=True)
+    config["curriculum_kwargs"].update(gate_kind="hold_quality/v1", hold_probe_hold_constant=True)
     (own / "stage_config.json").write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _publish(_namespace(run_dir, model_id, "locomote", configs))
     capsys.readouterr()
@@ -803,7 +803,7 @@ def test_an_ancestor_record_beside_the_runs_own_stage_directory_stands_for_the_n
         f"`01_hold/` (its verdict there: {verdict}) stays in the run but is not published; this page reads nothing "
         "else from it."
     ) in page
-    assert "`hold` failed its gate" not in page and "stance_gate_report.txt:" not in page
+    assert "`hold` failed its gate" not in page and "hold_gate_report.txt:" not in page
     assert "its stage_config.json declares the" not in page and "01_hold/gate_verdict.json names" not in page
     [row] = [row for row in run_index.build_model_index(model_dir) if row["run_id"] == run_dir.name]
     assert row["state"] == "complete" and row["passed"] == ["locomote"] and row["certified"] == ["locomote"]
@@ -1095,9 +1095,9 @@ def test_a_stranded_stage_names_no_command_that_rolls_its_probes_again(tmp_path)
         TYRANNOSAURUS_REX,
         1,
         passed=True,
-        curriculum={**HEADING_CURRICULUM, "stance_probe_hold_constant": True},
+        curriculum={**HEADING_CURRICULUM, "hold_probe_hold_constant": True},
     )
-    (stage_dir / "stance_heading_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
+    (stage_dir / "hold_heading_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
     (stage_dir / "models" / "robust_best_model.zip").unlink()
     _strand(run_dir, TYRANNOSAURUS_REX)
     warnings = run_index.build_run_index(run_dir)["warnings"]
@@ -1271,16 +1271,16 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
     _provenance(run_dir, TYRANNOSAURUS_REX)
     stage_dir = run_dir / "01_hold"
     stage_dir.mkdir()
-    curriculum = {**HEADING_CURRICULUM, "stance_probe_impulse_speeds": [1.0], "stance_probe_hold_constant": True}
+    curriculum = {**HEADING_CURRICULUM, "hold_probe_impulse_speeds": [1.0], "hold_probe_hold_constant": True}
     _verdict(stage_dir, TYRANNOSAURUS_REX, 1, passed=False, curriculum=curriculum)
-    (stage_dir / "stance_heading_report.txt").write_text(
+    (stage_dir / "hold_heading_report.txt").write_text(
         "policy              robust_best_model.zip\n\n"
         "seeds clean at every heading     38 / 40   LCB95 0.7612   (>= 0.8000, min_eval_episodes 40: the statistic)\n"
         "\nthe 0 deg cell in detail:\nclean episodes  40 / 40\n\nGATE: FAIL\n  - clean_seed_lcb 0.7612 < 0.8000\n",
         encoding="utf-8",
     )
-    (stage_dir / "stance_heading_report.json").write_text("not read", encoding="utf-8")
-    (stage_dir / "stance_gate_probe_impulse.txt").write_text(
+    (stage_dir / "hold_heading_report.json").write_text("not read", encoding="utf-8")
+    (stage_dir / "hold_gate_probe_impulse.txt").write_text(
         "PROBE: a lateral impulse applied to the root partway\nthrough each episode.\nmore\n", encoding="utf-8"
     )
     opened: list[str] = []
@@ -1292,16 +1292,16 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
 
     monkeypatch.setattr(Path, "read_text", read_text)
     page = run_index.render_run_report(run_dir)
-    assert "stance_heading_report.json" not in opened
+    assert "hold_heading_report.json" not in opened
     assert (
-        "- `hold` certificate, 01_hold/stance_heading_report.txt: GATE: FAIL; seeds clean at every heading 38 / 40 "
+        "- `hold` certificate, 01_hold/hold_heading_report.txt: GATE: FAIL; seeds clean at every heading 38 / 40 "
         "LCB95 0.7612 (>= 0.8000, min_eval_episodes 40: the statistic)"
     ) in page.replace(
-        "[01_hold/stance_heading_report.txt](<01_hold/stance_heading_report.txt>)",
-        "01_hold/stance_heading_report.txt",
+        "[01_hold/hold_heading_report.txt](<01_hold/hold_heading_report.txt>)",
+        "01_hold/hold_heading_report.txt",
     )
     assert "PROBE: a lateral impulse applied to the root partway through each episode." in page
-    assert "declares the constant hold probe, and it holds no stance_gate_probe_constant.txt." in page
+    assert "declares the constant hold probe, and it holds no hold_gate_probe_constant.txt." in page
     # A command that runs as shown once <model> is set: the model, the stage, the stage's own handoff pair, the
     # probe's option and an --out-dir in reports/, outside the run.
     assert (
@@ -1311,7 +1311,7 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
         "--vecnorm <model>/ppo/20261121_175147/01_hold/models/robust_best_model_vecnorm.pkl --hold-constant "
         "--out-dir <model>/reports/ppo/20261121_175147.probes/01_hold/constant`"
     ) in page
-    assert "stance_gate_probe_impulse.txt." not in page
+    assert "hold_gate_probe_impulse.txt." not in page
     assert "`hold` failed its gate:\n- min_avg_reward: evidence=0.5 threshold=1.0" in page
 
 
@@ -1330,7 +1330,7 @@ def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_pat
     declared = stage_artifacts.declared_stance_probes(curriculum)
     assert declared, "the committed hold stage declares a probe"
     heading = curriculum["gate_kind"] == "hold_quality_heading/v1"
-    certificate = "stance_heading_report.txt" if heading else "stance_gate_report.txt"
+    certificate = "hold_heading_report.txt" if heading else "hold_gate_report.txt"
     command_line = (
         train_base.STANCE_HEADING_POST_TRAINING_JUDGED_BY if heading else train_base.CURRICULUM_MANAGER_JUDGED_BY
     )
@@ -1356,7 +1356,7 @@ def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_pat
             assert f"declares the {run_index._listed(list(declared))} probe" in warning
             # One command per probe, and per cutoff of the filtered-action sweep.
             calls = len(declared) - ("filtered action" in declared)
-            calls += len(stage_artifacts._probe_cutoffs(curriculum.get("stance_probe_filter_hz"), warn=False))
+            calls += len(stage_artifacts._probe_cutoffs(curriculum.get("hold_probe_filter_hz"), warn=False))
             assert warning.count("python -m environments.shared.scripts.stance_gate_report") == calls
             assert "rolls no probe" not in page
 
@@ -1364,11 +1364,11 @@ def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_pat
 # ---------------------------------------------------------------------------------------------- the shared probe rule
 #: A ``[curriculum]`` block's switches for all five probes.
 _EVERY_PROBE = {
-    "stance_probe_filter_hz": [5.0],
-    "stance_probe_hold_constant": True,
-    "stance_probe_release_ablation": True,
-    "stance_probe_impulse_speeds": [1.0],
-    "stance_probe_spawn_yaw_deg": [90.0],
+    "hold_probe_filter_hz": [5.0],
+    "hold_probe_hold_constant": True,
+    "hold_probe_release_ablation": True,
+    "hold_probe_impulse_speeds": [1.0],
+    "hold_probe_spawn_yaw_deg": [90.0],
 }
 _WRITER_LABELS = {
     "_write_filtered_action_probe": "filtered action",
@@ -1430,11 +1430,11 @@ def test_the_declared_probes_are_the_ones_the_stage_rolls(tmp_path, monkeypatch)
             if config["curriculum_kwargs"].get("gate_kind") in STANCE_GATE_KINDS:
                 configs.append(config)
     switches = {
-        "stance_probe_filter_hz": [5.0, "nonsense"],
-        "stance_probe_hold_constant": True,
-        "stance_probe_release_ablation": True,
-        "stance_probe_impulse_speeds": [0.0, 1.0],
-        "stance_probe_spawn_yaw_deg": [0.0, 90.0],
+        "hold_probe_filter_hz": [5.0, "nonsense"],
+        "hold_probe_hold_constant": True,
+        "hold_probe_release_ablation": True,
+        "hold_probe_impulse_speeds": [0.0, 1.0],
+        "hold_probe_spawn_yaw_deg": [0.0, 90.0],
     }
     v1 = {"gate_kind": "hold_quality/v1", "min_eval_episodes": 40}
     configs += [{"curriculum_kwargs": {**v1, key: value}, "env_kwargs": {}} for key, value in switches.items()]
@@ -1477,9 +1477,9 @@ def test_the_runner_calls_every_writer_and_each_writers_switch_decides(tmp_path,
 @pytest.mark.parametrize(
     ("key", "value"),
     (
-        ("stance_probe_filter_hz", ["5 Hz"]),
-        ("stance_probe_impulse_speeds", ["1 m/s"]),
-        ("stance_probe_spawn_yaw_deg", ["ninety"]),
+        ("hold_probe_filter_hz", ["5 Hz"]),
+        ("hold_probe_impulse_speeds", ["1 m/s"]),
+        ("hold_probe_spawn_yaw_deg", ["ninety"]),
     ),
 )
 def test_a_probe_value_that_is_no_number_declares_nothing_and_is_logged_at_stage_end(tmp_path, caplog, key, value):
@@ -1502,7 +1502,7 @@ def test_a_probe_value_that_is_no_number_declares_nothing_and_is_logged_at_stage
             report=_minimal_stance_report(),
         )
     assert f"{key} entry is not a number: {value[0]!r}; ignoring it" in caplog.text
-    assert not list(tmp_path.glob("stance_*probe*")), "nothing is probed"
+    assert not list(tmp_path.glob("hold_*probe*")), "nothing is probed"
 
 
 def test_the_probe_labels_are_the_runners_and_name_the_writers_files(tmp_path, monkeypatch, caplog):
@@ -1654,7 +1654,7 @@ def test_a_report_folder_is_replaced_whole_and_kept_when_a_build_fails(tmp_path,
     # Another tool's output in the folder is carried into the rebuilt one, and named.
     (folder / "stale.txt").write_text("another tool's output", encoding="utf-8")
     (folder / "rerun").mkdir()
-    (folder / "rerun" / "stance_gate_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
+    (folder / "rerun" / "hold_gate_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
     (folder / "report.md").write_text("an older page\n", encoding="utf-8")
     written = run_report.write_run_report(run_dir)
     assert "report" not in written.unchanged and written.kept == ["rerun", "stale.txt"]
@@ -1662,7 +1662,7 @@ def test_a_report_folder_is_replaced_whole_and_kept_when_a_build_fails(tmp_path,
         capsys.readouterr().out
     )
     assert sorted(path.name for path in folder.iterdir()) == ["index.json", "report.md", "rerun", "stale.txt"]
-    assert (folder / "rerun" / "stance_gate_report.txt").read_text(encoding="utf-8") == "GATE: PASS\n"
+    assert (folder / "rerun" / "hold_gate_report.txt").read_text(encoding="utf-8") == "GATE: PASS\n"
     assert (folder / "report.md").read_text(encoding="utf-8").startswith("# Run ppo/")
     kept = _files(folder)
 
@@ -1838,7 +1838,7 @@ def test_each_record_is_read_once_and_an_index_row_reads_less(tmp_path, monkeypa
         run_dir = _run(logs, model_id, run_id=run_id)
         _provenance(run_dir, model_id)
         _verdict(run_dir / "01_hold", model_id, 1, passed=True)
-        (run_dir / "01_hold" / "stance_gate_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
+        (run_dir / "01_hold" / "hold_gate_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
         runs.append(run_dir)
     opened: list[str] = []
     real_read_text = Path.read_text
@@ -1850,10 +1850,10 @@ def test_each_record_is_read_once_and_an_index_row_reads_less(tmp_path, monkeypa
     monkeypatch.setattr(Path, "read_text", read_text)
     run_index.build_run_index(runs[0])
     assert opened.count("provenance.json") == 1 and opened.count("stage_config.json") == 1
-    assert opened.count("stance_gate_report.txt") == 1
+    assert opened.count("hold_gate_report.txt") == 1
     opened.clear()
     run_index.build_model_index(model_id.path(logs))
-    assert opened.count("provenance.json") == 2 and opened.count("stance_gate_report.txt") == 0
+    assert opened.count("provenance.json") == 2 and opened.count("hold_gate_report.txt") == 0
     # A certification-tree row reads each stage's stage_config.json once, for run_exclusions' rules (b) and (d).
     assert opened.count("stage_config.json") == 2 and opened.count("gate_verdict.json") == 2
 
@@ -1892,11 +1892,11 @@ def _unreadable_case(case: str, run_dir: Path, model_id: ModelId) -> str:
         return "provenance.json names no model: "
     if case == "certificate not UTF-8":
         _verdict(stage_dir, model_id, 1, passed=True)
-        (stage_dir / "stance_gate_report.txt").write_bytes(b"\xff\xfeGATE: PASS")
-        return "01_hold/stance_gate_report.txt cannot be read: "
+        (stage_dir / "hold_gate_report.txt").write_bytes(b"\xff\xfeGATE: PASS")
+        return "01_hold/hold_gate_report.txt cannot be read: "
     if case == "certificate a directory":
         _verdict(stage_dir, model_id, 1, passed=True)
-        (stage_dir / "stance_gate_report.txt").mkdir()
+        (stage_dir / "hold_gate_report.txt").mkdir()
         return ""
     if case == "stage config wrong type":
         _verdict(stage_dir, model_id, 1, passed=True)
@@ -1946,7 +1946,7 @@ def test_an_unreadable_or_missing_record_is_a_warning_and_the_report_is_written(
             "--force` (it refuses a run whose bundle is complete)"
         )
     if case == "certificate not UTF-8":
-        assert "certificate, [01_hold/stance_gate_report.txt](<" in page and "): unreadable" in page
+        assert "certificate, [01_hold/hold_gate_report.txt](<" in page and "): unreadable" in page
     assert _files(run_dir) == before, "the run is only read"
     capsys.readouterr()
 

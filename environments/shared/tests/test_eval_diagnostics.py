@@ -2118,7 +2118,7 @@ def test_a_real_evaluation_records_each_models_roll_rails_and_termination_causes
 SCREEN_CURRICULUM = {
     "gate_kind": "hold_quality/v2",
     "min_eval_episodes": 4,
-    "min_clean_stance_lcb": 0.05,
+    "min_clean_hold_lcb": 0.05,
     "settle_steps": 100,
     "min_all_feet_support": 0.5,
     "max_touchdown_rate": 10.0,

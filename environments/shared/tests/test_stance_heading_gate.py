@@ -78,7 +78,7 @@ BLOCK: dict[str, Any] = {
     "gate_schema_version": GATE_SCHEMA_VERSION,
     "gate_kind": STANCE_HEADING_GATE_KIND,
     "min_eval_episodes": 40,
-    "min_clean_stance_lcb": 0.80,
+    "min_clean_hold_lcb": 0.80,
     "settle_steps": 200,
     "min_all_feet_support": 0.98,
     "max_touchdown_rate": 0.25,
@@ -138,7 +138,7 @@ class TestRegistration:
     def test_the_schema_registers_the_kind_with_the_v2_key_sets(self):
         assert STANCE_HEADING_GATE_KIND == "hold_quality_heading/v1"
         # Re-pinned from /v1 when the report began naming the embodiment (decision D-D33).
-        assert STANCE_HEADING_REPORT_SCHEMA == "mesozoic.stance-heading-report/v2"
+        assert STANCE_HEADING_REPORT_SCHEMA == "mesozoic.hold-heading-report/v3"
         assert HEADING_PROTOCOL == "whole_scene_yaw/v1"
         assert GATE_KINDS[STANCE_HEADING_GATE_KIND] == STANCE_HEADING_THRESHOLD_KEYS == STANCE_V2_THRESHOLD_KEYS
         assert gate_schema._REQUIRED_THRESHOLD_KEYS[STANCE_HEADING_GATE_KIND] == STANCE_HEADING_REQUIRED_KEYS
@@ -206,10 +206,10 @@ class TestRegistration:
 
     def test_config_load_refuses_the_report_only_probe_beside_the_certificate(self):
         """Decision 3 of 2026-10-11: the certificate replaces the probe on the stages that declare it."""
-        with pytest.raises(GateSchemaError, match="remove stance_probe_spawn_yaw_deg"):
-            validate_gate_config(1, {**BLOCK, "stance_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]})
+        with pytest.raises(GateSchemaError, match="remove hold_probe_spawn_yaw_deg"):
+            validate_gate_config(1, {**BLOCK, "hold_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]})
         # Under v2 the probe stays a diagnostic (the robot and the velociraptor keep it).
-        v2_block = {**BLOCK, "gate_kind": STANCE_GATE_V2_KIND, "stance_probe_spawn_yaw_deg": [90.0]}
+        v2_block = {**BLOCK, "gate_kind": STANCE_GATE_V2_KIND, "hold_probe_spawn_yaw_deg": [90.0]}
         assert validate_gate_config(1, v2_block) == STANCE_GATE_V2_KIND
 
     def test_the_manager_copies_the_v2_keys_and_refuses_the_kind_in_training(self, caplog):
@@ -217,7 +217,7 @@ class TestRegistration:
 
         fields = thresholds_from_configs({1: {"curriculum_kwargs": {**BLOCK, "required_consecutive": 1}}})
         assert fields[1]["gate_kind"] == STANCE_HEADING_GATE_KIND
-        assert fields[1]["min_clean_stance_lcb"] == 0.80 and fields[1]["max_sole_corner_lift_m"] == 0.006
+        assert fields[1]["min_clean_hold_lcb"] == 0.80 and fields[1]["max_sole_corner_lift_m"] == 0.006
         assert StageThreshold(**fields[1]).stance_v2_thresholds() == thresholds(required_consecutive=1)
         manager = CurriculumManager(
             model_id=ModelId("velociraptor_mongoliensis", "anatomical"), stage_thresholds=fields

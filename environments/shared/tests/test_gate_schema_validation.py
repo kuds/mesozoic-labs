@@ -102,7 +102,7 @@ _STANCE_V2 = {
     "gate_schema_version": GATE_SCHEMA_VERSION,
     "gate_kind": "hold_quality/v2",
     "min_eval_episodes": 40,
-    "min_clean_stance_lcb": 0.80,
+    "min_clean_hold_lcb": 0.80,
     "settle_steps": 200,
     "min_all_feet_support": 0.98,
     "max_touchdown_rate": 0.25,
@@ -184,7 +184,7 @@ class TestStanceQualityV2Declaration:
         with pytest.raises(GateSchemaError, match=rf"does not consume threshold field\(s\) \['{key}'\]"):
             _validate(dict(_STANCE_V2, **{key: 0.02}))
 
-    @pytest.mark.parametrize("key", ["min_clean_stance_lcb", "max_sole_corner_lift_m", "min_avg_reward_statue_ratio"])
+    @pytest.mark.parametrize("key", ["min_clean_hold_lcb", "max_sole_corner_lift_m", "min_avg_reward_statue_ratio"])
     def test_a_v2_key_in_a_v1_block_is_misplaced(self, key):
         with pytest.raises(GateSchemaError, match=rf"does not consume threshold field\(s\) \['{key}'\]"):
             _validate(dict(_STANCE, **{key: 0.5}))
@@ -193,7 +193,7 @@ class TestStanceQualityV2Declaration:
         """Registration moves no digest: only DECLARED keys of the kind enter the view."""
         from environments.shared.curriculum.gate_schema import gate_config_view
 
-        block = dict(_STANCE_V2, max_sole_corner_lift_m=0.006, timesteps=11_000_000, stance_report_episodes=40)
+        block = dict(_STANCE_V2, max_sole_corner_lift_m=0.006, timesteps=11_000_000, hold_report_episodes=40)
         view = gate_config_view(block)
         assert view["gate_kind"] == "hold_quality/v2" and view["gate_schema_version"] == 1
         assert set(view["thresholds"]) == set(_STANCE_V2) - {"gate_schema_version", "gate_kind"} | {
@@ -205,10 +205,10 @@ class TestStanceQualityV2Declaration:
 
         thresholds = thresholds_from_configs({1: {"curriculum_kwargs": dict(_STANCE_V2, max_sole_corner_lift_m=0.006)}})
         assert thresholds[1]["gate_kind"] == "hold_quality/v2"
-        assert thresholds[1]["min_clean_stance_lcb"] == 0.80 and thresholds[1]["max_sole_corner_lift_m"] == 0.006
+        assert thresholds[1]["min_clean_hold_lcb"] == 0.80 and thresholds[1]["max_sole_corner_lift_m"] == 0.006
         threshold = StageThreshold(**thresholds[1])
         copied = threshold.stance_v2_thresholds()
-        assert copied.min_clean_stance_lcb == 0.80 and copied.settle_steps == 200
+        assert copied.min_clean_hold_lcb == 0.80 and copied.settle_steps == 200
         assert copied.max_sole_corner_lift_m == 0.006 and copied.min_sole_contacts is None
         assert copied.min_avg_reward is None and copied.min_full_horizon_fraction is None
         manager = CurriculumManager(
@@ -247,4 +247,4 @@ class TestStanceQualityV2Declaration:
         with pytest.raises(ValueError, match="never populated"):
             StageThreshold(gate_kind="hold_quality/v2").stance_v2_thresholds()
         # The bar's own default is +inf: no bound clears it.
-        assert StageThreshold().min_clean_stance_lcb == float("inf")
+        assert StageThreshold().min_clean_hold_lcb == float("inf")

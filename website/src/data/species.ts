@@ -380,7 +380,7 @@ interface RawStage {
     // on a stage that declares the kind or the six-heading certificate
     // (hold_quality_heading/v1, which declares the same keys) and on no
     // other, so optional here.
-    min_clean_stance_lcb?: number | null;
+    min_clean_hold_lcb?: number | null;
     settle_steps?: number | null;
     min_avg_reward_statue_ratio?: number | null;
     min_all_feet_support?: number | null;
@@ -822,7 +822,7 @@ function adaptSpecies(raw: RawSpecies): Species {
         minPairedSuccessDeltaLcb: stage.advancement_gate.min_paired_success_delta_lcb,
         recoveryTRecoverSteps: stage.advancement_gate.recovery_t_recover_steps,
         recoveryDwellSteps: stage.advancement_gate.recovery_dwell_steps,
-        minCleanStanceLcb: stage.advancement_gate.min_clean_stance_lcb ?? null,
+        minCleanStanceLcb: stage.advancement_gate.min_clean_hold_lcb ?? null,
         settleSteps: stage.advancement_gate.settle_steps ?? null,
         minAverageRewardStatueRatio: stage.advancement_gate.min_avg_reward_statue_ratio ?? null,
         maxHopOrFallEpisodes: stage.advancement_gate.max_hop_or_fall_episodes ?? null,

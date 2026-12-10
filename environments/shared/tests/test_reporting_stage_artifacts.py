@@ -800,7 +800,7 @@ class TestStanceV2StageGate:
         )
         assert report is not None and report["scored_gate_kind"] == "hold_quality/v2"
         assert seen == {"model_path": str(tmp_path / "models" / "robust_best_model.zip"), "episodes": 40}
-        assert (tmp_path / "stance_gate_report.json").is_file() and (tmp_path / "stance_panel_selected.csv").is_file()
+        assert (tmp_path / "hold_gate_report.json").is_file() and (tmp_path / "hold_panel_selected.csv").is_file()
 
     def test_an_admitted_report_passes_and_its_numbers_travel_with_the_verdict(self, tmp_path):
         from environments.shared.reporting.stage_artifacts import _apply_stage_gate
@@ -912,14 +912,11 @@ class TestStanceHeadingStageGate:
             model_dir=tmp_path / "models",
         )
         # Re-pinned from /v1 when the report began naming the embodiment (decision D-D33).
-        assert report is not None and report["schema"] == "mesozoic.stance-heading-report/v2"
+        assert report is not None and report["schema"] == "mesozoic.hold-heading-report/v3"
         assert seen == {"model_path": str(tmp_path / "models" / "robust_best_model.zip"), "episodes": 40}
-        assert (tmp_path / "stance_heading_report.json").is_file()
-        assert (tmp_path / "stance_heading_panel_selected.csv").is_file()
-        assert (
-            not (tmp_path / "stance_gate_report.json").exists()
-            and not (tmp_path / "stance_panel_selected.csv").exists()
-        )
+        assert (tmp_path / "hold_heading_report.json").is_file()
+        assert (tmp_path / "hold_heading_panel_selected.csv").is_file()
+        assert not (tmp_path / "hold_gate_report.json").exists() and not (tmp_path / "hold_panel_selected.csv").exists()
 
     def test_an_admitted_certificate_passes_and_its_numbers_travel_with_the_verdict(self, tmp_path):
         from environments.shared.reporting.stage_artifacts import _apply_stage_gate

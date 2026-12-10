@@ -39,8 +39,8 @@ Usage::
 A stage that declares ``hold_quality_heading/v1`` (decision D-D32) is
 scored by its six-heading certificate (``build_stance_heading_report``: the
 v2 panel and its statue at each whole-scene turn of -90, -45, 0, 45, 90 and
-180 degrees), and ``--out-dir`` writes ``stance_heading_report.{txt,json}``
-and ``stance_heading_panel_selected.csv``; the hold-constant and impulse
+180 degrees), and ``--out-dir`` writes ``hold_heading_report.{txt,json}``
+and ``hold_heading_panel_selected.csv``; the hold-constant and impulse
 probes then annotate its 0 degree cell.  ``--seed 7042`` rolls the fresh
 audit grid (seeds 7042-7081), which the judge refuses as evidence for the
 gate -- it is the separately reported audit, a recorded manual step::
@@ -56,7 +56,7 @@ gate -- it is the separately reported audit, a recorded manual step::
 directory of ``--model`` or ``--vecnorm``, is refused before anything is
 loaded or rolled (``result_bundle.refuse_output_inside_run``, shared with
 ``episode_trace_report.py``).  A run's result bundle hashes every file under
-it, and the stage's ``stance_gate_report.json`` is its gate evidence, which a
+it, and the stage's ``hold_gate_report.json`` is its gate evidence, which a
 fresh-seed audit written there would replace.
 
 Thresholds come from the stage TOML, so the report re-anchors automatically
@@ -160,8 +160,8 @@ __all__ = [
 def hold_source_report(path: "str | Path") -> dict[str, Any]:
     """The report ``--hold-from-report`` takes the constant from: the file at *path*, as the hold reads it.
 
-    A ``stance_gate_report.json`` is itself; a six-heading certificate
-    (``stance_heading_report.json``, the only hold report a stage that
+    A ``hold_gate_report.json`` is itself; a six-heading certificate
+    (``hold_heading_report.json``, the only hold report a stage that
     declares ``hold_quality_heading/v1`` writes) keeps its action
     statistics per heading, so it is read as its 0 deg cell
     (:func:`heading_zero_panel`), the panel at the training heading.
@@ -199,7 +199,7 @@ def main() -> int:
     parser.add_argument("--config", help="Explicit stage TOML path")
     parser.add_argument(
         "--out-dir",
-        help="Also write stance_gate_report.{txt,json} (stance_heading_report.{txt,json} and the grid CSV for a "
+        help="Also write hold_gate_report.{txt,json} (hold_heading_report.{txt,json} and the grid CSV for a "
         "stage that declares the six-heading certificate) to this directory, which may not lie inside a run "
         "directory or the checkpoint's stage directory",
     )
@@ -223,8 +223,8 @@ def main() -> int:
     parser.add_argument(
         "--hold-from-report",
         metavar="JSON",
-        help="Take the constant from an existing stance_gate_report.json (or, on a stage that declares the "
-        "six-heading certificate, stance_heading_report.json, whose 0 deg cell is read) instead of measuring it. "
+        help="Take the constant from an existing hold_gate_report.json (or, on a stage that declares the "
+        "six-heading certificate, hold_heading_report.json, whose 0 deg cell is read) instead of measuring it. "
         "Skips the measurement panel when you already have one for this checkpoint.",
     )
     parser.add_argument(

@@ -184,7 +184,7 @@ def test_a_v2_pass_cannot_be_promoted_by_attaching_a_heading_report(tmp_path):
     certificate = heading_report(tmp_path / "third")
     passed, failures = evaluate_stage_gate(V2_CURRICULUM, {}, stage=1, stance_report=certificate, stage_dir=stage_dir)
     # The kind-v2 report schema was re-pinned from /v3 to /v5 (decision D-D33).
-    assert passed is False and any("not 'mesozoic.stance-gate-report/v5'" in failure for failure in failures)
+    assert passed is False and any("not 'mesozoic.hold-gate-report/v6'" in failure for failure in failures)
 
 
 def test_the_cli_curriculum_judges_a_heading_node_after_training(tmp_path, monkeypatch):

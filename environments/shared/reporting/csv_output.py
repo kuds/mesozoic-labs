@@ -329,7 +329,7 @@ def build_results_csv_rows(
             # specified at, so the row does not read as gated on its rail
             # (every v2 criterion is also in its curriculum_* column).  Only
             # on a v2 row, so every other kind's row keeps its columns.
-            row["clean_stance_lcb_threshold"] = cur.get("min_clean_stance_lcb", "")
+            row["clean_stance_lcb_threshold"] = cur.get("min_clean_hold_lcb", "")
             row["stance_eval_episodes"] = cur.get("min_eval_episodes", "")
             row["stance_clean_count"] = _optional_metric(r.get("stance_clean_count"))
             row["stance_clean_lcb"] = _optional_metric(r.get("stance_clean_lcb"), digits=4)
@@ -339,7 +339,7 @@ def build_results_csv_rows(
             # grouped one, and what the certificate measured -- the seeds
             # clean at every heading and their grouped bound.  Only on such
             # a row.
-            row["clean_stance_lcb_threshold"] = cur.get("min_clean_stance_lcb", "")
+            row["clean_stance_lcb_threshold"] = cur.get("min_clean_hold_lcb", "")
             row["stance_eval_episodes"] = cur.get("min_eval_episodes", "")
             row["stance_heading_clean_seeds"] = _optional_metric(r.get("stance_heading_clean_seeds"))
             row["stance_heading_clean_seed_lcb"] = _optional_metric(r.get("stance_heading_clean_seed_lcb"), digits=4)
@@ -516,7 +516,7 @@ def save_evaluation_episodes(
             # "task_success", not "success": this is the model's TASK event
             # (its SUCCESS_KEYS, the Allosaurus' course_complete), never the
             # gate verdict. Under the bare name it was repeatedly misread as
-            # the verdict — that lives in stance_gate_report.{txt,json} and
+            # the verdict — that lives in hold_gate_report.{txt,json} and
             # stage_summary.txt, never here (gate-pass postmortem, follow-up 1).
             row["task_success"] = parsed_success
         rows.append(row)

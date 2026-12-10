@@ -244,7 +244,7 @@ BAR_KEYS: tuple[str, ...] = (
     "max_sole_tilt_deg",
     "max_sole_corner_lift_m",
     "max_actuator_saturation_fraction",
-    "min_clean_stance_lcb",
+    "min_clean_hold_lcb",
 )
 #: The fore-aft CoP band's reward settings (``reward_weights``), recorded when present.
 BAND_PREFIX = "stance_cop_band_"
