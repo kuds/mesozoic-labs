@@ -712,7 +712,7 @@ date (section 1's note of this date, and the note after D-D38's below).*
       `CALIBRATED_POSTURE_ONLY` and its 0.9267 m reference
       `CALIBRATED_HEIGHT_REFERENCE_M` in
       `environments/shared/recovery_evaluation.py`, measured on the r7
-      certified stance and stale since physics r8, as that module's note and
+      certified hold and stale since physics r8, as that module's note and
       `configs/tyrannosaurus_rex/anatomical/recover.toml`'s say. The
       notebook freezes a recover node's gate
       resolution from those values (`freeze_recovery_gate`) as it does

@@ -415,7 +415,7 @@ deepest deliverable per label, 253-262, so `follow` resolves to
 `follow_direction_difficult_terrain`). The 19 per-species scale values
 (`cruise_speed`, three scales, `course_distance`, `max_episode_steps`, 13
 terrain size keys) come from the TOMLs verbatim. D-D5 takes `extends =
-"locomotion"` (~20 lines in `load_stage_config`; no inheritance exists today)
+"locomote"` (~20 lines in `load_stage_config`; no inheritance exists today)
 over self-contained `[env]` blocks like configs/trex/behavior.toml. The nodes
 are non-advancing (no `legacy_number`), so `train_curriculum --target
 follow_direction` refuses them by design (train_base.py:1937-1955) and they run

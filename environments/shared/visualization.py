@@ -42,9 +42,9 @@ def _stage_style_index(stage_ref: "int | str", model_id: ModelId | None = None) 
     historical colors and linestyles.  A semantic id uses its manifest
     position when the model's stage manifest resolves it; otherwise a crc32
     fallback — NOT ``hash()``, which varies per process — keeps the style
-    deterministic across runs.  Regression (F9): ``"recovery" % 10`` raised
+    deterministic across runs.  Regression (F9): ``"recover" % 10`` raised
     TypeError inside stage_artifacts' broad try/except, silently costing
-    recovery runs every diagnostics figure.
+    recover runs every diagnostics figure.
     """
     if isinstance(stage_ref, int):
         return stage_ref

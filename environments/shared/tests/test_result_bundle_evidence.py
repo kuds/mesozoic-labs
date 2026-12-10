@@ -605,7 +605,7 @@ def test_a_stance_pass_without_the_certification_panel_role_is_refused(
     stable_provenance: None,
 ) -> None:
     """A recorded hold PASS binds its panel to the role, so a provenance without the role cannot publish
-    it (D-B17, fail closed): pre-Phase-B hold bundles are republished with the role, never re-read."""
+    it (D-B17, fail closed): pre-Phase-B stance bundles are republished with the role, never re-read."""
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     _make_stance_gated(run_dir)

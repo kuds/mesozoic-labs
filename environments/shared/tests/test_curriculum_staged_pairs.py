@@ -292,7 +292,7 @@ class TestFinalPair:
         from environments.shared import train_base
 
         model, env = _tiny_model()
-        models = mount / "MyDrive" / "run" / "01_stance" / "models"
+        models = mount / "MyDrive" / "run" / "01_hold" / "models"
         models.mkdir(parents=True)
 
         final_path = train_base._save_final_and_sync_tb(model, env, models, 1, None, mount / "tb")
@@ -314,7 +314,7 @@ class TestFinalPair:
         from environments.shared.curriculum import checkpoint_pair_problem
 
         model, env = _tiny_model()
-        models = mount / "MyDrive" / "run" / "01_stance" / "models"
+        models = mount / "MyDrive" / "run" / "01_hold" / "models"
         models.mkdir(parents=True)
         if previous_pair:
             model.save(str(models / "stage1_final"))
@@ -340,7 +340,7 @@ class TestFinalPair:
         from environments.shared.curriculum import checkpoint_pair_problem
 
         model, env = _tiny_model()
-        models = mount / "MyDrive" / "run" / "01_stance" / "models"
+        models = mount / "MyDrive" / "run" / "01_hold" / "models"
         models.mkdir(parents=True)
         model.save(str(models / "stage1_final"))
         env.save(str(models / "stage1_final_vecnorm.pkl"))
@@ -369,7 +369,7 @@ class TestFinalPair:
         from environments.shared.curriculum import checkpoint_pair_problem
 
         model, env = _tiny_model()
-        models = mount / "MyDrive" / "run" / "01_stance" / "models"
+        models = mount / "MyDrive" / "run" / "01_hold" / "models"
         models.mkdir(parents=True)
         calls = _copies_fail_at(monkeypatch, failing_copy)
 
@@ -390,7 +390,7 @@ class TestFinalPair:
         from environments.shared.curriculum import checkpoint_pair_problem
 
         root = tmp_path / "content" / "drive"
-        models = root / "MyDrive" / "run" / "01_stance" / "models"
+        models = root / "MyDrive" / "run" / "01_hold" / "models"
         models.mkdir(parents=True)
         system_tmp = tmp_path / "system_tmp"
         system_tmp.mkdir()
@@ -488,7 +488,7 @@ class TestWiring:
         return evaluation, evaluation.callback_on_new_best, robust
 
     def test_on_a_mount_both_handoff_pairs_are_saved_to_scratch(self, mount):
-        stage_dir = mount / "MyDrive" / "run" / "01_stance"
+        stage_dir = mount / "MyDrive" / "run" / "01_hold"
         evaluation, on_new_best, robust = self._handoff_callbacks(self._callbacks(stage_dir))
 
         scratch = Path(evaluation.best_model_save_path)
@@ -509,7 +509,7 @@ class TestWiring:
         pytest.importorskip("stable_baselines3")
         from stable_baselines3.common.callbacks import CallbackList
 
-        stage_dir = mount / "MyDrive" / "run" / "01_stance"
+        stage_dir = mount / "MyDrive" / "run" / "01_hold"
         callbacks = self._callbacks(stage_dir)
         evaluation, _, _ = self._handoff_callbacks(callbacks)
         model, _ = _tiny_model()

@@ -604,7 +604,7 @@ robustness, **LOW** = cosmetic / QoL.
   pre-Phase-C verdict, and rule 6 (the checkpoint's recorded plant identity
   must validate against the current plant, no legacy allowance) would refuse
   the archive too (rules run 1, 2, 3, 7, 4, 5, 6). As with rule 7 the refusal
-  is a log line, and the node then TRAINS in the new run. Every recover
+  is a log line, and the node then TRAINS in the new run. Every recovery
   `gate_resolution.json` frozen before Phase C, the 2026-08-28 T-Rex freeze
   included, records a pre-Phase-C `task_sha256`, which
   `require_gate_resolution` refuses ("Recalibrate — re-measure the null
@@ -747,9 +747,11 @@ robustness, **LOW** = cosmetic / QoL.
   hunt), whose chain runs through both
   (2026-09-17 Drive survey,
   [investigations/DRIVE_RUN_SURVEY_2026_09.md](investigations/DRIVE_RUN_SURVEY_2026_09.md));
-  a recover or locomote session (a stand session before D-D35) considers
-  the hold only, which the newer `20260920_010912` also covers since
-  2026-09-20, so the tie goes to it.
+  a recover or walk session (a stand session before D-D35) considers
+  stance only, which the newer `20260920_010912` also covers since
+  2026-09-20, so the tie goes to it. Since decision D-D82 (2026-12-10)
+  neither run can be a trunk: their folders are named with the stage ids
+  it retired.
   Remedy for that run: none in place (corrected 2026-09-23). Its bundle is
   `complete` under a stance target (`target_deliverable "1"`), not
   `partial`; a re-entry that reuses every node never reaches the chain
@@ -989,7 +991,7 @@ robustness, **LOW** = cosmetic / QoL.
   1940 rail must never be minted as a pass under 2100) and a hold directory
   is re-judged through the notebook JUDGE branch; recover verdicts cannot be
   backfilled and need a notebook re-roll.
-- **MEDIUM (operational)** — **pre-Phase-B hold bundles need republishing
+- **MEDIUM (operational)** — **pre-Phase-B stance bundles need republishing
   with the `certification_panel` seed role, and pre-D-A22 siblings join a
   deliverable's replication count only after re-backfill** (decisions
   D-B16/D-B17, Phase B WS-B4; plan §4.5). The publication audit binds
@@ -1557,7 +1559,7 @@ robustness, **LOW** = cosmetic / QoL.
   `configs/plant_versions.toml` note 24 (2026-11-23), in this same unreleased
   series, every committed walk declares `[commands]`, and
   `--override commands.*` is refused, so no committed path produces one. Until a follow or terrain node
-  with a command exists, or a command-free walk config is added (a
+  with a command exists, or a command-free locomote config is added (a
   `locomote.toml` without `[commands]` and with a gate the in-training
   manager runs), the 63 terrain recipes have no parent a user can produce.
   The refusal is right: a command-trained walker under a command-free recipe
@@ -1629,13 +1631,13 @@ robustness, **LOW** = cosmetic / QoL.
   ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G5 and PR-G7; GQ-8, open).
   *Update (2026-11-24, decisions D-D61 and D-D62):* this describes the walk
   gate before the command-driven walk. `reward_and_length/v1` now judges no
-  locomotion stage: all seven `locomote.toml` declare `command_tracking/v1`,
+  locomotion stage: all seven `locomotion.toml` declare `command_tracking/v1`,
   whose walk profile judges every panel episode and whose gait clause reads
   each cruise episode's floor-truth footfalls (GAIT_QUALITY_PLAN GQ-8 (a),
   GQ-9 (a), GQ-18; D-D61 (7)). `locomotion_gait/v1` was not built; the walk
   gate's gait clause takes its place. Its bars are provisional, and no
   controller has passed a committed walk panel (D-D62 (16) and D-D64, the
-  first item of this section). The item stays open until a walk certifies under that gate;
+  first item of this section). The item stays open until a locomote stage certifies under that gate;
   the hopping certificates named above are stranded in any case by plant note
   24, which refuses every earlier checkpoint.
 
@@ -1979,7 +1981,7 @@ robustness, **LOW** = cosmetic / QoL.
   only inside `freeze_recovery_gate` when the chain loop starts the recover
   node (cell 20, `sb3_training.ipynb:1619`). Nothing measures it when the
   hold is judged or handed off, so a hold can certify, and feed the locomote stage,
-  that the recovery freeze then refuses ("recalibrate the judge from qualified
+  that the recover-gate freeze then refuses ("recalibrate the judge from qualified
   hold evidence before recover training"), as the review's manual run of
   the robot's recovery was refused at 68% (2026-11-22). Recalibration is
   `scripts/calibrate_recovery.py`, from the command line only. T. rex's legacy
@@ -2838,7 +2840,7 @@ robustness, **LOW** = cosmetic / QoL.
   neither model has a `tail_3`. The exploration page draws
   `EXPLORATION_REFERENCE_STD` 0.08 (:352), labelled "stance3 line-2 floor 0.08
   (not applied)", on every model and node (:5664-5676); stance3 is a T. rex
-  stance design, and the label does not say so. `lr_columns` keeps the first
+  hold design, and the label does not say so. `lr_columns` keeps the first
   left-minus-right column per joint and the first hip-roll pair (:513-523), so
   on the dibothrosuchus, whose ledger lists the `fl_minus_fr` offsets before
   `rl_minus_rr`, the `09_asymmetry` page plots only the front pair, with no
@@ -3085,6 +3087,21 @@ Neutral-action stability and truly actuator-disabled passive behavior are now
 separate test contracts. Layered policy, physics, visual, and source identities
 are documented in [PLANT_CONTRACT.md](PLANT_CONTRACT.md).
 
+### Two MJCF comments name the stages by their names before D-D82 — open (2026-12-10)
+
+- **LOW** — **two lists of load-bearing constants still use the old stage names.**
+  `tyrannosaurus_rex_anatomical.xml:8214` names
+  `configs/tyrannosaurus_rex/anatomical/stance.toml` as the home of
+  `nosedive_termination_threshold`. Since decision D-D82 that setting is in
+  `hold.toml`. `velociraptor_mongoliensis_anatomical.xml:498` names "the
+  stance and locomotion gate rails", which are now the hold and locomote
+  stages' rails. Both comments are standing instructions (what to re-measure
+  after an edit), not records. They were left unchanged because the plant
+  contract's source closure hashes the MJCF bytes
+  ([PLANT_CONTRACT.md](PLANT_CONTRACT.md)), and the D-D82 renames move no
+  plant digest. Update each comment at the next edit of its MJCF, which moves
+  that source closure anyway.
+
 ### Brachiosaurus mesh fingerprints on macOS ARM64
 
 The anatomical Brachiosaurus uses the Linux x86-64 reference for visual revision 3.
@@ -3212,7 +3229,7 @@ review's protocol (home keyframe, `key_ctrl` held, 3000 MuJoCo steps).
   purpose (`velociraptor_mongoliensis/base_env.py`: a constructor knob would
   add its default to the effective config that `task_sha256` hashes); with
   `natural_pitch` 0.002 rad it ends an episode 30.1° nose-down, where the
-  T-Rex stance ends at 31.3°. Whether to promote it is open.
+  T-Rex hold ends at 31.3°. Whether to promote it is open.
 
 > **Note:** these changes alter the physics plant. Policies trained before the
 > change are incompatible by contract, including when a change seems marginal;
@@ -3486,7 +3503,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
     `configs/tyrannosaurus_rex/anatomical/locomote.toml:165`,
     `configs/brachiosaurus_altithorax/anatomical/locomote.toml:132`,
     `configs/dibothrosuchus_elaphros/anatomical/locomote.toml:137`), and
-    [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md):105-108 counts it against
+    [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md):111-114 counts it against
     forgetting between stages. Nothing in `environments/shared/` saves or
     loads a replay buffer, and a warm start restarts the step counter
     (`reset_num_timesteps=not resuming`, `train_base.py:2027`), so a SAC locomote run
@@ -3549,29 +3566,29 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   Allosaurus node.
   [TRAINING_ARTIFACT_PRESENTATION.md](TRAINING_ARTIFACT_PRESENTATION.md)
   documents each file but has no table of node against file, and:
-  - it names the Allosaurus once, in the rollout-balance paragraph (:938-946),
+  - it names the Allosaurus once, in the rollout-balance paragraph (:939-947),
     which still says its locomote stage ends on `course_complete`: under the committed
     live command it does not
     (`environments/allosaurus_fragilis/base_env.py:191-192,219-235`), and the
     `DiagnosticsCallback` docstring repeats it
     (`environments/shared/diagnostics.py:97-100`). Its model lists stop at
-    six: the sagittal-pair keys "exist on all six" (:314-315), though the
+    six: the sagittal-pair keys "exist on all six" (:315-316), though the
     Allosaurus' torque motors are not the "unit-gear hinge position servos"
-    that sentence requires (:312-313); the recorder table and the paragraph
-    after it (:754-770) cover the other six models; and the probe paragraph
-    says a scalar reads NaN when none of its rows remain (:993-999), not that
+    that sentence requires (:313-314); the recorder table and the paragraph
+    after it (:755-771) cover the other six models; and the probe paragraph
+    says a scalar reads NaN when none of its rows remain (:994-1000), not that
     the whole file stays empty, as it does on the Allosaurus (the Allosaurus
     entry under Infrastructure);
-  - the paragraph after the recorder table (:761-765) says the velociraptor
+  - the paragraph after the recorder table (:762-766) says the velociraptor
     has "no head-tip site, no neck hinge"; since physics r5 its MJCF has a
     `head_tip` site
     (`environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml:181`)
     and `neck_pitch` and `neck_yaw` hinges (:164-165), so its posture columns
     are missing only because it has no box pad and so runs no recorder, the
     gap D-D46 kept, and a recorder would now fill them;
-  - the pad paragraphs say no dibothrosuchus foot declares digits (:125-128)
+  - the pad paragraphs say no dibothrosuchus foot declares digits (:126-129)
     and that the digit share exists only on the T. rex and the anatomical
-    Compsognathus (:267-268), but the dibothrosuchus' `FOOT_SUPPORT` lists
+    Compsognathus (:268-269), but the dibothrosuchus' `FOOT_SUPPORT` lists
     four digit pads per foot beside the sole
     (`environments/dibothrosuchus_elaphros/anatomical/env.py:24-28`), so every
     foot records `<label>_digit_share`;
@@ -3701,9 +3718,9 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
 - **LOW** — **ROADMAP still lists stranded nodes as certified (read from the
   docs 2026-11-26).** Its "Current focus (2026-10-05)" paragraph says the T.
   rex, the velociraptor and both Compsognathus models "have certified stance
-  and walk nodes" ([ROADMAP.md](ROADMAP.md):28-31), and the Phase 3
-  Compsognathus item says both embodiments do (:456-457). The dated update
-  under the paragraph (2026-11-24, :54-58) says those nodes no longer load
+  and walk nodes" ([ROADMAP.md](ROADMAP.md):39-42), and the Phase 3
+  Compsognathus item says both embodiments do (:505-506). The dated update
+  under the paragraph (2026-11-24, :65-69) says those nodes no longer load
   since `configs/plant_versions.toml` note 24 and that every stance and walk
   retrains; D-D24 (the T. rex), D-D25 (the velociraptor) and D-D26 (the
   anatomical Compsognathus) had stranded them already, and D-D33 every node
@@ -3835,7 +3852,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   hold stage it cannot reuse. What the records say instead is
   prose the notebook never shows:
   - GQ-3 of [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md)
-    (:190, open) recommends three holds that bear on the notebook: the
+    (:198, open) recommends three holds that bear on the notebook: the
     brachiosaurus' session 5 until its `gait-r1`, any robot recovery session,
     and any walker session on the rewards of the time; its hunt holds are
     moot since D-D59, its T. rex and robot follow hold concerns the
@@ -3899,7 +3916,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   collection against gradient updates; `n_envs` is recorded, so the difference
   can be found but is never flagged. `ALGORITHM` is free text (`"ppo"` or
   `"sac"`, :223), not a dropdown, and nothing marks SAC as untried: no SAC run
-  is recorded on a current plant ([ROADMAP.md](ROADMAP.md):171 leaves "Run
+  is recorded on a current plant ([ROADMAP.md](ROADMAP.md):182 leaves "Run
   Stages 1-3 with SAC" open), and only the T. rex hold's `[sac]` says so
   (`configs/tyrannosaurus_rex/anatomical/hold.toml:558-563`). Of the cases
   the repository documents as PPO-only, only the resume is refused (cell 18,
@@ -3936,7 +3953,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   selection and replicate discovery, and a certification run refuses it as a
   pinned `TRUNK_FROM` (`environments/shared/run_tree.py`). Two gaps remain.
   The screens and pilots trained before then sit in `<algo>/`:
-  `environments/shared/run_exclusions.py` names the nine r10 stance screens,
+  `environments/shared/run_exclusions.py` names the nine r10 hold screens,
   and the Drive summary labels them and the runs built on them `screen`, but
   the walking pilots (`pilot*_walk`) and any other older screen read
   `run_kind` `certify` there, and both scans treat them as certification runs
@@ -4150,7 +4167,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   `foot_contacts.png`, a locomote stage's `command_tracking.png` and
   `command_gate_progress.png`, and `training_history.html` are never shown
   inline (the last by design,
-  `docs/TRAINING_ARTIFACT_PRESENTATION.md:1733-1734`). Fix: inline only the
+  `docs/TRAINING_ARTIFACT_PRESENTATION.md:1734-1735`). Fix: inline only the
   selected checkpoint's default-view replay, behind a `SHOW_VIDEOS` knob, and
   print the other paths; in cell 30 show only reused ancestors; display the
   saved gate and command figures and link `training_history.html` instead of

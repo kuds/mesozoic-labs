@@ -238,7 +238,7 @@ signed per-foot centre-of-pressure series.
 The pad and leg DC keys exist so that an asymmetric pad posture is visible
 when it forms. In the 2026-10-11 T. rex hold run, the left-right leg offset
 that put its right pad on the toe edge had formed about 11M steps before
-`hold_quality/v2` refused it at the end. Its artifacts kept only the
+`stance_quality/v2` refused it at the end. Its artifacts kept only the
 per-episode maximum over the feet.
 
 A pad value is the mean of its per-episode values over the full-horizon
@@ -573,7 +573,7 @@ the drift that lasted (from 4,194,304) and four evaluations before
 `PostureDrift`. In these 10-episode series 0.1 is a single episode, so the
 rule fires more readily there than it will on a 40-episode panel: it
 printed on all six series, r10 seed 42 included, the one r10 seed that
-passed `hold_quality/v2` at 6M. A `PostureTrend` line says "look at this
+passed `stance_quality/v2` at 6M. A `PostureTrend` line says "look at this
 run's posture", not that the stage will fail.
 `test_curriculum_posture_watch.py::TestTheReplays` holds the series and
 pins these steps.

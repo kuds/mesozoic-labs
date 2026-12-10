@@ -544,7 +544,7 @@ def reward_stance_cop_band(
     tolerance: float,
     weight: float,
 ) -> tuple[Array, Array]:
-    """Per-foot centre-of-pressure band PENALTY for a standing animal (the T. rex's opt-in stance term).
+    """Per-foot centre-of-pressure band PENALTY for a standing animal (the T. rex's opt-in hold term).
 
     Per foot ``k`` (arrays over the feet): ``u_k`` is the larger of how far
     its whole-foot CoP ``foot_cop`` lies outside ``band`` and how far its pad

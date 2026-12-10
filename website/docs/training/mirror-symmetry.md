@@ -160,7 +160,7 @@ On, they are part of the task like any other `[env]` setting.
 
 ## What the screen found
 
-In the October 2026 screen, three T. rex stance seeds trained to 6M steps
+In the October 2026 screen, three T. rex hold seeds trained to 6M steps
 with mirror-symmetric training, the lean term and the settled leg target.
 The policies came out symmetric (every joint group's median mirror asymmetry
 under 0.1 degree), did not fall in any of the 120 final evaluation episodes
@@ -168,7 +168,7 @@ and passed the single-heading stance check (`stance_quality/v2`) on two of the
 three seeds; the stage's six-heading certificate was not run. They did not
 pass the screen's stricter criteria for the foot's front-to-back pressure and
 for robustness to action noise, so no stage enabled the options then. They were
-kept as tested building blocks for later stance and walking experiments, and
+kept as tested building blocks for later hold and walking experiments, and
 for other species once they have a map.
 
 ## The committed T. rex hold (the stance-landing decision of 2026-11-06)
