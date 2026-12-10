@@ -3,7 +3,7 @@
 A left-right symmetric animal on a level floor should act left-right symmetrically: in the mirror image of a
 state its policy should take the mirror image of the action, ``pi(. | M_o s) = M_a pi(. | s)``, with ``M_o`` and
 ``M_a`` the observation and action maps of :mod:`environments.shared.symmetry`.  Stock PPO has no reason to find
-that policy: the T. rex stance runs of 2026-09 and 2026-10 settled into lopsided postures (a lean onto one pad, a
+that policy: the T. rex hold runs of 2026-09 and 2026-10 settled into lopsided postures (a lean onto one pad, a
 left-right ankle offset) that a symmetric policy cannot express.  :class:`MirrorKLPPO` trains toward the symmetric
 policy with four additions, all confined to training; a checkpoint is still a stock ``MlpPolicy`` zip and a stock
 ``VecNormalize`` pickle, which evaluation, reports and the next stage load with stock PPO.
@@ -36,9 +36,9 @@ release with the same sources, such as 2.9.2, is accepted: :func:`check_sb3_pin`
 Why not mirror augmentation.  The usual method (Yu, Turk and Liu 2018; Mittal et al. 2024) adds the mirrored
 transitions ``(M_o s, M_a a)`` to the PPO batch with the original advantages and old log-probabilities.  Its
 restoring force is the clipped ratio of the mirrored action under the current policy, and that ratio measures the
-asymmetry in units of the exploration noise sigma.  At the stance stage's small noise (knee and ankle sigma about
+asymmetry in units of the exploration noise sigma.  At the hold stage's small noise (knee and ankle sigma about
 0.03 at 3M steps, about 0.02 projected at 6M) an asymmetry of a few hundredths of an action unit already pushes
-most mirrored rows out of the clip band, where their gradient vanishes (on the stored 3M stance rollouts 86% of the
+most mirrored rows out of the clip band, where their gradient vanishes (on the stored 3M hold rollouts 86% of the
 mirrored rows clip at an asymmetry of 0.03, and the restoring force is about zero beyond 0.1, or beyond 0.06 at
 the projected 6M noise), while the unclipped rows with negative advantage are unbounded, so the gradient norm
 turns heavy-tailed (its largest pre-clip value an order of magnitude or more above stock PPO's).  The KL form has
@@ -46,13 +46,13 @@ neither problem: its gradient is linear in the asymmetry and never collapses, it
 depends only on the asymmetry over sigma (held fixed, so the loss cannot be lowered by widening the noise, and
 floored at ``sigma_floor``, so it stays bounded as the noise shrinks), and the PPO block is unchanged.
 
-The defaults (kappa 0.3, sigma floor 0.01, mirrored critic on) are those of the T. rex stance screen of 2026-10,
+The defaults (kappa 0.3, sigma floor 0.01, mirrored critic on) are those of the T. rex hold screen of 2026-10,
 which trained them with the lean term and the settled leg target of ``TyrannosaurusRexEnv``: three seeds to 6M
 steps gave mirror-symmetric policies (every joint group's median mirror asymmetry under 0.1 degree) that did not
 fall in the 120 final (6M) evaluation episodes and passed ``hold_quality/v2`` on two of three seeds at the panel's
 single heading (the stage's six-heading certificate, ``hold_quality_heading/v1``, was not run), but not the
-screen's pad centre-of-pressure and action-noise robustness criteria.  The T. rex stance enables it at those
-defaults since the r10 LTSB recipe (the stance-landing decision of 2026-11-06), and its recovery stage inherits it;
+screen's pad centre-of-pressure and action-noise robustness criteria.  The T. rex hold enables it at those
+defaults since the r10 LTSB recipe (the stance-landing decision of 2026-11-06), and its recover stage inherits it;
 no other stage does.  A stage that enables it writes all four ``[ppo]`` symmetry keys
 (:data:`~environments.shared.symmetry.SYMMETRY_KEYS`), so its ``hyperparameters_sha256`` pins every setting.
 :func:`enable_mirror_kl` turns a constructed or loaded stock ``PPO`` into a :class:`MirrorKLPPO` in place

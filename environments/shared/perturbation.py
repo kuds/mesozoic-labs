@@ -1,4 +1,4 @@
-"""Deterministic external-push scheduling for the recovery stage (1b).
+"""Deterministic external-push scheduling for the recover stage (1b).
 
 Species-generic by construction (STAGE1_SPLIT_PLAN §3.3, plan §W1): nothing
 in this module names a species.  The push magnitude derives from each

@@ -6,12 +6,12 @@ outputs.** The behaviors below train through a separate runner
 loop; their bundles are not certified deliverables and are not reused as
 training parents (decision D-D9). The SB3 training notebook has no
 direction/terrain path since the consolidation's notebook-only PR-12 slice
-(decision D-D13): its `BEHAVIOR` takes `stance`, `recover`, `walk` or a stage id (`hunt`, removed
-by decision D-D59, is refused naming `walk`), and
+(decision D-D13): its `BEHAVIOR` takes `hold`, `recover`, `locomote` or a stage id (`hunt`, removed
+by decision D-D59, is refused naming `locomote`), and
 its `BEHAVIOR_*` knobs are gone. The final goal (every model
 follows a direction on difficult terrain) is reached by re-homing
 `follow_direction` and `follow_direction_difficult_terrain` as manifest nodes
-under `locomotion`, trained by `train_base` and judged by a registered gate kind
+under `locomote`, trained by `train_base` and judged by a registered gate kind
 ([CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md) PR-9..PR-13;
 goal decisions G1-G4 in [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md)
 §6.2). Until then this page is the operator guide for the pilots; every pilot
@@ -31,10 +31,10 @@ under `configs/<species>/<embodiment>/behaviors/`.
 
 These recipes activate the existing three command inputs while preserving the
 model's observation and action dimensions. Terrain scenes retain the animal's
-model and replace its floor. A trained locomotion checkpoint and its matched
+model and replace its floor. A trained locomote checkpoint and its matched
 normalization file provide the starting gait. Supported training does not mean a
 new policy has already learned the behavior: saved evaluations report measured
-performance, separately from canonical locomotion certification.
+performance, separately from canonical locomote certification.
 
 ## Terrain and the training notebook (status 2026-10-05)
 
@@ -45,13 +45,13 @@ On 2026-10-05 the maintainer paused the consolidation after PR-10: PR-11
 onward waits until one or two species walk well (the consolidation plan's
 status table).
 
-The node order is `stance` (also the notebook's label), `locomotion` (the
-notebook's `walk`), `follow_direction`, then `follow_direction_difficult_terrain`
+The node order is `hold` (also the notebook's label), `locomote` (also the
+notebook's label), `follow_direction`, then `follow_direction_difficult_terrain`
 (decision G1 in [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §6.2). On
 the T-Rex and the two Compsognathus models, the notebook's `recover` trains
-`recovery` after stance (decision D-D35; `stance` is the stance alone on every
-model, its label `stand` until decision D-D38), a side branch that `walk` does
-not use. It is second in their manifests, so their walker is node
+`recover` after hold (decision D-D35; `hold` is the hold alone on every model,
+its label `stance` until decision D-D82 and `stand` until decision D-D38), a
+side branch that `locomote` does not use. It is second in their manifests, so their walker is node
 `03_locomote` (`02_locomote` elsewhere).
 `difficult_terrain` is an optional diagnostic sibling, not a step. The
 sequence under "Follow directions on difficult terrain" is advice for
@@ -139,8 +139,8 @@ one training run.
 
 Each filename ends in `.toml`; for example,
 [`configs/compsognathus_longipes/anatomical/behaviors/follow_direction_difficult_terrain.toml`](../configs/compsognathus_longipes/anatomical/behaviors/follow_direction_difficult_terrain.toml).
-None of these names is a notebook `BEHAVIOR` value: the notebook's `stance`,
-`recover`, `walk` and stage-ID selections are the canonical curriculum only, until
+None of these names is a notebook `BEHAVIOR` value: the notebook's `hold`,
+`recover`, `locomote` and stage-ID selections are the canonical curriculum only, until
 PR-11 adds the direction and terrain nodes to the models' stage manifests.
 
 ## Model-specific recipe settings
@@ -169,8 +169,8 @@ radii are specified in each TOML. Command normalization scales stay fixed across
 one model's recipes so adaptation preserves the meaning of learned inputs.
 
 Every recipe declares `[behavior] species` and `embodiment`, its stable behavior
-`name`, and `parent = "locomotion"`. The runner resolves that parent through the
-model's `stages.toml`, loads its locomotion environment settings, and checks the
+`name`, and `parent = "locomote"`. The runner resolves that parent through the
+model's `stages.toml`, loads its locomote environment settings, and checks the
 supplied checkpoint's species, embodiment and stage. Parentage is explicit: the runner takes its
 source only from an explicit `--checkpoint` / `--vecnormalize` pair, in every
 load mode and for evaluation (it refuses a missing one), and it never adds these
@@ -184,7 +184,7 @@ Install training dependencies from the repository root:
 pip install -e '.[train,test]'
 ```
 
-Use a current-interface PPO locomotion checkpoint and its matching,
+Use a current-interface PPO locomote checkpoint and its matching,
 identity-tagged normalization file for the selected model. Checkpoints are not
 included in the repository.
 
@@ -211,7 +211,7 @@ The loading mode follows from the flags, always with the matching saved pair in
 `--checkpoint` / `--vecnormalize`:
 
 - no flag (preparation) starts from that model's current canonical
-  **locomotion** PPO checkpoint and activates its reserved command inputs;
+  **locomote** PPO checkpoint and activates its reserved command inputs;
 - `--resume` continues the same behavior recipe from a matched behavior bundle;
 - `--adapt` transfers a learned behavior to a compatible next recipe for the same
   model, retaining learned command connections and recording its parent.
@@ -244,17 +244,17 @@ refuses a walker that trained on live commands, one whose task fingerprint has
 a `command` section, before it reads the walker's files: zeroing its command
 columns would erase what it learned, and a command-trained walker continues as
 a manifest node instead (decision D-D60). Since decision D-D62 every committed
-walk trains on a live command, so a recipe starts only from a command-free
+locomote stage trains on a live command, so a recipe starts only from a command-free
 walker on the current plant interface, and no committed path produces one:
 that interface is this unreleased series' own (`configs/plant_versions.toml`
-note 24), every committed walk declares `[commands]`, and
+note 24), every committed locomote stage declares `[commands]`, and
 `--override commands.*` is refused. Until a follow or terrain node with a
-command exists, or a command-free walk config is added (a `locomote.toml`
+command exists, or a command-free locomote config is added (a `locomote.toml`
 without `[commands]`, under a gate the in-training manager runs), the terrain
 recipes have no parent a user can produce. The refusal is right: a
 command-trained walker under a command-free recipe sees a zero command, on
-which its walk was trained to stand still. The `follow_direction` pilots are
-superseded by the follow nodes planned to continue the walk
+which its locomote stage was trained to stand still. The `follow_direction` pilots are
+superseded by the follow nodes planned to continue the locomote stage
 ([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) section 4.6). The
 normalization file is a plain SB3 `VecNormalize`. A bundle trained before
 consolidation PR-8 neither resumes nor adapts: `--resume` and `--adapt`
@@ -275,7 +275,7 @@ another task.
 
 ## Follow directions on difficult terrain
 
-A practical sequence is locomotion → `follow_direction` →
+A practical sequence is locomote → `follow_direction` →
 `follow_direction_speed` → `terrain_contact` → `difficult_terrain` →
 `follow_direction_difficult_terrain`. Check performance at each step; this
 sequence is a training recommendation, not an automatic promotion rule. Use the

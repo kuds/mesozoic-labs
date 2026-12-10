@@ -14,7 +14,7 @@ The measurement
 ---------------
 A limb is DOWN on a control step under :func:`.events.down_mask` (its
 whole-limb floor force above the contact threshold on at least half of the
-step's substeps, the stance gate's floor truth).  Touchdowns are the rising
+step's substeps, the hold gate's floor truth).  Touchdowns are the rising
 edges of each limb's down state after :func:`.events.debounce` at
 :data:`.constants.DEBOUNCE_S`.  A left/right pair's touchdowns merge into one
 simultaneous event ``B`` when they fall within :data:`SIMULTANEOUS_S`

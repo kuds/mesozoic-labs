@@ -7,6 +7,16 @@
 > [investigations/TREX_REVIEW_2026_07.md](investigations/TREX_REVIEW_2026_07.md) §NS-1,
 > [investigations/FOOT_SENSOR_VERIFICATION.md](investigations/FOOT_SENSOR_VERIFICATION.md)
 
+> **Note 2026-12-10 (decision D-D82):** the behaviours took their role names. The recipe labels `stance`
+> and `walk` are `hold` and `locomote` (`recover` is unchanged); the stage ids `stance`, `locomotion` and
+> `recovery` are `hold`, `locomote` and `recover`, with their config files, run folders (`01_hold`,
+> `02_recover`, `03_locomote`, or `02_locomote` with no recover stage) and `ancestors/<id>/` records; and
+> the gate kinds `stance_quality/v1`, `/v2`, `stance_quality_heading/v1` and `recovery_quality/v1` are
+> `hold_quality/v1`, `/v2`, `hold_quality_heading/v1` and `recover_quality/v1`. Where this document names
+> the old ones (the gate kind §12 and the addendum record, `stance_quality/v1`, among them) it records the
+> names of its date; the old names are refused naming the new ones, and results saved under them do not
+> resolve.
+
 Every claim carries a label from the ledger in §19.
 
 ---

@@ -124,7 +124,7 @@ interface once the first layer of every network that reads the observation gains
 done by `environments/shared/scripts/widen_checkpoint.py`, never by hand and never by re-labelling:
 
 ```bash
-python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical --stage stance \
+python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical --stage hold \
     --from-stage-dir <parent run>/01_hold --to-stage-dir <new run>/01_hold \
     [--label L] [--parent-run-id ID] [--allow-legacy-plant] [--max-revision-gap N]
 # or the explicit pair: --model <zip> --vecnorm <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T
@@ -142,7 +142,7 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
   no ladder of intermediate manifests to walk: the widening is applied once, against the checkout's manifest).
   Setting N > 1 asserts, from `configs/plant_versions.toml`'s numbered notes, that the intermediate bumps changed
   nothing the widening cannot bridge; the report records `revision_gap` / `max_revision_gap`. The two certified
-  T-Rex stance runs of 2026-08 are r11 archives, two revisions behind r13 across the fingerprint-only r11 → r12 bump
+  T-Rex hold runs of 2026-08 are r11 archives, two revisions behind r13 across the fingerprint-only r11 → r12 bump
   (note 11, the perturbation engine): refused under the default, widened under `--max-revision-gap 2`
   (`docs/KNOWN_ISSUES.md`, the Phase C entry). A bump that changed action meaning at fixed dimensions (the biped
   home-residual examples above) is not widenable and still needs fresh checkpoints. A parent without an identity is refused unless
@@ -152,7 +152,7 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
 - **What is written.** Into a fresh stage directory named as the stage's directory (`stage_dir_candidates`), outside
   the parent's run: `models/<handoff>.zip` + `models/<handoff>_vecnorm.pkl` under the parent's own handoff name
   (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `models/handoff_choice.json` chose its
-  final pair, a walk or since decision D-D80 a six-heading stance or a recovery, gets that one pair as
+  final pair, a locomote stage or since decision D-D80 a six-heading hold or a recover stage, gets that one pair as
   `models/<stage_label>_final.*`), byte-identical `models/<stage_label>_final.*` copies (what the
   SB3 notebook's JUDGE branch fires on), `stage_config.json` whose run block carries the parent's `seed` / `n_envs`
   / `timesteps` (and `duration_seconds` when recorded), `hyperparameters_sha256`, the optional `label` and the eight
@@ -167,7 +167,7 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
   `metrics.json` or periodic checkpoints: a widened checkpoint carries no certificate and is re-paneled under the
   current gate before it certifies. It is refused into an occupied or non-empty target, or into a run whose
   result bundle is `complete` (or whose manifest cannot be read), and a parent whose `gate_verdict.json` did not
-  pass is refused.
+  pass is refused, as is one whose `stage_config.json` declares a gate kind decision D-D82 renamed.
 - **The identity rule.** The sidecar's `obs_rms` gains the three dims at mean 0 / variance 1 with the count carried
   (`command_frame.pad_running_stats`) — the identity every stage holds the command slice at while it trains, which
   `load_vecnorm_stats(command_mode=)` requires of a live node's load (decision D-D60). Under `"none"` the command is
@@ -270,7 +270,7 @@ see environment code patched in a live process so that the compiled model change
 compare the physics digest of every environment they are given instead: `validate_environment_plant` (above) for the
 environments training's `make_env` builds with a plant identity and those the evaluation paths build, and
 `validate_compiled_plant` for the behavior environments and for every environment `config.build_env` builds, which is
-how the frozen recovery gate (its nulls, brace and policy panel), the recovery calibration, the zero-action baseline,
+how the frozen recover gate (its nulls, brace and policy panel), the recovery calibration, the zero-action baseline,
 `widen_checkpoint` and the report scripts get theirs. `build_env` reads the identity with `verify_generated=False`; the
 callers that certify compare it with the committed manifest in their own calls. A process that patches environment code
 and builds environments another way calls `clear_plant_identity_cache()`.
@@ -365,7 +365,7 @@ three off.
   construction. Each noised step draws one standard normal per observation entry from the noise's own stream, never
   `np_random`, and renormalises each unit segment with a positive std. An episode is noised in a trainer's rollout
   env, and in any other env only while `observation_noise_eval` is true, latched at the episode's start; the policy
-  probe's state bank sets the flag false (`policy_probe.bank_env_kwargs`). `BaseDinoEnv.set_direction` (a live walk's
+  probe's state bank sets the flag false (`policy_probe.bank_env_kwargs`). `BaseDinoEnv.set_direction` (a live locomote stage's
   and a behavior env's) noises the observation it returns as `step()` does. The symmetry module's state mirror refuses
   an env whose episode is noised: the physics would step as the mirror image, but each env's step observations carry
   its own draws. The task fingerprint records the two keys in its `env` section and, while the table is set, an

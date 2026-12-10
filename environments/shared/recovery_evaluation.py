@@ -1,7 +1,7 @@
-"""Pushed-panel evaluation for the recovery stage (stage 1b, W4 part 2).
+"""Pushed-panel evaluation for the recover stage (stage 1b, W4 part 2).
 
 Rolls a policy (or a null controller) over the standard seeded panel on a
-push-enabled environment, judges every scheduled push with the recovery
+push-enabled environment, judges every scheduled push with the recover
 gate's event logic, and produces the evidence the split plan makes part of
 the estimand: one row per episode AND one row per shove, each carrying the
 controller ID, seed, push vector/timing, and recovery outcome, so a gate
@@ -14,11 +14,11 @@ A determinism test pins that property end to end.
 
 The safe set is measured from PHYSICAL state (pelvis height vs the plant's
 settled height, tilt, planar speed, bilateral foot load), not from reward
-terms — the same measurement-over-proxy principle as the stance gate.  Two
+terms — the same measurement-over-proxy principle as the hold gate.  Two
 sets live here: :data:`DEFAULT_SAFE_SET`, the provisional guesses the first
 panels used, and :data:`CALIBRATED_POSTURE_ONLY` with
 :data:`CALIBRATED_HEIGHT_REFERENCE_M`, the P3 calibration measured from
-quiet certified stance (first-runs record §4.1/§4.3) and frozen by P5 as
+quiet certified hold (first-runs record §4.1/§4.3) and frozen by P5 as
 the judge every §9 panel and the gate resolution use.  This module is the
 CANONICAL definition of both — the harnesses and the freeze producer
 import it rather than restating the numbers — and whichever set a panel
@@ -55,27 +55,27 @@ DEFAULT_SAFE_SET = {
 #: The P3-calibrated **posture-only** safe set — the judge P5 freezes.
 #:
 #: Derivation record, first-runs record §4.1: each threshold is quiet
-#: certified stance's p99.9 × 1.5, measured over 16,000 post-settle steps
-#: of the CERTIFIED STANCE policy and never from the recovery policy (the
+#: certified hold's p99.9 × 1.5, measured over 16,000 post-settle steps
+#: of the CERTIFIED HOLD policy and never from the recover policy (the
 #: exam is not fitted to the student).  §4.3 records the panels this set
 #: produces and §9 the off-distribution panels rolled under it; the gate
 #: resolution written by ``harnesses/freeze_recovery_gate.py`` carries it
-#: verbatim.  Certified stance is far tighter than the provisional guesses
+#: verbatim.  Certified hold is far tighter than the provisional guesses
 #: above: its measured p99.9 height error (0.0112 m) is 9× inside the
 #: provisional 0.10 m bound and its tilt (0.055 rad) 6× inside 0.35 rad,
 #: while speed was essentially right already.
 #:
 #: The per-step support term is deliberately ABSENT (§4.2): quiet certified
-#: stance itself transiently reads 0.0 N on a foot during weight shifts
+#: hold itself transiently reads 0.0 N on a foot during weight shifts
 #: (its p0.1 of min foot force is exactly 0.0), so a per-step support
 #: criterion fails the very thing it certifies — it denied 22 of the
-#: recovery policy's shoves where height and tilt denied none.
+#: recover policy's shoves where height and tilt denied none.
 #: ``min_foot_force_n = 0.0`` is how "posture-only" is expressed WITHOUT
 #: changing the predicate's shape: :func:`_safe_step` still evaluates its
 #: support clause, but the clause is vacuous, because foot forces are
 #: non-negative and a biped's ``_foot_contact_forces`` always returns both
 #: feet.  Any future support term must be windowed (e.g. dwell-averaged)
-#: and re-derived from certified stance before it may gate.
+#: and re-derived from certified hold before it may gate.
 CALIBRATED_POSTURE_ONLY = {
     "height_error_max_m": 0.0168,
     "tilt_max_rad": 0.0825,
@@ -84,7 +84,7 @@ CALIBRATED_POSTURE_ONLY = {
 }
 
 #: §4.1: the measured settled MEDIAN pelvis height of quiet certified
-#: stance.  The calibrated judge scores height against this fixed
+#: hold.  The calibrated judge scores height against this fixed
 #: reference — passed to :func:`roll_recovery_panel` as ``height_reference``
 #: — rather than against the per-episode reset stamp the provisional set
 #: uses, because the reset height differs from settled stance by the settle
@@ -93,8 +93,8 @@ CALIBRATED_POSTURE_ONLY = {
 #:
 #: Both T. rex constants are stale since physics r8 (decision D-D24,
 #: 2026-10-06; the plant is r9 since D-D29 and r10 since D-D44): they were
-#: measured on the r7 certified stance, which r8 retires.  They stay as
-#: written until the first r10 stance certifies under ``hold_quality/v2``;
+#: measured on the r7 certified hold, which r8 retires.  They stay as
+#: written until the first r10 hold certifies under ``hold_quality/v2``;
 #: re-measure them on it with the §4 protocol, then re-freeze the gate resolution
 #: (``harnesses/freeze_recovery_gate.py``).
 CALIBRATED_HEIGHT_REFERENCE_M = 0.9267

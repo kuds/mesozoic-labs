@@ -1,11 +1,11 @@
-"""The six-heading stance certificate statistic: ``hold_quality_heading/v1`` (decision D-D32).
+"""The six-heading hold certificate statistic: ``hold_quality_heading/v1`` (decision D-D32).
 
 What it adds, and why
 ---------------------
 ``hold_quality/v2`` (D-D23) classifies every episode of the 40-episode
 certification panel on floor truth and certifies a one-sided 95% lower
-bound on the clean fraction -- at the training heading only.  The stance
-stage always spawns facing +x, so a stance that reads its world heading
+bound on the clean fraction -- at the training heading only.  The hold
+stage always spawns facing +x, so a hold that reads its world heading
 passes it: ``20261009_155723`` (T. rex seed 52) passed v2 at 39/40 and
 completes 0/8 episodes when the whole scene is turned -90 or -45 degrees
 (docs/HEADING_INVARIANCE_DESIGN_2026_10.md).  The report-only heading probe
@@ -18,7 +18,7 @@ rolled at every heading, with the episode's reference heading turned
 about the root with the animal, so a heading-invariant
 controller faces the same task at each one (every plant declares the
 elliptic friction cone since D-D29 and D-D30, so the physics is identical
-too).  The three stances that declare it (the T. rex and the anatomical
+too).  The three hold stages that declare it (the T. rex and the anatomical
 Compsognathus since D-D32, the velociraptor since the maintainer's decision
 of 2026-11-06) observe no world heading either (T. rex policy interface r14
 and anatomical Compsognathus r4, D-D31; velociraptor r13,
@@ -137,7 +137,7 @@ STANCE_HEADING_PANEL_CSV = "stance_heading_panel_selected.csv"
 HEADING_GRID_DEG: tuple[float, ...] = (-90.0, -45.0, 0.0, 45.0, 90.0, 180.0)
 
 #: The threshold keys the kind consumes and requires: exactly v2's, so a
-#: stance block changes kind by changing ``gate_kind`` alone.
+#: hold stage's block changes kind by changing ``gate_kind`` alone.
 STANCE_HEADING_THRESHOLD_KEYS: frozenset[str] = STANCE_V2_THRESHOLD_KEYS
 STANCE_HEADING_REQUIRED_KEYS: frozenset[str] = STANCE_V2_REQUIRED_KEYS
 

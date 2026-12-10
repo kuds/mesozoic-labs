@@ -4,8 +4,8 @@ sidebar_position: 0
 
 # Behavior Recipes
 
-Each registered land model trains a small set of named behaviors — stance and walk, and
-recover on the models with a recovery stage — and each one is its own
+Each registered land model trains a small set of named behaviors — hold and locomote, and
+recover on the models with a recover stage — and each one is its own
 policy: certified against its own gate, published on
 its own, and built by reusing the certified trunk beneath it and training
 only what is missing above it. This page owns that vocabulary and workflow;
@@ -15,8 +15,8 @@ pages link here instead of re-explaining it. For the cephalopods' scripted trial
 ## One trunk, one leaf per behavior
 
 The training tree is not a ladder whose last rung is the only product. It is
-a small directed graph of certified checkpoints: one shared trunk (stance,
-walk) and a leaf per behavior built on it. Every node is judged on its own, every
+a small directed graph of certified checkpoints: one shared trunk (hold,
+locomote) and a leaf per behavior built on it. Every node is judged on its own, every
 deliverable is published on its own, and no run redoes work an earlier run
 already certified.
 
@@ -24,47 +24,55 @@ already certified.
 |---|---|
 | **Node** | One stage TOML (`[env]`, `[curriculum]`, `[ppo]`, `[sac]` and a `gate_kind`); one training run with one checkpoint and one gate verdict. Today's "stage". |
 | **Edge** (`warm_start_from`) | The declared parent a node initialises from, under `initialize_next_stage`, with lineage recorded. |
-| **Trunk** | The shared certified chain every behavior builds on: stance → (recovery) → locomotion. |
-| **Leaf** | A node with no children, such as `locomotion` on every model, or `recovery` on the models that have it. |
+| **Trunk** | The shared certified chain every behavior builds on: hold → (recover) → locomote. |
+| **Leaf** | A node with no children, such as `locomote` on every model, or `recover` on the models that have it. |
 | **Deliverable** | A node whose certified checkpoint is a published policy (`deliverable = true`). |
-| **Recipe** | A deliverable plus its ancestor chain, *derived* from the edges; the per-entry `recipe` label groups nodes under a behavior name. "stance" = stance alone, on every model; "recover" = stance → recovery where a recovery node exists; "walk" = stance → locomotion. |
+| **Recipe** | A deliverable plus its ancestor chain, *derived* from the edges; the per-entry `recipe` label groups nodes under a behavior name. "hold" = hold alone, on every model; "recover" = hold → recover where a recover node exists; "locomote" = hold → locomote. |
 | **Certified** | A property of one checkpoint: the node's own gate passed *and* every ancestor's gate passed, with every piece of evidence hash-bound to the checkpoint it describes. |
 
-Until decision D-D59 (2026-11-23) six models had a hunting leaf after walk:
+Decision D-D82 (2026-12-07) gave the behaviors and their nodes these role
+names: the labels `stance` and `walk` became `hold` and `locomote`, and the
+stage ids `stance`, `recovery` and `locomotion` became `hold`, `recover` and
+`locomote`, with their stage files, run folders and gate kinds. An old name
+is no alias: it is refused naming the new one (`'stance' was renamed to
+'hold' (decision D-D82); use 'hold'`), and a result saved under it no longer
+resolves.
+
+Until decision D-D59 (2026-11-23) six models had a hunting leaf after the locomote node:
 the node `behavior` (historical stage 3), labelled `hunt`, whose task (strike,
 bite proxy, food reach, snap, target reach) came from its stage TOML. That
 node is removed (the prey it targeted left the scene with the policy-interface
-revision that followed under the same decision), so every chain now ends at walk;
-`"hunt"` is refused naming `"walk"` wherever a label is taken, and the id
+revision that followed under the same decision), so every chain now ends at the locomote node;
+`"hunt"` is refused naming `"locomote"` wherever a label is taken, and the id
 `behavior` and legacy number 3 stay reserved, resolving to no stage.
 
 Direction-following and terrain traversal exist today as a separate pilot
 pipeline (see `docs/TRAIN_DIRECTION_AND_TERRAIN.md` in the repository) and
-are planned as manifest nodes under `locomotion` — `follow_direction` and
+are planned as manifest nodes under `locomote` — `follow_direction` and
 `follow_direction_difficult_terrain`, judged by the `follow` profile of the
 `command_tracking/v1` gate kind — so the leaf set on this page will grow;
 nothing on this page changes until then.
 Follow-direction, driven by a commanded heading and speed, is the path after
-walk (decision D-D59). The machinery those nodes need exists since decision
+the locomote node (decision D-D59). The machinery those nodes need exists since decision
 D-D60: a stage TOML may declare a `[commands]` table; every environment scores
 a live command with a tracking reward and draws its schedule from a random
 stream of its own; and every stage holds the command inputs' normalization at
 identity, so a node that widens its parent's commands continues it exactly
 ([Hyperparameters](hyperparameters.md#commands)). Since decision D-D61 the
 gate kind for a live command exists too: `command_tracking/v1`, whose `walk`
-profile judges the walk node on a panel of whole-episode cruise and stand
+profile judges the locomote node on a panel of whole-episode cruise and stand
 commands and whose `follow` profile judges the follow nodes, each with a gait
 clause, and whose handoff is the checkpoint the gate itself prefers
 ([Hyperparameters](hyperparameters.md#curriculum-thresholds)).
 
-**The walk is the first live-command stage** (decision D-D62). On every
-model, `locomotion` follows a narrow command distribution: each episode draws
+**The locomote node is the first live-command stage** (decision D-D62). On every
+model, `locomote` follows a narrow command distribution: each episode draws
 one request at reset and keeps it, a forward cruise between half and all of
 the model's cruise speed along a heading up to 15 degrees off the spawn
 heading, or, in about 15% of episodes, an exactly zero command, a
 whole-episode stand. Its reward is the tracking term beside the forward
-walk's alive, posture, effort and gait terms; a stand block pays the
-stance's weights at a zero command, so zero means stand still; and a cruise
+locomote stage's alive, posture, effort and gait terms; a stand block pays the
+hold's weights at a zero command, so zero means stand still; and a cruise
 ramp raises the training commands from a quarter of the end speeds over the
 first 2M steps. It is judged after training by the `walk` profile, whose
 bars are provisional (decision D-D62 (16)). Since decision D-D64 the
@@ -72,44 +80,44 @@ tracking term and the gate score a moving command on a one-stride trailing
 mean (`[commands] tracking_window_s`), so at a command it matches every
 reference walk in the repository clears the in-tolerance fraction and the
 speed ratio (the T-Rex and Allosaurus fail `heading_settle` on their
-scripted starts), though no controller has yet passed a committed walk
+scripted starts), though no controller has yet passed a committed locomote
 panel. Its handoff is the pair the gate prefers
 (`models/handoff_choice.json`). The
-stance and recovery run no command, and their task and gate digests did not
-move. Because a walk warm-starts from a stance with its command inputs
-zeroed, the stance it starts from must be one trained on the current plant
+hold and recover stages run no command, and their task and gate digests did not
+move. Because a locomote node warm-starts from a hold with its command inputs
+zeroed, the hold it starts from must be one trained on the current plant
 interface; and since a recipe of the pilot pipeline starts only from a
 command-free walker, the pilot `follow_direction` recipes are superseded by
-the follow nodes planned to continue the walk. No committed config trains a
-command-free walker on the current interface (every walk declares a
+the follow nodes planned to continue the locomote node. No committed config trains a
+command-free walker on the current interface (every locomote node declares a
 `[commands]` table, and `--override commands.*` is refused), so until a
-follow or terrain node with a command exists, or a command-free walk config
+follow or terrain node with a command exists, or a command-free locomote config
 is added, the terrain recipes have no parent a committed path produces.
 
-During training, the walk's evaluation env is reseeded before every
+During training, the locomote node's evaluation env is reseeded before every
 evaluation, so each evaluation rolls the same commands and the same number of
 stand episodes, and `robust_best_model` scores the cruise and the stand
 episodes apart (each family's mean minus its standard deviation, weighted
 0.85 / 0.15 by the stop probability): a stand episode earns several times a
 cruise episode, and pooled, that gap would read as risk.
 
-Since decision D-D80 the six-heading stance and the recovery hand on the pair
+Since decision D-D80 the six-heading hold and the recover node hand on the pair
 their gate prefers too. After training, `robust_best_model`, `best_model` and
 the final checkpoint are each rolled on a selection panel from seed 2042 (two
 saves of one policy once; a stage whose candidates are one policy chooses it
 without a panel), the size of
-the certificate and disjoint from its seeds (for the six-heading stance
-certificate, its six headings, against one statue grid when the stance
-declares a statue-relative bar; for the recovery, the
+the certificate and disjoint from its seeds (for the six-heading hold
+certificate, its six headings, against one statue grid when the hold
+declares a statue-relative bar; for the recover node, the
 frozen gate's panel paired against its nulls rolled on the same seeds), and
 the one the gate ranks first is recorded in `models/handoff_choice.json` and
 certified; a tie keeps the reward rule's order. Their in-training evaluation
-env is reseeded before every evaluation as the walk's is, so `best_model` and
+env is reseeded before every evaluation as the locomote node's is, so `best_model` and
 `robust_best_model` are ranked on the same episodes (on the Triceratops robot,
 the observation noise drawn every step repeats only while the earlier episodes
 of an evaluation last as many steps as before). A `hold_quality/v2`
-stance is reseeded too but keeps the reward-chosen handoff; the
-`hold_quality/v1` and `reward_and_length/v1` stances keep both the
+hold is reseeded too but keeps the reward-chosen handoff; the
+`hold_quality/v1` and `reward_and_length/v1` hold stages keep both the
 reward-chosen handoff and fresh evaluation draws.
 
 ## The stage manifest
@@ -119,7 +127,7 @@ schema `mesozoic.stage-manifest/v2`. Per `[[stages]]` entry:
 
 | Key | Meaning |
 |---|---|
-| `id` | The stage's identity; an open vocabulary matching `^[a-z][a-z0-9_]*$`. The four ids `stance`, `recovery`, `locomotion` and `behavior` are reserved and keep their meaning everywhere. |
+| `id` | The stage's identity; an open vocabulary matching `^[a-z][a-z0-9_]*$`. The four ids `hold`, `recover`, `locomote` and `behavior` are reserved and keep their meaning everywhere; `stance`, `recovery` and `locomotion`, the ids before decision D-D82, are refused naming their replacements. |
 | `config` | The stage TOML file, relative to the model's config directory. |
 | `legacy_number` | The integer the stage was known as before manifests existed (1, 2; 3 was the removed hunt); absent on a stage that is addressed by id only. |
 | `warm_start_from` | The id of an **earlier** entry this node initialises from; absent means root. A self or forward reference is fatal. |
@@ -133,55 +141,57 @@ behavior is adding a node with an edge. The committed T-Rex manifest:
 schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]                       # quiet stance
-id = "stance"
+id = "hold"
 config = "hold.toml"
 legacy_number = 1
-recipe = "stance"
+recipe = "hold"
 deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no r10 seed yet (bar 2)
 
 [[stages]]                       # balance under pushes
-id = "recovery"
+id = "recover"
 config = "recover.toml"
-warm_start_from = "stance"
+warm_start_from = "hold"
 recipe = "recover"
 deliverable = true               # recover_quality/v1, judged against a per-run frozen resolution
 
 [[stages]]
-id = "locomotion"
+id = "locomote"
 config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "stance"       # the 2026-08-23 lineage rule, now declared;
-recipe = "walk"                  # flips to "recovery" once a recovery run passes (plan A2)
+warm_start_from = "hold"         # the 2026-08-23 lineage rule, now declared;
+recipe = "locomote"              # flips to "recover" once a recover run passes (plan A2)
 deliverable = true
 ```
 
 The anatomical Compsognathus and the Compsognathus robot commit the same
 three-node layout, labels included. The anatomical Velociraptor, Brachiosaurus,
-Dibothrosuchus and Allosaurus and the Triceratops robot commit two nodes — `stance` (labelled `stance`)
-and `locomotion` (`walk`, warm-started from stance) — over `hold.toml` and
+Dibothrosuchus and Allosaurus and the Triceratops robot commit two nodes — `hold` (labelled `hold`)
+and `locomote` (labelled `locomote`, warm-started from hold) — over `hold.toml` and
 `locomote.toml`; every stage file is named by its stage, with no number.
 Every node in every committed manifest is a deliverable.
 
-The labels are `stance`, `recover` and `walk`. Each names one node
-on every model that has it, so label resolution never surprises: `"stance"`
-resolves to `stance` on every model (it is both the stance node's id and its
-label), `"recover"` to `recovery` on the T-Rex and both Compsognathus models
-(chain `stance -> recovery`) and to nothing elsewhere, and `"walk"` to
-`locomotion` on every model. A label may equal a stage id only when it resolves to that very
-stage, as `stance` does; the loader refuses any other overlap, so a label
+The labels are `hold`, `recover` and `locomote`. Each names one node
+on every model that has it, so label resolution never surprises: `"hold"`
+resolves to `hold` on every model (it is both the hold node's id and its
+label), `"recover"` to `recover` on the T-Rex and both Compsognathus models
+(chain `hold -> recover`) and to nothing elsewhere, and `"locomote"` to
+`locomote` on every model. A label may equal a stage id only when it resolves to that very
+stage, as all three do; the loader refuses any other overlap, so a label
 never shadows a different node's id. Until decision D-D35 (2026-10-16) the
-recovery node was labelled `stand` too, so `"stand"` resolved to `recovery`
-(the deepest `stand` deliverable) on those three models and trained stance
-then push recovery there but stance alone elsewhere; the push-robust standing
-policy those three publish is now the `recover` deliverable. The stance node
+recover node was labelled `stand` too, so `"stand"` resolved to it
+(the deepest `stand` deliverable) on those three models and trained hold
+then push recovery there but hold alone elsewhere; the push-robust standing
+policy those three publish is now the `recover` deliverable. The hold node
 itself was labelled `stand` until decision D-D38 (2026-10-18) gave the
 standing behavior one name, `stance`, everywhere: `"stand"` is no alias, and
 every place that takes a label (the notebook's `BEHAVIOR`, `curriculum
 --target`, a manifest's `recipe`, the species manifest's deliverables)
-refuses it with `'stand' was renamed to 'stance' (decision D-D38); use
-'stance'`. The hunt label is refused the same way since decision D-D59, with
-`'hunt' was removed with every node it labelled (decision D-D59); use 'walk',
-the behavior those nodes were trained from`. Inside a run, stage directories
+refuses it with `'stand' was renamed to 'stance' (decision D-D38) and
+'stance' to 'hold' (decision D-D82); use
+'hold'`. The hunt label is refused the same way since decision D-D59, with
+`'hunt' was removed with every node it labelled (decision D-D59) and 'walk',
+the behavior those nodes were trained from, was renamed to 'locomote' (decision
+D-D82); use 'locomote'`. Inside a run, stage directories
 are named `{position:02d}_{id}` (`01_hold`, `02_locomote` for the two-node
 models; `01_hold`, `02_recover`, `03_locomote` on the T-Rex and both
 Compsognathus models; an older run may also hold `03_behavior` or
@@ -233,26 +243,26 @@ certify, and an earlier run's certified target is that run's deliverable,
 published from there. A node trains only on a parent that passed its gate; a
 failed node stops the chain, and nothing is trained from scratch silently. In
 the notebook the bundle is written before the verdict is enforced, so a
-failed walk still publishes the certified nodes this run trained beneath it.
+failed locomote node still publishes the certified nodes this run trained beneath it.
 Ancestors reused from a trunk are not this run's deliverables: they stay
 published by the run that certified them (D-A18) and appear here only under
 `provenance.ancestors`, so a trunked run whose target fails has nothing
 certified to publish.
 
-### Before a walk: the warm-start noise scan
+### Before a locomote run: the warm-start noise scan
 
-A walk node (`locomotion`, recipe `walk`) warm-starts PPO from its parent's
+A locomote node (`locomote`, recipe `locomote`) warm-starts PPO from its parent's
 handoff and keeps the parent's learned action std, `exp(log_std)`. With too
-little noise the walk explores nothing: the T-Rex's walking pilot 1 stood
+little noise the locomote node explores nothing: the T-Rex's walking pilot 1 stood
 still on all three seeds from a parent of std 0.095. With too much, the
 parent falls at once: walking pilot 3's parent stood in 9 of 120 episodes at
-a uniform `log_std` of −1.5. `[curriculum] warm_start_log_std` in the walk's
-TOML resets every actuator's `log_std` at the warm start. No committed walk
+a uniform `log_std` of −1.5. `[curriculum] warm_start_log_std` in the locomote node's
+TOML resets every actuator's `log_std` at the warm start. No committed locomote
 stage declares it.
 
 `environments/shared/scripts/warm_start_noise_scan.py` measures how much
-noise a parent tolerates in the walk's own env, for any model, before its
-first walk:
+noise a parent tolerates in the locomote node's own env, for any model, before its
+first locomote run:
 
 ```bash
 python -m environments.shared.scripts.warm_start_noise_scan \
@@ -261,17 +271,17 @@ python -m environments.shared.scripts.warm_start_noise_scan \
 ```
 
 It loads the stage's handoff pair (or `--model` and `--vecnorm`), checked
-against the current plant, into the walk stage's env, built from its
+against the current plant, into the locomote stage's env, built from its
 committed config with the parent's VecNormalize statistics frozen. The env
-and the policy are set as a fresh walk starts training. Every walk is a
-live command walk, so the env draws its commands from the cruise ramp's
-start: the walk's own commands at 0.25 of their speeds, each reset seed's
+and the policy are set as a fresh locomote run starts training. Every locomote node is a
+live command node, so the env draws its commands from the cruise ramp's
+start: the locomote node's own commands at 0.25 of their speeds, each reset seed's
 own draw (on the default seeds 3042–3081, three of them, 3052, 3060 and
-3074, draw a stand on every committed walk, against the walk's 15% stop
-probability). As training does, the scan zeroes the stance's weights on the
+3074, draw a stand on every committed locomote node, against the locomote node's 15% stop
+probability). As training does, the scan zeroes the hold's weights on the
 command inputs, which never trained, and checks that the policy then
 ignores the command. So the commands change the return, never an action,
-and the stand counts measure the policy the walk starts from. Two reference
+and the stand counts measure the policy the locomote node starts from. Two reference
 settings come first: the policy's mean action with no noise, and the
 parent's own learned `log_std`. Each further setting writes one value
 into every actuator's `log_std`, in memory only. By default the grid has
@@ -281,7 +291,7 @@ multiple of 0.125 and runs from 0.5 below it to 1.0 above it in steps of
 every episode, as walking pilot 3 added −1.875 between its −2.0 and −1.75
 (`--log-std` names other values, rolled as given). Each noisy setting rolls
 seeds 3042–3081 in three noise streams, 120 episodes, with actions sampled
-from the policy's own distribution, up to the walk's episode length. An
+from the policy's own distribution, up to the locomote node's episode length. An
 episode stands when it reaches that horizon without a termination. The tool
 prints a table and writes it with a JSON file into `--out-dir`. The table
 gives the stand counts per stream, the causes of the early ends, and the
@@ -298,8 +308,8 @@ most 1.12 million control steps on the T-Rex, about 26 minutes of one CPU
 on the machine it was measured on; a Colab CPU runtime is slower, and
 `--jobs N` divides the time. Run it as a session of its own once the
 parent's run is certified and published, not inside a training session:
-only a certified stance is a walk's parent, and the scan needs no GPU. An
-11M-step T-Rex stance trains in about 21h11m–21h31m on an L4, and setup,
+only a certified hold is a locomote node's parent, and the scan needs no GPU. An
+11M-step T-Rex hold run trains in about 21h11m–21h31m on an L4, and setup,
 its certificate and its bundle take about 50 minutes more, so a training
 session ends with about 1.6 to 2 hours of Colab's 24-hour limit left:
 margin for a slow session, not time for a scan whose rate on a Colab CPU
@@ -332,7 +342,7 @@ reason naming it:
    applies;
 4. the chain: a non-root candidate's recorded `parent_checkpoint_sha256`
    must equal the digest of the checkpoint resolved for its declared parent
-   in this run, so a certified walk is reused only on top of the very stance
+   in this run, so a certified locomote node is reused only on top of the very hold
    it was trained from; a root candidate must not have entered from a parent
    at all. Reuse is therefore root-first, and once a node is trained in this
    run none of its descendants are looked up;
@@ -363,17 +373,17 @@ A candidate the rule refuses is not an error: `curriculum --trunk-from` and
 the notebook loop log the refusal and train the node in the new run, so
 inventory the trunk's verdicts before the first trunked run.
 
-Two runs that both certified stance produced two different checkpoints; a
-walk descends from exactly one of them, and ids never stand in for digests.
+Two runs that both certified hold produced two different checkpoints; a
+locomote node descends from exactly one of them, and ids never stand in for digests.
 
-Trunks compose. A run that reused stance from an earlier
-trunk holds no stance directory, only `ancestors/hold/`; asked to follow
+Trunks compose. A run that reused hold from an earlier
+trunk has no hold directory, only `ancestors/hold/`; asked to follow
 records (`find_certified_ancestor(..., follow_records=True)`, which
 `curriculum --trunk-from` and the notebook's trunk candidate pass), rule 1 resolves through that record to the
-run that certified stance, one machine-visible run directory away, and
-applies every rule there. A later run trunked from it therefore reuses stance
-from the original run — its `ancestors/hold/ancestor.json` and walk's
-`parent_run_id` name the original, never the middle run — and reuses the walk
+run that certified hold, one machine-visible run directory away, and
+applies every rule there. A later run trunked from it therefore reuses hold
+from the original run — its `ancestors/hold/ancestor.json` and the locomote node's
+`parent_run_id` name the original, never the middle run — and reuses the locomote node
 the middle run trained itself. The log names the path taken (`Following the
 ancestor record in <middle> to run <original>`). A source rewritten and
 re-judged since the record was made is refused: the record binds the reuse to
@@ -384,7 +394,7 @@ tried (a moved `LOG_BASE`), else the refusal names both paths. The notebook's
 chain loop follows records for the `TRUNK_DIR` candidate only: it tries this
 run's own `RUN_DIR` first and takes a hit there as this run's own node, so a
 record in `RUN_DIR` — the reuse an earlier pass made from the trunk — is never
-followed, or the trunk's stance would re-enter as trained here. It consults
+followed, or the trunk's hold would re-enter as trained here. It consults
 `TRUNK_DIR` for every ancestor `RETRAIN_FROM` does not cover, except a node
 `RUN_DIR` holds trained but unjudged, which it judges here instead (or
 refuses as an interrupted node, or as trained on another parent than the one
@@ -417,7 +427,7 @@ after a threshold edit for a `reward_and_length/v1` directory, whose episode
 rows are re-aggregated under the new floors. A `hold_quality/v1` verdict is
 read off `stance_gate_report.json` and re-derives nothing, so the tool refuses
 a report whose recorded `thresholds` are not the ones being judged under
-(under either `--gate`): a stance directory whose rail moved is re-judged
+(under either `--gate`): a hold directory whose rail moved is re-judged
 through the notebook's JUDGE branch, which measures a fresh panel. The tool
 refuses when the evidence is missing, and cannot backfill
 `recover_quality/v1`. It refuses, before it writes anything and `--force` or
@@ -431,7 +441,7 @@ verifying.
 committed as:
 
 ```python
-BEHAVIOR = "stance"  # the one deliverable this session trains: a recipe label or a deliverable's stage id
+BEHAVIOR = "hold"  # the one deliverable this session trains: a recipe label or a deliverable's stage id
 TRUNK_FROM = "auto"  # "auto" (D-A25): the run in this model's certification tree (<algo>/, whatever RUN_KIND says) whose certified ancestors cover the most of the chain, the greatest run directory name on a tie (the newest timestamp id), chosen in the resolve cell and printed; a run id (resolved in <algo>/) or a path pins one (a screen pins a screen as ../<algo>_screen/<id>; a certification run refuses one under <algo>_screen/ or <algo>_quick_test/); "" reuses nothing from another run (the chain loop then stops at an ancestor this run does not hold certified, unless RETRAIN_FROM covers it or QUICK_TEST; D-D79)
 RETRAIN_FROM = ""  # optional chain node to train here with every node below it (empty = off; D-A19)
 RUN_LABEL = ""  # optional free-text label recorded beside each trained node's hyperparameter digest (D-A21)
@@ -538,11 +548,11 @@ must not be this run — certified nodes of an earlier run come in through
 a node on the chosen behavior's chain.
 
 One session trains one behavior (the maintainer's decision of 2026-11-28).
-`BEHAVIOR` defaults to `"stance"`, and `"auto"`, which selected the model
-manifest's last deliverable (the walk on every model), is gone: the
-configuration cell refuses it before anything is written. Train the stance in
-a session of its own, then the walk in a later session with `BEHAVIOR = "walk"`
-and `TRUNK_FROM` naming the run that certified the stance. Recipe labels and
+`BEHAVIOR` defaults to `"hold"`, and `"auto"`, which selected the model
+manifest's last deliverable (the locomote node on every model), is gone: the
+configuration cell refuses it before anything is written. Train the hold in
+a session of its own, then locomote in a later session with `BEHAVIOR = "locomote"`
+and `TRUNK_FROM` naming the run that certified the hold. Recipe labels and
 stage IDs go through `MANIFEST.resolve_behavior(BEHAVIOR)`.
 The cell obtains the chain with `MANIFEST.chain_for(TARGET_NODE.id)`. One `# ===== BEHAVIOR CHAIN LOOP =====`
 cell then walks `CHAIN` root-first and, per node, reuses, judges or trains
@@ -550,12 +560,12 @@ as described above, with one rule of its own: it trains only `BEHAVIOR`'s
 deliverable, a node `RETRAIN_FROM` covers, or, under `QUICK_TEST`, the whole
 chain. An ancestor it can neither reuse nor judge stops the session, and
 releases the runtime, before anything is written for it, with the reuse
-refusals printed above the message, instead of spending the session on a stance
+refusals printed above the message, instead of spending the session on a hold
 nobody asked for. Reuse looks in this run first, then — for ancestors only
-— in the trunk. A reused stance whose recipe differs from this session's only
+— in the trunk. A reused hold whose recipe differs from this session's only
 in `[ppo] critic_phase` is reused as it was certified (a note, not the
-`RETRAIN_FROM` warning a real edit gets), and the walk's warm start drops or
-re-phases the critic's phase inputs as the walk declares. For a frozen-null gate kind (`recover_quality/v1`, the
+`RETRAIN_FROM` warning a real edit gets), and the locomote node's warm start drops or
+re-phases the critic's phase inputs as the locomote node declares. For a frozen-null gate kind (`recover_quality/v1`, the
 `FROZEN_NULL_GATE_KINDS` set) the gate's thresholds and null panels freeze
 **before** the node trains and the policy panel rolls after, on the same
 frozen seeds. Every trained or judged node writes its artifacts, the training
@@ -568,7 +578,7 @@ so a new variant is a new `RUN_ID`.
 **Publishing a run the loop does not write.** A node the loop reuses from
 this run's own records writes nothing, so a session that reuses every node
 writes no bundle: a run re-entered after a runtime ended between its last
-verdict and its bundle (a stance node's probes run last and are report only),
+verdict and its bundle (a hold node's probes run last and are report only),
 or a `partial` run re-entered to count a replicate that certified later. The
 opt-in publish cell after the loop (`PUBLISH_RUN = True`; the maintainer's
 decision of 2026-11-26) writes the training summary and the bundle from the
@@ -594,45 +604,45 @@ the first failed verdict, that is neither judged in the run (a
 (the loop judges or trains it first), a node judged in the run that the
 bundle would leave out, and a node whose verdict passed but whose stage no
 longer hands on the pair the verdict hashes (the loop's reuse refuses it too;
-on the command-driven walk, the six-heading stance and the recovery, the
+on the command-driven locomote node, the six-heading hold and the recover node, the
 pair its handoff choice, `models/handoff_choice.json`, names). A judged
 node's results re-enter the
-bundle from its verdict, as the loop's reuse does (the walk's from its
+bundle from its verdict, as the loop's reuse does (the locomote node's from its
 `command_tracking/v1` verdict), and a missing report-only file, such as a
 probe the cut-off skipped, does not block it.
 
-**Walk on a stance trunk.** An earlier run `20261127_150000` certified
-stance for the Velociraptor under PPO. In a fresh session:
+**Locomote on a hold trunk.** An earlier run `20261127_150000` certified
+hold for the Velociraptor under PPO. In a fresh session:
 
 ```python
-BEHAVIOR = "walk"
+BEHAVIOR = "locomote"
 TRUNK_FROM = "20261127_150000"
 ```
 
-The chain is `stance -> locomotion`. The loop reuses the trunk's stance if
+The chain is `hold -> locomote`. The loop reuses the trunk's hold if
 its verdict passed, its task digest and plant match, and it entered from no
-parent; then trains `locomotion` here, warm-started from the reused stance
-handoff (a walk warm-started from a stance begins blind to its command and
+parent; then trains `locomote` here, warm-started from the reused hold
+handoff (a locomote node warm-started from a hold begins blind to its command and
 learns to read it), and judges it after its budget on its `command_tracking/v1`
 panel. The run directory gains `ancestors/hold/`, the trained
 `02_locomote/` records `parent_run_id`, and the bundle publishes
-`locomotion` as its one deliverable (`target_deliverable = "2"`, its stage
-key), with `provenance.ancestors` carrying stance — certified through the
+`locomote` as its one deliverable (`target_deliverable = "2"`, its stage
+key), with `provenance.ancestors` carrying hold — certified through the
 trunk's verdict and still published by the trunk run.
 
-**Recover on the T-Rex.** `"recover"` resolves to `recovery`, on the T-Rex
+**Recover on the T-Rex.** `"recover"` resolves to `recover`, on the T-Rex
 and both Compsognathus models:
 
 ```python
 BEHAVIOR = "recover"
 ```
 
-The chain is `stance -> recovery`. The stance is reused, certified in this run
-or through `TRUNK_FROM` (the chain loop stops at a stance it cannot reuse
-unless `RETRAIN_FROM = "stance"` or `QUICK_TEST`), then the recovery resolution
-is frozen from the stance handoff, recovery trains, the
+The chain is `hold -> recover`. The hold is reused, certified in this run
+or through `TRUNK_FROM` (the chain loop stops at a hold it cannot reuse
+unless `RETRAIN_FROM = "hold"` or `QUICK_TEST`), then the recover gate's resolution
+is frozen from the hold handoff, the recover node trains, the
 frozen panel is rolled, and the `recover_quality/v1` verdict is enforced
-exactly like any other node's. `BEHAVIOR = "stance"` trains the stance node
+exactly like any other node's. `BEHAVIOR = "hold"` trains the hold node
 alone, on these models as on every other. The old
 `RUN_RECOVERY_STAGE` switch no longer exists.
 
@@ -697,31 +707,31 @@ order; each node warm-starts from its declared parent's handoff checkpoint
 and VecNormalize sidecar, a node whose parent has no certified checkpoint
 stops the run, and every trained node writes `gate_verdict.json` from the
 in-training manager's verdict. `--target BEHAVIOR` names the behavior the
-run certifies — a recipe label (`walk`) or a deliverable's stage id
-(`locomotion`), resolved as the notebook's `BEHAVIOR` knob resolves them, or
+run certifies — a recipe label or a deliverable's stage id
+(`locomote` is both), resolved as the notebook's `BEHAVIOR` knob resolves them, or
 a legacy number (`2`), resolved as `--stage` resolves it (the notebook takes
 no number) — and the run walks that target's chain and stops there, so
-`--target walk` certifies a walk-only run; the default is the last advancing
+`--target locomote` certifies a locomote-only run; the default is the last advancing
 stage, the whole ladder. The target is never reused from a trunk, whichever
 node it is. The chain must be the advancing ladder up to the target, because
 the command-line curriculum judges with the integer-keyed `CurriculumManager`,
 advanced once per node walked: `--target recover` on the T-Rex or
-Compsognathus, whose chain runs through the non-advancing recovery node, is
+Compsognathus, whose chain runs through the non-advancing recover node, is
 refused before any directory is written, and that chain is trained through the
-notebook (`BEHAVIOR = "recover"`), while `--target stance` is a stance-only run
+notebook (`BEHAVIOR = "recover"`), while `--target hold` is a hold-only run
 on every model; a chain that skips a ladder stage (an edge
 rewired past it) is refused the same way, since the manager would judge the
 node after the gap against the skipped stage's thresholds. `--retrain-from`
 must name a node on the target's chain.
 
 ```bash
-# Reuse an earlier run's certified stance; train locomotion here
+# Reuse an earlier run's certified hold; train locomote here
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   curriculum --algorithm ppo --trunk-from logs/<earlier_run> --output-dir logs/<new_run>
 
-# A stance-only run: train the stance here as the target, stop
+# A hold-only run: train the hold here as the target, stop
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  curriculum --algorithm ppo --target stance --output-dir logs/<stance_run>
+  curriculum --algorithm ppo --target hold --output-dir logs/<hold_run>
 
 # Tag every trained node (recorded beside its hyperparameter digest)
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
@@ -730,13 +740,13 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 # One node by hand, entering from its declared parent's handoff (the pair
 # 01_hold/models/handoff_choice.json names)
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  train --stage locomotion --algorithm ppo \
+  train --stage locomote --algorithm ppo \
   --load logs/<run>/01_hold/models/<handoff>.zip \
   --load-mode initialize_next_stage
 
-# The non-advancing recovery node (T-Rex, Compsognathus): never part of the CLI curriculum
+# The non-advancing recover node (T-Rex, Compsognathus): never part of the CLI curriculum
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
-  train --stage recovery --algorithm ppo \
+  train --stage recover --algorithm ppo \
   --load logs/<run>/01_hold/models/<handoff>.zip \
   --load-mode initialize_next_stage
 ```
@@ -744,8 +754,8 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
 `--stage` accepts a legacy number or a stage id; `--retrain-from` accepts
 either too. `--load` takes the checkpoint (`.zip` or its stem) and finds its
 VecNormalize sidecar beside it as `<stem>_vecnorm.pkl`; the handoff the
-curriculum promotes is the pair `models/handoff_choice.json` names on a walk,
-a six-heading stance or a recovery (so pass that pair to `--load`), else
+curriculum promotes is the pair `models/handoff_choice.json` names on a locomote node,
+a six-heading hold or a recover node (so pass that pair to `--load`), else
 `robust_best_model`, else `best_model`. Every model
 trains through this one entry point,
 `python -m environments.shared.train --species <species> --embodiment <embodiment> <subcommand> ...`,
@@ -792,19 +802,19 @@ Refusals:
   `stage_config.json`. Such a `--load` into a fresh directory (the default
   without `--output-dir`) trains.
 - A same-stage resume of a stage whose in-training evaluation is reseeded (a
-  live-command walk, decision D-D62; a six-heading or `hold_quality/v2`
-  stance and a frozen-null recovery, decision D-D80) under a `--seed` other
+  live-command locomote node, decision D-D62; a six-heading or `hold_quality/v2`
+  hold and a frozen-null recover node, decision D-D80) under a `--seed` other
   than the run's is refused before `train` writes anything: its in-training
   evaluation panel is drawn from that seed. The seed is read from the
   directory's `stage_config.json`, else from the one beside the checkpoint,
   so the refusal holds for a resume into a fresh directory too. Continuing
-  such a stance or recovery from a periodic checkpoint whose record names no
+  such a hold or recover node from a periodic checkpoint whose record names no
   `run.evaluation_seed` (trained before D-D80, when its evaluations drew new
   episodes each time) is refused whatever the seed: train it again. The other
-  stances (`hold_quality/v1`, `reward_and_length/v1`) are not refused.
-- Non-advancing nodes (no legacy number — recovery) are skipped by the CLI
+  hold stages (`hold_quality/v1`, `reward_and_length/v1`) are not refused.
+- Non-advancing nodes (no legacy number — recover) are skipped by the CLI
   curriculum with a log line in Phase A and trained on their own with
-  `train --stage recovery`.
+  `train --stage recover`.
 
 A CLI curriculum run writes `curriculum_results.csv` and a `gate_verdict.json`
 per trained node but no `provenance.json` or `summary.json`; the result
@@ -817,35 +827,35 @@ or embodiment, algorithm or backend.
 
 ## What a run directory holds
 
-After a notebook walk run that reused a trunk's stance, a T-Rex run directory
+After a notebook locomote run that reused a trunk's hold, a T-Rex run directory
 (under `<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo/`) looks like this:
 
 ```
 20261128_120000/
-├── provenance.json             deliverables {locomotion}, with certified;
-│                               ancestors {stance} — reused, still published by run 20261127_150000
+├── provenance.json             deliverables {locomote}, with certified;
+│                               ancestors {hold} — reused, still published by run 20261127_150000
 ├── plant_identity.json, trunk_run.json, zero_action_baseline.json,
 │   collected_results.csv, training_summary.txt
 ├── summary.json                written whenever anything certified; status complete | partial
 ├── artifact_manifest.json      the bundle's status and every file's hash; written last
 ├── ancestors/
-│   └── stance/                 reused from run 20261127_150000: ancestor.json + copies of its
+│   └── hold/                   reused from run 20261127_150000: ancestor.json + copies of its
 │       ├── ancestor.json         gate_verdict, stage_config, task_fingerprint, plant_identity
 │       └── ...                   (never the checkpoint)
-└── 03_locomote/              NN is the node's manifest position; 02 is recovery, off this chain
+└── 03_locomote/                NN is the node's manifest position; 02 is recover, off this chain
     ├── models/                 the robust_best_model, best_model and final pairs (.zip + _vecnorm.pkl)
     │                             and handoff_choice.json, the pair the gated statistic chose (D-D61)
     ├── stage_config.json       run block: load_mode = initialize_next_stage,
-    │                             parent_checkpoint_sha256 = the stance digest, parent_run_id
+    │                             parent_checkpoint_sha256 = the hold digest, parent_run_id
     └── gate_verdict.json       passed, hash-bound to the handoff pair above; the target,
                                   always trained here
 ```
 
-A run that trained its stance holds `01_hold/` instead of
-`ancestors/hold/`. A run can hold both when its own stance verdict failed or
+A run that trained its hold has `01_hold/` instead of
+`ancestors/hold/`. A run can have both when its own hold verdict failed or
 no longer passes the reuse rule and the chain loop then reused the trunk's
-certified stance: the record stands for the node, and the bundle records
-stance as reused (published by the trunk run), never as trained in this run.
+certified hold: the record stands for the node, and the bundle records
+hold as reused (published by the trunk run), never as trained in this run.
 A run written before decision D-D59 may also hold the hunt's `04_behavior/`;
 like every run of that time, its checkpoints load on no current plant, and
 its run report marks it stranded.
@@ -902,9 +912,9 @@ stage 3 they record) still reads:
   this run first, then those replicates. A sibling whose verdict has no
   `gate_sha256` is skipped until re-backfilled (rule 7). A deliverable with
   fewer runs than its stage's `certification_seeds` is `provisional` (the T-Rex
-  stance declares 2; once a stance bundle is published the catalog and the
+  hold declares 2; once a hold bundle is published the catalog and the
   model page render it as `1 run of 2 seeds; provisional`, re-deriving
-  the label from the current config — no T-Rex stance bundle is committed
+  the label from the current config — no T-Rex hold bundle is committed
   yet; see `docs/KNOWN_ISSUES.md`). A replicate that certifies later is counted when the
   bundle of the run that should count it is written again with the sibling
   present: a `partial` bundle is rebuilt, and a `complete` bundle
@@ -924,9 +934,9 @@ stage 3 they record) still reads:
 - Bundle status is `complete` when the target is present and certified and
   every present deliverable is certified, `partial` when at least one
   deliverable is certified, and `failed` otherwise. `summary.json` is written
-  whenever something is certified, so a failed walk publishes the certified
-  stance it trained, a stance-only run is a complete bundle when stance was
-  its target, and a run that targeted walk but certified only stance is
+  whenever something is certified, so a failed locomote node publishes the certified
+  hold it trained, a hold-only run is a complete bundle when hold was
+  its target, and a run that targeted locomote but certified only hold is
   `partial`, never `complete`. Deliverables are the nodes trained or judged in this run; a
   reused ancestor is listed under `provenance.ancestors` only, so a trunked
   run whose target fails is `failed` and writes no `summary.json` — its
@@ -941,7 +951,7 @@ The species catalog (schema 5 today) and `configs/species_manifest.toml`
 generated species catalog page (`docs/SPECIES_CATALOG.md`) and each model
 page's stage table show Recipe and Warm-start-from columns (generated,
 never hand-edited); result rows list one entry per deliverable
-headlined by its gate kind, with stance and recovery headline values
+headlined by its gate kind, with hold and recover headline values
 rendered as null until a later phase exports per-stage gate metrics
 (decision D-B15); and stage
 videos are keyed by stage id. A result that certifies no deliverable is
@@ -979,18 +989,18 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 
 The variant reuses hold as an ancestor and trains locomote here. A
 later run of a node built on locomote, trunked from `<variant_run>`, reuses
-the variant's locomote and, through the variant's `ancestors/hold/`
+the variant's locomote node and, through the variant's `ancestors/hold/`
 record, the hold that `<certified_run>` certified (rule 1 above): the
-winning locomote carries into later runs without retraining anything,
+winning locomote node carries into later runs without retraining anything,
 provided the original run is still visible from the machine — as recorded,
 or beside the variant under the same log base.
 
 ## What stays on the ladder in Phase A
 
 - The in-training `CurriculumManager` stays integer-keyed: it judges the
-  advancing nodes during training, and semantic-id nodes (recovery) are
+  advancing nodes during training, and semantic-id nodes (recover) are
   judged after the stage.
-- Stance and recovery deliverables headline a metric name with a null value
+- Hold and recover deliverables headline a metric name with a null value
   until per-stage gate metrics are exported into the summary (a later phase,
   decision D-B15). A verdict records the gate it was judged under (`gate` /
   `gate_sha256`, decision D-A22), but the deliverable's summary does not

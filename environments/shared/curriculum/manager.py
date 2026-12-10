@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 # Fallback panel size for the SB3 curriculum path (the manager's
 # ``StageThreshold``, the recorded-gate evaluator in ``reporting.gates`` and
 # the in-training diagnostics callback) when a stage's ``[curriculum]``
-# omits ``min_eval_episodes``.  Deliberately distinct from the stance gate's
+# omits ``min_eval_episodes``.  Deliberately distinct from the hold gate's
 # own ``DEFAULT_MIN_EVAL_EPISODES_STANCE`` (40): naming the 10 is
 # behavior-neutral; unifying the two would change which panels the SB3
 # manager certifies (gap review DU4, part 2 — not applied).
@@ -239,8 +239,8 @@ class CurriculumManager:
             rewards: List of episode total rewards from evaluation.
             episode_lengths: List of episode lengths from evaluation.
             forward_velocities: Optional list of mean forward velocities
-                per episode (m/s). Used for locomotion stage gating.
-            stance_panel: Optional stance summary for ``hold_quality/v1``.
+                per episode (m/s). Used for locomote stage gating.
+            stance_panel: Optional hold summary for ``hold_quality/v1``.
                 Build it with
                 :func:`~environments.shared.curriculum.stance_gate.stance_panel_from_episode_duties`
                 rather than assembling a ``StancePanel`` by hand, so the
@@ -308,7 +308,7 @@ class CurriculumManager:
             rewards: Per-episode total rewards.
             episode_lengths: Per-episode step counts.
             forward_velocities: Per-episode mean forward velocities (m/s).
-            stance_panel: Stance summary, required by ``hold_quality/v1``.
+            stance_panel: Hold summary, required by ``hold_quality/v1``.
                 A stage declaring that kind without one fails closed.
 
         Returns:
@@ -466,7 +466,7 @@ class CurriculumManager:
         return False
 
     def _stance_v2_gate_refuses(self, kind: str = STANCE_GATE_V2_KIND) -> bool:
-        """Refuse a floor-truth stance *kind* here, naming where its certificate comes from instead.
+        """Refuse a floor-truth hold *kind* here, naming where its certificate comes from instead.
 
         The v2 verdict (decision D-D23) is a per-episode floor-truth
         classification of the 40-episode certification panel -- seeds
@@ -500,7 +500,7 @@ class CurriculumManager:
             "panel (seeds 3042-3081) rolled on the stage's handoff pair through the substep "
             "contact recorder, and an in-training evaluation rolls other seeds on another "
             "checkpoint with no recorder. Refusing to advance; the verdict comes after the "
-            "stage from the post-stage stance gate report, through "
+            "stage from the post-stage hold gate report, through "
             "reporting.gates.evaluate_stage_gate.",
             self._current_stage,
             kind,
@@ -533,7 +533,7 @@ class CurriculumManager:
         threshold keys are deliberately not copied onto ``StageThreshold``
         (:func:`thresholds_from_configs`): nothing here reads them.
 
-        Every walk declares the kind, so this is the normal path, run at
+        Every locomote stage declares the kind, so this is the normal path, run at
         every in-training evaluation: it says so once per stage, at INFO,
         and refuses silently after that.
         """
@@ -558,7 +558,7 @@ class CurriculumManager:
         :func:`~environments.shared.curriculum.stance_gate.evaluate_stance_gate`
         is the single implementation every backend runs.
 
-        A stage declaring this kind whose evaluation carried no stance panel
+        A stage declaring this kind whose evaluation carried no hold panel
         fails closed and says so once per evaluation, rather than falling
         through to the reward criteria — advancing on evidence nobody
         collected is the exact failure mode the versioned schema exists to
@@ -568,7 +568,7 @@ class CurriculumManager:
 
         if "full_horizon_fraction" not in latest:
             logger.warning(
-                "Stage %d declares gate_kind %s but the evaluation carried no stance panel; "
+                "Stage %d declares gate_kind %s but the evaluation carried no hold panel; "
                 "refusing to advance. The eval path must build one with "
                 "stance_gate.stance_panel_from_episode_duties().",
                 self._current_stage,
@@ -586,7 +586,7 @@ class CurriculumManager:
         )
         passed, failures = evaluate_stance_gate(panel, threshold.stance_thresholds())
         if not passed:
-            logger.info("Stage %d stance gate not met: %s", self._current_stage, "; ".join(failures))
+            logger.info("Stage %d hold gate not met: %s", self._current_stage, "; ".join(failures))
         return passed
 
     def advance(self) -> int:
@@ -650,9 +650,9 @@ def thresholds_from_configs(
     """
     thresholds: dict[int, dict[str, Any]] = {}
     # The numeric curriculum advances through legacy-numbered (integer-keyed)
-    # stages only.  Semantic-only stages (recovery, which load_all_stages keys
+    # stages only.  Semantic-only stages (recover, which load_all_stages keys
     # by ID) are deliberately excluded: train_curriculum walks the manifest
-    # and skips every non-advancing stage with a log line, and the recovery
+    # and skips every non-advancing stage with a log line, and the recover
     # stage is judged post-stage by reporting/gates.py::evaluate_stage_gate
     # from its frozen gate_resolution.json — its recover_quality/v1
     # threshold keys are deliberately not carried onto StageThreshold (see
@@ -680,14 +680,14 @@ def thresholds_from_configs(
         # config edited after the freeze cannot change a verdict the frozen
         # record already fixed.  should_advance refuses the kind outright.
         #
-        # hold_quality/v2's keys are copied too, unlike recovery's: they
+        # hold_quality/v2's keys are copied too, unlike the recover gate's: they
         # are read from the config (there is no frozen record to defer to),
         # so the threshold states the gate the schema validated, and the
         # in-training screen a later tier adds reads them from here.  The
         # manager refuses the kind until then (_stance_v2_gate_refuses).
         # The six-heading certificate (D-D32) declares the same keys.
         #
-        # command_tracking/v1's keys (D-D61) are NOT copied, like recovery's:
+        # command_tracking/v1's keys (D-D61) are NOT copied, like the recover gate's:
         # the manager refuses the kind (_command_tracking_gate_refuses) and its
         # verdict is the post-stage panel's, which reads them from the stage's
         # [curriculum] block through command_tracking_gate.thresholds_from_curriculum.

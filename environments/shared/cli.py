@@ -250,7 +250,7 @@ def _default_resume_timesteps(load_path: "str | None", load_mode: str, stage_bud
 
     With no explicit ``--timesteps``, a ``--load`` resume used to default to
     the stage's FULL TOML budget on top of the checkpoint's steps — an
-    interrupted 11M stance stage resumed at 8M trained 11M more (review TC4).
+    interrupted 11M hold stage resumed at 8M trained 11M more (review TC4).
     When the loaded file is one of SB3's periodic
     ``<prefix>_<steps>_steps.zip`` checkpoints and the mode is
     ``resume_same_stage``, default to ``max(budget - steps, 0)`` instead —
@@ -436,9 +436,9 @@ def main(species_cfg):
             "stages and stops there, so `--target locomote` certifies a locomote-only run and `--target hold` a "
             "hold-only one ('stance', the hold label until decision D-D82, and 'stand', until D-D38, are "
             "refused naming 'hold'; 'hunt', removed with the hunt nodes by decision D-D59, is refused "
-            "naming 'locomote'). Default: the last advancing stage (the whole ladder, which ends at locomote). A chain through a "
-            "non-advancing stage ('recover' on tyrannosaurus_rex/anatomical runs through recover) or one that "
-            "skips a ladder stage is refused here; train it through the notebook"
+            "naming 'locomote'). Default: the last advancing stage (the whole ladder, which ends at locomote). "
+            "A chain through a non-advancing stage ('recover' on tyrannosaurus_rex/anatomical runs through recover) "
+            "or one that skips a ladder stage is refused here; train it through the notebook"
         ),
     )
     cur_parser.add_argument("--n-envs", type=int, default=4)
@@ -677,7 +677,7 @@ def main(species_cfg):
         )
 
     elif args.command == "eval":
-        # A misdetected checkpoint (a recovery model in an unrecognized
+        # A misdetected checkpoint (a recover-stage model in an unrecognized
         # layout) must be overridable, so eval --stage accepts the full
         # manifest vocabulary — not int choices=[1, 2, 3] (F11).
         eval_stage = args.stage

@@ -113,13 +113,13 @@ DEFAULT_STAGE_THRESHOLD = StageThreshold()
 
 #: The measured gate kind a ``none/v1`` pilot stage graduates to, keyed by
 #: semantic stage id.  ``none/v1`` is the recorded non-advancing placeholder
-#: (curriculum.gate_schema): the recovery stage's real gate —
+#: (curriculum.gate_schema): the recover stage's real gate —
 #: ``recover_quality/v1`` — was frozen by P5 on 2026-08-28, and the
 #: committed trex config now declares it, so this map is dormant for trex;
-#: it stays so that any stage run as a pilot (a future species' recovery,
+#: it stays so that any stage run as a pilot (a future species' recover stage,
 #: or a deliberate regression to none/v1) names what is pending instead of
 #: rendering the pilot as though it had no gate at all.  Keyed by stage id, not
-#: species, so any species that gains a recovery stage inherits the honest
+#: species, so any species that gains a recover stage inherits the honest
 #: description.
 _PENDING_GATE_KINDS = {"recover": RECOVERY_GATE_KIND}
 
@@ -135,12 +135,12 @@ class CatalogError(ValueError):
 # ── Deliverable headline metrics (plan §4.3, decision D-A9) ───────────────
 #
 # Which statistic headlines a published deliverable is chosen by the gate
-# kind it was certified under: a stance policy is judged on unsupported duty
-# and full-horizon episodes, a recovery policy on its recovery-success lower
-# bound and a walk on velocity.  Each spec is
+# kind it was certified under: a hold policy is judged on unsupported duty
+# and full-horizon episodes, a recover policy on its recovery-success lower
+# bound and a locomote policy on velocity.  Each spec is
 # ``(summary key, label, unit)``; the VALUE is read from the published stage
-# row under that key, and a statistic the summary does not carry (stance and
-# recovery, whose per-stage gate metrics reach summary.json in a later phase
+# row under that key, and a statistic the summary does not carry (hold and
+# recover, whose per-stage gate metrics reach summary.json in a later phase
 # — decision D-B15) is published with a null value and the key still named,
 # so a reader sees what the gate measured rather than a blank.
 #
@@ -158,14 +158,14 @@ def _stance_headline_specs(current_gate: dict[str, Any]) -> list[_HeadlineSpec]:
 
 
 def _stance_v2_headline_specs(current_gate: dict[str, Any]) -> list[_HeadlineSpec]:
-    # The floor-truth stance gate (D-D23) certifies the exact binomial lower
+    # The floor-truth hold gate (D-D23) certifies the exact binomial lower
     # bound on the fraction of panel episodes classified clean; the raw
     # fraction follows it so a reader sees both the bound and what it
     # bounds.  The summary does not carry either yet (D-B15), so both
-    # publish null with the key named, exactly as the v1 stance pair does.
+    # publish null with the key named, exactly as the v1 hold pair does.
     return [
-        ("stance_clean_lcb", "clean stance episodes LCB95", "ratio"),
-        ("stance_clean_fraction", "clean stance episodes", "percent"),
+        ("stance_clean_lcb", "clean hold episodes LCB95", "ratio"),
+        ("stance_clean_fraction", "clean hold episodes", "percent"),
     ]
 
 
@@ -186,7 +186,7 @@ def _recovery_headline_specs(current_gate: dict[str, Any]) -> list[_HeadlineSpec
 
 
 def _reward_and_length_headline_specs(current_gate: dict[str, Any]) -> list[_HeadlineSpec]:
-    # The historical gate measures whatever the stage declares: a walk
+    # The historical gate measures whatever the stage declares: a locomote stage
     # (velocity floor) headlines its velocity.
     specs: list[_HeadlineSpec] = []
     if current_gate.get("min_avg_forward_velocity") is not None:
@@ -199,7 +199,7 @@ def _command_tracking_headline_specs(current_gate: dict[str, Any]) -> list[_Head
     # on per-episode success: the walk profile's cruise family (with its
     # stand family judged on a fraction beside it) and the follow profile's
     # panel.  The profile key names which.  Null until the summary carries
-    # them (D-B15), as for the stance kinds.
+    # them (D-B15), as for the hold kinds.
     if current_gate.get("profile") == FOLLOW_PROFILE:
         return [("command_follow_success_lcb", "command-following episodes LCB95", "ratio")]
     return [
@@ -545,7 +545,7 @@ def _advancement_gate(entry: Any, curriculum: dict[str, Any]) -> dict[str, Any]:
         "min_avg_episode_length": curriculum.get("min_avg_episode_length"),
         "min_avg_forward_velocity": curriculum.get("min_avg_forward_vel"),
         # hold_quality/v1. Exported so the published gate is the
-        # one actually enforced: a stance-gated stage whose only
+        # one actually enforced: a hold-gated stage whose only
         # listed criterion was its reward rail would read as gated
         # on a threshold its own statue clears by 68%.
         "min_full_horizon_fraction": curriculum.get("min_full_horizon_fraction"),
@@ -671,7 +671,7 @@ def _build_stages(
     stages: list[dict[str, Any]] = []
     # Every stage the manifest declares, in manifest (curriculum) order —
     # not the retired hardcoded (1, 2, 3), which silently dropped the
-    # recovery stage from the generated tables.
+    # recover stage from the generated tables.
     for entry in manifest.stages:
         stage_config = configs[entry.reference]
         curriculum = stage_config["curriculum_kwargs"]
@@ -682,7 +682,7 @@ def _build_stages(
                 "id": entry.id,
                 "position": entry.position,
                 # The legacy number, or null for semantic-only stages
-                # (recovery).  Display goes through "label": rendering a
+                # (recover).  Display goes through "label": rendering a
                 # position here would renumber history, and inventing "1b"
                 # would mint a number the manifest never declared.
                 "number": entry.legacy_number,
@@ -727,8 +727,8 @@ def _validate_provenance(provenance: Any, *, result_path: str) -> dict[str, Any]
 def _validate_result_summary(summary: Any, *, model_id: ModelId, relative_path: str) -> dict[str, Any]:
     """Validate public results while preserving the catalog error API.
 
-    Publishable, not complete (decision D-A2): a run that certified stance
-    but failed walk publishes its certified deliverables as ``partial``.  A
+    Publishable, not complete (decision D-A2): a run that certified hold
+    but failed locomote publishes its certified deliverables as ``partial``.  A
     summary is read at schema 5 alone (decision D-D63 retired schema 2), so
     every published result certifies at least one deliverable.
     """
@@ -803,8 +803,8 @@ def _build_result(model_id: ModelId, relative_path: str) -> dict[str, Any]:
     with result_path.open(encoding="utf-8") as result_file:
         summary = _validate_result_summary(json.load(result_file), model_id=model_id, relative_path=relative_path)
 
-    # Manifest order, manifest vocabulary: a recovery-bearing summary renders
-    # its stage between stance and locomotion, and sorting never calls int()
+    # Manifest order, manifest vocabulary: a recover-bearing summary renders
+    # its stage between hold and locomote, and sorting never calls int()
     # on a key (the semantic id has no integer).  The summary was validated
     # above, so resolution cannot fail here except through the same
     # CatalogError channel.
@@ -1397,7 +1397,7 @@ def _format_warm_start(stage: dict[str, Any], stage_headings: dict[str, str]) ->
 
 
 def _format_headline_metric(metric: dict[str, Any]) -> str:
-    """``clean stance episodes 96.7%`` / ``unsupported duty 95% UCB not recorded`` (D-A9)."""
+    """``clean hold episodes 96.7%`` / ``unsupported duty 95% UCB not recorded`` (D-A9)."""
     value = metric["value"]
     if value is None:
         return f"{metric['label']} not recorded"
@@ -1442,7 +1442,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
     # A none/v1 stage is a recorded NON-ADVANCING pilot: it has no criteria
     # to list, and rendering the episode/consecutive defaults below would
     # dress the placeholder up as a permissive gate.  Say what it is, and —
-    # when the stage vocabulary knows its measured successor (recovery →
+    # when the stage vocabulary knows its measured successor (recover →
     # recover_quality/v1) — what it is waiting on.
     if gate.get("gate_kind") == "none/v1":
         text = "non-advancing pilot (gate_kind none/v1); never advances"
@@ -1479,7 +1479,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
     # "reward rail" so the generic path's "reward ≥ " stays unique to it.
     if gate.get("gate_kind") == "hold_quality/v2":
         stance_criteria = [
-            f"clean stance episodes LCB95 ≥ {gate['min_clean_stance_lcb']:g} over ≥ {gate['min_eval_episodes']} "
+            f"clean hold episodes LCB95 ≥ {gate['min_clean_stance_lcb']:g} over ≥ {gate['min_eval_episodes']} "
             f"episodes (settle {gate['settle_steps']:g} steps)"
         ]
         per_episode = [
@@ -1512,7 +1512,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
             f"seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ "
             f"{gate['min_clean_stance_lcb']:g} over ≥ {gate['min_eval_episodes']} seeds (settle "
             f"{gate['settle_steps']:g} steps)",
-            f"at every heading, clean stance episodes LCB95 ≥ {gate['min_clean_stance_lcb']:g} over the same seeds",
+            f"at every heading, clean hold episodes LCB95 ≥ {gate['min_clean_stance_lcb']:g} over the same seeds",
         ]
         per_episode = [
             f"{key} {'≥' if key.startswith('min_') else '≤'} {gate[key]:g}"
@@ -1541,7 +1541,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
     # A command_tracking/v1 verdict (D-D61) is produced once, post-stage, from
     # command_tracking_report.json: the stage's command panel rolled on the
     # handoff its gated statistic chose; the in-training manager refuses the
-    # kind, so no consecutive-passes tail, as for the stance kinds.
+    # kind, so no consecutive-passes tail, as for the hold kinds.
     if gate.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
         return _format_command_tracking_gate(gate)
     criteria: list[str] = []
@@ -1698,7 +1698,7 @@ def render_readme_species(catalog: dict[str, Any], *, page_dir: str = ".") -> st
         stage_headings = {stage["id"]: _stage_heading(stage) for stage in entry["stages"]}
         for stage in entry["stages"]:
             # The row label is the stage's canonical reference: the legacy
-            # number where one exists, the semantic id (recovery) where none
+            # number where one exists, the semantic id (recover) where none
             # does — the manifest is the authority, and no "1b" is invented.
             # The recipe column says which behavior the node belongs to and
             # whether its checkpoint is a published deliverable; the

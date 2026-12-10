@@ -22,7 +22,7 @@ The *Nanaimoteuthis* trial tests fin propulsion and turning in still water. The 
 
 Open the [training notebook in Google Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
 
-- `notebooks/sb3_training.ipynb` - PPO or SAC training of one behavior with Stable-Baselines3. Pick a model with two dropdowns, `SPECIES` (`velociraptor_mongoliensis`, `tyrannosaurus_rex`, `brachiosaurus_altithorax`, `dibothrosuchus_elaphros`, `compsognathus_longipes`, `allosaurus_fragilis` or `triceratops_horridus`) and `EMBODIMENT` (`anatomical`, or `robot` for the Compsognathus robot and the Triceratops robot, the one model of `triceratops_horridus`), set `BEHAVIOR`, the one behavior the session trains (`"stance"`, the default, `"recover"` or `"walk"`, or a deliverable's stage id; the walk trains in a later session on a certified stance) and, optionally, `TRUNK_FROM` (an earlier run whose certified stance is reused), `RETRAIN_FROM` and `RUN_LABEL`. One chain-loop cell then walks the behavior's ancestor chain root-first, reusing, judging or training each node. See [Behavior Recipes](/docs/training/recipes).
+- `notebooks/sb3_training.ipynb` - PPO or SAC training of one behavior with Stable-Baselines3. Pick a model with two dropdowns, `SPECIES` (`velociraptor_mongoliensis`, `tyrannosaurus_rex`, `brachiosaurus_altithorax`, `dibothrosuchus_elaphros`, `compsognathus_longipes`, `allosaurus_fragilis` or `triceratops_horridus`) and `EMBODIMENT` (`anatomical`, or `robot` for the Compsognathus robot and the Triceratops robot, the one model of `triceratops_horridus`), set `BEHAVIOR`, the one behavior the session trains (`"hold"`, the default, `"recover"` or `"locomote"`, or a deliverable's stage id; the locomote stage trains in a later session on a certified hold) and, optionally, `TRUNK_FROM` (an earlier run whose certified hold is reused), `RETRAIN_FROM` and `RUN_LABEL`. One chain-loop cell then walks the behavior's ancestor chain root-first, reusing, judging or training each node. See [Behavior Recipes](/docs/training/recipes).
 
 The notebook handles dependency installation automatically.
 
@@ -53,8 +53,8 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 Every registered training model trains from the repository root through the shared CLI,
 `python -m environments.shared.train --species <species> --embodiment <embodiment>`,
 which takes both flags and the canonical IDs only. The `curriculum` command
-runs the model's advancing stages (stance,
-locomotion) in manifest order in a single call. Each node loads its
+runs the model's advancing stages (hold,
+locomote) in manifest order in a single call. Each node loads its
 own hyperparameters from its TOML config, warm-starts from its declared
 `warm_start_from` parent's handoff checkpoint, and writes a `gate_verdict.json`
 beside that handoff; a node whose parent has no certified checkpoint stops the
@@ -66,7 +66,7 @@ run. Hold and locomote are each published on their own — see
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   curriculum --algorithm ppo
 
-# Reuse an earlier run's certified stance; train walk in a fresh directory
+# Reuse an earlier run's certified hold; train locomote in a fresh directory
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   curriculum --algorithm ppo --trunk-from logs/<earlier_run> --output-dir logs/<new_run>
 
@@ -84,8 +84,8 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 
 `--label TEXT` tags a run (train or curriculum). Stage directories inside a run
 are named `{position:02d}_{id}` (`01_hold`, `02_locomote`);
-the walk, the six-heading stance and the recovery hand on the pair their
-`models/handoff_choice.json` chose (`<handoff>` above), and the other stances hand on
+the locomote stage, the six-heading hold and the recover stage hand on the pair their
+`models/handoff_choice.json` chose (`<handoff>` above), and the other hold stages hand on
 `robust_best_model`, else `best_model`
 ([Behavior Recipes](/docs/training/recipes)), each with its `_vecnorm.pkl`
 sidecar. The default `--load-mode resume_same_stage`
@@ -98,14 +98,14 @@ holds no `gate_verdict.json` (a judged node is never trained further in place),
 so a new attempt is a new run directory. Such a resume is itself refused when it
 cannot continue the recorded stage: a SAC or curated-checkpoint load over the
 stage's records, a checkpoint trained on another task, another
-`hyperparameters_sha256` or `--label`, or, on the walk, another `--seed`
+`hyperparameters_sha256` or `--label`, or, on the locomote stage, another `--seed`
 (decision D-D62; the recipes page lists the refusals). Hand-chained `train` runs are
 unjudged — `train` writes no `gate_verdict.json` — so they cannot serve as a
 later run's `--trunk-from` until re-judged with
 `python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`. The curriculum walks
 to its `--target` (a recipe label, a deliverable's stage id or a legacy
-number; default the last advancing stage), so `curriculum --target walk`
-certifies a walk-only run on the command line as `BEHAVIOR = "walk"` does in
+number; default the last advancing stage), so `curriculum --target locomote`
+certifies a locomote-only run on the command line as `BEHAVIOR = "locomote"` does in
 the notebook.
 
 Pass `--timesteps` only when you intentionally want to override the stage

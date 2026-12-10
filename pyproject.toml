@@ -147,7 +147,7 @@ source = ["environments"]
 # them and gates on the union. Paths must be relative for that combine to line
 # up across jobs.
 relative_files = true
-# Everything under scripts/ and harnesses/ counts, including the recovery
+# Everything under scripts/ and harnesses/ counts, including the recover
 # certification code (the freeze producer, widen_checkpoint, the verdict
 # backfill), unless it is named below with its reason (cleanup CU-9). Name
 # files one by one: a `*` may stand only for the species directory, and a

@@ -30,8 +30,8 @@ def command_tracking_columns(curriculum: Mapping[str, Any], results: Mapping[str
     episode and success counts and bounds as the post-stage judgement
     re-derived them (the ``command_*`` stage-result keys,
     ``command_tracking_report.COMMAND_TRACKING_STAGE_RESULT_KEYS``), and the
-    handoff name the panel scored.  A walk row carries the cruise and stand
-    families, a follow row its one family and the paired reference bound.
+    handoff name the panel scored.  A walk-profile row carries the cruise and stand
+    families, a follow-profile row its one family and the paired reference bound.
     """
     profile = curriculum.get("profile")
     row: dict[str, Any] = {
@@ -243,7 +243,7 @@ def build_results_csv_rows(
     rows: list[dict[str, Any]] = []
     for r in stage_results_list:
         # A stage reference, not int(): legacy stages keep their historical
-        # numbers in the ``stage`` column and semantic stages (recovery)
+        # numbers in the ``stage`` column and semantic stages (recover)
         # write their id, matching the load_all_stages keying the
         # *stage_configs* mapping uses.
         stage = _stage_reference(r["stage"])
@@ -318,7 +318,7 @@ def build_results_csv_rows(
         row["reward_threshold"] = cur.get("min_avg_reward", "")
         row["ep_length_threshold"] = cur.get("min_avg_episode_length", "")
         row["forward_vel_threshold"] = cur.get("min_avg_forward_vel", "")
-        # hold_quality/v1. Without these a stance-gated stage exports only
+        # hold_quality/v1. Without these a hold-gated stage exports only
         # its reward RAIL, reading as though reward were the gate.
         row["gate_kind"] = cur.get("gate_kind", "")
         row["full_horizon_fraction_threshold"] = cur.get("min_full_horizon_fraction", "")

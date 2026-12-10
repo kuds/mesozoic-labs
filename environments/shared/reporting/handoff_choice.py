@@ -7,9 +7,9 @@ reward is not what a stage's gate certifies, so a stage whose gate is judged
 after training on a panel of its own chooses among them by that gate's
 statistic instead:
 
-* ``command_tracking/v1`` (the walk, D-D61):
+* ``command_tracking/v1`` (the locomote stage, D-D61):
   ``command_tracking_report.choose_command_handoff``;
-* ``hold_quality_heading/v1`` (the six-heading stance certificate, D-D80):
+* ``hold_quality_heading/v1`` (the six-heading hold certificate, D-D80):
   :func:`choose_stance_heading_handoff`;
 * ``recover_quality/v1`` (the pushed recovery panel, D-D80):
   :func:`choose_recovery_handoff`.
@@ -21,11 +21,11 @@ certification panel's, judged by the gate and ranked by the kind's
 selection key (``command_tracking_gate.handoff_selection_key``,
 ``stance_heading_gate.handoff_selection_key``, :func:`recovery_selection_key`:
 passed first, then the certifying bound; ties keep
-the candidate order, so a tie hands on what the reward rule did).  The stance
-and recovery choosers roll candidates that are one policy once
+the candidate order, so a tie hands on what the reward rule did).  The hold
+and recover choosers roll candidates that are one policy once
 (``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
 twice) and choose without a panel when every candidate is one policy; the
-walk's chooser rolls each candidate.  The choice is written to
+locomote stage's chooser rolls each candidate.  The choice is written to
 ``models/handoff_choice.json`` (``curriculum.checkpoints.write_handoff_choice``),
 which ``select_handoff_checkpoint`` honours, so every reader of the handoff
 follows it; the chosen pair is then certified on the certification panel,
@@ -33,7 +33,7 @@ whose draws played no part in the choice.  Choosing and certifying on one
 panel would certify the best of three draws on the same seeds.
 
 The judge (``reporting.gates``) refuses a stage of these kinds whose choice is
-absent, was made under another gate, task or (recovery) frozen resolution,
+absent, was made under another gate, task or (recover) frozen resolution,
 names another pair than the handoff, no longer ranks exactly the stage's
 pairs, or was made on seeds the certificate shares.
 """
@@ -260,7 +260,7 @@ def _record_choice(
     return record
 
 
-# ── the six-heading stance certificate ───────────────────────────────────────
+# ── the six-heading hold certificate ─────────────────────────────────────────
 
 
 def stance_certificate_episodes(curriculum: Mapping[str, Any]) -> int:
@@ -378,7 +378,7 @@ def choose_stance_heading_handoff(
     )
 
 
-# ── the recovery gate ────────────────────────────────────────────────────────
+# ── the recover gate ─────────────────────────────────────────────────────────
 
 #: The rule a ``recover_quality/v1`` stage's handoff is chosen by (decision D-D80), as the choice record states it:
 #: the gate's own verdict and bounds on a selection panel of each candidate, paired against the required nulls
@@ -391,7 +391,7 @@ RECOVERY_SELECTION_RULE = (
 
 
 def recovery_selection_key(result: Any) -> tuple[float, ...]:
-    """How a candidate checkpoint's recovery selection panel ranks for the handoff: by the gated statistic, larger first.
+    """How a candidate checkpoint's recover selection panel ranks for the handoff: by the gated statistic, larger first.
 
     ``(passed, success_lcb, paired_delta_lcb)`` of a
     ``curriculum.recovery_gate.RecoveryGateResult``: a panel the gate would
@@ -522,8 +522,8 @@ def recorded_choice_problem(
     gate and task the stage declares now, still ranks exactly the stage's
     pairs (``checkpoints.handoff_choice_candidates_problem``), scored every
     one of them (none recorded with an ``error``), and was made on the
-    selection plan the stage would make now (the stance grid's seeds; the
-    recovery stage's frozen ``resolution_sha256``).
+    selection plan the stage would make now (the hold grid's seeds; the
+    recover stage's frozen ``resolution_sha256``).
     """
     from ..curriculum.checkpoints import handoff_choice_candidates_problem, recorded_handoff_choice
     from ..curriculum.gate_resolver import require_gate_resolution
@@ -579,8 +579,8 @@ def choose_handoff(
 ) -> dict[str, Any] | None:
     """Choose the handoff of a ``hold_quality_heading/v1`` or ``recover_quality/v1`` stage (D-D80).
 
-    *algorithm* is the stage's; the recovery loads its candidates as it (the
-    stance's loader reads it from each archive).
+    *algorithm* is the stage's; the recover stage loads its candidates as it (the
+    hold's loader reads it from each archive).
     """
     kind = stage_config["curriculum_kwargs"].get("gate_kind")
     if kind == STANCE_HEADING_GATE_KIND:

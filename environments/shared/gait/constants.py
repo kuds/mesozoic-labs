@@ -12,7 +12,7 @@ manifest other than the one it re-derives (the gate map's "measurement
 block").  :func:`measurement_manifest` is that manifest, and
 :func:`measurement_sha256` its digest.  Editing ONE model's registry entry
 (its env class's ``FOOT_SUPPORT``, :func:`.morphology.support_entry`) after
-its stance adopts the kind needs no global bump: the entry is one of
+its hold stage adopts the kind needs no global bump: the entry is one of
 :data:`MEASUREMENT_DEFINITION_KEYS`, so that model's
 :func:`measurement_definition_sha256` moves and its old reports are refused by
 the gate's registry block and by publication, while every other model's
@@ -30,7 +30,7 @@ here.
 The values, and where each was measured (``61a3424``, mujoco 3.10.0, the
 40-episode zero-action statue panels of all six species on seeds 3042-3081
 and the trex ``20260914`` / ``20260920`` / ``20260930`` / ``20261001`` and
-velociraptor ``20260922`` stance checkpoints of the 2026-10 stance-hack
+velociraptor ``20260922`` hold checkpoints of the 2026-10 stance-hack
 audit):
 
 * :data:`CONTACT_THRESHOLD_N` 0.1 N is the threshold every other contact
@@ -51,7 +51,7 @@ audit):
 * :data:`SPAWN_GRACE_S` 0.10 s: the reset transient is a PLANT property,
   not a policy one.  The calibration statues peaked at 1.4-3.1 body weights
   during reset (velociraptor 1.67-2.42, brachiosaurus up to 3.05). In the
-  40-seed Dibothrosuchus r3 stance panel the feet are airborne for up to
+  40-seed Dibothrosuchus r3 hold panel the feet are airborne for up to
   17 substeps at spawn (34 ms in total).  The settle-window hop and impact checks therefore
   start at 0.1 s, where every statue is at or below 1.52 body weights with 0
   airborne substeps, and the trex hacks' hops -- which begin inside the

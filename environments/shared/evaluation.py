@@ -28,7 +28,7 @@ def replay_seed(seed: int, stage: "int | str") -> int:
     stable small offset via crc32 — NOT ``hash()``, which varies per process
     — so the same stage replays the same episode on every run. Regression:
     the ``int + str`` form raised ``TypeError`` inside the best-effort
-    replay recorder, which silently cost the recovery stage both its
+    replay recorder, which silently cost the recover stage both its
     replays in the field.
     """
     if isinstance(stage, int):

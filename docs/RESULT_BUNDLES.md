@@ -32,13 +32,13 @@ notebook's `BEHAVIOR` node in the chain loop). The bundle status is:
 | status | meaning |
 |---|---|
 | `complete` | the target is present and certified **and** every deliverable present in the run is certified — the bundle is then immutable |
-| `partial` | at least one deliverable is certified, but not the target or not every present one — a stance-only run targeting walk, a run whose walk failed above a stance it trained and certified |
+| `partial` | at least one deliverable is certified, but not the target or not every present one — a hold-only run targeting locomote, a run whose locomote stage failed above a hold it trained and certified |
 | `failed` | no deliverable is certified — a failed root, a trunk whose gate failed below every leaf, or a trunked run whose only trained node (its target) failed |
 
 `summary.json` is written whenever at least one deliverable is certified, so a
 failed leaf still publishes the certified trunk trained in the same run (a
 trunk reused from another run is recorded under `provenance.ancestors`, not
-republished) and a walk-only run writes a valid bundle. The **primary deliverable** — `provenance.selected_model_path`
+republished) and a locomote-only run writes a valid bundle. The **primary deliverable** — `provenance.selected_model_path`
 / `model_hash` and the headline `final_avg_reward` — is the target when it is
 certified, else the deepest certified deliverable in manifest order; it is
 always a certified deliverable, never a failed leaf.
@@ -61,16 +61,16 @@ D-D63 retired schema 2, which had its own).
 
 ## Canonical layout
 
-Human-facing labels and the shared stance/recovery replay layout are
-specified in [Training artifact names and stance replays](TRAINING_ARTIFACT_PRESENTATION.md),
+Human-facing labels and the shared hold/recover replay layout are
+specified in [Training artifact names and hold replays](TRAINING_ARTIFACT_PRESENTATION.md),
 and [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md) maps every file of a run with its
 writer and its readers.
 
 A node trained or judged in the run has its stage directory, and a node
 reused from another run has an `ancestors/<stage_id>/` record. The bundle
 writer refuses a bundle that records one node both ways
-(`reporting/bundles.py`, `result_schema.py`). A Tyrannosaurus rex walk run
-that trained its stance:
+(`reporting/bundles.py`, `result_schema.py`). A Tyrannosaurus rex locomote run
+that trained its hold:
 
 ```text
 <run-id>/
@@ -82,23 +82,23 @@ that trained its stance:
 ├── summary.json                 # written whenever >= 1 deliverable is certified
 ├── training_summary.txt
 ├── artifact_manifest.json       # status marker (complete / partial / failed); written last
-├── 01_hold/                   # NN_<id>: NN is the node's manifest position (stage{N} before 2026-08-20)
+├── 01_hold/                     # NN_<id>: NN is the node's manifest position (stage{N} before 2026-08-20)
 │   ├── stage_config.json
 │   ├── gate_verdict.json        # per-node verdict, hash-bound to the handoff pair
 │   ├── evaluation_final.csv
 │   ├── evaluation_selected.csv
 │   └── models/
-└── 03_locomote/               # the walk, the last stage since D-D59; 02 is recovery, off this chain
+└── 03_locomote/                 # the locomote stage, the last since D-D59; 02 is recover, off this chain
 ```
 
-The same walk with its stance reused from the trunk run holds the same run
+The same locomote run with its hold reused from the trunk run holds the same run
 files and an `ancestors/hold/` record:
 
 ```text
 <run-id>/
 ├── ...
 ├── ancestors/                   # nodes reused from another run — records, never checkpoints
-│   └── stance/
+│   └── hold/
 │       ├── ancestor.json        # mesozoic.ancestor-record/v1
 │       ├── gate_verdict.json    # verbatim copies of the ancestor stage's files
 │       ├── stage_config.json
@@ -134,7 +134,9 @@ stage directories are re-judged — by `generate_stage_artifacts`, or by
 which re-derives a `hold_quality/v1` or `reward_and_length/v1` verdict
 from the evidence the directory already holds (`judged_by = "backfill"`),
 refuses a recorded block that names a gate kind or key retired with the hunt
-nodes (`task_success/v1`, `min_success_rate` and the rest; decision D-D59),
+nodes (`task_success/v1`, `min_success_rate` and the rest; decision D-D59)
+or a gate kind decision D-D82 renamed (`stance_quality/v1` and the rest,
+naming the new kind),
 re-derives a `hold_quality/v2` verdict only
 from a `stance_gate_report.json` the judge admits for the stage's gate,
 measurement definition, handoff pair and recorded task and can re-derive
@@ -316,7 +318,7 @@ validator treats disagreements as conflicts.
 - training and evaluation seed roles, and the `certification_panel` role
   (decision D-B17): the start seed of the registered 40-seed panel block
   (`constants.PUBLICATION_SEED_START`, 3042) that `stance_panel_selected.csv`
-  rows and a recovery stage's frozen `gate_resolution.json` are bound to at
+  rows and a recover stage's frozen `gate_resolution.json` are bound to at
   publication — row `i` must carry `panel_seed == role + i`, and the
   resolution's `decision_procedure.panel_seed_start` must equal the role; a
   recorded `hold_quality/v1` or `hold_quality/v2` PASS in a bundle whose
@@ -328,7 +330,10 @@ validator treats disagreements as conflicts.
   reads: a panel rolled before a later metric existed is refused by name
   under a gate that declares its key, and re-rolled), and so is a role
   naming any block other than the registered one (the rows are checked
-  against the role, so the role itself is pinned).  A recorded
+  against the role, so the role itself is pinned).  A stage that records a
+  gate kind decision D-D82 renamed (`stance_quality/v1`, `stance_quality/v2`,
+  `stance_quality_heading/v1`, `recovery_quality/v1`) is refused naming the new
+  kind, not re-derived.  A recorded
   `hold_quality_heading/v1` PASS (decision D-D32) is re-derived from
   `stance_heading_panel_selected.csv` alone under the same bindings plus the
   gate digest of the block the stage records: its seed block must start at
@@ -398,8 +403,8 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   until re-judged with `backfill_gate_verdict.py --force` (never, for a
   sibling whose bundle is `complete`), consistent with reuse rule 7.  A run
   that never counts (the maintainer's stance-landing
-  decision of 2026-11-06: the nine r10 T. rex stance screen runs, which trained
-  the landed stance recipe on branch commits, listed in
+  decision of 2026-11-06: the nine r10 T. rex hold screen runs, which trained
+  the landed hold recipe on branch commits, listed in
   `environments/shared/run_exclusions.py` by those commits, their run ids and
   their checkpoints, read from `provenance.json`, the stage directory's
   `stage_config.json` and its `gate_verdict.json`; a run whose stage loaded,
@@ -429,7 +434,7 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   published chain is dropped (its node has no record in this bundle); a
   key naming no deliverable of the model is refused.
   `certification_seeds` is the stage's declared `[curriculum]` value
-  (default 1; the T-Rex stance 2) and `provisional` is
+  (default 1; the T-Rex hold 2) and `provisional` is
   `count < certification_seeds` (decision D-B11) — the audit refuses a
   record whose first run is not this run, whose `certification_seeds` is
   not the stage config's, or whose label disagrees with its count, and the
@@ -465,7 +470,7 @@ after the chain loop (section 6, `PUBLISH_RUN = True`; the maintainer's
 decision of 2026-11-26), writes the training summary and the bundle from the
 run's own records with the chain loop's two calls, then validates the bundle
 and prints its status and what it certified. It is for a run cut off after
-its last verdict but before its bundle (a stance node's probes run last and
+its last verdict but before its bundle (a hold node's probes run last and
 are report only, so a runtime lost during them leaves the verdict, the stage
 summary, figures and replays, and no `summary.json`, `collected_results.csv`
 or `artifact_manifest.json`), and for a `partial` run re-entered to count a
@@ -497,9 +502,9 @@ or trains it first), a node judged in the run that the bundle would leave
 out (off the chain, or below the failed node), and a node whose verdict
 passed but whose stage directory no longer hands on the pair the verdict
 hashes (`select_handoff_checkpoint`, as the chain loop's reuse checks it; on
-the command-driven walk, the six-heading stance and the recovery the pair
+the command-driven locomote stage, the six-heading hold and the recover stage the pair
 its handoff choice, `models/handoff_choice.json`, names, decisions D-D61 and
-D-D80). The walk node
+D-D80). The locomote node
 re-enters from its `command_tracking/v1` verdict, and the writer re-derives
 its pass from `command_tracking_panel_selected.csv`. A run that never wrote a
 bundle records no target, so for it the cell trusts `BEHAVIOR`. A missing

@@ -48,7 +48,7 @@ function formatVerdict(stage: ResultStage): string {
 
 function requireCriterion(gate: AdvancementGate, value: number | null, key: string): number {
   // The Python renderer indexes a kind's own threshold directly and fails
-  // on a missing one; a recover_quality/v1 or floor-truth stance gate without
+  // on a missing one; a recover_quality/v1 or floor-truth hold gate without
   // its thresholds is a catalog bug, not a row to render with blanks.
   if (value === null) throw new Error(`${gate.gateKind} gate is missing ${key}`);
   return value;
@@ -147,7 +147,7 @@ function formatGate(gate: AdvancementGate): string {
     const lcb = requireCriterion(gate, gate.minCleanStanceLcb, 'min_clean_stance_lcb').toLocaleString();
     const settle = requireCriterion(gate, gate.settleSteps, 'settle_steps').toLocaleString();
     const stanceCriteria = [
-      `clean stance episodes LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} episodes (settle ${settle} steps)`,
+      `clean hold episodes LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} episodes (settle ${settle} steps)`,
     ];
     const perEpisode = gate.stanceEpisodeCriteria.map(
       ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar.toLocaleString()}`,
@@ -179,7 +179,7 @@ function formatGate(gate: AdvancementGate): string {
     const settle = requireCriterion(gate, gate.settleSteps, 'settle_steps').toLocaleString();
     const headingCriteria = [
       `seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} seeds (settle ${settle} steps)`,
-      `at every heading, clean stance episodes LCB95 ≥ ${lcb} over the same seeds`,
+      `at every heading, clean hold episodes LCB95 ≥ ${lcb} over the same seeds`,
     ];
     const perEpisode = gate.stanceEpisodeCriteria.map(
       ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar.toLocaleString()}`,
@@ -206,7 +206,7 @@ function formatGate(gate: AdvancementGate): string {
   }
   // A command_tracking/v1 verdict (decision D-D61) is produced once, post-stage, from
   // command_tracking_report.json: the stage's command panel rolled on the handoff its gated statistic chose; the
-  // in-training manager refuses the kind, so no consecutive-passes tail, as for the stance kinds.
+  // in-training manager refuses the kind, so no consecutive-passes tail, as for the hold kinds.
   if (gate.gateKind === 'command_tracking/v1') return formatCommandTrackingGate(gate);
   const criteria: string[] = [];
   if (gate.minAverageReward !== null) criteria.push(`reward ≥ ${gate.minAverageReward.toLocaleString()}`);
@@ -251,7 +251,7 @@ function formatWarmStart(stage: SpeciesStage, headings: Map<string, string>): st
   return heading;
 }
 
-/** `clean stance episodes 96.7%` / `unsupported duty 95% UCB not recorded` (_format_headline_metric, D-A9). */
+/** `clean hold episodes 96.7%` / `unsupported duty 95% UCB not recorded` (_format_headline_metric, D-A9). */
 function formatHeadlineMetric(metric: HeadlineMetric): string {
   if (metric.value === null) return `${metric.label} not recorded`;
   if (metric.unit === 'percent') return `${metric.label} ${formatPercent(metric.value)}`;

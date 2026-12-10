@@ -21,19 +21,19 @@
 # deliverable stage id, resolved exactly as the notebook's BEHAVIOR knob is: a
 # label means its DEEPEST deliverable in manifest order.  Every model names
 # its deliverables by label: "hold" is the hold node on every model, and
-# "recover" the recovery node of the three models that have one (decision
-# D-D35; before it the T-Rex and both Compsognathus models addressed stance
-# and recovery by id, because "stand" resolved to recovery).  The hold
+# "recover" the recover node of the three models that have one (decision
+# D-D35; before it the T-Rex and both Compsognathus models addressed hold
+# and recover by id, because "stand" resolved to recover).  The hold
 # label was "stand" until decision D-D38 and "stance" until D-D82; both are
 # refused naming "hold", here as in the notebook, and "hunt", removed with every
 # hunt node by decision D-D59, is refused naming "locomote".  Every manifest
 # deliverable needs a stable-baselines3 entry (the evidence backend, plan
 # §4.9); an unknown deliverable, a backend the model does not train, or two
 # entries for one (stage, backend) fail the generator.  The per-backend
-# [[...success_metrics]] are unchanged in form; since decision D-D62 every
-# model states its walk's command-tracking gate there, word for word its walk
-# deliverable's (from decision D-D59 the six models that had a hunt stated the
-# walk's gated forward velocity there, and the Allosaurus its walking course).
+# [[...success_metrics]] are unchanged in form; since decision D-D62 every model
+# states its locomote stage's command-tracking gate there, word for word its locomote
+# deliverable's (from decision D-D59 the six models that had a hunt stated the locomote
+# stage's gated forward velocity there, and the Allosaurus its walking course).
 #
 # [[...stage_videos]] are keyed by STAGE ID (`stage = "hold"`), the
 # spelling that survives renumbering; a legacy integer (`stage = 1`) stays an

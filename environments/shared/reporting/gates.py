@@ -14,14 +14,14 @@ of the rule.  ``notebooks/sb3_training.ipynb`` checked ``min_avg_reward`` /
 inline and knew nothing about ``gate_kind``; when T-Rex stage 1 moved to
 ``hold_quality/v1`` and retired ``min_avg_episode_length``, that checklist
 silently degraded to *reward alone* — the one criterion the zero-action statue
-clears by 68%, and the exact reading the stance gate exists to refute.  Run
+clears by 68%, and the exact reading the hold gate exists to refute.  Run
 ``20260802_203215`` advanced to stage 2 with ``publication_gate_passed = True``
 recorded beside a ``stance_gate_report.txt`` reading ``GATE: FAIL`` at 10.6x
 the duty ceiling.
 
 So this function is the only implementation, it dispatches on the declared
 ``gate_kind``, and it is fail-closed at every branch: an undeclared kind, an
-unknown kind, a missing stance panel and an unreadable verdict all return
+unknown kind, a missing hold panel and an unreadable verdict all return
 *False* with a reason, because "we could not check" must never read as "it
 passed".
 
@@ -36,8 +36,8 @@ successes) is a *refusal* naming what is missing, never a fall-through to the
 reward gate: a pushed stage certified on return alone is precisely the
 advance-on-unmeasured-evidence failure the gate architecture exists to stop.
 
-``hold_quality/v2`` (the floor-truth stance gate, decision D-D23) is
-judged from the stage's v2 stance gate report, and unlike v1 the arm trusts
+``hold_quality/v2`` (the floor-truth hold gate, decision D-D23) is
+judged from the stage's v2 hold gate report, and unlike v1 the arm trusts
 none of it: :func:`stance_v2_report_refusals` refuses a report not scored by
 the v2 code (``scored_gate_kind``), scored under other thresholds or another
 measurement definition, for another checkpoint than the handoff pair
@@ -78,7 +78,7 @@ hunt nodes by decision D-D59) is refused naming the decision, so a frozen
 record of a hunt stage is never judged on the thresholds it still has; one
 that declares a renamed kind or key (``gate_schema.RENAMED_GATE_KINDS`` and
 ``RENAMED_CURRICULUM_KEYS``, decision D-D82) is refused naming the
-replacement, and a stance report scored under a renamed kind is refused
+replacement, and a hold report scored under a renamed kind is refused
 naming the rename rather than as another gate's.
 """
 
@@ -154,7 +154,7 @@ def evaluate_recorded_gate(
         criteria.append(("mean_episode_length", float(curriculum["min_avg_episode_length"])))
     if float(curriculum.get("min_avg_forward_vel") or 0.0) > 0.0:
         criteria.append(("mean_forward_vel", float(curriculum["min_avg_forward_vel"])))
-    # hold_quality/v1. Without these a stance-gated stage would be reported
+    # hold_quality/v1. Without these a hold-gated stage would be reported
     # as gated on its reward RAIL alone -- which is the claim that gate exists
     # to refute, since the statue clears the rail by 68%.
     if curriculum.get("min_full_horizon_fraction") is not None:
@@ -271,7 +271,7 @@ def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
 def _renamed_scored_kind(scored: object, declared: str) -> "str | None":
     """The renamed-kind refusal when *scored* is a gate kind renamed to *declared*, else None.
 
-    A stance report scored before the rename carries the old name; it is
+    A hold report scored before the rename carries the old name; it is
     refused naming the rename (``gate_schema.renamed_gate_kind_message``),
     not as a verdict for a different gate (decision D-D82 (5) and (6)).
     """
@@ -287,7 +287,7 @@ def _stance_stage_gate(
     stance_report: Mapping[str, Any] | None,
     stage: int | str,
 ) -> tuple[bool, list[str]]:
-    """Read the verdict off a stance gate report, refusing every substitute.
+    """Read the verdict off a hold gate report, refusing every substitute.
 
     Deliberately does not re-derive anything.  ``evaluate_stance_gate`` already
     checks the panel size, the full-horizon floor, both duty ceilings and the
@@ -296,7 +296,7 @@ def _stance_stage_gate(
     """
     if stance_report is None:
         return False, [
-            f"stage {stage} declares {gate_kind} but no stance panel was measured, so its "
+            f"stage {stage} declares {gate_kind} but no hold panel was measured, so its "
             "duty criteria are unproven. The gate does not fall back to the reward rail: "
             "the zero-action statue clears that rail by 68%, which is what this gate kind "
             "exists to reject."
@@ -306,16 +306,16 @@ def _stance_stage_gate(
         renamed = _renamed_scored_kind(reported_kind, gate_kind)
         if renamed is not None:
             return False, [
-                f"stage {stage} declares {gate_kind} but the stance report scored {reported_kind!r}: {renamed}"
+                f"stage {stage} declares {gate_kind} but the hold report scored {reported_kind!r}: {renamed}"
             ]
         return False, [
-            f"stage {stage} declares {gate_kind} but the stance report scored "
+            f"stage {stage} declares {gate_kind} but the hold report scored "
             f"{reported_kind!r}; a verdict for a different gate cannot certify this one"
         ]
     passed = stance_report.get("passed")
     if not isinstance(passed, bool):
         return False, [
-            f"stage {stage} stance report carries no boolean verdict (passed={passed!r}), "
+            f"stage {stage} hold report carries no boolean verdict (passed={passed!r}), "
             "so it proves neither a pass nor a failure"
         ]
     if passed:
@@ -365,16 +365,16 @@ def _measurement_refusals(report: Mapping[str, Any], *, stage: int | str) -> lis
 
     manifest = report.get("measurement")
     if not isinstance(manifest, Mapping):
-        return [f"stage {stage} stance report records no measurement manifest, so what its metrics mean is unknown"]
+        return [f"stage {stage} hold report records no measurement manifest, so what its metrics mean is unknown"]
     refusals: list[str] = []
     if manifest.get("schema") != MEASUREMENT_MANIFEST_SCHEMA:
         refusals.append(
-            f"stage {stage} stance report's measurement manifest is {manifest.get('schema')!r}, not "
+            f"stage {stage} hold report's measurement manifest is {manifest.get('schema')!r}, not "
             f"{MEASUREMENT_MANIFEST_SCHEMA!r}"
         )
     if not _same_reading(manifest.get("constants"), measurement_constants()):
         refusals.append(
-            f"stage {stage} stance report was measured under constants {manifest.get('constants')!r}, not this "
+            f"stage {stage} hold report was measured under constants {manifest.get('constants')!r}, not this "
             f"checkout's {measurement_constants()!r}; a floor-truth key means what its constants make it mean"
         )
     try:
@@ -383,7 +383,7 @@ def _measurement_refusals(report: Mapping[str, Any], *, stage: int | str) -> lis
         recorded_digest = f"unhashable ({exc})"
     if report.get("measurement_sha256") != recorded_digest:
         refusals.append(
-            f"stage {stage} stance report's measurement_sha256 {report.get('measurement_sha256')!r} is not the "
+            f"stage {stage} hold report's measurement_sha256 {report.get('measurement_sha256')!r} is not the "
             f"digest of its own manifest ({recorded_digest}); the block was edited after it was measured"
         )
     # The report and its manifest each name the model whole (decision D-D33);
@@ -391,17 +391,17 @@ def _measurement_refusals(report: Mapping[str, Any], *, stage: int | str) -> lis
     try:
         model_id = ModelId.from_record(report)
     except ValueError as exc:
-        return [*refusals, f"stage {stage} stance report does not name its model: {exc}"]
+        return [*refusals, f"stage {stage} hold report does not name its model: {exc}"]
     try:
         measured_on = ModelId.from_record(manifest)
     except ValueError as exc:
-        return [*refusals, f"stage {stage} stance report's measurement manifest does not name its model: {exc}"]
+        return [*refusals, f"stage {stage} hold report's measurement manifest does not name its model: {exc}"]
     if measured_on != model_id:
-        refusals.append(f"stage {stage} stance report was measured on {measured_on}, not {model_id}")
+        refusals.append(f"stage {stage} hold report was measured on {measured_on}, not {model_id}")
     expected = measurement_definition(model_id)["registry"]
     if not _same_reading(manifest.get("registry"), expected):
         refusals.append(
-            f"stage {stage} stance report used the support registry entry {manifest.get('registry')!r}, not the "
+            f"stage {stage} hold report used the support registry entry {manifest.get('registry')!r}, not the "
             f"current {expected!r} for {model_id}"
         )
     return refusals
@@ -518,13 +518,13 @@ def _admit_stance_v2_report(
     kind = STANCE_GATE_V2_KIND
     if stance_report is None:
         return [
-            f"stage {stage} declares {kind} but no stance gate report was produced, so no episode was classified. "
+            f"stage {stage} declares {kind} but no hold gate report was produced, so no episode was classified. "
             "The gate does not fall back to the reward rail, which the zero-action statue clears."
         ], None
     refusals = _stance_report_identity_refusals(
         curriculum, stance_report, kind=kind, schema=STANCE_V2_REPORT_SCHEMA, stage=stage
     )
-    refusals.extend(_statue_block_refusals(stance_report.get("statue"), stage=stage, where="stance report's"))
+    refusals.extend(_statue_block_refusals(stance_report.get("statue"), stage=stage, where="hold report's"))
     stage_refusals, horizon, control_dt = _stance_report_stage_refusals(
         stance_report, kind=kind, stage=stage, stage_dir=stage_dir
     )
@@ -542,7 +542,7 @@ def _stance_report_identity_refusals(
     schema: str,
     stage: int | str,
 ) -> list[str]:
-    """What a floor-truth stance report must say about itself to be *kind*'s evidence for this gate.
+    """What a floor-truth hold report must say about itself to be *kind*'s evidence for this gate.
 
     Shared by ``hold_quality/v2`` and the six-heading certificate, each
     by name: the ``schema``; ``scored_gate_kind`` -- the code that scored it,
@@ -557,33 +557,33 @@ def _stance_report_identity_refusals(
 
     refusals: list[str] = []
     if report.get("schema") != schema:
-        refusals.append(f"stage {stage} stance report has schema {report.get('schema')!r}, not {schema!r}")
+        refusals.append(f"stage {stage} hold report has schema {report.get('schema')!r}, not {schema!r}")
     scored = report.get("scored_gate_kind")
     if scored != kind:
         renamed = _renamed_scored_kind(scored, kind)
         if renamed is not None:
-            refusals.append(f"stage {stage} declares {kind} but the stance report was scored by {scored!r}: {renamed}")
+            refusals.append(f"stage {stage} declares {kind} but the hold report was scored by {scored!r}: {renamed}")
         else:
             refusals.append(
-                f"stage {stage} declares {kind} but the stance report was scored by {scored!r}; a report the "
+                f"stage {stage} declares {kind} but the hold report was scored by {scored!r}; a report the "
                 f"{kind} code did not score cannot certify it, whatever kind it echoes"
             )
     if report.get("gate_kind") != kind:
         refusals.append(
-            f"stage {stage} stance report records declared gate_kind {report.get('gate_kind')!r}, not {kind!r}"
+            f"stage {stage} hold report records declared gate_kind {report.get('gate_kind')!r}, not {kind!r}"
         )
     # Every probe marker the report writer knows, so a probe added there is refused here without an edit.
     probes = [key for key in _PROBE_MARKERS if report.get(key) is not None]
     if probes:
-        refusals.append(f"stage {stage} stance report is a probe ({', '.join(probes)}), which never certifies")
+        refusals.append(f"stage {stage} hold report is a probe ({', '.join(probes)}), which never certifies")
     recorded = report.get("thresholds")
     if not isinstance(recorded, Mapping):
-        refusals.append(f"stage {stage} stance report records no thresholds, so the gate it scored is unknown")
+        refusals.append(f"stage {stage} hold report records no thresholds, so the gate it scored is unknown")
     else:
         differences = gate_config_differences(recorded, gate_config_view(curriculum))
         if differences:
             refusals.append(
-                f"stage {stage} stance report was scored under other thresholds than the gate judged under "
+                f"stage {stage} hold report was scored under other thresholds than the gate judged under "
                 f"({'; '.join(differences)}); its verdict certifies only the gate it scored"
             )
     # A zero-action report records None here and is refused below for its
@@ -592,7 +592,7 @@ def _stance_report_identity_refusals(
     # contract would have refused -- a verdict about another plant.
     if report.get("checkpoint_plant_validated") is not True:
         refusals.append(
-            f"stage {stage} stance report records checkpoint_plant_validated="
+            f"stage {stage} hold report records checkpoint_plant_validated="
             f"{report.get('checkpoint_plant_validated')!r}: the checkpoint was not validated against the "
             "current plant (--allow-legacy-plant), so its panel is not a verdict about this plant's policy"
         )
@@ -636,7 +636,7 @@ def _stance_report_stage_refusals(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> "tuple[list[str], int | None, float | None]":
-    """``(refusals, horizon, control_dt)``: how a floor-truth stance report is bound to *stage_dir*.
+    """``(refusals, horizon, control_dt)``: how a floor-truth hold report is bound to *stage_dir*.
 
     Shared by ``hold_quality/v2`` and the six-heading certificate: the
     handoff digests must be the pair ``select_handoff_checkpoint`` picks now
@@ -665,7 +665,7 @@ def _stance_report_stage_refusals(
         recorded_handoff = recorded_handoff if isinstance(recorded_handoff, Mapping) else {}
         if handoff is None:
             refusals.append(
-                f"{root / 'models'} has no complete handoff pair, so there is no checkpoint the stance report "
+                f"{root / 'models'} has no complete handoff pair, so there is no checkpoint the hold report "
                 "could be shown to have scored"
             )
         else:
@@ -677,7 +677,7 @@ def _stance_report_stage_refusals(
                 digest = sha256_file(path)
                 if recorded_digest != digest:
                     refusals.append(
-                        f"stage {stage} stance report scored {label} {recorded_digest!r}, not the handoff "
+                        f"stage {stage} hold report scored {label} {recorded_digest!r}, not the handoff "
                         f"{name}'s {path.name} ({digest}); a panel of another policy certifies nothing here"
                     )
         # The task: the same policy scores another number under another
@@ -691,11 +691,11 @@ def _stance_report_stage_refusals(
         if task is None:
             refusals.append(
                 f"{root} records no task fingerprint (task_fingerprint.json / stage_config.json), so the task the "
-                "stance panel rolled cannot be shown to be the one the stage ran"
+                "hold panel rolled cannot be shown to be the one the stage ran"
             )
         elif report.get("task_sha256") != task:
             refusals.append(
-                f"stage {stage} stance report rolled task {report.get('task_sha256')!r}, but the stage ran "
+                f"stage {stage} hold report rolled task {report.get('task_sha256')!r}, but the stage ran "
                 f"task {task}; a panel under another [env] block or plant scores another task"
             )
         env, missing = _recorded_stage_env(root)
@@ -712,7 +712,7 @@ def _stance_report_stage_refusals(
                 horizon = int(value)
                 if report.get("horizon") != horizon:
                     refusals.append(
-                        f"stage {stage} stance report scored a {report.get('horizon')!r}-step horizon, but "
+                        f"stage {stage} hold report scored a {report.get('horizon')!r}-step horizon, but "
                         f"the stage ran {horizon} steps (stage_config.json)"
                     )
             # The defaults stance_report and publication read the step with.
@@ -732,12 +732,12 @@ def _stance_report_stage_refusals(
                     or abs(float(measured_dt) - control_dt) > 1e-9
                 ):
                     refusals.append(
-                        f"stage {stage} stance report was measured at dt {measured_dt!r} / frame_skip "
+                        f"stage {stage} hold report was measured at dt {measured_dt!r} / frame_skip "
                         f"{manifest.get('frame_skip')!r}, but the stage ran dt {control_dt:g} / frame_skip "
                         f"{frame_skip} (stage_config.json); every seconds-defined window is another length"
                     )
     if not isinstance(report.get("passed"), bool):
-        refusals.append(f"stage {stage} stance report carries no boolean verdict (passed={report.get('passed')!r})")
+        refusals.append(f"stage {stage} hold report carries no boolean verdict (passed={report.get('passed')!r})")
     return refusals, horizon, control_dt
 
 
@@ -784,7 +784,7 @@ def _rederive_stance_v2_verdict(
         if unrecorded:
             named = ", ".join(key if key == metric else f"{key} ({metric})" for key, metric in unrecorded)
             return [
-                f"stage {stage} stance report's episode rows record no metric for the declared {named}: the panel "
+                f"stage {stage} hold report's episode rows record no metric for the declared {named}: the panel "
                 "was rolled before the metric existed, so it was never measured on it; re-roll the panel on the "
                 "handoff pair (the notebook JUDGE branch / generate_stage_artifacts) to measure it"
             ], None
@@ -805,7 +805,7 @@ def _rederive_stance_v2_verdict(
 
     try:
         rows = stance_report["episode_evidence"]
-        episodes = episodes_of(rows, what="stance report")
+        episodes = episodes_of(rows, what="hold report")
         statue: StatueReference | None = None
         if thresholds.declares_statue_criteria():
             block = stance_report.get("statue")
@@ -821,7 +821,7 @@ def _rederive_stance_v2_verdict(
         result = evaluate_stance_v2_gate(episodes, thresholds, horizon=horizon, statue=statue, control_dt=control_dt)
     except (KeyError, TypeError, ValueError) as exc:
         return [
-            f"stage {stage} stance report cannot be re-derived ({type(exc).__name__}: {exc}); a verdict that "
+            f"stage {stage} hold report cannot be re-derived ({type(exc).__name__}: {exc}); a verdict that "
             "cannot be recomputed from its rows proves nothing"
         ], None
     recorded_result = stance_report.get("result")
@@ -836,7 +836,7 @@ def _rederive_stance_v2_verdict(
         disagreements.append("the per-episode clean flags differ from the re-derived classification")
     if disagreements:
         return [
-            f"stage {stage} stance report's verdict disagrees with the one re-derived from its own rows "
+            f"stage {stage} hold report's verdict disagrees with the one re-derived from its own rows "
             f"({'; '.join(disagreements)}); the report was edited or scored by other code"
         ], None
     return [], result
@@ -859,7 +859,7 @@ def _stance_v2_stage_gate(
     """
     refusals, result = _admit_stance_v2_report(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
     if refusals or result is None:
-        return False, refusals or [f"stage {stage} stance report could not be judged"]
+        return False, refusals or [f"stage {stage} hold report could not be judged"]
     if result.passed:
         return True, []
     return False, [f"stage {stage} {failure}" for failure in result.failures]
@@ -943,13 +943,13 @@ def _admit_stance_heading_report(
     schema = report.get("schema")
     if schema == STANCE_V2_REPORT_SCHEMA:
         return [
-            f"stage {stage} declares {kind} but its stance report is a hold_quality/v2 report ({schema}), which "
+            f"stage {stage} declares {kind} but its hold report is a hold_quality/v2 report ({schema}), which "
             "certifies yaw zero only and cannot be promoted to the six-heading certificate, whatever is attached "
             "beside it"
         ], None
     if schema == HEADING_PROBE_SCHEMA:
         return [
-            f"stage {stage} declares {kind} but its stance report is the report-only heading probe ({schema}): "
+            f"stage {stage} declares {kind} but its hold report is the report-only heading probe ({schema}): "
             "eight seeds at four headings, no floor-truth classification and no binding, which never certifies"
         ], None
     refusals = _stance_report_identity_refusals(
@@ -1041,14 +1041,14 @@ def _chosen_handoff_refusals(
     resolution_sha256: str | None = None,
     refuse_missing_pair: bool = False,
 ) -> list[str]:
-    """Why the handoff of a stance-certificate or recovery stage is not its recorded, current choice (D-D80).
+    """Why the handoff of a hold-certificate or recover stage is not its recorded, current choice (D-D80).
 
     The handoff is ``select_handoff_checkpoint``'s pair, which follows a
     valid choice; :func:`_handoff_choice_refusals` checks the choice against
     it, the gate, the stage's recorded task, the certification panel's seeds
-    and (recovery) the frozen resolution.  Nothing here when the stage
+    and (recover) the frozen resolution.  Nothing here when the stage
     directory is unknown, nor when its handoff pair is unless
-    *refuse_missing_pair*: the stance caller refuses those itself.
+    *refuse_missing_pair*: the hold caller refuses those itself.
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.result_bundle.hashing import sha256_file
@@ -1389,7 +1389,7 @@ def _selection_overlap_problem(selection_plan: Any, certification_plan: Any) -> 
     """Why a handoff choice's selection panel is not disjoint from the certification panel, or ``None``.
 
     Both plans are records with a ``seeds`` list (a ``CommandPanelPlan.as_dict()``,
-    a stance or recovery choice's plan, or ``{"seeds": ...}`` of the panel a
+    a hold or recover choice's plan, or ``{"seeds": ...}`` of the panel a
     certificate rolled); a plan whose seeds cannot be read is a problem too,
     since disjointness cannot then be shown.
     """
@@ -1766,7 +1766,7 @@ _RECOVERY_SPEC_KEYS = (
 def _current_task_sha256(stage_dir: Path) -> str | None:
     """The task fingerprint this stage ran under, from its own artifacts.
 
-    ``None`` when neither artifact records one.  The recovery arm reads that
+    ``None`` when neither artifact records one.  The recover arm reads that
     as an unprovable staleness check and refuses: a frozen resolution whose
     task cannot be compared against the current one is indistinguishable from
     a stale one, and stale baselines block.
@@ -1803,7 +1803,7 @@ def _recovery_spec_disagreements(
     *,
     stage: int | str,
 ) -> list[str]:
-    """Every declared recovery threshold the frozen spec does not match."""
+    """Every declared recover-gate threshold the frozen spec does not match."""
     spec = resolution.get("capability_spec")
     if not isinstance(spec, Mapping):
         return [
@@ -1899,7 +1899,7 @@ def _recovery_stage_gate(
     if stage_dir is None:
         return False, [
             f"stage {stage} declares recover_quality/v1 but this call carried no stage_dir, "
-            "so its frozen gate_resolution.json cannot be read. A recovery verdict comes only "
+            "so its frozen gate_resolution.json cannot be read. A recover verdict comes only "
             "from curriculum.gate_resolver.evaluate_recovery_gate_from_resolution, and no "
             "resolution means no advancement: missing baselines block, they are never skipped."
         ]
@@ -1942,7 +1942,7 @@ def _recovery_stage_gate(
             policy_successes_by_seed=recovery_successes_by_seed,
         )
     except GateResolutionError as exc:
-        return False, [f"stage {stage} recovery gate could not be resolved: {exc}"]
+        return False, [f"stage {stage} recover gate could not be resolved: {exc}"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         # A truncated, non-JSON, or structurally incomplete resolution is
         # unreadable rather than absent, so it arrives as JSONDecodeError /
@@ -2053,12 +2053,12 @@ def evaluate_stage_gate(
             checkpoint's metrics (``best_model_*``, falling back to
             ``best_eval_*`` and then the live-eval means).
         stage: Stage identifier, used only in failure messages.
-        stance_report: The stance gate report dict produced for this stage
+        stance_report: The hold gate report dict produced for this stage
             (``mesozoic.stance-gate-report/v4`` for ``hold_quality/v1``,
             ``/v5`` for ``hold_quality/v2`` -- the report revisions, bumped
             from /v2 and /v3 by decision D-D33, not the kinds -- the
             ``mesozoic.stance-heading-report/v2`` certificate for
-            ``hold_quality_heading/v1``), required by every stance kind
+            ``hold_quality_heading/v1``), required by every hold kind
             and ignored by every other kind.
         stage_dir: The stage's own directory, required by
             ``recover_quality/v1`` (it holds the frozen
@@ -2123,7 +2123,7 @@ def evaluate_stage_gate(
             "to advance rather than passing by default"
         ]
     if gate_kind == RECOVERY_GATE_KIND:
-        # The recovery verdict comes ONLY from the gate resolver
+        # The recover verdict comes ONLY from the gate resolver
         # (evaluate_recovery_gate_from_resolution): frozen thresholds, frozen
         # null pairings.  Falling through to the reward gate would certify a
         # pushed stage on return alone, so every input the resolver needs and
@@ -2138,7 +2138,7 @@ def evaluate_stage_gate(
     if gate_kind == STANCE_GATE_KIND:
         return _stance_stage_gate(gate_kind, stance_report, stage)
     if gate_kind == STANCE_GATE_V2_KIND:
-        # The floor-truth stance verdict comes ONLY from a v2-scored report
+        # The floor-truth hold verdict comes ONLY from a v2-scored report
         # bound to this stage's handoff pair, re-derived from its rows; never
         # the v1 arm above (which reads `passed` and re-derives nothing) and
         # never the reward conjunction below, which the statue clears.

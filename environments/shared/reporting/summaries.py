@@ -61,7 +61,7 @@ def _stage_reference(value: Any) -> "int | str":
     """Normalize a stage-result ``stage`` value to its canonical reference.
 
     Integers and their decimal spellings are legacy stage numbers; any
-    other non-empty string is a semantic stage id (recovery).  Booleans and
+    other non-empty string is a semantic stage id (recover).  Booleans and
     everything else fail closed — a stage result whose stage cannot be
     named must not be exported under a guessed one.
     """
@@ -129,9 +129,9 @@ def _canonical_stage_summary(result: Mapping[str, Any]) -> dict[str, Any]:
             stage_summary[output_key] = _optional_metric(result.get(result_key), digits=digits)
     # command_tracking/v1 (decision D-D61): the profile and each family's
     # counts and bounds the post-stage judgement re-derived, under their
-    # stage-result names, which the catalog headline reads (the walk's
+    # stage-result names, which the catalog headline reads (the walk profile's
     # command_cruise_success_lcb and command_stand_success_fraction, the
-    # follow's command_follow_success_lcb).  Only for a result that carries
+    # follow profile's command_follow_success_lcb).  Only for a result that carries
     # them -- a stage of any other kind keeps its row exactly -- and only
     # from an admitted report (_apply_stage_gate copies nothing from a
     # refused one), so a summary never states a number the judge refused.
@@ -186,7 +186,7 @@ def build_result_summary(
     if not stage_results_list:
         raise ValueError("at least one stage result is required")
     # Stage keys and their order come from the model's stage manifest: legacy
-    # stages keep their historical decimal keys, semantic stages (recovery)
+    # stages keep their historical decimal keys, semantic stages (recover)
     # their ids, and the dict is built in manifest position order — never by
     # int() on the key, which the manifest migration retired.
     manifest = load_stage_manifest(model_id)
@@ -217,7 +217,7 @@ def build_result_summary(
     else:
         # The headline reward is the terminal ADVANCING stage's; a trailing
         # non-advancing pilot must not redefine it.  Falls back to the last
-        # stage present so a recovery-only partial summary stays writable.
+        # stage present so a recover-only partial summary stays writable.
         advancing_keys = [entry.key for entry, _ in keyed_results if entry.legacy_number is not None]
         final_stage_key = advancing_keys[-1] if advancing_keys else keyed_results[-1][0].key
         complete = {entry.id for entry, _ in keyed_results} >= {entry.id for entry in manifest.advancing_stages}

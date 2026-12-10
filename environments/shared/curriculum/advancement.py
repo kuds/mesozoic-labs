@@ -130,12 +130,12 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
         rewards: list[float],
         lengths: list[float],
     ) -> StancePanel | None:
-        """Build this evaluation's stance panel, or ``None`` if unavailable.
+        """Build this evaluation's hold panel, or ``None`` if unavailable.
 
         Read from ``StageAwareEvalCallback``'s per-episode capture over the
         *main* evaluation pass, so the bound is formed at the panel size it is
         specified for rather than at the 10-episode supplementary sample.
-        Returns ``None`` when the stage does not gate on stance or the
+        Returns ``None`` when the stage does not gate on hold quality or the
         callback did not record duties, which makes the gate fail closed
         rather than advance on evidence nobody collected.
         """
@@ -155,7 +155,7 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
             # Refuse rather than raise, so a training run degrades to "does
             # not advance" instead of dying mid-stage.
             logger.warning(
-                "Stage %d stance capture recorded %d episode duties for a %d-episode "
+                "Stage %d hold capture recorded %d episode duties for a %d-episode "
                 "evaluation; refusing to advance rather than pairing them positionally.",
                 self.curriculum_manager.current_stage,
                 len(duties),

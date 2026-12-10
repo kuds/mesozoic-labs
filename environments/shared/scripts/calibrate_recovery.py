@@ -7,7 +7,7 @@ the repository root::
     python -m environments.shared.scripts.calibrate_recovery \
         --species compsognathus_longipes --embodiment robot --output calibration.json
 
-This calibrates the task, not a learned recovery policy. It does not consume the
+This calibrates the task, not a learned recover policy. It does not consume the
 publication seeds 3042--3081. Quiet, force-selection, and held-out diagnostic
 panels use separate seeds. Neither null is passive: the model's position
 actuators continue providing their built-in proportional/derivative feedback.
@@ -67,7 +67,7 @@ def _source_paths(model_id: ModelId) -> list[str]:
 
     This script, the model's environment modules (the embodiment's class and
     its bases inside ``environments/<species>/``), the shared base environment,
-    perturbation and recovery judge, the model's MJCF and its stance config.
+    perturbation and recover-gate judge, the model's MJCF and its hold config.
     """
     env_modules = [
         Path(inspect.getsourcefile(cls) or "").resolve().relative_to(REPO_ROOT).as_posix()
@@ -493,7 +493,7 @@ def main() -> None:
     args = parser.parse_args()
     model_id = ModelId(args.species, args.embodiment)
     if model_id not in recovery_models:
-        parser.error(f"{model_id} has no recovery stage; models with one: {', '.join(map(str, recovery_models))}")
+        parser.error(f"{model_id} has no recover stage; models with one: {', '.join(map(str, recovery_models))}")
     arguments = (
         model_id,
         args.quiet_episodes,
@@ -524,11 +524,11 @@ def main() -> None:
             "not literally instantaneous physical recovery."
         ),
         "limitations": [
-            "No certified stance or recovery policy of the model was used for calibration.",
+            "No certified hold or recover policy of the model was used for calibration.",
             "Fixed commands retain the model's built-in position-actuator PD feedback; they are not passive dynamics.",
             "Capture-velocity scaling uses a linear-inverted-pendulum approximation and home contact AABB, not a stability proof.",
             "Forces act at the selected massive body's center of mass, not the whole robot subtree center of mass.",
-            "Safe-set tolerances and timing are provisional engineering choices and must be audited against future certified stance.",
+            "Safe-set tolerances and timing are provisional engineering choices and must be audited against future certified hold.",
             "Per-shove outcomes are correlated within an episode; confidence bounds are computed only across episodes.",
             "The separate held-out and stress panels characterize task difficulty, not publication-policy performance.",
         ],

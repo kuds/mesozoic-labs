@@ -1,10 +1,10 @@
 """Trace single episodes of a checkpoint step by step, per actuator: report-only.
 
-The stance gate flags actuator saturation (``max_actuator_saturation_fraction``,
-``|a| >= SATURATION_ABS`` over the post-settle window), and the stance report
+The hold gate flags actuator saturation (``max_actuator_saturation_fraction``,
+``|a| >= SATURATION_ABS`` over the post-settle window), and the hold report
 reduces each actuator's action to a window mean and spread.  Neither says,
 per step, what the policy asks for, what reaches the plant and what the joint
-and motor do with it.  The T. rex stance habit of stance3 Run 2 and stance4
+and motor do with it.  The T. rex hold habit of stance3 Run 2 and stance4
 s42 (``tail_3_pitch_act`` commanded at +1, tail up;
 ``docs/investigations/stance_2026_10/stance4/satdiag/report.md``) took
 scratch tools to measure: the raw Gaussian mean sat at +1.01 to +1.12 before
@@ -32,7 +32,7 @@ Per episode, per step and per actuator (:data:`TRACE_FIELDS`):
 Everything after the step is read after ``env.step``, so it is the state the
 command produced (the force is the last substep's).
 
-The default rollout is the stance judge's: the stage's own env built from its
+The default rollout is the hold judge's: the stage's own env built from its
 config and checked against the model's current plant, the checkpoint and its
 VecNormalize statistics loaded frozen through
 :func:`~environments.shared.policy_loading.load_sb3_checkpoint` with no
@@ -40,7 +40,7 @@ sidecar guessing (as :mod:`~environments.shared.reporting.stance_report`
 loads them), the observation normalized by the same formula and cast to
 float32, ``model.predict(..., deterministic=True)`` (which clips to the
 action bound) as the command, as float64, and ``env.reset(seed=seed)`` per
-episode.  So the trace of seed ``3042 + i`` is episode ``i`` of the stance
+episode.  So the trace of seed ``3042 + i`` is episode ``i`` of the hold
 panel, the v1 and v2 panels and the heading certificate's 0 degree cell
 alike (``test_episode_trace.py`` checks it against ``run_panel``).  The
 other headings of the certificate are not traced.
@@ -50,13 +50,13 @@ Two report-only modifications, recorded in the report and never the judge's:
 * *stochastic_seed*: the command is ``clip(raw_mean + sigma z)`` with
   ``sigma = exp(log_std)``, the policy's own exploration noise, and ``z``
   from ``numpy.random.default_rng(stochastic_seed + i)`` in episode ``i`` --
-  with the first reset seed as *stochastic_seed* that is the stance screens'
+  with the first reset seed as *stochastic_seed* that is the hold screens'
   ``noise_matched_own`` draw (``default_rng(episode seed)``);
 * *holds*: one or more actuators' commands replaced by a constant
   (:class:`ActuatorHold`), for counterfactual probes such as holding
   ``tail_3_pitch_act`` at 0.  The raw mean is still the policy's.
 
-The summary reduces each episode over the stance gate's post-settle window,
+The summary reduces each episode over the hold gate's post-settle window,
 steps ``settle_steps`` to the episode's end (0-based, the step index of the
 action, :mod:`~environments.shared.gait.stance_metrics`), at the gate's
 :data:`~environments.shared.gait.constants.SATURATION_ABS`.  It changes no
@@ -157,7 +157,7 @@ class EpisodeTrace:
 
     @property
     def episode_return(self) -> float:
-        """The rewards summed in step order, as the stance report sums an episode's (so the two agree to the bit)."""
+        """The rewards summed in step order, as the hold report sums an episode's (so the two agree to the bit)."""
         total = 0.0
         for reward in self.reward.tolist():
             total += reward
@@ -166,7 +166,7 @@ class EpisodeTrace:
 
 @dataclass
 class TracePolicy:
-    """A loaded checkpoint and the observation it is given: the stance report's frozen normalization."""
+    """A loaded checkpoint and the observation it is given: the hold report's frozen normalization."""
 
     model: Any
     normalization: dict[str, Any]
@@ -192,7 +192,7 @@ def load_trace_policy(
     allow_unnormalized: bool = False,
     allow_legacy_plant: bool = False,
 ) -> TracePolicy:
-    """Load the checkpoint and its statistics as the stance report does: frozen, named, checked against the plant.
+    """Load the checkpoint and its statistics as the hold report does: frozen, named, checked against the plant.
 
     No sidecar is guessed.  A missing *vecnorm_path* is refused unless
     *allow_unnormalized*: a policy given raw observations is a different
@@ -261,7 +261,7 @@ def trace_episode(
 ) -> EpisodeTrace:
     """Roll one episode from ``env.reset(seed=seed)`` to its end, recording :data:`TRACE_FIELDS` at every step.
 
-    Deterministic without *noise_rng*: the command is the stance judge's
+    Deterministic without *noise_rng*: the command is the hold judge's
     (``model.predict(..., deterministic=True)``, clipped by SB3, as float64).
     With it, the command is ``clip(raw_mean + exp(log_std) z, low, high)``,
     ``z = noise_rng.standard_normal(nu)`` per step.  *holds* then replaces
@@ -345,7 +345,7 @@ def summarize_episode(
 ) -> dict[str, Any]:
     """One episode's summary: its outcome, the gate's saturation over every actuator, and the *selected* actuators.
 
-    The window is the stance gate's, steps ``settle_steps`` to the end
+    The window is the hold gate's, steps ``settle_steps`` to the end
     (empty when the episode ends first: every window statistic is then
     ``None``).  ``max_actuator_saturation_fraction`` and
     ``mean_actuator_saturation_fraction`` are the gate's two
@@ -466,7 +466,7 @@ def build_episode_trace(
     env_kwargs = dict(stage_config["env_kwargs"])
     horizon = int(env_kwargs.get("max_episode_steps", 1000))
     control_dt = float(env_kwargs.get("timestep", 0.002)) * int(env_kwargs.get("frame_skip", 5))
-    # The lenient reader the stance report uses: the settle window of every stance gate kind, 0 where none is declared.
+    # The lenient reader the hold report uses: the settle window of every hold gate kind, 0 where none is declared.
     settle_steps = StanceGateThresholds.from_curriculum(curriculum, require_criteria=False).settle_steps
     plant_identity = current_plant_identity(model_id)
     env_class = model_env_class(model_id)

@@ -168,10 +168,10 @@ def save_result_bundle(
     ``partial`` iff at least one deliverable is certified, ``failed``
     otherwise.  A public ``summary.json`` is written whenever at least one
     deliverable is certified, so a failed leaf publishes its certified
-    trunk and a walk-only run writes a valid bundle; its
+    trunk and a locomote-only run writes a valid bundle; its
     ``selected_model_path`` / ``model_hash`` are the PRIMARY deliverable's —
-    the target when certified, else the deepest certified one.  A stance-only
-    run targeting walk is ``partial``, never ``complete``, so the bundle stays
+    the target when certified, else the deepest certified one.  A hold-only
+    run targeting locomote is ``partial``, never ``complete``, so the bundle stays
     writable for the chain's next node; a ``complete`` marker is immutable.
 
     Every present stage's declared parent must be present or carried by an
@@ -241,7 +241,7 @@ def save_result_bundle(
     #
     # Stage references resolve through the model's stage manifest and everything
     # downstream orders by manifest POSITION — never by int() on the
-    # reference, which the semantic recovery stage has none of.
+    # reference, which the semantic recover stage has none of.
     try:
         stage_manifest = load_stage_manifest(model_id)
     except StageManifestError as exc:
@@ -290,7 +290,7 @@ def save_result_bundle(
     # manifest's EDGES: a stage's record is only coherent if the parent it
     # warm-started from was trained in this run or reused as an ancestor.
     # Transitively that is the old rule for every legacy chain; a node
-    # nobody warm-starts from (recovery today) may be absent anywhere.
+    # nobody warm-starts from (recover today) may be absent anywhere.
     for entry, _ in keyed_results:
         parent = stage_manifest.parent_of(entry.id)
         if parent is None or parent.id in present_id_set or parent.key in ancestor_records:
@@ -309,8 +309,8 @@ def save_result_bundle(
             )
         gate_values[entry.key] = gate_value
     # Certification per deliverable: its own gate plus every chain ancestor's,
-    # in this run or in an ancestor record.  Recovery's honest False verdict
-    # (gate_kind none/v1 refuses to pass) leaves recovery uncertified and
+    # in this run or in an ancestor record.  The recover stage's honest False verdict
+    # (gate_kind none/v1 refuses to pass) leaves the recover stage uncertified and
     # everything else untouched — it neither completes nor fails the run.
     try:
         certified = certified_deliverables(
@@ -521,7 +521,7 @@ def save_result_bundle(
             raise ResultBundleError(str(exc)) from exc
 
     if publishable:
-        # Every RECORDED stage — the failed leaf and the optional recovery
+        # Every RECORDED stage — the failed leaf and the optional recover
         # pilot included — must carry its evaluation evidence; a stage in
         # the bundle without evidence would publish unverifiable numbers.
         for ref in ordered_refs:

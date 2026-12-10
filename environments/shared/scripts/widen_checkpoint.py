@@ -54,8 +54,8 @@ never re-trained:
   .pkl`` under the parent's own handoff name (``robust_best_model`` or
   ``best_model`` — exactly one), byte-identical ``models/<stage_label>
   _final.*`` copies (the notebook JUDGE branch fires on that pair) —
-  or, for a parent whose recorded choice is its final pair (a walk, a
-  six-heading stance or a recovery), that one widened pair as
+  or, for a parent whose recorded choice is its final pair (a locomote stage, a
+  six-heading hold or a recover stage), that one widened pair as
   ``models/<stage_label>_final.*``,
   ``stage_config.json`` whose run block carries the parent's ``seed`` /
   ``n_envs`` / ``timesteps`` / ``duration_seconds`` and the
@@ -74,7 +74,7 @@ never re-trained:
   are unchanged by the verification itself.  Any failure deletes the target
   directory and raises :class:`WidenError`.
 
-A ``command_tracking/v1`` parent (decision D-D61; every walk since decision
+A ``command_tracking/v1`` parent (decision D-D61; every locomote stage since decision
 D-D62), and since decision D-D80 a ``hold_quality_heading/v1`` or
 ``recover_quality/v1`` one, hands on the pair its ``models/handoff_choice.json``
 chose by the gated statistic, which may be its final pair: the stage-directory form
@@ -173,8 +173,8 @@ WIDEN_REPORT_SCHEMA = "mesozoic.widen-report/v2"
 WIDEN_REPORT_FILENAME = "widen_report.json"
 ALGORITHMS = ("ppo", "sac")
 #: The handoff names ``select_handoff_checkpoint`` recognises without a recorded choice, in its order (the
-#: explicit-pair form accepts these only; a recorded choice, which may name the final pair of a walk, a six-heading
-#: stance or a recovery, is read through the stage-directory form).
+#: explicit-pair form accepts these only; a recorded choice, which may name the final pair of a locomote stage,
+#: a six-heading hold or a recover stage, is read through the stage-directory form).
 HANDOFF_NAMES = ("robust_best_model", "best_model")
 #: How many interface revisions behind the parent may be by default (D-C17):
 #: exactly one bump, r -> r+1; ``max_revision_gap`` widens the bound.
@@ -257,7 +257,7 @@ def _load_json(path: Path, *, what: str) -> Any:
 
 
 def sniff_archive_algorithm(model_zip: "str | Path") -> str:
-    """``"ppo"`` / ``"sac"`` from the archive's ``data`` member, exactly as the recovery harness sniffs it."""
+    """``"ppo"`` / ``"sac"`` from the archive's ``data`` member, exactly as the recover-gate harness sniffs it."""
     import zipfile
 
     try:
@@ -412,7 +412,7 @@ def _resolve_parent(
             f"{zip_path.name} is not a handoff checkpoint ({' / '.join(HANDOFF_NAMES)}); the widened pair is "
             "written under the parent's own handoff name (D-C9), which cannot be guessed from another stem — "
             "pass the parent's robust_best_model / best_model pair, or, for a stage whose handoff_choice.json "
-            "chose another pair (a walk, a six-heading stance or a recovery), its stage directory "
+            "chose another pair (a locomote stage, a six-heading hold or a recover stage), its stage directory "
             "(--from-stage-dir), whose recorded choice is read"
         )
     return _ParentSource(
@@ -446,7 +446,7 @@ def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any])
     ``recover_quality/v1`` stage (``reporting.handoff_choice.HANDOFF_CHOICE_GATE_KINDS``)
     hands on the pair its ``models/handoff_choice.json`` chose by the gated statistic, and its judge refuses any
     other; ``select_handoff_checkpoint`` would fall back to the reward-chosen pairs when the record is missing or
-    invalid, which for these kinds is a pair the current judge refuses (a stance or recovery certified before D-D80
+    invalid, which for these kinds is a pair the current judge refuses (a hold or recover stage certified before D-D80
     has no choice: its verdict certified the reward-chosen pair under the old rule, and its judge refuses it now).
     Only the stage-directory form reads a choice; the explicit-pair form takes the pair it is given.  A stage of any
     other kind passes.  A record that declares a renamed kind (``gate_schema.RENAMED_GATE_KINDS``) never reaches this

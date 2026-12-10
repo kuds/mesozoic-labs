@@ -62,7 +62,7 @@ the training step, for one run or overlaid for several:
   ``root_roll_mean_deg``, ``saturated_actuator`` and
   ``saturated_actuator_fraction``, each ``<joint>_stop_share`` and
   ``head_angular_rate_rms_dps``, with report-only flags whose bars are
-  choices (on a locomotion stage only).
+  choices (on a locomote stage only).
 
 Every per-episode value is reduced over the evaluation's full-horizon episodes,
 the set ``gate_progress.npz`` averages over; the outcome counts are over all its
@@ -2632,7 +2632,7 @@ def gait_ledger(run: RunHistory, *, evaluations: int = GAIT_LEDGER_EVALUATIONS) 
     left-minus-right sagittal offsets, the right-over-left ratios of ``<foot>_leg_work_abs_j`` and ``<foot>_slip_m``
     (per episode, then the median), the pelvis roll (+ right side down), ``saturated_actuator`` and
     ``saturated_actuator_fraction``, each ``<joint>_stop_share`` and ``head_angular_rate_rms_dps``.  Report-only
-    flags (:data:`GAIT_LEDGER_BARS`, each bar a choice) on a locomotion stage only.  A column the ledger lacks is
+    flags (:data:`GAIT_LEDGER_BARS`, each bar a choice) on a locomote stage only.  A column the ledger lacks is
     listed under ``absent`` with why; a run with no full-horizon evaluation episode gets ``computed: false`` and
     why, and a window with none (earlier evaluations had some) keeps the trend, with no window value or flag, and
     says so.  Nothing reads this back.
@@ -3073,7 +3073,7 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             f"ASYMMETRY leg work max/min > {GAIT_LEDGER_BARS['ASYMMETRY']:g}, a proxy for the leg-power bar; LEAN "
             f"|roll| > {GAIT_LEDGER_BARS['LEAN']:g} deg; ON STOP "
             f"<joint>_stop_share > {GAIT_LEDGER_BARS['ON STOP']:g}), each a choice set on three seeds and three "
-            f"hand-built walks, on a locomotion stage only; under {GAIT_SURVIVOR_SHARE:.0%} full-horizon episodes "
+            f"hand-built walks, on a locomote stage only; under {GAIT_SURVIVOR_SHARE:.0%} full-horizon episodes "
             "every line says survivors only",
             "comparison_smoothing_evaluations": smooth,
             "comparison_smoothing": "comparisons draw the continuous series as a centred rolling mean over that many "
@@ -6559,7 +6559,7 @@ def render_pages(
                 "(its median). Report only: no gate, checkpoint choice or training input reads it. The flags (VEER, "
                 "ASYMMETRY, LEAN, ON STOP) use the gait "
                 "report's bars where these files hold the quantity, each a choice set on three seeds and three "
-                "hand-built walks, not validated, and are evaluated on a locomotion stage only. Not in these files: "
+                "hand-built walks, not validated, and are evaluated on a locomote stage only. Not in these files: "
                 f"{GAIT_LEDGER_NOT_SHOWN}; a rolled gait panel measures them."
                 + (f" Runs: {colour_note}." if comparison else "")
             )

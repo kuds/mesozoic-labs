@@ -35,7 +35,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
     #: live command (decision D-D62) it runs along the commanded heading at
     #: reset whatever forward_vel_weight is, a stand episode has none, and
     #: completing it is an event that does not end the episode: the
-    #: command_tracking/v1 walk gate judges a cruise episode over its whole
+    #: command_tracking/v1 locomote gate judges a cruise episode over its whole
     #: horizon (decision D-D61), so a course that ended it would fail every
     #: cruise episode that completed it.  Until policy interface r2 a massless
     #: mocap target sat this far ahead of the spawn, and the course ended
@@ -67,7 +67,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
     ):
         # Gymnasium consumes max_episode_steps for its TimeLimit wrapper.
         # Keep the native walking horizon long enough to reach the course end:
-        # a forward-velocity walk, or any live command (whose walk zeroes the
+        # a forward-velocity walk, or any live command (the locomote stage zeroes the
         # forward-velocity term, which tracking subsumes; decision D-D62).
         if max_episode_steps is None:
             max_episode_steps = 3000 if forward_vel_weight > 0 or command_mode != "none" else 1000

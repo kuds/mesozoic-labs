@@ -40,7 +40,7 @@ certification run that loads, resumes or widens a screen's checkpoint (the manua
 node's ``MANUAL_LOAD_PATH``, ``widen_checkpoint``, a command-line ``--load``), so a
 certification run never trains from a screen's weights.  The screens trained before
 ``RUN_KIND`` existed sit in ``<algo>/``; :mod:`environments.shared.run_exclusions`
-keeps the nine r10 stance screens among them out of every count.  Standard library
+keeps the nine r10 hold screens among them out of every count.  Standard library
 only.
 """
 

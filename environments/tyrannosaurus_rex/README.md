@@ -94,9 +94,9 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains stance, then locomotion, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The bite task that followed locomotion was removed with every hunt node (decision D-D59). To reuse the
-certified stance of an earlier run and train only what is missing:
+It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
+stage config. The bite task that followed the locomote stage was removed with every hunt node (decision D-D59). To
+reuse the certified hold of an earlier run and train only what is missing:
 
 ```bash
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
@@ -104,57 +104,58 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
 ```
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "tyrannosaurus_rex"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"stance"`, `"recover"` or `"walk"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"` or `"locomote"`. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
 
 Species notes:
 
-- **Recovery stage.** `recovery` holds the certified stance against scheduled pushes sized from the plant itself. It
-  is a published behavior, judged after the stage against a frozen recovery gate (`recover.toml`). Nothing
-  warm-starts from it, so `curriculum` skips it. Train it on its own from the stance's handoff checkpoint (the one its
-  `gate_verdict.json` names); the load is refused unless that checkpoint is a stance. It trains with PPO only. In the
-  notebook, `BEHAVIOR = "recover"` trains recovery on a certified stance it reuses (from the run or through
+- **Recover stage.** `recover` trains the certified hold against scheduled pushes sized from the plant itself. It
+  is a published behavior, judged after the stage against a frozen recover gate (`recover.toml`). Nothing
+  warm-starts from it, so `curriculum` skips it. Train it on its own from the hold's handoff checkpoint (the one its
+  `gate_verdict.json` names); the load is refused unless that checkpoint is a hold checkpoint. It trains with PPO
+  only. In the notebook, `BEHAVIOR = "recover"` trains recover on a certified hold it reuses (from the run or through
   `TRUNK_FROM`); with none to reuse the session stops before it writes anything (one behavior a session, D-D79).
 
   ```bash
   python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
-      train --stage recovery --algorithm ppo --load <stance_checkpoint>.zip --load-mode initialize_next_stage
+      train --stage recover --algorithm ppo --load <hold_checkpoint>.zip --load-mode initialize_next_stage
   ```
 
-- **Stance.** The stance trains with mirror-symmetric PPO and extra stance terms (sideways lean, the settled leg pose,
+- **Hold.** The hold stage trains with mirror-symmetric PPO and extra hold terms (sideways lean, the settled leg pose,
   front-to-back foot stagger and each foot's center of pressure); see
-  [mirror symmetry](https://mesozoiclabs.com/docs/training/mirror-symmetry). It passes on a stance-quality check of
+  [mirror symmetry](https://mesozoiclabs.com/docs/training/mirror-symmetry). It passes on a hold-quality check of
   the floor forces under each foot, rolled at six headings after the stage ends, not on reward. The catalog entry
   lists its bars.
 
 ## Task and rewards
 
-The trained tasks are the stance, recovery from pushes and the walk; the bite, the hunt that followed the walk, was
-removed by decision D-D59. Its reward terms, its `bite_success` termination and its constructor arguments are gone from
-the code, and the model declares no success key. The scene holds no prey: the prey sphere and the head-contact box the
-bite read were removed with it in physics r12 and policy interface r17, and checkpoints of policy interface r16 or
-earlier no longer load. Under the stance and recovery the forward, drift and heading terms measure from the spawn: the
-pelvis's starting position and the unit forward of its starting orientation.
+The trained tasks are the hold, recover (from pushes) and locomote stages; the bite, the hunt that followed the
+locomote stage, was removed by decision D-D59. Its reward terms, its `bite_success` termination and its constructor
+arguments are gone from the code, and the model declares no success key. The scene holds no prey: the prey sphere and
+the head-contact box the bite read were removed with it in physics r12 and policy interface r17, and checkpoints of
+policy interface r16 or earlier no longer load. Under the hold and recover stages the forward, drift and heading terms
+measure from the spawn: the pelvis's starting position and the unit forward of its starting orientation.
 
-**The walk follows a live command** (decision D-D62); the stance and recovery run no command. Each walk episode draws
-one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.525-1.05 m/s along a heading up to
-0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks the
-animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the commanded
-velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the walk sets to 0, and
-the terms that read a forward direction measure along the commanded heading. On a zero command a stand block
-(`[commands.stand_weights]`, 26 weights; the standing lean, foot stagger and center-of-pressure terms are paid through
-it) pays the stance's reward weights, so zero means stand still, not march in place. The commanded speeds ramp from
-0.25 of their end values to the full range over the first 2M training steps. After training the walk is judged on its
-`command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold and the biped
-gait clause with its flight cap (Froude 0.12 at cruise). The bars are provisional, and no controller has yet passed
-the committed panel (decision D-D62 (16)). The reference walk sways within its stride, so the tracking term and the gate
-score a moving command on the trailing mean of the last 1.12 s, about one stride (`[commands] tracking_window_s`,
-decision D-D64). At a command it matches (0.633 m/s) the reference walk then reads tracking quality 0.84 (0.13 a step
-on its own), clears the in-tolerance fraction and the speed ratio, and fails `heading_settle` on 20 of 20, on its
-scripted start: a centred stride mean of its speed reaches the speed tolerance at about 1.95 s, so the gate's trailing
-window first reads in tolerance at about 2.5 s, after the 2.12 s allowance. A quicker start passes every episode.
+**The locomote stage follows a live command** (decision D-D62); the hold and recover stages run no command. Each
+locomote episode draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.525-1.05
+m/s along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero
+command, which asks the animal to stand still. The command is the observation's last three values. A Gaussian term
+pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms,
+which the locomote stage sets to 0, and the terms that read a forward direction measure along the commanded heading.
+On a zero command a stand block (`[commands.stand_weights]`, 26 weights; the standing lean, foot stagger and
+center-of-pressure terms are paid through it) pays the hold stage's reward weights, so zero means stand still, not
+march in place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M training
+steps. After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's survival
+and success bounds, the stand family's hold and the biped gait clause with its flight cap (Froude 0.12 at cruise). The
+bars are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). The reference walk
+sways within its stride, so the tracking term and the gate score a moving command on the trailing mean of the last
+1.12 s, about one stride (`[commands] tracking_window_s`, decision D-D64). At a command it matches (0.633 m/s) the
+reference walk then reads tracking quality 0.84 (0.13 a step on its own), clears the in-tolerance fraction and the
+speed ratio, and fails `heading_settle` on 20 of 20, on its scripted start: a centred stride mean of its speed reaches
+the speed tolerance at about 1.95 s, so the gate's trailing window first reads in tolerance at about 2.5 s, after the
+2.12 s allowance. A quicker start passes every episode.
 
 The observation reads no world heading: it uses projected gravity and the root velocity in a gravity-aligned heading
 frame, beside the joint state, the pelvis gyro and accelerometer, one load channel per foot (pad and toes) and the
@@ -166,20 +167,20 @@ The main reward groups:
 
 - **Survival and posture:** an alive bonus, posture, nosedive and height terms, head clearance and neck posture, and a
   fall penalty.
-- **Command tracking** (walk): the Gaussian of the velocity and yaw-rate errors against the command.
-- **Progress:** forward velocity along the spawn's forward direction (the commanded heading on the walk), with
-  optional backward, drift, sideways, spin and speed penalties; the walk sets the forward, heading and sideways
-  weights to 0.
-- **Stance quality** (stance and recovery, and the walk's zero command): support and load balance between the feet,
-  the home leg and tail poses, flat soles and a steady stance width, sideways lean, foot stagger, each foot's center
-  of pressure, and penalties on floor impacts and airborne physics substeps.
+- **Command tracking** (locomote): the Gaussian of the velocity and yaw-rate errors against the command.
+- **Progress:** forward velocity along the spawn's forward direction (the commanded heading on the locomote
+  stage), with optional backward, drift, sideways, spin and speed penalties; the locomote stage sets the forward,
+  heading and sideways weights to 0.
+- **Hold quality** (hold and recover stages, and the locomote stage's zero command): support and load balance between
+  the feet, the home leg and tail poses, flat soles and a steady stance width, sideways lean, foot stagger, each
+  foot's center of pressure, and penalties on floor impacts and airborne physics substeps.
 - **Effort:** energy, smoothness, jerk and actuator saturation, and tail stability.
 
-The weights are the `TyrannosaurusRexEnv` constructor defaults in `base_env.py`, where most stance terms are off,
+The weights are the `TyrannosaurusRexEnv` constructor defaults in `base_env.py`, where most hold terms are off,
 overridden by the `[env]` table of each stage TOML in
-[`configs/tyrannosaurus_rex/anatomical/`](../../configs/tyrannosaurus_rex/anatomical/); recovery inherits the stance's
-`[env]`. An episode ends on a fall or launch, excessive tilt or a nosedive, the snout tip or skull dropping too low, or the
-head, torso or tail touching the floor. The thresholds are in `base_env.py`.
+[`configs/tyrannosaurus_rex/anatomical/`](../../configs/tyrannosaurus_rex/anatomical/); the recover stage inherits the
+hold stage's `[env]`. An episode ends on a fall or launch, excessive tilt or a nosedive, the snout tip or skull
+dropping too low, or the head, torso or tail touching the floor. The thresholds are in `base_env.py`.
 
 ## Files
 
@@ -196,12 +197,12 @@ head, torso or tail touching the floor. The thresholds are in `base_env.py`.
 
 - [Anatomical review](../../docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md): proportions, balance, the reference walk
   and the transfer of archived PPO checkpoints.
-- [Stance-hack audit, 2026-10](../../docs/investigations/STANCE_HACK_AUDIT_2026_10.md): why the stance is judged on
-  floor forces; §9 and §10 cover the first stances it judged and the center-of-pressure bar.
+- [Stance-hack audit, 2026-10](../../docs/investigations/STANCE_HACK_AUDIT_2026_10.md): why the hold is judged on
+  floor forces; §9 and §10 cover the first hold runs it judged and the center-of-pressure bar.
 - [T. rex stance record](../../docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md): the symmetry, foot and
-  tail work behind the current stance recipe.
+  tail work behind the current hold recipe.
 - [Recovery stage, first runs](../../docs/investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md) and the
-  [stance and recovery split](../../docs/STAGE1_SPLIT_PLAN.md): the push schedule and the recovery gate.
+  [stance and recovery split](../../docs/STAGE1_SPLIT_PLAN.md): the push schedule and the recover gate.
 - [Direction following and terrain](../../docs/TRAIN_DIRECTION_AND_TERRAIN.md): the pilot behaviors in
   `configs/tyrannosaurus_rex/anatomical/behaviors/`, trained by `python -m environments.shared.train_behaviors`.
 - [Plant revisions](../../configs/plant_versions.toml): what changed in each physics, policy-interface and visual

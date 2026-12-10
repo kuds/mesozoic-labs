@@ -1,14 +1,14 @@
-"""Compare early PPO updates; this is not convergence or stance-gate evidence.
+"""Compare early PPO updates; this is not convergence or hold-gate evidence.
 
 python -m environments.compsognathus_longipes.scripts.probe_ppo_updates --output /tmp/compsognathus_longipes-probe
 
-Uses the current implementation for both arms. Only the original stance TOMLs
+Uses the current implementation for both arms. Only the original hold TOMLs
 come from the pinned baseline commit. Each arm preserves the production rollout,
 network, episode horizon, normalization, and complete learning-rate/entropy
 schedules, then stops on a rollout boundary. No checkpoints are written. The one
 departure: it runs without production's CommandIdentityCallback (decision
 D-D60), so the command slice's statistics are not held at mean 0 / variance 1.
-That is inert on the stance files it probes, whose command is always zero.
+That is inert on the hold files it probes, whose command is always zero.
 
 Both arms read each model's hold file at its decision D-D33 path,
 ``configs/<species>/<embodiment>/hold.toml`` (``stance.toml`` before decision
@@ -16,7 +16,7 @@ D-D82 renamed the stage: a baseline ref older than that rename is read at the
 old name, :func:`_baseline_config_bytes`), so the baseline ref must hold the
 D-D33 layout; the recorded probe (``data/ppo_recipe_probe_v1.json``, baseline
 ``BASELINE_REF``) predates it and is re-run from a checkout of ``f40c11d3``.
-A baseline stance file must also build with the current environment: every
+A baseline hold file must also build with the current environment: every
 ref before ``3d3ba61`` sets the prey and target arguments and
 ``reset_height_noise_scale``, which went with the prey (decision D-D59), so
 such a ref is refused before any arm trains (:func:`require_a_runnable_baseline`)
@@ -58,7 +58,7 @@ from environments.shared.train_base import (  # noqa: E402
 )
 
 BASELINE_REF = "21dfa4521b0822f0bee60be927893c2099c139c7"
-#: The last commit whose environment takes every ``[env]`` key a stance file before ``3d3ba61`` sets.
+#: The last commit whose environment takes every ``[env]`` key a hold file before ``3d3ba61`` sets.
 LAST_RUNNABLE_COMMIT = "e3cccca"
 N_ENVS = 4
 N_EVAL_EPISODES = 10
@@ -147,7 +147,7 @@ def _load_arm_config(model_id: ModelId, arm: str, output: Path, baseline_ref: st
 
 
 def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
-    """Refuse, before any arm trains, a baseline whose stance ``[env]`` the current environment does not take."""
+    """Refuse, before any arm trains, a baseline whose hold ``[env]`` the current environment does not take."""
     refused: dict[str, list[str]] = {}
     for model_id in MODEL_IDS:
         _, config = _load_arm_config(model_id, "baseline", output, baseline_ref)
@@ -157,7 +157,7 @@ def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
             refused[str(model_id)] = names
     if refused:
         raise RuntimeError(
-            f"probe_ppo_updates cannot probe baseline {baseline_ref} on this checkout: its stance files set "
+            f"probe_ppo_updates cannot probe baseline {baseline_ref} on this checkout: its hold files set "
             f"{refused}, which this environment refuses (the prey and target arguments and "
             "reset_height_noise_scale went with the prey, decision D-D59). The environment last took them at "
             f"commit {LAST_RUNNABLE_COMMIT}; run the probe in a checkout of {LAST_RUNNABLE_COMMIT} or earlier "
@@ -232,7 +232,7 @@ def main() -> None:
         "--output", type=Path, required=True, help="Directory for configuration snapshots and results.json"
     )
     parser.add_argument(
-        "--baseline-ref", default=BASELINE_REF, help="Git revision supplying only baseline stance TOMLs"
+        "--baseline-ref", default=BASELINE_REF, help="Git revision supplying only the baseline hold TOMLs"
     )
     parser.add_argument("--updates", type=_positive_int, default=8, help="Completed rollout/update cycles per arm")
     parser.add_argument(
@@ -272,7 +272,7 @@ def main() -> None:
             "approx_kl and clip_fraction are the SB3 train logger values: approx_kl covers the last attempted epoch, not a strict trust-region bound.",
             "target_kl can stop an epoch after observing a large KL; it does not guarantee KL stays below the target.",
             "epochs_counted measures attempted epochs, not fully completed epochs; these logs cannot rule out a late minibatch KL stop.",
-            "This short, single-seed probe diagnoses initial optimizer behavior; ten evaluation episodes are illustrative, not the stance certification panel.",
+            "This short, single-seed probe diagnoses initial optimizer behavior; ten evaluation episodes are illustrative, not the hold certification panel.",
             "No checkpoints or production configuration files are written.",
         ],
         "arms": [],

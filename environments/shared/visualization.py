@@ -27,7 +27,7 @@ from .stage_manifest import StageManifestError, stage_display_name, stage_label
 logger = logging.getLogger(__name__)
 
 # Type alias for the (stage_ref, stage_dir) tuples used throughout: a stage
-# reference is a legacy number (1-3) or a semantic stage id ("recovery").
+# reference is a legacy number (1-3) or a semantic stage id ("recover").
 StageDirs = Sequence[tuple[int | str, str | Path]]
 
 #: The one model whose Stage-1 stance figure is drawn (:func:`plot_stance_diagnostics`);
@@ -284,8 +284,8 @@ _REWARD_KEY_TO_CONFIG_WEIGHTS: dict[str, tuple[str, ...]] = {
 _TRACKING_REWARD_KEY = "reward_tracking"
 #: The tracking term's own colour and line width in the reward decomposition.  Every other term takes a tab10
 #: colour by its index, and those wrap every ten terms, so the tracking term's index would share one with an active
-#: walk term (``reward_tail``, ``reward_height``, ``reward_stance_width``) at the same per-stage line style; black is
-#: no tab10 colour, and the heavier line marks the walk's dominant term apart from the terms it outweighs.
+#: locomote-stage term (``reward_tail``, ``reward_height``, ``reward_stance_width``) at the same per-stage line style;
+#: black is no tab10 colour; the heavier line marks the locomote stage's dominant term apart from those it outweighs.
 _TRACKING_REWARD_COLOR = "black"
 _TRACKING_REWARD_LINEWIDTH = 2.5
 
@@ -860,10 +860,10 @@ def plot_gate_progress(
     1. ``mean_reward``, with the run's zero-action (statue) reward when its
        ``zero_action_baseline.json`` covers the model and the stage runs no
        live command, and ``full_horizon_fraction`` on a twin axis (that
-       baseline is the stance's statue, so on a live-command stage, whose
+       baseline is the hold's statue, so on a live-command stage, whose
        *live_command* is true or, when ``None``, whose recorded
        ``stage_config.json`` task has a command section, it would compare
-       the walk with another task; decision D-D62);
+       the locomote stage with another task; decision D-D62);
     2. the signed per-foot pad and whole-foot centres of pressure
        (``<label>_sole_cop_fore_aft``, ``<label>_foot_cop_fore_aft``), with
        each declared bar at plus and minus;

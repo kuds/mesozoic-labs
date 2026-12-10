@@ -182,7 +182,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     # and the stance-duty gate read; the block is for terms that need the
     # MEAN, the PEAK or the count of airborne substeps (trex's floor-impact
     # and airborne-substep terms since D-D27; the anatomical compsognathus
-    # stance's mean-load support terms and its own impact and airborne
+    # hold's mean-load support terms and its own impact and airborne
     # terms since D-D26), which no MIN can recover.
     _substep_foot_forces: "np.ndarray | None" = None
     _substep_floor_hit_geom: "int | None" = None
@@ -394,7 +394,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         # Cache body/geom/site IDs (species-specific)
         self._cache_ids()
 
-        # Scheduled external pushes (stage recovery / 1b; STAGE1_SPLIT_PLAN
+        # Scheduled external pushes (stage recover / 1b; STAGE1_SPLIT_PLAN
         # §3.3).  Species-generic and OFF by default: with the multiple at
         # 0.0 nothing below runs, no RNG is drawn, and trajectories are
         # byte-identical to the pre-perturbation environment.  Placed after
@@ -551,7 +551,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
 
     #: The stand block may name a constructor parameter that is a reward
     #: weight: one named ``*_weight``, the alive bonus, or the alive bonus's
-    #: support-conditioned fraction (a stance term on three species).  Every
+    #: support-conditioned fraction (a hold term on three species).  Every
     #: one is read inside step(), where the block holds; a parameter read at
     #: construction or at reset (the reset noise, the push schedule, a
     #: horizon) could not be swapped per step.
@@ -626,7 +626,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         Each stand weight is written over the attribute of its name and the
         value it held before restored on exit, so every term computed inside
         reads it: a term computed only while its weight is positive (a
-        stance-only term a walk's ``[env]`` leaves at 0) is computed, its
+        hold-only term a locomote stage's ``[env]`` leaves at 0) is computed, its
         per-substep records included, since :meth:`step` holds the block
         from before the physics substeps to the end of the step.  The weights
         are chosen once, from the command the action was chosen under.
@@ -1581,7 +1581,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         ``tracking_window_s`` of the episode, which the observation does not
         hold (the policy interface is unchanged).  That is acceptable here:
         the window holds the policy's own trajectory and the command, which
-        it observes; it is about one stride (0.7-1.5 s), within the walks'
+        it observes; it is about one stride (0.7-1.5 s), within the locomote stages'
         discount horizon and the dwell and settle scales; it is emptied every
         episode; in steady state it holds the policy's own periodic gait,
         which the observed phase and velocities largely determine, and the
@@ -1961,12 +1961,12 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             # first-order pole is not a wall, though: the trex 10 Hz filter
             # passes 24-54% of 12.5-50 Hz content, enough for a +-1
             # bang-bang command to hop the animal (the two physics-r8 trex
-            # stance runs), so TyrannosaurusRexAnatomicalEnv can price the pre-filter command
+            # hold runs), so TyrannosaurusRexAnatomicalEnv can price the pre-filter command
             # instead (its action_penalty_source, which reads the command
             # its _filter_action override keeps).
             action = self._filter_action(action)
         if self._push_schedule_starts is not None:
-            # Scheduled external push (stage recovery).  Written every
+            # Scheduled external push (stage recover).  Written every
             # control step while enabled: external_push_force returns the
             # zero vector outside every window, so the force self-clears
             # and can never persist past its schedule.  The reward and the

@@ -1,19 +1,19 @@
-"""Scan how much policy noise a stance parent tolerates in its walk stage's env, before a walk warm-starts from it.
+"""Scan how much policy noise a hold parent tolerates in its locomote stage's env, before the stage warm-starts from it.
 
-Report only.  A walk stage (the manifest node with recipe ``locomote``,
+Report only.  A locomote stage (the manifest node with recipe ``locomote``,
 ``locomote`` on every committed model) warm-starts PPO from its parent's
 handoff checkpoint and inherits the parent's learned action std.  Too little
-noise and the walk explores nothing: the T. rex's walking pilot 1 read STILL
+noise and the locomote run explores nothing: the T. rex's walking pilot 1 read STILL
 on 3 of 3 seeds from a parent of std 0.095.  Too much and the parent falls at
 once: walking pilot 3's parent stood in 9 of 120 episodes at a uniform
 ``log_std`` of -1.5.  Pilot 3 chose its reset of -2.0 from a scan like this
 one, on an r10 T. rex parent (``evidence/overnight/logstd/RESULT.md`` on the
 unmerged branch ``claude/handoff-walking-pilot3``), and
 ``docs/NEXT_STEPS.md`` prescribes the same scan for the velociraptor before
-its first walk.  This tool runs it for any of the eight models (the
+its first locomote run.  This tool runs it for any of the eight models (the
 maintainer's decision of 2026-11-26).  What it measures is a starting point
 for ``[curriculum] warm_start_log_std``
-(``train_base._apply_warm_start_log_std``), which no committed walk stage
+(``train_base._apply_warm_start_log_std``), which no committed locomote stage
 declares.  It sets nothing: whether to declare a value is the maintainer's
 decision.
 
@@ -23,54 +23,54 @@ Protocol:
   example ``RUN/01_hold``; its name says which stage it is), and the
   checkpoint pair is the stage's handoff, the pair
   ``curriculum.checkpoints.select_handoff_checkpoint`` picks in its
-  ``models/`` directory (a stance's ``robust_best_model``, else
+  ``models/`` directory (a hold's ``robust_best_model``, else
   ``best_model``; a stage whose gate records ``models/handoff_choice.json``
   hands on the pair recorded there).  Or
   ``--model`` and ``--vecnorm`` name a pair directly (a checkpoint stem
   resolves to ``<stem>.zip``, as SB3 resolves it), and the parent is the
-  stance, or the declared parent of ``--walk-stage``.  A missing file is
+  hold, or the declared parent of ``--walk-stage``.  A missing file is
   refused by name.  The pair loads through
   ``policy_loading.load_sb3_checkpoint`` (through
   ``reporting.episode_trace.load_trace_policy``), checked against the
   model's current plant as it loads; ``--allow-legacy-plant`` admits a
   checkpoint that predates the plant contract, as training's flag does, and
   the JSON then records ``checkpoint_plant_validated`` false.  Its recorded
-  task must be the walk's declared parent
+  task must be the locomote stage's declared parent
   (``task_fingerprint.validate_declared_parent``, the refusal training
   makes).  The policy must be a diagonal Gaussian with one state-independent
   ``log_std`` per actuator (no gSDE, no SAC), the policy a warm-start reset
   can apply to.  A critic-phase or mirror-KL parent is such a policy.
-* **Walk stage.**  By default this is the manifest node with recipe ``locomote``
+* **Locomote stage.**  By default this is the manifest node with recipe ``locomote``
   that warm-starts from the parent (``locomote``, from the hold on every
   committed model).  ``--walk-stage`` names another child of the parent.  A
   model with no such node is refused.
-* **Env.**  The env is built from the walk stage's committed ``[env]`` and
+* **Env.**  The env is built from the locomote stage's committed ``[env]`` and
   ``[commands]`` keys through ``config.build_env``, the construction path
   the other report tools share, and checked against the current plant as
   ``make_env`` checks a training env (``validate_environment_plant``).  It
   is an evaluation env, not a trainer's rollout env
   (``episode_start.mark_training_rollouts`` never marks it), so an opt-in
-  per-episode feature holds its evaluation value there: a walk stage that
+  per-episode feature holds its evaluation value there: a locomote stage that
   declares an actuation delay rolls at its fixed ``actuation_delay_eval_s``
   when it sets one, not the training draw from ``actuation_delay_range_s``.
   This is a deliberate evaluation-env diagnostic.  Its command is then set
-  as training sets its workers at step 0 of a fresh walk, a load across the
-  node's edge.  Every committed walk is a live command walk
+  as training sets its workers at step 0 of a fresh locomote run, a load across the
+  node's edge.  Every committed locomote stage is a live command stage
   (decision D-D62), whose training workers draw their first episodes from
   the cruise ramp's start: ``train_base._cruise_ramp_callback`` builds the
   ramp at ramp step 0, and the scan sets the config its ``prime`` sends
   every worker (``curriculum.cruise_ramp.ramped_command_config``): the
-  walk's ``[commands]`` with ``cruise_speed`` and ``speed_range`` at
-  ``cruise_ramp_start_fraction`` (0.25 on every committed walk), and the
+  locomote stage's ``[commands]`` with ``cruise_speed`` and ``speed_range`` at
+  ``cruise_ramp_start_fraction`` (0.25 on every committed locomote stage), and the
   stop probability, heading offset, scales, tracking terms and stand block
-  the walk's own.  Each episode's command is the one the walk's own command
+  the locomote stage's own.  Each episode's command is the one the stage's own command
   stream draws for its reset seed (a seeded reset is episode 0 of the
   stream, ``BaseDinoEnv._command_rng``), so every setting and stream rolls
-  the same commands, each a stand with the walk's stop probability (0.15).
+  the same commands, each a stand with the locomote stage's stop probability (0.15).
   On the default seeds 3042-3081 three of them draw a stand on every
-  committed walk: 3052, 3060 and 3074.  A parent that already tracked a
+  committed locomote stage: 3052, 3060 and 3074.  A parent that already tracked a
   command is refused, as training refuses a cruise ramp after one.  No
-  reward weight is ramped on a live walk:
+  reward weight is ramped on a live locomote stage:
   ``train_base._stage_entry_shaping_callbacks`` builds no forward-velocity
   ramp under a live command, and ``load_stage_config`` refuses
   ``ramp_start_value`` and ``ramp_timesteps`` in a stage with
@@ -78,26 +78,26 @@ Protocol:
   command_mode "none" and gets each reward ramp's start value, as training
   sets it.  The parent's VecNormalize statistics are frozen: observations
   are normalized as ``VecNormalize.normalize_obs`` does and cast to
-  float32, and nothing updates the statistics.  For a live walk their
+  float32, and nothing updates the statistics.  For a live locomote stage their
   command slice must be at identity (mean 0, variance 1), as training's
   ``load_vecnorm_stats`` requires (``command_frame.require_command_identity``).
 * **Warm-start policy.**  The policy is prepared in memory as
-  ``train_base._create_or_load_model`` prepares it for the walk, in the
+  ``train_base._create_or_load_model`` prepares it for the locomote stage, in the
   same order.  A parent whose critic reads the episode phase loses those
-  inputs when the walk declares no ``[ppo] critic_phase``
+  inputs when the locomote stage declares no ``[ppo] critic_phase``
   (``critic_phase_ppo.drop_critic_phase``; the actor is untouched); into a
-  walk that declares one it keeps its critic, which training re-phases to
-  the walk's (``critic_phase_ppo.rephase_critic``, decision D-D79 (3)) and
+  locomote stage that declares one it keeps its critic, which training re-phases to
+  the locomote stage's (``critic_phase_ppo.rephase_critic``, decision D-D79 (3)) and
   which changes no action.  A
-  parent whose recorded task has no ``command`` section, as every stance's
+  parent whose recorded task has no ``command`` section, as every hold's
   has none, has its command columns zeroed
   (``policy_loading.neutralize_command_columns``), and the policy is proven
   unchanged on zero commands and blind to live ones
-  (``policy_loading.assert_command_blind``).  The stance saw only zero
+  (``policy_loading.assert_command_blind``).  The hold saw only zero
   commands, so its untrained weights on the command inputs would otherwise
-  turn the walk's commands into noise of their own, and the scan would
-  measure a policy the walk never starts from.  Once prepared, the actions
-  do not depend on the command, nor do the walk's physics and terminations:
+  turn the locomote stage's commands into noise of their own, and the scan would
+  measure a policy the locomote stage never starts from.  Once prepared, the actions
+  do not depend on the command, nor do the locomote stage's physics and terminations:
   the stand block swaps reward weights only, and a live allosaurus's course
   completes without ending its episode.  So the stand counts depend on the
   noise and the reset seeds alone; the command moves the return and the
@@ -105,7 +105,7 @@ Protocol:
 * **Noise settings.**  Two reference settings come first.  ``mean`` sends
   the policy's mean action with no noise (pilot 3's deterministic parent):
   it rolls the seeds once, since the noise streams do not apply.  ``own``
-  samples at the parent's learned ``log_std``, unchanged, as a walk without
+  samples at the parent's learned ``log_std``, unchanged, as a locomote run without
   a reset starts.  Then each value of the grid is written into every entry
   of the policy's ``log_std``, in memory only, and restored afterwards (an
   exception included).  The checkpoint files are only read.  The default
@@ -131,7 +131,7 @@ Protocol:
   ``clip(mean + std * z, low, high)``, with the mean and std read off the
   policy's own action distribution (``policy.get_distribution``, which
   builds its std from ``log_std``) and the clip at the action bounds.  That
-  is PPO's sampling in its rollouts.  The horizon is the walk stage's own
+  is PPO's sampling in its rollouts.  The horizon is the locomote stage's own
   episode length (``max_episode_steps``): 1000 control steps on seven of
   the eight models (10 s at a 0.01 s control step, as pilot 3's protocol on
   the T. rex; 20 s on the two Compsognathus models and the Triceratops
@@ -141,15 +141,15 @@ Protocol:
   reported no termination on any step (``terminated`` from ``env.step``,
   with ``info["termination_reason"]`` naming the cause).  A success
   termination would also end an episode early and count as not standing;
-  no committed walk ends one on success.  The table lists every cause.
+  no committed locomote stage ends one on success.  The table lists every cause.
 
 Readouts per setting, all cheap:
 
-* the stand count per stream and in total, and, for a live walk, per
+* the stand count per stream and in total, and, for a live locomote stage, per
   command family (``cruise`` or ``stand``, read off each episode's first
   step as the in-training evaluation reads it,
   ``command_evaluation.info_command_family``); the causes of the early
-  ends, the mean episode length and the mean return (the walk's reward at
+  ends, the mean episode length and the mean return (the locomote stage's reward at
   the warm start's commands, its tracking term and, on a stand episode, its
   stand block; over the episodes whose return is finite: an episode ending
   in ``nonfinite_state``, which the allosaurus and both Compsognathus envs
@@ -171,9 +171,9 @@ Readouts per setting, all cheap:
   episode at -2.0 against the probe's 7.33, and 0.53 against 0.70 at -2.25,
   so the counts compare only roughly;
 * the slide, over the standing episodes: the root's horizontal displacement
-  from reset to the end, along the walk reward's own forward reference at
+  from reset to the end, along the locomote reward's own forward reference at
   reset (``BaseDinoEnv._forward_reference_2d``: the commanded heading under
-  a live command, which the walk's initial heading offset turns from the
+  a live command, which the locomote stage's initial heading offset turns from the
   spawn's, a stand's included; the spawn heading under command_mode
   "none").  Pilot 3's parent slid backwards under noise, -0.226 m in 10 s
   at -2.0;
@@ -226,7 +226,7 @@ the table are written, and when the pair changed on disk during the scan.
 The tool changes no config, gate, reward, task, checkpoint or plant, and
 writes nothing into any run.
 
-Cost: one process steps the T. rex's live walk at about 1.4 ms per control
+Cost: one process steps the T. rex's live locomote env at about 1.4 ms per control
 step with a [512, 256] policy (measured on a 4-CPU machine, which steps the
 same env without a command in 1.2 ms: the command tracking adds about a
 fifth).  The default scan is 40 ``mean`` episodes and at most 9 noisy
@@ -235,12 +235,12 @@ at 1000 steps each: at most 1.12M steps, fewer where episodes fall, about
 26 minutes of one CPU at that rate.  A slower CPU, such as a Colab CPU
 runtime's, takes longer.  ``--jobs N`` splits each pass's (setting, stream)
 pairs across N processes.  Each process loads its own copy of the pair,
-prepares it as the walk's warm start and gives torch one thread, and the
+prepares it as the locomote stage's warm start and gives torch one thread, and the
 records are the same for any N.  The allosaurus's 3000-step episodes triple
 the cost; ``--horizon`` shortens them.  Run the scan as a session of its
 own, once the parent's run is certified and published: only a certified
-stance is a walk's parent, and the scan needs no GPU.  An 11M-step T. rex
-stance trains in about 21h11m-21h31m on an L4, and setup, its certificate
+hold is a locomote stage's parent, and the scan needs no GPU.  An 11M-step T. rex
+hold trains in about 21h11m-21h31m on an L4, and setup, its certificate
 and its bundle take about 50 minutes more, so a training session ends with
 about 1.6 to 2 hours of Colab's 24-hour limit left: margin for a slow
 session, not time to spend on a scan whose rate on a Colab CPU has not
@@ -314,7 +314,7 @@ STANDS_DEFINITION = (
     "info['termination_reason'] names the cause of an early end, and a success termination counts as not standing"
 )
 SLIDE_DEFINITION = (
-    "standing episodes only: the root's horizontal displacement from reset to the end, along the walk reward's "
+    "standing episodes only: the root's horizontal displacement from reset to the end, along the locomote reward's "
     "forward reference at reset (the commanded heading under a live command, else the spawn heading)"
 )
 SAMPLING_DEFINITION = (
@@ -406,7 +406,7 @@ def _owner(manifest: StageManifest) -> str:
 
 
 def resolve_walk_stage(manifest: StageManifest, parent_id: str, walk_stage: "int | str | None" = None) -> StageEntry:
-    """The walk node that warm-starts from *parent_id*: *walk_stage* when given, else the manifest's ``locomote`` child.
+    """The locomote node warm-starting from *parent_id*: *walk_stage* if given, else the manifest's ``locomote`` child.
 
     The default is the one child of the parent with recipe ``locomote``, else the
     one child with id ``locomote``.  A manifest with none is refused, as is
@@ -433,10 +433,10 @@ def resolve_walk_stage(manifest: StageManifest, parent_id: str, walk_stage: "int
     ]
     if len(walks) != 1:
         raise NoiseScanError(
-            f"{owner} declares {'no' if not walks else 'more than one'} walk stage that warm-starts from "
+            f"{owner} declares {'no' if not walks else 'more than one'} locomote stage that warm-starts from "
             f"{parent_id!r} (recipe {WALK_RECIPE!r}, or id 'locomote'); the stages that warm-start from "
-            f"{parent_id!r} are {[entry.id for entry in children]}. The scan measures a walk's warm start; name one "
-            "with --walk-stage"
+            f"{parent_id!r} are {[entry.id for entry in children]}. The scan measures a locomote stage's warm start; "
+            "name one with --walk-stage"
         )
     return walks[0]
 
@@ -447,7 +447,7 @@ def resolve_stages(
     """``(parent, walk)``.  *parent* is the stage a ``--stage-dir`` denotes, or ``None`` for a ``--model`` pair.
 
     For a ``--model`` pair the parent is the declared parent of *walk_stage*
-    when it is given (a root is refused), else the stance.
+    when it is given (a root is refused), else the hold.
     """
     if parent is not None:
         return parent, resolve_walk_stage(manifest, parent.id, walk_stage)
@@ -455,8 +455,8 @@ def resolve_stages(
         walk = manifest.resolve(walk_stage)
         if walk.warm_start_from is None:
             raise NoiseScanError(
-                f"{_owner(manifest)} stage {walk.id!r} is a root: it warm-starts from nothing. Name the walk with "
-                "--walk-stage; the stages that warm-start from another are "
+                f"{_owner(manifest)} stage {walk.id!r} is a root: it warm-starts from nothing. "
+                "Name the locomote stage with --walk-stage; the stages that warm-start from another are "
                 f"{[entry.id for entry in manifest.stages if entry.warm_start_from is not None]}"
             )
         return manifest.by_id(walk.warm_start_from), walk
@@ -473,7 +473,7 @@ def parent_stage_of_directory(model_id: ModelId, manifest: StageManifest, stage_
         raise NoiseScanError(
             f"{stage_dir} is not named as a stage directory of {model_id} (e.g. 01_hold), so it does not say "
             "which stage the parent is. Name the pair with --model and --vecnorm instead (the parent is then the "
-            "stance, or the declared parent of --walk-stage)"
+            "hold, or the declared parent of --walk-stage)"
         )
     return manifest.resolve(reference)
 
@@ -526,7 +526,7 @@ def refuse_existing_scan(out_dir: Path) -> None:
 def warm_start_reward_weights(config: Mapping[str, Any], *, parent_id: str, load_path: str) -> dict[str, float]:
     """The reward weights training sets at the warm start: each ramp's start value (stage-entry shaping).
 
-    Empty on a live walk, every committed walk: training builds no
+    Empty on a live locomote stage, every committed one: training builds no
     forward-velocity ramp under a live command, whose entry ramp is the
     cruise ramp (:func:`warm_start_command`).
     """
@@ -544,7 +544,7 @@ def warm_start_reward_weights(config: Mapping[str, Any], *, parent_id: str, load
 
 
 def warm_start_command(config: Mapping[str, Any], *, load_path: str | None) -> tuple[Any, dict[str, Any] | None]:
-    """``(command config, record)``: what a live walk's training workers draw their first episodes from.
+    """``(command config, record)``: what a live locomote stage's training workers draw their first episodes from.
 
     Training's own construction for a load across the node's edge
     (``train_base._cruise_ramp_callback``, which starts the ramp at step 0
@@ -671,17 +671,17 @@ class FrozenStatistics:
 def prepare_warm_start_policy(
     policy: Any, *, command_mode: str, walk_critic_phase: bool, vecnorm_path: str
 ) -> dict[str, Any]:
-    """Make the loaded parent the policy the walk starts from, in memory, as ``train_base`` makes it; the record.
+    """Make the loaded parent the locomote stage's starting policy, in memory, as ``train_base`` makes it; the record.
 
-    *policy* is the loaded ``TracePolicy``, *command_mode* the walk's,
+    *policy* is the loaded ``TracePolicy``, *command_mode* the locomote stage's,
     *walk_critic_phase* its ``[ppo] critic_phase``.  In
     ``train_base._create_or_load_model``'s order, for a load across the
     node's edge: a parent whose critic reads the episode phase
-    (``critic_phase.CHECKPOINT_ATTRIBUTE``) into a walk without one loses
+    (``critic_phase.CHECKPOINT_ATTRIBUTE``) into a locomote stage without one loses
     those inputs (``critic_phase_ppo.drop_critic_phase``; the actor is
-    untouched), and into a walk with one the parent's critic is kept (training re-phases it, which changes no
-    action, and the command preparation and probe read a phase critic); then, for a live walk, the statistics'
-    command slice must be
+    untouched), and into a locomote stage with one the parent's critic is kept (training re-phases it, which changes no
+    action, and the command preparation and probe read a phase critic); then, for a live locomote stage,
+    the statistics' command slice must be
     at identity (``command_frame.require_command_identity``, the refusal
     ``load_vecnorm_stats`` makes), and a parent whose recorded task
     (``task_fingerprint.MODEL_TASK_ATTRIBUTE``) has no ``command`` section,
@@ -747,7 +747,7 @@ def setting_label(setting: Setting) -> str:
 
 
 def _forward_reference(base: Any) -> np.ndarray:
-    """The walk reward's forward direction at reset (``BaseDinoEnv._forward_reference_2d``): a unit 2-vector.
+    """The locomote reward's forward direction at reset (``BaseDinoEnv._forward_reference_2d``): a unit 2-vector.
 
     Under a live command, the desired heading of the episode's command (a
     stand's included); under command_mode "none", the spawn heading.
@@ -775,7 +775,7 @@ def _finite(value: float) -> float | None:
 
 @dataclass
 class ScanContext:
-    """One process's loaded pair, prepared as the walk's warm start, and walk env.
+    """One process's loaded pair, prepared as the locomote stage's warm start, and its env.
 
     *parent_policy* names the classes the checkpoint loaded as, before the
     preparation; *preparation* is :func:`prepare_warm_start_policy`'s record.
@@ -874,9 +874,9 @@ def roll_setting(context: ScanContext, setting: Setting, stream: int) -> list[di
 class ScanSpec:
     """What every process needs to build the same :class:`ScanContext` (picklable, for ``--jobs``).
 
-    *command_config* is the command config the walk's training workers draw
+    *command_config* is the command config the locomote stage's training workers draw
     their first episodes from (:func:`warm_start_command`), ``None`` for a
-    command-free stage; *walk_critic_phase* the walk's ``[ppo] critic_phase``.
+    command-free stage; *walk_critic_phase* the locomote stage's ``[ppo] critic_phase``.
     """
 
     model_id: ModelId
@@ -892,10 +892,10 @@ class ScanSpec:
 
 
 def open_context(spec: ScanSpec) -> ScanContext:
-    """Load the pair (plant-checked, statistics frozen), prepare it as the walk's warm start, and build the walk env.
+    """Load the pair (plant-checked, statistics frozen), prepare it as the locomote stage's warm start, build its env.
 
     The env is plant-checked and set as training sets its workers at the
-    warm start: the reward ramps' start weights and, for a live walk, the
+    warm start: the reward ramps' start weights and, for a live locomote stage, the
     cruise ramp's first command config (*spec*'s ``command_config``).
     """
     from environments.shared.command_frame import COMMAND_MODE_NONE
@@ -1182,7 +1182,7 @@ def _protocol_note(*, seeds: Sequence[int], streams: int, horizon: int, episode_
         return None
     return (
         f"a shortened panel: {len(seeds)} seed{'s' if len(seeds) != 1 else ''} x {streams} "
-        f"stream{'s' if streams != 1 else ''} to {horizon} of the walk's {episode_steps} steps, not seeds "
+        f"stream{'s' if streams != 1 else ''} to {horizon} of the locomote stage's {episode_steps} steps, not seeds "
         f"{DEFAULT_SEEDS[0]}-{DEFAULT_SEEDS[-1]} x {DEFAULT_STREAMS} streams to the full episode"
     )
 
@@ -1247,7 +1247,7 @@ def recommendation_line(
                 "--log-std)"
                 if mean["stood"] == mean["episodes"]
                 else "the parent falls in this env without noise too, so a lower grid cannot find a value at which "
-                "every episode stands: check the parent and the walk env first"
+                "every episode stands: check the parent and the locomote env first"
             )
     if protocol is not None:
         parts.append(protocol)
@@ -1330,14 +1330,14 @@ def render_scan(report: Mapping[str, Any]) -> str:
         f"  warm-start policy: {preparation_text(report['warm_start_policy'])}",
         f"  parent log_std: largest {log_std[largest]:.3f} ({names[largest]}), mean {np.mean(log_std):.3f}, "
         f"smallest {min(log_std):.3f}; std mean {std.mean():.3f}, min {std.min():.3f}, max {std.max():.3f}",
-        "  walk stage declares warm_start_log_std: "
-        + ("none (the walk inherits the parent's learned log_std)" if declared is None else f"{declared:g}"),
+        "  locomote stage declares warm_start_log_std: "
+        + ("none (the locomote stage inherits the parent's learned log_std)" if declared is None else f"{declared:g}"),
         f"  grid: {report['grid_rule']}",
         f"  settings: {MEAN} = the mean action, no noise, each seed once; {OWN} = the parent's learned log_std; "
         "then the grid, every log_std entry set to the value",
         f"  episodes per noisy setting: {len(seeds)} seed{'s' if len(seeds) != 1 else ''} ({seeds_text(seeds)}) x "
         f"{report['streams']} noise stream{'s' if report['streams'] != 1 else ''}; horizon {report['horizon']} of "
-        f"the walk's {report['episode_steps']} steps "
+        f"the locomote stage's {report['episode_steps']} steps "
         f"({report['horizon'] * report['control_dt']:.1f} s); reward weights at the warm start: "
         f"{report['reward_weights'] or 'as configured'}",
         f"  commands: {command_text(report['command'], seeds)}",
@@ -1483,7 +1483,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--episodes", type=int, default=DEFAULT_EPISODES, help="Seeds from --seed (default 40)")
     parser.add_argument("--seeds", help="Comma-separated reset seeds, instead of --seed and --episodes")
     parser.add_argument("--streams", type=int, default=DEFAULT_STREAMS, help="Noise streams per setting (default 3)")
-    parser.add_argument("--horizon", type=int, help="Steps per episode (default: the walk stage's max_episode_steps)")
+    parser.add_argument("--horizon", type=int, help="Episode length (default: the locomote stage's max_episode_steps)")
     parser.add_argument("--jobs", type=int, default=1, help="Processes to split the scan across (default 1)")
     parser.add_argument(
         "--allow-legacy-plant",
@@ -1583,8 +1583,8 @@ def _scan(
     except TaskFingerprintError as exc:
         raise NoiseScanError(str(exc)) from exc
 
-    # The walk env as training starts it (the module docstring's Env): the reward ramps' start weights, none on a
-    # live walk, and the cruise ramp's first command config, refused after a parent that tracked a command.
+    # The locomote env as training starts it (the module docstring's Env): the reward ramps' start weights, none on a
+    # live locomote stage, and the cruise ramp's first command config, refused after a parent that tracked a command.
     command_config, command = warm_start_command(config, load_path=str(model_path))
     if command is not None:
         command["stand_seeds"] = [

@@ -135,7 +135,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     # included -- is a policy-interface revision.
     supported_training_backends = ("stable-baselines3",)
     # 10 Hz command low-pass (plant interface r11).  Stage-1 balance needs
-    # ~1.1-1.4 Hz of closed-loop bandwidth (stance-gate filter probe), but
+    # ~1.1-1.4 Hz of closed-loop bandwidth (hold-gate filter probe), but
     # both 2026-08 stage-1 runs converged on statically unstable poses kept
     # up by 16.8-18.7 Hz command chatter that amplitude penalties cannot
     # price out.  The cutoff removes that bandwidth during training, with
@@ -158,12 +158,12 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     # = "settled", in leg_home_joint_names order (r_hip_pitch, r_hip_roll,
     # r_knee, r_ankle, l_hip_pitch, l_hip_roll, l_knee, l_ankle).  Measured on
     # the physics-r10 plant as the zero-action statue's mean over the
-    # post-settle window (steps 200-999) of the stance config, seeds 3042-3051
+    # post-settle window (steps 200-999) of the hold config, seeds 3042-3051
     # (all ten full-horizon), then mirror-symmetrised: each left-right pair
     # replaced by its mean, hip roll sign-mapped (the raw pairs agreed to 8e-5
     # rad).  Against the keyframe that is hip pitch -2.60, hip roll -/+0.39,
     # knee -0.25 and ankle +1.95 degrees: the servos do not hold the keyframe
-    # under load.  The statues ran at the stance config's reset_noise_scale
+    # under load.  The statues ran at the hold config's reset_noise_scale
     # 0.05; the noise-free statue settles at hip roll 0.000 degrees with the
     # other joints within 0.02 degrees of these, so the -/+0.39 degree hip-roll
     # splay is the noise-averaged settle.  Centred on the keyframe, the term
@@ -736,7 +736,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # 17.55 N.m about head_pitch, settle the statue 0.2143 / 0.2196 rad
         # below them.  The statue then scores only 0.787 quality, and lifting
         # the head back to the keyframe pays +45.6/episode (+41.9 neck, +5.8
-        # clearance, -2.1 energy) -- the raised head of every 2026-09 stance.
+        # clearance, -2.1 energy) -- the raised head of every 2026-09 hold.
         # "settled" targets the statue's own pose instead (the precedent is
         # the settled tail below), so the same lift costs 36.4/episode.
         # Measured on the physics-r8 plant as the noise-free statue's mean
@@ -748,7 +748,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # and r9 carried it (0.21431 / 0.21968).  Re-measured on physics r10
         # (plant_versions note 20: the level tail moves the settled pitch) the
         # same way (seed 0, steps 200-999): 0.21401 / 0.0 / 0.22054 rad, the
-        # target since.  Its 40-seed window means (the stance config, seeds
+        # target since.  Its 40-seed window means (the hold config, seeds
         # 3042-3081, reset noise 0.05) are 0.21407 / -0.00001 / 0.22066 (sd
         # <= 0.00015), and a 5000-step noise-free roll ends (steps 4000-4999)
         # at 0.21401 / 0.22052.  Physics r11 carried 0.21394 / 0.0 / 0.22048.
@@ -756,7 +756,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # hunt (decision D-D59), which takes ~1.3 N.m off neck_pitch and ~0.8
         # N.m off head_pitch; re-measured the same way (seed 0, steps 200-999):
         # 0.20784 / 0.0 / 0.21222 rad, the target since.  Its 40-seed window
-        # means (the stance config, seeds 3042-3081, reset noise 0.05) are
+        # means (the hold config, seeds 3042-3081, reset noise 0.05) are
         # 0.20791 / -0.00001 / 0.21233 (sd <= 0.00015).
         # Re-measure whenever neck or head masses, springs, or gains change.
         if self.neck_posture_reference == "settled":
@@ -777,8 +777,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # (plant_versions note 20, D-D44) preloads the three tail pitch
         # springs (springref 52.5 / 25.9 / 10.4 deg), and the statue now
         # settles at the keyframe zeros: 0.00002 / 0.0 / 0.00006 / 0.00018
-        # rad, the target since (D-D44 re-centred it; the stance tolerance
-        # stays 0.05 rad).  Its 40-seed window means (the stance config, seeds
+        # rad, the target since (D-D44 re-centred it; the hold stage's tolerance
+        # stays 0.05 rad).  Its 40-seed window means (the hold config, seeds
         # 3042-3081, reset noise 0.05) are 0.00016 / 0.00003 / 0.00014 /
         # 0.00022 (sd <= 0.0003).  Physics r11 carried 0.00010 / 0.0 / 0.00013 /
         # 0.00024.  Re-measured the same way on physics r12 (the head_bite box
@@ -1180,7 +1180,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         info["reward_leg_home_pose"] = reward_leg_home_pose
 
         # 8e. Sole flatness.  The ankle has no roll joint, so hip roll alone
-        # sets each pad's roll: the 2026-09 stances splayed one leg by
+        # sets each pad's roll: the 2026-09 holds splayed one leg by
         # 2.5-4.4 deg and stood that foot on the pad's front-inner corner
         # (the 2026-10 audit: back-outer corner 12-18 mm up, outer toe off
         # the floor on 77-95% of steps), which the touch sensors, the support
@@ -1216,7 +1216,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
 
         # 8f. Stance width.  A Gaussian on the planar foot-site distance
         # (_stance_width: a fore-aft stagger counts too) around the home
-        # keyframe's own (_cache_ids).  The same 2026-09 stances settled
+        # keyframe's own (_cache_ids).  The same 2026-09 holds settled
         # 0.344-0.347 m wide on average against the statue's 0.279; the
         # propped leg is what widens the stance, so width and flatness price
         # one exploit through two independent measurements.
@@ -1257,19 +1257,19 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # (BaseDinoEnv._stand_block) generalizes that gate to every species:
         # a live stage pays a standing term at a zero command through its
         # [commands] stand_weights, and under command_mode "none" (every
-        # stance) the command is always zero, so dropping the test changed
-        # no stance reward.
-        # The 2026-10 stances that failed the pad rails leaned onto one pad's
+        # hold stage) the command is always zero, so dropping the test changed
+        # no hold reward.
+        # The 2026-10 holds that failed the pad rails leaned onto one pad's
         # edge with both feet down, which the support and width terms price
         # as a sound stance.  The offset flips sign under the left-right
         # mirror and enters squared, and every gate is mirror-invariant, so
-        # the term is exactly mirror-invariant.  Calibrated on stored stance
+        # the term is exactly mirror-invariant.  Calibrated on stored hold
         # rollouts (physics r9): weight 0.25 and tolerance 0.015 m; the
         # statue then forfeits 1.7 per episode on average (0.3 median, 16.4 on
         # its most-leaning spawn) against 105-141 more on episodes that
         # stood on a rolled pad, and the window mean offset separates the two
         # with AUC 0.99.  A bonus adds about 0.25 x 800 = 200 to every
-        # standing episode's return.  The committed stance pays it since
+        # standing episode's return.  The committed hold pays it since
         # the stance-landing decision of 2026-11-06 (the r10 LTSB recipe;
         # hold.toml's collapse_peak_floor_reference re-measured with it), so
         # reward_lateral_lean is in DiagnosticsCallback.REWARD_KEYS and
@@ -1298,7 +1298,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # continuation and screened from scratch as stance4's arm LTS (w 0.30,
         # tol 0.045 m; docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md
         # §17.5 and §18.1, decision D-D39).  Like reward_lateral_lean, it is in
-        # DiagnosticsCallback.REWARD_KEYS: the committed stance pays it since the
+        # DiagnosticsCallback.REWARD_KEYS: the committed hold pays it since the
         # stance-landing decision of 2026-11-06.
         if self.stance_stagger_weight > 0.0:
             foot_stagger = self._foot_stagger()
@@ -1351,7 +1351,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # np.exp over both feet (math.exp moves some values by an ulp): the
         # band's tests pin every value to theirs byte for byte.  Like
         # reward_stance_stagger, it is in DiagnosticsCallback.REWARD_KEYS: the
-        # committed stance pays it since the stance-landing decision of 2026-11-06
+        # committed hold pays it since the stance-landing decision of 2026-11-06
         # (a listed key that no info carries is written to a run's diagnostics.npz
         # as a NaN series).
         if self.stance_cop_band_weight > 0.0:

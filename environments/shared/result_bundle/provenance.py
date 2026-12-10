@@ -255,7 +255,7 @@ def initialize_result_bundle(
     if len(evaluation_seed_list) != len(set(evaluation_seed_list)):
         raise ResultBundleError("evaluation_seeds must not contain duplicates")
     # The certification panel (decision D-B17, plan §4.5): the START seed of
-    # the registered 40-seed block every stance panel and recovery
+    # the registered 40-seed block every hold panel and recover-gate
     # resolution roll from (``stance_report`` seeds row i at start + i;
     # ``harnesses.freeze_recovery_gate.PANEL_SEED_START`` is the same
     # constant).  A default role, so every bundle initialised without

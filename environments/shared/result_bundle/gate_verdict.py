@@ -124,7 +124,7 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "stance_heading_clean_seed_lcb",
     "stance_heading_statue_mean_reward_min",
     # command_tracking/v1 (decision D-D61): the profile, each judged family's
-    # episode and success counts and bounds (the walk's cruise and stand
+    # episode and success counts and bounds (the walk profile's cruise and stand
     # families, the follow profile's one family and its paired reference
     # bound) and the handoff name the panel scored, re-derived from the
     # admitted report by _apply_stage_gate and the CLI curriculum's

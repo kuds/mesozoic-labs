@@ -322,7 +322,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         if not sb3_compat._SB3_AVAILABLE:
             raise ImportError("stable-baselines3 is required for TrainingProgressCallback.")
         super().__init__(verbose)
-        # A live-command stage reports no zero-action reward: the run's zero_action_baseline.json is the stance's
+        # A live-command stage reports no zero-action reward: the run's zero_action_baseline.json is the hold's
         # statue, another task's reference (decision D-D62).
         self.live_command = bool(live_command)
         self.eval_callback = eval_callback

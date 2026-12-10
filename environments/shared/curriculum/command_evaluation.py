@@ -1,11 +1,11 @@
 """The in-training evaluation of a live-command stage: one command panel, scored by family (decision D-D62).
 
-A walk's episodes come in two families, fixed at reset by the command
+A locomote stage's episodes come in two families, fixed at reset by the command
 stream: cruise (a forward command) and stand (an exactly zero command, with
 probability ``stop_probability``).  A stand episode earns several times a
-cruise episode (the stand block pays the stance's reward), so two readings
+cruise episode (the stand block pays the hold's reward), so two readings
 of the in-training evaluation that are sound on a command-free stage go
-wrong on a walk:
+wrong on a locomote stage:
 
 * **The composition.**  The evaluation env is seeded once, and an unseeded
   reset advances the command stream, so each evaluation of 30 episodes
@@ -29,7 +29,7 @@ wrong on a walk:
 
 Under command_mode "none" neither applies: the robust score is the pooled
 one, exactly as before, and the evaluation env is not reseeded, except on a
-floor-truth stance or a frozen-null recovery, which is reseeded with the same
+floor-truth hold or a frozen-null recover stage, which is reseeded with the same
 seed and no families (decision D-D80;
 ``train_base.in_training_evaluation_seed``).
 
@@ -90,7 +90,7 @@ def recorded_command_families(record: Any) -> "list[list[str]] | None":
     *record* is an open ``numpy.load`` result or a mapping of its arrays.
     ``None`` for a record without :data:`EVALUATION_COMMAND_FAMILIES_KEY` (a
     command-free stage, or a live stage recorded before the families were
-    kept), and for one whose families are not one label of the walk's two
+    kept), and for one whose families are not one label of the walk profile's two
     families per return of ``results``: such a key is no record of them.
     """
     names = getattr(record, "files", None)
@@ -187,7 +187,7 @@ def family_statistics(
 
     ``std`` is the population standard deviation (``numpy.std``), as the
     pooled robust score uses.  A family the evaluation does not hold is
-    absent; a family label outside the walk's two, or *families* of another
+    absent; a family label outside the walk profile's two, or *families* of another
     length than *returns*, is refused.
     """
     values = np.asarray(returns, dtype=float).reshape(-1)

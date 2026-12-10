@@ -1,4 +1,4 @@
-# Training artifact names and stance replays
+# Training artifact names and hold replays
 
 Human-facing training output uses the model display names from
 `configs/species_manifest.toml`, through `model_display_name()`: the species
@@ -19,13 +19,14 @@ legends, notebook tables and the public catalog.
 | `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `hold_quality/v1` |
 
 Consistent presentation does not imply identical anatomy or certification
-criteria. The gate kind remains visible in each report. `stance` and `recover`
-are **recipes**: `stance`, the stance stage's id and its label, resolves to the
-stance stage on every model, and `recover`, on the anatomical Tyrannosaurus rex
-and both Compsognathus embodiments, through stance and recovery (decision D-D35;
-before it the stance label, then `stand`, resolved through both there). The
-stance label was `stand` until decision D-D38, which refuses `stand` naming
-`stance`. Their recover outputs are labeled **Recover**.
+criteria. The gate kind remains visible in each report. `hold` and `recover`
+are **recipes**: `hold`, the hold stage's id and its label, resolves to the
+hold stage on every model, and `recover`, on the anatomical Tyrannosaurus rex
+and both Compsognathus embodiments, through the hold and recover stages
+(decision D-D35; before it the hold label, then `stand`, resolved through both
+there). The hold label was `stand` until decision D-D38 and `stance` until
+decision D-D82; both are refused naming `hold`. Their recover outputs are
+labeled **Recover**.
 
 ## Shared replay layout
 
@@ -40,7 +41,7 @@ available, each stage writes eight files under `replays/`:
 
 `<species>` and `<embodiment>` are the model's two IDs
 ([SPECIES_NAMING.md](SPECIES_NAMING.md)) and `<stage>` is the existing artifact label,
-such as `stage1` or `recovery`. The selected replay uses the same
+such as `stage1` or `recover`. The selected replay uses the same
 `select_handoff_checkpoint()` choice and matched VecNormalize statistics
 as the gate report and the next-stage handoff. The final replay uses the
 final checkpoint and its own statistics. Missing pairs and rendering
@@ -118,7 +119,7 @@ They come from the floor-truth recorder
 (`environments/shared/gait/recorder.py`), attached to the replay env for
 the replay only, and are reduced by
 `environments/shared/gait/pad_telemetry.py`'s `pad_step_columns`. The CoP is
-the stance gate's measurement, normalized as `hold_quality/v2`'s
+the hold gate's measurement, normalized as `hold_quality/v2`'s
 `max_sole_cop_fore_aft` reads it. A cell is empty on a step the gate counts as
 unloaded: no floor force on the pad, or no pad contact above 0.1 N. The gate
 counts such a step as 1. So the gate's per-foot statistic over any window is
@@ -200,7 +201,7 @@ Each training stage directory holds `gate_progress.npz` beside
 (`environments/shared/eval_diagnostics.py`) rewrites it after every periodic
 evaluation (every `eval_freq` steps, 100,000 by default since 2026-11-28, 50,000 before). It is measured on the
 deterministic policy over the evaluation panel: `max(30, min_eval_episodes)`
-episodes, 40 on the stance stages that declare it. Every array has one
+episodes, 40 on the hold stages that declare it. Every array has one
 value (or one row) per evaluation, aligned with `timesteps`. A key a run
 cannot supply on every evaluation is dropped rather than written misaligned.
 The file is report-only. No gate verdict, checkpoint selection or reward
@@ -213,7 +214,7 @@ signed per-foot centre-of-pressure series.
 | Keys | Meaning |
 |---|---|
 | `timesteps` | The training step of each evaluation |
-| `full_horizon_fraction`, `duty_episodes`, `unsupported_duty`, `unsupported_duty_ucb`, `bilateral_support_duty`, `mean_reward` | The stance panel's gate quantities, as `curriculum/stance_gate.py` reduces them |
+| `full_horizon_fraction`, `duty_episodes`, `unsupported_duty`, `unsupported_duty_ucb`, `bilateral_support_duty`, `mean_reward` | The hold panel's gate quantities, as `curriculum/stance_gate.py` reduces them |
 | `action_dc_rms`, `action_ac_rms`, `action_delta`, `action_jerk`, `action_freq_hz`; `action_dc_per_actuator`, `action_ac_rms_per_actuator` | The deterministic action's static offset from the home control and its tremor, over the post-settle window, as scalars and as (evaluations, actuators) matrices |
 | `term_*` | Each reward term's per-episode mean |
 | `full_horizon_term_*`, `fall_term_*` | Each reward term's per-episode mean over the evaluation's full-horizon episodes, and over its fallen ones (shorter than the horizon); NaN when it has no episode of that kind. With `n_fh` full-horizon and `n_fall` fallen episodes of `n`, `n_fh × full_horizon_term_x + n_fall × fall_term_x = n × term_x`. TensorBoard gets only the totals, `reward_terms/eval_full_horizon_total` and `reward_terms/eval_fall_total` |
@@ -235,7 +236,7 @@ signed per-foot centre-of-pressure series.
 | `termination_<cause>` | Per evaluation, the number of its episodes that ended by each cause: the env's `termination_reason` for an episode it terminated (`nosedive`, `head_contact`, `fallen`, ...; `terminated` when the env gave none) and `truncated` for one that reached its time limit. Every cause the file has seen is written on every evaluation, so the counts of one evaluation sum to its episodes |
 
 The pad and leg DC keys exist so that an asymmetric pad posture is visible
-when it forms. In the 2026-10-11 T. rex stance run, the left-right leg offset
+when it forms. In the 2026-10-11 T. rex hold run, the left-right leg offset
 that put its right pad on the toe edge had formed about 11M steps before
 `hold_quality/v2` refused it at the end. Its artifacts kept only the
 per-episode maximum over the feet.
@@ -344,7 +345,7 @@ of the same keys as `diagnostics/eval_<key>`, and the termination counts as
 
 The pad and whole-foot centres of pressure say where each foot carries its
 load. They cannot say how close the animal stands to falling over its toes,
-or how it holds a lean: the T. rex stance runs that nosedived reached the
+or how it holds a lean: the T. rex hold runs that nosedived reached the
 toe line with every foot rail still inside its bar. So on a model whose
 recorder runs (the box-soled models), each evaluation episode is also
 reduced to whole-body balance and force numbers. For the evaluation only,
@@ -383,17 +384,17 @@ full-horizon episodes, of the per-episode value, except where noted.
 The positions are those of the control step's last physics substep, one
 physics step (2 ms on the T. rex) before the control boundary, as for every
 other recorder field. The CoM's height is measured from the z = 0 plane:
-the stance floors are flat.
+the hold stages' floors are flat.
 
 Two limits of the Hof keys (`hof_*`):
 
 - **Pushes.** The split assumes the floor is the only horizontal external
-  force. A recovery stage's env also pushes the animal on a schedule,
+  force. A recover stage's env also pushes the animal on a schedule,
   through `xfrc_applied` on its root, and the split does not include the
   push: while one acts, `a` is the floor's share of the CoM's acceleration
   only, not the CoM's acceleration, and the counter-rotation term and its
-  RMS take in the push's effect on the floor forces. In one zero-action T.
-  rex recovery episode (seed 3042, 561 steps, 40 of them pushed), the
+  RMS take in the push's effect on the floor forces. In one zero-action
+  episode of the T. rex recover stage (seed 3042, 561 steps, 40 of them pushed), the
   root mean square of the CoM's second difference less `F/m` was
   0.84 m/s² on the pushed steps (correlation -0.47) and 0.024 m/s² on the
   others (correlation 0.999). On a stage with pushes, read the `hof_*`
@@ -455,8 +456,8 @@ recorder runs, every evaluation is also judged by the stage's own v2 bars:
 episodes, at yaw 0, on the evaluation env's own resets, without the
 statue-relative criteria (on the T. rex, `min_avg_reward_statue_ratio`; on
 the anatomical Compsognathus, that and `min_foot_load_share_statue_ratio`).
-Today that is the T. rex and the anatomical Compsognathus stances. The
-Velociraptor's stance (the six-heading certificate since 2026-11-06) has no
+Today that is the T. rex and the anatomical Compsognathus hold stages. The
+Velociraptor's hold stage (the six-heading certificate since 2026-11-06) has no
 box pad and no recorder, so it has no screen. The screen shows during training whether an
 evaluation's episodes clear the stage's clean-episode bound at yaw 0. It is
 never a verdict: the certificate applies the full decision at six headings
@@ -508,7 +509,7 @@ to 6.16M steps), two first warn on the drifting seeds 52 and 60 at 917,504
 steps and never warn on seed 42 (through 6.03M). Three first warn on seed 52
 at 2,359,296 steps, 1.44M steps later, and on seed 60 at 1,048,576, one
 evaluation later. Over the 69 pad-rail series of 3M steps or more from the
-earlier T. rex stance screens, every series two warn on, three warn on too,
+earlier T. rex hold screens, every series two warn on, three warn on too,
 1 to 10 evaluations later, and none warns under two only.
 
 An evaluation with no full-horizon episode has a NaN over-bar fraction
@@ -635,11 +636,11 @@ never raises; each figure is in its own guard):
   shorter than its ramp (a quick test) keeps the axis its data spans, and
   the label then says the ramp continues past the run. The reward
   decomposition of `locomotion_health.png` draws `reward_tracking`, the
-  walk's dominant term, beside the other terms on a live stage whose
+  locomote stage's dominant term, beside the other terms on a live stage whose
   command config pays it (`tracking_weight` above 0), as a heavier black
   line: the other terms take tab10 colours by index, which wrap every ten
   terms, so the tracking term would otherwise share its colour and line
-  style with an active walk term. A command-free stage has no such series
+  style with an active term of the locomote stage. A command-free stage has no such series
   and draws what it drew before.
 - `figures/command_gate_progress.png`
   (`visualization.plot_command_gate_progress`): the kind's gate-progress
@@ -736,7 +737,7 @@ reads them, and no name begins with `max_` or `min_` or ends in a per-foot
 suffix, so no rail, foot or gate reader takes one up. A ledger written
 before them lacks the columns (a resumed run's earlier rows read empty).
 
-The head posture and hip roll columns read what the stance gate does not:
+The head posture and hip roll columns read what the hold gate does not:
 on T. rex physics r10 the walking parent of stance3 passed 37 of 40 clean
 zero-shot with its head tip down from 1.24 to 0.61 m and its neck pitched
 about +33 degrees (the CPU checks of 2026-10-25), and the left-right
@@ -882,7 +883,7 @@ specification's +10%. The columns add about 1.6 to 2.0 KB to a row
 [measured: 1.59 to 1.88 KB on the r10 statue and K3 joint-noise episodes,
 whose many exact zeros print short, and 1.95 to 1.97 KB on the inertness
 proof's trained toy policy, whose rows are 3.19 to 3.23 KB], so a T. rex
-row is about 3.2 KB: the file of a 12M stance at main's default cadence
+row is about 3.2 KB: the file of a 12M hold run at main's default cadence
 (9,600 rows) ends at about 31 MB and its rewrites at every evaluation wrote
 about 3.7 GB to Drive over the run; at the first r10 round's draft cadence
 (10 episodes every 131,072 steps, 910 rows) about 2.9 MB and 135 MB
@@ -898,7 +899,7 @@ steps [inferred: 3.2 KB a row, 40 rows an evaluation, 120 rewrites].
 ## Training episodes: `train_episodes.csv` and the rollout counts
 
 The evaluation episodes are the deterministic policy's. The falls a
-stance run learns from are its training episodes: 15 to 17% of one T. rex
+hold run learns from are its training episodes: 15 to 17% of one T. rex
 seed's training episodes ended early at 4.7 to 5.2M steps while its
 evaluations stood. `TrainingEpisodeLedgerCallback`
 (`environments/shared/rollout_ledger.py`) writes one row per training
@@ -939,8 +940,8 @@ rollout, over the episodes that ended in it: `rollout_balance/episodes`,
 `force_limited_fraction_falls`.
 
 A fall here is any episode that did not reach the time limit (`cause` not
-`truncated`). On a stance stage no termination is a success. On a task stage
-the env also terminates on success (the Allosaurus walk's `course_complete`;
+`truncated`). On a hold stage no termination is a success. On a task stage
+the env also terminates on success (the Allosaurus locomote stage's `course_complete`;
 before decision D-D59 removed the hunt stages, also `bite_success`,
 `strike_success`, `food_reached`, `target_reached` and `snap_success`), and
 those episodes count as falls in the ledger's summaries (`rollout_balance/falls`,
@@ -972,7 +973,7 @@ into a directory that holds no training records yet) loses no row either; the
 figures and `scripts/compare_run_diagnostics.py` read `diagnostics.npz` by
 name.
 `diagnostics.npz` also gains `reward_action_jerk`, the action-jerk reward
-term every stance stage pays (`action_jerk_weight`): the env emitted it,
+term every hold stage pays (`action_jerk_weight`): the env emitted it,
 but nothing recorded it. It reaches TensorBoard
 (`diagnostics/reward_action_jerk`) and the post-training results CSV
 (`eval_reward_action_jerk`) as the other reward terms do.
@@ -1005,7 +1006,7 @@ build costs about 5.6 s per session on the T. rex. SAC gets no bank and no
 rows.
 
 Since T. rex physics r12 (`configs/plant_versions.toml` note 24) the
-T. rex's bank holds nine of the ten states, on its stance and recovery
+T. rex's bank holds nine of the ten states, on its hold and recover
 stages alike: the +0.03 lean, a backward lean of the shank, falls on seed
 3043 at step 515, before its kept step 599, so that row is dropped. It held
 on r11; the r12 statue, its skull's 0.2 kg bite box gone, stands 4.6 mm
@@ -1015,12 +1016,12 @@ tolerate, and the T. rex's scalars that compare with the +0.03 lean average
 the seed-3042 row alone (measured 2026-11-23; both Compsognathus banks hold
 all ten).
 
-On a stage with scheduled pushes (a recovery stage's
+On a stage with scheduled pushes (a recover stage's
 `perturbation_capture_velocity_multiple`), the bank env runs with the
 pushes off (`policy_probe.bank_env_kwargs`): a push topples the statue and
-the leans before their kept steps. With the pushes on, the T. rex recovery
+the leans before their kept steps. With the pushes on, the T. rex recover
 stage kept 4 of the 10 states (no `statue` row) and the anatomical
-Compsognathus recovery stage 6, measured on the T. rex's physics r11 and
+Compsognathus recover stage 6, measured on the T. rex's physics r11 and
 the push schedules of that date. Note 24 moved both schedules (the reset
 draws fewer numbers before them): on the current plants the same build
 keeps 5 of the 10 on the T. rex (neither `statue` row), all 10 on the
@@ -1050,7 +1051,7 @@ bound: in a scratch T. rex experiment `tail_3_pitch_act`'s mean was beyond
 rollouts held it beyond +1 on 21 to 46% of their window steps, and nothing
 recorded the training side. So at each rollout's end the probe also counts,
 per actuator, over every row of the buffer that update trains on
-(`n_steps × n_envs`, 8,192 on the T. rex stance): the samples above the high
+(`n_steps × n_envs`, 8,192 on the T. rex hold stage): the samples above the high
 bound and below the low one (the ones `env.step` clipped), the samples at
 `|clip(a)| >= 0.99` (the gate's saturation threshold), and, from one
 `torch.no_grad()` forward pass of the buffer's observations through the
@@ -1058,10 +1059,10 @@ policy's distribution (`get_distribution(obs).mode()`, the bank's pass;
 float32, at most 16,384 rows at a time), the means beyond each bound and the
 means' average, median and 95th percentile. The buffer's observations are
 the normalized ones the policy acted on, so these means are the ones the
-samples were drawn around, to float32 rounding (on a T. rex stance run the
+samples were drawn around, to float32 rounding (on a T. rex hold run the
 batched pass differed from the per-step ones by about 1e-7, and every
 share was equal). It reads the buffer and draws nothing; on the T. rex
-stance config (4 envs, `n_steps` 2048, `[512, 256]`, one CPU thread) it
+hold config (4 envs, `n_steps` 2048, `[512, 256]`, one CPU thread) it
 added 41 to 46 ms per rollout, about 0.25% of the 13 to 15 s collection
 and 3.5 to 3.7 s update of that rollout (the bank's passes took 1.2 to
 1.4 ms of the row). A buffer of dict observations or a non-`Box` action
@@ -1127,14 +1128,14 @@ initial statistics, not a meaningful earlier normalizer; compare rows of
 The in-run K3 noise panel (`environments/shared/k3_panel.py`, decision
 D-D48) rolled the stance5 replication judge's two K3 noise tests (20 spawns
 each, own-sigma and joint-space) on the live policy every 1,048,576 steps
-and at the end of the stance stage, into `k3_panel.csv` and `k3_panel.json`
+and at the end of the hold stage, into `k3_panel.csv` and `k3_panel.json`
 in the stage directory. It was report only and off unless the launch
 enabled it (the notebook's `K3_PANEL`, `train --k3-panel`,
 `train_base.train(..., k3_panel=...)`).
 
 It is retired, with its module, its launch options and its report reader,
 by the maintainer's decision of 2026-11-26. Its purpose, a K3 readout for
-the first r10 T. rex stance round, was met on 2026-10-28: it equalled the
+the first r10 T. rex hold round, was met on 2026-10-28: it equalled the
 offline judge's K3 in falls and in the falling seeds at all 18 judged
 checkpoints of that round's three runs (D-14 in
 `investigations/stance_2026_10/stance6_results/review/REVIEW.txt`; §27.3 of
@@ -1145,7 +1146,7 @@ r10 screen runs, all among the nine that never count
 item read it. Its joint-space sigma came from r9-era control runs (the
 stance5 replication's `sigma_s70_s80.json`) and is 15 wide, so its joint
 test could run on the T. rex alone: not on the Velociraptor's 17 actuators
-or any other model's. It cost about 20 minutes per 11M-step stance (11
+or any other model's. It cost about 20 minutes per 11M-step hold run (11
 panels of about 1.5 to 2 minutes, the notebook's estimate), near Colab's
 24-hour session cap. No training run changes: the panel was never a stage
 key, so no digest moves.
@@ -1154,15 +1155,15 @@ The `k3_panel.csv` and `k3_panel.json` files those screen runs wrote stay
 on Drive as they are, and nothing reads them any more: the
 training-history report reads K3 from the judge files alone (`--judged`;
 page `17_exploration_k3`, below). The offline judges' K3 stays the K3 of
-record for r9 and r10. Those are the T. rex stance judges (stance3 to the
+record for r9 and r10. Those are the T. rex hold judges (stance3 to the
 stance5 replication); no other model has a K3 judge, so page 17 draws no
 K3 falls for the Velociraptor, the Allosaurus, the Brachiosaurus, the
 Dibothrosuchus or either Compsognathus.
 
 ## Single-episode trace: `episode_trace_report.py`
 
-The stance gate flags actuator saturation, the share of window steps at
-`|a| >= 0.99`, and the stance report reduces each actuator's action to a
+The hold gate flags actuator saturation, the share of window steps at
+`|a| >= 0.99`, and the hold report reduces each actuator's action to a
 window mean and spread. Neither says, step by step, what the policy asks
 for and what the joint and motor do with it. The tail habit of stance3
 Run 2 and stance4 s42 (`tail_3_pitch_act` commanded at +1, tail up) took
@@ -1182,13 +1183,13 @@ python -m environments.shared.scripts.episode_trace_report \
     --seed 3042 --episodes 3 --actuators tail --out-dir scratch/trace
 ```
 
-The rollout is the stance judge's: the stage's own env from its config,
+The rollout is the hold judge's: the stage's own env from its config,
 checked against the model's current plant; the checkpoint and its named
 VecNormalize statistics loaded frozen, with no sidecar guessing, as the
-stance report loads them (a missing `--vecnorm` is refused unless
+hold report loads them (a missing `--vecnorm` is refused unless
 `--allow-unnormalized`); the same normalization, `predict(deterministic=True)`
 and clip; and `env.reset(seed=s)` per episode. The trace of seed `3042 + i`
-is episode `i` of the stance panel, command for command, on the v1 and v2
+is episode `i` of the hold panel, command for command, on the v1 and v2
 panels and the heading certificate's 0 degree cell (`test_episode_trace.py`
 checks it against `run_panel`). `--seeds 3042,3059` picks episodes;
 `--actuators SUBSTRING` (repeatable) narrows the columns and the summary.
@@ -1226,7 +1227,7 @@ Two flags make the rollout a probe, and the summary records them:
 * `--stochastic SEED` sends `clip(mean + exp(log_std) z)`, with `z` from
   `numpy.random.default_rng(SEED + i)` in episode `i`: the policy under its
   own exploration noise. With the first reset seed as `SEED` this is the
-  stance screens' `noise_matched_own` draw.
+  hold screens' `noise_matched_own` draw.
 * `--hold NAME=VALUE` (repeatable) sends `VALUE` for that actuator on every
   step, while the raw mean still says what the policy would have sent: the
   satdiag's counterfactual of holding `tail_3_pitch_act` at 0.
@@ -1244,14 +1245,14 @@ observation, action, task, checkpoint selection or plant, and the digest
 snapshot does not move. It traces the training heading only, not the
 certificate's turned headings.
 
-## Walk warm-start noise scan: `warm_start_noise_scan.py`
+## Locomote warm-start noise scan: `warm_start_noise_scan.py`
 
-A walk stage warm-starts PPO from its parent's handoff and keeps the
+A locomote stage warm-starts PPO from its parent's handoff and keeps the
 parent's learned `log_std`. `environments/shared/scripts/warm_start_noise_scan.py`
 measures, offline and report-only, how much noise the parent tolerates in
-the walk stage's env, so a `[curriculum] warm_start_log_std` can be chosen
+the locomote stage's env, so a `[curriculum] warm_start_log_std` can be chosen
 from a measurement (the maintainer's decision of 2026-11-26; no committed
-walk stage declares one):
+locomote stage declares one):
 
 ```bash
 python -m environments.shared.scripts.warm_start_noise_scan \
@@ -1264,30 +1265,30 @@ or `--model` and `--vecnorm` name a pair (a missing file is refused by name).
 The pair loads frozen and checked against the current plant, as the episode
 trace loads it (`--allow-legacy-plant` admits a pre-contract checkpoint and
 records `checkpoint_plant_validated` false), and its recorded task must be
-the walk's declared parent. The walk stage defaults to the manifest's `walk`
-node that warm-starts from the parent (`locomotion`, from the stance on
-every model). Its env is built through `config.build_env` from the
-committed `[env]` and `[commands]` keys and set as a fresh live walk starts
+the locomote stage's declared parent. The locomote stage defaults to the
+manifest's `locomote` node that warm-starts from the parent (from the hold
+on every model). Its env is built through `config.build_env` from the
+committed `[env]` and `[commands]` keys and set as a fresh live locomote stage starts
 training (decision D-D62): its commands are drawn from the cruise ramp's
 start, the config the ramp `train_base._cruise_ramp_callback` builds primes
 the training workers with at ramp step 0 (`cruise_speed` and `speed_range` at
-`cruise_ramp_start_fraction`, 0.25 on every walk; the stop probability,
-heading offset, tracking terms and stand block the walk's own), each
-episode's command the one the walk's command stream draws for its reset
-seed. No reward weight is ramped: a live walk has no forward-velocity ramp
+`cruise_ramp_start_fraction`, 0.25 on every locomote stage; the stop probability,
+heading offset, tracking terms and stand block the locomote stage's own), each
+episode's command the one the locomote stage's command stream draws for its reset
+seed. No reward weight is ramped: a live locomote stage has no forward-velocity ramp
 (`load_stage_config` refuses `ramp_start_value` and `ramp_timesteps` under
 `[commands]`). A parent that already tracked a command is refused, as
 training refuses its cruise ramp, and so are statistics whose command slice
 is off identity, as `load_vecnorm_stats` refuses them. The policy is
 prepared in memory as `train_base._create_or_load_model` prepares the
-walk's: a critic-phase parent's critic loses its phase inputs, as no walk
-declares one (`critic_phase_ppo.drop_critic_phase`), then the command
+locomote stage's: a critic-phase parent's critic loses its phase inputs, as no
+locomote stage declares one (`critic_phase_ppo.drop_critic_phase`), then the command
 columns of a parent that never saw a command are zeroed
 (`policy_loading.neutralize_command_columns`) and the policy proven
 unchanged on zero commands and blind to live ones (`assert_command_blind`).
-The stance's untrained command weights would otherwise turn the walk's
+The hold's untrained command weights would otherwise turn the locomote stage's
 commands into noise of their own; prepared, its actions do not depend on the
-command, and neither do the walk's terminations, so the stand counts depend
+command, and neither do the locomote stage's terminations, so the stand counts depend
 on the noise and the reset seeds alone. Two reference settings come first:
 `mean`, the policy's mean action with no noise, rolled once per seed, and
 `own`, the parent's learned `log_std`. Then each grid value is written into
@@ -1297,7 +1298,7 @@ multiple of 0.125, from 0.5 below it to 1.0 above it in steps of 0.25, then
 one value 0.125 above the largest first-pass value at which every episode
 stood (none when no value or the largest value stood every episode). A
 `--log-std` grid is rolled as given. Every noisy setting rolls seeds
-3042-3081 in three noise streams to the walk's episode length (`--seeds`,
+3042-3081 in three noise streams to the locomote stage's episode length (`--seeds`,
 `--streams`, `--horizon`). Actions are `clip(mean + std z)` from the
 policy's own distribution, with `z` from
 `numpy.random.default_rng(SeedSequence([seed, 20261126, stream]))`, the same
@@ -1317,7 +1318,7 @@ setting:
 | `mean_length`, `mean_return` | Over every episode, the return at the warm start's commands and reward weights (over the finite returns) |
 | `nonfinite_episodes` | Episodes whose return or displacement was not finite (a `nonfinite_state` end); their record holds `None` |
 | `lift_offs_per_standing_episode`, `standing_episodes_with_lift_off` | Touch-sensor lift-offs of the standing episodes after the 0.1 s spawn grace: a foot is down when its touch force exceeds 0.1 N on at least half the substeps, debounced over 20 ms (the gait rule, in seconds: 2 steps at 0.01 s, 1 step, so no debounce, on the Compsognathus models' 0.02 s; the JSON's `lift_off_debounce_steps`) |
-| `forward_displacement_mean_m`, `forward_displacement_sd_m` | The slide of the standing episodes along the walk reward's forward reference at reset (the commanded heading) |
+| `forward_displacement_mean_m`, `forward_displacement_sd_m` | The slide of the standing episodes along the locomote reward's forward reference at reset (the commanded heading) |
 | `clipped_fraction` | The share of action entries the clip changed |
 | `episode_records` | Every episode's seed, stream, length, end, command family and requested speed, return, lift-offs and displacement |
 
@@ -1356,7 +1357,7 @@ as a session of its own, never inside a training session.
 Each training stage directory also holds `progress.json`, a small
 human-readable snapshot of the stage, so a run can be checked mid-run
 without opening the binary `.npz` files. On the T. rex it is about 8 KB
-before any warning (7.8 KB measured on a short stance run, which wrote
+before any warning (7.8 KB measured on a short hold run, which wrote
 4.6 KB without the balance, force, policy and training-rollout blocks
 below); each warning it keeps adds 0.6 to 0.9 KB, and it keeps the
 newest ten, so it stays under about 17 KB. On Colab, open it from
@@ -1386,7 +1387,7 @@ every key and type the file had before is kept.
 | `status` | `training`, or `ended` once `learn()` returns. A run killed mid-stage (a Colab disconnect) is left at `training` with an old `written_at` |
 | `written_at` | When the file was written, UTC (`2026-10-16T20:20:01Z`) |
 | `species`, `embodiment`, `model` | The model's two IDs and its display name (`null` for a run that names no model) |
-| `stage` | The stage id (`stance`) |
+| `stage` | The stage id (`hold`) |
 | `run_id`, `run_dir`, `stage_dir` | The run's `provenance.json` `run_id` (`null` when the run directory has none) and the two directory names |
 | `seed` | The run's seed |
 | `timesteps`, `budget_timesteps`, `fraction_done` | Steps trained (cumulative across a same-stage resume), the cumulative step count this session trains to, and their ratio |
@@ -1447,7 +1448,7 @@ reads the files and writes nothing else (`reporting/training_history.py`).
 | Exploration and K3 (`17_exploration_k3`) | The leg actuators' exploration std over training (below) beside K3's noise falls from the judge files (`--judged`) |
 | Normalization (`18_obs_normalization`) | The observation normalization's drift per checkpoint, from the VecNormalize pickles in `models/` (below) |
 | Body dynamics (`19_body_dynamics`) | The four MjData-derived extras: each limited joint's stop share and mean stop torque (only joints ever on a stop), the tail-base and neck-base pitch moment and load, the CoM's and capture point's toe and heel margins, the centroidal angular momentum RMS, the head's angular-rate RMS |
-| Gait ledger (`20_gait_ledger`) | The gait columns over the run's last 6 evaluations (`--gait-evaluations`), as text lines, and each per evaluation (its median): `window_yaw_change_signed_deg` (+ left) led by its same-sign share, since it runs from the settle step to the episode end and so includes steering toward the task's target ("magnitude includes target steering"); `window_displacement_lateral_m`; the `leg_q_<left>_minus_<right>_<joint>_deg` offsets (window-mean angle from home, + = left above right); the right-over-left `<foot>_leg_work_abs_j` and `<foot>_slip_m` ratios (per episode, then the median); `root_roll_mean_deg` (+ right side down); `saturated_actuator` and `saturated_actuator_fraction`; each `<joint>_stop_share`; `head_angular_rate_rms_dps`. Report-only flags on a locomotion stage only, each bar a choice set on three seeds and three hand-built walks: VEER (same-sign share >= 0.8; only that half of the gait report's bar, with no turn-rate bar, so a consistent turn of any size fires it), ASYMMETRY (`<foot>_leg_work_abs_j` max/min > 1.3, a proxy for the gait report's leg-power bar), LEAN (\|roll\| > 2 deg), ON STOP (`<joint>_stop_share` > 0.05). The numbers, their trend and the rules are the JSON's per-run `gait_ledger` block; a column the ledger lacks is listed as absent, and a run with no full-horizon evaluation episode says so |
+| Gait ledger (`20_gait_ledger`) | The gait columns over the run's last 6 evaluations (`--gait-evaluations`), as text lines, and each per evaluation (its median): `window_yaw_change_signed_deg` (+ left) led by its same-sign share, since it runs from the settle step to the episode end and so includes steering toward the task's target ("magnitude includes target steering"); `window_displacement_lateral_m`; the `leg_q_<left>_minus_<right>_<joint>_deg` offsets (window-mean angle from home, + = left above right); the right-over-left `<foot>_leg_work_abs_j` and `<foot>_slip_m` ratios (per episode, then the median); `root_roll_mean_deg` (+ right side down); `saturated_actuator` and `saturated_actuator_fraction`; each `<joint>_stop_share`; `head_angular_rate_rms_dps`. Report-only flags on a locomote stage only, each bar a choice set on three seeds and three hand-built walks: VEER (same-sign share >= 0.8; only that half of the gait report's bar, with no turn-rate bar, so a consistent turn of any size fires it), ASYMMETRY (`<foot>_leg_work_abs_j` max/min > 1.3, a proxy for the gait report's leg-power bar), LEAN (\|roll\| > 2 deg), ON STOP (`<joint>_stop_share` > 0.05). The numbers, their trend and the rules are the JSON's per-run `gait_ledger` block; a column the ledger lacks is listed as absent, and a run with no full-horizon evaluation episode says so |
 
 Each per-episode value is reduced over the evaluation's full-horizon
 episodes, as `gate_progress.npz` reduces it: one run's pages draw the mean
@@ -1560,7 +1561,7 @@ near-constant series is not drawn at micrometre scale with an offset.
 
 `--judged` names, per stage directory (`-` for none), a directory of that
 run's judge files: `judge_<steps>.json` and `judge_final.json`, one per
-judged checkpoint, as the stance judges write them (their other panels,
+judged checkpoint, as the hold judges write them (their other panels,
 `judge_best.json`, `judge_quick_<steps>.json` and the like, are listed as
 not read). Only the stance3, stance4, stance5 and stance5 replication
 judges' files are read (`stance3-judge/v1`, `stance4-judge/v1`,
@@ -1669,7 +1670,7 @@ column, a line per run.
   `obs_rms_var` (float32 casts). The three most drifting dimensions are
   named in the first panel's title by the checkout's
   `configs/<species>/<embodiment>/mirror_map.json` observation names (the
-  index elsewhere); dimensions with variance under 1e-6 (the stance's
+  index elsewhere); dimensions with variance under 1e-6 (the hold stage's
   constant command inputs) are listed per checkpoint. At each pickle's step
   that is a probe row, the JSON says whether the pickle cast to float32
   equals that row (measured equal on the stance5 replication run s80's
@@ -1692,7 +1693,7 @@ after the node declares and hashes it like the other figures.
 
 - **When.** After the verdict is recorded (`gate_verdict.json`) and
   `stage_summary.txt` is written, after `figures/gate_progress.png`, and
-  before the replays and the stance probes. It follows `generate_graphs`:
+  before the replays and the hold probes. It follows `generate_graphs`:
   a caller that asks for no figures gets no report.
 - **A failure costs this report only.** It is drawn in its own guard, as
   the gate progress figure is: a failure logs one warning ("The training
@@ -1742,11 +1743,11 @@ the pages inline; open `training_history.html` from the stage directory.
 
 ## The handoff's in-training score: `handoff_in_training.json`
 
-A stance certificate scores the handoff checkpoint (the pair
-`models/handoff_choice.json` names on a six-heading stance since decision
+A hold certificate scores the handoff checkpoint (the pair
+`models/handoff_choice.json` names on a six-heading hold since decision
 D-D80, else `robust_best_model` first) on its own panel, but nothing beside it said at which in-training
 evaluation that checkpoint was saved, or how it scored there. Whenever a
-stance gate (any of its kinds) or the `command_tracking/v1` report scores
+hold gate (any of its kinds) or the `command_tracking/v1` report scores
 the handoff checkpoint, after that attempt has returned, whatever it
 returned, the stage writes `handoff_in_training.json` into its directory
 and logs one line, for example `Handoff in training: robust_best_model,
@@ -1790,7 +1791,7 @@ manifest lists it with the other artifacts.
 
 `CheckpointRetentionCallback` keeps the newest `max_checkpoints` periodic
 checkpoints (5 by default) and deletes older ones. By the end of a 12M
-stance, nothing more than about 0.5M steps old remains, so the checkpoints
+hold run, nothing more than about 0.5M steps old remains, so the checkpoints
 from when a posture set in cannot be replayed. A retention key adds an
 archive: with `checkpoint_archive_every_timesteps = A`, a periodic
 checkpoint outside the newest `max_checkpoints` is also kept when it is
@@ -1803,7 +1804,7 @@ more (0 or absent: no archive). Like `max_checkpoints`, it enters no gate,
 task or hyperparameter digest; only the stage's two
 `stage_config_view_sha256` lines of the digest snapshot move with it.
 
-The T. rex stance sets 500,000. At the notebook's stance cadence (a
+The T. rex hold stage sets 500,000. At the notebook's hold cadence (a
 checkpoint every 100,000 steps) a 12M run keeps, at 4.04 MB per pair (a
 policy zip and its VecNormalize pickle, measured on the T. rex):
 
@@ -1812,11 +1813,11 @@ policy zip and its VecNormalize pickle, measured on the T. rex):
 | The newest 5 only (before) | 5 | 20.2 MB | none older than 0.5M steps before the end |
 | `max_checkpoints = 0` (every one) | 120 | 484.5 MB | 0.1M steps |
 | Archive every 1,048,576 steps | 16 | 64.6 MB | about 1.05M steps |
-| **Archive every 500,000 steps (the T. rex stance)** | **28** | **113.1 MB** | **0.5M steps** |
+| **Archive every 500,000 steps (the T. rex hold stage)** | **28** | **113.1 MB** | **0.5M steps** |
 | Archive every 250,000 steps | 51 | 205.9 MB | 0.25M steps |
 
-Every stance's budget has been 11M steps since 2026-11-26; at 11M the
-T. rex stance's archive keeps 26 pairs (about 105 MB).
+Every hold stage's budget has been 11M steps since 2026-11-26; at 11M the
+T. rex hold stage's archive keeps 26 pairs (about 105 MB).
 
 The result bundle's manifest reads each kept pair once when the bundle is
 written. At a cadence of 1,048,576 steps the rule keeps every checkpoint,
@@ -1856,18 +1857,18 @@ of its dataframes: raw records and CSV exports retain their species and
 embodiment IDs and recorded stage names. Existing
 completed bundles are not rewritten; re-rendering historical reports maps
 `balance` to Hold (Stance before decision D-D82) without changing their payloads or verdicts. A stage
-resumed after this change records the new stage name, `stance`, in its
+resumed after this change records the new stage name, `stance` (`hold` since decision D-D82), in its
 rewritten `stage_config.json`.
 
 The config-name change deliberately changes twelve config-view golden
-hashes: PPO and SAC for each of the six stance nodes. All other 637 lines of
+hashes: PPO and SAC for each of the six hold nodes. All other 637 lines of
 the 649-line digest snapshot remain equal, including plant identities,
 policy interfaces, task and gate digests, hyperparameters, behavior recipes,
 and reward captures. No physics or policy-interface revision is required.
 
 Regression coverage checks the display names through the
 summary writers and notebook displays/exports; all six
-stance replay producers plus the three recovery nodes; snapshot collection
+hold replay producers plus the three recover nodes; snapshot collection
 without changing simulation state or fabricating quadruped support; on each
 biped, the stance width, foot position, pelvis-over-support and leg
 home-error columns at its own foot sites and leg joints; and, on T. rex, that
@@ -1879,4 +1880,4 @@ VecNormalize pair for each model, with deterministic zero actions and a
 six-step horizon. It produces six videos and two CSVs per model, checks
 the encoded frame counts and durations with `ffprobe`, and inspects all
 eighteen camera views. These short runs verify artifact production and
-playback; they are not evidence that a trained policy passes its stance gate.
+playback; they are not evidence that a trained policy passes its hold gate.

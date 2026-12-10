@@ -42,17 +42,40 @@ gives each model's next sessions (decision D-D78), and the open choices
 that the maintainer's decisions of 2026-11-26 left head
 [section 7](#7-open-questions-and-risks).*
 
+*2026-12-10 (decision D-D82, the rename's second change): the behaviors
+took their role names. Type `BEHAVIOR = "hold"` (was `"stance"`),
+`"recover"` (unchanged) or `"locomote"` (was `"walk"`); the stage ids are
+`hold`, `recover` and `locomote` (were `stance`, `recovery` and
+`locomotion`), the configs `hold.toml`, `recover.toml` and `locomote.toml`,
+the run folders `01_hold`, `02_recover` and `03_locomote` (`02_locomote`
+without a recover stage), and the gate kinds `hold_quality/v1`, `/v2`,
+`hold_quality_heading/v1` and `recover_quality/v1`; the old names are
+refused with a pointer to the new ones. Start a new run (`RUN_ID = ""`): a
+run started before this change does not resume, re-enter or serve as
+`TRUNK_FROM`, because its folders and `ancestors/` records are named with
+retired ids, which no reader resolves (the notebook says why), a stage that
+declared a renamed gate kind recorded it, and the recover stages' task
+digests moved. Nothing on Drive is migrated or renamed. The sessions
+running on 2026-12-07 had finished before the change (the maintainer,
+2026-12-10). This file's current text uses the new names for the
+behaviors, their stages and their gates; where sections 2 and 3 and the
+dated notes record the old names and digests they give them as they were
+then, and a file they name by its old name is at commit `d847cc7`, the
+tree before the rename (`git show d847cc7:<path>`). Section 3's steps of
+2026-11-27, all still to be carried out (the maintainer, 2026-12-10), use
+the new names, and its note of this date names the digests that moved.*
+
 The gait audit of 2026-09-28
 ([investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md))
 replayed every certified node on Drive: three of the five certified walkers
 hop on both feet (trex `20260914_123816` and `20260925_033501`,
 compsognathus_robot `20260924_031815`), and only compsognathus
 `20260921_203149` walks and velociraptor `20260922_125248` runs; the
-zero-action statue passes every stance gate; the robot's touch sensors count
+zero-action statue passes every hold gate; the robot's touch sensors count
 sole-on-sole contact as floor support; and the in-progress dibothrosuchus
 re-run `20260928_012318` is, at 4.3M, a three-legged skid its gate would pass.
-No locomotion gate read a foot contact then; since D-D61 and D-D62 (2026-11-23
-and 2026-11-24) every walk's `command_tracking/v1` gate judges each cruise
+No locomote gate read a foot contact then; since D-D61 and D-D62 (2026-11-23
+and 2026-11-24) every locomote stage's `command_tracking/v1` gate judges each cruise
 episode's floor-truth footfalls through its gait clause, at provisional bars.
 [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) proposes the fix
 (floor-truth gait measurement, per-episode gait gates, per-species reward
@@ -292,15 +315,19 @@ consolidation plan's status table, the CHANGELOG or the cleanup plan's §3.1; th
 after the 2026-09-19 loader change) are in section 1 at `ace8112`.
 
 Configuration-cell defaults:
-`BEHAVIOR = "stance"` since decision D-D79 (2026-11-28: one behavior a
-session; `"auto"`, the model's last deliverable, walk on every model since
-decision D-D59, was removed and is refused; dropdown: `stance`, `recover`,
-`walk`, stage ids by free input; `hunt` is refused naming `walk` since D-D59; the eleven
+`BEHAVIOR = "hold"`, the default since decision D-D79 and named `"stance"`
+until decision D-D82 (D-D79, 2026-11-28: one behavior a
+session; `"auto"`, the model's last deliverable, locomote on every model since
+decision D-D59, was removed and is refused; dropdown: `hold`, `recover`,
+`locomote`, stage ids by free input; `hunt` is refused since D-D59, naming
+`locomote` (`walk` until D-D82); the eleven
 direction/terrain values leave with the PR-12 slice;
-`recover`, stance then push recovery on the T-Rex and both Compsognathus
+`recover`, hold then push recovery on the T-Rex and both Compsognathus
 models, since decision D-D35, before which `stand` meant that chain there;
-`stance`, the stance stage alone on every model, labelled `stand` until
-decision D-D38, which refuses `stand` naming `stance`),
+`hold`, the hold stage alone on every model, labelled `stand` until
+decision D-D38 and `stance` until decision D-D82, each refused naming `hold`;
+`locomote`, hold then locomote, labelled `walk` until decision D-D82, which
+refuses `walk` naming `locomote`),
 `TRUNK_FROM = "auto"`, `RETRAIN_FROM = ""`, `RUN_LABEL = ""`, `RUN_ID = ""`
 (a configuration-cell knob since consolidation PR-14a), `RUN_KIND = "certify"`
 (since 2026-11-24; `"screen"` writes a screen or pilot under `<algo>_screen/`),
@@ -323,7 +350,7 @@ evaluation-only; none is a training parent.
 
 The 2026-09-17 review produced a fifteen-PR sequence folding the pilot pipeline
 back into the recipes machinery ([section 4](#4-consolidation-the-remaining-prs)).
-On 2026-09-20 the maintainer released the hold with a **notebook-first order**
+On 2026-09-20 the maintainer released the sequence with a **notebook-first order**
 (decision D-D13): PR-3, then PR-4 and PR-5, then PR-6, then a notebook-only
 slice of PR-12 (the mode switch, the `BEHAVIOR_*` knobs, the direction/terrain
 cells and guard sites and `behavior_notebook.py` go; `train_behaviors.py` stays
@@ -357,7 +384,7 @@ terrain**. The maintainer fixed its shape on 2026-09-17:
   0.80, success LCB 0.60, tracking and settle fractions 0.60), to be tightened
   after the first certified species.
 
-Every follow/terrain node needs a certified locomotion ancestor at the current
+Every follow/terrain node needs a certified locomote ancestor at the current
 policy interface (r13 for T-Rex; r3 / r11 / r8 / r7 / r2 for compsognathus /
 velociraptor / brachiosaurus / dibothrosuchus / the Compsognathus robot; the
 velociraptor's r10 → r11 is D-D25's and the compsognathus's r2 → r3
@@ -388,8 +415,8 @@ run-level summaries. A cell ending "gait audit 2026-09-28: …" gives, in plain
 words, what the 2026-09-28 replays show that node doing
 ([investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md)
 §4); the label changes no certification fact, and a verdict still certifies
-only what its gate checks (no locomotion gate read a foot contact then; since
-D-D61 and D-D62 the walk gate's gait clause does).
+only what its gate checks (no locomote gate read a foot contact then; since
+D-D61 and D-D62 the locomote gate's gait clause does).
 *2026-10-06: T-Rex is physics r8 since D-D24, so the plant contract refuses every
 T-Rex run below (physics r7) and none is reused; each T-Rex row ends with a dated
 "stranded by physics r8" note, and its facts are as they were.*
@@ -571,10 +598,15 @@ run the Drive summary notebook (`notebooks/google_drive_summary.ipynb`)
 once through its last cell, which builds every model's index for the runs
 already on Drive, and read the model's index before its next session.*
 
-1. **T. rex** (physics r12, policy interface r17; `stance_quality_heading/v1`,
-   `certification_seeds = 2`; stance task `2624c86a`, gate `d26c34e6`, recipe
+*2026-12-10 (decision D-D82): the steps below are all still to be carried
+out, so they use the new names (a fresh hold under the gate its `hold.toml`
+declares) and the digests of today; the note above keeps the names of its
+date (section 1's note of this date, and the note after D-D38's below).*
+
+1. **T. rex** (physics r12, policy interface r17; `hold_quality_heading/v1`,
+   `certification_seeds = 2`; hold task `2624c86a`, gate `0c960901`, recipe
    `c64211e8` with `CRITIC_PHASE = True`).
-   1. The stance certification on physics r12: two fresh runs in the
+   1. The hold certification on physics r12: two fresh runs in the
       certification tree, one Colab L4 session each, for 11M steps (D-D70;
       about 21h11m–21h31m on an L4). The first session's settings:
 
@@ -583,9 +615,9 @@ already on Drive, and read the model's index before its next session.*
       EMBODIMENT = "anatomical"
       ALGORITHM = "ppo"
       N_ENVS = 4
-      BEHAVIOR = "stance"
+      BEHAVIOR = "hold"
       SEED = 44
-      RUN_ID = "trex_stance_r12_ltsb_s44"
+      RUN_ID = "trex_hold_r12_ltsb_s44"
       RUN_KIND = "certify"
       TRUNK_FROM = ""
       RETRAIN_FROM = ""
@@ -594,7 +626,7 @@ already on Drive, and read the model's index before its next session.*
       ```
 
       The second session is the same with `SEED = 43` and
-      `RUN_ID = "trex_stance_r12_ltsb_s43"`. The seeds are the r10 pair's,
+      `RUN_ID = "trex_hold_r12_ltsb_s43"`. The seeds are the r10 pair's,
       which no run on r12 has used; any two seeds serve, one per run. Each
       `RUN_ID` is new and explicit: `""` re-enters the run this runtime
       resolved last, and the r10 ids name stranded runs, which the storage
@@ -607,7 +639,7 @@ already on Drive, and read the model's index before its next session.*
       block below is the r10 certification's record; the test that checked
       it against the notebook is retired, the note of 2026-11-23 after it.)
       Before training the resolve cell's `Critic phase on:` line names
-      `stance`; at the first checkpoint `01_stance/stage_config.json`
+      `hold`; at the first checkpoint `01_hold/stage_config.json`
       records `run.hyperparameters_sha256` `sha256:c64211e8…` and
       `task_fingerprint.json` `2624c86a…`, else the run is stopped and
       relaunched under a new `RUN_ID`. A seed the hop watch stops is
@@ -619,18 +651,18 @@ already on Drive, and read the model's index before its next session.*
       `/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical`
       (`python environments/shared/scripts/stance_gate_report.py --species
       tyrannosaurus_rex --embodiment anatomical --model
-      M/ppo/<run_id>/01_stance/models/<selected>.zip --vecnorm
-      M/ppo/<run_id>/01_stance/models/<selected>_vecnorm.pkl --seed
+      M/ppo/<run_id>/01_hold/models/<selected>.zip --vecnorm
+      M/ppo/<run_id>/01_hold/models/<selected>_vecnorm.pkl --seed
       7042 --out-dir M/reports/ppo/<run_id>.probes/fresh_seed_7042`, in the
       run's own folder of report-only output, which the run index never
       touches: [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)), a look
-      at the handoff's step in `01_stance/handoff_in_training.json` (since
-      decision D-D80 the handoff is the pair `01_stance/models/handoff_choice.json`
+      at the handoff's step in `01_hold/handoff_in_training.json` (since
+      decision D-D80 the handoff is the pair `01_hold/models/handoff_choice.json`
       names, chosen by the certificate's statistic among `robust_best_model`,
       `best_model` and the final pair: `<selected>` in the audit is its
       `selected` field; a tie keeps the robust-best rule's order, which can
       hand off a shallow early checkpoint) and for a
-      `01_stance/hop_watch.json` (written only when the hop watch trips), and
+      `01_hold/hop_watch.json` (written only when the hop watch trips), and
       a records change with the outcome. The second run's bundle counts the
       first as a replicate when their task, plant, gate and hyperparameter
       digests are equal (decision D-B16; the 11M budget moves none of them,
@@ -640,8 +672,8 @@ already on Drive, and read the model's index before its next session.*
       question). No r11 run counts toward it, run `20261121_175147` included
       (step 4): its plant digests are physics r11's. No second r11 seed is
       trained either: on `main` it would be refused like the first.
-   2. The warm-start noise scan (D-D72) of the stance handoff the first walk
-      will start from, once that stance is certified and published, as a CPU
+   2. The warm-start noise scan (D-D72) of the hold handoff the first locomote
+      run will start from, once that hold is certified and published, as a CPU
       session of its own, never inside a training session: for example a
       Colab CPU runtime with the checkout of the SB3 notebook's section 1 and
       Drive mounted in a cell of its own (the storage cell would open a
@@ -649,66 +681,66 @@ already on Drive, and read the model's index before its next session.*
       the model directory of step 1, `python -m
       environments.shared.scripts.warm_start_noise_scan --species
       tyrannosaurus_rex --embodiment anatomical --stage-dir
-      M/ppo/<run_id>/01_stance --jobs <the runtime's CPU count> --out-dir
+      M/ppo/<run_id>/01_hold --jobs <the runtime's CPU count> --out-dir
       M/reports/ppo/<run_id>.probes/noise_scan`, on Drive in the run's folder
       of report-only output, so a recycled runtime loses no finished scan
-      (an out-dir on the runtime's own disk would go with it). The walk
-      follows a live command (D-D62), and the
-      tool rolls it as the walk's training starts: the walk's `[commands]` at
+      (an out-dir on the runtime's own disk would go with it). The locomote
+      stage follows a live command (D-D62), and the
+      tool rolls it as the locomote stage's training starts: the locomote stage's `[commands]` at
       the cruise ramp's start (its `cruise_speed` and `speed_range` at
       `cruise_ramp_start_fraction`, 0.25), each episode's command the one the
-      walk's own command stream draws for its reset seed (a stand on seeds
+      locomote stage's own command stream draws for its reset seed (a stand on seeds
       3052, 3060 and 3074 of the default 3042–3081), and the parent prepared
-      as the walk's warm start prepares it (its critic-phase inputs dropped,
-      since the walk declares no `[ppo] critic_phase`, and its command
+      as the locomote stage's warm start prepares it (its critic-phase inputs dropped,
+      since the locomote stage declares no `[ppo] critic_phase`, and its command
       columns zeroed and proven blind); it counts the stands per command
       family. The default grid has two passes (7 values in steps of 0.25,
       from 0.5 below the parent's largest learned `log_std`, rounded to
       0.125, to 1.0 above it, then one value 0.125 above the largest that
       stood every episode), each value on seeds 3042–3081 in three noise
-      streams to the walk's 1000-step episode; the tool's docstring gives its
+      streams to the locomote stage's 1000-step episode; the tool's docstring gives its
       cost, about 26 minutes of one CPU where it was measured, and a Colab
       CPU's rate is not measured. Walking pilot 3's −2.0 was measured on a
       command-free walk from an r10 parent and does not carry to r12. Whether
       to declare `[curriculum] warm_start_log_std` from the scan is then the
-      maintainer's; no walk stage declares one.
-   3. Recovery and the walk, on the certified r12 stance. Before a recovery
+      maintainer's; no locomote stage declares one.
+   3. The recover and locomote stages, on the certified r12 hold. Before a recover
       node trains, a pull request re-measures the recovery safe set on that
-      stance, on the current plant, by the first-runs record's §4 protocol
+      hold, on the current plant, by the first-runs record's §4 protocol
       ([investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md](investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md)),
-      and is on `main` before the recovery session. The safe set is code:
+      and is on `main` before the recover session. The safe set is code:
       `CALIBRATED_POSTURE_ONLY` and its 0.9267 m reference
       `CALIBRATED_HEIGHT_REFERENCE_M` in
       `environments/shared/recovery_evaluation.py`, measured on the r7
       certified stance and stale since physics r8, as that module's note and
-      `configs/tyrannosaurus_rex/anatomical/recovery.toml`'s say. The
-      notebook freezes a recovery node's gate
+      `configs/tyrannosaurus_rex/anatomical/recover.toml`'s say. The
+      notebook freezes a recover node's gate
       resolution from those values (`freeze_recovery_gate`) as it does
       now, so a session on `main` without that change freezes the stale r7
       set. The pushed plant has changed with every revision since r7. On
       r12 the derived push is 159.7 N (165.5 N on r7 to r11 in
-      `recovery.toml`, 165.6 N on r8 to r11 in note 24), and the pushed
+      `recover.toml`, 165.6 N on r8 to r11 in note 24), and the pushed
       zero-action statue recovered from 51 of 80 shoves under
       `recovery_offdist_panel --controller statue`, against 51 of 70 on r10
-      by the same command (both in the same `recovery.toml`); on r11 it
+      by the same command (both in the same `recover.toml`); on r11 it
       recovered from 22 of 69 under the roughly 166 N schedule in the T. rex
       review
       ([reviews/TREX_ANATOMICAL_REVIEW_2026_11.md](reviews/TREX_ANATOMICAL_REVIEW_2026_11.md)).
       The shoves differ, so these are not one rate measured three times:
       r12's reset no longer draws the prey placement or the height jitter,
       so every seeded push schedule moved (note 24), and r11's count is the
-      review's own method. Whether recovery or the walk comes first is the
-      maintainer's. Each session sets `BEHAVIOR = "recover"` or `"walk"`, a
-      new explicit `RUN_ID`, `TRUNK_FROM` pinned to one certified r12 stance
-      run (for the walk the run whose handoff was scanned: with both seeds
+      review's own method. Whether the recover or the locomote stage comes first is the
+      maintainer's. Each session sets `BEHAVIOR = "recover"` or `"locomote"`, a
+      new explicit `RUN_ID`, `TRUNK_FROM` pinned to one certified r12 hold
+      run (for the locomote session the run whose handoff was scanned: with both seeds
       certified, `"auto"` picks the greater directory name on the tie, the
       2026-11-08 note's inference) and `CRITIC_PHASE = False`: the committed
-      walk and recovery recipes declare no `[ppo] critic_phase`, and the warm
+      locomote and recover recipes declare no `[ppo] critic_phase`, and the warm
       start drops the parent's phase inputs into them (the 2026-11-06 note
       below). With the switch on, the warm start re-phases the critic instead
       (D-D79 (3)), and the node trains under a recipe digest nobody committed
-      (`c0a3a291` on the T. rex walk). The walk's tree and its place as
-      the walk pilot are section 7's fourteenth question.
+      (`c0a3a291` on the T. rex locomote stage). The locomote session's tree and its place as
+      the locomote pilot are section 7's fourteenth question.
    4. Run `20261121_175147` (physics r11): D-D73 (2) seals it, and since
       #703 the seal is possible only as a record; whether that record is
       still wanted is section 7's first question. Its r11 stance passed, and
@@ -738,7 +770,8 @@ already on Drive, and read the model's index before its next session.*
       `https://colab.research.google.com/github/kuds/mesozoic-labs/blob/2c1039f4ca6aafa6d4616b964e22a064322cf6c3/notebooks/sb3_training.ipynb`.
       Set `REPO_REF` to that full SHA, `RUN_ID = "20261121_175147"`,
       `SPECIES = "tyrannosaurus_rex"`, `EMBODIMENT = "anatomical"`,
-      `PUBLISH_RUN = True`, `BEHAVIOR = "stance"`, and the other knobs the
+      `PUBLISH_RUN = True`, `BEHAVIOR = "stance"` (that commit's label, from
+      before decision D-D82), and the other knobs the
       cell's text lists as that run's session had them. Run every cell above
       section 5, then the publish cell, then section 9's cell, which with
       `AUTO_DISCONNECT = True` flushes Drive's writes before it releases the
@@ -762,65 +795,65 @@ already on Drive, and read the model's index before its next session.*
       or verdict (the run index reads such a run as `post_training_cut`, and
       both as `stranded`).
 2. **Velociraptor** (physics r6, policy interface r15;
-   `stance_quality_heading/v1`, `certification_seeds = 2`; the stance rail
+   `hold_quality_heading/v1`, `certification_seeds = 2`; the hold rail
    1950 on its r6 statue's 3241.7, note 24).
-   1. The stance certification on r6, by the procedure of section 1's notes
+   1. The hold certification on r6, by the procedure of section 1's notes
       of 2026-11-06 and 2026-11-09 (two seeds, each judged on its
       six-heading certificate and re-judged on 7042–7081, its final and
       archived checkpoints judged as well as the handoff, offline tail
       traces), for 11M steps (D-D70). Note 24 measured r6's dynamics
       bit-identical to r5's, so the 2026-11-09 note's noise-cliff figures
       should carry (inferred, not re-rolled); every r5 checkpoint is
-      stranded all the same. Whether the port of the T. rex's LTSB stance
+      stranded all the same. Whether the port of the T. rex's LTSB hold
       recipe comes first is the maintainer's (the 2026-11-09 note). Section 2
       lists no r5 or r6 run; the model's `reports/INDEX.md`, once built
       (above), lists any on Drive, with its state.
-   2. The noise scan of the certified r6 stance before its first walk, as
+   2. The noise scan of the certified r6 hold before its first locomote run, as
       the T. rex's (`--species velociraptor_mongoliensis`), on the default
       grid; never the T. rex's −2.0 here, where the r5 statue stands 19/40
       at std 0.135 (the 2026-11-09 note).
-   3. The walk carries a known stop risk: its collapse backstop keeps
-      `collapse_drop_fraction` 0.5 until after the walk pilot (D-D66 (3)),
+   3. The locomote stage carries a known stop risk: its collapse backstop keeps
+      `collapse_drop_fraction` 0.5 until after the locomote pilot (D-D66 (3)),
       and from the matched reference walker's level a return to standing
-      after walking stops the velociraptor walk on 84.7% of evaluation
+      after walking stops the velociraptor's locomote run on 84.7% of evaluation
       seeds, the default seed 42 included (the D-D66 update of the
       `collapse_peak_floor` entry in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)), and
       the run records name no such stop (its entry there of 2026-09-23).
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
-   `stance_quality_heading/v1`) **and robot** (physics r2, policy interface
-   r4; `stance_quality/v1`). The anatomical model can train now, on the gate
-   it declares. The robot has no stance session until its D-D74 gate
-   revision, `stance_quality_heading/v1` with bars measured on its own
+   `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
+   r4; `hold_quality/v1`). The anatomical model can train now, on the gate
+   it declares. The robot has no hold session until its D-D74 gate
+   revision, `hold_quality_heading/v1` with bars measured on its own
    statue panel, is on `main` (no config has changed for it yet; its
    website page already says its check is due to be replaced). Since #703
    its observation is heading-free, as the anatomical model's is, and its
    two foot channels read each sole's floor contact, not its touch sensors
-   (note 24). Each embodiment's chain is then as before: a fresh `stance`
+   (note 24). Each embodiment's chain is then as before: a fresh `hold`
    (the anatomical model's on at least two seeds, each with the lift-off and
    root-height checks of the 2026-10-07 compsognathus status below), then
-   `recover` and `walk`, both from the certified stance (both recovery
+   `recover` and `locomote`, both from the certified hold (both recovery
    calibrations were re-measured on the new plants, note 24); and the noise
-   scan before each embodiment's first walk, on that embodiment's own
+   scan before each embodiment's first locomote run, on that embodiment's own
    parent, since a value measured on one plant does not carry to the other
    (section 7's eighth question).
 4. **Brachiosaurus** (physics r7, policy interface r12;
    `reward_and_length/v1`), **Dibothrosuchus** (physics r4, policy interface
    r11; `reward_and_length/v1`) and **Allosaurus** (physics r2, policy
-   interface r2; `stance_quality/v1`). None of the three has a stance
-   session until its D-D74 gate revision, `stance_quality_heading/v1` with
+   interface r2; `hold_quality/v1`). None of the three has a hold
+   session until its D-D74 gate revision, `hold_quality_heading/v1` with
    bars measured on its own statue panel, is on `main`: no config has
    changed for D-D74 yet, and #703 kept each on its gate kind (it
    re-measured the Dibothrosuchus's rail, 1560 → 1500). Since #703 none of
-   these models observes the world heading. Then a fresh stance of 11M
-   steps and the walk, with the noise scan before each first walk. The
-   Allosaurus walk is 3000 steps, so its default scan costs about three
+   these models observes the world heading. Then a fresh hold of 11M
+   steps and the locomote stage, with the noise scan before each first locomote run. The
+   Allosaurus locomote episode is 3000 steps, so its default scan costs about three
    times the T. rex's (section 7's ninth question). The gait plan's
-   advice to hold the Brachiosaurus until its task revision `gait-r1`
+   advice to pause the Brachiosaurus until its task revision `gait-r1`
    (session 5's row, GQ-3, open) stands.
 5. **Triceratops robot** (`triceratops_horridus/robot`, physics r1, policy
-   interface r1; `stance_quality_heading/v1`), the 60 cm robot the build
+   interface r1; `hold_quality_heading/v1`), the 60 cm robot the build
    adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).
-   Its stance bars are provisional and were measured on its own statue
+   Its hold bars are provisional and were measured on its own statue
    panel; before its first stance session the owner reviewed every bar with
    the statue's value on it, approved the twelve as written and added four
    of the biped certificates' optional keys at the T. rex's values, with no
@@ -829,8 +862,8 @@ already on Drive, and read the model's index before its next session.*
    stance round (seeds 42 and 43 at `main` 3b6b4576, 30 Nov 2026) failed
    its certificates: both judged policies stepped in place (the build's
    F32). The second round (the
-   build's D67, 3 Dec 2026) is a fresh stance of 11M steps on the same two
-   seeds, with the stance's smoothness weight 1.0 and spin weight 0.2
+   build's D67, 3 Dec 2026) is a fresh hold of 11M steps on the same two
+   seeds, with the hold stage's smoothness weight 1.0 and spin weight 0.2
    (0.02 each before) and every 100,000-step checkpoint kept, a
    certification run judged on the same bars and published as the chain
    publishes it, at the notebook's 4 environments in one process, which
@@ -849,26 +882,26 @@ already on Drive, and read the model's index before its next session.*
    per distinct candidate, two or three (about 0.5 h each on Colab; three
    when `best_model` and `robust_best_model` are different policies), so a
    third grid would bring its verdict about 24.1-24.3 h after the run
-   began, past the cap. A stance the cap stops is finished in a second
+   began, past the cap. A hold run the cap stops is finished in a second
    session by the notebook's resume
-   (its section 5, `RESUME_STAGE = "stance"`). Eight environments do not
+   (its section 5, `RESUME_STAGE = "hold"`). Eight environments do not
    shorten it in one process; they help only in subprocess environments,
    which the notebook does not run, so the route is the one the build's
    D61 chose: that resume, with no notebook change and no request for 8.
-   Then the noise scan on that stance (D-D72) and,
-   in a later session (one behavior a session, D-D79), the walk from the
-   certified stance through `TRUNK_FROM`.
+   Then the noise scan on that hold (D-D72) and,
+   in a later session (one behavior a session, D-D79), the locomote stage from the
+   certified hold through `TRUNK_FROM`.
 6. **Every model.**
    - The in-run K3 noise panel is retired (D-D71): no session sets it, and
      the 2026-10-27 note below names it as history.
-   - Every stance trains 11M steps (D-D70, the next note).
-   - Every walk follows a live command under the `command_tracking/v1` walk
-     gate, whose bars are provisional and not yet shown attainable (D-D62
+   - Every hold stage trains 11M steps (D-D70, the next note).
+   - Every locomote stage follows a live command under the `command_tracking/v1`
+     gate's walk profile, whose bars are provisional and not yet shown attainable (D-D62
      (16); section 1's notes of 2026-11-24 to 2026-11-26), and starts from
-     the model's stance certified on its current plant. Five of #703's
-     choices wait on "the pilot", a learned walk no record names yet (the
-     walk bars among them); section 7's fourteenth question lists them and
-     asks which walk is the pilot, on which model and in which tree. A pilot
+     the model's hold certified on its current plant. Five of #703's
+     choices wait on "the pilot", a learned locomote policy no record names yet (the
+     walk profile's bars among them); section 7's fourteenth question lists them and
+     asks which locomote run is the pilot, on which model and in which tree. A pilot
      trains with `RUN_KIND = "screen"` (the 2026-11-24 note below).
    - After every bundle the SB3 notebook rebuilds the run's report and the
      model's `reports/INDEX.md`, best-effort (#705); for runs already on
@@ -878,9 +911,9 @@ already on Drive, and read the model's index before its next session.*
      deleted (D-D76), the stray, retired-id and stranded runs included.
    - Only the adopted design becomes a species' robot model; designs
      studied beside it stay in `examples/` or on hardware branches (D-D75).
-   - Promotion into `results/` waits for certified stances (D-D77), and then
+   - Promotion into `results/` waits for certified holds (D-D77), and then
      follows the strict validation of [RESULT_BUNDLES.md](RESULT_BUNDLES.md).
-     D-D77 named the r11 T. rex and the r5 Velociraptor stances, whose
+     D-D77 named the r11 T. rex and the r5 Velociraptor holds, whose
      plants note 24 retired, so which certifications promotion now waits
      for is section 7's thirteenth question.
 
@@ -1413,6 +1446,30 @@ type `BEHAVIOR = "stance"` for the same chain (the stance stage alone), also
 to re-enter a run started with `"stand"`, which is now refused with a
 pointer to `"stance"`.*
 
+*Note 2026-12-10 (decision D-D82): the stance stage's label and id are now
+`hold`; type `BEHAVIOR = "hold"`. `"stand"` and `"stance"` are refused with
+a pointer to `"hold"`, as `"walk"` is with one to `"locomote"`, and a run
+started before this change does not re-enter (start a new run, section 1's
+note of this date). Where §2, this section and §8 record `"stance"`,
+`"walk"`, `"recovery"` or `"locomotion"`, a gate kind or a digest of before
+this change, they give it as it was then. The digests that moved with the
+rename (stage ids mapped; `configs/digest_snapshot.generated.txt` against
+its copy at `d847cc7`, the tree before the rename): the T. rex hold gate
+`d26c34e6` → `0c960901` (its task `2624c86a` and recipe `c64211e8` are
+unchanged); the recover task digests, T. rex `28615658` → `353fc9e0`,
+Compsognathus anatomical `67cdf03c` → `0738056f` and robot `f65caef8` →
+`952745e9`; the gate digests of the other hold stages declaring a renamed
+kind, Allosaurus `264a3bff` → `52585349`, Compsognathus anatomical
+`4df04357` → `a6f38946` and robot `62930e3f` → `c1844777`, Triceratops
+`182fd039` → `7a128e9f` and Velociraptor `3db02ead` → `091a95c2`; and of
+the recover stages, T. rex `a27ce071` → `ed56fae5` and both Compsognathus
+`0ce8c1a3` → `6bdfce9e`. Every `stage_config_view` and behavior recipe
+digest moved too (38 and 88), and so did the file digests of both
+Compsognathus recovery calibrations, restamped, not re-measured
+([RECOVERY_CALIBRATION.md](../environments/compsognathus_longipes/RECOVERY_CALIBRATION.md)).
+No hold or locomote task digest, no hyperparameter digest and no plant
+digest moved; the steps of the 2026-11-27 note above use the new digests.*
+
 Notes:
 
 - **The runtime image moved (by 2026-09-14).** Colab's L4 image went from Python
@@ -1491,7 +1548,7 @@ Notes:
   cell, which left with consolidation PR-14a (D-D14). A widen is now a
   command-line step into a run id the notebook has not opened yet: `python -m
   environments.shared.scripts.widen_checkpoint ... --to-stage-dir
-  <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_stance` (`<new run id>` a new
+  <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold` (`<new run id>` a new
   timestamp id `YYYYMMDD_HHMMSS` that no run uses yet, `--max-revision-gap N`
   for a parent more than one revision behind, `--label` when the session sets
   `RUN_LABEL`; on Colab, the three steps of
@@ -1512,16 +1569,17 @@ Notes:
   there (T-Rex `stand` = re-panel stance, then recovery 3M, at the time; T-Rex
   `walk` would train locomotion 8M instead). Since decision D-D35 (2026-10-16)
   that chain is `recover`, and `stand` was stance only on every model (its
-  label is `stance` since decision D-D38, which refuses `stand`), as it
-  always was for velociraptor, brachiosaurus and dibothrosuchus (no recovery
+  label was `stance` from decision D-D38, which refuses `stand`, and is `hold`
+  since decision D-D82), as it
+  always was for velociraptor, brachiosaurus and dibothrosuchus (no recover
   node).
 - Otherwise leave `TRUNK_FROM = "auto"`.
 - A parent `gate_verdict.json` is optional for widening (the r11 and r1 parents
   have none; backfilling first is NOT needed); the parent stage directory must
   hold `stage_config.json` with a run block and a stamped VecNormalize sidecar.
   The widened node gets no verdict, so the chain loop JUDGES it in the new run.
-- Any chain can be split across Colab sessions on purpose: a later `walk`
-  session reuses a certified stance automatically (session 5 relies on this).
+- Any chain can be split across Colab sessions on purpose: a later `locomote`
+  session reuses a certified hold automatically (session 5 relies on this).
 - **Fallback (not needed)**: the widened seed-44 panel passed the duty rail
   (0.0069 / UCB 0.0117), so the fresh T-Rex stance with `SEED = 45` held in
   reserve (about 13 h for the stance alone) is not run.
@@ -1569,7 +1627,7 @@ and PR-14a .. PR-14c (landed by `0.3.9`), whose sections the plan's §3 keeps as
 | PR-8 | One behavior env, part 2: one terrain selector (`terrain_sampler` kwarg, `terrain_contact` family), command constants imported from `command_frame`, delete `BehaviorVecNormalize` | M (about −170) | PR-7; D-D3 |
 | PR-9 | Phase D through the reserved hook: `command_config` replaces the five numeric kwargs, the controller is owned by `BaseDinoEnv`, identity = task fingerprint (source-hash identity deleted) | M (about −150) | PR-7, PR-8; D-D1, D-D2; acceptance = no committed `task_sha256` moves and `plant_contract --check` clean on every species |
 | PR-10 | One command-column primitive in the canonical warm-start path (`policy_loading.neutralize_command_columns` + `assert_command_blind`, called by `_create_or_load_model` on `initialize_next_stage`) | S/M (about +180) | PR-9; D-D3 |
-| PR-11 | Manifest nodes: `follow_direction`, `follow_direction_difficult_terrain`, `difficult_terrain` stage TOMLs with `extends`, `[[stages]]` entries after `locomotion` (planned after the hunt node `behavior`, which decision D-D59 removed), trained by `train_base` | M (about +370) | PR-9, PR-10; D-D1, D-D5, G1 |
+| PR-11 | Manifest nodes: `follow_direction`, `follow_direction_difficult_terrain`, `difficult_terrain` stage TOMLs with `extends`, `[[stages]]` entries after `locomote` (planned after the hunt node `behavior`, which decision D-D59 removed), trained by `train_base` | M (about +370) | PR-9, PR-10; D-D1, D-D5, G1 |
 | PR-12 (rest) | Delete the parallel trainer, checkpoint module, the 66 TOMLs and their tests; `BEHAVIOR` dropdown gains `follow \| terrain` | XL (about −5,300 less the slice) | PR-11; D-D8, D-D9; `EpisodeManifestRecorder` must survive as an info key |
 | PR-13 | Register the gate kind (`none/v1` for pilots, then `terrain_command/v1`) with an evidence writer in the `write_recovery_evidence` pattern; delete `behavior_certification.py` and the certificate schema | L (about −400) | PR-11, PR-12; D-D6, G4 |
 | PR-15 | Docs fold (a residual pass for PR-8 .. PR-13), pin budget; the CHANGELOG half and the notebook-cell helper are done (the plan's PR-15 section) | M (about −290) | PR-14c |
@@ -1668,13 +1726,13 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    record only, which no r12 seed counts and no later node can start from
    (section 3's note of 2026-11-27, the T. rex's step 4). The run records no
    target, so the publish cell trusts `BEHAVIOR`, and only
-   `BEHAVIOR = "stance"` seals it; a longer chain could continue in it only
+   `BEHAVIOR = "stance"` (the label at that pin) seals it; a longer chain could continue in it only
    at that pin, on r11. (b) If its `stage_config.json` records the switch-off recipe
    `054ab483`, not `c64211e8`, seal it all the same? (c) Should the storage
    or the resolve cell record the session's target at first write, a library
    change, so the cell can check every run?
 2. **Late replicates into a complete bundle (the T. rex and Velociraptor
-   stances, the two that declare `certification_seeds = 2`).** The publish
+   holds, the two that declare `certification_seeds = 2`).** The publish
    cell refuses every `complete` run, and only the hand-typed
    `save_run_bundle(chain_results(), model_id=MODEL_ID)` its message gives
    counts a late replicate into one. Should `PUBLISH_RUN = True` do so when
@@ -1721,13 +1779,13 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
 8. **The Compsognathus scans (both embodiments, scanned apart).** (a) Keep
    the repository's 20 ms debounce, which is one control step at their
    0.02 s and so no debounce at all, or floor it at two steps (40 ms), the
-   count it has on the other five models? (b) Both stances start at
+   count it has on the other five models? (b) Both hold stages start at
    `log_std_init` −2.0, which D-D26 puts at the anatomical plant's noise
    cliff: should the default grid reach further than 0.5 below the learned
    value for them?
-9. **The Allosaurus scan's horizon.** Keep the walk's full 3000 steps,
+9. **The Allosaurus scan's horizon.** Keep the locomote stage's full 3000 steps,
    about three times the T. rex's cost, or default to a shorter
-   `--horizon`? On the live walk a course completion no longer ends the
+   `--horizon`? On the live locomote stage a course completion no longer ends the
    episode, so it costs no stand.
 10. **How a scan is read (all models).** (a) The answer: the largest value
     at which every episode stood (the headline today), or the largest below
@@ -1738,8 +1796,8 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
     (today) or from the costlier floor-truth recorder pilot 3's probe used?
     (e) Centre the grid on the largest learned `log_std` (today) or on the
     mean?
-11. **A stance probe's warning (the six models whose stance declares no
-    filter probe: every model but the T. rex).** Every stance stage that
+11. **A hold probe's warning (the six models whose hold stage declares no
+    filter probe: every model but the T. rex).** Every hold stage that
     does not declare `stance_probe_filter_hz` logs "stance_probe_filter_hz
     entry is not a number: None; ignoring it" at its end
     (`environments/shared/reporting/stage_artifacts.py`). Removing it
@@ -1750,32 +1808,32 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
     small Drive read per stage per run on every rebuild (after every
     bundle). Keep it, or mark in the index only what `provenance.json` and
     the verdicts show, and every rule on the page?
-13. **What promotion waits for (D-D77; the T. rex and Velociraptor stances,
+13. **What promotion waits for (D-D77; the T. rex and Velociraptor holds,
     and any other model's).** D-D77 has promotion into `results/` wait
-    until the T. rex physics-r11 and the Velociraptor physics-r5 stances
-    certify, and note 24 retired both plants, so neither stance can certify
-    on `main` now. Does promotion wait for the same two models' stances on
+    until the T. rex physics-r11 and the Velociraptor physics-r5 holds
+    certify, and note 24 retired both plants, so neither hold can certify
+    on `main` now. Does promotion wait for the same two models' holds on
     their current plants (T. rex physics r12, Velociraptor r6), for another
     set, or for none? And does one seed, `provisional` under
     `certification_seeds = 2`, meet "certify", or must two seeds?
-14. **The walk pilot (every model; #703's D-D62 and D-D64 to D-D66,
+14. **The locomote pilot (every model; #703's D-D62 and D-D64 to D-D66,
     outside the decisions above).** Five of #703's choices wait on "the
-    pilot", a learned walk that no record names: the walk bars, provisional
+    pilot", a learned locomote policy that no record names: the walk profile's bars, provisional
     (D-D62 (16)) and "to be frozen from a pilot"; a quadruped pair's
     touchdown phase as a gait measure, which no module computes and which is
     "the pilot's to promote" (D-D62 (16)); whether `longest_stop_s` becomes
     a bar, per panel or per episode (D-D65 (2)); the collapse drop fraction,
     0.5 on the T. rex, Velociraptor, Brachiosaurus and Dibothrosuchus
-    walks, where from a reference walker's level a return to standing stops
-    the Velociraptor walk on 84.7% of evaluation seeds, seed 42 included
+    locomote stages, where from a reference walker's level a return to standing stops
+    the Velociraptor's locomote run on 84.7% of evaluation seeds, seed 42 included
     (D-D66 (3)); and whether a
-    quadruped's start overshoot is charged (D-D66 (4)). Which walk is the
-    pilot: the first learned walk of any model, or a chosen model's? Does
+    quadruped's start overshoot is charged (D-D66 (4)). Which locomote run is the
+    pilot: the first learned locomote policy of any model, or a chosen model's? Does
     it train in the screen tree (`RUN_KIND = "screen"`, as the 2026-11-24
     note in section 3 puts a pilot, so it never certifies or becomes a
     trunk) or in the certification tree, judged at the provisional bars?
     And which model pilots first? The figures are in
-    [KNOWN_ISSUES.md](KNOWN_ISSUES.md) (the walk gate's entry, and the D-D66
+    [KNOWN_ISSUES.md](KNOWN_ISSUES.md) (the locomote gate's entry, and the D-D66
     update of the `collapse_peak_floor` entry).
 
 ### Earlier questions and risks
@@ -1874,11 +1932,13 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
 
 ### First steps in a new session
 
-1. Read this file; then [CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md)
+1. Start a new run with the new names (section 1's note of 2026-12-10): a run
+   from before decision D-D82 is not resumed, re-entered or reused as a trunk.
+2. Read this file; then [CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md)
    if touching code, [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §4–§6
    for the design and decision ids, and the Phase C entry of
    [KNOWN_ISSUES.md](KNOWN_ISSUES.md) ("Training / RL") before any widen session.
-2. Continue with the next PR in the order the plans set: the deferred cleanup of
+3. Continue with the next PR in the order the plans set: the deferred cleanup of
    [CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §3.1 item 5, then the consolidation sequence of
    [section 4](#4-consolidation-the-remaining-prs) from PR-8, on the session branch, one PR at a time,
    restarting the branch from `main` after each merge; the consolidation plan's status table says which have
@@ -1886,14 +1946,14 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    names ([README.md](README.md#conventions)): that table and the CHANGELOG entry. On 2026-10-05 the
    maintainer paused the sequence after PR-10 until one or two species walk well (the status table's
    "Pause after PR-10" row): the next work is training the walkers, and PR-11 resumes in a later session.
-3. Check Drive for run directories newer than 2026-09-17 (through the Drive
+4. Check Drive for run directories newer than 2026-09-17 (through the Drive
    connector when the maintainer has attached one) and update
    [section 2](#2-certified-checkpoints-on-drive) here (the survey stays frozen).
    Each model's `reports/INDEX.md` lists its runs by state (#705,
    [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)), once the Drive
    summary notebook's last cell has built it (section 3's note of
    2026-11-27).
-4. Before any cleanup PR, read [CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md): §2 for the decisions,
+5. Before any cleanup PR, read [CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md): §2 for the decisions,
    with the outcome of each one taken, §3 for the PR order and §3.5 for the KNOWN_ISSUES entries each PR
    closes, §4 for the retirement's acceptance checks (its frozen MJX interface core is deleted: see §4.1's last amendment), and §7 for the
    do-not-do list. On any change that claims to move no digest,
@@ -1909,12 +1969,12 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    reward, info or termination code also diffs `--exact` (bit-exact: the 21
    stages and the behavior recipes) on the base and the head, on one machine:
    the golden's `reward` lines are rounded and cannot see an ulp (CU-11).
-5. Before any gait work, or any training session that builds on an audited
+6. Before any gait work, or any training session that builds on an audited
    node (section 2) or is session 4 or 5, read
    [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) and its evidence,
    [investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md).
    The plan's §2 lists the decisions GQ-1..GQ-18, all open on 2026-09-28
-   (GQ-6 and GQ-7 taken for stance only on 2026-10-06, as D-D23; its §11); its
+   (GQ-6 and GQ-7 taken for the hold stage only on 2026-10-06, as D-D23; its §11); its
    §6 puts every gait code PR after the 0.3.9 cut and, by the maintainer's
    choice of 2026-10-02, after the deferred cleanup (the cleanup plan's §3.1
    item 5); its §10 is a prompt for continuing the gait work in a fresh
@@ -1980,12 +2040,12 @@ the seed-42 columns stay empty with a pointer to `20260914_123816`.
 | Consolidation sequence, per-PR file lists, target architecture | [CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md) |
 | Remaining cleanup, the backend retirement and its frozen core, open cleanup decisions | [CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) |
 | Gait audit of the certified nodes (2026-09-28), the gait-quality plan and its open decisions GQ-1..GQ-18 | [investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md), its evidence files in [investigations/gait_2026_09/](investigations/gait_2026_09/README.md); [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) |
-| Stance-hack audit (2026-10-06) and the floor-truth stance gate `stance_quality/v2` (D-D23) | [investigations/STANCE_HACK_AUDIT_2026_10.md](investigations/STANCE_HACK_AUDIT_2026_10.md); `environments/shared/gait/` (the measurement), `environments/shared/curriculum/stance_gate_v2.py` (the statistic) |
+| Stance-hack audit (2026-10-06) and the floor-truth hold gate `hold_quality/v2` (D-D23) | [investigations/STANCE_HACK_AUDIT_2026_10.md](investigations/STANCE_HACK_AUDIT_2026_10.md); `environments/shared/gait/` (the measurement), `environments/shared/curriculum/stance_gate_v2.py` (the statistic) |
 | Digest snapshot (every plant, policy, stage, recovery and behavior digest and the 21 stages' reward, info and termination captures, one value per line; `--exact` for a same-machine A/B) | `environments/shared/harnesses/digest_snapshot.py`; its committed golden, which CI checks, `configs/digest_snapshot.generated.txt` |
 | Drive state as surveyed 2026-09-17 | [investigations/DRIVE_RUN_SURVEY_2026_09.md](investigations/DRIVE_RUN_SURVEY_2026_09.md) |
 | Bundle layout, `gate_verdict.json`, `ancestors/` records | [RESULT_BUNDLES.md](RESULT_BUNDLES.md) |
 | The Drive tree, each model's run reports and run index, the run-ID and placement rules | [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md); `environments/shared/scripts/run_report.py`, `environments/shared/reporting/run_index.py` |
-| The walk warm-start noise scan (D-D72) | `environments/shared/scripts/warm_start_noise_scan.py` |
+| The locomote warm-start noise scan (D-D72) | `environments/shared/scripts/warm_start_noise_scan.py` |
 | Plant identities and the widen contract | [PLANT_CONTRACT.md](PLANT_CONTRACT.md), `configs/plant_versions.toml` |
 | Reuse rules 1–7, trunk selection, widen and backfill tools | `environments/shared/ancestors.py` (`find_certified_ancestor`, `select_trunk`); `environments/shared/scripts/widen_checkpoint.py`, `environments/shared/scripts/backfill_gate_verdict.py` |
 | Gate digests and task fingerprints | `environments/shared/curriculum/gate_schema.py` (`gate_config_view`, `gate_config_sha256`), `environments/shared/task_fingerprint.py` (`stage_task_fingerprint`, the stage-level helper every derivation site calls, and `FINGERPRINT_BACKEND`; `derive_stage_task_fingerprint` beneath it) |

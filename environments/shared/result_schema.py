@@ -481,7 +481,7 @@ def bundle_status_for(
     no DELIVERABLE is present yet, while every recorded stage passed, is
     still in progress and reads ``partial``.  That is the pre-Phase-A rule
     for a v1 manifest, whose only deliverable is the last
-    advancing node (a passing stance-only run was ``partial`` without a
+    advancing node (a passing hold-only run was ``partial`` without a
     summary).  Under the committed v2 manifests every node is a
     deliverable, so the refinement never changes a status.
     """
@@ -1378,7 +1378,7 @@ def validate_result_summary(
     raw_stages = _require_mapping(summary.get("stages"), field=f"stages in {label}")
     # Stage keys are references into the model's stage manifest — legacy decimal
     # spellings and semantic ids — validated and ORDERED there (never by
-    # int() on the key, which the recovery id would crash and a position
+    # int() on the key, which the recover id would crash and a position
     # would silently corrupt).
     stage_entries = ordered_stage_entries(raw_stages, model_id=model_id, field=f"stages in {label}")
     if not stage_entries:
@@ -1620,7 +1620,7 @@ def validate_result_summary(
             raise ResultSchemaError(
                 f"final_avg_reward in {label} does not match stage {final_stage_key} final_eval_reward"
             )
-        # Every recorded stage — recovery included — trained on the clock.
+        # Every recorded stage — recover included — trained on the clock.
         stage_duration_total = round(
             sum(float(raw_stages[key].get("training_time_seconds") or 0.0) for key, _ in stage_entries),
             1,

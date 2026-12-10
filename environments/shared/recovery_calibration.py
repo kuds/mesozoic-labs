@@ -1,4 +1,4 @@
-"""Load measured recovery judges without borrowing another model's calibration.
+"""Load measured recover-gate judges without borrowing another model's calibration.
 
 Profiles describe a fixed-command reference and a pre-registered qualification
 target. Loading or freezing one does not establish that a learned policy meets
@@ -144,7 +144,7 @@ def load_recovery_calibration(
     config = load_stage_config(model_id, stage)
     measured_env = profile.get("recovery_env_kwargs")
     if not isinstance(measured_env, dict) or _canonical(measured_env) != _canonical(config["env_kwargs"]):
-        raise GateResolutionError(f"{path} recovery environment changed; recalibrate this task")
+        raise GateResolutionError(f"{path} recover stage's environment changed; recalibrate this task")
     curriculum: Mapping[str, Any] = config["curriculum_kwargs"]
     if any(curriculum.get(key) != value for key, value in spec.items()):
         raise GateResolutionError(f"{path} capability_spec disagrees with the stage curriculum; recalibrate")
@@ -153,7 +153,7 @@ def load_recovery_calibration(
         raise GateResolutionError(f"{path} plant identity changed; recalibrate this plant")
     fingerprint = stage_task_fingerprint(model_id, stage, env_kwargs=measured_env, plant_identity=plant_identity)
     if profile.get("task_sha256") != fingerprint["task_sha256"]:
-        raise GateResolutionError(f"{path} measured task fingerprint changed; recalibrate the recovery implementation")
+        raise GateResolutionError(f"{path} measured task fingerprint changed; recalibrate the recover implementation")
     owns_env = env is None
     if owns_env:
         env = build_env(model_id, stage)
@@ -166,7 +166,7 @@ def load_recovery_calibration(
         if not env.healthy_z_range[0] < height < env.healthy_z_range[1]:
             raise GateResolutionError(f"{path} height reference is outside the healthy range")
         if env.perturbation_capture_velocity_multiple <= 0:
-            raise GateResolutionError(f"{path} recovery task has no scheduled pushes")
+            raise GateResolutionError(f"{path} recover task has no scheduled pushes")
     finally:
         if owns_env:
             env.close()

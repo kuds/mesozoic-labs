@@ -3,8 +3,8 @@
 # validation limits, and the next-run protocol. State observations are privileged.
 # recover.toml extends this file's [stage], [env], [ppo] and [sac] (its
 # `extends` key): an [env] or [sac] edit here, or a [ppo] edit other than
-# ent_coef_decay_timesteps (which recovery sets itself), also moves the
-# recovery stage's task or hyperparameter digests, and an [env] edit makes
+# ent_coef_decay_timesteps (which recover sets itself), also moves the
+# recover stage's task or hyperparameter digests, and an [env] edit makes
 # its recovery calibration refuse until recalibrated.
 [stage]
 name = "hold"
@@ -33,7 +33,7 @@ home_pose_weight = 0.15
 drift_penalty_weight = 0.5
 heading_weight = 0.0
 gait_symmetry_weight = 0.0
-# Stance-quality terms (CompsognathusLongipesAnatomicalEnv; decision D-D26), added with physics r2 and policy interface r3
+# Hold-quality terms (CompsognathusLongipesAnatomicalEnv; decision D-D26), added with physics r2 and policy interface r3
 # (plant_versions note 15). Every one is inert at its constructor default, which reproduces CompsognathusLongipesEnv's reward
 # bit for bit; recover.toml inherits them (`extends`). Each weight is MEASURED by re-scoring recorded rollouts of the
 # landed plant, this file's [env] and the soft-cubic interface (a trajectory does not depend on the reward, so the
@@ -81,7 +81,7 @@ gait_symmetry_weight = 0.0
 #     stands with the right foot at 0.4 N (4% of body weight) at 0.626 (bilateral support 205 of 500, alive
 #     conditioning -118, width 19 of 80, coverage -112): structurally an unloaded foot forfeits bilateral support,
 #     the alive conditioning, its flatness share, the width and its coverage, 1.15 per step.
-#   * Init cost (the trex stance's rule: under about half the 1.0 alive bonus at the start of training): zero-mean
+#   * Init cost (the trex hold's rule: under about half the 1.0 alive bonus at the start of training): zero-mean
 #     actions at the recipe's sigma 0.135 pay 0.169 per step in the penalties below (coverage 0.108, alive
 #     conditioning 0.049, impact 0.005, airborne 0.003, jerk 0.003) and the terms gain 1.04 per step net; at sigma 1.0,
 #     where every episode falls within 5-38 steps and the legacy reward is already -1.2 per step before the fall
@@ -235,14 +235,14 @@ gate_kind = "hold_quality_heading/v1" # environments/shared/curriculum/gate_sche
 timesteps = 11000000
 
 # ---------------------------------------------------------------------------
-# The stance gate: physical stance quality on floor truth (decision D-D26,
+# The hold gate: physical hold quality on floor truth (decision D-D26,
 # adopted 2026-10-07 with physics r2 and policy interface r3; the kind itself
 # is D-D23).
 #
 # v1 certified two panel numbers -- the full-horizon share and the upper bound
 # on touch-sensor unsupported duty after an unscored 200-step prefix -- and the
 # 2026-10 stance-hack audit (docs/investigations/STANCE_HACK_AUDIT_2026_10.md)
-# found both met by the two certified r1 stances (20260921_203149 and
+# found both met by the two certified r1 hold policies (20260921_203149 and
 # 20261001_225856), which are noise-robust tiptoe marches: single support on
 # the digit-III tip, about 3 touchdowns per foot per second, pads tilted 7-11
 # degrees. v2 reads the floor normal force under each leg and each support

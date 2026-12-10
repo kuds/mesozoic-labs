@@ -52,7 +52,7 @@ export const triceratopsVersions: RobotVersionList = [
       {
         label: 'Simulation · Training pipeline',
         title: 'The robot model',
-        description: 'The design, with the 128 mm upper foreleg, is also a robot model in the lab’s training pipeline: twelve leg servos, set up to learn to stand and then to walk on command. Its first stance training (two seeds, November 2026) did not pass its checks: the policies stepped in place instead of standing still. A second round with adjusted settings follows.',
+        description: 'The design, with the 128 mm upper foreleg, is also a robot model in the lab’s training pipeline: twelve leg servos, set up to learn to stand and then to walk on command. Its first hold training (two seeds, November 2026) did not pass its checks: the policies stepped in place instead of standing still. A second round with adjusted settings follows.',
         href: '/animals/triceratops_horridus',
         linkLabel: 'Open the robot model page',
       },

@@ -10,6 +10,18 @@ made with scratch scripts on 2026-12-06 to 2026-12-08 and are re-measured by the
 controllers and results of the hold measurement (§4.7) are kept in
 [investigations/swimmer_hold_2026_12/](investigations/swimmer_hold_2026_12/README.md).
 
+*Note 2026-12-10 (decision D-D82):* the behaviours took their role names (R2, §3.1). The recipe labels `stance` and
+`walk` are `hold` and `locomote` (`recover` is unchanged); the stage ids `stance`, `locomotion` and `recovery` are
+`hold`, `locomote` and `recover`, with their config files, run folders (`01_hold`, `02_recover`, `03_locomote`, or
+`02_locomote` with no recover stage) and `ancestors/<id>/` records; and the gate kinds `stance_quality/v1`, `/v2`,
+`stance_quality_heading/v1` and `recovery_quality/v1` are `hold_quality/v1`, `/v2`, `hold_quality_heading/v1` and
+`recover_quality/v1`. The `command_tracking/v1` profiles `walk` and `follow` keep their names. Where this plan names
+the old ones, as today's names or as a plan for R2, it records the names of its date; the old names are refused naming
+the new ones, and results saved under them do not resolve. D-D82's amendment of this date records what R2 renamed and
+measured; links in dated records to renamed files resolve at `d847cc7`, the tree R2 was applied to, not at
+`7074709`, and there are seven of them, not five ([README.md](README.md#conventions)). §4.1's and §6's instructions
+still to be carried out use the new names.
+
 ## 1. The question and the answer
 
 The marine examples (`examples/nanaimoteuthis_haggarti`, the fin-swimming coleoid, and `examples/keuppia_levante`,
@@ -181,7 +193,7 @@ in the ladder, decision 22's lone stage 2, and its fallback id `swim`, no longer
 
 ### 4.1 Command
 
-The walk's command distribution, re-measured for this body (and measured again after S1):
+The locomote stage's command distribution, re-measured for this body (and measured again after S1):
 `heading_and_speed` mode, cruise 0.27 m/s, `speed_range = [0.135, 0.27]`, about 15% zero-command ("hover")
 episodes, initial heading offset ±0.10 rad, no turns, maximum commanded yaw rate 0.03 rad/s, a 2.0 s tracking
 window (one stroke), 40 s episodes and 0.1 s decisions (25 physics steps). The command stays planar: the command
@@ -375,10 +387,10 @@ stays out of it and out of the wheel.
 ## 6. Rules scoped to legged models
 
 D-D62 (9), (12) and (17), D-D70, D-D74, the rule that every SB3 model carries all 11 behaviour recipes
-(`test_behavior_recipes.py:61-74`) and the catalog's rule that every model's success metric is its walk deliverable's
-command-tracking gate, word for word (D-D62 (17), `test_species_catalog.py:753-763`), read "every legged model". A
-`legged_model_ids()` helper carries the scope; the swimmer instead has exactly two deliverables, `hold` and `locomote`.
-D-D62's "all seven models" predates the eighth, `triceratops_horridus/robot`.
+(`test_behavior_recipes.py:61-74`) and the catalog's rule that every model's success metric is its locomote
+deliverable's command-tracking gate, word for word (D-D62 (17), `test_species_catalog.py:753-763`), read "every legged
+model". A `legged_model_ids()` helper carries the scope; the swimmer instead has exactly two deliverables, `hold` and
+`locomote`. D-D62's "all seven models" predates the eighth, `triceratops_horridus/robot`.
 
 ## 7. *Keuppia levante* / anatomical, after the swimmer
 

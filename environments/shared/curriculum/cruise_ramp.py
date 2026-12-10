@@ -1,8 +1,8 @@
 """The cruise ramp: a live stage's commanded speeds ramped in over training (decision D-D62).
 
 The command-tracking reward is near zero far from the commanded speed, so a
-walker warm-started from a stance (which stood still and is command-blind at
-the start of the walk) would see almost no tracking signal at full cruise.
+walker warm-started from a hold (which stood still and is command-blind at
+the start of the locomote stage) would see almost no tracking signal at full cruise.
 A stage whose ``[commands]`` declares ``cruise_ramp_start_fraction`` and
 ``cruise_ramp_timesteps`` therefore trains on the declared command config
 with ``cruise_speed`` and ``speed_range`` scaled by a fraction that starts at

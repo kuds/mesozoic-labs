@@ -7,9 +7,9 @@ forward_vel_weight = 0.0
 backward_vel_penalty_weight = 0.0              # Redundant with drift_penalty — drift covers all horizontal directions equally
 drift_penalty_weight = 0.3                     # Penalize horizontal displacement from spawn; prevents hop-to-balance exploit
 alive_bonus = 1.75                                # Setting 4 sweep: all best end-to-end runs (03-15: S1→S2→S3 all passed) used 1.75.
-# Stance-quality terms (TyrannosaurusRexAnatomicalEnv's names), added with the physics-r3 plant (plant_versions note 14; D-D25). Each
+# Hold-quality terms (TyrannosaurusRexAnatomicalEnv's names), added with the physics-r3 plant (plant_versions note 14; D-D25). Each
 # weight is MEASURED, on three panels: the r3 statue (zero action, noise 0.05, seeds 3042-3081); the audit's
-# crouch/chatter stance 20260922_125248 (robust_best and final, 40 episodes each on the same seeds), replayed on the
+# crouch/chatter hold 20260922_125248 (robust_best and final, 40 episodes each on the same seeds), replayed on the
 # r2 plant its checkpoints load on and re-scored under these terms from its recorded actions, joint angles and
 # per-foot floor force; and a fresh PPO policy (log_std_init = 0, so actions ~ clip(N(0, 1))) on r3.
 #   * The statue stays the reward optimum: it scores the maximum of every term below (support 0.997, leg pose
@@ -24,11 +24,11 @@ alive_bonus = 1.75                                # Setting 4 sweep: all best en
 # The gait plan's suggested metatarsus penalty (§5.4) is not used: the r3 statue carries 28% of each foot's load
 # on the metatarsal head, so it would charge the optimum. Nor is foot_load_balance: the bilateral term below already
 # pays the weaker-loaded foot. No term sees a single digit unloading (the per-foot sums stay saturated), which is
-# why the stance gate's support-geom bars sit mid-gap ([curriculum]). Re-measure all of this with any plant or
+# why the hold gate's support-geom bars sit mid-gap ([curriculum]). Re-measure all of this with any plant or
 # [env] change. Re-measured on physics r4 (plant_versions note 17: the elliptic friction cone): the statue still
 # scores the maximum of every term (support 0.997, leg pose 0.9989, no saturation, no jerk) at 2843.0 +/- 2.7, pays
 # -2.4 of nosedive charge and carries 29% of each foot's load on the metatarsal head, so every weight carries.
-# 2026-11-06 (the maintainer's decision that day, the T-Rex's stance lessons ported): the start moves to action std 0.07
+# 2026-11-06 (the maintainer's decision that day, the T-Rex's hold lessons ported): the start moves to action std 0.07
 # ([ppo.policy_kwargs] log_std_init) and three T-Rex terms join below (tail home pose, floor impact, airborne
 # substeps). Re-measured on r4 with clip(N(0, sigma)) commands, seeds 3042-3081: at sigma 1.0 (the old start)
 # the noise IS a hop -- no foot down on 49% of steps, 59% of substeps airborne -- and the penalties above cost
@@ -40,12 +40,12 @@ alive_bonus = 1.75                                # Setting 4 sweep: all best en
 # measured and none of the terms pays a noisy policy to fall sooner; averaged with the fall penalty in, it is
 # -0.50 at sigma 1.0 (-0.01 without the terms), where every episode falls within about 63 steps.
 # No term here is paid on the episode step. The T-Rex's settled stance width (paid after step 200, on in its
-# committed stance), its lateral lean and settled leg target (off on main) and the screens' stagger and CoP band
+# committed hold stage), its lateral lean and settled leg target (off on main) and the screens' stagger and CoP band
 # are step-gated or settle-referenced, and the T-Rex's tail habit was traced in part to that hidden clock: the
 # critic reads the step from the tail angle (the 2026-10-30 why-probe and the critic-phase screen, on the
 # never-merged branches claude/handoff-day-2026-10-30 and claude/records-phase-screen). None is ported; [ppo] critic_phase
 # reads a plain 200-step clock here (no stance_width_settle_steps; critic_phase.DEFAULT_SETTLE_STEPS, D-D79). No
-# clock does not rule a tail habit out: the r2 audit stance parked tail_1_pitch at its stop with none.
+# clock does not rule a tail habit out: the r2 audit hold parked tail_1_pitch at its stop with none.
 # Physics r5 (the life-size plant, plant_versions note 22; the maintainer's decision of 2026-11-08) re-measured
 # every constant below on its statue (zero action, this [env], reset noise 0.05, seeds 3042-3081, and out of
 # sample 3082-3121 and 7042-7081) and its noise start (clip(N(0, sigma)) commands, seeds 3042+i, stream
@@ -110,7 +110,7 @@ action_saturation_weight = 0.5                 # Prices commands parked past |ac
 action_saturation_threshold = 0.9              # Ramp start; below this saturation is free (the T-Rex value).
 action_jerk_weight = 1.0                       # Second difference of actions: the guard against command chatter
                                                # that the first-difference smoothness term is blind to (the T-Rex's
-                                               # 2026-08 stance runs stood on 16.8-18.7 Hz chatter). It is NOT a
+                                               # 2026-08 hold runs stood on 16.8-18.7 Hz chatter). It is NOT a
                                                # lever on the audit policy -- 9.3/4.7 per episode at this weight --
                                                # whose chatter is contact chatter under parked commands. Sized to the
                                                # init budget: 0.19/step, against a full-scale Nyquist toggle on one
@@ -121,7 +121,7 @@ tail_home_pose_weight = 0.25                   # The T-Rex's tail term (2026-11-
                                                # 4.5 deg down at tail_1 on r4; the keyframe zeros since r5, where
                                                # springref preloads carry the tail; clear of every stop). tail_stability below reads
                                                # only the tail-tip gyro, which a tail parked on a stop satisfies; the
-                                               # r2 audit stance held tail_1_pitch at -15 deg, its stop, on 95% of
+                                               # r2 audit hold kept tail_1_pitch at -15 deg, its stop, on 95% of
                                                # steps, and the T-Rex's 2026-08 run parked three tail joints that way.
                                                # Statue quality 0.993 (+248/episode; per seed 0.988-0.998 over the 120
                                                # seeds of 3042-3081, 3082-3121 and 7042-7081, the three 40-seed block
@@ -137,7 +137,7 @@ floor_impact_weight = 0.5                      # The T-Rex's D-D27 impact term i
                                                # form (2026-11-06): per step, weight x min(peak summed foot force in body
                                                # weights - threshold, 1), over every substep of the whole episode,
                                                # settle included. The r3 pilots' control panels peaked at 11-12.6 BW
-                                               # (median window peaks; both r3 6M stances hopped at ~10 Hz), so a hop
+                                               # (median window peaks; both r3 6M holds hopped at ~10 Hz), so a hop
                                                # landing pays the full cap, 0.5 per landing step;
                                                # uncapped, a few landings would out-price the -50 fall penalty. Costs
                                                # sigma 0.22 0.011/step and sigma 1.0 0.085/step (r5 at 3.0 BW: 0.012
@@ -200,7 +200,7 @@ heading_weight = 0.0                             # 0 since policy interface r15 
                                                  # prey's bearing; with the prey gone it would price the spawn heading, which this
                                                  # heading-free observation cannot see and no command (command_mode "none") states, so
                                                  # it would pay for an error the policy cannot observe. Wandering stays priced by the
-                                                 # spin, drift and speed penalties and the stance gate's yaw-change rail.
+                                                 # spin, drift and speed penalties and the hold gate's yaw-change rail.
 spin_penalty_weight = 0.1                        # Penalize pelvis angular velocity to directly discourage spinning
 speed_penalty_weight = 0.3                       # Penalize absolute 2D speed above threshold — complements drift penalty with instantaneous signal
 speed_penalty_threshold = 0.10                   # m/s — any speed above this incurs penalty
@@ -242,8 +242,8 @@ log_std_init = -2.30                             # Initial action std exp(-2.30)
                                                  # The T-Rex's D-D27 lesson: start quiet, because
                                                  # at std 1.0 the stochastic policy's flight IS the exploration noise and
                                                  # both physics-r8 T-Rex runs entered a hop regime (unsupported duty
-                                                 # 0.52-0.57 at 0.1M); since D-D27 (-1.5) no full-budget T-Rex stance has
-                                                 # failed by hopping. Every velociraptor stance trained at std 1.0 (both
+                                                 # 0.52-0.57 at 0.1M); since D-D27 (-1.5) no full-budget T-Rex hold has
+                                                 # failed by hopping. Every velociraptor hold trained at std 1.0 (both
                                                  # r3 6M runs 0/40 clean on a ~10 Hz hop; 312 of the 360 r3 pilot
                                                  # evaluations ended early; learned std still ~0.97 at 1M). The value is
                                                  # this plant's own, not the T-Rex's -1.5: under clip(N(0, sigma)) commands
@@ -281,7 +281,7 @@ net_arch = [512, 256]            # Match PPO architecture for fair comparison
 
 [curriculum]
 gate_schema_version = 1                 # Fail-closed gate declaration; see
-gate_kind = "hold_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
+gate_kind = "hold_quality_heading/v1"   # environments/shared/curriculum/gate_schema.py
 timesteps = 11000000
 
 # ---------------------------------------------------------------------------
@@ -292,7 +292,7 @@ timesteps = 11000000
 # and 180 deg, each against the statue rolled at that heading, and certifies
 # the bound on seeds clean at EVERY heading
 # (environments/shared/curriculum/stance_heading_gate.py). A single-heading v2
-# pass can be heading-dependent: the T-Rex stance 20261009_155723 passed v2 at
+# pass can be heading-dependent: the T-Rex hold 20261009_155723 passed v2 at
 # 39/40 and stands 0/8 with the whole scene turned -90 or -45 deg. Every bar
 # below is v2's own and is read at each heading. The r4 statue's six-heading
 # panel: see the rails below; the r5 statue's (120 seeds, all clean at every
@@ -300,12 +300,12 @@ timesteps = 11000000
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# The stance gate: physical stance quality on floor truth, not return.
+# The hold gate: physical hold quality on floor truth, not return.
 #
 # Adopted 2026-10-06 with the physics-r3 plant (decision D-D25), replacing
 # reward_and_length/v1. That gate was passable by doing nothing: the r2
 # statue scored 1745.8 against its 1050 rail at 100% of the horizon. Worse,
-# it certified run 20260922_125248's stance, which the 2026-10 stance-hack
+# it certified run 20260922_125248's hold, which the 2026-10 stance-hack
 # audit (docs/investigations/STANCE_HACK_AUDIT_2026_10.md §3.2) found holding
 # a saturated hip-extension crouch on a wide stance, one outer toe carrying
 # no load, its feet chattering at about 20 Hz and its body sliding 0.6 m --
@@ -320,7 +320,7 @@ timesteps = 11000000
 # 40/40 too. "Fresh" below means 200 more seeds (5042-5241), all clean, whose
 # tails are wider than the first 160 seeds' and are the statue's side of
 # every margin.
-# The audit's two checkpoints of that stance (robust_best and final) load
+# The audit's two checkpoints of that hold (robust_best and final) load
 # only on the r2 plant (the plant contract compares physics_sha256), so they
 # were rolled there with this block swapped in for the r2 gate: 0/40 each,
 # every unclean episode failing at least 9 (robust_best) and 6 (final) bars.
@@ -375,11 +375,11 @@ timesteps = 11000000
 # 0.05, every failure max_settle_peak_floor_force_bw (settle peak median 2.11,
 # worst 2.59 BW; r3 1.89): the life-size foot's floor force rings under
 # command noise (the noisy start crosses 3 BW; floor_impact_threshold_bw), so
-# a stance that jitters like that is refused on a peak its reward, priced
+# a hold that jitters like that is refused on a peak its reward, priced
 # from 3.0 BW, does not shape. The foot bars stay mid-gap (duty 0.621 and
 # coverage 0.873 at 0.05). Kept at 2.0 by the maintainer's decision of
 # 2026-11-09, as a settle-window chatter screen: it admits white command noise
-# up to sigma 0.02-0.03 (0/40 and 1/40 over), more than T. rex stances that
+# up to sigma 0.02-0.03 (0/40 and 1/40 over), more than T. rex holds that
 # passed their certificate needed (the r9 stance5 LTSB s52 and s60 screens
 # settle between their statue's sigma 0.01 and 0.02 peaks), and
 # the certificate rolls the deterministic policy, so the training std never
@@ -401,7 +401,7 @@ settle_steps = 100                       # Splits each episode: the max_settle_*
                                          # of its weight by step 15 and the joint speeds under 0.1 rad/s by step
                                          # 37; the per-foot load shares reach 0.45-0.55 by step 104 (p90; 138 at
                                          # most), which the window's load-share bars absorb. The statue classifies
-                                         # identically at any value from 25 to 200. The audit stance's reset hop
+                                         # identically at any value from 25 to 200. The audit hold's reset hop
                                          # (35 or more airborne substeps on every episode) falls inside the window.
                                          # r5 (settle_timing.py, seeds 3042-3081): both feet down by step 6, the
                                          # floor force within 10% BW by step 11, the joint speeds under 0.1 rad/s
@@ -425,9 +425,9 @@ max_window_displacement_m = 0.10         # Horizontal root travel over the windo
                                          # least 0.110 m (fails 40/40, up to 1.22), final 5 episodes (up to 0.34).
 min_foot_load_share = 0.40               # The lighter foot's share of the window's floor load. Statue at least
                                          # 0.4935 (0.4938 out of sample; 0.4885 fresh; 0.500 is symmetric); the
-                                         # audit stance's right-biased split goes to 0.368 (robust_best fails 11,
+                                         # audit hold's right-biased split goes to 0.368 (robust_best fails 11,
                                          # final none, at least 0.426). 0.40, not the phase-A candidate's 0.30,
-                                         # because the r3 statue is symmetric to 0.012, as the trex stance's bar
+                                         # because the r3 statue is symmetric to 0.012, as the trex hold's bar
                                          # reasons. The r4 statue at least 0.481 (0.464 out of sample, seed 5060);
                                          # r5 at least 0.491 (0.489 out of sample).
 max_actuator_saturation_fraction = 0.10  # The most saturated actuator's share of window steps at |a| >= 0.99. Statue
@@ -477,7 +477,7 @@ min_support_geom_coverage = 0.80         # The worse foot's window-mean share of
 max_settle_stance_width_change_m = 0.05  # |Foot-site distance at the last settle step - at spawn|. Statue at most
                                          # 0.016 m (0.020 out of sample; 0.022 fresh; r4 0.016, and 0.020 out of
                                          # sample; r5 0.036, seed 3045 at +90 deg, and 0.029 out of sample: the
-                                         # closest r5 margin); the audit stance's splay at least 0.116 m (robust_best) and
+                                         # closest r5 margin); the audit hold's splay at least 0.116 m (robust_best) and
                                          # 0.134 m (final): both fail 40/40.
 min_foot_load_share_windowed = 0.35      # The lowest foot share over the window's 1 s blocks. Statue at least 0.457
                                          # (0.460 out of sample; 0.416 fresh); robust_best down to 0.344 (fails 2),
@@ -485,7 +485,7 @@ min_foot_load_share_windowed = 0.35      # The lowest foot share over the window
                                          # second at a time. The r4 statue at least 0.412 here, and out of sample
                                          # 0.342 on 1 of the 239 (seed 5060; r3 0.432 there; the next 0.370), which
                                          # fails it. Kept at 0.35, not loosened toward the hacks: the margin to
-                                         # watch on r4 stances. r5 at least 0.469 (0.460 out of sample).
+                                         # watch on r4 holds. r5 at least 0.469 (0.460 out of sample).
 min_foot_load_share_statue_ratio = 0.80  # The lowest foot's share over the statue panel's mean share for that foot,
                                          # the statue rolled in the same report. Statue at least 0.987 (0.988 out of
                                          # sample; 0.977 fresh; r4 0.962, and 0.932 out of sample; r5 0.983, and
@@ -522,7 +522,7 @@ max_hop_or_fall_episodes = 1             # Panel rail (the T-Rex's D-D27, 2026-1
                                          # max_actuator_saturation_fraction -- the signature of a whole-episode hop
                                          # or a fall; pad, load-share, yaw and settle misses stay with the bound.
                                          # The bound alone admits 3 of 40 whatever they failed, and both r3 6M
-                                         # stances hopped on 25/40 and 40/40. The r4 statue 0 at every heading of
+                                         # holds hopped on 25/40 and 40/40. The r4 statue 0 at every heading of
                                          # 3042-3081 and 7042-7081, and 1 of 240 on the other out-of-sample seeds
                                          # (9065 lands on its body at step 162, above), so 0 would refuse the statue
                                          # on some panels. r5: 0 at every heading of 3042-3081, 3082-3121 and
@@ -558,7 +558,7 @@ min_avg_reward = 1950.0                 # Collapse RAIL, not the gate (PLANT_VAL
 min_avg_reward_statue_ratio = 0.60      # The same 0.60 rail against the statue panel each report rolls for itself
                                         # (zero action, this [env], the same seeds and recorder), so it re-derives
                                         # itself when a reward weight or the plant moves and min_avg_reward above
-                                        # was not re-measured. Neither rail refuses the audit stance, which scored
+                                        # was not re-measured. Neither rail refuses the audit hold, which scored
                                         # 1.006 (robust_best) and 1.015 (final) of its own r2 statue: the rails
                                         # catch a collapse, the bars above catch the hacks.
 collapse_peak_floor_fraction = 0.45    # RELATIVE floor, the T-Rex's (2026-11-06): the backstop arms once a peak clears
@@ -569,7 +569,7 @@ collapse_peak_floor_fraction = 0.45    # RELATIVE floor, the T-Rex's (2026-11-06
                                         # stands like the statue: 20/20 clean in the r3 pilots), so neither alone
                                         # keeps the backstop from arming on initialisation and reading the
                                         # exploration dip that follows as a collapse (the T-Rex's run 20260803_012355
-                                        # stopped that way at 1.45M of 10M, the dibothrosuchus stance at 1.45M too,
+                                        # stopped that way at 1.45M of 10M, the dibothrosuchus hold at 1.45M too,
                                         # KNOWN_ISSUES): collapse_peak_warmup_timesteps below does. Re-derive the
                                         # reference, not this fraction, whenever the reward changes.
                                         #
@@ -583,7 +583,7 @@ collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot S
                                          # series (its initialisation advantage gone by 200k); it leaves 91% of
                                          # this 11M budget protected. Untested on a full run at this start.
 collapse_peak_floor_reference = 3241.7  # The zero-action statue's standing reward at noise 0.05: 2842.76 +/- 2.62,
-                                        # 40 episodes, seeds 3042-3081, on physics r3 with the stance-quality terms
+                                        # 40 episodes, seeds 3042-3081, on physics r3 with the hold-quality terms
                                         # above, measured with `zero_action_baseline.py --model-id velociraptor_mongoliensis
                                         # anatomical --episodes 40 --seed 3042`; the v2 report's own statue panel agrees (2842.76, 40/40;
                                         # 2842.2 on the 80 out-of-sample seeds). Both statue-derived numbers above
@@ -628,7 +628,7 @@ checkpoint_archive_every_timesteps = 500000  # Also keep the newest periodic che
                                         # distinct screen runs whose notebook certificate passed (most on a
                                         # robust_best at or before 1.84M steps, near the statue) failed those
                                         # checks; this keeps the checkpoints that judging needs (about 26 pairs on an 11M run instead of 5, as on the
-                                        # T-Rex's 11M stance). A retention key: in no gate,
+                                        # T-Rex's 11M hold). A retention key: in no gate,
                                         # task or hyperparameter digest; only the stage-config view digests move.
 certification_seeds = 2                 # Publication bar, not a gate threshold (BEHAVIOR_RECIPES_PLAN §4.5, decision
                                         # D-B9; the T-Rex's, 2026-11-06): distinct-seed runs that must certify this node

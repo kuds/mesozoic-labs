@@ -6,9 +6,9 @@ cell), so every such stage records the same artifacts: its certificate,
 verdict, summary, figures, replays and probes.  Two other callers use parts of
 this module: the gate backfill tool (``scripts/backfill_gate_verdict.py``)
 re-derives a verdict through :func:`build_stage_results_from_eval_data` and the
-stance stage-result helpers and writes ``gate_verdict.json`` alone, and the
-command-line curriculum (``train_base``) rolls a floor-truth stance certificate
-through ``_write_stance_gate_report`` and a walk's ``command_tracking/v1``
+hold stage-result helpers and writes ``gate_verdict.json`` alone, and the
+command-line curriculum (``train_base``) rolls a floor-truth hold certificate
+through ``_write_stance_gate_report`` and a locomote stage's ``command_tracking/v1``
 report and figures through ``_write_command_tracking_report`` and
 :func:`write_command_tracking_figures`."""
 
@@ -157,7 +157,7 @@ def build_stage_results_from_eval_data(
 
     # The SELECTED checkpoint, so the `model_path` this records is the one the
     # replay shows and the evidence CSV is evidence for. It used to hardcode
-    # `best_model` while the replay, the stance gate report and the next-stage
+    # `best_model` while the replay, the hold gate report and the next-stage
     # handoff all resolved through `select_handoff_checkpoint`, which prefers
     # the risk-adjusted `robust_best_model`. This path feeds the gate backfill
     # tool and `generate_stage_artifacts` called without `stage_results`,
@@ -210,13 +210,13 @@ def _write_stance_gate_report(
     stage_dir: Path,
     model_dir: Path,
 ) -> dict[str, Any] | None:
-    """Score the selected checkpoint against the stance gate, into the run dir.
+    """Score the selected checkpoint against the hold gate, into the run dir.
 
     Returns the report dict, or ``None`` when no panel was rolled.  The return
-    value is what :func:`_apply_stage_gate` certifies a stance-gated stage
+    value is what :func:`_apply_stage_gate` certifies a hold-gated stage
     from, so ``None`` fails that stage closed.
 
-    Only for stages that actually declare a stance kind
+    Only for stages that actually declare a hold kind
     (``gate_schema.STANCE_GATE_KINDS``: ``hold_quality/v1``, or
     ``hold_quality/v2``, whose report is scored on floor truth with a
     statue panel when its criteria need one, or the six-heading certificate
@@ -241,8 +241,8 @@ def _write_stance_gate_report(
     a completed training run its summary, replays and graphs, and the
     checkpoint may legitimately be absent (a stage stopped before its first
     evaluation produced one).  It is emphatically fatal to *certification* —
-    a stance-gated stage with no panel fails, because the alternative is
-    certifying stance quality nobody measured.
+    a hold-gated stage with no panel fails, because the alternative is
+    certifying hold quality nobody measured.
     """
     from environments.shared.curriculum.gate_schema import STANCE_GATE_KINDS
 
@@ -255,14 +255,14 @@ def _write_stance_gate_report(
     report_episodes = declared_episodes if report_episodes is None else int(report_episodes)
     if report_episodes < 1:
         logger.info(
-            "Stance gate report skipped for stage %s: stance_report_episodes = %d",
+            "Hold gate report skipped for stage %s: stance_report_episodes = %d",
             stage,
             report_episodes,
         )
         return None
     if report_episodes != declared_episodes:
         logger.warning(
-            "Stance gate report for stage %s rolls %d episodes, not the stage's min_eval_episodes "
+            "Hold gate report for stage %s rolls %d episodes, not the stage's min_eval_episodes "
             "%d. The bound's power is specified at the latter; this panel does not certify what "
             "the gate claims.",
             stage,
@@ -278,7 +278,7 @@ def _write_stance_gate_report(
     handoff = select_handoff_checkpoint(model_dir)
     if handoff is None:
         logger.warning(
-            "Stance gate report skipped for stage %s: no checkpoint in %s has its "
+            "Hold gate report skipped for stage %s: no checkpoint in %s has its "
             "matched _vecnorm.pkl, and scoring without the observation statistics "
             "would report a verdict for a different policy.",
             stage,
@@ -310,7 +310,7 @@ def _write_stance_gate_report(
             write_stance_gate_report,
         )
 
-        logger.info("Stance gate report scoring stage %s checkpoint: %s", stage, selected_name)
+        logger.info("Hold gate report scoring stage %s checkpoint: %s", stage, selected_name)
         report = build_stance_gate_report(
             model_id,
             stage,
@@ -323,7 +323,7 @@ def _write_stance_gate_report(
         if "result" in report:
             # hold_quality/v2: the clean count and its bound are the verdict.
             logger.info(
-                "Stance gate report: %s (%d/%d episodes clean, LCB95 %.4f) -> %s",
+                "Hold gate report: %s (%d/%d episodes clean, LCB95 %.4f) -> %s",
                 "PASS" if report["passed"] else "FAIL",
                 report["result"]["n_clean"],
                 report["result"]["n_episodes"],
@@ -332,14 +332,14 @@ def _write_stance_gate_report(
             )
         else:
             logger.info(
-                "Stance gate report: %s (duty %.4f, bilateral %.4f) -> %s",
+                "Hold gate report: %s (duty %.4f, bilateral %.4f) -> %s",
                 "PASS" if report["passed"] else "FAIL",
                 report["metrics"]["mean_unsupported_duty"],
                 report["metrics"]["bilateral_support_duty"],
                 written["stance_gate_report_txt"],
             )
     except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
-        logger.warning("Stance gate report failed for stage %s", stage, exc_info=True)
+        logger.warning("Hold gate report failed for stage %s", stage, exc_info=True)
         report = None
     # Beside the report, after its attempt returned, whatever it returned: never read by the gate.
     _write_handoff_sidecar(stage_dir, selected_name, f"{selected_path}.zip", stage_config)
@@ -500,7 +500,7 @@ def _write_handoff_sidecar(
 ) -> None:
     """Write ``handoff_in_training.json`` beside the certificate and log one line; never raises.
 
-    Called after the certificate attempt has returned, on every stance
+    Called after the certificate attempt has returned, on every hold
     path and on the command-tracking path (with the stage's config, whose
     command mode says how ``robust_best_model`` was scored), and never read
     by ``_apply_stage_gate``: the certificate's bytes, its verdict and
@@ -561,7 +561,7 @@ def _write_stance_heading_certificate(
             write_stance_heading_report,
         )
 
-        logger.info("Six-heading stance certificate scoring stage %s checkpoint: %s", stage, selected_name)
+        logger.info("Six-heading hold certificate scoring stage %s checkpoint: %s", stage, selected_name)
         report = build_stance_heading_report(
             model_id,
             stage,
@@ -573,7 +573,7 @@ def _write_stance_heading_certificate(
         written = write_stance_heading_report(stage_dir, report)
         result = report["result"]
         logger.info(
-            "Six-heading stance certificate: %s (%d/%d seeds clean at every heading, LCB95 %.4f) -> %s",
+            "Six-heading hold certificate: %s (%d/%d seeds clean at every heading, LCB95 %.4f) -> %s",
             "PASS" if report["passed"] else "FAIL",
             result["n_clean_seeds"],
             result["n_seeds"],
@@ -583,7 +583,7 @@ def _write_stance_heading_certificate(
         return report
     except Exception:  # noqa: BLE001 - the certificate must not sink the run; its absence fails the gate
         logger.warning(
-            "Six-heading stance certificate failed for stage %s; the stage fails its gate (no yaw-zero fallback)",
+            "Six-heading hold certificate failed for stage %s; the stage fails its gate (no yaw-zero fallback)",
             stage,
             exc_info=True,
         )
@@ -640,7 +640,7 @@ def _write_command_tracking_report(
     statistic; the judge refuses a report whose pair is not that choice.
     The follow profile's reference, when the gate declares one, is the
     parent checkpoint the stage entered on (:func:`_command_reference_pair`).
-    Non-fatal to artifact generation, like the stance reports, and fatal to
+    Non-fatal to artifact generation, like the hold reports, and fatal to
     certification: ``None`` (no pair, or a rollout that raised) fails the
     stage closed in :func:`_apply_stage_gate`.
     """
@@ -746,15 +746,15 @@ def ensure_handoff_choice(
 ) -> "dict[str, Any] | None":
     """Make the handoff choice of a stage whose gate chooses its handoff, when it has no valid one (D-D61, D-D80).
 
-    *algorithm* is the stage's (``"ppo"`` or ``"sac"``), which a recovery
+    *algorithm* is the stage's (``"ppo"`` or ``"sac"``), which a recover
     choice loads its candidates as.  ``command_tracking/v1``: the same rule
-    with the walk's chooser (``command_tracking_report.choose_command_handoff``),
+    with the locomote stage's chooser (``command_tracking_report.choose_command_handoff``),
     so a node judged under an edited gate is handed on by that gate's
     statistic.
     ``hold_quality_heading/v1`` and ``recover_quality/v1``: a no-op
     (``None``) when the recorded choice stands
     (``handoff_choice.recorded_choice_problem``), else the choice is made
-    (``handoff_choice.choose_handoff``) and its record returned.  A recovery
+    (``handoff_choice.choose_handoff``) and its record returned.  A recover
     stage with no frozen ``gate_resolution.json`` (a command-line ``train``
     of the stage, never frozen) is skipped: it has no gate to choose by, and
     no verdict.  Every other kind: ``None``.  Called before anything reads
@@ -972,7 +972,7 @@ def _run_stance_probes(
     model_dir: Path,
     report: dict[str, Any] | None,
 ) -> None:
-    """Run the stance probe battery against the selected checkpoint.
+    """Run the hold probe battery against the selected checkpoint.
 
     Pure diagnostics, so they run LAST in :func:`generate_stage_artifacts` --
     after the gate verdict is recorded and the summary, graphs and replays are
@@ -1008,7 +1008,7 @@ def _run_stance_probes(
 
             report = heading_zero_panel(report)
         except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
-            logger.warning("Stance probes skipped for stage %s: no 0 deg cell to annotate", stage, exc_info=True)
+            logger.warning("Hold probes skipped for stage %s: no 0 deg cell to annotate", stage, exc_info=True)
             return
     declared_episodes = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE))
     report_episodes = curriculum.get("stance_report_episodes")
@@ -1019,7 +1019,7 @@ def _run_stance_probes(
     handoff = select_handoff_checkpoint(model_dir)
     if handoff is None:
         logger.warning(
-            "Stance probes skipped for stage %s: no checkpoint in %s has its matched _vecnorm.pkl",
+            "Hold probes skipped for stage %s: no checkpoint in %s has its matched _vecnorm.pkl",
             stage,
             model_dir,
         )
@@ -1096,7 +1096,7 @@ def _run_stance_probes(
         try:
             run_probe()
         except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
-            logger.warning("Stance probe (%s) failed for stage %s", label, stage, exc_info=True)
+            logger.warning("Hold probe (%s) failed for stage %s", label, stage, exc_info=True)
 
 
 def _probe_cutoffs(raw: Any, *, warn: bool = True) -> list[float]:
@@ -1185,7 +1185,7 @@ def declared_stance_probes(curriculum: Mapping[str, Any]) -> tuple[str, ...]:
     names a positive speed (:func:`_probe_speeds`), and the heading probe is due
     (``stance_report.declares_heading_probe``: a finite non-zero
     ``stance_probe_spawn_yaw_deg``, never under the six-heading certificate, whose
-    gate judged every heading).  Empty for a stage whose gate is no stance kind
+    gate judged every heading).  Empty for a stage whose gate is no hold kind
     (``gate_schema.STANCE_GATE_KINDS``): it rolls no certification report, so
     nothing is probed.  :func:`_run_stance_probes` calls every writer and each
     writer's own switch decides (a value that is not a number is logged there);
@@ -1521,9 +1521,9 @@ def _write_heading_probe(
 ) -> None:
     """Re-roll the policy and the statue from spawns turned about vertical; write stance_heading_probe.{txt,json}.
 
-    Report only (decision D-D27).  The stance stage always spawns facing +x,
-    so nothing in the v2 gate can see a stance that reads its world heading;
-    both physics-r8 trex stances fell when spawned 90 degrees off, where the
+    Report only (decision D-D27).  The hold stage always spawns facing +x,
+    so nothing in the v2 gate can see a hold that reads its world heading;
+    both physics-r8 trex hold policies fell when spawned 90 degrees off, where the
     statue stands.  Each offset is rolled twice -- the animal turned alone,
     and with the episode's reference heading (only a world-frame observation
     would then differ: every plant declares the elliptic friction cone, and
@@ -1805,7 +1805,7 @@ def admitted_stance_v2_stage_result(
         if stance_v2_report_refusals(curriculum, stance_report, stage=stage, stage_dir=stage_dir):
             return {}
     except Exception:  # noqa: BLE001 - a copy of the numbers must never cost the artifacts
-        logger.warning("Stage %s stance report could not be re-checked for its numbers", stage, exc_info=True)
+        logger.warning("Stage %s hold report could not be re-checked for its numbers", stage, exc_info=True)
         return {}
     return stance_v2_stage_result(stance_report)
 
@@ -1855,7 +1855,7 @@ def _apply_stage_gate(
     because the alternative is what actually happened:
     each caller kept a private checklist, the notebook's drifted out of step
     with ``gate_kind``, and run ``20260802_203215`` recorded
-    ``publication_gate_passed = True`` beside a ``GATE: FAIL`` stance report
+    ``publication_gate_passed = True`` beside a ``GATE: FAIL`` hold report
     and advanced to stage 2 on it.
 
     Sets ``gate_passed``, ``publication_gate_passed`` and ``gate_failures``;
@@ -1879,7 +1879,7 @@ def _apply_stage_gate(
             # frozen gate_resolution.json plus the pushed panel's per-seed
             # successes; forwarding both is what makes the frozen gate
             # REACHABLE from this shared entry point (gap review EE2 — before
-            # this, every recovery verdict was the fail-closed no-stage_dir
+            # this, every recover verdict was the fail-closed no-stage_dir
             # refusal, regardless of any frozen resolution on disk).
             stage_dir=stage_dir,
             recovery_successes_by_seed=recovery_successes_by_seed,
@@ -1901,7 +1901,7 @@ def _apply_stage_gate(
     from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 
     if curriculum.get("gate_kind") == STANCE_GATE_V2_KIND:
-        # The same for the floor-truth stance gate: the clean count, the
+        # The same for the floor-truth hold gate: the clean count, the
         # panel size, the bound and the statue's reference reward travel with
         # the verdict into gate_verdict.json's stage_result -- copied only
         # from a report the judge admits (scored as v2, under this gate and
@@ -2114,7 +2114,7 @@ def evaluate_stage_checkpoints(
     )
 
     # The SELECTED checkpoint: next-stage loading, the evidence CSV below, the
-    # replay video, and the stance gate report must all describe the same
+    # replay video, and the hold gate report must all describe the same
     # policy. `select_handoff_checkpoint` is the one selector they share --
     # the notebook used to carry a private copy of the preference order, which
     # is how the replay ended up showing `best_model` while
@@ -2580,7 +2580,7 @@ def _record_stage_replays(
 
         final_path = model_dir / f"{stage_label(stage)}_final"
         final_vecnorm_path = str(final_path) + "_vecnorm.pkl"
-        # Every model's stance and recovery replays share the same views and
+        # Every model's hold and recover replays share the same views and
         # per-frame CSV. Framing follows each model's camera size; the old
         # T. rex distance stays compatible with its existing comparisons.
         replay_diagnostics = stage in (1, "hold", "recover")

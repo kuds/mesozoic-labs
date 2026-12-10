@@ -1,4 +1,4 @@
-"""Score a saved checkpoint against its stage's stance gate (``hold_quality/v1``, ``/v2`` or the heading certificate).
+"""Score a saved checkpoint against its stage's hold gate (``hold_quality/v1``, ``/v2`` or the heading certificate).
 
 Answers one question: **would this policy advance?** It rolls the checkpoint
 on the stage's own configured environment, reduces the episodes with the same
@@ -14,7 +14,7 @@ prints is what the curriculum would decide.
 It also covers the case the training loop cannot: **an already-finished run**.
 Run ``20260801_203206`` completed stage 1 under the old ``reward_and_length/v1``
 gate and advanced on reward 2313.2 and length 1000 -- both of which a
-zero-action statue clears.  Whether it would have passed the stance gate is a
+zero-action statue clears.  Whether it would have passed the hold gate is a
 question only a rollout can answer, and the checkpoint is a 4 MB binary that
 lives next to the run, not in the repository.
 
@@ -161,7 +161,7 @@ def hold_source_report(path: "str | Path") -> dict[str, Any]:
     """The report ``--hold-from-report`` takes the constant from: the file at *path*, as the hold reads it.
 
     A ``stance_gate_report.json`` is itself; a six-heading certificate
-    (``stance_heading_report.json``, the only stance report a stage that
+    (``stance_heading_report.json``, the only hold report a stage that
     declares ``hold_quality_heading/v1`` writes) keeps its action
     statistics per heading, so it is read as its 0 deg cell
     (:func:`heading_zero_panel`), the panel at the training heading.
@@ -284,8 +284,8 @@ def main() -> int:
         default=None,
         help="Comma-separated spawn headings in degrees, e.g. -90,-45,45,90: re-roll the policy and the "
         "zero-action statue with the spawn turned about vertical by each (the animal alone, and with the "
-        "reward's reference heading), beside an unturned control. REPORT ONLY: the stance stage "
-        "always spawns facing +x, so the v2 gate never sees a stance that reads its world heading (the "
+        "reward's reference heading), beside an unturned control. REPORT ONLY: the hold stage "
+        "always spawns facing +x, so the v2 gate never sees a hold policy that reads its world heading (the "
         "six-heading certificate, D-D32, does, on the stages that declare it).",
     )
     parser.add_argument(

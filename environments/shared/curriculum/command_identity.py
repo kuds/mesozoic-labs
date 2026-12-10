@@ -3,7 +3,7 @@
 Every observation ends with the 3-wide command (``command_frame``), emitted
 pre-scaled to [-1, 1].  Its ``VecNormalize`` statistics are held at mean 0 /
 variance 1 in every stage, so a normalised command is the raw command and
-means the same to the stance (where it is always zero), the walk and every
+means the same to the hold (where it is always zero), the locomote stage and every
 follow node, and a warm start between two live stages is an exact
 continuation.  No ``VecNormalize`` subclass is pickled for it (decision D-D3
 deleted the pilots' one): the sidecar stays a stock ``VecNormalize``, and the
@@ -22,7 +22,7 @@ Where the statistics move and where they are written, and how each is held:
   one update away from identity; under ``"none"`` the command is exactly 0
   and normalises to exactly 0 either way, and under a live mode the
   difference is at most about ``n_envs / count`` (0.6 on a fresh normaliser's
-  first step, below 1e-6 once a stance's count is carried).
+  first step, below 1e-6 once a hold's count is carried).
 * The terminal observation of an env that finished at that step is
   normalised by ``step_wait`` with the same updated statistics and read by
   the algorithm AFTER the callbacks: an off-policy algorithm (SAC) stores

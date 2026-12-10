@@ -90,7 +90,7 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     alt: 'Feathered Velociraptor with a long, low snout, folded arms and a raised sickle claw on each foot',
     detailLabel: 'Tail control', detail: '4 actuators',
     studies: {
-      hold: {title: 'Balance on two feet', description: 'The stance test checks how each foot bears weight when the same animal faces six different directions.'},
+      hold: {title: 'Balance on two feet', description: 'The hold test checks how each foot bears weight when the same animal faces six different directions.'},
       locomote: {
         title: 'Place each foot',
         description: 'Watch the two long toes land as the sickle claw stays raised. The bars show when each foot carries weight.',
@@ -158,7 +158,7 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
       },
     },
     studies: {
-      hold: {title: 'Settle onto both feet', description: 'The stance test checks that the foot pads and toes share the load without hopping or tipping onto an edge.'},
+      hold: {title: 'Settle onto both feet', description: 'The hold test checks that the foot pads and toes share the load without hopping or tipping onto an edge.'},
       recover: {title: 'Regain balance', description: 'In this pilot task, calibrated pushes from a random horizontal direction, about every two seconds, test how the standing model responds.'},
       locomote: {title: 'Walk upright', description: 'The model advances on its hind feet while keeping the rest of its body clear of the floor.'},
     },
@@ -175,7 +175,7 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
       alt: '60 cm Triceratops robot model with a frilled head, an open chassis and four legs on rounded soles',
       detailLabel: 'Leg drives', detail: '12 servos',
       studies: {
-        hold: {title: 'Stand on four soles', description: 'The stance check turns the whole scene to six headings and asks, at each, that all four feet stay down and share the load without hopping, sliding or holding a drive at its limit.'},
+        hold: {title: 'Stand on four soles', description: 'The hold check turns the whole scene to six headings and asks, at each, that all four feet stay down and share the load without hopping, sliding or holding a drive at its limit.'},
         locomote: {title: 'Follow one command', description: 'Each trial gives the robot one command: walk forward at up to 0.15 m/s, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as anything but a sole touches the floor.'},
       },
     },

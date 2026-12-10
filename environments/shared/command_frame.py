@@ -148,8 +148,8 @@ def hold_command_identity(obs_rms: Any) -> bool:
 
     Decision D-D60: the slice is held at identity in every stage, so a
     normalised command is the raw, pre-scaled command (``x / sqrt(1 + eps)``
-    rounds back to ``x`` in float32) and means the same to the stance, the
-    walk and every follow node.  The scalar ``count`` is shared by every dim
+    rounds back to ``x`` in float32) and means the same to the hold, the
+    locomote node and every follow node.  The scalar ``count`` is shared by every dim
     and left untouched, so the other dims' statistics are exactly as they
     were.  Under ``"none"`` the command is constant zero and normalises to
     zero under any statistics with mean 0, so holding the slice changes no

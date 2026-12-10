@@ -1,6 +1,6 @@
 """Head posture and hip roll per evaluation episode, on a floor-truth :class:`.recorder.EpisodeTrace`: report-only.
 
-The stance gate reads the feet, the floor forces, the tilt of the soles and
+The hold gate reads the feet, the floor forces, the tilt of the soles and
 the saturation of the commands.  It does not read where the head is: on T.
 rex physics r10 the walking parent of stance3 passed 37 of 40 of the v2 gate
 zero-shot with its head tip down from 1.24 to 0.61 m and its neck pitched

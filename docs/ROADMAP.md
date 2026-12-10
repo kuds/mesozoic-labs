@@ -11,6 +11,17 @@ Legend: `[x]` done | `[-]` in progress | `[ ]` not started
 > [species catalog](SPECIES_CATALOG.md#training-results), backed by versioned result summaries,
 > is the public source for provenance-labelled historical results and current stage budgets.
 
+> **Update (2026-12-10, decision D-D82):** the behaviors took their role names. The recipe labels
+> `stance` and `walk` are `hold` and `locomote` (`recover` is unchanged); the stage ids `stance`,
+> `locomotion` and `recovery` are `hold`, `locomote` and `recover`, with their config files, run
+> folders (`01_hold`, `02_recover`, `03_locomote`, or `02_locomote` with no recover stage) and
+> `ancestors/<id>/` records; and the gate kinds `stance_quality/v1`, `/v2`,
+> `stance_quality_heading/v1` and `recovery_quality/v1` are `hold_quality/v1`, `/v2`,
+> `hold_quality_heading/v1` and `recover_quality/v1`. The `command_tracking/v1` profiles `walk`
+> and `follow` keep their names. Where this roadmap names the old ones it records the names of
+> their dates; the old names are refused naming the new ones, and results saved under them do not
+> resolve. Phase 3's Stegosaurus curriculum, not yet started, uses the new names.
+
 ---
 
 ## Progress Summary
@@ -513,7 +524,7 @@ Deepen the RL capabilities and expand the species roster.
     - Slow, deliberate quadrupedal gait — emphasis on stability over speed
   - **Curriculum (3 stages):**
     1. **Balance** — learn stable stance with a rear-biased load distribution
-    2. **Locomotion** — slow quadrupedal walking with turning/pivoting emphasis
+    2. **Locomote** — slow quadrupedal walking with turning/pivoting emphasis
     3. **Tail Defense** — detect approaching threat, pivot to orient rear
        toward threat, swing thagomizer for contact (defensive strike bonus)
   - **What makes it different from Brachiosaurus:**

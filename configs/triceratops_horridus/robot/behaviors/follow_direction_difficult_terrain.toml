@@ -1,8 +1,8 @@
 # Triceratops Robot: heading and speed commands across randomized terrain families
-# Supported SB3/PPO behavior, one of main's own command tasks (decision D53), inert until a committed walk can
-# parent it (decision D-D62 (17)). Parent resolves through ../stages.toml; frame_skip, timestep and the
-# feature block come from the walk's [env], which train_behaviors.read_recipe copies under this one.
-# The command contract is the walk's (cruise 0.15 m/s, speed_scale 0.225, decision D51); the terrain is
+# Supported SB3/PPO behavior, one of main's own command tasks (decision D53), inert until a committed locomote run
+# can parent it (decision D-D62 (17)). Parent resolves through ../stages.toml; frame_skip, timestep and the
+# feature block come from the locomote stage's [env], which train_behaviors.read_recipe copies under this one.
+# The command contract is the locomote stage's (cruise 0.15 m/s, speed_scale 0.225, decision D51); the terrain is
 # scaled to the 0.319 m torso height and the 0.66 m footprint radius (design record §8.7).
 [behavior]
 name = "follow_direction_difficult_terrain"

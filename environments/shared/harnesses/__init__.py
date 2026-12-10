@@ -1,4 +1,4 @@
-"""Hand-run harnesses behind the species scripts, the digest snapshot and the recovery gate.
+"""Hand-run harnesses behind the species scripts, the digest snapshot and the recover gate.
 
 The first three below are the implementations behind ``scripts/test_env.py``,
 ``scripts/test_actuators.py``, and ``scripts/view_model.py`` for every
@@ -25,9 +25,9 @@ them.
   committed as ``configs/digest_snapshot.generated.txt``, which the
   plant-contract CI job checks with ``--check``; a change that moves a digest
   on purpose regenerates it with ``--write`` (D-D22; see its ``--help``)
-* :mod:`~environments.shared.harnesses.freeze_recovery_gate` — the recovery
+* :mod:`~environments.shared.harnesses.freeze_recovery_gate` — the recover
   stage's gate-resolution producer (plan P5): rolls the null panels and
-  writes the frozen ``gate_resolution.json`` that the recovery gate reads
+  writes the frozen ``gate_resolution.json`` that the recover gate reads
 * :mod:`~environments.shared.harnesses.recovery_offdist_panel` — re-rolls the
   recovery panels on and off the training distribution, to probe the frozen
   record

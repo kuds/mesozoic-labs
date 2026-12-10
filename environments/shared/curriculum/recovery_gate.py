@@ -1,4 +1,4 @@
-"""The recovery gate statistic: ``recover_quality/v1`` (stage 1b, W4).
+"""The recover gate statistic: ``recover_quality/v1`` (stage 1b, W4).
 
 What it certifies (STAGE1_SPLIT_PLAN §3.4): not survival under pushes but
 **per-shove recovery** — after each scheduled push the body re-enters a
@@ -9,7 +9,7 @@ one-sided 95% lower confidence bound on the episode success probability.
 
 Why an exact binomial bound: recovery success is a genuine binary event
 per episode (unlike stance duty, which is continuous), so the Student-t
-machinery the stance gate uses is the wrong shape here.  The bounds are
+machinery the hold gate uses is the wrong shape here.  The bounds are
 exact Clopper-Pearson, computed scipy-free by bisection on the binomial
 tail; the split plan's own pinned figures are the regression tests
 (LCB95 of 34/40 = 0.72526; one-sided 95% upper bound of 0/40 = 7.216%).
@@ -22,7 +22,7 @@ schedule PRF guarantees the nulls saw identical pushes, so the difference
 isolates control.
 
 The thresholds were provisional until the P3/P5 calibration runs measured
-the finalized pushed task; since 2026-08-28 the trex recovery config
+the finalized pushed task; since 2026-08-28 the trex recover config
 (configs/tyrannosaurus_rex/anatomical/recover.toml) declares ``recover_quality/v1`` at measured
 values, and the resolver's (W5) frozen null panels supply the paired
 criterion this gate consumes.  Everything fails closed: NaN or
@@ -111,7 +111,7 @@ def paired_difference_lcb(differences: Sequence[float]) -> float:
 
     The paired policy-minus-null success differences share seeds and push
     schedules, so this bounds the CONTROL contribution.  Uses the same
-    tabulated one-sided t95 quantile as the stance gate; NaN (fail-closed)
+    tabulated one-sided t95 quantile as the hold gate; NaN (fail-closed)
     when fewer than two pairs exist or any difference is non-finite.
     """
     n = len(differences)
@@ -173,7 +173,7 @@ class RecoveryGateThresholds:
     ``min_paired_success_delta_lcb`` is optional (None disables) because it
     needs the frozen null panels the resolver (W5) provides; with the
     resolver's frozen null panels it is the authoritative criterion per the
-    split plan (each species' recovery config declares its value).
+    split plan (each species' recover config declares its value).
     """
 
     min_recovery_success_lcb: float

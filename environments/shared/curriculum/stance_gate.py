@@ -1,4 +1,4 @@
-"""The stance-quality advancement gate: per-episode metrics and its bound.
+"""The hold-quality advancement gate: per-episode metrics and its bound.
 
 Stage 1a cannot be gated on return.  On stage 1 as configured the zero-action
 statue is the *global optimum* -- it collects 3271.8 of a theoretical 3350
@@ -7,7 +7,7 @@ policy pays both.  So a policy's realistic ceiling sits *below* the statue's
 score and no reward threshold admits a competent policy while excluding a
 passive one.  See docs/STAGE1_SPLIT_PLAN.md section 2.3.1.
 
-This module supplies the replacement: a gate on **physical stance quality**,
+This module supplies the replacement: a gate on **physical hold quality**,
 which does not rescale when a reward weight changes.
 
 What the gate is for
@@ -45,7 +45,7 @@ Three parts, adopted 2026-08-01:
    scheduler hysteresis ONLY.  Re-running a deterministic panel is not
    statistical replication.
 2. **The load-bearing bound** -- a one-sided 95% *upper* confidence bound on
-   mean unsupported duty.  This is what actually certifies stance quality.
+   mean unsupported duty.  This is what actually certifies hold quality.
 3. **Confirmation** -- one predeclared held-out panel at n ~ 100-180 for the
    binary full-horizon event, run once a candidate qualifies.  That step is
    offline and deliberately lives outside this module.
@@ -134,9 +134,9 @@ _T95_BY_DOF: tuple[tuple[float, float], ...] = (
 _Z95 = 1.6449
 
 
-#: The panel size a stance-gated stage is judged on when its ``[curriculum]``
+#: The panel size a hold-gated stage is judged on when its ``[curriculum]``
 #: omits ``min_eval_episodes``: the publication panel (seeds 3042-3081, section
-#: 2.3.1 above).  Every stance-path reader of the key resolves an omitted value
+#: 2.3.1 above).  Every hold-path reader of the key resolves an omitted value
 #: to this one number; the SB3 :class:`~environments.shared.curriculum.manager.StageThreshold`
 #: keeps its own, different default.
 DEFAULT_MIN_EVAL_EPISODES_STANCE: int = 40
@@ -166,12 +166,12 @@ class StanceGateThresholds:
         The three criteria -- ``min_full_horizon_fraction``,
         ``max_unsupported_duty`` and ``max_unsupported_duty_ucb`` -- are
         required by default and a missing one raises ``KeyError``: the gate
-        schema demands all three of a stance-gated stage, and a consumer that
+        schema demands all three of a hold-gated stage, and a consumer that
         scores the gate must not invent them.
 
-        ``require_criteria=False`` is the stance gate *report's* convention:
+        ``require_criteria=False`` is the hold gate *report's* convention:
         ceilings default to ``+inf`` and floors to ``0.0`` so a stage that does
-        not gate on stance still produces a readable report rather than a
+        not gate on hold quality still produces a readable report rather than a
         spuriously strict one -- ``0.0`` would be the tightest possible
         ceiling, not "absent".
 
@@ -296,7 +296,7 @@ def stance_panel_from_episode_duties(
             matched **positionally**, so a mismatch does not merely lose data
             -- it pairs each duty with the wrong episode's length, and the
             gate then certifies a short sample while reporting the full panel
-            size.  Measured: 40 lengths against 5 duties certified stance
+            size.  Measured: 40 lengths against 5 duties certified hold
             quality from 5 episodes and passed.  Loud, because a silent
             truncation here reads as "40 episodes agreed".
     """
@@ -306,7 +306,7 @@ def stance_panel_from_episode_duties(
     reward_list = list(episode_rewards)
     if len(duty_list) != n or len(reward_list) != n:
         raise ValueError(
-            "stance panel inputs must be positionally aligned: got "
+            "hold panel inputs must be positionally aligned: got "
             f"{n} episode_lengths, {len(duty_list)} episode_duties, "
             f"{len(reward_list)} episode_rewards"
         )
@@ -383,7 +383,7 @@ def evaluate_stance_gate(
 
     # The bound must rest on at least as many episodes as the survival
     # requirement implies the panel should have produced. Without this a panel
-    # reporting 40 episodes while supplying 5 duties certified stance quality
+    # reporting 40 episodes while supplying 5 duties certified hold quality
     # from those 5 and still cleared the panel-size check on the 40.
     min_duty_episodes = required_duty_episodes(thresholds.min_eval_episodes, thresholds.min_full_horizon_fraction)
     if panel.n_duty_episodes < min_duty_episodes:

@@ -51,7 +51,7 @@ from environments.shared.result_bundle import read_bundle_status
 from environments.shared.species_names import add_model_id_argument, model_display_name, parsed_model_ids
 
 #: Legacy stage numbers this script accepts; files resolve via the manifest.
-#: 1 stance, 2 locomotion.  3 (the hunt) resolves to no stage since decision D-D59.
+#: 1 hold, 2 locomote.  3 (the hunt) resolves to no stage since decision D-D59.
 KNOWN_STAGES = frozenset({1, 2})
 
 #: The models scored when no ``--model-id`` is given: the panel this tool has
@@ -210,12 +210,12 @@ def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool)
 
 
 def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, episodes: int, seed: int) -> dict:
-    """The stance gate's verdict on the statue, for a stage that declares a stance kind.
+    """The hold gate's verdict on the statue, for a stage that declares a hold kind.
 
-    A stance gate is the opposite of a reward gate here: the statue is the
-    quality ceiling a stance policy must MATCH, not a floor to beat
+    A hold gate is the opposite of a reward gate here: the statue is the
+    quality ceiling a hold policy must MATCH, not a floor to beat
     (``curriculum/stance_gate.py``), so the check is that the statue PASSES
-    the gate as configured -- the acceptance check every stance TOML needs,
+    the gate as configured -- the acceptance check every hold TOML needs,
     and for ``hold_quality/v2`` the >= 37/40-clean check on its declared
     bars.  The verdict is ``reporting.stance_report.build_stance_gate_report``
     with ``zero_action=True`` on the same seeds, so it is the one the
@@ -276,10 +276,10 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
     or score) -- a rewrite with a new time alone changed a declared file of a ``partial`` bundle.  Every file is
     written atomically.
 
-    A stage that declares a stance kind (``gate_schema.STANCE_GATE_KINDS``) is judged by the stance gate's own
+    A stage that declares a hold kind (``gate_schema.STANCE_GATE_KINDS``) is judged by the hold gate's own
     verdict on the statue (:func:`statue_stance_verdict`), recorded under ``stance_gate``, rather than by its
     reward RAIL -- which the statue clears by design, so the old reading printed "FAILS — a statue clears this
-    gate" for every stance stage while saying nothing about the stance criteria.
+    gate" for every hold stage while saying nothing about the hold criteria.
     """
     results: dict[ModelId, dict] = {}
     for name in model_ids:
@@ -297,12 +297,12 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
 
         # A gate only means something if it sits above the floor a statue reaches.
         if stance_gate is not None:
-            # ...except a stance gate, which the statue must PASS: it is the
+            # ...except a hold gate, which the statue must PASS: it is the
             # quality ceiling, and a gate that refuses it is miscalibrated.
             verdict = (
-                "OK — the statue passes the stance gate"
+                "OK — the statue passes the hold gate"
                 if stance_gate["passed"]
-                else "CHECK GATE — the stance gate refuses the statue"
+                else "CHECK GATE — the hold gate refuses the statue"
             )
         elif gate is None:
             verdict = "NO GATE"
@@ -363,7 +363,7 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
     ]
     if any("stance_gate" in r for r in results.values()):
         lines.append(
-            "A stance-gated stage is the exception: the statue is its quality ceiling and must PASS the stance gate."
+            "A hold-gated stage is the exception: the statue is its quality ceiling and must PASS the hold gate."
         )
     report_text = "\n".join(lines)
     print(report_text)

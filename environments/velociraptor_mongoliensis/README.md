@@ -93,9 +93,9 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains stance, then locomotion, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The strike that followed locomotion was removed with every hunt node (decision D-D59). To reuse the
-certified stance of an earlier run and train only what is missing:
+It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
+stage config. The strike that followed the locomote stage was removed with every hunt node (decision D-D59). To
+reuse the certified hold of an earlier run and train only what is missing:
 
 ```bash
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
@@ -103,16 +103,16 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 ```
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "velociraptor_mongoliensis"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"stance"` or `"walk"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"` or `"locomote"`. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
 
 Species notes:
 
-- **Stance.** The stance passes on a stance-quality check of the floor forces under each foot, rolled at six headings
+- **Hold.** The hold passes on a hold-quality check of the floor forces under each foot, rolled at six headings
   after the stage ends, not on reward. The catalog entry lists its bars.
-- **Measured constants.** Several stance constants are measured on the zero-action model: the settled pitch that the
+- **Measured constants.** Several hold constants are measured on the zero-action model: the settled pitch that the
   posture term centers on (`natural_pitch`), the settled tail and neck poses, and the starting action noise.
   `log_std_init = -2.30` in `hold.toml` gives σ 0.10, the edge of what the standing model survives: it holds 40/40
   episodes up to σ 0.09 and 38/40 at σ 0.10 (`tests/test_anatomical_noise_tolerance.py`). Re-measure them after any
@@ -120,29 +120,29 @@ Species notes:
 
 ## Task and rewards
 
-The trained tasks are the stance and the walk; the strike, the hunt that followed the walk, was removed by decision
-D-D59. Its reward terms, its `strike_success` termination and its constructor arguments are gone from the code, and the
-model declares no success key. The prey sphere, its observation channels and the claws' prey-only collision went with
-it in policy interface r15 and physics r6, so the scene holds only the animal and the floor, and checkpoints of policy
-interface r14 or earlier no longer load. Under the stance the forward and heading terms measure along the heading the
-animal spawns with.
+The trained tasks are the hold and locomote stages; the strike, the hunt that followed the locomote stage, was removed
+by decision D-D59. Its reward terms, its `strike_success` termination and its constructor arguments are gone from the
+code, and the model declares no success key. The prey sphere, its observation channels and the claws' prey-only
+collision went with it in policy interface r15 and physics r6, so the scene holds only the animal and the floor, and
+checkpoints of policy interface r14 or earlier no longer load. Under the hold stage the forward and heading terms
+measure along the heading the animal spawns with.
 
-**The walk follows a live command** (decision D-D62); the stance runs no command. Each walk episode draws one request
-at reset and holds it for the whole 10 s episode: a forward cruise at 1.05-2.1 m/s along a heading up to 0.26 rad (15
-degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks the animal to stand
-still. The command is the observation's last three values. A Gaussian term pays tracking the commanded velocity and
-yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the walk sets to 0, and the terms
-that read a forward direction measure along the commanded heading. On a zero command a stand block
-(`[commands.stand_weights]`, 17 weights) pays the stance's reward weights, so zero means stand still, not march in
-place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M training steps.
-After training the walk is judged on its `command_tracking/v1` panel: the cruise family's survival and success bounds,
-the stand family's hold and the biped gait clause, with no flight cap since its cruise reaches Froude 0.82. The bars
-are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). The tracking term and the
-gate score a moving command on the trailing mean of the last 0.70 s, one stride of the reference walk (`[commands]
-tracking_window_s`, decision D-D64); at its own 0.257 m/s the reference walk clears the in-tolerance fraction and the
-speed ratio (quality 0.955, 0.785 a step on its own; at that command, inside the velocity tolerance, even the statue
-reads in tolerance), and one episode, seed 3045, falls at step 373 and its truncated trace also fails the lead-swap
-bar; the other 19 pass every bar. No gait has been measured
+**The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
+draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 1.05-2.1 m/s along a heading
+up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks
+the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the
+commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the locomote
+stage sets to 0, and the terms that read a forward direction measure along the commanded heading. On a zero command a
+stand block (`[commands.stand_weights]`, 17 weights) pays the hold stage's reward weights, so zero means stand still,
+not march in place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M
+training steps. After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's
+survival and success bounds, the stand family's hold and the biped gait clause, with no flight cap since its cruise
+reaches Froude 0.82. The bars are provisional, and no controller has yet passed the committed panel (decision D-D62
+(16)). The tracking term and the gate score a moving command on the trailing mean of the last 0.70 s, one stride of
+the reference walk (`[commands] tracking_window_s`, decision D-D64); at its own 0.257 m/s the reference walk clears
+the in-tolerance fraction and the speed ratio (quality 0.955, 0.785 a step on its own; at that command, inside the
+velocity tolerance, even the statue reads in tolerance), and one episode, seed 3045, falls at step 373 and its
+truncated trace also fails the lead-swap bar; the other 19 pass every bar. No gait has been measured
 in the commanded 1.05-2.1 m/s range (the reference walk runs at 0.257 m/s), and with no flight cap the staggered-hop
 risk of decision D-D61 (7) stays open (D-D62 (12)).
 
@@ -155,11 +155,13 @@ The main reward groups:
 
 - **Survival and posture:** an alive bonus, a posture term centered on the settled pitch, an optional nosedive
   penalty, and a fall penalty.
-- **Command tracking** (walk): the Gaussian of the velocity and yaw-rate errors against the command.
-- **Progress:** forward velocity along the spawn heading (the commanded heading on the walk), with optional backward,
-  drift, sideways, spin and speed penalties; the walk sets the forward, heading and sideways weights to 0.
-- **Stance quality** (the stance, and the walk's zero command): support under both feet, the home leg, tail and neck
-  poses, and penalties on floor impacts, airborne physics substeps, action jerk and commands held at their limits.
+- **Command tracking** (locomote): the Gaussian of the velocity and yaw-rate errors against the command.
+- **Progress:** forward velocity along the spawn heading (the commanded heading on the locomote stage), with optional
+  backward, drift, sideways, spin and speed penalties; the locomote stage sets the forward, heading and sideways
+  weights to 0.
+- **Hold quality** (the hold stage, and the locomote stage's zero command): support under both feet, the home leg,
+  tail and neck poses, and penalties on floor impacts, airborne physics substeps, action jerk and commands held at
+  their limits.
 - **Effort:** energy, action smoothness and tail stability.
 
 The weights are the `VelociraptorMongoliensisEnv` constructor defaults in `base_env.py`, overridden by the `[env]`
@@ -188,7 +190,7 @@ distal tail touching the floor. The thresholds are in `base_env.py`.
 - [Stage 1 basin investigation](../../docs/investigations/VELOCIRAPTOR_STAGE1_BASIN_INVESTIGATION.md): why actions
   are offsets from the home keyframe and the posture term is centered on the natural lean.
 - [Heading-free observations](../../docs/HEADING_INVARIANCE_DESIGN_2026_10.md): the design of the observation and of
-  the six-heading stance check.
+  the six-heading hold check.
 - [Direction following and terrain](../../docs/TRAIN_DIRECTION_AND_TERRAIN.md): the pilot behaviors in
   `configs/velociraptor_mongoliensis/anatomical/behaviors/`, trained by
   `python -m environments.shared.train_behaviors`.

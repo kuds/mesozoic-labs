@@ -100,8 +100,8 @@ export interface CommandToleranceOverride {
 }
 
 /**
- * A command_tracking/v1 stage's declared bars. The walk profile (every committed walk since decision D-D62) fills
- * the cruise and stand fields, the follow profile the follow fields; the other profile's read null.
+ * A command_tracking/v1 stage's declared bars. The walk profile (every committed locomote stage since decision D-D62)
+ * fills the cruise and stand fields, the follow profile the follow fields; the other profile's read null.
  */
 export interface CommandTrackingGate {
   profile: string;
@@ -411,7 +411,7 @@ interface RawStage {
     min_foot_load_share_statue_ratio?: number | null;
     // command_tracking/v1 (species_catalog._COMMAND_TRACKING_EXPORTED_KEYS): exported, declared or null, on a
     // stage that declares the kind and on no other, so optional here. Its gait clause shares
-    // max_foot_contact_fraction and max_phantom_support_fraction with the stance keys above.
+    // max_foot_contact_fraction and max_phantom_support_fraction with the hold keys above.
     profile?: string | null;
     min_cruise_episodes?: number | null;
     min_stand_episodes?: number | null;
@@ -885,7 +885,7 @@ export function formatHeadlineValue(metric: HeadlineMetric): string {
  * The one statistic that headlines a published result on the landing page.
  *
  * A schema-4 result headlines its primary deliverable's first gate-kind
- * metric (a walk its velocity; stance and recovery name the metric with no
+ * metric (a locomote stage its velocity; hold and recover name the metric with no
  * value until a later phase — decisions D-A9 and D-B15), and a provisional
  * primary — fewer certifying runs than the current config's
  * certification_seeds — says so with its count (plan §4.5, decision D-B11),

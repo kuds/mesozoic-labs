@@ -3,7 +3,7 @@
 ``hold_quality/v2``'s ``max_sole_cop_fore_aft`` keeps one number per
 episode, the worse pad's, unsigned.  A run that fails it says neither which
 foot nor which edge, nor when in training the posture formed (the T. rex
-stance run of 2026-10-11 failed it on 39 of 40 episodes with its right pad
+hold run of 2026-10-11 failed it on 39 of 40 episodes with its right pad
 on the toe edge, and its artifacts could not say where the left pad
 stood).  This module reduces the same trace, with the same normalization,
 per foot:

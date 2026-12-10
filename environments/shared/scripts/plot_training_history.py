@@ -21,7 +21,7 @@ replication judge's K3 criterion, never a verdict, and page
 ``17_exploration_k3`` draws K3's falls there beside the leg actuators' std
 (the JSON's ``exploration.leg_std_at_k3``).  The judge files are the report's
 only K3 source: without them page 17's K3 panel says so.  They are T. rex
-stance judges; no other model has one.  A run that is still training can be
+hold judges; no other model has one.  A run that is still training can be
 drawn from a copy of its stage directory at any point.
 
 Report only.  Nothing is written into a run: an ``--out`` inside any run

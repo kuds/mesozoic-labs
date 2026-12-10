@@ -1,7 +1,7 @@
 """Backfill ``gate_verdict.json`` for a stage directory judged before Phase A.
 
 Decision D-A6 (BEHAVIOR_RECIPES_PLAN §4.2): a stage directory written before
-the per-node verdict record existed — the certified T-Rex stance run
+the per-node verdict record existed — the certified T-Rex hold run
 ``20260810_145546``, every sweep trial — carries its verdict only in the
 run-level ``collected_results.csv`` / ``summary.json``, so ancestor reuse
 (``--trunk-from``, the notebook's ``TRUNK_FROM``) refuses it with a reason
@@ -15,7 +15,7 @@ evidence the directory already holds, through the one shared judge
   must state the gate being judged under: the judge reads the report's
   verdict off the panel it scored and re-derives nothing, so a report
   scored under other thresholds proves nothing about this gate and is
-  refused (a stance directory whose rail moved is re-judged through the
+  refused (a hold directory whose rail moved is re-judged through the
   notebook JUDGE branch / ``generate_stage_artifacts``, which measures a
   fresh panel under the current gate — never through ``--gate current``);
 * ``hold_quality/v2`` — from ``stance_gate_report.json`` too, and
@@ -55,7 +55,7 @@ evidence the directory already holds, through the one shared judge
 Every missing input is a refusal, never a default: a verdict re-derived
 from nothing would be exactly the pass-by-absence the record exists to
 prevent.  The verdict binds to the handoff pair ``select_handoff_checkpoint``
-picks NOW (robust_best_model, then best_model); the v1 stance report records
+picks NOW (robust_best_model, then best_model); the v1 hold report records
 no checkpoint path, so the tool cannot prove a v1 report scored that pair —
 it says so in the log (a v2 report records the digests, and is refused
 unless they are the pair's).  An existing verdict is never overwritten
@@ -77,9 +77,9 @@ re-judge-after-a-threshold-edit path for a directory that was never
 re-judged through the notebook, and digests that one.  Either way the
 verdict's ``gate`` names the block used, and either way the evidence must
 be re-scorable under that block: ``reward_and_length/v1`` is (the episode
-rows are re-aggregated), a stance report is not (see above).  Pre-D-A22
+rows are re-aggregated), a hold report is not (see above).  Pre-D-A22
 verdicts carry no ``gate_sha256`` and are refused by reuse rule 7;
-``--force`` re-derives them.  Recovery stays refused, so a recovery
+``--force`` re-derives them.  The recover gate stays refused, so a recover
 threshold edit forces a notebook re-roll of the node.
 
 Decision D-D33: the verdict names the model ``stage_config.json`` records.
@@ -119,7 +119,7 @@ SELECTED_EVIDENCE_CSV = "evaluation_selected.csv"
 GATE_SOURCES = ("recorded", "current")
 
 #: The thresholds ``reporting.stance_report`` records the panel was scored
-#: under.  A stance verdict is read off the report, so every one of these
+#: under.  A hold verdict is read off the report, so every one of these
 #: must state the gate the verdict is judged under.
 _STANCE_REPORT_THRESHOLD_KEYS = (
     "min_full_horizon_fraction",
@@ -372,7 +372,7 @@ def backfill_gate_verdict(
             stance_report, curriculum, report_path=stage_path / "stance_gate_report.json", stage_id=entry.id, gate=gate
         )
         logger.warning(
-            "The stance report records no checkpoint path; the verdict binds to the handoff pair selected now "
+            "The hold report records no checkpoint path; the verdict binds to the handoff pair selected now "
             "(%s). Confirm the report scored that checkpoint before trusting the backfill.",
             handoff_name,
         )
@@ -521,7 +521,7 @@ def _require_stance_report_scored_this_gate(
     stage_id: str,
     gate: str,
 ) -> None:
-    """Refuse a stance report that was not scored under the gate being judged under.
+    """Refuse a hold report that was not scored under the gate being judged under.
 
     ``evaluate_stage_gate`` reads a ``hold_quality/v1`` verdict off the
     report's ``passed`` and re-derives nothing, so the thresholds handed to

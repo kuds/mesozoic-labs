@@ -86,8 +86,8 @@ MODEL_TASK_LINEAGE_ATTRIBUTE = "mesozoic_task_lineage"
 LOAD_MODES = ("resume_same_stage", "initialize_next_stage")
 
 #: The backend string every stage task fingerprint is derived under
-#: (:func:`stage_task_fingerprint`): training, the reuse rule, the recovery
-#: freeze and calibration, and the widen tool all present it.  It enters
+#: (:func:`stage_task_fingerprint`): training, the reuse rule, the recover
+#: freeze, the recovery calibration and the widen tool all present it.  It enters
 #: every ``task_sha256``, so changing it moves every committed digest and
 #: strands every recorded one.
 FINGERPRINT_BACKEND = "stable-baselines3"
@@ -96,7 +96,7 @@ FINGERPRINT_BACKEND = "stable-baselines3"
 #: presentation, not task.  ``render_mode`` is the only such param across
 #: all five species constructors (``CompsognathusLongipesRobotEnv`` inherits
 #: ``CompsognathusLongipesEnv``'s, and ``CompsognathusLongipesAnatomicalEnv`` repeats it in
-#: full, its stance-quality reward kwargs added, because this helper reads
+#: full, its hold-quality reward kwargs added, because this helper reads
 #: defaults from the signature and a ``**kwargs`` pass-through would hide
 #: them; every other defaulted param shapes
 #: reward, termination, reset, horizon, or the push schedule, except
@@ -130,7 +130,7 @@ def inert_opt_in_env_kwargs(env_class: Any, effective: Mapping[str, Any]) -> lis
 
     A live command's stand block (``command_config.stand_weights``, decision
     D-D62) turns an option on as well: a switch the block pays at another
-    value than its off value is on, so a stance-only term that a walk's
+    value than its off value is on, so a hold-only term that a locomote stage's
     ``[env]`` leaves at 0 but its stand block pays hashes its kwargs (its
     tolerances, which the block runs at the ``[env]`` values).  Under
     ``command_mode = "none"`` there is no command config and nothing changes.
@@ -557,7 +557,7 @@ def validate_declared_parent(
 
     *declared_parent* ``None`` means *child_stage* is a root: a root accepts
     only a parent whose recorded stage is the node ITSELF (re-initialising
-    stance from an earlier stance run across a task change — the path a
+    the hold from an earlier hold run across a task change — the path a
     same-stage resume would refuse on the hash) and refuses any other node
     (decision D-A3).
 

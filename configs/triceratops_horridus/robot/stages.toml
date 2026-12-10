@@ -13,7 +13,7 @@ legacy_number = 1
 recipe = "hold"
 deliverable = true
 
-[[stages]]                       # the command-driven walk (D-D62), at a 0.15 m/s cruise (D51)
+[[stages]]                       # the command-driven locomote stage (D-D62), at a 0.15 m/s cruise (D51)
 id = "locomote"
 config = "locomote.toml"
 legacy_number = 2

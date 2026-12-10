@@ -1,7 +1,7 @@
 """Heading-free root observation frames: the ``bipedal-heading-free/v1`` and ``quadrupedal-heading-free/v1`` schemas.
 
 A policy that reads the root's world quaternion and world linear velocity
-can learn to depend on its world heading, which no stance criterion sees
+can learn to depend on its world heading, which no hold criterion sees
 (docs/HEADING_INVARIANCE_DESIGN_2026_10.md).  These schemas replace those
 blocks with quantities a rotation about world vertical leaves unchanged:
 

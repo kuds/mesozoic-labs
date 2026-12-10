@@ -254,7 +254,7 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
 
 5. **Add curriculum configs** (`configs/<species>/anatomical/`):
    - Create `hold.toml` and `locomote.toml`, each named by its stage
-     with no number (the hunt stage that once followed locomotion was
+     with no number (the hunt stage that once followed the locomote stage was
      removed by decision D-D59), plus `stages.toml` and the eleven
      behavior recipes under `behaviors/`, each with
      `[behavior] species = "<species>"` and `embodiment = "anatomical"`
@@ -362,15 +362,15 @@ until one is adopted (the maintainer's decision of 2026-11-26):
    embodiment's TOML (`extends` resolves only inside its own directory).
    Once steps 3 and 4 are in place (both tools accept only a model of the
    manifest), re-measure on the robot every number the stage files set from
-   a zero-action statue, such as a stance reward rail (`min_avg_reward`), a
-   walk's collapse floor reference (`collapse_peak_floor_reference`, beside
-   the `statue_constants_physics_revision` it was measured on, which
+   a zero-action statue, such as a hold reward rail (`min_avg_reward`), a
+   locomote stage's collapse floor reference (`collapse_peak_floor_reference`,
+   beside the `statue_constants_physics_revision` it was measured on, which
    `test_statue_constant_freshness.py` checks) and each bar their comments
    say was measured on the statue, on the 40-seed panel the stage files cite:
    `python -m environments.shared.scripts.zero_action_baseline --model-id <species> robot --episodes 40`
-   (with `--stage 2` it scores the walk, under its live command)
+   (with `--stage 2` it scores the locomote stage, under its live command)
    and `python -m environments.shared.scripts.stance_quality_baseline <reset_noise_scale> 40 --model-id <species> robot`,
-   with the robot stance file's `reset_noise_scale` (the tool's default is
+   with the robot hold file's `reset_noise_scale` (the tool's default is
    0.05; the notebook's zero-action preflight scores the same 40 episodes).
    Never copy the anatomical model's numbers (the Compsognathus
    robot's `hold.toml` still holds the anatomical reward target, as its
@@ -382,7 +382,7 @@ until one is adopted (the maintainer's decision of 2026-11-26):
    note that records which hardware revision `physics_revision` 1 is. A later
    hardware revision is a physics revision of this embodiment, not a new one.
 5. **A recovery calibration** `configs/<species>/robot/recovery_calibration.json`,
-   when the stage graph has a recovery stage, measured with
+   when the stage graph has a recover stage, measured with
    `python -m environments.shared.scripts.calibrate_recovery --species <species> --embodiment robot --output <file>`
    and assembled into the profile with
    `python -m environments.shared.scripts.assemble_recovery_profile`

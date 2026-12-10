@@ -1,8 +1,8 @@
 """Semantic stage identity: the per-model stage manifest, v2 (a DAG on ids).
 
 Why (STAGE1_SPLIT_PLAN §4, decided 2026-08-15): the T-Rex curriculum gains a
-real fourth stage — recovery — between stance and locomotion.  Renumbering
-(recovery becomes 2, locomotion 3, bite 4) would silently change what
+real fourth stage — recover — between hold and locomote.  Renumbering
+(recover becomes 2, locomote 3, bite 4) would silently change what
 "stage 2" and "stage 3" mean in every existing artifact, CSV, postmortem,
 and website page.  The manifest replaces renumbering with stable semantic
 IDs: a stage *is* its id, its display number is its position in the
@@ -11,8 +11,8 @@ is carried explicitly as a ``legacy_number``.
 
 The no-silent-renumbering guarantee, concretely: **an integer stage
 reference always means the legacy number**, never the manifest position.
-On the T-Rex, ``resolve(2)`` is locomotion today and stays locomotion after
-the manifest gives locomotion position 3; the recovery stage, having no
+On the T-Rex, ``resolve(2)`` is locomote today and stays locomote after
+the manifest gives locomote position 3; the recover stage, having no
 legacy number, is reachable only by its semantic ID.  New code should iterate
 ``manifest.stages`` in order (positions 1..N) instead of ``range(1, 4)``;
 old code and old artifacts keep meaning without translation.
@@ -32,8 +32,8 @@ are unchanged.  Each entry may declare three more keys:
   ``recover`` / ``locomote`` / ...).  A label resolves to its deepest
   deliverable in manifest order.  On every committed manifest ``hold`` is
   the hold node alone, ``recover`` the recover node (hold -> recover)
-  where a model has one (decision D-D35; before it the recovery node was
-  labelled ``stand`` too, so ``stand`` resolved to recovery on the T-Rex and
+  where a model has one (decision D-D35; before it the recover node was
+  labelled ``stand`` too, so ``stand`` resolved to recover on the T-Rex and
   both Compsognathus models), and ``locomote`` the locomote node, where every
   chain ends since the ``hunt`` nodes were removed (decision D-D59).  A
   label may equal a stage id only when it resolves to that stage, as
@@ -64,7 +64,7 @@ They coincide for the legacy trio only by coincidence.
 A v1 manifest reads bit-identically to before: the same entries and
 advancing trio, with ``warm_start_from`` derived as the previous advancing
 entry and ``deliverable`` set on the last advancing entry only
-(:func:`_derive_legacy_edges`).  Stance and walk become deliverables only
+(:func:`_derive_legacy_edges`).  Hold and locomote become deliverables only
 where a v2 file declares them.
 
 Every model (species, embodiment; decision D-D33) declares its manifest in
@@ -437,7 +437,7 @@ class StageManifest:
         bundle/catalog migration 2026-08-23).  This is NOT the publication
         vocabulary — that is :attr:`deliverables` (manifest v2) — and the two
         coincide for the legacy trio only by coincidence (plan §4.2
-        "Curriculum manager", §7 risk 1).  Recovery and every open id are
+        "Curriculum manager", §7 risk 1).  Recover and every open id are
         non-advancing by construction: they are judged post-stage, and a
         future stage that is numbered-but-non-advancing or
         semantic-but-advancing must revisit this property, not work around
@@ -830,8 +830,8 @@ def stage_dirname(model_id: ModelId, ref: "int | str") -> str:
       run directory is a snapshot); old runs keep their recorded layouts,
       and readers accept every generation (see
       ``stage_dir_candidates``). Deliberately NOT ``stage{position}``:
-      ``stage2`` already means locomotion to every pre-manifest artifact,
-      and a ``stage2_recovery`` directory would reintroduce through the
+      ``stage2`` already means locomote to every pre-manifest artifact,
+      and a ``stage2_recover`` directory would reintroduce through the
       filesystem exactly the renumbering hazard the manifest exists to
       prevent.
 

@@ -15,7 +15,7 @@
 #   recipe           the behavior label the node belongs to; a label resolves
 #                    to its deepest deliverable in manifest order. hold is
 #                    "hold" and recover "recover" (decision D-D35, before
-#                    which both were "stand", so "stand" meant recovery here;
+#                    which both were "stand", so "stand" meant recover here;
 #                    hold was "stand" until D-D38 and "stance" until D-D82,
 #                    both refused naming "hold"). A label may equal a stage id
 #                    only when it resolves to that stage.

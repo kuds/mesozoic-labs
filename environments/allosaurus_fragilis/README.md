@@ -93,8 +93,8 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species allosaurus_fragilis --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains stance, then locomotion, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. To reuse the certified stance of an earlier run and train only the walk:
+It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
+stage config. To reuse the certified hold of an earlier run and train only the locomote stage:
 
 ```bash
 python -m environments.shared.train --species allosaurus_fragilis --embodiment anatomical \
@@ -102,7 +102,7 @@ python -m environments.shared.train --species allosaurus_fragilis --embodiment a
 ```
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "allosaurus_fragilis"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"stance"` or `"walk"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"` or `"locomote"`. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
@@ -114,16 +114,17 @@ Species notes:
 
 ## Task and rewards
 
-The stance stage holds an upright posture on the feet. The locomotion stage, the walk, follows a live command
-(decision D-D62); the stance runs none. Each walk episode draws one request at reset and holds it for the whole 30 s
+The hold stage holds an upright posture on the feet. The locomote stage follows a live command (decision D-D62); the
+hold stage runs none. Each locomote episode draws one request at reset and holds it for the whole 30 s
 episode: a forward cruise at 0.175-0.35 m/s along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in
 about 15% of episodes, an exactly zero command, which asks the animal to stand still. A Gaussian term pays tracking
-the commanded velocity and yaw rate (weight 2.5) and replaces the forward term, which the walk sets to 0; on a zero
-command a stand block pays the stance's drift hold. The commanded speeds ramp from 0.25 of their end values to the
+the commanded velocity and yaw rate (weight 2.5) and replaces the forward term, which the locomote stage sets to 0;
+on a zero command a stand block pays the hold stage's drift hold.
+The commanded speeds ramp from 0.25 of their end values to the
 full range over the first 2M training steps. A cruise episode has an 8 m course along its commanded heading at reset:
 the environment reports `course_complete` on the step the pelvis has advanced 7.65 m along it (the course length less
 a 0.35 m tolerance) while at least one foot bears weight, and `success` from then on. It is an event, not a
-termination, and no gate criterion; a stand episode has no course. After training the walk is judged on its
+termination, and no gate criterion; a stand episode has no course. After training the locomote stage is judged on its
 `command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold and the biped
 gait clause with its flight cap. The bars are provisional, and no controller has yet passed the committed panel
 (decision D-D62 (16)). The reference walk sways within its stride, so the tracking term and the gate score a moving
@@ -135,7 +136,7 @@ window first reads in tolerance at about 3.5 s, after the 2.31 s allowance. Unde
 "none" the course runs along the spawn heading while the forward weight is positive and ends the episode. The finish
 is a line across the heading, so a sideways offset neither prevents nor causes it. Until policy interface r2 an
 invisible target sat 8 m ahead and the course ended within 0.35 m of it; the scene now holds only the animal and the
-floor. The stance deliverable is judged on supported standing instead; the catalog entry gives its definition.
+floor. The hold deliverable is judged on supported standing instead; the catalog entry gives its definition.
 
 The observation reads no world heading: it uses projected gravity and the root velocity in a gravity-aligned heading
 frame, beside the joint state, the pelvis gyro and accelerometer, one load channel per foot and the command, 41 values
@@ -147,10 +148,11 @@ The main reward groups:
 
 - **Support and posture:** an alive bonus and an upright-posture term at standing height, both paid only while a foot
   bears weight, and a fall penalty.
-- **Command tracking** (walk): the Gaussian of the velocity and yaw-rate errors against the command.
-- **Progress:** forward velocity along the spawn heading (the commanded heading on the walk), which the walk sets to
-  0.
-- **Drift** (stance, and the walk's zero command): a penalty on horizontal displacement from the starting point.
+- **Command tracking** (locomote): the Gaussian of the velocity and yaw-rate errors against the command.
+- **Progress:** forward velocity along the spawn heading (the commanded heading on the locomote stage), which the
+  locomote stage sets to 0.
+- **Drift** (hold, and the locomote stage's zero command): a penalty on horizontal displacement from the starting
+  point.
 - **Effort:** an energy penalty on the squared action.
 
 The weights are the `AllosaurusFragilisEnv` constructor defaults in [`base_env.py`](base_env.py), overridden by the
