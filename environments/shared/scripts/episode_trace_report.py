@@ -1,4 +1,8 @@
-"""Trace single episodes of a checkpoint step by step: per actuator, what the policy asks for and what the plant does.
+"""Trace single episodes of a checkpoint or the statue step by step: per actuator, and in balance.
+
+Per actuator: what the policy asks for and what the plant does.  In balance:
+the root's tilt, the centre of mass over the feet, the feet's loads and each
+leg joint's departure from home.
 
 Report only.  For each episode seed it rolls the checkpoint on its stage's own
 environment exactly as the stance judge does (the same reset seeds, frozen
@@ -14,6 +18,25 @@ of the command and the raw mean, the shares of window steps at
 the episode's return and length.  The library half is
 :mod:`environments.shared.reporting.episode_trace`.
 
+It also traces how an episode keeps or loses its balance, generic over
+models (the feet from the model's ``Morphology``).  After every actuator
+column, each step's CSV row ends with the root's pitch and roll
+(``root_pitch_deg``, + nose up; ``root_roll_deg``, + left side up), the
+whole animal's centre of mass less the feet's mean reference site along
+the heading and to the animal's left (``com_fore_aft_m``,
+``com_lateral_m``) and its velocity to the left (``com_lateral_vel_mps``,
+from consecutive steps' CoM; step 0 empty), each foot's touch sensors over
+the body weight (``<foot>_load_bw``) and its metatarsal pad's or sole's
+share of them (``<foot>_touch_share_pad``, the training ledger's
+classification; empty when the foot is unloaded), and each leg hinge's
+angle less its home angle (``<joint>_error_deg`` for hip pitch, hip roll,
+knee and ankle).  ``episode_trace.json`` adds, per episode, the spawn's
+root velocity fore-aft and to the left (m/s, the training ledger's spawn
+columns) and the first step at which any leg hinge is more than 6 degrees
+from home, with that hinge: the onset marker of the Velociraptor's traced
+slow falls to the left.  The existing columns and summary fields keep their
+names, order and values; the module docstring defines every new one.
+
 The default rollout is the judge's: the trace of ``--seed 3042`` is the first
 episode of the stance panel.  Two flags make it a probe instead, and the
 summary records both:
@@ -25,13 +48,20 @@ summary records both:
   constant, e.g. ``--hold tail_3_pitch_act=0``: the counterfactual, while the
   raw mean still says what the policy would have commanded.
 
-The output goes to ``--out-dir`` (default ``episode_trace_<checkpoint stem>``
-in the current directory), never into a run: a result bundle's manifest
-hashes every file under the run directory, so an ``--out-dir`` inside a run
-directory (the nearest ancestor holding ``provenance.json``), or inside the
-stage directory of the checkpoint or its statistics, is refused
-(``result_bundle.refuse_output_inside_run``, shared with
-``stance_gate_report.py``).
+``--zero-action`` traces the statue instead of a checkpoint: action 0 (the
+home control) on every step, as ``stance_gate_report.py --zero-action``
+rolls it, so ``--seed 3042`` is the first episode of the statue's panel.
+It takes no ``--model``, ``--vecnorm``, ``--stochastic``,
+``--allow-unnormalized`` or ``--allow-legacy-plant``; ``--hold`` still
+applies (a static hold on the statue).
+
+The output goes to ``--out-dir`` (default ``episode_trace_<checkpoint stem>``,
+or ``episode_trace_zero_action`` for the statue, in the current directory),
+never into a run: a result bundle's manifest hashes every file under the run
+directory, so an ``--out-dir`` inside a run directory (the nearest ancestor
+holding ``provenance.json``), or inside the stage directory of the checkpoint
+or its statistics, is refused (``result_bundle.refuse_output_inside_run``,
+shared with ``stance_gate_report.py``).
 
 Usage::
 
@@ -46,6 +76,16 @@ Usage::
         --species tyrannosaurus_rex --embodiment anatomical \\
         --model ... --vecnorm ... --seeds 3042,3059 \\
         --hold tail_3_pitch_act=0 --out-dir scratch/trace_s42_2.1M_hold0
+
+    # falls: a Velociraptor checkpoint's early ends on panel seeds 3063 and 3069, then the statue on them
+    python environments/shared/scripts/episode_trace_report.py \\
+        --species velociraptor_mongoliensis --embodiment anatomical \\
+        --model path/to/run/01_stance/models/stage1_1000000_steps.zip \\
+        --vecnorm path/to/run/01_stance/models/stage1_vecnormalize_1000000_steps.pkl \\
+        --seeds 3063,3069 --actuators hip --actuators ankle --out-dir scratch/falls_1M
+    python environments/shared/scripts/episode_trace_report.py \\
+        --species velociraptor_mongoliensis --embodiment anatomical \\
+        --zero-action --seeds 3063,3069 --out-dir scratch/falls_statue
 """
 
 from __future__ import annotations
@@ -85,9 +125,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     add_model_arguments(parser)
     parser.add_argument("--stage", type=int, default=1)
     parser.add_argument("--config", help="Explicit stage TOML path")
-    parser.add_argument("--model", required=True, help="Path to a saved SB3 checkpoint (.zip)")
+    parser.add_argument("--model", help="Path to a saved SB3 checkpoint (.zip); required unless --zero-action")
     parser.add_argument(
         "--vecnorm", help="Path to the checkpoint's VecNormalize .pkl (required unless --allow-unnormalized)"
+    )
+    parser.add_argument(
+        "--zero-action",
+        action="store_true",
+        help="trace the statue (action 0, the home control, on every step) instead of a checkpoint: a reference",
     )
     parser.add_argument(
         "--allow-unnormalized",
@@ -124,9 +169,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="NAME=VALUE",
         help="replace actuator NAME's command by VALUE (action units) on every step (repeatable): a probe",
     )
-    parser.add_argument("--out-dir", type=Path, help="Where to write (default: episode_trace_<checkpoint stem> here)")
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        help="Where to write (default: episode_trace_<checkpoint stem>, or episode_trace_zero_action, here)",
+    )
     args = parser.parse_args(argv)
     model_id = parsed_model_id(parser, args)
+    if args.zero_action:
+        named = [
+            flag
+            for flag, given in (
+                ("--model", args.model is not None),
+                ("--vecnorm", args.vecnorm is not None),
+                ("--stochastic", args.stochastic is not None),
+                ("--allow-unnormalized", args.allow_unnormalized),
+                ("--allow-legacy-plant", args.allow_legacy_plant),
+            )
+            if given
+        ]
+        if named:
+            parser.error(f"--zero-action traces the statue, which has no checkpoint: drop {', '.join(named)}")
+    elif args.model is None:
+        parser.error("pass --model, or --zero-action for the statue")
     seeds = _seeds(parser, args)
 
     from environments.shared.config import load_stage_config
@@ -145,7 +210,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             holds.append(ActuatorHold.parse(text))
         except ValueError as exc:
             parser.error(f"--hold: {exc}")
-    out_dir = args.out_dir if args.out_dir is not None else Path.cwd() / f"episode_trace_{Path(args.model).stem}"
+    stem = "zero_action" if args.zero_action else Path(args.model).stem
+    out_dir = args.out_dir if args.out_dir is not None else Path.cwd() / f"episode_trace_{stem}"
     try:
         # Before anything is loaded or rolled: a refused destination costs nothing.
         refuse_run_directory_output(out_dir, [args.model, args.vecnorm])
@@ -162,6 +228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             stochastic_seed=args.stochastic,
             allow_unnormalized=args.allow_unnormalized,
             allow_legacy_plant=args.allow_legacy_plant,
+            zero_action=args.zero_action,
         )
     except EpisodeTraceError as exc:
         # The CLI boundary is where a diagnosable failure becomes an exit status.
