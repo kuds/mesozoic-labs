@@ -821,9 +821,9 @@ How it ran:
     second sessions;
   - the resumes from 16,384 took 19 minutes for the six first sessions and 18 for the seven second sessions.
 
-  In each session that evaluates, most of the time is the handoff choice at its end. A session with one candidate
-  takes a minute or two: one that never evaluated, or arm A's fresh directory from 16,384, which saved no new best
-  model.
+  In each session with more than one candidate, most of the time is the handoff choice at its end. A session with
+  one candidate takes half a minute to two and a half: one that never evaluated, or arm A's fresh directory from
+  16,384, which saved no new best model.
 
 | Run | Algorithm, recipe | Policy | Optimizer | VecNormalize |
 |---|---|---|---|---|
@@ -841,8 +841,8 @@ Neither the evaluation, the periodic checkpoints nor the directory moves the wei
 
 - the 8,192-step first sessions gave the digests of their arm's 8,192-step run;
 - arm B's 16,384-step first sessions gave the same digests whether they evaluated or not;
-- arm B's two resumes from one checkpoint end on the same digests, since their first sessions wrote the same
-  checkpoint and VecNormalize bytes.
+- arm B's two resumes from one checkpoint end on the same digests, since their first sessions' checkpoints hold the
+  same weight and optimizer bytes, and their VecNormalize files are the same bytes.
 
 There were fifteen comparisons:
 
@@ -865,7 +865,8 @@ below, and the new code only adds fields:
   fields below.
 
 The differences that remain are ones a rerun of the same code shows, apart from the commit, which names each side's
-checkout. `identity_compare.py` names each with its reason:
+checkout. `identity_compare.py` lists each with its reason, apart from the run names, which it replaces before
+comparing:
 
 - SB3's `start_time`;
 - each episode's elapsed `t` in `ep_info_buffer` (its return and length are identical);
@@ -877,8 +878,9 @@ checkout. `identity_compare.py` names each with its reason:
 - `git_commit`, `duration_seconds` and `resumed_at` in `stage_config.json`, a resume's entry included;
 - `bank_build_seconds`;
 - the UTC time in the name of an in-place resume's `diagnostics.prior_<UTC>.npz` copy (the two copies are compared);
-- the names of the run directories, and of the runs a fresh-directory resume resumed from, in paths. The comparer
-  replaces each side's names on that side only, so a resume from the other side's parent would differ.
+- the run directories' names, in `progress.json`'s `stage_dir` and in load paths, and in a fresh-directory resume's
+  load path the name of the run it resumed from. The comparer replaces each side's names on that side only, so a
+  resume from the other side's parent would differ.
 
 The additions are part 7's. A fresh run gains 52 fields: 15 columns of `train_episodes.csv`, 14 of
 `eval_episodes.csv`, 16 keys of `gate_progress.npz`, `bank_ankle_side`, five keys of `progress.json` and
@@ -893,8 +895,9 @@ Other checks:
     evaluation record, diagnostics and gate file continue from the first session, and it wrote a two-session
     `sessions` history. From 16,384 in place, the run holds three evaluations.
   - With no evaluation record, the session history still continues from the interrupted directory's `progress.json`
-    (two sessions). The other records start again in the fresh directory, on both codes: the probe and the evaluation
-    record hold the resumed session's update alone, and the ledgers its rows. That is 62397966's behaviour, unchanged.
+    (two sessions). The other records start again in the fresh directory, on both codes: the probe holds the resumed
+    session's update alone, the evaluation record, diagnostics and gate file its evaluation, and the ledgers its rows.
+    That is 62397966's behaviour, unchanged.
   - Arm A's fresh directory from 16,384 saved no new best model: its one evaluation did not beat the seeded best. So
     its handoff had one distinct candidate and chose without a selection panel, on both codes.
   - Across the versions, the old file's ten rows at each carried update are kept, NaN at the four new rows. Its
@@ -911,13 +914,14 @@ Other checks:
     - the checkpoint hashes are those of the checkpoint each side resumed from;
     - `resumed_at` and the commit differ, as listed above;
     - the two `diagnostics.prior_<UTC>.npz` copies are identical bit for bit;
-    - the parent run's name in `run.load_path` and in the logs: the logs are identical once the run names are
-      replaced;
+    - the parent run's name in `run.load_path`, and the run names in the logs: the logs are identical once those
+      names are replaced;
     - `steps_per_s` is 8,192 over the session's wall clock;
     - the `start_time` of an in-place run's earlier zips is its first session's;
     - the resume entry's `hardware` is the addition above.
   - A third checker recompared the five fresh-directory comparisons from 8,192 byte for byte and found the same. It
-    recomputed every digest from the saved zips.
+    recomputed their policy and optimizer digests from the saved zips, and their VecNormalize digests from the
+    sidecars.
   - An audit of `compare_id.py`, this harness's predecessor, on the three fresh pairs found that its blind spots hid
     nothing.
   - Thirteen planted changes were each reported as real by `identity_compare.py`.

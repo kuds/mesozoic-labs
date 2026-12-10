@@ -5,9 +5,9 @@ commits carry). § numbers name the sections of `docs/investigations/VELOCIRAPTO
 
 **Built:** items 1-5 and 7, on 2026-12-10, as the plan's T1-T6 (its part 8, step 1). Each says so below, with its
 commits; part 7 of the plan names the new columns and keys. Items 6 and 8-10 are not built. The plan's identity check
-(part 8, step 3) passed the same day: seed 43 trains bit for bit as before, from scratch and across resumes, and the
-new code only adds fields. Apart from the Built bullets, this note describes the code before step 1, and its line
-numbers are of 40837eff.
+(part 8, step 3) passed the same day: seed 43's stance trains bit for bit as before, from scratch and across same-stage
+resumes, and the new code only adds fields. Apart from the Built bullets, this note describes the code before step 1,
+and its line numbers are of 40837eff.
 
 The largest gap is that the raptor's training and evaluation logs record nothing about where
 the load sits under each foot:
