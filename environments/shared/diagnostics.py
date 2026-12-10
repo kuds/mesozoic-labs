@@ -172,6 +172,9 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_stance_stagger",
         "reward_stance_cop_band",
         "reward_support_geom_coverage",  # Compsognathus stance shaping
+        # The velociraptor's opt-in pad-load term (arm C of its 2026-11 stance investigation), emitted only while
+        # pad_load_weight is above 0: gate_progress.npz records it per evaluation as term_pad_load.
+        "reward_pad_load",
         "reward_home_pose",  # Compsognathus
         "reward_total",
         # Not reward_tracking, the live command's tracking term (decision D-D60): it is one of the

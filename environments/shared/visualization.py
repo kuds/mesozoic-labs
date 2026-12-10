@@ -272,6 +272,7 @@ _REWARD_KEY_TO_CONFIG_WEIGHTS: dict[str, tuple[str, ...]] = {
     "reward_stance_stagger": ("stance_stagger_weight",),
     "reward_stance_cop_band": ("stance_cop_band_weight",),
     "reward_support_geom_coverage": ("support_geom_coverage_weight",),
+    "reward_pad_load": ("pad_load_weight",),
     "reward_smoothness": ("smoothness_weight",),
     "reward_heading": ("heading_weight",),
     "reward_lateral": ("lateral_penalty_weight",),

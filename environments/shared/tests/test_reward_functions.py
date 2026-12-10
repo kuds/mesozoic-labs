@@ -24,6 +24,7 @@ from environments.shared.reward_functions import (
     reward_head_clearance,
     reward_idle_penalty,
     reward_lean_aware_posture,
+    reward_pad_load,
     reward_posture,
     reward_soft_home_pose,
     reward_sole_flatness,
@@ -557,3 +558,42 @@ class TestSoftHomePoseBroadTail:
         _, _, q_far_n = reward_soft_home_pose(far, home, 0.1, 1.0)
         _, _, q_nearer_n = reward_soft_home_pose(nearer, home, 0.1, 1.0)
         assert abs(float(q_nearer_n) - float(q_far_n)) < 1e-6
+
+
+class TestPadLoadBand:
+    """``reward_pad_load``: the per-foot charge outside [lower, upper], linear to 1 at a share of 0 or 1."""
+
+    LOWER, UPPER = 0.25, 0.45
+
+    @staticmethod
+    def _definition(share: float, lower: float, upper: float) -> float:
+        """ARM_C_PLAN.md part 3's charge, written as the plan writes it."""
+        return max(min(max((lower - share) / lower, 0.0), 1.0), min(max((share - upper) / (1.0 - upper), 0.0), 1.0))
+
+    def test_the_band_charges_nothing_and_its_edges_are_inside(self):
+        shares = np.array([self.LOWER, 0.30, 0.35, self.UPPER])
+        _, charge = reward_pad_load(shares, self.LOWER, self.UPPER, 1.0)
+        assert charge.tolist() == [0.0, 0.0, 0.0, 0.0]
+
+    def test_the_charge_is_linear_to_one_at_a_share_of_zero_and_of_one(self):
+        _, charge = reward_pad_load(np.array([0.0, 0.125, 0.15, 0.725, 1.0]), self.LOWER, self.UPPER, 1.0)
+        np.testing.assert_allclose(charge, [1.0, 0.5, 0.4, 0.5, 1.0], rtol=0.0, atol=1e-15)
+        # Outside [0, 1] it stays at 1 (a smoothed share cannot leave [0, 1], but the clip is part of the definition).
+        _, beyond = reward_pad_load(np.array([-0.2, 1.3]), self.LOWER, self.UPPER, 1.0)
+        assert beyond.tolist() == [1.0, 1.0]
+
+    def test_it_is_the_plans_definition_bit_for_bit(self):
+        shares = np.concatenate([np.linspace(-0.1, 1.1, 2401), [self.LOWER, self.UPPER, np.nextafter(self.LOWER, 0.0)]])
+        for lower, upper in ((self.LOWER, self.UPPER), (0.20, 0.45), (0.30, 0.30), (0.1, 0.9)):
+            _, charge = reward_pad_load(shares, lower, upper, 1.0)
+            assert charge.tolist() == [self._definition(float(s), lower, upper) for s in shares]
+
+    def test_the_reward_is_the_weighted_mean_charge_and_the_same_with_the_feet_swapped(self):
+        rng = np.random.default_rng(20261210)
+        for right, left in rng.uniform(0.0, 1.0, (200, 2)):
+            reward, charge = reward_pad_load(np.array([right, left]), self.LOWER, self.UPPER, 1.2)
+            swapped, swapped_charge = reward_pad_load(np.array([left, right]), self.LOWER, self.UPPER, 1.2)
+            assert reward == swapped
+            assert swapped_charge.tolist() == charge[::-1].tolist()
+            assert reward == -1.2 * np.mean(charge)
+            assert -1.2 <= reward <= 0.0

@@ -67,6 +67,8 @@ Reward components:
       carriage; off by default)
     - Floor impact (summed foot force above a body-weight multiple, the excess
       capped) and airborne substeps, read per physics substep (off by default)
+    - Pad load (each metatarsal pad's share of its foot's load, averaged over
+      about half a second and priced outside a band; off by default)
     - Spin penalty (penalize pelvis angular velocity)
     - Heading alignment (facing the forward reference: the spawn's heading, or the commanded one)
     - Lateral velocity penalty (anti crab-walk)
@@ -89,6 +91,9 @@ from environments.shared.reward_functions import (
 )
 from environments.shared.reward_functions import (
     reward_bilateral_support as _reward_bilateral_support_pure,
+)
+from environments.shared.reward_functions import (
+    reward_pad_load as _reward_pad_load_pure,
 )
 from environments.shared.reward_functions import (
     reward_soft_home_pose as _reward_soft_home_pose_pure,
@@ -140,12 +145,26 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: the first three by the maintainer's decision of 2026-11-06, the neck
     #: home pose with the life-size plant (physics r5, the maintainer's
     #: decision of 2026-11-08); locomotion and the behaviors leave all four
-    #: off.
+    #: off.  The pad-load term (arm C of the 2026-11 stance investigation,
+    #: docs/investigations/velociraptor_stance_2026_11/ARM_C_PLAN.md part 3)
+    #: is off on every committed stage: only arm C's stance turns it on.
     OPT_IN_TASK_KWARGS = (
         ("tail_home_pose_weight", 0.0, ("tail_home_pose_weight", "tail_home_pose_tolerance")),
         ("floor_impact_weight", 0.0, ("floor_impact_weight", "floor_impact_threshold_bw")),
         ("airborne_substep_weight", 0.0, ("airborne_substep_weight",)),
         ("neck_home_pose_weight", 0.0, ("neck_home_pose_weight", "neck_home_pose_tolerance")),
+        (
+            "pad_load_weight",
+            0.0,
+            (
+                "pad_load_weight",
+                "pad_load_share_lower",
+                "pad_load_share_upper",
+                "pad_load_window_s",
+                "pad_load_min_foot_force",
+                "pad_load_nominal_share",
+            ),
+        ),
     )
     #: The tail joints the tail_home_pose term prices, and their target: the
     #: noise-free statue's post-settle pose (seed 0, steps 200-999;
@@ -246,6 +265,15 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         floor_impact_weight: float = 0.0,
         floor_impact_threshold_bw: float = 3.0,
         airborne_substep_weight: float = 0.0,
+        # The pad-load term (arm C of the 2026-11 stance investigation, ARM_C_PLAN.md part 3), likewise off by
+        # default and carved out while off: each metatarsal pad's share of its foot's load, both averaged over
+        # pad_load_window_s, priced outside [pad_load_share_lower, pad_load_share_upper].
+        pad_load_weight: float = 0.0,
+        pad_load_share_lower: float = 0.25,
+        pad_load_share_upper: float = 0.45,
+        pad_load_window_s: float = 0.5,
+        pad_load_min_foot_force: float = 14.7,
+        pad_load_nominal_share: float = 0.30,
         # Environment settings
         # The pelvis-height fall / launch bounds: the r4 plant's (0.3, 1.0) m,
         # 0.593 / 1.978 of its 0.5055 m statue, scaled with the life-size hip
@@ -294,6 +322,12 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         self.floor_impact_weight = floor_impact_weight
         self.floor_impact_threshold_bw = floor_impact_threshold_bw
         self.airborne_substep_weight = airborne_substep_weight
+        self.pad_load_weight = pad_load_weight
+        self.pad_load_share_lower = pad_load_share_lower
+        self.pad_load_share_upper = pad_load_share_upper
+        self.pad_load_window_s = pad_load_window_s
+        self.pad_load_min_foot_force = pad_load_min_foot_force
+        self.pad_load_nominal_share = pad_load_nominal_share
 
         if not 0.0 <= self.tail_home_pose_weight < np.inf:
             raise ValueError("tail_home_pose_weight must be finite and non-negative")
@@ -309,6 +343,14 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             raise ValueError("floor_impact_threshold_bw must be a positive, finite multiple of body weight")
         if not 0.0 <= self.airborne_substep_weight < np.inf:
             raise ValueError("airborne_substep_weight must be finite and non-negative")
+        if not 0.0 <= self.pad_load_weight < np.inf:
+            raise ValueError("pad_load_weight must be finite and non-negative")
+        if not 0.0 < self.pad_load_share_lower <= self.pad_load_share_upper < 1.0:
+            raise ValueError("pad_load_share_lower and pad_load_share_upper must satisfy 0 < lower <= upper < 1")
+        if not 0.0 <= self.pad_load_min_foot_force < np.inf:
+            raise ValueError("pad_load_min_foot_force must be a finite, non-negative force")
+        if not 0.0 <= self.pad_load_nominal_share <= 1.0:
+            raise ValueError("pad_load_nominal_share must be in [0, 1]")
         if self.foot_contact_saturation_force <= 0.0:
             raise ValueError("foot_contact_saturation_force must be positive")
         if not 0.0 <= self.support_conditioned_alive_fraction <= 1.0:
@@ -418,6 +460,27 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # 147.15 N (physics r5; r4 13.5 kg, 132.4 N) the floor-truth library
         # and the stance gate's peak-force bars divide by.
         self._body_weight_n = float(self.model.body_subtreemass[self.pelvis_id] * abs(self.model.opt.gravity[2]))
+        # The pad-load term's state (reward section 9c).  Its pad sensors are the per-foot groups' leads, the
+        # r/l_foot_touch addresses _cache_ids resolved, kept here as the term's own for the same reason as the leg
+        # target above.  The window is an exponential moving average per control step, alpha = dt /
+        # pad_load_window_s (0.02 at the 0.01 s step and 0.5 s), so it must span at least one step.  Each reset
+        # starts the averages at the statue's nominal load: half the body weight under each foot (73.6 N on
+        # physics r5), pad_load_nominal_share of it on the pad (the statue stands at 0.300); starting from the
+        # first reading would charge every statue 25-35 per episode while it settles (ARM_C_PLAN.md part 3).
+        if not self.dt <= self.pad_load_window_s < np.inf:
+            raise ValueError(f"pad_load_window_s must be finite and at least one control step ({self.dt:g} s)")
+        self._pad_load_alpha = self.dt / self.pad_load_window_s
+        self._pad_load_pad_sensors = np.asarray((self._sensor_r_foot, self._sensor_l_foot), dtype=np.intp)
+        nominal_foot_force = 0.5 * self._body_weight_n
+        # The averages' layout: rows the pad's touch and the whole foot's (pad + d3 + d4), columns right and left.
+        self._pad_load_nominal = np.array(
+            [[self.pad_load_nominal_share * nominal_foot_force] * 2, [nominal_foot_force] * 2], dtype=np.float64
+        )
+        self._pad_load_averages = self._pad_load_nominal.copy()
+        # The current control step's substeps in that layout, (frame_skip, 2, 2), and the step count they belong
+        # to (-1: none since the last reset).
+        self._pad_load_record = np.zeros((self.frame_skip, 2, 2), dtype=np.float64)
+        self._pad_load_record_step = -1
 
     def _joint_qpos_indices(self, joint_names: tuple[str, ...]) -> np.ndarray:
         """Resolve scalar hinge-joint qpos addresses, failing on model drift."""
@@ -634,6 +697,52 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
 
         return obs
 
+    def _pad_load_tracked(self) -> bool:
+        """Whether the pad-load averages run: the ``[env]`` or a live command's stand block pays the term.
+
+        The averages carry from step to step, so they run on every step of an
+        episode while either pays it, not only on the steps that charge it (a
+        stand block holds its weights at a zero command only, decision D-D62).
+        """
+        return self.pad_load_weight > 0.0 or self._stand_weights.get("pad_load_weight", 0.0) > 0.0
+
+    def _accumulate_substep(self, substep: int) -> None:
+        # The pad-load term's substep record: each foot's pad touch and its whole-foot touch, the per-foot sum in
+        # the base class's pinned order (the value the foot-force block keeps).  At the step's last substep the
+        # averages advance by the step's means.  Only reads model and data; skipped while nothing pays the term.
+        if not self._pad_load_tracked():
+            return
+        if substep == 0:
+            self._pad_load_record_step = self._step_count + 1
+        record = self._pad_load_record[substep]
+        record[0] = self.data.sensordata[self._pad_load_pad_sensors]
+        record[1] = self._foot_contact_forces()
+        if substep == self.frame_skip - 1:
+            self._pad_load_averages = self._pad_load_advanced(self._pad_load_record.mean(axis=0))
+
+    def _pad_load_advanced(self, readings: np.ndarray) -> np.ndarray:
+        """The averages one control step on, from *readings*: a step's mean pad and foot touch, in their layout."""
+        averages = self._pad_load_averages
+        return averages + self._pad_load_alpha * (readings - averages)
+
+    def _pad_load_shares(self) -> np.ndarray:
+        """Each foot's pad share of its averaged load, (right, left): 0 for a foot carrying ``pad_load_min_foot_force`` or less.
+
+        From the averages the current step advanced, when its substeps belong
+        to this step; a state scored outside step() (a posed probe, a state
+        before the first step) reads the averages one step on with its
+        instantaneous touch standing for the step's means, which is not kept.
+        """
+        if self._pad_load_record_step == self._step_count == self._substep_contact_step:
+            averages = self._pad_load_averages
+        else:
+            readings = np.array(
+                [self.data.sensordata[self._pad_load_pad_sensors], self._foot_contact_forces()], dtype=np.float64
+            )
+            averages = self._pad_load_advanced(readings)
+        pad, foot = averages
+        return np.divide(pad, foot, out=np.zeros(2), where=foot > self.pad_load_min_foot_force)
+
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         """Compute reward and breakdown for logging."""
         info: dict[str, Any] = {}
@@ -815,6 +924,30 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
                 info["airborne_substeps"] = float(airborne_substeps)
                 info["reward_airborne_substeps"] = reward_airborne_substeps
 
+        # 9c. Pad load (off unless pad_load_weight > 0; its info keys exist
+        # only then; ARM_C_PLAN.md part 3).  Each foot's metatarsal-pad touch
+        # and whole-foot touch (pad + d3 + d4), each the mean over the step's
+        # substeps, are averaged over about pad_load_window_s from the
+        # statue's nominal load at reset (_pad_load_shares).  The pad's share
+        # of its foot's averaged load, 0 on a foot carrying
+        # pad_load_min_foot_force or less, so a lifted foot pays in full, is
+        # charged outside [pad_load_share_lower, pad_load_share_upper],
+        # linearly to the full weight at a share of 0 or 1, the mean over the
+        # feet (reward_functions.reward_pad_load).  A per-step share or
+        # coverage charges the noisy statue nearly as much as a drifted pad;
+        # the window tells the drift from the noise.
+        reward_pad_load = 0.0
+        if self.pad_load_weight > 0.0:
+            pad_shares = self._pad_load_shares()
+            pad_reward, pad_charge = _reward_pad_load_pure(
+                pad_shares, self.pad_load_share_lower, self.pad_load_share_upper, self.pad_load_weight
+            )
+            reward_pad_load = float(pad_reward)
+            info["r_pad_load_share"] = float(pad_shares[0])
+            info["l_pad_load_share"] = float(pad_shares[1])
+            info["pad_load_charge"] = float(np.mean(pad_charge))
+            info["reward_pad_load"] = reward_pad_load
+
         # 10. Action smoothness (shared helper)
         # Jerk BEFORE smoothness: _reward_action_smoothness rotates the action
         # history, so calling it first would leave the jerk term reading this
@@ -874,6 +1007,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             total_reward += reward_floor_impact
         if self.airborne_substep_weight > 0.0:
             total_reward += reward_airborne_substeps
+        if self.pad_load_weight > 0.0:
+            total_reward += reward_pad_load
         info["reward_total"] = total_reward
 
         return total_reward, info
@@ -921,7 +1056,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         return False, info
 
     def _reset_episode_state(self) -> None:
-        """Clear the per-episode state: the action history and the gait tracking.
+        """Clear the per-episode state: the action history, the gait tracking and the pad-load averages.
 
         BaseDinoEnv.reset has already set the drift anchor and the reference
         heading from the spawn; nothing here draws a random number.
@@ -932,3 +1067,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
 
         # Reset gait symmetry tracking
         self._reset_gait_state()
+
+        # The pad-load averages start at the statue's nominal load, and no substep record is this episode's.
+        self._pad_load_averages = self._pad_load_nominal.copy()
+        self._pad_load_record_step = -1

@@ -578,6 +578,29 @@ def reward_stance_cop_band(
     return -weight * np.mean(1.0 - quality), quality
 
 
+def reward_pad_load(share: Array, lower: float, upper: float, weight: float) -> tuple[Array, Array]:
+    """The pad-load band PENALTY (the velociraptor's opt-in stance term, arm C of its stance investigation).
+
+    ``share`` is each foot's pad share of its foot's load, in ``[0, 1]`` (the
+    caller's smoothed share, 0 for an unloaded foot).  Each foot's charge is
+    ``d = max(clip((lower - s) / lower, 0, 1), clip((s - upper) / (1 - upper), 0, 1))``:
+    0 inside ``[lower, upper]``, rising linearly to 1 at a share of 0 below
+    the band and at a share of 1 above it.  Computed as :func:`band_excess`
+    over the span of the side the share lies on, which is that formula bit
+    for bit while ``lower <= upper``: only one side's excess is positive.
+    Needs ``0 < lower <= upper < 1`` (the env validates it).  The penalty is
+    ``-weight * mean_k d_k``, at most ``weight`` a step; the mean is over the
+    feet, so swapping them leaves it unchanged.
+
+    Returns:
+        ``(reward, charge)`` with reward in ``[-weight, 0]`` and ``charge`` the per-foot charges in ``[0, 1]``.
+    """
+    share = np.asarray(share, dtype=np.float64)
+    span = np.where(share < lower, lower, 1.0 - upper)
+    charge = np.clip(band_excess(share, lower, upper) / span, 0.0, 1.0)
+    return -weight * np.mean(charge), charge
+
+
 def reward_action_saturation(
     action: Array,
     weight: float,

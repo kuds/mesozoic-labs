@@ -656,7 +656,13 @@ class TestPortedStanceTerms:
         from environments.shared.task_fingerprint import stage_task_fingerprint
 
         model_id = ModelId("velociraptor_mongoliensis", "anatomical")
-        names = {name for _, _, kwargs in VelociraptorMongoliensisAnatomicalEnv.OPT_IN_TASK_KWARGS for name in kwargs}
+        # The pad-load term (arm C) is off on every committed stage; test_pad_load.py covers its entry.
+        names = {
+            name
+            for switch, _, kwargs in VelociraptorMongoliensisAnatomicalEnv.OPT_IN_TASK_KWARGS
+            if switch != "pad_load_weight"
+            for name in kwargs
+        }
         assert names == {
             "tail_home_pose_weight",
             "tail_home_pose_tolerance",
