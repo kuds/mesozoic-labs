@@ -1,13 +1,15 @@
-# Velociraptor stance: arm C plan (draft)
+# Velociraptor stance: arm C plan
 
-**Date:** 2026-12-09, after B′ was judged (§5, Results of B′) and before any arm C code exists.
+**Date:** drafted 2026-12-09, after B′ was judged (§5, Results of B′); its decisions settled 2026-12-10, before any
+arm C code exists.
 
-**Status:** a draft for the maintainer. Nothing in it is committed or trained. Once agreed, its rules go into arm C's
-launch commits as a new §5 subsection, "Arm C", which fixes the base, the change and the whole screen before any seed
-trains (§5, For arm C; §6). § numbers name the sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`;
-"part N" names this draft's.
+**Status:** agreed. On 2026-12-10 the maintainer settled all fifteen decisions in part 10 as this plan recommended,
+except that calibration steps C2 and C5 run in a cloud session the maintainer authorized to load their archives (item
+15). Nothing in it is built or trained. Its rules go into arm C's launch commits as a new §5 subsection, "Arm C",
+which fixes the base, the change and the whole screen before any seed trains (§5, For arm C; §6). § numbers name the
+sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names this plan's.
 
-## 1. Status and what this draft is
+## 1. Status and what this plan is
 
 **In short.** Arm C screens §6's window-aggregated pad-load term on arm A's recipe. That is the one recipe on which
 the pad drift appeared, so it is the only one on which the screen can show whether the term holds the pads. Beside
@@ -36,7 +38,7 @@ the doc, the judge reports of the six arm archives, the two control seeds' files
 on 2026-12-09 outside the repository, which loaded no archive and are not committed. Estimates are marked as
 estimates.
 
-**Measured for this draft (2026-12-09, at the branch tip ac7728ad):**
+**Measured for this plan (2026-12-09, at the branch tip ac7728ad):**
 
 - **The statue on 3082-3121.** `stance_gate_report.py --zero-action --seed 3082`, under task 04770e4f, took 3.5
   minutes on one core:
@@ -113,7 +115,7 @@ Not answered here:
 - **Arm C alone.** Its base carries arm A's one-sided weakness: A s43 still fell on 3069 at 2M, with the same
   reset-noise margin (0.75) as at 1M.
 
-Both are alternatives for the maintainer (part 10).
+The maintainer declined both on 2026-12-10 (part 10).
 
 ### The pad-load term
 
@@ -247,8 +249,8 @@ The forms (both hip pitches moved, §2's method, recomputed exactly; the statue 
 
 Form (c) is exactly arm A's 1.0 / 0.05 plus the original 0.5 / 0.20, so its pull is never weaker than either.
 
-**If the maintainer keeps a broad component,** take (c), not (a), and put it in arm C beside the term. The mechanism
-verdict then reads the pair. The code is:
+**The maintainer left it out (part 10, item 3).** If a later arm adds a broad component, it should take (c), not
+(a), beside the term; the mechanism verdict would then read the pair. The code would be:
 
 - five edits in velociraptor `base_env.py`:
   - the constructor kwargs `leg_home_pose_broad_fraction = 0.0` and `leg_home_pose_broad_scale = 6.0` beside line
@@ -275,15 +277,15 @@ Arm C's weight comes from a rule fixed here, before any of its inputs is measure
 At T ≤ 193 this gives w = 1.20. If that w exceeds 1.5, or fails C1, C3, C4 or C5, arm C does not launch with the term.
 The commit then records the measurements, and the maintainer chooses between B″ alone and stopping. Measured under
 arm A's term, conditions 2 and 3 leave a window of about w 1.16-1.36 (estimate). The margins 1.2 and 0.8 and the bars
-below are this draft's proposals, not calibrated values.
+below are this plan's proposals, not calibrated values.
 
 | | What | Where it runs | Bar at the chosen w |
 |---|---|---|---|
 | C1 | The term's charge on the statue on 3042-3081, 3082-3121 and 7042-7081, deterministic and at σ 0.03, 0.05, 0.08 and 0.10 (one independent noise stream), under arm C's whole `[env]`. Also the statue's full reward under arm C (`zero_action_baseline.py`), which sets `collapse_peak_floor_reference` (about 3704 expected: 3728.4 less about 24; estimate) | sandbox, repo code | at most 30 per episode deterministic, at most 150 at σ 0.10 (w = 1: 20 and 104 on 16 seeds) |
-| C2 | The noise trade T of A s43 2M, A s44 2M, control s42 1M and 3M, and control s46 1M. Each rolls at its own action std against the statue under paired noise (§2's protocol), scored under arm C's task with the term off; the term's charge on the same rolls is recorded | the maintainer's machine (it loads archives) | sets w. Arm A's own trade is unmeasured: deterministically its drift costs only 14-24, so it may be a wander across a flat reward rather than a trade, and then the 193 floor sets w |
+| C2 | The noise trade T of A s43 2M, A s44 2M, control s42 1M and 3M, and control s46 1M. Each rolls at its own action std against the statue under paired noise (§2's protocol), scored under arm C's task with the term off; the term's charge on the same rolls is recorded | a cloud session the maintainer authorized on 2026-12-10 for these archives only (part 10, item 15) | sets w. Arm A's own trade is unmeasured: deterministically its drift costs only 14-24, so it may be a wander across a flat reward rather than a trade, and then the 193 floor sets w |
 | C3 | Heel-ward holds at +1° and +2°, and the stamp holds (a −2° ankle lean with 30% heel pulses at 2 and 5 Hz), deterministic and at σ 0.08 and 0.10 | sandbox | heel-ward: w × the term's saving ≤ 0.8 × the loss in the rest of the reward (w = 1: saving 41-44 against a loss of 75-80, a cap near 1.36). Stamps: the stamped lean costs at least 50 per episode over the statue (w = 1: 82-83 against 20) |
 | C4 | The start-of-training budget at σ 0.07, 0.10, 0.22, 0.37, 0.5 and 1.0 | sandbox | the stance.toml header's rule: staying up pays at every σ and the penalties stay under about half the alive bonus (w = 1: 0.115 per step at σ 0.10; 0.34 at σ 0.22, where the reward is +2.15 per step with falls counted; 0.08 at σ 1.0) |
-| C5 | The term's charge on deterministic rolls of the B′ s50 and s54 2M archives on 3042-3081 (undrifted, arm-B-like policies) | the maintainer's machine | within C1's σ 0.10 statue range; above it, the launch waits for review |
+| C5 | The term's charge on deterministic rolls of the B′ s50 and s54 2M archives on 3042-3081 (undrifted, arm-B-like policies) | the same session, under the same authorization | within C1's σ 0.10 statue range; above it, the launch waits for review |
 
 **Statue references** (no archive):
 
@@ -455,7 +457,7 @@ symmetric by construction.
 
 ### The early ends (how arm C answers them)
 
-1. **No change in arm C claims to remove them.** A check of the five traced registered falls, made for this draft and
+1. **No change in arm C claims to remove them.** A check of the five traced registered falls, made for this plan and
    seen from step 100 at γ 0.98, puts numbers on what the learner sees:
    - the reward gap to the statue while the policy stands is already 31-104;
    - the statue-level reward the fall forfeits is 1-52;
@@ -677,7 +679,7 @@ Efforts are estimates.
 | 3 | Identity and digests (below) | 0.5 day; about 20 minutes of four-core CPU |
 | 4 | Commit the fall-trace tool (T5), with a test that its existing fields do not change | 0.5 day |
 | 5 | Calibration in a sandbox: C1, C3 and C4, and the statue references (no archive) | 0.5-1 day; 1-2 hours of CPU |
-| 6 | Calibration on the maintainer's machine: C2 and C5, which load archives; then the sizing rule | about half a day of the maintainer's time |
+| 6 | Calibration in the authorized session: C2 and C5, which load archives (part 10, item 15); then the sizing rule | about half a day |
 | 7 | Arm C's `stance.toml`, `collapse_peak_floor_reference` from C1 and its pin at `test_velociraptor_mongoliensis_stance_gate_config.py:281` (3728.4 today); the recipe 752fd4bd confirmed; the task recorded | 0.5 day |
 | 8 | The pilot (part 4) | a quarter of a day |
 | 9 | The judge's arm C mode, its spec refactor and tests, and the regression on the six arm stage directories | 1.5-2 days |
@@ -794,9 +796,10 @@ replication, and the `main` PR must say so.
 - **Operator error.** A manual stop is open to it: B s44 ran to 5.4M.
 - **The walk's stand block** diverges further from the stance at landing.
 
-## 10. Decisions for the maintainer
+## 10. Decisions
 
-Each item gives this draft's recommendation first.
+The maintainer settled all fifteen on 2026-12-10. Each item states the choice made; where alternatives are
+named, they were declined.
 
 1. **The base-B cell.** Run B″ (arm B unchanged, seeds 74 and 78) beside arm C. The alternatives are C-B (arm B plus
    the term, which a pass cannot show was needed) and arm C alone.
@@ -818,5 +821,8 @@ Each item gives this draft's recommendation first.
 12. **The floor-truth recorder and `screen_v2` for the raptor.** Later: they reverse the 2026-10-25 decision.
 13. **A step-limited stop.** Later.
 14. **The walk's stand block.** List the difference for now, and decide in the landing PR.
-15. **Calibration C2 and C5.** These load archives, so they run on the maintainer's machine or in a session permitted
-    to load them.
+15. **Calibration C2 and C5.** They load trained archives outside the roll procedure, so they need the maintainer's
+    leave. On 2026-12-10 the maintainer authorized a cloud session to load, for C2 and C5 only, the A s43 and s44 2M
+    archives, the control s42 1M and 3M and s46 1M archives, and the B′ s50 and s54 2M archives. Each archive goes
+    into its own new directory, and the scripts that load it run with `python -I` from outside it. The alternatives,
+    the maintainer's machine or skipping both (so the 193 floor alone would set w), were declined.

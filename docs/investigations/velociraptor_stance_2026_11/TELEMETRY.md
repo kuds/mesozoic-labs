@@ -156,7 +156,7 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
 - **Where.** The seven gates above; the `test_eval_diagnostics` telemetry rows. `eval_episodes.csv` grows from 8 to
   about 170 columns (several MB at 11M).
 - **Arm C.** Not read. It reverses the maintainer's 2026-10-25 decision (no posture or body columns for models without
-  a recorder), so it is the maintainer's call.
+  a recorder), and on 2026-12-10 the maintainer deferred it to after arm C.
 
 ## 9. A step-limited stop for screens
 
