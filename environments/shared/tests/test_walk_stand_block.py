@@ -49,6 +49,7 @@ DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
+TRICERATOPS_HORRIDUS_ANATOMICAL = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 #: The non-``*_weight`` names the stand block swaps (``BaseDinoEnv._STAND_WEIGHT_NAMES``).
@@ -68,6 +69,7 @@ WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     COMPSOGNATHUS_LONGIPES: {},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     ALLOSAURUS_FRAGILIS: {},
+    TRICERATOPS_HORRIDUS_ANATOMICAL: {},
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 
@@ -112,6 +114,7 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     COMPSOGNATHUS_LONGIPES: {},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     ALLOSAURUS_FRAGILIS: {"max_episode_steps": "the walk's horizon, 30 s, which the eight-metre course needs"},
+    TRICERATOPS_HORRIDUS_ANATOMICAL: {},
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 

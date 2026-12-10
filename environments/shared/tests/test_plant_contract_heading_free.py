@@ -49,6 +49,7 @@ from environments.shared.plant_contract import (
 )
 from environments.shared.plant_contract.digests import _semantic_digest
 from environments.shared.scripts import observation_ablation_report
+from environments.triceratops_horridus.anatomical.env import TriceratopsHorridusAnatomicalEnv
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
@@ -60,8 +61,9 @@ COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
+TRICERATOPS_HORRIDUS = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
-QUADRUPEDS = {BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS, TRICERATOPS_HORRIDUS_ROBOT}
+QUADRUPEDS = {BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS, TRICERATOPS_HORRIDUS, TRICERATOPS_HORRIDUS_ROBOT}
 
 #: Every model whose feet read touch sensors (the robot's read floor contact: its own test below).
 HEADING_FREE = (
@@ -75,6 +77,7 @@ HEADING_FREE = (
         BRACHIOSAURUS_ALTITHORAX, BrachiosaurusAltithoraxAnatomicalEnv, id="brachiosaurus_altithorax-anatomical"
     ),
     pytest.param(DIBOTHROSUCHUS_ELAPHROS, DibothrosuchusElaphrosAnatomicalEnv, id="dibothrosuchus_elaphros-anatomical"),
+    pytest.param(TRICERATOPS_HORRIDUS, TriceratopsHorridusAnatomicalEnv, id="triceratops_horridus-anatomical"),
     pytest.param(TRICERATOPS_HORRIDUS_ROBOT, TriceratopsHorridusRobotEnv, id="triceratops_horridus-robot"),
 )
 #: Each model's foot-contact channels' touch-sensor groups, right foot first (the quadrupeds' front right, front
@@ -104,6 +107,12 @@ FOOT_GROUPS = {
         ["rl_foot_touch", "rl_meta_touch"],
     ],
     DIBOTHROSUCHUS_ELAPHROS: [["fr_foot_touch"], ["fl_foot_touch"], ["rr_foot_touch"], ["rl_foot_touch"]],
+    TRICERATOPS_HORRIDUS: [
+        ["right_fore_sole_force"],
+        ["left_fore_sole_force"],
+        ["right_hind_sole_force"],
+        ["left_hind_sole_force"],
+    ],
     # One load-cell touch sensor per capsule sole.
     TRICERATOPS_HORRIDUS_ROBOT: [["fr_normal_load"], ["fl_normal_load"], ["rr_normal_load"], ["rl_normal_load"]],
 }

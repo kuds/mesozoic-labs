@@ -1622,6 +1622,7 @@ REAL_FOOT_FIELDS = {
     ),
     ModelId("velociraptor_mongoliensis", "anatomical"): (False, ()),
     ModelId("brachiosaurus_altithorax", "anatomical"): (False, ()),
+    ModelId("triceratops_horridus", "anatomical"): (False, ()),
     ModelId("triceratops_horridus", "robot"): (False, ()),
 }
 #: Every manifest model: its box-soled feet, whether they have digits, and its sagittal leg DC pairs (FOOT_SUPPORT
@@ -1635,6 +1636,7 @@ REAL_TELEMETRY = {
     ModelId("brachiosaurus_altithorax", "anatomical"): ((), False, (("fl", "fr"), ("rl", "rr"))),
     # Capsule soles (no box sole) and leg joints named <label>_pitch / _flexion / _ankle, which the sagittal
     # hip-pitch / knee / ankle rule does not read: no pad feet and no leg DC pair.
+    ModelId("triceratops_horridus", "anatomical"): ((), False, ()),
     ModelId("triceratops_horridus", "robot"): ((), False, ()),
 }
 #: Every manifest model: its box-soled feet (FOOT_SUPPORT), the roll rails' feet -- the pad feet.

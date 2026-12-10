@@ -1,9 +1,8 @@
 """SB3/Gymnasium environment for the full-size, free-root Triceratops reference animal."""
 
-from functools import partialmethod
-
 import numpy as np
 
+from environments.shared.direction_commands import DirectionCommandConfig
 from environments.triceratops_horridus.anatomical import MODEL_PATH
 from environments.triceratops_horridus.base_env import TriceratopsHorridusEnv
 
@@ -28,16 +27,75 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
     _camera_azimuth = 90
     _camera_elevation = -12
 
-    # Reuse the species task and its inspectable keyword signature. The reference
-    # controller writes motor inputs at 100 Hz and the MJCF steps at 500 Hz.
-    __init__ = partialmethod(
-        TriceratopsHorridusEnv.__init__,
-        frame_skip=5,
-        timestep=0.002,
-        height_tolerance=0.18,
-        healthy_z_range=(1.0, 2.6),
-        forward_vel_max=0.30,
-    )
+    # Adult stages use the canonical plant and a noiseless command/observation
+    # interface. The robot's hardware-delay and domain-randomization options
+    # are not training parameters of this torque-driven animal.
+    OPT_IN_TASK_KWARGS = ()
+
+    def __init__(
+        self,
+        render_mode: str | None = None,
+        *,
+        frame_skip: int = 5,
+        timestep: float = 0.002,
+        max_episode_steps: int = 1000,
+        forward_vel_weight: float = 0.0,
+        backward_vel_penalty_weight: float = 0.0,
+        forward_vel_max: float = 0.30,
+        alive_bonus: float = 1.0,
+        energy_penalty_weight: float = 0.01,
+        fall_penalty: float = -50.0,
+        posture_weight: float = 1.0,
+        height_weight: float = 0.5,
+        height_tolerance: float = 0.18,
+        drift_penalty_weight: float = 0.0,
+        heading_weight: float = 0.0,
+        lateral_penalty_weight: float = 0.0,
+        spin_penalty_weight: float = 0.0,
+        smoothness_weight: float = 0.0,
+        gait_symmetry_weight: float = 0.0,
+        healthy_z_range: tuple[float, float] = (1.0, 2.6),
+        max_tilt_angle: float = 0.611,
+        reset_noise_scale: float = 0.02,
+        perturbation_capture_velocity_multiple: float = 0.0,
+        perturbation_interval: float = 2.0,
+        perturbation_jitter: float = 0.5,
+        perturbation_duration: float = 0.2,
+        perturbation_direction: str = "uniform_horizontal",
+        command_mode: str = "none",
+        command_config: DirectionCommandConfig | None = None,
+    ) -> None:
+        super().__init__(
+            render_mode=render_mode,
+            frame_skip=frame_skip,
+            timestep=timestep,
+            max_episode_steps=max_episode_steps,
+            forward_vel_weight=forward_vel_weight,
+            backward_vel_penalty_weight=backward_vel_penalty_weight,
+            forward_vel_max=forward_vel_max,
+            alive_bonus=alive_bonus,
+            energy_penalty_weight=energy_penalty_weight,
+            fall_penalty=fall_penalty,
+            posture_weight=posture_weight,
+            height_weight=height_weight,
+            height_tolerance=height_tolerance,
+            drift_penalty_weight=drift_penalty_weight,
+            heading_weight=heading_weight,
+            lateral_penalty_weight=lateral_penalty_weight,
+            spin_penalty_weight=spin_penalty_weight,
+            smoothness_weight=smoothness_weight,
+            gait_symmetry_weight=gait_symmetry_weight,
+            healthy_z_range=healthy_z_range,
+            max_tilt_angle=max_tilt_angle,
+            reset_noise_scale=reset_noise_scale,
+            perturbation_capture_velocity_multiple=perturbation_capture_velocity_multiple,
+            perturbation_interval=perturbation_interval,
+            perturbation_jitter=perturbation_jitter,
+            perturbation_duration=perturbation_duration,
+            perturbation_direction=perturbation_direction,
+            command_mode=command_mode,
+            command_config=command_config,
+        )
 
     def _cache_ids(self) -> None:
         self._cache_home_keyframe("Adult Triceratops horridus")

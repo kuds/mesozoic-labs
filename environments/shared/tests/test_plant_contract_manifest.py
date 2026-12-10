@@ -29,6 +29,7 @@ BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+TRICERATOPS_HORRIDUS = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 CANONICAL_MUJOCO_VERSION = load_plant_versions()[0]
@@ -53,6 +54,7 @@ SB3_ONLY_OBSERVATION_WIDTH = {
     TYRANNOSAURUS_REX: 59,
     BRACHIOSAURUS_ALTITHORAX: 81,
     DIBOTHROSUCHUS_ELAPHROS: 75,
+    TRICERATOPS_HORRIDUS: 71,
     TRICERATOPS_HORRIDUS_ROBOT: 59,
 }
 #: Each SB3-only model's action width, resolved from the bundled manifest alone.
@@ -64,6 +66,7 @@ BUNDLED_ACTION_DIM = {
     COMPSOGNATHUS_LONGIPES_ROBOT: 12,
     BRACHIOSAURUS_ALTITHORAX: 30,
     DIBOTHROSUCHUS_ELAPHROS: 27,
+    TRICERATOPS_HORRIDUS: 26,
     TRICERATOPS_HORRIDUS_ROBOT: 12,
 }
 #: (observation_dim, action_dim) of the identity generated from each executable environment.  Exempt: both
@@ -74,6 +77,7 @@ IDENTITY_DIMS = {
     TYRANNOSAURUS_REX: (59, 15),
     BRACHIOSAURUS_ALTITHORAX: (81, 30),
     DIBOTHROSUCHUS_ELAPHROS: (75, 27),
+    TRICERATOPS_HORRIDUS: (71, 26),
     TRICERATOPS_HORRIDUS_ROBOT: (59, 12),
 }
 _TABLES = {

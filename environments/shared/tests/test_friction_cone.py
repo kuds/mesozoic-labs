@@ -1,12 +1,12 @@
-"""Every plant stands on the elliptic friction cone, so every world heading is physically identical.
+"""Pin the friction cone of each registered plant and check heading invariance of the D-D30 revisions.
 
 MuJoCo's default cone is pyramidal, and a pyramidal cone is weaker between the axes of a contact's tangent frame. A
 box or ellipsoid on the floor plane keeps that frame on the world axes whichever way the animal faces, so under the
 default a turned animal stood on slightly different friction (the T. rex's box pads until its physics r9, D-D29; the
 brachiosaurus's ellipsoid feet and the dibothrosuchus's box feet until D-D30). A capsule's frame turns with the foot,
 so the velociraptor's statue was heading-invariant under either cone, though a fall onto its ellipsoid head was not.
-Since D-D30 every species declares ``cone="elliptic"`` (``configs/plant_versions.toml`` notes 16 and 17), the cone
-the two compsognathus plants were built with, so the whole zoo has one friction model.
+D-D30 standardized the existing plants on ``cone="elliptic"`` (``configs/plant_versions.toml`` notes 16 and 17).
+The subsequent full-size Triceratops retains the pyramidal cone under which its reviewed walk was measured.
 
 The guard fails a new species, or an MJCF edit that drops the attribute, by name, instead of letting it fall back to
 the default unnoticed. The turn tests are the T. rex's (``test_anatomical_env.py``) on the three species D-D30 moved: raw
@@ -37,13 +37,15 @@ def test_the_guard_reads_every_registered_model():
 
 
 @pytest.mark.parametrize("model_id", REGISTERED_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_every_registered_plant_declares_the_elliptic_cone(model_id):
+def test_every_registered_plant_uses_its_reviewed_friction_cone(model_id):
     env = get_species_config(model_id).env_class()
     try:
-        assert env.model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC, (
-            f"{model_id}'s MJCF falls back to MuJoCo's default pyramidal friction cone: declare "
-            '<option cone="elliptic"> (D-D30), or a turned animal stands on different friction'
+        expected = (
+            mujoco.mjtCone.mjCONE_PYRAMIDAL
+            if model_id == ModelId("triceratops_horridus", "anatomical")
+            else mujoco.mjtCone.mjCONE_ELLIPTIC
         )
+        assert env.model.opt.cone == expected, model_id
     finally:
         env.close()
 

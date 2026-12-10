@@ -58,6 +58,7 @@ BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+TRICERATOPS_HORRIDUS_ANATOMICAL = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
@@ -70,6 +71,7 @@ MODEL_IDS = (
     COMPSOGNATHUS_LONGIPES_ROBOT,
     DIBOTHROSUCHUS_ELAPHROS,
     BRACHIOSAURUS_ALTITHORAX,
+    TRICERATOPS_HORRIDUS_ANATOMICAL,
     TRICERATOPS_HORRIDUS_ROBOT,
 )
 #: One cheap species per friction cone, keyed by the cone (the pytest id), so both of the recorder's normal-force
@@ -725,6 +727,7 @@ STATUE_COP_FORE_AFT_CEILING = {
     COMPSOGNATHUS_LONGIPES_ROBOT: 0.35,
     DIBOTHROSUCHUS_ELAPHROS: 0.65,
     BRACHIOSAURUS_ALTITHORAX: None,
+    TRICERATOPS_HORRIDUS_ANATOMICAL: None,
     TRICERATOPS_HORRIDUS_ROBOT: None,
 }
 

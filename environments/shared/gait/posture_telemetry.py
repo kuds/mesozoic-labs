@@ -26,15 +26,13 @@ stance metric uses), into the ledger-only columns of
   on the T. rex, ``neck_1_pitch`` to ``neck_4_pitch`` on the
   brachiosaurus) of each hinge's angle from the home keyframe, signed about
   the animal's leftward axis, so that + pitches the head down (nose down)
-  on every model.  ``head_pitch_mean_deg``: the same for the ``head_pitch``
-  hinge (the head on the neck).  Both from ``EpisodeTrace.joint_qpos``, the
+  on every model.  ``head_pitch_mean_deg`` reads the skull hinge
+  (``head_pitch`` or ``occipital_pitch``).  Both from ``EpisodeTrace.joint_qpos``, the
   control-boundary state.  On every model today each hinge's home angle is
   0 and its axis points left, so these are the joints' own angles.
 * ``<foot>_hip_roll_mean_deg``: per foot, the window mean of its leg's hip
-  roll hinge (``<prefix>_hip_roll``, the prefix of the foot's reference
-  site, as :func:`~environments.shared.eval_diagnostics.sagittal_leg_dc_pairs`
-  spells a side's joints: ``r_hip_roll``, ``right_hip_roll``,
-  ``fl_hip_roll``) from its home angle, signed so that + is abduction (the
+  or shoulder roll hinge (``*_hip_roll``, ``*_hip_abduction`` or
+  ``*_shoulder_abduction`` on that limb) from its home angle, signed so that + is abduction (the
   foot moves away from the body's midline) on either side: the mirror
   convention, so a mirror-symmetric posture reads the same on both legs.
   ``<foot>_hip_roll_max_abs_deg``: the window maximum of the hinge's
@@ -81,10 +79,10 @@ NAN = float("nan")
 HEAD_TIP_SITES: tuple[str, ...] = ("head_tip", "snout_tip")
 #: The neck's pitch hinges: ``neck_pitch``, or the numbered ``neck_<n>_pitch`` of a long neck.
 NECK_PITCH_JOINT = re.compile(r"^neck(?:_\d+)?_pitch$")
-#: The head's pitch hinge on the neck.
-HEAD_PITCH_JOINT = "head_pitch"
-#: A leg's hip roll hinge: the foot's reference-site prefix, then this.
-HIP_ROLL_SUFFIX = "_hip_roll"
+#: The skull's pitch hinge at the neck.
+HEAD_PITCH_JOINTS = ("head_pitch", "occipital_pitch")
+#: Proximal roll of a leg, including named shoulder and hip abduction on the adult Triceratops.
+LEG_ROLL_SUFFIXES = ("_hip_roll", "_shoulder_abduction", "_hip_abduction")
 #: A hinge is read only when its axis lies within about 45 degrees of the direction it should turn about: the
 #: leftward axis for a pitch hinge, ``|axis . left| >= 0.7`` (``eval_diagnostics.SAGITTAL_AXIS_MIN_LATERAL``'s
 #: rule); for a hip roll hinge, the foot's swing ``axis x (site - anchor)`` along the outward direction, at least
@@ -192,15 +190,22 @@ class PostureLayout:
             reasons["neck_pitch_mean_deg"] = (
                 "the model has no neck pitch hinge (neck_pitch or neck_<n>_pitch) about the leftward axis"
             )
-        head_id = joint_named(HEAD_PITCH_JOINT)
-        head = pitch(head_id) if head_id >= 0 else None
+        head = next((pitch(joint) for name in HEAD_PITCH_JOINTS if (joint := joint_named(name)) >= 0), None)
         if head is None:
-            reasons["head_pitch_mean_deg"] = f"the model has no {HEAD_PITCH_JOINT} hinge about the leftward axis"
+            reasons["head_pitch_mean_deg"] = "the model has no head pitch hinge about the leftward axis"
 
         hip_roll: list[PostureJoint | None] = []
         for foot in morphology.feet:
-            prefix = str(model.site(foot.primary_site).name).split("_", 1)[0]
-            joint = joint_named(f"{prefix}{HIP_ROLL_SUFFIX}")
+            joint = next(
+                (
+                    index
+                    for index, name in enumerate(names)
+                    if name.endswith(LEG_ROLL_SUFFIXES)
+                    and int(model.jnt_bodyid[index]) in foot.leg_bodies
+                    and joint_named(name) >= 0
+                ),
+                -1,
+            )
             found = None
             if joint >= 0:
                 outward = left if foot.side != "R" else -left  # a label with no side letter reads as a left foot
@@ -210,7 +215,7 @@ class PostureLayout:
                 if length > 0.0 and abs(along) >= AXIS_MIN_ALIGNMENT * length:
                     found = read(joint, math.copysign(1.0, along))
             if found is None:
-                reason = f"the {foot.label} leg has no {prefix}{HIP_ROLL_SUFFIX} hinge that swings the foot sideways"
+                reason = f"the {foot.label} leg has no hip or shoulder roll hinge that swings the foot sideways"
                 reasons.update({f"{foot.label}_{name}": reason for name in HIP_ROLL_FIELDS})
             hip_roll.append(found)
         return cls(
