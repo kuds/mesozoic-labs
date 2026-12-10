@@ -16,10 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of it, and the digest snapshot is unchanged. The plan's identity check
   passed: seed 43's stance trains bit for bit as before on arm B's and arm
   A's recipes from scratch (arm B's at four threads too), and across
-  same-stage resumes from an untrained, a trained and an older checkpoint:
-  on arm B's in place and into a fresh directory with and without an
-  evaluation record, and on arm A's in place, into a fresh directory with one
-  and from a session the old code began. The new code only adds fields (harness:
+  same-stage resumes from an untrained and a trained checkpoint and, as after
+  an interrupt, from one older than its session's end: on arm B's in place
+  and into a fresh directory with and without an evaluation record, and on
+  arm A's in place, into a fresh directory with one and from a session the
+  old code began. The new code only adds fields (harness:
   `identity_train.py` and `identity_compare.py` beside the plan).
   - T1, touch shares: `rollout_ledger.TouchLayout` now reads a foot without
     a sole, so the Velociraptor's `train_episodes.csv` gets
