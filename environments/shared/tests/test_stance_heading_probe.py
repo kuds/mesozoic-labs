@@ -244,10 +244,13 @@ class TestProbeTable:
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
     def test_no_quadruped_stance_declares_the_probe(self, model_id):
-        # Their reward_and_length gate rolls no hold gate report, and the probe runs only after one.  A quadruped on
-        # the certificate is checked with the other certified hold stages above.
+        # Hold quality on the adult certifies the submitted yaw, without claiming invariant floor contact at
+        # other headings. The other quadrupeds here use a reward-and-length gate.
         curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
-        assert curriculum["gate_kind"] == "reward_and_length/v1"
+        expected_gate = (
+            "hold_quality/v2" if model_id == ModelId("triceratops_horridus", "anatomical") else "reward_and_length/v1"
+        )
+        assert curriculum["gate_kind"] == expected_gate
         assert "stance_probe_spawn_yaw_deg" not in curriculum
         assert not declares_heading_probe(curriculum)
 

@@ -27,6 +27,7 @@ from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatom
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
+TRICERATOPS_ADULT = ModelId("triceratops_horridus", "anatomical")
 ROBOT = ModelId("compsognathus_longipes", "robot")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -112,6 +113,7 @@ def _kinematics_error(mm: SY.ModelMirror, model: mujoco.MjModel, n: int, seed: i
 #: The plants that are not mirror-symmetric as authored, each with its reason: ``derive_model_mirror`` refuses them,
 #: so they have no mirror map.
 NOT_MIRRORED = {
+    TRICERATOPS_ADULT: "the rendered face mesh has an asymmetric vertex distribution",
     ROBOT: (
         "one side's ankle chain sits 37 mm from the mirror of the other's, and both hip-roll assemblies are the same "
         "(unmirrored) part"
@@ -124,10 +126,11 @@ NOT_MIRRORED = {
 
 
 @pytest.mark.parametrize("model_id", model_ids(), ids=str)
-def test_every_anatomical_plant_derives_a_map_and_the_robot_is_refused(model_id):
+def test_strict_scene_mirror_matches_the_authored_model(model_id):
     model = mujoco.MjModel.from_xml_path(str(model_id.asset_path(SY.REPOSITORY_ROOT / "environments")))
     if model_id in NOT_MIRRORED:
-        with pytest.raises(SY.SymmetryError, match="not mirror-symmetric"):
+        mismatch = "geom 'face'" if model_id == TRICERATOPS_ADULT else "not mirror-symmetric"
+        with pytest.raises(SY.SymmetryError, match=mismatch):
             SY.derive_model_mirror(model)
         return
     mm = SY.derive_model_mirror(model)
@@ -140,6 +143,22 @@ def test_every_anatomical_plant_derives_a_map_and_the_robot_is_refused(model_id)
             label = SY._axis_label(model.jnt_axis[j])
             if label in ("pitch", "roll", "yaw"):
                 assert mm.joint_sign[j] == (1.0 if label == "pitch" else -1.0), mujoco.mj_id2name(model, 3, j)
+
+
+def test_adult_triceratops_physical_controls_and_contact_geometry_mirror():
+    spec = mujoco.MjSpec.from_file(str(TRICERATOPS_ADULT.asset_path(SY.REPOSITORY_ROOT / "environments")))
+    original = spec.compile()
+    for geom in list(spec.geoms):
+        if not (geom.contype or geom.conaffinity):
+            spec.delete(geom)
+    physical = spec.compile()
+    # The review authors the limb masses/inertias and all load-bearing pads independently of the visual meshes.
+    for field in ("body_mass", "body_inertia", "body_ipos", "body_iquat"):
+        np.testing.assert_array_equal(getattr(original, field), getattr(physical, field))
+    assert physical.nu == original.nu == 26
+    assert physical.ngeom == np.count_nonzero(original.geom_contype | original.geom_conaffinity)
+    mirror = SY.derive_model_mirror(physical)
+    assert _kinematics_error(mirror, physical, n=20, seed=1) <= 1e-12
 
 
 def _left_knee(model: mujoco.MjModel) -> int:

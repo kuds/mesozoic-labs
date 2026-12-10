@@ -441,6 +441,7 @@ WHOLE_FOOT = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): (False, 0),
     ModelId("velociraptor_mongoliensis", "anatomical"): (False, 0),
     ModelId("brachiosaurus_altithorax", "anatomical"): (False, 0),
+    ModelId("triceratops_horridus", "anatomical"): (False, 0),
     ModelId("triceratops_horridus", "robot"): (False, 0),
 }
 #: Each model's pad feet and digit count per foot (the box soles of FOOT_SUPPORT; digits = its support less its sole).
@@ -452,6 +453,7 @@ PAD_FEET = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): {"fr": 4, "fl": 4, "rr": 4, "rl": 4},
     ModelId("velociraptor_mongoliensis", "anatomical"): {},
     ModelId("brachiosaurus_altithorax", "anatomical"): {},
+    ModelId("triceratops_horridus", "anatomical"): {},
     ModelId("triceratops_horridus", "robot"): {},  # capsule soles, no box pad (FOOT_SUPPORT's sole is None)
 }
 
@@ -618,6 +620,7 @@ RAIL_FEET = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): ("fr", "fl", "rr", "rl"),
     ModelId("velociraptor_mongoliensis", "anatomical"): (),
     ModelId("brachiosaurus_altithorax", "anatomical"): (),
+    ModelId("triceratops_horridus", "anatomical"): (),
     ModelId("triceratops_horridus", "robot"): (),
 }
 

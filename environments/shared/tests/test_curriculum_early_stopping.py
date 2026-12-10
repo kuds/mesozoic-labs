@@ -501,6 +501,7 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         unarmed_by_recorded_decision = {COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT}
         unarmed_by_stage_statement = {
             ModelId("allosaurus_fragilis", "anatomical"),
+            ModelId("triceratops_horridus", "anatomical"),
             ModelId("triceratops_horridus", "robot"),
         }
         models = model_ids()

@@ -88,6 +88,17 @@ EXPECTED = {
         "head_pitch",
         {"r": ("r_hip_roll", -1.0), "l": ("l_hip_roll", 1.0)},
     ),
+    ModelId("triceratops_horridus", "anatomical"): (
+        None,
+        ("neck_pitch",),
+        "occipital_pitch",
+        {
+            "fr": ("right_fore_shoulder_abduction", 1.0),
+            "fl": ("left_fore_shoulder_abduction", 1.0),
+            "rr": ("right_hind_hip_abduction", 1.0),
+            "rl": ("left_hind_hip_abduction", 1.0),
+        },
+    ),
     # The 60 cm robot: no head-tip site and no head hinge (its neck_yaw body carries the skull), and its leg rolls are
     # <label>_roll, which the hip-roll rule (<label>_hip_roll) does not read, so their columns read NaN.
     ModelId("triceratops_horridus", "robot"): (None, ("neck_pitch",), None, {}),

@@ -1,0 +1,16 @@
+schema = "mesozoic.stage-manifest/v2"
+
+[[stages]]
+id = "hold"
+config = "hold.toml"
+legacy_number = 1
+recipe = "hold"
+deliverable = true
+
+[[stages]]
+id = "locomote"
+config = "locomote.toml"
+legacy_number = 2
+warm_start_from = "hold"
+recipe = "locomote"
+deliverable = true

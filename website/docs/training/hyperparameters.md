@@ -8,7 +8,7 @@ Guide to tuning hyperparameters for training experiments.
 
 ## Config Files
 
-All hyperparameters are defined in TOML config files under `configs/<species>/<embodiment>/`, one directory per model (a species and an embodiment, `anatomical` or `robot`). Every model commits a `stages.toml` manifest (schema `mesozoic.stage-manifest/v2`) that names its stage config files and declares the recipe graph over them. Each stage config is named by its stage, with no number. The anatomical Velociraptor, Brachiosaurus, Dibothrosuchus and Allosaurus and the Triceratops robot have two stage configs; the anatomical T-Rex and both Compsognathus models have three (the hunt stage that followed the locomote stage on every model but Allosaurus was removed by decision D-D59):
+All hyperparameters are defined in TOML config files under `configs/<species>/<embodiment>/`, one directory per model (a species and an embodiment, `anatomical` or `robot`). Every model commits a `stages.toml` manifest (schema `mesozoic.stage-manifest/v2`) that names its stage config files and declares the recipe graph over them. Each stage config is named by its stage, with no number. Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus and both Triceratops models have hold and locomote configs. T-Rex and both Compsognathus models also have a recover config.
 
 ```
 configs/
@@ -50,6 +50,10 @@ configs/
 │       ├── locomote.toml
 │       └── stages.toml
 └── triceratops_horridus/
+    ├── anatomical/
+    │   ├── hold.toml
+    │   ├── locomote.toml
+    │   └── stages.toml
     └── robot/
         ├── hold.toml
         ├── locomote.toml

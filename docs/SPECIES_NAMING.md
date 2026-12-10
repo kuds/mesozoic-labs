@@ -37,13 +37,14 @@ Regenerate the public catalog with
 | `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `MesozoicLabs/CompsognathusLongipes-Anatomical-v0` | [`/docs/models/compsognathus_longipes/anatomical`](../website/docs/models/compsognathus_longipes/anatomical.mdx) |
 | `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `MesozoicLabs/CompsognathusLongipes-Robot-v0` | [`/docs/models/compsognathus_longipes/robot`](../website/docs/models/compsognathus_longipes/robot.mdx) |
 | `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) | `MesozoicLabs/AllosaurusFragilis-Anatomical-v0` | [`/docs/models/allosaurus_fragilis/anatomical`](../website/docs/models/allosaurus_fragilis/anatomical.mdx) |
+| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) | `MesozoicLabs/TriceratopsHorridus-Anatomical-v0` | [`/docs/models/triceratops_horridus/anatomical`](../website/docs/models/triceratops_horridus/anatomical.mdx) |
 | `triceratops_horridus` | `robot` | Triceratops horridus (Robot) | `MesozoicLabs/TriceratopsHorridus-Robot-v0` | [`/docs/models/triceratops_horridus/robot`](../website/docs/models/triceratops_horridus/robot.mdx) |
 
 Each model has its own environment class, configs, plant revision counters,
 normalization statistics and checkpoint identity; the two Compsognathus models
 share their species' base class, task, rewards and stage graph. The Triceratops
-robot is its species' only model: the adult anatomical study in
-`examples/triceratops_horridus` is not in the manifest.
+anatomical environment uses the full-size animal from the [scripted locomotion study](../examples/triceratops_horridus/README.md).
+Its robot environment uses the 60 cm hardware design.
 
 Standalone experiments also use the binomial in their directory names. For
 example, [*Nanaimoteuthis haggarti*](../examples/nanaimoteuthis_haggarti/README.md)

@@ -273,10 +273,10 @@ the model's stage manifest (`configs/<species>/<embodiment>/stages.toml`,
 `stage_manifest.stage_dirname`), not its place in the chain. Every model's
 chain ends at the locomote stage (decision D-D59 removed the hunt nodes). The
 two-node models (Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus,
-the Triceratops robot) write `01_hold/` and `02_locomote/`. The
+and both Triceratops models) write `01_hold/` and `02_locomote/`. The
 three-node models (T. rex and both Compsognathus models) put `02_recover/`
 second, which only the `recover` chain walks, so their locomote chain writes
-`01_hold/` and `03_locomote/`. On all eight the locomote stage follows a live
+`01_hold/` and `03_locomote/`. On every model the locomote stage follows a live
 command (decision D-D62): each episode draws one heading-and-speed command
 at reset (`command_mode = "heading_and_speed"`, the stage's `[commands]` table), a
 forward cruise or, on about 15% of episodes, an exactly zero command to

@@ -165,10 +165,10 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
   },
   triceratops_horridus: {
     classification: 'Late Cretaceous · Ceratopsian',
-    title: 'A frilled robot on four legs',
-    anatomy: 'The 60 cm robot design carries a frilled head and a tail on a long chassis, over four legs with a rounded sole on each foot.',
-    alt: '60 cm Triceratops robot model with a frilled head, an open chassis and four legs',
-    detailLabel: 'Leg drives', detail: '12 servos',
+    title: 'An adult standing beneath its frill',
+    anatomy: 'The adult carries its beaked head and brow horns ahead of the shoulders. The forefeet angle outward and the broader hindfeet have four supporting digits.',
+    alt: 'Adult anatomical Triceratops with a frill and two long brow horns, standing on four legs',
+    detailLabel: 'Simulated mass', detail: '5,936 kg',
     robot: {
       title: 'Standing on four capsule soles',
       anatomy: 'Twelve servos drive the legs, three on each: a roll and a pitch at the shoulder or hip, and a knee. Each foot rests on a rounded capsule sole above a passive spring ankle, and springs hold the head and tail.',

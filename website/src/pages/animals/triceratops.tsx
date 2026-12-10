@@ -28,6 +28,7 @@ export default function TriceratopsPage() {
           source={anatomicalStudy}
           sourceLabel="Anatomy and walking tests"
         />
+        <p><a href="/docs/models/triceratops_horridus/anatomical">Train the adult anatomical model</a></p>
         <TriceratopsScale />
         <RobotVersions speciesName="Triceratops" speciesPath="/animals/triceratops" versions={triceratopsVersions} />
       </main>

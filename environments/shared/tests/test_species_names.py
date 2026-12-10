@@ -43,6 +43,7 @@ MODEL_DISPLAY_NAMES = {
     ModelId("compsognathus_longipes", "anatomical"): "Compsognathus longipes (Anatomical)",
     ModelId("compsognathus_longipes", "robot"): "Compsognathus longipes (Robot)",
     ModelId("allosaurus_fragilis", "anatomical"): "Allosaurus fragilis (Anatomical)",
+    ModelId("triceratops_horridus", "anatomical"): "Triceratops horridus (Anatomical)",
     ModelId("triceratops_horridus", "robot"): "Triceratops horridus (Robot)",
 }
 

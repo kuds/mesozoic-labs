@@ -38,11 +38,15 @@ const speciesNotes: Record<string, Pick<Animal, 'habitat' | 'summary'>> = {
   },
   triceratops_horridus: {
     habitat: 'terrestrial',
-    summary: 'The 60 cm robot design as a twelve-servo model, set up to stand on four rounded soles and then walk on command.',
+    summary: 'The full-size anatomical model and the 60 cm twelve-servo robot each train to stand and walk.',
   },
 };
 
 export function animalModelImage(model: Species): string {
+  // Keep the adult study's public media URLs when showing its registered model.
+  if (model.species === 'triceratops_horridus' && model.embodiment === 'anatomical') {
+    return '/img/animals/triceratops-anatomical.webp';
+  }
   return '/img/animals/' + model.species + '-' + model.embodiment + '.webp';
 }
 

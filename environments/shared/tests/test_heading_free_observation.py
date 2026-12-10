@@ -30,7 +30,8 @@ matrix) and pin the design's acceptance list
 * six-heading paired rollouts repeat to solver tolerance: the same seed,
   turned with its whole scene to each of -90, -45, 0, 45, 90 and 180 degrees
   in a fresh environment, steps the same actions, joint trajectory, rewards
-  and observations.  Here over 250 steps of seed 3042 under the zero action
+  and observations under the elliptic cone. The adult Triceratops
+  has fourfold contact symmetry under its pyramidal cone. Here over 250 steps of seed 3042 under the zero action
   and a fixed deterministic linear policy (about 5 s per species); the
   full-horizon version, with a frozen normalizer, an untrained PPO policy and
   the floor-truth metrics, is ``test_heading_free_rollouts.py`` in the SB3
@@ -86,6 +87,7 @@ EXPECTED_LAYOUTS = {
     ModelId("compsognathus_longipes", "robot"): (BIPEDAL_HEADING_FREE_SCHEMA, 41),
     ModelId("brachiosaurus_altithorax", "anatomical"): (QUADRUPEDAL_HEADING_FREE_SCHEMA, 81),
     ModelId("dibothrosuchus_elaphros", "anatomical"): (QUADRUPEDAL_HEADING_FREE_SCHEMA, 75),
+    ModelId("triceratops_horridus", "anatomical"): (QUADRUPEDAL_HEADING_FREE_SCHEMA, 71),
     ModelId("triceratops_horridus", "robot"): (QUADRUPEDAL_HEADING_FREE_SCHEMA, 59),
 }
 #: The wild-action scale that ends an episode early, so the terminal state is exercised: N(0, 0.8) clipped
@@ -131,7 +133,7 @@ def animal(request):
 
 
 def test_every_model_is_heading_free():
-    """Every model (eight) is covered here, each on its schema (the plant's ``observation_schema``)."""
+    """Every registered model is covered here, each on its schema (the plant's ``observation_schema``)."""
     assert set(HEADING_FREE_ENVS) == set(EXPECTED_LAYOUTS) == set(model_ids())
     versions = load_plant_versions()[1]
     assert {model_id: versions[model_id].observation_schema for model_id in EXPECTED_LAYOUTS} == {
@@ -140,8 +142,12 @@ def test_every_model_is_heading_free():
 
 
 def _root(model_id: ModelId) -> str:
-    """The schema's root label: the free body the root segments describe and name."""
+    """The schema label of the free body the root segments describe."""
     return HEADING_FREE_ROOT_LABELS[EXPECTED_LAYOUTS[model_id][0]]
+
+
+def _root_body_name(model_id: ModelId) -> str:
+    return "trunk" if model_id == ModelId("triceratops_horridus", "anatomical") else _root(model_id)
 
 
 def _layout(model_id: ModelId, env) -> dict[str, slice]:
@@ -178,7 +184,16 @@ def test_layout_matches_segments_and_command_is_last(animal):
         COMMAND_SEGMENT_NAME,
     ]
     # The root segments describe the free body itself: the one body with the free joint whose qpos[3:7] they read.
-    assert env.model.jnt_type[0] == mujoco.mjtJoint.mjJNT_FREE and env.model.jnt_bodyid[0] == env.model.body(root).id
+    assert env.model.jnt_type[0] == mujoco.mjtJoint.mjJNT_FREE
+    free_body = env.model.body(_root_body_name(model_id)).id
+    assert env.model.jnt_bodyid[0] == free_body
+    if model_id == ModelId("triceratops_horridus", "anatomical"):
+        site = env.model.site("trunk_frame").id
+        assert env.model.site_bodyid[site] == free_body
+        for name in ("trunk_orientation", "trunk_angular_velocity", "trunk_specific_force"):
+            sensor = env.model.sensor(name).id
+            assert env.model.sensor_objtype[sensor] == mujoco.mjtObj.mjOBJ_SITE
+            assert env.model.sensor_objid[sensor] == site
     assert obs.shape == env.observation_space.shape == (layout[COMMAND_SEGMENT_NAME].stop,)
     assert obs.shape == (EXPECTED_LAYOUTS[model_id][1],)
     assert layout[COMMAND_SEGMENT_NAME] == slice(obs.shape[0] - COMMAND_WIDTH, obs.shape[0])
@@ -269,7 +284,16 @@ def test_reset_step_terminal_observations_are_finite(animal):
         steps += 1
         assert obs.shape == env.observation_space.shape and obs.dtype == np.float32
         assert np.all(np.isfinite(obs)), f"{model_id} step {steps}"
-    assert terminated, f"{model_id}: wild actions should end the episode early, so the terminal state is exercised"
+    if model_id == ModelId("triceratops_horridus", "anatomical"):
+        # Its broad stance and passive stiffness withstand this seed's entire wild-action episode.
+        assert truncated and not terminated and steps == env.max_episode_steps
+        env.reset(seed=3042)
+        env.data.qpos[3:7] = [math.cos(math.pi / 4), math.sin(math.pi / 4), 0.0, 0.0]
+        mujoco.mj_forward(env.model, env.data)
+        obs, _reward, terminated, truncated, info = env.step(np.zeros(env.action_space.shape, dtype=np.float32))
+        steps = 1
+        assert np.all(np.isfinite(obs)) and not truncated
+    assert terminated, f"{model_id}: the terminal observation must be exercised"
     assert steps < env.max_episode_steps and info.get("termination_reason")
     np.testing.assert_array_equal(obs[-COMMAND_WIDTH:], np.zeros(COMMAND_WIDTH))
 
@@ -296,7 +320,7 @@ def test_root_and_sensor_rotation_agree_after_forward(animal):
     """After mj_forward the qpos-derived R equals the root's xmat and the framequat sensor's rotation (its site is
     unrotated on the root, or the sensor reads the root body's frame)."""
     model_id, env = animal
-    root_id = env.model.body(_root(model_id)).id
+    root_id = env.model.body(_root_body_name(model_id)).id
     env.reset(seed=3042)
     rng = np.random.default_rng(812)
     quat = env._sensor_quat_start
@@ -373,4 +397,12 @@ def test_six_heading_paired_rollouts_repeat_to_solver_tolerance(model_id, env_cl
     steps, end = PAIRED_ENDS.get((model_id, policy), (PAIRED_STEPS, None))
     assert len(traces[0.0]["actions"]) == steps, "the comparison must cover the whole window or the listed fall"
     assert traces[0.0]["end"] == end
-    assert_paired(traces)
+    if model_id == ModelId("triceratops_horridus", "anatomical"):
+        # The reviewed pyramidal friction cone has fourfold symmetry on level ground. Its diagonal and
+        # cardinal contact solves differ, even with identical actions and a heading-free observation.
+        assert_paired({yaw: trace for yaw, trace in traces.items() if yaw % 90 == 0})
+        for yaw in (-45.0, 45.0):
+            assert len(traces[yaw]["actions"]) == steps and traces[yaw]["end"] == end
+            assert np.max(np.abs(traces[yaw]["joints"] - traces[0.0]["joints"])) > 1e-5
+    else:
+        assert_paired(traces)

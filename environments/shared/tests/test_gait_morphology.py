@@ -40,6 +40,7 @@ COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
+TRICERATOPS_HORRIDUS_ANATOMICAL = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 MODEL_IDS = (
     ALLOSAURUS_FRAGILIS,
@@ -49,6 +50,7 @@ MODEL_IDS = (
     COMPSOGNATHUS_LONGIPES_ROBOT,
     DIBOTHROSUCHUS_ELAPHROS,
     BRACHIOSAURUS_ALTITHORAX,
+    TRICERATOPS_HORRIDUS_ANATOMICAL,
     TRICERATOPS_HORRIDUS_ROBOT,
 )
 BODY_WEIGHT_N = {
@@ -59,6 +61,7 @@ BODY_WEIGHT_N = {
     COMPSOGNATHUS_LONGIPES_ROBOT: 15.55,
     DIBOTHROSUCHUS_ELAPHROS: 84.66,  # 8.63 kg since physics r4 (the 0.02 kg snap box left; r3 84.86 N)
     BRACHIOSAURUS_ALTITHORAX: 1719.69,
+    TRICERATOPS_HORRIDUS_ANATOMICAL: 58232.16,
     TRICERATOPS_HORRIDUS_ROBOT: 125.08,  # the nominal plant's 12.750593 kg
 }
 FEET = {
@@ -69,6 +72,7 @@ FEET = {
     COMPSOGNATHUS_LONGIPES_ROBOT: ("r", "l"),
     DIBOTHROSUCHUS_ELAPHROS: ("fr", "fl", "rr", "rl"),
     BRACHIOSAURUS_ALTITHORAX: ("fr", "fl", "rr", "rl"),
+    TRICERATOPS_HORRIDUS_ANATOMICAL: ("fr", "fl", "rr", "rl"),
     TRICERATOPS_HORRIDUS_ROBOT: ("fr", "fl", "rr", "rl"),
 }
 ROOT = {
@@ -79,6 +83,7 @@ ROOT = {
     COMPSOGNATHUS_LONGIPES_ROBOT: "pelvis",
     DIBOTHROSUCHUS_ELAPHROS: "torso",
     BRACHIOSAURUS_ALTITHORAX: "torso",
+    TRICERATOPS_HORRIDUS_ANATOMICAL: "trunk",
     TRICERATOPS_HORRIDUS_ROBOT: "torso",  # the build's chassis, renamed by the derivation (plant_versions note 25)
 }
 
@@ -95,6 +100,7 @@ GENERIC_ONLY = {
     COMPSOGNATHUS_LONGIPES_ROBOT: ("{side}_roll_cheek_-1", "{side}_roll_cheek_1"),  # a cheek down is a rolled foot
     DIBOTHROSUCHUS_ELAPHROS: (),
     BRACHIOSAURUS_ALTITHORAX: ("{s}_meta_geom",),  # the metapodial capsule in the touch group: 0 statue load
+    TRICERATOPS_HORRIDUS_ANATOMICAL: ("{foot}_foot_mass",),
     TRICERATOPS_HORRIDUS_ROBOT: (),
 }
 #: ... and the ones the registry adds that the generic rule misses.
@@ -109,6 +115,7 @@ REGISTRY_ONLY = {
     COMPSOGNATHUS_LONGIPES_ROBOT: (),
     DIBOTHROSUCHUS_ELAPHROS: (),
     BRACHIOSAURUS_ALTITHORAX: (),
+    TRICERATOPS_HORRIDUS_ANATOMICAL: (),
     TRICERATOPS_HORRIDUS_ROBOT: (),
 }
 SOLE = {
@@ -119,6 +126,7 @@ SOLE = {
     COMPSOGNATHUS_LONGIPES_ROBOT: "{side}_sole",
     DIBOTHROSUCHUS_ELAPHROS: "{s}_foot_geom",
     BRACHIOSAURUS_ALTITHORAX: "{s}_foot_geom",
+    TRICERATOPS_HORRIDUS_ANATOMICAL: None,
     TRICERATOPS_HORRIDUS_ROBOT: None,  # a capsule sole has no flat pad (its FOOT_SUPPORT declares none)
 }
 
@@ -134,6 +142,7 @@ SUPPORT_SPAN = {
     COMPSOGNATHUS_LONGIPES_ROBOT: None,
     DIBOTHROSUCHUS_ELAPHROS: None,
     BRACHIOSAURUS_ALTITHORAX: None,
+    TRICERATOPS_HORRIDUS_ANATOMICAL: None,
     TRICERATOPS_HORRIDUS_ROBOT: None,
 }
 #: The hinged digits (a support capsule on a child body of the sole's, joined to it by one hinge: the MTP
@@ -147,13 +156,15 @@ DIGIT_MTP = {
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     DIBOTHROSUCHUS_ELAPHROS: {},
     BRACHIOSAURUS_ALTITHORAX: {},
+    TRICERATOPS_HORRIDUS_ANATOMICAL: {},
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 
 
 def _names(templates, label):
     side = {"r": "right", "l": "left"}[label[-1]]
-    return {template.format(s=label, side=side) for template in templates}
+    limb = "fore" if label.startswith("f") else "hind"
+    return {template.format(s=label, side=side, foot=f"{side}_{limb}") for template in templates}
 
 
 @pytest.fixture(scope="module")
@@ -223,9 +234,14 @@ def test_the_registry_departs_from_the_generic_rule_exactly_where_documented(sta
         # Every registered geom is a colliding geom of that foot's leg, and the sole one of them.
         assert support <= set(foot["leg_geoms"])
         assert foot["sole_geom"] == (None if SOLE[model_id] is None else _names([SOLE[model_id]], label).pop())
-        # The registry pins the reference site and the sole the generic rule would choose anyway.
+        # All plants retain the same foot reference site as the generic contact rule.
         assert foot["reference_site"] == generic_foot["reference_site"]
-        assert foot["sole_geom"] == generic_foot["sole_geom"]
+        if model_id == TRICERATOPS_HORRIDUS_ANATOMICAL:
+            # Its three pads together support each foot. The generic largest-ellipsoid rule would report
+            # just the rear pad as the sole, which is unsuitable for whole-foot tilt and center of pressure.
+            assert generic_foot["sole_geom"] == _names(["{foot}_pad_1"], label).pop()
+        else:
+            assert foot["sole_geom"] == generic_foot["sole_geom"]
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
@@ -241,6 +257,8 @@ def test_legs_are_whole_limbs_rooted_below_the_animal_root(stance_env, model_id)
         tops.append(model.body(top).name)
     if model_id == COMPSOGNATHUS_LONGIPES_ROBOT:
         assert tops == ["hip_roll_assembly_2", "hip_roll_assembly"]
+    elif model_id == TRICERATOPS_HORRIDUS_ANATOMICAL:
+        assert tops == ["right_fore_upper", "left_fore_upper", "right_hind_upper", "left_hind_upper"]
     elif model_id == TRICERATOPS_HORRIDUS_ROBOT:
         # The build's leg tops are its <side>_<end>_roll_yoke bodies, renamed with the leg prefixes.
         assert tops == [f"{label}_roll_yoke" for label in FEET[model_id]]

@@ -83,6 +83,10 @@ or modifies at capture (each new file at least intent-to-added, ``git add
 
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added --write
+
+The full-size Triceratops hold stage is captured separately on its committed training plant::
+
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --adult-triceratops --write
 """
 
 from __future__ import annotations
@@ -112,6 +116,7 @@ from environments.shared.tests.pilot_rollout_golden import (
 
 FIXTURE_SCHEMA = "mesozoic.none-stage-rollout-golden/v1"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden.json"
+TRICERATOPS_FIXTURE_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_triceratops_anatomical.json")
 #: The second fixture: the command-free stages of the models added after decision D-D62.
 ADDED_FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden_added.json"
 
@@ -147,6 +152,7 @@ CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
 #: Every command-free stage of the models added after decision D-D62, captured into :data:`ADDED_FIXTURE_PATH`:
 #: the 60 cm Triceratops robot's hold stage (its design record, §8.9).
 ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "hold"),)
+TRICERATOPS_CAPTURE_SPECS = ((ModelId("triceratops_horridus", "anatomical"), "hold"),)
 
 
 def capture_id(model_id: ModelId, stage: str) -> str:
@@ -488,14 +494,20 @@ def check(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...] = CAPT
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--write", action="store_true", help="re-capture the fixture instead of checking it")
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
+    selection.add_argument(
         "--added", action="store_true", help="the second fixture, of the models added after decision D-D62"
     )
     parser.add_argument("--out", type=Path, default=None, help="the fixture to check or write")
     parser.add_argument("--source-commit", default=None, help="with --write: the commit to record instead of HEAD")
     args = parser.parse_args(argv)
-    specs = ADDED_CAPTURE_SPECS if args.added else CAPTURE_SPECS
-    out = args.out or (ADDED_FIXTURE_PATH if args.added else FIXTURE_PATH)
+    specs, default_path = CAPTURE_SPECS, FIXTURE_PATH
+    if args.added:
+        specs, default_path = ADDED_CAPTURE_SPECS, ADDED_FIXTURE_PATH
+    elif args.adult_triceratops:
+        specs, default_path = TRICERATOPS_CAPTURE_SPECS, TRICERATOPS_FIXTURE_PATH
+    out = args.out or default_path
     if args.write:
         fixture = build_fixture(source_commit=args.source_commit, specs=specs, excluded=out)
         out.parent.mkdir(parents=True, exist_ok=True)

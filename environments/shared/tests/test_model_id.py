@@ -57,6 +57,13 @@ NAMED_MODELS = [
     ),
     (
         "triceratops_horridus",
+        "anatomical",
+        "TriceratopsHorridusEnv",
+        "TriceratopsHorridusAnatomicalEnv",
+        "MesozoicLabs/TriceratopsHorridus-Anatomical-v0",
+    ),
+    (
+        "triceratops_horridus",
         "robot",
         "TriceratopsHorridusEnv",
         "TriceratopsHorridusRobotEnv",

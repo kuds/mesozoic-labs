@@ -16,11 +16,11 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
   each of them ``command_mode = "none"``, and was captured on a committed
   tree.  A model added after decision D-D62 is pinned by a second fixture
   (``fixtures/none_stage_rollout_golden_added.json``) on the same rules, the
-  coverage reading the union of the two; it is captured on the tree of the
+  coverage reading the union of all fixtures; it is captured on the tree of the
   change that last moved one of its stages on purpose (first the change that
   added the model; since the build's decision D67, the robot hold stage's
   reward weights), so it names that change's parent commit and the files the
-  change adds or modifies.
+  change adds or modifies. The adult Triceratops has its own fixture from its committed training plant.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -45,12 +45,14 @@ from environments.shared.tests import none_stage_rollout_golden as golden
 GOLDEN = golden.load_fixture()
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
+TRICERATOPS = golden.load_fixture(golden.TRICERATOPS_FIXTURE_PATH)
 #: Each capture with the fixture that holds it.
 FIXTURE_OF = {
     **{spec: GOLDEN for spec in golden.CAPTURE_SPECS},
     **{spec: ADDED for spec in golden.ADDED_CAPTURE_SPECS},
+    **{spec: TRICERATOPS for spec in golden.TRICERATOPS_CAPTURE_SPECS},
 }
-ALL_SPECS = (*golden.CAPTURE_SPECS, *golden.ADDED_CAPTURE_SPECS)
+ALL_SPECS = (*golden.CAPTURE_SPECS, *golden.ADDED_CAPTURE_SPECS, *golden.TRICERATOPS_CAPTURE_SPECS)
 CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
 #: The cheapest stage to roll (25 info keys, about 0.3 s a rollout).  Its zero-action statue falls on its 97th step at
 #: seed 42, so the tampered step 130 below lies in the episode after a fall and a reset.
@@ -100,7 +102,7 @@ def test_every_command_free_stage_reproduces_its_first_steps_on_any_machine(spec
 
 def test_the_golden_covers_every_command_free_stage():
     """Each model's hold stage and every recover stage the manifests declare, each committed with no [commands]
-    table, in one of the two fixtures and not both."""
+    table, in one fixture exactly once."""
     declared = {
         (model_id, entry.id)
         for model_id in model_ids()
@@ -109,7 +111,6 @@ def test_the_golden_covers_every_command_free_stage():
     }
     assert set(ALL_SPECS) == declared
     assert len(ALL_SPECS) == len(declared)
-    assert not set(golden.CAPTURE_SPECS) & set(golden.ADDED_CAPTURE_SPECS)
     for model_id, stage in ALL_SPECS:
         env_kwargs = load_stage_config(model_id, stage)["env_kwargs"]
         assert env_kwargs.get("command_mode", "none") == "none", (model_id, stage)
@@ -166,6 +167,12 @@ def test_the_added_golden_was_captured_on_the_tree_that_last_moved_its_models():
         stored = _stored(model_id, stage)
         assert set(stored["rollouts"]) == set(golden.ACTION_KINDS)
         assert stored["command_mode"] == "none"
+
+
+def test_adult_triceratops_stance_was_captured_on_the_committed_training_plant():
+    _assert_fixture_layout(TRICERATOPS, golden.TRICERATOPS_CAPTURE_SPECS)
+    assert TRICERATOPS["source_commit"] == "1e8dd82"
+    assert TRICERATOPS["source_modified_files"] == []
 
 
 def test_the_golden_was_captured_on_the_committed_tree_of_decision_d_d61():

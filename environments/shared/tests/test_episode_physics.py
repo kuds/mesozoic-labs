@@ -66,7 +66,6 @@ from . import episode_physics_helpers, reset_golden
 from .episode_physics_helpers import EPISODE_PHYSICS_CARVE_OUTS, RANDOMIZED_ENV_CLASSES
 
 ROBOT = ModelId("compsognathus_longipes", "robot")
-ALLOSAURUS = ModelId("allosaurus_fragilis", "anatomical")
 RANDOMIZED_ROBOT = RANDOMIZED_ENV_CLASSES[ROBOT]
 
 #: The manifest models that opt into the randomisation: each lists the six keys, defaulting to ``None``, forwards
@@ -89,6 +88,9 @@ ROBOT_RANGES = {
 #: soles (design record §6, R5).
 FRICTION_HOOK_GEOMS: dict[ModelId, tuple[str, ...]] = {
     ModelId("triceratops_horridus", "robot"): ("fr_sole", "fl_sole", "rr_sole", "rl_sole"),
+    ModelId("triceratops_horridus", "anatomical"): tuple(
+        f"{foot}_pad_{i}" for foot in ("right_fore", "left_fore", "right_hind", "left_hind") for i in (1, 2, 3)
+    ),
 }
 
 MODEL_IDS = model_ids()
@@ -623,8 +625,12 @@ def test_per_body_mass_scales_each_animal_body_and_its_inertia_together(model_id
         env.close()
 
 
-@pytest.mark.parametrize("model_id", [m for m in MODEL_IDS if m != ALLOSAURUS], ids=str)
+@pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_kp_scale_moves_gain_and_bias_together_and_keeps_the_damping(model_id):
+    if "randomize_actuator_kp_scale" not in _all_ranges(model_id):
+        with pytest.raises(ValueError, match="the model has no position servo"):
+            _randomized(model_id, randomize_actuator_kp_scale=(0.9, 1.1))
+        return
     env, nominal, live = _single(model_id, "randomize_actuator_kp_scale")
     try:
         servos = position_servos(env.model)
@@ -641,8 +647,12 @@ def test_the_kp_scale_moves_gain_and_bias_together_and_keeps_the_damping(model_i
         env.close()
 
 
-@pytest.mark.parametrize("model_id", [m for m in MODEL_IDS if m != ALLOSAURUS], ids=str)
+@pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_force_limit_scale_moves_both_ends_by_one_factor(model_id):
+    if "randomize_actuator_force_limit_scale" not in _all_ranges(model_id):
+        with pytest.raises(ValueError, match="the model has no force-limited actuator"):
+            _randomized(model_id, randomize_actuator_force_limit_scale=(0.85, 1.0))
+        return
     env, nominal, live = _single(model_id, "randomize_actuator_force_limit_scale")
     try:
         limited = force_limited_actuators(env.model)
@@ -1286,18 +1296,6 @@ def test_a_behavior_reset_inside_a_nominal_physics_block_selects_no_pool_model(o
 
 
 # ---------------------------------------------------------------------------------------------------- refusals
-@pytest.mark.parametrize(
-    ("key", "message"),
-    [
-        ("randomize_actuator_kp_scale", "has no position servo"),
-        ("randomize_actuator_force_limit_scale", "has no force-limited actuator"),
-    ],
-)
-def test_the_actuator_keys_are_refused_on_a_model_without_the_actuators(key, message):
-    with pytest.raises(ValueError, match=f"{key}: the model {message}"):
-        RANDOMIZED_ENV_CLASSES[ALLOSAURUS](**{key: (0.9, 1.0)})
-
-
 def _swap_model(env, model: mujoco.MjModel) -> None:
     env.model, env.data = model, mujoco.MjData(model)
     env._root_subtree_geom_ids = env._static_floor_geom_ids = None

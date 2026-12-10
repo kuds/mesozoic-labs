@@ -273,6 +273,7 @@ class TestTheColumnSet:
             ModelId("dibothrosuchus_elaphros", "anatomical"),
             ModelId("velociraptor_mongoliensis", "anatomical"),
             ModelId("brachiosaurus_altithorax", "anatomical"),
+            ModelId("triceratops_horridus", "anatomical"),
             ModelId("triceratops_horridus", "robot"),
         ],
         ids=str,
@@ -300,7 +301,13 @@ class TestTheColumnSet:
             assert touch == []
         assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch]
         assert not [column for column in header if column.endswith("_digit_share")]  # a foot rail's suffix
-        assert len(rows) == 1 and math.isfinite(float(rows[0]["actuator_force_limited_fraction"]))
+        assert len(rows) == 1
+        fraction = float(rows[0]["actuator_force_limited_fraction"])
+        if model_id == ModelId("triceratops_horridus", "anatomical"):
+            # The torque motors are control-limited, without a separate MuJoCo actuator force limiter.
+            assert math.isnan(fraction)
+        else:
+            assert math.isfinite(fraction)
         assert math.isfinite(float(rows[0]["com_fore_aft_mean_m"]))
 
 

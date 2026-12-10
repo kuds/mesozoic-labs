@@ -78,6 +78,7 @@ _SUCCESS: dict[ModelId, dict[str, str] | None] = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): None,
     ModelId("tyrannosaurus_rex", "anatomical"): None,
     ModelId("velociraptor_mongoliensis", "anatomical"): None,
+    ModelId("triceratops_horridus", "anatomical"): None,
     ModelId("triceratops_horridus", "robot"): None,  # no course and no arrival (its decision D50)
 }
 #: The reasons each model's state probes reach (the union over its stages' poses line).
@@ -130,6 +131,13 @@ _POSE_REASONS = {
         "tail_contact",
         "head_contact",
     },
+    ModelId("triceratops_horridus", "anatomical"): {
+        "fallen",
+        "too_high",
+        "excessive_tilt",
+        "body_contact",
+        "nonfinite_state",
+    },
     # The 60 cm robot: its three root reasons, a non-sole floor contact, and a non-finite state on two probes.
     ModelId("triceratops_horridus", "robot"): {
         "fallen",
@@ -140,8 +148,8 @@ _POSE_REASONS = {
     },
 }
 #: The models whose roll does not end the episode: the harness's fixed kick (the reward probe's action noise, 0.2 on
-#: the Triceratops robot) leaves the stiff-servoed quadruped standing for the roll's whole 500 steps, on both stages.
-_ROLL_STANDS = {ModelId("triceratops_horridus", "robot")}
+#: both Triceratops models) leaves the two quadrupeds standing through 500 steps on both stages.
+_ROLL_STANDS = {ModelId("triceratops_horridus", "anatomical"), ModelId("triceratops_horridus", "robot")}
 
 
 @pytest.mark.parametrize("name", ["_SUCCESS", "_POSE_REASONS"])

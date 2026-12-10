@@ -62,6 +62,7 @@ BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+TRICERATOPS_HORRIDUS = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 MODEL_IDS = (
     VELOCIRAPTOR_MONGOLIENSIS,
@@ -71,6 +72,7 @@ MODEL_IDS = (
     COMPSOGNATHUS_LONGIPES,
     COMPSOGNATHUS_LONGIPES_ROBOT,
     ALLOSAURUS_FRAGILIS,
+    TRICERATOPS_HORRIDUS,
     TRICERATOPS_HORRIDUS_ROBOT,
 )
 
@@ -124,6 +126,7 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         DIBOTHROSUCHUS_ELAPHROS: (75, 27, 35, 34, 27, 8.63),
         COMPSOGNATHUS_LONGIPES: (51, 14, 24, 23, 14, 1.0),
         COMPSOGNATHUS_LONGIPES_ROBOT: (41, 12, 19, 18, 12, 1.5856),
+        TRICERATOPS_HORRIDUS: (71, 26, 33, 32, 26, 5936.0),
         # The 60 cm Triceratops robot (plant_versions note 25): 20 hinges, 12 servos, four foot channels.
         TRICERATOPS_HORRIDUS_ROBOT: (59, 12, 27, 26, 12, 12.750593),
     }
@@ -207,6 +210,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         DIBOTHROSUCHUS_ELAPHROS: "quadrupedal-heading-free/v1",
         COMPSOGNATHUS_LONGIPES: "bipedal-heading-free/v1",
         COMPSOGNATHUS_LONGIPES_ROBOT: "bipedal-heading-free/v1",
+        TRICERATOPS_HORRIDUS: "quadrupedal-heading-free/v1",
         TRICERATOPS_HORRIDUS_ROBOT: "quadrupedal-heading-free/v1",
     }
     # The T-Rex is at physics r5 for the theropod stance correction: the home
@@ -282,6 +286,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         DIBOTHROSUCHUS_ELAPHROS: 11,
         COMPSOGNATHUS_LONGIPES: 7,
         COMPSOGNATHUS_LONGIPES_ROBOT: 4,
+        TRICERATOPS_HORRIDUS: 1,
         TRICERATOPS_HORRIDUS_ROBOT: 1,
     }
     expected_physics_revisions = {
@@ -299,7 +304,14 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         DIBOTHROSUCHUS_ELAPHROS: 4,
     }
     for revisions in (expected_physics_revisions, expected_visual_revisions):
-        revisions.update({COMPSOGNATHUS_LONGIPES: 4, COMPSOGNATHUS_LONGIPES_ROBOT: 2, TRICERATOPS_HORRIDUS_ROBOT: 1})
+        revisions.update(
+            {
+                COMPSOGNATHUS_LONGIPES: 4,
+                COMPSOGNATHUS_LONGIPES_ROBOT: 2,
+                TRICERATOPS_HORRIDUS: 1,
+                TRICERATOPS_HORRIDUS_ROBOT: 1,
+            }
+        )
     # Every table pins every model (review M4): a new model fails here, naming the table.
     for name, table in (
         ("expected_policy_revisions", expected_policy_revisions),
@@ -453,6 +465,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         BRACHIOSAURUS_ALTITHORAX: 1050.0,
         # 0.60 x 2499.2 = 1499.5 -> 1500 nearest-10 (physics r4; 1560 on r3's 2598.5).
         DIBOTHROSUCHUS_ELAPHROS: 1500.0,
+        TRICERATOPS_HORRIDUS: 900.0,
         # D40's 900, 0.60 x the statue's 1500.0 (physics r1; decision D52's rail).
         TRICERATOPS_HORRIDUS_ROBOT: 900.0,
     }
@@ -470,6 +483,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         VELOCIRAPTOR_MONGOLIENSIS: None,
         BRACHIOSAURUS_ALTITHORAX: 950,
         DIBOTHROSUCHUS_ELAPHROS: 950,
+        TRICERATOPS_HORRIDUS: None,
         TRICERATOPS_HORRIDUS_ROBOT: None,
     }
     # The hold bound's power is specified at n=40; the other species keep
@@ -479,10 +493,10 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         VELOCIRAPTOR_MONGOLIENSIS: 40,
         BRACHIOSAURUS_ALTITHORAX: 10,
         DIBOTHROSUCHUS_ELAPHROS: 10,
+        TRICERATOPS_HORRIDUS: 40,
         TRICERATOPS_HORRIDUS_ROBOT: 40,
     }
-    # Only the T-Rex and velociraptor 1a declare hold criteria; the rest
-    # export nulls.
+    # Reward-and-length hold stages have no contact quality criteria.
     stance_null: dict[str, float | None] = {
         "min_full_horizon_fraction": None,
         "max_unsupported_duty": None,
@@ -550,6 +564,19 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "max_episode_yaw_change_deg": 25.0,
         "max_hop_or_fall_episodes": 1,
     }
+    # The adult's hold stage uses its own ten-second, four-foot calibration.
+    triceratops_horridus_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
+        "min_clean_stance_lcb": 0.80,
+        "settle_steps": 75,
+        "min_all_feet_support": 0.98,
+        "max_touchdown_rate": 0.25,
+        "max_actuator_saturation_fraction": 0.10,
+        "max_settle_airborne_substeps": 0,
+        "max_settle_peak_floor_force_bw": 1.4,
+        "max_window_displacement_m": 0.025,
+        "min_foot_load_share": 0.16,
+        "max_nonfoot_load_fraction": 0.02,
+    }
     # The Triceratops robot's six-heading certificate (configs/triceratops_horridus/robot/hold.toml, decision D52):
     # the five bars copied from the biped certificates, the five measured on its own statue panel, the four optional
     # guards the owner added at the D54 review at the T-Rex's values (D60) and no statue-relative rail.
@@ -583,6 +610,11 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         },
         BRACHIOSAURUS_ALTITHORAX: stance_null,
         DIBOTHROSUCHUS_ELAPHROS: stance_null,
+        TRICERATOPS_HORRIDUS: {
+            **stance_null,
+            **triceratops_horridus_stance_v2,
+            "min_full_horizon_fraction": 0.95,
+        },
         TRICERATOPS_HORRIDUS_ROBOT: {
             "min_full_horizon_fraction": 0.95,
             "max_unsupported_duty": None,
@@ -605,6 +637,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         VELOCIRAPTOR_MONGOLIENSIS: "hold_quality_heading/v1",
         BRACHIOSAURUS_ALTITHORAX: "reward_and_length/v1",
         DIBOTHROSUCHUS_ELAPHROS: "reward_and_length/v1",
+        TRICERATOPS_HORRIDUS: "hold_quality/v2",
         TRICERATOPS_HORRIDUS_ROBOT: "hold_quality_heading/v1",
     }
 
@@ -688,7 +721,12 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         }
         # Stage 2 is the live locomote stage of decision D-D62 on command_tracking/v1's walk profile: its hold and
         # recover fields export as nulls, and the reward_and_length/v1 floors it no longer declares as nulls too.
-        quadruped = model_id in {BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS, TRICERATOPS_HORRIDUS_ROBOT}
+        quadruped = model_id in {
+            BRACHIOSAURUS_ALTITHORAX,
+            DIBOTHROSUCHUS_ELAPHROS,
+            TRICERATOPS_HORRIDUS,
+            TRICERATOPS_HORRIDUS_ROBOT,
+        }
         assert stage_two == _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS), (
             model_id
         )
@@ -1882,8 +1920,8 @@ def test_deliverable_metrics_for_reward_gated_stance_say_so() -> None:
         VELOCIRAPTOR_MONGOLIENSIS: "hold_quality_heading/v1",
         COMPSOGNATHUS_LONGIPES: "hold_quality_heading/v1",
         COMPSOGNATHUS_LONGIPES_ROBOT: "hold_quality/v1",
-        # The Triceratops robot's hold stage took the certificate after its four-foot check passed (its design
-        # record, §8.12, decision D52).
+        TRICERATOPS_HORRIDUS: "hold_quality/v2",
+        # The robot adopted the six-heading certificate in decision D52.
         TRICERATOPS_HORRIDUS_ROBOT: "hold_quality_heading/v1",
     }
     for model_id, kind in expected.items():

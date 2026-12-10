@@ -1,7 +1,7 @@
 """Render the rotating specimen plates used on the Animals pages.
 
 Run with the repository's MuJoCo dependencies and FFmpeg with libx264. The adult
-Triceratops is loaded from examples/triceratops_horridus.
+Triceratops retains its original public media name.
 """
 
 import argparse
@@ -30,9 +30,11 @@ def subjects(triceratops_xml):
         species = path.parents[2].name
         version = path.parents[1].name
         if path.stem == f"{species}_{version}":
-            yield f"{species}-{version}", path
+            if species == "triceratops_horridus" and version == "anatomical":
+                yield "triceratops-anatomical", triceratops_xml or path
+            else:
+                yield f"{species}-{version}", path
     yield "stegosaurus_stenops-anatomical", ROOT / "examples/stegosaurus_stenops/model.xml"
-    yield "triceratops-anatomical", triceratops_xml or ROOT / "examples/triceratops_horridus/anatomical.xml"
     for name in CEPHALOPOD_VIEWS:
         yield name, ROOT / "examples" / name.rsplit("-", 1)[0] / "model.xml"
 
@@ -170,6 +172,44 @@ def render_orbit(model, data, options, destination, azimuth, elevation, fit_full
     return first
 
 
+def transparent_plate(light, dark):
+    # The difference between the two backgrounds gives edge coverage at each pixel.
+    alpha = np.clip(1 - np.mean((light - dark) / (light[0, 0] - dark[0, 0]), axis=2), 0, 1)[..., None]
+    rgb = np.divide(dark - dark[0, 0] * (1 - alpha), alpha, out=np.zeros_like(dark), where=alpha > 0)
+    rgba = np.concatenate((rgb, alpha * 255), axis=2).clip(0, 255).round().astype("uint8")
+    return Image.fromarray(rgba)
+
+
+def render_adult_profile(model, data, options, destination):
+    """Crop the orthographic profile to the exact silhouette for the metre scale."""
+    width, height = 1920, 1000
+    model.vis.global_.offwidth, model.vis.global_.offheight = width, height
+    camera = mujoco.MjvCamera()
+    camera.azimuth, camera.elevation = 90, 0
+    camera.distance = 12
+    camera.lookat[:] = model.stat.center
+    model.vis.global_.orthographic = True
+    model.vis.global_.fovy = 5.0  # orthographic vertical span in metres
+    plates = []
+    for background in ((243, 243, 235), (34, 46, 39)):
+        set_background(model, background)
+        with mujoco.Renderer(model, width=width, height=height) as renderer:
+            renderer.update_scene(data, camera=camera, scene_option=options)
+            for flag in ("mjRND_FOG", "mjRND_HAZE", "mjRND_REFLECTION", "mjRND_SHADOW"):
+                renderer.scene.flags[getattr(mujoco.mjtRndFlag, flag)] = False
+            plates.append(renderer.render().astype(float))
+    plate = transparent_plate(*plates)
+    bounds = plate.getchannel("A").getbbox()
+    if bounds is None or min(bounds[:2]) == 0 or bounds[2] == width or bounds[3] == height:
+        raise ValueError("Adult profile exceeds the orthographic frame")
+    profile = plate.crop(bounds)
+    for pixels, suffix in ((1600, ""), (800, "-800")):
+        size = pixels, round(pixels * profile.height / profile.width)
+        profile.resize(size, Image.Resampling.LANCZOS).save(
+            destination / f"triceratops-adult-profile{suffix}.webp", quality=94, method=6
+        )
+
+
 def render(path, name):
     if name == "keuppia_levante-robot":
         # The tabletop experiment has no skybox. Add one to the studio scene so
@@ -209,13 +249,10 @@ def render(path, name):
             float
         )
 
-        # The difference between the two backgrounds gives edge coverage at each pixel.
-        alpha = np.clip(1 - np.mean((light - dark) / (light[0, 0] - dark[0, 0]), axis=2), 0, 1)[..., None]
-        rgb = np.divide(dark - dark[0, 0] * (1 - alpha), alpha, out=np.zeros_like(dark), where=alpha > 0)
-        rgba = np.concatenate((rgb, alpha * 255), axis=2).clip(0, 255).round().astype("uint8")
-        poster = Image.fromarray(rgba)
+        poster = transparent_plate(light, dark)
         poster.save(stage / f"{name}.webp", quality=92, method=6)
-        if name in CEPHALOPOD_VIEWS or name == "dibothrosuchus_elaphros-anatomical":
+        card_dir = ROOT / "website" / "static" / "img" / "animals"
+        if name in CEPHALOPOD_VIEWS or name in {"dibothrosuchus_elaphros-anatomical", "triceratops-anatomical"}:
             # Cards also need a static image. Fit the opening view to the card independently
             # of the larger margins that keep all angles of the orbit inside its frame.
             specimen = poster.crop(poster.getchannel("A").getbbox())
@@ -225,7 +262,9 @@ def render(path, name):
             )
             card = Image.new("RGBA", (WIDTH, HEIGHT))
             card.paste(specimen, ((WIDTH - specimen.width) // 2, (HEIGHT - specimen.height) // 2))
-            card.save(ROOT / "website" / "static" / "img" / "animals" / f"{name}.webp", quality=94, method=6)
+            card.save(card_dir / f"{name}.webp", quality=94, method=6)
+        if name == "triceratops-anatomical":
+            render_adult_profile(model, data, options, card_dir)
         for asset in stage.iterdir():
             asset.replace(OUTPUT / asset.name)
 
