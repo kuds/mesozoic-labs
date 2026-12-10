@@ -18,7 +18,12 @@ two runs train and evaluate exactly alike (the same ``evaluations.npz``,
 the same tensors in every checkpoint, the same VecNormalize statistics),
 and so do a second pair trained with mirror-symmetric PPO (``[ppo]
 symmetry = "mirror_kl"``, the stance5 LTSB arm's: ``MirrorKLPPO``'s
-``log_std`` tie hook and symmetric observation statistics),
+``log_std`` tie hook and symmetric observation statistics), and a third
+pair on the Velociraptor's own stance over two training envs (its feet have
+no box sole: the training ledger reads the metatarsal pads' and digits'
+touch sensors and several envs' spawns, and its evaluation runs the touch,
+``live_`` and achieved leg captures with no recorder; 128 steps per env per
+rollout, so the same 768 steps and three updates),
 the plain run writes the key sets main writes for the same run without
 this change, pinned below as they were derived on
 ``2e734e29`` (main's commits since, through ``c6292b1e``, change no
@@ -56,6 +61,11 @@ from environments.shared.model_id import ModelId
 from .critic_phase_off_scenario import pre_landing_stance
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
+#: The sole-less model of the raptor pair: its feet's touch layout is the metatarsal pad and digits III and IV.
+VELOCIRAPTOR = ModelId("velociraptor_mongoliensis", "anatomical")
+#: The raptor pair's training envs: more than one, so the training ledger reads several envs' spawns at training start
+#: and at their dones, and the evaluations run beside a multi-env rollout.
+RAPTOR_ENVS = 2
 #: The reward keys the r10 LTSB stance recipe (the stance-landing decision of 2026-11-06) added to
 #: DiagnosticsCallback.REWARD_KEYS.
 LTSB_REWARD_KEYS = ("reward_lateral_lean", "reward_stance_stagger", "reward_stance_cop_band")
@@ -200,10 +210,19 @@ def _instrument(monkeypatch, record: dict) -> None:
     monkeypatch.setattr(OnPolicyAlgorithm, "learn", hashed_learn)
 
 
-def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) -> Path:
-    """Train the T. rex stance for 768 steps into ``root/run/01_stance``; ``additions=False`` switches every
-    addition of this change off, ``symmetry=True`` trains mirror-symmetric PPO (``[ppo] symmetry = "mirror_kl"``).
-    The instrumentation's record goes to ``root/run/instrumentation.json``."""
+def _train(
+    root: Path,
+    monkeypatch,
+    *,
+    additions: bool,
+    symmetry: bool = False,
+    model_id: ModelId = TYRANNOSAURUS_REX,
+    n_envs: int = 1,
+) -> Path:
+    """Train *model_id*'s stance for 768 steps over *n_envs* training envs into ``root/run/01_stance``;
+    ``additions=False`` switches every addition of this change off, ``symmetry=True`` trains mirror-symmetric PPO
+    (``[ppo] symmetry = "mirror_kl"``).  The T. rex trains its stance as it was before the LTSB recipe (below); any
+    other model trains its own.  The instrumentation's record goes to ``root/run/instrumentation.json``."""
     pytest.importorskip("stable_baselines3")
     pytest.importorskip("mujoco")
     import torch
@@ -217,17 +236,19 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
     monkeypatch.setattr(train_base, "_report_hpt_metrics", lambda *a, **k: None)
     monkeypatch.setattr(train_base, "_eval_episodes_for_stage", lambda config: EPISODES)
     # The three stance-option reward keys joined DiagnosticsCallback.REWARD_KEYS with the LTSB recipe (the
-    # stance-landing decision of 2026-11-06); the stance trained here pays none of them (above), so neither run records
-    # them, as before they were listed.  The same holds for the velociraptor's neck term, which no T. rex env emits.
-    monkeypatch.setattr(
-        DiagnosticsCallback,
-        "REWARD_KEYS",
-        [
-            key
-            for key in DiagnosticsCallback.REWARD_KEYS
-            if key not in LTSB_REWARD_KEYS and key != NECK_HOME_POSE_REWARD_KEY
-        ],
-    )
+    # stance-landing decision of 2026-11-06); the T. rex stance trained here pays none of them (above), so neither run
+    # records them, as before they were listed.  The same holds for the velociraptor's neck term, which no T. rex env
+    # emits.  The raptor pair pins no key set: it keeps the list as it is.
+    if model_id == TYRANNOSAURUS_REX:
+        monkeypatch.setattr(
+            DiagnosticsCallback,
+            "REWARD_KEYS",
+            [
+                key
+                for key in DiagnosticsCallback.REWARD_KEYS
+                if key not in LTSB_REWARD_KEYS and key != NECK_HOME_POSE_REWARD_KEY
+            ],
+        )
     if not additions:
         monkeypatch.setattr(StageAwareEvalCallback, "report_extensions", False)
         monkeypatch.setattr(
@@ -240,16 +261,18 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
         monkeypatch.setattr(rollout_ledger, "build_training_ledger_callback", lambda *a, **k: None)
         monkeypatch.setattr(policy_probe, "build_policy_probe_callback", lambda *a, **k: None)
         monkeypatch.setattr(curriculum, "checkpoint_archive_every", lambda curriculum_kwargs: 0)
-    record: dict[str, Any] = {"rollout_add": [], "updates": [], "learn_end": None}
+    record: dict[str, Any] = {"rollout_add": [], "updates": [], "learn_end": None, "n_envs": n_envs}
     _instrument(monkeypatch, record)
-    configs = load_all_stages(TYRANNOSAURUS_REX)
-    # The key sets below were pinned on 2e734e29, before the r10 LTSB stance recipe (the stance-landing decision of
-    # 2026-11-06) turned the stance options and mirror-KL PPO on in stance.toml, and the plain pair trains stock PPO:
-    # the stance is trained as it was then.
-    pre_landing_stance(configs)
+    configs = load_all_stages(model_id)
+    if model_id == TYRANNOSAURUS_REX:
+        # The key sets below were pinned on 2e734e29, before the r10 LTSB stance recipe (the stance-landing decision
+        # of 2026-11-06) turned the stance options and mirror-KL PPO on in stance.toml, and the plain pair trains stock
+        # PPO: the stance is trained as it was then.
+        pre_landing_stance(configs)
     stance = configs[1]
     stance["env_kwargs"]["max_episode_steps"] = int(stance["curriculum_kwargs"]["settle_steps"]) + 40
-    stance["ppo_kwargs"].update(n_steps=256, batch_size=64, n_epochs=2)
+    # One rollout of 256 steps over the envs between two updates, whatever their count.
+    stance["ppo_kwargs"].update(n_steps=256 // n_envs, batch_size=64, n_epochs=2)
     # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a diagnostic key,
     # in no gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
     stance["curriculum_kwargs"]["stance_report_episodes"] = 1
@@ -262,11 +285,11 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
     torch.set_num_threads(1)
     try:
         train_base.train(
-            get_species_config(TYRANNOSAURUS_REX),
+            get_species_config(model_id),
             configs,
             1,
             total_timesteps=STEPS,
-            n_envs=1,
+            n_envs=n_envs,
             seed=11,
             eval_freq=256,
             save_freq=512,
@@ -280,13 +303,18 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
     return run / "01_stance"
 
 
-def _train_pair(tmp_path_factory, *, symmetry: bool) -> tuple[Path, Path]:
+def _train_pair(
+    tmp_path_factory, *, symmetry: bool, model_id: ModelId = TYRANNOSAURUS_REX, n_envs: int = 1
+) -> tuple[Path, Path]:
     runs = []
     for additions, name in ((True, "full"), (False, "plain")):
         monkeypatch = pytest.MonkeyPatch()
         try:
-            folder = tmp_path_factory.mktemp(f"{name}_symmetric" if symmetry else name)
-            runs.append(_train(folder, monkeypatch, additions=additions, symmetry=symmetry))
+            tag = name if model_id == TYRANNOSAURUS_REX else f"{name}_{model_id.species}"
+            folder = tmp_path_factory.mktemp(f"{tag}_symmetric" if symmetry else tag)
+            runs.append(
+                _train(folder, monkeypatch, additions=additions, symmetry=symmetry, model_id=model_id, n_envs=n_envs)
+            )
         finally:
             monkeypatch.undo()
     return runs[0], runs[1]
@@ -304,8 +332,18 @@ def trained_symmetric(tmp_path_factory):
     return _train_pair(tmp_path_factory, symmetry=True)
 
 
+@pytest.fixture(scope="module")
+def trained_raptor(tmp_path_factory):
+    """The Velociraptor's stance trained with and without the additions over two envs: its sole-less touch layout in
+    both ledgers, the spawns of several training envs, and its evaluation's touch, ``live_`` and achieved leg captures,
+    which run with no recorder."""
+    return _train_pair(tmp_path_factory, symmetry=False, model_id=VELOCIRAPTOR, n_envs=RAPTOR_ENVS)
+
+
 #: Both pairs: the stock PPO and the mirror-symmetric one.
 PAIRS = ("trained", "trained_symmetric")
+#: The pairs whose two runs must train, evaluate and save alike: both T. rex pairs and the raptor's.
+IDENTITY_PAIRS = (*PAIRS, "trained_raptor")
 
 
 def _keys(path: Path) -> dict[str, np.ndarray]:
@@ -337,7 +375,7 @@ def _tensors(path: Path) -> dict[str, np.ndarray]:
     return out
 
 
-@pytest.mark.parametrize("pair", PAIRS)
+@pytest.mark.parametrize("pair", IDENTITY_PAIRS)
 def test_the_additions_change_no_evaluation_no_checkpoint_and_no_normalization(pair, request):
     full, plain = request.getfixturevalue(pair)
     first, second = _keys(full / "evaluations.npz"), _keys(plain / "evaluations.npz")
@@ -362,17 +400,61 @@ def test_the_additions_change_no_evaluation_no_checkpoint_and_no_normalization(p
         assert (mine.clip_obs, mine.clip_reward, mine.gamma) == (theirs.clip_obs, theirs.clip_reward, theirs.gamma)
 
 
-@pytest.mark.parametrize("pair", PAIRS)
+@pytest.mark.parametrize("pair", IDENTITY_PAIRS)
 def test_the_training_side_telemetry_draws_no_random_number_and_changes_no_update(pair, request):
     """Every rollout step, every PPO update and the generators at the end of ``learn()`` are the same."""
     full, plain = (
         json.loads((stage.parent / "instrumentation.json").read_text(encoding="utf-8"))
         for stage in request.getfixturevalue(pair)
     )
-    assert len(full["rollout_add"]) == STEPS and len(full["updates"]) == STEPS // 256 and full["learn_end"]
+    # One add per vectorised step, of every env's transition.
+    assert len(full["rollout_add"]) * full["n_envs"] == STEPS and len(full["updates"]) == STEPS // 256
+    assert full["learn_end"]
     assert full["rollout_add"] == plain["rollout_add"]
     assert full["updates"] == plain["updates"]
     assert full["learn_end"] == plain["learn_end"]
+
+
+def test_the_raptor_pairs_full_run_took_the_paths_the_pair_proves_inert(trained_raptor):
+    """The raptor's identity (the two tests above) covers its own paths: the training ledger read the sole-less feet's
+    touch sensors and each of the two envs' spawns (at training start, then at every done), and every evaluation read
+    the touch shares, the ``live_`` fall side and spawn and the achieved leg angles with no recorder.  The plain run
+    wrote neither ledger, and every key it wrote to gate_progress.npz the full run wrote alike."""
+    from environments.shared.rollout_ledger import SPAWN_COLUMNS
+
+    full, plain = trained_raptor
+    touch = [f"{foot}_touch_share_{stem}" for foot in ("r", "l") for stem in ("pad", "toe_d3", "toe_d4", "digits")]
+    with open(full / "train_episodes.csv", newline="", encoding="utf-8") as handle:
+        train_rows = list(csv.DictReader(handle))
+    for env in range(RAPTOR_ENVS):
+        episodes = [int(row["env_episode"]) for row in train_rows if int(row["env"]) == env]
+        assert len(episodes) >= 2 and episodes == list(range(len(episodes))), env
+    assert all(np.isfinite(float(row[column])) for row in train_rows for column in SPAWN_COLUMNS)
+    stood = [row for row in train_rows if row["cause"] == "truncated"]
+    assert stood and all(np.isfinite(float(row[column])) for row in stood for column in touch)
+    with open(full / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        header, rows = list(reader.fieldnames or []), list(reader)
+    live = list(LIVE_SIDE_COLUMNS)
+    assert header[-len(live) - len(touch) :] == [*touch, *live]
+    assert len(rows) == 3 * EPISODES
+    full_horizon = [row for row in rows if row["full_horizon"] == "1"]
+    assert {row["timesteps"] for row in full_horizon} == {row["timesteps"] for row in rows}
+    assert all(np.isfinite(float(row[column])) for row in full_horizon for column in touch)
+    assert all(np.isfinite(float(row[column])) for row in full_horizon for column in live if "_spawn_" not in column)
+    # One evaluation env: each evaluation's first episode starts from evaluate_policy's own reset, which no callback
+    # sees; the second carries the spawn read at the done that reset into it.
+    spawns = [column for column in live if "_spawn_" in column]
+    assert all(np.isnan(float(row[column])) == (row["episode"] == "0") for row in rows for column in spawns)
+    gate, plain_gate = _keys(full / "gate_progress.npz"), _keys(plain / "gate_progress.npz")
+    assert len(gate["timesteps"]) == 3 and (gate["touch_pad_share_episodes"] >= 1).all()
+    for key in (key for key in gate if key.startswith(("touch_pad_share_", "leg_achieved_"))):
+        assert np.isfinite(gate[key]).all(), key
+    assert len([key for key in gate if key.startswith("leg_achieved_")]) == 8
+    assert not (plain / "train_episodes.csv").exists() and not (plain / "eval_episodes.csv").exists()
+    assert set(plain_gate) <= set(gate)
+    for key, values in plain_gate.items():
+        assert np.array_equal(gate[key], values, equal_nan=True), key
 
 
 def test_the_plain_run_writes_the_bases_artifacts(trained):
