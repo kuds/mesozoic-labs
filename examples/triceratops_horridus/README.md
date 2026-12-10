@@ -1,6 +1,6 @@
 # Triceratops horridus · Anatomical
 
-The adult *Triceratops horridus* stands on four feet beneath a 5,936 kg body. Its shoulder and hip joints sit 1.61 m and 2.03 m above the ground in the neutral pose. A scripted level walk covered 24.90 m in 96 measured seconds. The 23 s replay starts from a passive stand and follows a single episode with measured loads at each foot. [Play the replay](../../website/static/videos/triceratops_horridus_anatomical_reference_walk.mp4) · [Open the MuJoCo model](anatomical.xml)
+The adult *Triceratops horridus* stands on four feet beneath a 5,936 kg body. In the neutral pose, the shoulder and hip joints sit 1.61 m and 2.03 m above the ground. The back reaches 2.58 m at the shoulders and 2.80 m at the hips. A scripted level walk covered 24.90 m in 96 measured seconds. The 23 s replay starts from a passive stand and follows a single episode with measured loads at each foot. [Play the replay](../../website/static/videos/triceratops_horridus_anatomical_reference_walk.mp4) · [Open the MuJoCo model](anatomical.xml)
 
 ## December anatomical review
 

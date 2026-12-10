@@ -15,7 +15,7 @@ from PIL import Image
 
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.review_media import HEIGHT, WIDTH, plate, write_replay
-from environments.shared.surface_bounds import mesh_points
+from environments.shared.surface_bounds import mesh_points, transverse_section
 
 from .measure_proportions import deformed_skins
 from .reference_walk import MODEL_PATH, PERIOD
@@ -99,14 +99,8 @@ def tail_root_turn(model, data):
             start = model.mesh_faceadr[mesh]
             patches.append(vertices[model.mesh_face[start : start + model.mesh_facenum[mesh]]])
     triangles = np.concatenate(patches)
-    first = triangles.reshape(-1, 3)
-    last = np.roll(triangles, -1, axis=1).reshape(-1, 3)
-    heights = []
-    for x in data.body("caudals_1").xpos[0] + 0.05 * np.arange(-8, 9):
-        crosses = ((first[:, 0] <= x) & (x < last[:, 0])) | ((last[:, 0] <= x) & (x < first[:, 0]))
-        a, b = first[crosses], last[crosses]
-        fraction = (x - a[:, 0]) / (b[:, 0] - a[:, 0])
-        heights.append(np.min(a[:, 2] + fraction * (b[:, 2] - a[:, 2])))
+    stations = data.body("caudals_1").xpos[0] + 0.05 * np.arange(-8, 9)
+    heights = [transverse_section(triangles, x)[:, :, 2].min() for x in stations]
     slopes = np.arctan(np.diff(heights) / 0.05)
     return np.rad2deg(np.abs(np.diff(slopes))).max()
 

@@ -28,7 +28,7 @@ All three finished the 28.8 s measurement window in sequence. The two lighter ma
 
 ## Compiled measurements
 
-The table uses metres unless indicated. Both models are in their neutral joint pose on level ground before the first simulation step. Lengths use the rendered surface. The skull chord runs from the foremost beak vertex to the farthest frill plate vertex in three dimensions. It includes the rise of the frill above the beak, which the horizontal measurement omits. Horn spacing uses the foremost vertex of each brow sheath. The nasal sheath span includes its embedded base. Heights use the left limb pivots above the ground plane. [Measurement code](../../examples/triceratops_horridus/measure_proportions.py)
+The table uses metres unless indicated. Both models are in their neutral joint pose on level ground before the first simulation step. Lengths use the rendered surface. The skull chord runs from the foremost beak vertex to the farthest frill plate vertex in three dimensions. It includes the rise of the frill above the beak, which the horizontal measurement omits. Horn spacing uses the foremost vertex of each brow sheath. The nasal sheath span includes its embedded base. Socket heights measure the left limb pivots above the floor. At each pivot’s fore–aft coordinate we cut the trunk surface with a vertical transverse plane and interpolate the intersected triangles. The height directly above the pivot uses its lateral coordinate. The dorsal crest height uses the highest point anywhere in the same section. Mid-girdle depth measures the top-to-bottom span halfway between the two pivots (x = −0.010 m relative to the trunk origin). These sections use the old ribcage mesh and the revised axial hide, excluding the frill, skull and limb contours. [Measurement code](../../examples/triceratops_horridus/measure_proportions.py)
 
 | Landmark | Before (d847cc7) | Revised |
 | --- | ---: | ---: |
@@ -39,6 +39,9 @@ The table uses metres unless indicated. Both models are in their neutral joint p
 | Brow sheath tip spacing / distance ahead of beak | 0.992 / 0.057 | 0.993 / 0.057 |
 | Nasal sheath vertical span | 0.320 | 0.193 |
 | Shoulder / hip socket height | 1.610 / 2.026 | 1.610 / 2.026 |
+| Dorsal hide height directly above left shoulder / hip socket | 2.101 / 2.558 | 2.175 / 2.566 |
+| Dorsal crest height at shoulder / hip station | 2.565 / 2.796 | 2.580 / 2.797 |
+| Trunk depth halfway between girdles | 1.679 | 1.693 |
 | Shoulder–hip distance / ribcage width | 2.260 / 1.580 | 2.260 / 1.580 |
 | Tail, first caudal pivot to tip (horizontal) | 2.664 | 2.664 |
 | Upper arm / forearm between pivots | 0.740 / 0.670 | 0.740 / 0.670 |

@@ -30,3 +30,20 @@ def skin_bounds(model, data, geom_id):
     else:
         raise ValueError(f"Unsupported surface for {model.geom(geom_id).name}: {kind}")
     return np.array([center - extent, center + extent])
+
+
+def edge_crossings(first, last, axis, value):
+    """Interpolate intersections of line segments with one axis-aligned plane."""
+    crosses = ((first[:, axis] <= value) & (value < last[:, axis])) | (
+        (last[:, axis] <= value) & (value < first[:, axis])
+    )
+    a, b = first[crosses], last[crosses]
+    fraction = (value - a[:, axis]) / (b[:, axis] - a[:, axis])
+    return a + fraction[:, None] * (b - a)
+
+
+def transverse_section(triangles, x):
+    """Intersect triangles with a transverse plane; return one segment per crossing triangle."""
+    first = triangles.reshape(-1, 3)
+    last = np.roll(triangles, -1, axis=1).reshape(-1, 3)
+    return edge_crossings(first, last, 0, x).reshape(-1, 2, 3)

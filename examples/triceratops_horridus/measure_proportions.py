@@ -11,7 +11,7 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from environments.shared.surface_bounds import mesh_points, skin_bounds
+from environments.shared.surface_bounds import edge_crossings, mesh_points, skin_bounds, transverse_section
 
 
 def deformed_skins(model, data):
@@ -41,11 +41,17 @@ def measurements(path):
     hip = data.body("left_hind_upper").xpos
     tail_base = data.body("caudals_1").xpos[0]
     axial_points = None
-    for name, points, _ in deformed_skins(model, data):
+    for name, points, faces in deformed_skins(model, data):
         skin[name] = np.array([points.min(axis=0), points.max(axis=0)])
         if name == "axial_hide":
             axial_points = points
+            trunk_triangles = points[faces]
     if axial_points is None:
+        ribcage = model.geom("ribcage_skin").id
+        mesh = model.geom_dataid[ribcage]
+        start = model.mesh_faceadr[mesh]
+        faces = model.mesh_face[start : start + model.mesh_facenum[mesh]]
+        trunk_triangles = mesh_points(model, data, ribcage)[faces]
         tail_tip = skin["tail_skin_3"][0, 0]
         tail_low = min(v[0, 2] for k, v in skin.items() if k.startswith("tail_skin"))
         rib_width = skin["ribcage_skin"][1, 1] - skin["ribcage_skin"][0, 1]
@@ -68,6 +74,13 @@ def measurements(path):
     frill_width = frill[1, 1] - frill[0, 1]
     skull_span = beak - frill[0, 0]
 
+    shoulder_section = transverse_section(trunk_triangles, shoulder[0])
+    hip_section = transverse_section(trunk_triangles, hip[0])
+    mid_section = transverse_section(trunk_triangles, (shoulder[0] + hip[0]) / 2)
+
+    def directly_above(section, socket):
+        return edge_crossings(section[:, 0], section[:, 1], 1, socket[1])[:, 2].max()
+
     def joint_span(first, last):
         return np.linalg.norm(data.body(first).xpos - data.body(last).xpos)
 
@@ -89,6 +102,11 @@ def measurements(path):
         "Nasal bony core axis (capsule centre line)": 2 * model.geom("nasal_core").size[1],
         "Shoulder socket height above floor": shoulder[2],
         "Hip socket height above floor": hip[2],
+        "Dorsal hide height above left shoulder socket": directly_above(shoulder_section, shoulder),
+        "Dorsal hide height above left hip socket": directly_above(hip_section, hip),
+        "Dorsal crest height at shoulder station": shoulder_section[:, :, 2].max(),
+        "Dorsal crest height at hip station": hip_section[:, :, 2].max(),
+        "Mid-girdle trunk depth": np.ptp(mid_section[:, :, 2]),
         "Tail, first caudal pivot to tip (horizontal)": data.body("caudals_1").xpos[0] - tail_tip,
         "Shoulder to hip (3-D socket centres)": joint_span("left_fore_upper", "left_hind_upper"),
         "Maximum ribcage width": rib_width,
