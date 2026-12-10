@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The SB3 notebook can draw a judged node's missing figures and replays
+  again.** A new opt-in cell before the publish cell (`REPAIR_MEDIA = True`;
+  the maintainer's decision of 2026-12-10) walks the chain as the publish
+  cell does: root first, stopping after the first failed verdict, skipping a
+  node with no verdict or an ancestor reused from another run. For each node
+  whose `figures/` holds no figure or whose `replays/` holds no video, or
+  whose last figure or replay step `media_status.json` records as unfinished
+  (`started`, `failed`, `timeout` or `crashed`), it prints what that last
+  attempt did, then calls `reporting.regenerate_stage_media`. That function
+  draws the figures and records the replays the way `generate_stage_artifacts`
+  does after the gate, from what the stage holds. It judges, probes and trains
+  nothing, and writes no verdict, summary, certificate or checkpoint. A
+  locomote stage's command figures are drawn from the report its verdict was
+  judged on and the trace the stage holds, which is kept. Before anything is
+  written the function refuses a stage with no verdict, an `ancestors/`
+  record, a stage whose verdict was judged on another task or gate than the
+  checkout configures (the reuse rule's digests; the cell says so and goes
+  on), and a run whose bundle is `complete`, found from the stage directory
+  however it is named. The cell scans first and then says, without raising,
+  that a complete run cannot take the media, so a Run all that left it on
+  still reaches section 9's flush; it refuses a run published under another
+  target. The new files are not in the run's bundle until it is written
+  again, so the cell ends by saying to run the publish cell (`PUBLISH_RUN =
+  True`) and then section 9's cell. A run whose target passes while its
+  replays fail is sealed complete by the chain loop, so this cannot add them
+  there (KNOWN_ISSUES). The function's companion `missing_stage_media` reads
+  either stage layout. `test_repair_media_cell.py` runs the cell, then the
+  real publish cell, to a `complete` bundle that declares the new media;
+  `test_replay_isolation.py` runs the function. No digest moves.
+
 - The [SB3 training notebook](notebooks/sb3_training.ipynb) can train the full-size
   `triceratops_horridus/anatomical` model using its 26 torque motors. The adult and 60 cm robot
   have separate stance and walk configurations and checkpoint identities.
@@ -8157,6 +8187,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+- **A renderer that fails costs a node's replays, never its figures, and
+  says how it failed** (no digest moves). From 2026-12-05 to 2026-12-10 all
+  eight SB3 notebook runs on Colab runtimes without a GPU stopped right after
+  `gate_verdict.json` and `stage_summary.txt`, with no figure, replay or
+  bundle, while all ten on GPU runtimes published both about a minute after
+  their gate. `generate_stage_artifacts` drew the figures and recorded the
+  replays in one staging block, published on exit. A Python error in the
+  replays is caught and logged, so whatever ended those runs (a native crash
+  of the renderer, an out-of-memory kill or a hang; a local emulation did not
+  reproduce it) took the figures with it, and nothing on Drive recorded how
+  far the step had got. Now the figures publish in their own block before
+  the replays start. The replays record in a child process
+  (`reporting/media_runtime.py`, `reporting/replay_worker.py`), watched for
+  progress rather than timed in total: the child writes a heartbeat as it
+  renders frames and writes files, and it is stopped only when it does
+  neither for 10 minutes (`MESOZOIC_REPLAY_TIMEOUT_S`, at most a week; both
+  settings are checked before anything is judged). A heavy model on a CPU
+  runtime can take hours over its replays (the robot Compsognathus's hold and
+  recover replays render at about 4 s a step), which a total limit would have
+  cut short. A crash, kill or hang there ends the child alone, and the
+  child's process group is killed with it on a timeout or an interrupt. The
+  child dies with its caller (Linux's parent-death signal), ends itself a
+  minute after its last heartbeat's timeout, is the one an out-of-memory kill
+  picks, and dumps its Python stack into its log (`worker.log`, printed when
+  the step does not finish) on a native crash or its own deadline. The replays that finished are published;
+  one cut short never is. A plant mismatch still raises, after the finished
+  replays are kept; any other failure in the calling process (a copy, a child
+  that cannot start) costs the replays only, as the in-process recorder's
+  always did. A re-judge removes the replays an earlier judgement published
+  before it records its own. A configuration no child can rebuild (a class
+  defined in a function or in `__main__`, such as a notebook cell, or a
+  stage configuration that refers to `__main__`) records in the calling
+  process with a warning, as before; `MESOZOIC_REPLAY_ISOLATION=inline`
+  selects that too, and the test suite sets it (`conftest.py`). Each media step writes the
+  stage's `media_status.json` as it starts and ends: the renderer, whether a
+  GPU is visible, the CPUs and the memory, then `done`, `warned` (a pair
+  skipped for want of its matched observation statistics, which a second
+  attempt would skip again), `failed` (a figure not drawn, or a replay that
+  raised, such as a renderer error), `timeout` or `crashed` with the child's
+  exit code. The replays
+  step also prints where and on what it renders, and how it ended when it did
+  not finish cleanly. The run index gives the file a role (`media_status`)
+  and warns of a step that did not finish; its page's Next line for a judged
+  run without a bundle then names the media repair cell before the publish
+  cell, since a run sealed complete can no longer take its media. In Colab the setup cell no longer
+  sets EGL and writes NVIDIA's vendor file on every runtime: it chooses EGL
+  when `nvidia-smi -L` succeeds and lists a GPU, and OSMesa otherwise
+  (installing `libosmesa6` when it is missing, and keeping EGL, with which
+  MuJoCo still imports, when that install fails), warns on a runtime without
+  a GPU, and renders one frame in a child process after the install. When
+  EGL imports but renders nothing (a GPU runtime whose EGL driver fails, or
+  Mesa's EGL on the CPU), it switches to OSMesa, installing it if needed, and
+  checks again; the replays' child process inherits the switch. It prints
+  the backend that rendered or, when none did, a warning with each failure
+  that says a run whose target passes is then sealed complete without its
+  replays, and what to do (a new runtime on a GPU runtime, a GPU runtime
+  otherwise); when MuJoCo does not even import, it stops. The check prints
+  the render error itself, not the error a half-built context's destructor
+  prints after it. Its last install line no longer claims "EGL rendering
+  enabled". This partly closes two KNOWN_ISSUES entries (the operational
+  artifacts entry under Training / RL and the renderer entry under
+  Infrastructure), which are updated. The ordering pins in
+  `test_stage_artifacts_generation.py`, `test_command_tracking_charts.py`,
+  `test_reporting_stage_artifacts.py` and `test_stance_gate_report.py`
+  follow the figure and replay steps. `test_replay_isolation.py` runs the
+  child with a stand-in worker that finishes, warns, crashes, fails, hangs,
+  keeps rendering past its timeout, stops rendering, reports a replay that
+  raised or reports a plant mismatch, the real worker module in-process, and the real
+  worker as a child whose recorder hangs, to see it end itself and die with
+  its parent; `test_replay_worker_sb3.py` runs the real worker over a real
+  species configuration in the SB3 job. `test_repair_media_cell.py` runs the
+  setup cell's renderer choice and frame check.
 - **The command-blind warm start reads a critic that keeps the episode phase.**
   A live walk warm-started from a command-free stance whose critic reads the
   phase, with `[ppo] critic_phase` on the walk too (the anatomical

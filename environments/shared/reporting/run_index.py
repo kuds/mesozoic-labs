@@ -100,7 +100,8 @@ its row and page say so.
 
 Cost: every reader here opens only small records (``provenance.json`` once
 per run, ``trunk_run.json``, ``stage_config.json`` once per stage,
-``gate_verdict.json``, ``ancestor.json``, the certificate and probe ``.txt``
+``gate_verdict.json``, ``ancestor.json``, each stage's ``media_status.json``
+(``media_runtime.read_media_status``), the certificate and probe ``.txt``
 reports) and the artifact manifest, and lists the run's files.  A model
 index row reads less: the manifest's status, ``provenance.json``, each
 stage's ``gate_verdict.json``, the names under ``ancestors/``, and for a run
@@ -149,6 +150,12 @@ from ..stage_manifest import (
 )
 from ..stage_manifest import stage_ref_from_dirname as _stage_ref_from_dirname
 from . import stage_layout
+from .media_runtime import (
+    MEDIA_STATUS_FILENAME,
+    UNFINISHED_MEDIA_STATUSES,
+    read_media_status,
+    unfinished_media_entries,
+)
 
 #: The derived tree beside a model's run trees.
 REPORTS_DIRNAME = "reports"
@@ -202,6 +209,22 @@ _STAGE_N_DIRNAME = re.compile(r"stage[0-9]+")
 #: CURRICULUM_MANAGER_JUDGED_BY, STANCE_V2_POST_TRAINING_JUDGED_BY, STANCE_HEADING_POST_TRAINING_JUDGED_BY and
 #: COMMAND_TRACKING_POST_TRAINING_JUDGED_BY); it rolls no hold probe.
 _COMMAND_LINE_JUDGED_BY = "train_base.train_curriculum/"
+#: The remedy a media step that did not finish names while the run's bundle is not complete.
+MEDIA_REPAIR_REMEDY = (
+    "the SB3 notebook's media repair cell, REPAIR_MEDIA, draws a judged stage's figures and replays again; "
+    "run it before the publish cell, since a bundle sealed complete can no longer take them"
+)
+#: What a ``warned`` media step says: it finished, and drawing it again would repeat it.
+WARNED_MEDIA_NOTE = (
+    "the step finished, without the replay it skipped: a pair with no matched observation statistics would be "
+    "skipped again, so the media repair cell does not draw it again"
+)
+#: The Next line's opening for a run, not yet sealed complete, with a stage whose media step did not finish.
+MEDIA_FIRST_STEP = (
+    "Next: first the SB3 notebook's media repair cell (`REPAIR_MEDIA = True`) for {stages}, whose figures or "
+    "replays did not finish (Warnings, below), since once the run is sealed complete it can no longer take them; "
+    "then "
+)
 #: What finishes a run in each unfinished state, for a run of a notebook tree (``{run_id}`` is its directory name).
 NEXT_STEPS = {
     JUDGED_NO_BUNDLE: "Next: the SB3 notebook's publish cell (section 6, `PUBLISH_RUN = True`, with "
@@ -267,6 +290,7 @@ ROLES = {
     "replay": "a replay video or its per-frame stance CSV",
     "trace": "the step trace a report-only figure is drawn from",
     "probe": "a report-only hold probe",
+    "media_status": "the record of a stage's figure and replay steps: each one's start, host and outcome",
     "summary_text": "a human-readable summary",
     "ancestor_record": "the record of a node reused from another run",
     "report_only": "a sidecar no reader names by a fixed path",
@@ -357,6 +381,10 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", "k3_panel.csv", "report_only"),
     ("stage", "k3_panel.json", "report_only"),
     ("stage", "k3_panel.prior_*", "report_only"),
+    # The media steps' record (media_runtime.MediaStatus, written by stage_artifacts' figure and replay steps, from
+    # generate_stage_artifacts and regenerate_stage_media): each step's start, host and outcome.  Read by
+    # build_run_index, which warns of a step that did not finish, and by the SB3 notebook's media repair cell.
+    ("stage", "media_status.json", "media_status"),
     # reporting/text_summaries.write_stage_summary.
     ("stage", "stage_summary.txt", "summary_text"),
     # Written during training: SB3's EvalCallback (published by train_base's PublishEvalArtifactsCallback);
@@ -1424,6 +1452,18 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
         stranded=stranded is not None,
     )
     unjudged = _unjudged(nodes, dict(stage_dirs)) if detail and state == JUDGED_NO_BUNDLE else []
+    # The run's own stages whose figure or replay step did not finish, for the Next line (_next_step).
+    unfinished_media = (
+        [
+            path.name
+            for _, path in stage_dirs
+            if any(
+                status in UNFINISHED_MEDIA_STATUSES for status, _ in unfinished_media_entries(read_media_status(path))
+            )
+        ]
+        if detail
+        else []
+    )
     deliverables = _deliverables(provenance, manifest)
     sealed = status is not None
     primary_key = provenance.get("primary_deliverable") if provenance is not None else None
@@ -1459,6 +1499,7 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
         "reentry_refused": reentry,
         "provenance_plant": isinstance(provenance_plant, Mapping),
         "unjudged": unjudged,
+        "unfinished_media": unfinished_media,
         "manifest_status": status,
         "started": _started(provenance, run_dir),
         "target": _key_id(target_key, manifest) if target_key is not None else None,
@@ -1519,7 +1560,8 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     hashed.  ``warnings`` names unclassified files, files the manifest lists
     that no longer exist or changed size, declared probes a stage lacks, the
     handoff checkpoint and normalization a verdict or an ancestor record
-    names that no longer exist, and records that cannot be read; a folder
+    names that no longer exist, a stage's figure or replay step its
+    ``media_status.json`` shows unfinished, and records that cannot be read; a folder
     or ``ancestors/`` record named with a retired stage id is one warning
     saying why it does not resolve (``stage_manifest.retired_stage_dir_message``,
     decision D-D82 (5)), a folder's files left out of the unclassified one.
@@ -1559,6 +1601,24 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
             f"{len(unclassified)} file(s) no writer names: {_named(unclassified)} (when a writer does write one, add "
             "its name and the writer to run_index.ARTIFACT_ROLES)"
         )
+    # A stage whose figure or replay step did not finish (media_runtime.MediaStatus): the step, how it ended and the
+    # remedy, so a run that lost its media says so on its page rather than by what is missing.  The remedy writes
+    # into the run, so it holds only while the bundle is not complete: a complete bundle is immutable.  A `warned`
+    # step finished (a pair skipped for want of its statistics), and the repair cell does not draw it again.
+    if summary["manifest_status"] == "complete":
+        remedy = (
+            "the run's bundle is complete, and a complete bundle is immutable, so the media repair cell refuses it "
+            "and the run keeps the media it has"
+        )
+    else:
+        remedy = MEDIA_REPAIR_REMEDY
+    for path in sorted(listed):
+        parts = PurePosixPath(path).parts
+        if len(parts) != 2 or parts[1] != MEDIA_STATUS_FILENAME or parts[0] in retired_folders:
+            continue
+        for status, line in unfinished_media_entries(read_media_status(run / parts[0])):
+            note = remedy if status in UNFINISHED_MEDIA_STATUSES else WARNED_MEDIA_NOTE
+            warnings.append(f"{path}: {line} ({note})")
     if manifest is not None:
         gone = sorted(path for path in manifest if path not in listed and path != DEFAULT_MANIFEST_NAME)
         check = "check the bundle with result_bundle.validate_result_bundle(<run>, require_complete=False)"
@@ -1614,14 +1674,23 @@ def _next_step(summary: Mapping[str, Any]) -> str:
     A judged run without a bundle that also holds a node trained and not
     judged (``summary["unjudged"]``) gets that node's step, the chain loop's
     or the RESUME cell's, since the publish cell refuses it until the node is
-    judged; any other gets its state's :data:`NEXT_STEPS` entry.
+    judged; any other gets its state's :data:`NEXT_STEPS` entry.  A judged
+    run without a bundle whose figures or replays did not finish somewhere
+    (``summary["unfinished_media"]``) is sent to the media repair cell first
+    (:data:`MEDIA_FIRST_STEP`): the step after it can seal the run complete,
+    and a complete bundle can no longer take them.
     """
     unjudged = summary["unjudged"]
     if summary["state"] != JUDGED_NO_BUNDLE or not unjudged:
-        return NEXT_STEPS[summary["state"]].format(run_id=summary["run_id"])
-    step = TRAINING_CUT if any(item["state"] == TRAINING_CUT for item in unjudged) else POST_TRAINING_CUT
-    nodes = _listed([f"`{item['id']}` (`{item['dir']}/`)" for item in unjudged])
-    return NEXT_STEPS[step].format(run_id=summary["run_id"]) + ". " + UNJUDGED_NOTE.format(nodes=nodes)
+        text = NEXT_STEPS[summary["state"]].format(run_id=summary["run_id"])
+    else:
+        step = TRAINING_CUT if any(item["state"] == TRAINING_CUT for item in unjudged) else POST_TRAINING_CUT
+        nodes = _listed([f"`{item['id']}` (`{item['dir']}/`)" for item in unjudged])
+        text = NEXT_STEPS[step].format(run_id=summary["run_id"]) + ". " + UNJUDGED_NOTE.format(nodes=nodes)
+    if summary["state"] == JUDGED_NO_BUNDLE and summary.get("unfinished_media"):
+        stages = _listed([f"`{name}/`" for name in summary["unfinished_media"]])
+        text = MEDIA_FIRST_STEP.format(stages=stages) + text.removeprefix("Next: ")
+    return text
 
 
 def render_run_report(

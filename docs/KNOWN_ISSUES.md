@@ -867,6 +867,29 @@ robustness, **LOW** = cosmetic / QoL.
   stage summary, and have the `same_run` branch regenerate what is missing
   and then the bundle. (2026-11 notebook review:
   verdict-without-bundle-unrecoverable, silent-artifact-failures)
+  *Update (2026-12-10):* the figures and replays are fixed in part. Between
+  2026-12-05 and 2026-12-10 all eight SB3 notebook runs on Colab runtimes
+  without a GPU stopped right after `stage_summary.txt`, with no figure,
+  replay or bundle, while all ten on GPU runtimes published both about a
+  minute after their gate (the renderer entry under Infrastructure). Now
+  the figures are published before the replays start, and the replays render
+  in a child process, stopped only when it renders no frame and writes no
+  file for 10 minutes (a heavy model on a CPU runtime can take hours over its
+  replays), so a crash, kill or hang there costs the replays alone. Each media step records its start (the renderer, whether a
+  GPU is visible, the CPUs, the memory) and its outcome in the stage's
+  `media_status.json` (`reporting/media_runtime.py`). The run index warns of
+  a step that did not finish cleanly, and its page's Next line for a judged
+  run without a bundle names the repair cell before the publish cell. `stage_artifacts.regenerate_stage_media`,
+  run by the SB3 notebook's opt-in `REPAIR_MEDIA` cell, draws a judged node's
+  missing figures and replays again without judging it, and the publish cell
+  then declares them. Still open: a run whose target passes while its replays
+  fail is sealed `complete` by the chain loop without them, and a complete
+  bundle is immutable, so no cell can add them (the setup cell's render check
+  says to switch the runtime before training; whether such a run should stay
+  `partial` until its media are drawn, or a session whose check failed should
+  refuse to train, is the maintainer's to decide). There is also no list of
+  the files a node should hold, a probe is never regenerated, and the
+  `same_run` branch regenerates nothing by itself.
 - **LOW (operational)** — **a re-entry that is not a resume, under another
   trunk than the run's `trunk_run.json` records, is only warned (ROW-4/6;
   executed against the notebook cells 2026-10-03).** Since ROW-4/6's
@@ -2807,6 +2830,32 @@ robustness, **LOW** = cosmetic / QoL.
   each replay its own `try`, and have the setup cell render one frame and
   print the backend that worked. (2026-11 notebook review:
   fu-colab-runtime-specifics-egl-backend-unprobed-replay-and-stance-csv-lost-together)
+  *Update (2026-12-10):* the setup cell is fixed, and a renderer failure is
+  contained. It happened: from 2026-12-05 to 2026-12-10 every SB3 notebook
+  run on a Colab runtime without a GPU (eight runs on four commits, all
+  before D-D82: T. rex `20261209_184126` and `20261209_184243`, Brachiosaurus
+  `20261209_185340`, the `vr_screenA` and `vr_screenB` seed 43 and 44
+  screens, and `trike60-main-stance-r2-s44`) stopped after its verdict and
+  `stage_summary.txt`, during the replays, and lost its figures with them
+  (they were published together). A Python error there is caught and logged,
+  so the process died or hung. A local emulation of that setup on two CPUs
+  raised a catchable error or rendered through Mesa, so the cause was not
+  reproduced. The setup cell now sets EGL and writes NVIDIA's vendor file only
+  when `nvidia-smi -L` succeeds and lists a GPU. Otherwise it sets OSMesa
+  (`MUJOCO_GL=osmesa`, `PYOPENGL_PLATFORM=osmesa`), installing `libosmesa6`
+  when it is missing (when the install fails, EGL, with which MuJoCo still
+  imports), and warns that the runtime has no GPU. After the install it
+  renders one frame in a child process; when EGL imports and renders nothing,
+  it switches to OSMesa and renders again. It prints the backend that worked,
+  a warning naming how each failed, or, when MuJoCo does not even import,
+  stops. The replays render in a child process
+  (`reporting/media_runtime.py`), so a crash costs the replays alone: those
+  that finished are kept, and the stage's `media_status.json` records the
+  exit. The `REPAIR_MEDIA` cell cannot repair the eight runs, since main
+  refuses a run from before D-D82; their media are drawn again at each run's
+  own commit, with that commit's figure and replay steps. Still open: the CSV is still written after the videos,
+  and the two replays still share one `try` (in the child too, so a crash
+  during the selected replay costs the final one).
 - **LOW** — **the `hold_quality/v1` text report prints fixed statue support
   duties for every model, and its support lines read touch only (read from the
   code 2026-11-26).** `reporting/stance_report.py:1749-1750` prints "bilateral
@@ -3760,7 +3809,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   the one-behavior guard lets a quick test train the whole chain) every quick test
   should therefore end at a gate failure, and `halt`
   (`environments/shared/notebook_runtime.py:51-57`, called at
-  `sb3_training.ipynb:1689`) raises before section 8: cells 26-32 (the
+  `sb3_training.ipynb:1689`) raises before section 8: cells 28-34 (the
   evaluation, the curves, the replays and the bundle check) never run, so the
   one end-to-end check open to a user never exercises them. In Colab with the
   defaults (`AUTO_DISCONNECT = True`, a run on Drive) the same halt releases
@@ -4009,9 +4058,9 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   paired command-line runs; the gait symmetry, stride frequency and cost of
   transport the cell once advertised were deleted with LocomotionMetrics' gait
   block. Fix: install a notebook logging handler at INFO for `environments.*`
-  in the setup cell; have `evaluate()` return its aggregate and cell 26 print
+  in the setup cell; have `evaluate()` return its aggregate and cell 28 print
   it as a table, saved as an artifact the bundle declares (an undeclared file
-  stops cell 32's bundle check, as cell 28's comment says) or built from the
+  stops cell 34's bundle check, as cell 30's comment says) or built from the
   node's `evaluation_selected.csv`. On the locomote stage, the deliverable on every
   model, lead the table with the command-tracking report's statistics: the
   printout's "Consistency" line inherits the `velocity_consistency` blow-up at
@@ -4156,7 +4205,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   (:60-73) base64-embeds every mp4 of a stage with `autoplay loop`. The chain
   loop calls it after each node (cell 20, `sb3_training.ipynb:1676`), and the
   replay cell embeds every certified node again, reused ancestors included
-  (cell 30, :2196-2205). A hold or recover node records three camera views
+  (cell 32, :2196-2205). A hold or recover node records three camera views
   of the final and the selected checkpoint
   (`reporting/stage_artifacts.py:2451-2452`), six clips; the review's executed
   Allosaurus notebook held about 4.5 MB of video for episodes of about 155
@@ -4169,13 +4218,13 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   inline (the last by design,
   `docs/TRAINING_ARTIFACT_PRESENTATION.md:1734-1735`). Fix: inline only the
   selected checkpoint's default-view replay, behind a `SHOW_VIDEOS` knob, and
-  print the other paths; in cell 30 show only reused ancestors; display the
+  print the other paths; in cell 32 show only reused ancestors; display the
   saved gate and command figures and link `training_history.html` instead of
   re-plotting. (2026-11 notebook review: embedded-videos-bloat-notebook,
   inline-video-bloat, notebook-inline-figures)
 - **LOW** — **the SB3 notebook's report names no offline analysis tool, and
   nothing compares runs or draws a whole chain (read from the code
-  2026-11-26).** Section 8 (cells 25-32) points to no script; the notebook
+  2026-11-26).** Section 8 (cells 27-34) points to no script; the notebook
   names only `zero_action_baseline.py` (cell 12,
   `notebooks/sb3_training.ipynb:736`) and `backfill_gate_verdict.py` (:1559).
   `scripts/action_bound_report.py`, `scripts/observation_ablation_report.py`
