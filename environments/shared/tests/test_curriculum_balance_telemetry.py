@@ -72,6 +72,9 @@ LTSB_REWARD_KEYS = ("reward_lateral_lean", "reward_stance_stagger", "reward_stan
 #: The velociraptor's neck home-pose term (its physics r5, the maintainer's decision of 2026-11-08), which joined
 #: DiagnosticsCallback.REWARD_KEYS after the base below was pinned; the T. rex env never emits it.
 NECK_HOME_POSE_REWARD_KEY = "reward_neck_home_pose"
+#: The velociraptor's opt-in pad-load term (arm C of its 2026-11 stance investigation), which joined
+#: DiagnosticsCallback.REWARD_KEYS after the base below was pinned; the T. rex env never emits it.
+PAD_LOAD_REWARD_KEY = "reward_pad_load"
 EPISODES = 2
 STEPS = 768
 
@@ -237,8 +240,8 @@ def _train(
     monkeypatch.setattr(train_base, "_eval_episodes_for_stage", lambda config: EPISODES)
     # The three stance-option reward keys joined DiagnosticsCallback.REWARD_KEYS with the LTSB recipe (the
     # stance-landing decision of 2026-11-06); the T. rex stance trained here pays none of them (above), so neither run
-    # records them, as before they were listed.  The same holds for the velociraptor's neck term, which no T. rex env
-    # emits.  The raptor pair pins no key set: it keeps the list as it is.
+    # records them, as before they were listed.  The same holds for the velociraptor's neck and pad-load terms, which
+    # no T. rex env emits.  The raptor pair pins no key set: it keeps the list as it is.
     if model_id == TYRANNOSAURUS_REX:
         monkeypatch.setattr(
             DiagnosticsCallback,
@@ -246,7 +249,7 @@ def _train(
             [
                 key
                 for key in DiagnosticsCallback.REWARD_KEYS
-                if key not in LTSB_REWARD_KEYS and key != NECK_HOME_POSE_REWARD_KEY
+                if key not in LTSB_REWARD_KEYS and key not in (NECK_HOME_POSE_REWARD_KEY, PAD_LOAD_REWARD_KEY)
             ],
         )
     if not additions:
