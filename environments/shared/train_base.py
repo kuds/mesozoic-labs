@@ -38,6 +38,7 @@ the name here reaches none of it.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import logging
 import math
 import time
@@ -352,6 +353,39 @@ def _rephase_recorder(log_path: Path) -> "Callable[[dict[str, Any]], None] | Non
         record_run_entry(log_path, CRITIC_PHASE_REPHASED_KEY, report)
 
     return record
+
+
+def _session_hardware_of(model: Any) -> dict[str, Any]:
+    """Report only: :func:`~environments.shared.config.session_hardware` with *model*'s device (``str(model.device)``).
+
+    ``None`` (or a model without a ``device``) records the machine with ``device`` ``None``; never raises.
+    """
+    from .config import session_hardware
+
+    try:
+        device = getattr(model, "device", None)
+    except Exception:  # noqa: BLE001 - a report must not sink a run
+        device = None
+    return session_hardware(device)
+
+
+def _record_session_hardware(stage_dir: "str | Path", model: Any = None) -> None:
+    """Report only: record this session's hardware as ``run.hardware`` in *stage_dir*'s ``stage_config.json``.
+
+    The ``before_learn`` of a session that starts the stage's record (one from scratch, a load across the node's
+    edge, a resume into a fresh directory, every node the curriculum trains): written once, with the loaded
+    model's device, just before ``learn()``, as :func:`~environments.shared.config.record_resume_session` records
+    a resume's in its ``run.resume_sessions`` entry.  A record that cannot be written is logged and costs the key,
+    never the run.
+    """
+    from .config import HARDWARE_KEY, STAGE_CONFIG_FILENAME, record_run_entry
+
+    try:
+        record_run_entry(stage_dir, HARDWARE_KEY, _session_hardware_of(model))
+    except Exception:  # noqa: BLE001 - a report must not sink a run
+        logger.warning(
+            "Could not record the session's hardware in %s", Path(stage_dir) / STAGE_CONFIG_FILENAME, exc_info=True
+        )
 
 
 def _load_crosses_edge(task_load_mode: str, parent_id: str | None, load_path: str | None) -> bool:
@@ -1886,7 +1920,7 @@ def _train_stage_body(
     stage_callback: Callable[..., Any] | None = None,
     save_on_interrupt: bool,
     announce: bool,
-    before_learn: Callable[[], Any] | None = None,
+    before_learn: Callable[[Any], Any] | None = None,
 ) -> _TrainedStage:
     """Train one stage: the body :func:`train` and :func:`train_curriculum` share (cleanup CU-10b).
 
@@ -1920,11 +1954,17 @@ def _train_stage_body(
     logs ``train()``'s own lines (the environments being created, the model
     architecture, the start of training, "Training ended early"); without
     it the early end is logged as the curriculum logs it, naming the stage.
-    ``before_learn`` is called once the model has loaded and the
+    ``before_learn`` is called with the model once it has loaded and the
     callbacks are built, just before ``learn()``: ``train()`` records a
-    same-stage resume's session there
+    same-stage resume's session there, with its hardware
     (:func:`~environments.shared.config.record_resume_session`), so a load
-    refused or failed before training records none.
+    refused or failed before training records none, and a session that
+    starts the record writes its ``run.hardware`` there
+    (:func:`_record_session_hardware`), as the curriculum does for each
+    node.  On a continuation, ``progress.json``'s session history is seeded
+    from the ``progress.json`` beside the evaluation record the resume
+    seeds from (``TrainingProgressCallback.seed_prior_sessions``), report
+    only.
     """
     config = stage_configs[stage]
 
@@ -2150,6 +2190,12 @@ def _train_stage_body(
                 log_path,
             )
         seed_resume_eval_state(eval_callback, callbacks, seed_path, max_timesteps=loaded_steps)
+        # Report only: progress.json's per-session history continues the one the prior session's file beside that
+        # record kept (a file from before the history existed contributes its own session).
+        for callback in callbacks:
+            seed_sessions = getattr(callback, "seed_prior_sessions", None)
+            if callable(seed_sessions):
+                seed_sessions(seed_path.parent)
 
     # The decay anchor is an ABSOLUTE step count.  On a resume the default
     # (when the TOML sets no ent_coef_decay_timesteps) must be the cumulative
@@ -2192,7 +2238,7 @@ def _train_stage_body(
 
     callback_list = sb3["CallbackList"](callbacks)
     if before_learn is not None:
-        before_learn()
+        before_learn(model)
 
     # Train
     if announce:
@@ -2442,10 +2488,13 @@ def train(
     (a live-command stage, a floor-truth stance, a frozen-null recovery)
     under a seed other than the one the run recorded
     (:func:`_refuse_resume_seed_change`, decisions D-D62 (20), D-D80).  The re-saved record keeps the first
-    session's commit, library version, budget, label and load lineage, and
-    this session is listed under ``run.resume_sessions`` once its model has
-    loaded, just before ``learn()``
-    (:func:`~environments.shared.config.record_resume_session`).
+    session's commit, library version, budget, label, load lineage and
+    hardware, and this session is listed under ``run.resume_sessions`` once
+    its model has loaded, just before ``learn()``
+    (:func:`~environments.shared.config.record_resume_session`), with its
+    own ``hardware``.  A session that starts the record writes its hardware
+    as ``run.hardware`` at the same point (:func:`_record_session_hardware`;
+    report only, as is everything ``config.session_hardware`` reads).
 
     ``label`` is free text naming the run (``--label``); it is recorded in
     the stage config's ``run`` block beside the ``hyperparameters_sha256``
@@ -2663,6 +2712,16 @@ def train(
         # Keep the earlier sessions' sum on disk: this session may stop before its final save.
         record_stage_duration(log_path, prior_duration)
 
+    def before_learn(model: Any = None) -> None:
+        """Once the model has loaded: a resume over the record lists its session, with its hardware; a session that
+        starts the record writes ``run.hardware`` (report only)."""
+        if continues_record:
+            record_resume_session(
+                log_path, load_path=str(load_path), timesteps=total_timesteps, hardware=_session_hardware_of(model)
+            )
+        else:
+            _record_session_hardware(log_path, model)
+
     trained = _train_stage_body(
         sb3,
         species_cfg,
@@ -2691,11 +2750,7 @@ def train(
         allow_legacy_plant=allow_legacy_plant,
         save_on_interrupt=save_on_interrupt,
         announce=True,
-        before_learn=(
-            (lambda: record_resume_session(log_path, load_path=str(load_path), timesteps=total_timesteps))
-            if continues_record
-            else None
-        ),
+        before_learn=before_learn,
     )
     model, train_env, eval_env, final_path = trained.model, trained.train_env, trained.eval_env, trained.final_path
     record_stage_duration(log_path, (prior_duration or 0.0) + (time.monotonic() - stage_start))
@@ -3882,6 +3937,8 @@ def train_curriculum(
             # A Ctrl-C ends the node: it is saved, records no verdict, and stops the curriculum.
             save_on_interrupt=True,
             announce=False,
+            # Report only: every node starts its record, so its session's hardware is run.hardware.
+            before_learn=functools.partial(_record_session_hardware, stage_dir),
         )
         train_env, eval_env, eval_callback = trained.train_env, trained.eval_env, trained.eval_callback
         curriculum_cb, final_path, interrupted = trained.stage_callback, trained.final_path, trained.interrupted

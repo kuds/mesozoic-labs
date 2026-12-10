@@ -13,8 +13,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from environments.shared.config import (
+    HARDWARE_KEY,
     LOAD_LINEAGE_KEYS,
     RESUME_LINEAGE_KEYS,
+    SESSION_HARDWARE_FIELDS,
     STAGE_DIR_OCCUPANCY_FILES,
     StageDirectoryOccupiedError,
     _detect_gpu_info,
@@ -26,8 +28,11 @@ from environments.shared.config import (
     ignored_hyperparameter_edits,
     load_all_stages,
     load_stage_config,
+    record_resume_session,
+    record_run_entry,
     refuse_occupied_stage_dir,
     save_stage_config,
+    session_hardware,
 )
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
@@ -1432,3 +1437,192 @@ class TestRefuseOccupiedStageDir:
         (tmp_path / "evaluations.npz").write_bytes(b"")
         (tmp_path / "gate_verdict.json").mkdir()
         assert refuse_occupied_stage_dir(tmp_path, task_load_mode=task_load_mode) is None
+
+
+class TestSessionHardware:
+    """T4: ``session_hardware`` describes the machine a session trains on, read once, never raising and never
+    writing (no thread count, no generator, no CUDA state beyond ``_detect_gpu_info``'s)."""
+
+    def test_the_record_on_this_machine(self):
+        import os
+        import platform
+
+        import torch
+
+        record = session_hardware(torch.device("cpu"))
+        assert tuple(record) == SESSION_HARDWARE_FIELDS
+        assert record["device"] == "cpu"
+        assert record["torch_version"] == torch.__version__
+        assert record["torch_cuda_version"] == torch.version.cuda
+        assert record["cuda_available"] is torch.cuda.is_available()
+        if not torch.cuda.is_available():
+            # This CPU machine (and a Colab CPU runtime): no GPU, recorded as zero devices, not as unknown.
+            assert record["cuda_available"] is False and record["gpu_count"] == 0 and record["gpu_names"] == []
+        else:
+            assert record["gpu_count"] == torch.cuda.device_count() == len(record["gpu_names"])
+        assert isinstance(record["cpu_model"], str) and record["cpu_model"]
+        assert record["cpu_count"] == os.cpu_count()
+        if hasattr(os, "sched_getaffinity"):
+            assert record["cpu_count_usable"] == len(os.sched_getaffinity(0))
+        assert record["torch_num_threads"] == torch.get_num_threads()
+        assert record["python_version"] == platform.python_version()
+        assert record["platform"] == platform.platform()
+        assert json.loads(json.dumps(record, allow_nan=False)) == record
+        # Without a model the device is unrecorded, never guessed.
+        assert session_hardware()["device"] is None and session_hardware("cuda:0")["device"] == "cuda:0"
+
+    def test_it_only_reads(self):
+        import random
+
+        import numpy as np
+        import torch
+
+        python_state, numpy_state = random.getstate(), np.random.get_state()
+        torch_state, threads = torch.get_rng_state().clone(), torch.get_num_threads()
+        session_hardware(torch.device("cpu"))
+        assert random.getstate() == python_state
+        assert all(np.array_equal(a, b) for a, b in zip(np.random.get_state(), numpy_state))
+        assert torch.equal(torch.get_rng_state(), torch_state) and torch.get_num_threads() == threads
+
+    def test_a_cuda_runtime_lists_its_devices(self, monkeypatch):
+        import sys
+
+        cuda = SimpleNamespace(
+            is_available=lambda: True,
+            device_count=lambda: 2,
+            get_device_name=lambda index: ["Tesla T4", "NVIDIA L4"][index],
+        )
+        fake = SimpleNamespace(
+            __version__="2.9.0+cu130", version=SimpleNamespace(cuda="13.0"), cuda=cuda, get_num_threads=lambda: 2
+        )
+        monkeypatch.setitem(sys.modules, "torch", fake)
+        record = session_hardware("cuda")
+        assert (record["device"], record["torch_version"], record["torch_cuda_version"]) == (
+            "cuda",
+            "2.9.0+cu130",
+            "13.0",
+        )
+        assert (record["cuda_available"], record["gpu_count"], record["gpu_names"]) == (
+            True,
+            2,
+            ["Tesla T4", "NVIDIA L4"],
+        )
+        assert record["torch_num_threads"] == 2
+
+    def test_an_unmeasurable_field_is_none_and_never_raises(self, monkeypatch):
+        import os
+        import sys
+
+        from environments.shared import config as config_module
+
+        monkeypatch.setitem(sys.modules, "torch", None)  # an install without torch: the import fails
+
+        def gone(*args, **kwargs):
+            raise OSError("no such call")
+
+        monkeypatch.setattr(os, "cpu_count", gone)
+        record = session_hardware(object())
+        for field in ("torch_version", "torch_cuda_version", "cuda_available", "gpu_count", "gpu_names"):
+            assert record[field] is None, field
+        assert record["torch_num_threads"] is None and record["cpu_count"] is None
+        assert isinstance(record["device"], str) and record["python_version"] and record["platform"]
+        # No /proc/cpuinfo (macOS, Windows): the platform's processor string, and None when it has none.
+        monkeypatch.setattr(config_module, "open", gone, raising=False)
+        monkeypatch.setattr("platform.processor", lambda: "arm")
+        assert session_hardware()["cpu_model"] == "arm"
+        monkeypatch.setattr("platform.processor", lambda: "")
+        assert session_hardware()["cpu_model"] is None
+
+
+class TestTheSessionHardwareRecord:
+    """T4 in ``stage_config.json``: ``run.hardware`` is the first session's, kept by every same-stage resume as
+    ``git_commit`` is, and each resume entry records its own; none of it enters a digest."""
+
+    CONFIG = {"name": "t", "env_kwargs": {}, "ppo_kwargs": {"n_steps": 64}, "sac_kwargs": {}, "curriculum_kwargs": {}}
+    FIRST = {**dict.fromkeys(SESSION_HARDWARE_FIELDS), "device": "cpu", "cuda_available": False, "gpu_count": 0}
+
+    def _save(self, stage_dir, **kwargs):
+        with patch("environments.shared.config._detect_gpu_info", return_value={}):
+            out = save_stage_config(
+                stage_dir,
+                1,
+                self.CONFIG,
+                "PPO",
+                extra={"seed": 42, "timesteps": 1_000},
+                model_id=VELOCIRAPTOR_MONGOLIENSIS,
+                **kwargs,
+            )
+        return json.loads(out.read_text())
+
+    def test_a_fresh_save_writes_none_and_the_session_writes_it_once(self, tmp_path):
+        stage_dir = tmp_path / "01_stance"
+        saved = self._save(stage_dir)
+        assert HARDWARE_KEY not in saved["run"] and "gpu" not in saved
+        record_run_entry(stage_dir, HARDWARE_KEY, self.FIRST)
+        recorded = json.loads((stage_dir / "stage_config.json").read_text())
+        assert recorded["run"][HARDWARE_KEY] == self.FIRST
+        # Appended: every key the save wrote keeps its value and its place.
+        assert list(recorded["run"]) == [*saved["run"], HARDWARE_KEY]
+        assert {key: recorded["run"][key] for key in saved["run"]} == saved["run"]
+
+    def test_a_resume_keeps_the_first_sessions_record_and_lists_its_own(self, tmp_path):
+        stage_dir = tmp_path / "01_stance"
+        self._save(stage_dir)
+        record_run_entry(stage_dir, HARDWARE_KEY, self.FIRST)
+        periodic = _sb3_style_zip(stage_dir / "stage1_400_steps.zip", {})
+        resumed = self._save(stage_dir, load_path=str(periodic), load_mode="resume_same_stage")
+        assert resumed["run"][HARDWARE_KEY] == self.FIRST
+        gpu = {**self.FIRST, "device": "cuda", "cuda_available": True, "gpu_count": 1, "gpu_names": ["Tesla T4"]}
+        record_resume_session(stage_dir, load_path=str(periodic), timesteps=600, hardware=gpu)
+        record = json.loads((stage_dir / "stage_config.json").read_text())
+        [session] = record["run"]["resume_sessions"]
+        assert session[HARDWARE_KEY] == gpu and record["run"][HARDWARE_KEY] == self.FIRST
+        assert list(session) == [
+            "git_commit",
+            "library_version",
+            "timesteps",
+            "resume_load_path",
+            "resume_checkpoint_sha256",
+            "resumed_at",
+            HARDWARE_KEY,
+        ]
+        # A caller that passes none records this machine, with the device unrecorded.
+        record_resume_session(stage_dir, load_path=str(periodic), timesteps=100)
+        later = json.loads((stage_dir / "stage_config.json").read_text())["run"]["resume_sessions"][1][HARDWARE_KEY]
+        assert tuple(later) == SESSION_HARDWARE_FIELDS and later["device"] is None
+        # The next resume keeps both entries and the first session's record.
+        again = self._save(stage_dir, load_path=str(periodic), load_mode="resume_same_stage")
+        assert again["run"][HARDWARE_KEY] == self.FIRST
+        assert [entry[HARDWARE_KEY]["device"] for entry in again["run"]["resume_sessions"]] == ["cuda", None]
+
+    def test_a_record_from_before_it_resumes_without_one(self, tmp_path):
+        """A first session from before the record (no run.hardware) stays unrecorded: a resume never fills it in, and
+        its earlier entries keep every key they had."""
+        stage_dir = tmp_path / "01_stance"
+        self._save(stage_dir)
+        path = stage_dir / "stage_config.json"
+        old_entry = {"git_commit": "b" * 40, "library_version": "0.4.0", "timesteps": 600, "resumed_at": "x"}
+        record = json.loads(path.read_text())
+        record["run"]["resume_sessions"] = [old_entry]
+        path.write_text(json.dumps(record))
+        periodic = _sb3_style_zip(stage_dir / "stage1_400_steps.zip", {})
+        resumed = self._save(stage_dir, load_path=str(periodic), load_mode="resume_same_stage")
+        assert HARDWARE_KEY not in resumed["run"] and resumed["run"]["resume_sessions"] == [old_entry]
+        record_resume_session(stage_dir, load_path=str(periodic), timesteps=1, hardware=self.FIRST)
+        sessions = json.loads(path.read_text())["run"]["resume_sessions"]
+        assert sessions[0] == old_entry and sessions[1][HARDWARE_KEY] == self.FIRST
+
+    def test_no_digest_reads_it(self, tmp_path):
+        from environments.shared.config import recorded_hyperparameters_sha256, refuse_resume_recipe_change
+        from environments.shared.harnesses.digest_snapshot import UNPINNED_STAGE_CONFIG_KEYS
+        from environments.shared.run_exclusions import excluded_stage_config_reason
+
+        stage_dir = tmp_path / "01_stance"
+        saved = self._save(stage_dir)
+        record_run_entry(stage_dir, HARDWARE_KEY, self.FIRST)
+        recorded = json.loads((stage_dir / "stage_config.json").read_text())
+        assert recorded_hyperparameters_sha256(recorded) == saved["run"]["hyperparameters_sha256"]
+        assert recorded_hyperparameters_sha256({**recorded, "run": {}}) == hyperparameters_sha256(self.CONFIG, "PPO")
+        assert "run" in UNPINNED_STAGE_CONFIG_KEYS  # the snapshot's stage_config view leaves the run block out
+        assert excluded_stage_config_reason(recorded) == excluded_stage_config_reason(saved)
+        refuse_resume_recipe_change(stage_dir, self.CONFIG, "PPO", task_load_mode="resume_same_stage")

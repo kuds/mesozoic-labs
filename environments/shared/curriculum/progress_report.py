@@ -16,15 +16,42 @@ screen (``evaluation.screen_v2``, never a verdict), the whole-body balance
 and force telemetry (``balance``, ``forces``) and the achieved leg offsets
 (``posture.leg_q_deg``); and from the training side, the policy probe's
 latest update (``policy``) and the training episodes of the last 262,144
-steps (``training_rollouts``).  A block whose source is absent is left out,
+steps (``training_rollouts``).  Last, the stage's training sessions
+(``sessions_total``, ``sessions``).  A block whose source is absent is left out,
 and the schema string changes only when a key is removed, renamed, or
 changes meaning, units or type, never for an added one.
+
+``sessions`` is a bounded history of the training sessions of the stage's
+record, oldest first: the session that started it and each same-stage
+resume, at most :data:`SESSIONS_KEPT` (the newest), with ``sessions_total``
+counting every session the history has seen, the dropped ones included.  A
+resume carries it from the prior session's ``progress.json``, the one beside
+the evaluation record the resume seeds from
+(:meth:`TrainingProgressCallback.seed_prior_sessions`), whatever step it
+resumes at, and appends its own entry; a session that does not continue a
+record starts it.  Each entry is ``started_at`` (the session's start, UTC, to
+the second), ``start_timesteps`` (the cumulative step count when its
+training started: 0 from scratch, the loaded checkpoint's on a resume),
+``latest_timesteps`` (the cumulative step count at its last write of the
+file), ``wall_clock_s`` (seconds of wall time from its start to that write,
+evaluations included), ``steps_per_s`` (``(latest_timesteps -
+start_timesteps) / wall_clock_s``, environment steps per wall-clock second;
+null until the session has stepped) and ``device`` (``str(model.device)``,
+the device the algorithm ran on: ``"cpu"``, ``"cuda"``).  The last entry is
+the current session's, equal to the top-level ``session_started_at``,
+``timesteps``, ``wall_clock_s`` and ``steps_per_s``; an earlier one keeps its
+session's last write.  A prior file written before the history existed
+contributes one entry, its own session, from those top-level fields, with
+``start_timesteps`` and ``device`` null (the sessions before it are not
+counted); an unreadable one contributes none.  A value that is not
+recorded reads null.
 
 It is **report-only**.  It reads what the evaluation callbacks already
 recorded (``StageAwareEvalCallback``'s evaluation history,
 ``StageGatePlateauCallback``'s latest ``gate_progress.npz`` row, through
 ``gate_progress_row``, the policy probe's ``latest()`` and the training
-ledger's ``summary()``) and recomputes nothing; nothing reads the file back.
+ledger's ``summary()``) and recomputes nothing; nothing reads the file back
+but a same-stage resume's writer, for ``sessions`` alone.
 It is rewritten atomically (:func:`~environments.shared.file_io.atomic_write_json`,
 a temporary file and ``os.replace``, safe on a Drive mount) at the start of
 training, after every periodic evaluation and when training ends, and a
@@ -61,6 +88,10 @@ HISTORY_EVALUATIONS = 5
 POSTURE_DIGITS = 4
 #: Warnings kept in the ``warnings`` list, the newest; ``warnings_total`` counts them all.
 WARNINGS_KEPT = 10
+#: Training sessions kept in the ``sessions`` list, the newest; ``sessions_total`` counts them all.
+SESSIONS_KEPT = 20
+#: The fields of one ``sessions`` entry, in their order.
+SESSION_FIELDS = ("started_at", "start_timesteps", "latest_timesteps", "wall_clock_s", "steps_per_s", "device")
 
 #: The rails whose ``gate_progress.npz`` statistics the ``posture`` block reports: ``(gate key, per-foot field of
 #: the rail's own statistic, extra per-foot fields)``.
@@ -104,6 +135,71 @@ def _number(value: Any, digits: int = 6) -> float | int | None:
     if not math.isfinite(number):
         return None
     return float(f"{number:.{digits}g}")
+
+
+def _whole(value: Any) -> int | None:
+    """*value* as a non-negative whole number (a step count); ``None`` when it is not one."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, np.integer)):
+        return int(value) if value >= 0 else None
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer() and value >= 0:
+        return int(value)
+    return None
+
+
+def _device_name(model: Any) -> str | None:
+    """``str(model.device)``, the device the algorithm runs on; ``None`` without a model, a device, or on a failure."""
+    try:
+        device = getattr(model, "device", None)
+        return None if device is None else str(device)
+    except Exception:  # noqa: BLE001 - a report must not sink a run
+        return None
+
+
+def session_entry(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """One ``sessions`` entry as this writer records it: the :data:`SESSION_FIELDS`, anything else dropped.
+
+    A field of the wrong type, a negative step count or a non-finite number reads ``None``; the numbers keep the
+    top-level clock's significant digits (seven for ``wall_clock_s``, four for ``steps_per_s``).
+    """
+    started, device = entry.get("started_at"), entry.get("device")
+    return {
+        "started_at": started if isinstance(started, str) else None,
+        "start_timesteps": _whole(entry.get("start_timesteps")),
+        "latest_timesteps": _whole(entry.get("latest_timesteps")),
+        "wall_clock_s": _number(entry.get("wall_clock_s"), 7),
+        "steps_per_s": _number(entry.get("steps_per_s"), 4),
+        "device": device if isinstance(device, str) else None,
+    }
+
+
+def prior_sessions(record: Any) -> tuple[list[dict[str, Any]], int]:
+    """The session history a prior ``progress.json`` object kept, and how many sessions it counted.
+
+    Its ``sessions`` (each read by :func:`session_entry`, the newest :data:`SESSIONS_KEPT`) and its
+    ``sessions_total`` (the list's length when the total is missing or smaller).  A file written before the
+    history existed (no ``sessions`` list) is its own session: one entry from its top-level
+    ``session_started_at``, ``timesteps``, ``wall_clock_s`` and ``steps_per_s``, with ``start_timesteps`` and
+    ``device`` ``None``, counted once; ``([], 0)`` when it records no session start, or is not an object.
+    """
+    if not isinstance(record, Mapping):
+        return [], 0
+    listed = record.get("sessions")
+    if isinstance(listed, list):
+        sessions = [session_entry(entry) for entry in listed if isinstance(entry, Mapping)]
+        total = _whole(record.get("sessions_total"))
+        return sessions[-SESSIONS_KEPT:], total if total is not None and total >= len(sessions) else len(sessions)
+    started = record.get("session_started_at")
+    if not isinstance(started, str):
+        return [], 0
+    legacy = {
+        "started_at": started,
+        "latest_timesteps": record.get("timesteps"),
+        "wall_clock_s": record.get("wall_clock_s"),
+        "steps_per_s": record.get("steps_per_s"),
+    }
+    return [session_entry(legacy)], 1
 
 
 def _declared_bar(curriculum: Mapping[str, Any], key: str) -> float | None:
@@ -297,6 +393,11 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
     _last_seen_n_evals = 0
     _warned_unwritable = False
     _session_start: "tuple[float, datetime, int] | None" = None
+    #: This session's ``str(model.device)``, read when training starts (``None``: not read).
+    _session_device: str | None = None
+    #: The session history a same-stage resume carries (:meth:`seed_prior_sessions`), and its count.
+    _prior_sessions: "tuple[dict[str, Any], ...]" = ()
+    _prior_sessions_total = 0
     policy_probe: Any = None
     rollout_ledger: Any = None
 
@@ -341,6 +442,9 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         self._last_seen_n_evals = 0
         self._warned_unwritable = False
         self._session_start = None
+        self._session_device = None
+        self._prior_sessions = ()
+        self._prior_sessions_total = 0
 
     @property
     def path(self) -> Path:
@@ -350,6 +454,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
     # ------------------------------------------------------------------ SB3 hooks
     def _on_training_start(self) -> None:
         self._session_start = (time.monotonic(), datetime.now(timezone.utc), int(self.num_timesteps))
+        self._session_device = _device_name(getattr(self, "model", None))
         self.write("training")
 
     def _on_step(self) -> bool:
@@ -361,6 +466,25 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
 
     def _on_training_end(self) -> None:
         self.write("ended")
+
+    def seed_prior_sessions(self, directory: "str | Path") -> int:
+        """Continue the session history of the ``progress.json`` in *directory*, a prior session's; never raises.
+
+        ``train_base`` calls it on a same-stage resume, before training starts, with the directory of the
+        evaluation record the resume seeds from (:func:`prior_sessions` reads the file).  Returns the number of
+        prior entries kept: 0 without a readable file, which starts the history at this session, and a failure
+        is logged and costs only the prior entries.
+        """
+        try:
+            from ..file_io import read_json_object
+
+            sessions, total = prior_sessions(read_json_object(Path(directory) / PROGRESS_FILENAME))
+        except Exception:  # noqa: BLE001 - a report must not sink a run
+            logger.warning("Could not read the prior session history in %s", directory, exc_info=True)
+            sessions, total = [], 0
+        self._prior_sessions = tuple(sessions)
+        self._prior_sessions_total = total
+        return len(sessions)
 
     # ------------------------------------------------------------------ the record
     def write(self, status: str) -> None:
@@ -379,6 +503,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         now = datetime.now(timezone.utc)
         timesteps = int(getattr(self, "num_timesteps", 0) or 0)
         budget = self.total_timesteps
+        clock = self._clock(now, timesteps)
         record: dict[str, Any] = {
             "schema": PROGRESS_SCHEMA,
             "status": status,
@@ -388,7 +513,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             "timesteps": timesteps,
             "budget_timesteps": budget,
             "fraction_done": _number(timesteps / budget, 4) if budget else None,
-            **self._clock(now, timesteps),
+            **clock,
             "zero_action_reward": _number(self._zero_action_reward()),
         }
         row = self._gate_row()
@@ -408,6 +533,9 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         warnings = self._warnings()
         record["warnings_total"] = len(warnings)
         record["warnings"] = warnings[-WARNINGS_KEPT:]
+        sessions, sessions_total = self._sessions(clock, timesteps)
+        record["sessions_total"] = sessions_total
+        record["sessions"] = sessions[-SESSIONS_KEPT:]
         return record
 
     def _identity(self) -> dict[str, Any]:
@@ -463,6 +591,25 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             "steps_per_s": _number(rate, 4),
             "projected_finish": finish,
         }
+
+    def _sessions(self, clock: Mapping[str, Any], timesteps: int) -> tuple[list[dict[str, Any]], int]:
+        """The carried sessions, then this one's once its training has started (from *clock*), and their count."""
+        sessions = [dict(entry) for entry in self.__dict__.get("_prior_sessions", ())]
+        total = int(self.__dict__.get("_prior_sessions_total", 0))
+        start = self.__dict__.get("_session_start")
+        if start is not None:
+            sessions.append(
+                {
+                    "started_at": clock["session_started_at"],
+                    "start_timesteps": int(start[2]),
+                    "latest_timesteps": timesteps,
+                    "wall_clock_s": clock["wall_clock_s"],
+                    "steps_per_s": clock["steps_per_s"],
+                    "device": self.__dict__.get("_session_device"),
+                }
+            )
+            total += 1
+        return sessions, total
 
     def _zero_action_reward(self) -> float | None:
         """The run's zero-action (statue) reward for the model; ``None`` without one, or on a live-command stage."""

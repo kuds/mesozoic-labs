@@ -46,11 +46,16 @@ STOCK = {
 #: every stage records its in-training evaluation cadence as ``run.eval_freq`` (2026-11-28, decision D-D79 (4)) and
 #: the seed its evaluations restart from as ``run.evaluation_seed`` (2026-11-28, D-D80 (3)), and the six-heading
 #: stance hands on the pair its certificate's statistic chose (``models/handoff_choice.json``, D-D80 (1); the
-#: scenarios evaluate nothing, so the final pair is the only candidate and is chosen without a selection grid).
+#: scenarios evaluate nothing, so the final pair is the only candidate and is chosen without a selection grid), and
+#: every stage records the hardware its first session trained on as ``run.hardware`` (T4, report only), which a
+#: same-stage resume keeps.
 ADDED_SINCE_GOLDEN: dict[str, dict[str, list[str]]] = {
-    "S1": {"run_keys": ["eval_freq", "evaluation_seed"], "model_files": ["handoff_choice.json"]},
-    "S2": {"run_keys": ["eval_freq", "evaluation_seed"]},
-    "S3": {"run_keys": ["eval_freq", "evaluation_seed", "resume_sessions"], "model_files": ["handoff_choice.json"]},
+    "S1": {"run_keys": ["eval_freq", "evaluation_seed", "hardware"], "model_files": ["handoff_choice.json"]},
+    "S2": {"run_keys": ["eval_freq", "evaluation_seed", "hardware"]},
+    "S3": {
+        "run_keys": ["eval_freq", "evaluation_seed", "resume_sessions", "hardware"],
+        "model_files": ["handoff_choice.json"],
+    },
 }
 
 

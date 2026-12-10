@@ -30,6 +30,23 @@ The [curriculum] table contains per-stage training and advancement settings:
     min_avg_reward      - minimum average reward to advance (optional)
     min_avg_episode_length - minimum average episode length to advance (optional)
     required_consecutive   - number of consecutive passes required (optional)
+
+Each stage directory's ``stage_config.json`` (:func:`save_stage_config`)
+also records, report only, the hardware its training sessions ran on:
+``run.hardware`` for the session that started the record and
+``run.resume_sessions[i].hardware`` for each same-stage resume, each one
+:func:`session_hardware`'s object, read once per session just before
+``learn()``: ``device`` (the model's ``str(model.device)``), ``torch_version``
+(its local part names the build, ``+cpu`` or ``+cu130``),
+``torch_cuda_version``, ``cuda_available``, ``gpu_count`` and ``gpu_names``
+(``0`` and ``[]`` without CUDA), ``cpu_model``, ``cpu_count`` and
+``cpu_count_usable`` (logical CPUs: the machine's, and those this process
+may run on), ``torch_num_threads``, ``python_version`` and ``platform``.  A
+field that could not be measured is null.  A session on a GPU reads
+``cuda_available`` true, a ``gpu_count`` above 0 or a ``device`` starting
+``cuda``; a stage whose first session predates the record has no
+``run.hardware``, and a resume entry from before it no ``hardware``.  No
+digest, fingerprint or gate reads either.
 """
 
 from __future__ import annotations
@@ -40,7 +57,7 @@ import logging
 import math
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -212,6 +229,112 @@ def _detect_gpu_info_nvidia_smi() -> dict[str, Any]:
         }
     except Exception:
         return {}
+
+
+#: The key under which a stage records the hardware of the session that trained it (:func:`session_hardware`):
+#: the ``run`` block's ``hardware`` is the first session's, written once that session's model exists, just before
+#: ``learn()`` (``train_base``, through :func:`record_run_entry`), and kept by every same-stage resume
+#: (:func:`save_stage_config`); each ``run.resume_sessions`` entry records its own session's under the same key
+#: (:func:`record_resume_session`).  A stage whose first session ran before the record existed has no
+#: ``run.hardware``, and a resume entry from before it has no ``hardware``: read as "not recorded", never as a CPU.
+#: Report only: no digest, task fingerprint, lineage or exclusion rule, gate or bundle reads it.
+HARDWARE_KEY = "hardware"
+
+#: The fields of :func:`session_hardware`'s record, in its order.
+SESSION_HARDWARE_FIELDS = (
+    "device",
+    "torch_version",
+    "torch_cuda_version",
+    "cuda_available",
+    "gpu_count",
+    "gpu_names",
+    "cpu_model",
+    "cpu_count",
+    "cpu_count_usable",
+    "torch_num_threads",
+    "python_version",
+    "platform",
+)
+
+
+def _measured(read: Callable[[], Any]) -> Any:
+    """``read()``, or ``None`` when it raises: one unmeasured field never costs the others."""
+    try:
+        return read()
+    except Exception:  # noqa: BLE001 - a hardware record must not sink a run
+        return None
+
+
+def _cpu_model_name() -> str | None:
+    """The CPU's model: ``/proc/cpuinfo``'s first ``model name``, else ``platform.processor()``; ``None`` if neither."""
+    import platform
+
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as cpuinfo:
+            for line in cpuinfo:
+                key, separator, value = line.partition(":")
+                if separator and key.strip() == "model name" and value.strip():
+                    return value.strip()
+    except OSError:
+        pass
+    name = platform.processor()
+    return (name.strip() or None) if isinstance(name, str) else None
+
+
+def session_hardware(device: Any = None) -> dict[str, Any]:
+    """Describe the hardware this session trains on, as ``stage_config.json`` records it (:data:`HARDWARE_KEY`).
+
+    One object with every :data:`SESSION_HARDWARE_FIELDS` key, in that order, read once when it is called:
+
+    * ``device``: ``str(device)``, the device the algorithm's model runs on (``str(model.device)``: ``"cpu"``,
+      ``"cuda"``, ``"cuda:0"``), passed once the model exists; ``None`` when none is passed;
+    * ``torch_version``: ``torch.__version__``, whose local part names the build (``2.13.0+cpu``, ``2.9.0+cu130``);
+    * ``torch_cuda_version``: ``torch.version.cuda``, the CUDA version torch was built against (``None`` for a CPU
+      build);
+    * ``cuda_available``: ``torch.cuda.is_available()``, whether this process can use a CUDA device;
+    * ``gpu_count`` and ``gpu_names``: ``torch.cuda.device_count()`` and each device's
+      ``torch.cuda.get_device_name``, in device order, when CUDA is available; ``0`` and ``[]`` when it is not;
+    * ``cpu_model``: ``/proc/cpuinfo``'s first ``model name``, else ``platform.processor()``;
+    * ``cpu_count``: ``os.cpu_count()``, the logical CPUs the machine has;
+    * ``cpu_count_usable``: ``len(os.sched_getaffinity(0))``, the logical CPUs this process may run on (``None``
+      where the platform has no affinity call);
+    * ``torch_num_threads``: ``torch.get_num_threads()``, torch's intra-op threads at the time of the call;
+    * ``python_version``: ``platform.python_version()``;
+    * ``platform``: ``platform.platform()``.
+
+    Counts are whole numbers; the rest are strings or booleans.  A field that cannot be measured (no torch, a
+    failing call) is ``None``, and the call never raises.  It only reads: it sets no thread count, draws from no
+    generator, and touches CUDA no further than :func:`_detect_gpu_info` does (``is_available``, a device's name).
+    """
+    import importlib
+    import os
+    import platform
+
+    record: dict[str, Any] = dict.fromkeys(SESSION_HARDWARE_FIELDS)
+    if device is not None:
+        record["device"] = _measured(lambda: str(device))
+    torch: Any = _measured(lambda: importlib.import_module("torch"))
+    if torch is not None:
+        record["torch_version"] = _measured(lambda: str(torch.__version__))
+        cuda_build = _measured(lambda: torch.version.cuda)
+        record["torch_cuda_version"] = None if cuda_build is None else str(cuda_build)
+        available = _measured(lambda: bool(torch.cuda.is_available()))
+        record["cuda_available"] = available
+        if available is False:
+            record["gpu_count"], record["gpu_names"] = 0, []
+        elif available:
+            record["gpu_count"] = _measured(lambda: int(torch.cuda.device_count()))
+            record["gpu_names"] = _measured(
+                lambda: [str(torch.cuda.get_device_name(index)) for index in range(int(torch.cuda.device_count()))]
+            )
+        record["torch_num_threads"] = _measured(lambda: int(torch.get_num_threads()))
+    record["cpu_model"] = _measured(_cpu_model_name)
+    record["cpu_count"] = _measured(os.cpu_count)
+    if hasattr(os, "sched_getaffinity"):
+        record["cpu_count_usable"] = _measured(lambda: len(os.sched_getaffinity(0)))
+    record["python_version"] = _measured(platform.python_version)
+    record["platform"] = _measured(platform.platform)
+    return record
 
 
 _CONFIGS_DIR = _REPO_ROOT / "configs"
@@ -743,7 +866,13 @@ def record_run_entry(stage_dir: str | Path, key: str, value: Any) -> Path:
     return path
 
 
-def record_resume_session(stage_dir: str | Path, *, load_path: str, timesteps: int | None) -> Path:
+def record_resume_session(
+    stage_dir: str | Path,
+    *,
+    load_path: str,
+    timesteps: int | None,
+    hardware: Mapping[str, Any] | None = None,
+) -> Path:
     """Append this session to ``run.resume_sessions`` (:data:`RESUME_SESSIONS_KEY`) in ``stage_config.json``.
 
     ``train_base.train`` calls it for a ``resume_same_stage`` load into a directory whose record the session
@@ -751,9 +880,11 @@ def record_resume_session(stage_dir: str | Path, *, load_path: str, timesteps: i
     has loaded and just before ``learn()``: a resume refused or failed before it trains leaves no entry.  The
     entry records this checkout's ``git_commit`` and ``library_version``, *timesteps* (the steps the session was
     set to train; one stopped early trained fewer), the checkpoint it continued from as
-    ``resume_load_path`` and ``resume_checkpoint_sha256`` (the path and digest a load records) and
-    ``resumed_at``, the UTC time.  Atomic, like :func:`record_stage_duration`; a directory without a
-    readable ``stage_config.json`` object (:func:`read_recorded_stage_config`) is an error.
+    ``resume_load_path`` and ``resume_checkpoint_sha256`` (the path and digest a load records),
+    ``resumed_at``, the UTC time, and last ``hardware`` (:data:`HARDWARE_KEY`): *hardware* as given
+    (``train_base`` passes :func:`session_hardware` of the loaded model's device), else this machine's
+    :func:`session_hardware` with ``device`` ``None``.  Atomic, like :func:`record_stage_duration`; a directory
+    without a readable ``stage_config.json`` object (:func:`read_recorded_stage_config`) is an error.
     """
     from .file_io import atomic_write_text
 
@@ -775,6 +906,7 @@ def record_resume_session(stage_dir: str | Path, *, load_path: str, timesteps: i
             "resume_load_path": lineage["load_path"],
             "resume_checkpoint_sha256": lineage["parent_checkpoint_sha256"],
             "resumed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            HARDWARE_KEY: dict(hardware) if hardware is not None else session_hardware(),
         },
     ]
     data["run"] = run_block
@@ -1084,8 +1216,9 @@ def ignored_hyperparameter_edits(config: dict[str, Any], algorithm: str, ancesto
 #: The ``run`` block key under which a same-stage resume over a recorded stage appends its own session
 #: (:func:`record_resume_session`, once its model has loaded): one entry per resume session that reached
 #: training, oldest first, each ``{"git_commit", "library_version", "timesteps", "resume_load_path",
-#: "resume_checkpoint_sha256", "resumed_at"}``.  The top-level ``git_commit`` and ``library_version`` and the
-#: run block's ``timesteps`` and ``label`` stay the first session's (:func:`save_stage_config`).
+#: "resume_checkpoint_sha256", "resumed_at", "hardware"}`` (``hardware``, :data:`HARDWARE_KEY`, only in an
+#: entry recorded since the hardware record existed).  The top-level ``git_commit`` and ``library_version`` and
+#: the run block's ``timesteps``, ``label`` and ``hardware`` stay the first session's (:func:`save_stage_config`).
 RESUME_SESSIONS_KEY = "resume_sessions"
 
 
@@ -1317,11 +1450,18 @@ def save_stage_config(
     ``timesteps`` (the first session's budget) and ``label`` (a resume
     without a *label* inherits it; ``train_base.train`` refuses another one
     first, :func:`refuse_resume_recipe_change`), and carries over its
-    ``run.resume_sessions`` (:data:`RESUME_SESSIONS_KEY`).  This session is
+    ``run.resume_sessions`` (:data:`RESUME_SESSIONS_KEY`) and its
+    ``run.hardware`` (:data:`HARDWARE_KEY`, the first session's hardware,
+    verbatim; a record without one keeps none).  This session is
     appended to that list by :func:`record_resume_session`, which
     ``train_base.train`` calls once the model has loaded, so a resume refused
     or failed before it trains adds no entry.  A resume into a fresh
     directory (the CLI's default) records its own session as the first.
+
+    The save itself writes no ``run.hardware``: a session that starts the
+    record writes it once its model exists, just before ``learn()``
+    (``train_base``, :func:`record_run_entry`).  The top-level ``gpu`` block
+    is :func:`_detect_gpu_info`'s, re-detected on every save.
 
     Returns:
         Path to the written JSON file.
@@ -1411,6 +1551,9 @@ def save_stage_config(
         prior_sessions = recorded_run.get(RESUME_SESSIONS_KEY)
         if isinstance(prior_sessions, list):
             run_block[RESUME_SESSIONS_KEY] = list(prior_sessions)
+        # Report only: the first session's hardware, as recorded (a record from before it has none to keep).
+        if HARDWARE_KEY in recorded_run:
+            run_block[HARDWARE_KEY] = recorded_run[HARDWARE_KEY]
     data["run"] = run_block
     if plant_identity is not None:
         data["plant_identity"] = plant_identity.to_dict()

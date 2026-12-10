@@ -2840,6 +2840,122 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
         assert read_stage_duration(tmp_path / "cli" / "01_stance") == 7.0
 
 
+class TestTheSessionHardwareRecord:
+    """T4 at the single-stage launch path: a session that starts the stage's record writes ``run.hardware`` with its
+    model's device once the model has loaded, just before ``learn()``; a same-stage resume keeps it and lists its own
+    under its ``run.resume_sessions`` entry; and a resume seeds ``progress.json``'s session history from the file
+    beside the record it continues.  Report only: a record that cannot be written costs the key, never the run."""
+
+    def _run(self, tmp_path, monkeypatch, *, device="cpu", callbacks=(), **train_kwargs):
+        import torch
+
+        from environments.shared import task_fingerprint, train_base
+        from environments.shared.config import load_all_stages
+
+        self.events = events = []
+        model = MagicMock(num_timesteps=10)
+        model.device = torch.device(device)
+        model.learn.side_effect = lambda **kwargs: events.append("learn")
+
+        def save_final(model, train_env, model_dir, stage, *rest):
+            (model_dir / "stage1_final.zip").write_bytes(b"final")
+            return model_dir / "stage1_final"
+
+        real_record = train_base._record_session_hardware
+
+        def record_hardware(stage_dir, model=None):
+            events.append("hardware")
+            real_record(stage_dir, model)
+
+        monkeypatch.setattr(train_base, "_record_session_hardware", record_hardware)
+        monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: _plant_identity())
+        monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
+        monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {"CallbackList": list})
+        monkeypatch.setattr(train_base, "create_vec_env", lambda *args, **kwargs: MagicMock())
+        monkeypatch.setattr(train_base, "_load_vecnorm_into_envs", lambda *args, **kwargs: None)
+        monkeypatch.setattr(train_base, "_create_or_load_model", lambda *args, **kwargs: model)
+        monkeypatch.setattr(
+            train_base, "_build_core_callbacks", lambda *args, **kwargs: (list(callbacks), MagicMock(), None)
+        )
+        monkeypatch.setattr(train_base, "_maybe_ent_coef_decay_callback", lambda *args, **kwargs: None)
+        monkeypatch.setattr(train_base, "_stage_entry_shaping_callbacks", lambda *args, **kwargs: [])
+        monkeypatch.setattr(train_base, "_save_final_and_sync_tb", save_final)
+        monkeypatch.setattr(train_base, "_report_hpt_metrics", lambda *args, **kwargs: None)
+        train_base.train(
+            SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object),
+            load_all_stages(VELOCIRAPTOR_MONGOLIENSIS),
+            1,
+            total_timesteps=10,
+            seed=8675309,
+            output_dir=str(tmp_path / "01_stance"),
+            use_tensorboard=False,
+            verbose=0,
+            **train_kwargs,
+        )
+        return json.loads((tmp_path / "01_stance" / "stage_config.json").read_text())["run"]
+
+    def test_a_fresh_session_records_its_hardware_once_before_it_learns(self, tmp_path, monkeypatch):
+        import torch
+
+        from environments.shared.config import HARDWARE_KEY, SESSION_HARDWARE_FIELDS
+
+        run = self._run(tmp_path, monkeypatch)
+        assert self.events == ["hardware", "learn"]
+        hardware = run[HARDWARE_KEY]
+        assert tuple(hardware) == SESSION_HARDWARE_FIELDS and hardware["device"] == "cpu"
+        assert hardware["cuda_available"] is torch.cuda.is_available()
+        assert hardware["torch_num_threads"] == torch.get_num_threads()
+        assert "resume_sessions" not in run
+
+    def test_a_resume_keeps_the_first_record_and_lists_its_own(self, tmp_path, monkeypatch):
+        from environments.shared.config import HARDWARE_KEY
+
+        first = self._run(tmp_path, monkeypatch)[HARDWARE_KEY]
+        periodic = tmp_path / "01_stance" / "models" / "stage1_10_steps.zip"
+        periodic.write_bytes(b"periodic")
+        resume = {"load_path": str(periodic), "task_load_mode": "resume_same_stage"}
+        # The resume ran its model elsewhere (as a T4 session's would read): the record keeps the first session's.
+        run = self._run(tmp_path, monkeypatch, device="meta", **resume)
+        assert self.events == ["learn"], "a resume over the record writes no run.hardware"
+        assert run[HARDWARE_KEY] == first
+        [session] = run["resume_sessions"]
+        assert session[HARDWARE_KEY]["device"] == "meta" and session["resume_load_path"] == str(periodic)
+        run = self._run(tmp_path, monkeypatch, **resume)
+        assert run[HARDWARE_KEY] == first
+        assert [entry[HARDWARE_KEY]["device"] for entry in run["resume_sessions"]] == ["meta", "cpu"]
+
+    def test_a_record_that_cannot_be_written_never_sinks_the_run(self, tmp_path, monkeypatch, caplog):
+        from environments.shared import config as config_module
+        from environments.shared.config import HARDWARE_KEY
+
+        def refuse(*args, **kwargs):
+            raise OSError("the mount went away")
+
+        monkeypatch.setattr(config_module, "record_run_entry", refuse)
+        with caplog.at_level(logging.WARNING, logger="environments.shared.train_base"):
+            run = self._run(tmp_path, monkeypatch)
+        assert self.events == ["hardware", "learn"] and HARDWARE_KEY not in run
+        assert any("Could not record the session's hardware" in message for message in caplog.messages)
+
+    def test_a_resume_seeds_the_progress_session_history_from_the_record_it_continues(self, tmp_path, monkeypatch):
+        class Writer:
+            def __init__(self):
+                self.seeded = []
+
+            def seed_prior_sessions(self, directory):
+                self.seeded.append(Path(directory))
+
+        writer = Writer()
+        self._run(tmp_path, monkeypatch, callbacks=[writer])
+        assert writer.seeded == [], "a fresh session starts the history"
+        periodic = tmp_path / "01_stance" / "models" / "stage1_10_steps.zip"
+        periodic.write_bytes(b"periodic")
+        self._run(
+            tmp_path, monkeypatch, callbacks=[writer], load_path=str(periodic), task_load_mode="resume_same_stage"
+        )
+        assert writer.seeded == [tmp_path / "01_stance"]
+
+
 class TestOneStageBody:
     """On the three-stage fixture ladder, as :class:`TestTrainCurriculumWalksTheManifest`. Cleanup CU-10b: ``train()`` and the CLI curriculum train each stage through one body,
     ``train_base._train_stage_body``, from the environments to the final save.
@@ -3084,6 +3200,31 @@ class TestOneStageBody:
         monkeypatch.setattr(train_base, "_create_or_load_model", create_or_load_model)
         self._run_curriculum(tmp_path)
         return loads, nodes
+
+    def test_every_node_records_its_sessions_hardware_before_it_learns(self, tmp_path, monkeypatch):
+        """T4: each node the curriculum trains starts its own record, so its session's hardware is its
+        ``run.hardware``, written once the model has loaded and before ``learn()``."""
+        from environments.shared import train_base
+        from environments.shared.config import HARDWARE_KEY, SESSION_HARDWARE_FIELDS
+        from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
+
+        model, _ = self._patch(monkeypatch)
+        model.device = "cpu"
+        real_record = train_base._record_session_hardware
+
+        def record_hardware(stage_dir, model=None):
+            self.record["events"].append("hardware")
+            real_record(stage_dir, model)
+
+        monkeypatch.setattr(train_base, "_record_session_hardware", record_hardware)
+        self._run_curriculum(tmp_path)
+        nodes = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).advancing_stages
+        learning = [event for event in self.record["events"] if event in ("hardware", "learn")]
+        assert learning == ["hardware", "learn"] * len(nodes)
+        for node in nodes:
+            stage_dir = tmp_path / "run" / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, node.reference)
+            hardware = json.loads((stage_dir / "stage_config.json").read_text())["run"][HARDWARE_KEY]
+            assert tuple(hardware) == SESSION_HARDWARE_FIELDS and hardware["device"] == "cpu", node.reference
 
     def test_the_curriculum_records_the_warm_start_drop_at_the_phase_root_s_child(self, tmp_path, monkeypatch):
         """The notebook's chain path of the warm-start drop: the record is read off the parent's bare handoff stem

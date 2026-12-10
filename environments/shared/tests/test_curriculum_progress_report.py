@@ -30,8 +30,11 @@ from environments.shared.curriculum.progress_report import (
     HISTORY_EVALUATIONS,
     PROGRESS_FILENAME,
     PROGRESS_SCHEMA,
+    SESSION_FIELDS,
+    SESSIONS_KEPT,
     TrainingProgressCallback,
     posture_block,
+    prior_sessions,
     termination_counts,
 )
 from environments.shared.model_id import ModelId
@@ -562,6 +565,149 @@ class TestTheFile:
         assert writes == ["training", "training", "ended"]
 
 
+class TestTheSessionHistory:
+    """T4: ``sessions`` lists the stage's training sessions with their speed and device, carried across a same-stage
+    resume from the prior session's file, bounded; the top-level clock keeps its meaning."""
+
+    @staticmethod
+    def _started(callback, *, start_steps: int, device: str | None = "cpu") -> None:
+        callback._session_start = (900.0, datetime.fromisoformat("2026-10-16T20:00:00+00:00"), start_steps)
+        callback._session_device = device
+
+    def test_before_training_starts_there_is_none(self, tmp_path):
+        record = _callback(tmp_path).record("training")
+        assert record["sessions"] == [] and record["sessions_total"] == 0
+
+    def test_the_current_session_is_the_clock_s_entry(self, tmp_path, monkeypatch):
+        callback = _callback(tmp_path)
+        monkeypatch.setattr(progress_report.time, "monotonic", lambda: 1000.0)
+        self._started(callback, start_steps=100)
+        record = callback.record("training")
+        assert record["sessions_total"] == 1
+        assert record["sessions"] == [
+            {
+                "started_at": "2026-10-16T20:00:00Z",
+                "start_timesteps": 100,
+                "latest_timesteps": 300,
+                "wall_clock_s": 100.0,
+                "steps_per_s": 2.0,  # 200 steps in 100 s
+                "device": "cpu",
+            }
+        ]
+        entry = record["sessions"][0]
+        assert tuple(entry) == SESSION_FIELDS
+        assert (entry["started_at"], entry["latest_timesteps"], entry["wall_clock_s"], entry["steps_per_s"]) == (
+            record["session_started_at"],
+            record["timesteps"],
+            record["wall_clock_s"],
+            record["steps_per_s"],
+        )
+        # The keys before it keep their order: the history is appended last.
+        assert list(record)[-4:] == ["warnings_total", "warnings", "sessions_total", "sessions"]
+
+    def test_the_device_is_read_off_the_model_when_training_starts(self, tmp_path):
+        torch = pytest.importorskip("torch")
+        callback = _callback(tmp_path)
+        callback.model = SimpleNamespace(device=torch.device("cpu"))
+        callback._on_training_start()
+        [entry] = json.loads(callback.path.read_text(encoding="utf-8"))["sessions"]
+        assert entry["device"] == "cpu" and entry["start_timesteps"] == entry["latest_timesteps"] == 300
+        assert entry["steps_per_s"] is None, "no step yet, no rate"
+        without = _callback(tmp_path / "bare")
+        without._on_training_start()
+        assert without.record("training")["sessions"][0]["device"] is None
+
+    def test_a_resume_carries_the_prior_sessions_and_appends_its_own(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(progress_report.time, "monotonic", lambda: 1000.0)
+        first = _callback(tmp_path)
+        self._started(first, start_steps=0, device="cuda")
+        first.write("training")
+        before = json.loads(first.path.read_text(encoding="utf-8"))
+        resumed = _callback(tmp_path / "resumed")
+        assert resumed.seed_prior_sessions(first.stage_dir) == 1
+        self._started(resumed, start_steps=200)
+        resumed.num_timesteps = 500
+        record = resumed.record("training")
+        assert record["sessions_total"] == 2
+        assert record["sessions"][0] == before["sessions"][0]
+        assert (record["sessions"][0]["device"], record["sessions"][1]["device"]) == ("cuda", "cpu")
+        assert record["sessions"][1]["start_timesteps"] == 200 and record["sessions"][1]["latest_timesteps"] == 500
+        # And the next resume carries both.
+        resumed.write("ended")
+        again = _callback(tmp_path / "again")
+        assert again.seed_prior_sessions(resumed.stage_dir) == 2
+        self._started(again, start_steps=500)
+        assert [entry["device"] for entry in again.record("training")["sessions"]] == ["cuda", "cpu", "cpu"]
+
+    def test_a_file_from_before_the_history_is_its_own_session(self, tmp_path):
+        """A prior progress.json without ``sessions`` (every file written before it) seeds without error and keeps
+        what it recorded of its session: the top-level clock, with the start step and device unrecorded."""
+        stage_dir = tmp_path / "prior"
+        stage_dir.mkdir()
+        legacy = {
+            "schema": PROGRESS_SCHEMA,
+            "timesteps": 1_000_000,
+            "session_started_at": "2026-11-30T08:00:00Z",
+            "wall_clock_s": 3921.5,
+            "steps_per_s": 255.0,
+            "warnings_total": 0,
+            "warnings": [],
+        }
+        (stage_dir / PROGRESS_FILENAME).write_text(json.dumps(legacy), encoding="utf-8")
+        callback = _callback(tmp_path)
+        assert callback.seed_prior_sessions(stage_dir) == 1
+        self._started(callback, start_steps=1_000_000)
+        record = callback.record("training")
+        assert record["sessions_total"] == 2
+        assert record["sessions"][0] == {
+            "started_at": "2026-11-30T08:00:00Z",
+            "start_timesteps": None,
+            "latest_timesteps": 1_000_000,
+            "wall_clock_s": 3921.5,
+            "steps_per_s": 255.0,
+            "device": None,
+        }
+        # A file that never started a session (or none at all, or not JSON) seeds nothing.
+        assert prior_sessions({**legacy, "session_started_at": None}) == ([], 0)
+        assert callback.seed_prior_sessions(tmp_path / "nowhere") == 0
+        (stage_dir / PROGRESS_FILENAME).write_text("{not json", encoding="utf-8")
+        assert callback.seed_prior_sessions(stage_dir) == 0
+        assert callback.record("training")["sessions_total"] == 1
+
+    def test_a_malformed_prior_history_is_read_field_by_field(self):
+        listed = [
+            {"started_at": 7, "start_timesteps": -1, "latest_timesteps": 2.0, "wall_clock_s": NAN, "device": 3},
+            "not an entry",
+            {"steps_per_s": 1.23456, "extra": "dropped"},
+        ]
+        sessions, total = prior_sessions({"sessions": listed, "sessions_total": 1})
+        assert total == 2, "a total below the list's length reads as the length"
+        assert sessions == [
+            dict.fromkeys(SESSION_FIELDS) | {"latest_timesteps": 2},
+            dict.fromkeys(SESSION_FIELDS) | {"steps_per_s": 1.235},
+        ]
+        assert prior_sessions(None) == ([], 0) and prior_sessions([]) == ([], 0)
+
+    def test_the_history_is_bounded_and_the_total_counts_every_session(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(progress_report.time, "monotonic", lambda: 1000.0)
+        stage_dir = tmp_path / "prior"
+        stage_dir.mkdir()
+        listed = [{"started_at": f"s{index}", "latest_timesteps": index} for index in range(SESSIONS_KEPT + 5)]
+        (stage_dir / PROGRESS_FILENAME).write_text(
+            json.dumps({"sessions": listed, "sessions_total": 40}), encoding="utf-8"
+        )
+        callback = _callback(tmp_path)
+        assert callback.seed_prior_sessions(stage_dir) == SESSIONS_KEPT
+        self._started(callback, start_steps=0)
+        callback.write("training")
+        record = json.loads(callback.path.read_text(encoding="utf-8"))
+        assert record["sessions_total"] == 41 and len(record["sessions"]) == SESSIONS_KEPT
+        assert [entry["started_at"] for entry in record["sessions"][:-1]] == [
+            f"s{index}" for index in range(6, SESSIONS_KEPT + 5)
+        ]
+        assert record["sessions"][-1]["started_at"] == "2026-10-16T20:00:00Z"
+
+
 # ── a short real T. rex stance training run ─────────────────────────────────
 
 EPISODES = 2
@@ -705,7 +851,24 @@ def test_a_real_tyrannosaurus_rex_stance_run_writes_its_progress(trained):
     }
     for key, kind in types_626.items():
         assert isinstance(record[key], kind), key
-    assert set(record) - set(types_626) == {"zero_action_reward", "balance", "forces", "policy", "training_rollouts"}
+    assert set(record) - set(types_626) == {
+        "zero_action_reward",
+        "balance",
+        "forces",
+        "policy",
+        "training_rollouts",
+        "sessions_total",
+        "sessions",
+    }
+    # The session history (T4): this one session, on the CPU it ran on, at the top-level clock's values.
+    [session] = record["sessions"]
+    assert record["sessions_total"] == 1 and session["device"] == "cpu"
+    assert (session["start_timesteps"], session["latest_timesteps"]) == (0, STEPS)
+    assert (session["started_at"], session["wall_clock_s"], session["steps_per_s"]) == (
+        record["session_started_at"],
+        record["wall_clock_s"],
+        record["steps_per_s"],
+    )
     # The training side: the probe's update at the end of the run, and the run's training episodes.
     assert record["policy"]["update_timesteps"] == STEPS and record["policy"]["std_min"] > 0
     assert set(record["policy"]) >= {"value_statue", "ankle_gain_per_m", "statue_ankle_action_mean"}
