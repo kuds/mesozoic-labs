@@ -1,11 +1,10 @@
 """A slow lateral-sequence reference walk for the adult anatomical MuJoCo scene."""
 
-from pathlib import Path
-
 import mujoco
 import numpy as np
 
-MODEL_PATH = Path(__file__).with_name("anatomical.xml")
+from environments.triceratops_horridus.anatomical import MODEL_PATH as MODEL_PATH
+
 FEET = ("left_fore", "right_fore", "left_hind", "right_hind")
 # Touchdown phases: left hind, left fore, right hind, right fore.
 TOUCHDOWN = np.array([0.25, 0.75, 0.0, 0.50])

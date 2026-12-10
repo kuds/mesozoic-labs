@@ -5,16 +5,14 @@ Station dimensions are in millimetres in the neutral rig. Pose, contacts and
 inertias are authored independently in anatomical.xml.
 """
 
-from pathlib import Path
-
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
 from environments.shared.skin_builder import SkinBuilder, format_rows, format_vector
+from environments.triceratops_horridus.anatomical import MODEL_PATH as MODEL
 
-MODEL = Path(__file__).with_name("anatomical.xml")
 BEGIN = "    <!-- Begin adult soft tissues (build_surface.py). -->"
 END = "    <!-- End adult soft tissues. -->"
 SPOKES = 40

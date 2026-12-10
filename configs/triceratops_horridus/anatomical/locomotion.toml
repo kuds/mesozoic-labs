@@ -1,0 +1,98 @@
+[stage]
+name = "locomotion"
+description = "Walk toward a heading at a slow commanded speed or stand at a zero command"
+
+[env]
+drift_penalty_weight = 0.0
+smoothness_weight = 0.02
+spin_penalty_weight = 0.02
+gait_symmetry_weight = 0.0
+# The reviewed adult uses a 500 Hz solver and samples its 26 torque controls at 100 Hz.
+frame_skip = 5
+timestep = 0.002
+max_episode_steps = 1000
+reset_noise_scale = 0.02
+
+[commands]
+mode = "heading_and_speed"
+# A level-ground torque controller sustained 0.259 m/s over 96 measured seconds.
+# This interval is a policy training target. Turning and lower speeds require separate evaluation.
+cruise_speed = 0.26
+speed_scale = 0.39
+lateral_speed_scale = 0.39
+yaw_rate_scale = 0.6
+speed_range = [0.13, 0.26]
+stop_probability = 0.15
+initial_heading_offset_max = 0.26
+turn_increment_max = 0.0
+switch_interval_s = 600.0
+switch_jitter_s = 0.0
+turn_slowdown = true
+yaw_rate_max = 0.3
+tracking_weight = 2.5
+tracking_window_s = 2.4 # One full stride of the adult reference walk at cruise.
+cruise_ramp_start_fraction = 0.25
+cruise_ramp_timesteps = 2000000
+
+[commands.stand_weights]
+drift_penalty_weight = 0.5 # stance.toml:6
+smoothness_weight = 0.1 # stance.toml:7
+spin_penalty_weight = 0.1 # stance.toml:8
+
+[ppo]
+learning_rate = 0.0003
+learning_rate_end = 0.00003
+lr_schedule = "linear"
+n_steps = 1024
+batch_size = 256
+n_epochs = 5
+gamma = 0.99
+gae_lambda = 0.95
+clip_range = 0.2
+ent_coef = 0.0
+max_grad_norm = 1.0
+
+[ppo.policy_kwargs]
+net_arch = [256, 256]
+log_std_init = -1.6
+
+[sac]
+learning_rate = 0.0003
+batch_size = 256
+buffer_size = 300000
+learning_starts = 10000
+gamma = 0.99
+tau = 0.005
+train_freq = 4
+gradient_steps = 4
+ent_coef = "auto"
+
+[sac.policy_kwargs]
+net_arch = [256, 256]
+
+[curriculum]
+gate_schema_version = 1
+gate_kind = "command_tracking/v1"
+timesteps = 10000000
+profile = "walk"
+min_cruise_episodes = 20
+min_stand_episodes = 5
+min_cruise_survival_lcb = 0.80
+min_cruise_success_lcb = 0.60
+min_cruise_tracking_fraction = 0.60
+min_cruise_speed_ratio = 0.50
+min_stand_hold_fraction = 0.60
+min_stand_success_fraction = 0.60
+max_stand_falls = 0
+# Scripted reference through this Gym stage, seeds 3042–3044, in the shared
+# floor-truth window from 1 to 10 s: zero flight, least limb duty 0.757–0.759,
+# pair alternation 0.889 and 1.437–1.438 lead swaps per stride. The controller
+# held its own gait in those trials. A learned walker must also track commands.
+gait_limbs = 4
+max_flight_fraction = 0.05
+min_limb_duty = 0.20
+min_pair_alternation_index = 0.75
+min_lead_swaps_per_stride = 1.0
+warmup_timesteps = 100000
+warmup_clip_range = 0.02
+warmup_ent_coef = 0.005

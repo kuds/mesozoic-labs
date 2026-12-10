@@ -21,7 +21,7 @@ from .measure_proportions import deformed_skins
 from .reference_walk import MODEL_PATH, PERIOD
 
 BASE = "d847cc7db17234e500332bc185d0a16b8f9de603"
-FIGURES = MODEL_PATH.parent / "data"
+FIGURES = Path(__file__).parent / "data"
 VIDEO = REPOSITORY_ROOT / "website/static/videos/triceratops_horridus_anatomical_reference_walk.mp4"
 VIEWS = {"Side": (90, 0, 10.95), "Front": (180, -2, 11.9), "Three-quarter": (122, -11, 11.7)}
 
@@ -133,7 +133,7 @@ def skin_clearance(model, trace):
 
 def matched_plates(trace, model, output):
     baseline_xml = subprocess.check_output(
-        ["git", "-C", str(REPOSITORY_ROOT), "show", f"{BASE}:{MODEL_PATH.relative_to(REPOSITORY_ROOT)}"]
+        ["git", "-C", str(REPOSITORY_ROOT), "show", f"{BASE}:examples/triceratops_horridus/anatomical.xml"]
     )
     before = mujoco.MjModel.from_xml_string(baseline_xml.decode())
 

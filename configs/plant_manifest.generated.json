@@ -299,6 +299,51 @@
       }
     },
     "triceratops_horridus": {
+      "anatomical": {
+        "bundle_sha256": "sha256:a05841a52a1c3f02421adbdd5ea8d15e82261107a247994c271cd1aea244f12d",
+        "embodiment": "anatomical",
+        "env_entrypoint": "environments.triceratops_horridus.anatomical.env:TriceratopsHorridusAnatomicalEnv",
+        "model_path": "environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml",
+        "physics": {
+          "nq": 33,
+          "nu": 26,
+          "nv": 32,
+          "revision": 1,
+          "schema": "mesozoic.mujoco-physics/v1",
+          "sha256": "sha256:74fb32fac46a143a1fd0c873d20e42a4e9ec397d367d88e84311bac66914cd7f"
+        },
+        "policy_interface": {
+          "action_dim": 26,
+          "observation_dim": 71,
+          "observation_schema": "quadrupedal-heading-free/v1",
+          "revision": 1,
+          "schema": "mesozoic.policy-interface/v1",
+          "sha256": "sha256:220da8e3829c6f7f583bdc64672581ffb5a02b13ad9dab65a4c48fce2a2a5069"
+        },
+        "source": {
+          "closure_sha256": "sha256:c1137740ad052f16be83bc4ca1435142967d098a563b80aebfded8e0da74c4e6",
+          "dependencies": [
+            {
+              "content_sha256": "sha256:45bb8c53371093d96ae964b37f0f1444881680f9ba8c46ab59dd0da5564ac8c6",
+              "kind": "asset",
+              "logical_path": "environments/triceratops_horridus/anatomical/assets/adult_hide.png"
+            },
+            {
+              "content_sha256": "sha256:b4c2b53055775bc33bd9213690cc089f261bb6379236099f609c6e1aa5e4aac1",
+              "kind": "mjcf",
+              "logical_path": "environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml"
+            }
+          ],
+          "root": "environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml",
+          "schema": "mesozoic.source-closure/v1"
+        },
+        "species": "triceratops_horridus",
+        "visual": {
+          "revision": 1,
+          "schema": "mesozoic.mujoco-visual/v1",
+          "sha256": "sha256:92d6ae287ca60d96bbcc06cc1308cb10e289abe78b803490e8c20983227af825"
+        }
+      },
       "robot": {
         "bundle_sha256": "sha256:6a22a820401328ab361db3a8ee235caf03ed7911c904909f1fcd56dc765028fa",
         "embodiment": "robot",
