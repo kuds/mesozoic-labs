@@ -385,8 +385,9 @@ declare; an unmeasured metric fails its bar.
 | `min_pair_alternation_index` | refused | required, 0.75 (the lower of the fore and hind pairs) |
 
 The bipeds are the velociraptor, the T-Rex, both Compsognathus models and the
-Allosaurus; the quadrupeds are the Brachiosaurus and the Dibothrosuchus, whose
-lateral-sequence or trot match is measured and reported but not judged.
+Allosaurus; the quadrupeds are the Brachiosaurus, the Dibothrosuchus and both
+Triceratops models, whose lateral-sequence or trot match is measured and
+reported but not judged.
 
 What the clause does not refuse: a hop that lands both feet together
 fails, as does a slide with every foot down (it makes no footfall), but a
@@ -395,7 +396,7 @@ the optional flight cap, and a skid broken by brief alternating lifts is not
 refused at all (slip is reported, not judged). On a quadruped, a bound whose
 two fore feet (and two hind feet) land more than 20 ms apart with no flight
 reads as alternating pairs and clears the three required floors. The
-optional `min_lead_swaps_per_stride`, which both quadruped locomote stages declare,
+optional `min_lead_swaps_per_stride`, which every quadruped locomote stage declares,
 refuses it only while each pair's feet stay side by side within the 3%
 band; a bound whose pair feet swing their lead past the band reads about
 two lead swaps a stride and clears every quadruped bar, that one included,

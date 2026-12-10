@@ -490,9 +490,10 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         decision to add the pair or the hold TOMLs' unarmed statement there
         would let the exemption narrow to per-stage statements). The new
         Allosaurus hold and locomote stages each record the decision in their
-        own TOML pending learned-policy runs, and so does the Triceratops
-        robot's locomote stage (its hold stage declares a floor), so for those
-        two models the exemption is per stage, on the TOML's own statement.
+        own TOML pending learned-policy runs, as do the adult Triceratops's
+        hold and locomote stages, and so does the Triceratops robot's locomote
+        stage (its hold stage declares a floor), so for those three models the
+        exemption is per stage, on the TOML's own statement.
         """
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
@@ -1040,10 +1041,10 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         assert warmup >= cur["warmup_timesteps"] + ramp
 
     def test_every_walk_backstop_follows_the_one_rule_of_decision_d_d62(self):
-        """One backstop rule across the eight live-command locomote stages (decision D-D62).  A locomote stage that
+        """One backstop rule across the nine live-command locomote stages (decision D-D62).  A locomote stage that
         carries the backstop (velociraptor, T. rex, brachiosaurus, dibothrosuchus) declares the D-B5 peak warm-up as
-        exactly its stage-entry warm-up plus its cruise ramp; the Compsognathus pair, the Allosaurus and the
-        Triceratops robot carry none, by recorded decision (the last two in their locomote TOMLs' own statement).
+        exactly its stage-entry warm-up plus its cruise ramp; the Compsognathus pair, the Allosaurus and both
+        Triceratops models carry none, by recorded decision (the last three in their locomote TOMLs' own statement).
         The floor sits above a stander's evaluation mix where a walk as steady as the model's reference walk, under a
         command matched to its own speed along the spawn heading, evaluates above the mix's 10-stand level (the
         matched basis on every model, decision D-D65 (1)).  It holds on all four: the velociraptor, the T. rex since
