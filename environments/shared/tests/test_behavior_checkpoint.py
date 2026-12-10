@@ -11,6 +11,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
@@ -1485,3 +1486,75 @@ def test_real_ppo_cli_resume_preserves_recipe_and_releases_stage_warmup(tmp_path
         "every input; command statistics reseeded at preparation (D-D3)"
     )
     train_behaviors._verify_bundle(resumed / "model.zip", resumed / "vecnormalize.pkl")
+
+
+#: Decision D-D82 (R2): a behavior run records its parent by the renamed id.
+_RENAME_MODEL = ModelId("velociraptor_mongoliensis", "anatomical")
+_RENAME_RECIPE = (
+    Path(__file__).resolve().parents[3]
+    / "configs"
+    / "velociraptor_mongoliensis"
+    / "anatomical"
+    / "behaviors"
+    / "follow_direction.toml"
+)
+
+
+def test_the_run_manifest_records_the_parent_by_its_new_id(tmp_path):
+    """``run.json`` is ``mesozoic.behavior-run/v4``: its parent fields changed value with the rename.  The run
+    stops at that first write; the environment and the checkpoint preparation are mocked."""
+
+    class _Written(Exception):
+        pass
+
+    written: list[tuple[Path, dict]] = []
+
+    def first_write(path: Path, value: dict) -> None:
+        written.append((path, value))
+        raise _Written
+
+    checkpoint = tmp_path / "best_model.zip"
+    checkpoint.write_bytes(b"checkpoint")
+    vecnormalize = tmp_path / "vecnormalize.pkl"
+    vecnormalize.write_bytes(b"normalizer")
+    model = MagicMock()
+    model.num_timesteps = 0
+    model._n_updates = 0
+    env = MagicMock()
+    env.task_fingerprint = {"task_sha256": "sha256:probe"}
+    with (
+        patch.object(train_behaviors, "create_behavior_env", MagicMock(return_value=env)),
+        patch.object(train_behaviors, "EpisodeManifestRecorder", MagicMock()),
+        patch.object(train_behaviors, "mark_training_rollouts", MagicMock()),
+        patch("stable_baselines3.common.monitor.Monitor", MagicMock()),
+        patch(
+            "environments.shared.behavior_checkpoint.prepare_behavior_checkpoint",
+            MagicMock(return_value=(model, MagicMock(), {"mode": "prepare"})),
+        ),
+        patch.object(train_behaviors, "_write", first_write),
+        pytest.raises(_Written),
+    ):
+        train_behaviors.main(
+            [
+                "--species",
+                _RENAME_MODEL.species,
+                "--embodiment",
+                _RENAME_MODEL.embodiment,
+                "--recipe",
+                str(_RENAME_RECIPE),
+                "--checkpoint",
+                str(checkpoint),
+                "--vecnormalize",
+                str(vecnormalize),
+                "--output",
+                str(tmp_path / "run"),
+                "--seed",
+                "7",
+            ]
+        )
+    [(path, manifest)] = written
+    assert path == tmp_path / "run" / "run.json"
+    assert manifest["schema"] == "mesozoic.behavior-run/v4"
+    assert (manifest["parent_behavior"], manifest["parent_stage"]) == ("locomote", "locomote")
+    assert (manifest["species"], manifest["embodiment"]) == (_RENAME_MODEL.species, _RENAME_MODEL.embodiment)
+    assert manifest["recipe"]["behavior"]["parent"] == "locomote"
