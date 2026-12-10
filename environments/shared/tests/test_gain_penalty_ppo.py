@@ -669,6 +669,26 @@ def test_a_changed_sb3_is_refused_naming_gain_penalty_ppo_before_anything_is_wri
     )
 
 
+def test_the_curriculum_refuses_a_changed_sb3_before_anything_is_written(monkeypatch, tmp_path):
+    """train_curriculum checks the SB3 source pin in its preflight, for every chain node that declares a key, before
+    the run directory exists, as train() does for its one node."""
+    from environments.shared.species_names import require_model_id
+    from environments.shared.species_registry import get_species_config
+    from environments.shared.train_base import train_curriculum
+
+    monkeypatch.setattr(MK, "stock_ppo_train_sha256", lambda: "0" * 64)
+    with pytest.raises(GP.GainPenaltyError, match="GainPenaltyPPO was copied from") as raised:
+        train_curriculum(
+            get_species_config(require_model_id(ROBOT_SPECIES, ROBOT_EMBODIMENT)),
+            _robot_configs(gain_penalty_coef=8.0, home_pull_coef=80.0),
+            n_envs=1,
+            output_dir=str(tmp_path / "curriculum"),
+            target="hold",
+        )
+    assert "MirrorKLPPO" not in str(raised.value) and "Nothing was written" in str(raised.value)
+    assert not (tmp_path / "curriculum").exists()
+
+
 def _without_record(source: Path, target: Path) -> None:
     """A copy of the checkpoint *source* whose archive records no gain penalty (a stock run's)."""
     with zipfile.ZipFile(source) as archive, zipfile.ZipFile(target, "w") as copy:
@@ -726,6 +746,49 @@ def test_the_early_refusal_reads_the_ppo_table_under_ppo_only():
         _refuse_invalid_gain_penalty(
             {"ppo_kwargs": {"home_pull_coef": 1.0, "critic_phase": True}}, stage="hold", algorithm="ppo"
         )
+
+
+#: The hold's committed PPO recipe digest (configs/triceratops_horridus/robot/hold.toml, with the two keys).
+HOLD_PPO_RECIPE_SHA256 = "sha256:5f6951b8c8d728290899327ba83cfdb857226a3eff299f75b845615002ff38a2"
+
+
+def test_one_update_of_the_committed_hold_trains_the_recipe_it_records(tmp_path):
+    """train() on the robot's committed hold [ppo] table, unmodified (8.0 and 80.0, n_steps 1024, the full net), for
+    one PPO update at the notebook's 4 environments: the model is a GainPenaltyPPO, stage_config.json records the recipe digest the
+    digest snapshot pins, and the sidecar and the checkpoint record the committed coefficients."""
+    from environments.shared import train_base
+    from environments.shared.config import load_all_stages
+    from environments.shared.species_names import require_model_id
+    from environments.shared.species_registry import get_species_config
+
+    model_id = require_model_id(ROBOT_SPECIES, ROBOT_EMBODIMENT)
+    configs = load_all_stages(model_id)
+    assert GP.declared_gain_penalty(configs[1]["ppo_kwargs"]) == RECIPE
+    torch.set_num_threads(1)
+    stage_dir = tmp_path / "01_hold"
+    model = train_base.train(
+        get_species_config(model_id),
+        configs,
+        1,
+        configs[1]["ppo_kwargs"]["n_steps"] * 4,
+        n_envs=4,
+        seed=45,
+        eval_freq=10**9,
+        save_freq=10**9,
+        verbose=0,
+        algorithm="ppo",
+        output_dir=str(stage_dir),
+        report_metrics=False,
+        save_on_interrupt=False,
+        use_tensorboard=False,
+    )
+    assert type(model) is GPP.GainPenaltyPPO
+    recorded = json.loads((stage_dir / "stage_config.json").read_text(encoding="utf-8"))
+    assert recorded["run"]["hyperparameters_sha256"] == HOLD_PPO_RECIPE_SHA256
+    sidecar = json.loads((stage_dir / "gain_penalty.json").read_text(encoding="utf-8"))
+    assert (sidecar["schema"], sidecar["coef"], sidecar["home_pull_coef"]) == ("mesozoic.gain-penalty/v1", 8.0, 80.0)
+    data = json.loads(zipfile.ZipFile(stage_dir / "models" / "stage1_final.zip").read("data"))
+    assert (data[GP.CHECKPOINT_ATTRIBUTE]["coef"], data[GP.CHECKPOINT_ATTRIBUTE]["home_pull_coef"]) == (8.0, 80.0)
 
 
 #: Run in a fresh interpreter: the robot's committed hold stage, its [ppo] keys removed, trained 128 steps through

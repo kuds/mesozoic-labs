@@ -3689,9 +3689,19 @@ def train_curriculum(
             parent_id=chain_entry.warm_start_from,
             load_path="<the parent's handoff checkpoint>",
         )
-        # The same for each node's [ppo] gain-penalty keys.
+        # The same for each node's [ppo] gain-penalty keys, and, on a node that
+        # declares one, the installed SB3's pinned sources, as train() checks
+        # them before its stage directory exists.  No node here resumes in
+        # place, so there is no checkpoint record to compare.
         _refuse_invalid_gain_penalty(
             stage_configs[chain_entry.reference], stage=chain_entry.reference, algorithm=algorithm
+        )
+        _refuse_gain_penalty_before_writing(
+            stage_configs[chain_entry.reference],
+            stage=chain_entry.reference,
+            algorithm=algorithm,
+            load_path=None,
+            task_load_mode="initialize_next_stage",
         )
 
     thresholds = thresholds_from_configs(stage_configs)

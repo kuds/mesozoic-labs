@@ -891,6 +891,16 @@ date (section 1's note of this date, and the note after D-D38's below).*
    Then the noise scan on that hold (D-D72) and,
    in a later session (one behavior a session, D-D79), the locomote stage from the
    certified hold through `TRUNK_FROM`.
+   *2026-12-10:* the second round's three Colab runs (seeds 42, 43 and 44)
+   stepped in place and failed the certificate on every seed. The
+   hold now also trains with `gain_penalty_coef = 8.0` and
+   `home_pull_coef = 80.0` under `[ppo]`, selected in sandbox experiments
+   (simulation, exploratory; [design record](TRICERATOPS_ROBOT_PORT_2026_11.md)
+   §12), on the same sixteen bars. The next run is its certification on
+   seeds 45 and 46, each session, resumes included, pinned to one full
+   commit of `main` (`REPO_REF` set to that 40-character commit, not `main`).
+   The zero-action statue passes the same certificate, so a pass shows that
+   the hold does not tap, slide or fall, not that it learned to balance.
 6. **Every model.**
    - The in-run K3 noise panel is retired (D-D71): no session sets it, and
      the 2026-10-27 note below names it as history.

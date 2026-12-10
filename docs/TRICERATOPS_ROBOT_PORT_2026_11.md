@@ -2614,7 +2614,9 @@ tested). Two sandbox experiments followed, each pre-registered:
   at least 39 of 40 clean episodes at every 1M read; one episode in 880 failed, on settle peak force (1.244 BW against
   the 1.23 bar). Both seeds would certify. The D-D80 handoffs (10.7M and 10.2M) passed the six-heading certificate,
   40/40 at every heading with a lower bound of 0.928, and the trainer's own `gate_verdict.json` passed. The handoffs
-  and the 11M checkpoints were clean on 80 more seeds each.
+  and the 11M checkpoints were clean on 80 more seeds each. Those certificates were judged before the rename, under
+  `stance_quality_heading/v1` (gate digest `182fd039`); the thresholds are the ones `hold_quality_heading/v1` declares,
+  and only the kind's name and the digest differ.
 
 In a short check (three PPO updates on the robot's hold env), the ported code trained bit for bit as experiment 5's
 sandbox class, for all four combinations of the coefficients on and off, and in this change's verification, at its

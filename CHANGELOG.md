@@ -27,10 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whose pinned sources changed, naming `GainPenaltyPPO`, before anything is written; refuses a same-stage resume whose
   checkpoint records other coefficients than the stage declares, both ways, before anything is written (into a fresh
   directory too, and again when the model loads); and drops the parent's record on a warm start into a stage without
-  the keys. The probe-vector generator is not saved: every process, a same-stage resume included, reseeds it and
-  repeats the probe vectors (P stays unbiased). The option is off for every stage that does not declare the keys: such
-  a stage trains as before, and the trainer never imports the module. The torch-free keys, validation and record are
-  in `environments/shared/gain_penalty.py`.
+  the keys, as behaviour preparation does. The probe-vector generator is not saved: every process, a same-stage resume
+  included, reseeds it and repeats the probe vectors (P stays unbiased). The option is off for every stage that does
+  not declare the keys: such a stage trains as before, and the trainer never imports the module. The torch-free keys,
+  validation and record are in `environments/shared/gain_penalty.py`.
 - The [SB3 training notebook](notebooks/sb3_training.ipynb) can train the full-size
   `triceratops_horridus/anatomical` model using its 26 torque motors. The adult and 60 cm robot
   have separate stance and walk configurations and checkpoint identities.
