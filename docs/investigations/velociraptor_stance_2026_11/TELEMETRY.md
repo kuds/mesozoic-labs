@@ -3,8 +3,9 @@
 **Date:** 2026-12-09. A companion to `ARM_C_PLAN.md` (part 7 there chooses which of these arm C's launch
 commits carry). § numbers name the sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`.
 
-**Built:** items 1-5 and 7, on 2026-12-10, as the plan's T1-T6 (its part 8, step 1). Each says so below, with its
-commits; part 7 of the plan names the new columns and keys. Items 6 and 8-10 are not built. The plan's identity check
+**Built:** items 1-5 and 7, on 2026-12-10, as the plan's T1-T6 (its part 8, step 1), and item 10's `term_pad_load`
+with the pad-load term the same day (T7; step 2). Each says so below, with its commits; part 7 of the plan names the
+new columns and keys. Items 6, 8 and 9, and item 10's leg-term quality, are not built. The plan's identity check
 (part 8, step 3) passed the same day: seed 43's stance trains bit for bit as before, from scratch and across same-stage
 resumes, and the new code only adds fields. Apart from the Built bullets, this note describes the code before step 1,
 and its line numbers are of 40837eff.
@@ -227,6 +228,11 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
   charge shows a term working, or not, before the readouts move.
 - **Where.** `diagnostics.py`, `visualization.py`, the env's `info`.
 - **Arm C.** `term_pad_load` is reported, beside the statue's charge.
+- **Built (step 2: 7771f5af, review fixes 165bad68).** `term_pad_load` only. The evaluation records any `reward_*`
+  info key in `gate_progress.npz` as `term_*`, so `term_pad_load` comes from the env's `reward_pad_load` key, emitted
+  while `pad_load_weight` is above 0. `diagnostics.py` lists the key for `diagnostics.npz` (a NaN series on a run
+  without the term) and TensorBoard, and `visualization.py` maps it to its weight. The env's `info` also gets
+  `r_pad_load_share`, `l_pad_load_share` and `pad_load_charge` (plan part 3).
 
 ## Process, no code
 

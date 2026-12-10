@@ -1,12 +1,13 @@
 # Velociraptor stance: arm C plan
 
 **Date:** drafted 2026-12-09, after B′ was judged (§5, Results of B′); its decisions settled 2026-12-10, before any
-arm C code exists.
+arm C code existed.
 
 **Status:** agreed. On 2026-12-10 the maintainer settled all fifteen decisions in part 10 as this plan recommended,
 except that calibration steps C2 and C5 run in a cloud session the maintainer authorized to load their archives (item
 15). Telemetry T1-T6 is built. T1-T4 and T6 passed the identity check, and T5, the offline fall-trace tool, its own
-test (part 7; part 8, steps 1, 3 and 4). No screen seed has trained. The plan's rules go into arm C's launch commits
+test (part 7; part 8, steps 1, 3 and 4). The pad-load term is built, with T7, and off on every committed stage. With
+it off, training is unchanged and the digests hold (part 3; part 8, steps 2 and 3). No screen seed has trained. The plan's rules go into arm C's launch commits
 as a new §5 subsection, "Arm C", which fixes the base, the change and the whole screen before any seed trains (§5, For
 arm C; §6). § numbers name the sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names
 this plan's.
@@ -166,7 +167,7 @@ main's stance (9bb2c75d) and the arms' stance (04770e4f) then keep their digests
 |---|---|---|
 | velociraptor `base_env.py` | kwargs, checks, the opt-in entry, touch ids resolved in `__init__`, an `_accumulate_substep` override that keeps the two pad touches per substep, the reset, a reward section, the total | 80-100 |
 | shared `reward_functions.py` | a pure band helper on `band_excess` | about 25 |
-| `diagnostics.py`, `visualization.py` | the `reward_pad_load` key, so `gate_progress.npz` records `term_pad_load` | 1 each |
+| `diagnostics.py`, `visualization.py` | the `reward_pad_load` key, for `diagnostics.npz` and the reward decomposition's weights (`gate_progress.npz` records `term_pad_load` from the env's info key alone) | 1 each |
 | tests | see below | 150-200 |
 
 The tests cover:
@@ -177,6 +178,63 @@ The tests cover:
 - the same charge with the feet swapped;
 - the averages reset to nominal;
 - calibration pins at w = 1: the statue under 60 per episode, and an A s44-like hold over 250.
+
+**Built (part 8, step 2, 2026-12-10).** In 7771f5af, with a6d57021 (the pinned key set of a T. rex test) and 165bad68
+(review fixes). It is the definition above. What the code settles:
+
+- **Readings.** P reads `r_foot_touch` / `l_foot_touch` at the addresses `_cache_ids` resolved, the leads of the
+  per-foot sensor groups. F is `_foot_contact_forces()`, the same values the support terms' foot-force block keeps,
+  bit for bit. Both are recorded at each substep, after `mj_step`.
+- **Averages.** They move once per control step, at its last substep: x ← x + α(v − x), where v is the step's substep
+  mean. The load guard reads the smoothed F.
+- **When they run.** On every step while the `[env]` or a live command's stand block pays the term, so a walk's stand
+  block that pays it runs them on cruise steps too. This is fixed at construction, because a stop writes its stand
+  block's weights over the `[env]`'s for the step (D-D62). A weight that a reward ramp raises above 0 turns them on
+  for the env's life. While the term is off nothing is recorded.
+- **Outside a step.** A state whose substeps are not the current step's reads the averages one step on, with its
+  instantaneous touch standing in for the step's means, and keeps nothing. That is a state before the first step, or
+  one posed after a step and released with `_invalidate_substep_aggregates()`, as a posed probe must be. Scoring again
+  the state a step left reads that step's averages.
+- **Info and total.** While the weight is above 0, `info` gets `r_pad_load_share`, `l_pad_load_share`,
+  `pad_load_charge` (the feet's mean charge) and `reward_pad_load`. `reward_pad_load` is the last term in
+  `_get_reward_info`'s sum, after the airborne term.
+- **Checks.** At construction:
+  - the weight is finite and at least 0;
+  - 0 < L ≤ U < 1;
+  - the guard is finite and at least 0;
+  - the nominal share is in [0, 1];
+  - τ is finite and at least one control step.
+- **Size.** 156 lines in `base_env.py`, 23 in `reward_functions.py`, 5 in `diagnostics.py` and 1 in
+  `visualization.py`. The tests are 588 lines in `test_pad_load.py` and 40 in `test_reward_functions.py`, with small
+  edits to three others (`test_anatomical_rewards.py`, `test_curriculum_balance_telemetry.py`,
+  `test_visualization.py`).
+
+Measured at w = 1 on the stance's `[env]`, deterministic, as charge per episode:
+
+| Hold | 3042-3049 | 3042-3057 |
+|---|---|---|
+| statue | 17.9 (largest 52.5) | 19.7 (the plan's 20) |
+| both ankles 2° toe-ward | 396.6 (the plan's 397) | |
+| both ankles 1° heel-ward | 10.7 (the plan's 11) | |
+| left ankle 3° toe-ward | 334.0 (least 290.9) | 343.7 |
+| right ankle 3° toe-ward | 356.6 (least 288.5) | 359.1 |
+
+The calibration pins hold the statue under 60 and the left-ankle hold over 250, on 3042-3049. No archive loads in a
+sandbox (part 10, item 15), so the left-ankle hold stands in for the A s44-like hold:
+
+- It is arm A's side: arm A's left ankle went lower and its right pad unloaded. On 3042-3049 the hold leaves the right
+  pad a median 0.071 of its foot's load after step 200, and the left 0.281. The right-ankle hold is its mirror image.
+- 3° is about arm A's largest commanded ankle split from 1M to 2M (3.30° and 2.94°, A s43 and A s44).
+
+Off, the term changes nothing:
+
+- the stance (04770e4f), the walk (3c4857db) and main's stance (9bb2c75d) keep their digests;
+- `digest_snapshot` prints the same 753 lines before and after, and with `--exact` the same 36,649;
+- training is unchanged (part 8, step 3).
+
+On, a 16,384-step run of arm A's stance with the weight at 1.2 recorded `term_pad_load` at −36.4 and −36.0 per episode
+at its two evaluations: a charge of 30.3 and 30.0 per episode. Its `diagnostics.npz` recorded a finite
+`reward_pad_load`.
 
 **What it would cost the drifts** (charge per episode at w = 1; open-loop holds of each archive's action offsets on
 3042-3049 under one noise stream, the statue on 3042-3057; deterministic / σ 0.08 / σ 0.10):
@@ -653,7 +711,7 @@ What the raptor logged before step 1 (the line numbers here and in the table are
 | T4 | Hardware per session: the device PPO ran on, the torch build, CUDA availability, GPU model, CPU model and count, torch threads; and wall time per evaluation | `stage_config.json` `run` block and every `resume_sessions` entry; `gate_progress.npz` | The `gpu` block appears only when CUDA is seen and is re-detected on every save, a resume included (`config.py` around 1415-1422). Resume entries record no hardware (746-782), and PPO's device is unrecorded. The recipe digest hashes only the algorithm's kwargs and the `warmup_` / `ramp_` / `warm_start_` curriculum keys (`config.py` 922, 959-991), so a `run` field enters none | judged: the runtime rule | 20-30 lines |
 | T5 | A committed fall-trace tool, with per-step root roll and pitch, lateral CoM and velocity, each foot's load, each pad's share and the leg-joint errors | `environments/shared/scripts/episode_trace_report.py` (extended), offline | The five traced ends came from a scratchpad tool that is not committed (§8), and none of B′'s 14 early ends was traced | every early end traced after the verdict | 60-100 lines |
 | T6 | One-sided probe rows: left-only and right-only ankle −0.03 on 3042 and 3043 | `policy_probe.py` `BANK_SPEC` (lines 77-88; a separate environment under the global RNG guard) | The bank moves both ankles together, so it could not see arm A's split (§5) | reported; informative on arm C, about symmetric under B″'s mirror critic. It must land before training, because a bank change drops earlier rows on resume | about 30 lines |
-| T7 | `term_pad_load` | `diagnostics.py`, `visualization.py` (with the term) | the term's charge per evaluation | reported (arm C) | 1 line each |
+| T7 | `term_pad_load` | `gate_progress.npz`, from the term's `reward_pad_load` info key; `diagnostics.py` and `visualization.py` list the key (with the term). Built with step 2 (part 3) | the term's charge per evaluation | reported (arm C) | 1 line each |
 
 **Built (part 8, step 1, 2026-12-10).** T1-T6 are in, report only, and the digests are unchanged. Step 3's identity
 check passed: seed 43 trains bit for bit as before, from scratch and across resumes (part 8). c360d451 and b0a9ee1d
@@ -730,6 +788,10 @@ are review fixes to T1-T3. What each item added, and where it differs from its r
     (a2652757); their `bank_value_*` and `bank_action_*` read NaN at the one-sided rows. Any other bank change still
     drops the earlier rows. So a run started before e2c99652 keeps its probe history, without one-sided values.
 
+**T7** came with the term (part 8, step 2; part 3). The evaluation records `term_pad_load` in `gate_progress.npz`
+while the weight is above 0. `diagnostics.npz` keeps a `reward_pad_load` series on every run, NaN where the env does
+not emit it.
+
 **Later, not in arm C's launch commits:**
 
 - the floor-truth recorder and `screen_v2` for the raptor's evaluations. These reverse the maintainer's decision of
@@ -752,7 +814,7 @@ Efforts are estimates.
 | Step | Work | Effort |
 |---|---|---|
 | 1 | Telemetry T1-T6 and their tests (`test_eval_diagnostics` telemetry rows, the rollout ledger's column tests, the probe bank's tests). Built (part 7) | 2-2.5 days |
-| 2 | The pad-load term and its tests | 1.5-2 days |
+| 2 | The pad-load term and its tests. Built (part 3) | 1.5-2 days |
 | 3 | Identity and digests (below). Passed 2026-12-10 | 0.5 day; about 4 hours of four-core CPU, the resumes and the four-thread pair included |
 | 4 | Commit the fall-trace tool (T5), with a test that its existing fields do not change. Built with step 1 (8f3b4590) | 0.5 day |
 | 5 | Calibration in a sandbox: C1, C3 and C4, and the statue references (no archive) | 0.5-1 day; 1-2 hours of CPU |
@@ -764,7 +826,8 @@ Efforts are estimates.
 | 11 | Review: methods, every number against its source, the term and telemetry code | 0.5-1 day |
 | 12 | Commits L_B″, L_C, then J | — |
 
-Steps 1 and 4 are built (part 7), and step 3 passed (below). Step 2, the pad-load term, is next.
+Steps 1, 2 and 4 are built (parts 7 and 3). Step 3 passed (below), and passed again with step 2 in place. Step 5,
+calibration in a sandbox, is next.
 
 That is about 8-11 working days before launch. After it come two training batches of about 2.5-3.5 hours each, and
 24 single-core rolls of 9-10 minutes each (about 4 hours, which can run in parallel), plus 3M rolls where needed.
@@ -787,9 +850,10 @@ timing, this takes about 20 minutes. Each pair must give:
 
 If anything differs, the item that moved it leaves the launch commits.
 
-**Result (2026-12-10): passed.** It ran at 79db695a, the last commit of step 1 that changes code; the commits after it
-change only tests, docs and the harness beside this plan. L_B″ does not exist yet, so the check is repeated there if
-L_B″ carries code beyond 79db695a. The harness is in this directory:
+**Result (2026-12-10): passed.** It ran at 79db695a, the last commit of step 1 that changes code; step 1's commits
+after it changed only tests, docs and the harness beside this plan. Step 2 changes code, so its pairs were trained
+again (With step 2, below). L_B″ does not exist yet, so the check is repeated there if L_B″ carries code beyond
+step 2's. The harness is in this directory:
 
 - `identity_train.py` trains seed 43 on a named checkout.
 - `identity_compare.py` compares two runs.
@@ -967,14 +1031,32 @@ Not covered:
   resume in place or without an evaluation record; and from an older checkpoint, any resume but arm A's in place and
   arm B's into a fresh directory with an evaluation record.
 
+**With step 2 (2026-12-10).** Four of the pairs were trained again with the term off, at 7771f5af's code, against the
+62397966 runs above:
+
+- arm B's 8,192 and 106,496 steps;
+- arm A's 8,192;
+- the cross-version resume into a fresh directory from 8,192 (arm A, the new code resuming the old code's first
+  session).
+
+Arm B's 8,192 was trained once more at 165bad68, the review fixes. Each comparison was identical apart from the fields
+listed above, with the table's digests, and the parent session's files were unchanged after it. Each lists one
+addition more than at 79db695a: `diagnostics.npz`'s `reward_pad_load`, a NaN series, as for every `REWARD_KEYS` key an
+env does not emit. A fresh run therefore lists 63. On four cores the four ran at once in 25-28 minutes, and the rerun
+at 165bad68 took 15.
+
 **Tests that fail by design.** They are not read by training.
 
 - At L_B″, the same tests as at arm B's refs today:
   - the raptor stance's none-stage rollout golden;
   - the six lines of `digest_snapshot --check`, and the two tests that read the snapshot;
   - three `test_walk_stand_block.py` tests.
-- At L_C, the same tests with arm C's task in place of 04770e4f. The walk's stand block will likely also see
-  `pad_load_weight` differ, since `_is_weight` treats `*_weight` names as stand weights; this is to be checked.
+- At L_C, the same tests with arm C's task in place of 04770e4f. The walk's stand-block weight check also finds
+  `pad_load_weight` different, 0.0 against 1.2, since `_is_weight` treats `*_weight` names as stand weights. This was
+  checked under arm A's stance with the weight at 1.2. None of the term's other five keys differs; arm A's
+  `leg_home_pose` keys differ beside it. The check stops at its first difference in constructor order, so it reports
+  `leg_home_pose_weight` first. If the walk's stand block takes the weight, its averages run on every step of the walk
+  (part 3).
 
 The landing PR decides whether the walk takes the stance's settings or lists the difference.
 

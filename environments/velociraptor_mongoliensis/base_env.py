@@ -706,12 +706,14 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         The averages carry from step to step, so they run on every step of an
         episode while either pays it, not only on the steps that charge it.  A
         stand block holds its weights at a live zero command only, written over
-        the attributes for the step (decision D-D62), so the answer is not read
-        from ``pad_load_weight`` inside a step: it is fixed at construction from
-        the ``[env]`` weight and the stand block's, and a weight raised above 0
-        later through :meth:`set_reward_weight` (a reward ramp) turns it on for
-        the env's life.  A weight above 0 written over the attribute directly
-        counts as well.
+        the attributes for the step (decision D-D62), so inside a stop
+        ``pad_load_weight`` reads the block's weight.  ``_pad_load_on`` holds the
+        answer instead: fixed at construction from the ``[env]`` weight and the
+        stand block's, and turned on for the env's life by a weight above 0 set
+        through :meth:`set_reward_weight` (a reward ramp).  A weight written over
+        the attribute directly is not latched: it counts only on the steps no
+        stand block overwrites it, so change the weight through
+        :meth:`set_reward_weight`.
         """
         return self._pad_load_on or self.pad_load_weight > 0.0
 
@@ -724,7 +726,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     def _accumulate_substep(self, substep: int) -> None:
         # The pad-load term's substep record: each foot's pad touch and its whole-foot touch, the per-foot sum in
         # the base class's pinned order (the value the foot-force block keeps).  At the step's last substep the
-        # averages advance by the step's means.  Only reads model and data; skipped while nothing pays the term.
+        # averages advance by the step's means.  Only reads model and data; skipped while _pad_load_tracked() is
+        # False.
         if not self._pad_load_tracked():
             return
         if substep == 0:

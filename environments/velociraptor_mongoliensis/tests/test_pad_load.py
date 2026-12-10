@@ -283,8 +283,8 @@ class TestState:
         """Once a step's substeps no longer belong to the state (the posed-probe contract), its touch is read.
 
         After 30 steps the averages are off the nominal and the feet loaded,
-        so the reading one step on differs from the step's averages, from the
-        averages unmoved and from the instantaneous touch alone.
+        so the reading one step on differs from the step's own shares, from
+        the step's substep means and from the instantaneous touch alone.
         """
         env = VelociraptorMongoliensisAnatomicalEnv(**_stance_kwargs(pad_load_weight=1.0))
         try:
@@ -292,6 +292,7 @@ class TestState:
             for _ in range(30):
                 _, _, _, _, info = env.step(_ankle_hold(env, {"r": -3.0}))
             step_shares = [info["r_pad_load_share"], info["l_pad_load_share"]]
+            step_pad, step_foot = env._pad_load_record.mean(axis=0)
             averages = env._pad_load_averages.copy()
             env._invalidate_substep_aggregates()
             assert env._pad_load_record_step == env._step_count != env._substep_contact_step
@@ -305,7 +306,7 @@ class TestState:
             for info in posed:
                 assert [info["r_pad_load_share"], info["l_pad_load_share"]] == expected
             np.testing.assert_array_equal(env._pad_load_averages, averages)
-            for other in (step_shares, (averages[0] / averages[1]).tolist(), (readings[0] / readings[1]).tolist()):
+            for other in (step_shares, (step_pad / step_foot).tolist(), (readings[0] / readings[1]).tolist()):
                 assert not np.allclose(expected, other, rtol=0.0, atol=1e-9)
         finally:
             env.close()
@@ -559,6 +560,9 @@ class TestCharge:
         assert "reward_pad_load" in emitted
         assert emitted - set(DiagnosticsCallback.REWARD_KEYS) == set()
         assert _REWARD_KEY_TO_CONFIG_WEIGHTS["reward_pad_load"] == ("pad_load_weight",)
+        # After the older terms (reward_home_pose was the last), so each keeps its colour in the reward decomposition.
+        keys = DiagnosticsCallback.REWARD_KEYS
+        assert keys.index("reward_pad_load") > keys.index("reward_home_pose")
         # Only the reward carries the reward_ prefix: the evaluation sums every reward_ key as a reward term.
         assert [key for key in ON_KEYS if key.startswith("reward_")] == ["reward_pad_load"]
 
@@ -568,12 +572,15 @@ class TestCalibrationPins:
 
     Deterministic holds on 3042-3049.  The plan measured the statue at 20 per
     episode on 3042-3057 and arm A's 2M holds (A s44, A s43) at 331 and 442;
-    an archive cannot be loaded here, so a one-sided toe-ward ankle hold of
-    3 deg, about arm A's largest commanded split from 1M to 2M (2.94 and
-    3.30 deg), stands for them.  On these seeds the statue pays 17.9 per episode (largest 52.5)
-    and the hold 356.6 (least 288.5), each episode reaching the horizon.
-    Both ankles held 2 deg toe-ward pay 396.6 (the plan's 397) and 1 deg
-    heel-ward 10.7 (its 11), so the term is the one the plan measured.
+    an archive cannot be loaded here, so a hold of the left ankle 3 deg
+    toe-ward stands for them: arm A's side (its left ankle lower, its right
+    pad unloading; the hold leaves the right pad a median 0.071 of its foot's
+    load against the left's 0.281), at about arm A's largest commanded split
+    from 1M to 2M (3.30 and 2.94 deg, A s43 and A s44).  On these seeds the
+    statue pays 17.9 per episode (largest 52.5) and the hold 334.0 (least
+    290.9), each episode reaching the horizon.  Both ankles held 2 deg
+    toe-ward pay 396.6 (the plan's 397) and 1 deg heel-ward 10.7 (its 11), so
+    the term is the one the plan measured.
     """
 
     SEEDS = range(3042, 3050)
@@ -583,6 +590,6 @@ class TestCalibrationPins:
         assert np.mean(charges) < 60.0
 
     def test_a_drift_like_hold_pays_over_250_per_episode(self, pinned_env):
-        hold = _ankle_hold(pinned_env, {"r": -3.0})
+        hold = _ankle_hold(pinned_env, {"l": -3.0})
         charges = [_episode_charge(pinned_env, seed, hold) for seed in self.SEEDS]
         assert np.mean(charges) > 250.0

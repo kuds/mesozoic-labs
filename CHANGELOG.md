@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An opt-in pad-load reward term for the Velociraptor (arm C of
+  `docs/investigations/velociraptor_stance_2026_11/ARM_C_PLAN.md`, its part
+  3 and part 8, step 2), off by default and on no committed stage.** For
+  each foot it smooths the metatarsal pad's touch and the whole foot's
+  (pad + d3 + d4) in an exponential moving average with a 0.5 s time
+  constant. The averages start each episode at the statue's nominal load.
+  The term charges the pad's share of that load outside [0.25, 0.45], and a
+  foot whose averaged load is 14.7 N or less reads a share of 0. The reward
+  is minus `pad_load_weight` times the mean of the feet's charges.
+  - Six `[env]` keys: `pad_load_weight` (0.0), `pad_load_share_lower`,
+    `pad_load_share_upper`, `pad_load_window_s`, `pad_load_min_foot_force`
+    and `pad_load_nominal_share`.
+  - One `OPT_IN_TASK_KWARGS` entry keeps the six out of every task
+    fingerprint while the weight is 0, so every committed stage keeps its
+    digest and the digest snapshot is unchanged.
+  - While it is on, `info` gets `r_pad_load_share`, `l_pad_load_share`,
+    `pad_load_charge` and `reward_pad_load`. The evaluation records the
+    last in `gate_progress.npz` as `term_pad_load` (T7).
+  - `DiagnosticsCallback.REWARD_KEYS` gains `reward_pad_load`, last before
+    `reward_total`, so every run's `diagnostics.npz` has the series, NaN
+    without the term.
+  - The pure reward and per-foot charges are
+    `reward_functions.reward_pad_load`.
+  - A live command's stand block may pay the term, and the averages then
+    run on every step.
+  - With the term off, seed 43's stance trains bit for bit as before, on
+    arm B's recipe and arm A's, and across a resume from the old code's
+    session.
 - **Report-only telemetry for the Velociraptor stance's arm C (T1-T6 of
   `docs/investigations/velociraptor_stance_2026_11/ARM_C_PLAN.md` §7), on
   every model's stages unless an item says otherwise.** No reward, training

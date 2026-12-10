@@ -284,9 +284,9 @@ _REWARD_KEY_TO_CONFIG_WEIGHTS: dict[str, tuple[str, ...]] = {
 #: ``tracking_weight``, not an ``[env]`` kwarg.  The reward decomposition draws it after every other term.
 _TRACKING_REWARD_KEY = "reward_tracking"
 #: The tracking term's own colour and line width in the reward decomposition.  Every other term takes a tab10
-#: colour by its index, and those wrap every ten terms, so the tracking term's index would share one with an active
-#: walk term (``reward_tail``, ``reward_height``, ``reward_stance_width``) at the same per-stage line style; black is
-#: no tab10 colour, and the heavier line marks the walk's dominant term apart from the terms it outweighs.
+#: colour by its index, and those wrap every ten terms, so the tracking term's index would share one with the terms
+#: at the same index modulo 10, which a walk may pay, at the same per-stage line style; black is no tab10 colour, and
+#: the heavier line marks the walk's dominant term apart from the terms it outweighs.
 _TRACKING_REWARD_COLOR = "black"
 _TRACKING_REWARD_LINEWIDTH = 2.5
 
