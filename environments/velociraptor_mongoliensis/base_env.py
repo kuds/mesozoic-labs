@@ -481,6 +481,9 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # to (-1: none since the last reset).
         self._pad_load_record = np.zeros((self.frame_skip, 2, 2), dtype=np.float64)
         self._pad_load_record_step = -1
+        # Whether the averages run (_pad_load_tracked): fixed here from the [env] weight and the stand block's,
+        # since a stop writes the stand block's over the attribute for the length of a step.
+        self._pad_load_on = self.pad_load_weight > 0.0 or self._stand_weights.get("pad_load_weight", 0.0) > 0.0
 
     def _joint_qpos_indices(self, joint_names: tuple[str, ...]) -> np.ndarray:
         """Resolve scalar hinge-joint qpos addresses, failing on model drift."""
@@ -701,10 +704,22 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         """Whether the pad-load averages run: the ``[env]`` or a live command's stand block pays the term.
 
         The averages carry from step to step, so they run on every step of an
-        episode while either pays it, not only on the steps that charge it (a
-        stand block holds its weights at a zero command only, decision D-D62).
+        episode while either pays it, not only on the steps that charge it.  A
+        stand block holds its weights at a live zero command only, written over
+        the attributes for the step (decision D-D62), so the answer is not read
+        from ``pad_load_weight`` inside a step: it is fixed at construction from
+        the ``[env]`` weight and the stand block's, and a weight raised above 0
+        later through :meth:`set_reward_weight` (a reward ramp) turns it on for
+        the env's life.  A weight above 0 written over the attribute directly
+        counts as well.
         """
-        return self.pad_load_weight > 0.0 or self._stand_weights.get("pad_load_weight", 0.0) > 0.0
+        return self._pad_load_on or self.pad_load_weight > 0.0
+
+    def set_reward_weight(self, name: str, value: float) -> None:
+        """Set a reward weight between steps (:class:`RewardRampCallback`); see :meth:`_pad_load_tracked`."""
+        super().set_reward_weight(name, value)
+        if name == "pad_load_weight" and value > 0.0:
+            self._pad_load_on = True
 
     def _accumulate_substep(self, substep: int) -> None:
         # The pad-load term's substep record: each foot's pad touch and its whole-foot touch, the per-foot sum in

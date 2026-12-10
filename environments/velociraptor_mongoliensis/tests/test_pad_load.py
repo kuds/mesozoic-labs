@@ -84,7 +84,7 @@ class TestOff:
         env = VelociraptorMongoliensisAnatomicalEnv()
         try:
             assert {name: getattr(env, name) for name in DEFAULTS} == DEFAULTS
-            assert not env._pad_load_tracked()
+            assert not env._pad_load_on and not env._pad_load_tracked()
         finally:
             env.close()
 
@@ -160,6 +160,8 @@ class TestOff:
             ({"pad_load_window_s": float("nan")}, "pad_load_window_s"),
             ({"pad_load_min_foot_force": -1.0}, "pad_load_min_foot_force"),
             ({"pad_load_min_foot_force": float("nan")}, "pad_load_min_foot_force"),
+            ({"pad_load_min_foot_force": float("inf")}, "pad_load_min_foot_force"),
+            ({"pad_load_nominal_share": -0.1}, "pad_load_nominal_share"),
             ({"pad_load_nominal_share": 1.1}, "pad_load_nominal_share"),
             ({"pad_load_nominal_share": float("nan")}, "pad_load_nominal_share"),
         ],
@@ -167,6 +169,22 @@ class TestOff:
     def test_invalid_settings_fail_fast(self, kwargs, message):
         with pytest.raises(ValueError, match=message):
             VelociraptorMongoliensisAnatomicalEnv(**kwargs)
+
+    def test_the_edges_of_the_valid_settings_are_accepted(self):
+        """A band of one share, a window of one control step (alpha 1) and the share's own bounds build."""
+        for kwargs in (
+            {"pad_load_share_lower": 0.3, "pad_load_share_upper": 0.3},
+            {"pad_load_window_s": 0.01},
+            {"pad_load_min_foot_force": 0.0},
+            {"pad_load_nominal_share": 0.0},
+            {"pad_load_nominal_share": 1.0},
+        ):
+            env = VelociraptorMongoliensisAnatomicalEnv(pad_load_weight=1.0, **kwargs)
+            try:
+                if "pad_load_window_s" in kwargs:
+                    assert env.dt == 0.01 and env._pad_load_alpha == 1.0
+            finally:
+                env.close()
 
 
 class TestState:
@@ -261,15 +279,47 @@ class TestState:
         finally:
             env.close()
 
+    def test_a_state_posed_after_a_step_reads_its_own_touch_one_step_on(self):
+        """Once a step's substeps no longer belong to the state (the posed-probe contract), its touch is read.
+
+        After 30 steps the averages are off the nominal and the feet loaded,
+        so the reading one step on differs from the step's averages, from the
+        averages unmoved and from the instantaneous touch alone.
+        """
+        env = VelociraptorMongoliensisAnatomicalEnv(**_stance_kwargs(pad_load_weight=1.0))
+        try:
+            env.reset(seed=3042)
+            for _ in range(30):
+                _, _, _, _, info = env.step(_ankle_hold(env, {"r": -3.0}))
+            step_shares = [info["r_pad_load_share"], info["l_pad_load_share"]]
+            averages = env._pad_load_averages.copy()
+            env._invalidate_substep_aggregates()
+            assert env._pad_load_record_step == env._step_count != env._substep_contact_step
+            readings = np.array(
+                [env.data.sensordata[env._pad_load_pad_sensors], env._foot_contact_forces()], dtype=np.float64
+            )
+            assert np.all(readings[1] > env.pad_load_min_foot_force)
+            pad, foot = averages + env._pad_load_alpha * (readings - averages)
+            expected = (pad / foot).tolist()
+            posed = [env._get_reward_info(np.zeros(env.model.nu))[1] for _ in range(2)]
+            for info in posed:
+                assert [info["r_pad_load_share"], info["l_pad_load_share"]] == expected
+            np.testing.assert_array_equal(env._pad_load_averages, averages)
+            for other in (step_shares, (averages[0] / averages[1]).tolist(), (readings[0] / readings[1]).tolist()):
+                assert not np.allclose(expected, other, rtol=0.0, atol=1e-9)
+        finally:
+            env.close()
+
     def test_a_stand_block_that_pays_it_keeps_the_averages_on_every_step(self):
-        """A walk whose stand block pays the term runs its averages on cruise steps too (decision D-D62)."""
+        """A walk whose stand block pays the term runs its averages on cruise steps too, and pays it at a stop (D-D62)."""
         from environments.shared.command_tracking_panel import reset_command_family
-        from environments.shared.curriculum.command_tracking_gate import CRUISE_FAMILY
+        from environments.shared.curriculum.command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 
         config = load_stage_config(MODEL_ID, "locomotion")["env_kwargs"]["command_config"]
         assert "pad_load_weight" not in config.stand_weight_map()
         paying = dataclasses.replace(config, stand_weights={**config.stand_weight_map(), "pad_load_weight": 1.0})
         cruise = next(seed for seed in range(3042, 3542) if reset_command_family(paying, seed) == CRUISE_FAMILY)
+        stand = next(seed for seed in range(3042, 3542) if reset_command_family(paying, seed) == STAND_FAMILY)
         env = build_env(MODEL_ID, "locomotion", command_config=paying)
         plain = build_env(MODEL_ID, "locomotion")
         try:
@@ -285,9 +335,73 @@ class TestState:
                 assert not set(ON_KEYS) & set(info)
                 assert reward == plain_reward
             assert not np.array_equal(env._pad_load_averages, env._pad_load_nominal)
+            # At a live stop the block pays it: the step's own averages, in the total, the weight restored after.
+            # A toe-ward ankle hold moves the shares out of the band within the 80 steps (from step 55 on 3052).
+            env.reset(seed=stand)
+            plain.reset(seed=stand)
+            hold = _ankle_hold(env, {"r": -3.0})
+            for _ in range(80):
+                _, reward, _, _, info = env.step(hold)
+                _, plain_reward, _, _, _ = plain.step(hold)
+                assert env._live_zero_command()
+                assert env._pad_load_record_step == env._step_count == env._substep_contact_step
+                assert set(ON_KEYS) <= set(info)
+                pad, foot = env._pad_load_averages
+                assert [info["r_pad_load_share"], info["l_pad_load_share"]] == (pad / foot).tolist()
+                assert info["reward_pad_load"] == -info["pad_load_charge"]
+                assert reward == pytest.approx(plain_reward + info["reward_pad_load"], rel=0.0, abs=1e-12)
+                assert env.pad_load_weight == 0.0
+            assert info["reward_pad_load"] < 0.0
         finally:
             env.close()
             plain.close()
+
+    def test_an_env_that_pays_it_keeps_the_averages_through_a_stop_whose_block_does_not(self):
+        """An ``[env]`` that pays the term under a stand block that names it at 0 still runs the averages at a stop."""
+        from environments.shared.command_tracking_panel import reset_command_family
+        from environments.shared.curriculum.command_tracking_gate import STAND_FAMILY
+
+        config = load_stage_config(MODEL_ID, "locomotion")["env_kwargs"]["command_config"]
+        zeroing = dataclasses.replace(config, stand_weights={**config.stand_weight_map(), "pad_load_weight": 0.0})
+        stand = next(seed for seed in range(3042, 3542) if reset_command_family(zeroing, seed) == STAND_FAMILY)
+        env = build_env(MODEL_ID, "locomotion", command_config=zeroing, pad_load_weight=1.0)
+        try:
+            assert env._stand_weights["pad_load_weight"] == 0.0
+            env.reset(seed=stand)
+            for _ in range(20):
+                before = env._pad_load_averages.copy()
+                _, _, _, _, info = env.step(_zero(env))
+                assert env._live_zero_command()
+                assert env._pad_load_record_step == env._step_count
+                assert not np.array_equal(env._pad_load_averages, before)
+                assert not set(ON_KEYS) & set(info)
+                assert env.pad_load_weight == 1.0
+        finally:
+            env.close()
+
+    def test_a_weight_a_reward_ramp_raises_starts_the_averages_for_the_envs_life(self):
+        env = VelociraptorMongoliensisAnatomicalEnv(**_stance_kwargs())
+        try:
+            env.set_reward_weight("pad_load_weight", 0.0)
+            assert not env._pad_load_tracked()
+            env.set_reward_weight("pad_load_weight", 0.25)
+            assert env._pad_load_tracked()
+            # Held at 0 again, the averages keep running but nothing is paid.
+            env.set_reward_weight("pad_load_weight", 0.0)
+            env.reset(seed=3042)
+            for _ in range(5):
+                _, _, _, _, info = env.step(_zero(env))
+                assert env._pad_load_record_step == env._step_count
+                assert not set(ON_KEYS) & set(info)
+        finally:
+            env.close()
+        # Built paying it, a ramp that starts at 0 keeps them warm.
+        paying = VelociraptorMongoliensisAnatomicalEnv(**_stance_kwargs(pad_load_weight=1.0))
+        try:
+            paying.set_reward_weight("pad_load_weight", 0.0)
+            assert paying._pad_load_tracked()
+        finally:
+            paying.close()
 
 
 class TestCharge:
@@ -338,6 +452,36 @@ class TestCharge:
         assert above["pad_load_charge"] == pytest.approx(0.25)
         heel = self._score(env, (64.0, 64.0), (64.0, 64.0))
         assert heel["pad_load_charge"] == 1.0
+
+    def test_its_settings_reach_the_term_away_from_their_defaults(self):
+        """The window, the load guard and both band edges are read from the env's settings, not the defaults."""
+        settings = {
+            "pad_load_window_s": 0.25,
+            "pad_load_min_foot_force": 30.0,
+            "pad_load_share_lower": 0.2,
+            "pad_load_share_upper": 0.6,
+        }
+        env = VelociraptorMongoliensisAnatomicalEnv(**_stance_kwargs(pad_load_weight=1.2, **settings))
+        try:
+            assert env._pad_load_alpha == env.dt / 0.25
+            env.reset(seed=3042)
+            env.step(_zero(env))
+            means = env._pad_load_record.mean(axis=0)
+            nominal = env._pad_load_nominal
+            np.testing.assert_array_equal(env._pad_load_averages, nominal + env._pad_load_alpha * (means - nominal))
+            at = self._score(env, (8.0, 22.0), (30.0, 73.6))
+            assert at["r_pad_load_share"] == 0.0
+            above = self._score(env, (8.0, 22.0), (np.nextafter(30.0, np.inf), 73.6))
+            assert above["r_pad_load_share"] == 8.0 / np.nextafter(30.0, np.inf)
+            # 0.2, 0.6 and the default edges' outsides 0.21 and 0.55 charge nothing; past the edges, linearly.
+            for share in (0.2, 0.21, 0.55, 0.6):
+                assert self._score(env, (share * 64.0, share * 64.0), (64.0, 64.0))["pad_load_charge"] == 0.0
+            below = self._score(env, (0.19 * 64.0, 0.4 * 64.0), (64.0, 64.0))
+            assert below["pad_load_charge"] == pytest.approx(0.5 * 0.01 / 0.2)
+            beyond = self._score(env, (0.61 * 64.0, 0.4 * 64.0), (64.0, 64.0))
+            assert beyond["pad_load_charge"] == pytest.approx(0.5 * 0.01 / 0.4)
+        finally:
+            env.close()
 
     def test_the_feet_swapped_pay_the_same(self, env):
         rng = np.random.default_rng(20261210)
@@ -425,8 +569,8 @@ class TestCalibrationPins:
     Deterministic holds on 3042-3049.  The plan measured the statue at 20 per
     episode on 3042-3057 and arm A's 2M holds (A s44, A s43) at 331 and 442;
     an archive cannot be loaded here, so a one-sided toe-ward ankle hold of
-    3 deg, about arm A's commanded split at 2M (2.94 and 3.30 deg), stands
-    for them.  On these seeds the statue pays 17.9 per episode (largest 52.5)
+    3 deg, about arm A's largest commanded split from 1M to 2M (2.94 and
+    3.30 deg), stands for them.  On these seeds the statue pays 17.9 per episode (largest 52.5)
     and the hold 356.6 (least 288.5), each episode reaching the horizon.
     Both ankles held 2 deg toe-ward pay 396.6 (the plan's 397) and 1 deg
     heel-ward 10.7 (its 11), so the term is the one the plan measured.

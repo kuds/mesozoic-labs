@@ -258,24 +258,23 @@ class TestPlotDiagnosticsGraphs:
         assert "S2 tracking" not in drawn(live)
 
     def test_the_tracking_term_shares_no_colour_with_the_terms_its_tab10_index_wraps_onto(self, tmp_path):
-        """``reward_tracking`` sits at a tab10 index that wraps onto ``reward_tail``, ``reward_height`` and
-        ``reward_stance_width``; at one stage's line style it would be told from them by the legend order alone.  It
-        is drawn in its own colour (no tab10 colour) and a heavier line; the other terms keep theirs."""
+        """``reward_tracking`` is drawn after every ``REWARD_KEYS`` term, at a tab10 index that wraps onto the terms
+        sharing it modulo 10; at one stage's line style it would be told from them by the legend order alone.  It is
+        drawn in its own colour (no tab10 colour) and a heavier line; the wrapped terms keep their one shared colour."""
         matplotlib.use("Agg")
         from matplotlib.colors import to_rgba
 
+        from environments.shared.diagnostics import DiagnosticsCallback
         from environments.shared.direction_commands import DirectionCommandConfig
-        from environments.shared.visualization import plot_diagnostics_graphs
+        from environments.shared.visualization import _REWARD_KEY_TO_CONFIG_WEIGHTS, plot_diagnostics_graphs
 
-        sharing = {
-            "reward_tail": "tail_stability_weight",
-            "reward_height": "height_weight",
-            "reward_stance_width": "stance_width_weight",
-        }
+        terms = [key for key in DiagnosticsCallback.REWARD_KEYS if key != "reward_total"]
+        sharing = [key for index, key in enumerate(terms) if index % 10 == len(terms) % 10]
+        assert len(sharing) >= 2
         series = {"timesteps": np.array([50000, 100000]), "reward_tracking": np.array([1.2, 1.8])}
         series.update({key: np.array([0.1, 0.2]) for key in sharing})
         np.savez(str(tmp_path / "diagnostics.npz"), **series)
-        env = {weight: 0.5 for weight in sharing.values()}
+        env = {weight: 0.5 for key in sharing for weight in _REWARD_KEY_TO_CONFIG_WEIGHTS.get(key, ())}
         command = DirectionCommandConfig(stop_probability=0.15, tracking_weight=2.5)
         stage_configs: dict[int | str, dict[str, Any]] = {
             2: {
@@ -292,7 +291,7 @@ class TestPlotDiagnosticsGraphs:
             show=False,
         )
         lines = {line.get_label(): line for line in _panels(fig1)["Reward Decomposition"].get_lines()}
-        assert set(lines) == {"S2 tracking", "S2 tail", "S2 height", "S2 stance_width"}
+        assert set(lines) == {"S2 tracking"} | {f"S2 {key.replace('reward_', '')}" for key in sharing}
         tracking = lines.pop("S2 tracking")
         assert to_rgba(tracking.get_color()) == to_rgba("black")
         others = {label: to_rgba(line.get_color()) for label, line in lines.items()}

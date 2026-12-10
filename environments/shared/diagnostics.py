@@ -172,10 +172,12 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_stance_stagger",
         "reward_stance_cop_band",
         "reward_support_geom_coverage",  # Compsognathus stance shaping
-        # The velociraptor's opt-in pad-load term (arm C of its 2026-11 stance investigation), emitted only while
-        # pad_load_weight is above 0: gate_progress.npz records it per evaluation as term_pad_load.
-        "reward_pad_load",
         "reward_home_pose",  # Compsognathus
+        # The velociraptor's opt-in pad-load term (arm C of its 2026-11 stance investigation), emitted only while
+        # pad_load_weight is above 0; listed for diagnostics.npz and TensorBoard (an evaluation records every
+        # reward_* info key in gate_progress.npz as term_*, this list or not).  After the older terms, so each
+        # keeps its colour in the reward decomposition (visualization.plot_diagnostics_graphs).
+        "reward_pad_load",
         "reward_total",
         # Not reward_tracking, the live command's tracking term (decision D-D60): it is one of the
         # COMMAND_TRACKING_KEYS below, recorded only by a run whose env emits it, so a command-free stage's
