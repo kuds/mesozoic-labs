@@ -16,7 +16,8 @@ both sides of a pair need the same ``OMP_NUM_THREADS``.
 
 A same-stage resume: train with ``--save-freq 8192`` so a periodic checkpoint exists, then run again with ``--resume``
 and the same ``--out``. That second process loads the newest ``stage1_<steps>_steps.zip`` in place and trains
-``--timesteps`` more.
+``--timesteps`` more. With ``--resume-from DIR`` in place of ``--resume`` it loads DIR's newest periodic checkpoint and
+writes a fresh ``--out``, as the CLI's default resume does.
 """
 
 import argparse
@@ -36,10 +37,16 @@ def main():
     ap.add_argument("--eval-freq", type=int, required=True)
     ap.add_argument("--seed", type=int, default=43)
     ap.add_argument("--save-freq", type=int, default=10**9, help="periodic checkpoint cadence (environment steps)")
-    ap.add_argument(
+    resume = ap.add_mutually_exclusive_group()
+    resume.add_argument(
         "--resume",
         action="store_true",
         help="a same-stage resume in place of --out from its newest periodic checkpoint, training --timesteps more",
+    )
+    resume.add_argument(
+        "--resume-from",
+        metavar="DIR",
+        help="a same-stage resume from DIR's newest periodic checkpoint into a fresh --out, training --timesteps more",
     )
     args = ap.parse_args()
     sys.path.insert(0, args.code)
@@ -64,20 +71,21 @@ def main():
 
     out = Path(args.out)
     load = {}
-    if args.resume:
+    if args.resume or args.resume_from:
+        src = Path(args.resume_from) if args.resume_from else out
         steps = {
             int(m.group(1)): p
-            for p in (out / "models").glob("*_steps.zip")
+            for p in (src / "models").glob("*_steps.zip")
             if (m := re.fullmatch(r"stage1_(\d+)_steps\.zip", p.name))
         }
         last = max(steps)
         load = dict(
             load_path=str(steps[last]),
-            vecnorm_path=str(out / "models" / f"stage1_vecnormalize_{last}_steps.pkl"),
+            vecnorm_path=str(src / "models" / f"stage1_vecnormalize_{last}_steps.pkl"),
             task_load_mode="resume_same_stage",
         )
-        print(f"resuming from {steps[last].name}")
-    elif out.exists():
+        print(f"resuming from {steps[last]}")
+    if not args.resume and out.exists():
         shutil.rmtree(out)
     model = train_base.train(
         cfg,

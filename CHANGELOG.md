@@ -13,7 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/investigations/velociraptor_stance_2026_11/ARM_C_PLAN.md` §7), on
   every model's stages unless an item says otherwise.** No reward, training
   update, gate, plateau statistic, handoff choice or certificate reads any
-  of it, and the digest snapshot is unchanged.
+  of it, and the digest snapshot is unchanged. The plan's identity check
+  passed: seed 43's stance trains bit for bit as before on arm B's and arm
+  A's recipes from scratch, and on arm B's across a same-stage resume in
+  place, and the new code only adds fields (harness: `identity_train.py` and `identity_compare.py`
+  beside the plan).
   - T1, touch shares: `rollout_ledger.TouchLayout` now reads a foot without
     a sole, so the Velociraptor's `train_episodes.csv` gets
     `<label>_touch_share_*` (and so its `progress.json`

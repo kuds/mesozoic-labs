@@ -1,6 +1,7 @@
 """Compare two stance runs of the arm C plan's identity check (ARM_C_PLAN.md part 8, step 3), skipping nothing silently.
 
     OMP_NUM_THREADS=1 python -I identity_compare.py runs/ref8k runs/new8k
+    OMP_NUM_THREADS=1 python -I identity_compare.py runs/refF2 runs/newF2 --parent runs/refF1 runs/newF1
 
 REF_DIR is the run on the old code, NEW_DIR the same run on the new code, each written by ``identity_train.py`` (which
 also writes the ``<dir>.json`` digests read here). The claim checked: every field the old code writes comes out
@@ -15,14 +16,19 @@ identical, and the new code only adds fields. Every file of REF_DIR is compared 
   entry.
 * anything else (the VecNormalize ``.pkl`` sidecars): by bytes.
 
-Strings are compared after one normalisation: the two run directories and the two checkout roots are replaced by
-placeholders. A resume's ``diagnostics.prior_<UTC>.npz`` copies are paired by their order. Every difference is
+A resume into a fresh directory (``identity_train.py --resume-from``) names the run it resumed from: give the two
+with ``--parent``, so the checkpoint hashes are looked up in them too.
+
+Strings are compared after one normalisation: the two run directories, the two parent runs and the two checkout roots
+are replaced by placeholders. A resume's ``diagnostics.prior_<UTC>.npz`` copies are paired by their order. Every difference is
 printed: it either matches an entry of ``VOLATILE`` (a named wall-clock, memory-address or provenance field, with the
 reason) or is reported as REAL. Exit status 0 when there is no REAL difference.
 """
 
+import argparse
 import base64
 import csv
+import hashlib
 import io
 import json
 import pickle
@@ -43,22 +49,19 @@ VOLATILE = [
     ),
     (r"^models/[^:]+\.zip:<member timestamps>$", "zip member write times"),
     (
-        r"^models/handoff_choice\.json:(candidates\[\d+\]\.)?checkpoint_sha256$",
-        "file sha256 of a zip whose bytes carry the volatile fields above",
-    ),
-    (
         r"^progress\.json:(wall_clock_s|steps_per_s|projected_finish|session_started_at|written_at|updated_at)$",
         "wall clock",
     ),
     (
-        r"^stage_config\.json:.*(git_commit|git_dirty|created_at|saved_at|written_at|started_at|timestamp|_utc"
-        r"|duration_seconds)$",
+        r"^stage_config\.json:.*(git_commit|git_dirty|created_at|saved_at|written_at|started_at|resumed_at|timestamp"
+        r"|_utc|duration_seconds)$",
         "provenance of the checkout and time",
     ),
     (r"^policy_probe\.npz:bank_build_seconds$", "wall clock"),
 ]
 ADDR = re.compile(r"0x[0-9a-f]+")
 REAL, EXCUSED, NEW = [], [], []
+ZIP_SHA = ({}, {})  # per run: "sha256:<hex>" of a .zip file -> the paths in the run of the zips with those bytes
 
 
 class _DequeOnly(pickle.Unpickler):
@@ -73,6 +76,17 @@ class _DequeOnly(pickle.Unpickler):
 
 
 def classify(path, a, b, addr_only=False):
+    if path.endswith("checkpoint_sha256"):
+        # A checkpoint's file hash: excused only when each side is the hash of the same zip in its own run, a zip
+        # pair compared member by member on its own (the bytes differ by its volatile fields).
+        # Two zips of one run can share bytes (saved in the same second), so a hash may name more than one.
+        named = ZIP_SHA[0].get(a, set()), ZIP_SHA[1].get(b, set())
+        common = sorted(named[0] & named[1])
+        if common:
+            EXCUSED.append(f"{path}: the file sha256 of {common} in each run ({str(a)[:20]} -> {str(b)[:20]})")
+        else:
+            REAL.append(f"{path}: {a} -> {b} (not the hashes of one zip in each run: {named})")
+        return
     key = path + ("@addr" if addr_only else "")
     for pattern, reason in VOLATILE:
         if re.search(pattern, key):
@@ -221,7 +235,15 @@ def cmp_zip(pa, pb, rel):
 
 def main():
     global NORM_RE, NORM_MAP
-    ref, new = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("ref", help="the run on the old code")
+    ap.add_argument("new", help="the same run on the new code")
+    ap.add_argument(
+        "--parent", nargs=2, metavar=("REF_PARENT", "NEW_PARENT"), help="the runs a fresh-directory resume resumed from"
+    )
+    args = ap.parse_args()
+    ref, new = Path(args.ref).resolve(), Path(args.new).resolve()
+    parents = tuple(Path(p).resolve() for p in args.parent) if args.parent else ()
     da = json.loads((ref.parent / (ref.name + ".json")).read_text())
     db = json.loads((new.parent / (new.name + ".json")).read_text())
     NORM_MAP = {
@@ -232,8 +254,15 @@ def main():
         ref.name: "<RUN>",
         new.name: "<RUN>",
     }
+    for parent in parents:
+        NORM_MAP.update({str(parent): "<PARENT>", parent.name: "<PARENT>"})
     NORM_RE = re.compile("|".join(re.escape(k) for k in sorted(NORM_MAP, key=len, reverse=True)))
     files = sorted(p for p in ref.rglob("*") if p.is_file())
+    for run, parent, table in zip((ref, new), parents or (None, None), ZIP_SHA):
+        for root, label in ((run, ""), (parent, "<PARENT>/")):
+            for z in root.rglob("*.zip") if root else ():
+                digest = "sha256:" + hashlib.sha256(z.read_bytes()).hexdigest()
+                table.setdefault(digest, set()).add(label + str(z.relative_to(root)))
     # A resume copies diagnostics.npz aside under its UTC time: pair those copies by their place in time order.
     stamped = re.compile(r"\.prior_[^.]+(?=\.npz$)")
     prior_new = sorted(p for p in new.rglob("*.npz") if stamped.search(p.name))
@@ -266,6 +295,8 @@ def main():
     for k in ("algo_class", "timesteps", "policy_sha256", "optimizer_sha256", "vecnorm_sha256", "torch_threads"):
         if da.get(k) != db.get(k):
             REAL.append(f"run digest {k}: {da.get(k)} -> {db.get(k)}")
+    if parents:
+        print(f"PARENTS {parents[0].name}  {parents[1].name}")
     print(
         f"REF {ref.name}  NEW {new.name}: {len(files)} reference files; {da['algo_class']}, {da['timesteps']} steps, "
         f"torch threads {da['torch_threads']}"
