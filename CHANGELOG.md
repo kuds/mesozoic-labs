@@ -15,23 +15,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pre-clip mean action. The gain penalty is a Hutchinson estimate of the mean squared norm of the action's Jacobian
   with respect to the normalised observation; the home pull is the mean squared action, toward the home keyframe's
   zero command. Their gradients reach only the actor's network, never the critic or `log_std` (though through the
-  shared gradient-norm clip they also rescale those gradients whenever the clip binds, re-weighting their Adam
-  steps), and the probe vectors come from
-  their own generator (the run seed + 7,340,033, on the model's device), so the rollout's random stream is untouched.
-  `train()` is SB3 2.9.0's `PPO.train` with three marked lines; with both coefficients 0 it trains bitwise as stock
-  PPO. The keys stay in `stage_config.json`, so the recipe digest covers them, and the model records the setting in
-  the checkpoint attribute `mesozoic_gain_penalty` and in `gain_penalty.json` beside `stage_config.json` (schema
-  `mesozoic.gain-penalty/v1`; the run index classifies it as a `config` file). The setting and the first update's
-  mean P and H are printed as well as logged, so a notebook that configures no logging shows them. The trainer
-  refuses an invalid value, or the keys beside any symmetry key (even `symmetry = "none"`, stricter than the sandbox)
-  or a true `critic_phase`, before anything is written; refuses an SB3 whose pinned sources changed, naming
-  `GainPenaltyPPO`, before anything is written; refuses a same-stage resume whose checkpoint records other
-  coefficients than the stage declares, both ways, before anything is written (into a fresh directory too, and again
-  when the model loads); and drops the parent's record on a warm start into a stage without the keys. The
-  probe-vector generator is not saved: every process, a same-stage resume included, reseeds it and repeats the probe
-  vectors (P stays unbiased). The option is off for every stage that does not declare the keys: such a stage trains
-  as before, and the trainer never imports the module. The torch-free keys, validation and record are in
-  `environments/shared/gain_penalty.py`.
+  shared gradient-norm clip they also rescale those gradients whenever the clip binds, re-weighting their Adam steps),
+  and the probe vectors come from their own generator (the run seed + 7,340,033, on the model's device), so the
+  rollout's random stream is untouched. `train()` is SB3 2.9.0's `PPO.train` with three marked lines; with both
+  coefficients 0 it trains bitwise as stock PPO. The keys stay in `stage_config.json`, so the recipe digest covers
+  them, and the model records the setting in the checkpoint attribute `mesozoic_gain_penalty` and in
+  `gain_penalty.json` beside `stage_config.json` (schema `mesozoic.gain-penalty/v1`; the run index classifies it as a
+  `config` file). The setting and the first update's mean P and H are printed as well as logged, so a notebook that
+  configures no logging shows them. The trainer refuses an invalid value, or the keys beside any symmetry key (even
+  `symmetry = "none"`, stricter than the sandbox) or a true `critic_phase`, before anything is written; refuses an SB3
+  whose pinned sources changed, naming `GainPenaltyPPO`, before anything is written; refuses a same-stage resume whose
+  checkpoint records other coefficients than the stage declares, both ways, before anything is written (into a fresh
+  directory too, and again when the model loads); and drops the parent's record on a warm start into a stage without
+  the keys. The probe-vector generator is not saved: every process, a same-stage resume included, reseeds it and
+  repeats the probe vectors (P stays unbiased). The option is off for every stage that does not declare the keys: such
+  a stage trains as before, and the trainer never imports the module. The torch-free keys, validation and record are
+  in `environments/shared/gain_penalty.py`.
 - The [Dibothrosuchus review](docs/reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md) compares the model with the
   referred Yunnan skeleton, corrects the skull width, frontal ridges and cervical armor, and follows the neck and tail through
   a continuous stand-to-walk replay. Matched renders, measured foot contacts and separate speed and steering
@@ -3867,16 +3866,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **The Triceratops robot's stance trains with the gain penalty and home pull (2026-12-10).**
   `configs/triceratops_horridus/robot/stance.toml` declares `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0`
-  under `[ppo]`; nothing else in its task, gate or recipe changes. The stance's PPO recipe digest moves
-  (`b8d24d5c` -> `5f6951b8`), and with it its PPO `stage_config_view_sha256` line in the digest snapshot
-  (`f4da2f1e` -> `39fe9eb5`); its task (`1a48efc9`), gate (`182fd039`) and SAC lines do not, and no other model or
-  stage declares the keys. The recipe was selected in sandbox experiments (simulation, exploratory): a five-arm
-  screen to 1M steps on seeds 42 and 43, then this arm to 11M steps on the same two seeds, where both seeds would
-  certify. Those policies stand almost exactly like the zero-action statue, which passes every bar as well, and the
-  robot's gate has no statue-relative bar (D60). Both are measured: the zero-action statue scored by the same
-  certificate passes 40/40 at every heading, equal or better on every bar, and a 50k-step `QUICK_TEST` policy
-  certified too. A Colab certification run is planned at a commit of this branch with the notebook unchanged (D61). The design record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and
-  the caveat, and says that a resume must pin the same commit, not `main`.
+  under `[ppo]`; nothing else in its task, gate or recipe changes. The stance's PPO recipe digest moves (`b8d24d5c` ->
+  `5f6951b8`), and with it its PPO `stage_config_view_sha256` line in the digest snapshot (`f4da2f1e` -> `39fe9eb5`);
+  its task (`1a48efc9`), gate (`182fd039`) and SAC lines do not, and no other model or stage declares the keys. The
+  recipe was selected in sandbox experiments (simulation, exploratory): a five-arm screen to 1M steps on seeds 42 and
+  43, then this arm to 11M steps on the same two seeds, where both seeds would certify. Those policies stand almost
+  exactly like the zero-action statue, which passes every bar as well, and the robot's gate has no statue-relative bar
+  (D60). The statue caveat is measured twice: the zero-action statue scored by the same certificate passes 40/40 at
+  every heading, equal or better than the sandbox handoffs on every tight bar and on reward, and a 53,248-step
+  `QUICK_TEST` policy certified too. A Colab certification run is planned at a commit of this branch with the notebook
+  unchanged (D61). The design record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and the caveat,
+  and says that a resume must pin the same commit, not `main`.
 - **Old behaviour names will be refused naming their replacements: the refusal
   machinery for the rename (decision D-D82, PR R1 of four).** Nothing is
   renamed yet and no name in use is refused: the new tables are empty of the

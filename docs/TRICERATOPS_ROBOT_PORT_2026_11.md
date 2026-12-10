@@ -2617,23 +2617,27 @@ settle peak force and reward. D60 deliberately gave the robot's gate no statue-r
 six headings are copies of one panel. That the certificate cannot tell such a policy from the statue is now measured,
 twice, in this change's verification before the Colab run (simulation, exploratory):
 
-- The zero-action statue itself, scored by the certificate call the notebook's end phase makes (the zero-action path
-  of `build_stance_heading_report`), passes 40/40 at every heading with a lower bound of 0.928, and it is equal or
-  better on every bar than the two sandbox handoffs: worst settle peak 1.068 BW (handoffs 1.163 and 1.086),
-  lightest-foot share 0.215 (0.210 and 0.206), window drift 0.196 mm (0.300 and 0.289 mm), reward 1499.99 (1499.89
-  and 1499.90). The build review says the same (`docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`).
+- The zero-action statue itself, scored by the certificate call the notebook's end phase makes (the zero-action path of
+  `build_stance_heading_report`), passes 40/40 at every heading with a lower bound of 0.928. On the certificate's 40
+  seeds it is equal or better than the two sandbox handoffs on every bar but episode yaw change (0.594 deg against 0.603
+  and 0.593; bar 25 deg): worst settle peak 1.068 BW (handoffs 1.163 and 1.086), lightest-foot share 0.215 (0.210 and
+  0.206), window drift 0.196 mm (0.300 and 0.289 mm), reward 1499.989 (1499.888 and 1499.895). Seed by seed, the
+  handoffs do better than the statue on some seeds. The build review (2026-12-05, before experiment 6) also found that
+  the zero-action hold passes, from the Drive record and its own heading-0 simulation
+  (`docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`).
 - In a headless CPU `QUICK_TEST` of the unchanged notebook, a 53,248-step HI+HOME policy, near-untrained and never
   better than the zero-action baseline (evaluation reward 1499.8 against 1500.0), passed the same six-heading
   certificate, 40/40 clean at every heading with a lower bound of 0.928, and its bundle was complete and
   canonical-valid.
 
-So a PASS for this recipe shows that the robot does not tap its feet or fall over the certificate's horizon, not that
-it learned a closed-loop stance. What an 11M certification run can add is that training does not drift into the
-tapping instability over a full budget on a GPU: the plain recipe's second round on Colab (December 2026, seeds 42,
-43 and 44, at `15738acc`) stepped in place and failed the touchdown, support, drift and settle-force bars on every
-seed, a result not otherwise recorded in this repository. Whether the run shows that depends on which checkpoint the
-handoff certifies (the last item under "Limits"). Report the statue on the same certificate panel beside the result,
-as a report-only line.
+So a PASS for this recipe shows that the robot does not tap its feet or fall over the certificate's horizon, not that it
+learned a closed-loop stance. What an 11M certification run can add is that training does not drift into the tapping
+instability over a full budget on a GPU: the plain recipe's second round on Colab (December 2026, seeds 42, 43 and 44 at
+`15738acc`; s42 and s43 on a T4, s44 on a CPU runtime) stepped in place and failed the touchdown, support, drift and
+settle-force bars on every seed, and every handoff candidate, early saves and the 11M finals alike, scored 0/40; a
+result not otherwise recorded in this repository. Whether the run shows that depends on which checkpoint the handoff
+certifies (the last item under "Limits"). Report the statue on the same certificate panel beside the result, as a
+report-only line.
 
 **Limits** (experiment 6's "things to weigh", `RESULT.md` of the sandbox experiment; simulation, exploratory):
 
