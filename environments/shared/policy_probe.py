@@ -27,15 +27,33 @@ records, at the end of every rollout (the policy that collected it, before
   clipped, training on samples around it; the two can sit on opposite
   sides of a bound.
 
-The bank (:data:`BANK_SPEC`) is ten states of the stage's own env, on two
-reset seeds: the settled statue (step 199) and the statue at step 599,
+The bank (:data:`BANK_SPEC`) is fourteen states of the stage's own env, on
+two reset seeds: the settled statue (step 199) and the statue at step 599,
 mirror-symmetric ankle leans of +0.03 and -0.03 (action units, ramped over
-steps 200-300 and held) at step 599, and a -0.05 lean at step 400.  It is
+steps 200-300 and held) at step 599, and a -0.05 lean at step 400; then,
+after those ten, one-sided leans of -0.03 at step 599 on each seed
+(``ankle_left_minus_0.03``, ``ankle_right_minus_0.03``), ramped and held
+the same way, which move only the left member of every sagittal ankle pair
+(``SagittalLegPair.left``) or only the right one, the other ankle at 0.
+The moved ankle gets what ``ankle_minus_0.03`` gives it (on the T. rex and
+the Velociraptor a forward lean of the shank: the statue's CoM goes
+forward, about half as far as with both ankles).  The mirror-even rows
+move both ankles together and so cannot see a policy that leans on one
+side; the one-sided rows can.  The bank is
 built on a separate env instance that nothing else steps, with its own
 horizon long enough for every row (:func:`bank_horizon`), any scheduled
 pushes off and the opt-in observation noise held off (:func:`bank_env_kwargs`), under
 :class:`GlobalRngGuard`, which snapshots and restores the global generators
 (the build draws none; the guard is a backstop and warns if one moved).
+The one-sided rows are rolled after the ten mirror-even ones, on the same
+env and seeds, so they leave the earlier rows' states and the bank's
+horizon (601 steps, or the stage's own when longer) as they were.
+
+At each update the mirror-even rows go through the policy in one batch and
+the one-sided rows in a second: a float32 matrix product's rounding can
+depend on the size of its batch (a BLAS or cuBLAS kernel is chosen by
+shape), and this keeps the mirror-even rows' values and actions bit for bit
+the ones a bank without the one-sided rows gives.
 
 Per update the probe only reads parameters and the rollout buffer and runs
 ``torch.no_grad()`` forward passes of the constant bank and of the buffer's
@@ -47,9 +65,37 @@ rollout buffer (SAC) there is no bank and no row.
 
 ``<stage_dir>/policy_probe.npz`` is rewritten atomically on the checkpoint
 cadence and at training end; a same-stage resume keeps the prior session's
-rows at or before the resumed step when its bank equals this session's.
+rows at or before the resumed step when its bank equals this session's
+(the same labels, seeds, kept steps, offsets, sides and raw observations,
+in the same order).  A bank change drops the earlier rows: a resume of a
+stage whose file was written before the one-sided rows existed (ten or
+fewer rows, no ``bank_ankle_side``) keeps none of them, with one warning,
+and the file starts again at this session's first update.  A prior file
+without ``bank_ankle_side`` reads as every row mirror-even, so a bank that
+holds no one-sided row (a model without a sagittal ankle pair keeps its
+statue rows only) still keeps its prior rows.
 TensorBoard gets ``policy_probe/*`` (never the console) and
 ``progress.json`` the latest row (:meth:`PolicyProbeCallback.latest`).
+
+Beside the bank's description the file holds ``bank_ankle_side``, (B,)
+str, appended after every other array: which members of each sagittal
+ankle pair a row's ``bank_ankle_offset`` ``x`` moves, ``both`` (the left
+one by ``left_sign * x`` and the right one by ``right_sign * x``, the ten
+mirror-even rows), ``left`` (the left one alone, the right one at 0) or
+``right``.  Its rows follow ``bank_labels``; the per-update ``bank_*``
+arrays hold the one-sided rows after the mirror-even ones, at the same row
+index as there.
+
+Two scalars summarise the one-sided rows, report-only and appended after
+every other ``policy_probe/*`` scalar (in TensorBoard and ``progress.json``
+alike): ``value_ankle_left_minus_minus_statue`` and
+``value_ankle_right_minus_minus_statue``, per reset seed the critic's value
+(``bank_value_now``, under the current normalization, of the policy that
+collected the update's rollout) at that side's -0.03 row minus its value at
+the statue (step 599) of the same seed, averaged over the seeds whose bank
+holds both rows; NaN when none does.  In the critic's units (a discounted
+return); positive when the critic values the one-sided lean above the
+statue.  Nothing reads them back: no gate, plateau, handoff or warning.
 """
 
 from __future__ import annotations
@@ -71,10 +117,19 @@ from .model_id import ModelId
 
 logger = logging.getLogger(__name__)
 
-#: The fixed state bank: ``(label, reset seed, mirror-even ankle offset in action units, kept step)``.  The offset
-#: ``x`` is applied as ``left_sign * x`` and ``right_sign * x`` to every sagittal ankle pair, ramped linearly over
-#: steps 200-300 and then held; the kept step is the step whose post-step observation is kept (0-based).
-BANK_SPEC: tuple[tuple[str, int, float, int], ...] = (
+#: The sides a bank row's ankle offset moves (:data:`BANK_SPEC`): both members of every sagittal ankle pair (the
+#: mirror-even rows), the left member alone or the right member alone.
+BOTH, LEFT, RIGHT = "both", "left", "right"
+ANKLE_SIDES: tuple[str, ...] = (BOTH, LEFT, RIGHT)
+#: One bank row: ``(label, reset seed, ankle offset in action units, kept step)``, optionally followed by the side
+#: (:data:`ANKLE_SIDES`); a row of four fields moves both ankles, as every row did before the side existed.
+BankRow = tuple[str, int, float, int] | tuple[str, int, float, int, str]
+#: The fixed state bank: ``(label, reset seed, ankle offset in action units, kept step[, side])``.  The offset ``x``
+#: is applied as ``left_sign * x`` and ``right_sign * x`` to every sagittal ankle pair (side ``both``), or to the
+#: pair's left member alone (``left``) or right member alone (``right``) with the other at 0, ramped linearly over
+#: steps 200-300 and then held; the kept step is the step whose post-step observation is kept (0-based).  The
+#: one-sided rows come last, so the ten mirror-even rows keep their row indices.
+BANK_SPEC: tuple[BankRow, ...] = (
     ("statue_settled", 3042, 0.0, 199),
     ("statue", 3042, 0.0, 599),
     ("ankle_plus_0.03", 3042, +0.03, 599),
@@ -85,6 +140,10 @@ BANK_SPEC: tuple[tuple[str, int, float, int], ...] = (
     ("ankle_plus_0.03", 3043, +0.03, 599),
     ("ankle_minus_0.03", 3043, -0.03, 599),
     ("ankle_minus_0.05_at400", 3043, -0.05, 400),
+    ("ankle_left_minus_0.03", 3042, -0.03, 599, LEFT),
+    ("ankle_right_minus_0.03", 3042, -0.03, 599, RIGHT),
+    ("ankle_left_minus_0.03", 3043, -0.03, 599, LEFT),
+    ("ankle_right_minus_0.03", 3043, -0.03, 599, RIGHT),
 )
 #: The ramp of the ankle offset: 0 up to this step, 1 from :data:`RAMP_END` on.
 RAMP_START = 200
@@ -99,6 +158,11 @@ _LEANS: tuple[tuple[str, str], ...] = (
     ("value_ankle_minus_0.05_minus_statue", "ankle_minus_0.05_at400"),
 )
 _PLUS, _MINUS = "ankle_plus_0.03", "ankle_minus_0.03"
+#: The one-sided rows' value differences (``value_<x>_minus_statue``: ``(tag, label)``), after every other scalar.
+_ONE_SIDED_LEANS: tuple[tuple[str, str], ...] = (
+    ("value_ankle_left_minus_minus_statue", "ankle_left_minus_0.03"),
+    ("value_ankle_right_minus_minus_statue", "ankle_right_minus_0.03"),
+)
 #: The per-update arrays of the file, aligned with ``update_timesteps``.
 _UPDATE_KEYS: tuple[str, ...] = (
     "update_timesteps",
@@ -132,6 +196,8 @@ _ROLLOUT_KEYS: tuple[str, ...] = (
 ROLLOUT_CHUNK_ROWS = 16_384
 #: The bank's description in the file: a prior session's rows are kept only when it is equal.
 _BANK_KEYS: tuple[str, ...] = ("bank_labels", "bank_seeds", "bank_steps", "bank_ankle_offset", "bank_raw_obs")
+#: The bank's per-row sides in the file, compared too; a file written before them reads ``both`` on every row.
+_BANK_SIDE_KEY = "bank_ankle_side"
 
 NAN = float("nan")
 
@@ -142,18 +208,36 @@ class StateBank(NamedTuple):
     labels: tuple[str, ...]
     seeds: np.ndarray  # (B,) int64
     steps: np.ndarray  # (B,) int64, the kept step
-    ankle_offset: np.ndarray  # (B,) float64, the mirror-even ankle offset in action units
+    ankle_offset: np.ndarray  # (B,) float64, the ankle offset in action units (on the side ankle_side names)
     raw_obs: np.ndarray  # (B, obs_dim) float64, the env's own observation (before VecNormalize)
     com_fore_aft_m: np.ndarray  # (B,) the CoM ahead of the mean foot reference site along the heading
     ankle_actuators: np.ndarray  # (P, 2) int64, each ankle pair's (left, right) actuator
     ankle_signs: np.ndarray  # (P, 2) float64, each pair's leftward-axis signs
     horizon: int  # the bank env's max_episode_steps
     build_seconds: float  # the build's wall time (descriptive only)
+    ankle_side: tuple[str, ...] | None = None  # (B,) ANKLE_SIDES; None: every row mirror-even (both)
 
 
-def bank_horizon(stage_horizon: int, spec: Sequence[tuple[str, int, float, int]] = BANK_SPEC) -> int:
+def bank_sides(bank: StateBank) -> tuple[str, ...]:
+    """Each bank row's side (:data:`ANKLE_SIDES`): ``bank.ankle_side``, or ``both`` on every row without it."""
+    return tuple(bank.ankle_side) if bank.ankle_side is not None else (BOTH,) * len(bank.labels)
+
+
+def bank_rows(spec: Sequence[BankRow]) -> tuple[tuple[str, int, float, int, str], ...]:
+    """*spec*'s rows as ``(label, seed, offset, kept step, side)``: a row of four fields moves both ankles."""
+    rows = []
+    for entry in spec:
+        label, seed, offset, step, *rest = entry
+        side = str(rest[0]) if rest else BOTH
+        if len(rest) > 1 or side not in ANKLE_SIDES:
+            raise ValueError(f"bank row {entry!r}: the side must be one of {ANKLE_SIDES}")
+        rows.append((str(label), int(seed), float(offset), int(step), side))
+    return tuple(rows)
+
+
+def bank_horizon(stage_horizon: int, spec: Sequence[BankRow] = BANK_SPEC) -> int:
     """The bank env's horizon: the stage's, or long enough that no kept step is the truncation step."""
-    return max(int(stage_horizon), max(int(step) for *_rest, step in spec) + 2)
+    return max(int(stage_horizon), max(step for *_rest, step, _side in bank_rows(spec)) + 2)
 
 
 #: The env keyword that switches a stage's scheduled pushes on (the recovery stages'); 0 is off.
@@ -206,16 +290,19 @@ def _com_fore_aft(data: Any, root: int, sites: np.ndarray | None) -> float:
 def build_state_bank(
     env_factory: Callable[[int], Any],
     model_id: ModelId,
-    spec: Sequence[tuple[str, int, float, int]] = BANK_SPEC,
+    spec: Sequence[BankRow] = BANK_SPEC,
     *,
     stage_horizon: int,
 ) -> StateBank:
     """Roll the bank's states on ``env_factory(bank_horizon(stage_horizon))``, a fresh env nothing else steps.
 
-    One ``reset(seed=...)`` per (seed, offset) group, zero action elsewhere,
-    and the offset on every sagittal ankle pair (``sagittal_leg_dc_pairs``
-    whose key ends in ``_ankle_deg``) as ``sign * x``: mirror-symmetric on
-    every model, whatever its axes.  The rows of one group share the episode
+    One ``reset(seed=...)`` per (seed, offset, side) group, in the order the
+    groups first appear in *spec*, zero action elsewhere, and the offset on
+    every sagittal ankle pair (``sagittal_leg_dc_pairs`` whose key ends in
+    ``_ankle_deg``) as ``sign * x``: mirror-symmetric on every model,
+    whatever its axes, for side ``both``; on the pair's left member alone
+    (``left``) or right member alone (``right``), the other at 0, for a
+    one-sided row.  The rows of one group share the episode
     (the same reset and actions give the same states).  A row whose episode
     ends at or before its kept step is dropped, with one warning naming every
     dropped row (the scalars that compare with it then average the seeds
@@ -227,7 +314,8 @@ def build_state_bank(
     from .gait.morphology import Morphology
 
     started = time.perf_counter()  # descriptive only: recorded, never used to decide anything
-    horizon = bank_horizon(stage_horizon, spec)
+    entries = bank_rows(spec)
+    horizon = bank_horizon(stage_horizon, entries)
     env = env_factory(horizon)
     try:
         unwrapped = getattr(env, "unwrapped", env)
@@ -247,29 +335,31 @@ def build_state_bank(
         space = env.action_space
         low = np.asarray(space.low, dtype=np.float64)
         high = np.asarray(space.high, dtype=np.float64)
-        groups: dict[tuple[int, float], list[int]] = {}
-        for index, (_label, seed, offset, _step) in enumerate(spec):
+        groups: dict[tuple[int, float, str], list[int]] = {}
+        for index, (_label, seed, offset, _step, side) in enumerate(entries):
             if offset != 0.0 and not pairs:
                 logger.info("Policy probe: %s has no sagittal ankle pair; bank row %r left out.", model_id, _label)
                 continue
-            groups.setdefault((int(seed), float(offset)), []).append(index)
+            groups.setdefault((seed, offset, side), []).append(index)
         kept: dict[int, tuple[np.ndarray, float]] = {}
         dropped: list[str] = []
-        for (seed, offset), members in groups.items():
-            wanted: dict[int, list[int]] = {int(spec[index][3]): [] for index in members}
+        for (seed, offset, side), members in groups.items():
+            wanted: dict[int, list[int]] = {entries[index][3]: [] for index in members}
             for index in members:
-                wanted[int(spec[index][3])].append(index)
+                wanted[entries[index][3]].append(index)
             env.reset(seed=seed)
             for step in range(max(wanted) + 1):
                 action = np.zeros(int(model.nu), dtype=np.float64)
                 lean = offset * ankle_ramp(step)
                 for pair in pairs:
-                    action[pair.left] = pair.left_sign * lean
-                    action[pair.right] = pair.right_sign * lean
+                    if side != RIGHT:
+                        action[pair.left] = pair.left_sign * lean
+                    if side != LEFT:
+                        action[pair.right] = pair.right_sign * lean
                 obs, _reward, terminated, truncated, _info = env.step(np.clip(action, low, high).astype(space.dtype))
                 if terminated or truncated:
                     dropped += [
-                        f"{spec[index][0]!r} (seed {seed}, ended at step {step})"
+                        f"{entries[index][0]!r} (seed {seed}, ended at step {step})"
                         for kept_step, rows in wanted.items()
                         if kept_step >= step
                         for index in rows
@@ -286,17 +376,17 @@ def build_state_bank(
                 "The probe's scalars that compare with a dropped row average the seeds whose rows remain "
                 "(NaN when none does).",
                 len(dropped),
-                len(spec),
+                len(entries),
                 "; ".join(dropped),
             )
-        order = [index for index in range(len(spec)) if index in kept]
+        order = [index for index in range(len(entries)) if index in kept]
         if not order:
             raise RuntimeError("no bank state could be built")
         return StateBank(
-            labels=tuple(str(spec[index][0]) for index in order),
-            seeds=np.array([int(spec[index][1]) for index in order], dtype=np.int64),
-            steps=np.array([int(spec[index][3]) for index in order], dtype=np.int64),
-            ankle_offset=np.array([float(spec[index][2]) for index in order], dtype=np.float64),
+            labels=tuple(entries[index][0] for index in order),
+            seeds=np.array([entries[index][1] for index in order], dtype=np.int64),
+            steps=np.array([entries[index][3] for index in order], dtype=np.int64),
+            ankle_offset=np.array([entries[index][2] for index in order], dtype=np.float64),
             raw_obs=np.stack([kept[index][0] for index in order]),
             com_fore_aft_m=np.array([kept[index][1] for index in order], dtype=np.float64),
             ankle_actuators=np.array([(pair.left, pair.right) for pair in pairs], dtype=np.int64).reshape(-1, 2),
@@ -305,6 +395,7 @@ def build_state_bank(
             ),
             horizon=horizon,
             build_seconds=time.perf_counter() - started,
+            ankle_side=tuple(entries[index][4] for index in order),
         )
     finally:
         env.close()
@@ -352,6 +443,17 @@ class GlobalRngGuard:
                 changed = changed or any(not torch.equal(a, b) for a, b in zip(now, self._cuda))
                 torch.cuda.set_rng_state_all(self._cuda)
         self.changed = changed
+
+
+def _forward_batches(bank: StateBank) -> list[np.ndarray]:
+    """The bank's row indices in the batches the policy sees them in: the mirror-even rows, then the one-sided ones.
+
+    A float32 matrix product's rounding can depend on its batch's size, so
+    the mirror-even rows go through the policy in the batch they had before
+    the one-sided rows existed: their values and actions stay bit for bit.
+    """
+    sides = np.array(bank_sides(bank), dtype=str)
+    return [rows for rows in (np.flatnonzero(sides == BOTH), np.flatnonzero(sides != BOTH)) if rows.size]
 
 
 def _mirror_even(actions: np.ndarray, pairs: np.ndarray, signs: np.ndarray) -> np.ndarray:
@@ -414,6 +516,17 @@ def _max_share(row: Mapping[str, Any], *keys: str) -> float:
     return float(finite.max()) if finite.size else NAN
 
 
+def _value_gap(now: np.ndarray, where: Mapping[tuple[str, int], int], seeds: Sequence[int], label: str) -> float:
+    """``V(label) - V(statue)`` per seed, averaged over the seeds whose bank holds both rows; NaN when none does."""
+    return _nanmean(
+        [
+            now[where[(label, seed)]] - now[where[(_STATUE, seed)]]
+            for seed in seeds
+            if (label, seed) in where and (_STATUE, seed) in where
+        ]
+    )
+
+
 def probe_scalars(bank: StateBank, row: Mapping[str, Any]) -> dict[str, float]:
     """The TensorBoard ``policy_probe/*`` scalars of one row (NaN where the bank lacks a row they compare)."""
     std = np.asarray(row["std_per_actuator"], dtype=np.float64)
@@ -438,13 +551,7 @@ def probe_scalars(bank: StateBank, row: Mapping[str, Any]) -> dict[str, float]:
         "value_statue": _nanmean(now[statue]) if statue else NAN,
     }
     for tag, label in _LEANS:
-        out[tag] = _nanmean(
-            [
-                now[where[(label, seed)]] - now[where[(_STATUE, seed)]]
-                for seed in seeds
-                if (label, seed) in where and (_STATUE, seed) in where
-            ]
-        )
+        out[tag] = _value_gap(now, where, seeds, label)
     out["value_normalization_shift_statue"] = _nanmean(now[statue] - frozen[statue]) if statue else NAN
     out["statue_ankle_action_mean"] = _nanmean(ankle[statue]) if statue else NAN
     gains = []
@@ -461,6 +568,9 @@ def probe_scalars(bank: StateBank, row: Mapping[str, Any]) -> dict[str, float]:
     )
     out["rollout_action_saturated_share_max"] = _max_share(row, "rollout_action_saturated_share")
     out["rollout_mu_beyond_share_max"] = _max_share(row, "rollout_mu_beyond_high_share", "rollout_mu_beyond_low_share")
+    # The one-sided rows' value gaps, last: every scalar before them keeps its place (report-only).
+    for tag, label in _ONE_SIDED_LEANS:
+        out[tag] = _value_gap(now, where, seeds, label)
     return out
 
 
@@ -489,7 +599,7 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
         stage_horizon: int,
         probe_dir: str | Path | None,
         flush_every_calls: int,
-        spec: Sequence[tuple[str, int, float, int]] = BANK_SPEC,
+        spec: Sequence[BankRow] = BANK_SPEC,
         verbose: int = 0,
     ):
         if not sb3_compat._SB3_AVAILABLE:
@@ -568,12 +678,16 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
         if prior is None or self.bank is None:
             return
         bank = self.bank
+        labels = [str(label) for label in prior["bank_labels"]]
+        # A file written before the one-sided rows holds mirror-even rows only.
+        sides = [str(side) for side in prior.get(_BANK_SIDE_KEY, (BOTH,) * len(labels))]
         same = (
-            [str(label) for label in prior["bank_labels"]] == list(bank.labels)
+            labels == list(bank.labels)
             and np.array_equal(prior["bank_seeds"], bank.seeds)
             and np.array_equal(prior["bank_steps"], bank.steps)
             and np.array_equal(prior["bank_ankle_offset"], bank.ankle_offset)
             and np.array_equal(prior["bank_raw_obs"], bank.raw_obs)
+            and sides == list(bank_sides(bank))
         )
         if same and self._prior_rows:
             first = self._prior_rows[0]
@@ -677,6 +791,8 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
         critic_phase = getattr(policy, "__dict__", {}).get("critic_phase")
         if not isinstance(critic_phase, CriticPhaseSpec):
             critic_phase = None
+        # The mirror-even rows in one batch and the one-sided rows in another (_forward_batches).
+        batches = _forward_batches(bank)
         # get_distribution() stores the distribution it builds on the policy's action_dist; the one the
         # rollout left there is put back, so the probe leaves the policy object as it found it.
         stored = dict(vars(policy.action_dist))
@@ -688,15 +804,20 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
                         values[name] = np.full(len(bank.labels), np.nan)
                         actions[name] = np.full((len(bank.labels), nu), np.nan)
                         continue
-                    tensor = torch.as_tensor(observations, dtype=torch.float32, device=policy.device)
-                    critic_tensor = tensor
-                    if critic_phase is not None:
-                        phase = critic_phase.matrix(np.asarray(bank.steps, dtype=np.int64) + 1)
-                        critic_tensor = torch.cat(
-                            [tensor, torch.as_tensor(phase, dtype=torch.float32, device=policy.device)], dim=1
+                    values[name] = np.full(len(bank.labels), np.nan, dtype=np.float32)
+                    actions[name] = np.full((len(bank.labels), nu), np.nan, dtype=np.float32)
+                    for rows in batches:
+                        tensor = torch.as_tensor(observations[rows], dtype=torch.float32, device=policy.device)
+                        critic_tensor = tensor
+                        if critic_phase is not None:
+                            phase = critic_phase.matrix(np.asarray(bank.steps, dtype=np.int64)[rows] + 1)
+                            critic_tensor = torch.cat(
+                                [tensor, torch.as_tensor(phase, dtype=torch.float32, device=policy.device)], dim=1
+                            )
+                        values[name][rows] = policy.predict_values(critic_tensor).flatten().cpu().numpy()
+                        actions[name][rows] = (
+                            policy.get_distribution(tensor).mode().cpu().numpy().reshape(len(rows), -1)
                         )
-                    values[name] = policy.predict_values(critic_tensor).flatten().cpu().numpy()
-                    actions[name] = policy.get_distribution(tensor).mode().cpu().numpy().reshape(len(bank.labels), -1)
                 try:
                     rollout = self._rollout_means(policy, nu)
                 except Exception:  # noqa: BLE001 - the buffer's pass costs the rollout_* arrays only, not the row
@@ -768,7 +889,7 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
 
     # ------------------------------------------------------------------ the file
     def arrays(self) -> dict[str, np.ndarray]:
-        """The file's arrays: the per-update ones, then the bank's description and the frozen statistics."""
+        """The file's arrays: the per-update ones, then the bank's description, the frozen statistics and the sides."""
         assert self.bank is not None
         bank = self.bank
         rows = self.rows
@@ -790,6 +911,8 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
             "ankle_signs": bank.ankle_signs,
             "frozen_obs_mean": np.asarray(frozen_mean, dtype=np.float64),
             "frozen_obs_var": np.asarray(frozen_var, dtype=np.float64),
+            # Appended after every other array: each bank row's side (``both``, ``left`` or ``right``).
+            _BANK_SIDE_KEY: np.array(bank_sides(bank), dtype=str),
         }
         out.update(described)
         return out
@@ -833,6 +956,8 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
                     else:
                         updates[key] = np.full((count, nu), np.nan, dtype=np.float32)
                 bank = {key: np.asarray(data[key]) for key in _BANK_KEYS}
+                if _BANK_SIDE_KEY in data.files:  # absent from a file written before the one-sided rows
+                    bank[_BANK_SIDE_KEY] = np.asarray(data[_BANK_SIDE_KEY])
         except Exception:  # noqa: BLE001 - a report must not sink a run
             logger.warning("Resume: could not read %s; it starts with this session's updates.", path, exc_info=True)
             return 0

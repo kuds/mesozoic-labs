@@ -1,6 +1,7 @@
 """The policy probe (``policy_probe``): the policy at every PPO update on a fixed state bank, report-only.
 
-The bank is built on the T. rex stance (ten states, two seeds), and the
+The bank is built on the T. rex stance (fourteen states, two seeds: ten
+mirror-even and four one-sided), and the
 probe is attached to a small PPO on a real T. rex env: it draws no random
 number and changes no parameter, optimizer state, normalizer or training
 flag; its values and actions are the policy's own forward passes; its
@@ -132,8 +133,16 @@ def _update(model, callback, steps=64):
 #: skull's 0.2 kg bite box gone, the statue standing 4.6 mm further back) the +0.03 lean, a backward lean of the
 #: shank, falls at step 515 of seed 3043 (it held on r11); +0.025 holds on seeds 3042-3045.  Kept dropped by
 #: decision D-D63 (8): the bank's +0.03 lean stays the same on every model, so probe files stay comparable, and the
-#: T. rex keeps 9 of its 10 rows.
+#: T. rex keeps 9 of its 10 mirror-even rows, and all four one-sided rows after them (13 of 14).
 TYRANNOSAURUS_REX_DROPPED_ROWS = {("ankle_plus_0.03", 3043)}
+#: The T. rex bank's rows: the 9 mirror-even rows it holds, then the four one-sided ones (left, right per seed).
+TYRANNOSAURUS_REX_BANK_ROWS = 13
+TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS = 9
+#: The batches the probe runs the T. rex bank through (``policy_probe._forward_batches``): mirror-even, one-sided.
+TYRANNOSAURUS_REX_BATCHES = (
+    slice(0, TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS),
+    slice(TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS, None),
+)
 
 
 class TestTheBank:
@@ -143,10 +152,13 @@ class TestTheBank:
         built, undrawn = bank
         assert undrawn, "building the bank moved a global generator"
         kept = [row for row in BANK_SPEC if (row[0], row[1]) not in TYRANNOSAURUS_REX_DROPPED_ROWS]
-        assert len(built.labels) == len(kept) == 9 and built.labels == tuple(label for label, *_rest in kept)
-        assert built.horizon == 601 and built.raw_obs.shape == (9, 59)
+        # The bank grew from 10 to 14 rows (the one-sided rows, appended): 13 kept where 9 were.
+        assert len(built.labels) == len(kept) == TYRANNOSAURUS_REX_BANK_ROWS
+        assert built.labels == tuple(label for label, *_rest in kept)
+        assert built.horizon == 601 and built.raw_obs.shape == (TYRANNOSAURUS_REX_BANK_ROWS, 59)
         assert (bank_horizon(240), bank_horizon(400), bank_horizon(1000)) == (601, 601, 1000)
-        assert built.steps.tolist() == [199, 599, 599, 599, 400, 199, 599, 599, 400]
+        assert built.steps.tolist() == [199, 599, 599, 599, 400, 199, 599, 599, 400, 599, 599, 599, 599]
+        assert built.ankle_side == ("both",) * TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS + ("left", "right") * 2
         assert built.ankle_actuators.shape == (1, 2) and built.ankle_signs.tolist() == [[1.0, 1.0]]
         assert np.isfinite(built.com_fore_aft_m).all()
         # A forward lean of the shank (negative ankle action on the T. rex) carries the CoM forward.
@@ -265,7 +277,7 @@ class TestNeutrality:
         distribution = dict(vars(policy.action_dist))  # what get_distribution() would overwrite
         callback = _probe(model)
         callback.on_training_start({}, {})
-        assert callback.bank is not None and len(callback.bank.labels) == 9  # TYRANNOSAURUS_REX_DROPPED_ROWS
+        assert callback.bank is not None and len(callback.bank.labels) == TYRANNOSAURUS_REX_BANK_ROWS
         for _ in range(3):
             _update(model, callback)
         assert len(callback.rows) == 3
@@ -318,11 +330,13 @@ class TestTheRows:
         policy = model.policy
 
         def direct(observations):
-            tensor = torch.as_tensor(observations, dtype=torch.float32)
-            with torch.no_grad():
-                values = policy.predict_values(tensor).flatten().numpy()
-                actions = policy.get_distribution(tensor).distribution.mean.numpy()
-            return values, actions
+            values, actions = [], []
+            with torch.no_grad():  # the mirror-even rows' batch, then the one-sided rows'
+                for rows in TYRANNOSAURUS_REX_BATCHES:
+                    tensor = torch.as_tensor(observations[rows], dtype=torch.float32)
+                    values.append(policy.predict_values(tensor).flatten().numpy())
+                    actions.append(policy.get_distribution(tensor).distribution.mean.numpy())
+            return np.concatenate(values), np.concatenate(actions)
 
         values, actions = direct(vec_normalize.normalize_obs(bank[0].raw_obs))
         assert np.array_equal(row["bank_value_now"], values) and np.array_equal(row["bank_action_now"], actions)
@@ -371,9 +385,12 @@ class TestTheRows:
         callback.on_training_start({}, {})
         _update(model, callback)
         (row,) = callback.rows
-        with torch.no_grad():
-            values = model.policy.predict_values(torch.as_tensor(bank[0].raw_obs, dtype=torch.float32))
-        assert np.array_equal(row["bank_value_now"], values.flatten().numpy())
+        with torch.no_grad():  # the mirror-even rows' batch, then the one-sided rows'
+            values = [
+                model.policy.predict_values(torch.as_tensor(bank[0].raw_obs[rows], dtype=torch.float32))
+                for rows in TYRANNOSAURUS_REX_BATCHES
+            ]
+        assert np.array_equal(row["bank_value_now"], np.concatenate([value.flatten().numpy() for value in values]))
         for key in ("obs_rms_mean", "obs_rms_var", "obs_rms_count", "ret_rms_var", "bank_value_frozen"):
             assert np.isnan(row[key]).all(), key
         arrays = callback.arrays()
@@ -649,7 +666,8 @@ class TestTheFileAndTheResume:
         with np.load(tmp_path / "policy_probe.npz", allow_pickle=False) as data:
             assert data["update_timesteps"].tolist() == [3, 7, 11]
             assert data["bank_labels"].tolist() == list(bank[0].labels)
-            assert data["bank_action_now"].shape == (3, 9, 15) and data["bank_value_now"].dtype == np.float32
+            assert data["bank_action_now"].shape == (3, TYRANNOSAURUS_REX_BANK_ROWS, 15)
+            assert data["bank_value_now"].dtype == np.float32
             assert int(data["bank_horizon"]) == 601
             # The rollout arrays beside them; these rows were taken with an empty buffer, so read none.
             assert data["rollout_rows"].tolist() == [0, 0, 0] and data["rollout_mu_mean"].shape == (3, 15)
@@ -692,6 +710,320 @@ class TestTheFileAndTheResume:
         resumed.on_training_end()
         with np.load(tmp_path / "policy_probe.npz", allow_pickle=False) as data:
             assert data["update_timesteps"].tolist() == [256]
+
+
+VELOCIRAPTOR = ModelId("velociraptor_mongoliensis", "anatomical")
+#: The one-sided rows (ARM_C_PLAN T6), appended after the ten mirror-even rows of the bank.
+ONE_SIDED_ROWS = (
+    ("ankle_left_minus_0.03", 3042, -0.03, 599, "left"),
+    ("ankle_right_minus_0.03", 3042, -0.03, 599, "right"),
+    ("ankle_left_minus_0.03", 3043, -0.03, 599, "left"),
+    ("ankle_right_minus_0.03", 3043, -0.03, 599, "right"),
+)
+#: ``probe_scalars``' keys before the one-sided rows, in their order; the two one-sided gaps come after them.
+MIRROR_EVEN_SCALARS = (
+    "std_min",
+    "std_max",
+    "std_max_over_min",
+    "ent_coef",
+    "obs_var_min",
+    "obs_var_max",
+    "value_statue",
+    "value_ankle_plus_minus_statue",
+    "value_ankle_minus_minus_statue",
+    "value_ankle_minus_0.05_minus_statue",
+    "value_normalization_shift_statue",
+    "statue_ankle_action_mean",
+    "ankle_gain_per_m",
+    "rollout_action_clip_share_max",
+    "rollout_action_saturated_share_max",
+    "rollout_mu_beyond_share_max",
+)
+ONE_SIDED_SCALARS = ("value_ankle_left_minus_minus_statue", "value_ankle_right_minus_minus_statue")
+#: ``policy_probe.npz``'s arrays before the one-sided rows, in their order; ``bank_ankle_side`` comes after them.
+MIRROR_EVEN_FILE_KEYS = (
+    "update_timesteps",
+    "std_per_actuator",
+    "obs_rms_mean",
+    "obs_rms_var",
+    "obs_rms_count",
+    "ret_rms_var",
+    "ent_coef",
+    "learning_rate",
+    "bank_value_now",
+    "bank_value_frozen",
+    "bank_action_now",
+    "bank_action_frozen",
+    "frozen_reference_timesteps",
+    "rollout_rows",
+    "rollout_action_clip_high_share",
+    "rollout_action_clip_low_share",
+    "rollout_action_saturated_share",
+    "rollout_mu_beyond_high_share",
+    "rollout_mu_beyond_low_share",
+    "rollout_mu_mean",
+    "rollout_mu_q50",
+    "rollout_mu_q95",
+    "bank_raw_obs",
+    "bank_labels",
+    "bank_seeds",
+    "bank_steps",
+    "bank_ankle_offset",
+    "bank_com_fore_aft_m",
+    "bank_horizon",
+    "bank_build_seconds",
+    "ankle_actuators",
+    "ankle_signs",
+    "frozen_obs_mean",
+    "frozen_obs_var",
+)
+
+
+def _mirror_even_bank(bank):
+    """*bank* without its one-sided rows and without sides: the T. rex bank as built before they existed."""
+    rows = TYRANNOSAURUS_REX_BATCHES[0]
+    return bank._replace(
+        labels=bank.labels[rows],
+        seeds=bank.seeds[rows],
+        steps=bank.steps[rows],
+        ankle_offset=bank.ankle_offset[rows],
+        raw_obs=bank.raw_obs[rows],
+        com_fore_aft_m=bank.com_fore_aft_m[rows],
+        ankle_side=None,
+    )
+
+
+@pytest.fixture(scope="module")
+def raptor_banks():
+    """The raptor stance's bank, and the one of its ten mirror-even rows alone, each built on its own env."""
+    from environments.shared.policy_probe import BANK_SPEC, build_state_bank
+
+    full = build_state_bank(_factory(VELOCIRAPTOR), VELOCIRAPTOR, stage_horizon=240)
+    mirror_even = build_state_bank(_factory(VELOCIRAPTOR), VELOCIRAPTOR, BANK_SPEC[:10], stage_horizon=240)
+    return full, mirror_even
+
+
+class TestTheOneSidedRows:
+    """Left-only and right-only ankle -0.03 rows, appended to the bank (report-only; ARM_C_PLAN part 7, T6)."""
+
+    def test_the_spec_appends_them_and_a_row_of_four_fields_moves_both_ankles(self):
+        from environments.shared.policy_probe import BANK_SPEC, bank_horizon, bank_rows
+
+        assert len(BANK_SPEC) == 14 and BANK_SPEC[10:] == ONE_SIDED_ROWS
+        assert all(len(row) == 4 for row in BANK_SPEC[:10])  # the ten mirror-even rows read as they always did
+        assert bank_rows(BANK_SPEC[:10]) == tuple((*row, "both") for row in BANK_SPEC[:10])
+        assert [row[4] for row in bank_rows(BANK_SPEC)] == ["both"] * 10 + ["left", "right"] * 2
+        # Their kept step is the statue's: the bank env's horizon is what it was.
+        assert bank_horizon(240) == bank_horizon(240, BANK_SPEC[:10]) == 601 and bank_horizon(1000) == 1000
+        # No label longer than the longest mirror-even one: bank_labels keeps its dtype (<U22) in the file.
+        assert max(len(row[0]) for row in ONE_SIDED_ROWS) <= max(len(row[0]) for row in BANK_SPEC[:10]) == 22
+        with pytest.raises(ValueError, match="side"):
+            bank_rows((("lean", 7, 0.03, 300, "middle"),))
+        with pytest.raises(ValueError, match="side"):
+            bank_rows((("lean", 7, 0.03, 300, "left", "again"),))
+
+    @pytest.mark.parametrize(
+        ("model_id", "pairs"), [(VELOCIRAPTOR, 1), (ModelId("dibothrosuchus_elaphros", "anatomical"), 2)], ids=str
+    )
+    def test_a_one_sided_row_moves_only_its_side_of_every_ankle_pair(self, model_id, pairs):
+        from environments.shared.policy_probe import build_state_bank
+
+        actions: list[np.ndarray] = []
+        spec = (("both", 7, -0.03, 300), ("left", 7, -0.03, 300, "left"), ("right", 7, -0.03, 300, "right"))
+        built = build_state_bank(_factory(model_id, record=actions), model_id, spec, stage_horizon=1000)
+        assert built.labels == built.ankle_side == ("both", "left", "right")
+        assert built.ankle_offset.tolist() == [-0.03] * 3 and built.ankle_actuators.shape == (pairs, 2)
+        assert len(actions) == 3 * 301  # one episode per row, in the spec's order, to its kept step
+        episodes = {label: np.array(actions[i * 301 : (i + 1) * 301]) for i, label in enumerate(built.labels)}
+        left, right = built.ankle_actuators[:, 0], built.ankle_actuators[:, 1]
+        moved = {"both": np.r_[left, right], "left": left, "right": right}
+        for label, episode in episodes.items():
+            assert not episode[:201].any() and not np.delete(episode, moved[label], axis=1).any(), label
+            # The moved member gets exactly what the mirror-even row gives it, at every step of the ramp and hold.
+            assert np.array_equal(episode[:, moved[label]], episodes["both"][:, moved[label]]), label
+        for (left_actuator, right_actuator), (left_sign, right_sign) in zip(built.ankle_actuators, built.ankle_signs):
+            assert episodes["left"][300, left_actuator] == np.float32(left_sign * -0.03)
+            assert episodes["right"][300, right_actuator] == np.float32(right_sign * -0.03)
+            assert episodes["left"][250, left_actuator] == np.float32(left_sign * -0.015)
+            assert episodes["left"][300, right_actuator] == 0.0 and episodes["right"][300, left_actuator] == 0.0
+        # Each one-sided row is its own state: neither the mirror-even lean nor the other side's.
+        assert not np.array_equal(built.raw_obs[1], built.raw_obs[2])
+        assert not np.array_equal(built.raw_obs[0], built.raw_obs[1])
+
+    def test_the_mirror_even_rows_are_the_ones_a_bank_without_the_one_sided_rows_gives(self, raptor_banks):
+        full, mirror_even = raptor_banks
+        assert full.labels[:10] == mirror_even.labels and full.labels[10:] == tuple(row[0] for row in ONE_SIDED_ROWS)
+        assert full.ankle_side == ("both",) * 10 + ("left", "right") * 2 and mirror_even.ankle_side == ("both",) * 10
+        for field in ("seeds", "steps", "ankle_offset", "raw_obs", "com_fore_aft_m"):
+            before, after = getattr(mirror_even, field), getattr(full, field)[:10]
+            assert after.dtype == before.dtype and after.tobytes() == before.tobytes(), field
+        assert full.horizon == mirror_even.horizon == 601
+        assert np.array_equal(full.ankle_actuators, mirror_even.ankle_actuators)
+        assert np.array_equal(full.ankle_signs, mirror_even.ankle_signs)
+        assert full.seeds[10:].tolist() == [3042, 3042, 3043, 3043] and full.steps[10:].tolist() == [599] * 4
+        assert full.ankle_offset[10:].tolist() == [-0.03] * 4 and np.isfinite(full.com_fore_aft_m).all()
+        # On the raptor a one-sided forward lean carries the CoM forward of the statue, less far than both ankles do.
+        com = dict(zip(zip(full.labels, full.seeds.tolist()), full.com_fore_aft_m))
+        for seed in (3042, 3043):
+            for side in ("ankle_left_minus_0.03", "ankle_right_minus_0.03"):
+                assert com[("statue", seed)] < com[(side, seed)] < com[("ankle_minus_0.03", seed)], (side, seed)
+
+    def test_a_model_without_an_ankle_pair_leaves_them_out(self, caplog):
+        from environments.shared.policy_probe import BANK_SPEC, build_state_bank
+
+        triceratops = ModelId("triceratops_horridus", "robot")  # no sagittal ankle pair: its bank is its statue rows
+        with caplog.at_level(logging.INFO, logger="environments.shared.policy_probe"):
+            built = build_state_bank(
+                _factory(triceratops), triceratops, (*BANK_SPEC[:2], *ONE_SIDED_ROWS), stage_horizon=240
+            )
+        assert built.labels == ("statue_settled", "statue") and built.ankle_side == ("both", "both")
+        assert built.ankle_actuators.shape == (0, 2)
+        assert len([r for r in caplog.records if "no sagittal ankle pair" in r.getMessage()]) == 4
+
+    def test_the_mirror_even_rows_values_and_actions_do_not_depend_on_the_one_sided_rows(self, bank, monkeypatch):
+        """The probe's row on the bank, and on the same bank without its one-sided rows: those rows bit for bit."""
+        model = _ppo()
+        records: list[str] = []
+        model.set_logger(types.SimpleNamespace(record=lambda key, *args, **kwargs: records.append(key)))
+        probes = []
+        for each in (bank[0], _mirror_even_bank(bank[0])):
+            probe = _probe(model, bank=each, monkeypatch=monkeypatch)
+            probe.on_training_start({}, {})
+            probes.append(probe)
+        vec_normalize = model.get_vec_normalize_env()
+        vec_normalize.obs_rms.mean = vec_normalize.obs_rms.mean + 0.25  # the frozen pass differs from the live one
+        model.num_timesteps += 64
+        for probe in probes:
+            probe.on_step()
+            probe.on_rollout_end()
+        (new,), (old,) = (probe.rows for probe in probes)
+        n = TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS
+        assert set(new) == set(old)
+        for key in new:
+            mirror_even = np.asarray(new[key])[:n] if key.startswith("bank_") else np.asarray(new[key])
+            assert mirror_even.dtype == np.asarray(old[key]).dtype, key
+            assert mirror_even.tobytes() == np.asarray(old[key]).tobytes(), key
+        assert new["bank_value_now"].shape == (TYRANNOSAURUS_REX_BANK_ROWS,)
+        assert new["bank_action_frozen"].shape == (TYRANNOSAURUS_REX_BANK_ROWS, 15)
+        assert np.isfinite(new["bank_value_now"][n:]).all() and np.isfinite(new["bank_action_now"][n:]).all()
+        # Every scalar of the older bank is unchanged and in its place; the two one-sided gaps come last.
+        (new_scalars, old_scalars) = (probe.latest() for probe in probes)
+        assert list(new_scalars) == list(old_scalars) == ["update_timesteps", *MIRROR_EVEN_SCALARS, *ONE_SIDED_SCALARS]
+        for key in ("update_timesteps", *MIRROR_EVEN_SCALARS):
+            assert np.array_equal(new_scalars[key], old_scalars[key], equal_nan=True), key
+        assert all(math.isnan(old_scalars[key]) and math.isfinite(new_scalars[key]) for key in ONE_SIDED_SCALARS)
+        assert {f"policy_probe/{key}" for key in ONE_SIDED_SCALARS} <= set(records)
+
+    def test_the_one_sided_value_gaps_read_their_rows(self):
+        from environments.shared.policy_probe import StateBank, probe_scalars
+
+        labels = ("statue", "ankle_left_minus_0.03", "ankle_right_minus_0.03", "statue", "ankle_left_minus_0.03")
+        bank = StateBank(
+            labels=labels,
+            seeds=np.array([1, 1, 1, 2, 2]),
+            steps=np.full(5, 599),
+            ankle_offset=np.array([0.0, -0.03, -0.03, 0.0, -0.03]),
+            raw_obs=np.zeros((5, 2)),
+            com_fore_aft_m=np.zeros(5),
+            ankle_actuators=np.array([[0, 1]]),
+            ankle_signs=np.array([[1.0, 1.0]]),
+            horizon=601,
+            build_seconds=0.0,
+            ankle_side=("both", "left", "right", "both", "left"),
+        )
+        row = {
+            "std_per_actuator": np.array([0.1, 0.5]),
+            "obs_rms_var": np.array([2.0, 8.0]),
+            "ent_coef": 0.01,
+            "bank_value_now": np.array([10.0, 7.0, 12.0, 20.0, 14.0]),
+            "bank_value_frozen": np.zeros(5),
+            "bank_action_now": np.zeros((5, 2)),
+        }
+        out = probe_scalars(bank, row)
+        assert list(out) == [*MIRROR_EVEN_SCALARS, *ONE_SIDED_SCALARS]
+        assert out["value_ankle_left_minus_minus_statue"] == pytest.approx(((7 - 10) + (14 - 20)) / 2)
+        assert out["value_ankle_right_minus_minus_statue"] == pytest.approx(12 - 10)  # seed 2 has no right row
+        # The mirror-even gaps never read a one-sided row: this bank has no mirror-even lean.
+        assert math.isnan(out["value_ankle_minus_minus_statue"]) and math.isnan(out["ankle_gain_per_m"])
+        statue_only = bank._replace(labels=("statue", "statue"), seeds=np.array([1, 2]), ankle_side=None)
+        out = probe_scalars(statue_only, {**row, "bank_value_now": np.array([10.0, 20.0])})
+        assert all(math.isnan(out[key]) for key in ONE_SIDED_SCALARS)
+
+    def test_the_file_appends_them_and_the_sides_after_every_other_array(self, bank, monkeypatch, tmp_path):
+        from environments.shared.policy_probe import POLICY_PROBE_FILENAME
+
+        TestTheFileAndTheResume()._first_session(bank[0], monkeypatch, tmp_path)
+        rows = TYRANNOSAURUS_REX_BANK_ROWS
+        with np.load(tmp_path / POLICY_PROBE_FILENAME, allow_pickle=False) as data:
+            assert data.files == [*MIRROR_EVEN_FILE_KEYS, "bank_ankle_side"]
+            assert (
+                data["bank_ankle_side"].tolist()
+                == ["both"] * TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS + ["left", "right"] * 2
+            )
+            assert data["bank_labels"].dtype == np.dtype("<U22")
+            assert data["bank_labels"][-4:].tolist() == [row[0] for row in ONE_SIDED_ROWS]
+            for key in ("bank_labels", "bank_seeds", "bank_steps", "bank_ankle_offset", "bank_com_fore_aft_m"):
+                assert data[key].shape == (rows,), key
+            assert data["bank_raw_obs"].shape == (rows, 59)
+            assert data["bank_value_now"].shape == data["bank_value_frozen"].shape == (3, rows)
+            assert data["bank_action_now"].shape == data["bank_action_frozen"].shape == (3, rows, 15)
+            assert data["bank_seeds"][-4:].tolist() == [3042, 3042, 3043, 3043]
+            assert (
+                data["bank_steps"][-4:].tolist() == [599] * 4 and data["bank_ankle_offset"][-4:].tolist() == [-0.03] * 4
+            )
+            assert int(data["bank_horizon"]) == 601
+
+    @staticmethod
+    def _file_written_before_the_sides(bank, monkeypatch, directory):
+        """A first session's file on *bank*, rewritten without ``bank_ankle_side`` as the probe wrote it before."""
+        from environments.shared.policy_probe import POLICY_PROBE_FILENAME
+
+        TestTheFileAndTheResume()._first_session(bank, monkeypatch, directory)
+        path = directory / POLICY_PROBE_FILENAME
+        with np.load(path, allow_pickle=False) as data:
+            older = {key: data[key] for key in data.files if key != "bank_ankle_side"}
+        assert list(older) == list(MIRROR_EVEN_FILE_KEYS)
+        np.savez(path, **older)
+
+    def test_a_resume_from_a_file_written_before_them_drops_its_rows_with_one_warning(
+        self, bank, monkeypatch, tmp_path, caplog
+    ):
+        """A bank change drops the earlier rows on a resume: the module docstring says so."""
+        self._file_written_before_the_sides(_mirror_even_bank(bank[0]), monkeypatch, tmp_path)
+        model = _ppo()
+        model.num_timesteps = 192
+        resumed = _probe(model, bank=bank[0], monkeypatch=monkeypatch, probe_dir=tmp_path)
+        assert resumed.seed_prior_record(tmp_path, max_timesteps=None) == 3  # read without error
+        with caplog.at_level(logging.WARNING, logger="environments.shared.policy_probe"):
+            resumed.on_training_start({}, {})
+        assert len([r for r in caplog.records if "differs from this one's" in r.getMessage()]) == 1
+        _update(model, resumed)
+        resumed.on_training_end()
+        with np.load(tmp_path / "policy_probe.npz", allow_pickle=False) as data:
+            assert data["update_timesteps"].tolist() == [256]
+            assert data["bank_value_now"].shape == (1, TYRANNOSAURUS_REX_BANK_ROWS)
+            assert data["bank_ankle_side"].tolist()[-4:] == ["left", "right"] * 2
+
+    def test_a_file_without_the_sides_still_seeds_an_equal_bank_of_mirror_even_rows(
+        self, bank, monkeypatch, tmp_path, caplog
+    ):
+        """A model without an ankle pair holds the same statue rows before and after: its rows are kept."""
+        older = _mirror_even_bank(bank[0])
+        self._file_written_before_the_sides(older, monkeypatch, tmp_path)
+        model = _ppo()
+        model.num_timesteps = 128
+        same = older._replace(ankle_side=("both",) * len(older.labels))  # as a build without a one-sided row gives
+        resumed = _probe(model, bank=same, monkeypatch=monkeypatch, probe_dir=tmp_path)
+        assert resumed.seed_prior_record(tmp_path, max_timesteps=128) == 2
+        with caplog.at_level(logging.WARNING, logger="environments.shared.policy_probe"):
+            resumed.on_training_start({}, {})
+        assert not [r for r in caplog.records if "differs from this one's" in r.getMessage()]
+        _update(model, resumed)
+        resumed.on_training_end()
+        with np.load(tmp_path / "policy_probe.npz", allow_pickle=False) as data:
+            assert data["update_timesteps"].tolist() == [64, 128, 192]
+            assert data["bank_ankle_side"].tolist() == ["both"] * TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS
+            assert data["bank_value_now"].shape == (3, TYRANNOSAURUS_REX_MIRROR_EVEN_ROWS)
 
 
 def _core_callbacks(tmp_path, monkeypatch, *, factory):
