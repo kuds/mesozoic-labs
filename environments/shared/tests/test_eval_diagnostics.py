@@ -2768,11 +2768,13 @@ class TestTheExtensionsOnARealEvaluation:
             "l_hip_roll_mean_deg",
             "l_hip_roll_max_abs_deg",
         ]
-        # The posture columns follow the force columns, and the body columns follow them (last).
+        # The posture columns follow the force columns, the body columns follow them, then the touch shares (last).
         body = list(callback.body_columns)
-        start = len(header) - len(body) - len(columns)
+        touch = list(callback.touch_share_columns)
+        start = len(header) - len(touch) - len(body) - len(columns)
         assert header[start : start + len(columns)] == columns and header[start - 1] == "l_ankle_moment_arm_m"
-        assert body and header[start + len(columns) :] == body
+        assert body and header[start + len(columns) : len(header) - len(touch)] == body
+        assert touch and header[len(header) - len(touch) :] == touch
         (layout,) = callback._posture_layouts
         assert len(rows) == len(traces) == 2
         for row, trace in zip(rows, traces):
@@ -2896,7 +2898,12 @@ class TestTheExtensionsOnARealEvaluation:
         # Nor any body column (the same gap: commands, posture, energy, drift and slip need a recorded trace).
         assert callback.body_columns == () and callback.__dict__.get("_body_layouts") == []
         assert callback._episode_body(None, 0) == {}
-        assert header == list(EVAL_LEDGER_FIXED_COLUMNS) and len(rows) == 4
+        # The touch shares need no recorder (the Velociraptor's pad and digits III-IV; the Brachiosaurus has none).
+        touch = {VELOCIRAPTOR_MONGOLIENSIS: ("pad", "toe_d3", "toe_d4", "digits"), BRACHIOSAURUS_ALTITHORAX: ()}
+        assert callback.touch_share_columns == tuple(
+            f"{label}_touch_share_{stem}" for label in ("r", "l") for stem in touch[model_id]
+        )
+        assert header == [*EVAL_LEDGER_FIXED_COLUMNS, *callback.touch_share_columns] and len(rows) == 4
         assert not set(described) & (set(header) | set(data.files))
         parts = ("head_tip", "neck_pitch", "head_pitch", "hip_roll")
         assert not any(part in key for key in (*header, *data.files) for part in parts)
@@ -3054,8 +3061,10 @@ class TestTheBodyColumnsOnARealEvaluation:
             reader = csv.DictReader(handle)
             header, rows = list(reader.fieldnames or []), list(reader)
         body = list(callback.body_columns)
-        assert len(body) == 118 and header[-len(body) :] == body  # after the posture columns, last
-        assert header[-len(body) - 1] == "l_hip_roll_max_abs_deg"
+        touch = list(callback.touch_share_columns)  # the touch shares come after the body columns, last
+        assert len(touch) == 10 and header[-len(touch) :] == touch
+        assert len(body) == 118 and header[-len(touch) - len(body) : -len(touch)] == body  # after the posture columns
+        assert header[-len(touch) - len(body) - 1] == "l_hip_roll_max_abs_deg"
         assert body[0] == "neck_pitch_act_command_mean" and "root_pitch_mean_deg" not in body  # the balance has it
         (layout,) = callback._body_layouts
         for row, trace in zip(rows, traces):
@@ -3195,3 +3204,357 @@ class TestTheBodyColumnsOnARealEvaluation:
         assert not any(_gate_progress_groups(columns).values())
         assert training_history.foot_labels(columns) == [] and training_history.lr_columns(columns) == {}
         assert training_history.hip_roll_labels(columns) == []
+
+
+# ── touch shares ─────────────────────────────────────────────────────────────
+
+TOUCH_FEET = ("r", "l")
+NAN = float("nan")
+
+
+def _touch_capturing_callback(*, settle_steps=2):
+    """A bare capture callback over one stub sub-env with two feet of a pad and one digit sensor each."""
+    from environments.shared.rollout_ledger import FootTouch, TouchLayout
+
+    callback = _bare_stage_aware_callback(settle_steps=settle_steps)
+    callback.model_id = VELOCIRAPTOR_MONGOLIENSIS
+    layout = TouchLayout(feet=(FootTouch("r", ("pad", "toe_d3"), (0, 1)), FootTouch("l", ("pad", "toe_d3"), (2, 3))))
+    model = object()
+    env = SimpleNamespace(model=model, data=SimpleNamespace(sensordata=np.zeros(5)))
+    callback._touch_layouts = [(env, model, layout, np.array(layout.addresses, dtype=np.int64))]
+    callback.touch_share_columns = layout.columns
+    callback.touch_share_feet = TOUCH_FEET
+    callback._begin_touch_capture()
+    return callback, env
+
+
+def _touch_episode(callback, env, readings, *, env_index=0):
+    """One episode: each reading is the sensordata after a step; the last step reports ``done`` (the reset's data)."""
+    for step_index, reading in enumerate(readings):
+        env.data.sensordata = None if reading is None else np.asarray(reading, dtype=np.float64)
+        callback._capture_touch(env_index, step_index, step_index == len(readings) - 1)
+
+
+class TestTheTouchShareCapture:
+    """The capture's side: post-settle window sums of the post-step readings, the done step excluded."""
+
+    def test_the_shares_are_window_ratios_and_the_done_steps_reading_is_the_next_episodes(self):
+        callback, env = _touch_capturing_callback(settle_steps=2)
+        held = np.array([3.0, 1.0, 0.0, 0.0, 7.0])
+        _touch_episode(
+            callback,
+            env,
+            [
+                [100.0, 0.0, 9.0, 9.0, 0.0],  # steps 0 and 1: settling, not read
+                [100.0, 0.0, 9.0, 9.0, 0.0],
+                held,
+                [3.0, 1.0, 0.0, 0.0, 7.0],
+                [0.0, 50.0, 50.0, 0.0, 0.0],  # done: the VecEnv has reset, so not read
+            ],
+        )
+        assert held.tolist() == [3.0, 1.0, 0.0, 0.0, 7.0]  # the capture never writes to what it read
+        _touch_episode(callback, env, [[1.0, 1.0, 1.0, 1.0, 0.0], [1.0, 1.0, 1.0, 1.0, 0.0]])  # ends inside settle
+        callback._publish_touch_share()
+        (record,) = callback.evaluations_touch_share
+        assert list(record) == list(callback.touch_share_columns)
+        assert record["r_touch_share_pad"][0] == 0.75
+        assert record["r_touch_share_toe_d3"][0] == record["r_touch_share_digits"][0] == 0.25
+        assert all(math.isnan(record[column][0]) for column in ("l_touch_share_pad", "l_touch_share_digits"))
+        assert all(math.isnan(values[1]) for values in record.values())  # no post-settle step: unmeasured
+        assert callback._current_eval_touch == {} and callback._touch_sums == {}
+
+    def test_a_read_that_raises_costs_that_episode_only_and_warns_once(self, caplog):
+        callback, env = _touch_capturing_callback(settle_steps=0)
+        good = [1.0, 3.0, 2.0, 2.0, 0.0]
+        with caplog.at_level(logging.WARNING, logger="environments.shared.eval_diagnostics"):
+            _touch_episode(callback, env, [good, None, good, good])
+            _touch_episode(callback, env, [good, good, good])
+            _touch_episode(callback, env, [None, good])
+        callback._publish_touch_share()
+        (record,) = callback.evaluations_touch_share
+        pads = record["r_touch_share_pad"]
+        assert math.isnan(pads[0]) and pads[1] == 0.25 and math.isnan(pads[2])
+        assert record["l_touch_share_pad"][1] == 0.5
+        assert sum("Touch telemetry" in r.getMessage() for r in caplog.records) == 1
+
+    def test_without_a_layout_nothing_is_kept_and_each_evaluation_appends_an_empty_record(self):
+        callback = _bare_stage_aware_callback()
+        callback.model_id = BRACHIOSAURUS_ALTITHORAX
+        callback._begin_touch_capture()
+        callback._capture_touch(0, 5, False)
+        callback._capture_touch(0, 6, True)
+        callback._publish_touch_share()
+        assert callback.touch_share_columns == () and callback.evaluations_touch_share == [{}]
+
+    def test_seeded_prior_evaluations_carry_an_empty_touch_record(self):
+        callback = _bare_stage_aware_callback()
+        callback.seed_prior_history(2)
+        assert callback.evaluations_touch_share == [{}, {}]
+
+    def test_a_ledger_from_before_the_touch_shares_seeds_and_its_rows_read_empty_there(self, tmp_path):
+        import csv
+
+        from environments.shared.episode_ledger import EpisodeLedger
+
+        fixed = eval_diagnostics_module.EVAL_LEDGER_FIXED_COLUMNS
+        path = tmp_path / "eval_episodes.csv"
+        prior = [
+            {"evaluation": "0", "timesteps": "500", "episode": str(episode), "env": "0", "return": "1.5"}
+            | {"length": "4", "full_horizon": "1", "cause": "truncated"}
+            for episode in range(2)
+        ]
+        with open(path, "w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(fixed))
+            writer.writeheader()
+            writer.writerows(prior)
+        callback, env = _touch_capturing_callback(settle_steps=0)
+        callback.horizon = 4
+        callback._ledger = EpisodeLedger(path, fixed_columns=fixed)
+        assert callback.seed_prior_record(tmp_path, max_timesteps=500) == 2
+        _touch_episode(callback, env, [[3.0, 1.0, 1.0, 1.0, 0.0]] * 4)
+        callback._publish_touch_share()
+        callback.evaluations_results = [[1.5, 1.5], [2.0]]
+        callback.evaluations_length = [[4, 4], [4]]
+        callback.evaluations_timesteps = [500, 1000]
+        callback.evaluations_termination_causes = [["truncated"] * 2, ["truncated"]]
+        callback._ledger.extend(callback._ledger_rows())
+        assert callback._ledger.write()
+        with open(path, newline="") as handle:
+            reader = csv.DictReader(handle)
+            header, rows = list(reader.fieldnames or []), list(reader)
+        columns = list(callback.touch_share_columns)
+        assert header == [*fixed, *columns]
+        assert [{key: row[key] for key in fixed} for row in rows[:2]] == prior
+        assert all(row[column] == "" for row in rows[:2] for column in columns)
+        assert float(rows[2]["r_touch_share_pad"]) == 0.75 and float(rows[2]["l_touch_share_pad"]) == 0.5
+
+    def test_the_keys_follow_the_feet(self):
+        from environments.shared.eval_diagnostics import touch_pad_share_keys
+
+        assert touch_pad_share_keys(()) == ()
+        assert touch_pad_share_keys(TOUCH_FEET) == (
+            "touch_pad_share_r_median",
+            "touch_pad_share_l_median",
+            "touch_pad_share_lighter_median",
+            "touch_pad_share_lighter_min",
+            "touch_pad_share_abs_r_minus_l_median",
+            "touch_pad_share_episodes",
+        )
+        assert "touch_pad_share_abs_r_minus_l_median" not in touch_pad_share_keys(("fr", "fl", "rr", "rl"))
+
+
+class TestTheTouchSharesReachGateProgress:
+    """The plateau's side: medians over the truncated episodes measured on every foot, gate_progress.npz only."""
+
+    @staticmethod
+    def _plateau(tmp_path, *, causes, shares, feet=TOUCH_FEET):
+        callback, eval_callback = _plateau_callback({"min_avg_reward": 0.0}, stage=1)
+        callback._gate_progress_dir = tmp_path
+        eval_callback.touch_share_feet = feet
+        eval_callback.evaluations_touch_share = [shares]
+        eval_callback.evaluations_termination_causes = [causes]
+        eval_callback.evaluations_length.append([1000.0] * len(causes))
+        return callback, eval_callback
+
+    @staticmethod
+    def _panel(n):
+        from environments.shared.curriculum.stance_gate import stance_panel_from_episode_duties
+
+        return stance_panel_from_episode_duties(
+            episode_lengths=[1000.0] * n, episode_duties=[0.0] * n, episode_rewards=[1.0] * n, horizon=1000
+        )
+
+    SHARES = {
+        "r_touch_share_pad": [0.30, 0.40, 0.9, float("nan"), 0.20],
+        "r_touch_share_digits": [0.70, 0.60, 0.1, float("nan"), 0.80],
+        "l_touch_share_pad": [0.35, 0.25, 0.1, 0.5, 0.30],
+        "l_touch_share_digits": [0.65, 0.75, 0.9, 0.5, 0.70],
+    }
+    CAUSES = ["truncated", "truncated", "nosedive", "truncated", "truncated"]
+
+    def test_the_medians_lighter_pad_and_asymmetry_over_the_episodes_that_stood(self, tmp_path):
+        from environments.shared.eval_diagnostics import touch_pad_share_keys
+
+        callback, _eval = self._plateau(tmp_path, causes=self.CAUSES, shares=self.SHARES)
+        scalars = callback._touch_share_scalars(0)
+        # The fall (0.9) and the episode unmeasured on one foot drop: episodes 0, 1 and 4 remain.
+        assert tuple(scalars) == touch_pad_share_keys(TOUCH_FEET)
+        assert scalars["touch_pad_share_episodes"] == 3.0
+        assert scalars["touch_pad_share_r_median"] == pytest.approx(0.30)
+        assert scalars["touch_pad_share_l_median"] == pytest.approx(0.30)
+        assert scalars["touch_pad_share_lighter_median"] == pytest.approx(0.25)  # of 0.30, 0.25, 0.20
+        assert scalars["touch_pad_share_lighter_min"] == pytest.approx(0.20)
+        assert scalars["touch_pad_share_abs_r_minus_l_median"] == pytest.approx(0.10)  # of 0.05, 0.15, 0.10
+
+    def test_they_reach_the_npz_and_not_tensorboard(self, tmp_path):
+        callback, _eval = self._plateau(tmp_path, causes=self.CAUSES, shares=self.SHARES)
+        callback._record_stance_scalars(0, self._panel(5))
+        data = np.load(tmp_path / "gate_progress.npz")
+        assert data["touch_pad_share_r_median"].tolist() == pytest.approx([0.30])
+        assert data["touch_pad_share_episodes"].tolist() == [3.0]
+        recorded = {call.args[0] for call in callback.logger.record.call_args_list}
+        assert not any("touch" in key for key in recorded)
+
+    @pytest.mark.parametrize(
+        ("causes", "shares", "episodes"),
+        [
+            (["nosedive", "truncated"], {"r_touch_share_pad": [0.3, NAN], "l_touch_share_pad": [0.3, 0.3]}, 0.0),
+            (["truncated"], {}, NAN),  # a seeded evaluation's placeholder, or a model's swapped-out layout
+            (["truncated", "truncated"], {"r_touch_share_pad": [0.3], "l_touch_share_pad": [0.3, 0.3]}, NAN),
+            ([], {"r_touch_share_pad": [], "l_touch_share_pad": []}, NAN),  # no cause captured
+        ],
+    )
+    def test_with_no_episode_to_reduce_every_share_is_nan(self, tmp_path, causes, shares, episodes):
+        callback, _eval = self._plateau(tmp_path, causes=causes, shares=shares)
+        scalars = callback._touch_share_scalars(0)
+        assert all(math.isnan(value) for key, value in scalars.items() if key != "touch_pad_share_episodes")
+        count = scalars["touch_pad_share_episodes"]
+        assert count == episodes or (math.isnan(count) and math.isnan(episodes))
+
+    def test_a_reduction_that_raises_reads_nan_and_warns_once(self, tmp_path, caplog):
+        shares = {"r_touch_share_pad": ["not a share"], "l_touch_share_pad": [0.3]}
+        callback, _eval = self._plateau(tmp_path, causes=["truncated"], shares=shares)
+        with caplog.at_level(logging.WARNING, logger="environments.shared.eval_diagnostics"):
+            first, second = callback._touch_share_scalars(0), callback._touch_share_scalars(0)
+        assert all(math.isnan(value) for value in (*first.values(), *second.values())) and len(first) == 6
+        assert sum("Touch telemetry" in r.getMessage() for r in caplog.records) == 1
+
+    def test_without_a_foot_or_the_extensions_no_key_is_supplied(self, tmp_path):
+        callback, eval_callback = self._plateau(tmp_path, causes=self.CAUSES, shares=self.SHARES, feet=())
+        assert callback._touch_share_scalars(0) == {}
+        eval_callback.touch_share_feet = TOUCH_FEET
+        eval_callback.report_extensions = False
+        assert callback._touch_share_scalars(0) == {}
+
+    def test_a_resume_from_a_file_without_the_keys_reads_nan_on_the_seeded_rows(self, tmp_path):
+        callback, eval_callback = _plateau_callback({"min_avg_reward": 0.0}, stage=1)
+        callback._gate_progress_dir = tmp_path
+        np.savez(tmp_path / "prior.npz", timesteps=np.array([50, 100]), mean_reward=np.array([1.0, 2.0]))
+        assert callback.seed_prior_gate_progress(tmp_path / "prior.npz") == 2
+        eval_callback.touch_share_feet = TOUCH_FEET
+        eval_callback.evaluations_length.extend([[], [], [1000.0] * 5])
+        eval_callback.evaluations_termination_causes = [[], [], self.CAUSES]
+        eval_callback.evaluations_touch_share = [{}, {}, self.SHARES]  # seed_prior_history's placeholders
+        callback.num_timesteps = 150
+        callback._record_stance_scalars(2, self._panel(5))
+        data = np.load(tmp_path / "gate_progress.npz")
+        assert data["timesteps"].tolist() == [50, 100, 150] and data["mean_reward"].tolist()[:2] == [1.0, 2.0]
+        for key, last in (("touch_pad_share_r_median", 0.30), ("touch_pad_share_episodes", 3.0)):
+            values = data[key].tolist()
+            assert math.isnan(values[0]) and math.isnan(values[1]) and values[2] == pytest.approx(last)
+
+    def test_no_reader_takes_the_keys_up_as_a_gate_rail_or_panel(self, tmp_path):
+        from environments.shared.curriculum.progress_report import _feet_of
+        from environments.shared.curriculum.stance_gate_v2 import EPISODE_CRITERIA, STANCE_V2_PANEL_FIELDNAMES
+        from environments.shared.eval_diagnostics import touch_pad_share_keys
+        from environments.shared.gait.balance_telemetry import BALANCE_SCALAR_KEYS
+        from environments.shared.visualization import _gate_progress_groups
+
+        keys = list(touch_pad_share_keys(TOUCH_FEET))
+        gate_keys = {key for criterion in EPISODE_CRITERIA for key in criterion[:2]} | set(STANCE_V2_PANEL_FIELDNAMES)
+        assert not set(keys) & (gate_keys | set(BALANCE_SCALAR_KEYS) | set(StageGatePlateauCallback._METRIC_PRIORITY))
+        for key in keys:
+            assert not key.endswith(RAIL_SUFFIXES) and not key.startswith(("r_", "l_", "term_", "termination_"))
+            assert not key.startswith(("max_", "min_", "screen_v2_", "leg_dc_", "leg_q_", "full_horizon_", "fall_"))
+        row = dict.fromkeys(keys, 0.0)
+        assert not any(_feet_of(row, suffix.lstrip("_")) for suffix in RAIL_SUFFIXES)
+        assert not any(_gate_progress_groups(keys).values())
+
+
+class TestTheTouchSharesOnARealEvaluation:
+    """The Velociraptor (no sole, no recorder) and the T. rex through their real eval envs."""
+
+    @staticmethod
+    def _spied(monkeypatch):
+        """Each ``_capture_touch`` call's arguments and the sensordata it saw, taken independently of the capture."""
+        calls = []
+        capture = StageAwareEvalCallback._capture_touch
+
+        def spy(self, env_index, step_index, done):
+            entry = self._touch_layouts[env_index]
+            calls.append((step_index, done, np.array(entry[0].data.sensordata[list(entry[2].addresses)])))
+            capture(self, env_index, step_index, done)
+
+        monkeypatch.setattr(StageAwareEvalCallback, "_capture_touch", spy)
+        return calls
+
+    def test_the_velociraptors_shares_are_its_window_ratios_and_reach_the_npz(self, tmp_path, monkeypatch):
+        import csv
+
+        from environments.shared.eval_diagnostics import EVAL_LEDGER_FIXED_COLUMNS, touch_pad_share_keys
+
+        calls = self._spied(monkeypatch)
+        callback, data, traces, settle, _hook = _real_evaluation(
+            VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, episodes=3
+        )
+        with open(tmp_path / "eval_episodes.csv", newline="") as handle:
+            reader = csv.DictReader(handle)
+            header, rows = list(reader.fieldnames or []), list(reader)
+        columns = list(callback.touch_share_columns)
+        assert traces == []  # no recorder: the shares need none
+        assert columns == [
+            f"{foot}_touch_share_{stem}" for foot in "rl" for stem in ("pad", "toe_d3", "toe_d4", "digits")
+        ]
+        assert header == [*EVAL_LEDGER_FIXED_COLUMNS, *columns] and len(rows) == 3
+        # An independent reduction of the readings the spy saw: the steps at or past settle, not the done step.
+        (_env, _model, layout, _index) = callback._touch_layouts[0]
+        episodes, window = [], []
+        for step_index, done, reading in calls:
+            if done:
+                episodes.append(layout.shares(np.sum(window, axis=0)))
+                window = []
+            elif step_index >= settle:
+                window.append(reading)
+        assert len(episodes) == 3
+        for row, expected in zip(rows, episodes):
+            assert row["cause"] == "truncated"
+            assert [float(row[column]) for column in columns] == pytest.approx(
+                [expected[column] for column in columns], abs=1e-12
+            )
+            for foot in "rl":
+                pad, digits = float(row[f"{foot}_touch_share_pad"]), float(row[f"{foot}_touch_share_digits"])
+                assert 0.0 < pad < 1.0 and pad + digits == pytest.approx(1.0, abs=1e-12)
+        assert tuple(key for key in data.files if key.startswith("touch_")) == touch_pad_share_keys(TOUCH_FEET)
+        pads = {foot: [float(row[f"{foot}_touch_share_pad"]) for row in rows] for foot in "rl"}
+        assert data["touch_pad_share_episodes"].tolist() == [3.0]
+        assert data["touch_pad_share_r_median"][0] == np.median(pads["r"])
+        assert data["touch_pad_share_lighter_min"][0] == min(min(pads["r"]), min(pads["l"]))
+        assert data["touch_pad_share_abs_r_minus_l_median"][0] == np.median(
+            np.abs(np.array(pads["r"]) - np.array(pads["l"]))
+        )
+
+    def test_the_tyrannosaurus_rexs_shares_come_last_and_name_no_other_column(self, tmp_path, monkeypatch):
+        import csv
+
+        from environments.shared.gait.morphology import Morphology
+        from environments.shared.reporting import training_history
+        from environments.shared.rollout_ledger import TouchLayout
+        from environments.shared.species_registry import env_class
+
+        callback, data, _traces, _settle, _hook = _real_evaluation(TYRANNOSAURUS_REX, tmp_path, monkeypatch)
+        with open(tmp_path / "eval_episodes.csv", newline="") as handle:
+            reader = csv.DictReader(handle)
+            header, rows = list(reader.fieldnames or []), list(reader)
+        env = env_class(TYRANNOSAURUS_REX)()
+        try:
+            expected = TouchLayout.from_morphology(env, Morphology.from_env(env.unwrapped, TYRANNOSAURUS_REX)).columns
+        finally:
+            env.close()
+        columns = list(callback.touch_share_columns)
+        assert tuple(columns) == expected and len(columns) == 10
+        assert header[-len(columns) :] == columns and header[-len(columns) - 1] == callback.body_columns[-1]
+        assert len(set(header)) == len(header)  # no clash with a posture, body or recorder-gated column
+        assert not [column for column in columns if column.endswith(RAIL_SUFFIXES)]
+        assert all(math.isfinite(float(row[column])) for row in rows for column in columns)
+        assert not set(columns) & set(training_history.reduced_columns(header))
+        assert not set(columns) & set(data.files)  # per-episode columns stay in the ledger
+        assert {key for key in data.files if key.startswith("touch_")} == set(
+            eval_diagnostics_module.touch_pad_share_keys(TOUCH_FEET)
+        )
+
+    def test_without_the_extensions_there_is_no_touch_share(self, tmp_path, monkeypatch):
+        pytest.importorskip("stable_baselines3")
+        monkeypatch.setattr(StageAwareEvalCallback, "report_extensions", False)
+        callback, data, _traces, _settle, _hook = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch)
+        assert callback.touch_share_columns == () and callback.__dict__.get("evaluations_touch_share") in (None, [])
+        assert not any(key.startswith("touch_") for key in data.files)

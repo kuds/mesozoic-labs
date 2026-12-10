@@ -4,6 +4,39 @@ The rollout diagnostics in :mod:`environments.shared.diagnostics` describe
 what the training workers are doing.  Plateau decisions belong here instead:
 they use deterministic evaluation episodes and the same configured metrics
 that define each curriculum stage.
+
+Touch shares (report-only, under :attr:`StageAwareEvalCallback.report_extensions`)
+-----------------------------------------------------------------------------------
+On a model whose feet have a touch layout
+(:class:`~environments.shared.rollout_ledger.TouchLayout`: one touch sensor
+on the foot's pad and at least one on a hinged digit, the T. rex and the
+Velociraptor), every evaluation episode gets the training ledger's touch
+shares, with no recorder (the Velociraptor's evaluation runs none):
+
+* ``eval_episodes.csv``: ``<label>_touch_share_<stem>`` per sensor of each
+  such foot (``pad``, then each digit's stem, ``toe_d3``), then
+  ``<label>_touch_share_digits``: the sensor's sum of post-step touch
+  readings over the post-settle window (the steps at or after
+  ``settle_steps``, the terminal reading excluded: at ``done`` the VecEnv
+  has already reset, so its data is the next episode's) over the sum of all
+  the foot's sensors over the same window, and the digits' sum likewise.
+  Dimensionless, in [0, 1], with no sign; NaN when the window is empty, the
+  foot's sum is not positive or the sensors could not be read.  The columns
+  come last, after the body columns.
+* ``gate_progress.npz``, per evaluation, over the episodes whose cause is
+  ``truncated`` (they reached the horizon) and whose ``pad`` share is finite
+  on every such foot: ``touch_pad_share_<label>_median`` (each foot's
+  median pad share), ``touch_pad_share_lighter_median`` and
+  ``touch_pad_share_lighter_min`` (per episode the smallest pad share over
+  the feet, then its median and its least value over the episodes),
+  ``touch_pad_share_abs_r_minus_l_median`` (only for feet labelled ``r``
+  and ``l``: the median of ``|r - l|`` of the pad shares) and
+  ``touch_pad_share_episodes`` (the count used).  The shares are NaN when no
+  episode qualifies (the count is then 0), and every key, the count too, is
+  NaN for an evaluation whose shares or causes were not captured.  The key
+  set is fixed by the feet, so every evaluation of a run carries it; none
+  ends in a per-foot rail suffix or starts with a foot label, and no gate,
+  plateau statistic or watch reads them.
 """
 
 from __future__ import annotations
@@ -47,8 +80,8 @@ TERMINATION_KEY_PREFIX = "termination_"
 #: columns follow, then the head posture and hip roll columns
 #: (:meth:`~environments.shared.gait.posture_telemetry.PostureLayout.columns`), then the body columns (commands,
 #: tail and body posture, energy, drift and slip, and the body's dynamics:
-#: :meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`), last
-#: (:meth:`StageAwareEvalCallback._ledger_rows`).
+#: :meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`), then the touch-share columns (the module
+#: docstring), last (:meth:`StageAwareEvalCallback._ledger_rows`).
 EVAL_LEDGER_FILENAME = "eval_episodes.csv"
 EVAL_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
     "evaluation",
@@ -63,6 +96,9 @@ EVAL_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
 #: The prefix of ``gate_progress.npz``'s in-training ``stance_quality/v2`` screen keys (and their TensorBoard
 #: namespace, ``screen_v2/``): deliberately not the recorded-history gate's ``stance_clean_count``.
 SCREEN_KEY_PREFIX = "screen_v2_"
+#: The prefix of ``gate_progress.npz``'s pad touch-share keys (the module docstring): no foot label first, so no
+#: reader that enumerates a foot's keys by its label takes one for a foot's.
+TOUCH_PAD_SHARE_PREFIX = "touch_pad_share_"
 #: The per-pad-foot fields the ledger keeps, in order (of the pad and roll-rail keys a foot has).
 _LEDGER_FOOT_FIELDS: tuple[str, ...] = (
     "sole_cop_fore_aft",
@@ -304,6 +340,24 @@ def screen_scalar_keys(thresholds: Any) -> tuple[str, ...]:
     return tuple(keys)
 
 
+def touch_pad_share_keys(labels: "tuple[str, ...]") -> tuple[str, ...]:
+    """``gate_progress.npz``'s pad touch-share keys for the feet *labels* (the module docstring), in order.
+
+    Each foot's median, the lighter pad's median and least value, the median
+    ``|r - l|`` when the feet include ``r`` and ``l``, then the count; none
+    without a foot.
+    """
+    if not labels:
+        return ()
+    prefix = TOUCH_PAD_SHARE_PREFIX
+    keys = [f"{prefix}{label}_median" for label in labels]
+    keys += [f"{prefix}lighter_median", f"{prefix}lighter_min"]
+    if "r" in labels and "l" in labels:
+        keys.append(f"{prefix}abs_r_minus_l_median")
+    keys.append(f"{prefix}episodes")
+    return tuple(keys)
+
+
 try:
     from stable_baselines3.common.callbacks import BaseCallback as _BaseCallback
     from stable_baselines3.common.callbacks import EvalCallback as _EvalCallback
@@ -408,7 +462,13 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     * the **mirror-even leg DC** beside the left-minus-right one
       (:func:`leg_dc_mean_degrees`), and the reward terms **split** into
       the full-horizon and the fallen episodes'
-      (:attr:`evaluations_reward_terms_split`).
+      (:attr:`evaluations_reward_terms_split`);
+    * the **touch shares** of each foot with a touch layout
+      (:attr:`touch_share_columns`, :attr:`evaluations_touch_share`; the
+      module docstring): one copy of the layout's ``sensordata`` entries
+      per post-settle step of each sub-env, summed per episode, with no
+      recorder, so a model whose evaluation runs none (the Velociraptor)
+      has them too.
 
     Each group is reduced in its own guard, after the pad capture's: a
     failure costs that group's values (NaN), never the pad and rail fields,
@@ -482,6 +542,13 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: resolved with the posture columns under :attr:`report_extensions`; ledger-only, after the posture columns, and
     #: empty when the model cannot be described or its evaluation runs no recorder.
     body_columns: tuple[str, ...] = ()
+    #: The touch-share columns of the model's episodes
+    #: (:attr:`~environments.shared.rollout_ledger.TouchLayout.columns`) and the labels of their feet, resolved with the
+    #: pad keys under :attr:`report_extensions`; ledger columns after the body columns, and the feet of
+    #: ``gate_progress.npz``'s :func:`touch_pad_share_keys`.  Empty when no foot has a touch layout or the model cannot
+    #: be described.
+    touch_share_columns: tuple[str, ...] = ()
+    touch_share_feet: tuple[str, ...] = ()
     _ledger: Any = None
     #: The ``CheckpointCallback``'s ``save_freq`` (already divided by ``n_envs``): ``eval_episodes.csv`` is
     #: rewritten on the calls a periodic checkpoint is saved on (this callback runs before the checkpoint's, so
@@ -556,6 +623,11 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         # Per sub-env, its PostureLayout and BodyLayout (None: not described), beside `_foot_setup`.
         self._posture_layouts: list[Any] = []
         self._body_layouts: list[Any] = []
+        # Per evaluation, each touch-share column's per-episode values (`touch_share_columns`), aligned with
+        # `evaluations_length` like the pad values; `{}` for a model with no touch layout.  Per sub-env, its
+        # (unwrapped env, its model, TouchLayout, sensordata index array), None when it is not read.
+        self.evaluations_touch_share: list[dict[str, list[float]]] = []
+        self._touch_layouts: list[Any] = []
         self._ledger = None
         if self.report_extensions:
             from .episode_ledger import EpisodeLedger
@@ -782,6 +854,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._resolve_balance(setup, pairs)
             self._resolve_posture(setup)
             self._resolve_body(setup)
+            self._resolve_touch(setup)
 
     def _warn_balance(self, message: str) -> None:
         """Warn once per callback that the balance and force fields read NaN, with the reason."""
@@ -918,6 +991,127 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
             layouts[index] = None
             self._warn_body("cannot describe a swapped evaluation model's body")
+
+    # ------------------------------------------------------------------ touch shares
+    def _warn_touch(self, message: str) -> None:
+        """Warn once per callback that the touch shares read NaN, with the reason."""
+        if not self.__dict__.get("_warned_touch", False):
+            self._warned_touch = True
+            logger.warning(
+                "Touch telemetry: %s; the touch-share columns and keys read NaN, or are left out when the model "
+                "cannot be described (every other field is unaffected).",
+                message,
+                exc_info=True,
+            )
+
+    @staticmethod
+    def _touch_entry(env: Any, morphology: Any) -> "tuple[Any, Any, Any, np.ndarray]":
+        """``(env, its model, TouchLayout, sensordata index array)`` for one unwrapped sub-env (may raise)."""
+        from .rollout_ledger import TouchLayout
+
+        layout = TouchLayout.from_morphology(env, morphology)
+        return env, env.model, layout, np.array(layout.addresses, dtype=np.int64)
+
+    def _resolve_touch(self, setup: "list[tuple[Any, Any, Any, Any]]") -> None:
+        """Each sub-env's touch layout and the run's :attr:`touch_share_columns` (empty when it cannot be described).
+
+        Needs no recorder and no foot key: the touch sensors are read off
+        ``data.sensordata``, so a model whose evaluation runs no recorder
+        (the Velociraptor) has them too.
+        """
+        try:
+            entries = [self._touch_entry(env, morphology) for env, _model, morphology, _pad in setup]
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            self._touch_layouts = []
+            self.touch_share_columns = ()
+            self.touch_share_feet = ()
+            self._warn_touch("cannot describe the evaluation env's touch sensors")
+            return
+        first = entries[0][2] if entries else None
+        columns = tuple(first.columns) if first is not None else ()
+        # Every sub-env runs the same model; one that names other columns is not read (NaN), never published.
+        self._touch_layouts = [entry if columns and entry[2].columns == columns else None for entry in entries]
+        self.touch_share_columns = columns
+        self.touch_share_feet = tuple(foot.label for foot in first.feet) if columns and first is not None else ()
+
+    def _begin_touch_capture(self) -> None:
+        """Start this evaluation's touch shares; a sub-env that swapped its model is described afresh (never raises).
+
+        A swapped model whose layout names other columns, or that cannot be
+        described, is not read for the rest of the run: its episodes read
+        NaN, so the key set the first evaluation fixed does not change.
+        """
+        columns = tuple(self.touch_share_columns or ())
+        self._current_eval_touch = {column: [] for column in columns}
+        self._touch_sums = {}
+        self._touch_failed = set()
+        layouts = self.__dict__.get("_touch_layouts") or []
+        if not columns or self.model_id is None:
+            return
+        for index, entry in enumerate(layouts):
+            if entry is None or entry[0].model is entry[1]:
+                continue
+            try:
+                from .gait.morphology import Morphology
+
+                fresh = self._touch_entry(entry[0], Morphology.from_env(entry[0], self.model_id))
+                layouts[index] = fresh if fresh[2].columns == columns else None
+            except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+                layouts[index] = None
+                self._warn_touch("cannot describe a swapped evaluation model's touch sensors")
+
+    def _capture_touch(self, env_index: int, step_index: int, done: bool) -> None:
+        """Add this step's post-step touch readings to the episode's window sums; at its end, keep its shares.
+
+        One copy of the layout's ``sensordata`` entries per step at or after
+        ``settle_steps``; ``data`` is looked up on every call, never cached.
+        The step that reports ``done`` is not read: the VecEnv has already
+        reset, so its data is the next episode's.  Each episode appends one
+        value per column, NaN when unmeasured (a read that raises costs that
+        episode, logged once), so every list stays aligned with the episode
+        lengths.  Never raises.
+        """
+        columns = tuple(self.touch_share_columns or ())
+        if not columns:
+            return
+        layouts = self.__dict__.get("_touch_layouts") or []
+        entry = layouts[env_index] if env_index < len(layouts) else None
+        sums_by_env = self.__dict__.setdefault("_touch_sums", {})
+        failed = self.__dict__.setdefault("_touch_failed", set())
+        if done:
+            sums = sums_by_env.pop(env_index, None)
+            values: dict[str, float] = {}
+            if entry is not None and sums is not None and env_index not in failed:
+                try:
+                    values = entry[2].shares(sums)
+                except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+                    self._warn_touch("an episode's touch shares could not be reduced")
+            failed.discard(env_index)
+            store = self.__dict__.setdefault("_current_eval_touch", {})
+            for column in columns:
+                store.setdefault(column, []).append(float(values.get(column, float("nan"))))
+            return
+        if entry is None or step_index < self.settle_steps or env_index in failed:
+            return
+        try:
+            reading = entry[0].data.sensordata[entry[3]]
+            sums = sums_by_env.get(env_index)
+            if sums is None:
+                sums_by_env[env_index] = np.asarray(reading, dtype=np.float64)  # a fancy index: already a copy
+            else:
+                sums += reading
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            failed.add(env_index)
+            sums_by_env.pop(env_index, None)
+            self._warn_touch(f"could not read evaluation env {env_index}'s touch sensors")
+
+    def _publish_touch_share(self) -> None:
+        """Append this evaluation's per-episode touch shares (``{}`` for a model with no touch layout)."""
+        current = self.__dict__.get("_current_eval_touch") or {}
+        self.__dict__.setdefault("evaluations_touch_share", []).append(
+            {column: list(values) for column, values in current.items()}
+        )
+        self._current_eval_touch = {}
 
     def _record_report_sites(self, recorder: Any, index: int) -> None:
         """Ask *recorder*, before it attaches, for what the posture and body columns read; never raises.
@@ -1422,6 +1616,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
         if self.report_extensions:
             self._capture_term_split(terms, env_index, bool(locals_["done"]))
+            self._capture_touch(env_index, step_index, bool(locals_["done"]))
 
     def _capture_term_split(self, terms: Mapping[str, float], env_index: int, done: bool) -> None:
         """Sum each episode's reward terms apart, and at its end add them to the full-horizon or the fallen sums.
@@ -1486,6 +1681,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self.__dict__.setdefault("evaluations_screen_v2", []).append(None)
             self.__dict__.setdefault("evaluations_actuator_force_frac", []).append([])
             self.__dict__.setdefault("evaluations_reward_terms_split", []).append({})
+            self.__dict__.setdefault("evaluations_touch_share", []).append({})
             if self.command_evaluation is not None:
                 # The plan's families, which a resume that keeps the run's seed rolled, so the series stays one
                 # label per return (evaluations.npz carries it, _persist_command_families);
@@ -1586,6 +1782,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 # noise, drawn every step, only while episode lengths agree: train_base.in_training_evaluation_seed).
                 self.eval_env.seed(self.evaluation_seed)
             self._begin_pad_capture()
+            if self.report_extensions:
+                self._begin_touch_capture()  # after the pad capture's, which resolves the touch layouts
 
         try:
             continue_training = super()._on_step()
@@ -1623,6 +1821,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._publish_actuator_force_frac()
                 self._publish_reward_terms_split()
                 self._publish_screen()
+                self._publish_touch_share()  # before the ledger, whose rows read it
                 self._publish_ledger()
 
         # After this call's evaluation, so a checkpoint saved on this call has its evaluation's rows on disk.
@@ -1759,17 +1958,19 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             )
 
     def _ledger_rows(self) -> list[dict[str, Any]]:
-        """This evaluation's ledger rows: outcomes, the screen, saturation, spawn, foot, balance, force, posture, body.
+        """This evaluation's ledger rows: outcomes, the screen, saturation, spawn, foot, balance, force, posture, body,
+        touch.
 
         Positionally aligned, as every per-episode series is: the outcome
         columns from ``evaluations_results[-1]``, ``evaluations_length[-1]``
         and the causes; the foot, balance and force columns from this
         evaluation's ``evaluations_foot_pad`` record; the screen,
         saturating-actuator, spawn, posture and body columns from the
-        ledger-only store.  The head posture and hip roll columns, then the
-        body columns, come last, so a ledger written before them keeps every
-        column where it was.  A column whose values are not one per episode
-        reads ``""``.
+        ledger-only store; the touch-share columns from this evaluation's
+        ``evaluations_touch_share`` record.  The head posture and hip roll
+        columns, then the body columns, then the touch-share columns, come
+        last, so a ledger written before them keeps every column where it
+        was.  A column whose values are not one per episode reads ``""``.
         """
         results = self.__dict__.get("evaluations_results") or []
         lengths = self.__dict__.get("evaluations_length") or []
@@ -1822,6 +2023,11 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         for key in tuple(self.posture_columns or ()) + tuple(self.body_columns or ()):
             if key in store:
                 columns[key] = aligned(store[key])
+        # Last, after every column above, and never over one of them.
+        touch = (self.__dict__.get("evaluations_touch_share") or [{}])[-1] or {}
+        for key in tuple(self.touch_share_columns or ()):
+            if key not in columns:
+                columns[key] = aligned(touch.get(key))
         return [{name: values[row] for name, values in columns.items()} for row in range(count)]
 
     def _publish_ledger(self) -> None:
@@ -2253,6 +2459,59 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
                 out[key] = float(failed)
         return out
 
+    def _touch_share_scalars(self, index: int) -> dict[str, float]:
+        """This evaluation's pad touch shares as ``gate_progress.npz`` scalars (:func:`touch_pad_share_keys`).
+
+        Only with the capture callback's extensions on and a foot with a touch
+        layout (its ``touch_share_feet``).  Over the episodes whose cause is
+        ``truncated`` and whose ``<label>_touch_share_pad`` is finite on every
+        such foot (the module docstring); every key, the count too, is NaN
+        when the evaluation's shares or causes were not captured one per
+        episode (a seeded evaluation, a failed capture).  Report-only: no
+        gate, plateau statistic or watch reads them.
+        """
+        if not self._extensions():
+            return {}
+        source = getattr(self, "eval_callback", None)
+        labels = tuple(getattr(source, "touch_share_feet", ()) or ())
+        keys = touch_pad_share_keys(labels)
+        if not keys:
+            return {}
+        from .rollout_ledger import PAD_STEM, TOUCH_SHARE_INFIX
+
+        prefix = TOUCH_PAD_SHARE_PREFIX
+        out = dict.fromkeys(keys, float("nan"))
+        try:
+            record = self._eval_series("evaluations_touch_share", index)
+            causes = self._eval_series("evaluations_termination_causes", index)
+            record = record if isinstance(record, Mapping) else {}
+            pads = [record.get(f"{label}{TOUCH_SHARE_INFIX}{PAD_STEM}") for label in labels]
+            if not causes or any(series is None or len(series) != len(causes) for series in pads):
+                return out
+            used = []
+            for episode, cause in enumerate(causes):
+                shares = [float(series[episode]) for series in pads]
+                if str(cause) == "truncated" and all(math.isfinite(share) for share in shares):
+                    used.append(shares)
+            out[f"{prefix}episodes"] = float(len(used))
+            if not used:
+                return out
+            shares_by_foot = np.asarray(used, dtype=np.float64)  # (episodes, feet)
+            for column, label in enumerate(labels):
+                out[f"{prefix}{label}_median"] = float(np.median(shares_by_foot[:, column]))
+            lighter = shares_by_foot.min(axis=1)
+            out[f"{prefix}lighter_median"] = float(np.median(lighter))
+            out[f"{prefix}lighter_min"] = float(lighter.min())
+            if f"{prefix}abs_r_minus_l_median" in out:
+                right, left = shares_by_foot[:, labels.index("r")], shares_by_foot[:, labels.index("l")]
+                out[f"{prefix}abs_r_minus_l_median"] = float(np.median(np.abs(right - left)))
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            if not self.__dict__.get("_warned_touch_scalars", False):
+                self._warned_touch_scalars = True
+                logger.warning("Touch telemetry: an evaluation's pad shares could not be reduced; NaN.", exc_info=True)
+            return dict.fromkeys(keys, float("nan"))
+        return out
+
     def _reward_term_split_scalars(self, index: int) -> dict[str, float]:
         """``full_horizon_term_<x>`` and ``fall_term_<x>`` per reward term of the evaluation (NaN: no such episode)."""
         if not self._extensions():
@@ -2447,6 +2706,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         for key, value in terminations.items():
             if math.isfinite(value):
                 self.logger.record(f"terminations/eval_{key[len(TERMINATION_KEY_PREFIX) :]}", value)
+        # Report-only, gate_progress.npz only: each pad's share of its foot's touch load on the episodes that stood.
+        touch = self._touch_share_scalars(index)
         self._record_gate_progress(
             index,
             full_horizon_fraction=panel.full_horizon_fraction,
@@ -2465,6 +2726,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             **terminations,
             **screen,
             **split,
+            **touch,
         )
         if not panel.n_duty_episodes:
             return

@@ -18,14 +18,22 @@ per training episode to ``<stage_dir>/train_episodes.csv``:
 * ``actuator_force_limited_fraction``: the window fraction of steps on which
   some force-limited actuator is at 0.99 of its limit or more, the
   evaluation key's definition (``balance_telemetry.actuator_limited_fraction``);
-* on a foot with a sole, one touch sensor on the sole's body and at least one
-  on a hinged digit (the T. rex), each sensor's share of the foot's summed
-  touch readings over the window, ``<label>_touch_share_pad``,
-  ``<label>_touch_share_<stem>`` per digit sensor (``r_toe_d2_touch`` ->
-  ``toe_d2``) and ``<label>_touch_share_digits``: the four-sensor proxy of the
-  whole-foot centre of pressure (R^2 0.91 against floor truth).  No column
-  ends in a foot rail's suffix (``_digit_share``): readers that enumerate
-  those take such a key for a foot.
+* on a foot with one touch sensor on its pad's body and at least one on a
+  hinged digit (:meth:`TouchLayout.from_morphology`: the T. rex's sole, and
+  the Velociraptor's metatarsal pad, which has no sole), each sensor's share
+  of the foot's summed touch readings over the window,
+  ``<label>_touch_share_pad``, ``<label>_touch_share_<stem>`` per digit
+  sensor (``r_toe_d2_touch`` -> ``toe_d2``) and
+  ``<label>_touch_share_digits`` (the digits' sum, so ``pad + digits`` is 1):
+  dimensionless, in [0, 1], and NaN when the foot's window sum is not
+  positive (no post-settle reading, or none loaded).  On the T. rex it is
+  the four-sensor proxy of the whole-foot centre of pressure (R^2 0.91
+  against floor truth); on the Velociraptor ``<label>_touch_share_pad`` is
+  the metatarsal pad's share of the foot's load, which matched the stance
+  report's floor-truth ``support_geom_share`` of the pad within 0.001 on
+  zero-action statues.  No column ends in a foot rail's suffix
+  (``_digit_share``): readers that enumerate those take such a key for a
+  foot.
 
 Per step it only copies raw ``mjData`` reads of each in-process env that is
 not done (``subtree_com`` and ``xquat`` of the root, the feet's reference
@@ -118,31 +126,49 @@ class TouchLayout:
     def from_morphology(cls, env: Any, morphology: Any) -> TouchLayout:
         """Classify each foot's touch sensors by the body of the sensor's site.
 
-        A sensor on the sole geom's body is the pad's; one on the body of a
-        hinged digit (a support geom with ``Morphology.support_geom_mtp >= 0``)
-        is a digit's; any other (a metatarsal sensor) is neither.  A foot
-        gets columns only when it has a sole (``sole_geom >= 0``: indexing
-        ``geom_bodyid[-1]`` would read the last geom's body), exactly one pad
-        sensor and at least one digit sensor: on this repository's models,
-        the T. rex only.
+        On a foot with a sole (``sole_geom >= 0``), a sensor on the sole
+        geom's body is the pad's and one on the body of a hinged digit (a
+        support geom with ``Morphology.support_geom_mtp >= 0``) is a digit's.
+        A foot without one has no MTP joint in the morphology (its rule
+        needs a sole), so its hinged digits are the support geoms that rule
+        accepts with another of the foot's support geoms standing in for the
+        sole (a capsule on a child body of that geom's body, joined to it by
+        exactly one hinge: the Velociraptor's digits III and IV on its
+        metatarsus); a sensor on such a digit's body is a digit's, and one on
+        the body of any of the foot's other support geoms (its metatarsal
+        pad) is the pad's.  Any other sensor (the Brachiosaurus's metatarsal
+        one) is neither.  A foot gets columns only when it has exactly one
+        pad sensor and at least one digit sensor: on this repository's
+        models, the T. rex and the Velociraptor.
         """
         import mujoco
+
+        from .floor_contact.morphology import _digit_mtp_joint
 
         model = getattr(env, "unwrapped", env).model
         touch = int(mujoco.mjtSensor.mjSENS_TOUCH)
         site = int(mujoco.mjtObj.mjOBJ_SITE)
         feet = []
         for index, foot in enumerate(morphology.feet):
-            if foot.sole_geom < 0:
-                continue
-            sole_body = int(model.geom_bodyid[foot.sole_geom])
-            digit_bodies = {
-                int(model.geom_bodyid[geom])
+            support = [
+                (int(geom), int(joint))
                 for geom, owner, joint in zip(
                     morphology.support_geom_ids, morphology.support_geom_foot, morphology.support_geom_mtp
                 )
-                if owner == index and joint >= 0
-            }
+                if owner == index
+            ]
+            if foot.sole_geom >= 0:
+                # Indexed only with a sole: geom_bodyid[-1] would read the last geom's body.
+                pad_bodies = {int(model.geom_bodyid[foot.sole_geom])}
+                digits_of = [geom for geom, joint in support if joint >= 0]
+            else:
+                digits_of = [
+                    geom
+                    for geom, joint in support
+                    if joint >= 0 or any(_digit_mtp_joint(model, geom, other) >= 0 for other, _j in support)
+                ]
+                pad_bodies = {int(model.geom_bodyid[geom]) for geom, _joint in support if geom not in digits_of}
+            digit_bodies = {int(model.geom_bodyid[geom]) for geom in digits_of}
             pads: list[tuple[str, int]] = []
             digits: list[tuple[str, int]] = []
             for name in foot.sensor_names:
@@ -155,7 +181,7 @@ class TouchLayout:
                     continue
                 body = int(model.site_bodyid[int(model.sensor_objid[sensor.id])])
                 address = int(model.sensor_adr[sensor.id])
-                if body == sole_body:
+                if body in pad_bodies:
                     pads.append((PAD_STEM, address))
                 elif body in digit_bodies:
                     digits.append((_sensor_stem(str(name), foot.label), address))
@@ -172,6 +198,25 @@ class TouchLayout:
     @property
     def addresses(self) -> tuple[int, ...]:
         return tuple(address for foot in self.feet for address in foot.addresses)
+
+    def shares(self, sums: np.ndarray) -> dict[str, float]:
+        """Each column's share from *sums*, the window sums of the readings at :attr:`addresses` (in that order).
+
+        Per foot, each sensor's sum over the foot's summed readings, then the
+        digits' together; NaN for every column of a foot whose sum is not
+        positive.  The training ledger's reduction, and the evaluation's
+        (``eval_diagnostics``).
+        """
+        out = {column: NAN for column in self.columns}
+        offset = 0
+        for foot in self.feet:
+            foot_sums = sums[offset : offset + len(foot.addresses)]
+            offset += len(foot.addresses)
+            total = float(foot_sums.sum())
+            if total > 0.0:
+                for column, value in zip(foot.columns, (*foot_sums, foot_sums[1:].sum())):
+                    out[column] = float(value) / total
+        return out
 
 
 def _sensor_stem(name: str, label: str) -> str:
@@ -224,15 +269,7 @@ def episode_columns(readings: np.ndarray, layout: _EnvLayout, *, settle_steps: i
         out["com_fore_aft_mean_m"] = float(com_ahead[window].mean())
         out["root_pitch_mean_deg"] = float(pitch[window].mean())
         out["actuator_force_limited_fraction"] = actuator_limited_fraction(force[window], layout.force_limits)
-        sums = touch[window].sum(axis=0)
-        offset = 0
-        for foot in layout.touch.feet:
-            foot_sums = sums[offset : offset + len(foot.addresses)]
-            offset += len(foot.addresses)
-            total = float(foot_sums.sum())
-            if total > 0.0:
-                for column, value in zip(foot.columns, (*foot_sums, foot_sums[1:].sum())):
-                    out[column] = float(value) / total
+        out.update(layout.touch.shares(touch[window].sum(axis=0)))
     return out
 
 

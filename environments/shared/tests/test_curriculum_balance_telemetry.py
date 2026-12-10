@@ -9,8 +9,8 @@ columns (commands, tail and body posture, energy, drift and slip, joint
 stops, centre of mass and centroidal momentum, base wrenches, head rate) and
 the recorder's site and body-dynamics captures behind them, the in-training
 v2 screen, the
-balance and force fields, the mirror-even leg DC, the reward-term split and
-the force matrix), the action-jerk reward key, the PostureTrend watch, the
+balance and force fields, the mirror-even leg DC, the reward-term split, the
+force matrix and the touch shares), the action-jerk reward key, the PostureTrend watch, the
 per-rollout episode and fall counts, the training-episode ledger, the
 policy probe (its forward pass of every rollout buffer's observations for
 the rollout clip shares included) and the checkpoint archive rule.  The
@@ -126,6 +126,8 @@ ADDED_GATE_PROGRESS_KEYS = frozenset(
     screen_v2_clean_count screen_v2_clean_lcb screen_v2_episodes screen_v2_hop_or_fall_episodes
     screen_v2_yaw0_bars_met shear_over_normal time_to_toe_min_s xcom_fore_aft_max_m xcom_heel_margin_min_m
     xcom_past_toe_fraction xcom_tip_margin_min_m xcom_toe_margin_mean_m xcom_toe_margin_min_m
+    touch_pad_share_abs_r_minus_l_median touch_pad_share_episodes touch_pad_share_l_median
+    touch_pad_share_lighter_median touch_pad_share_lighter_min touch_pad_share_r_median
     """.split()
 )
 
@@ -472,18 +474,22 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
 
 
 def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
-    """The body columns follow the posture columns; per evaluation, their command means and command jitter pool to
-    the evaluation's own action_dc_per_actuator and action_delta; nothing of them reaches gate_progress.npz or
-    progress.json, and the plain run (above) writes no ledger at all."""
+    """The body columns follow the posture columns, and the touch shares follow them (last); per evaluation, the
+    body columns' command means and command jitter pool to the evaluation's own action_dc_per_actuator and
+    action_delta; nothing of them reaches gate_progress.npz or progress.json, and the plain run (above) writes no
+    ledger at all."""
     full, _plain = trained
     with open(full / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         header, rows = list(reader.fieldnames or []), list(reader)
     first, last = header.index("neck_pitch_act_command_mean"), header.index("head_yaw_rate_rms_dps")
     body = header[first : last + 1]
-    assert last == len(header) - 1 and len(body) == 118 and header[first - 1] == "l_hip_roll_max_abs_deg"
+    touch = [
+        f"{foot}_touch_share_{stem}" for foot in ("r", "l") for stem in ("pad", "toe_d2", "toe_d3", "toe_d4", "digits")
+    ]
+    assert header[last + 1 :] == touch and len(body) == 118 and header[first - 1] == "l_hip_roll_max_abs_deg"
     gate = _keys(full / "gate_progress.npz")
-    assert not set(body) & set(gate)
+    assert not set(body) & set(gate) and not set(touch) & set(gate)
 
     def keys(value) -> set[str]:
         if isinstance(value, dict):

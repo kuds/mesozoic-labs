@@ -5,7 +5,8 @@ script (1,050 steps at a 300-step horizon; env 0 stands at zero action, env
 1 is pushed over after its 230th step), and the callback's rows are checked
 against reads taken directly from the same envs after every step, reduced
 with the per-sample ``heading_observation`` helpers.  The column set is
-checked on all six models, and the failure paths on the same envs.
+checked on every manifest model (the touch shares on the T. rex's sole and
+the Velociraptor's sole-less pad), and the failure paths on the same envs.
 """
 
 from __future__ import annotations
@@ -263,7 +264,32 @@ class TestTheRows:
         assert all(kwargs == {"exclude": ("stdout", "log")} for _value, kwargs in tags.values())
 
 
+VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
+#: Every manifest model's touch-share stems per foot: the T. rex's sole and digits II-IV, the Velociraptor's
+#: metatarsal pad (no sole) and its hinged digits III and IV; no other model has a pad sensor beside a digit one.
+TOUCH_STEMS = {
+    TYRANNOSAURUS_REX: ("pad", "toe_d2", "toe_d3", "toe_d4", "digits"),
+    VELOCIRAPTOR_MONGOLIENSIS: ("pad", "toe_d3", "toe_d4", "digits"),
+    ModelId("compsognathus_longipes", "anatomical"): (),
+    ModelId("compsognathus_longipes", "robot"): (),
+    ModelId("dibothrosuchus_elaphros", "anatomical"): (),
+    ModelId("brachiosaurus_altithorax", "anatomical"): (),
+    ModelId("triceratops_horridus", "robot"): (),
+    ModelId("allosaurus_fragilis", "anatomical"): (),
+}
+
+
 class TestTheColumnSet:
+    def test_the_touch_stems_cover_every_manifest_model(self):
+        """Every manifest model's layout (the Allosaurus's too: no force-limited actuator, so not run below)."""
+        from environments.shared.species_names import model_ids
+
+        assert set(TOUCH_STEMS) == set(model_ids())
+        for model_id, stems in TOUCH_STEMS.items():
+            layout, _names = _layout_of(model_id)
+            expected = [f"{label}_touch_share_{stem}" for label in ("r", "l") for stem in stems]
+            assert list(layout.touch.columns) == expected, model_id
+
     @pytest.mark.parametrize(
         "model_id",
         [
@@ -271,13 +297,13 @@ class TestTheColumnSet:
             ModelId("compsognathus_longipes", "anatomical"),
             ModelId("compsognathus_longipes", "robot"),
             ModelId("dibothrosuchus_elaphros", "anatomical"),
-            ModelId("velociraptor_mongoliensis", "anatomical"),
+            VELOCIRAPTOR_MONGOLIENSIS,
             ModelId("brachiosaurus_altithorax", "anatomical"),
             ModelId("triceratops_horridus", "robot"),
         ],
         ids=str,
     )
-    def test_the_touch_shares_exist_on_the_tyrannosaurus_rex_only(self, model_id, tmp_path):
+    def test_the_touch_shares_exist_on_the_tyrannosaurus_rex_and_the_velociraptor(self, model_id, tmp_path):
         from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS
 
         vec = _vec_env(model_id, n_envs=1, horizon=6)
@@ -297,11 +323,128 @@ class TestTheColumnSet:
                 for stem in ("pad", "toe_d2", "toe_d3", "toe_d4", "digits")
             ]
         else:
-            assert touch == []
+            assert touch == [f"{label}_touch_share_{stem}" for label in ("r", "l") for stem in TOUCH_STEMS[model_id]]
         assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch]
         assert not [column for column in header if column.endswith("_digit_share")]  # a foot rail's suffix
         assert len(rows) == 1 and math.isfinite(float(rows[0]["actuator_force_limited_fraction"]))
         assert math.isfinite(float(rows[0]["com_fore_aft_mean_m"]))
+
+
+def _layout_of(model_id):
+    """The model's ``_EnvLayout`` (the callback's own description), and the touch sensors' names by address."""
+    vec = _vec_env(model_id, n_envs=1, horizon=6)
+    try:
+        callback, _model = _callback(vec, model_id=model_id)
+        env = vec.venv.envs[0].unwrapped
+        layout = callback._layout_of(env)
+        model = env.model
+        names = {int(model.sensor_adr[sensor]): str(model.sensor(sensor).name) for sensor in range(model.nsensor)}
+    finally:
+        vec.close()
+    return layout, names
+
+
+def _legacy_touch_columns(readings, layout, *, settle_steps):
+    """The touch-share reduction as it stood before sole-less feet had a layout, verbatim (the identity check)."""
+    n_feet = len(layout.sites)
+    start = 7 + 3 * n_feet
+    touch = readings[:, start : start + len(layout.touch.addresses)]
+    out = {}
+    if readings.shape[0] > settle_steps:
+        sums = touch[slice(int(settle_steps), None)].sum(axis=0)
+        offset = 0
+        for foot in layout.touch.feet:
+            foot_sums = sums[offset : offset + len(foot.addresses)]
+            offset += len(foot.addresses)
+            total = float(foot_sums.sum())
+            if total > 0.0:
+                for column, value in zip(foot.columns, (*foot_sums, foot_sums[1:].sum())):
+                    out[column] = float(value) / total
+    return out
+
+
+class TestTheTouchLayout:
+    """Which sensor is a foot's pad and which a digit's, with a sole (the T. rex) and without one (the Velociraptor)."""
+
+    def test_the_tyrannosaurus_rex_keeps_its_sensors_columns_and_values(self):
+        from environments.shared.rollout_ledger import episode_columns
+
+        layout, names = _layout_of(TYRANNOSAURUS_REX)
+        touch = layout.touch
+        assert [(foot.label, foot.stems) for foot in touch.feet] == [
+            ("r", ("pad", "toe_d2", "toe_d3", "toe_d4")),
+            ("l", ("pad", "toe_d2", "toe_d3", "toe_d4")),
+        ]
+        assert [names[address] for address in touch.addresses] == [
+            f"{label}_{name}_touch" for label in ("r", "l") for name in ("foot", "toe_d2", "toe_d3", "toe_d4")
+        ]
+        # The reduction, now shared with the evaluation, gives the same floats bit for bit; a foot with no load in
+        # its window reads NaN.
+        rng = np.random.default_rng(3)
+        readings = rng.uniform(0.0, 50.0, size=(40, layout.width))
+        start = 7 + 3 * len(layout.sites)
+        readings[:, start + 4 : start + 8] = 0.0  # the left foot's four sensors
+        out = episode_columns(readings, layout, settle_steps=12)
+        legacy = _legacy_touch_columns(readings, layout, settle_steps=12)
+        assert set(legacy) == {column for column in touch.columns if column.startswith("r_")}
+        assert all(out[column] == value for column, value in legacy.items())
+        assert all(math.isnan(out[column]) for column in touch.columns if column.startswith("l_"))
+        shares = touch.shares(readings[12:, start : start + 8].sum(axis=0))
+        assert list(shares) == list(touch.columns)
+        assert all(shares[column] == value for column, value in legacy.items())
+
+    def test_a_sole_less_foot_takes_its_pad_and_digits_from_its_hinges(self):
+        """The Velociraptor's morphology names no MTP joint (its rule needs a sole), so the layout finds the hinges.
+
+        Digits III and IV are capsules on children of the metatarsus, each on one hinge; the metatarsal pad's sensor
+        (``r_foot_touch``) sits on the metatarsus, the pad capsule's body.
+        """
+        from environments.shared.gait.morphology import Morphology
+
+        layout, names = _layout_of(VELOCIRAPTOR_MONGOLIENSIS)
+        touch = layout.touch
+        assert [(foot.label, foot.stems) for foot in touch.feet] == [
+            ("r", ("pad", "toe_d3", "toe_d4")),
+            ("l", ("pad", "toe_d3", "toe_d4")),
+        ]
+        assert [names[address] for address in touch.addresses] == [
+            f"{label}_{name}_touch" for label in ("r", "l") for name in ("foot", "toe_d3", "toe_d4")
+        ]
+        vec = _vec_env(VELOCIRAPTOR_MONGOLIENSIS, n_envs=1, horizon=6)
+        try:
+            morphology = Morphology.from_env(vec.venv.envs[0].unwrapped, VELOCIRAPTOR_MONGOLIENSIS)
+        finally:
+            vec.close()
+        assert all(foot.sole_geom < 0 for foot in morphology.feet)
+        assert set(morphology.support_geom_mtp) == {-1}
+        assert morphology.support_geom_names[:3] == ("r_mtp_pad", "r_toe_d3_geom", "r_toe_d4_geom")
+
+    def test_the_velociraptors_shares_are_window_ratios_of_its_sensor_readings(self, tmp_path):
+        vec = _vec_env(VELOCIRAPTOR_MONGOLIENSIS, n_envs=1)
+        try:
+            callback, model = _callback(vec, tmp_path, model_id=VELOCIRAPTOR_MONGOLIENSIS)
+            finished = _run(vec, callback, model, steps=2 * HORIZON + 1, push_env=None)
+        finally:
+            vec.close()
+        touch = callback._layouts[0].touch
+        assert touch.columns == tuple(
+            f"{label}_touch_share_{stem}" for label in "rl" for stem in TOUCH_STEMS[VELOCIRAPTOR_MONGOLIENSIS]
+        )
+        rows = [
+            {column: callback.ledger.column(column)[row] for column in touch.columns} for row in range(len(finished[0]))
+        ]
+        assert len(rows) == 2
+        for row, (reads, info) in zip(rows, finished[0]):
+            assert info.get("TimeLimit.truncated")  # the statue stands
+            sums = np.sum([read["touch"] for read in reads[SETTLE:]], axis=0)
+            offset = 0
+            for foot in touch.feet:
+                foot_sums = sums[offset : offset + len(foot.addresses)]
+                offset += len(foot.addresses)
+                expected = [*(foot_sums / foot_sums.sum()), foot_sums[1:].sum() / foot_sums.sum()]
+                shares = [row[column] for column in foot.columns]
+                assert shares == pytest.approx(expected, abs=1e-12)
+                assert 0.0 < shares[0] < 1.0 and shares[0] + shares[-1] == pytest.approx(1.0, abs=1e-12)
 
 
 class TestFailuresCostTheTelemetryOnly:
@@ -407,6 +550,41 @@ class TestTheFileAndTheResume:
             vec.close()
         with open(tmp_path / "train_episodes.csv", newline="", encoding="utf-8") as handle:
             assert [int(row["timesteps"]) for row in csv.DictReader(handle)] == [5, 10, 17]
+
+    def test_a_velociraptor_resume_from_a_file_without_touch_shares_keeps_its_rows(self, tmp_path):
+        """A prior session's file from before the Velociraptor had touch shares seeds; its rows read empty there."""
+        from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS
+
+        vec = _vec_env(VELOCIRAPTOR_MONGOLIENSIS, n_envs=1, horizon=5)
+        try:
+            first, model = _callback(vec, tmp_path, model_id=VELOCIRAPTOR_MONGOLIENSIS, settle=0)
+            _run(vec, first, model, steps=20, push_env=None, parallel=False)
+            path = tmp_path / "train_episodes.csv"
+            with open(path, newline="", encoding="utf-8") as handle:
+                prior = list(csv.DictReader(handle))
+            with open(path, "w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(TRAIN_LEDGER_FIXED_COLUMNS), extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(prior)
+            second, model = _callback(vec, tmp_path, model_id=VELOCIRAPTOR_MONGOLIENSIS, settle=0)
+            assert second.seed_prior_record(tmp_path, max_timesteps=12) == 2
+            model.num_timesteps = 12
+            _run(vec, second, model, steps=5, push_env=None, parallel=False)
+            summary = second.summary(timesteps=17)
+        finally:
+            vec.close()
+        touch = second._layouts[0].touch.columns
+        with open(path, newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            header, rows = list(reader.fieldnames or []), list(reader)
+        assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch] and len(touch) == 8
+        assert [int(row["timesteps"]) for row in rows] == [5, 10, 17]
+        assert [{column: row[column] for column in TRAIN_LEDGER_FIXED_COLUMNS} for row in rows[:2]] == [
+            {column: row[column] for column in TRAIN_LEDGER_FIXED_COLUMNS} for row in prior[:2]
+        ]
+        assert all(row[column] == "" for row in rows[:2] for column in touch)
+        assert all(0.0 <= float(rows[2][column]) <= 1.0 for column in touch)
+        assert summary["touch_shares"]["r"]["pad"] == float(rows[2]["r_touch_share_pad"])
 
     def test_the_summary_covers_its_window_and_the_session(self, scripted):
         callback, _finished, rows = scripted
