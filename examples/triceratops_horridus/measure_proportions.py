@@ -11,7 +11,24 @@ import numpy as np
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from environments.shared.surface_bounds import skin_bounds
+from environments.shared.surface_bounds import mesh_points, skin_bounds
+
+
+def deformed_skins(model, data):
+    """Yield name, world vertices and local triangle indices of each visible skin."""
+    if not model.nskin:
+        return
+    scene = mujoco.MjvScene(model, maxgeom=model.ngeom + model.nskin + 100)
+    mujoco.mjv_updateScene(
+        model, data, mujoco.MjvOption(), None, mujoco.MjvCamera(), mujoco.mjtCatBit.mjCAT_DYNAMIC, scene
+    )
+    for geom in scene.geoms[: scene.ngeom]:
+        if geom.objtype == mujoco.mjtObj.mjOBJ_SKIN and geom.rgba[3] > 0:
+            i = geom.objid
+            start = scene.skinvertadr[i]
+            vertices = scene.skinvert.reshape(-1, 3)[start : start + scene.skinvertnum[i]]
+            first = model.skin_faceadr[i]
+            yield model.skin(i).name, vertices, model.skin_face[first : first + model.skin_facenum[i]]
 
 
 def measurements(path):
@@ -20,8 +37,36 @@ def measurements(path):
     mujoco.mj_forward(model, data)
     skin = {model.geom(i).name: skin_bounds(model, data, i) for i in np.flatnonzero(model.geom_group == 2)}
     beak = skin["rostral_beak"][1, 0]
-    tail_tip = skin["tail_skin_3"][0, 0]
+    shoulder = data.body("left_fore_upper").xpos
+    hip = data.body("left_hind_upper").xpos
+    tail_base = data.body("caudals_1").xpos[0]
+    axial_points = None
+    for name, points, _ in deformed_skins(model, data):
+        skin[name] = np.array([points.min(axis=0), points.max(axis=0)])
+        if name == "axial_hide":
+            axial_points = points
+    if axial_points is None:
+        tail_tip = skin["tail_skin_3"][0, 0]
+        tail_low = min(v[0, 2] for k, v in skin.items() if k.startswith("tail_skin"))
+        rib_width = skin["ribcage_skin"][1, 1] - skin["ribcage_skin"][0, 1]
+    else:
+        tail = axial_points[axial_points[:, 0] <= tail_base]
+        trunk = axial_points[(hip[0] <= axial_points[:, 0]) & (axial_points[:, 0] <= shoulder[0])]
+        tail_tip = tail[:, 0].min()
+        tail_low = tail[:, 2].min()
+        rib_width = np.ptp(trunk[:, 1])
     frill = skin["parietosquamosal_frill"]
+
+    horn_tips = []
+    for side in ("left", "right"):
+        points = mesh_points(model, data, model.geom(f"{side}_brow_horn").id)
+        horn_tips.append(points[points[:, 0].argmax()])
+    beak_points = mesh_points(model, data, model.geom("rostral_beak").id)
+    beak_point = beak_points[beak_points[:, 0].argmax()]
+    plate_points = mesh_points(model, data, model.geom("parietosquamosal_frill").id)
+    frill_chord = np.linalg.norm(plate_points - beak_point, axis=1).max()
+    frill_width = frill[1, 1] - frill[0, 1]
+    skull_span = beak - frill[0, 0]
 
     def joint_span(first, last):
         return np.linalg.norm(data.body(first).xpos - data.body(last).xpos)
@@ -32,10 +77,21 @@ def measurements(path):
     return {
         "Full visible span (including horn sheaths)": surface_bounds[:, 1, 0].max() - surface_bounds[:, 0, 0].min(),
         "Body, beak to tail tip (horizontal)": beak - tail_tip,
-        "Skull, beak to rear of frill (horizontal)": beak - frill[0, 0],
+        "Skull, beak to rear of frill (horizontal)": skull_span,
+        "Beak tip to farthest frill plate vertex (3-D)": frill_chord,
+        "Maximum frill plate width": frill_width,
+        "Frill width / beak to frill chord (ratio)": frill_width / frill_chord,
+        "Frill width / projected skull length (ratio)": frill_width / skull_span,
+        "Brow sheath tip separation (transverse)": abs(horn_tips[0][1] - horn_tips[1][1]),
+        "Brow sheath foremost point beyond beak": horn_tips[0][0] - beak,
+        "Nasal sheath vertical extent": np.ptp(skin["nasal_horn"][:, 2]),
+        "Brow bony core axis (capsule centre line)": 2 * model.geom("left_supraorbital_core").size[1],
+        "Nasal bony core axis (capsule centre line)": 2 * model.geom("nasal_core").size[1],
+        "Shoulder socket height above floor": shoulder[2],
+        "Hip socket height above floor": hip[2],
         "Tail, first caudal pivot to tip (horizontal)": data.body("caudals_1").xpos[0] - tail_tip,
         "Shoulder to hip (3-D socket centres)": joint_span("left_fore_upper", "left_hind_upper"),
-        "Maximum ribcage width": skin["ribcage_skin"][1, 1] - skin["ribcage_skin"][0, 1],
+        "Maximum ribcage width": rib_width,
         "Frill top above floor": frill[1, 2],
         "Humerus (pivot span)": joint_span("left_fore_upper", "left_fore_lower"),
         "Forearm (pivot span)": joint_span("left_fore_lower", "left_fore_manus"),
@@ -51,7 +107,8 @@ def measurements(path):
         "Fore contact pad envelope, width": fore[:, 1, 1].max() - fore[:, 0, 1].min(),
         "Hind contact pad envelope, length": hind[:, 1, 0].max() - hind[:, 0, 0].min(),
         "Hind contact pad envelope, width": hind[:, 1, 1].max() - hind[:, 0, 1].min(),
-        "Lowest tail surface above ground": min(v[0, 2] for k, v in skin.items() if k.startswith("tail_skin")),
+        "Lowest tail surface above ground": tail_low,
+        "Animal mass (kg)": model.body("trunk").subtreemass.item(),
     }
 
 
@@ -59,4 +116,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path, nargs="?", default=Path(__file__).with_name("anatomical.xml"))
     for label, value in measurements(parser.parse_args().model).items():
-        print(f"{label:46} {value:6.3f} m")
+        unit = "" if label.endswith(("(kg)", "(ratio)")) else " m"
+        print(f"{label:46} {value:7.3f}{unit}")

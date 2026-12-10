@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The [adult Triceratops review](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) compares the skull,
+  limbs and skin with identified specimens. Matched views and a continuous stand-to-walk replay accompany
+  the sustained stance, randomized starts, level walk and steering trials.
+
 - The [Dibothrosuchus review](docs/reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md) compares the model with the
   referred Yunnan skeleton, corrects the skull width, frontal ridges and cervical armor, and follows the neck and tail through
   a continuous stand-to-walk replay. Matched renders, measured foot contacts and separate speed and steering

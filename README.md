@@ -62,11 +62,11 @@ reconstruction built from specimen measurements. It stands and walks with a scri
 policy. To watch it on a machine with a display, run `python -m examples.stegosaurus_stenops` from the repository
 root.
 
-The [adult Triceratops anatomical study](examples/triceratops_horridus/README.md) compares the revised body and feet
-with the original design and reports measured balance, footfalls and slip during a free-standing reference walk. It
-stays outside the table; the Triceratops row is the 60 cm robot (`triceratops_horridus/robot`), the first model to
-train with the shared servo delay, per-episode physics randomisation and sensor noise
-([its README](environments/triceratops_horridus/README.md)).
+The full-size adult *Triceratops horridus* walked 24.90 m in 96 s under scripted control. Its anatomical review
+compares the skull, limb proportions and mass with identified specimens and includes matched views and a
+continuous replay with measured foot contacts. The Triceratops entry in the table describes the separate 60 cm
+training robot. [Adult review and replay](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) ·
+[Robot training environment](environments/triceratops_horridus/README.md)
 
 ### Marine animal examples
 

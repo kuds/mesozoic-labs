@@ -20,7 +20,11 @@ CONTROL_DT = 0.01
 class ReferenceWalk:
     """Reference walking through the sixteen limb motors, with optional terrain and turning."""
 
-    def __init__(self, model, terrain=None):
+    def __init__(self, model, terrain=None, *, start_time=0.0):
+        """Start gait time at start_time for a walk following a stationary hold."""
+        if not np.isfinite(start_time) or start_time < 0:
+            raise ValueError("Start time must be finite and nonnegative")
+        self.start_time = start_time
         self.model = model
         self.terrain = terrain
         self.path_xy = None
@@ -84,7 +88,7 @@ class ReferenceWalk:
         self.last_time = data.time
         # Ease into and out of a bend so a mid-stance foot does not jump to a new target.
         self.applied_curvature += min(elapsed / 0.35, 1.0) * (curvature - self.applied_curvature)
-        t = max(0.0, data.time - 0.8)
+        t = max(0.0, data.time - self.start_time - 0.8)
         amplitude = min(t / 0.6, 1.0)
         phase = (t / PERIOD - TOUCHDOWN) % 1.0
         swing = np.clip((phase - DUTY) / (1.0 - DUTY), 0.0, 1.0)

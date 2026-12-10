@@ -11,10 +11,11 @@ from tempfile import TemporaryDirectory
 
 import mujoco
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 from environments.dibothrosuchus_elaphros.scripts.measure_anatomy import section
 from environments.shared.paths import REPOSITORY_ROOT
+from environments.shared.review_media import HEIGHT, WIDTH, plate, write_replay
 
 SPECIES = Path(__file__).resolve().parents[1]
 MODEL = SPECIES / "anatomical/assets/dibothrosuchus_elaphros_anatomical.xml"
@@ -22,16 +23,6 @@ BASE = "a9344c940562a17108bf7ddb4d0d84f2b7db32ea"
 VIDEOS = REPOSITORY_ROOT / "website/static/videos"
 STEM = "dibothrosuchus_elaphros_anatomical_reference_walk"
 VIEWS = {"Side": (90, 0, 1.94), "Front": (180, -2, 1.85), "Three-quarter": (125, -12, 2.0)}
-WIDTH, HEIGHT, FPS = 800, 400, 25
-FOOT_ROWS = [("Left hind", "LH"), ("Left fore", "LF"), ("Right hind", "RH"), ("Right fore", "RF")]
-PAPER, INK, ACCENT = "#f6f6f0", "#26332f", "#267460"
-
-
-def font(size):
-    try:
-        return ImageFont.truetype("DejaVuSans.ttf", size)
-    except OSError:
-        return ImageFont.load_default(size=size)
 
 
 def studio(model):
@@ -72,22 +63,6 @@ def frame(renderer, data, options, view, shadows, lookat=None):
 def pose(model, data, qpos):
     data.qpos[:] = qpos
     mujoco.mj_forward(model, data)
-
-
-def plate(title, columns, rows):
-    """Each row contains a pair of registered images captured at the same instant."""
-    margin, gutter, header, label = 16, 8, 79, 29
-    sheet = Image.new("RGB", (2 * WIDTH + 2 * margin + gutter, header + len(rows) * (HEIGHT + label) + margin), PAPER)
-    draw = ImageDraw.Draw(sheet)
-    draw.text((margin, 8), title, fill=INK, font=font(25))
-    for i, name in enumerate(columns):
-        draw.text((margin + i * (WIDTH + gutter), 46), name, fill=ACCENT, font=font(19))
-    for j, (name, pair) in enumerate(rows):
-        top = header + j * (HEIGHT + label)
-        draw.text((margin, top), name, fill=INK, font=font(16))
-        for i, photo in enumerate(pair):
-            sheet.paste(photo, (margin + i * (WIDTH + gutter), top + label))
-    return sheet
 
 
 def skin_clearance(model, trace):
@@ -192,90 +167,25 @@ def review_plates(trace, model, out):
     )
 
 
-def contact_panel(trace):
-    """Rasterize the entire measured contact record independently of video frame rate."""
-    time, feet = trace["time"], trace["feet"].tolist()
-    panel = Image.new("RGB", (WIDTH, 160), PAPER)
-    draw = ImageDraw.Draw(panel)
-    x0, x1 = 124, WIDTH - 16
-    draw.text((14, 6), "Measured foot contact   ·   mean normal load > 1% of body weight", font=font(16), fill=INK)
-    times = np.linspace(time[0], time[-1], x1 - x0 + 1)
-    indices = np.minimum(np.searchsorted(time, times), len(time) - 1)
-    for i, (label, limb) in enumerate(FOOT_ROWS):
-        y = 36 + i * 25
-        draw.text((14, y - 3), label, fill=INK, font=font(15))
-        draw.rectangle((x0, y, x1, y + 13), fill="#d9dfd7")
-        for col in np.flatnonzero(trace["contacts"][indices, feet.index(limb)]):
-            draw.line((x0 + col, y, x0 + col, y + 13), fill=ACCENT)
-    for t in range(0, int(time[-1]) - 1, 5):
-        x = x0 + round((x1 - x0) * t / time[-1])
-        draw.text((x, 135), f"{t} s", font=font(13), fill=INK)
-    draw.text((x1, 135), f"{time[-1]:.1f} s", anchor="ra", font=font(13), fill=INK)
-    return panel, x0, x1
-
-
 def replay(trace, model, destination, poster):
-    times = trace["time"]
     options = studio(model)
     data = mujoco.MjData(model)
-    panel, x0, x1 = contact_panel(trace)
-    dims = (WIDTH, HEIGHT + panel.height)
-    command = [
-        "ffmpeg",
-        "-loglevel",
-        "error",
-        "-y",
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgb24",
-        "-s",
-        f"{dims[0]}x{dims[1]}",
-        "-r",
-        str(FPS),
-        "-i",
-        "-",
-        "-an",
-        "-c:v",
-        "libx264",
-        "-crf",
-        "20",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        str(destination),
-    ]
-    title_font = font(18)
-    order = [trace["feet"].tolist().index(limb) for _, limb in FOOT_ROWS]
-    with (
-        mujoco.Renderer(model, height=HEIGHT, width=WIDTH) as renderer,
-        subprocess.Popen(command, stdin=subprocess.PIPE) as encoder,
-    ):
-        with encoder.stdin:
-            for t in np.arange(0, times[-1], 1 / FPS):
-                # Use the nearest actual sample (never interpolate across touchdowns).
-                idx = int(np.argmin(np.abs(times - t)))
-                pose(model, data, trace["qpos"][idx])
-                photo = frame(renderer, data, options, VIEWS["Three-quarter"], shadows=True)
-                page = Image.new("RGB", dims, PAPER)
-                page.paste(photo)
-                page.paste(panel, (0, HEIGHT))
-                draw = ImageDraw.Draw(page)
-                cursor = x0 + round((x1 - x0) * (times[idx] - times[0]) / (times[-1] - times[0]))
-                draw.line((cursor, HEIGHT + 29, cursor, HEIGHT + 126), fill="#a4311f", width=3)
-                for i, loaded in enumerate(trace["contacts"][idx, order]):
-                    y = HEIGHT + 36 + 25 * i
-                    draw.ellipse((97, y, 110, y + 13), fill=ACCENT if loaded else PAPER, outline=ACCENT)
-                phase = "Stand" if times[idx] < float(trace["walk_start_s"]) else "Reference walk"
-                label = f"{phase}   /   {times[idx]:5.2f} s"
-                draw.rectangle((10, 10, 25 + draw.textlength(label, font=title_font), 42), fill=PAPER)
-                draw.text((17, 14), label, font=title_font, fill=INK)
-                if t == 0:
-                    page.save(poster, quality=90)
-                encoder.stdin.write(page.tobytes())
-        if encoder.wait():
-            raise RuntimeError("FFmpeg failed to encode the stand-to-walk replay")
+    order = [trace["feet"].tolist().index(limb) for limb in ("LH", "LF", "RH", "RF")]
+    with mujoco.Renderer(model, height=HEIGHT, width=WIDTH) as renderer:
+
+        def render_sample(index):
+            pose(model, data, trace["qpos"][index])
+            return frame(renderer, data, options, VIEWS["Three-quarter"], shadows=True)
+
+        write_replay(
+            trace["time"],
+            trace["contacts"][:, order],
+            float(trace["walk_start_s"]),
+            render_sample,
+            destination,
+            "Measured foot contact   ·   mean normal load > 1% of body weight",
+            poster,
+        )
 
 
 def main():

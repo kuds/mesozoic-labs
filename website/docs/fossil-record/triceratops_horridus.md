@@ -7,7 +7,11 @@ The articulated skeleton nicknamed “Horridus” preserves the skull and limbs 
 
 ## Reconstructing the model
 
-Rotate the adult to a side view to see the forward sweep of the brow horns, then look from above to see how the frill overlaps the neck. The model spans 7.19 m from horn sheath to tail tip in its standing pose. The lab reconstructed the horn sheaths, skin colour and muscle outlines around the skeleton. The 60 cm robot and the earlier 75 cm concept use engineered joints and feet. Those two sizes give the design heights at the frill. [Adult model measurements and anatomical sources](https://github.com/kuds/mesozoic-labs/blob/main/examples/triceratops_horridus/README.md)
+The model has a short nasal horn and an elongated snout. The type specimen YPM 1820 preserves the nasal horn core. Other *T. horridus* skulls show how much brow-horn length can vary. The profile of a keratin sheath extending beyond the bone requires reconstruction. [Hatcher, Marsh & Lull (1907), p. 122](https://archive.org/details/ceratopsia00hatc/page/122/mode/1up) · [Scannella et al. (2014), figs. 1–2](https://pmc.ncbi.nlm.nih.gov/articles/PMC4104892/)
+
+Fossil skin gives a more precise guide to the flank. HMNS PV.1506 preserves polygonal scales with larger raised scales among them. Only a patch survives, so the extent of this pattern, the pigmentation and the sheen of the hide are choices in the reconstruction. [Bell et al. (2022), fig. 9k](https://pmc.ncbi.nlm.nih.gov/articles/PMC9374759/)
+
+At the neutral stance the shoulder joint is 1.61 m above the floor and the hip is 2.03 m. These heights depend on how the limbs are posed. The 5,936 kg assigned to the model is lower than the 7,400 kg limb-based estimate for *T. horridus* NSM PV 20379. The 60 cm and 75 cm dimensions used for the lab’s robots give their design heights at the frill. [Campione & Evans (2012), table 6](https://pmc.ncbi.nlm.nih.gov/articles/PMC3403949/) · [Anatomical measurements and walking trials](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)
 
 [Explore the anatomical model and robot designs](/animals/triceratops) · [Open the training robot](/animals/triceratops_horridus)
 
