@@ -3200,7 +3200,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `--retrain-from locomote`, `--override hold.…`.
   - Behavior runs write `mesozoic.behavior-run/v4`. The README's GIF is
     `results/velociraptor_mongoliensis/anatomical/ppo/hold.gif`.
-  - Digest lines moved: 3 task (the recover stages), 9 gate, all 38 `stage_config_view`, all 88 behavior recipe and
+  - Digest lines moved: 3 task (the recover stages), 10 gate, all 42 `stage_config_view`, all 99 behavior recipe and
     both recovery calibration files. No plant, hyperparameter or behavior task digest moved.
 - **Four digest lines moved: the brachiosaurus and dibothrosuchus walks'
   `stage_config_view_sha256` (PPO and SAC)** (decision D-D65).

@@ -1461,10 +1461,12 @@ Compsognathus anatomical `67cdf03c` → `0738056f` and robot `f65caef8` →
 `952745e9`; the gate digests of the other hold stages declaring a renamed
 kind, Allosaurus `264a3bff` → `52585349`, Compsognathus anatomical
 `4df04357` → `a6f38946` and robot `62930e3f` → `c1844777`, Triceratops
-`182fd039` → `7a128e9f` and Velociraptor `3db02ead` → `091a95c2`; and of
-the recover stages, T. rex `a27ce071` → `ed56fae5` and both Compsognathus
-`0ce8c1a3` → `6bdfce9e`. Every `stage_config_view` and behavior recipe
-digest moved too (38 and 88), and so did the file digests of both
+robot `182fd039` → `7a128e9f` and Velociraptor `3db02ead` → `091a95c2`,
+and the adult Triceratops `db8d909a` → `73eef1ea` (against its copy at
+`acb6186`: #725 added the adult after `d847cc7`); and of the recover
+stages, T. rex `a27ce071` → `ed56fae5` and both Compsognathus `0ce8c1a3` →
+`6bdfce9e`. Every `stage_config_view` and behavior recipe digest moved too
+(38 and 88, and the adult's 4 and 11), and so did the file digests of both
 Compsognathus recovery calibrations, restamped, not re-measured
 ([RECOVERY_CALIBRATION.md](../environments/compsognathus_longipes/RECOVERY_CALIBRATION.md)).
 No hold or locomote task digest, no hyperparameter digest and no plant
