@@ -2581,3 +2581,123 @@ change it bears on is put to main's maintainer with the others (below).
 - After the first run, with the owner: D40's revision of the stance bars, as D54 sets out, the 0.8 mm window drift bar
   among them if a stance that looks sound fails on it (D60); on this record's reading of D52 the walk bars move only
   with main's.
+
+## 12. The hold's gain penalty and home pull (2026-12-10)
+
+Status, 2026-12-10. The robot's hold stage (`stance` until decision D-D82's rename R2 of the same day, which came
+after the sandbox experiments below) now trains with an opt-in addition to PPO, the gain penalty and home pull
+(`environments/shared/gain_penalty.py`, `environments/shared/gain_penalty_ppo.py`). Everything in this section
+about how well it trains is **simulation, exploratory**: sandbox experiments on CPU, outside this repository, nothing
+run on Colab and nothing published.
+
+**The recipe.** `configs/triceratops_horridus/robot/hold.toml` adds two keys under `[ppo]`, after `max_grad_norm`:
+`gain_penalty_coef = 8.0` and `home_pull_coef = 80.0`, written as floats (as integers the recipe digest is another).
+Each PPO minibatch loss gains `8.0 * P + 80.0 * H`. `P` is a Hutchinson estimate of the mean squared norm of the actor's
+Jacobian, the gain from the normalised observation to the pre-clip mean action. `H` is the mean squared mean action, a
+pull toward the home keyframe's zero command. Their gradients reach the actor's network only, never the critic or
+`log_std`, though through the shared gradient-norm clip they also rescale those gradients whenever the clip binds,
+re-weighting their Adam steps. Nothing else in the hold's task, gate or recipe changes, and no other stage of any
+model declares the keys (`test_robot_env.py` pins both). Digests: the hold's PPO recipe digest moves `b8d24d5c` ->
+`5f6951b8`, experiment 6's recipe digest (the stage's name is not part of it), and with it the PPO
+`stage_config_view_sha256` line (`36dae51b` -> `a5c51dc9`); the task `1a48efc9`, the gate `7a128e9f` and the SAC lines
+do not move. The locomote stage declares neither key, so a warm start from the hold drops the checkpoint's
+`mesozoic_gain_penalty` record.
+
+**Why.** Earlier sandbox experiments found the hold's foot tapping to be a learned instability: the deterministic
+actor's gain was seen to grow over training until the standing pose went unstable (the cause is inferred, not
+tested). Two sandbox experiments followed, each pre-registered:
+
+- Experiment 5 screened five arms to 1M steps on seeds 42 and 43: the gain penalty at 2.5 alone, and at 2.5 or 8
+  with either the home pull or a diagonal term (round 2's config, sensor noise on, 4 environments). Only this
+  arm, gain 8 with home pull 80, passed its screen: 40/40 clean episodes at each decisive read on both seeds.
+- Experiment 6 trained this arm to 11M steps on the same two seeds, with the trainer's own end phase. Both seeds held
+  at least 39 of 40 clean episodes at every 1M read; one episode in 880 failed, on settle peak force (1.244 BW against
+  the 1.23 bar). Both seeds would certify. The D-D80 handoffs (10.7M and 10.2M) passed the six-heading certificate,
+  40/40 at every heading with a lower bound of 0.928, and the trainer's own `gate_verdict.json` passed. The handoffs
+  and the 11M checkpoints were clean on 80 more seeds each. Those certificates were judged before the rename, under
+  `stance_quality_heading/v1` (gate digest `182fd039`): the thresholds are the ones `hold.toml` now declares under
+  `hold_quality_heading/v1`, and only the kind's name and the digest differ.
+
+In a short check (three PPO updates on the robot's hold env), the ported code trained bit for bit as experiment 5's
+sandbox class, for all four combinations of the coefficients on and off, and in this change's verification, at its
+first version (before the printed lines and the earlier refusals were added; nothing numerical differs), a
+100,000-step run reproduced experiment 6's seed-42 run bit for bit (policy, Adam state, normalisation statistics).
+Experiment 6 is two seeds, on CPU, on the seeds that also selected the arm; it is evidence for trying the recipe, not
+a certification. Its facts are in the sandbox experiment's `RESULT.md` (simulation, exploratory).
+
+**The statue caveat, measured.** The certified sandbox policies stand almost exactly like the zero-action statue. The
+statue passes every hold bar on the same 40 seeds as well (and 120 of 120 with fresh seeds), and it is better on
+settle peak force and reward. D60 deliberately gave the robot's gate no statue-relative bar (§2, D60), and the gate's
+six headings are copies of one panel. That the certificate cannot tell such a policy from the statue is now measured,
+twice, in this change's verification before the Colab run (simulation, exploratory):
+
+- The zero-action statue itself, scored by the certificate call the notebook's end phase makes (the zero-action path of
+  `build_stance_heading_report`), passes 40/40 at every heading with a lower bound of 0.928. On the certificate's 40
+  seeds it is equal or better than the two sandbox handoffs on every bar but episode yaw change (0.594 deg against 0.603
+  and 0.593; bar 25 deg): worst settle peak 1.068 BW (handoffs 1.163 and 1.086), lightest-foot share 0.215 (0.210 and
+  0.206), window drift 0.196 mm (0.300 and 0.289 mm), reward 1499.989 (1499.888 and 1499.895). Seed by seed, the
+  handoffs do better than the statue on some seeds. The build review (2026-12-05, before experiment 6) also found that
+  the zero-action hold passes, from the Drive record and its own heading-0 simulation
+  (`docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`).
+- In a headless CPU `QUICK_TEST` of the unchanged notebook, a 53,248-step HI+HOME policy, near-untrained and never
+  better than the zero-action baseline (evaluation reward 1499.8 against 1500.0), passed the same six-heading
+  certificate, 40/40 clean at every heading with a lower bound of 0.928, and its bundle was complete and
+  canonical-valid.
+
+So a PASS for this recipe shows that the robot does not tap its feet or fall over the certificate's horizon, not that it
+learned a closed-loop hold. What an 11M certification run can add is that training does not drift into the tapping
+instability over a full budget on a GPU: the plain recipe's second round on Colab (December 2026, seeds 42, 43 and 44 at
+`15738acc`; s42 and s43 on a T4, s44 on a CPU runtime) stepped in place and failed the touchdown, support, drift and
+settle-force bars on every seed, and every handoff candidate, mid-run saves and the 11M finals alike, scored 0/40; a
+result not otherwise recorded in this repository. Whether the run shows that depends on which checkpoint the handoff
+certifies (the last item under "Limits"). Report the statue on the same certificate panel beside the result, as a
+report-only line.
+
+**Limits** (experiment 6's "things to weigh", `RESULT.md` of the sandbox experiment; simulation, exploratory):
+
+- Mid-run saves had a real settle tail: on 1000 seeds per save (3042-4041, of which 960 are fresh), up to about
+  1.4-1.5% of episodes over the settle bar at 4M; 0 of 1000 at 11M and at both handoffs. Nothing shows that a
+  later save of a longer or reseeded run would not drift back into it.
+- At twice the assumed sensor noise, seed 42's final pair passed 32 of 40 episodes (the handoffs 39/40 and 40/40).
+  The real sensor noise has not been measured.
+- The policy is close to an open-loop pose holder with almost no gain. As the locomote stage's warm start its low gain
+  is untested: the locomote stage declares neither key, so it trains without the penalty from that pose holder.
+- The handoff can be an early pair. With every candidate at 40/40 the D-D80 choice ties, and candidate order picks
+  `robust_best`, which can stay at an early save (it stayed at 100,000 steps in a round-2 Colab run). So read the
+  certified pair's step count, and the `stage1_final` candidate's result in `models/handoff_choice.json`, before
+  reading a PASS as no drift over 11M. The certificate's 40 seeds (3042-3081) are also the panel seeds on which the
+  sandbox experiments selected this arm.
+
+**The planned certification.** The owner's decisions of 2026-12-10, recorded here (they are not rows of the build's
+decision log): carry this change onto `main` after D-D82's R2 and merge it there by a PR the owner merges, as D67 did
+and as the T. rex hold precedent did (§30 of `docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md`: that
+recipe landed on `main` for its certification, and `environments/shared/run_exclusions.py` keeps its branch-commit runs
+out); then certify on Colab on two seeds, 45 and 46, both runtimes started together, with the notebook unchanged
+(D61): `REPO_REF` is the full 40-character SHA of the `main` commit that merges this change (the owner's run sheet names
+it), `BEHAVIOR = "hold"`, and the hold trains at the notebook's 4 environments in one process. An earlier plan pinned
+a commit of this change's branch from before R2; no session was started at it. A run there would have written
+`01_stance/`, which no reader on `main` resolves after R2.
+
+**Sessions and resumes.** Every session, including any resume, pins the same 40-character SHA, never `main`, which
+moves (D-D82's R3 and R4 are still to come): if the session cap stops the hold, the resume (D61,
+`RESUME_STAGE = "hold"`) sets `REPO_REF` to that SHA, not `main` as the notebook's section 5 says. Open the same saved
+notebook copy in every session, or the notebook at the pinned commit (`.../blob/<SHA>/notebooks/sb3_training.ipynb`),
+not the Colab badge's copy on `main`, whose cells may change. A resume at a commit whose hold recipe differs is
+refused by the trainer before it writes into the stage, naming the SHA the stage recorded; the notebook's storage cell
+has still recorded that session in `provenance.json` (environment drift of the repository commit), and the record
+stays in the bundle. A commit with the same recipe but other code is not refused, which is why every session pins the
+one SHA. The penalty's probe-vector generator is not saved: each process, a same-stage
+resume included, reseeds it at the run seed + 7,340,033 and repeats the probe vectors from the start (P stays an
+unbiased estimate; SB3's own resume likewise reseeds its streams).
+
+**D-D82** (`docs/MARINE_TRAINING_PLAN_2026_12.md`). Its R2 renamed this stage before this change reached `main`, and
+this section uses the new names. Two of its changes are still to come: R3 renames the `[curriculum]` keys, which
+moves the gate digest of every stage that declares a renamed threshold key, and R4 may re-version the plant, after
+which this stage's checkpoints stop loading (row 25). A run pinned to one SHA is unaffected; whether its certified
+hold can later serve as the locomote stage's trunk depends on what R3 and R4 move.
+
+The penalty's CUDA path has not run anywhere: every sandbox run was on CPU. A short GPU test before the real run is
+the owner's call. The notebook's output shows the enable line (`Gain penalty / home pull: ...`) and the first
+update's line (`Gain penalty: first PPO update done at ... steps: coef 8.0, home_pull_coef 80.0, ...`);
+`gain_penalty.json` in the stage directory and the TensorBoard tags `train/gain_penalty_P` and `train/home_pull_H`
+reach Drive.

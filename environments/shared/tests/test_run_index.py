@@ -119,6 +119,7 @@ OTHER_STAGE_FILES = (
     "diagnostics.prior_20261121T175147Z.npz",
     "hop_watch.json",
     "gate_resolution.json",
+    "gain_penalty.json",
     "recovery_policy_panel_policy.csv",
     "widen_report.json",
     "stance_gate_probe_constant.txt",
@@ -306,6 +307,23 @@ def test_the_recovery_stage_and_open_ids_classify_by_the_models_manifest():
     )
     assert run_index.classify("stage2/evaluations.npz", model_id=BRACHIOSAURUS_ALTITHORAX) == ("locomote", "ledger")
     assert run_index.classify("09_no_such_node/stage_config.json", model_id=TYRANNOSAURUS_REX)[1] == "unclassified"
+
+
+def test_the_gain_penalty_sidecar_is_the_stage_s_config_not_unclassified(tmp_path):
+    """``gain_penalty.json`` (gain_penalty_ppo.enable_gain_penalty, beside stage_config.json) is a config file of its
+    stage, in the index of a real run directory as in the classifier, and raises no unclassified-file warning."""
+    triceratops_robot = ModelId("triceratops_horridus", "robot")
+    stage = stage_dirname(triceratops_robot, 1)
+    assert run_index.classify(f"{stage}/gain_penalty.json", model_id=triceratops_robot) == ("hold", "config")
+    run_dir = _run(tmp_path / "logs", COMPSOGNATHUS_LONGIPES_ROBOT)
+    _provenance(run_dir, COMPSOGNATHUS_LONGIPES_ROBOT)
+    _verdict(run_dir / "01_hold", COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
+    (run_dir / "01_hold" / "gain_penalty.json").write_text('{"schema": "mesozoic.gain-penalty/v1"}\n')
+    index = run_index.build_run_index(run_dir)
+    roles = {entry["path"]: entry["role"] for entry in index["files"]}
+    assert roles["01_hold/gain_penalty.json"] == "config"
+    assert not [path for path, role in roles.items() if role == run_index.UNCLASSIFIED]
+    assert not [warning for warning in index["warnings"] if "no writer names" in warning]
 
 
 @pytest.mark.parametrize("model_id", (TYRANNOSAURUS_REX, BRACHIOSAURUS_ALTITHORAX), ids=str)

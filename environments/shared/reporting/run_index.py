@@ -312,6 +312,9 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", "task_fingerprint.json", "fingerprint"),
     # harnesses/freeze_recovery_gate: a frozen-null gate's resolution, frozen before the node trains.
     ("stage", "gate_resolution.json", "config"),
+    # gain_penalty_ppo.enable_gain_penalty (train_base, a stage whose [ppo] declares the gain penalty or home pull):
+    # the setting the stage trains with, written before anything learns.
+    ("stage", "gain_penalty.json", "config"),
     # result_bundle/gate_verdict.write_gate_verdict, called by reporting/stage_artifacts._write_stage_gate_verdict
     # (and scripts/backfill_gate_verdict.py).
     ("stage", GATE_VERDICT_FILENAME, "verdict"),

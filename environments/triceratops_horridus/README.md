@@ -134,6 +134,13 @@ sensors do not give (below), so they cannot run on the robot as they are.
   before the change has another task fingerprint and is not resumed under it, nor re-judged under it: a re-judgment of
   the first round's runs under revised bars (D54) runs on a checkout of 3b6b4576 with those bars, never on a later
   `main`.
+- **The gain penalty and home pull (2026-12-10; design record §12).** The second round's two runs, and a third on seed
+  44 (a CPU runtime), stepped in place and failed the certificate on every seed. The hold stage now also trains with
+  `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0` under `[ppo]` (`environments/shared/gain_penalty_ppo.py`),
+  selected in sandbox experiments (simulation, exploratory), with D60's sixteen bars unchanged. The zero-action
+  statue passes the same certificate, so a pass shows that the hold does not tap, slide or fall, not that it learned
+  to balance. Its certification run (seeds 45 and 46) pins one full commit of `main` in every session, a resume
+  included: set `REPO_REF` to that 40-character commit, never to `main`.
 - **The locomote gate.** The locomote stage is judged by main's shared `command_tracking/v1` walk profile with the
   quadruped gait clause and the lead-swap bar (D52). Its bars are main's provisional constants, to be frozen from
   main's first locomote pilot; no controller has passed a committed locomote panel, and nothing here calls them
@@ -173,7 +180,9 @@ sensors do not give (below), so they cannot run on the robot as they are.
     "Resume an Interrupted Node": `RUN_ID` set to the run, `RESUME_STAGE = "hold"`). It continues from the newest
     100,000-step checkpoint and then judges the hold. A cap that stops the session after the final save, during
     the handoff choice or the certificate, is finished by the same steps: the resume cell finds the intact final pair
-    and trains nothing, and the chain loop judges the hold, making the choice first.
+    and trains nothing, and the chain loop judges the hold, making the choice first. A hold whose sessions pinned a
+    commit (the gain-penalty run of the design record's §12) resumes with `REPO_REF` set to that same full
+    40-character commit, never `main`.
   - **Eight environments do not help in the notebook.** In one process they project to 8.3 h on the sandbox, the same
     as four. They would shorten the hold run only in subprocess environments, on a runtime with 8 or more CPUs, and the
     notebook does not use them (it passes no `use_subproc`): that needs a change to the notebook, which this model does

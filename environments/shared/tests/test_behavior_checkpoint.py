@@ -169,6 +169,23 @@ def test_a_parent_mirror_symmetry_record_does_not_carry_into_a_behavior(parent, 
     assert CHECKPOINT_ATTRIBUTE not in model.__dict__
 
 
+def test_a_parent_gain_penalty_record_does_not_carry_into_a_behavior(parent, tmp_path):
+    # A behavior trains stock PPO, so the loaded model drops the parent's mesozoic_gain_penalty record.
+    from environments.shared.behavior_checkpoint import _load_ppo
+    from environments.shared.gain_penalty import CHECKPOINT_ATTRIBUTE
+
+    model_path = parent[0]
+    penalised = tmp_path / "penalised_walker.zip"
+    _metadata_copy(model_path, penalised, CHECKPOINT_ATTRIBUTE, {"coef": 8.0, "home_pull_coef": 80.0})
+    assert read_checkpoint_attribute(penalised, CHECKPOINT_ATTRIBUTE) == {"coef": 8.0, "home_pull_coef": 80.0}
+    venv = VecNormalize(DummyVecEnv([CommandEnv]))
+    try:
+        model = _load_ppo(penalised, venv, 3e-4)
+    finally:
+        venv.close()
+    assert CHECKPOINT_ATTRIBUTE not in model.__dict__
+
+
 def test_prepare_preserves_body_weights_stats_and_clears_command_moments(parent):
     model_path, vecnorm_path, original, stats, identity = parent
     source_hashes = (sha256_file(model_path), sha256_file(vecnorm_path))

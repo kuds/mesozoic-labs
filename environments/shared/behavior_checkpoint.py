@@ -146,11 +146,14 @@ def _load_ppo(model_path: Path, env: VecNormalize, learning_rate: float) -> PPO:
     )
     for group in model.policy.optimizer.param_groups:
         group["lr"] = float(learning_rate)
-    # A behavior trains stock PPO: a parent's mirror-symmetric training record
-    # does not carry into it, as train_base drops it on a stock warm start.
+    # A behavior trains stock PPO: a parent's mirror-symmetric or gain-penalty
+    # training record does not carry into it, as train_base drops each on a
+    # warm start into a stage without the option.
+    from environments.shared.gain_penalty import CHECKPOINT_ATTRIBUTE as GAIN_PENALTY_ATTRIBUTE
     from environments.shared.symmetry import CHECKPOINT_ATTRIBUTE
 
     model.__dict__.pop(CHECKPOINT_ATTRIBUTE, None)
+    model.__dict__.pop(GAIN_PENALTY_ATTRIBUTE, None)
     return model
 
 

@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An opt-in gain penalty and home pull for PPO (2026-12-10).** A stage's `[ppo]` table may declare
+  `gain_penalty_coef` and `home_pull_coef`. Either key trains the stage with `GainPenaltyPPO`
+  (`environments/shared/gain_penalty_ppo.py`): stock PPO plus two terms in each minibatch loss, both of the actor's
+  pre-clip mean action. The gain penalty is a Hutchinson estimate of the mean squared norm of the action's Jacobian
+  with respect to the normalised observation; the home pull is the mean squared action, toward the home keyframe's
+  zero command. Their gradients reach only the actor's network, never the critic or `log_std` (though through the
+  shared gradient-norm clip they also rescale those gradients whenever the clip binds, re-weighting their Adam steps),
+  and the probe vectors come from their own generator (the run seed + 7,340,033, on the model's device), so the
+  rollout's random stream is untouched. `train()` is SB3 2.9.0's `PPO.train` with three marked lines; with both
+  coefficients 0 it trains bitwise as stock PPO. The keys stay in `stage_config.json`, so the recipe digest covers
+  them, and the model records the setting in the checkpoint attribute `mesozoic_gain_penalty` and in
+  `gain_penalty.json` beside `stage_config.json` (schema `mesozoic.gain-penalty/v1`; the run index classifies it as a
+  `config` file). The setting and the first update's mean P and H are printed as well as logged, so a notebook that
+  configures no logging shows them. The trainer refuses an invalid value, or the keys beside any symmetry key (even
+  `symmetry = "none"`, stricter than the sandbox) or a true `critic_phase`, before anything is written; refuses an SB3
+  whose pinned sources changed, naming `GainPenaltyPPO`, before anything is written; refuses a same-stage resume whose
+  checkpoint records other coefficients than the stage declares, both ways, before anything is written (into a fresh
+  directory too, and again when the model loads); and drops the parent's record on a warm start into a stage without
+  the keys, as behaviour preparation does. The probe-vector generator is not saved: every process, a same-stage resume
+  included, reseeds it and repeats the probe vectors (P stays unbiased). The option is off for every stage that does
+  not declare the keys: such a stage trains as before, and the trainer never imports the module. The torch-free keys,
+  validation and record are in `environments/shared/gain_penalty.py`.
 - The [SB3 training notebook](notebooks/sb3_training.ipynb) can train the full-size
   `triceratops_horridus/anatomical` model using its 26 torque motors. The adult and 60 cm robot
   have separate stance and walk configurations and checkpoint identities.
@@ -3860,6 +3882,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **The Triceratops robot's hold trains with the gain penalty and home pull (2026-12-10).**
+  `configs/triceratops_horridus/robot/hold.toml` declares `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0`
+  under `[ppo]`; nothing else in its task, gate or recipe changes. The hold's PPO recipe digest moves (`b8d24d5c` ->
+  `5f6951b8`), and with it its PPO `stage_config_view_sha256` line in the digest snapshot (`36dae51b` -> `a5c51dc9`);
+  its task (`1a48efc9`), gate (`7a128e9f`) and SAC lines do not, and no other model or stage declares the keys. The
+  recipe was selected in sandbox experiments on the stage before D-D82's rename (simulation, exploratory): a five-arm
+  screen to 1M steps on seeds 42 and 43, then this arm to 11M steps on the same two seeds, where both seeds would
+  certify. Those policies stand almost exactly like the zero-action statue, which passes every bar as well, and the
+  robot's gate has no statue-relative bar (D60). The statue caveat is measured twice: the zero-action statue scored by
+  the same certificate passes 40/40 at every heading, equal or better than the sandbox handoffs on reward and on every
+  bar but episode yaw change, and a 53,248-step `QUICK_TEST` policy certified too. A Colab certification run on seeds
+  45 and 46 is planned at the `main` commit that merges this change, with the notebook unchanged (D61). The design
+  record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and the caveat, and says that a resume
+  must pin the same commit, not `main`.
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
   and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**
   - **What changes together.** The recipe labels, the stage ids, the config files (`hold.toml`, `recover.toml`,

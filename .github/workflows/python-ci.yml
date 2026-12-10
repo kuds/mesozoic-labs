@@ -524,6 +524,7 @@ jobs:
             environments/shared/tests/test_episode_trace.py \
             environments/shared/tests/test_eval_diagnostics.py \
             environments/shared/tests/test_evaluation.py \
+            environments/shared/tests/test_gain_penalty_ppo.py \
             environments/shared/tests/test_gait_vec_path.py \
             environments/shared/tests/test_gate_progress_resume.py \
             environments/shared/tests/test_heading_free_checkpoints.py \

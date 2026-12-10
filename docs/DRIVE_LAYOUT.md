@@ -164,7 +164,7 @@ layout, the generation of its stage directories: `NN_<stage_id>` (from
 | `bundle` | `collected_results.csv`, `summary.json`, `artifact_manifest.json` |
 | `provenance` | `provenance.json`, `trunk_run.json` |
 | `fingerprint` | `plant_identity.json` (run and stage), `task_fingerprint.json` |
-| `config` | `stage_config.json`, and `gate_resolution.json`, frozen before the node trains |
+| `config` | `stage_config.json`, `gate_resolution.json`, frozen before the node trains, and `gain_penalty.json`, the setting of a stage whose `[ppo]` declares the gain penalty or home pull |
 | `verdict` | `gate_verdict.json` |
 | `handoff` | `models/handoff_choice.json`, the pair a `command_tracking/v1` locomote stage, a `hold_quality_heading/v1` hold stage or a `recover_quality/v1` recover stage hands on |
 | `certificate` | `stance_gate_report.*`, `stance_heading_report.*` and `command_tracking_report.*` |
