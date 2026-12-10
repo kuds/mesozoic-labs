@@ -264,7 +264,8 @@ class TestThePanel:
 
     def test_the_report_records_what_scored_it(self, statue):
         stage_dir, report = statue
-        # Re-pinned from /v3 when the report began naming the embodiment (decision D-D33).
+        # Re-pinned from /v3 to /v5 when the report began naming the embodiment (decision D-D33); /v6 since decision
+        # D-D82 renamed the family (R3).
         assert report["schema"] == STANCE_V2_REPORT_SCHEMA == "mesozoic.hold-gate-report/v6"
         assert report["gate_kind"] == report["scored_gate_kind"] == STANCE_GATE_V2_KIND
         # The task the panel rolled is the one training records for this stage config.
@@ -942,7 +943,8 @@ class TestProbesAndHygiene:
         monkeypatch.setattr(stance_report, "run_panel", counted)
         report = _report(monkeypatch, tmp_path, np.zeros(nu), episodes=1, filter_actions_hz=5.0)
         assert panels == [False]  # one panel, unrecorded: no statue roll
-        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump is /v4.
+        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump was /v4; /v7 since
+        # decision D-D82 renamed the family (R3), past every number the family used.
         assert report["schema"] == "mesozoic.hold-gate-report/v7"
         assert report["scored_gate_kind"] == "hold_quality/v1" and report["gate_kind"] == STANCE_GATE_V2_KIND
         assert "statue" not in report and "measurement" not in report

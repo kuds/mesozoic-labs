@@ -80,9 +80,12 @@ EDITED_SINCE_MEASUREMENT = {
     # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
     # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are
-    # identical, so the measured task is unchanged.  Comments reworded.
-    "configs/compsognathus_longipes/anatomical/hold.toml": "9c4da34d71082cd0f2608383bdfb6afe62c4fc7a0ca74648f551cb0ea56ac74a",
-    "configs/compsognathus_longipes/robot/hold.toml": "aa6f444350fdc5e5ea2c7f11036a1dc96c7fcbba8308f768738e812713e5e81b",
+    # identical, so the measured task is unchanged.  Comments reworded.  2026-12-10, decision D-D82 (R3): the
+    # anatomical file's min_clean_stance_lcb and the robot file's stance_probe_spawn_yaw_deg are min_clean_hold_lcb and
+    # hold_probe_spawn_yaw_deg, values unchanged; [env], [ppo] and every other [curriculum] value are identical (parsed
+    # TOML compared), so the measured task is unchanged.  Comments reworded.
+    "configs/compsognathus_longipes/anatomical/hold.toml": "58560eaebd393d684d095f7852632fb53867764ebe483ba80c1dc2d15410a3cb",
+    "configs/compsognathus_longipes/robot/hold.toml": "adfc787ae8d27d7a1df5d6bc5f809285c29da961d50c38c6d3d523cc850bb099",
 }
 #: Recorded sources decision D-D82 (R2) moved, from the path the measurement hashed to the path the same file has
 #: now (pinned in EDITED_SINCE_MEASUREMENT under its new path).

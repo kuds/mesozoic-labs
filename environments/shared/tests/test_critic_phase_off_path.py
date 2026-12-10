@@ -134,11 +134,19 @@ def _d_d62_moves(expected: dict[str, Any], actual: dict[str, Any]) -> dict[str, 
 def test_the_off_path_records_main_s_structure(off_run, golden):
     import stable_baselines3
 
+    from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS
+
     if stable_baselines3.__version__ != golden["environment"]["stable_baselines3"]:
         pytest.skip(f"the golden's archive keys are SB3 {golden['environment']['stable_baselines3']}'s")
     for name, scenario in golden["scenarios"].items():
         # Everything but the observation width the current plant's buffer holds (63 on the golden's r10 plant).
         expected = {**scenario["structure"], "buffer_obs_shape": [CURRENT_OBSERVATION_WIDTH]}
+        # The golden records the [curriculum] keys of its date; decision D-D82's third change renamed the hold keys
+        # since (values unchanged), so they are read through gate_schema.RENAMED_CURRICULUM_KEYS (the fixture is
+        # a dated record and is not edited).
+        expected["curriculum_keys"] = sorted(
+            RENAMED_CURRICULUM_KEYS.get(key, (key, None))[0] for key in expected["curriculum_keys"]
+        )
         for field, added in ADDED_SINCE_GOLDEN.get(name, {}).items():
             expected[field] = sorted([*expected[field], *added])
         actual = dict(off_run["scenarios"][name]["structure"])

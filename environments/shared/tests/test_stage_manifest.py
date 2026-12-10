@@ -1136,10 +1136,25 @@ class TestRetiredStageDirs:
 
 
 def _retired_names() -> set[str]:
-    """Every name a table retires, read when a test runs, so a patched entry counts."""
-    from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, RENAMED_GATE_KINDS
+    """Every name a table retires, read when a test runs, so a patched entry counts: decision D-D82's third change
+    adds the hold report schema ids and stage file names it renamed, and each old file's stem (``stance_gate_report``),
+    which a writer would join to an extension."""
+    from environments.shared.curriculum.gate_schema import (
+        RENAMED_ARTIFACT_NAMES,
+        RENAMED_CURRICULUM_KEYS,
+        RENAMED_GATE_KINDS,
+        RENAMED_REPORT_SCHEMAS,
+    )
 
-    return set(RETIRED_RECIPE_LABELS) | set(RETIRED_STAGE_IDS) | set(RENAMED_GATE_KINDS) | set(RENAMED_CURRICULUM_KEYS)
+    return (
+        set(RETIRED_RECIPE_LABELS)
+        | set(RETIRED_STAGE_IDS)
+        | set(RENAMED_GATE_KINDS)
+        | set(RENAMED_CURRICULUM_KEYS)
+        | set(RENAMED_REPORT_SCHEMAS)
+        | set(RENAMED_ARTIFACT_NAMES)
+        | {name.rsplit(".", 1)[0] for name in RENAMED_ARTIFACT_NAMES}
+    )
 
 
 def _toml_values(value: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[str, str]]:
@@ -1155,6 +1170,17 @@ def _toml_values(value: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[str, 
             yield from _toml_values(item, (*path, "[]"))
 
 
+def _toml_key_paths(value: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:
+    """The key path of every key of a parsed TOML document, at any depth (``[]`` for a list item, as above)."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield (*path, key)
+            yield from _toml_key_paths(item, (*path, key))
+    elif isinstance(value, list):
+        for item in value:
+            yield from _toml_key_paths(item, (*path, "[]"))
+
+
 #: Committed config values that equal a retired name in another sense, by (key path, value), with the reason.
 _OTHER_SENSE_CONFIG_VALUES: dict[tuple[str, str], str] = {
     ("curriculum.profile", "walk"): (
@@ -1162,9 +1188,16 @@ _OTHER_SENSE_CONFIG_VALUES: dict[tuple[str, str], str] = {
     ),
 }
 
-#: The four retirement tables, whose own literals the library scan skips.
+#: The six retirement tables, whose own literals the library scan skips.
 _RETIREMENT_TABLES = frozenset(
-    {"RETIRED_RECIPE_LABELS", "RETIRED_STAGE_IDS", "RENAMED_GATE_KINDS", "RENAMED_CURRICULUM_KEYS"}
+    {
+        "RETIRED_RECIPE_LABELS",
+        "RETIRED_STAGE_IDS",
+        "RENAMED_GATE_KINDS",
+        "RENAMED_CURRICULUM_KEYS",
+        "RENAMED_REPORT_SCHEMAS",
+        "RENAMED_ARTIFACT_NAMES",
+    }
 )
 
 
@@ -1236,15 +1269,16 @@ _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
 class TestRetiredNamesAreNamedNowhere:
     """Decision D-D33's rule for retired identifiers, for every name a table retires: a recipe label
     (``RETIRED_RECIPE_LABELS``), a stage id (``RETIRED_STAGE_IDS``), a gate kind or a ``[curriculum]`` key
-    (``gate_schema.RENAMED_GATE_KINDS`` and ``RENAMED_CURRICULUM_KEYS``).  The loaders refuse them (above); here,
-    no committed config value at any depth, no notebook constant or ``@param`` option and no library string
-    constant names one, so no shipped default, choice or code path leads to the refusal, except the allowlisted
-    uses of a name in another sense, each listed with its reason (the gate profile ``walk`` and its ``stand``
-    command family, decision D-D82 (3); the audit modes; dated records and ``recovery`` as the measured event,
-    decision D-D82 (7)).  A ``[curriculum]`` key, a TOML key rather than a value, is covered by
-    ``test_curriculum_manager``'s loop over every committed stage, and no behavior recipe has a ``[curriculum]``
-    table.  Prose may still say the old names.  Passed before the rename, and fails on every use the change that
-    enters a name leaves behind (decision D-D82 (9))."""
+    (``gate_schema.RENAMED_GATE_KINDS`` and ``RENAMED_CURRICULUM_KEYS``), a hold report schema id or a stage file name,
+    or that file's stem (``gate_schema.RENAMED_REPORT_SCHEMAS`` and ``RENAMED_ARTIFACT_NAMES``, decision D-D82's third
+    change).  The loaders refuse them (above); here, no committed config value at any depth, no notebook constant or
+    ``@param`` option and no library string constant names one, so no shipped default, choice or code path leads to the
+    refusal, except the allowlisted uses of a name in another sense, each listed with its reason (the gate profile
+    ``walk`` and its ``stand`` command family, decision D-D82 (3); the audit modes; dated records and ``recovery`` as
+    the measured event, decision D-D82 (7)).  A ``[curriculum]`` key, a TOML key rather than a value, is covered by
+    ``test_curriculum_manager``'s loop over every committed stage and by the TOML key scan below, and no behavior recipe
+    has a ``[curriculum]`` table.  Prose may still say the old names.  Passed before the rename, and fails on every use
+    the change that enters a name leaves behind (decision D-D82 (9))."""
 
     def test_no_committed_config_value_names_a_retired_name(self):
         """A stage config's file stem is read too: ``config = "stance.toml"`` equals no name, but the file must be
@@ -1262,6 +1296,26 @@ class TestRetiredNamesAreNamedNowhere:
                 if value in names and (key, value) not in _OTHER_SENSE_CONFIG_VALUES
             ]
         assert hits == []
+
+    def test_no_committed_toml_sets_a_renamed_key(self):
+        """No committed TOML under ``configs/`` or ``environments/`` sets a ``[curriculum]`` key decision D-D82
+        renamed, as a key at any depth (the value scan above reads values only)."""
+        from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS
+
+        paths = sorted(path for root in ("configs", "environments") for path in (REPO_ROOT / root).rglob("*.toml"))
+        assert paths
+        seen: set[str] = set()
+        hits = []
+        for path in paths:
+            with path.open("rb") as handle:
+                document = tomllib.load(handle)
+            for key_path in _toml_key_paths(document):
+                seen.update(key_path)
+                if set(key_path) & set(RENAMED_CURRICULUM_KEYS):
+                    hits.append((str(path.relative_to(REPO_ROOT)), ".".join(key_path)))
+        assert hits == []
+        # Not vacuous: the scan reads the keys at the depth the committed stages set the replacements.
+        assert {replacement for replacement, _decision in RENAMED_CURRICULUM_KEYS.values()} & seen
 
     def test_no_notebook_code_cell_names_a_retired_name(self):
         names = _retired_names()

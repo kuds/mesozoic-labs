@@ -527,7 +527,8 @@ class TestStanceReports:
             backfill_gate_verdict(stage_dir, gate="current", force=True)
         message = str(excinfo.value)
         assert "cannot back a hold_quality_heading/v1 verdict under the current 'hold' block" in message
-        # The certificate schema was re-pinned from /v1 to /v2 (decision D-D33).
+        # The certificate schema was re-pinned from /v1 to /v2 (decision D-D33); /v3 since decision D-D82 renamed the
+        # family (R3).
         assert "not 'mesozoic.hold-heading-report/v3'" in message
         assert "notebook JUDGE branch" in message
         assert read_gate_verdict(stage_dir) is None

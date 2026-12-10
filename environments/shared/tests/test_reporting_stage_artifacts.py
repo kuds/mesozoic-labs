@@ -911,7 +911,8 @@ class TestStanceHeadingStageGate:
             stage_dir=tmp_path,
             model_dir=tmp_path / "models",
         )
-        # Re-pinned from /v1 when the report began naming the embodiment (decision D-D33).
+        # Re-pinned from /v1 to /v2 when the report began naming the embodiment (decision D-D33); /v3 since decision
+        # D-D82 renamed the family (R3).
         assert report is not None and report["schema"] == "mesozoic.hold-heading-report/v3"
         assert seen == {"model_path": str(tmp_path / "models" / "robust_best_model.zip"), "episodes": 40}
         assert (tmp_path / "hold_heading_report.json").is_file()

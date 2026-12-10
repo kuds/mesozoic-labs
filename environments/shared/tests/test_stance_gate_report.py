@@ -835,7 +835,8 @@ class TestCheckpointPlantProvenance:
 
     def test_zero_action_records_none_because_there_is_no_checkpoint(self, monkeypatch):
         report = self._report(monkeypatch, zero_action=True)
-        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump is /v4.
+        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump was /v4; /v7 since
+        # decision D-D82 renamed the family (R3), past every number the family used.
         assert report["schema"] == "mesozoic.hold-gate-report/v7"
         assert report["checkpoint_plant_validated"] is None
 
@@ -1571,7 +1572,7 @@ class TestConstantHoldProbeCannotBeMistakenForTheVerdict:
         from environments.shared.reporting.stance_report import _PROBE_MARKERS
 
         assert len(set(_PROBE_MARKERS.values())) == len(_PROBE_MARKERS)
-        assert "stance_gate_report" not in set(_PROBE_MARKERS.values())
+        assert "hold_gate_report" not in set(_PROBE_MARKERS.values())
 
     def test_an_ordinary_report_is_still_not_a_probe(self):
         from environments.shared.reporting.stance_report import probe_stem
