@@ -50,6 +50,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from environments.shared.eval_diagnostics import LIVE_SIDE_COLUMNS
 from environments.shared.model_id import ModelId
 
 from .critic_phase_off_scenario import pre_landing_stance
@@ -450,6 +451,16 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
     steps = [int(row["timesteps"]) for row in train_rows]
     assert train_rows and steps == list(np.cumsum([int(row["length"]) for row in train_rows])) and steps[-1] <= STEPS
     assert all(int(row["length"]) <= 240 for row in train_rows)
+    # The fall side and spawn on every row: the first episode's spawn read at training start (learn() has reset the
+    # env), each later one's at the done that reset into it; ledger-only, like the rest of the row.
+    from environments.shared.rollout_ledger import SPAWN_COLUMNS, TRAIN_LEDGER_SIDE_COLUMNS
+
+    assert list(train_rows[0])[-len(TRAIN_LEDGER_SIDE_COLUMNS) :] == list(TRAIN_LEDGER_SIDE_COLUMNS)
+    assert [int(row["env_episode"]) for row in train_rows] == list(range(len(train_rows)))
+    assert all(np.isfinite(float(row[column])) for row in train_rows for column in SPAWN_COLUMNS)
+    assert not any(
+        column in (full / "progress.json").read_text(encoding="utf-8") for column in TRAIN_LEDGER_SIDE_COLUMNS
+    )
     diagnostics = _keys(full / "diagnostics.npz")
     assert int(diagnostics["rollout_episodes"].sum()) == len(train_rows)
     assert int(diagnostics["rollout_falls"].sum()) == sum(row["cause"] != "truncated" for row in train_rows)
@@ -474,10 +485,10 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
 
 
 def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
-    """The body columns follow the posture columns, and the touch shares follow them (last); per evaluation, the
-    body columns' command means and command jitter pool to the evaluation's own action_dc_per_actuator and
-    action_delta; nothing of them reaches gate_progress.npz or progress.json, and the plain run (above) writes no
-    ledger at all."""
+    """The body columns follow the posture columns, the touch shares follow them, and the live_ fall-side and spawn
+    columns follow those (last); per evaluation, the body columns' command means and command jitter pool to the
+    evaluation's own action_dc_per_actuator and action_delta; nothing of them reaches gate_progress.npz or
+    progress.json, and the plain run (above) writes no ledger at all."""
     full, _plain = trained
     with open(full / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -487,9 +498,10 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
     touch = [
         f"{foot}_touch_share_{stem}" for foot in ("r", "l") for stem in ("pad", "toe_d2", "toe_d3", "toe_d4", "digits")
     ]
-    assert header[last + 1 :] == touch and len(body) == 118 and header[first - 1] == "l_hip_roll_max_abs_deg"
+    live = list(LIVE_SIDE_COLUMNS)
+    assert header[last + 1 :] == [*touch, *live] and len(body) == 118 and header[first - 1] == "l_hip_roll_max_abs_deg"
     gate = _keys(full / "gate_progress.npz")
-    assert not set(body) & set(gate) and not set(touch) & set(gate)
+    assert not set(body) & set(gate) and not set(touch) & set(gate) and not set(live) & set(gate)
 
     def keys(value) -> set[str]:
         if isinstance(value, dict):
@@ -498,7 +510,7 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
             return {key for item in value for key in keys(item)}
         return set()
 
-    assert not set(body) & keys(json.loads((full / "progress.json").read_text(encoding="utf-8")))
+    assert not (set(body) | set(live)) & keys(json.loads((full / "progress.json").read_text(encoding="utf-8")))
     settle = 200
     names = [column[: -len("_command_mean")] for column in body if column.endswith("_command_mean")]
     assert len(names) == 15

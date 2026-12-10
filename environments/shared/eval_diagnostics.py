@@ -37,6 +37,51 @@ shares, with no recorder (the Velociraptor's evaluation runs none):
   set is fixed by the feet, so every evaluation of a run carries it; none
   ends in a per-foot rail suffix or starts with a foot label, and no gate,
   plateau statistic or watch reads them.
+
+Fall side and spawn (report-only, under :attr:`StageAwareEvalCallback.report_extensions`)
+-----------------------------------------------------------------------------------------
+On every model the callback can describe (any in-process evaluation env;
+no recorder, so the Velociraptor's and the Brachiosaurus's evaluations have
+them too), every evaluation episode gets the training ledger's fall-side
+and spawn columns (``rollout_ledger``: the same definitions and code),
+each named with :data:`LIVE_COLUMN_PREFIX` before it, written to
+``eval_episodes.csv`` as the last columns, after the touch shares
+(:data:`LIVE_SIDE_COLUMNS`):
+
+* ``live_root_roll_mean_deg`` and ``live_root_roll_last_deg``: the root's
+  roll, ``asin(R[2, 1])`` of its rotation, degrees, + left side up; the
+  mean over the post-settle window (the post-step readings at or after
+  ``settle_steps``, the terminal one excluded: at ``done`` the VecEnv has
+  already reset) and the last reading before the end;
+* ``live_com_lateral_mean_m`` and ``live_com_lateral_last_m``: the whole
+  animal's centre of mass (``subtree_com`` of the root) less the mean of
+  the feet's reference sites, along the heading frame's leftward axis
+  ``(-forward_y, forward_x)``, m, + toward the animal's left; the window
+  mean and the last reading;
+* ``live_spawn_root_vel_fore_aft_mps`` and
+  ``live_spawn_root_vel_lateral_mps``: the root free joint's horizontal
+  linear velocity (``qvel[0:2]`` of its dofs, world axes) in the state the
+  reset that started the episode left, in that state's heading frame, m/s,
+  + forward and + toward the animal's left.  SB3's ``evaluate_policy``
+  resets the evaluation env itself before its first step, which no
+  callback sees, so each sub-env's FIRST episode of every evaluation reads
+  NaN here; every later episode of the sub-env carries the spawn read at
+  the ``done`` that reset into it (the VecEnv's auto-reset: its data is
+  then the next episode's reset state, read only while the env's
+  ``_step_count`` is 0).  With one evaluation sub-env, episode 0 of each
+  evaluation reads NaN and every other episode carries its spawn.
+
+The means read NaN when the window is empty, the ``_last`` columns when no
+reading was taken, and every column when the env could not be read (logged
+once).  Per step it copies ``subtree_com`` and ``xquat`` of the root and
+the feet's reference sites of each sub-env; the frames and reductions run
+once per episode.  The prefix is the collision rule: no other column of
+the ledger starts with ``live_``, so none of these ever takes the name of
+a recorder-gated column (the body group's ``root_roll_mean_deg`` on a
+box-soled model, whose window also holds the terminal reading).  None ends
+in a per-foot rail suffix or starts with a foot label.  They are
+ledger-only: nothing publishes them to the plateau callback, so they never
+reach ``gate_progress.npz``, a gate, a plateau statistic or a watch.
 """
 
 from __future__ import annotations
@@ -81,7 +126,8 @@ TERMINATION_KEY_PREFIX = "termination_"
 #: (:meth:`~environments.shared.gait.posture_telemetry.PostureLayout.columns`), then the body columns (commands,
 #: tail and body posture, energy, drift and slip, and the body's dynamics:
 #: :meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`), then the touch-share columns (the module
-#: docstring), last (:meth:`StageAwareEvalCallback._ledger_rows`).
+#: docstring), then the fall-side and spawn columns (:data:`LIVE_SIDE_COLUMNS`), last
+#: (:meth:`StageAwareEvalCallback._ledger_rows`).
 EVAL_LEDGER_FILENAME = "eval_episodes.csv"
 EVAL_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
     "evaluation",
@@ -99,6 +145,22 @@ SCREEN_KEY_PREFIX = "screen_v2_"
 #: The prefix of ``gate_progress.npz``'s pad touch-share keys (the module docstring): no foot label first, so no
 #: reader that enumerates a foot's keys by its label takes one for a foot's.
 TOUCH_PAD_SHARE_PREFIX = "touch_pad_share_"
+#: The prefix of the eval-episode ledger's fall-side and spawn columns (the module docstring): no other column starts
+#: with it, so none is ever a recorder-gated column's name (the body group's ``root_roll_mean_deg``).
+LIVE_COLUMN_PREFIX = "live_"
+#: Those columns, in order: the training ledger's ``rollout_ledger.SIDE_COLUMNS`` and ``SPAWN_COLUMNS``, each behind
+#: :data:`LIVE_COLUMN_PREFIX`.
+LIVE_SIDE_COLUMNS: tuple[str, ...] = tuple(
+    f"{LIVE_COLUMN_PREFIX}{name}"
+    for name in (
+        "root_roll_mean_deg",
+        "root_roll_last_deg",
+        "com_lateral_mean_m",
+        "com_lateral_last_m",
+        "spawn_root_vel_fore_aft_mps",
+        "spawn_root_vel_lateral_mps",
+    )
+)
 #: The per-pad-foot fields the ledger keeps, in order (of the pad and roll-rail keys a foot has).
 _LEDGER_FOOT_FIELDS: tuple[str, ...] = (
     "sole_cop_fore_aft",
@@ -468,7 +530,15 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
       module docstring): one copy of the layout's ``sensordata`` entries
       per post-settle step of each sub-env, summed per episode, with no
       recorder, so a model whose evaluation runs none (the Velociraptor)
-      has them too.
+      has them too;
+    * the **fall side and spawn** of every episode on every model it can
+      describe (:attr:`live_columns`, the module docstring): the root's
+      roll and the lateral centre of mass over the post-settle window and
+      at the last reading, from one copy of the root's ``subtree_com`` and
+      ``xquat`` and the feet's reference sites per step of each sub-env,
+      and the spawn's horizontal root velocity, read at the ``done`` that
+      reset into the episode (NaN on each sub-env's first episode of an
+      evaluation); ledger columns only, with no recorder.
 
     Each group is reduced in its own guard, after the pad capture's: a
     failure costs that group's values (NaN), never the pad and rail fields,
@@ -549,6 +619,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: be described.
     touch_share_columns: tuple[str, ...] = ()
     touch_share_feet: tuple[str, ...] = ()
+    #: The fall-side and spawn columns (:data:`LIVE_SIDE_COLUMNS`), resolved with the pad keys under
+    #: :attr:`report_extensions` on every model the callback can describe, recorder or not; ledger columns after the
+    #: touch-share columns, last.  Empty when the model cannot be described.
+    live_columns: tuple[str, ...] = ()
     _ledger: Any = None
     #: The ``CheckpointCallback``'s ``save_freq`` (already divided by ``n_envs``): ``eval_episodes.csv`` is
     #: rewritten on the calls a periodic checkpoint is saved on (this callback runs before the checkpoint's, so
@@ -628,6 +702,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         # (unwrapped env, its model, TouchLayout, sensordata index array), None when it is not read.
         self.evaluations_touch_share: list[dict[str, list[float]]] = []
         self._touch_layouts: list[Any] = []
+        # Per sub-env, (unwrapped env, its model, root body, reference sites, root free dof), None when it is not
+        # read: the fall side and spawn (`live_columns`), kept for the ledger only.
+        self._live_layouts: list[Any] = []
         self._ledger = None
         if self.report_extensions:
             from .episode_ledger import EpisodeLedger
@@ -855,6 +932,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._resolve_posture(setup)
             self._resolve_body(setup)
             self._resolve_touch(setup)
+            self._resolve_live(setup)
 
     def _warn_balance(self, message: str) -> None:
         """Warn once per callback that the balance and force fields read NaN, with the reason."""
@@ -1112,6 +1190,141 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             {column: list(values) for column, values in current.items()}
         )
         self._current_eval_touch = {}
+
+    # ------------------------------------------------------------------ fall side and spawn
+    def _warn_live(self, message: str) -> None:
+        """Warn once per callback that the fall-side and spawn columns read NaN, with the reason."""
+        if not self.__dict__.get("_warned_live", False):
+            self._warned_live = True
+            logger.warning(
+                "Fall-side telemetry: %s; the live_ fall-side and spawn columns read NaN, or are left out when the "
+                "model cannot be described (every other field is unaffected).",
+                message,
+                exc_info=True,
+            )
+
+    @staticmethod
+    def _live_entry(env: Any, morphology: Any) -> "tuple[Any, Any, int, np.ndarray, int]":
+        """``(env, its model, root body, reference sites, root free dof)`` for one unwrapped sub-env (may raise)."""
+        from .rollout_ledger import root_free_dof
+
+        root = int(morphology.root_body)
+        sites = np.array([foot.primary_site for foot in morphology.feet], dtype=np.int64)
+        if not sites.size:
+            raise ValueError("the morphology names no foot reference site")
+        return env, env.model, root, sites, root_free_dof(env.model, root)
+
+    def _resolve_live(self, setup: "list[tuple[Any, Any, Any, Any]]") -> None:
+        """Each sub-env's root and feet and the run's :attr:`live_columns` (empty when they cannot be described).
+
+        Needs no recorder and no foot key: the reads are ``data``'s own, so a
+        model whose evaluation runs no recorder (the Velociraptor) has them.
+        """
+        try:
+            entries = [self._live_entry(env, morphology) for env, _model, morphology, _pad in setup]
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            self._live_layouts = []
+            self.live_columns = ()
+            self._warn_live("cannot describe the evaluation env's root and feet")
+            return
+        self._live_layouts = list(entries)
+        self.live_columns = LIVE_SIDE_COLUMNS if entries else ()
+
+    def _begin_live_capture(self) -> None:
+        """Start this evaluation's fall side and spawn; a sub-env that swapped its model is described afresh.
+
+        The spawns read at the previous evaluation's last ``done`` are
+        dropped: ``evaluate_policy`` resets every sub-env before its first
+        step, so each sub-env's first episode reads NaN.  A swapped model that
+        cannot be described is not read for the rest of the run (NaN).  Never
+        raises.
+        """
+        columns = tuple(self.live_columns or ())
+        self._current_eval_live = {column: [] for column in columns}
+        self._live_buffers = {}
+        self._live_spawns = {}
+        self._live_failed = set()
+        layouts = self.__dict__.get("_live_layouts") or []
+        if not columns or self.model_id is None:
+            return
+        for index, entry in enumerate(layouts):
+            if entry is None or entry[0].model is entry[1]:
+                continue
+            try:
+                from .gait.morphology import Morphology
+
+                layouts[index] = self._live_entry(entry[0], Morphology.from_env(entry[0], self.model_id))
+            except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+                layouts[index] = None
+                self._warn_live("cannot describe a swapped evaluation model's root and feet")
+
+    def _capture_live(self, env_index: int, done: bool) -> None:
+        """Copy this step's post-step root and feet reads; at an episode's end, keep its fall side and spawn.
+
+        One copy of ``subtree_com`` and ``xquat`` of the root and the feet's
+        reference sites per step that is not ``done`` (``data`` is looked up
+        on every call, never cached).  At ``done`` the VecEnv has already
+        reset, so that step is not read for the side; the episode's columns
+        are reduced (``rollout_ledger.side_columns``) with the spawn read at
+        the sub-env's previous ``done`` (NaN for its first episode), and the
+        state the reset left is read as the next episode's spawn
+        (``rollout_ledger.read_spawn``).  Each episode appends one value per
+        column, NaN when unmeasured (a read that raises costs that episode,
+        logged once), so every list stays aligned with the episode lengths.
+        Never raises.
+        """
+        columns = tuple(self.live_columns or ())
+        if not columns:
+            return
+        layouts = self.__dict__.get("_live_layouts") or []
+        entry = layouts[env_index] if env_index < len(layouts) else None
+        buffers = self.__dict__.setdefault("_live_buffers", {})
+        spawns = self.__dict__.setdefault("_live_spawns", {})
+        failed = self.__dict__.setdefault("_live_failed", set())
+        if done:
+            buffer = buffers.pop(env_index, None)
+            spawn = spawns.pop(env_index, None)
+            values = dict.fromkeys(columns, float("nan"))
+            if entry is not None and buffer and env_index not in failed:
+                try:
+                    from .rollout_ledger import side_columns
+
+                    readings = np.stack(buffer)
+                    side = side_columns(
+                        readings[:, 0:3],
+                        readings[:, 3:7],
+                        readings[:, 7:].reshape(readings.shape[0], -1, 3),
+                        settle_steps=self.settle_steps,
+                    )
+                    values.update({f"{LIVE_COLUMN_PREFIX}{key}": value for key, value in side.items()})
+                except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+                    self._warn_live("an episode's fall side could not be reduced")
+            if spawn is not None:
+                values.update({f"{LIVE_COLUMN_PREFIX}{key}": value for key, value in spawn.items()})
+            failed.discard(env_index)
+            store = self.__dict__.setdefault("_current_eval_live", {})
+            for column in columns:
+                store.setdefault(column, []).append(float(values.get(column, float("nan"))))
+            if entry is not None:
+                try:
+                    from .rollout_ledger import read_spawn
+
+                    spawns[env_index] = read_spawn(entry[0], entry[2], entry[4])
+                except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+                    self._warn_live(f"could not read evaluation env {env_index}'s spawn")
+            return
+        if entry is None or env_index in failed:
+            return
+        try:
+            data = entry[0].data
+            reading = np.concatenate(
+                (data.subtree_com[entry[2]], data.xquat[entry[2]], data.site_xpos[entry[3]].ravel())
+            )
+            buffers.setdefault(env_index, []).append(reading)
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            failed.add(env_index)
+            buffers.pop(env_index, None)
+            self._warn_live(f"could not read evaluation env {env_index}'s root and feet")
 
     def _record_report_sites(self, recorder: Any, index: int) -> None:
         """Ask *recorder*, before it attaches, for what the posture and body columns read; never raises.
@@ -1617,6 +1830,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if self.report_extensions:
             self._capture_term_split(terms, env_index, bool(locals_["done"]))
             self._capture_touch(env_index, step_index, bool(locals_["done"]))
+            self._capture_live(env_index, bool(locals_["done"]))
 
     def _capture_term_split(self, terms: Mapping[str, float], env_index: int, done: bool) -> None:
         """Sum each episode's reward terms apart, and at its end add them to the full-horizon or the fallen sums.
@@ -1784,6 +1998,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._begin_pad_capture()
             if self.report_extensions:
                 self._begin_touch_capture()  # after the pad capture's, which resolves the touch layouts
+                self._begin_live_capture()  # likewise
 
         try:
             continue_training = super()._on_step()
@@ -1959,7 +2174,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
     def _ledger_rows(self) -> list[dict[str, Any]]:
         """This evaluation's ledger rows: outcomes, the screen, saturation, spawn, foot, balance, force, posture, body,
-        touch.
+        touch, fall side and spawn velocity.
 
         Positionally aligned, as every per-episode series is: the outcome
         columns from ``evaluations_results[-1]``, ``evaluations_length[-1]``
@@ -1967,10 +2182,12 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         evaluation's ``evaluations_foot_pad`` record; the screen,
         saturating-actuator, spawn, posture and body columns from the
         ledger-only store; the touch-share columns from this evaluation's
-        ``evaluations_touch_share`` record.  The head posture and hip roll
-        columns, then the body columns, then the touch-share columns, come
-        last, so a ledger written before them keeps every column where it
-        was.  A column whose values are not one per episode reads ``""``.
+        ``evaluations_touch_share`` record; the ``live_`` fall-side and spawn
+        columns from this evaluation's own store (:meth:`_capture_live`).
+        The head posture and hip roll columns, then the body columns, then
+        the touch-share columns, then the ``live_`` columns, come last, so a
+        ledger written before them keeps every column where it was.  A
+        column whose values are not one per episode reads ``""``.
         """
         results = self.__dict__.get("evaluations_results") or []
         lengths = self.__dict__.get("evaluations_length") or []
@@ -2028,6 +2245,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         for key in tuple(self.touch_share_columns or ()):
             if key not in columns:
                 columns[key] = aligned(touch.get(key))
+        live = self.__dict__.get("_current_eval_live") or {}
+        for key in tuple(self.live_columns or ()):
+            if key not in columns:
+                columns[key] = aligned(live.get(key))
         return [{name: values[row] for name, values in columns.items()} for row in range(count)]
 
     def _publish_ledger(self) -> None:

@@ -1,4 +1,4 @@
-"""One CSV row per training episode: its posture, its touch shares and its limited force, report-only.
+"""One CSV row per training episode: its posture, touch shares, limited force, fall side and spawn, report-only.
 
 The evaluation episodes (``eval_episodes.csv``) are the deterministic
 policy's.  The falls a stance run learns from are its training episodes:
@@ -35,24 +35,64 @@ per training episode to ``<stage_dir>/train_episodes.csv``:
   (``_digit_share``): readers that enumerate those take such a key for a
   foot.
 
+Then, on every row and for every model, after the touch-share columns
+(:data:`TRAIN_LEDGER_SIDE_COLUMNS`), the side the episode leaned or fell
+to, its spawn and its place in the env's sequence:
+
+* ``root_roll_mean_deg`` and ``root_roll_last_deg``: the root's roll,
+  ``asin(R[2, 1])`` of the root's rotation (its leftward axis above
+  horizontal, degrees, + left side up: ``gait.body_telemetry``'s
+  ``root_roll_mean_deg`` rule), the post-settle window's mean and the last
+  reading, as ``root_pitch_*``;
+* ``com_lateral_mean_m`` and ``com_lateral_last_m``: the whole animal's
+  centre of mass (``subtree_com`` of the root) less the mean foot reference
+  site, along the heading frame's leftward axis ``(-forward_y,
+  forward_x)`` (``balance_telemetry.heading_frames``' forward), m, + toward
+  the animal's left; the window mean and the last reading, as
+  ``com_fore_aft_*``;
+* ``spawn_root_vel_fore_aft_mps`` and ``spawn_root_vel_lateral_mps``: the
+  root free joint's horizontal linear velocity (``qvel[0:2]`` of its dofs,
+  world axes) in the state right after the reset that started the episode,
+  projected onto the heading frame of that state's root pose, m/s, +
+  forward and + toward the animal's left.  At ``done`` the env's data is
+  already the next episode's reset state, so that is where the next row's
+  spawn is read; an env's first episode of the session is read in
+  ``_on_training_start`` (SB3's ``learn()`` resets the envs before it, on a
+  fresh start and on a resume that loads the checkpoint with its env).  A
+  spawn is read only from an env whose ``_step_count`` is 0 (just reset):
+  an env that is mid-episode at training start (``learn()`` called again
+  without a reset) reads NaN there;
+* ``env_episode``: an integer, the 0-based count of the episodes this env
+  had closed in this session before this one (one per ``done``, a row that
+  failed to close included), so ``(env, env_episode)`` names the episode
+  within the session and restarts at 0 on a resume.
+
+The window is the post-settle one (the readings at or after
+``settle_steps``, the terminal one excluded); the means read NaN when it is
+empty, the ``_last`` columns when no reading was taken.  None of these
+names ends in a foot rail's suffix or starts with a foot label.
+
 Per step it only copies raw ``mjData`` reads of each in-process env that is
 not done (``subtree_com`` and ``xquat`` of the root, the feet's reference
 sites, those touch sensors and ``actuator_force``); the heading frames and
 the reductions run once per episode, vectorised, when the row closes.  When
 an env reports ``done`` it has already reset, so its data is the next
 episode's: the terminal state is never read, and the window is the
-post-step readings past ``settle_steps``, the terminal one excluded.  A
+post-step readings past ``settle_steps``, the terminal one excluded.  The
+spawn is one copy of the root's ``qvel`` and ``xquat`` per episode.  A
 SubprocVecEnv's envs live in other processes: their rows keep the outcome
-and read NaN elsewhere.
+and ``env_episode`` and read NaN elsewhere.
 
 Report-only: the callback reads the env and writes nothing to it, draws no
 random number, and returns ``True`` from every step.  A failure costs the
 telemetry of that env's episode (NaN, one warning), never the run.  The file
 is rewritten atomically on the checkpoint cadence and at training end, and a
 same-stage resume keeps the prior session's rows at or before the resumed
-step (``seed_prior_record``).  TensorBoard gets per-rollout means under
-``rollout_balance/`` and ``progress.json`` a summary of the last 262,144
-steps (:meth:`TrainingEpisodeLedgerCallback.summary`).
+step (``seed_prior_record``); a prior file written before a column existed
+seeds all the same, its rows reading empty in that column.  TensorBoard gets
+per-rollout means under ``rollout_balance/`` and ``progress.json`` a summary
+of the last 262,144 steps (:meth:`TrainingEpisodeLedgerCallback.summary`);
+neither reads :data:`TRAIN_LEDGER_SIDE_COLUMNS`.
 """
 
 from __future__ import annotations
@@ -90,6 +130,17 @@ TRAIN_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
 )
 #: The ``mjData`` columns: NaN when the env could not be read.
 _MEASURED_COLUMNS: tuple[str, ...] = TRAIN_LEDGER_FIXED_COLUMNS[5:]
+#: The fall side over an episode's post-step readings (:func:`side_columns`).
+SIDE_COLUMNS: tuple[str, ...] = (
+    "root_roll_mean_deg",
+    "root_roll_last_deg",
+    "com_lateral_mean_m",
+    "com_lateral_last_m",
+)
+#: The spawn's horizontal root velocity in its own heading frame (:func:`spawn_velocity`).
+SPAWN_COLUMNS: tuple[str, ...] = ("spawn_root_vel_fore_aft_mps", "spawn_root_vel_lateral_mps")
+#: The columns every row has after the touch-share columns, in this order (the module docstring).
+TRAIN_LEDGER_SIDE_COLUMNS: tuple[str, ...] = (*SIDE_COLUMNS, *SPAWN_COLUMNS, "env_episode")
 #: The ``progress.json`` summary's window: the episodes that ended in the last this many steps.
 DEFAULT_WINDOW_TIMESTEPS = 262_144
 #: The touch-share column infix, and the stem of the sole's own sensor.
@@ -234,10 +285,84 @@ class _EnvLayout:
     touch: TouchLayout
     touch_addresses: np.ndarray  # the touch layout's sensordata addresses, as an index array
     force_limits: np.ndarray  # (nu, 2)
+    root_dof: int = -1  # the root free joint's first qvel address (root_free_dof); -1: no spawn is read
 
     @property
     def width(self) -> int:
         return 7 + 3 * len(self.sites) + len(self.touch.addresses) + int(self.force_limits.shape[0])
+
+
+def root_free_dof(model: Any, root_body: int) -> int:
+    """The first ``qvel`` address of *root_body*'s free joint (its linear velocity, world axes), or -1 without one."""
+    import mujoco
+
+    free = int(mujoco.mjtJoint.mjJNT_FREE)
+    for joint in range(int(model.njnt)):
+        if int(model.jnt_type[joint]) == free and int(model.jnt_bodyid[joint]) == int(root_body):
+            return int(model.jnt_dofadr[joint])
+    return -1
+
+
+def side_columns(com: np.ndarray, root_quat: np.ndarray, feet: np.ndarray, *, settle_steps: int) -> dict[str, float]:
+    """:data:`SIDE_COLUMNS` of one episode's post-step readings, the terminal one excluded (both ledgers').
+
+    *com* (L, 3) is ``subtree_com`` of the root, *root_quat* (L, 4) its
+    ``xquat`` and *feet* (L, F, 3) the feet's reference sites; reading ``k``
+    follows step ``k + 1``.  The roll is ``asin(R[2, 1])`` in degrees (+
+    left side up, ``gait.body_telemetry.root_rotations``), the lateral CoM
+    the CoM less the feet's mean along ``(-forward_y, forward_x)`` of
+    :func:`~environments.shared.gait.balance_telemetry.heading_frames` (m, +
+    left).  The means are over the readings past ``settle_steps`` and
+    ``_last`` is the last reading; NaN where there is nothing to reduce.
+    """
+    from .gait.balance_telemetry import heading_frames
+    from .gait.body_telemetry import root_rotations
+
+    out = dict.fromkeys(SIDE_COLUMNS, NAN)
+    quat = np.asarray(root_quat, dtype=np.float64).reshape(-1, 4)
+    if not quat.shape[0]:
+        return out
+    forward, _pitch = heading_frames(quat)
+    offset = (np.asarray(com, dtype=np.float64).reshape(-1, 3) - np.asarray(feet, dtype=np.float64).mean(axis=1))[:, :2]
+    lateral = offset[:, 1] * forward[:, 0] - offset[:, 0] * forward[:, 1]
+    roll = np.degrees(np.arcsin(np.clip(root_rotations(quat)[:, 2, 1], -1.0, 1.0)))
+    out["root_roll_last_deg"] = float(roll[-1])
+    out["com_lateral_last_m"] = float(lateral[-1])
+    if quat.shape[0] > settle_steps:
+        window = slice(int(settle_steps), None)
+        out["root_roll_mean_deg"] = float(roll[window].mean())
+        out["com_lateral_mean_m"] = float(lateral[window].mean())
+    return out
+
+
+def spawn_velocity(root_quat: np.ndarray, root_velocity: np.ndarray) -> dict[str, float]:
+    """:data:`SPAWN_COLUMNS`: the horizontal part of *root_velocity* (world axes) in the heading frame of *root_quat*.
+
+    Fore-aft along ``heading_frames``' forward (+ forward), lateral along
+    ``(-forward_y, forward_x)`` (+ toward the animal's left), m/s.
+    """
+    from .gait.balance_telemetry import heading_frames
+
+    forward = heading_frames(np.asarray(root_quat, dtype=np.float64).reshape(1, 4))[0][0]
+    velocity = np.asarray(root_velocity, dtype=np.float64).reshape(-1)[:2]
+    return {
+        "spawn_root_vel_fore_aft_mps": float(velocity[0] * forward[0] + velocity[1] * forward[1]),
+        "spawn_root_vel_lateral_mps": float(velocity[1] * forward[0] - velocity[0] * forward[1]),
+    }
+
+
+def read_spawn(env: Any, root_body: int, root_dof: int) -> dict[str, float]:
+    """The spawn of the episode *env* (unwrapped) has just reset into: :func:`spawn_velocity` of its root, or NaN.
+
+    Read only when the env's ``_step_count`` is 0 (it has just reset) and
+    the root has a free joint: anything else reads NaN.  Copies of
+    ``data.xquat`` and ``data.qvel`` only; ``data`` is looked up on every
+    call, never cached.
+    """
+    if root_dof < 0 or getattr(env, "_step_count", None) != 0:
+        return dict.fromkeys(SPAWN_COLUMNS, NAN)
+    data = env.data
+    return spawn_velocity(np.array(data.xquat[root_body]), np.array(data.qvel[root_dof : root_dof + 2]))
 
 
 def episode_columns(readings: np.ndarray, layout: _EnvLayout, *, settle_steps: int) -> dict[str, float]:
@@ -245,15 +370,24 @@ def episode_columns(readings: np.ndarray, layout: _EnvLayout, *, settle_steps: i
 
     The window is the readings past ``settle_steps`` (reading ``k`` follows
     step ``k + 1``); ``_last`` is the last reading.  NaN where there is
-    nothing to reduce.
+    nothing to reduce.  The touch shares follow the fixed columns, and
+    :data:`SIDE_COLUMNS` (:func:`side_columns`) follow them.
     """
     from .gait.balance_telemetry import actuator_limited_fraction, heading_frames
 
     readings = np.asarray(readings, dtype=np.float64).reshape(-1, layout.width)
-    out: dict[str, float] = {column: NAN for column in (*_MEASURED_COLUMNS, *layout.touch.columns)}
+    out: dict[str, float] = {column: NAN for column in (*_MEASURED_COLUMNS, *layout.touch.columns, *SIDE_COLUMNS)}
     if not readings.shape[0]:
         return out
     n_feet = len(layout.sites)
+    out.update(
+        side_columns(
+            readings[:, 0:3],
+            readings[:, 3:7],
+            readings[:, 7 : 7 + 3 * n_feet].reshape(-1, n_feet, 3),
+            settle_steps=settle_steps,
+        )
+    )
     com = readings[:, 0:3]
     forward, pitch = heading_frames(readings[:, 3:7])
     feet_point = readings[:, 7 : 7 + 3 * n_feet].reshape(-1, n_feet, 3).mean(axis=1)
@@ -329,6 +463,9 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
         self._steps: list[int] = []
         self._failed: list[bool] = []
         self._readers: list[tuple[Any, int, np.ndarray, np.ndarray] | None] = []
+        # Per env, the spawn of its current episode (SPAWN_COLUMNS) and the episodes it has closed this session.
+        self._spawns: list[dict[str, float]] = []
+        self._closed: list[int] = []
         self._rollout_rows: list[dict[str, Any]] = []
         self._episodes_total = 0
         self._falls_total = 0
@@ -358,7 +495,25 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
             touch=touch,
             touch_addresses=np.array(touch.addresses, dtype=np.int64),
             force_limits=actuator_force_limits(unwrapped.model),
+            root_dof=root_free_dof(unwrapped.model, int(morphology.root_body)),
         )
+
+    def _read_spawn(self, index: int) -> dict[str, float]:
+        """The spawn of env *index*'s episode that has just started (:func:`read_spawn`); NaN when it is not read."""
+        reader = self._readers[index] if index < len(self._readers) else None
+        layout = self._layouts[index] if index < len(self._layouts) else None
+        if reader is None or layout is None:
+            return dict.fromkeys(SPAWN_COLUMNS, NAN)
+        try:
+            return read_spawn(reader[0], layout.root_body, layout.root_dof)
+        except Exception:  # noqa: BLE001 - a report must not sink a run
+            self._warn_once(
+                "spawn",
+                f"Training-episode ledger: could not read training env {index}'s spawn; that episode's spawn "
+                "columns read NaN.",
+                exc_info=True,
+            )
+            return dict.fromkeys(SPAWN_COLUMNS, NAN)
 
     # ------------------------------------------------------------------ SB3 hooks
     def _on_training_start(self) -> None:
@@ -401,6 +556,9 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
             )
             for index, layout in enumerate(self._layouts)
         ]
+        # learn() has just reset every env (SB3's _setup_learn runs before this hook): each env's first spawn.
+        self._closed = [0] * len(self._layouts)
+        self._spawns = [self._read_spawn(index) for index in range(len(self._layouts))]
 
     def _read(self, index: int) -> None:
         """Copy env *index*'s post-step reads into its episode buffer: copies only, no frame algebra.
@@ -450,6 +608,8 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
         measured: dict[str, float] = {column: NAN for column in _MEASURED_COLUMNS}
         if layout is not None:
             measured.update({column: NAN for column in layout.touch.columns})
+        measured.update(dict.fromkeys(SIDE_COLUMNS, NAN))
+        if layout is not None:
             if not self._failed[index] and buffer:
                 try:
                     measured = episode_columns(np.stack(buffer), layout, settle_steps=self.settle_steps)
@@ -461,6 +621,9 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                         exc_info=True,
                     )
         row.update(measured)
+        spawns = self._spawns
+        row.update(spawns[index] if index < len(spawns) else dict.fromkeys(SPAWN_COLUMNS, NAN))
+        row["env_episode"] = self._closed[index] if index < len(self._closed) else NAN
         return row
 
     def _on_step(self) -> bool:
@@ -481,6 +644,10 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                 self._buffers[index] = []
                 steps[index] = 0
                 failed[index] = self._layouts[index] is None
+                # The env has already reset: its data is the next episode's spawn (never raises).
+                if index < len(self._closed):
+                    self._closed[index] += 1
+                    self._spawns[index] = self._read_spawn(index)
                 continue
             steps[index] += 1
             if failed[index]:

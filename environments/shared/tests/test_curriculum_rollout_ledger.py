@@ -78,12 +78,30 @@ def _direct_reads(unwrapped, layout):
     com = np.array(data.subtree_com[layout.root_body])
     rotation = body_to_world(np.array(data.xquat[layout.root_body]))
     forward = world_to_heading(rotation)[0, :2]
+    left = np.array([-forward[1], forward[0]])
     feet = np.array(data.site_xpos[layout.sites]).mean(axis=0)
     return {
         "com_ahead": float(forward @ (com - feet)[:2]),
+        "com_left": float(left @ (com - feet)[:2]),
         "pitch": math.degrees(math.asin(max(-1.0, min(1.0, rotation[2, 0])))),
+        "roll": math.degrees(math.asin(max(-1.0, min(1.0, rotation[2, 1])))),
         "touch": np.array(data.sensordata[layout.touch_addresses]),
         "force": np.array(data.actuator_force),
+    }
+
+
+def _direct_spawn(unwrapped, root_body):
+    """The root's horizontal velocity in its heading frame, read per sample from the env (the free joint's dofs 0-2)."""
+    from environments.shared.heading_observation import body_to_world, world_to_heading
+
+    model, data = unwrapped.model, unwrapped.data
+    assert int(model.jnt_type[0]) == 0 and int(model.jnt_bodyid[0]) == root_body and int(model.jnt_dofadr[0]) == 0
+    forward = world_to_heading(body_to_world(np.array(data.xquat[root_body])))[0, :2]
+    velocity = np.array(data.qvel[0:2])
+    return {
+        "spawn_root_vel_fore_aft_mps": float(velocity @ forward),
+        "spawn_root_vel_lateral_mps": float(velocity @ np.array([-forward[1], forward[0]])),
+        "step_count": int(unwrapped._step_count),
     }
 
 
@@ -184,6 +202,35 @@ class TestTheRows:
         assert falls
         for row, reads in falls:
             assert abs(float(row["root_pitch_last_deg"]) - reads[0]["pitch"]) > 1.0
+
+    def test_the_fall_side_columns_match_direct_reads_reduced_per_sample(self, scripted):
+        """Roll (+ left side up) and lateral CoM (+ left): the window means and the last pre-terminal reading."""
+        _callback_, finished, rows = scripted
+        checked = 0
+        for env, episodes in enumerate(finished):
+            for row, (reads, _info) in zip(_rows_of(rows, env), episodes):
+                assert float(row["root_roll_last_deg"]) == pytest.approx(reads[-1]["roll"], abs=1e-12)
+                assert float(row["com_lateral_last_m"]) == pytest.approx(reads[-1]["com_left"], abs=1e-12)
+                window = reads[SETTLE:]
+                if not window:
+                    assert math.isnan(float(row["root_roll_mean_deg"]))
+                    assert math.isnan(float(row["com_lateral_mean_m"]))
+                    continue
+                checked += 1
+                assert float(row["root_roll_mean_deg"]) == pytest.approx(
+                    np.mean([read["roll"] for read in window]), abs=1e-12
+                )
+                assert float(row["com_lateral_mean_m"]) == pytest.approx(
+                    np.mean([read["com_left"] for read in window]), abs=1e-12
+                )
+        assert checked >= 4
+        # Every fall of the pushed env has its last roll and lateral CoM, whatever its window.
+        falls = [row for row in _rows_of(rows, 1) if row["cause"] != "truncated"]
+        assert falls and all(
+            math.isfinite(float(row[column]))
+            for row in falls
+            for column in ("root_roll_last_deg", "com_lateral_last_m")
+        )
 
     def test_the_touch_shares_are_window_ratios_of_the_sensor_readings(self, scripted):
         callback, finished, rows = scripted
@@ -304,7 +351,7 @@ class TestTheColumnSet:
         ids=str,
     )
     def test_the_touch_shares_exist_on_the_tyrannosaurus_rex_and_the_velociraptor(self, model_id, tmp_path):
-        from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS
+        from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS, TRAIN_LEDGER_SIDE_COLUMNS
 
         vec = _vec_env(model_id, n_envs=1, horizon=6)
         try:
@@ -324,10 +371,13 @@ class TestTheColumnSet:
             ]
         else:
             assert touch == [f"{label}_touch_share_{stem}" for label in ("r", "l") for stem in TOUCH_STEMS[model_id]]
-        assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch]
+        # The fall-side, spawn and episode-index columns follow the touch shares on every model.
+        assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch, *TRAIN_LEDGER_SIDE_COLUMNS]
         assert not [column for column in header if column.endswith("_digit_share")]  # a foot rail's suffix
         assert len(rows) == 1 and math.isfinite(float(rows[0]["actuator_force_limited_fraction"]))
         assert math.isfinite(float(rows[0]["com_fore_aft_mean_m"]))
+        assert all(math.isfinite(float(rows[0][column])) for column in TRAIN_LEDGER_SIDE_COLUMNS)
+        assert rows[0]["env_episode"] == "0"
 
 
 def _layout_of(model_id):
@@ -447,6 +497,158 @@ class TestTheTouchLayout:
                 assert 0.0 < shares[0] < 1.0 and shares[0] + shares[-1] == pytest.approx(1.0, abs=1e-12)
 
 
+def _quat(*, yaw_deg=0.0, roll_deg=0.0, pitch_deg=0.0):
+    """wxyz of a yaw about world z, then a nose-up pitch, then a roll about the body's forward (x) axis."""
+    import mujoco
+
+    def about(axis, degrees):
+        half = math.radians(degrees) / 2.0
+        return np.array([math.cos(half), *(math.sin(half) * np.asarray(axis, dtype=np.float64))])
+
+    turned, quat = np.zeros(4), np.zeros(4)
+    mujoco.mju_mulQuat(turned, about((0.0, 0.0, 1.0), yaw_deg), about((0.0, -1.0, 0.0), pitch_deg))
+    mujoco.mju_mulQuat(quat, turned, about((1.0, 0.0, 0.0), roll_deg))
+    return quat
+
+
+class TestTheFallSideAndSpawn:
+    """The sign conventions on synthetic poses, and the spawn read where each reset leaves it on a real env."""
+
+    def test_the_roll_is_left_side_up_and_the_lateral_offset_and_spawn_point_to_the_left(self):
+        from environments.shared.heading_observation import body_to_world
+        from environments.shared.rollout_ledger import SIDE_COLUMNS, side_columns, spawn_velocity
+
+        # Facing world +y (yaw 90), so the animal's left is world -x; the left side raised 10 degrees.
+        raised = _quat(yaw_deg=90.0, roll_deg=10.0)
+        assert body_to_world(raised)[2, 1] > 0.0  # the body's leftward axis points up
+        lowered = _quat(yaw_deg=90.0, roll_deg=-5.0)
+        quats = np.array([raised] * 4 + [lowered])
+        feet = np.tile(np.array([[0.1, 2.0, 0.0], [-0.1, 2.0, 0.0]]), (5, 1, 1))  # their mean at (0, 2)
+        com = np.array([[-0.05, 2.03, 0.9]] * 4 + [[0.02, 1.9, 0.8]])  # 0.05 m to the left, then 0.02 m right
+        out = side_columns(com, quats, feet, settle_steps=2)
+        assert list(out) == list(SIDE_COLUMNS)
+        assert out["root_roll_last_deg"] == pytest.approx(-5.0, abs=1e-9)
+        assert out["root_roll_mean_deg"] == pytest.approx((10.0 + 10.0 - 5.0) / 3.0, abs=1e-9)
+        assert out["com_lateral_last_m"] == pytest.approx(-0.02, abs=1e-12)
+        assert out["com_lateral_mean_m"] == pytest.approx((0.05 + 0.05 - 0.02) / 3.0, abs=1e-12)
+        # Facing world +x the left is world +y; an episode that ends inside the settle window has no mean.
+        ahead = side_columns(np.array([[0.0, 2.04, 0.9]]), np.array([_quat(roll_deg=-7.0)]), feet[:1], settle_steps=2)
+        assert ahead["root_roll_last_deg"] == pytest.approx(-7.0) and ahead["com_lateral_last_m"] == pytest.approx(0.04)
+        assert math.isnan(ahead["root_roll_mean_deg"]) and math.isnan(ahead["com_lateral_mean_m"])
+        empty = side_columns(np.zeros((0, 3)), np.zeros((0, 4)), feet[:0], settle_steps=0)
+        assert all(math.isnan(value) for value in empty.values())
+        # The spawn: world (-0.03, 0.02) is 0.02 m/s forward and 0.03 m/s to the left of an animal facing +y; the
+        # vertical part, a nose-up pitch and a roll move neither (the heading frame is horizontal).
+        pitched = _quat(yaw_deg=90.0, pitch_deg=20.0, roll_deg=-5.0)
+        assert spawn_velocity(pitched, np.array([-0.03, 0.02, 0.5])) == pytest.approx(
+            {"spawn_root_vel_fore_aft_mps": 0.02, "spawn_root_vel_lateral_mps": 0.03}, abs=1e-12
+        )
+        assert spawn_velocity(_quat(), np.array([0.01, -0.04])) == pytest.approx(
+            {"spawn_root_vel_fore_aft_mps": 0.01, "spawn_root_vel_lateral_mps": -0.04}, abs=1e-12
+        )
+
+    def test_a_spawn_is_read_only_from_a_freshly_reset_env_with_a_free_root(self):
+        from types import SimpleNamespace
+
+        from environments.shared.rollout_ledger import read_spawn
+
+        qvel = np.array([9.0, 0.03, -0.01, 0.2, 0.0, 0.0, 0.0])
+        xquat = np.array([[1.0, 0.0, 0.0, 0.0], _quat(yaw_deg=180.0)])
+        env = SimpleNamespace(_step_count=0, data=SimpleNamespace(qvel=qvel, xquat=xquat))
+        before = (qvel.copy(), xquat.copy())
+        # Body 1's free joint at dof 1: facing world -x, so world (0.03, -0.01) is 0.03 back and 0.01 m/s left.
+        assert read_spawn(env, 1, 1) == pytest.approx(
+            {"spawn_root_vel_fore_aft_mps": -0.03, "spawn_root_vel_lateral_mps": 0.01}, abs=1e-12
+        )
+        assert np.array_equal(qvel, before[0]) and np.array_equal(xquat, before[1])  # copies only
+        for stale in (SimpleNamespace(_step_count=3, data=env.data), SimpleNamespace(data=env.data)):
+            assert all(math.isnan(value) for value in read_spawn(stale, 1, 1).values())
+        assert all(math.isnan(value) for value in read_spawn(env, 1, -1).values())  # no free joint
+
+    def test_each_rows_spawn_is_the_state_its_reset_left_and_the_index_counts_the_envs_episodes(self, tmp_path):
+        """The first episode's spawn is read at training start, every later one at the ``done`` that reset into it."""
+        vec = _vec_env(horizon=40)
+        try:
+            callback, model = _callback(vec, tmp_path, settle=10)
+            envs = vec.venv.envs
+            root = callback._layout_of(envs[0]).root_body
+            resets = [[_direct_spawn(env.unwrapped, root)] for env in envs]  # the state vec.reset() left
+            for index, env in enumerate(envs):
+
+                def recording(*args, _env=env, _index=index, _reset=env.reset, **kwargs):
+                    out = _reset(*args, **kwargs)
+                    resets[_index].append(_direct_spawn(_env.unwrapped, root))
+                    return out
+
+                env.reset = recording
+            _run(vec, callback, model, steps=130, push_after=15, parallel=False)
+        finally:
+            vec.close()
+        ledger = callback.ledger
+        envs_of = ledger.column("env")
+        for index in range(2):
+            mine = [row for row, env in enumerate(envs_of) if env == index]
+            assert len(mine) >= 3
+            assert [ledger.column("env_episode")[row] for row in mine] == list(range(len(mine)))
+            for episode, row in enumerate(mine):
+                expected = resets[index][episode]
+                assert expected["step_count"] == 0
+                for column in ("spawn_root_vel_fore_aft_mps", "spawn_root_vel_lateral_mps"):
+                    assert ledger.column(column)[row] == pytest.approx(expected[column], abs=1e-15)
+        spawns = ledger.column("spawn_root_vel_lateral_mps")
+        assert len(set(spawns)) == len(spawns) and all(value != 0.0 for value in spawns)  # each reset draws its own
+
+    def test_learn_resets_the_envs_before_training_start_on_a_fresh_start_and_on_a_resume(self, tmp_path):
+        """SB3's ``learn()`` resets in ``_setup_learn``, before ``on_training_start``; without a reset it reads NaN."""
+        import torch
+        from stable_baselines3 import PPO
+
+        from environments.shared.rollout_ledger import SPAWN_COLUMNS, TrainingEpisodeLedgerCallback
+
+        def ledger():
+            return TrainingEpisodeLedgerCallback(
+                model_id=TYRANNOSAURUS_REX, settle_steps=0, ledger_dir=None, flush_every_calls=10**9
+            )
+
+        def spawn_of(callback, row=0):
+            return {column: callback.ledger.column(column)[row] for column in SPAWN_COLUMNS}
+
+        threads = torch.get_num_threads()
+        torch.set_num_threads(1)
+        vec = _vec_env(n_envs=1, horizon=20)
+        try:
+            env = vec.venv.envs[0]
+            root = ledger()._layout_of(env).root_body
+            resets: list[dict] = []
+            reset = env.reset
+
+            def recording(*args, **kwargs):
+                out = reset(*args, **kwargs)
+                resets.append(_direct_spawn(env.unwrapped, root))
+                return out
+
+            env.reset = recording
+            model = PPO("MlpPolicy", vec, n_steps=32, batch_size=32, n_epochs=1, seed=0, device="cpu")
+            fresh, count = ledger(), len(resets)
+            model.learn(total_timesteps=32, callback=fresh)
+            assert len(fresh.ledger) >= 1 and fresh.ledger.column("env_episode")[0] == 0
+            assert spawn_of(fresh) == pytest.approx({key: resets[count][key] for key in SPAWN_COLUMNS}, abs=1e-15)
+            model.save(tmp_path / "model.zip")
+            loaded = PPO.load(tmp_path / "model.zip", env=vec, device="cpu")  # the trainer's resume load
+            resumed, count = ledger(), len(resets)
+            loaded.learn(total_timesteps=32, callback=resumed, reset_num_timesteps=False)
+            assert spawn_of(resumed) == pytest.approx({key: resets[count][key] for key in SPAWN_COLUMNS}, abs=1e-15)
+            # learn() again without a reset: the env is mid-episode, so its first row's spawn is unknown.
+            assert env.unwrapped._step_count != 0
+            again = ledger()
+            loaded.learn(total_timesteps=32, callback=again, reset_num_timesteps=False)
+            assert all(math.isnan(value) for value in spawn_of(again).values())
+            assert len(again.ledger) >= 2 and all(math.isfinite(value) for value in spawn_of(again, 1).values())
+        finally:
+            vec.close()
+            torch.set_num_threads(threads)
+
+
 class TestFailuresCostTheTelemetryOnly:
     def test_a_raising_read_gives_that_envs_rows_nan_once_and_the_run_goes_on(self, tmp_path, caplog):
         vec = _vec_env()
@@ -474,7 +676,7 @@ class TestFailuresCostTheTelemetryOnly:
 
     def test_envs_in_other_processes_keep_the_outcome_columns(self, tmp_path, caplog):
         """A SubprocVecEnv's envs cannot be read: the rows keep the outcome and read NaN elsewhere, one warning."""
-        from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS
+        from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS, TRAIN_LEDGER_SIDE_COLUMNS
 
         vec = _vec_env(n_envs=1, horizon=5)
         try:
@@ -493,9 +695,12 @@ class TestFailuresCostTheTelemetryOnly:
             vec.close()
         assert len([r for r in caplog.records if "not in this process" in r.getMessage()]) == 1
         ledger = callback.ledger
-        assert ledger.columns == TRAIN_LEDGER_FIXED_COLUMNS
+        assert ledger.columns == (*TRAIN_LEDGER_FIXED_COLUMNS, *TRAIN_LEDGER_SIDE_COLUMNS)
         assert ledger.column("length") == [5, 5] and ledger.column("cause") == ["truncated", "truncated"]
         assert all(math.isnan(value) for value in ledger.column("com_fore_aft_mean_m"))
+        # The fall side and the spawn read NaN too; the episode index needs no read.
+        assert all(math.isnan(value) for column in TRAIN_LEDGER_SIDE_COLUMNS[:-1] for value in ledger.column(column))
+        assert ledger.column("env_episode") == [0, 1]
 
     def test_it_writes_nothing_to_the_env_and_returns_true(self):
         vec = _vec_env(n_envs=1, horizon=50)
@@ -553,7 +758,7 @@ class TestTheFileAndTheResume:
 
     def test_a_velociraptor_resume_from_a_file_without_touch_shares_keeps_its_rows(self, tmp_path):
         """A prior session's file from before the Velociraptor had touch shares seeds; its rows read empty there."""
-        from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS
+        from environments.shared.rollout_ledger import TRAIN_LEDGER_FIXED_COLUMNS, TRAIN_LEDGER_SIDE_COLUMNS
 
         vec = _vec_env(VELOCIRAPTOR_MONGOLIENSIS, n_envs=1, horizon=5)
         try:
@@ -577,12 +782,12 @@ class TestTheFileAndTheResume:
         with open(path, newline="", encoding="utf-8") as handle:
             reader = csv.DictReader(handle)
             header, rows = list(reader.fieldnames or []), list(reader)
-        assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch] and len(touch) == 8
+        assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch, *TRAIN_LEDGER_SIDE_COLUMNS] and len(touch) == 8
         assert [int(row["timesteps"]) for row in rows] == [5, 10, 17]
         assert [{column: row[column] for column in TRAIN_LEDGER_FIXED_COLUMNS} for row in rows[:2]] == [
             {column: row[column] for column in TRAIN_LEDGER_FIXED_COLUMNS} for row in prior[:2]
         ]
-        assert all(row[column] == "" for row in rows[:2] for column in touch)
+        assert all(row[column] == "" for row in rows[:2] for column in (*touch, *TRAIN_LEDGER_SIDE_COLUMNS))
         assert all(0.0 <= float(rows[2][column]) <= 1.0 for column in touch)
         assert summary["touch_shares"]["r"]["pad"] == float(rows[2]["r_touch_share_pad"])
 

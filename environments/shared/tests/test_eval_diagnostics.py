@@ -1791,6 +1791,7 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
     assert callback.balance_keys == balance_keys
     assert tuple(pair.key for pair in callback.leg_dc_pairs) == leg_keys
     assert not hook_left
+    assert callback.live_columns == eval_diagnostics_module.LIVE_SIDE_COLUMNS  # every model, recorder or not
     feet = tuple(f"{foot}_" for foot in pad_feet)
     # The per-foot force keys start with a foot label too; none ends in a rail suffix (gait.balance_telemetry).
     per_foot_balance = {key for key in balance_keys if key.startswith(feet)}
@@ -2768,13 +2769,16 @@ class TestTheExtensionsOnARealEvaluation:
             "l_hip_roll_mean_deg",
             "l_hip_roll_max_abs_deg",
         ]
-        # The posture columns follow the force columns, the body columns follow them, then the touch shares (last).
+        # The posture columns follow the force columns, the body columns follow them, then the touch shares, then the
+        # live_ fall-side and spawn columns (last).
         body = list(callback.body_columns)
         touch = list(callback.touch_share_columns)
-        start = len(header) - len(touch) - len(body) - len(columns)
+        live = list(callback.live_columns)
+        start = len(header) - len(live) - len(touch) - len(body) - len(columns)
         assert header[start : start + len(columns)] == columns and header[start - 1] == "l_ankle_moment_arm_m"
-        assert body and header[start + len(columns) : len(header) - len(touch)] == body
-        assert touch and header[len(header) - len(touch) :] == touch
+        assert body and header[start + len(columns) : len(header) - len(live) - len(touch)] == body
+        assert touch and header[len(header) - len(live) - len(touch) : len(header) - len(live)] == touch
+        assert live == list(eval_diagnostics_module.LIVE_SIDE_COLUMNS) and header[len(header) - len(live) :] == live
         (layout,) = callback._posture_layouts
         assert len(rows) == len(traces) == 2
         for row, trace in zip(rows, traces):
@@ -2903,7 +2907,10 @@ class TestTheExtensionsOnARealEvaluation:
         assert callback.touch_share_columns == tuple(
             f"{label}_touch_share_{stem}" for label in ("r", "l") for stem in touch[model_id]
         )
-        assert header == [*EVAL_LEDGER_FIXED_COLUMNS, *callback.touch_share_columns] and len(rows) == 4
+        # So do the live_ fall-side and spawn columns, last.
+        assert callback.live_columns == eval_diagnostics_module.LIVE_SIDE_COLUMNS
+        assert header == [*EVAL_LEDGER_FIXED_COLUMNS, *callback.touch_share_columns, *callback.live_columns]
+        assert len(rows) == 4
         assert not set(described) & (set(header) | set(data.files))
         parts = ("head_tip", "neck_pitch", "head_pitch", "hip_roll")
         assert not any(part in key for key in (*header, *data.files) for part in parts)
@@ -3061,10 +3068,13 @@ class TestTheBodyColumnsOnARealEvaluation:
             reader = csv.DictReader(handle)
             header, rows = list(reader.fieldnames or []), list(reader)
         body = list(callback.body_columns)
-        touch = list(callback.touch_share_columns)  # the touch shares come after the body columns, last
-        assert len(touch) == 10 and header[-len(touch) :] == touch
-        assert len(body) == 118 and header[-len(touch) - len(body) : -len(touch)] == body  # after the posture columns
-        assert header[-len(touch) - len(body) - 1] == "l_hip_roll_max_abs_deg"
+        live = list(callback.live_columns)  # the live_ fall-side and spawn columns come last
+        assert len(live) == 6 and header[-len(live) :] == live
+        before = header[: -len(live)]
+        touch = list(callback.touch_share_columns)  # the touch shares come after the body columns, before them
+        assert len(touch) == 10 and before[-len(touch) :] == touch
+        assert len(body) == 118 and before[-len(touch) - len(body) : -len(touch)] == body  # after the posture columns
+        assert before[-len(touch) - len(body) - 1] == "l_hip_roll_max_abs_deg"
         assert body[0] == "neck_pitch_act_command_mean" and "root_pitch_mean_deg" not in body  # the balance has it
         (layout,) = callback._body_layouts
         for row, trace in zip(rows, traces):
@@ -3495,7 +3505,7 @@ class TestTheTouchSharesOnARealEvaluation:
         assert columns == [
             f"{foot}_touch_share_{stem}" for foot in "rl" for stem in ("pad", "toe_d3", "toe_d4", "digits")
         ]
-        assert header == [*EVAL_LEDGER_FIXED_COLUMNS, *columns] and len(rows) == 3
+        assert header == [*EVAL_LEDGER_FIXED_COLUMNS, *columns, *callback.live_columns] and len(rows) == 3
         # An independent reduction of the readings the spy saw: the steps at or past settle, not the done step.
         (_env, _model, layout, _index) = callback._touch_layouts[0]
         episodes, window = [], []
@@ -3542,7 +3552,10 @@ class TestTheTouchSharesOnARealEvaluation:
             env.close()
         columns = list(callback.touch_share_columns)
         assert tuple(columns) == expected and len(columns) == 10
-        assert header[-len(columns) :] == columns and header[-len(columns) - 1] == callback.body_columns[-1]
+        live = list(callback.live_columns)  # only the live_ fall-side and spawn columns come after the shares
+        assert len(live) == 6 and header[-len(live) :] == live
+        assert header[-len(live) - len(columns) : -len(live)] == columns
+        assert header[-len(live) - len(columns) - 1] == callback.body_columns[-1]
         assert len(set(header)) == len(header)  # no clash with a posture, body or recorder-gated column
         assert not [column for column in columns if column.endswith(RAIL_SUFFIXES)]
         assert all(math.isfinite(float(row[column])) for row in rows for column in columns)
@@ -3558,3 +3571,336 @@ class TestTheTouchSharesOnARealEvaluation:
         callback, data, _traces, _settle, _hook = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch)
         assert callback.touch_share_columns == () and callback.__dict__.get("evaluations_touch_share") in (None, [])
         assert not any(key.startswith("touch_") for key in data.files)
+
+
+# ── fall side and spawn (live_) ──────────────────────────────────────────────
+
+
+def _yaw_roll_quat(yaw_deg, roll_deg):
+    """A root yawed by *yaw_deg* about world z, then rolled by *roll_deg* about its own forward (x) axis."""
+    half_yaw, half_roll = math.radians(yaw_deg) / 2.0, math.radians(roll_deg) / 2.0
+    cy, sy, cr, sr = math.cos(half_yaw), math.sin(half_yaw), math.cos(half_roll), math.sin(half_roll)
+    return np.array([cy * cr, cy * sr, sy * sr, sy * cr])
+
+
+def _live_capturing_callback(*, settle_steps=1):
+    """A bare capture callback over one stub sub-env: root body 1 on a free joint at dof 0, reference sites 0 and 2.
+
+    The stub faces world +y (yaw 90), so the animal's left is world -x; the reference sites' mean is (0, 1, 0).
+    """
+    callback = _bare_stage_aware_callback(settle_steps=settle_steps)
+    callback.model_id = VELOCIRAPTOR_MONGOLIENSIS
+    model = object()
+    sites = np.array([[0.4, 1.0, 0.0], [9.0, 9.0, 0.0], [-0.4, 1.0, 0.0]])  # site 1 is not a reference site
+    data = SimpleNamespace(
+        subtree_com=np.zeros((2, 3)), xquat=np.tile([1.0, 0.0, 0.0, 0.0], (2, 1)), site_xpos=sites, qvel=np.zeros(8)
+    )
+    env = SimpleNamespace(model=model, data=data, _step_count=1)
+    callback._live_layouts = [(env, model, 1, np.array([0, 2], dtype=np.int64), 0)]
+    callback.live_columns = eval_diagnostics_module.LIVE_SIDE_COLUMNS
+    callback._begin_live_capture()
+    return callback, env
+
+
+def _live_step(callback, env, *, com_x, roll_deg, done=False, velocity=(0.0, 0.0), step_count=1, env_index=0):
+    """One callback step: the post-step state (on ``done``, the state the VecEnv's reset left), then the capture."""
+    env.data.subtree_com[1] = [com_x, 1.0, 0.8]
+    env.data.xquat[1] = _yaw_roll_quat(90.0, roll_deg)
+    env.data.qvel[:2] = velocity
+    env._step_count = step_count
+    callback._capture_live(env_index, done)
+
+
+class TestTheLiveFallSideCapture:
+    """The capture's side: the six live_ columns per episode, the done step excluded, the spawn read at done."""
+
+    def test_the_signs_the_window_and_the_spawn_each_done_reads_for_the_next_episode(self):
+        callback, env = _live_capturing_callback(settle_steps=1)
+        quat = _yaw_roll_quat(90.0, 10.0)
+        assert 2.0 * (quat[2] * quat[3] + quat[0] * quat[1]) == pytest.approx(math.sin(math.radians(10.0)))  # R[2, 1]
+        before = {name: np.array(getattr(env.data, name)) for name in ("site_xpos",)}
+        # Episode 0: the CoM 0.5, 0.02, 0.04 m toward world -x (the animal's left) of the feet, rolled left side up.
+        _live_step(callback, env, com_x=-0.5, roll_deg=30.0)  # step 0: settling, not in the means
+        _live_step(callback, env, com_x=-0.02, roll_deg=4.0)
+        _live_step(callback, env, com_x=-0.04, roll_deg=8.0)
+        # done: the reset's state (moving at 0.3 m/s toward world -x and 0.2 m/s along +y) is not read for the side.
+        _live_step(callback, env, com_x=9.0, roll_deg=-60.0, done=True, velocity=(-0.3, 0.2), step_count=0)
+        # Episode 1 ends inside the settle window: no mean, the last reading's roll right side up, CoM right.
+        _live_step(callback, env, com_x=0.07, roll_deg=-5.0)
+        _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True, velocity=(0.0, 0.0), step_count=0)
+        store = callback._current_eval_live
+        assert list(store) == list(eval_diagnostics_module.LIVE_SIDE_COLUMNS)
+        assert all(len(values) == 2 for values in store.values())
+        assert store["live_root_roll_mean_deg"][0] == pytest.approx(6.0)
+        assert store["live_root_roll_last_deg"][0] == pytest.approx(8.0)
+        assert store["live_com_lateral_mean_m"][0] == pytest.approx(0.03)
+        assert store["live_com_lateral_last_m"][0] == pytest.approx(0.04)
+        assert math.isnan(store["live_spawn_root_vel_fore_aft_mps"][0])  # evaluate_policy's reset is not seen
+        assert math.isnan(store["live_spawn_root_vel_lateral_mps"][0])
+        assert math.isnan(store["live_root_roll_mean_deg"][1]) and math.isnan(store["live_com_lateral_mean_m"][1])
+        assert store["live_root_roll_last_deg"][1] == pytest.approx(-5.0)
+        assert store["live_com_lateral_last_m"][1] == pytest.approx(-0.07)
+        assert store["live_spawn_root_vel_fore_aft_mps"][1] == pytest.approx(0.2)  # + forward (world +y)
+        assert store["live_spawn_root_vel_lateral_mps"][1] == pytest.approx(0.3)  # + left (world -x)
+        assert all(np.array_equal(getattr(env.data, name), value) for name, value in before.items())
+        # The next evaluation drops the spawn its predecessor's last done read: its first episode reads NaN.
+        callback._begin_live_capture()
+        _live_step(callback, env, com_x=0.0, roll_deg=0.0)
+        _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True, step_count=0)
+        assert math.isnan(callback._current_eval_live["live_spawn_root_vel_fore_aft_mps"][0])
+        assert callback._live_buffers == {}
+
+    def test_a_done_read_from_an_env_that_has_not_just_reset_reads_no_spawn(self):
+        callback, env = _live_capturing_callback(settle_steps=0)
+        _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True, velocity=(1.0, 1.0), step_count=7)
+        _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True, velocity=(1.0, 1.0), step_count=0)
+        _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True)
+        spawns = callback._current_eval_live["live_spawn_root_vel_fore_aft_mps"]
+        assert math.isnan(spawns[0]) and math.isnan(spawns[1]) and spawns[2] == pytest.approx(1.0)
+        # An episode with no step before its done reduces nothing: the side columns read NaN.
+        assert all(math.isnan(value) for value in callback._current_eval_live["live_root_roll_last_deg"])
+
+    def test_a_read_that_raises_costs_that_episode_only_and_warns_once(self, caplog):
+        callback, env = _live_capturing_callback(settle_steps=0)
+        with caplog.at_level(logging.WARNING, logger="environments.shared.eval_diagnostics"):
+            _live_step(callback, env, com_x=-0.1, roll_deg=2.0)
+            com = env.data.subtree_com
+            env.data.subtree_com = None
+            callback._capture_live(0, False)
+            env.data.subtree_com = com
+            _live_step(callback, env, com_x=-0.1, roll_deg=2.0)
+            _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True, velocity=(0.0, 0.5), step_count=0)
+            _live_step(callback, env, com_x=-0.1, roll_deg=2.0)
+            _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True, step_count=0)
+        store = callback._current_eval_live
+        assert math.isnan(store["live_root_roll_mean_deg"][0]) and math.isnan(store["live_com_lateral_last_m"][0])
+        assert store["live_root_roll_mean_deg"][1] == pytest.approx(2.0)
+        assert store["live_com_lateral_last_m"][1] == pytest.approx(0.1)
+        assert store["live_spawn_root_vel_fore_aft_mps"][1] == pytest.approx(0.5)  # the spawn read is its own
+        assert sum("Fall-side telemetry" in r.getMessage() for r in caplog.records) == 1
+
+    def test_without_a_described_model_nothing_is_kept(self):
+        callback = _bare_stage_aware_callback()
+        callback.model_id = BRACHIOSAURUS_ALTITHORAX
+        callback._begin_live_capture()
+        callback._capture_live(0, False)
+        callback._capture_live(0, True)
+        assert callback.live_columns == () and callback._current_eval_live == {}
+        assert callback._ledger_rows() == []
+
+    def test_the_names_are_the_training_ledgers_behind_their_own_prefix(self):
+        from environments.shared import rollout_ledger
+
+        names = (*rollout_ledger.SIDE_COLUMNS, *rollout_ledger.SPAWN_COLUMNS)
+        assert eval_diagnostics_module.LIVE_SIDE_COLUMNS == tuple(f"live_{name}" for name in names)
+        for column in eval_diagnostics_module.LIVE_SIDE_COLUMNS:
+            assert not column.endswith(RAIL_SUFFIXES), column
+            assert not column.startswith(("r_", "l_", "fr_", "fl_", "rr_", "rl_", "right_", "left_")), column
+            assert not column.startswith(("max_", "min_", "term_", "termination_", "screen_v2_", "fall_")), column
+            assert not column.startswith(("leg_dc_", "leg_q_", "reward_", "eval_", "plant_", "std_")), column
+
+    def test_a_ledger_from_before_the_live_columns_seeds_and_its_rows_read_empty_there(self, tmp_path):
+        import csv
+
+        from environments.shared.episode_ledger import EpisodeLedger
+
+        fixed = eval_diagnostics_module.EVAL_LEDGER_FIXED_COLUMNS
+        path = tmp_path / "eval_episodes.csv"
+        prior = [
+            {"evaluation": "0", "timesteps": "500", "episode": str(episode), "env": "0", "return": "1.5"}
+            | {"length": "4", "full_horizon": "1", "cause": "truncated"}
+            for episode in range(2)
+        ]
+        with open(path, "w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(fixed))
+            writer.writeheader()
+            writer.writerows(prior)
+        callback, env = _live_capturing_callback(settle_steps=0)
+        callback.horizon = 4
+        callback._ledger = EpisodeLedger(path, fixed_columns=fixed)
+        assert callback.seed_prior_record(tmp_path, max_timesteps=500) == 2
+        for _ in range(3):
+            _live_step(callback, env, com_x=-0.1, roll_deg=3.0)
+        _live_step(callback, env, com_x=0.0, roll_deg=0.0, done=True, step_count=0)
+        callback.evaluations_results = [[1.5, 1.5], [2.0]]
+        callback.evaluations_length = [[4, 4], [4]]
+        callback.evaluations_timesteps = [500, 1000]
+        callback.evaluations_termination_causes = [["truncated"] * 2, ["truncated"]]
+        callback._ledger.extend(callback._ledger_rows())
+        assert callback._ledger.write()
+        with open(path, newline="") as handle:
+            reader = csv.DictReader(handle)
+            header, rows = list(reader.fieldnames or []), list(reader)
+        live = list(eval_diagnostics_module.LIVE_SIDE_COLUMNS)
+        assert header == [*fixed, *live]
+        assert [{key: row[key] for key in fixed} for row in rows[:2]] == prior
+        assert all(row[column] == "" for row in rows[:2] for column in live)
+        assert float(rows[2]["live_root_roll_mean_deg"]) == pytest.approx(3.0)
+        assert float(rows[2]["live_com_lateral_last_m"]) == pytest.approx(0.1)
+        assert rows[2]["live_spawn_root_vel_fore_aft_mps"] == "nan"
+
+
+class TestTheLiveColumnsOnARealEvaluation:
+    """The Velociraptor (no sole, no recorder) and the T. rex through their real eval envs."""
+
+    @staticmethod
+    def _spied(monkeypatch):
+        """Each capture's reads, taken per sample from the env's rotation matrix independently of the capture."""
+        from environments.shared.heading_observation import world_to_heading
+
+        calls = []
+        capture = StageAwareEvalCallback._capture_live
+        begin = StageAwareEvalCallback._begin_live_capture
+
+        def spy(self, env_index, done):
+            env, _model, root, sites, dof = self._live_layouts[env_index]
+            data = env.data
+            rotation = np.array(data.xmat[root]).reshape(3, 3)
+            forward = world_to_heading(rotation)[0, :2]
+            left = np.array([-forward[1], forward[0]])
+            if done:
+                assert int(env.model.jnt_type[0]) == 0 and int(env.model.jnt_bodyid[0]) == root and dof == 0
+                velocity = np.array(data.qvel[0:2])
+                read = {
+                    "step_count": int(env._step_count),
+                    "fore": float(velocity @ forward),
+                    "left": float(velocity @ left),
+                }
+            else:
+                offset = (np.array(data.subtree_com[root]) - np.array(data.site_xpos[sites]).mean(axis=0))[:2]
+                read = {
+                    "roll": math.degrees(math.asin(max(-1.0, min(1.0, rotation[2, 1])))),
+                    "left": float(left @ offset),
+                }
+            calls.append((done, read))
+            capture(self, env_index, done)
+
+        def begin_spy(self):
+            calls.append(("begin", None))
+            begin(self)
+
+        monkeypatch.setattr(StageAwareEvalCallback, "_capture_live", spy)
+        monkeypatch.setattr(StageAwareEvalCallback, "_begin_live_capture", begin_spy)
+        return calls
+
+    @staticmethod
+    def _expected(calls, settle):
+        """An independent per-sample reduction of the spied reads: one dict per episode, in ledger order."""
+        episodes, window, spawn = [], [], None
+        for done, read in calls:
+            if done == "begin":
+                spawn = None
+            elif done:
+                rolls = [entry["roll"] for entry in window]
+                lefts = [entry["left"] for entry in window]
+                episodes.append(
+                    {
+                        "live_root_roll_mean_deg": float(np.mean(rolls[settle:])),
+                        "live_root_roll_last_deg": rolls[-1],
+                        "live_com_lateral_mean_m": float(np.mean(lefts[settle:])),
+                        "live_com_lateral_last_m": lefts[-1],
+                        "live_spawn_root_vel_fore_aft_mps": NAN if spawn is None else spawn["fore"],
+                        "live_spawn_root_vel_lateral_mps": NAN if spawn is None else spawn["left"],
+                    }
+                )
+                assert read["step_count"] == 0  # the VecEnv has reset: this is the next episode's spawn
+                spawn, window = read, []
+            else:
+                window.append(read)
+        return episodes
+
+    def test_the_velociraptors_columns_are_its_own_reads_and_each_evaluations_first_spawn_is_nan(
+        self, tmp_path, monkeypatch
+    ):
+        import csv
+
+        from environments.shared.eval_diagnostics import EVAL_LEDGER_FIXED_COLUMNS, LIVE_SIDE_COLUMNS
+
+        calls = self._spied(monkeypatch)
+        callback, data, traces, settle, _hook = _real_evaluation(
+            VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, episodes=3, evaluations=2
+        )
+        with open(tmp_path / "eval_episodes.csv", newline="") as handle:
+            reader = csv.DictReader(handle)
+            header, rows = list(reader.fieldnames or []), list(reader)
+        assert traces == []  # no recorder: the live columns need none
+        assert callback.live_columns == LIVE_SIDE_COLUMNS
+        assert header == [*EVAL_LEDGER_FIXED_COLUMNS, *callback.touch_share_columns, *LIVE_SIDE_COLUMNS]
+        expected = self._expected(calls, settle)
+        assert len(rows) == len(expected) == 6
+        for row, values in zip(rows, expected):
+            assert row["cause"] == "truncated"
+            got = [float(row[column]) for column in LIVE_SIDE_COLUMNS]
+            assert got == pytest.approx([values[column] for column in LIVE_SIDE_COLUMNS], abs=1e-9, nan_ok=True)
+            first = row["episode"] == "0"
+            assert all(math.isnan(value) for value in got[4:]) == first  # each evaluation's first episode only
+            assert all(math.isfinite(value) for value in got[:4])
+        assert not set(data.files) & self._names()  # per-episode columns stay in the ledger
+
+    def test_the_tyrannosaurus_rexs_columns_come_last_beside_its_recorder_gated_roll(self, tmp_path, monkeypatch):
+        import csv
+
+        from environments.shared.eval_diagnostics import LIVE_SIDE_COLUMNS
+        from environments.shared.reporting import training_history
+
+        callback, data, _traces, _settle, _hook = _real_evaluation(TYRANNOSAURUS_REX, tmp_path, monkeypatch)
+        with open(tmp_path / "eval_episodes.csv", newline="") as handle:
+            reader = csv.DictReader(handle)
+            header, rows = list(reader.fieldnames or []), list(reader)
+        live = list(LIVE_SIDE_COLUMNS)
+        assert header[-len(live) :] == live and len(set(header)) == len(header)
+        assert "root_roll_mean_deg" in callback.body_columns  # the recorder-gated column keeps its own name
+        assert all(math.isfinite(float(row[column])) for row in rows for column in live[:4])
+        assert [math.isnan(float(row["live_spawn_root_vel_lateral_mps"])) for row in rows] == [True, False]
+        assert not set(live) & set(training_history.reduced_columns(header))
+        assert not set(live) & set(training_history.body_columns(header))
+        assert training_history.foot_labels(live) == [] and training_history.lr_columns(live) == {}
+        assert training_history.hip_roll_labels(live) == []
+        assert not set(data.files) & self._names()
+
+    def test_without_the_extensions_there_is_no_live_column(self, tmp_path, monkeypatch):
+        pytest.importorskip("stable_baselines3")
+        monkeypatch.setattr(StageAwareEvalCallback, "report_extensions", False)
+        callback, _data, _traces, _settle, _hook = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch)
+        assert callback.live_columns == () and callback.__dict__.get("_current_eval_live") in (None, {})
+        path = tmp_path / "eval_episodes.csv"  # the ledger is itself an extension: no file, or no live_ column
+        header = path.read_text().splitlines()[0].split(",") if path.exists() else []
+        assert not any(column.startswith("live_") for column in header)
+
+    def test_the_gate_progress_and_every_other_column_are_the_same_without_the_live_capture(
+        self, tmp_path, monkeypatch
+    ):
+        """The capture only copies reads: the npz (every key and value) and the ledger's other columns are the same
+        on an evaluation that never resolves it."""
+        import csv
+
+        def ledger(directory):
+            with open(directory / "eval_episodes.csv", newline="") as handle:
+                reader = csv.DictReader(handle)
+                return list(reader.fieldnames or []), list(reader)
+
+        with_live = tmp_path / "with"
+        without_live = tmp_path / "without"
+        with_live.mkdir()
+        without_live.mkdir()
+        callback, data, *_rest = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, with_live, monkeypatch, evaluations=2)
+        assert callback.live_columns
+        with monkeypatch.context() as patched:
+            patched.setattr(StageAwareEvalCallback, "_resolve_live", lambda self, setup: None)
+            bare, bare_data, *_rest = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, without_live, patched, evaluations=2)
+        assert bare.live_columns == ()
+        assert data.files == bare_data.files
+        for key in data.files:
+            assert np.array_equal(data[key], bare_data[key], equal_nan=data[key].dtype.kind == "f"), key
+        header, rows = ledger(with_live)
+        bare_header, bare_rows = ledger(without_live)
+        assert header == [*bare_header, *callback.live_columns]
+        assert [{key: row[key] for key in bare_header} for row in rows] == bare_rows
+
+    @staticmethod
+    def _names():
+        """The live_ columns and the training ledger's names they carry."""
+        from environments.shared import rollout_ledger
+
+        names = (*rollout_ledger.SIDE_COLUMNS, *rollout_ledger.SPAWN_COLUMNS)
+        return {*eval_diagnostics_module.LIVE_SIDE_COLUMNS, *names}
