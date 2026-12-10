@@ -17,7 +17,8 @@ extractor must be parameter-free, and one with parameters is refused) and not ``
 it).  The home pull draws ``mu`` toward 0, the home keyframe's command (``home-keyframe-residual/v1``), without
 touching ``log_std``.  Everything else in the update is stock: the rollout, GAE, the clipped surrogate, the value
 and entropy terms, the gradient clip at ``max_grad_norm`` over the whole update, Adam.  Through that shared
-gradient-norm clip the two terms also scale the critic's and ``log_std``'s steps whenever the clip binds.
+gradient-norm clip the two terms also rescale the critic's and ``log_std``'s gradients whenever the clip binds,
+re-weighting their Adam steps from minibatch to minibatch.
 
 The probe vectors come from a dedicated ``torch.Generator`` on the model's device, seeded with the run seed plus
 :data:`~environments.shared.gain_penalty.NOISE_SEED_OFFSET`, so the penalty draws nothing from the global torch
@@ -354,12 +355,15 @@ def check_gain_penalty_sb3_pin() -> None:
         check_sb3_pin()
     except SymmetryError as exc:
         installed = stock_source_sha256()
-        changed = [name for name, digest in SB3_SOURCE_SHA256.items() if installed.get(name) != digest]
+        details = "; ".join(
+            f"{name}: copied sha256 {digest}, installed sha256 {installed.get(name)}"
+            for name, digest in SB3_SOURCE_SHA256.items()
+            if installed.get(name) != digest
+        )
         raise GainPenaltyError(
             f"GainPenaltyPPO was copied from stable-baselines3 {SB3_VERSION}'s PPO.train; the installed "
-            f"stable-baselines3 {stable_baselines3.__version__} changed the source it depends on "
-            f"({', '.join(changed)}). Install stable-baselines3=={SB3_VERSION}, or re-copy PPO.train after "
-            "reviewing the change"
+            f"stable-baselines3 {stable_baselines3.__version__} changed the source it depends on ({details}). "
+            f"Install stable-baselines3=={SB3_VERSION}, or re-copy PPO.train after reviewing the change"
         ) from exc
 
 

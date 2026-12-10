@@ -155,9 +155,9 @@ do not give (below), so they cannot run on the robot as they are.
     "Resume an Interrupted Node": `RUN_ID` set to the run, `RESUME_STAGE = "stance"`). It continues from the newest
     100,000-step checkpoint and then judges the stance. A cap that stops the session after the final save, during
     the handoff choice or the certificate, is finished by the same steps: the resume cell finds the intact final pair
-    and trains nothing, and the chain loop judges the stance, making the choice first. A stance trained at a commit
-    that is not on `main` (the gain-penalty run of the design record's §12) resumes with `REPO_REF` set to that same
-    full 40-character commit, not `main`.
+    and trains nothing, and the chain loop judges the stance, making the choice first. A stance whose sessions
+    pinned a commit (the gain-penalty run of the design record's §12) resumes with `REPO_REF` set to that same full
+    40-character commit, whether or not it is on `main` by then.
   - **Eight environments do not help in the notebook.** In one process they project to 8.3 h on the sandbox, the same
     as four. They would shorten the stance only in subprocess environments, on a runtime with 8 or more CPUs, and the
     notebook does not use them (it passes no `use_subproc`): that needs a change to the notebook, which this model does

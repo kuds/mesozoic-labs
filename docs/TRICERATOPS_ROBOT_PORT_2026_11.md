@@ -2581,23 +2581,23 @@ run on Colab and nothing published.
 
 **The recipe.** `configs/triceratops_horridus/robot/stance.toml` adds two keys under `[ppo]`, after `max_grad_norm`:
 `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0`, written as floats (as integers the recipe digest is another).
-Each PPO minibatch loss gains `8.0 * P + 80.0 * H`. `P` is a Hutchinson estimate of the mean squared norm of the
-actor's Jacobian, the gain from the normalised observation to the pre-clip mean action. `H` is the mean squared mean
-action, a pull toward the home keyframe's zero command. Their gradients reach the actor's network only, never the
-critic or `log_std`, though through the shared gradient-norm clip they also scale those steps whenever the clip
-binds. Nothing else in the stance's task, gate or recipe changes, and no other stage of any model declares the keys
-(`test_robot_env.py` pins both). Digests: the stance's PPO recipe digest moves `b8d24d5c` -> `5f6951b8`, and with it
-the PPO `stage_config_view_sha256` line (`f4da2f1e` -> `39fe9eb5`); the task `1a48efc9`, the gate `182fd039` and the
-SAC lines do not move. The walk declares neither key, so a warm start from the stance drops the checkpoint's
-`mesozoic_gain_penalty` record.
+Each PPO minibatch loss gains `8.0 * P + 80.0 * H`. `P` is a Hutchinson estimate of the mean squared norm of the actor's
+Jacobian, the gain from the normalised observation to the pre-clip mean action. `H` is the mean squared mean action, a
+pull toward the home keyframe's zero command. Their gradients reach the actor's network only, never the critic or
+`log_std`, though through the shared gradient-norm clip they also rescale those gradients whenever the clip binds,
+re-weighting their Adam steps. Nothing else in the stance's task, gate or recipe changes, and no other stage of any
+model declares the keys (`test_robot_env.py` pins both). Digests: the stance's PPO recipe digest moves `b8d24d5c` ->
+`5f6951b8`, and with it the PPO `stage_config_view_sha256` line (`f4da2f1e` -> `39fe9eb5`); the task `1a48efc9`, the
+gate `182fd039` and the SAC lines do not move. The walk declares neither key, so a warm start from the stance drops the
+checkpoint's `mesozoic_gain_penalty` record.
 
 **Why.** Earlier sandbox experiments found the stance's foot tapping to be a learned instability: the deterministic
 actor's gain was seen to grow over training until the standing pose went unstable (the cause is inferred, not
 tested). Two sandbox experiments followed, each pre-registered:
 
 - Experiment 5 screened five arms to 1M steps on seeds 42 and 43: the gain penalty at 2.5 alone, and at 2.5 or 8
-  with either the home pull or a diagonal term (round 2's stance config, sensor noise on, 4 environments). Only this arm, gain 8 with
-  home pull 80, passed its screen: 40/40 clean episodes at each decisive read on both seeds.
+  with either the home pull or a diagonal term (round 2's stance config, sensor noise on, 4 environments). Only this
+  arm, gain 8 with home pull 80, passed its screen: 40/40 clean episodes at each decisive read on both seeds.
 - Experiment 6 trained this arm to 11M steps on the same two seeds, with the trainer's own end phase. Both seeds held
   at least 39 of 40 clean episodes at every 1M read; one episode in 880 failed, on settle peak force (1.244 BW against
   the 1.23 bar). Both seeds would certify. The D-D80 handoffs (10.7M and 10.2M) passed the six-heading certificate,
@@ -2614,35 +2614,51 @@ a certification. Its facts are in the sandbox experiment's `RESULT.md` (simulati
 **The statue caveat, measured.** The certified sandbox policies stand almost exactly like the zero-action statue. The
 statue passes every stance bar on the same 40 seeds as well (and 120 of 120 with fresh seeds), and it is better on
 settle peak force and reward. D60 deliberately gave the robot's gate no statue-relative bar (§2, D60), and the gate's
-six headings are copies of one panel. That the certificate cannot tell such a policy from the statue is now measured:
-in a headless CPU `QUICK_TEST` of the unchanged notebook at this change's first version (its verification before the
-Colab run; simulation, exploratory), a 53,248-step HI+HOME policy, which never beat the zero-action baseline
-(evaluation reward 1499.8 against 1500.0), passed the same six-heading certificate, 40/40 clean at every heading with
-a lower bound of 0.928, and its bundle was complete and canonical-valid. So a PASS for this recipe shows that the
-robot does not tap its feet or fall over the certificate's horizon, not that it learned a closed-loop stance. What an
-11M certification run adds is that training does not drift into the tapping instability over a full budget on a GPU,
-which is where round 2's three seeds all failed. Report the statue on the same certificate panel beside the result,
+six headings are copies of one panel. That the certificate cannot tell such a policy from the statue is now measured,
+twice, in this change's verification before the Colab run (simulation, exploratory):
+
+- The zero-action statue itself, scored by the certificate call the notebook's end phase makes (the zero-action path
+  of `build_stance_heading_report`), passes 40/40 at every heading with a lower bound of 0.928, and it is equal or
+  better on every bar than the two sandbox handoffs: worst settle peak 1.068 BW (handoffs 1.163 and 1.086),
+  lightest-foot share 0.215 (0.210 and 0.206), window drift 0.196 mm (0.300 and 0.289 mm), reward 1499.99 (1499.89
+  and 1499.90). The build review says the same (`docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md`).
+- In a headless CPU `QUICK_TEST` of the unchanged notebook, a 53,248-step HI+HOME policy, near-untrained and never
+  better than the zero-action baseline (evaluation reward 1499.8 against 1500.0), passed the same six-heading
+  certificate, 40/40 clean at every heading with a lower bound of 0.928, and its bundle was complete and
+  canonical-valid.
+
+So a PASS for this recipe shows that the robot does not tap its feet or fall over the certificate's horizon, not that
+it learned a closed-loop stance. What an 11M certification run can add is that training does not drift into the
+tapping instability over a full budget on a GPU: the plain recipe's second round on Colab (December 2026, seeds 42,
+43 and 44, at `15738acc`) stepped in place and failed the touchdown, support, drift and settle-force bars on every
+seed, a result not otherwise recorded in this repository. Whether the run shows that depends on which checkpoint the
+handoff certifies (the last item under "Limits"). Report the statue on the same certificate panel beside the result,
 as a report-only line.
 
 **Limits** (experiment 6's "things to weigh", `RESULT.md` of the sandbox experiment; simulation, exploratory):
 
-- Mid-run saves had a real settle tail: on 1000 fresh seeds per save, up to about 1.4-1.5% of episodes over the
-  settle bar at 4M; 0 of 1000 at 11M and at both handoffs. Nothing shows that a later save of a longer or reseeded
-  run would not drift back into it.
+- Mid-run saves had a real settle tail: on 1000 seeds per save (3042-4041, of which 960 are fresh), up to about
+  1.4-1.5% of episodes over the settle bar at 4M; 0 of 1000 at 11M and at both handoffs. Nothing shows that a
+  later save of a longer or reseeded run would not drift back into it.
 - At twice the assumed sensor noise, seed 42's final pair passed 32 of 40 episodes (the handoffs 39/40 and 40/40).
   The real sensor noise has not been measured.
 - The policy is close to an open-loop pose holder with almost no gain. As the walk's warm start its low gain is
   untested: the walk (`locomotion`) declares neither key, so it trains without the penalty from that pose holder.
+- The handoff can be an early pair. With every candidate at 40/40 the D-D80 choice ties, and candidate order picks
+  `robust_best`, which can stay at an early save (it stayed at 100,000 steps in a round-2 Colab run). So read the
+  certified pair's step count, and the `stage1_final` candidate's result in `models/handoff_choice.json`, before
+  reading a PASS as no drift over 11M. The certificate's 40 seeds (3042-3081) are also the panel seeds on which the
+  sandbox experiments selected this arm.
 
-**The planned certification.** A Colab certification run of this recipe is planned at the branch commit that adds
-these keys, with the notebook unchanged (D61): `REPO_REF` is that commit's full 40-character SHA, and the stance
-trains at the notebook's 4 environments in one process. Certifying at a branch commit before it is on `main` departs
-from D67 (the settings merged into `main` by a PR the owner merges) and from the T. rex stance precedent (§30 of
-`docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md`: that recipe landed on `main` for its certification,
-and `environments/shared/run_exclusions.py` keeps its branch-commit runs out). It is the owner's decision, to be
-recorded in §2 when made. The branch must stay fetchable (no force-push, no deletion) until every session and resume
-is done, and a later merge must be a merge commit (no squash or rebase), so that the commit the bundle records stays
-reachable from `main`.
+**The planned certification.** A Colab certification run of this recipe is planned at a commit of this change's branch
+that carries these keys (the owner's run sheet names it), with the notebook unchanged (D61): `REPO_REF` is that commit's
+full 40-character SHA, and the stance trains at the notebook's 4 environments in one process. Certifying at a branch
+commit before it is on `main` departs from D67 (the settings merged into `main` by a PR the owner merges) and from the
+T. rex stance precedent (§30 of `docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md`: that recipe landed on
+`main` for its certification, and `environments/shared/run_exclusions.py` keeps its branch-commit runs out). It is the
+owner's decision, to be recorded in §2 when made. The branch must stay fetchable (no force-push, no deletion) until
+every session and resume is done, and a later merge must be a merge commit (no squash or rebase), so that the commit the
+bundle records stays reachable from `main`.
 
 **Sessions and resumes.** Every session, including any resume, pins the same 40-character SHA, whether or not this
 change is on `main` by then: if the session cap stops the stance, the resume (D61, `RESUME_STAGE = "stance"`) sets

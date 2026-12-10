@@ -658,8 +658,15 @@ def test_a_changed_sb3_is_refused_naming_gain_penalty_ppo_before_anything_is_wri
         _robot_train(_robot_configs(gain_penalty_coef=8.0, home_pull_coef=80.0), tmp_path / "run" / "01_stance", 64)
     assert "MirrorKLPPO" not in str(raised.value) and "Nothing was written" in str(raised.value)
     assert not (tmp_path / "run").exists()
-    # Without the keys the pin is not the gain penalty's to check: nothing here refuses the stage.
-    assert GP.declared_gain_penalty(_robot_configs()[1]["ppo_kwargs"]) is None
+    # Without the keys the pin is not the gain penalty's to check: under the same changed SB3 the pre-write check
+    # passes a stage that declares none.
+    from environments.shared import train_base
+
+    stock = _robot_configs()[1]
+    assert GP.declared_gain_penalty(stock["ppo_kwargs"]) is None
+    train_base._refuse_gain_penalty_before_writing(
+        stock, stage=1, algorithm="ppo", load_path=None, task_load_mode="resume_same_stage"
+    )
 
 
 def _without_record(source: Path, target: Path) -> None:

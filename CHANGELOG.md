@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pre-clip mean action. The gain penalty is a Hutchinson estimate of the mean squared norm of the action's Jacobian
   with respect to the normalised observation; the home pull is the mean squared action, toward the home keyframe's
   zero command. Their gradients reach only the actor's network, never the critic or `log_std` (though through the
-  shared gradient-norm clip they also scale those steps whenever the clip binds), and the probe vectors come from
+  shared gradient-norm clip they also rescale those gradients whenever the clip binds, re-weighting their Adam
+  steps), and the probe vectors come from
   their own generator (the run seed + 7,340,033, on the model's device), so the rollout's random stream is untouched.
   `train()` is SB3 2.9.0's `PPO.train` with three marked lines; with both coefficients 0 it trains bitwise as stock
   PPO. The keys stay in `stage_config.json`, so the recipe digest covers them, and the model records the setting in
@@ -3872,9 +3873,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stage declares the keys. The recipe was selected in sandbox experiments (simulation, exploratory): a five-arm
   screen to 1M steps on seeds 42 and 43, then this arm to 11M steps on the same two seeds, where both seeds would
   certify. Those policies stand almost exactly like the zero-action statue, which passes every bar as well, and the
-  robot's gate has no statue-relative bar (D60); a 50k-step `QUICK_TEST` policy certified too, 40/40 at every
-  heading (the statue caveat, measured). A Colab certification run is planned at this commit with the
-  notebook unchanged (D61). The design record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and
+  robot's gate has no statue-relative bar (D60). Both are measured: the zero-action statue scored by the same
+  certificate passes 40/40 at every heading, equal or better on every bar, and a 50k-step `QUICK_TEST` policy
+  certified too. A Colab certification run is planned at a commit of this branch with the notebook unchanged (D61). The design record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and
   the caveat, and says that a resume must pin the same commit, not `main`.
 - **Old behaviour names will be refused naming their replacements: the refusal
   machinery for the rename (decision D-D82, PR R1 of four).** Nothing is
