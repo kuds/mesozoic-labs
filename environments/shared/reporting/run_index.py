@@ -94,6 +94,13 @@ The report expects a hold stage's declared probes
 that is the one path that rolls them; the command-line curriculum's judge
 writes the certificate and rolls no probe.
 
+A hold file named before decision D-D82's third change (R3) is listed under
+``renamed`` and explained once per stage, never read; the stage's warning
+also names each renamed ``[curriculum]`` key its ``stage_config.json``
+records (``gate_schema.renamed_record_notes``), except for a kept stage
+directory, whose warning names its files alone (the warning does not
+consult its ``stage_config.json``).
+
 A run of the certification tree that ``run_exclusions.excluded_run_reason``
 names (the nine r10 hold screens, and runs built on them) never counts, and
 its row and page say so.
@@ -124,6 +131,7 @@ from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Sequence
 
+from ..curriculum.gate_schema import RENAMED_ARTIFACT_NAMES, renamed_record_notes
 from ..file_io import read_json_object
 from ..model_id import ModelId
 from ..result_bundle.constants import (
@@ -270,6 +278,7 @@ ROLES = {
     "summary_text": "a human-readable summary",
     "ancestor_record": "the record of a node reused from another run",
     "report_only": "a sidecar no reader names by a fixed path",
+    "renamed": "a hold report, panel or probe file named before decision D-D82 renamed it: listed, never read",
 }
 UNCLASSIFIED = "unclassified"
 
@@ -346,6 +355,9 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", "hold_gate_probe_*.json", "probe"),
     ("stage", "hold_heading_probe.txt", "probe"),
     ("stage", "hold_heading_probe.json", "probe"),
+    # Named before decision D-D82 renamed them (gate_schema.RENAMED_ARTIFACT_NAMES): listed, never read (D-D82 as
+    # amended 2026-12-10 (R3) (vi)).
+    *(("stage", old, "renamed") for old in RENAMED_ARTIFACT_NAMES),
     # Sidecars no reader names: stage_artifacts._write_handoff_sidecar; scripts/widen_checkpoint's report; the
     # stage_result.json the JAX stage writer (save_jax_stage_artifacts) wrote until decision D-D17 retired it.
     ("stage", "handoff_in_training.json", "report_only"),
@@ -985,6 +997,24 @@ def _without_run_path(error: Exception, run_dir: Path) -> str:
     return str(error).replace(f"{run_dir}{os.sep}", "")
 
 
+def _renamed_names_warning(stage_dir: Path, curriculum: "Mapping[str, Any] | None") -> "str | None":
+    """The one warning explaining what *stage_dir* holds under a name decision D-D82 renamed, or None.
+
+    Its files named before the third change (R3), found by name, then each renamed key of *curriculum* (the block
+    its ``stage_config.json`` records; None for a kept stage directory, whose record this warning does not
+    consult), in ``gate_schema.renamed_record_notes``'s words.  Reads no file, so an own and a kept stage directory
+    share it.
+    """
+    notes = renamed_record_notes([name for name in RENAMED_ARTIFACT_NAMES if (stage_dir / name).is_file()], curriculum)
+    if not notes:
+        return None
+    return (
+        f"{stage_dir.name}/ was written before decision D-D82 renamed the hold report files and [curriculum] keys "
+        "(its third change, R3), so nothing in it is read under an old name: "
+        + "; ".join(f"{stage_dir.name}/{note}" for note in notes)
+    )
+
+
 def _own_node(
     stage_id: str,
     stage_dir: Path,
@@ -1042,6 +1072,9 @@ def _own_node(
                 )
     if not detail:
         return node
+    renamed = _renamed_names_warning(stage_dir, curriculum)
+    if renamed is not None:
+        warnings.append(renamed)
     for name in CERTIFICATE_REPORTS:
         if (stage_dir / name).is_file():
             text = _read_text(stage_dir / name, warnings, f"{stage_dir.name}/{name}")
@@ -1273,9 +1306,12 @@ def _nodes(
     writer reads it (``result_bundle.load_ancestor_records``): a stage
     directory of the run for the same node is named as kept but not
     published (``own_dir``, with its verdict), and nothing else is read
-    from it.  Without *detail* a reused node is known by its record's name
-    alone.  A node whose id the model's manifest no longer declares (the
-    hunt's ``behavior``, decision D-D59) comes after the declared ones, as
+    from it: a hold file it holds under a name decision D-D82 renamed is
+    explained from its name alone (:func:`_renamed_names_warning`; the
+    keys its ``stage_config.json`` records go unread).  Without *detail*
+    a reused node is known by its record's name alone.  A node whose id
+    the model's manifest no longer declares (the hunt's ``behavior``,
+    decision D-D59) comes after the declared ones, as
     ``retired``.  A record named with a retired stage id is no node: it is
     one warning saying why it does not resolve (decision D-D82 (5)).
     """
@@ -1305,6 +1341,10 @@ def _nodes(
                 kept = _cached(cache, own[stage_id] / GATE_VERDICT_FILENAME) if detail else None
                 passed = kept.get("passed") if kept is not None else None
                 node["own_verdict"] = ("PASS" if passed else "FAIL") if isinstance(passed, bool) else None
+                # Explained from its old-named files alone: the warning does not consult its stage_config.json.
+                renamed = _renamed_names_warning(own[stage_id], None) if detail else None
+                if renamed is not None:
+                    warnings.append(renamed)
             nodes.append(node)
         else:
             stage = None
@@ -1523,6 +1563,8 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     or ``ancestors/`` record named with a retired stage id is one warning
     saying why it does not resolve (``stage_manifest.retired_stage_dir_message``,
     decision D-D82 (5)), a folder's files left out of the unclassified one.
+    A hold file named before decision D-D82's third change is listed under
+    ``renamed`` and explained once per stage, never read.
     Schema :data:`RUN_INDEX_SCHEMA`.
     """
     run = Path(run_dir).resolve()

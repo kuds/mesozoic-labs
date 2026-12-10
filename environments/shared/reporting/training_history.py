@@ -1865,6 +1865,16 @@ def load_run_history(
     written = progress.get("written_at")
     run.progress_written_at = written if isinstance(written, str) else None
     run.bars = _bars(record)
+    from ..curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, renamed_curriculum_key_message
+
+    # A [curriculum] key decision D-D82 renamed (its third change, R3) is never read as its replacement, so its bar
+    # is absent, and the page says why (the block read as _bars reads it).
+    recorded_curriculum = record.get("curriculum")
+    recorded_keys = set(recorded_curriculum) if isinstance(recorded_curriculum, Mapping) else set()
+    run.absent += [
+        f"stage_config.json: {renamed_curriculum_key_message(key)}"
+        for key in sorted(recorded_keys & set(RENAMED_CURRICULUM_KEYS))
+    ]
     run.band = _band(record)
     run.head_target = _head_target(record)
     stage_name = record.get("name")

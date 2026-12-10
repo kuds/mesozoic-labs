@@ -330,12 +330,14 @@ HORIZON_REASON = "horizon"
 #: (``reporting.stance_report``).  Defined here, beside the panel CSV
 #: contract below, because the judge and the backfill tool check it without
 #: importing the report module (which pulls the species registry); the
-#: report's own revision, distinct from the v1 report's
-#: ``mesozoic.hold-gate-report/v7`` so "report v2" is never "kind v2".
-#: Decision D-D33 bumped both report revisions, because both now name the
-#: model by ``species`` and ``embodiment``: the v1 report /v2 -> /v4 and this
-#: one /v3 -> /v5 (a plain "+1" would have given the v1 report this
-#: report's old /v3).
+#: report's own revision, distinct from the v1 report's, so "report v2" is
+#: never "kind v2".  Decision D-D33 bumped both report revisions, because both
+#: now name the model by ``species`` and ``embodiment``: the v1 report
+#: /v2 -> /v4 and this one /v3 -> /v5 (a plain "+1" would have given the v1
+#: report this report's old /v3).  Decision D-D82 renamed the family
+#: ``mesozoic.hold-gate-report`` in its third change, the number continuing
+#: past every number it used: this report /v5 -> /v6 and the v1 report
+#: /v4 -> /v7 (``gate_schema.RENAMED_REPORT_SCHEMAS``).
 STANCE_V2_REPORT_SCHEMA = "mesozoic.hold-gate-report/v6"
 
 

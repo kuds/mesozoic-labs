@@ -242,7 +242,12 @@ def backfill_gate_verdict(
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.curriculum.command_tracking_evidence import COMMAND_TRACKING_REPORT_JSON
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, CommandTrackingResult
-    from environments.shared.curriculum.gate_schema import gate_config_view, retired_gate_declarations
+    from environments.shared.curriculum.gate_schema import (
+        RENAMED_ARTIFACT_NAMES,
+        gate_config_view,
+        renamed_record_notes,
+        retired_gate_declarations,
+    )
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
     from environments.shared.curriculum.stance_gate import STANCE_GATE_KIND
     from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
@@ -323,6 +328,18 @@ def backfill_gate_verdict(
     recorded_block = record.get("curriculum", record.get("curriculum_kwargs"))
     if not isinstance(recorded_block, Mapping) or not recorded_block:
         raise BackfillError("stage_config.json records no curriculum block, so the gate the stage ran under is unknown")
+    # Decision D-D82's third change (R3): a hold report, panel or probe under its old name, or a renamed
+    # [curriculum] key in the record, is read by nothing.  Refused under both --gate modes, so before --gate
+    # current replaces the recorded block.
+    renamed = renamed_record_notes(
+        [name for name in RENAMED_ARTIFACT_NAMES if (stage_path / name).is_file()], recorded_block
+    )
+    if renamed:
+        raise BackfillError(
+            f"{stage_path} was written before decision D-D82 renamed the hold report files and [curriculum] keys "
+            "(its third change, R3): " + "; ".join(renamed) + ". Nothing is backfilled: the verdict would be judged "
+            "from files no reader accepts. Retrain the stage in a new run."
+        )
     curriculum: Mapping[str, Any] = recorded_block
     if gate == "current":
         curriculum = _current_curriculum_block(model_id, entry.reference)

@@ -17,7 +17,7 @@ from typing import Any, Mapping, Sequence
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS, COMMAND_TRACKING_PANEL_CSV
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-from ..curriculum.gate_schema import retired_gate_declarations
+from ..curriculum.gate_schema import former_artifact_name, renamed_artifact_name_message, retired_gate_declarations
 from ..curriculum.stance_gate import STANCE_GATE_KIND
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
@@ -426,6 +426,20 @@ def _compare_evaluation_aggregates(
             )
 
 
+def _former_panel_note(panel_path: Path) -> str:
+    """A missing panel's note when the panel is there under the name decision D-D82 renamed, else ``""``.
+
+    ``" (<old> is there: <one-hop text>)"`` (``gate_schema.former_artifact_name``,
+    ``renamed_artifact_name_message``), set before the closing period of an
+    "is missing" refusal's first sentence: the old file is never read as the
+    new one, and a bare "is missing" beside it would be untrue.
+    """
+    old = former_artifact_name(panel_path.name)
+    if old is None or not (panel_path.parent / old).is_file():
+        return ""
+    return f" ({old} is there: {renamed_artifact_name_message(old)})"
+
+
 def _validate_stance_panel_evidence(
     panel_path: Path,
     curriculum: Mapping[str, Any],
@@ -460,9 +474,10 @@ def _validate_stance_panel_evidence(
     )
 
     if not panel_path.is_file():
+        renamed = _former_panel_note(panel_path)
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {STANCE_GATE_KIND!r} but {panel_path.name} is "
-            "missing, so its duty criteria are unproven. Certifying on min_avg_reward alone "
+            f"missing, so its duty criteria are unproven{renamed}. Certifying on min_avg_reward alone "
             "would pass a zero-action statue, which is what this gate kind exists to reject."
         )
 
@@ -628,10 +643,11 @@ def _validate_stance_v2_panel_evidence(
 
     kind = STANCE_GATE_V2_KIND
     if not panel_path.is_file():
+        renamed = _former_panel_note(panel_path)
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but {panel_path.name} is missing, so no episode's "
-            "floor-truth classification can be re-derived. Certifying on min_avg_reward alone would pass a "
-            "zero-action statue, which is what this gate kind exists to reject."
+            f"floor-truth classification can be re-derived{renamed}. Certifying on min_avg_reward alone would "
+            "pass a zero-action statue, which is what this gate kind exists to reject."
         )
     try:
         evidence = read_stance_v2_panel(panel_path)
@@ -810,10 +826,11 @@ def _validate_stance_heading_panel_evidence(
 
     kind = STANCE_HEADING_GATE_KIND
     if not panel_path.is_file():
+        renamed = _former_panel_note(panel_path)
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but {panel_path.name} is missing, so no heading's "
-            "floor-truth classification can be re-derived. A yaw-zero panel or min_avg_reward cannot stand in for "
-            "the grid."
+            f"floor-truth classification can be re-derived{renamed}. A yaw-zero panel or min_avg_reward cannot "
+            "stand in for the grid."
         )
     try:
         evidence = read_stance_heading_panel(panel_path)

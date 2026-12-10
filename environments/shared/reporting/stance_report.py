@@ -65,11 +65,18 @@ from ..action_filter import low_pass_alpha
 from ..config import STAGE_CONFIG_FILENAME, read_recorded_stage_config
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.gate_schema import (
+    RENAMED_ARTIFACT_NAMES,
+    RENAMED_CURRICULUM_KEYS,
     RENAMED_GATE_KINDS,
+    RENAMED_REPORT_SCHEMAS,
     STANCE_GATE_KINDS,
+    former_artifact_name,
     gate_config_sha256,
     gate_config_view,
+    renamed_artifact_name_message,
+    renamed_curriculum_key_message,
     renamed_gate_kind_message,
+    renamed_report_schema_message,
 )
 from ..curriculum.stance_gate import (
     STANCE_GATE_KIND,
@@ -829,6 +836,9 @@ def _roll_episodes(
 #: report among them); the number is the REPORT's revision, not the gate
 #: kind's.  /v4 since decision D-D33 (the report names its model by
 #: ``species`` and ``embodiment``): /v3 already named the v2 kind's report.
+#: ``mesozoic.hold-gate-report/v7`` since decision D-D82 renamed the family in
+#: its third change (``mesozoic.stance-gate-report/v4`` before): /v6 is the v2
+#: report's, so the number continues past both.
 REPORT_SCHEMA = "mesozoic.hold-gate-report/v7"
 
 #: A report that scored ``hold_quality/v2`` (decision D-D23) has another
@@ -1735,9 +1745,22 @@ def _refuse_renamed_kinds(report: Mapping[str, Any]) -> None:
             raise StanceGateReportError(f"hold gate report {field_name}: {renamed}")
 
 
+def _refuse_renamed_schema(report: Mapping[str, Any]) -> None:
+    """Refuse a report recorded under a hold report schema id renamed since (decision D-D82).
+
+    No reader accepts both names (decision D-D82 (6)): a report whose
+    ``schema`` is an old id (``gate_schema.RENAMED_REPORT_SCHEMAS``) is
+    refused naming the new one, not rendered or re-read under it.
+    """
+    renamed = renamed_report_schema_message(report.get("schema"))
+    if renamed is not None:
+        raise StanceGateReportError(f"hold gate report: {renamed}")
+
+
 def render_stance_gate_report(report: dict[str, Any]) -> str:
     """Render a report dict as the human-readable text form."""
     _refuse_renamed_kinds(report)
+    _refuse_renamed_schema(report)
     if report.get("schema") == STANCE_HEADING_REPORT_SCHEMA:
         return render_stance_heading_report(report)
     if report.get("scored_gate_kind") == STANCE_GATE_V2_KIND:
@@ -2584,6 +2607,8 @@ def write_stance_heading_report(stage_dir: "str | Path", report: dict[str, Any])
     want of it -- never a CSV without the report it came from.  Never
     ``hold_gate_report.*`` or ``hold_panel_selected.csv``.
     """
+    if (renamed := renamed_report_schema_message(report.get("schema"))) is not None:
+        raise ValueError(f"six-heading certificate: {renamed}")
     if report.get("schema") != STANCE_HEADING_REPORT_SCHEMA:
         raise ValueError(f"not a {STANCE_HEADING_REPORT_SCHEMA} certificate ({report.get('schema')!r})")
     directory = Path(stage_dir)
@@ -3352,7 +3377,8 @@ def write_impulse_probe(
     return {"impulse_probe_txt": text_path, "impulse_probe_json": json_path}
 
 
-#: The heading probe's JSON file and the schema it declares (``write_heading_probe``).
+#: The heading probe's JSON file and the schema it declares (``write_heading_probe``).  v2 since decision D-D82
+#: renamed the family (was v1 of ``mesozoic.stance-heading-probe``).
 HEADING_PROBE_JSON = "hold_heading_probe.json"
 HEADING_PROBE_SCHEMA = "mesozoic.hold-heading-probe/v2"
 
@@ -3534,6 +3560,9 @@ def heading_probe_warnings(payload: Any, *, threshold: float = HEADING_PROBE_WAR
     passes silently.
     """
     unmeasured = "heading robustness is unmeasured"
+    renamed = renamed_report_schema_message(payload.get("schema")) if isinstance(payload, Mapping) else None
+    if renamed is not None:
+        return [f"the heading probe: {renamed}; {unmeasured}"]
     if not isinstance(payload, Mapping) or payload.get("schema") != HEADING_PROBE_SCHEMA:
         found = payload.get("schema") if isinstance(payload, Mapping) else type(payload).__name__
         return [f"the heading probe is not a {HEADING_PROBE_SCHEMA} record ({found!r}); {unmeasured}"]
@@ -3635,8 +3664,9 @@ def stage_heading_probe_warnings(
     (``train(..., task_load_mode="initialize_next_stage")``) reads no
     verdict, so there the warning is the only notice.  A recorded block that
     declares a hold kind renamed since (``gate_schema.RENAMED_GATE_KINDS``,
-    decision D-D82) gives one warning naming the new kind: neither its
-    certificate nor its probe is read under the old name.
+    decision D-D82), or a renamed key (``gate_schema.RENAMED_CURRICULUM_KEYS``,
+    decision D-D82's third change), gives one warning naming the new names:
+    neither its certificate nor its probe is read under the old ones.
     """
     record = read_recorded_stage_config(stage_dir) or {}
     recorded_curriculum = record.get("curriculum", record.get("curriculum_kwargs"))
@@ -3647,6 +3677,15 @@ def stage_heading_probe_warnings(
             return [
                 f"{Path(stage_dir) / STAGE_CONFIG_FILENAME}: {renamed}; its heading certificate and probe are not "
                 "read under the old name, so heading robustness is unverified"
+            ]
+        renamed_keys = [
+            str(renamed_curriculum_key_message(key))
+            for key in sorted(set(recorded_curriculum) & set(RENAMED_CURRICULUM_KEYS))
+        ]
+        if renamed_keys:
+            return [
+                f"{Path(stage_dir) / STAGE_CONFIG_FILENAME}: {'; '.join(renamed_keys)}; its heading certificate "
+                "and probe are not read under the old names, so heading robustness is unverified"
             ]
     if isinstance(recorded_curriculum, Mapping) and recorded_curriculum.get("gate_kind") == STANCE_HEADING_GATE_KIND:
         return stage_heading_certificate_warnings(stage_dir, recorded_curriculum, stage=record.get("stage", "?"))
@@ -3685,6 +3724,9 @@ def stage_heading_certificate_warnings(
     path = Path(stage_dir) / STANCE_HEADING_REPORT_JSON
     uncertified = f"heading robustness is uncertified ({STANCE_HEADING_GATE_KIND}, D-D32)"
     if not path.exists():
+        old = former_artifact_name(STANCE_HEADING_REPORT_JSON)
+        if old is not None and (Path(stage_dir) / old).is_file():
+            return [f"{path} is missing; {Path(stage_dir) / old}: {renamed_artifact_name_message(old)}; {uncertified}"]
         return [f"{path} is missing although the stage declares the six-heading certificate; {uncertified}"]
     report = read_json_object(path)
     if report is None:
@@ -4128,6 +4170,7 @@ def write_stance_panel_evidence(stage_dir: "str | Path", report: dict[str, Any])
     so a missing file fails the bundle rather than passing it.
     """
     _refuse_renamed_kinds(report)
+    _refuse_renamed_schema(report)
     episodes = report.get("episode_evidence")
     if not episodes:
         return None
@@ -4300,3 +4343,19 @@ def _write_stance_heading_panel_evidence(stage_dir: Path, report: Mapping[str, A
                 {"role": STATUE_ROLE, **_panel_episode_cells(episode), "clean": "", "reasons": "", **heading_stamps}
             )
     return atomic_write_csv(stage_dir / STANCE_HEADING_PANEL_CSV, STANCE_HEADING_PANEL_FIELDNAMES, rows)
+
+
+def _check_renamed_report_names() -> None:
+    """Refuse a live hold report schema or file name that D-D82's tables do not name as a replacement."""
+    schemas = {replacement for replacement, _decision in RENAMED_REPORT_SCHEMAS.values()}
+    names = {replacement for replacement, _decision in RENAMED_ARTIFACT_NAMES.values()}
+    for schema in (REPORT_SCHEMA, HEADING_PROBE_SCHEMA):
+        if schema in RENAMED_REPORT_SCHEMAS or schema not in schemas:
+            raise RuntimeError(f"{schema!r} is not a replacement gate_schema.RENAMED_REPORT_SCHEMAS names")
+    probe_files = [f"{stem}.{extension}" for stem in _PROBE_MARKERS.values() for extension in ("json", "txt")]
+    for name in (HEADING_PROBE_JSON, *probe_files):
+        if name in RENAMED_ARTIFACT_NAMES or name not in names:
+            raise RuntimeError(f"{name!r} is not a replacement gate_schema.RENAMED_ARTIFACT_NAMES names")
+
+
+_check_renamed_report_names()

@@ -36,7 +36,7 @@ ignores.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from .command_tracking_gate import (
@@ -50,12 +50,17 @@ from .stance_gate import STANCE_GATE_KIND
 from .stance_gate_v2 import (
     CRITERION_BAR_RANGES,
     STANCE_GATE_V2_KIND,
+    STANCE_V2_REPORT_SCHEMA,
     STANCE_V2_REQUIRED_KEYS,
     STANCE_V2_THRESHOLD_KEYS,
     WINDOW_HOP_KEY_FLOORS,
 )
 from .stance_heading_gate import (
     STANCE_HEADING_GATE_KIND,
+    STANCE_HEADING_PANEL_CSV,
+    STANCE_HEADING_REPORT_JSON,
+    STANCE_HEADING_REPORT_SCHEMA,
+    STANCE_HEADING_REPORT_TXT,
     STANCE_HEADING_REQUIRED_KEYS,
     STANCE_HEADING_THRESHOLD_KEYS,
 )
@@ -453,9 +458,64 @@ RENAMED_GATE_KINDS: dict[str, tuple[str, str]] = {
 }
 
 #: ``[curriculum]`` keys renamed by a decision, refused the same way: the old
-#: key, mapped to the key that replaced it and the decision.  None yet:
-#: decision D-D82 renames the keys that name a behavior in its third PR.
-RENAMED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {}
+#: key, mapped to the key that replaced it and the decision.  Decision D-D82
+#: renamed the keys that name the hold behavior in its third PR, values and
+#: meanings unchanged: the v2 and six-heading bar, the certificate's panel
+#: size and the five report-only probes.
+RENAMED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {
+    "min_clean_stance_lcb": ("min_clean_hold_lcb", "D-D82"),
+    "stance_report_episodes": ("hold_report_episodes", "D-D82"),
+    "stance_probe_filter_hz": ("hold_probe_filter_hz", "D-D82"),
+    "stance_probe_hold_constant": ("hold_probe_hold_constant", "D-D82"),
+    "stance_probe_release_ablation": ("hold_probe_release_ablation", "D-D82"),
+    "stance_probe_impulse_speeds": ("hold_probe_impulse_speeds", "D-D82"),
+    "stance_probe_spawn_yaw_deg": ("hold_probe_spawn_yaw_deg", "D-D82"),
+}
+
+#: Report schema ids renamed by a decision: the old id, mapped to the id that
+#: replaced it and the decision.  No reader accepts both (decision D-D82 (5)
+#: and (6)): a report, panel or probe record declaring an old id is refused
+#: naming the new one, never read as it.  Decision D-D82 renamed the hold reports' ids in
+#: its third PR, the number continuing past every number the family used
+#: (D-D33's rule): the v2 report's /v5 is /v6, so the v1 report's /v4 is /v7.
+#: The replacements are the live constants (``stance_report.REPORT_SCHEMA``,
+#: ``stance_gate_v2.STANCE_V2_REPORT_SCHEMA``,
+#: ``stance_heading_gate.STANCE_HEADING_REPORT_SCHEMA`` and
+#: ``stance_report.HEADING_PROBE_SCHEMA``), checked at import here and in
+#: ``reporting.stance_report``.
+RENAMED_REPORT_SCHEMAS: dict[str, tuple[str, str]] = {
+    "mesozoic.stance-gate-report/v4": ("mesozoic.hold-gate-report/v7", "D-D82"),
+    "mesozoic.stance-gate-report/v5": ("mesozoic.hold-gate-report/v6", "D-D82"),
+    "mesozoic.stance-heading-report/v2": ("mesozoic.hold-heading-report/v3", "D-D82"),
+    "mesozoic.stance-heading-probe/v1": ("mesozoic.hold-heading-probe/v2", "D-D82"),
+}
+
+#: Stage-directory file names renamed by a decision: the old name, mapped to
+#: the name that replaced it and the decision.  A file saved under an old name
+#: is never read as the new one: a session re-entering a run that holds one is
+#: refused (``result_bundle.refuse_pre_report_rename_run``, D-D82 as amended
+#: 2026-12-10 (R3) (vi)), the run index lists it under the role ``renamed`` and
+#: says why once per stage (the same), and a reader that finds the new name missing names
+#: the old file beside it.  Decision D-D82 renamed the hold reports, panels and
+#: probe reports in its third PR.
+RENAMED_ARTIFACT_NAMES: dict[str, tuple[str, str]] = {
+    **{
+        f"stance_{stem}.{extension}": (f"hold_{stem}.{extension}", "D-D82")
+        for stem in (
+            "gate_report",
+            "heading_report",
+            "heading_probe",
+            "gate_probe_filtered",
+            "gate_probe_constant",
+            "gate_probe_release",
+            "gate_probe_impulse",
+            "gate_probe_heading",
+        )
+        for extension in ("json", "txt")
+    },
+    "stance_panel_selected.csv": ("hold_panel_selected.csv", "D-D82"),
+    "stance_heading_panel_selected.csv": ("hold_heading_panel_selected.csv", "D-D82"),
+}
 
 
 def _check_renamed_gate_names() -> None:
@@ -465,7 +525,10 @@ def _check_renamed_gate_names() -> None:
     still registered (or retired as removed) would be accepted, or refused
     with another text, under the name it lost; a replacement that is not
     registered would point at a name no reader accepts.  Deliberately a
-    raise, not an assert (see the required-keys check above).
+    raise, not an assert (see the required-keys check above).  The report
+    schema and file-name tables (decision D-D82's third change) are checked
+    for one hop, no two old names mapped to one, and every live constant in
+    reach being a replacement; ``reporting.stance_report`` checks its own.
     """
     live_keys = _ALL_THRESHOLD_KEYS | NON_THRESHOLD_CURRICULUM_KEYS
     for old, (replacement, _decision) in RENAMED_GATE_KINDS.items():
@@ -484,6 +547,28 @@ def _check_renamed_gate_names() -> None:
             raise RuntimeError(
                 f"RENAMED_CURRICULUM_KEYS renames {old!r} to {replacement!r}, which is not a [curriculum] key"
             )
+    for table_name, table in (
+        ("RENAMED_REPORT_SCHEMAS", RENAMED_REPORT_SCHEMAS),
+        ("RENAMED_ARTIFACT_NAMES", RENAMED_ARTIFACT_NAMES),
+    ):
+        replacements = [replacement for replacement, _decision in table.values()]
+        for old, (replacement, _decision) in table.items():
+            if replacement == old or replacement in table:
+                raise RuntimeError(f"{table_name} renames {old!r} to {replacement!r}, itself a renamed name")
+        if len(set(replacements)) != len(replacements):
+            raise RuntimeError(f"{table_name} renames two names to one")
+    for table_name, table, live in (
+        ("RENAMED_REPORT_SCHEMAS", RENAMED_REPORT_SCHEMAS, (STANCE_V2_REPORT_SCHEMA, STANCE_HEADING_REPORT_SCHEMA)),
+        (
+            "RENAMED_ARTIFACT_NAMES",
+            RENAMED_ARTIFACT_NAMES,
+            (STANCE_HEADING_REPORT_JSON, STANCE_HEADING_REPORT_TXT, STANCE_HEADING_PANEL_CSV),
+        ),
+    ):
+        targets = {replacement for replacement, _decision in table.values()}
+        for name in live:
+            if name in table or name not in targets:
+                raise RuntimeError(f"{name!r} is a live name that {table_name} does not name as a replacement")
 
 
 _check_renamed_gate_names()
@@ -494,6 +579,54 @@ def _renamed_gate_message(subject: str, replacement: str, decision: str, verb: s
         f"{subject} was renamed to {replacement!r} (decision {decision}); use {replacement!r} (no reader accepts "
         f"both names, so a frozen record {verb} the old one cannot be re-judged: retrain the stage)"
     )
+
+
+def renamed_curriculum_key_message(key: object) -> "str | None":
+    """The refusal for a renamed ``[curriculum]`` key (:data:`RENAMED_CURRICULUM_KEYS`), or None for any other."""
+    if not isinstance(key, str) or key not in RENAMED_CURRICULUM_KEYS:
+        return None
+    replacement, decision = RENAMED_CURRICULUM_KEYS[key]
+    return _renamed_gate_message(f"[curriculum] key {key!r}", replacement, decision, "setting")
+
+
+def renamed_report_schema_message(schema: object) -> "str | None":
+    """The refusal for a renamed hold report schema id (:data:`RENAMED_REPORT_SCHEMAS`), or None for any other."""
+    if not isinstance(schema, str) or schema not in RENAMED_REPORT_SCHEMAS:
+        return None
+    replacement, decision = RENAMED_REPORT_SCHEMAS[schema]
+    return _renamed_gate_message(f"report schema {schema!r}", replacement, decision, "declaring")
+
+
+def renamed_artifact_name_message(name: object) -> "str | None":
+    """The refusal for a renamed stage file (:data:`RENAMED_ARTIFACT_NAMES`), or None for any other name."""
+    if not isinstance(name, str) or name not in RENAMED_ARTIFACT_NAMES:
+        return None
+    replacement, decision = RENAMED_ARTIFACT_NAMES[name]
+    return _renamed_gate_message(f"file {name!r}", replacement, decision, "saved under")
+
+
+def former_artifact_name(name: str) -> "str | None":
+    """The name *name* replaced (:data:`RENAMED_ARTIFACT_NAMES`), or None when it replaced none."""
+    return next((old for old, (replacement, _decision) in RENAMED_ARTIFACT_NAMES.items() if replacement == name), None)
+
+
+def renamed_record_notes(file_names: "Iterable[str]", curriculum: "Mapping[str, Any] | None") -> list[str]:
+    """Why a stage folder's renamed files and recorded keys are not read; empty when none.
+
+    Decision D-D82 as amended 2026-12-10 (R3) (vi).
+
+    ``"<name>: <renamed_artifact_name_message(name)>"`` for each name of
+    *file_names* in :data:`RENAMED_ARTIFACT_NAMES`, sorted, then
+    ``"stage_config.json: <renamed_curriculum_key_message(key)>"`` for each
+    key of *curriculum* (the ``[curriculum]`` block a recorded
+    ``stage_config.json`` holds) in :data:`RENAMED_CURRICULUM_KEYS`, sorted.
+    Reads nothing: the callers list the folder and read the record.
+    """
+    names = sorted(set(file_names) & set(RENAMED_ARTIFACT_NAMES))
+    keys = sorted(set(curriculum) & set(RENAMED_CURRICULUM_KEYS)) if isinstance(curriculum, Mapping) else []
+    return [f"{name}: {renamed_artifact_name_message(name)}" for name in names] + [
+        f"stage_config.json: {renamed_curriculum_key_message(key)}" for key in keys
+    ]
 
 
 def renamed_gate_kind_message(kind: object) -> "str | None":
@@ -528,8 +661,12 @@ def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
     replacement: ``"gate_kind 'stance_quality/v1' was renamed to
     'hold_quality/v1' (decision D-D82); use 'hold_quality/v1' (no reader
     accepts both names, so a frozen record declaring the old one cannot be
-    re-judged: retrain the stage)"`` since decision D-D82 entered it; the keys
-    are sorted across both tables.
+    re-judged: retrain the stage)"`` since decision D-D82 entered it, and
+    ``"[curriculum] key 'min_clean_stance_lcb' was renamed to
+    'min_clean_hold_lcb' (decision D-D82); use 'min_clean_hold_lcb' (no
+    reader accepts both names, so a frozen record setting the old one cannot
+    be re-judged: retrain the stage)"`` (:func:`renamed_curriculum_key_message`)
+    since its third change; the keys are sorted across both tables.
     """
     messages: list[str] = []
     kind = curriculum.get("gate_kind")
@@ -555,8 +692,7 @@ def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
                 "reader evaluates it, so a stage or record setting it is refused (delete the key)"
             )
         else:
-            replacement, decision = RENAMED_CURRICULUM_KEYS[key]
-            messages.append(_renamed_gate_message(f"[curriculum] key {key!r}", replacement, decision, "setting"))
+            messages.append(str(renamed_curriculum_key_message(key)))
     return messages
 
 
@@ -625,12 +761,33 @@ def gate_config_differences(recorded_thresholds: Mapping[str, Any], current_view
     only one side declares is a difference.  Compared through
     :func:`same_threshold`, so ``100`` and ``100.0`` agree.  Empty when only
     the kind or schema version differs, which the caller names itself.
+
+    A recorded key that a decision renamed (:data:`RENAMED_CURRICULUM_KEYS`),
+    whose replacement the current view holds and the record does not, is
+    folded with its replacement into one line, ``"<old>: renamed to '<new>'
+    (decision D-D82), and no reader accepts both names; judged at <recorded>,
+    configured <current> now"``.  The line is always reported, even when the
+    values agree, because the old name is never read as the new one.  A
+    recorded old key whose replacement the current view does not hold is
+    listed under its own name, as any other key.
     """
     current = current_view.get("thresholds")
     current_thresholds: Mapping[str, Any] = current if isinstance(current, Mapping) else {}
+    renamed = {
+        old: replacement
+        for old, (replacement, _decision) in RENAMED_CURRICULUM_KEYS.items()
+        if old in recorded_thresholds and replacement not in recorded_thresholds and replacement in current_thresholds
+    }
     differences: list[str] = []
-    for key in sorted(set(recorded_thresholds) | set(current_thresholds)):
+    for key in sorted((set(recorded_thresholds) | set(current_thresholds)) - set(renamed.values())):
         recorded = recorded_thresholds.get(key)
+        if key in renamed:
+            replacement = renamed[key]
+            differences.append(
+                f"{key}: renamed to {replacement!r} (decision {RENAMED_CURRICULUM_KEYS[key][1]}), and no reader "
+                f"accepts both names; judged at {recorded!r}, configured {current_thresholds.get(replacement)!r} now"
+            )
+            continue
         configured = current_thresholds.get(key)
         if not same_threshold(recorded, configured):
             differences.append(f"{key}: judged at {recorded!r}, configured {configured!r} now")

@@ -1663,9 +1663,16 @@ def _warn_if_judged_under_another_gate(stage: "int | str", stage_dir: Path, curr
     a threshold, re-judge, never retrain), so this is a WARNING and never a
     refusal: the verdict records the gate it is judged under (D-A22) and
     reuse rule 7 compares against that, not against the recorded block.
-    Names the thresholds that differ, so the log says what changed.
+    Names the thresholds that differ, so the log says what changed; a
+    threshold recorded under a key decision D-D82 renamed is named as that
+    rename (``gate_config_differences``), not as a threshold judged at None.
     """
-    from ..curriculum.gate_schema import gate_config_differences, gate_config_sha256, gate_config_view
+    from ..curriculum.gate_schema import (
+        RENAMED_CURRICULUM_KEYS,
+        gate_config_differences,
+        gate_config_sha256,
+        gate_config_view,
+    )
 
     recorded = _recorded_curriculum_block(stage_dir)
     if recorded is None:
@@ -1674,7 +1681,15 @@ def _warn_if_judged_under_another_gate(stage: "int | str", stage_dir: Path, curr
     current_view = gate_config_view(curriculum)
     if gate_config_sha256(recorded_view) == gate_config_sha256(current_view):
         return
-    differences = gate_config_differences(recorded_view["thresholds"], current_view)
+    # A threshold recorded under a key decision D-D82 renamed (its third change, R3) drops out of the recorded view,
+    # so it is passed beside it, for gate_config_differences to name the rename.  Only a key whose replacement is a
+    # threshold of the current view: the renamed probe keys are no part of the gate.
+    renamed = {
+        key: recorded[key]
+        for key, (replacement, _decision) in RENAMED_CURRICULUM_KEYS.items()
+        if key in recorded and replacement in current_view["thresholds"]
+    }
+    differences = gate_config_differences({**recorded_view["thresholds"], **renamed}, current_view)
     logger.warning(
         "Stage %s is judged under a gate configuration that differs from the block its stage_config.json "
         "recorded (%s): the verdict certifies the gate it is judged under (decision D-A22), not the one the "

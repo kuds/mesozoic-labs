@@ -1,6 +1,6 @@
 """A synthetic but internally consistent six-heading hold certificate, for tests that need no rollout.
 
-:func:`heading_report` builds the ``mesozoic.stance-heading-report/v1``
+:func:`heading_report` builds the ``mesozoic.hold-heading-report/v3``
 certificate ``reporting.stance_report.build_stance_heading_report`` would
 return for a grid of synthetic statue episodes (the perfect-statue trace of
 ``test_gait_stance_metrics.py``), with the (seed, heading) cells a test

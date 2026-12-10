@@ -80,6 +80,7 @@ if _repo_root not in sys.path:
 
 from environments.shared.config import load_stage_config  # noqa: E402
 from environments.shared.constants import PUBLICATION_SEED_START  # noqa: E402
+from environments.shared.curriculum.gate_schema import renamed_report_schema_message  # noqa: E402
 from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_REPORT_SCHEMA  # noqa: E402
 from environments.shared.reporting.stance_report import (  # noqa: E402
     _IMPULSE_SPEEDS,
@@ -164,10 +165,17 @@ def hold_source_report(path: "str | Path") -> dict[str, Any]:
     (``hold_heading_report.json``, the only hold report a stage that
     declares ``hold_quality_heading/v1`` writes) keeps its action
     statistics per heading, so it is read as its 0 deg cell
-    (:func:`heading_zero_panel`), the panel at the training heading.
+    (:func:`heading_zero_panel`), the panel at the training heading.  A
+    report under a renamed schema id (``gate_schema.RENAMED_REPORT_SCHEMAS``,
+    decision D-D82) is refused naming the new one
+    (:class:`StanceGateReportError`); any other file is returned as it is.
     """
     report: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
-    if isinstance(report, dict) and report.get("schema") == STANCE_HEADING_REPORT_SCHEMA:
+    schema = report.get("schema") if isinstance(report, dict) else None
+    renamed = renamed_report_schema_message(schema)
+    if renamed is not None:
+        raise StanceGateReportError(f"{path}: {renamed}")
+    if schema == STANCE_HEADING_REPORT_SCHEMA:
         return heading_zero_panel(report)
     return report
 
@@ -401,8 +409,8 @@ def main() -> int:
     measured = heading_zero_panel(report) if certificate else report
 
     if args.hold_constant:
-        source_report = hold_source_report(args.hold_from_report) if args.hold_from_report else measured
         try:
+            source_report = hold_source_report(args.hold_from_report) if args.hold_from_report else measured
             hold = constant_hold_actions(source_report)
         except StanceGateReportError as exc:
             raise SystemExit(str(exc)) from exc

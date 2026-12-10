@@ -293,6 +293,10 @@ def _stance_stage_gate(
     checks the panel size, the full-horizon floor, both duty ceilings and the
     reward rail; re-implementing any of them here would recreate exactly the
     divergence this module was written to end.
+
+    A report under a renamed schema id (``gate_schema.RENAMED_REPORT_SCHEMAS``)
+    is refused naming its replacement (decision D-D82); any other schema, or
+    none, is judged as before.
     """
     if stance_report is None:
         return False, [
@@ -301,6 +305,11 @@ def _stance_stage_gate(
             "the zero-action statue clears that rail by 68%, which is what this gate kind "
             "exists to reject."
         ]
+    from environments.shared.curriculum.gate_schema import renamed_report_schema_message
+
+    renamed_schema = renamed_report_schema_message(stance_report.get("schema"))
+    if renamed_schema is not None:
+        return False, [f"stage {stage} hold report: {renamed_schema}"]
     reported_kind = stance_report.get("gate_kind")
     if reported_kind != gate_kind:
         renamed = _renamed_scored_kind(reported_kind, gate_kind)
@@ -552,12 +561,21 @@ def _stance_report_identity_refusals(
     key (``settle_steps`` included); ``checkpoint_plant_validated`` true;
     and a ``measurement`` block that is this checkout's.
     """
-    from environments.shared.curriculum.gate_schema import gate_config_differences, gate_config_view
+    from environments.shared.curriculum.gate_schema import (
+        gate_config_differences,
+        gate_config_view,
+        renamed_report_schema_message,
+    )
     from environments.shared.reporting.stance_report import _PROBE_MARKERS
 
     refusals: list[str] = []
     if report.get("schema") != schema:
-        refusals.append(f"stage {stage} hold report has schema {report.get('schema')!r}, not {schema!r}")
+        renamed_schema = renamed_report_schema_message(report.get("schema"))
+        refusals.append(
+            f"stage {stage} hold report: {renamed_schema}"
+            if renamed_schema is not None
+            else f"stage {stage} hold report has schema {report.get('schema')!r}, not {schema!r}"
+        )
     scored = report.get("scored_gate_kind")
     if scored != kind:
         renamed = _renamed_scored_kind(scored, kind)
@@ -882,7 +900,8 @@ def stance_heading_report_refusals(
     verdict.  Refused, each by name:
 
     * no certificate; a ``hold_quality/v2`` report (``mesozoic.hold-gate-report/v6``),
-      which certifies yaw zero only and cannot be promoted; the report-only
+      which certifies yaw zero only and cannot be promoted; a renamed id
+      (``gate_schema.RENAMED_REPORT_SCHEMAS``), named by its replacement; the report-only
       heading probe (``mesozoic.hold-heading-probe/v2``); any other schema;
     * everything a v2 report is refused for
       (:func:`_stance_report_identity_refusals`,
@@ -920,7 +939,11 @@ def _admit_stance_heading_report(
 ) -> "tuple[list[str], StanceHeadingResult | None]":
     """``(refusals, result)``: the :func:`stance_heading_report_refusals` reasons, and the re-derived verdict."""
     from environments.shared.constants import PUBLICATION_SEED_START
-    from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
+    from environments.shared.curriculum.gate_schema import (
+        gate_config_sha256,
+        gate_config_view,
+        renamed_report_schema_message,
+    )
     from environments.shared.curriculum.stance_gate_v2 import STANCE_V2_REPORT_SCHEMA
     from environments.shared.curriculum.stance_heading_gate import (
         FROZEN_VECNORMALIZE_MODE,
@@ -941,6 +964,9 @@ def _admit_stance_heading_report(
             "panel, nor to the reward rail the zero-action statue clears."
         ], None
     schema = report.get("schema")
+    renamed_schema = renamed_report_schema_message(schema)
+    if renamed_schema is not None:
+        return [f"stage {stage} declares {kind} but its hold report: {renamed_schema}"], None
     if schema == STANCE_V2_REPORT_SCHEMA:
         return [
             f"stage {stage} declares {kind} but its hold report is a hold_quality/v2 report ({schema}), which "
@@ -2055,8 +2081,9 @@ def evaluate_stage_gate(
         stage: Stage identifier, used only in failure messages.
         stance_report: The hold gate report dict produced for this stage
             (``mesozoic.hold-gate-report/v7`` for ``hold_quality/v1``,
-            ``/v5`` for ``hold_quality/v2`` -- the report revisions, bumped
-            from /v2 and /v3 by decision D-D33, not the kinds -- the
+            ``/v6`` for ``hold_quality/v2`` -- the report revisions, not the
+            kinds, numbered as ``stance_gate_v2.STANCE_V2_REPORT_SCHEMA``'s
+            comment explains -- the
             ``mesozoic.hold-heading-report/v3`` certificate for
             ``hold_quality_heading/v1``), required by every hold kind
             and ignored by every other kind.

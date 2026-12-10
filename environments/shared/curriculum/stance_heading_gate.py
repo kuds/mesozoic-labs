@@ -109,8 +109,9 @@ from .stance_gate_v2 import (
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.  Not
 #: ``hold_quality/v3``: the v2 kind wrote reports with schema
-#: ``mesozoic.stance-gate-report/v3`` (``/v5`` since decision D-D33), and a v3
-#: kind would invite reading a v3 report as a v3 certificate.
+#: ``mesozoic.stance-gate-report/v3`` (``/v5`` since decision D-D33,
+#: ``mesozoic.hold-gate-report/v6`` since D-D82), and a v3 kind would invite
+#: reading a v3 report as a v3 certificate.
 STANCE_HEADING_GATE_KIND = "hold_quality_heading/v1"
 
 #: The protocol the grid is rolled under: the whole scene (the animal and the
@@ -123,7 +124,9 @@ HEADING_PROTOCOL = "whole_scene_yaw/v1"
 #: The certificate's report schema (``reporting.stance_report``), defined here
 #: beside the panel CSV contract so the judge, publication and the backfill
 #: tool check it without importing the report module.  v2 (decision D-D33):
-#: the certificate names its model by ``species`` and ``embodiment``.
+#: the certificate names its model by ``species`` and ``embodiment``; v3 since
+#: decision D-D82 renamed the family ``mesozoic.hold-heading-report`` in its
+#: third change.
 STANCE_HEADING_REPORT_SCHEMA = "mesozoic.hold-heading-report/v3"
 
 #: The files a heading-kind stage writes in place of v2's

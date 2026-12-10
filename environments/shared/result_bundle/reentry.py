@@ -61,6 +61,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
 from ..config import read_recorded_stage_config
+from ..curriculum.gate_schema import RENAMED_ARTIFACT_NAMES, renamed_record_notes
 from ..model_id import ModelId
 from ..stage_manifest import retired_stage_dir_note, stage_dir_candidates, stage_dirname
 from .constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME, TRUNK_RECORD_NAME
@@ -220,6 +221,72 @@ def refuse_pre_rename_run(
     if notes:
         raise ResultBundleError(
             f"Run {run_path.name!r} ({run_path}) was written before decision D-D82 renamed its stage ids: "
+            + "; ".join(notes)
+            + '. Nothing has been trained or written. Start a new run: in the configuration cell set RUN_ID = "" '
+            "(or any id no run uses yet) and leave TRUNK_FROM empty; a run from before the rename cannot be a trunk."
+        )
+
+
+def renamed_stage_notes(stage_dir: "str | Path") -> list[str]:
+    """Why a stage folder written before decision D-D82's third change is not read; empty when nothing is renamed.
+
+    One note per file in *stage_dir*'s top level named before D-D82 renamed it
+    (``gate_schema.RENAMED_ARTIFACT_NAMES``: the hold reports, panels and probe
+    reports), then one per renamed ``[curriculum]`` key its recorded
+    ``stage_config.json`` sets (``gate_schema.RENAMED_CURRICULUM_KEYS``; the
+    record's ``curriculum`` block, or ``curriculum_kwargs`` in an older
+    layout), each ``"<folder>/<file>: <one-hop text>"``.  Never raises: a
+    missing folder or an unreadable record gives no note.  Shared by
+    :func:`refuse_pre_report_rename_run`, the Drive summary and the
+    command-line resume (D-D82 as amended 2026-12-10 (R3) (vi)).
+    """
+    path = Path(stage_dir)
+    if not path.is_dir():
+        return []
+    record = read_recorded_stage_config(path) or {}
+    block = record.get("curriculum", record.get("curriculum_kwargs"))
+    present = [name for name in RENAMED_ARTIFACT_NAMES if (path / name).is_file()]
+    return [f"{path.name}/{note}" for note in renamed_record_notes(present, block if isinstance(block, dict) else None)]
+
+
+def refuse_pre_report_rename_run(
+    run_dir: "str | Path",
+    *,
+    model_id: ModelId,
+    chain: "Sequence[StageEntry]",
+) -> None:
+    """Refuse a session that re-enters a run written before decision D-D82 renamed its hold reports and keys.
+
+    The third change of D-D82 renamed the hold report schema ids, the stage
+    files that carry them and the ``[curriculum]`` keys that name the hold
+    (``gate_schema.RENAMED_REPORT_SCHEMAS``, ``RENAMED_ARTIFACT_NAMES``,
+    ``RENAMED_CURRICULUM_KEYS``).  A run started after the second change and
+    before the third has its stage folders under the new ids but its hold
+    files and recorded keys under the old names: no reader accepts both, so
+    a node judged or resumed there would be written beside files nothing
+    reads (D-D82 as amended 2026-12-10 (R3) (vi)).  For each node of *chain*,
+    every folder :func:`stage_dir_candidates` names in *run_dir* and the
+    node's ``ancestors/<id>/`` record are read by :func:`renamed_stage_notes`;
+    any note raises :class:`ResultBundleError` naming the remedy, a new run.
+    A run with none returns silently.  Called right after
+    :func:`refuse_pre_rename_run`.
+    """
+    run_path = Path(run_dir)
+    if not run_path.is_dir():
+        return
+    notes: list[str] = []
+    for node in chain:
+        folders = [run_path / name for name in stage_dir_candidates(model_id, node.reference)]
+        folders.append(run_path / ANCESTORS_DIRNAME / node.id)
+        for folder in folders:
+            for note in renamed_stage_notes(folder):
+                shown = f"{folder.relative_to(run_path).parent.as_posix()}/{note}".removeprefix("./")
+                if shown not in notes:
+                    notes.append(shown)
+    if notes:
+        raise ResultBundleError(
+            f"Run {run_path.name!r} ({run_path}) was written before decision D-D82 renamed its hold report files "
+            "and [curriculum] keys (its third change, R3): "
             + "; ".join(notes)
             + '. Nothing has been trained or written. Start a new run: in the configuration cell set RUN_ID = "" '
             "(or any id no run uses yet) and leave TRUNK_FROM empty; a run from before the rename cannot be a trunk."
