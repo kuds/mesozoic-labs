@@ -64,7 +64,8 @@ PHASE_WIDTH = len(PHASE_FEATURES)
 #: ``CompsognathusLongipesAnatomicalEnv``; no other model's env has one).
 SETTLE_ATTRIBUTE = "stance_width_settle_steps"
 #: The settle step of an env without :data:`SETTLE_ATTRIBUTE`: the 200 steps both settle-gated rewards use, and the
-#: ``[curriculum] settle_steps`` of four of the five hold gates that declare one (the Velociraptor's is 100).
+#: ``[curriculum] settle_steps`` of four of the seven hold gates that declare one (the Velociraptor's is 100, the
+#: Triceratops robot's 24 and the adult Triceratops's 75).
 DEFAULT_SETTLE_STEPS = 200
 #: The SB3 checkpoint attribute (JSON) that records the phase a checkpoint's critic reads.
 CHECKPOINT_ATTRIBUTE = "mesozoic_critic_phase"
