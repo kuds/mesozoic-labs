@@ -885,7 +885,7 @@ def test_the_csv_columns_are_the_scalar_fields_in_order_and_hold_every_gated_met
     names = [spec.name for spec in fields(StanceEpisodeMetrics)]
     assert list(STANCE_METRIC_FIELDS) == [name for name in names if name not in STANCE_METRIC_FOOT_FIELDS]
     assert list(STANCE_METRIC_FOOT_FIELDS) == [name for name in names if name not in STANCE_METRIC_FIELDS]
-    # The episode metric every stance_quality/v2 threshold key reads (DESIGN: required and optional keys).
+    # The episode metric every hold_quality/v2 threshold key reads (DESIGN: required and optional keys).
     gated = {
         "length",
         "reward",

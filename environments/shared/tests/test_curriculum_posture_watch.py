@@ -170,17 +170,17 @@ class TestSettings:
             ("max_foot_cop_fore_aft", 0.75),
         )
         assert declared_fore_aft_rails({"max_sole_cop_fore_aft": True}) == ()
-        stance = load_stage_config(TYRANNOSAURUS_REX, "stance")["curriculum_kwargs"]
+        stance = load_stage_config(TYRANNOSAURUS_REX, "hold")["curriculum_kwargs"]
         assert declared_fore_aft_rails(stance) == (("max_sole_cop_fore_aft", 0.8),)
 
     def test_the_knobs_configure_a_diagnostic_in_no_gate_or_hyperparameter_digest(self):
         from environments.shared.config import hyperparameters_sha256
 
         assert set(POSTURE_DRIFT_KEYS) <= _DIAGNOSTIC_KEYS
-        config = load_stage_config(TYRANNOSAURUS_REX, "stance")
+        config = load_stage_config(TYRANNOSAURUS_REX, "hold")
         knobs = dict(zip(POSTURE_DRIFT_KEYS, (0.4, 2, 5)))
         widened = {**config, "curriculum_kwargs": {**config["curriculum_kwargs"], **knobs}}
-        assert validate_gate_config("stance", widened["curriculum_kwargs"]) == "stance_quality_heading/v1"
+        assert validate_gate_config("hold", widened["curriculum_kwargs"]) == "hold_quality_heading/v1"
         assert gate_config_view(widened["curriculum_kwargs"]) == gate_config_view(config["curriculum_kwargs"])
         for algorithm in ("ppo", "sac"):
             assert hyperparameters_sha256(widened, algorithm) == hyperparameters_sha256(config, algorithm)
@@ -320,9 +320,9 @@ class TestTheR10Screen:
 class TestBuild:
     def test_built_only_where_a_fore_aft_bar_is_declared(self):
         assert build_posture_drift_watch_callback(_Plateau(), {"curriculum_kwargs": {}}) is None
-        velociraptor_mongoliensis = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")
+        velociraptor_mongoliensis = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")
         assert build_posture_drift_watch_callback(_Plateau(), velociraptor_mongoliensis) is None
-        assert build_posture_drift_watch_callback(None, load_stage_config(TYRANNOSAURUS_REX, "stance")) is None
+        assert build_posture_drift_watch_callback(None, load_stage_config(TYRANNOSAURUS_REX, "hold")) is None
 
     def test_a_malformed_knob_is_refused_where_no_bar_is_declared_too(self):
         with pytest.raises(ValueError, match="posture_drift_warn_repeat_evals"):
@@ -335,11 +335,11 @@ class TestBuild:
         from environments.shared.eval_diagnostics import StageGatePlateauCallback
         from environments.shared.tests.test_curriculum_hop_watch import TestTrainerWiring
 
-        watch = build_posture_drift_watch_callback(_Plateau(), load_stage_config(TYRANNOSAURUS_REX, "stance"))
+        watch = build_posture_drift_watch_callback(_Plateau(), load_stage_config(TYRANNOSAURUS_REX, "hold"))
         assert isinstance(watch, PostureDriftWatchCallback)
         assert watch.rails == (("max_sole_cop_fore_aft", 0.8),)
         assert (watch.over_bar_fraction, watch.consecutive_evals, watch.repeat_evals) == (0.5, 2, 10)
-        callbacks = TestTrainerWiring._callbacks(tmp_path, monkeypatch, load_stage_config(TYRANNOSAURUS_REX, "stance"))
+        callbacks = TestTrainerWiring._callbacks(tmp_path, monkeypatch, load_stage_config(TYRANNOSAURUS_REX, "hold"))
         kinds = [type(callback) for callback in callbacks]
         assert kinds.count(PostureDriftWatchCallback) == 1
         # After the plateau callback, so each evaluation is recorded before the watch reads it.
@@ -468,10 +468,10 @@ class TestTheTrendSettings:
         from environments.shared.species_names import model_ids
 
         assert set(POSTURE_TREND_KEYS) <= _DIAGNOSTIC_KEYS
-        config = load_stage_config(TYRANNOSAURUS_REX, "stance")
+        config = load_stage_config(TYRANNOSAURUS_REX, "hold")
         knobs = dict(zip(POSTURE_TREND_KEYS, (0.2, 3, 4, 20)))
         widened = {**config, "curriculum_kwargs": {**config["curriculum_kwargs"], **knobs}}
-        assert validate_gate_config("stance", widened["curriculum_kwargs"]) == "stance_quality_heading/v1"
+        assert validate_gate_config("hold", widened["curriculum_kwargs"]) == "hold_quality_heading/v1"
         assert gate_config_view(widened["curriculum_kwargs"]) == gate_config_view(config["curriculum_kwargs"])
         for algorithm in ("ppo", "sac"):
             assert hyperparameters_sha256(widened, algorithm) == hyperparameters_sha256(config, algorithm)
@@ -793,9 +793,9 @@ class TestTheReplays:
 class TestTheTrendWatchIsBuiltAndWired:
     def test_built_only_where_a_fore_aft_bar_is_declared(self):
         assert build_posture_trend_watch_callback(_TrendPlateau(), {"curriculum_kwargs": {}}) is None
-        velociraptor_mongoliensis = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")
+        velociraptor_mongoliensis = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")
         assert build_posture_trend_watch_callback(_TrendPlateau(), velociraptor_mongoliensis) is None
-        assert build_posture_trend_watch_callback(None, load_stage_config(TYRANNOSAURUS_REX, "stance")) is None
+        assert build_posture_trend_watch_callback(None, load_stage_config(TYRANNOSAURUS_REX, "hold")) is None
 
     def test_the_tyrannosaurus_rex_stance_trains_with_it_after_the_drift_watch_and_reports_it(
         self, tmp_path, monkeypatch
@@ -805,7 +805,7 @@ class TestTheTrendWatchIsBuiltAndWired:
         from environments.shared.eval_diagnostics import StageGatePlateauCallback
         from environments.shared.tests.test_curriculum_hop_watch import TestTrainerWiring
 
-        watch = build_posture_trend_watch_callback(_TrendPlateau(), load_stage_config(TYRANNOSAURUS_REX, "stance"))
+        watch = build_posture_trend_watch_callback(_TrendPlateau(), load_stage_config(TYRANNOSAURUS_REX, "hold"))
         assert isinstance(watch, PostureTrendWatchCallback)
         assert watch.rails == (("max_sole_cop_fore_aft", 0.8),)
         assert (watch.over_bar_fraction, watch.consecutive_evals, watch.window_evals, watch.repeat_evals) == (
@@ -814,7 +814,7 @@ class TestTheTrendWatchIsBuiltAndWired:
             5,
             10,
         )
-        callbacks = TestTrainerWiring._callbacks(tmp_path, monkeypatch, load_stage_config(TYRANNOSAURUS_REX, "stance"))
+        callbacks = TestTrainerWiring._callbacks(tmp_path, monkeypatch, load_stage_config(TYRANNOSAURUS_REX, "hold"))
         kinds = [type(callback) for callback in callbacks]
         assert kinds.count(PostureTrendWatchCallback) == 1
         trend = callbacks[kinds.index(PostureTrendWatchCallback)]

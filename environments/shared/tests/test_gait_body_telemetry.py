@@ -490,7 +490,7 @@ def test_each_recorded_model_reads_what_it_has_and_says_why_not_the_rest(model_i
     from environments.shared.gait.morphology import Morphology
     from environments.shared.species_registry import env_class
 
-    env = env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    env = env_class(model_id)(**load_stage_config(model_id, "hold")["env_kwargs"])
     try:
         morphology = Morphology.from_env(env.unwrapped, model_id)
         layout = BodyLayout.from_env(env, morphology)
@@ -554,7 +554,7 @@ def _env(model_id):
     from environments.shared.config import load_stage_config
     from environments.shared.species_registry import env_class
 
-    return env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    return env_class(model_id)(**load_stage_config(model_id, "hold")["env_kwargs"])
 
 
 class SubstepReference:

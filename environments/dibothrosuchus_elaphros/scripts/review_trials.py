@@ -129,11 +129,11 @@ def command_trial(env, speed=None, *, turn=0.0, cadence=False, seed=3042):
 
 
 def review():
-    with build_env(MODEL, "stance", reset_noise_scale=0.0, max_episode_steps=3000) as env:
+    with build_env(MODEL, "hold", reset_noise_scale=0.0, max_episode_steps=3000) as env:
         neutral = stand(env, seed=0)
-    with build_env(MODEL, "stance") as env:
+    with build_env(MODEL, "hold") as env:
         random = [stand(env, seed) for seed in range(12)]
-    with build_env(MODEL, "locomotion") as env:
+    with build_env(MODEL, "locomote") as env:
         locomotion_schedule = [command_trial(env, seed=seed) for seed in (3042, 3052)]
         offset = env.command_config.initial_heading_offset_max
         cruise_heading = [command_trial(env, env.command_config.speed_range[0], turn=sign * offset) for sign in (-1, 1)]

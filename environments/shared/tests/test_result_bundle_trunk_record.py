@@ -52,7 +52,7 @@ def _write_record(run_dir: Path, trunk_from: str) -> None:
     (run_dir / TRUNK_RECORD_NAME).write_text(json.dumps({"schema": TRUNK_RECORD_SCHEMA, "trunk_from": trunk_from}))
 
 
-def _ancestor_record(run_dir: Path, node: str = "stance") -> None:
+def _ancestor_record(run_dir: Path, node: str = "hold") -> None:
     record = run_dir / ANCESTORS_DIRNAME / node / ANCESTOR_RECORD_NAME
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text("{}")
@@ -216,11 +216,11 @@ class TestReadTrunkRecord:
 
 def test_ancestor_record_ids_counts_only_record_files(tmp_path):
     assert ancestor_record_ids(tmp_path) == ()
-    _ancestor_record(tmp_path, "stance")
-    _ancestor_record(tmp_path, "locomotion")
-    (tmp_path / ANCESTORS_DIRNAME / "recovery").mkdir()
+    _ancestor_record(tmp_path, "locomote")
+    _ancestor_record(tmp_path, "hold")
+    (tmp_path / ANCESTORS_DIRNAME / "recover").mkdir()
     (tmp_path / ANCESTORS_DIRNAME / "behavior" / ANCESTOR_RECORD_NAME).mkdir(parents=True)
-    assert ancestor_record_ids(tmp_path) == ("locomotion", "stance")
+    assert ancestor_record_ids(tmp_path) == ("hold", "locomote")
 
 
 #: The writer's whole table: this session's trunk "T" against a recorded one that is absent, "T", another ("S") or
@@ -245,8 +245,8 @@ def _expected_row(status, recorded, records):
         }[recorded]
         return "T", key
     key = {
-        "absent": "Trunk record:  none; this run holds ancestor records ('stance') but no record of the trunk",
-        "other": "WARNING: this run's ancestor records ('stance') were reused through TRUNK_FROM = \"S\"",
+        "absent": "Trunk record:  none; this run holds ancestor records ('hold') but no record of the trunk",
+        "other": "WARNING: this run's ancestor records ('hold') were reused through TRUNK_FROM = \"S\"",
         "unreadable": "WARNING: invalid trunk record ",
     }[recorded]
     return None, key
@@ -283,11 +283,11 @@ def test_the_writer_table(tmp_path, status, recorded, records):
 def test_the_warnings_name_the_trunk_the_records_came_through_and_the_resume_refusal(tmp_path):
     log_dir = _log_dir(tmp_path)
     run_dir = _run_dir(tmp_path)
-    _ancestor_record(run_dir, "stance")
-    _ancestor_record(run_dir, "locomotion")
+    _ancestor_record(run_dir, "locomote")
+    _ancestor_record(run_dir, "hold")
     _write_record(run_dir, "A")
     message = record_trunk_run(run_dir, trunk_dir=None, log_dir=log_dir)
-    assert message.startswith("WARNING: this run's ancestor records ('locomotion', 'stance') were reused through")
+    assert message.startswith("WARNING: this run's ancestor records ('hold', 'locomote') were reused through")
     assert 'this session resolved TRUNK_FROM = ""' in message
     assert 'Set TRUNK_FROM = "A" in the configuration cell and re-run sections 2-3.' in message
     (run_dir / TRUNK_RECORD_NAME).write_text("{")

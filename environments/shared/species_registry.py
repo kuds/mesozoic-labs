@@ -42,7 +42,7 @@ def get_species_config(model_id: ModelId) -> SpeciesConfig:
     """The model's training config, derived from the manifest, its stage manifest and its env class.
 
     ``stage_descriptions`` lists each legacy-numbered stage as
-    ``<legacy number>=<[stage] name>`` (``"1=stance, 2=locomotion"``
+    ``<legacy number>=<[stage] name>`` (``"1=hold, 2=locomote"``
     on the T-Rex), the integers ``--stage`` accepts.
     """
     cls = env_class(model_id)

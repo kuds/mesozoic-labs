@@ -139,14 +139,14 @@ class TestCallbackMethodsMocked:
             [100.0] * 3,
             [1000.0] * 3,
             [1.0, 1.5, 2.0],
-            # No stance panel: this stage gates on reward_and_length/v1, so
-            # the stance capture is not consulted at all.
+            # No hold panel: this stage gates on reward_and_length/v1, so
+            # the hold capture is not consulted at all.
             None,
         )
 
 
 class TestEvalHorizon:
-    """Cleanup CU-10a: the stance panel's horizon is the one the evaluation env runs.
+    """Cleanup CU-10a: the hold panel's horizon is the one the evaluation env runs.
 
     ``CurriculumManager`` re-reads the stage TOMLs, so a horizon taken from its
     ``current_config()`` never saw an overridden ``env.max_episode_steps``: the
@@ -157,7 +157,7 @@ class TestEvalHorizon:
 
     @staticmethod
     def _callback(eval_horizon=None, *, toml_horizon=1000, duties=None):
-        """A stance-gated callback whose manager reads *toml_horizon* from the stage TOML."""
+        """A hold-gated callback whose manager reads *toml_horizon* from the stage TOML."""
         cb = object.__new__(CurriculumCallback)
         cb.curriculum_manager = MagicMock()
         cb.curriculum_manager.current_config.return_value = {"env_kwargs": {"max_episode_steps": toml_horizon}}

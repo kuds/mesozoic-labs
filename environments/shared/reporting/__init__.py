@@ -31,7 +31,7 @@ from that layout:
 * :mod:`~environments.shared.reporting.stage_artifacts` — post-training
   stage artifact generation
 * :mod:`~environments.shared.reporting.stance_report` — the
-  ``stance_quality/v1`` checkpoint report and its probes, behind
+  ``hold_quality/v1`` checkpoint report and its probes, behind
   ``scripts/stance_gate_report.py``; deliberately not re-exported here
   (it imports the species registry at module level), so import it by path
 * :mod:`~environments.shared.reporting.episode_trace` — the per-step,

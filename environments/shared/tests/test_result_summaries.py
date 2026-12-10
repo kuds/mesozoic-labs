@@ -194,7 +194,7 @@ def test_partial_summary_accepts_a_nonempty_stage_subset() -> None:
         relative_path="results/velociraptor_mongoliensis/anatomical/ppo/summary.json",
         require_complete=False,
     )
-    # Complete names the walk it certified, which the subset no longer records.
+    # Complete names the locomote stage it certified, which the subset no longer records.
     with pytest.raises(ResultSchemaError, match="names stage '2', which the summary does not record"):
         validate_result_summary(
             summary,
@@ -218,31 +218,32 @@ def test_partial_summary_rejects_empty_or_unknown_stages() -> None:
 
 
 def _tyrannosaurus_rex_summary_with_recovery() -> dict[str, Any]:
-    """The historical fixture as a T-Rex summary plus a synthetic recovery stage, at the writers' schema (v5; was v3
+    """The historical fixture as a T-Rex summary plus a synthetic recover stage, at the writers' schema (v5; was v3
     before decision D-D33 retired it). The committed T-Rex summary it was built on until decision D-D59 is gone.
-    Recovery has no deliverable record yet: the stage subset is all it is checked as until one is added."""
+    The recover stage has no deliverable record yet: the stage subset is all it is checked as until one is
+    added."""
     summary = _published_summary()
     tyrannosaurus_rex = ModelId("tyrannosaurus_rex", "anatomical").record()
     summary.update(tyrannosaurus_rex)
     summary["provenance"].update(tyrannosaurus_rex)
     recovery_stage = deepcopy(summary["stages"]["1"])
-    recovery_stage["name"] = "recovery"
+    recovery_stage["name"] = "recover"
     recovery_stage["description"] = "Hold the stance against scheduled pushes"
     recovery_stage["timesteps"] = 3_000_000
     # The pilot's honest verdict: gate_kind none/v1 refuses to pass.
     recovery_stage["stage_passed"] = False
-    summary["stages"]["recovery"] = recovery_stage
+    summary["stages"]["recover"] = recovery_stage
     summary["total_timesteps"] += 3_000_000
     return summary
 
 
 def test_the_semantic_recovery_stage_is_published_by_its_own_deliverable() -> None:
-    """Recovery joins the summary as a stage subset, and publishing it takes its own deliverable record.
+    """The recover stage joins the summary as a stage subset, and publishing it takes its own deliverable record.
 
     Its recorded verdict may be False (the pilot's gate, none/v1, never passes): the summary is then publishable
-    as ``partial``, its walk and stance certified, and never ``complete``, whose bundle certifies every deliverable it
-    records.  (Schema 2's rule, every advancing stage present and passed with recovery riding along, left with the
-    schema: decision D-D63.)
+    as ``partial``, its locomote and hold stages certified, and never ``complete``, whose bundle certifies every
+    deliverable it records.  (Schema 2's rule, every advancing stage present and passed with the recover stage riding
+    along, left with the schema: decision D-D63.)
     """
     tyrannosaurus_rex = ModelId("tyrannosaurus_rex", "anatomical")
     relative_path = "results/tyrannosaurus_rex/anatomical/ppo/summary.json"
@@ -250,12 +251,12 @@ def test_the_semantic_recovery_stage_is_published_by_its_own_deliverable() -> No
     validate_result_summary(
         summary, expected_model_id=tyrannosaurus_rex, relative_path=relative_path, require_complete=False
     )
-    with pytest.raises(ResultSchemaError, match=r"must record every deliverable stage .*missing \['recovery'\]"):
+    with pytest.raises(ResultSchemaError, match=r"must record every deliverable stage .*missing \['recover'\]"):
         validate_result_summary(summary, expected_model_id=tyrannosaurus_rex, require_complete=True)
 
     recovery = deepcopy(summary["provenance"]["deliverables"]["1"])
-    recovery.update(model_path="recovery/models/best_model.zip", gate_kind="none/v1", certified=False)
-    summary["provenance"]["deliverables"]["recovery"] = recovery
+    recovery.update(model_path="recover/models/best_model.zip", gate_kind="none/v1", certified=False)
+    summary["provenance"]["deliverables"]["recover"] = recovery
     with pytest.raises(ResultSchemaError, match="bundle_status in .* must be 'partial'"):
         validate_result_summary(summary, expected_model_id=tyrannosaurus_rex, require_complete=True)
     summary["bundle_status"] = "partial"
@@ -273,7 +274,7 @@ def test_the_semantic_recovery_stage_is_published_by_its_own_deliverable() -> No
 def test_summary_rejects_stage_references_outside_the_species_vocabulary() -> None:
     # An id no manifest declares fails closed.
     summary = _tyrannosaurus_rex_summary_with_recovery()
-    summary["stages"]["warp"] = deepcopy(summary["stages"]["recovery"])
+    summary["stages"]["warp"] = deepcopy(summary["stages"]["recover"])
     summary["total_timesteps"] += 3_000_000
     with pytest.raises(ResultSchemaError, match="invalid stage reference 'warp'"):
         validate_result_summary(
@@ -281,22 +282,22 @@ def test_summary_rejects_stage_references_outside_the_species_vocabulary() -> No
         )
 
     # A valid id the SPECIES does not declare fails closed too: only trex
-    # carries a recovery stage today.
+    # carries a recover stage today.
     summary = deepcopy(_published_summary())
-    summary["stages"]["recovery"] = deepcopy(summary["stages"]["1"])
-    with pytest.raises(ResultSchemaError, match="invalid stage reference 'recovery'"):
+    summary["stages"]["recover"] = deepcopy(summary["stages"]["1"])
+    with pytest.raises(ResultSchemaError, match="invalid stage reference 'recover'"):
         validate_result_summary(
             summary, expected_model_id=ModelId("velociraptor_mongoliensis", "anatomical"), require_complete=True
         )
 
 
 def test_summary_rejects_two_spellings_of_one_stage() -> None:
-    """ "2" and "locomotion" are the same trex stage; recording both would
+    """ "2" and "locomote" are the same trex stage; recording both would
     double-count it in every aggregate."""
     summary = _tyrannosaurus_rex_summary_with_recovery()
-    summary["stages"]["locomotion"] = deepcopy(summary["stages"]["2"])
+    summary["stages"]["locomote"] = deepcopy(summary["stages"]["2"])
     summary["total_timesteps"] += summary["stages"]["2"]["timesteps"]
-    with pytest.raises(ResultSchemaError, match="references stage 'locomotion' twice"):
+    with pytest.raises(ResultSchemaError, match="references stage 'locomote' twice"):
         validate_result_summary(
             summary, expected_model_id=ModelId("tyrannosaurus_rex", "anatomical"), require_complete=True
         )
@@ -362,12 +363,12 @@ def test_canonical_selected_checkpoints_carry_every_deliverable() -> None:
         validate_result_summary(summary, canonical_provenance=True)
 
     # And the keys stay inside the species' vocabulary: velociraptor
-    # declares no recovery stage, so the key fails closed.
+    # declares no recover stage, so the key fails closed.
     summary = _canonical_summary()
-    summary["provenance"]["selected_checkpoints"]["recovery"] = deepcopy(
+    summary["provenance"]["selected_checkpoints"]["recover"] = deepcopy(
         summary["provenance"]["selected_checkpoints"]["1"]
     )
-    with pytest.raises(ResultSchemaError, match="invalid stage reference 'recovery'"):
+    with pytest.raises(ResultSchemaError, match="invalid stage reference 'recover'"):
         validate_result_summary(summary, canonical_provenance=True)
 
 

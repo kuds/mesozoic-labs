@@ -122,7 +122,7 @@ class TestMainDispatch:
     def species_cfg(self):
         cfg = MagicMock()
         cfg.model_id = VELOCIRAPTOR_MONGOLIENSIS
-        cfg.stage_descriptions = "1=stance, 2=locomotion"
+        cfg.stage_descriptions = "1=hold, 2=locomote"
         return cfg
 
     def test_train_command(self, species_cfg):
@@ -179,9 +179,9 @@ class TestMainDispatch:
     def test_curriculum_forwards_retrain_from_with_its_trunk(self, species_cfg, tmp_path):
         """Decision D-A19: ``--retrain-from`` resolves like ``--stage`` (id or legacy number) and
         reaches train_curriculum beside the trunk it applies to."""
-        mock = self._run_curriculum(species_cfg, ["--trunk-from", str(tmp_path), "--retrain-from", "locomotion"])
+        mock = self._run_curriculum(species_cfg, ["--trunk-from", str(tmp_path), "--retrain-from", "locomote"])
         kwargs = mock.call_args.kwargs
-        assert kwargs["trunk_from"] == str(tmp_path) and kwargs["retrain_from"] == "locomotion"
+        assert kwargs["trunk_from"] == str(tmp_path) and kwargs["retrain_from"] == "locomote"
 
         mock = self._run_curriculum(species_cfg, ["--trunk-from", str(tmp_path), "--retrain-from", "2"])
         assert mock.call_args.kwargs["retrain_from"] == 2
@@ -192,45 +192,50 @@ class TestMainDispatch:
     def test_curriculum_accepts_auto_as_the_trunk(self, species_cfg):
         """Decision D-A25: the literal ``auto`` is not a directory and reaches train_curriculum verbatim,
         with ``--retrain-from`` allowed beside it."""
-        mock = self._run_curriculum(species_cfg, ["--trunk-from", "auto", "--retrain-from", "locomotion"])
+        mock = self._run_curriculum(species_cfg, ["--trunk-from", "auto", "--retrain-from", "locomote"])
         assert mock.call_args.kwargs["trunk_from"] == "auto"
-        assert mock.call_args.kwargs["retrain_from"] == "locomotion"
+        assert mock.call_args.kwargs["retrain_from"] == "locomote"
 
     def test_retrain_from_without_a_trunk_is_a_usage_error(self, species_cfg, capsys):
         """Without --trunk-from every stage is trained here already; the knob is refused rather
         than silently ignored."""
         with pytest.raises(SystemExit) as excinfo:
-            self._run_curriculum(species_cfg, ["--retrain-from", "locomotion"])
+            self._run_curriculum(species_cfg, ["--retrain-from", "locomote"])
         assert excinfo.value.code == 2
-        assert "--retrain-from 'locomotion' requires --trunk-from" in capsys.readouterr().err
+        assert "--retrain-from 'locomote' requires --trunk-from" in capsys.readouterr().err
 
     @pytest.mark.parametrize(
         ("ref", "expected"),
-        [("recovery", "non-advancing stage 'recovery'"), ("no_such_node", "has no stage 'no_such_node'")],
+        [("recover", "non-advancing stage 'recover'"), ("no_such_node", "has no stage 'no_such_node'")],
     )
     def test_retrain_from_must_name_an_advancing_stage(self, species_cfg, tmp_path, capsys, ref, expected):
-        """A non-advancing id (trex's recovery) or an unknown one is a parser.error naming the
+        """A non-advancing id (trex's recover) or an unknown one is a parser.error naming the
         advancing ids, before train_curriculum is reached."""
         species_cfg.model_id = TYRANNOSAURUS_REX
         with pytest.raises(SystemExit) as excinfo:
             self._run_curriculum(species_cfg, ["--trunk-from", str(tmp_path), "--retrain-from", ref])
         assert excinfo.value.code == 2
         err = capsys.readouterr().err
-        assert expected in err and "['stance', 'locomotion']" in err
+        assert expected in err and "['hold', 'locomote']" in err
 
     def test_curriculum_forwards_target_as_a_label_an_id_or_a_legacy_number(self, species_cfg, tmp_path):
         """Decision D-A24: ``--target`` resolves like ``--stage`` (digits are a legacy number) and
         reaches train_curriculum as ``target=``; absent, it is None (the whole ladder)."""
-        assert self._run_curriculum(species_cfg, ["--target", "walk"]).call_args.kwargs["target"] == "walk"
-        assert self._run_curriculum(species_cfg, ["--target", "locomotion"]).call_args.kwargs["target"] == "locomotion"
+        # Since decision D-D82 a recipe label and its stage id are one name, forwarded verbatim for each node.
+        assert self._run_curriculum(species_cfg, ["--target", "locomote"]).call_args.kwargs["target"] == "locomote"
+        assert self._run_curriculum(species_cfg, ["--target", "hold"]).call_args.kwargs["target"] == "hold"
         assert self._run_curriculum(species_cfg, ["--target", "2"]).call_args.kwargs["target"] == 2
         assert self._run_curriculum(species_cfg, []).call_args.kwargs["target"] is None
         # Beside a trunk and a retrain-from on its chain, all three are forwarded.
         mock = self._run_curriculum(
-            species_cfg, ["--trunk-from", str(tmp_path), "--target", "walk", "--retrain-from", "locomotion"]
+            species_cfg, ["--trunk-from", str(tmp_path), "--target", "locomote", "--retrain-from", "locomote"]
         )
         kwargs = mock.call_args.kwargs
-        assert (kwargs["trunk_from"], kwargs["target"], kwargs["retrain_from"]) == (str(tmp_path), "walk", "locomotion")
+        assert (kwargs["trunk_from"], kwargs["target"], kwargs["retrain_from"]) == (
+            str(tmp_path),
+            "locomote",
+            "locomote",
+        )
 
     @pytest.mark.parametrize(
         ("model_id", "target", "expected"),
@@ -238,9 +243,9 @@ class TestMainDispatch:
             (
                 TYRANNOSAURUS_REX,
                 "recover",
-                "--target 'recover' resolves to 'recovery', whose chain ['stance', 'recovery'] runs through the "
-                "non-advancing stage(s) ['recovery']; the command-line curriculum walks only the advancing stages "
-                "['stance', 'locomotion'] (the CurriculumManager is integer-keyed, decision D-A7). "
+                "--target 'recover' resolves to 'recover', whose chain ['hold', 'recover'] runs through the "
+                "non-advancing stage(s) ['recover']; the command-line curriculum walks only the advancing stages "
+                "['hold', 'locomote'] (the CurriculumManager is integer-keyed, decision D-A7). "
                 "Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = 'recover')",
             ),
             (
@@ -248,14 +253,14 @@ class TestMainDispatch:
                 "fly",
                 "--target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'fly'; "
-                "recipe labels: ['stance', 'walk'], deliverable ids: ['stance', 'locomotion']",
+                "recipe labels: ['hold', 'locomote'], deliverable ids: ['hold', 'locomote']",
             ),
             (
                 VELOCIRAPTOR_MONGOLIENSIS,
                 "recover",
                 "--target 'recover' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'recover'; "
-                "recipe labels: ['stance', 'walk'], deliverable ids: ['stance', 'locomotion']",
+                "recipe labels: ['hold', 'locomote'], deliverable ids: ['hold', 'locomote']",
             ),
         ],
         ids=[
@@ -265,7 +270,7 @@ class TestMainDispatch:
         ],
     )
     def test_target_must_resolve_to_a_chain_of_advancing_stages(self, species_cfg, target, model_id, expected, capsys):
-        """A chain through a non-advancing node (trex's recover runs through recovery) is a parser.error
+        """A chain through a non-advancing node (trex's ``recover`` runs through its recover stage) is a parser.error
         naming the notebook's BEHAVIOR knob; an unknown label lists the labels — both before
         train_curriculum is reached."""
         species_cfg.model_id = model_id
@@ -289,17 +294,17 @@ class TestMainDispatch:
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
     def test_target_stance_is_the_stance_stage_on_every_model(self, species_cfg, model_id):
-        """Decisions D-D35 and D-D38: ``stance``, the stance stage's id and its recipe label, is the
-        stance stage alone on every model, so ``--target stance`` is a stance-only run (D-D35 made the
-        label, then ``stand``, the stance stage on the three recovery models too; ``recover`` took the
-        chain through recovery and its refusal)."""
+        """Decisions D-D35, D-D38 and D-D82: ``hold``, the hold stage's id and its recipe label, is the
+        hold stage alone on every model, so ``--target hold`` is a hold-only run (D-D35 made the
+        label, then ``stand``, that stage alone on the three models with a recover stage too; ``recover`` took the
+        chain through the recover stage and its refusal)."""
         from environments.shared.stage_manifest import load_stage_manifest
         from environments.shared.train_base import _resolve_curriculum_target
 
         species_cfg.model_id = model_id
-        assert self._run_curriculum(species_cfg, ["--target", "stance"]).call_args.kwargs["target"] == "stance"
-        entry, chain = _resolve_curriculum_target(load_stage_manifest(model_id), "stance", flag="--target")
-        assert entry.id == "stance" and [node.id for node in chain] == ["stance"]
+        assert self._run_curriculum(species_cfg, ["--target", "hold"]).call_args.kwargs["target"] == "hold"
+        entry, chain = _resolve_curriculum_target(load_stage_manifest(model_id), "hold", flag="--target")
+        assert entry.id == "hold" and [node.id for node in chain] == ["hold"]
 
     @pytest.mark.parametrize(
         "model_id",
@@ -316,16 +321,16 @@ class TestMainDispatch:
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
     def test_target_stand_is_refused_naming_stance(self, species_cfg, model_id, capsys):
-        """Decision D-D38: ``stand``, the stance label until then, is retired and does not resolve, so
-        ``--target stand`` is a usage error pointing at ``stance`` on every model, before
-        train_curriculum is reached."""
+        """Decisions D-D38 and D-D82: ``stand``, the hold stage's label until D-D38 (``stance`` from then until
+        D-D82), is retired and does not resolve, so ``--target stand`` is a usage error pointing at ``hold`` in one
+        hop, with its history through ``stance``, on every model, before train_curriculum is reached."""
         species_cfg.model_id = model_id
         with pytest.raises(SystemExit) as excinfo:
             self._run_curriculum(species_cfg, ["--target", "stand"])
         assert excinfo.value.code == 2
         assert (
             f"--target 'stand' does not name a behavior of {model_id}: {model_id} has no behavior 'stand': "
-            "'stand' was renamed to 'stance' (decision D-D38); use 'stance'"
+            "'stand' was renamed to 'stance' (decision D-D38) and 'stance' to 'hold' (decision D-D82); use 'hold'"
         ) in capsys.readouterr().err
 
     @pytest.mark.parametrize(
@@ -344,8 +349,9 @@ class TestMainDispatch:
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
     def test_target_hunt_is_refused_naming_walk_and_the_default_is_walk(self, species_cfg, model_id, capsys):
-        """Decision D-D59: ``hunt`` labelled the removed hunt nodes, so ``--target hunt`` is a usage error
-        pointing at ``walk`` on every model, and the default target (the last advancing stage) is the walk."""
+        """Decisions D-D59 and D-D82: ``hunt`` labelled the removed hunt nodes, so ``--target hunt`` is a usage error
+        pointing at ``locomote`` (``walk`` until D-D82) on every model, and the default target (the last advancing
+        stage) is the locomote stage."""
         from environments.shared.stage_manifest import load_stage_manifest
         from environments.shared.train_base import _resolve_curriculum_target
 
@@ -355,19 +361,20 @@ class TestMainDispatch:
         assert excinfo.value.code == 2
         assert (
             f"--target 'hunt' does not name a behavior of {model_id}: {model_id} has no behavior 'hunt': "
-            "'hunt' was removed with every node it labelled (decision D-D59); use 'walk'"
+            "'hunt' was removed with every node it labelled (decision D-D59) and 'walk', the behavior those nodes "
+            "were trained from, was renamed to 'locomote' (decision D-D82); use 'locomote'"
         ) in capsys.readouterr().err
         entry, chain = _resolve_curriculum_target(load_stage_manifest(model_id), None)
-        assert entry.id == "locomotion" and entry.recipe == "walk"
-        assert [node.id for node in chain] == ["stance", "locomotion"]
+        assert entry.id == "locomote" and entry.recipe == "locomote"
+        assert [node.id for node in chain] == ["hold", "locomote"]
 
     def test_a_target_whose_chain_skips_a_ladder_stage_is_a_usage_error(
         self, species_cfg, tmp_path, tmp_path_factory, monkeypatch, capsys
     ):
         """The chain must be a prefix of the advancing ladder: on the three-stage fixture ladder
-        (``ladder_helpers``; every committed ladder ends at locomotion since decision D-D59) with
-        velociraptor's behavior edge rewired onto stance (a manifest the loader accepts), ``--target
-        behavior`` is a parser.error naming the skipped locomotion stage, before train_curriculum is
+        (``ladder_helpers``; every committed ladder ends at locomote since decision D-D59) with
+        velociraptor's behavior edge rewired onto hold (a manifest the loader accepts), ``--target
+        behavior`` is a parser.error naming the skipped locomote stage, before train_curriculum is
         reached."""
         import shutil
 
@@ -382,8 +389,8 @@ class TestMainDispatch:
         )
         manifest_path = VELOCIRAPTOR_MONGOLIENSIS.path(configs) / "stages.toml"
         text = manifest_path.read_text(encoding="utf-8")
-        assert text.count('warm_start_from = "locomotion"') == 1
-        manifest_path.write_text(text.replace('warm_start_from = "locomotion"', 'warm_start_from = "stance"'))
+        assert text.count('warm_start_from = "locomote"') == 1
+        manifest_path.write_text(text.replace('warm_start_from = "locomote"', 'warm_start_from = "hold"'))
         monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
 
         with pytest.raises(SystemExit) as excinfo:
@@ -391,8 +398,8 @@ class TestMainDispatch:
         assert excinfo.value.code == 2
         err = capsys.readouterr().err
         assert (
-            "--target 'behavior' resolves to 'behavior', whose chain ['stance', 'behavior'] skips the advancing "
-            "stage(s) ['locomotion']" in err
+            "--target 'behavior' resolves to 'behavior', whose chain ['hold', 'behavior'] skips the advancing "
+            "stage(s) ['locomote']" in err
         )
         assert "Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = 'behavior')" in err
 
@@ -413,19 +420,19 @@ class TestMainDispatch:
     def test_retrain_from_outside_the_targets_chain_is_a_usage_error(
         self, species_cfg, tmp_path, tmp_path_factory, monkeypatch, capsys
     ):
-        """``--retrain-from behavior`` names an advancing node a ``--target walk`` run never walks (on the
-        three-stage fixture ladder, ``ladder_helpers``: no committed ladder runs past walk since decision D-D59)."""
+        """``--retrain-from behavior`` names an advancing node a ``--target locomote`` run never walks (on the
+        three-stage fixture ladder, ``ladder_helpers``: no committed ladder runs past locomote since decision D-D59)."""
         from .ladder_helpers import install_three_stage_ladder
 
         install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)
         with pytest.raises(SystemExit) as excinfo:
             self._run_curriculum(
-                species_cfg, ["--trunk-from", str(tmp_path), "--target", "walk", "--retrain-from", "behavior"]
+                species_cfg, ["--trunk-from", str(tmp_path), "--target", "locomote", "--retrain-from", "behavior"]
             )
         assert excinfo.value.code == 2
         assert (
             "--retrain-from 'behavior' names 'behavior', which is not on the chain this run walks to its target "
-            "'locomotion': ['stance', 'locomotion']; it must name one of those"
+            "'locomote': ['hold', 'locomote']; it must name one of those"
         ) in capsys.readouterr().err
 
     @pytest.mark.parametrize("flag", ["--gcs-bucket", "--gcs-project"])
@@ -593,27 +600,27 @@ class TestApplyOverridesStageScoping:
 
     A typo'd override used to train the full multi-hour stage budget at
     unmodified hyperparameters with nothing in the log, and the semantic
-    ``recovery`` stage — the active training focus — could not be targeted
+    ``recover`` stage — the active training focus — could not be targeted
     by ``--override`` at all (bare KeyError at launch).
     """
 
     def _configs(self):
         return {
             1: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {}},
-            "recovery": {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {}},
+            "recover": {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {}},
             2: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {}},
         }
 
     def test_semantic_config_key_scopes_to_that_stage_only(self):
         configs = self._configs()
-        _apply_overrides(configs, ["recovery.env.push_interval_steps=250"])
-        assert configs["recovery"]["env_kwargs"] == {"push_interval_steps": 250}
+        _apply_overrides(configs, ["recover.env.push_interval_steps=250"])
+        assert configs["recover"]["env_kwargs"] == {"push_interval_steps": 250}
         assert configs[1]["env_kwargs"] == {}
         assert configs[2]["env_kwargs"] == {}
 
     def test_manifest_stage_id_resolves_through_the_species_manifest(self):
         configs = self._configs()
-        _apply_overrides(configs, ["locomotion.ppo.learning_rate=0.0002"], TYRANNOSAURUS_REX)
+        _apply_overrides(configs, ["locomote.ppo.learning_rate=0.0002"], TYRANNOSAURUS_REX)
         assert configs[2]["ppo_kwargs"] == {"learning_rate": 0.0002}
         assert configs[1]["ppo_kwargs"] == {}
 
@@ -630,7 +637,7 @@ class TestApplyOverridesStageScoping:
 
     def test_unknown_section_raises_instead_of_bare_keyerror(self):
         with pytest.raises(ValueError, match="unknown config section"):
-            _apply_overrides(self._configs(), ["recovery.badsection.x=1"])
+            _apply_overrides(self._configs(), ["recover.badsection.x=1"])
 
     def test_unknown_all_stages_section_raises(self):
         with pytest.raises(ValueError, match="unknown config section 'environmnt'"):
@@ -648,31 +655,25 @@ class TestApplyOverridesStageScoping:
 
 class TestRetiredNamesInTheCli:
     """Decision D-D82 (5): a retired stage id is refused naming its replacement by ``--override STAGE.…``,
-    ``train --stage`` and ``eval --stage``, never listed as a typo.  No id is retired before the rename, so a
-    synthetic one is entered for each test; its replacement is a committed id."""
+    ``train --stage`` and ``eval --stage``, never listed as a typo.  The real D-D82 entry is used: ``stance``,
+    renamed ``hold``."""
 
-    POINTER = "'old_stance' was renamed to 'stance' (decision D-T1); use 'stance'"
-
-    @pytest.fixture(autouse=True)
-    def _retire_old_stance(self, monkeypatch):
-        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
-
-        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+    POINTER = "'stance' was renamed to 'hold' (decision D-D82); use 'hold'"
 
     @pytest.fixture
     def species_cfg(self):
         cfg = MagicMock()
         cfg.model_id = VELOCIRAPTOR_MONGOLIENSIS
-        cfg.stage_descriptions = "1=stance, 2=locomotion"
+        cfg.stage_descriptions = "1=hold, 2=locomote"
         return cfg
 
     @pytest.mark.parametrize("model_id", [None, TYRANNOSAURUS_REX], ids=["no-model", "tyrannosaurus_rex"])
     def test_an_override_naming_a_retired_stage_names_its_replacement(self, model_id):
         configs = TestApplyOverridesStageScoping()._configs()
         with pytest.raises(ValueError) as excinfo:
-            _apply_overrides(configs, ["old_stance.env.alive_bonus=1"], model_id)
+            _apply_overrides(configs, ["stance.env.alive_bonus=1"], model_id)
         assert str(excinfo.value) == (
-            f"--override 'old_stance.env.alive_bonus' names unknown stage 'old_stance': {self.POINTER}"
+            f"--override 'stance.env.alive_bonus' names unknown stage 'stance': {self.POINTER}"
         )
         with pytest.raises(ValueError, match="unknown stage 'stnce'.*available"):
             _apply_overrides(configs, ["stnce.env.x=1"], model_id)
@@ -685,12 +686,12 @@ class TestRetiredNamesInTheCli:
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.train_base.train") as mock_train,
             patch("environments.shared.evaluation.evaluate") as mock_eval,
-            patch("sys.argv", [*argv, "--stage", "old_stance"]),
+            patch("sys.argv", [*argv, "--stage", "stance"]),
             pytest.raises(SystemExit) as excinfo,
         ):
             main(species_cfg)
         assert excinfo.value.code == 2
-        assert f"unknown stage 'old_stance' for this model: {self.POINTER}" in capsys.readouterr().err
+        assert f"unknown stage 'stance' for this model: {self.POINTER}" in capsys.readouterr().err
         mock_train.assert_not_called()
         mock_eval.assert_not_called()
 
@@ -735,7 +736,7 @@ class TestNestedOverrides:
 
     def test_manifest_stage_id_resolves_for_a_nested_key(self):
         configs = self._configs()
-        _apply_overrides(configs, ["stance.ppo.policy_kwargs.net_arch=[64, 64]"], TYRANNOSAURUS_REX)
+        _apply_overrides(configs, ["hold.ppo.policy_kwargs.net_arch=[64, 64]"], TYRANNOSAURUS_REX)
         assert configs[1]["ppo_kwargs"]["policy_kwargs"]["net_arch"] == [64, 64]
         assert "policy_kwargs" not in configs[2]["ppo_kwargs"]
 
@@ -810,7 +811,7 @@ class TestRetiredCurriculumJaxOverride:
     def _configs():
         return {
             1: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
-            "recovery": {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
+            "recover": {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
             2: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
         }
 
@@ -821,7 +822,7 @@ class TestRetiredCurriculumJaxOverride:
             "curriculum.jax=40.0",
             "curriculum.jax.min_avg_reward=40.0",
             "2.curriculum.jax={ min_avg_reward = 40.0 }",
-            "recovery.curriculum.jax={}",
+            "recover.curriculum.jax={}",
         ],
     )
     def test_every_form_is_refused_and_writes_nothing(self, override):
@@ -833,7 +834,7 @@ class TestRetiredCurriculumJaxOverride:
     def test_a_manifest_stage_id_is_refused_too(self):
         configs = self._configs()
         with pytest.raises(ValueError, match=r"\[curriculum\.jax\], which is refused"):
-            _apply_overrides(configs, ["locomotion.curriculum.jax={ min_avg_reward = 40.0 }"], TYRANNOSAURUS_REX)
+            _apply_overrides(configs, ["locomote.curriculum.jax={ min_avg_reward = 40.0 }"], TYRANNOSAURUS_REX)
         assert configs == self._configs()
 
     def test_other_curriculum_keys_still_apply(self):

@@ -109,7 +109,7 @@ def test_legacy_success_header_still_audits(tmp_path: Path, stable_provenance: N
 
     The per-episode task-event column was renamed ``success`` ->
     ``task_success`` (the bare name was misread as the stage-gate verdict in
-    stance-gated stages). The reader accepts either header; this pins the
+    hold-gated stages). The reader accepts either header; this pins the
     legacy side so the fallback cannot be dropped while pre-rename bundles
     exist.
     """
@@ -423,11 +423,11 @@ _STANCE_HORIZON = 1000
 
 
 def _make_stance_gated(run_dir: Path, stage: int = 1) -> None:
-    """Declare stance_quality/v1 on a stage of an otherwise complete bundle."""
+    """Declare hold_quality/v1 on a stage of an otherwise complete bundle."""
     config_path = run_dir / f"stage{stage}" / "stage_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     config["curriculum_kwargs"] = {
-        "gate_kind": "stance_quality/v1",
+        "gate_kind": "hold_quality/v1",
         "gate_schema_version": 1,
         "min_full_horizon_fraction": 0.95,
         "max_unsupported_duty": 0.02,
@@ -498,11 +498,11 @@ def test_stance_gated_stage_refuses_publication_without_duty_evidence(
 ) -> None:
     """A gate whose criteria nothing measured must not be half-checked.
 
-    stance_quality/v1 carries min_avg_reward only as a RAIL, set below the
+    hold_quality/v1 carries min_avg_reward only as a RAIL, set below the
     zero-action statue. `evaluation_selected.csv` records reward and length
     but no unsupported duty, so evaluating the legacy thresholds would certify
     the stage on the rail alone -- reintroducing exactly the "a statue clears
-    this gate" failure the stance gate was built to remove.
+    this gate" failure the hold gate was built to remove.
     """
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
@@ -519,7 +519,7 @@ def test_stance_gated_stage_publishes_when_the_panel_evidence_clears_the_gate(
     """The milestone must actually be reachable.
 
     Before the panel evidence existed this refused unconditionally, so a run
-    that genuinely cleared the stance gate trained all three stages and then
+    that genuinely cleared the hold gate trained all three stages and then
     failed at bundle finalisation -- observed on run 20260803_012355, whose
     collected_results.csv and artifact_manifest.json stop at stage 2 while
     stage 3's own artifacts were written in full.
@@ -553,7 +553,7 @@ def test_stance_panel_rows_are_bound_to_the_certification_panel_role(
 
     with pytest.raises(
         ResultBundleError,
-        match=r"stance panel row 0 for stage 1 ran on panel_seed 3043, not the certification_panel seed 3042",
+        match=r"hold panel row 0 for stage 1 ran on panel_seed 3043, not the certification_panel seed 3042",
     ):
         _save_bundle(run_dir, stage_results, stage_configs)
 
@@ -604,7 +604,7 @@ def test_a_stance_pass_without_the_certification_panel_role_is_refused(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """A recorded stance PASS binds its panel to the role, so a provenance without the role cannot publish
+    """A recorded hold PASS binds its panel to the role, so a provenance without the role cannot publish
     it (D-B17, fail closed): pre-Phase-B stance bundles are republished with the role, never re-read."""
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
@@ -618,7 +618,7 @@ def test_a_stance_pass_without_the_certification_panel_role_is_refused(
 
     del provenance["seed_roles"]["certification_panel"]
     with pytest.raises(
-        ResultBundleError, match=r"provenance seed_roles must declare certification_panel for a stance_quality/v1 pass"
+        ResultBundleError, match=r"provenance seed_roles must declare certification_panel for a hold_quality/v1 pass"
     ):
         validate_evaluation_evidence(run_dir, summary, provenance)
 
@@ -638,7 +638,7 @@ def test_stance_gated_stage_fails_on_the_real_duty_breach(
     _make_stance_gated(run_dir)
     _write_stance_panel(run_dir, _stance_panel_rows(duty=0.2120, reward=2295.5))
 
-    with pytest.raises(ResultBundleError, match=r"publication gate fails stance_quality/v1"):
+    with pytest.raises(ResultBundleError, match=r"publication gate fails hold_quality/v1"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -656,7 +656,7 @@ def test_stance_gated_stage_fails_on_the_real_survival_breach(
     _make_stance_gated(run_dir)
     _write_stance_panel(run_dir, _stance_panel_rows(duty=0.0, full_horizon=26, reward=2319.7))
 
-    with pytest.raises(ResultBundleError, match=r"publication gate fails stance_quality/v1"):
+    with pytest.raises(ResultBundleError, match=r"publication gate fails hold_quality/v1"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -678,7 +678,7 @@ def test_an_unmeasured_duty_cell_is_not_read_as_a_perfect_score(
         row["unsupported_duty"] = ""
     _write_stance_panel(run_dir, rows)
 
-    with pytest.raises(ResultBundleError, match=r"publication gate fails stance_quality/v1"):
+    with pytest.raises(ResultBundleError, match=r"publication gate fails hold_quality/v1"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -741,11 +741,11 @@ def test_the_recorded_verdict_is_re_derived_not_trusted(
     _make_stance_gated(run_dir)
     _write_stance_panel(run_dir, _stance_panel_rows(duty=0.2120))
     (run_dir / "stage1" / "stance_gate_report.json").write_text(
-        json.dumps({"gate_kind": "stance_quality/v1", "passed": True, "failures": []}),
+        json.dumps({"gate_kind": "hold_quality/v1", "passed": True, "failures": []}),
         encoding="utf-8",
     )
 
-    with pytest.raises(ResultBundleError, match=r"publication gate fails stance_quality/v1"):
+    with pytest.raises(ResultBundleError, match=r"publication gate fails hold_quality/v1"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -1218,11 +1218,11 @@ def test_the_retired_task_success_stage_row_keys_are_not_re_derived(tmp_path: Pa
     validate_evaluation_evidence(run_dir, summary, provenance)
 
 
-# ── stance_quality/v2 (decision D-D23) ───────────────────────────────────────
+# ── hold_quality/v2 (decision D-D23) ─────────────────────────────────────────
 
 
 def _make_stance_v2_gated(run_dir: Path, stage: int = 1) -> dict[str, Any]:
-    """Declare stance_quality/v2 on a stage of an otherwise complete bundle; returns the block.
+    """Declare hold_quality/v2 on a stage of an otherwise complete bundle; returns the block.
 
     The stage records the synthetic task the helper's panel rolled under, as
     ``save_stage_config`` records a trained stage's fingerprint.
@@ -1282,7 +1282,7 @@ def test_a_stance_v2_pass_without_its_panel_is_refused_not_published_on_the_rail
     config["curriculum_kwargs"] = block
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    with pytest.raises(ResultBundleError, match=r"stance_quality/v2.*stance_panel_selected\.csv is missing"):
+    with pytest.raises(ResultBundleError, match=r"hold_quality/v2.*stance_panel_selected\.csv is missing"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -1292,7 +1292,7 @@ def test_a_stance_v2_pass_on_a_v1_panel_file_is_refused(tmp_path: Path, stable_p
     _make_stance_v2_gated(run_dir)
     _write_stance_panel(run_dir, _stance_panel_rows(duty=0.0))
 
-    with pytest.raises(ResultBundleError, match="is not a stance_quality/v2 panel"):
+    with pytest.raises(ResultBundleError, match="is not a hold_quality/v2 panel"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -1302,7 +1302,7 @@ def test_a_stance_v2_panel_that_fails_its_gate_is_refused(tmp_path: Path, stable
     _make_stance_v2_gated(run_dir)
     _write_stance_v2_panel(run_dir, tmp_path, n_clean=36, defect={"settle_airborne_substeps": 4.0})
 
-    with pytest.raises(ResultBundleError, match=r"publication gate fails stance_quality/v2.*36/40 episodes clean"):
+    with pytest.raises(ResultBundleError, match=r"publication gate fails hold_quality/v2.*36/40 episodes clean"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -1348,7 +1348,7 @@ def test_a_v1_stance_pass_on_a_v2_panel_file_is_refused(tmp_path: Path, stable_p
     _make_stance_gated(run_dir)
     _write_stance_v2_panel(run_dir, tmp_path)
 
-    with pytest.raises(ResultBundleError, match=r"is a stance_quality/v2 floor-truth panel"):
+    with pytest.raises(ResultBundleError, match=r"is a hold_quality/v2 floor-truth panel"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -1363,7 +1363,7 @@ def test_a_stance_v2_panel_off_the_certification_panel_is_refused(tmp_path: Path
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
-# ── stance_quality_heading/v1 (decision D-D32) ───────────────────────────────
+# ── hold_quality_heading/v1 (decision D-D32) ─────────────────────────────────
 
 
 def _make_stance_heading_gated(run_dir: Path, stage: int = 1) -> dict[str, Any]:
@@ -1437,7 +1437,7 @@ def test_a_stance_heading_pass_without_its_grid_is_refused_even_beside_a_v2_pane
     _write_stance_v2_panel(run_dir, tmp_path)
 
     with pytest.raises(
-        ResultBundleError, match=r"stance_quality_heading/v1.*stance_heading_panel_selected\.csv is missing"
+        ResultBundleError, match=r"hold_quality_heading/v1.*stance_heading_panel_selected\.csv is missing"
     ):
         _save_bundle(run_dir, stage_results, stage_configs)
 
@@ -1449,7 +1449,7 @@ def test_a_stance_heading_pass_on_a_v2_panel_file_is_refused(tmp_path: Path, sta
     v2_path = _write_stance_v2_panel(run_dir, tmp_path)
     (run_dir / "stage1" / "stance_heading_panel_selected.csv").write_bytes(v2_path.read_bytes())
 
-    with pytest.raises(ResultBundleError, match="is not a stance_quality_heading/v1 panel"):
+    with pytest.raises(ResultBundleError, match="is not a hold_quality_heading/v1 panel"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -1462,7 +1462,7 @@ def test_a_stance_heading_grid_that_fails_its_certificate_is_refused(tmp_path: P
     _write_stance_heading_grid(run_dir, tmp_path, defects=SEED_52_FALLS)
 
     with pytest.raises(
-        ResultBundleError, match=r"publication gate fails stance_quality_heading/v1.*0/40 seeds clean at every heading"
+        ResultBundleError, match=r"publication gate fails hold_quality_heading/v1.*0/40 seeds clean at every heading"
     ):
         _save_bundle(run_dir, stage_results, stage_configs)
 
@@ -1714,14 +1714,10 @@ def test_a_command_tracking_panel_is_read_against_the_recorded_command(tmp_path:
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
-def test_a_stage_folder_named_with_a_retired_id_is_explained(
-    tmp_path: Path, stable_provenance: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_stage_folder_named_with_a_retired_id_is_explained(tmp_path: Path, stable_provenance: None) -> None:
     """Decision D-D82 (5): a run whose only folder for a stage is named with that stage's retired id is refused
     naming the rename, at publication and when the bundle is written; beside the stage's live folder, an old one
-    is neither read nor named.  Synthetic names: no committed id moves."""
-    from environments.shared import stage_manifest
-
+    is neither read nor named.  The real D-D82 entry is used: ``stance``, renamed ``hold``."""
     from .result_bundle_helpers import _legacy_stage_dirname
 
     run_dir = tmp_path / "run"
@@ -1729,15 +1725,14 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
     provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
     validate_evaluation_evidence(run_dir, summary, provenance)
-    monkeypatch.setitem(stage_manifest.RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
     note = (
-        "stage 1: folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
-        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+        "stage 1: folder '01_stance' predates the rename of its stage id, so it does not resolve: 'stance' "
+        "was renamed to 'hold' (decision D-D82); results saved under a retired stage id are not migrated"
     )
-    (run_dir / "01_old_stance").mkdir()
+    (run_dir / "01_stance").mkdir()
     validate_evaluation_evidence(run_dir, summary, provenance)
-    (run_dir / "01_old_stance").rmdir()
-    (run_dir / "stage1").rename(run_dir / "01_old_stance")
+    (run_dir / "01_stance").rmdir()
+    (run_dir / "stage1").rename(run_dir / "01_stance")
     with pytest.raises(ResultBundleError) as refused:
         validate_evaluation_evidence(run_dir, summary, provenance)
     assert str(refused.value) == note
@@ -1746,7 +1741,7 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
     stage_results, stage_configs = _complete_bundle_inputs(
         other,
         algorithm="PPO",
-        dirname=lambda stage: "01_old_stance" if stage == 1 else _legacy_stage_dirname(stage),
+        dirname=lambda stage: "01_stance" if stage == 1 else _legacy_stage_dirname(stage),
     )
     with pytest.raises(ResultBundleError, match="result bundle is missing resolved stage configs") as refused:
         save_result_bundle(
@@ -1768,7 +1763,7 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
 
     live = tmp_path / "live"
     stage_results, stage_configs = _complete_bundle_inputs(live, algorithm="PPO")
-    (live / "01_old_stance").mkdir()
+    (live / "01_stance").mkdir()
     (live / "stage2" / "stage_config.json").unlink()
     with pytest.raises(ResultBundleError, match="result bundle is missing resolved stage configs") as refused:
         _save_bundle(live, stage_results, stage_configs)
@@ -1780,5 +1775,5 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
         _save_bundle(live, stage_results, stage_configs)
     assert "predates the rename" not in str(refused.value)
     stage_results, stage_configs = _complete_bundle_inputs(tmp_path / "written", algorithm="PPO")
-    (tmp_path / "written" / "01_old_stance").mkdir()
+    (tmp_path / "written" / "01_stance").mkdir()
     assert _save_bundle(tmp_path / "written", stage_results, stage_configs)["summary"].is_file()

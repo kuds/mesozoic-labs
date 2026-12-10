@@ -31,10 +31,10 @@ from environments.shared.result_bundle.hashing import gate_config_sha256
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
-#: The block every verdict here is judged under (a stance stage's), and the
+#: The block every verdict here is judged under (a hold stage's), and the
 #: view the writer records as ``gate`` (decision D-A22).
 STANCE_CURRICULUM = {
-    "gate_kind": "stance_quality/v1",
+    "gate_kind": "hold_quality/v1",
     "gate_schema_version": 1,
     "timesteps": 11_000_000,
     "min_full_horizon_fraction": 0.95,
@@ -51,7 +51,7 @@ GATE_CONFIG = gate_config_view(STANCE_CURRICULUM)
 
 
 def _stage_dir(tmp_path: Path) -> Path:
-    stage_dir = tmp_path / "run" / "01_stance"
+    stage_dir = tmp_path / "run" / "01_hold"
     (stage_dir / "models").mkdir(parents=True)
     (stage_dir / "models" / "robust_best_model.zip").write_bytes(b"policy")
     (stage_dir / "models" / "robust_best_model_vecnorm.pkl").write_bytes(b"stats")
@@ -62,8 +62,8 @@ def _write_kwargs(stage_dir: Path) -> dict[str, Any]:
     return dict(
         model_id=TYRANNOSAURUS_REX,
         stage=1,
-        stage_id="stance",
-        gate_kind="stance_quality/v1",
+        stage_id="hold",
+        gate_kind="hold_quality/v1",
         gate_schema_version=1,
         passed=True,
         failures=[],
@@ -100,8 +100,8 @@ class TestWrite:
         # Re-pinned from /v1 when the verdict began naming the embodiment (decision D-D33).
         assert verdict["schema"] == GATE_VERDICT_SCHEMA == "mesozoic.gate-verdict/v2"
         assert ModelId.from_record(verdict) == TYRANNOSAURUS_REX
-        assert verdict["stage"] == 1 and verdict["stage_id"] == "stance"
-        assert verdict["gate_kind"] == "stance_quality/v1" and verdict["gate_schema_version"] == 1
+        assert verdict["stage"] == 1 and verdict["stage_id"] == "hold"
+        assert verdict["gate_kind"] == "hold_quality/v1" and verdict["gate_schema_version"] == 1
         assert verdict["passed"] is False and verdict["failures"] == ["duty_ucb"]
         assert verdict["checkpoint"] == "models/robust_best_model.zip"
         assert verdict["checkpoint_sha256"] == sha256_file(stage_dir / "models" / "robust_best_model.zip")
@@ -114,7 +114,7 @@ class TestWrite:
         # kind, the schema version and ONLY the thresholds the kind consumes.
         assert verdict["gate"] == GATE_CONFIG
         assert verdict["gate"] == {
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "gate_schema_version": 1,
             "thresholds": {
                 "max_unsupported_duty": 0.02,
@@ -176,7 +176,7 @@ class TestWrite:
         assert verdict["stage_result"] == {"best_model_success_rate": 0.5}
 
     def test_stance_v2_numbers_are_persisted_in_stage_result(self, tmp_path):
-        """The clean count, panel size, bound and statue reference a stance_quality/v2 verdict was judged on."""
+        """The clean count, panel size, bound and statue reference a hold_quality/v2 verdict was judged on."""
         stage_dir = _stage_dir(tmp_path)
         stage_result = {
             "stance_clean_count": 38,
@@ -185,7 +185,7 @@ class TestWrite:
             "stance_statue_mean_reward": 3495.2,
             "episode_evidence": [{"clean": True}] * 40,  # not persisted: per-episode rows live in the report
         }
-        _write(stage_dir, gate_kind="stance_quality/v2", stage_result=stage_result)
+        _write(stage_dir, gate_kind="hold_quality/v2", stage_result=stage_result)
         verdict = read_gate_verdict(stage_dir)
         assert verdict is not None
         assert verdict["stage_result"] == {
@@ -206,16 +206,16 @@ class TestWrite:
             "stance_heading_statue_mean_reward_min": 3756.8,
         }
         stage_result = {**numbers, "headings": [{"yaw_deg": -90.0}] * 6}  # not persisted: the cells live in the report
-        _write(stage_dir, gate_kind="stance_quality_heading/v1", stage_result=stage_result)
+        _write(stage_dir, gate_kind="hold_quality_heading/v1", stage_result=stage_result)
         verdict = read_gate_verdict(stage_dir)
         assert verdict is not None and verdict["schema"] == "mesozoic.gate-verdict/v2"
         assert verdict["stage_result"] == numbers
 
     def test_a_semantic_stage_records_its_id_as_the_stage(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
-        _write(stage_dir, stage="recovery", stage_id="recovery", gate_kind="recovery_quality/v1")
+        _write(stage_dir, stage="recover", stage_id="recover", gate_kind="recover_quality/v1")
         verdict = read_gate_verdict(stage_dir)
-        assert verdict["stage"] == "recovery" and verdict["stage_id"] == "recovery"
+        assert verdict["stage"] == "recover" and verdict["stage_id"] == "recover"
         assert verdict["stage_result"] is None
 
     def test_missing_handoff_records_null_hashes_and_is_not_reusable(self, tmp_path):
@@ -256,7 +256,7 @@ class TestWrite:
         assert digest_of({**STANCE_CURRICULUM, "max_unsupported_duty_ucb": 0.05}) != digest
         assert digest_of({k: v for k, v in STANCE_CURRICULUM.items() if k != "min_avg_reward"}) != digest
         assert digest_of({**STANCE_CURRICULUM, "gate_schema_version": 2}) != digest
-        assert digest_of({**STANCE_CURRICULUM, "gate_kind": "recovery_quality/v1"}) != digest
+        assert digest_of({**STANCE_CURRICULUM, "gate_kind": "recover_quality/v1"}) != digest
         # A bool threshold value is not a numeric and is hashed verbatim.
         assert gate_config_sha256({"gate_kind": "x", "gate_schema_version": 1, "thresholds": {"a": True}}) != (
             gate_config_sha256({"gate_kind": "x", "gate_schema_version": 1, "thresholds": {"a": 1}})
@@ -281,7 +281,7 @@ class TestWrite:
     def test_a_malformed_gate_config_is_refused_before_anything_is_written(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
         for bad in (
-            {"gate_kind": "stance_quality/v1", "gate_schema_version": 1},  # no thresholds
+            {"gate_kind": "hold_quality/v1", "gate_schema_version": 1},  # no thresholds
             {**GATE_CONFIG, "timesteps": 1},  # a key the view never carries
             {**GATE_CONFIG, "thresholds": [0.02]},  # thresholds not a mapping
             STANCE_CURRICULUM,  # the raw block, not its view
@@ -412,7 +412,7 @@ class TestRead:
             path.write_text(json.dumps({**good, "gate_sha256": bad}))
             with pytest.raises(GateVerdictError, match="gate_sha256 must be sha256"):
                 read_gate_verdict(stage_dir)
-        for bad_gate in ([], "stance_quality/v1", 1):
+        for bad_gate in ([], "hold_quality/v1", 1):
             path.write_text(json.dumps({**good, "gate": bad_gate}))
             with pytest.raises(GateVerdictError, match="'gate' must be a JSON object"):
                 read_gate_verdict(stage_dir)

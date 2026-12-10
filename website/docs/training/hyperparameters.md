@@ -8,67 +8,67 @@ Guide to tuning hyperparameters for training experiments.
 
 ## Config Files
 
-All hyperparameters are defined in TOML config files under `configs/<species>/<embodiment>/`, one directory per model (a species and an embodiment, `anatomical` or `robot`). Every model commits a `stages.toml` manifest (schema `mesozoic.stage-manifest/v2`) that names its stage config files and declares the recipe graph over them. Each stage config is named by its stage, with no number. Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus and both Triceratops models have stance and locomotion configs. T-Rex and both Compsognathus models also have a recovery config.
+All hyperparameters are defined in TOML config files under `configs/<species>/<embodiment>/`, one directory per model (a species and an embodiment, `anatomical` or `robot`). Every model commits a `stages.toml` manifest (schema `mesozoic.stage-manifest/v2`) that names its stage config files and declares the recipe graph over them. Each stage config is named by its stage, with no number. Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus and both Triceratops models have hold and locomote configs. T-Rex and both Compsognathus models also have a recover config.
 
 ```
 configs/
 ├── velociraptor_mongoliensis/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── tyrannosaurus_rex/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── recovery.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── recover.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── brachiosaurus_altithorax/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── dibothrosuchus_elaphros/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── compsognathus_longipes/
 │   ├── anatomical/
-│   │   ├── stance.toml
-│   │   ├── recovery.toml
-│   │   ├── locomotion.toml
+│   │   ├── hold.toml
+│   │   ├── recover.toml
+│   │   ├── locomote.toml
 │   │   └── stages.toml
 │   └── robot/
-│       ├── stance.toml
-│       ├── recovery.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── recover.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── allosaurus_fragilis/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 └── triceratops_horridus/
     ├── anatomical/
-    │   ├── stance.toml
-    │   ├── locomotion.toml
+    │   ├── hold.toml
+    │   ├── locomote.toml
     │   └── stages.toml
     └── robot/
-        ├── stance.toml
-        ├── locomotion.toml
+        ├── hold.toml
+        ├── locomote.toml
         └── stages.toml
 ```
 
 Each model directory also holds its behavior recipes under `behaviors/`, and the
 Compsognathus models their `recovery_calibration.json`.
 
-Each stage's config has `[stage]`, `[env]` and `[curriculum]` sections plus the algorithm sections it supports: `[ppo]` and `[sac]` for every stage except the T-Rex `recovery`, which is PPO-only. A stage may also declare a `[commands]` table, its live command task (see [Commands](#commands)); every model's `locomotion` (walk) declares one since decision D-D62, and no stance or recovery does. A stage TOML file declares these tables itself or inherits any of them but `[curriculum]` from another stage of its model through a top-level key written before the first table, `extends = { stage = "stance", tables = ["stage", "env", "ppo"] }`: each listed table is the parent's, with the file's own keys overriding in place or appended, one level deep (a nested table such as `[ppo.policy_kwargs]` is replaced whole), and a parent that itself extends is refused. Each `recovery.toml` extends its `stance.toml` this way; the T-Rex one does not list `sac`. The loader rejects any other table, `[jax]` included: the JAX/MJX backend was retired (decision D-D17). `stages.toml` carries no hyperparameters. It records the manifest schema and, per `[[stages]]` entry in manifest order: the stage `id`, its `config` file, an optional `legacy_number` (how integer stage references resolve), `warm_start_from` (the id of an earlier entry the node initialises from; absent means root), `deliverable = true` (its certified checkpoint is a published policy) and a `recipe` label (`stance`, `recover` or `walk`; a label equals a stage id only when it resolves to that stage, as `stance` does, `stand`, the stance label until decision D-D38, is refused naming `stance`, and `hunt`, removed with the hunt nodes by decision D-D59, is refused naming `walk`; a label resolves to its deepest deliverable in manifest order). Recipes are derived from the edges, never declared in a second table. Ids are an open vocabulary matching `^[a-z][a-z0-9_]*$`, with `stance`, `recovery`, `locomotion` and `behavior` reserved. See [Behavior Recipes](recipes.md#the-stage-manifest).
+Each stage's config has `[stage]`, `[env]` and `[curriculum]` sections plus the algorithm sections it supports: `[ppo]` and `[sac]` for every stage except the T-Rex `recover`, which is PPO-only. A stage may also declare a `[commands]` table, its live command task (see [Commands](#commands)); every model's `locomote` declares one since decision D-D62, and no hold or recover stage does. A stage TOML file declares these tables itself or inherits any of them but `[curriculum]` from another stage of its model through a top-level key written before the first table, `extends = { stage = "hold", tables = ["stage", "env", "ppo"] }`: each listed table is the parent's, with the file's own keys overriding in place or appended, one level deep (a nested table such as `[ppo.policy_kwargs]` is replaced whole), and a parent that itself extends is refused. Each `recover.toml` extends its `hold.toml` this way; the T-Rex one does not list `sac`. The loader rejects any other table, `[jax]` included: the JAX/MJX backend was retired (decision D-D17). `stages.toml` carries no hyperparameters. It records the manifest schema and, per `[[stages]]` entry in manifest order: the stage `id`, its `config` file, an optional `legacy_number` (how integer stage references resolve), `warm_start_from` (the id of an earlier entry the node initialises from; absent means root), `deliverable = true` (its certified checkpoint is a published policy) and a `recipe` label (`hold`, `recover` or `locomote`; a label equals a stage id only when it resolves to that stage, as all three do; `stance` and `walk`, the labels until decision D-D82, are refused naming `hold` and `locomote`, `stand`, the hold node's label until decision D-D38, is refused naming `hold`, and `hunt`, removed with the hunt nodes by decision D-D59, is refused naming `locomote`; a label resolves to its deepest deliverable in manifest order). Recipes are derived from the edges, never declared in a second table. Ids are an open vocabulary matching `^[a-z][a-z0-9_]*$`, with `hold`, `recover`, `locomote` and `behavior` reserved and `stance`, `recovery` and `locomotion`, the ids before decision D-D82, refused naming their replacements. See [Behavior Recipes](recipes.md#the-stage-manifest).
 
 ## Per-Stage Hyperparameters
 
 **Each stage has its own `[ppo]` and `[sac]` sections**, declared in its TOML
-file or inherited through `extends`; the T-Rex `recovery` has no `[sac]`. When
+file or inherited through `extends`; the T-Rex `recover` has no `[sac]`. When
 the `curriculum` command advances, it loads the next TOML file and
 re-initialises the algorithm with that stage's settings; the next node's
 weights come from its declared `warm_start_from` parent's handoff checkpoint,
@@ -83,9 +83,9 @@ when `--label TEXT` (`train` or `curriculum`) or the notebook's `RUN_LABEL` is
 set. Both are copied into the run's `provenance.deliverables` records, which
 is how two variants of one node are told apart later.
 
-The broad curriculum intent is balance first (the stance, and recovery where
-a model has one), then the command-driven walk; follow-direction, which widens
-the walk, is next and not built. Reward weights shift with that intent;
+The broad curriculum intent is balance first (the hold, and the recover stage where
+a model has one), then the command-driven locomote stage; follow-direction, which widens
+the locomote stage, is next and not built. Reward weights shift with that intent;
 do not infer current values from a copied range in this guide. The generated
 [model pages](/docs/models/velociraptor_mongoliensis/anatomical) show the current stage names, budgets,
 and advancement gates read from the same configs.
@@ -95,9 +95,9 @@ and advancement gates read from the same configs.
 Every observation ends with a 3-wide body-relative command (forward speed,
 lateral speed and yaw rate, each pre-scaled to [-1, 1]). A stage without a
 `[commands]` table runs `command_mode = "none"`: the command is constant zero,
-nothing is drawn for it and nothing scores it. Every stance and recovery runs
+nothing is drawn for it and nothing scores it. Every hold and recover stage runs
 this way. A stage turns its command on with a `[commands]` table (decision
-D-D60), as every model's walk does since decision D-D62. The T-Rex walk's,
+D-D60), as every model's locomote stage does since decision D-D62. The T-Rex locomote stage's,
 shortened:
 
 ```toml
@@ -121,16 +121,16 @@ cruise_ramp_start_fraction = 0.25
 cruise_ramp_timesteps = 2000000
 
 [commands.stand_weights]               # paid in place of the [env] weights at an exactly zero command
-drift_penalty_weight = 0.3             # stance.toml:8
-alive_bonus = 1.0                      # stance.toml:12
-# ... 24 more, each the stance's weight where it differs from the walk's [env]
+drift_penalty_weight = 0.3             # hold.toml:8
+alive_bonus = 1.0                      # hold.toml:12
+# ... 24 more, each the hold's weight where it differs from the locomote stage's [env]
 ```
 
 - **Keys.** `mode` is required and must be a live mode; every other key is a
   field of `DirectionCommandConfig` (`environments/shared/direction_commands.py`).
   An unknown key, a value the config refuses and `"heading"` with a speed range
   or stops are refused, naming the file. `[env]` never names `command_mode` or
-  `command_config`. The stance never declares the table, its own or inherited:
+  `command_config`. The hold stage never declares the table, its own or inherited:
   its six-heading certificate and the mirror refuse a live command. `extends`
   inherits `[commands]` key by key, like `[env]`, so a node that widens its
   parent's command distribution states only the keys it changes.
@@ -160,8 +160,8 @@ alive_bonus = 1.0                      # stance.toml:12
   means. It fills from the episode's first step (the first step reads the
   per-step values) and is emptied only at reset, never at a command change.
   The heading error, a zero command (the stop test and the stand episodes'
-  reward) and the info's `actual_*` speeds stay per step. Every walk sets it
-  to its stride at half its cruise speed, 0.70-1.50 s (each walk TOML gives
+  reward) and the info's `actual_*` speeds stay per step. Every locomote stage sets it
+  to its stride at half its cruise speed, 0.70-1.50 s (each locomote TOML gives
   the source). The observation does not hold the window, so the term reads
   up to one stride of the policy's own history; the decision gives the
   measurements that make this acceptable. It is part of the task only when it
@@ -176,52 +176,52 @@ alive_bonus = 1.0                      # stance.toml:12
   notebook) holds the command slice of the `VecNormalize` statistics at mean 0
   and variance 1 in every stage, so a normalised command is the raw command
   (while a live stage trains, each step's observation is normalised just
-  before the hold, so it can be about `n_envs / count` away), and every
+  before the slice is held, so it can be about `n_envs / count` away), and every
   sidecar it saves carries that identity. SAC's replay buffer stores the raw
   observations, terminal ones included. A sidecar whose slice is not at
   identity (one saved before this rule) is refused by a live stage and
   re-imposed, with a warning, by a stage without commands, whose zero command
   normalises to zero either way.
 - **Warm starts.** A live stage warm-started from a parent that trained
-  without commands (a stance) starts with its policy's command input weights
+  without commands (a hold stage) starts with its policy's command input weights
   zeroed, and the policy is proven unchanged on zero commands and blind to
   live ones before the first update. A live parent keeps its command weights
   and statistics, so a node that widens its parent's command distribution
-  continues it exactly. A walk therefore starts command-blind and learns to
-  read the command. Its stance must be one trained on the current plant
-  interface with the command slice held at identity: an older stance fails
+  continues it exactly. A locomote stage therefore starts command-blind and learns to
+  read the command. Its hold must be one trained on the current plant
+  interface with the command slice held at identity: an older hold fails
   the plant check, and one whose saved statistics' command slice is off
   identity (saved before decision D-D60) is refused by a live stage, so such
-  a stance is retrained first.
+  a hold is retrained first.
 - **Stand block.** `[commands.stand_weights]` names reward weights (the
   constructor's `*_weight` kwargs, `alive_bonus` and
   `support_conditioned_alive_fraction`) that the environment pays in place of
   their `[env]` values on every step taken under an exactly zero command, so
   zero means stand still rather than march in place; a small non-zero command
   runs the `[env]` weights. Only weights swap: a stand term's tolerances and
-  references are the stage's `[env]` values. The walk cannot `extends` the
-  stance (one level deep, and the follow nodes will extend the walk), so each
-  walk restates the stance's weights that differ from its own `[env]`, each
-  citing its `stance.toml` line (`test_walk_stand_block.py` pins them). The
+  references are the stage's `[env]` values. The locomote stage cannot `extends` the
+  hold (one level deep, and the follow nodes will extend the locomote stage), so each
+  locomote stage restates the hold's weights that differ from its own `[env]`, each
+  citing its `hold.toml` line (`test_walk_stand_block.py` pins them). The
   idle penalty is never paid at a zero command. The block is part of the
   command task, so it is in the task fingerprint of a live stage only.
 - **Cruise ramp.** `cruise_ramp_start_fraction` and `cruise_ramp_timesteps`
   (both or neither) scale the training workers' commanded speeds
   (`cruise_speed` and `speed_range`) from the start fraction to 1 over that
   many steps, in 10,000-step blocks, because the tracking reward pays almost
-  nothing far from the commanded speed and a walk starts from a standing
+  nothing far from the commanded speed and a locomote stage starts from a standing
   policy. The stand fraction, the heading offsets, the sigmas and the
   tolerances never change, and the evaluation env and the gate panels run
   the declared end state. Every checkpoint records the ramp's position, and
   a same-stage resume continues from it (PPO and SAC alike). A stage with
   `[commands]` refuses the forward-velocity ramp keys `ramp_start_value` and
   `ramp_timesteps`.
-- **The walk.** Every model's walk draws one request at reset and holds it
+- **The locomote stage.** Every model's locomote stage draws one request at reset and holds it
   for the whole episode: a forward cruise at `speed_range` along a heading up
   to `initial_heading_offset_max` off the spawn heading, or, with
   `stop_probability` 0.15, an exactly zero command for the whole episode. The
   tracking term subsumes the forward, heading, sideways and drift terms,
-  which the walk's `[env]` sets to 0; under a live command the terms that
+  which the locomote stage's `[env]` sets to 0; under a live command the terms that
   read a forward direction measure along the commanded heading. Each model's
   scaling and speeds are on its [model page](/docs/models/velociraptor_mongoliensis/anatomical)
   and in `docs/BEHAVIOR_RECIPES_PLAN.md` section 4.6.
@@ -263,8 +263,8 @@ Stage transitions are controlled by the `[curriculum]` section in each config:
 | `timesteps` | Maximum configured stage budget before advancing |
 | `min_avg_reward` | Minimum evaluation-window mean reward for early advancement |
 | `min_avg_episode_length` | Minimum evaluation-window mean episode length for early advancement |
-| `min_avg_forward_vel` | Optional minimum mean forward velocity; enabled when greater than zero (`reward_and_length/v1` only; no committed stage declares it since the walk moved to `command_tracking/v1`, decision D-D62) |
-| `min_eval_episodes` | Minimum episodes required in an evaluation window; defaults to 10 in `StageThreshold`, and required by the floor-truth stance gates (the bound's power is a function of the declared n) |
+| `min_avg_forward_vel` | Optional minimum mean forward velocity; enabled when greater than zero (`reward_and_length/v1` only; no committed stage declares it since the locomote stage moved to `command_tracking/v1`, decision D-D62) |
+| `min_eval_episodes` | Minimum episodes required in an evaluation window; defaults to 10 in `StageThreshold`, and required by the floor-truth hold gates (the bound's power is a function of the declared n) |
 | `required_consecutive` | Consecutive evaluations that must satisfy every enabled criterion |
 
 The task-success gates are gone: `min_success_rate`, the `task_success/v1`
@@ -287,23 +287,23 @@ static table here.
 
 A stage with a live command (a `[commands]` table, see [Commands](#commands))
 is judged by the `command_tracking/v1` gate kind (decision D-D61). Every
-model's walk declares it with the `walk` profile and the starting values
+model's locomote stage declares it with the `walk` profile and the starting values
 below (decision D-D62), and the later follow nodes will use it too. The bars
 are provisional. Since decision D-D64 the gate's in-tolerance test, like
 the reward, reads the stage's tracking window at a moving command, and at a
 command it matches every reference walk in the repository clears the
 in-tolerance fraction and the speed ratio: the Brachiosaurus and
-Dibothrosuchus references pass the whole walk gate there, and the T-Rex and
+Dibothrosuchus references pass the whole locomote gate there, and the T-Rex and
 Allosaurus fail `heading_settle`, on their scripted starts. (At the
 Velociraptor's and Dibothrosuchus' matched commands, which lie inside the
-velocity tolerance, even the statue reads in tolerance.) No controller has yet passed a committed walk panel
+velocity tolerance, even the statue reads in tolerance.) No controller has yet passed a committed locomote panel
 (decision D-D62 (16)). The gate is judged once, after
 the stage, on a fixed panel of deterministic episodes of the handoff
 checkpoint. The in-training curriculum manager refuses the kind, so such a
 stage never advances early and always trains its full `timesteps` budget.
 The string key `profile` selects the rules:
 
-- **`walk`**, the walk node's. Each panel episode belongs to the family its
+- **`walk`**, the locomote node's. Each panel episode belongs to the family its
   reset command puts it in: **cruise** (a non-zero speed) or **stand** (an
   exactly zero command for the whole episode). A cruise episode succeeds
   when it reaches the horizon, settles its initial heading error within
@@ -395,7 +395,7 @@ the optional flight cap, and a skid broken by brief alternating lifts is not
 refused at all (slip is reported, not judged). On a quadruped, a bound whose
 two fore feet (and two hind feet) land more than 20 ms apart with no flight
 reads as alternating pairs and clears the three required floors. The
-optional `min_lead_swaps_per_stride`, which both quadruped walks declare,
+optional `min_lead_swaps_per_stride`, which both quadruped locomote stages declare,
 refuses it only while each pair's feet stay side by side within the 3%
 band; a bound whose pair feet swing their lead past the band reads about
 two lead swaps a stride and clears every quadruped bar, that one included,
@@ -492,7 +492,7 @@ only `policy_kwargs` is created when a stage has none, and any other step is ref
 
 A `[commands]` key has no override prefix (`commands.X` is refused as an unknown section): a stage's command task is edited in its TOML.
 
-For stage-scoped overrides, prefix with the stage's legacy number or its id: `1.ppo.learning_rate=3e-4 2.ppo.learning_rate=1e-4`, or `recovery.ppo.learning_rate=1e-4` on a `train --stage recovery` run. Plain `section.key=value` still applies to all stages.
+For stage-scoped overrides, prefix with the stage's legacy number or its id: `1.ppo.learning_rate=3e-4 2.ppo.learning_rate=1e-4`, or `recover.ppo.learning_rate=1e-4` on a `train --stage recover` run. Plain `section.key=value` still applies to all stages.
 
 ### Experimenting on a node that already passes
 
@@ -530,7 +530,7 @@ is never trained further in place), and a resume is refused too when its
 never continues an old node. A variant is also a trunk for everything it holds:
 `--trunk-from` follows a run's own stage directories first and, for a node
 it only reused, its `ancestors/<stage_id>/` record to the run that certified
-the node, so a variant that reused stance hands stance on to a later run as
+the node, so a variant that reused the hold hands it on to a later run as
 the original run's checkpoint. See
 [Behavior Recipes](recipes.md#experiments-on-a-node-that-already-passes).
 
@@ -546,7 +546,7 @@ the original run's checkpoint. See
 
 Use this section as a symptom-driven reference when a run is misbehaving. Each entry lists the most effective knobs first. Adjust one group at a time so you can attribute outcomes to changes.
 
-### Stage 1 — Balance
+### Stage 1 — Hold
 
 | Symptom | Most likely cause | What to change |
 |---|---|---|
@@ -557,16 +557,16 @@ Use this section as a symptom-driven reference when a run is misbehaving. Each e
 | Reward is highly variable across seeds | Init noise dominates | Lower `env.reset_noise_scale` (default `0.05`, try `0.02`) |
 | Jerky, unstable joint motion | Smoothness under-weighted | Raise `env.smoothness_weight` and `env.energy_penalty_weight` |
 
-### Stage 2 — Locomotion
+### Stage 2 — Locomote
 
 | Symptom | Most likely cause | What to change |
 |---|---|---|
 | Stands still on cruise commands (tracking near zero, stand episodes held) | The kept terms pay a standing animal (on the quadrupeds the gait-symmetry term pays a statue its whole weight) and the tracking Gaussian pays little far from the commanded speed | Check that the cruise ramp is declared (`[commands] cruise_ramp_start_fraction`, `cruise_ramp_timesteps`); see decision D-D62 (16) before re-weighting |
-| Marches in place on a zero command | A stance weight missing from the stand block | Compare `[commands.stand_weights]` with `stance.toml` (`test_walk_stand_block.py`) |
+| Marches in place on a zero command | A hold weight missing from the stand block | Compare `[commands.stand_weights]` with `hold.toml` (`test_walk_stand_block.py`) |
 | Crab-walks or turns off the commanded heading | The tracking term tolerates the error | Raise `[commands] tracking_weight` within 2.0–2.5, or narrow the lateral and yaw sigmas |
-| Walks but falls frequently | Balance reward zeroed too aggressively | Keep `env.posture_weight ≥ 0.3` and the walk's `env.alive_bonus` |
+| Walks but falls frequently | Balance reward zeroed too aggressively | Keep `env.posture_weight ≥ 0.3` and the locomote stage's `env.alive_bonus` |
 | Unrealistic "ice-skating" gait | Symmetry and smoothness under-weighted | Raise `env.gait_symmetry_weight`, raise `env.smoothness_weight` |
-| Walks at the commanded speed but fails the gate's tracking bars | Its stride does not divide the walk's `tracking_window_s`: the window cancels the sway of a stride that divides it, keeps up to about a fifth of it when the window is about 1.2-1.6 strides long, and more when the stride is longer than the window | Check the learned stride period against the window (decision D-D64 (1)); the window is part of the task, set by one rule on every walk, so do not tune it per run |
+| Walks at the commanded speed but fails the gate's tracking bars | Its stride does not divide the locomote stage's `tracking_window_s`: the window cancels the sway of a stride that divides it, keeps up to about a fifth of it when the window is about 1.2-1.6 strides long, and more when the stride is longer than the window | Check the learned stride period against the window (decision D-D64 (1)); the window is part of the task, set by one rule on every locomote stage, so do not tune it per run |
 
 ### Algorithm-specific notes
 
@@ -587,4 +587,4 @@ budget.
 2. **Diagnose.** If the run fails, match symptoms against the tables above. Do not change more than one group of knobs per run.
 3. **Narrow.** For promising directions, train 3–5 candidate values as separate runs, each changing one value with `--override` (see [Overriding Hyperparameters from the CLI](#overriding-hyperparameters-from-the-cli)), and compare them with the baseline under the same protocol.
 4. **Promote.** Commit the winning values back to the TOML with a trailing comment explaining why (see existing configs for the house style — e.g. `# Setting 4 sweep: ...`). The edit moves the stage's digests, so regenerate the committed digest snapshot in the same commit with `python -m environments.shared.harnesses.digest_snapshot --block-optional-backends --write` (CI's plant-contract job checks it).
-5. **Regress-test.** Re-run everything below the edited node on the certified trunk before committing: `curriculum --trunk-from <certified run> --retrain-from <edited node> --output-dir <new run>` retrains that node and every node after it. An `[env]` edit retrains from that node down automatically, since it changes the task digest. A stance change often degrades the nodes below it. The regress-test run reuses the trunk's ancestors above the edited node and can pass them on: a later run trunked from it resolves each reused node through its ancestor record to the run that certified it, one machine-visible run directory away, so later behaviors can trunk from the regress-test run directly.
+5. **Regress-test.** Re-run everything below the edited node on the certified trunk before committing: `curriculum --trunk-from <certified run> --retrain-from <edited node> --output-dir <new run>` retrains that node and every node after it. An `[env]` edit retrains from that node down automatically, since it changes the task digest. A hold change often degrades the nodes below it. The regress-test run reuses the trunk's ancestors above the edited node and can pass them on: a later run trunked from it resolves each reused node through its ancestor record to the run that certified it, one machine-visible run directory away, so later behaviors can trunk from the regress-test run directly.

@@ -477,22 +477,22 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         Every species with a stage manifest is covered (D-B14 enumerates
         compsognathus and its robot too).  Compsognathus and its robot
         declare no floor on any stage -- the plant has no learned-policy
-        history to calibrate one against.  Only their stance TOMLs record
+        history to calibrate one against.  Only their hold TOMLs record
         that as a decision ("Deliberately omit a collapse floor: the shared
         detector stays unarmed until this plant has a learning history"; the
-        recovery TOMLs say "Keep collapse detection unarmed"); their
-        locomotion TOMLs omit the floor with only a parenthetical beside the
+        recover TOMLs say "Keep collapse detection unarmed"); their
+        locomote TOMLs omit the floor with only a parenthetical beside the
         stage-entry warm-up keys, "(no collapse backstop is declared on this
         model)", since decision D-D62 (their behavior TOMLs omitted it
         without a comment until decision D-D59 removed them). This test does
         not read that wording, so for those stage rows this assertion holds
         by the species-level exemption alone (follow-up: a maintainer config
-        decision to add the pair or the stance TOMLs' unarmed statement there
+        decision to add the pair or the hold TOMLs' unarmed statement there
         would let the exemption narrow to per-stage statements). The new
-        Allosaurus stance and walk each record the decision in their own TOML
-        pending learned-policy runs, and so does the Triceratops robot's walk
-        (its stance declares a floor), so for those two models the exemption
-        is per stage, on the TOML's own statement.
+        Allosaurus hold and locomote stages each record the decision in their
+        own TOML pending learned-policy runs, and so does the Triceratops
+        robot's locomote stage (its hold stage declares a floor), so for those
+        two models the exemption is per stage, on the TOML's own statement.
         """
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
@@ -513,7 +513,7 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         } | unarmed_by_recorded_decision <= set(models)
         for model_id in models:
             if model_id in unarmed_by_recorded_decision:
-                stance_toml = model_id.path(_CONFIGS_DIR) / resolve_stage_key(model_id, "stance").config_file
+                stance_toml = model_id.path(_CONFIGS_DIR) / resolve_stage_key(model_id, "hold").config_file
                 assert "Deliberately omit a collapse floor" in stance_toml.read_text(encoding="utf-8"), (
                     f"{stance_toml} no longer records the unarmed-detector decision this exemption rests on"
                 )
@@ -524,7 +524,7 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
                 if model_id in unarmed_by_stage_statement:
                     entry = resolve_stage_key(model_id, stage)
                     stage_toml = model_id.path(_CONFIGS_DIR) / entry.config_file
-                    unarmed = entry.id in {"stance", "locomotion"} and "Deliberately omit a collapse floor" in (
+                    unarmed = entry.id in {"hold", "locomote"} and "Deliberately omit a collapse floor" in (
                         stage_toml.read_text(encoding="utf-8")
                     )
                 assert math.isfinite(floor) or unarmed, (
@@ -851,31 +851,31 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
 
     Regression for run `20260923_020654` (dibothrosuchus, seed 42), which hit
     both shapes of the `TestPeakWarmup` failure and stopped each node at 1.45M.
-    Stance: the untrained policy is the statue (2598.3 then), above the absolute
+    Hold: the untrained policy is the statue (2598.3 then), above the absolute
     0.75x-statue floor (1950 then; 1870 since physics r4, whose statue pays no
     heading term), so the backstop armed on initialisation and
-    the exploration dip read as a collapse. Locomotion: EvalCallback scores the
+    the exploration dip read as a collapse. Locomote: EvalCallback scores the
     full forward weight from step 0, so the warm-started policy, still
     standing, evaluated at ~22x the absolute floor of 100 until the clip
     release at 800k; the lunge-and-fall that followed read as a collapse.
     Brachiosaurus has the same two shapes and no current-plant series, so
     only its configuration is pinned.
 
-    Since decision D-D65 (1) the live walk's floor on both quadrupeds is the
-    relative pair above a stander's evaluation mix (dibothrosuchus 1.31 x
-    2286.0 = 2994.7), above that run's whole locomotion series (its standing
-    plateau peaks at 2246.9), so on the committed locomotion config the series
-    never arms the backstop, with the warm-up or without it; the forward
-    walk's absolute floor of 100, under which it stopped at 1.45M, is pinned
-    here by an explicit override.  The stance node keeps its absolute floor
-    and its warm-up.
+    Since decision D-D65 (1) the live-command locomote stage's floor on both
+    quadrupeds is the relative pair above a stander's evaluation mix
+    (dibothrosuchus 1.31 x 2286.0 = 2994.7), above that run's whole locomote
+    series (its standing plateau peaks at 2246.9), so on the committed
+    locomote config the series never arms the backstop, with the warm-up or
+    without it; the forward locomote stage's absolute floor of 100, under
+    which it stopped at 1.45M, is pinned here by an explicit override.  The
+    hold node keeps its absolute floor and its warm-up.
     """
 
     # The REAL per-evaluation mean rewards of run 20260923_020654, read from
     # its two evaluations.npz files: 29 evaluations of 30 episodes each at 50k
     # spacing, ending at the 1.45M step where the backstop stopped each node.
-    # Stance: the statue plateau lasts to 450k (2514.0), then the policy falls
-    # (mean episode length 116.8 at the stop). Locomotion: the standing level
+    # Hold: the statue plateau lasts to 450k (2514.0), then the policy falls
+    # (mean episode length 116.8 at the stop). Locomote: the standing level
     # holds to 800k (1857.5, the clip release), then 557.6 at 850k and 39.3 at
     # the stop (mean episode length 28.4).
     STANCE_20260923 = [
@@ -938,19 +938,19 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
                 return cb.num_timesteps, cb
         return None, cb
 
-    #: The locomotion node's floor when the run trained: the forward walk's absolute 100, which the live walk kept
-    #: until decision D-D65 (1).
+    #: The locomote node's floor when the run trained: the forward locomote stage's absolute 100, which the
+    #: live-command locomote stage kept until decision D-D65 (1).
     FORWARD_WALK_FLOOR = 100.0
 
     def test_without_the_warmup_the_committed_stance_config_reproduces_the_stop(self):
-        """Not an approximation of the failure — the failure itself, on the stance node."""
+        """Not an approximation of the failure — the failure itself, on the hold node."""
         settings = self._settings(DIBOTHROSUCHUS_ELAPHROS, 1, peak_warmup_timesteps=0.0, **self.HISTORICAL_COUNTS)
         stopped_at, cb = self._drive(self.STANCE_20260923, settings, cadence=self.TRACE_SPACING)
         assert stopped_at == 1_450_000
         assert cb._peak_score == pytest.approx(2592.9)
 
     def test_without_the_warmup_the_forward_walk_floor_reproduces_the_locomotion_stop(self):
-        """The failure itself on the locomotion node, under the floor the run trained with (an explicit override)."""
+        """The failure itself on the locomote node, under the floor the run trained with (an explicit override)."""
         settings = self._settings(
             DIBOTHROSUCHUS_ELAPHROS,
             2,
@@ -963,8 +963,9 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         assert cb._peak_score == pytest.approx(2246.9)
 
     def test_the_committed_locomotion_floor_never_arms_on_the_real_run(self):
-        """Decision D-D65 (1): the walk's floor (1.31 x 2286.0 = 2994.7) stands above the run's standing plateau
-        (2246.9), so on the committed config the series never arms, with the committed warm-up or without it."""
+        """Decision D-D65 (1): the locomote stage's floor (1.31 x 2286.0 = 2994.7) stands above the run's standing
+        plateau (2246.9), so on the committed config the series never arms, with the committed warm-up or without
+        it."""
         settings = self._settings(DIBOTHROSUCHUS_ELAPHROS, 2)
         assert settings["peak_floor"] == pytest.approx(1.31 * 2286.0)
         assert max(self.LOCOMOTION_20260923) < settings["peak_floor"]
@@ -981,8 +982,8 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         assert not cb._peak_score >= settings["peak_floor"]
 
     def test_a_shorter_locomotion_warmup_arms_on_the_fallen_plateau_under_the_forward_walk_floor(self):
-        """Why stage 2's warm-up had to clear 1.05M under the forward walk's floor (the committed value is the D-B5
-        bound).
+        """Why stage 2's warm-up had to clear 1.05M under the forward locomote stage's floor (the committed value is
+        the D-B5 bound).
 
         Just past the clip release, the eligible windows are the lunge-and-fall
         regime itself (peak ~115), which clears the absolute floor of 100 and
@@ -1026,9 +1027,9 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
     )
     def test_locomotion_warmup_covers_the_stage_entry_window(self, model_id):
         """The D-B5 bound the Tyrannosaurus rex behavior stage carried (until decision D-D59 removed it), applied to
-        locomotion: the stage-entry warm-up plus the walk's entry ramp, the cruise ramp since decision D-D62 (the walk
-        trains no forward-velocity ramp under its live command).  The T. rex walk declares it since D-D62 (the forward
-        walk declared none)."""
+        the locomote stage: the stage-entry warm-up plus the locomote stage's entry ramp, the cruise ramp since
+        decision D-D62 (the locomote stage trains no forward-velocity ramp under its live command).  The T. rex
+        locomote stage declares it since D-D62 (the forward locomote stage declared none)."""
         from environments.shared.config import load_all_stages
 
         config = load_all_stages(model_id)[2]
@@ -1039,11 +1040,11 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         assert warmup >= cur["warmup_timesteps"] + ramp
 
     def test_every_walk_backstop_follows_the_one_rule_of_decision_d_d62(self):
-        """One backstop rule across the eight live walks (decision D-D62).  A walk that carries the backstop
-        (velociraptor, T. rex, brachiosaurus, dibothrosuchus) declares the D-B5 peak warm-up as exactly its stage-entry
-        warm-up plus its cruise ramp; the Compsognathus pair, the Allosaurus and the Triceratops robot carry none, by
-        recorded decision (the last two in their walk TOMLs' own statement).  The floor sits above a stander's
-        evaluation mix where a walk as steady as the model's reference walk, under a
+        """One backstop rule across the eight live-command locomote stages (decision D-D62).  A locomote stage that
+        carries the backstop (velociraptor, T. rex, brachiosaurus, dibothrosuchus) declares the D-B5 peak warm-up as
+        exactly its stage-entry warm-up plus its cruise ramp; the Compsognathus pair, the Allosaurus and the
+        Triceratops robot carry none, by recorded decision (the last two in their locomote TOMLs' own statement).
+        The floor sits above a stander's evaluation mix where a walk as steady as the model's reference walk, under a
         command matched to its own speed along the spawn heading, evaluates above the mix's 10-stand level (the
         matched basis on every model, decision D-D65 (1)).  It holds on all four: the velociraptor, the T. rex since
         the stride-averaged tracking of decision D-D64 lifted its reference walk above that level, and the
@@ -1059,7 +1060,7 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
             cur = dict(config["curriculum_kwargs"])
             settings = collapse_settings_from_config(cur)
             if model_id not in armed:
-                assert settings["peak_floor"] == float("inf"), f"{model_id} walk arms a backstop"
+                assert settings["peak_floor"] == float("inf"), f"{model_id} locomote stage arms a backstop"
                 assert settings["peak_warmup_timesteps"] == 0.0
                 continue
             seen.add(model_id)
@@ -1071,12 +1072,13 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         assert seen == armed
 
     def test_the_velociraptor_mongoliensis_locomotion_floor_keeps_the_scaled_standing_plateau_from_arming(self):
-        """The velociraptor's walk warm-starts from a quiet stance (2026-11-06), so it evaluates at its standing level
-        from step 0, the shape of run 20260923_020654.  That run's locomotion series, scaled to this stage's 891.3
-        statue (the live walk of decision D-D62 on physics r6; the forward walk's was 798.4), peaks at the statue
-        level, under the floor of 2.4 x 891.3 = 2139.1 that the walk sets above a stander's evaluation mix, so it
-        never arms the backstop, with the committed D-B5 warm-up or without it (the forward walk's 0.45 x 798.4 =
-        359.3 floor sat under the plateau, and only the warm-up kept it from stopping at 1.45M).  The species test
+        """The velociraptor's locomote stage warm-starts from a quiet stance (2026-11-06), so it evaluates at its
+        standing level from step 0, the shape of run 20260923_020654.  That run's locomote series, scaled to this
+        stage's 891.3 statue (the live-command locomote stage of decision D-D62 on physics r6; the forward locomote
+        stage's was 798.4), peaks at the statue level, under the floor of 2.4 x 891.3 = 2139.1 that the locomote stage
+        sets above a stander's evaluation mix, so it never arms the backstop, with the committed D-B5 warm-up or
+        without it (the forward locomote stage's 0.45 x 798.4 = 359.3 floor sat under the plateau, and only the
+        warm-up kept it from stopping at 1.45M).  The species test
         environments/velociraptor_mongoliensis/tests/test_locomotion_collapse_backstop.py derives the floor."""
         scale = 891.3 / 2246.9
         trace = [value * scale for value in self.LOCOMOTION_20260923]
@@ -1086,7 +1088,7 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         for warmup in (0.0, settings["peak_warmup_timesteps"]):
             stopped_at, cb = self._drive(trace, {**settings, "peak_warmup_timesteps": warmup})
             assert stopped_at is None and not cb._peak_score >= settings["peak_floor"]
-        # The forward walk's floor rule on the same trace: the plateau clears 0.45 x 891.3 and, without the
+        # The forward locomote stage's floor rule on the same trace: the plateau clears 0.45 x 891.3 and, without the
         # warm-up, the lunge-and-fall stops the run at 1.45M, the failure the D-B5 warm-up was added for.
         historical = {**settings, "peak_floor": 0.45 * 891.3, "peak_warmup_timesteps": 0.0, **self.HISTORICAL_COUNTS}
         stopped_at, _ = self._drive(trace, historical, cadence=self.TRACE_SPACING)

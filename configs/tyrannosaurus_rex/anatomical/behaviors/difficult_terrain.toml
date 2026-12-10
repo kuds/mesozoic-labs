@@ -5,7 +5,7 @@
 name = "difficult_terrain"
 species = "tyrannosaurus_rex"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 3000000
 
 [commands]

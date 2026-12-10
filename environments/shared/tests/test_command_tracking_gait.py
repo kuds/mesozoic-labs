@@ -751,7 +751,7 @@ class TestClause:
             "gate_kind": COMMAND_TRACKING_GATE_KIND,
             **WALK_BLOCK,
         }
-        assert validate_gate_config("locomotion", good) == COMMAND_TRACKING_GATE_KIND
+        assert validate_gate_config("locomote", good) == COMMAND_TRACKING_GATE_KIND
         for edit, match in (
             ({"gait_limbs": None}, r"missing required threshold\(s\) \['gait_limbs'\]"),
             ({"min_lead_swaps_per_stride": None}, r"missing required threshold\(s\) \['min_lead_swaps_per_stride'\]"),
@@ -765,7 +765,7 @@ class TestClause:
                 else:
                     block[key] = value
             with pytest.raises(GateSchemaError, match=match):
-                validate_gate_config("locomotion", block)
+                validate_gate_config("locomote", block)
 
     def test_the_gate_digest_covers_the_clause(self):
         block = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": COMMAND_TRACKING_GATE_KIND, **WALK_BLOCK}

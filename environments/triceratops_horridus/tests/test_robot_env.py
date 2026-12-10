@@ -145,9 +145,9 @@ def test_the_derivation_refuses_any_other_source():
 
 # ---------------------------------------------------------------------------------------------------- standing
 def test_the_robot_stands_at_zero_action_with_every_feature_off():
-    """1000 zero-action steps on the stance with every feature off: truncated, the torso within 2 mm of its start,
+    """1000 zero-action steps on the hold stage with every feature off: truncated, the torso within 2 mm of its start,
     every foot above 15% of the weight and the four together the plant's weight within 2% (M4)."""
-    env = TriceratopsHorridusRobotEnv(**_features_off("stance"))
+    env = TriceratopsHorridusRobotEnv(**_features_off("hold"))
     try:
         env.reset(seed=0)
         weight = float(env.model.body_subtreemass[env.torso_id]) * abs(float(env.model.opt.gravity[2]))
@@ -211,7 +211,7 @@ def test_interface_mapping_filter_and_observation_layout():
 
 
 def test_the_walk_observes_the_controllers_normalised_command_last():
-    env = _stage("locomotion")
+    env = _stage("locomote")
     try:
         obs, _ = env.reset(seed=3042)
         np.testing.assert_array_equal(obs[-3:], env._command)
@@ -268,7 +268,7 @@ def test_there_is_no_success_key_course_or_success_probe():
 
     parameters = inspect.signature(TriceratopsHorridusRobotEnv).parameters
     assert not {"course_length", "course_radius"} & set(parameters)
-    for stage in ("stance", "locomotion"):
+    for stage in ("hold", "locomote"):
         env = _stage(stage)
         try:
             env.reset(seed=3042)
@@ -285,7 +285,7 @@ def test_the_timestep_kwarg_only_states_the_models_step():
 
 def test_every_stage_and_recipe_runs_at_1_ms_and_50_hz():
     """Both stage TOMLs declare frame_skip 20 and timestep 0.001, and every recipe resolves to both through
-    read_recipe, which copies the walk's [env] under its own (M8)."""
+    read_recipe, which copies the locomote stage's [env] under its own (M8)."""
     for entry in load_stage_manifest(MODEL).stages:
         with (CONFIGS / entry.config_file).open("rb") as stream:
             env = tomllib.load(stream)["env"]
@@ -301,17 +301,18 @@ def test_every_stage_and_recipe_runs_at_1_ms_and_50_hz():
 
 
 def test_the_walks_command_scaling_window_and_stand_block():
-    config = load_stage_config(MODEL, "locomotion")
+    config = load_stage_config(MODEL, "locomote")
     command = config["env_kwargs"]["command_config"]
     assert config["env_kwargs"]["command_mode"] == "heading_and_speed"
     assert (command.cruise_speed, command.speed_scale, command.lateral_speed_scale) == (0.15, 0.225, 0.225)
     assert command.speed_range == (0.075, 0.15) and command.stop_probability == 0.15
     assert command.tracking_window_s == 1.10
-    env = _stage("locomotion")
+    env = _stage("locomote")
     try:
         assert env._tracking_window is not None and env._tracking_window.size == 55
-        # The stance's position hold, and since the second stance round (the build's D67) its smoothness and spin
-        # weights, which the walk's cruise steps keep at 0.02 (D-D62: a zero command pays the stance's weights).
+        # The hold's position hold, and since the second hold round (the build's D67) its smoothness and spin
+        # weights, which the locomote stage's cruise steps keep at 0.02 (D-D62: a zero command pays the hold's
+        # weights).
         assert env._stand_weights == {"drift_penalty_weight": 0.5, "smoothness_weight": 1.0, "spin_penalty_weight": 0.2}
     finally:
         env.close()
@@ -319,10 +320,10 @@ def test_the_walks_command_scaling_window_and_stand_block():
 
 def test_the_window_comments_leg_length_is_the_derived_assets():
     """The gait module's leg length (the spawn root's height above the mean of the spawn foot sites), the mean of
-    seeds 3042-3044 on the walk, matches the L the walk's window comment states (0.2949 m) within 1 mm."""
-    text = (CONFIGS / "locomotion.toml").read_text(encoding="utf-8")
+    seeds 3042-3044 on the locomote stage, matches the L its window comment states (0.2949 m) within 1 mm."""
+    text = (CONFIGS / "locomote.toml").read_text(encoding="utf-8")
     stated = float(re.search(r"L = (0\.\d+) m", text).group(1))  # type: ignore[union-attr]
-    env = _stage("locomotion")
+    env = _stage("locomote")
     try:
         sites = [env.model.site(f"{foot}_load_cell").id for foot in FEET]
         lengths = []
@@ -349,7 +350,7 @@ def test_the_zero_action_statue_survives_and_does_not_walk_on_the_certification_
         thresholds_from_curriculum,
     )
 
-    config = load_stage_config(MODEL, "locomotion")
+    config = load_stage_config(MODEL, "locomote")
     thresholds = thresholds_from_curriculum(config["curriculum_kwargs"])
     full = plan_command_panel(thresholds, config["env_kwargs"]["command_config"])
     picks = [full.families.index(family) for family in (CRUISE_FAMILY, STAND_FAMILY)]
@@ -372,22 +373,22 @@ def test_the_stance_gate_is_the_kind_the_four_foot_check_chose_with_its_bars():
     """Provisional (D40, D52, D54): the six-heading certificate with D40's 900 reward and 95% full-horizon rails, its
     five copied bars and its five bars measured on the robot's own statue panel (design record §8.12), and the four
     optional guards the owner added at the D54 review, with no statue-relative reward rail (D60)."""
-    curriculum = load_stage_config(MODEL, "stance")["curriculum_kwargs"]
-    assert curriculum["gate_kind"] == "stance_quality_heading/v1"
+    curriculum = load_stage_config(MODEL, "hold")["curriculum_kwargs"]
+    assert curriculum["gate_kind"] == "hold_quality_heading/v1"
     assert curriculum["timesteps"] == 11_000_000
     assert {key: curriculum[key] for key in STANCE_BARS} == STANCE_BARS
     # D60: no statue-relative reward rail, and no other statue ratio (the gate rolls no statue panel).
     assert not {"min_avg_reward_statue_ratio", "min_foot_load_share_statue_ratio"} & set(curriculum)
     # The backstop waits about 1M steps at the in-training evaluation cadence, as the two precedents' do (D-D79 (4)).
     assert curriculum["collapse_min_evals"] * DEFAULT_EVAL_FREQ == 1_000_000
-    text = (CONFIGS / "stance.toml").read_text(encoding="utf-8")
+    text = (CONFIGS / "hold.toml").read_text(encoding="utf-8")
     assert "PROVISIONAL (D40, D52)" in text and "D54" in text
 
 
-#: The stance gate's bars (configs/triceratops_horridus/robot/stance.toml), each pinned here: the five copied from the
+#: The hold gate's bars (configs/triceratops_horridus/robot/hold.toml), each pinned here: the five copied from the
 #: biped certificates, the five measured on the robot's statue panel, D52's two rails, the four optional guards at the
 #: T. rex's values (D60) and the collapse floor's keys, with the detector counts copied from the T. rex's and the
-#: Velociraptor's stances (10 evaluations at the 100,000-step cadence since main 02d5551e, 20 at 50,000 before; the
+#: Velociraptor's hold stages (10 evaluations at the 100,000-step cadence since main 02d5551e, 20 at 50,000 before; the
 #: patience a count of 10).
 STANCE_BARS = {
     "min_eval_episodes": 40,
@@ -420,13 +421,13 @@ def test_the_critic_phase_reads_the_default_settle_clock_and_no_stage_or_recipe_
     """The robot env defines no stance_width_settle_steps, so [ppo] critic_phase, which the SB3 notebook's
     CRITIC_PHASE writes on any model since main 02d5551e (decision D-D79 (3)), reads the plain clock of
     DEFAULT_SETTLE_STEPS: 200 control steps, 4 s of the 20 s episode.  No stage or recipe sets the option."""
-    env = _stage("stance")
+    env = _stage("hold")
     try:
         assert not hasattr(env.unwrapped, critic_phase.SETTLE_ATTRIBUTE)
         assert critic_phase.DEFAULT_SETTLE_STEPS * env.unwrapped.dt == pytest.approx(4.0)
     finally:
         env.close()
-    for stage in ("stance", "locomotion"):
+    for stage in ("hold", "locomote"):
         assert critic_phase.CRITIC_PHASE_KEY not in load_stage_config(MODEL, stage).get("ppo_kwargs", {}), stage
     for path in sorted((CONFIGS / "behaviors").glob("*.toml")):
         recipe, *_ = read_recipe(path, MODEL)
@@ -434,7 +435,7 @@ def test_the_critic_phase_reads_the_default_settle_clock_and_no_stage_or_recipe_
 
 
 def test_the_walk_gate_is_mains_shared_provisional_walk_with_the_quadruped_clause():
-    curriculum = load_stage_config(MODEL, "locomotion")["curriculum_kwargs"]
+    curriculum = load_stage_config(MODEL, "locomote")["curriculum_kwargs"]
     assert curriculum["gate_kind"] == "command_tracking/v1" and curriculum["profile"] == "walk"
     for key, value in {**PROVISIONAL_WALK_THRESHOLDS, **PROVISIONAL_QUADRUPED_GAIT_THRESHOLDS}.items():
         assert curriculum[key] == value, key
@@ -442,7 +443,7 @@ def test_the_walk_gate_is_mains_shared_provisional_walk_with_the_quadruped_claus
     assert curriculum["timesteps"] == 10_000_000
     assert not {key for key in curriculum if key.startswith("collapse_")}
     assert curriculum["warmup_ent_coef"] == 0.005
-    text = (CONFIGS / "locomotion.toml").read_text(encoding="utf-8")
+    text = (CONFIGS / "locomote.toml").read_text(encoding="utf-8")
     assert "PROVISIONAL (D40, D52)" in text
 
 
@@ -466,24 +467,24 @@ def test_the_stance_report_and_the_command_panel_weigh_the_nominal_plant(monkeyp
         return built
 
     monkeypatch.setattr(gait_morphology.Morphology, "from_env", classmethod(recording))
-    stance = load_stage_config(MODEL, "stance")
+    hold = load_stage_config(MODEL, "hold")
     stance_report.run_panel(
         MODEL,
         predict=zero_action_predict(12),
         episodes=1,
         seed=3042,
-        settle_steps=int(stance["curriculum_kwargs"]["settle_steps"]),
+        settle_steps=int(hold["curriculum_kwargs"]["settle_steps"]),
         horizon=1000,
-        env_kwargs=dict(stance["env_kwargs"]),
+        env_kwargs=dict(hold["env_kwargs"]),
         control_dt=0.02,
         floor_truth=True,
     )
-    walk = load_stage_config(MODEL, "locomotion")
-    thresholds = thresholds_from_curriculum(walk["curriculum_kwargs"])
+    locomote = load_stage_config(MODEL, "locomote")
+    thresholds = thresholds_from_curriculum(locomote["curriculum_kwargs"])
     plan = CommandPanelPlan(profile="walk", seed_start=3042, seeds=(3042,), families=(CRUISE_FAMILY,), scanned=1)
-    roll_command_panel(MODEL, walk, predict=zero_action_predict(12), thresholds=thresholds, plan=plan)
+    roll_command_panel(MODEL, locomote, predict=zero_action_predict(12), thresholds=thresholds, plan=plan)
     assert weights and all(weight == pytest.approx(nominal, rel=1e-9) for weight in weights)
-    env = _stage("stance")
+    env = _stage("hold")
     try:
         env.reset(seed=3042)
         episode = float(gait_morphology.Morphology.from_env(env, MODEL).body_weight_n)

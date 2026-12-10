@@ -4,11 +4,12 @@
   is first in every stage's callback list and re-imposes mean 0 / variance 1
   on the command slice after the reset update and after every step's update;
   the two save callbacks and the final save (after an interrupt too, and
-  through ``CriticPhaseVecNormalize.save``) hold it themselves.  A stance
-  computes exactly what it computed without the hold: its zero command
-  normalises to zero under either statistics.  The terminal observation of a
-  finished episode is re-expressed under the held statistics, so SAC's replay
-  buffer stores the raw observations it stores without the hold.
+  through ``CriticPhaseVecNormalize.save``) hold it themselves.  A hold
+  stage computes exactly what it computed without the identity hold: its
+  zero command normalises to zero under either statistics.  The terminal
+  observation of a finished episode is re-expressed under the held
+  statistics, so SAC's replay buffer stores the raw observations it stores
+  without the hold.
 * **A live stage** (a temporary ``[commands]`` TOML, never committed)
   fingerprints with its command section, trains with PPO (with and without
   the critic phase) and with SAC, writes every sidecar at identity, evaluates
@@ -273,7 +274,7 @@ def test_the_final_save_holds_the_slice_after_an_interrupt(tmp_path, monkeypatch
     try:
         _off_identity(venv)
         other = venv.obs_rms.mean[:-COMMAND_WIDTH].copy()
-        final_path = train_base._save_final_and_sync_tb(model, venv, tmp_path, "locomotion", None, None)
+        final_path = train_base._save_final_and_sync_tb(model, venv, tmp_path, "locomote", None, None)
         assert _saved_gap(f"{final_path}_vecnorm.pkl") == 0.0
         assert Path(f"{final_path}.zip").stat().st_size > 0
         np.testing.assert_array_equal(venv.obs_rms.mean[:-COMMAND_WIDTH], other)
@@ -403,10 +404,10 @@ def test_sac_stores_the_raw_observations_under_the_hold(live):
 
 @pytest.mark.parametrize("algorithm", ["ppo", "sac"])
 def test_the_hold_changes_nothing_a_stance_policy_computes(algorithm):
-    """The stance's command is constant zero, whose mean stays exactly 0 while its variance decays: it normalises
-    to zero under either statistics.  The same seeded run with and without the hold sees the same normalised
-    observations and rewards on every step and ends with bitwise the same weights; the statistics differ in the
-    command variance alone."""
+    """The hold stage's command is constant zero, whose mean stays exactly 0 while its variance decays: it
+    normalises to zero under either statistics.  The same seeded run with and without the identity hold sees the
+    same normalised observations and rewards on every step and ends with bitwise the same weights; the statistics
+    differ in the command variance alone."""
     import torch
     from stable_baselines3.common.callbacks import BaseCallback
 
@@ -417,7 +418,7 @@ def test_the_hold_changes_nothing_a_stance_policy_computes(algorithm):
 
     sb3 = _ensure_sb3()
     configs = load_all_stages(COMPSOGNATHUS_LONGIPES)
-    key = _stage_key(configs, "stance")
+    key = _stage_key(configs, "hold")
     assert configs[key]["env_kwargs"].get("command_mode", "none") == "none"
     identity = current_plant_identity(COMPSOGNATHUS_LONGIPES)
 
@@ -486,7 +487,7 @@ def test_the_hold_changes_nothing_a_stance_policy_computes(algorithm):
 
 @pytest.mark.parametrize(("algorithm", "critic_phase"), [("ppo", False), ("ppo", True), ("sac", False)])
 def test_a_live_stage_trains_saves_evaluates_and_reloads_at_identity(tmp_path, monkeypatch, algorithm, critic_phase):
-    """A temporary live locomotion stage: its fingerprint has the command section, it trains a few hundred steps,
+    """A temporary live locomote stage: its fingerprint has the command section, it trains a few hundred steps,
     every sidecar it writes (best, robust, periodic, final) holds the slice at identity, every evaluation copies
     identity statistics into the eval env, the post-training panel loads its handoff under the live mode, and the
     final pair reloads into a fresh live stage with the slice at identity and the rest as trained."""
@@ -498,7 +499,7 @@ def test_a_live_stage_trains_saves_evaluates_and_reloads_at_identity(tmp_path, m
     from environments.shared.train_base import create_vec_env
 
     configs = load_all_stages(COMPSOGNATHUS_LONGIPES)
-    key = _stage_key(configs, "locomotion")
+    key = _stage_key(configs, "locomote")
     live = _small(_live_config(tmp_path / "configs", COMPSOGNATHUS_LONGIPES), algorithm)
     if critic_phase:
         live["ppo_kwargs"]["critic_phase"] = True
@@ -515,7 +516,7 @@ def test_a_live_stage_trains_saves_evaluates_and_reloads_at_identity(tmp_path, m
     model = _train(output, configs, key, algorithm, steps=256, report_metrics=True, post_eval_episodes=1)
     assert "command" in model.mesozoic_task_fingerprint
     assert model.mesozoic_task_fingerprint == stage_task_fingerprint(
-        COMPSOGNATHUS_LONGIPES, "locomotion", stage_config=live
+        COMPSOGNATHUS_LONGIPES, "locomote", stage_config=live
     )
     assert synced and set(synced) == {0.0}
 
@@ -577,8 +578,8 @@ def test_a_live_stage_trains_saves_evaluates_and_reloads_at_identity(tmp_path, m
 
 @pytest.fixture(scope="module", params=["ppo", "sac"])
 def parents(request, tmp_path_factory):
-    """Per algorithm: a stance parent and a live walk parent, each trained by train_base (the slice held), and the
-    stance parent's pair as a run before decision D-D60 left it (its slice at the zero command's decayed
+    """Per algorithm: a hold parent and a live locomote parent, each trained by train_base (the slice held), and
+    the hold parent's pair as a run before decision D-D60 left it (its slice at the zero command's decayed
     variance)."""
     import shutil
 
@@ -587,17 +588,17 @@ def parents(request, tmp_path_factory):
     algorithm = request.param
     root = tmp_path_factory.mktemp(f"identity-parents-{algorithm}")
     configs = load_all_stages(COMPSOGNATHUS_LONGIPES)
-    stance_key, walk_key = _stage_key(configs, "stance"), _stage_key(configs, "locomotion")
+    stance_key, walk_key = _stage_key(configs, "hold"), _stage_key(configs, "locomote")
     configs[stance_key] = _small(configs[stance_key], algorithm)
     configs[walk_key] = _small(_live_config(root / "configs", COMPSOGNATHUS_LONGIPES), algorithm)
-    stance = _train(root / "stance", configs, stance_key, algorithm, eval_freq=10_000, save_freq=10_000)
-    walk = _train(root / "walk", configs, walk_key, algorithm, eval_freq=10_000, save_freq=10_000)
+    stance = _train(root / "hold", configs, stance_key, algorithm, eval_freq=10_000, save_freq=10_000)
+    walk = _train(root / "locomote", configs, walk_key, algorithm, eval_freq=10_000, save_freq=10_000)
     del stance, walk
-    (stance_final,) = (root / "stance" / "models").glob("*_final.zip")
-    (walk_final,) = (root / "walk" / "models").glob("*_final.zip")
+    (stance_final,) = (root / "hold" / "models").glob("*_final.zip")
+    (walk_final,) = (root / "locomote" / "models").glob("*_final.zip")
     for stem in (stance_final, walk_final):
         assert _saved_gap(str(stem.with_suffix("")) + "_vecnorm.pkl") == 0.0
-    pre_rule = root / "pre_rule" / "stance_final"
+    pre_rule = root / "pre_rule" / "hold_final"
     pre_rule.parent.mkdir()
     shutil.copyfile(stance_final, f"{pre_rule}.zip")
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
@@ -612,11 +613,11 @@ def parents(request, tmp_path_factory):
     return {
         "algorithm": algorithm,
         "configs": configs,
-        "stance": stance_final.with_suffix(""),
-        "walk": walk_final.with_suffix(""),
+        "hold": stance_final.with_suffix(""),
+        "locomote": walk_final.with_suffix(""),
         "pre_rule": pre_rule,
-        "stance_key": stance_key,
-        "walk_key": walk_key,
+        "hold_key": stance_key,
+        "locomote_key": walk_key,
         "root": root,
     }
 
@@ -647,11 +648,11 @@ def test_a_pre_rule_sidecar_is_refused_for_a_live_stage_and_reimposed_for_a_none
         saved = pickle.load(handle).obs_rms
     assert command_identity_gap(saved) == 1.0 - 1e-4 / saved.count
 
-    live_envs = _envs(configs, parents["walk_key"], algorithm)
+    live_envs = _envs(configs, parents["locomote_key"], algorithm)
     try:
         before = [env.obs_rms for env in live_envs]
         for mode in ("initialize_next_stage", "resume_same_stage"):
-            with pytest.raises(CommandNormalizationError, match=r"stance_final_vecnorm\.pkl.*'heading_and_speed'"):
+            with pytest.raises(CommandNormalizationError, match=r"hold_final_vecnorm\.pkl.*'heading_and_speed'"):
                 _load_vecnorm_into_envs(
                     str(parents["pre_rule"]),
                     *live_envs,
@@ -664,7 +665,7 @@ def test_a_pre_rule_sidecar_is_refused_for_a_live_stage_and_reimposed_for_a_none
         for env in live_envs:
             env.close()
 
-    none_envs = _envs(configs, _stage_key(configs, "recovery"), algorithm)
+    none_envs = _envs(configs, _stage_key(configs, "recover"), algorithm)
     try:
         with caplog.at_level("WARNING"):
             _load_vecnorm_into_envs(
@@ -692,7 +693,7 @@ def _warm_start(parents: dict, parent: str, child_text: str, tmp_path: Path) -> 
 
 
 def _enter(parents: dict, parent: str, config: dict, task_load_mode: str, tmp_path: Path) -> dict[str, Any]:
-    """Load *parent*'s pair into the live walk stage *config* under *task_load_mode* through ``_train_stage_body``,
+    """Load *parent*'s pair into the live locomote stage *config* under *task_load_mode* through ``_train_stage_body``,
     capturing the model, its statistics and the callback list where learn() would start."""
     from environments.shared import train_base
     from environments.shared.policy_loading import _ensure_sb3
@@ -700,7 +701,7 @@ def _enter(parents: dict, parent: str, config: dict, task_load_mode: str, tmp_pa
     sb3 = _ensure_sb3()
     algorithm = parents["algorithm"]
     configs = dict(parents["configs"])
-    key = parents["walk_key"]
+    key = parents["locomote_key"]
     configs[key] = config
     captured: dict[str, Any] = {}
     cls = sb3[algorithm.upper()]
@@ -732,7 +733,7 @@ def _enter(parents: dict, parent: str, config: dict, task_load_mode: str, tmp_pa
             algorithm=algorithm,
             use_tensorboard=False,
             plant_identity=current_plant_identity(COMPSOGNATHUS_LONGIPES),
-            task_fingerprint=stage_task_fingerprint(COMPSOGNATHUS_LONGIPES, "locomotion", stage_config=configs[key]),
+            task_fingerprint=stage_task_fingerprint(COMPSOGNATHUS_LONGIPES, "locomote", stage_config=configs[key]),
             parent_id=None,
             load_path=str(parents[parent]),
             task_load_mode=task_load_mode,
@@ -785,7 +786,7 @@ def _close(captured: dict[str, Any]) -> None:
 
 
 def test_a_live_to_live_warm_start_acts_exactly_as_the_parent_on_non_zero_commands(parents, tmp_path):
-    """Walk into follow (a widened command distribution): the parent's statistics load as they are (the slice at
+    """Locomote into follow (a widened command distribution): the parent's statistics load as they are (the slice at
     identity), its command columns are kept, and the child's normalised inputs and deterministic actions on
     non-zero commands are bitwise the parent's."""
     import torch
@@ -793,10 +794,10 @@ def test_a_live_to_live_warm_start_acts_exactly_as_the_parent_on_non_zero_comman
     from environments.shared.policy_loading import _command_input_widths, _command_model_algorithm
     from environments.shared.task_fingerprint import MODEL_TASK_LINEAGE_ATTRIBUTE
 
-    captured = _warm_start(parents, "walk", FOLLOW_COMMANDS, tmp_path)
+    captured = _warm_start(parents, "locomote", FOLLOW_COMMANDS, tmp_path)
     try:
         child, normalizer = captured["model"], captured["normalizer"]
-        parent, parent_normalizer = _parent_pair(parents["walk"])
+        parent, parent_normalizer = _parent_pair(parents["locomote"])
         lineage = getattr(child, MODEL_TASK_LINEAGE_ATTRIBUTE)
         assert lineage["mode"] == "initialize_next_stage" and "zeroed_command_parameters" not in lineage
         assert lineage["parent_task_sha256"] != lineage["child_task_sha256"], "another live task"
@@ -827,10 +828,10 @@ def test_a_live_to_live_warm_start_acts_exactly_as_the_parent_on_non_zero_comman
 def test_a_stance_parent_still_has_its_command_columns_zeroed_and_proven_blind(parents, tmp_path):
     from environments.shared.task_fingerprint import MODEL_TASK_LINEAGE_ATTRIBUTE
 
-    captured = _warm_start(parents, "stance", WALK_COMMANDS, tmp_path)
+    captured = _warm_start(parents, "hold", WALK_COMMANDS, tmp_path)
     try:
         child, normalizer = captured["model"], captured["normalizer"]
-        parent, parent_normalizer = _parent_pair(parents["stance"])
+        parent, parent_normalizer = _parent_pair(parents["hold"])
         lineage = getattr(child, MODEL_TASK_LINEAGE_ATTRIBUTE)
         assert lineage["zeroed_command_parameters"], "the assert_command_blind proof ran"
         assert command_identity_gap(normalizer.obs_rms) == 0.0
@@ -852,19 +853,19 @@ def test_a_live_child_refuses_a_pre_rule_parent_before_it_trains(parents, tmp_pa
 
 
 def test_a_live_stage_resumes_its_own_pair_with_the_hold_first(parents, tmp_path):
-    """``resume_same_stage`` of the live walk's own pair: the statistics load as saved (the slice at identity, the
-    count carried) into the training env and the evaluation env, the weights and command columns are the parent's
-    (nothing zeroed), and learn() gets the callback list the CLI and the notebook train with, the hold first and
-    holding that evaluation env."""
+    """``resume_same_stage`` of the live locomote stage's own pair: the statistics load as saved (the slice at
+    identity, the count carried) into the training env and the evaluation env, the weights and command columns are
+    the parent's (nothing zeroed), and learn() gets the callback list the CLI and the notebook train with, the hold
+    first and holding that evaluation env."""
     import torch
 
     from environments.shared.curriculum import CommandIdentityCallback
     from environments.shared.task_fingerprint import MODEL_TASK_LINEAGE_ATTRIBUTE
 
-    captured = _enter(parents, "walk", parents["configs"][parents["walk_key"]], "resume_same_stage", tmp_path)
+    captured = _enter(parents, "locomote", parents["configs"][parents["locomote_key"]], "resume_same_stage", tmp_path)
     try:
         child, normalizer, trained = captured["model"], captured["normalizer"], captured["trained"]
-        parent, parent_normalizer = _parent_pair(parents["walk"])
+        parent, parent_normalizer = _parent_pair(parents["locomote"])
         assert "command" in child.mesozoic_task_fingerprint
         assert child.mesozoic_task_fingerprint == parent.mesozoic_task_fingerprint, "the same live task"
         assert "zeroed_command_parameters" not in (getattr(child, MODEL_TASK_LINEAGE_ATTRIBUTE, None) or {})
@@ -884,10 +885,10 @@ def test_a_live_stage_resumes_its_own_pair_with_the_hold_first(parents, tmp_path
 
 
 def test_a_warm_start_learns_with_the_hold_first(parents, tmp_path):
-    """The list a walk-to-follow warm start hands learn() starts with the hold, which holds the stage's eval env."""
+    """The list a locomote-to-follow warm start hands learn() starts with the hold, which holds the stage's eval env."""
     from environments.shared.curriculum import CommandIdentityCallback
 
-    captured = _warm_start(parents, "walk", FOLLOW_COMMANDS, tmp_path)
+    captured = _warm_start(parents, "locomote", FOLLOW_COMMANDS, tmp_path)
     try:
         callbacks = captured["callback"].callbacks
         assert isinstance(callbacks[0], CommandIdentityCallback)

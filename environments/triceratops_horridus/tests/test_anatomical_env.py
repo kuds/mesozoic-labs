@@ -66,7 +66,7 @@ def test_torque_range_feet_and_nonpad_contact_termination():
 
 
 def test_live_command_and_nonflat_recipe_use_the_adult_ground_plane():
-    with build_env(ADULT, "locomotion") as env:
+    with build_env(ADULT, "locomote") as env:
         env.reset(seed=3042)
         obs = env.set_direction(heading=0.2, speed=0.26)
         assert obs[-3] > 0 and obs[-1] > 0

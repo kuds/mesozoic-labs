@@ -38,7 +38,7 @@ a subclass of the species base class `<Species>Env` in `environments.<species>.b
 
 ## Velociraptor Environment
 
-The main environment for velociraptor stance and locomotion training.
+The main environment for velociraptor hold and locomote training.
 
 The hunt tasks (the velociraptor strike, the T-Rex head-contact bite, the
 Brachiosaurus food reach, the Dibothrosuchus snap) are gone: decision D-D59
@@ -153,26 +153,26 @@ vec_env = VecNormalize(vec_env, norm_obs=True, norm_reward=True)
 model = PPO("MlpPolicy", vec_env, learning_rate=3e-4)
 # Illustrative standalone run, not a committed curriculum-stage budget.
 model.learn(total_timesteps=10_000, progress_bar=True)
-model.save("velociraptor_mongoliensis_anatomical_stance")
+model.save("velociraptor_mongoliensis_anatomical_hold")
 ```
 
 Or use the shared training CLI from the repository root, which takes the model as
-`--species <species> --embodiment <embodiment>` (both required). The `curriculum` command runs the model's advancing stages, stance then locomotion, in a single call — each stage loads its own hyperparameters from the TOML config automatically:
+`--species <species> --embodiment <embodiment>` (both required). The `curriculum` command runs the model's advancing stages, hold then locomote, in a single call — each stage loads its own hyperparameters from the TOML config automatically:
 
 ```bash
-# The full curriculum (recommended) — one command, stance then locomotion
+# The full curriculum (recommended) — one command, hold then locomote
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   curriculum --algorithm ppo --n-envs 4
 
 # Or control stages individually; each command reads its budget from TOML, and a
 # later stage enters from its parent's handoff under initialize_next_stage
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  train --stage 1 --algorithm ppo --output-dir logs/<run>/01_stance
+  train --stage 1 --algorithm ppo --output-dir logs/<run>/01_hold
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomotion \
-  --load logs/<run>/01_stance/models/<handoff>.zip --load-mode initialize_next_stage  # the pair models/handoff_choice.json names
+  train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomote \
+  --load logs/<run>/01_hold/models/<handoff>.zip --load-mode initialize_next_stage  # the pair models/handoff_choice.json names
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  eval logs/<run>/02_locomotion/models/robust_best_model.zip --algorithm ppo --stage 2 --no-render
+  eval logs/<run>/02_locomote/models/robust_best_model.zip --algorithm ppo --stage 2 --no-render
 
 # Use SAC instead
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
@@ -223,7 +223,7 @@ agg = LocomotionMetrics.aggregate_episodes([report])
 
 | Metric key | Description | Species |
 |---|---|---|
-| `mean_heading_alignment` | cos θ between the body's heading and its forward reference ∈ [-1, 1]: the commanded heading on the walk, the spawn heading on a stage without a command | All but the Allosaurus |
+| `mean_heading_alignment` | cos θ between the body's heading and its forward reference ∈ [-1, 1]: the commanded heading on the locomote stage, the spawn heading on a stage without a command | All but the Allosaurus |
 | `mean_contact_asymmetry` | Left/right contact imbalance ∈ [0, 1] | All |
 | `success_rate` | Episode-level indicator: 1 if any of the model's success keys fired, otherwise 0; absent for a model that declares none | Allosaurus (`course_complete`) |
 

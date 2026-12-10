@@ -1,8 +1,9 @@
 """The critic phase's off path is main's: with no ``[ppo] critic_phase`` key, the trainer computes what main computed
 at 4c9d5e9b, before the option existed.  Needs stable-baselines3 (the SB3 job).
 
-- On the current T. rex, ``critic_phase_off_scenario.py`` trains stance from scratch, warm-starts locomotion, and
-  resumes the stance. The absent and explicitly disabled switch must produce identical training tensors.
+- On the current T. rex, ``critic_phase_off_scenario.py`` trains the hold stage from scratch, warm-starts the
+  locomote stage, and resumes the hold stage. The absent and explicitly disabled switch must produce identical
+  training tensors.
   - Anywhere: the phase module is never imported, the stock classes are built, nothing new is recorded, and the
     structure (classes, ``stage_config.json`` key sets and recipe digests, the archives' ``data`` keys) equals the
     one main recorded (``fixtures/critic_phase_off/golden_4c9d5e9b.json``).
@@ -45,7 +46,7 @@ STOCK = {
 #: the directory it continues lists its session under ``run.resume_sessions`` (2026-11-24, config.record_resume_session),
 #: every stage records its in-training evaluation cadence as ``run.eval_freq`` (2026-11-28, decision D-D79 (4)) and
 #: the seed its evaluations restart from as ``run.evaluation_seed`` (2026-11-28, D-D80 (3)), and the six-heading
-#: stance hands on the pair its certificate's statistic chose (``models/handoff_choice.json``, D-D80 (1); the
+#: hold stage hands on the pair its certificate's statistic chose (``models/handoff_choice.json``, D-D80 (1); the
 #: scenarios evaluate nothing, so the final pair is the only candidate and is chosen without a selection grid).
 ADDED_SINCE_GOLDEN: dict[str, dict[str, list[str]]] = {
     "S1": {"run_keys": ["eval_freq", "evaluation_seed"], "model_files": ["handoff_choice.json"]},
@@ -108,7 +109,8 @@ def test_the_off_path_never_imports_the_phase_module_and_builds_the_stock_classe
 
 
 def _d_d62_moves(expected: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any]:
-    """The S2 entries decision D-D62 moved, each checked to have moved only as the live walk moves it."""
+    """The S2 entries decision D-D62 moved, each checked to have moved only as the live-command locomote stage moves
+    it."""
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_THRESHOLD_KEYS
     from environments.shared.curriculum.cruise_ramp import MODEL_CRUISE_RAMP_ATTRIBUTE
 
@@ -118,8 +120,8 @@ def _d_d62_moves(expected: dict[str, Any], actual: dict[str, Any]) -> dict[str, 
         added = set(actual["curriculum_keys"]) - set(expected["curriculum_keys"])
         forward_walk = {"min_avg_reward", "min_avg_episode_length", "min_avg_forward_vel", "required_consecutive"}
         assert dropped <= forward_walk | {"ramp_timesteps", "ramp_start_value"}, dropped
-        # The walk gate's bars, and the D-B5 peak warm-up the T. rex walk declares since the live walk (the forward
-        # walk declared none; decision D-D62 (15)).
+        # The walk gate's bars, and the D-B5 peak warm-up the T. rex locomote stage declares since its live command
+        # (the forward locomote stage declared none; decision D-D62 (15)).
         assert added and added <= COMMAND_TRACKING_THRESHOLD_KEYS | {"collapse_peak_warmup_timesteps"}, added
     if "archive_data_keys" in moved:
         assert set(actual["archive_data_keys"]) - set(expected["archive_data_keys"]) == {MODEL_CRUISE_RAMP_ATTRIBUTE}
@@ -141,10 +143,11 @@ def test_the_off_path_records_main_s_structure(off_run, golden):
             expected[field] = sorted([*expected[field], *added])
         actual = dict(off_run["scenarios"][name]["structure"])
         if name == "S2":
-            # The walk (S2) runs the live command of decision D-D62, which moves four entries and nothing else: its
-            # [curriculum] holds the command_tracking/v1 walk gate in place of the forward walk's reward gate and
-            # forward-velocity ramp (so the recipe digest moves with it), every checkpoint records the cruise ramp's
-            # position, and the stage hands on the pair its gated statistic chose (models/handoff_choice.json).
+            # The locomote stage (S2) runs the live command of decision D-D62, which moves four entries and nothing
+            # else: its [curriculum] holds the command_tracking/v1 walk gate in place of the forward locomote stage's
+            # reward gate and forward-velocity ramp (so the recipe digest moves with it), every checkpoint records the
+            # cruise ramp's position, and the stage hands on the pair its gated statistic chose
+            # (models/handoff_choice.json).
             moved = _d_d62_moves(expected, actual)
             assert set(moved) == {"curriculum_keys", "hyperparameters_sha256", "archive_data_keys", "model_files"}
             expected = {key: value for key, value in expected.items() if key not in moved}

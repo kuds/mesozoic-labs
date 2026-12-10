@@ -14,6 +14,14 @@ on, landings are recorded only in the consolidation plan's status table and the 
 ([README.md](README.md#conventions)); this header's and §1's account of each landing, as it stood before CU-17, is at
 commit `ace8112`.
 
+*Note 2026-12-10 (decision D-D82):* the behaviors took their role names. The recipe labels `stance` and `walk` are
+`hold` and `locomote` (`recover` is unchanged); the stage ids `stance`, `locomotion` and `recovery` are `hold`,
+`locomote` and `recover`, with their config files, run folders (`01_hold`, `02_recover`, `03_locomote`, or
+`02_locomote` with no recover stage) and `ancestors/<id>/` records; and the gate kinds `stance_quality/v1`, `/v2`,
+`stance_quality_heading/v1` and `recovery_quality/v1` are `hold_quality/v1`, `/v2`, `hold_quality_heading/v1` and
+`recover_quality/v1`. Where this plan names the old ones it records the names of its date; the old names are refused
+naming the new ones, and results saved under them do not resolve.
+
 ## How to use this document
 
 This plan lists the cleanup that remains, the order to do it in, and what the maintainer must decide first. It absorbs

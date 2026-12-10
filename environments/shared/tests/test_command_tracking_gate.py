@@ -88,7 +88,7 @@ WALKING_GAIT: tuple[tuple[str, float], ...] = (
     ("phantom_support_fraction", 0.0),
 )
 
-#: The design's walk command (heading hold, reset-only stands, no turns).
+#: The design's walk command (keeping its heading, reset-only stands, no turns).
 WALK_CONFIG = DirectionCommandConfig(
     cruise_speed=0.5,
     speed_range=(0.25, 0.5),
@@ -255,7 +255,7 @@ class TestRegistration:
         assert not COMMAND_TRACKING_THRESHOLD_KEYS & gate_schema.NON_THRESHOLD_CURRICULUM_KEYS
 
     def test_registration_moves_no_committed_stage_gate_view(self):
-        """Only the walk (locomotion) declares the kind, since decision D-D62, and each other stage's view is its own
+        """Only the locomote stage declares the kind, since decision D-D62, and each other stage's view is its own
         kind's projection, unchanged by the registration."""
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
@@ -265,7 +265,7 @@ class TestRegistration:
         for model_id in model_ids():
             for stage, cfg in load_all_stages(model_id).items():
                 curriculum = cfg["curriculum_kwargs"]
-                if cfg["name"] == "locomotion":
+                if cfg["name"] == "locomote":
                     assert curriculum["gate_kind"] == COMMAND_TRACKING_GATE_KIND, (model_id, stage)
                     assert curriculum["profile"] == "walk", (model_id, stage)
                     continue
@@ -279,7 +279,7 @@ class TestRegistration:
     @pytest.mark.parametrize("profile_block", [WALK_BLOCK, FOLLOW_BLOCK])
     def test_the_provisional_blocks_validate_beside_non_threshold_keys(self, profile_block):
         block = _block(profile_block, timesteps=1_000_000, certification_seeds=2, max_checkpoints=3)
-        assert validate_gate_config("locomotion", block) == COMMAND_TRACKING_GATE_KIND
+        assert validate_gate_config("locomote", block) == COMMAND_TRACKING_GATE_KIND
 
     @pytest.mark.parametrize(
         "edit, match",
@@ -300,7 +300,7 @@ class TestRegistration:
             else:
                 block[key] = value
         with pytest.raises(GateSchemaError, match=match):
-            validate_gate_config("locomotion", block)
+            validate_gate_config("locomote", block)
 
     def test_the_string_profile_compares_as_a_word(self):
         assert same_threshold("walk", "walk")

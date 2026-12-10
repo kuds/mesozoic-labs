@@ -1,13 +1,13 @@
-"""P5: the frozen recovery gate, wired into the paths that judge stages.
+"""P5: the frozen recover gate, wired into the paths that judge stages.
 
 Before P5 the three judging paths only NAMED the resolver: a
-``recovery_quality/v1`` stage failed closed everywhere, and nothing ever
+``recover_quality/v1`` stage failed closed everywhere, and nothing ever
 called
 :func:`~environments.shared.curriculum.gate_resolver.evaluate_recovery_gate_from_resolution`.
 These tests pin the wiring and, more importantly, that wiring it up weakened
 nothing:
 
-* the reporting path advances a recovery stage ONLY through the frozen
+* the reporting path advances a recover stage ONLY through the frozen
   resolution — absence, tampering, staleness, and missing panel evidence are
   each a refusal that names what is wrong;
 * the in-training path (SB3 ``CurriculumManager``; the JAX ``check_stage_gate``
@@ -15,7 +15,7 @@ nothing:
   stage directory, the current task fingerprint, or a panel pairable against
   the frozen nulls;
 * unknown kinds and ``none/v1`` refuse exactly as before, and the
-  ``reward_and_length/v1`` / ``stance_quality/v1`` verdicts are untouched.
+  ``reward_and_length/v1`` / ``hold_quality/v1`` verdicts are untouched.
 
 The fixtures below are the MEASURED panels, not invented ones, so a passing
 verdict here is the verdict the real evidence produces.
@@ -183,14 +183,14 @@ def _stage_dir(
     chosen: bool = True,
     choice_curriculum: "dict[str, Any] | None" = None,
 ) -> Path:
-    """A recovery stage directory as the trainer leaves it.
+    """A recover stage directory as the trainer leaves it.
 
     With *chosen* (and a resolution), its ``robust_best_model`` pair and the
     handoff choice that names it (decision D-D80), made under the gate of
     *choice_curriculum* (default :data:`RECOVERY_CURRICULUM`), the stage's
     task and the frozen resolution.
     """
-    stage_dir = tmp_path / "02_recovery"
+    stage_dir = tmp_path / "02_recover"
     stage_dir.mkdir(parents=True, exist_ok=True)
     if fingerprint:
         # What config.save_stage_config writes beside the stage config.
@@ -206,7 +206,7 @@ def _stage_dir(
                 stage_dir,
                 RECOVERY_CURRICULUM if choice_curriculum is None else choice_curriculum,
                 model_id=TYRANNOSAURUS_REX,
-                stage="recovery",
+                stage="recover",
                 task_sha256=stage_task_sha256,
                 episodes=len(POLICY_PANEL),
                 plan={"required_nulls": ["zero_action"]},
@@ -223,7 +223,7 @@ def _judge(stage_dir: "Path | None", successes, curriculum=None, stage_results=N
     return evaluate_stage_gate(
         dict(RECOVERY_CURRICULUM if curriculum is None else curriculum),
         stage_results or {},
-        stage="recovery",
+        stage="recover",
         stage_dir=stage_dir,
         recovery_successes_by_seed=successes,
     )
@@ -318,14 +318,14 @@ class TestRollPolicyPanel:
 
 
 class TestNotebookRecoveryFlowPin:
-    """Cell-level pin: the notebook's recovery flow stays freeze->train->panel->verdict.
+    """Cell-level pin: the notebook's recover-stage flow stays freeze->train->panel->verdict.
 
     Re-pinned for the behavior-chain loop (BEHAVIOR_RECIPES_PLAN §4.7, Phase A
     WS5): the opt-in ``===== RECOVERY STAGE`` cell and its RUN_RECOVERY_STAGE knob
-    are gone — recovery runs when BEHAVIOR's chain includes it (``"recover"`` on a
-    model with a recovery stage, decision D-D35) and its verdict is enforced like any node's.
+    are gone — the recover stage runs when BEHAVIOR's chain includes it (``"recover"`` on a
+    model with a recover stage, decision D-D35) and its verdict is enforced like any node's.
     The flow now lives inside the loop's ``for NODE in CHAIN:`` body, keyed on the
-    FROZEN_NULL_GATE_KINDS set rather than on the id ``"recovery"``, so a second
+    FROZEN_NULL_GATE_KINDS set rather than on the id ``"recover"``, so a second
     frozen-null kind would get the same pre-registration without a new branch.
     """
 
@@ -333,7 +333,7 @@ class TestNotebookRecoveryFlowPin:
         repo_root = Path(__file__).resolve().parents[3]
         code_cells = code_cell_sources(repo_root / "notebooks" / "sb3_training.ipynb")
         assert not any("RUN_RECOVERY_STAGE" in cell for cell in code_cells), (
-            "RUN_RECOVERY_STAGE is back: recovery is a chain node under BEHAVIOR, not an opt-in pilot"
+            "RUN_RECOVERY_STAGE is back: the recover stage is a chain node under BEHAVIOR, not an opt-in pilot"
         )
         chain_cells = [cell for cell in code_cells if "# ===== BEHAVIOR CHAIN LOOP =====" in cell]
         assert len(chain_cells) == 1, "sb3_training.ipynb lost its behavior chain loop cell"
@@ -366,14 +366,14 @@ class TestNotebookRecoveryFlowPin:
             and "freeze_recovery_gate(" in ast.get_source_segment(src, node)
         ]
         assert freeze_guards, "the freeze must sit under an `if` whose test names FROZEN_NULL_GATE_KINDS"
-        assert '== "recovery"' not in src, "the frozen-null flow is keyed on FROZEN_NULL_GATE_KINDS, not on the id"
+        assert '== "recover"' not in src, "the frozen-null flow is keyed on FROZEN_NULL_GATE_KINDS, not on the id"
 
 
 class TestSharedEntryPointReachesTheFrozenGate:
     """generate_stage_artifacts/_apply_stage_gate must forward both inputs.
 
     Before Phase G, the one shared gate call site dropped ``stage_dir`` and
-    had no way to carry the pushed panel, so every recovery verdict was the
+    had no way to carry the pushed panel, so every recover verdict was the
     fail-closed no-stage_dir refusal regardless of any frozen resolution on
     disk (gap review EE2).
     """
@@ -383,7 +383,7 @@ class TestSharedEntryPointReachesTheFrozenGate:
 
         stage_results: dict[str, Any] = {}
         _apply_stage_gate(
-            stage="recovery",
+            stage="recover",
             stage_config={"curriculum_kwargs": dict(RECOVERY_CURRICULUM)},
             stage_results=stage_results,
             stance_report=None,
@@ -479,7 +479,7 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
         """``save_stage_config`` writes it twice; either one answers."""
         stage_dir = _stage_dir(tmp_path, fingerprint=False)
         (stage_dir / "stage_config.json").write_text(
-            json.dumps({"stage": "recovery", "task_fingerprint": {"task_sha256": TASK_SHA256}}) + "\n",
+            json.dumps({"stage": "recover", "task_fingerprint": {"task_sha256": TASK_SHA256}}) + "\n",
             encoding="utf-8",
         )
         passed, failures = _judge(stage_dir, _successes_by_seed())
@@ -500,7 +500,7 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
         passed, failures = evaluate_stage_gate(
             dict(RECOVERY_CURRICULUM),
             {"best_model_reward": 1e9},
-            stage="recovery",
+            stage="recover",
         )
         assert passed is False
         assert any("no stage_dir" in failure for failure in failures)
@@ -653,7 +653,7 @@ class TestReportingPathStillFailsClosedElsewhere:
         assert without == (True, [])
         assert with_new == without
 
-        # And a stance stage with no panel still refuses, resolution or not.
+        # And a hold stage with no panel still refuses, resolution or not.
         missing = evaluate_stage_gate(
             curriculum,
             {},
@@ -662,7 +662,7 @@ class TestReportingPathStillFailsClosedElsewhere:
             recovery_successes_by_seed=_successes_by_seed(),
         )
         assert missing[0] is False
-        assert any("no stance panel was measured" in failure for failure in missing[1])
+        assert any("no hold panel was measured" in failure for failure in missing[1])
 
 
 def _manager(gate_kind: str, **threshold_fields: Any) -> CurriculumManager:

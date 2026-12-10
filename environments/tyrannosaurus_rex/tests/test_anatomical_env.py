@@ -537,7 +537,7 @@ class TestStage1ResetStaysInsideTheHealthyEnvelope:
     so 1.19% of spawns landed below it.  Measured over seeds 3042-5041 before
     the fix: 18/2000 spawned sub-floor and 16 terminated on step 1 whatever the
     policy did.  That is the direct cause of the 39/40 evaluation panels, and it
-    caps any reliability gate below the level a stance gate needs to certify.
+    caps any reliability gate below the level a hold gate needs to certify.
 
     Two things have since moved and this test outlives both, which is why it
     reads the shipped config rather than a literal: stage 1 now runs at 0.05

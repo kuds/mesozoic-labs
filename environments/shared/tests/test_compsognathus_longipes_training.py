@@ -92,7 +92,7 @@ def ppo_updates(monkeypatch):
 def smoke_configs(model_id):
     configs = deepcopy(load_all_stages(model_id))
     for config in configs.values():
-        if config["curriculum_kwargs"].get("gate_kind") == "stance_quality/v1":
+        if config["curriculum_kwargs"].get("gate_kind") == "hold_quality/v1":
             # Compress the settling prefix with the tiny test horizon while
             # retaining the production support, survival, and panel-size gates.
             config["curriculum_kwargs"]["settle_steps"] = round(
@@ -112,7 +112,7 @@ def smoke_configs(model_id):
         # absolute entropy-decay anchor; only compress the warm-up duration.
         # Reward ramping is unrelated to this test; advancement stays intact.
         config["curriculum_kwargs"].update(warmup_timesteps=40, ramp_timesteps=0)
-        if config["curriculum_kwargs"].get("gate_kind") == "stance_quality_heading/v1":
+        if config["curriculum_kwargs"].get("gate_kind") == "hold_quality_heading/v1":
             # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a
             # diagnostic key, in no gate or recipe digest.
             config["curriculum_kwargs"]["stance_report_episodes"] = 1
@@ -194,7 +194,7 @@ def test_shared_trainer_all_stages_and_checkpoint_handoffs(model_id, algorithm, 
     config = get_species_config(model_id)
     stages = smoke_configs(model_id)
     previous = None
-    # Every advancing stage: stance then locomotion (the third, the target-reach hunt, left with decision D-D59).
+    # Every advancing stage: hold then locomote (the third, the target-reach hunt, left with decision D-D59).
     for stage in (1, 2):
         directory = tmp_path / f"stage{stage}"
         ppo_updates.clear()
@@ -240,7 +240,7 @@ def test_shared_trainer_all_stages_and_checkpoint_handoffs(model_id, algorithm, 
 def test_recovery_warm_start_updates_and_checkpoint_handoff(model_id, algorithm, tmp_path, ppo_updates):
     species_config = get_species_config(model_id)
     stages = smoke_configs(model_id)
-    stance_dir = tmp_path / "stance"
+    stance_dir = tmp_path / "hold"
     common = {
         "total_timesteps": 64,
         "n_envs": 1,
@@ -256,12 +256,12 @@ def test_recovery_warm_start_updates_and_checkpoint_handoff(model_id, algorithm,
     parent_parameters = [parameter.detach().clone() for parameter in parent.policy.parameters()]
     parent_fingerprint = getattr(parent, MODEL_TASK_ATTRIBUTE)
     stance_checkpoint = stance_dir / "models/stage1_final.zip"
-    recovery_dir = tmp_path / "recovery"
+    recovery_dir = tmp_path / "recover"
     ppo_updates.clear()
     child = train(
         species_config,
         stages,
-        "recovery",
+        "recover",
         load_path=str(stance_checkpoint),
         task_load_mode="initialize_next_stage",
         log_dir=str(recovery_dir),
@@ -278,13 +278,13 @@ def test_recovery_warm_start_updates_and_checkpoint_handoff(model_id, algorithm,
     assert any(not torch.equal(before, after) for before, after in zip(parent_parameters, child.policy.parameters()))
     if algorithm == "ppo":
         assert [update["step"] for update in ppo_updates] == [32, 64]
-        curriculum = stages["recovery"]["curriculum_kwargs"]
+        curriculum = stages["recover"]["curriculum_kwargs"]
         assert ppo_updates[0]["clip_range"] == curriculum["warmup_clip_range"]
         assert ppo_updates[0]["ent_coef"] == curriculum["warmup_ent_coef"]
-        assert ppo_updates[-1]["clip_range"] == stages["recovery"]["ppo_kwargs"]["clip_range"]
-    checkpoint = str(recovery_dir / "models/recovery_final.zip")
-    stats = str(recovery_dir / "models/recovery_final_vecnorm.pkl")
-    assert_checkpoint_round_trip(model_id, algorithm, stages, "recovery", checkpoint, stats)
+        assert ppo_updates[-1]["clip_range"] == stages["recover"]["ppo_kwargs"]["clip_range"]
+    checkpoint = str(recovery_dir / "models/recover_final.zip")
+    stats = str(recovery_dir / "models/recover_final_vecnorm.pkl")
+    assert_checkpoint_round_trip(model_id, algorithm, stages, "recover", checkpoint, stats)
     restored = getattr(sb3, algorithm.upper()).load(checkpoint, device="cpu")
     assert getattr(restored, MODEL_TASK_LINEAGE_ATTRIBUTE) == lineage
     metadata = json.loads((recovery_dir / "stage_config.json").read_text())
@@ -319,14 +319,14 @@ def test_profile_backed_recovery_freeze_rehearsal_cannot_certify(model_id, algor
         )
         # A real SB3 checkpoint that deterministically commands the home pose:
         # validates the source contract and quiet brace without claiming that
-        # this synthetic zero controller has learned stance or recovery.
+        # this synthetic zero controller has learned the hold or recover behavior.
         with torch.no_grad():
             for parameter in model.policy.parameters():
                 parameter.zero_()
         attach_plant_identity(model, identity)
         attach_task_fingerprint(model, stage_task_fingerprint(model_id, 1))
-        checkpoint = tmp_path / "stance.zip"
-        stats = tmp_path / "stance_vecnorm.pkl"
+        checkpoint = tmp_path / "hold.zip"
+        stats = tmp_path / "hold_vecnorm.pkl"
         model.save(checkpoint)
         env.save(stats)
     finally:
@@ -353,27 +353,27 @@ def test_profile_backed_recovery_freeze_rehearsal_cannot_certify(model_id, algor
 
 
 def test_notebook_recovery_refuses_invalid_existing_resolution_before_training(tmp_path):
-    """An existing but invalid recovery resolution refuses before any training budget is spent.
+    """An existing but invalid recover gate resolution refuses before any training budget is spent.
 
-    Re-pinned for the behavior-chain loop (Phase A WS5): the opt-in recovery
+    Re-pinned for the behavior-chain loop (Phase A WS5): the opt-in recover
     cell became the loop's frozen-null branch, so the loop is executed over a
-    chain of just the recovery node with a stance handoff already certified in
+    chain of just the recover node with a hold handoff already certified in
     NODE_HANDOFF — the state a ``BEHAVIOR = "recover"`` run is in when it reaches
-    recovery.
+    the recover node.
     """
     from environments.shared.curriculum.gate_resolver import GateResolutionError
     from environments.shared.stage_manifest import load_stage_manifest, stage_dirname, stage_label
 
     source = first_code_cell(ROOT / "notebooks/sb3_training.ipynb", "# ===== BEHAVIOR CHAIN LOOP =====")
-    directory = tmp_path / stage_dirname(ModelId("compsognathus_longipes", "anatomical"), "recovery")
+    directory = tmp_path / stage_dirname(ModelId("compsognathus_longipes", "anatomical"), "recover")
     directory.mkdir()
     (directory / "gate_resolution.json").write_text("{}")
 
     def forbidden(**kwargs):
-        pytest.fail("an existing but invalid recovery resolution must refuse before training")
+        pytest.fail("an existing but invalid recover gate resolution must refuse before training")
 
     manifest = load_stage_manifest(ModelId("compsognathus_longipes", "anatomical"))
-    recovery = manifest.resolve("recovery")
+    recovery = manifest.resolve("recover")
     namespace = {
         "Path": Path,
         "RUN_DIR": tmp_path,
@@ -399,8 +399,8 @@ def test_notebook_recovery_refuses_invalid_existing_resolution_before_training(t
         "NODE_RESULTS": {},
         "completed_stages": [],
         "NODE_HANDOFF": {
-            "stance": {
-                "model": "unused_stance",
+            "hold": {
+                "model": "unused_hold",
                 "vecnorm": "unused_vecnorm.pkl",
                 "stage_dir": tmp_path / stage_dirname(ModelId("compsognathus_longipes", "anatomical"), 1),
                 "run_dir": tmp_path,
@@ -459,10 +459,10 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         record_videos=False,
         generate_graphs=False,
     )
-    # A tiny run must not certify the production stance recipe from reward alone.
+    # A tiny run must not certify the production hold recipe from reward alone.
     assert not results["publication_gate_passed"]
-    if namespace["STAGE_CONFIGS"][1]["curriculum_kwargs"]["gate_kind"] == "stance_quality_heading/v1":
-        # The anatomical stance (D-D26) certifies clean floor-truth episodes
+    if namespace["STAGE_CONFIGS"][1]["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1":
+        # The anatomical hold stage (D-D26) certifies clean floor-truth episodes
         # at six headings (D-D32), from its certificate alone: no yaw-zero
         # report is written beside it.  The 32-step smoke horizon ends inside
         # the production 200-step settle, so no episode has a scored window,
@@ -487,9 +487,9 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
             assert duty is None
     assert results["gate_failures"]
 
-    # Execute the real chain loop over the recovery node and the real trainer
-    # (Phase A WS5: the opt-in recovery cell became the loop's frozen-null
-    # branch, run here as a `BEHAVIOR = "recover"` chain whose stance is already
+    # Execute the real chain loop over the recover node and the real trainer
+    # (Phase A WS5: the opt-in recover cell became the loop's frozen-null
+    # branch, run here as a `BEHAVIOR = "recover"` chain whose hold is already
     # certified). Replace only the expensive registered panels: below, one
     # genuine pushed episode checks artifact persistence; the separate profile
     # test exercises the real freeze path.
@@ -520,7 +520,7 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         # `stage=` is passed since the loop is generic over FROZEN_NULL_GATE_KINDS.
         assert kwargs == {
             "model_id": model_id,
-            "stage": "recovery",
+            "stage": "recover",
             "policy_zip": selected + ".zip",
             "vecnorm": stats,
             "algorithm": algorithm,
@@ -529,16 +529,16 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         events.append("validate")
 
     def one_episode_panel(stage_dir, policy_zip, vecnorm_pkl, **kwargs):
-        assert kwargs == {"model_id": model_id, "stage": "recovery", "algorithm": algorithm}
+        assert kwargs == {"model_id": model_id, "stage": "recover", "algorithm": algorithm}
         assert events == ["freeze", "validate", "train"]
         events.append("panel")
         recovery_model, recovery_selected, _, _, recovery_stats, _ = trained["result"]
         assert policy_zip == recovery_selected + ".zip"
         assert vecnorm_pkl == recovery_stats
-        assert_optimizer_recipe(recovery_model, algorithm, namespace["STAGE_CONFIGS"]["recovery"])
+        assert_optimizer_recipe(recovery_model, algorithm, namespace["STAGE_CONFIGS"]["recover"])
         # The controller loads the actual selected policy and its matching
         # normalization sidecar, including the SAC inference path.
-        env = namespace["EnvClass"](**namespace["STAGE_CONFIGS"]["recovery"]["env_kwargs"])
+        env = namespace["EnvClass"](**namespace["STAGE_CONFIGS"]["recover"]["env_kwargs"])
         try:
             # This artifact smoke test must deliver a shove even if the
             # barely trained policy falls before the normal first window.
@@ -583,10 +583,10 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     monkeypatch.setattr(freeze, "freeze_recovery_gate", record_freeze)
     monkeypatch.setattr(freeze, "validate_recovery_resolution", record_validation)
     monkeypatch.setattr(freeze, "roll_policy_panel", one_episode_panel)
-    namespace["STAGE_CONFIGS"]["recovery"]["curriculum_kwargs"]["timesteps"] = 64
+    namespace["STAGE_CONFIGS"]["recover"]["curriculum_kwargs"]["timesteps"] = 64
     from environments.shared.stage_manifest import stage_dirname
 
-    recovery = namespace["MANIFEST"].resolve("recovery")
+    recovery = namespace["MANIFEST"].resolve("recover")
     namespace.update(
         RUN_DIR=tmp_path,
         QUICK_TEST=False,
@@ -598,9 +598,9 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         RETRAIN_NODE=None,
         TRUNK_DIR=None,
         RUN_LABEL="",
-        NODE_RESULTS={"stance": results},
+        NODE_RESULTS={"hold": results},
         NODE_HANDOFF={
-            "stance": {
+            "hold": {
                 "model": selected,
                 "vecnorm": stats,
                 "stage_dir": directory,
@@ -622,12 +622,12 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     # The verdict is ENFORCED by the chain (D-A11): the rehearsal panel fails
     # the frozen gate, so the loop writes the bundle, releases the runtime
     # (a no-op outside Colab) and raises — after recording the node.
-    with pytest.raises(RuntimeError, match="recovery failed its curriculum gate"):
+    with pytest.raises(RuntimeError, match="recover failed its curriculum gate"):
         exec(compile(cell("# ===== BEHAVIOR CHAIN LOOP ====="), "sb3_chain", "exec"), namespace)
     assert events == ["freeze", "validate", "train", "panel", "report"]
-    recovery_results = namespace["NODE_RESULTS"]["recovery"]
+    recovery_results = namespace["NODE_RESULTS"]["recover"]
     assert not recovery_results["publication_gate_passed"]
     assert recovery_results["gate_failures"]
-    assert namespace["completed_stages"] == [("recovery", tmp_path / stage_dirname(model_id, "recovery"))]
-    assert "recovery" not in namespace["NODE_HANDOFF"]  # a failed node never feeds the chain
-    assert namespace["NODE_HANDOFF"]["stance"]["model"] == selected  # the chain still starts from stance
+    assert namespace["completed_stages"] == [("recover", tmp_path / stage_dirname(model_id, "recover"))]
+    assert "recover" not in namespace["NODE_HANDOFF"]  # a failed node never feeds the chain
+    assert namespace["NODE_HANDOFF"]["hold"]["model"] == selected  # the chain still starts from hold

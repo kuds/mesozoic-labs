@@ -229,7 +229,7 @@ def test_task_fingerprint_records_the_resolved_force_target(env_class):
         plant = {"model_path": str(MODEL_PATHS[env.embodiment])}
         kwargs = {
             "model_id": ModelId("compsognathus_longipes", env.embodiment),
-            "stage": "recovery",
+            "stage": "recover",
             "backend": "stable-baselines3",
             "env_kwargs": PUSH_KWARGS,
             "plant_identity": plant,

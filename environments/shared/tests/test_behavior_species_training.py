@@ -64,7 +64,7 @@ def walker(request, tmp_path_factory):
         model.learn(16)
         for artifact in (model, normalizer):
             attach_plant_identity(artifact, identity)
-        setattr(model, MODEL_TASK_ATTRIBUTE, {**model_id.record(), "stage": "locomotion"})
+        setattr(model, MODEL_TASK_ATTRIBUTE, {**model_id.record(), "stage": "locomote"})
         checkpoint, stats = tmp_path / "parent.zip", tmp_path / "parent.pkl"
         model.save(checkpoint)
         normalizer.save(str(stats))
@@ -117,7 +117,7 @@ def test_real_model_prepare_resume_and_combined_terrain_adaptation(walker, tmp_p
     for report, output in zip(reports, (prepared, resumed, adapted), strict=True):
         assert report["status"] == "complete"
         assert ModelId.from_record(report) == model_id
-        assert report["parent_stage"] == "locomotion"
+        assert report["parent_stage"] == "locomote"
         assert report["training"]["actual_additional_steps"] == 8
         assert not report["canonical_certification"]
         _verify_bundle(output / "model.zip", output / "vecnormalize.pkl")

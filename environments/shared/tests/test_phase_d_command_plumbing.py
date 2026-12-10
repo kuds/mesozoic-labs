@@ -4,7 +4,7 @@
   ``DirectionCommandConfig`` (``config.load_stage_config``);
   ``save_stage_config`` records every field so the frozen config rebuilds
   exactly; unknown keys, a non-live ``mode``, ``[env]`` command keys and a
-  table on the stance are refused; ``extends`` inherits it key by key.
+  table on the hold stage are refused; ``extends`` inherits it key by key.
 * **Task fingerprint**: a live stage's command section is its controller
   manifest, derived from the config the env is built from and equal to the
   env's ``command_manifest()``; every committed ("none") stage keeps the
@@ -84,7 +84,7 @@ PRE_D_D60_FIELDS = (
     "minimum_turn_speed_fraction",
 )
 
-#: A walk-like narrow command (the design's walk: heading hold, reset-only stops, no turns).
+#: A walk-like narrow command (the design's locomote stage: keeping its heading, reset-only stops, no turns).
 WALK_COMMANDS = """
 [commands]
 mode = "heading_and_speed"
@@ -106,12 +106,12 @@ def _model_dir(tmp_path: Path, model_id: ModelId) -> Path:
 
 
 def _with_table(path: Path, text: str) -> Path:
-    """*path* with its own [commands] (the committed walk's, decision D-D62) replaced by *text*, and without the
-    forward-velocity ramp a live stage refuses."""
+    """*path* with its own [commands] (the committed locomote stage's, decision D-D62) replaced by *text*, and without
+    the forward-velocity ramp a live stage refuses."""
     return replace_commands_table(path, text)
 
 
-def _live_config(tmp_path: Path, model_id: ModelId, stage: str = "locomotion", text: str = WALK_COMMANDS) -> dict:
+def _live_config(tmp_path: Path, model_id: ModelId, stage: str = "locomote", text: str = WALK_COMMANDS) -> dict:
     """*stage*'s committed config with its [commands] table replaced by *text* (or *text* added, on a stage with
     none), loaded from a copy of its directory."""
     directory = _model_dir(tmp_path, model_id)
@@ -126,7 +126,7 @@ def _live_config(tmp_path: Path, model_id: ModelId, stage: str = "locomotion", t
 
 def test_a_commands_table_builds_the_stage_command_kwargs(tmp_path):
     config = _live_config(tmp_path, TYRANNOSAURUS_REX)
-    committed = load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    committed = load_stage_config(TYRANNOSAURUS_REX, "locomote")
     env_kwargs = dict(config["env_kwargs"])
     assert env_kwargs.pop("command_mode") == "heading_and_speed"
     command_config = env_kwargs.pop("command_config")
@@ -151,14 +151,14 @@ def test_a_commands_table_builds_the_stage_command_kwargs(tmp_path):
 
 
 def test_every_stance_and_recovery_runs_command_mode_none_and_every_walk_a_live_command():
-    """Every stance and recovery declares no [commands] (command_mode "none"); every locomotion node, the walk,
-    declares the live walk command (decision D-D62)."""
+    """Every hold and recover stage declares no [commands] (command_mode "none"); every locomote node declares the
+    live locomote command (decision D-D62)."""
     for model_id in MODEL_IDS:
         stages = {entry.id: entry for entry in load_stage_manifest(model_id).stages}
-        assert set(stages) <= {"stance", "recovery", "locomotion"}, (model_id, sorted(stages))
+        assert set(stages) <= {"hold", "recover", "locomote"}, (model_id, sorted(stages))
         for stage_id, entry in stages.items():
             env_kwargs = load_stage_config(model_id, entry.reference)["env_kwargs"]
-            if stage_id == "locomotion":
+            if stage_id == "locomote":
                 assert env_kwargs["command_mode"] == "heading_and_speed", model_id
                 assert isinstance(env_kwargs["command_config"], DirectionCommandConfig), model_id
             else:
@@ -169,7 +169,7 @@ def test_save_stage_config_records_every_field_and_the_frozen_config_rebuilds_ex
     config = _live_config(tmp_path, TYRANNOSAURUS_REX)
     env_class = get_species_config(TYRANNOSAURUS_REX).env_class
     path = save_stage_config(
-        tmp_path / "stage", "locomotion", config, "PPO", env_class=env_class, model_id=TYRANNOSAURUS_REX
+        tmp_path / "stage", "locomote", config, "PPO", env_class=env_class, model_id=TYRANNOSAURUS_REX
     )
     recorded = json.loads(path.read_text())["reward_weights"]
     command_config = config["env_kwargs"]["command_config"]
@@ -179,8 +179,8 @@ def test_save_stage_config_records_every_field_and_the_frozen_config_rebuilds_ex
     assert DirectionCommandConfig(**recorded["command_config"]) == command_config
     # The recorded block re-derives the stage's task: a JSON object hashes as the dataclass it was saved from.
     assert (
-        stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", env_kwargs=recorded)["task_sha256"]
-        == stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", stage_config=config)["task_sha256"]
+        stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", env_kwargs=recorded)["task_sha256"]
+        == stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=config)["task_sha256"]
     )
 
 
@@ -200,31 +200,31 @@ def test_save_stage_config_records_every_field_and_the_frozen_config_rebuilds_ex
 def test_a_commands_table_is_refused_naming_its_file(tmp_path, text, match):
     with pytest.raises(ValueError, match=match) as raised:
         _live_config(tmp_path, TYRANNOSAURUS_REX, text=text)
-    assert "locomotion.toml" in str(raised.value)
+    assert "locomote.toml" in str(raised.value)
 
 
 @pytest.mark.parametrize("key", ["command_mode", "command_config"])
 def test_env_never_states_the_command_task(tmp_path, key):
     directory = _model_dir(tmp_path, TYRANNOSAURUS_REX)
-    path = directory / "locomotion.toml"
+    path = directory / "locomote.toml"
     text = path.read_text().replace("[env]\n", f'[env]\n{key} = "heading_and_speed"\n', 1)
     path.write_text(text)
     with pytest.raises(ValueError, match="states its command task in a \\[commands\\] table"):
-        load_stage_config(TYRANNOSAURUS_REX, "locomotion", config_path=str(path))
+        load_stage_config(TYRANNOSAURUS_REX, "locomote", config_path=str(path))
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_stance_declares_no_commands_table(tmp_path, model_id):
     with pytest.raises(ValueError, match="declares no \\[commands\\] table: it runs command_mode"):
-        _live_config(tmp_path, model_id, stage="stance")
+        _live_config(tmp_path, model_id, stage="hold")
 
 
 def test_the_stance_refusal_covers_an_inherited_table_and_the_legacy_reference(tmp_path):
     directory = _model_dir(tmp_path, TYRANNOSAURUS_REX)
-    _with_table(directory / "locomotion.toml", WALK_COMMANDS)
-    stance = directory / "stance.toml"
-    stance.write_text('extends = { stage = "locomotion", tables = ["commands"] }\n' + stance.read_text())
-    for reference in ("stance", 1):
+    _with_table(directory / "locomote.toml", WALK_COMMANDS)
+    stance = directory / "hold.toml"
+    stance.write_text('extends = { stage = "locomote", tables = ["commands"] }\n' + stance.read_text())
+    for reference in ("hold", 1):
         with pytest.raises(ValueError, match="declares no \\[commands\\] table"):
             load_stage_config(TYRANNOSAURUS_REX, reference, config_path=str(stance))
 
@@ -232,14 +232,14 @@ def test_the_stance_refusal_covers_an_inherited_table_and_the_legacy_reference(t
 def test_extends_inherits_commands_key_by_key(tmp_path):
     """A stage that widens its parent's command distribution states only the keys it changes."""
     directory = _model_dir(tmp_path, TYRANNOSAURUS_REX)
-    _with_table(directory / "locomotion.toml", WALK_COMMANDS)
-    child = directory / "recovery.toml"
+    _with_table(directory / "locomote.toml", WALK_COMMANDS)
+    child = directory / "recover.toml"
     text = child.read_text().replace(
-        'extends = { stage = "stance", tables = ["stage", "env", "ppo"] }',
-        'extends = { stage = "locomotion", tables = ["commands"] }',
+        'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }',
+        'extends = { stage = "locomote", tables = ["commands"] }',
     )
     child.write_text(text + "\n[commands]\nstop_probability = 0.3\nturn_increment_max = 0.5\n")
-    config = load_stage_config(TYRANNOSAURUS_REX, "recovery", config_path=str(child))
+    config = load_stage_config(TYRANNOSAURUS_REX, "recover", config_path=str(child))
     assert config["env_kwargs"]["command_mode"] == "heading_and_speed"
     assert config["env_kwargs"]["command_config"] == replace(
         _live_config(tmp_path / "parent", TYRANNOSAURUS_REX)["env_kwargs"]["command_config"],
@@ -250,10 +250,10 @@ def test_extends_inherits_commands_key_by_key(tmp_path):
 
 def test_extends_refuses_a_commands_table_the_parent_does_not_declare(tmp_path):
     directory = _model_dir(tmp_path, TYRANNOSAURUS_REX)
-    child = directory / "recovery.toml"
+    child = directory / "recover.toml"
     child.write_text(child.read_text().replace('"stage", "env", "ppo"]', '"stage", "env", "ppo", "commands"]'))
-    with pytest.raises(ValueError, match="extends lists \\[commands\\], which .*stance.toml does not declare"):
-        load_stage_config(TYRANNOSAURUS_REX, "recovery", config_path=str(child))
+    with pytest.raises(ValueError, match="extends lists \\[commands\\], which .*hold.toml does not declare"):
+        load_stage_config(TYRANNOSAURUS_REX, "recover", config_path=str(child))
 
 
 # ---------------------------------------------------------------------------
@@ -271,13 +271,14 @@ def _snapshot_stage_digests() -> dict[tuple[str, str, str], str]:
 
 
 def test_every_committed_stage_keeps_its_snapshot_fingerprint():
-    """The command plumbing moved no "none" stage: each stance's and recovery's task_sha256 is the digest snapshot's
-    line.  The walk runs its live command since decision D-D62; its line is test_task_fingerprint_stage.py's."""
+    """The command plumbing moved no "none" stage: each hold and recover stage's task_sha256 is the digest snapshot's
+    line.  The locomote stage runs its live command since decision D-D62; its line is
+    test_task_fingerprint_stage.py's."""
     snapshot = _snapshot_stage_digests()
     seen = set()
     for model_id in MODEL_IDS:
         for entry in load_stage_manifest(model_id).stages:
-            if entry.id == "locomotion":
+            if entry.id == "locomote":
                 continue
             fingerprint = stage_task_fingerprint(model_id, entry.reference)
             key = (model_id.species, model_id.embodiment, entry.id)
@@ -285,17 +286,15 @@ def test_every_committed_stage_keeps_its_snapshot_fingerprint():
             assert "command" not in fingerprint and "command_mode" not in fingerprint["env"]
             assert stage_command_manifest(model_id, load_stage_config(model_id, entry.reference)["env_kwargs"]) is None
             seen.add(key)
-    assert seen == {key for key in snapshot if key[2] != "locomotion"}
+    assert seen == {key for key in snapshot if key[2] != "locomote"}
 
 
 def test_a_live_stage_fingerprints_with_the_command_manifest_its_env_reports(tmp_path):
     config = _live_config(tmp_path, TYRANNOSAURUS_REX)
-    live = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", stage_config=config)
-    committed = load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    live = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=config)
+    committed = load_stage_config(TYRANNOSAURUS_REX, "locomote")
     none_kwargs = {k: v for k, v in committed["env_kwargs"].items() if k not in ("command_mode", "command_config")}
-    none = stage_task_fingerprint(
-        TYRANNOSAURUS_REX, "locomotion", stage_config={**committed, "env_kwargs": none_kwargs}
-    )
+    none = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config={**committed, "env_kwargs": none_kwargs})
     controller = DirectionCommandController(config["env_kwargs"]["command_config"])
     assert live["command"] == json.loads(json.dumps(controller.manifest()))
     assert live["env"]["command_mode"] == "heading_and_speed" and live["task_sha256"] != none["task_sha256"]
@@ -310,7 +309,7 @@ def test_a_live_stage_fingerprints_with_the_command_manifest_its_env_reports(tmp
         with pytest.raises(TaskFingerprintError, match="does not run the command task the stage declares"):
             check_env_command_manifest(env.command_manifest(), none, artifact="the live env")
         assert live == stage_task_fingerprint(
-            TYRANNOSAURUS_REX, "locomotion", stage_config=config, command_manifest=env.command_manifest()
+            TYRANNOSAURUS_REX, "locomote", stage_config=config, command_manifest=env.command_manifest()
         )
     finally:
         env.close()
@@ -347,20 +346,20 @@ def test_the_digest_snapshot_fingerprints_a_live_stage_as_training_does(tmp_path
     golden = {
         line.split("\t")[4]: line.split("\t")[5]
         for line in (REPOSITORY_ROOT / digest_snapshot.GOLDEN).read_text().splitlines()
-        if line.startswith(f"stage\t{model_id.species}\t{model_id.embodiment}\tlocomotion\t")
+        if line.startswith(f"stage\t{model_id.species}\t{model_id.embodiment}\tlocomote\t")
     }
-    # The committed walk is live (decision D-D62): its lines are the helper's, in the golden's order (the golden's
-    # values are test_task_fingerprint_stage.py's and the digest check's to compare).
+    # The committed locomote stage is live (decision D-D62): its lines are the helper's, in the golden's order (the
+    # golden's values are test_task_fingerprint_stage.py's and the digest check's to compare).
     committed, _, errors = _harness_stage_lines(
-        model_id, "locomotion", load_stage_config(model_id, "locomotion"), tmp_path / "committed"
+        model_id, "locomote", load_stage_config(model_id, "locomote"), tmp_path / "committed"
     )
     assert errors == 0 and list(committed) == list(golden)
-    assert committed["task_sha256"] == stage_task_fingerprint(model_id, "locomotion")["task_sha256"]
+    assert committed["task_sha256"] == stage_task_fingerprint(model_id, "locomote")["task_sha256"]
 
     config = _live_config(tmp_path / "configs", model_id)
-    live, lines, errors = _harness_stage_lines(model_id, "locomotion", config, tmp_path / "live")
+    live, lines, errors = _harness_stage_lines(model_id, "locomote", config, tmp_path / "live")
     assert errors == 0, [line for line in lines if "\tERROR\t" in line]
-    expected = stage_task_fingerprint(model_id, "locomotion", stage_config=config)
+    expected = stage_task_fingerprint(model_id, "locomote", stage_config=config)
     assert "command" in expected
     assert live["task_sha256"] == expected["task_sha256"] != committed["task_sha256"]
     assert list(live) == list(committed), "every stage line, in the golden's order"
@@ -370,7 +369,7 @@ def test_the_digest_snapshot_fingerprints_a_live_stage_as_training_does(tmp_path
         raise AssertionError("the harness derived the command section through the helper")
 
     monkeypatch.setattr(task_fingerprint, "stage_command_manifest", no_helper)
-    independent, lines, errors = _harness_stage_lines(model_id, "locomotion", config, tmp_path / "oracle")
+    independent, lines, errors = _harness_stage_lines(model_id, "locomote", config, tmp_path / "oracle")
     assert errors == 0 and independent["task_sha256"] == expected["task_sha256"], lines
     monkeypatch.undo()
 
@@ -394,7 +393,7 @@ def test_train_fingerprints_trains_and_records_a_live_stage(tmp_path, algorithm)
     from environments.shared.config import load_all_stages
 
     configs = load_all_stages(COMPSOGNATHUS_LONGIPES)
-    key = next(ref for ref in configs if load_stage_manifest(COMPSOGNATHUS_LONGIPES).resolve(ref).id == "locomotion")
+    key = next(ref for ref in configs if load_stage_manifest(COMPSOGNATHUS_LONGIPES).resolve(ref).id == "locomote")
     live = _live_config(tmp_path / "configs", COMPSOGNATHUS_LONGIPES)
     live["env_kwargs"]["max_episode_steps"] = 64
     if algorithm == "ppo":
@@ -421,7 +420,7 @@ def test_train_fingerprints_trains_and_records_a_live_stage(tmp_path, algorithm)
         save_on_interrupt=False,
     )
     assert model.num_timesteps >= 128
-    expected = stage_task_fingerprint(COMPSOGNATHUS_LONGIPES, "locomotion", stage_config=live)
+    expected = stage_task_fingerprint(COMPSOGNATHUS_LONGIPES, "locomote", stage_config=live)
     assert "command" in expected
     assert model.mesozoic_task_fingerprint == expected
     (fingerprint_path,) = output.rglob("task_fingerprint.json")
@@ -528,19 +527,19 @@ def test_the_golden_was_captured_before_the_move():
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_replay_holds_only_the_walk_stand_term_settings_at_their_capture_values(model_id):
-    """The keys the replay builds as at the capture (``WALK_STAND_SETTINGS_SINCE_CAPTURE``) are exactly the walk
-    ``[env]`` settings decision D-D62 copied from the stance for its stand block (each line cites
-    ``# stance.toml:N``), and each reaches a pilot through ``read_recipe``.  Their terms are at weight 0 in the walk's
-    ``[env]`` (test_walk_stand_block.py), so a pilot pays nothing for them; every other inherited key is as captured,
-    which the replay's task digest proves."""
+    """The keys the replay builds as at the capture (``WALK_STAND_SETTINGS_SINCE_CAPTURE``) are exactly the locomote
+    stage's ``[env]`` settings decision D-D62 copied from the hold stage for its stand block (each line cites
+    ``# hold.toml:N``), and each reaches a pilot through ``read_recipe``.  Their terms are at weight 0 in the locomote
+    stage's ``[env]`` (test_walk_stand_block.py), so a pilot pays nothing for them; every other inherited key is as
+    captured, which the replay's task digest proves."""
     from environments.shared.train_behaviors import read_recipe
 
-    path = model_id.path(REPOSITORY_ROOT / "configs") / "locomotion.toml"
+    path = model_id.path(REPOSITORY_ROOT / "configs") / "locomote.toml"
     cited, table = set(), None
     for line in path.read_text().splitlines():
         if line.startswith("["):
             table = line.strip()
-        elif table == "[env]" and re.match(r"^\w+\s*=[^#]*#\s*stance\.toml:\d+", line):
+        elif table == "[env]" and re.match(r"^\w+\s*=[^#]*#\s*hold\.toml:\d+", line):
             cited.add(line.split("=", 1)[0].strip())
     restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get((model_id.species, model_id.embodiment), ())
     assert set(restored) == cited and len(restored) == len(cited)
@@ -559,7 +558,7 @@ def test_the_replay_holds_only_the_walk_stand_term_settings_at_their_capture_val
     ids=str,
 )
 def test_the_inherited_walk_stand_term_settings_move_no_recipe_reward(model_id, recipe):
-    """D-D62 (14): a recipe built through ``read_recipe`` / ``create_behavior_env`` with the walk's stand-term
+    """D-D62 (14): a recipe built through ``read_recipe`` / ``create_behavior_env`` with the locomote stage's stand-term
     settings and one built without them (as the pilot golden replays it) step identically: the same reward, the
     same observation and the same flags on every step of a seeded random-action rollout, falls and resets included.
     Only those terms' own diagnostics, at weight 0 in the recipe, may differ."""
@@ -596,7 +595,7 @@ TRACKING_KEYS = {"reward_tracking", "tracking_dwell_s", "tracking_in_tolerance",
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_a_none_stage_scores_no_tracking(model_id):
-    env = build_env(model_id, "stance")
+    env = build_env(model_id, "hold")
     try:
         env.reset(seed=3)
         _, reward, _, _, info = env.step(np.zeros(env.action_space.shape, dtype=np.float32))
@@ -606,14 +605,14 @@ def test_a_none_stage_scores_no_tracking(model_id):
         env.close()
 
 
-def _none_twin(model_id: ModelId, stage: str = "locomotion") -> BaseDinoEnv:
-    """*stage*'s committed env under command_mode "none": the walk's [env] without its live command (decision D-D62),
+def _none_twin(model_id: ModelId, stage: str = "locomote") -> BaseDinoEnv:
+    """*stage*'s committed env under command_mode "none": the locomote stage's [env] without its live command (D-D62),
     the "none" twin a live env is compared with."""
     env: BaseDinoEnv = build_env(model_id, stage, command_mode="none", command_config=None)
     return env
 
 
-def _live_env(model_id: ModelId, stage: str = "locomotion", **config: Any) -> BaseDinoEnv:
+def _live_env(model_id: ModelId, stage: str = "locomote", **config: Any) -> BaseDinoEnv:
     env: BaseDinoEnv = build_env(
         model_id, stage, command_mode="heading_and_speed", command_config=DirectionCommandConfig(**config)
     )
@@ -669,7 +668,7 @@ def test_the_dwell_counts_seconds_in_tolerance_and_restarts_on_a_new_target():
 
 
 def test_set_direction_and_step_need_a_live_command_and_a_reset():
-    plain = build_env(TYRANNOSAURUS_REX, "stance")
+    plain = build_env(TYRANNOSAURUS_REX, "hold")
     live = _live_env(TYRANNOSAURUS_REX)
     try:
         with pytest.raises(RuntimeError, match="live command_mode"):
@@ -723,10 +722,10 @@ def _assert_same(first: tuple[Any, ...], second: tuple[Any, ...], where: str) ->
 @pytest.mark.parametrize(
     ("model_id", "stage"),
     [
-        (TYRANNOSAURUS_REX, "recovery"),
-        (ModelId("compsognathus_longipes", "robot"), "recovery"),
-        (ModelId("velociraptor_mongoliensis", "anatomical"), "locomotion"),
-        (ModelId("brachiosaurus_altithorax", "anatomical"), "locomotion"),
+        (TYRANNOSAURUS_REX, "recover"),
+        (ModelId("compsognathus_longipes", "robot"), "recover"),
+        (ModelId("velociraptor_mongoliensis", "anatomical"), "locomote"),
+        (ModelId("brachiosaurus_altithorax", "anatomical"), "locomote"),
     ],
     ids=lambda value: str(value),
 )

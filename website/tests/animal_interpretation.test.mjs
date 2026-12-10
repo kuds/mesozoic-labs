@@ -29,55 +29,55 @@ const COMPSOGNATHUS = INTERPRETATIONS.compsognathus_longipes;
 const PAGE = readFileSync(new URL('components/AnimalPage/index.tsx', SRC), 'utf8');
 
 test('a robot page shows the robot label of a stage and otherwise the species label', () => {
-  assert.equal(studyLabel(COMPSOGNATHUS, 'robot', 'stance'), COMPSOGNATHUS.robot.studies.stance);
-  assert.notEqual(COMPSOGNATHUS.robot.studies.stance, COMPSOGNATHUS.studies.stance);
-  assert.equal(studyLabel(COMPSOGNATHUS, 'anatomical', 'stance'), COMPSOGNATHUS.studies.stance);
+  assert.equal(studyLabel(COMPSOGNATHUS, 'robot', 'hold'), COMPSOGNATHUS.robot.studies.hold);
+  assert.notEqual(COMPSOGNATHUS.robot.studies.hold, COMPSOGNATHUS.studies.hold);
+  assert.equal(studyLabel(COMPSOGNATHUS, 'anatomical', 'hold'), COMPSOGNATHUS.studies.hold);
   // A stage the robot has no label for falls back to the species label, and a stage nobody labels to none
   // (the page then shows the stage's own title and description).
-  assert.equal(COMPSOGNATHUS.robot.studies.recovery, undefined);
-  assert.deepEqual(studyLabel(COMPSOGNATHUS, 'robot', 'recovery'), COMPSOGNATHUS.studies.recovery);
+  assert.equal(COMPSOGNATHUS.robot.studies.recover, undefined);
+  assert.deepEqual(studyLabel(COMPSOGNATHUS, 'robot', 'recover'), COMPSOGNATHUS.studies.recover);
   assert.equal(studyLabel(COMPSOGNATHUS, 'robot', 'no_such_stage'), undefined);
-  assert.deepEqual(studyLabel(INTERPRETATIONS.allosaurus_fragilis, 'robot', 'stance'), INTERPRETATIONS.allosaurus_fragilis.studies.stance);
-  assert.equal(studyLabel(undefined, 'robot', 'stance'), undefined);
+  assert.deepEqual(studyLabel(INTERPRETATIONS.allosaurus_fragilis, 'robot', 'hold'), INTERPRETATIONS.allosaurus_fragilis.studies.hold);
+  assert.equal(studyLabel(undefined, 'robot', 'hold'), undefined);
   // The page reads every stage's label through it, with the model's embodiment.
   assert.match(PAGE, /const label = studyLabel\(study, model\.embodiment, stage\.id\);/);
   assert.doesNotMatch(PAGE, /study\?\.studies\[/);
 });
 
 test('a species label shown on a robot page drops its reference recording of the anatomical model', () => {
-  // The T. rex locomotion label carries the anatomical reference walk; a robot of the species with no locomotion
+  // The T. rex locomote label carries the anatomical reference walk; a robot of the species with no locomote
   // label of its own shows the label's text and the robot stage's own video instead.
-  const walk = INTERPRETATIONS.tyrannosaurus_rex.studies.locomotion;
+  const walk = INTERPRETATIONS.tyrannosaurus_rex.studies.locomote;
   assert.ok(walk.referenceRecording);
-  assert.equal(studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'anatomical', 'locomotion'), walk);
+  assert.equal(studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'anatomical', 'locomote'), walk);
   // (Spread into this context: the label objects come from the vm context, with its own Object prototype.)
-  assert.deepEqual({...studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'robot', 'locomotion')}, {title: walk.title, description: walk.description});
+  assert.deepEqual({...studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'robot', 'locomote')}, {title: walk.title, description: walk.description});
 });
 
 test('the Compsognathus robot stance describes its soles and its current check, not the anatomical feet', () => {
-  // The robot stands on one box sole per foot; its toe geoms are visual only, and its stance gate is
-  // stance_quality/v1 on touch-sensor support, due to be replaced before its next stance run.
-  const {title, description} = COMPSOGNATHUS.robot.studies.stance;
+  // The robot stands on one box sole per foot; its toe geoms are visual only, and its hold gate is
+  // hold_quality/v1 on touch-sensor support, due to be replaced before its next hold run.
+  const {title, description} = COMPSOGNATHUS.robot.studies.hold;
   assert.match(title + ' ' + description, /sole/);
   assert.doesNotMatch(description, /\bpads?\b|toes share/i);
   assert.match(description, /toes are surface detail and carry no weight/);
   assert.match(description, /touch sensor/);
   assert.match(description, /older check, due to be replaced by a stricter one/);
-  assert.equal(modelOf('compsognathus_longipes', 'robot').stages[0].advancement_gate.gate_kind, 'stance_quality/v1');
-  assert.doesNotMatch(COMPSOGNATHUS.robot.studies.locomotion.description, /hind/);
+  assert.equal(modelOf('compsognathus_longipes', 'robot').stages[0].advancement_gate.gate_kind, 'hold_quality/v1');
+  assert.doesNotMatch(COMPSOGNATHUS.robot.studies.locomote.description, /hind/);
   // The robot has legs and no forelimbs: its page's support line says two legs, not two hind limbs.
   assert.match(PAGE, /model\.embodiment === 'robot' \? 'Two legs' : 'Two hind limbs'/);
 });
 
 test('the Compsognathus robot walk describes the command-driven walk it trains', () => {
-  // configs/compsognathus_longipes/robot/locomotion.toml (decision D-D62): one whole-episode command per trial, a
+  // configs/compsognathus_longipes/robot/locomote.toml (decision D-D62): one whole-episode command per trial, a
   // forward cruise on a heading within 15 degrees of the spawn's or, with stop_probability 0.15, a stand, judged by
   // command_tracking/v1's walk profile.
-  const walk = modelOf('compsognathus_longipes', 'robot').stages.find((stage) => stage.id === 'locomotion');
+  const walk = modelOf('compsognathus_longipes', 'robot').stages.find((stage) => stage.id === 'locomote');
   assert.equal(walk.advancement_gate.gate_kind, 'command_tracking/v1');
   assert.equal(walk.advancement_gate.profile, 'walk');
-  assert.match(walk.description, /follow a forward command with heading hold, and stand still on a zero command/);
-  const {description} = COMPSOGNATHUS.robot.studies.locomotion;
+  assert.match(walk.description, /follow a forward command, keeping its heading, and stand still on a zero command/);
+  const {description} = COMPSOGNATHUS.robot.studies.locomote;
   assert.match(description, /one command/);
   assert.match(description, /commanded speed, holding a heading close to the one it starts on/);
   assert.match(description, /about one trial in seven, stand still/);
@@ -85,13 +85,13 @@ test('the Compsognathus robot walk describes the command-driven walk it trains',
 });
 
 test('the Compsognathus push-recovery label describes the pushes both models get', () => {
-  // configs/compsognathus_longipes/{anatomical,robot}/recovery.toml: perturbation_direction = "uniform_horizontal"
+  // configs/compsognathus_longipes/{anatomical,robot}/recover.toml: perturbation_direction = "uniform_horizontal"
   // (environments/shared/perturbation.py draws each push's heading uniformly on the horizontal circle) and
   // perturbation_interval = 2.0 s; the robot page shows this species label.
-  const {description} = COMPSOGNATHUS.studies.recovery;
+  const {description} = COMPSOGNATHUS.studies.recover;
   assert.match(description, /random horizontal direction, about every two seconds/);
   assert.doesNotMatch(description, /sideways|fore-and-aft/);
-  assert.equal(studyLabel(COMPSOGNATHUS, 'robot', 'recovery').description, description);
+  assert.equal(studyLabel(COMPSOGNATHUS, 'robot', 'recover').description, description);
 });
 
 test('every robot model of the catalog has its own page text', () => {

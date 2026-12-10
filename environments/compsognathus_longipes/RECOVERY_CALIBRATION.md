@@ -1,7 +1,7 @@
 # Compsognathus push-recovery calibration
 
 This extension makes the anatomical and robot models runnable through the
-SB3 notebook's opt-in recovery stage. It calibrates finite horizontal pushes
+SB3 notebook's opt-in recover stage. It calibrates finite horizontal pushes
 and a physical recovery judge separately for the two plants. It does not
 establish that a trained policy has learned recovery, and it makes no hardware
 claim. The robot's head and tail remain fixed and unpowered.
@@ -37,14 +37,17 @@ states are the same), and so is the selected multiple on both models: 1.2 times 
 | Held-out fixed-brace successes / full horizon (of 40) | 4 / 12 (6 / 18) | 21 / 39 (15 / 40) |
 | Stress (1.25 x, 1.9 s) zero-command / fixed-brace successes (of 40) | 0 / 0 (0 / 0) | 3 / 4 (1 / 1) |
 
-The re-measured profiles carry no `restamp_history`: the robot's Phase C restamp and D-D33 identity
-migration (below) describe its earlier profile. Their `calibration_id`s end in `-2026-11-v4`
+The re-measured profiles carried no `restamp_history` until the D-D82 restamp (below): the robot's Phase C
+restamp and D-D33 identity migration (below) describe its earlier profile. Their `calibration_id`s end in `-2026-11-v4`
 (anatomical) and `-2026-11-v2` (robot), and their measurements are
 [data/recovery_calibration_anatomical_r4.json.gz](data/recovery_calibration_anatomical_r4.json.gz) and
 [data/recovery_calibration_robot_r2.json.gz](data/recovery_calibration_robot_r2.json.gz), each with its
 uncompressed digest in `provenance.measurement_uncompressed_sha256`; their recorded source hashes
-(`provenance.source_sha256`) match the committed files. The profile bytes changed, so every recovery
-freeze made before this revision is refused by the frozen identity check.
+(`provenance.source_sha256`) are those of the files measured, and each edit of a recorded source since is
+explained, with why the measured task is unchanged, by the test that pins it
+(`environments/shared/tests/test_assemble_recovery_profile.py`), D-D82's rename of `stance.toml` to
+`hold.toml` and its edits of comment, docstring and string tokens among them (below). The profile bytes
+changed, so every recover-gate freeze made before this revision is refused by the frozen identity check.
 
 ## Anatomical physics r3
 
@@ -62,15 +65,15 @@ The historical calibration records below refer to the earlier anatomy and the Re
 ## What is implemented
 
 - Both environments expose the shared deterministic push scheduler. Pushes
-  remain disabled in stance and locomotion.
-- Each manifest inserts semantic `recovery` after `stance`; legacy stages 1,
-  2, and 3 retain their meanings. Recovery remains a non-advancing pilot.
-- Recovery mirrors the stance environment except for five disturbance
+  remain disabled in the hold and locomote stages.
+- Each manifest inserts semantic `recover` after `hold`; legacy stages 1,
+  2, and 3 retain their meanings. The recover stage remains a non-advancing pilot.
+- The recover stage mirrors the hold stage's environment except for five disturbance
   settings. PPO uses the revised small-update recipe, a 3M-step experimental
   allowance, entropy decay to zero over 2M steps, and 100k-step transition
   warm-up. SAC retains its configured optimizer and notebook transition behavior.
 - The notebook supports PPO and SAC checkpoint inference, freezes the null
-  comparisons before recovery training, and saves per-episode and per-shove
+  comparisons before the recover stage trains, and saves per-episode and per-shove
   CSV evidence for the nulls and the evaluated policy.
 - Each model uses its own calibration JSON,
   `configs/<species>/<embodiment>/recovery_calibration.json`. The frozen evaluation
@@ -152,6 +155,25 @@ measurement at its current path, whose recorded content, source paths and
 source hashes are those of the layout before D-D33. The profile bytes
 changed, so every recovery freeze made before the migration is refused.
 
+### Restamp (D-D82)
+
+Decision D-D82 renamed the stage `recovery` to `recover` (`recover.toml`) and its gate kind
+`recovery_quality/v1` to `recover_quality/v1`. That moved both profiles' `task_sha256` (the recover stage's
+id enters its task fingerprint) and the gate kind their `capability_spec` records. It moved no physics digest
+and no push schedule. Both profiles were therefore **restamped**, not re-measured (decision 29 of the marine
+plan, D-C2's precedent):
+
+1. `capability_spec.gate_kind` was rewritten to `recover_quality/v1`.
+2. `python -m environments.shared.scripts.restamp_recovery_calibration --reason "…"` was run, which moved
+   `task_sha256` and recorded the reason in `restamp_history`: the stage id moved the task digest with the
+   task otherwise unchanged, and the gate kind is the same gate under its new name, thresholds unchanged.
+
+The quiet nulls, safe sets, selected multiple and every measured number are unchanged. The same change
+renamed the recorded `configs/compsognathus_longipes/<embodiment>/stance.toml` to `hold.toml` (its
+`[stage] name` and `gate_kind` renamed, its `[env]` unchanged) and edited comment, docstring and string
+tokens of recorded sources; the measured task is unchanged, and the test that pins them explains each one.
+The profile bytes changed, so every recover-gate freeze made before the restamp is refused.
+
 ## Disturbance definition
 
 The existing shared scheduler derives a nominal capture-velocity scale:
@@ -201,7 +223,7 @@ Zero action commands the authored home pose through position servos. It is
 a fixed-command **PD control baseline**, not an unpowered robot. A second
 fixed brace tests whether a modest static pose change explains the result.
 These controls calibrate task difficulty and a feasible reference posture;
-they do not replace an evaluation of a learned stance or recovery policy.
+they do not replace an evaluation of a learned hold or recover policy.
 
 The initial safe-set thresholds combine measured quiet variation with
 explicit engineering tolerance floors. They are provisional physical
@@ -296,7 +318,7 @@ The first condition requires at least 26 successes out of 40; the paired
 condition can demand more, depending on which episodes the null succeeds on.
 These targets have not been demonstrated by a trained Compsognathus policy.
 They are not copied from Tyrannosaurus rex's measured 0.30/0.20 thresholds.
-Both zero command and the frozen stance-derived brace are required paired
+Both zero command and the frozen hold-derived brace are required paired
 comparisons for Compsognathus. A fixed pose that merely beats zero command
 cannot pass by matching the brace; the policy must improve on both.
 The historical Tyrannosaurus rex gate retains its original single-null rule.
@@ -306,7 +328,7 @@ The historical Tyrannosaurus rex gate retains its original single-null rule.
 1. Use this revision in a fresh SB3 notebook runtime and set
    `SPECIES = "compsognathus_longipes"` and `EMBODIMENT` to `anatomical` or
    `robot`.
-2. Train or load a passing stance policy first. Preserve its policy and matching
+2. Train or load a passing hold policy first. Preserve its policy and matching
    VecNormalize checkpoint. Balance unit tests alone do not satisfy this step.
    Newly exposed, implicitly disabled push defaults preserve the exact task
    identity of existing Compsognathus quiet-stage checkpoints; changed task
@@ -314,26 +336,27 @@ The historical Tyrannosaurus rex gate retains its original single-null rule.
    Brace extraction requires the source policy to survive each two-second
    quiet reference rollout and occupy the safe set for at least 95% of
    samples after the one-second settling period. A mismatch stops before
-   recovery training and requires revisiting the reference calibration.
+   the recover stage trains and requires revisiting the reference calibration.
 3. Set `BEHAVIOR = "recover"` in the SB3 notebook's configuration cell
-   (`"stand"` before decision D-D35 of 2026-10-16, which gave recovery its own
-   label; `"stance"` trains the stance alone, and `"stand"`, its label until
-   decision D-D38 of 2026-10-18, is refused naming `"stance"`). The
-   chain loop trains stance → recovery (a certified stance in `RUN_DIR` or
-   `TRUNK_FROM` is reused rather than retrained), freezes the same-task null
-   panels before recovery trains, trains from the stance handoff, rolls the
-   selected recovery checkpoint over that frozen panel, and enforces the
-   recovery verdict (decision D-A11).
+   (`"stand"` before decision D-D35 of 2026-10-16, which gave the recover stage
+   its own label; `"hold"` trains the hold alone, and `"stance"`, its label
+   until decision D-D82, and `"stand"`, until decision D-D38 of 2026-10-18, are
+   refused naming `"hold"`). The chain loop trains hold → recover (a certified
+   hold in `RUN_DIR` or `TRUNK_FROM` is reused rather than retrained), freezes
+   the same-task null panels before the recover stage trains, trains from the
+   hold handoff, rolls the selected recover checkpoint over that frozen panel,
+   and enforces the recover verdict (decision D-A11).
 4. Inspect the gate verdict, episode/shove CSVs, and video together. A short
    smoke run may fail; it is not a qualification experiment. Repeat full runs
    with additional training seeds and evaluate different shove magnitudes
    and timing before claiming robustness outside the declared schedule.
 
-Recovery results join the run bundle. Locomotion still starts from stance;
-this pilot does not automatically replace its starting checkpoint. If the
-stance policy cannot occupy the measured reference posture, revisit the
-calibration before training recovery, and freeze a new experiment rather
-than changing the judge after seeing recovery results.
+The recover stage's results join the run bundle. The locomote stage still
+starts from the hold; this pilot does not automatically replace its starting
+checkpoint. If the hold policy cannot occupy the measured reference posture,
+revisit the calibration before training the recover stage, and freeze a new
+experiment rather than changing the judge after seeing the recover stage's
+results.
 
 ## Reproduction and validation
 
@@ -355,7 +378,7 @@ python -m environments.shared.scripts.calibrate_recovery \
 ```
 
 The tool measures one model per run (`--embodiment robot` for the robot) and
-serves any model whose stage graph has a recovery stage. The committed
+serves any model whose stage graph has a recover stage. The committed
 `data/recovery_calibration_v1.json` holds both models' rows from one run of
 the tool as it was before decision D-D33, and stays as recorded.
 
@@ -367,7 +390,7 @@ delay means the first judged sample after the pulse already met the safe
 set, not instantaneous physical recovery.
 
 Validation includes actual force/impulse tests, default-behavior regressions,
-PPO/SAC stance-to-recovery updates and checkpoint reloads, notebook execution,
+PPO/SAC hold-to-recover updates and checkpoint reloads, notebook execution,
 and refusal of missing, stale, tampered, or undersized calibration evidence.
 Full training and trained-policy qualification remain future experiments.
 
@@ -377,10 +400,10 @@ Full training and trained-policy qualification remain future experiments.
 into the runtime profile, by the rule both current profiles (and the anatomical
 r3 one) were built with: the quiet calibration's height reference and safe set;
 the selected multiple, which must be the first one meeting the selection rule
-and must already be the recovery stage's `perturbation_capture_velocity_multiple`;
+and must already be the recover stage's `perturbation_capture_velocity_multiple`;
 the push and control step of the zero-command held-out panel at that multiple;
-the recovery stage's committed `[env]` block and pre-registered
-`capability_spec`; the current plant identity and recovery task fingerprint
+the recover stage's committed `[env]` block and pre-registered
+`capability_spec`; the current plant identity and recover task fingerprint
 (the measurement's recorded MJCF hash must equal the file's); and the seed
 ranges, nominal recovery and dwell times and the measurement's uncompressed
 digest in `provenance`. Its module docstring lists every field.
@@ -399,11 +422,11 @@ The first command keeps the measurement as
 file of that name with other content is refused) and replaces the committed
 profile, without a `restamp_history`. Name a new `--artifact` and a new
 `--calibration-id` for every measurement: earlier measurements stay as
-recorded, and the frozen identity check refuses every recovery freeze made
+recorded, and the frozen identity check refuses every recover-gate freeze made
 from the old profile, whose bytes changed. `--check` exits non-zero when a
 committed profile no longer re-assembles from its measurement: wherever
 `load_recovery_calibration` would refuse it (a changed plant, task or
-recovery `[env]`), and wherever it was edited by hand.
+recover `[env]`), and wherever it was edited by hand.
 
 This check is stricter than the loader in one place: it compares the
 measurement's recorded MJCF bytes, while a restamp accepts any revision whose

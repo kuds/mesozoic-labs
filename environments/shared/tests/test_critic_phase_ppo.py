@@ -239,7 +239,7 @@ def test_the_training_env_refuses_an_env_it_cannot_phase():
 
 
 def test_the_tyrannosaurus_rex_env_s_counter_gates_and_horizon_through_create_vec_env():
-    """The real stance env through train_base.create_vec_env: k is the env's _step_count, settled turns 1 at the
+    """The real hold env through train_base.create_vec_env: k is the env's _step_count, settled turns 1 at the
     observation just before the first gated reward, and the horizon's truncation carries phase(1000)."""
     from environments.shared.config import load_all_stages
     from environments.shared.species_registry import get_species_config
@@ -646,11 +646,11 @@ def test_the_trainer_reads_the_switch_from_the_ppo_table():
     "switch, symmetric", [(False, False), (True, False), (True, True)], ids=["off", "on", "on-symmetric"]
 )
 def test_the_trainer_wires_the_switch_end_to_end(switch, symmetric, tmp_path, monkeypatch):
-    """train_base.train (the notebook's train_stage call) on the real T. rex stance stage, one tiny update: off, the
+    """train_base.train (the notebook's train_stage call) on the real T. rex hold stage, one tiny update: off, the
     stock VecNormalize, MlpPolicy and buffer and no record; on, the phase env, policy, buffer and record.  The
-    committed stance trains mirror-KL PPO with the mirrored critic (the r10 LTSB recipe, the stance-landing decision
-    of 2026-11-06), the configuration the phase-critic stance runs trained under: the symmetric case keeps it, and the
-    other two drop its four [ppo] symmetry keys to train stock PPO."""
+    committed hold stage trains mirror-KL PPO with the mirrored critic (the r10 LTSB recipe, the stance-landing
+    decision of 2026-11-06), the configuration the phase-critic hold runs trained under: the symmetric case keeps it,
+    and the other two drop its four [ppo] symmetry keys to train stock PPO."""
     import copy
 
     from environments.shared import train_base
@@ -661,7 +661,7 @@ def test_the_trainer_wires_the_switch_end_to_end(switch, symmetric, tmp_path, mo
 
     configs = copy.deepcopy(load_all_stages(TYRANNOSAURUS_REX))
     ppo = configs[1]["ppo_kwargs"]
-    assert ppo["symmetry"] == "mirror_kl" and ppo["symmetry_mirror_critic"] is True  # main's stance is mirror-KL
+    assert ppo["symmetry"] == "mirror_kl" and ppo["symmetry_mirror_critic"] is True  # main's hold is mirror-KL
     ppo.update(n_steps=64, batch_size=64, n_epochs=1)
     if switch:
         ppo["critic_phase"] = True

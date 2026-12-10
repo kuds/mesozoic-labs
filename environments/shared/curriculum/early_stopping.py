@@ -62,7 +62,7 @@ class EvalCollapseEarlyStopCallback(BaseCallback):  # type: ignore[misc]
     rather than reward, so unlike an absolute floor it survives a
     reward-function edit.
 
-    That premise is ``log_std_init = 0``. The trex stance recipe starts at
+    That premise is ``log_std_init = 0``. The trex hold recipe starts at
     ``log_std_init = -1.5`` since decision D-D27 (std 0.22). The first
     deterministic evaluation does not separate the starts -- it reads the
     policy's near-zero initial mean, which is the statue, at std 0.22, 0.37

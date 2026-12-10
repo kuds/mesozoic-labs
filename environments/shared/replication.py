@@ -39,7 +39,7 @@ sibling whose result bundle is ``complete``: the tool refuses to write into
 one (D-B8 as amended 2026-11-24), so such a sibling stays skipped.
 
 Some runs never count (the maintainer's stance-landing decision of 2026-11-06,
-:mod:`environments.shared.run_exclusions`): the r10 T. rex stance screen runs,
+:mod:`environments.shared.run_exclusions`): the r10 T. rex hold screen runs,
 trained on branch commits whose digests equal the landed recipe's.  A sibling
 that is one of them is skipped with the reason, and a run that is one of them
 counts no replicate at all, so its own record stays at this run alone.

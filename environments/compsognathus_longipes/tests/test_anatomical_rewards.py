@@ -1,4 +1,4 @@
-"""The anatomical Compsognathus's stance-quality reward terms (D-D26).
+"""The anatomical Compsognathus's hold-quality reward terms (D-D26).
 
 ``CompsognathusLongipesAnatomicalEnv`` adds reward kwargs on top of
 ``CompsognathusLongipesEnv``'s reward, every one inert at its default.  These tests
@@ -68,11 +68,11 @@ class _LinearAnatomicalEnv(CompsognathusLongipesEnv):
 
 
 def _stance_kwargs(**overrides):
-    return {**load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "stance")["env_kwargs"], **overrides}
+    return {**load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "hold")["env_kwargs"], **overrides}
 
 
 def _legacy_kwargs():
-    """The stance task with every new kwarg at its inert default."""
+    """The hold task with every new kwarg at its inert default."""
     names = set(inspect.signature(CompsognathusLongipesAnatomicalEnv).parameters) - set(
         inspect.signature(CompsognathusLongipesEnv).parameters
     )
@@ -442,7 +442,7 @@ def test_invalid_stance_terms_are_refused(bad):
 
 
 def test_the_robot_constructor_takes_none_of_the_anatomical_reward_terms():
-    """The stance-quality kwargs live on CompsognathusLongipesAnatomicalEnv alone, so the robot's constructor, and
+    """The hold-quality kwargs live on CompsognathusLongipesAnatomicalEnv alone, so the robot's constructor, and
     with it every robot task fingerprint, does not move with them.
 
     The four robot task digests this test once pinned (configs/digest_snapshot.generated.txt at 46e0b7c) moved

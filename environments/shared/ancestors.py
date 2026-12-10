@@ -42,7 +42,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    checkpoint, and its ``stage_config.json`` ``run`` block (a resume session
    included) records no load of
    a screen's checkpoint (by its digest, by a path inside a screen's run
-   folder or by a screen's run id) -- the r10 T. rex stance screen runs,
+   folder or by a screen's run id) -- the r10 T. rex hold screen runs,
    whose digests equal the landed
    recipe's, so rules 2-8 alone would accept them.  Evaluated right after
    rule 1 resolves the stage directory, so a followed record re-applies it
@@ -81,7 +81,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    ``stage_config.json`` run block, an ``initialize_next_stage`` load whose
    ``parent_checkpoint_sha256`` equals the digest of the checkpoint the
    caller resolved for the node's declared parent (``parent_model_sha256``),
-   so a certified walk is reused only on top of the very stance it was
+   so a certified locomote node is reused only on top of the very hold it was
    trained from; a root's candidate must not have entered from a parent at
    all (a ``resume_same_stage`` load is not a parent).  A same-stage resume
    of a node that entered from its parent keeps that edge in the run block
@@ -91,8 +91,8 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    only once its parent is;
 5. the handoff pair the directory selects NOW re-hashes to the verdict's
    digests, so a checkpoint rewritten after judging is refused;
-8. the evidence, for a node whose CURRENT gate is the six-heading stance
-   certificate (``stance_quality_heading/v1``, decision D-D32): the stage
+8. the evidence, for a node whose CURRENT gate is the six-heading hold
+   certificate (``hold_quality_heading/v1``, decision D-D32): the stage
    directory's ``stance_heading_report.json`` must be admitted by the
    judge's own checks (``reporting.gates.stance_heading_report_refusals``:
    bound to this gate, protocol, grid, certification seeds, measurement,
@@ -107,9 +107,9 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
 6. the checkpoint's recorded plant identity validates against the current
    plant with no legacy allowance.
 
-Trunks therefore compose on the command line: a run that reused stance and
-trained walk serves as a ``--trunk-from`` for both, and a run trunked from
-it names the run that certified stance as stance's ``parent_run_id`` — one
+Trunks therefore compose on the command line: a run that reused hold and
+trained locomote serves as a ``--trunk-from`` for both, and a run trunked from
+it names the run that certified hold as hold's ``parent_run_id`` — one
 machine-visible run directory away, never a copy of the checkpoint.  The
 record names the source by ABSOLUTE path (``source_run_dir`` and
 ``source_stage_dir`` are resolved when written, as the handoff paths are),
@@ -126,8 +126,8 @@ and ``--retrain-from <stage_id>`` (the notebook's ``RETRAIN_FROM``, decision
 D-A19) generalises that: the rule is consulted for the certified ancestors
 strictly above the named node, while the node and every descendant are
 trained in this run.  And it never treats the checkpoint hashes as replaceable by ids: two runs
-that both certified ``stance`` produced two different checkpoints, and a
-walk descends from exactly one of them.
+that both certified ``hold`` produced two different checkpoints, and a
+locomote node descends from exactly one of them.
 
 On reuse the child run records the ancestor under
 ``<run_dir>/ancestors/<stage_id>/``: ``ancestor.json`` plus verbatim copies

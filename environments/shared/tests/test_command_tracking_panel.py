@@ -56,7 +56,7 @@ from environments.shared.tests.stage_toml_helpers import replace_commands_table
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
-#: The design's walk command, as a stage TOML declares it.
+#: The design's locomote-stage command, as a stage TOML declares it.
 WALK_COMMANDS = """
 [commands]
 mode = "heading_and_speed"
@@ -77,13 +77,13 @@ HORIZON_STEPS = 300
 
 
 def _live_stage_config(tmp_path: Path) -> dict[str, Any]:
-    """T. rex's committed locomotion stage with its [commands] table replaced by WALK_COMMANDS, loaded from a copy in
+    """T. rex's committed locomote stage with its [commands] table replaced by WALK_COMMANDS, loaded from a copy in
     *tmp_path*."""
     directory = tmp_path / TYRANNOSAURUS_REX.species / TYRANNOSAURUS_REX.embodiment
     shutil.copytree(TYRANNOSAURUS_REX.path(REPOSITORY_ROOT / "configs"), directory)
-    path = directory / load_stage_manifest(TYRANNOSAURUS_REX).by_id("locomotion").config_file
+    path = directory / load_stage_manifest(TYRANNOSAURUS_REX).by_id("locomote").config_file
     replace_commands_table(path, WALK_COMMANDS)
-    config = load_stage_config(TYRANNOSAURUS_REX, "locomotion", config_path=str(path))
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote", config_path=str(path))
     config["env_kwargs"]["max_episode_steps"] = HORIZON_STEPS
     return config
 
@@ -247,16 +247,17 @@ class TestRoll:
         assert [episode.as_dict() for episode in again.episodes] == [episode.as_dict() for episode in rollout.episodes]
 
     def test_a_stage_without_a_live_command_is_refused(self, statue):
-        committed = load_stage_config(TYRANNOSAURUS_REX, "stance")
+        committed = load_stage_config(TYRANNOSAURUS_REX, "hold")
         assert committed["env_kwargs"].get("command_mode", "none") == "none"
         with pytest.raises(CommandPanelError, match='command_mode "none"'):
             roll_command_panel(TYRANNOSAURUS_REX, committed, predict=statue, thresholds=SMALL_WALK)
 
     def test_a_stage_without_the_kind_needs_explicit_thresholds(self, stage_config, statue):
-        """The live stage with another kind's [curriculum] (the stance's; the committed walk declares the kind)."""
+        """The live stage with another kind's [curriculum] (the hold stage's; the committed locomote stage declares the
+        kind)."""
         other = {
             **stage_config,
-            "curriculum_kwargs": load_stage_config(TYRANNOSAURUS_REX, "stance")["curriculum_kwargs"],
+            "curriculum_kwargs": load_stage_config(TYRANNOSAURUS_REX, "hold")["curriculum_kwargs"],
         }
         assert other["curriculum_kwargs"]["gate_kind"] != "command_tracking/v1"
         with pytest.raises(CommandPanelError, match="pass the thresholds"):

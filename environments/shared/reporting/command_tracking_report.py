@@ -30,8 +30,8 @@ final pair, the first two ranked on the in-training evaluation's reward.
 Under a live command the reward is a poor proxy for the gate: it mixes the
 tracking terms with every other term, and a checkpoint can earn more while
 settling fewer commands.  So a ``command_tracking/v1`` stage chooses its
-handoff by the gated statistic (:func:`choose_command_handoff`; the stance
-certificate and the recovery do too since decision D-D80,
+handoff by the gated statistic (:func:`choose_command_handoff`; the hold
+certificate and the recover stage do too since decision D-D80,
 ``reporting.handoff_choice``): each complete candidate is
 rolled on a SELECTION panel planned from ``constants.HANDOFF_SELECTION_SEED_START``,
 a seed block disjoint from the certification panel, and ranked by

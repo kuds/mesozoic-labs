@@ -1,9 +1,9 @@
-"""The stance and recovery handoffs chosen by the gated statistic (decision D-D80).
+"""The hold and recover handoffs chosen by the gated statistic (decision D-D80).
 
 ``reporting.handoff_choice`` rolls each candidate checkpoint (``robust_best_model``,
 ``best_model``, the final pair) on a selection panel disjoint from the
 certification panel and records the winner in ``models/handoff_choice.json``;
-the judges then refuse a stance certificate or a recovery panel whose handoff
+the judges then refuse a hold certificate or a recover panel whose handoff
 is not that recorded, current choice.  Here the rollouts are stubbed (the real
 grid is rolled in ``test_stance_heading_report.py`` and end to end in
 ``test_handoff_choice_training.py``), so the ranking, the record, the
@@ -62,7 +62,7 @@ def _pair(models: Path, name: str, content: str) -> None:
 
 def _models(tmp_path: Path) -> Path:
     """``robust_best_model`` and ``best_model`` one pair (the same bytes), and a different final pair."""
-    models = tmp_path / "01_stance" / "models"
+    models = tmp_path / "01_hold" / "models"
     _pair(models, "robust_best_model", "early")
     _pair(models, "best_model", "early")
     _pair(models, "stage1_final", "late")
@@ -108,7 +108,7 @@ class _GridStub:
         return {"seeds": seeds}, verdict
 
 
-# ── the stance selection key ─────────────────────────────────────────────────
+# ── the hold selection key ───────────────────────────────────────────────────
 
 
 def test_the_stance_key_ranks_a_pass_first_then_the_certifying_bound_then_the_headings():
@@ -135,7 +135,7 @@ def test_the_recovery_key_ranks_a_pass_first_then_the_success_bound_then_the_pai
     assert key(result(False, math.nan, None)) == (0.0, -math.inf, -math.inf)
 
 
-# ── the stance chooser ───────────────────────────────────────────────────────
+# ── the hold chooser ─────────────────────────────────────────────────────────
 
 
 def test_the_stance_choice_ranks_each_distinct_pair_once_on_its_selection_grid(tmp_path, monkeypatch):
@@ -173,7 +173,7 @@ def test_the_stance_choice_ranks_each_distinct_pair_once_on_its_selection_grid(t
 
 def test_a_single_distinct_pair_is_chosen_without_a_selection_grid(tmp_path, monkeypatch):
     """A stage that evaluated nothing has its final pair alone: that pair is the choice, and nothing is rolled."""
-    models = tmp_path / "01_stance" / "models"
+    models = tmp_path / "01_hold" / "models"
     _pair(models, "stage1_final", "late")
     stub = _GridStub({})
     monkeypatch.setattr(stance_report, "roll_stance_heading_grid", stub)
@@ -226,9 +226,9 @@ def test_a_stance_choice_on_the_certification_seeds_or_of_another_kind_is_refuse
         handoff_choice.choose_stance_heading_handoff(
             TYRANNOSAURUS_REX, 1, stage_config=_stance_config(), model_dir=models, seed_start=PUBLICATION_SEED_START + 1
         )
-    with pytest.raises(handoff_choice.HandoffChoiceError, match="not 'stance_quality_heading/v1'"):
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="not 'hold_quality_heading/v1'"):
         handoff_choice.choose_stance_heading_handoff(
-            TYRANNOSAURUS_REX, 1, stage_config=_stance_config(gate_kind="stance_quality/v2"), model_dir=models
+            TYRANNOSAURUS_REX, 1, stage_config=_stance_config(gate_kind="hold_quality/v2"), model_dir=models
         )
     assert stub.calls == [] and not (models / "handoff_choice.json").exists()
     assert (
@@ -254,11 +254,11 @@ def test_the_stance_grid_shares_its_statue_only_within_one_context():
         )
 
 
-# ── the recovery chooser ─────────────────────────────────────────────────────
+# ── the recover chooser ──────────────────────────────────────────────────────
 
 
 def _recovery_config() -> dict[str, Any]:
-    config = copy.deepcopy(load_stage_config(TYRANNOSAURUS_REX, "recovery"))
+    config = copy.deepcopy(load_stage_config(TYRANNOSAURUS_REX, "recover"))
     config["curriculum_kwargs"] = dict(RECOVERY_CURRICULUM)
     return config
 
@@ -286,7 +286,7 @@ def test_the_recovery_choice_judges_each_pair_against_the_nulls_rolled_on_its_se
     models = stage_dir / "models"
     _pair(models, "robust_best_model", "early")
     _pair(models, "best_model", "early")
-    _pair(models, "recovery_final", "late")
+    _pair(models, "recover_final", "late")
     seeds = _selection_seeds()
     rolled: list[Any] = []
 
@@ -296,49 +296,49 @@ def test_the_recovery_choice_judges_each_pair_against_the_nulls_rolled_on_its_se
             resolution,
             {
                 "robust_best_model": dict(zip(seeds, POLICY_PANEL)),  # 20/40: passes the frozen bars
-                "recovery_final": dict(zip(seeds, (True,) * 26 + (False,) * 14)),
+                "recover_final": dict(zip(seeds, (True,) * 26 + (False,) * 14)),
             },
         )
 
     monkeypatch.setattr(fz, "roll_recovery_selection", roll)
     record = handoff_choice.choose_recovery_handoff(
         TYRANNOSAURUS_REX,
-        "recovery",
+        "recover",
         stage_config=_recovery_config(),
         model_dir=models,
-        final_stem=models / "recovery_final",
+        final_stem=models / "recover_final",
     )
     assert rolled == [
         (
             stage_dir,
-            ["robust_best_model", "recovery_final"],
+            ["robust_best_model", "recover_final"],
             {
                 "model_id": TYRANNOSAURUS_REX,
-                "stage": "recovery",
+                "stage": "recover",
                 "seed_start": HANDOFF_SELECTION_SEED_START,
                 "algorithm": "ppo",
             },
         )
     ]
-    assert record is not None and record["selected"] == "recovery_final"
+    assert record is not None and record["selected"] == "recover_final"
     assert record["resolution_sha256"] == resolution["resolution_sha256"]
     assert record["plan"]["seeds"] == seeds and record["plan"]["null_successes"] == {"zero_action": 0}
     by_name = {entry["name"]: entry for entry in record["candidates"]}
-    assert by_name["robust_best_model"]["passed"] is by_name["recovery_final"]["passed"] is True
+    assert by_name["robust_best_model"]["passed"] is by_name["recover_final"]["passed"] is True
     assert (
-        by_name["recovery_final"]["n_successes"] == 26 and by_name["best_model"]["same_pair_as"] == "robust_best_model"
+        by_name["recover_final"]["n_successes"] == 26 and by_name["best_model"]["same_pair_as"] == "robust_best_model"
     )
     assert record["rule"] == handoff_choice.RECOVERY_SELECTION_RULE and record["algorithm"] == "ppo"
-    assert select_handoff_checkpoint(models)[0] == "recovery_final"
+    assert select_handoff_checkpoint(models)[0] == "recover_final"
     # A SAC stage loads its candidates as SAC, as its certification panel loads the handoff.
     (models / "handoff_choice.json").unlink()
     rolled.clear()
     sac = handoff_choice.choose_recovery_handoff(
         TYRANNOSAURUS_REX,
-        "recovery",
+        "recover",
         stage_config=_recovery_config(),
         model_dir=models,
-        final_stem=models / "recovery_final",
+        final_stem=models / "recover_final",
         algorithm="sac",
     )
     assert rolled[0][2]["algorithm"] == "sac" and sac is not None and sac["algorithm"] == "sac"
@@ -351,7 +351,7 @@ def test_ensure_handoff_choice_passes_the_stages_algorithm(tmp_path, monkeypatch
     monkeypatch.setattr(handoff_choice, "choose_handoff", lambda *a, **k: seen.append(k.get("algorithm")))
     stage_artifacts.ensure_handoff_choice(
         model_id=TYRANNOSAURUS_REX,
-        stage="recovery",
+        stage="recover",
         stage_config=_recovery_config(),
         model_dir=stage_dir / "models",
         algorithm="sac",
@@ -363,7 +363,7 @@ def test_two_saves_of_one_policy_are_one_pair_whatever_their_save_times(tmp_path
     """SB3 stamps each archive member with its save time: identical members are one pair, rolled once."""
     import zipfile
 
-    models = tmp_path / "01_stance" / "models"
+    models = tmp_path / "01_hold" / "models"
     models.mkdir(parents=True)
     for name, stamp in (("robust_best_model", (2026, 11, 28, 20, 0, 0)), ("best_model", (2026, 11, 28, 20, 0, 4))):
         with zipfile.ZipFile(models / f"{name}.zip", "w") as archive:
@@ -387,20 +387,21 @@ def test_two_saves_of_one_policy_are_one_pair_whatever_their_save_times(tmp_path
 
 
 def test_widening_requires_a_current_choice_on_every_choosing_kind(tmp_path):
-    """A stance parent with no record (certified before D-D80) is refused, as its judge refuses it; a current record
-    is followed; a record that no longer ranks the stage's pairs refuses; a walk's choice is required as before."""
+    """A hold parent with no record (certified before D-D80) is refused, as its judge refuses it; a current record
+    is followed; a record that no longer ranks the stage's pairs refuses; a locomote stage's choice is required as
+    before."""
     from environments.shared.scripts.widen_checkpoint import WidenError, _refuse_unchosen_command_handoff
 
     stance = {"curriculum": dict(HEADING_CURRICULUM)}
     handoff_pair(tmp_path)
-    with pytest.raises(WidenError, match="stance_quality_heading/v1 stage.*there is none"):
+    with pytest.raises(WidenError, match="hold_quality_heading/v1 stage.*there is none"):
         _refuse_unchosen_command_handoff(tmp_path, stance)
     heading_choice(tmp_path)
     _refuse_unchosen_command_handoff(tmp_path, stance)  # a valid, current record
     _pair(tmp_path / "models", "stage1_final", "late")
-    with pytest.raises(WidenError, match="stance_quality_heading/v1 stage.*no longer|cannot be honored"):
+    with pytest.raises(WidenError, match="hold_quality_heading/v1 stage.*no longer|cannot be honored"):
         _refuse_unchosen_command_handoff(tmp_path, stance)
-    walk = tmp_path / "walk"
+    walk = tmp_path / "locomote"
     handoff_pair(walk)
     with pytest.raises(WidenError, match="there is none"):
         _refuse_unchosen_command_handoff(walk, {"curriculum": {"gate_kind": "command_tracking/v1"}})
@@ -503,7 +504,7 @@ def test_a_required_brace_without_its_recorded_action_is_refused(tmp_path, monke
     with pytest.raises(GateResolutionError, match="no brace held_action"):
         fz.roll_recovery_selection(
             stage_dir,
-            [("robust_best_model", "a.zip", "a.pkl"), ("recovery_final", "b.zip", "b.pkl")],
+            [("robust_best_model", "a.zip", "a.pkl"), ("recover_final", "b.zip", "b.pkl")],
             model_id=TYRANNOSAURUS_REX,
             seed_start=HANDOFF_SELECTION_SEED_START,
         )
@@ -566,7 +567,7 @@ def _recovery_judge(stage_dir: Path, curriculum: dict[str, Any] | None = None) -
     return evaluate_stage_gate(
         dict(RECOVERY_CURRICULUM if curriculum is None else curriculum),
         {},
-        stage="recovery",
+        stage="recover",
         stage_dir=stage_dir,
         recovery_successes_by_seed=_successes_by_seed(),
     )
@@ -591,7 +592,7 @@ def test_the_recovery_judge_refuses_a_choice_under_another_resolution_or_on_the_
             stage_dir,
             RECOVERY_CURRICULUM,
             model_id=TYRANNOSAURUS_REX,
-            stage="recovery",
+            stage="recover",
             task_sha256=TASK_SHA256,
             episodes=len(POLICY_PANEL),
             **kwargs,
@@ -684,7 +685,7 @@ def test_a_recovery_stage_with_no_frozen_resolution_is_not_chosen(tmp_path, monk
     assert (
         stage_artifacts.ensure_handoff_choice(
             model_id=TYRANNOSAURUS_REX,
-            stage="recovery",
+            stage="recover",
             stage_config=_recovery_config(),
             model_dir=stage_dir / "models",
         )

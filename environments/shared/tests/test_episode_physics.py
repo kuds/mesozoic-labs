@@ -484,9 +484,9 @@ def test_a_species_edit_after_its_constructor_is_part_of_the_nominal_plant():
 
 
 def test_pushes_stay_in_newtons_of_the_nominal_plant():
-    """On the Compsognathus robot's recovery stage the derived push force and the perturbation manifest are the off
+    """On the Compsognathus robot's recover stage the derived push force and the perturbation manifest are the off
     env's, and every pushed step writes the same force."""
-    recovery = dict(load_stage_config(ROBOT, "recovery")["env_kwargs"])
+    recovery = dict(load_stage_config(ROBOT, "recover")["env_kwargs"])
     on = _randomized(ROBOT, recovery, **_all_ranges(ROBOT))
     off = species_registry.env_class(ROBOT)(**recovery)
     try:
@@ -1597,7 +1597,7 @@ def test_a_committed_stage_carries_the_keys_and_the_section_only_where_it_opts_i
 def test_the_section_is_absent_while_the_committed_classes_take_no_key():
     fingerprint = compute_task_fingerprint(
         model_id=ROBOT,
-        stage="stance",
+        stage="hold",
         backend="stable-baselines3",
         env_kwargs={"alive_bonus": 1.0},
         plant_identity=None,
@@ -1610,14 +1610,14 @@ def test_the_section_carries_the_tag_while_a_key_is_live_and_names_what_moved(op
     """Any live key writes the section and hashes every live key; the off keys are carved out, so an opted-in class
     keeps the committed task; a changed range names env, switching on or off names env and episode_physics, a tag
     bump names episode_physics alone."""
-    stance = load_stage_config(ROBOT, "stance")["env_kwargs"]
+    stance = load_stage_config(ROBOT, "hold")["env_kwargs"]
 
     def fingerprint(**ranges):
-        return stage_task_fingerprint(ROBOT, "stance", env_kwargs={**stance, **ranges}, plant_identity=opted_in_robot)
+        return stage_task_fingerprint(ROBOT, "hold", env_kwargs={**stance, **ranges}, plant_identity=opted_in_robot)
 
     off = fingerprint()
     assert "episode_physics" not in off and not set(EPISODE_PHYSICS_ENV_KEYS) & set(off["env"])
-    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "stance", plant_identity=opted_in_robot)["task_sha256"]
+    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "hold", plant_identity=opted_in_robot)["task_sha256"]
     for key in EPISODE_PHYSICS_ENV_KEYS:
         one = fingerprint(**{key: ROBOT_RANGES[key]})
         assert one["episode_physics"] == {"implementation": EPISODE_PHYSICS_IMPLEMENTATION}
@@ -1647,7 +1647,7 @@ def test_an_existing_species_opting_in_keeps_every_committed_robot_stage_digest(
     golden = (REPOSITORY_ROOT / "configs" / "digest_snapshot.generated.txt").read_text(encoding="utf-8").splitlines()
     prefix = f"stage\t{ROBOT.species}\t{ROBOT.embodiment}\t"
     committed = [line for line in golden if line.startswith(prefix)]
-    assert out.errors == 0 and len(committed) == 21  # stance, recovery and locomotion, 7 lines each
+    assert out.errors == 0 and len(committed) == 21  # hold, recover and locomote, 7 lines each
     assert out.kept == committed
 
 

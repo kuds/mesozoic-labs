@@ -2,7 +2,7 @@
 
 TREX_REVIEW_2026_08 §3.1 (F1/F2): ``CurriculumManager.should_advance`` and the
 JAX ``check_stage_gate`` both treated the reward-and-length evaluator as the
-fall-through for every non-stance kind.  A schema-valid ``recovery_quality/v1``
+fall-through for every non-hold kind.  A schema-valid ``recover_quality/v1``
 stage therefore advanced on reward alone under ``StageThreshold``'s permissive
 defaults (``min_avg_reward = -inf``) on SB3, and on JAX either crashed on a
 missing threshold key after the stage's whole budget or advanced on its
@@ -24,12 +24,12 @@ from environments.shared.curriculum import CurriculumManager, thresholds_from_co
 from environments.shared.curriculum.gate_schema import GATE_SCHEMA_VERSION, GateSchemaError
 from environments.shared.model_id import ModelId
 
-#: A schema-valid recovery gate declaration.  Threshold values are stand-ins:
+#: A schema-valid recover gate declaration.  Threshold values are stand-ins:
 #: they are irrelevant here because the dispatch must refuse before reading
 #: any of them — the real ones land with the P3/P5 calibration.
 _RECOVERY = {
     "gate_schema_version": GATE_SCHEMA_VERSION,
-    "gate_kind": "recovery_quality/v1",
+    "gate_kind": "recover_quality/v1",
     "min_recovery_success_lcb": 0.70,
     "recovery_t_recover_steps": 66,
     "recovery_dwell_steps": 66,
@@ -88,17 +88,17 @@ class TestManagerRefusesUnevaluatableKinds:
     """F1: the SB3 advancement engine must fail closed, not fall through."""
 
     def test_recovery_quality_never_advances_on_sky_high_reward(self):
-        mgr = _manager("recovery_quality/v1")
+        mgr = _manager("recover_quality/v1")
         for _ in range(5):
             assert not mgr.should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
         # The refusal must not even count toward the consecutive-pass streak.
         assert mgr.summary()["consecutive_passes"][1] == 0
 
     def test_the_refusal_is_logged_naming_the_kind(self, caplog):
-        mgr = _manager("recovery_quality/v1")
+        mgr = _manager("recover_quality/v1")
         with caplog.at_level(logging.ERROR, logger="environments.shared.curriculum.manager"):
             assert not mgr.should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
-        assert "recovery_quality/v1" in caplog.text
+        assert "recover_quality/v1" in caplog.text
         assert "cannot evaluate" in caplog.text
 
     def test_a_made_up_kind_also_refuses(self):
@@ -116,16 +116,16 @@ class TestManagerRefusesUnevaluatableKinds:
         assert "decision D-D59" in caplog.text
 
     def test_a_schema_valid_recovery_config_still_refuses_end_to_end(self):
-        """The exact F1 scenario: P5 flips a config's gate kind to recovery.
+        """The exact F1 scenario: P5 flips a config's gate kind to the recover gate's.
 
-        The schema validates it (recovery_quality/v1 is a known kind with its
+        The schema validates it (recover_quality/v1 is a known kind with its
         required fields present), ``thresholds_from_configs`` carries the kind
         onto the threshold, and the manager must then refuse to advance rather
         than evaluate the reward gate its defaults would trivially pass.
         """
         configs = {1: {"curriculum_kwargs": dict(_RECOVERY, min_eval_episodes=1, required_consecutive=1)}}
         thresholds = thresholds_from_configs(configs, advancement_enabled=True)
-        assert thresholds[1]["gate_kind"] == "recovery_quality/v1"
+        assert thresholds[1]["gate_kind"] == "recover_quality/v1"
 
         mgr = CurriculumManager(
             model_id=ModelId("velociraptor_mongoliensis", "anatomical"), stage_thresholds=thresholds
@@ -270,12 +270,13 @@ class TestRetiredTaskSuccessGateFailsClosed:
 class TestRenamedGateNamesFailClosed:
     """A renamed gate kind or ``[curriculum]`` key (``gate_schema.RENAMED_GATE_KINDS`` and
     ``RENAMED_CURRICULUM_KEYS``) is refused by every reader that refuses a removed one, naming its replacement:
-    no reader accepts both names (decision D-D82 (5) and (6)).  Nothing is renamed before the rename itself, so
-    synthetic names are entered, each renamed to a registered one."""
+    no reader accepts both names (decision D-D82 (5) and (6)).  The kind cases read the real table, which decision
+    D-D82 filled (``stance_quality/v1`` was renamed ``hold_quality/v1``); no ``[curriculum]`` key is renamed before
+    that decision's third PR, so a synthetic key is entered, renamed to a registered one."""
 
     KIND_MESSAGE = (
-        "gate_kind 'old_none/v1' was renamed to 'none/v1' (decision D-T1); use 'none/v1' (no reader accepts both "
-        "names, so a frozen record declaring the old one cannot be re-judged: retrain the stage)"
+        "gate_kind 'stance_quality/v1' was renamed to 'hold_quality/v1' (decision D-D82); use 'hold_quality/v1' (no "
+        "reader accepts both names, so a frozen record declaring the old one cannot be re-judged: retrain the stage)"
     )
     KEY_MESSAGE = (
         "[curriculum] key 'old_min_avg_reward' was renamed to 'min_avg_reward' (decision D-T1); use "
@@ -285,16 +286,15 @@ class TestRenamedGateNamesFailClosed:
 
     @pytest.fixture(autouse=True)
     def _rename_synthetic_names(self, monkeypatch):
-        from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, RENAMED_GATE_KINDS
+        from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS
 
-        monkeypatch.setitem(RENAMED_GATE_KINDS, "old_none/v1", ("none/v1", "D-T1"))
         monkeypatch.setitem(RENAMED_CURRICULUM_KEYS, "old_min_avg_reward", ("min_avg_reward", "D-T1"))
 
     def test_every_reader_refuses_a_renamed_kind_naming_its_replacement(self, tmp_path, caplog):
         from environments.shared.curriculum.gate_schema import validate_gate_config
         from environments.shared.reporting import evaluate_recorded_gate, evaluate_stage_gate
 
-        block = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "old_none/v1"}
+        block = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "stance_quality/v1"}
         with pytest.raises(GateSchemaError) as caught:
             validate_gate_config(1, dict(block), advancement_enabled=True)
         assert str(caught.value) == f"stage 1: {self.KIND_MESSAGE}."
@@ -307,7 +307,7 @@ class TestRenamedGateNamesFailClosed:
         evaluations = [{"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 30}] * 5
         assert evaluate_recorded_gate(dict(block, required_consecutive=1), evaluations) is None
         # A threshold built by hand past the schema still refuses, naming the rename.
-        mgr = _manager("old_none/v1")
+        mgr = _manager("stance_quality/v1")
         with caplog.at_level(logging.ERROR, logger="environments.shared.curriculum.manager"):
             for _ in range(3):
                 assert not mgr.should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
@@ -332,11 +332,11 @@ class TestRenamedGateNamesFailClosed:
                 "old_min_avg_reward": 1.0,
                 "min_success_rate": 0.5,
                 "legacy_min_eval_episodes": 30,
-                "gate_kind": "old_none/v1",
+                "gate_kind": "stance_quality/v1",
             }
         )
         assert [message.split(" was ", 1)[0] for message in messages] == [
-            "gate_kind 'old_none/v1'",
+            "gate_kind 'stance_quality/v1'",
             "[curriculum] key 'legacy_min_eval_episodes'",
             "[curriculum] key 'min_success_rate'",
             "[curriculum] key 'old_min_avg_reward'",
@@ -374,12 +374,12 @@ class TestRenamedGateNamesFailClosed:
 
 
 class TestStanceV2GateIsConsulted:
-    """Plan §8 invariant 10 for ``stance_quality/v2`` (decision D-D23): fail-closed in every dispatch.
+    """Plan §8 invariant 10 for ``hold_quality/v2`` (decision D-D23): fail-closed in every dispatch.
 
     Registering the kind without its arms would route a v2 stage to the
     reward conjunction at JUDGE and to the generic arm of the recorded-gate
     reader, both of which certify on ``min_avg_reward`` -- the rail the
-    statue clears -- and, naively wired into the v1 stance arm, would accept
+    statue clears -- and, naively wired into the v1 hold arm, would accept
     a v1-scored report labelled v2.  These pin that the manager refuses it,
     that the judge's v2 arm is what is consulted (before the reward return,
     and down to the binomial bound), and that the substitutes are refused.
@@ -392,19 +392,19 @@ class TestStanceV2GateIsConsulted:
         return dict(V2_CURRICULUM)
 
     def test_the_manager_never_advances_on_sky_high_reward(self, caplog):
-        mgr = _manager("stance_quality/v2")
+        mgr = _manager("hold_quality/v2")
         with caplog.at_level(logging.ERROR, logger="environments.shared.curriculum.manager"):
             for _ in range(5):
                 assert not mgr.should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
         assert mgr.summary()["consecutive_passes"][1] == 0
-        assert "stance_quality/v2" in caplog.text and "cannot evaluate" in caplog.text
+        assert "hold_quality/v2" in caplog.text and "cannot evaluate" in caplog.text
         assert "handoff pair" in caplog.text and "3042-3081" in caplog.text
 
     def test_a_schema_valid_v2_config_still_refuses_end_to_end(self):
         thresholds = thresholds_from_configs(
             {1: {"curriculum_kwargs": dict(self._curriculum(), required_consecutive=1)}}
         )
-        assert thresholds[1]["gate_kind"] == "stance_quality/v2"
+        assert thresholds[1]["gate_kind"] == "hold_quality/v2"
         mgr = CurriculumManager(
             model_id=ModelId("velociraptor_mongoliensis", "anatomical"), stage_thresholds=thresholds
         )
@@ -415,7 +415,7 @@ class TestStanceV2GateIsConsulted:
         from environments.shared.curriculum.manager import CurriculumManager as Manager
 
         monkeypatch.setattr(Manager, "_stance_gate_passes", lambda *a, **k: pytest.fail("v1 arm consulted"))
-        assert not _manager("stance_quality/v2").should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
+        assert not _manager("hold_quality/v2").should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
 
     def test_the_recorded_history_reader_never_reads_reward_for_v2(self):
         from environments.shared.reporting import evaluate_recorded_gate
@@ -447,8 +447,8 @@ class TestStanceV2GateIsConsulted:
 
         assert judge(report) == (True, [])
         assert judge(None)[0] is False
-        v1_scored = {**report, "scored_gate_kind": "stance_quality/v1"}
-        assert any("was scored by 'stance_quality/v1'" in f for f in judge(v1_scored)[1])
+        v1_scored = {**report, "scored_gate_kind": "hold_quality/v1"}
+        assert any("was scored by 'hold_quality/v1'" in f for f in judge(v1_scored)[1])
         assert any("scored under other thresholds" in f for f in judge(report, min_all_feet_support=0.99)[1])
         (tmp_path / "models" / "robust_best_model.zip").write_bytes(b"another checkpoint")
         assert any("not the handoff robust_best_model's" in f for f in judge(report)[1])
@@ -544,7 +544,7 @@ class TestStanceV2GateIsConsulted:
 
 
 class TestStanceHeadingGateIsConsulted:
-    """Plan §8 invariant 10 for the six-heading certificate (``stance_quality_heading/v1``, decision D-D32).
+    """Plan §8 invariant 10 for the six-heading certificate (``hold_quality_heading/v1``, decision D-D32).
 
     Registered without its arms, the kind would fall to the closed refusal
     at JUDGE (fail-closed, but never certifiable), to the generic arm of the
@@ -562,18 +562,18 @@ class TestStanceHeadingGateIsConsulted:
         return dict(HEADING_CURRICULUM)
 
     def test_the_manager_never_advances_on_sky_high_reward(self, caplog):
-        mgr = _manager("stance_quality_heading/v1")
+        mgr = _manager("hold_quality_heading/v1")
         with caplog.at_level(logging.ERROR, logger="environments.shared.curriculum.manager"):
             for _ in range(5):
                 assert not mgr.should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
         assert mgr.summary()["consecutive_passes"][1] == 0
-        assert "stance_quality_heading/v1" in caplog.text and "cannot evaluate" in caplog.text
+        assert "hold_quality_heading/v1" in caplog.text and "cannot evaluate" in caplog.text
 
     def test_a_schema_valid_heading_config_still_refuses_end_to_end(self):
         thresholds = thresholds_from_configs(
             {1: {"curriculum_kwargs": dict(self._curriculum(), required_consecutive=1)}}
         )
-        assert thresholds[1]["gate_kind"] == "stance_quality_heading/v1"
+        assert thresholds[1]["gate_kind"] == "hold_quality_heading/v1"
         mgr = CurriculumManager(
             model_id=ModelId("velociraptor_mongoliensis", "anatomical"), stage_thresholds=thresholds
         )
@@ -669,7 +669,8 @@ class TestCommandTrackingGateIsConsulted:
         return dict(WALK_CURRICULUM)
 
     def test_the_manager_never_advances_on_sky_high_reward(self, caplog):
-        """The normal path of every walk: refused at every evaluation, said once per stage at INFO, never an ERROR."""
+        """The normal path of every locomote stage: refused at every evaluation, said once per stage at INFO, never an
+        ERROR."""
         mgr = _manager("command_tracking/v1")
         with caplog.at_level(logging.DEBUG, logger="environments.shared.curriculum.manager"):
             for _ in range(5):

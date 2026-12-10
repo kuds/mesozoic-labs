@@ -49,7 +49,7 @@ from .result_bundle_helpers import _complete_bundle, _snapshot_files
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 MANIFEST = load_stage_manifest(TYRANNOSAURUS_REX)
-STANCE, RECOVERY, LOCOMOTION = (MANIFEST.by_id(node) for node in ("stance", "recovery", "locomotion"))
+STANCE, RECOVERY, LOCOMOTION = (MANIFEST.by_id(node) for node in ("hold", "recover", "locomote"))
 WALK = (STANCE, LOCOMOTION)
 FRESH = "20260924_120000"
 
@@ -121,7 +121,7 @@ class TestCompleteRunSession:
             run_dir = tmp_path / status
             _marker(run_dir, status)
             _judged(run_dir, STANCE)
-            _session(run_dir)  # locomotion trains into it: the writer rebuilds over this marker
+            _session(run_dir)  # the locomote node trains into it: the writer rebuilds over this marker
 
     def test_a_reuse_only_session_passes(self, tmp_path):
         _marker(tmp_path, "complete")
@@ -150,7 +150,7 @@ class TestCompleteRunSession:
             _session(run_dir)
         message = str(excinfo.value)
         assert "whose result bundle is complete" in message
-        assert "would judge or train 'locomotion' here" in message and "'stance'" not in message
+        assert "would judge or train 'locomote' here" in message and "'hold'" not in message
         assert f'RUN_ID = "{FRESH}"' in message and 'TRUNK_FROM = "20260920_010912"' in message
         assert "Nothing has been trained or written" in message
         assert _snapshot_files(run_dir) == before
@@ -158,7 +158,7 @@ class TestCompleteRunSession:
     def test_retrain_from_is_refused_on_a_complete_run(self, tmp_path):
         _marker(tmp_path, "complete")
         _judged(tmp_path, STANCE, LOCOMOTION)
-        with pytest.raises(ResultBundleError, match="RETRAIN_FROM = 'locomotion'.*keep RETRAIN_FROM in the fresh run"):
+        with pytest.raises(ResultBundleError, match="RETRAIN_FROM = 'locomote'.*keep RETRAIN_FROM in the fresh run"):
             _session(tmp_path, retrain_from=LOCOMOTION)
 
     @pytest.mark.parametrize("content", ["final pair", "periodic checkpoints only", "empty directory"])
@@ -174,7 +174,7 @@ class TestCompleteRunSession:
             (models / "stage2_100000_steps.zip").write_bytes(b"zip")
         assert complete_run_writes(
             tmp_path, model_id=TYRANNOSAURUS_REX, chain=WALK, target=LOCOMOTION, trunk_dir=None
-        ) == ("locomotion",)
+        ) == ("locomote",)
 
     def test_a_verdict_outside_the_loop_directory_does_not_count(self, tmp_path):
         """The loop judges and trains only stage_dirname's directory: a legacy stage1/ verdict is refused."""
@@ -184,7 +184,7 @@ class TestCompleteRunSession:
         _judged(tmp_path, LOCOMOTION)
         assert complete_run_writes(
             tmp_path, model_id=TYRANNOSAURUS_REX, chain=WALK, target=LOCOMOTION, trunk_dir=None
-        ) == ("stance",)
+        ) == ("hold",)
 
     def test_an_ancestor_record_stands_in_only_for_a_non_target_node_with_a_trunk(self, tmp_path):
         _marker(tmp_path, "complete")
@@ -203,7 +203,7 @@ class TestCompleteRunSession:
         )
         assert complete_run_writes(
             tmp_path, model_id=TYRANNOSAURUS_REX, chain=WALK, target=LOCOMOTION, trunk_dir=None
-        ) == ("stance",)
+        ) == ("hold",)
         # The target is looked for in this run only: a record never stands in for it.
         target_only = tmp_path / "target-recorded"
         _marker(target_only, "complete")
@@ -211,7 +211,7 @@ class TestCompleteRunSession:
         _recorded(target_only, LOCOMOTION)
         assert complete_run_writes(
             target_only, model_id=TYRANNOSAURUS_REX, chain=WALK, target=LOCOMOTION, trunk_dir=trunk
-        ) == ("locomotion",)
+        ) == ("locomote",)
 
     def test_a_record_with_a_stage_directory_beside_it_does_not_stand_in(self, tmp_path):
         """A stage directory without a verdict is what the loop judges or trains into when the trunk does not cover
@@ -227,7 +227,7 @@ class TestCompleteRunSession:
             chain=WALK,
             target=LOCOMOTION,
             trunk_dir=trunk,
-        ) == ("stance",)
+        ) == ("hold",)
 
     def test_an_unreadable_marker_refuses(self, tmp_path):
         (tmp_path / DEFAULT_MANIFEST_NAME).write_text("{truncated")
@@ -276,8 +276,8 @@ class TestWidenedRoot:
         trained = tmp_path / stage_dirname(TYRANNOSAURUS_REX, LOCOMOTION.reference)
         trained.mkdir()
         (trained / "stage_config.json").write_text(json.dumps({"run": {"seed": 7}}))
-        (tmp_path / "02_recovery").mkdir()
-        (tmp_path / "02_recovery" / "stage_config.json").write_text("{unreadable")
+        (tmp_path / "02_recover").mkdir()
+        (tmp_path / "02_recover" / "stage_config.json").write_text("{unreadable")
         refuse_widened_seed_mismatch(tmp_path, seed=42)
 
     def test_the_key_is_the_one_the_widen_tool_writes(self):
@@ -294,7 +294,7 @@ class TestWidenedRoot:
             message = str(excinfo.value)
             assert "records training_seed 42" in message and "keeps that run's seed 44" in message
             assert "no SEED fixes this run" in message
-            assert "--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_stance" in message
+            assert "--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold" in message
         assert _snapshot_files(tmp_path) == before
         # A provenance minted under the parent's seed is the normal re-entry: only SEED is checked.
         (tmp_path / DEFAULT_PROVENANCE_NAME).write_text(json.dumps({"training_seed": 44}))
@@ -416,7 +416,7 @@ class TestTrunkOtherThanRecorded:
         message = str(excinfo.value)
         shown = str((tmp_path / "elsewhere" / "A").resolve()) if session == "elsewhere" else session
         assert f'Resuming 2 under TRUNK_FROM = "{shown}" is refused before anything is trained' in message
-        assert "this run's ancestor records ('recovery', 'stance') were reused through TRUNK_FROM = \"A\"" in message
+        assert "this run's ancestor records ('hold', 'recover') were reused through TRUNK_FROM = \"A\"" in message
         assert 'Set TRUNK_FROM = "A" in the configuration cell and re-run sections 2-3, then this cell.' in message
         assert _snapshot_files(run_dir) == before
 
@@ -463,11 +463,9 @@ class TestTrunkOtherThanRecorded:
             with pytest.raises(ResultBundleError) as excinfo:
                 self._check(run_dir, log_dir, log_dir / "A")
             message = str(excinfo.value)
-            assert (
-                "Resuming 2 is refused before anything is trained: this run holds 'locomotion' as a reused" in message
-            )
+            assert "Resuming 2 is refused before anything is trained: this run holds 'locomote' as a reused" in message
             assert "that record stays the node in this run" in message and "would never be judged" in message
-            assert "Train 'locomotion' again in a fresh RUN_ID, with TRUNK_FROM naming this run" in message
+            assert "Train 'locomote' again in a fresh RUN_ID, with TRUNK_FROM naming this run" in message
             assert _snapshot_files(run_dir) == before
         # Another node of the same run, or no node (a session-level check), is not that refusal.
         self._check(run_dir, log_dir, log_dir / "A", resumed=RECOVERY)
@@ -569,7 +567,7 @@ class TestUnjudgedStageDir:
         before = _snapshot_files(tmp_path)
         with pytest.raises(
             ResultBundleError,
-            match=r"widened from run '20260815_205206' .*already holds 'stance' as a reused ancestor.*new run id",
+            match=r"widened from run '20260815_205206' .*already holds 'hold' as a reused ancestor.*new run id",
         ):
             unjudged_stage_dir(tmp_path, model_id=TYRANNOSAURUS_REX, entry=STANCE)
         assert _snapshot_files(tmp_path) == before
@@ -629,7 +627,7 @@ class TestJudgingOffTheResolvedParent:
         )
         self._passes(locomotion, LOCOMOTION, SHA_A)
         message = self._refused(locomotion, LOCOMOTION, SHA_C)
-        assert f"descends from 'stance' checkpoint {SHA_A}, not the {SHA_C} resolved" in message
+        assert f"descends from 'hold' checkpoint {SHA_A}, not the {SHA_C} resolved" in message
 
     def test_a_non_root_without_a_recorded_edge_is_refused(self, tmp_path):
         locomotion = tmp_path / stage_dirname(TYRANNOSAURUS_REX, LOCOMOTION.reference)
@@ -644,12 +642,12 @@ class TestJudgingOffTheResolvedParent:
         """The real save_stage_config: a same-stage resume keeps the initialize_next_stage edge (and records the
         periodic checkpoint under RESUME_LINEAGE_KEYS), so a resumed node is judged on the parent it entered from."""
         monkeypatch.setattr(config, "_detect_gpu_info", lambda: {})
-        parent = tmp_path / "stance_final.zip"
+        parent = tmp_path / "hold_final.zip"
         parent.write_bytes(b"parent")
         periodic = tmp_path / "stage2_100000_steps.zip"
         periodic.write_bytes(b"periodic")
         locomotion = tmp_path / "run" / stage_dirname(TYRANNOSAURUS_REX, LOCOMOTION.reference)
-        stage_config = {"name": "locomotion", "curriculum_kwargs": {}, "ppo_kwargs": {}}
+        stage_config = {"name": "locomote", "curriculum_kwargs": {}, "ppo_kwargs": {}}
         save_stage_config(
             locomotion,
             2,

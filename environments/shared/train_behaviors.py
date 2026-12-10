@@ -72,8 +72,8 @@ def read_recipe(
     if isinstance(parent, str) and parent in RETIRED_STAGE_IDS:
         # Named with its replacement, not refused as any other parent (decision D-D82 (5)).
         raise ValueError(f"behavior.parent {retired_stage_id_message(parent)}")
-    if parent != "locomotion":
-        raise ValueError("behavior.parent must be locomotion")
+    if parent != "locomote":
+        raise ValueError("behavior.parent must be locomote")
     if not model_id.matches(metadata):
         raise ValueError(
             f"Recipe names species {metadata['species']!r} and embodiment {metadata['embodiment']!r}, "
@@ -158,7 +158,7 @@ def read_recipe(
             raise ValueError("terrain_sampler requires enabled terrain")
     # Keep the measured walker posture/control settings and override only the
     # declared behavior settings. The resolved values enter the task identity.
-    parent_stage = load_stage_manifest(model_id).by_id("locomotion")
+    parent_stage = load_stage_manifest(model_id).by_id("locomote")
     baseline = model_id.path(REPO_ROOT / "configs") / parent_stage.config_file
     with baseline.open("rb") as stream:
         defaults = tomllib.load(stream)
@@ -390,10 +390,10 @@ def main(argv: list[str] | None = None) -> None:
     git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True, capture_output=True)
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=REPO_ROOT, text=True, capture_output=True)
     manifest: dict[str, Any] = {
-        "schema": "mesozoic.behavior-run/v3",  # v3: species and embodiment (decision D-D33)
+        "schema": "mesozoic.behavior-run/v4",  # v4: parent fields renamed (decision D-D82); v3: species and embodiment (D-D33)
         **model_id.record(),
-        "parent_behavior": "walk",
-        "parent_stage": "locomotion",
+        "parent_behavior": "locomote",
+        "parent_stage": "locomote",
         "status": "running",
         "run_seed": run_seed,
         "recipe": recipe,

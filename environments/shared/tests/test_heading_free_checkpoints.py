@@ -94,7 +94,7 @@ PPO_KWARGS: dict[str, Any] = {
 
 def _factory(model_id: ModelId):
     env_class = get_species_config(model_id).env_class
-    kwargs = load_stage_config(model_id, "stance")["env_kwargs"]
+    kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
     return lambda: env_class(**kwargs)
 
 
@@ -121,8 +121,8 @@ def model_id(request) -> ModelId:
 
 @pytest.fixture(scope="module")
 def trained(model_id, tmp_path_factory):
-    """A briefly trained PPO pair on the current stance env, saved the way a run saves its handoff pair."""
-    root = tmp_path_factory.mktemp(f"heading-free-{model_id.anchor}") / "01_stance" / "models"
+    """A briefly trained PPO pair on the current hold env, saved the way a run saves its handoff pair."""
+    root = tmp_path_factory.mktemp(f"heading-free-{model_id.anchor}") / "01_hold" / "models"
     root.mkdir(parents=True)
     identity = current_plant_identity(model_id)
     venv = VecNormalize(DummyVecEnv([_factory(model_id)]), norm_reward=True)
@@ -195,11 +195,11 @@ def test_ppo_save_load_evaluate_and_normalizer_round_trip(trained, caplog):
     with caplog.at_level("INFO", logger="environments.shared.evaluation"):
         evaluate(
             species_cfg=get_species_config(model_id),
-            stage_configs={"stance": load_stage_config(model_id, "stance")},
+            stage_configs={"hold": load_stage_config(model_id, "hold")},
             model_path=str(root / "robust_best_model.zip"),
             n_episodes=1,
             render=False,
-            stage="stance",
+            stage="hold",
         )
     assert any("Evaluation Results (1 episodes)" in record.message for record in caplog.records)
 
@@ -282,11 +282,11 @@ def test_pre_migration_pair_is_refused_by_the_loaders(model_id, pre_migration, t
     with pytest.raises(PlantCompatibilityError) as excinfo:
         evaluate(
             species_cfg=get_species_config(model_id),
-            stage_configs={"stance": load_stage_config(model_id, "stance")},
+            stage_configs={"hold": load_stage_config(model_id, "hold")},
             model_path=str(old_root / "robust_best_model.zip"),
             n_episodes=1,
             render=False,
-            stage="stance",
+            stage="hold",
         )
     _refused(excinfo, model_id)
 
@@ -301,7 +301,7 @@ def test_pre_migration_pair_is_refused_as_a_trunk_and_by_the_widen_gate(pre_migr
     run = tmp_path / "20261009_155723"
     run.mkdir()
     build_trunk_run(run, plant=old, model_id=model_id)
-    stance = load_stage_manifest(model_id).by_id("stance")
+    stance = load_stage_manifest(model_id).by_id("hold")
     for follow_records in (False, True):  # the chain loop's own run, and a manual TRUNK_FROM
         with pytest.raises(AncestorReuseError) as excinfo:
             find_certified_ancestor(
@@ -322,7 +322,7 @@ def test_pre_migration_pair_is_refused_as_a_trunk_and_by_the_widen_gate(pre_migr
         task_fingerprint_module, "derive_stage_task_fingerprint", lambda **kwargs: {"task_sha256": STANCE_TASK}
     )
     manifest = load_stage_manifest(model_id)
-    chain = manifest.chain_for("locomotion")
+    chain = manifest.chain_for("locomote")
     stage_configs = {
         entry.reference: {"env_kwargs": {}, "curriculum_kwargs": STANCE_CURRICULUM, "name": entry.id} for entry in chain
     }
@@ -331,7 +331,7 @@ def test_pre_migration_pair_is_refused_as_a_trunk_and_by_the_widen_gate(pre_migr
     )
     assert selection.selected is None
     ((candidate),) = selection.candidates
-    assert candidate.coverage == 0 and candidate.refusal is not None and candidate.refusal[0] == "stance"
+    assert candidate.coverage == 0 and candidate.refusal is not None and candidate.refusal[0] == "hold"
     assert "policy_interface_revision" in candidate.refusal[1] and "observation_dim" in candidate.refusal[1]
 
     # Widening cannot migrate a reframed observation: the width moved by -1, not by a command segment.
@@ -365,11 +365,11 @@ def test_pre_migration_statistics_beside_a_current_walker_are_refused_by_the_beh
     from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE
 
     current = current_plant_identity(model_id)
-    # A current walker that passes every check before the statistics load: its plant and its locomotion task.
+    # A current walker that passes every check before the statistics load: its plant and its locomote task.
     walker_task = {
-        "schema": "test-locomotion/v1",
+        "schema": "test-locomote/v1",
         **model_id.record(),
-        "stage": "locomotion",
+        "stage": "locomote",
         "task_sha256": "sha256:a",
     }
     venv = DummyVecEnv([_factory(model_id)])

@@ -110,7 +110,7 @@ class DiagnosticsCallback(_BaseCallback):
     ``timesteps``: ``tracking_in_tolerance`` is the fraction of the
     rollout's training steps within the env's own tracking tolerances, the
     tracking fraction over training that the ``command_tracking/v1`` chart
-    draws (decision D-D61), and ``reward_tracking``, the walk's dominant
+    draws (decision D-D61), and ``reward_tracking``, the locomote stage's dominant
     reward term, is drawn in the reward decomposition with the
     :attr:`REWARD_KEYS` (``visualization.plot_diagnostics_graphs``).  Unlike
     the INFO_KEYS, these reach ``diagnostics.npz`` and TensorBoard only from
@@ -147,7 +147,7 @@ class DiagnosticsCallback(_BaseCallback):
         # snap, approach, proximity and target terms) left with it (decision D-D59).
         "reward_height",  # T-Rex, Brachiosaurus
         "reward_gait_symmetry",  # Brachiosaurus
-        # T-Rex Stage 1 stance shaping
+        # T-Rex Stage 1 hold shaping
         "reward_bilateral_support",
         "reward_foot_load_balance",
         "reward_leg_home_pose",
@@ -155,23 +155,23 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_neck_posture",
         "reward_tail_home_pose",
         # The velociraptor's opt-in neck and head carriage term (physics r5, the maintainer's decision of
-        # 2026-11-08), paid by its stance; the env emits it only while neck_home_pose_weight is above 0.
+        # 2026-11-08), paid by its hold; the env emits it only while neck_home_pose_weight is above 0.
         "reward_neck_home_pose",
         "reward_foot_flatness",
         "reward_stance_width",
         "reward_floor_impact",
         "reward_airborne_substeps",
         "reward_action_saturation",
-        # The second difference of the command (every stance stage pays it: action_jerk_weight), emitted by
-        # the env since the T. rex stance shaping and recorded nowhere until it joined this list.
+        # The second difference of the command (every hold stage pays it: action_jerk_weight), emitted by
+        # the env since the T. rex hold shaping and recorded nowhere until it joined this list.
         "reward_action_jerk",
-        # The T. rex stance options the committed stance pays since the stance-landing decision of 2026-11-06 (lean,
+        # The T. rex hold options the committed hold pays since the stance-landing decision of 2026-11-06 (lean,
         # stagger, CoP band). The env emits each only while its weight is above 0, so another stage's run records it
         # as a NaN series.
         "reward_lateral_lean",
         "reward_stance_stagger",
         "reward_stance_cop_band",
-        "reward_support_geom_coverage",  # Compsognathus stance shaping
+        "reward_support_geom_coverage",  # Compsognathus hold shaping
         "reward_home_pose",  # Compsognathus
         "reward_total",
         # Not reward_tracking, the live command's tracking term (decision D-D60): it is one of the
@@ -413,7 +413,7 @@ class DiagnosticsCallback(_BaseCallback):
             # "raw_" because diagnostics/action_saturation is taken: the env's
             # INFO_KEYS entry of that name (the ramp fraction behind
             # reward_action_saturation, measured on the command the plant
-            # integrates -- or, on the T. rex stance and recovery since D-D27
+            # integrates -- or, on the T. rex hold and recover stages since D-D27
             # (action_penalty_source = "raw"), on the policy's own clipped
             # command) is recorded at the top of this method, and recording
             # this one under the same key silently overwrote it every rollout.

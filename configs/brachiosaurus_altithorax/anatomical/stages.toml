@@ -1,27 +1,27 @@
 # brachiosaurus_altithorax/anatomical stage manifest (mesozoic.stage-manifest/v2;
 # BEHAVIOR_RECIPES_PLAN §4.1/§4.8, 2026-09-05). It declares the historical
-# stance and walk stages — same ids and legacy numbers, so every existing artifact
-# and integer reference keeps its meaning — and makes their edges explicit so
+# hold and locomote stages (ids renamed by decision D-D82; pre-rename run folders
+# are refused) with their legacy numbers, and makes their edges explicit so
 # both publish as deliverables. The third historical stage, the food_reach hunt
 # (id "behavior", legacy number 3, recipe "hunt"), was removed with every
-# hunt node (decision D-D59), so the chain ends at walk. Each stage file is
-# named by its stage, with no number (decision D-D33). The stance
-# node's label is "stance", its own id (decision D-D38; it was "stand",
-# which is now refused naming "stance").
+# hunt node (decision D-D59), so the chain ends at locomote. Each stage file is
+# named by its stage, with no number (decision D-D33). The hold
+# node's label is "hold", its own id (decision D-D82; it was "stance",
+# and "stand" before decision D-D38, both now refused naming "hold").
 
 schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]                       # quiet stance; gate reward-cleared by the statue (plan §4.8)
-id = "stance"
-config = "stance.toml"
+id = "hold"
+config = "hold.toml"
 legacy_number = 1
-recipe = "stance"
+recipe = "hold"
 deliverable = true
 
 [[stages]]
-id = "locomotion"
-config = "locomotion.toml"
+id = "locomote"
+config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "stance"
-recipe = "walk"
+warm_start_from = "hold"
+recipe = "locomote"
 deliverable = true

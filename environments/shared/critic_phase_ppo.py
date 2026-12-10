@@ -620,8 +620,8 @@ def add_critic_phase(model: Any, spec: CriticPhaseSpec) -> None:
 def rephase_critic(model: Any, spec: CriticPhaseSpec) -> dict[str, Any]:
     """The warm start into a stage that declares *spec*'s phase from a checkpoint whose critic reads another or none.
 
-    A parent whose critic reads another phase (another settle step or discount: the T. rex stance's (200, 0.98) into
-    its walk's (200, 0.995) or its recovery's (140, 0.98)) loses its phase columns first (:func:`drop_critic_phase`);
+    A parent whose critic reads another phase (another settle step or discount: the T. rex hold's (200, 0.98) into its
+    locomote stage's (200, 0.995) or recover stage's (140, 0.98)) loses its phase columns (:func:`drop_critic_phase`);
     then the critic gains *spec*'s, exactly zero (:func:`add_critic_phase`).  Either way the child's critic starts
     out reading no phase, as a fresh model's does, and the actor is bitwise unchanged.  A parent whose critic already
     reads *spec*'s phase is not re-phased: ``train_base`` loads it as it is, and the phase continues.

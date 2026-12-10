@@ -257,12 +257,10 @@ def test_the_robot_foot_channels_read_the_floor_not_a_sole_resting_on_the_other_
 
 def test_on_the_statue_the_robot_floor_channels_are_its_touch_readings():
     """Where neither sole rests on the other foot the floor reading is the touch reading, so the r4 switch moved
-    the standing robot's observation nowhere: over the whole 1000-step zero-action stance episode of seeds 3042 and
+    the standing robot's observation nowhere: over the whole 1000-step zero-action hold episode of seeds 3042 and
     3043 every step's foot channels are the soles' floor force and equal the touch sums (measured 0.0 apart,
     float64)."""
-    with CompsognathusLongipesRobotEnv(
-        **load_stage_config(COMPSOGNATHUS_LONGIPES_ROBOT, "stance")["env_kwargs"]
-    ) as env:
+    with CompsognathusLongipesRobotEnv(**load_stage_config(COMPSOGNATHUS_LONGIPES_ROBOT, "hold")["env_kwargs"]) as env:
         zero = np.zeros(env.action_space.shape, dtype=np.float32)
         for seed in (3042, 3043):
             env.reset(seed=seed)

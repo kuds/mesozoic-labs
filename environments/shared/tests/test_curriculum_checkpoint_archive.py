@@ -54,7 +54,7 @@ def _main_prune(directory: Path, max_checkpoints: int) -> set[str]:
 
 
 class TestTheTwelveMillionStepRun:
-    """The notebook's stance cadence to 12,000,000 (the T. rex stance budget before 2026-11-26): a checkpoint every
+    """The notebook's hold cadence to 12,000,000 (the T. rex hold budget before 2026-11-26): a checkpoint every
     100,000 steps, A = 500,000, N = 5."""
 
     def test_it_keeps_one_per_half_million_and_the_newest_five(self, tmp_path):
@@ -149,9 +149,9 @@ class TestTheKey:
         from environments.shared.curriculum.gate_schema import validate_gate_config
         from environments.shared.model_id import ModelId
 
-        curriculum = dict(load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")["curriculum_kwargs"])
+        curriculum = dict(load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["curriculum_kwargs"])
         curriculum[CHECKPOINT_ARCHIVE_KEY] = 500_000
-        assert validate_gate_config("stance", curriculum) == curriculum["gate_kind"]
+        assert validate_gate_config("hold", curriculum) == curriculum["gate_kind"]
 
     @pytest.mark.parametrize("value", [True, 500_000.0, -1, "500000", None])
     def test_a_bool_a_non_integer_or_a_negative_value_is_refused(self, value):
@@ -216,8 +216,8 @@ class TestTheKey:
 
 
 def test_the_three_stances_that_keep_an_archive_and_no_other_stage_declares_it():
-    """The T-Rex stance and, since 2026-11-06, the velociraptor's keep one checkpoint per half million steps; the
-    Triceratops robot's, since its second stance round (its build's decision D67, 3 Dec 2026), keeps every
+    """The T-Rex hold stage and, since 2026-11-06, the velociraptor's keep one checkpoint per half million steps; the
+    Triceratops robot's, since its second hold round (its build's decision D67, 3 Dec 2026), keeps every
     100,000-step one beside the default newest 5; every other stage's is unchanged."""
     from environments.shared.config import load_all_stages, load_stage_config
     from environments.shared.curriculum.checkpoints import DEFAULT_MAX_CHECKPOINTS
@@ -228,9 +228,9 @@ def test_the_three_stances_that_keep_an_archive_and_no_other_stage_declares_it()
     velociraptor_mongoliensis = ModelId("velociraptor_mongoliensis", "anatomical")
     triceratops_robot = ModelId("triceratops_horridus", "robot")
     for model_id in (tyrannosaurus_rex, velociraptor_mongoliensis):
-        stance = load_stage_config(model_id, "stance")["curriculum_kwargs"]
+        stance = load_stage_config(model_id, "hold")["curriculum_kwargs"]
         assert checkpoint_archive_every(stance) == 500_000 and stance["max_checkpoints"] == 5
-    robot_stance = load_stage_config(triceratops_robot, "stance")["curriculum_kwargs"]
+    robot_stance = load_stage_config(triceratops_robot, "hold")["curriculum_kwargs"]
     assert checkpoint_archive_every(robot_stance) == 100_000 and "max_checkpoints" not in robot_stance
     assert DEFAULT_MAX_CHECKPOINTS == 5
     declared = [
@@ -241,8 +241,8 @@ def test_the_three_stances_that_keep_an_archive_and_no_other_stage_declares_it()
     ]
     assert sorted(declared) == sorted(
         [
-            (str(tyrannosaurus_rex), "stance"),
-            (str(velociraptor_mongoliensis), "stance"),
-            (str(triceratops_robot), "stance"),
+            (str(tyrannosaurus_rex), "hold"),
+            (str(velociraptor_mongoliensis), "hold"),
+            (str(triceratops_robot), "hold"),
         ]
     )

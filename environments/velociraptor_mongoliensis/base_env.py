@@ -136,10 +136,10 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: (switch, off value, the kwargs the switch makes inert).  Off, they change
     #: no reward, info key, trajectory or reset draw, so a stage that leaves
     #: them off keeps its task_sha256 (task_fingerprint.inert_opt_in_env_kwargs,
-    #: the T-Rex's lateral-lean pattern).  The stance stage turns all four on:
+    #: the T-Rex's lateral-lean pattern).  The hold stage turns all four on:
     #: the first three by the maintainer's decision of 2026-11-06, the neck
     #: home pose with the life-size plant (physics r5, the maintainer's
-    #: decision of 2026-11-08); locomotion and the behaviors leave all four
+    #: decision of 2026-11-08); the locomote stage and the behaviors leave all four
     #: off.
     OPT_IN_TASK_KWARGS = (
         ("tail_home_pose_weight", 0.0, ("tail_home_pose_weight", "tail_home_pose_tolerance")),
@@ -157,7 +157,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: -0.04639 / -0.02307 rad).  Measured on r5 by the protocol above (env
     #: defaults, reset noise 0, seed 0): every joint within 4.3e-7 rad of
     #: zero, and the 5000-step roll's last 1000 steps within 6.9e-7; each
-    #: joint 0.209 rad (tail_3: 0.175) clear of its stops.  On the stance
+    #: joint 0.209 rad (tail_3: 0.175) clear of its stops.  On the hold
     #: [env] (reset noise 0.05) the 120 statue seeds of 3042-3081, 3082-3121
     #: and 7042-7081 hold their window means (steps 200-999) within 2.9e-4 rad
     #: of it (tail_1_yaw; 1.7e-5 on the pitch joints), pooled within 6e-6.
@@ -171,7 +171,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: statue holds the reconstructed carriage, where the T-Rex's unpreloaded
     #: neck settles 12 deg low (its _NECK_SETTLED_QPOS): -2.78e-5 / 0.0 /
     #: 1.69e-5 rad (steps 200-999; steps 4000-4999 of a 5000-step roll agree
-    #: to 7e-7), 0.35 rad or more clear of every stop.  On the stance [env]
+    #: to 7e-7), 0.35 rad or more clear of every stop.  On the hold [env]
     #: the 120 statue seeds above hold their window means within 3.1e-4 rad
     #: of it (neck_yaw; 2.8e-4 neck_pitch, 7e-5 head_pitch), pooled within
     #: 4.3e-5 (neck_pitch).
@@ -221,7 +221,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         speed_penalty_threshold: float = 0.10,
         idle_penalty_weight: float = 0.0,
         idle_velocity_threshold: float = 0.05,
-        # Stance-quality terms, named as on TyrannosaurusRexEnv.  Every default is inert:
+        # Hold-quality terms, named as on TyrannosaurusRexEnv.  Every default is inert:
         # a zero weight (or alive fraction) reproduces the reward that
         # predates them bit for bit.
         bilateral_support_weight: float = 0.0,
@@ -328,13 +328,13 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # life-size plant of physics r5 authors the trunk level (sacrum
         # horizontal, its home keyframe), and its statue settles 0.002 rad
         # (0.115 deg) nose-down: 0.00202 rad over 40 seeds at reset noise
-        # 0.05 (the stance [env], seeds 3042-3081, each seed's mean over steps
+        # 0.05 (the hold [env], seeds 3042-3081, each seed's mean over steps
         # 200-999, as r4's 0.3494; per seed -0.0021 to 0.0064), 0.00152 over
         # the 120 seeds of 3042-3081, 3082-3121 and 7042-7081, and 0.00234
         # noise-free (TestNaturalPitchTracksStance's protocol: env defaults,
         # reset noise 0, seed 0, 600 zero-action steps).
         # With it the 0.5 nosedive margin of _is_terminated ends an episode at
-        # forward_z < -0.502, 30.1 deg nose-down, where the T-Rex stance's
+        # forward_z < -0.502, 30.1 deg nose-down, where the T-Rex hold config's
         # 0.503 ends at 31.3 deg.  TestNaturalPitchTracksStance pins the
         # default to the settled stance.
         self._natural_forward_z = -np.sin(natural_pitch)
@@ -402,7 +402,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # only the tail-tip angular velocity, which a tail parked motionless
         # against a stop satisfies perfectly (the T-Rex's 2026-08
         # narrow-tolerance run parked three tail joints that way, and this
-        # species' r2 audit stance held tail_1_pitch at -15 deg, its stop, on
+        # species' audited r2 hold policy held tail_1_pitch at -15 deg, its stop, on
         # 95% of steps).
         self._tail_home_qpos_indices = self._joint_qpos_indices(self._TAIL_HOME_JOINTS)
         self._tail_home_qpos = np.asarray(self._TAIL_SETTLED_QPOS, dtype=np.float64)
@@ -416,7 +416,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # The animal's weight in N, for the floor-impact term: the pelvis
         # subtree is the whole animal, so this is the 15.0 kg x 9.81 =
         # 147.15 N (physics r5; r4 13.5 kg, 132.4 N) the floor-truth library
-        # and the stance gate's peak-force bars divide by.
+        # and the hold gate's peak-force bars divide by.
         self._body_weight_n = float(self.model.body_subtreemass[self.pelvis_id] * abs(self.model.opt.gravity[2]))
 
     def _joint_qpos_indices(self, joint_names: tuple[str, ...]) -> np.ndarray:

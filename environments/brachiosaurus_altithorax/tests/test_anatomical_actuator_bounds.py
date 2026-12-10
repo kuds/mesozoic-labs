@@ -87,7 +87,7 @@ class TestHomeControlSaturation:
 
 class TestDynamicSaturation:
     def test_trot_excitation_stays_unclipped(self):
-        """Guards the hip headroom that stage-2 locomotion depends on.
+        """Guards the hip headroom that the locomote stage depends on.
 
         At ~0.65x kp the hip caps clipped 20-33% of a slow 1.5 Hz walk
         and 44-51% of a 2.5 Hz trot; at 1.5x kp both measure ~0%. Knees

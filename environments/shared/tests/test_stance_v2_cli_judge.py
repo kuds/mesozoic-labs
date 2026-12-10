@@ -1,10 +1,10 @@
-"""The CLI curriculum judges a floor-truth stance node after training (decision D-D23; gate map item 16).
+"""The CLI curriculum judges a floor-truth hold node after training (decision D-D23; gate map item 16).
 
 The in-training manager refuses the kind -- its certificate is the
 floor-truth panel on the handoff pair, which an EvalCallback cannot roll --
 so without a post-training judge ``train_curriculum`` would write the fixed
 "stage budget exhausted" FAIL for every v2 node and never advance one.
-``_post_training_stance_verdict`` rolls the stance report on the handoff
+``_post_training_stance_verdict`` rolls the hold report on the handoff
 pair through the same ``stage_artifacts._write_stance_gate_report`` the
 post-stage pipeline uses and judges it through ``evaluate_stage_gate``; the
 verdict records a distinct ``judged_by``.  SB3-free: the report builder is
@@ -40,7 +40,7 @@ def test_a_passing_report_on_the_handoff_pair_passes_the_node(tmp_path, monkeypa
     )
     assert calls == [(ModelId("tyrannosaurus_rex", "anatomical"), 1, tmp_path / "models")]
     assert (passed, failures) == (True, [])
-    assert stage_result["gate_kind"] == "stance_quality/v2" and stage_result["gate_passed"] is True
+    assert stage_result["gate_kind"] == "hold_quality/v2" and stage_result["gate_passed"] is True
     assert stage_result["stance_clean_count"] == 40 and stage_result["stance_n_episodes"] == 40
 
 
@@ -49,7 +49,7 @@ def test_no_report_is_a_named_fail_never_a_pass(tmp_path, monkeypatch):
     passed, failures, stage_result = train_base._post_training_stance_verdict(
         ModelId("tyrannosaurus_rex", "anatomical"), 1, _config(), stage_dir=tmp_path, model_dir=tmp_path / "models"
     )
-    assert passed is False and any("no stance gate report was produced" in failure for failure in failures)
+    assert passed is False and any("no hold gate report was produced" in failure for failure in failures)
     assert "stance_clean_count" not in stage_result
 
 

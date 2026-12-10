@@ -12,7 +12,7 @@ dict per row would hold tens of thousands of boxed values in as many dicts
 over a long run.  :meth:`EpisodeLedger.write` assembles the rows only while
 writing, with ``file_io.atomic_write_csv``, so the file on disk is always
 whole.  Floats are written with ``repr`` (``nan`` for an unmeasured value,
-as the stance CSVs write it), integers as integers and strings verbatim.
+as the hold gate's CSVs write it), integers as integers and strings verbatim.
 A column first seen in a later row reads ``""`` on the earlier rows, and a
 row that lacks a column reads ``""`` there.
 

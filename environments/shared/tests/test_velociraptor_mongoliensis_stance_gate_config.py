@@ -1,13 +1,13 @@
-"""The velociraptor stance stage's floor-truth declaration (decision D-D25, 2026-10-06; the maintainer's decision of 2026-11-06).
+"""The velociraptor hold stage's floor-truth declaration (decision D-D25, 2026-10-06; the maintainer's decision of 2026-11-06).
 
-``configs/velociraptor_mongoliensis/anatomical/stance.toml`` moved from
+``configs/velociraptor_mongoliensis/anatomical/hold.toml`` moved from
 ``reward_and_length/v1``, which its zero-action statue cleared by design, to
-the floor-truth gate ``stance_quality/v2`` with physics r3, and with policy
+the floor-truth gate ``hold_quality/v2`` with physics r3, and with policy
 interface r13 (heading-free observations, 2026-11-06) to the six-heading
-certificate ``stance_quality_heading/v1``, which judges the same v2 block at
+certificate ``hold_quality_heading/v1``, which judges the same v2 block at
 every whole-scene heading.  Its bars were set on the r3 statue's
 40-episode panel and validated against the two audited checkpoints of the
-``20260922_125248`` stance, rolled on the r2 plant they load on
+``20260922_125248`` hold, rolled on the r2 plant they load on
 (``docs/investigations/STANCE_HACK_AUDIT_2026_10.md`` §8).  This module pins
 the declaration in the ways that each fail differently:
 
@@ -81,7 +81,7 @@ FAMILIES = {"foot": FOOT_KEYS, "settle": SETTLE_KEYS, "width": WIDTH_KEYS, "satu
 #: panel, as the r2 statue measured it (the r3 statue's is the same to 1e-4).
 STATUE = StatueReference(n_episodes=40, n_full_horizon=40, mean_reward=1745.84, foot_load_share=(0.49997, 0.50003))
 
-#: The 20260922_125248 stance's final checkpoint on panel seed 3043, as the v2 report measured it on
+#: The 20260922_125248 hold's final checkpoint on panel seed 3043, as the v2 report measured it on
 #: the r2 plant: both feet down, no touchdown and 27 mm of travel -- every window bar clears -- under
 #: a saturated command, after a reset hop (42 airborne substeps, a 4.46 BW landing) that splays the
 #: feet 0.20 m, with one support geom never loaded.
@@ -162,7 +162,7 @@ EDGE_BARS = {
 
 @pytest.fixture(scope="module")
 def stage() -> dict[str, Any]:
-    return load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")
+    return load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")
 
 
 @pytest.fixture(scope="module")
@@ -189,7 +189,7 @@ def _without(curriculum: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any
 def test_the_stance_declares_the_heading_certificate_and_validates_as_it(stage, curriculum):
     """Since the 2026-11-06 decision the v2 block is judged at six whole-scene headings: v2's keys, the certificate's kind."""
     assert curriculum["gate_kind"] == STANCE_HEADING_GATE_KIND
-    assert validate_gate_config("stance", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
+    assert validate_gate_config("hold", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
     # The certificate replaces the report-only heading probe (config load would refuse it beside the kind).
     assert "stance_probe_spawn_yaw_deg" not in curriculum
     thresholds = StanceV2Thresholds.from_curriculum(curriculum)
@@ -216,7 +216,7 @@ def test_the_settle_window_is_scored_after_the_spawn_grace(stage, curriculum):
     grace = spawn_grace_steps(control_dt)
     # 10 grace steps at 0.01 s; the r3 statue has both feet down by step 5 and its floor force within
     # 10% of its weight by step 15 (the r5 statue by steps 6 and 11 at the latest, seeds 3042-3081), while the audited
-    # stance's reset hop lands inside steps 10-99.
+    # hold's reset hop lands inside steps 10-99.
     assert (grace, curriculum["settle_steps"]) == (10, 100)
     assert curriculum["max_settle_airborne_substeps"] == 0
 

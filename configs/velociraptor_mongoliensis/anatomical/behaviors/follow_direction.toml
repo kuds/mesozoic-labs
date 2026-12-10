@@ -5,12 +5,12 @@
 name = "follow_direction"
 species = "velociraptor_mongoliensis"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 3000000
 
 [commands]
-cruise_speed = 2.1 # m/s, the locomotion gate: r4's 2.0 Froude-matched to the r5 hip height (x 1.042)
-speed_scale = 2.6 # The locomotion forward_vel_max, r4's 2.5 x 1.042
+cruise_speed = 2.1 # m/s, the locomote gate: r4's 2.0 Froude-matched to the r5 hip height (x 1.042)
+speed_scale = 2.6 # The locomote stage's forward_vel_max, r4's 2.5 x 1.042
 lateral_speed_scale = 2.6
 yaw_rate_scale = 0.6
 turn_increment_max = 0.5235987756

@@ -11,6 +11,17 @@ Legend: `[x]` done | `[-]` in progress | `[ ]` not started
 > [species catalog](SPECIES_CATALOG.md#training-results), backed by versioned result summaries,
 > is the public source for provenance-labelled historical results and current stage budgets.
 
+> **Update (2026-12-10, decision D-D82):** the behaviors took their role names. The recipe labels
+> `stance` and `walk` are `hold` and `locomote` (`recover` is unchanged); the stage ids `stance`,
+> `locomotion` and `recovery` are `hold`, `locomote` and `recover`, with their config files, run
+> folders (`01_hold`, `02_recover`, `03_locomote`, or `02_locomote` with no recover stage) and
+> `ancestors/<id>/` records; and the gate kinds `stance_quality/v1`, `/v2`,
+> `stance_quality_heading/v1` and `recovery_quality/v1` are `hold_quality/v1`, `/v2`,
+> `hold_quality_heading/v1` and `recover_quality/v1`. The `command_tracking/v1` profiles `walk`
+> and `follow` keep their names. Where this roadmap names the old ones it records the names of
+> their dates; the old names are refused naming the new ones, and results saved under them do not
+> resolve. Phase 3's Stegosaurus curriculum, not yet started, uses the new names.
+
 ---
 
 ## Progress Summary
@@ -19,7 +30,7 @@ Legend: `[x]` done | `[-]` in progress | `[ ]` not started
 |-------|------|--------|------|-----------|
 | **0** | Clean Slate (v0.2.0) | **COMPLETE** | 5/5 items | — |
 | **1** | First Steps (v0.3.0) | **In Progress** | 10/12 items | Brachiosaurus Stage 3; Stage 3 terminal-bonus rescale (design debt); both moot since D-D59 removed the hunt (2026-11-23) |
-| **2** | Into the Wild (v0.4.0) | **In Progress** | 0/8 items | Terrain and turning piloted (#540/#541, evaluation-only); certified nodes wait for consolidation PR-8..PR-13 (the follow nodes' gate, `command_tracking/v1`'s follow profile, is registered since D-D61; PR-13 registers the terrain kind); since D-D62 (2026-11-24) the walk follows a live command, and the follow nodes that widen it are not built |
+| **2** | Into the Wild (v0.4.0) | **In Progress** | 0/8 items | Terrain and turning piloted (#540/#541, evaluation-only); certified nodes wait for consolidation PR-8..PR-13 (the follow nodes' gate, `command_tracking/v1`'s follow profile, is registered since D-D61; PR-13 registers the terrain kind); since D-D62 (2026-11-24) the locomote stage follows a live command, and the follow nodes that widen it are not built |
 | **3** | Evolution (v0.5.0) | **In Progress** | 2/9 items | Dibothrosuchus and Compsognathus landed early; rest blocked on Phases 1-2 |
 | **4** | The Pack (v0.6.0) | Not Started | 0/6 items | Blocked on Phase 3 species |
 | **5** | Hyperdrive (v0.7.0) | **Retired** (D-D17) | 3/5 items | — (JAX SAC and large-scale experiments dropped) |
@@ -279,7 +290,7 @@ critical bridge between "cool demo" and "transferable research."
 - [-] **Domain randomization** — friction, mass, servo-gain and force-limit
   randomisation are done, as opt-in shared features (below); joint damping and
   gravity are not started
-  External pushes exist in another form: the recovery stages of T-Rex and the
+  External pushes exist in another form: the recover stages of T-Rex and the
   Compsognathus pair train against scheduled pushes (`perturbation_*` `[env]`
   keys, `environments/shared/perturbation.py`), as the task rather than as
   randomization of later stages.
@@ -315,7 +326,7 @@ critical bridge between "cool demo" and "transferable research."
   - Introduce in Stage 2+ configs only — Stage 1 (balance) should train
     without perturbations so the agent learns to stand first. The 60 cm
     Triceratops robot of the design record (§8) departs from this on purpose:
-    it randomises in both its stages, stance included, as its build does.
+    it randomises in both its stages, hold included, as its build does.
   - _Dependency: Phase 1 (need working trained policies to evaluate against)_
 
 - [-] **Sensor noise & action delay** — observation noise and the action delay
@@ -512,8 +523,8 @@ Deepen the RL capabilities and expand the species roster.
     - Tail mass contributes to turning inertia
     - Slow, deliberate quadrupedal gait — emphasis on stability over speed
   - **Curriculum (3 stages):**
-    1. **Balance** — learn stable stance with a rear-biased load distribution
-    2. **Locomotion** — slow quadrupedal walking with turning/pivoting emphasis
+    1. **Hold** — learn a stable stance with a rear-biased load distribution
+    2. **Locomote** — slow quadrupedal walking with turning/pivoting emphasis
     3. **Tail Defense** — detect approaching threat, pivot to orient rear
        toward threat, swing thagomizer for contact (defensive strike bonus)
   - **What makes it different from Brachiosaurus:**
@@ -626,7 +637,7 @@ a ROS 2 bridge, or published sim-to-real validation results.
   the robot model `triceratops_horridus/robot`, derived by a script from the build's
   own MuJoCo model, cited by commit ([its README](../environments/triceratops_horridus/README.md),
   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md)). It trains on the main
-  pipeline's stance and command-driven walk and is the first model to turn on the
+  pipeline's hold and command-driven locomote stages and is the first model to turn on the
   shared opt-in sim-to-real features: the actuation delay, the per-episode physics
   randomisation and the observation noise. Its first stance round (two seeds,
   30 Nov 2026) failed its certificates, and a second is set (the build's D67); no

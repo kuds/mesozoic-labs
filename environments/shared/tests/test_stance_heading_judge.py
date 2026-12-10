@@ -1,4 +1,4 @@
-"""The judge of the six-heading stance certificate (``stance_quality_heading/v1``, decision D-D32).
+"""The judge of the six-heading hold certificate (``hold_quality_heading/v1``, decision D-D32).
 
 ``reporting.gates`` admits a certificate only when it describes this gate,
 protocol, grid, seed block, measurement, task and handoff pair, and then
@@ -65,7 +65,7 @@ def test_no_certificate_is_refused_and_never_falls_back_to_yaw_zero(tmp_path):
     passed, failures = judge(None, tmp_path)
     assert passed is False
     assert "no six-heading certificate (stance_heading_report.json) was produced" in failures[0]
-    assert "never falls back to the yaw-zero stance_quality/v2 panel" in failures[0]
+    assert "never falls back to the yaw-zero hold_quality/v2 panel" in failures[0]
     # A v2 PASS on the same handoff pair and task -- the yaw-zero panel -- is not the certificate.
     v2_pass = v2_report(tmp_path, V2_CURRICULUM)
     assert v2_pass["passed"] is True
@@ -95,8 +95,8 @@ def _drop_heading(report: dict[str, Any]) -> None:
 #: (mutation of a valid certificate, the refusal it must draw).
 CORRUPTIONS: dict[str, tuple[Callable[[dict[str, Any]], None], str]] = {
     "schema": (lambda r: r.update(schema="mesozoic.stance-heading-report/v0"), "has schema"),
-    "scored-kind": (lambda r: r.update(scored_gate_kind="stance_quality/v2"), "was scored by 'stance_quality/v2'"),
-    "declared-kind": (lambda r: r.update(gate_kind="stance_quality/v2"), "records declared gate_kind"),
+    "scored-kind": (lambda r: r.update(scored_gate_kind="hold_quality/v2"), "was scored by 'hold_quality/v2'"),
+    "declared-kind": (lambda r: r.update(gate_kind="hold_quality/v2"), "records declared gate_kind"),
     "protocol": (lambda r: r.update(protocol="animal_yaw/v1"), "rolled under protocol 'animal_yaw/v1'"),
     "grid-missing-heading": (_drop_heading, "missing +180"),
     "grid-plus-minus-180": (

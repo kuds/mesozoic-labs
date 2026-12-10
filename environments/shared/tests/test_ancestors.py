@@ -76,7 +76,7 @@ def trunk_run(tmp_path):
 def _find(run_dir, **overrides):
     kwargs: dict[str, Any] = dict(
         model_id=TYRANNOSAURUS_REX,
-        entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("stance"),
+        entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("hold"),
         current_task_sha256=STANCE_TASK,
         plant_identity=trunk_plant(),
         current_gate_config=STANCE_CURRICULUM,
@@ -91,7 +91,7 @@ def _follow(run_dir, **overrides):
 
 
 class TestFindCertifiedAncestor:
-    @pytest.mark.parametrize("dirname", ["01_stance", "stage1", "stance"])
+    @pytest.mark.parametrize("dirname", ["01_hold", "stage1", "hold"])
     def test_a_certified_trunk_node_is_found_across_every_directory_layout(self, tmp_path, dirname):
         run = tmp_path / "run"
         run.mkdir()
@@ -101,7 +101,7 @@ class TestFindCertifiedAncestor:
 
         assert isinstance(ancestor, CertifiedAncestor)
         assert ancestor.stage_dir == stage_dir
-        assert ancestor.stage_id == "stance" and ancestor.stage_key == "1"
+        assert ancestor.stage_id == "hold" and ancestor.stage_key == "1"
         assert ancestor.run_id == "run"
         assert ancestor.handoff_name == "robust_best_model"
         assert ancestor.model_stem == str(stage_dir / "models" / "robust_best_model")
@@ -116,7 +116,7 @@ class TestFindCertifiedAncestor:
         assert ancestor.gate_sha256 == ancestor.verdict["gate_sha256"]
 
     def test_refuses_a_missing_stage_directory(self, tmp_path):
-        with pytest.raises(AncestorReuseError, match="no stage directory for 'stance'"):
+        with pytest.raises(AncestorReuseError, match="no stage directory for 'hold'"):
             _find(tmp_path)
         with pytest.raises(AncestorReuseError, match="not a run directory"):
             _find(tmp_path / "missing")
@@ -143,8 +143,8 @@ class TestFindCertifiedAncestor:
             stage_dir,
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_id="stance",
-            gate_kind="stance_quality/v1",
+            stage_id="hold",
+            gate_kind="hold_quality/v1",
             gate_schema_version=1,
             passed=True,
             failures=[],
@@ -158,8 +158,8 @@ class TestFindCertifiedAncestor:
             _find(tmp_path)
 
     def test_refuses_a_verdict_for_another_node(self, tmp_path):
-        build_trunk_run(tmp_path, stage_id="recovery")
-        with pytest.raises(AncestorReuseError, match="judged stage 'recovery', not 'stance'"):
+        build_trunk_run(tmp_path, stage_id="recover")
+        with pytest.raises(AncestorReuseError, match="judged stage 'recover', not 'hold'"):
             _find(tmp_path)
 
     def test_refuses_a_task_hash_that_differs_from_the_current_config(self, tmp_path):
@@ -253,7 +253,7 @@ class TestFindCertifiedAncestor:
             find_certified_ancestor(  # type: ignore[call-arg]
                 tmp_path,
                 model_id=TYRANNOSAURUS_REX,
-                entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("stance"),
+                entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("hold"),
                 current_task_sha256=STANCE_TASK,
                 plant_identity=trunk_plant(),
             )
@@ -267,10 +267,8 @@ class TestFindCertifiedAncestor:
         ) as excinfo:
             _find(tmp_path, current_gate_config=current)
         message = str(excinfo.value)
-        assert f"was judged under gate {recorded} (stance_quality/v1)" in message
-        assert (
-            f"'stance' declares gate {gate_config_sha256(gate_config_view(current))} (stance_quality/v1) now" in message
-        )
+        assert f"was judged under gate {recorded} (hold_quality/v1)" in message
+        assert f"'hold' declares gate {gate_config_sha256(gate_config_view(current))} (hold_quality/v1) now" in message
         assert "max_unsupported_duty_ucb: judged at 0.02, configured 0.05 now" in message
         named = message.split("differing thresholds: ", 1)[1].split(";", 1)[0]
         assert named == "max_unsupported_duty_ucb: judged at 0.02, configured 0.05 now"
@@ -280,8 +278,8 @@ class TestFindCertifiedAncestor:
             _find(tmp_path, current_gate_config={k: v for k, v in STANCE_CURRICULUM.items() if k != "min_avg_reward"})
         with pytest.raises(AncestorReuseError, match=r"none nameable \(gate kind or schema version differs\)"):
             _find(tmp_path, current_gate_config={**STANCE_CURRICULUM, "gate_schema_version": 2})
-        with pytest.raises(AncestorReuseError, match=r"\(recovery_quality/v1\) now"):
-            _find(tmp_path, current_gate_config={**STANCE_CURRICULUM, "gate_kind": "recovery_quality/v1"})
+        with pytest.raises(AncestorReuseError, match=r"\(recover_quality/v1\) now"):
+            _find(tmp_path, current_gate_config={**STANCE_CURRICULUM, "gate_kind": "recover_quality/v1"})
 
     def test_a_non_gate_key_edit_does_not_refuse_reuse(self, tmp_path):
         """Schedule, collapse, shaping, retention and the JAX override table are not the gate (D-B7)."""
@@ -295,15 +293,13 @@ class TestFindCertifiedAncestor:
             "max_checkpoints": 1,
             "jax": {"min_avg_reward": 1.0},
         }
-        assert _find(tmp_path, current_gate_config=current).stage_id == "stance"
+        assert _find(tmp_path, current_gate_config=current).stage_id == "hold"
 
     def test_a_numeric_retype_does_not_refuse_reuse(self, tmp_path):
         """``100`` and ``100.0`` state the same threshold (D-B7)."""
         build_trunk_run(tmp_path, curriculum={**STANCE_CURRICULUM, "min_avg_reward": 2100, "settle_steps": 200.0})
-        assert _find(tmp_path).stage_id == "stance"
-        assert (
-            _find(tmp_path, current_gate_config={**STANCE_CURRICULUM, "min_eval_episodes": 40.0}).stage_id == "stance"
-        )
+        assert _find(tmp_path).stage_id == "hold"
+        assert _find(tmp_path, current_gate_config={**STANCE_CURRICULUM, "min_eval_episodes": 40.0}).stage_id == "hold"
 
     def test_a_directory_re_judged_under_the_current_gate_is_reusable_although_it_trained_under_another(self, tmp_path):
         """D-B8: only the gate the verdict was judged under counts.  A directory that trained under
@@ -316,7 +312,7 @@ class TestFindCertifiedAncestor:
         assert read_gate_verdict(stage_dir)["gate_sha256"] == gate_config_sha256(gate_config_view(STANCE_CURRICULUM))
 
         found = _find(tmp_path)
-        assert found.stage_id == "stance" and found.gate_sha256 == read_gate_verdict(stage_dir)["gate_sha256"]
+        assert found.stage_id == "hold" and found.gate_sha256 == read_gate_verdict(stage_dir)["gate_sha256"]
         with pytest.raises(AncestorReuseError, match="max_unsupported_duty_ucb: judged at 0.02, configured 0.05 now"):
             _find(tmp_path, current_gate_config=trained_under)
 
@@ -362,7 +358,7 @@ class TestFindCertifiedAncestor:
             _find_locomotion(chained, parent_model_sha256=stance_sha256)
         # With the gate restored the chain rule is what refuses this candidate.
         build_chained_trunk(chained, parent_sha256=other_stance)
-        with pytest.raises(AncestorReuseError, match=f"descends from 'stance' checkpoint {other_stance}"):
+        with pytest.raises(AncestorReuseError, match=f"descends from 'hold' checkpoint {other_stance}"):
             _find_locomotion(chained, parent_model_sha256=stance_sha256)
 
     def test_a_digest_without_a_gate_block_is_refused_without_inventing_thresholds(self, tmp_path):
@@ -383,7 +379,7 @@ class TestFindCertifiedAncestor:
 
 def _find_locomotion(run_dir, **overrides):
     kwargs: dict[str, Any] = dict(
-        entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("locomotion"),
+        entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("locomote"),
         current_task_sha256=LOCOMOTION_TASK,
         current_gate_config=LOCOMOTION_CURRICULUM,
     )
@@ -394,8 +390,8 @@ def _find_locomotion(run_dir, **overrides):
 class TestChainRule:
     """Rule 4: a certified child is reusable only on top of the parent checkpoint it was trained from.
 
-    Two runs that both certified stance produced two different checkpoints;
-    a walk descends from exactly one of them.  Ids are never a substitute
+    Two runs that both certified hold produced two different checkpoints;
+    a locomote node descends from exactly one of them.  Ids are never a substitute
     for the digests, and reuse proceeds root-first.
     """
 
@@ -404,19 +400,19 @@ class TestChainRule:
 
         ancestor = _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
 
-        assert ancestor.stage_id == "locomotion" and ancestor.stage_dir == locomotion_dir
+        assert ancestor.stage_id == "locomote" and ancestor.stage_dir == locomotion_dir
         assert ancestor.task_sha256 == LOCOMOTION_TASK
 
     def test_a_child_trained_from_another_parent_checkpoint_is_refused(self, tmp_path):
-        """Same ids, same task, a different stance checkpoint: the digest decides, not the id."""
+        """Same ids, same task, a different hold checkpoint: the digest decides, not the id."""
         other_stance = "sha256:" + "f" * 64
         _, stance_sha256 = build_chained_trunk(tmp_path, parent_sha256=other_stance)
 
-        with pytest.raises(AncestorReuseError, match=f"descends from 'stance' checkpoint {other_stance}"):
+        with pytest.raises(AncestorReuseError, match=f"descends from 'hold' checkpoint {other_stance}"):
             _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
 
     def test_a_child_that_recorded_no_load_is_refused(self, tmp_path):
-        """A locomotion trained from scratch (or before lineage was recorded) proves no chain."""
+        """A locomote node trained from scratch (or before lineage was recorded) proves no chain."""
         _, stance_sha256 = build_chained_trunk(tmp_path, lineage=None)
 
         with pytest.raises(AncestorReuseError, match="records no initialize_next_stage load"):
@@ -424,7 +420,7 @@ class TestChainRule:
 
     def test_a_child_that_entered_under_another_load_mode_is_refused(self, tmp_path):
         _, stance_sha256 = build_chained_trunk(tmp_path)
-        locomotion_config = tmp_path / "03_locomotion" / "stage_config.json"
+        locomotion_config = tmp_path / "03_locomote" / "stage_config.json"
         record = json.loads(locomotion_config.read_text(encoding="utf-8"))
         record["run"]["load_mode"] = "resume_same_stage"
         locomotion_config.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
@@ -433,16 +429,16 @@ class TestChainRule:
             _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
 
     def test_a_child_whose_parent_is_unresolved_is_refused(self, tmp_path):
-        """Reuse is root-first: with no certified stance resolved, the walk's chain cannot be checked."""
+        """Reuse is root-first: with no certified hold resolved, the locomote node's chain cannot be checked."""
         build_chained_trunk(tmp_path)
 
-        with pytest.raises(AncestorReuseError, match="warm-starts from 'stance', which has no resolved certified"):
+        with pytest.raises(AncestorReuseError, match="warm-starts from 'hold', which has no resolved certified"):
             _find_locomotion(tmp_path, parent_model_sha256=None)
 
     def test_an_unreadable_stage_config_reads_as_no_recorded_parent(self, tmp_path):
         """The task still resolves from task_fingerprint.json; the chain then fails closed."""
         _, stance_sha256 = build_chained_trunk(tmp_path)
-        (tmp_path / "03_locomotion" / "stage_config.json").write_text("{not json", encoding="utf-8")
+        (tmp_path / "03_locomote" / "stage_config.json").write_text("{not json", encoding="utf-8")
 
         with pytest.raises(AncestorReuseError, match="records no initialize_next_stage load"):
             _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
@@ -453,11 +449,11 @@ class TestChainRule:
         locomotion_dir, stance_sha256 = build_chained_trunk(tmp_path, parent_sha256=other_stance)
         (locomotion_dir / "models" / "robust_best_model.zip").write_bytes(b"rewritten")
 
-        with pytest.raises(AncestorReuseError, match="descends from 'stance' checkpoint"):
+        with pytest.raises(AncestorReuseError, match="descends from 'hold' checkpoint"):
             _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
 
     def test_a_root_that_entered_from_a_parent_is_refused(self, tmp_path):
-        """A stance that warm-started from something contradicts the manifest, which makes it a root."""
+        """A hold node that warm-started from something contradicts the manifest, which makes it a root."""
         build_trunk_run(
             tmp_path,
             lineage={
@@ -467,7 +463,7 @@ class TestChainRule:
             },
         )
 
-        with pytest.raises(AncestorReuseError, match="'stance' is a root node in the current manifest"):
+        with pytest.raises(AncestorReuseError, match="'hold' is a root node in the current manifest"):
             _find(tmp_path)
 
     def test_a_resumed_root_is_not_a_child(self, tmp_path):
@@ -481,10 +477,10 @@ class TestChainRule:
             },
         )
 
-        assert _find(tmp_path).stage_id == "stance"
+        assert _find(tmp_path).stage_id == "hold"
 
     def test_a_parent_digest_for_a_root_is_a_caller_error(self, trunk_run):
-        with pytest.raises(ValueError, match="'stance' is a root node"):
+        with pytest.raises(ValueError, match="'hold' is a root node"):
             _find(trunk_run, parent_model_sha256="sha256:" + "a" * 64)
 
 
@@ -521,14 +517,14 @@ class TestRecordAncestor:
 
         target = record_ancestor(child, ancestor)
 
-        assert target == child / ANCESTORS_DIRNAME / "stance"
+        assert target == child / ANCESTORS_DIRNAME / "hold"
         assert sorted(p.name for p in target.iterdir()) == sorted((ANCESTOR_RECORD_NAME, *ANCESTOR_COPIED_FILES))
         assert not [p for p in (child / ANCESTORS_DIRNAME).rglob("*") if p.suffix in {".zip", ".pkl"}]
         for name in ANCESTOR_COPIED_FILES:
             assert (target / name).read_bytes() == (ancestor.stage_dir / name).read_bytes()
         record = json.loads((target / ANCESTOR_RECORD_NAME).read_text(encoding="utf-8"))
         assert record["schema"] == ANCESTOR_RECORD_SCHEMA
-        assert record["stage_id"] == "stance" and record["stage_key"] == "1"
+        assert record["stage_id"] == "hold" and record["stage_key"] == "1"
         assert record["parent_run_id"] == "20260901_120000"
         assert record["source_run_dir"] == str(trunk_run)
         assert record["source_stage_dir"] == str(ancestor.stage_dir)
@@ -560,7 +556,7 @@ class TestRecordAncestor:
         record = json.loads((target / ANCESTOR_RECORD_NAME).read_text(encoding="utf-8"))
         record["handoff"]["model_sha256"] = OTHER_TASK
         (target / ANCESTOR_RECORD_NAME).write_text(json.dumps(record), encoding="utf-8")
-        with pytest.raises(AncestorReuseError, match="different ancestor for 'stance'"):
+        with pytest.raises(AncestorReuseError, match="different ancestor for 'hold'"):
             record_ancestor(child, ancestor)
 
     def test_the_record_is_written_last_and_only_when_the_copies_exist(self, trunk_run, tmp_path):
@@ -596,7 +592,7 @@ class TestRecordAncestor:
 
         (warning,) = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert warning.message.startswith(
-            "Reusing certified 'stance' from run 20260901_120000, whose heading probe warns: the policy's "
+            "Reusing certified 'hold' from run 20260901_120000, whose heading probe warns: the policy's "
             "full-horizon fraction is below 0.95"
         )
         assert sorted(p.name for p in target.iterdir()) == sorted((ANCESTOR_RECORD_NAME, *ANCESTOR_COPIED_FILES))
@@ -623,11 +619,11 @@ class TestRecordAncestor:
 
 
 def build_middle_run(run_dir: Path, source_run: Path, **find_overrides) -> Path:
-    """A run that REUSED stance from *source_run* and trained nothing of it.
+    """A run that REUSED hold from *source_run* and trained nothing of it.
 
-    Holds exactly what ``record_ancestor`` writes — ``ancestors/stance/``
+    Holds exactly what ``record_ancestor`` writes — ``ancestors/hold/``
     with ``ancestor.json`` and the copied sidecars — and no stage directory
-    or checkpoint for stance at all, which is what a run trunked from
+    or checkpoint for hold at all, which is what a run trunked from
     *source_run* looks like.  Returns the record directory.
     """
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -639,13 +635,13 @@ def _repoint_record(record_dir: Path, source_run: Path) -> Path:
     record_path = record_dir / ANCESTOR_RECORD_NAME
     record = json.loads(record_path.read_text(encoding="utf-8"))
     record["source_run_dir"] = str(source_run)
-    record["source_stage_dir"] = str(source_run / "01_stance")
+    record["source_stage_dir"] = str(source_run / "01_hold")
     record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return record_path
 
 
 def _rejudge_rewritten_stance(stage_dir: Path) -> None:
-    """Rewrite the stance handoff and judge it again, so the source is reusable on its own
+    """Rewrite the hold handoff and judge it again, so the source is reusable on its own
     but is no longer the checkpoint an earlier record bound its reuse to."""
     fingerprint = json.loads((stage_dir / "task_fingerprint.json").read_text(encoding="utf-8"))
     zip_path = _sb3_style_zip(
@@ -656,8 +652,8 @@ def _rejudge_rewritten_stance(stage_dir: Path) -> None:
         stage_dir,
         model_id=TYRANNOSAURUS_REX,
         stage=1,
-        stage_id="stance",
-        gate_kind="stance_quality/v1",
+        stage_id="hold",
+        gate_kind="hold_quality/v1",
         gate_schema_version=1,
         passed=True,
         failures=[],
@@ -674,39 +670,33 @@ def _rejudge_rewritten_stance(stage_dir: Path) -> None:
 
 class TestRetiredStageFolders:
     """Decision D-D82 (5) and (6): a run whose only folder or record for the node is named with a retired stage
-    id still has no stage directory, and the refusal says why that folder does not resolve.  No id is retired
-    before the rename, so a synthetic one, renamed to the committed ``stance``, is entered."""
+    id still has no stage directory, and the refusal says why that folder does not resolve.  The real D-D82
+    entry is used: ``stance``, renamed ``hold``."""
 
     FOLDER = (
-        "folder {name!r} predates the rename of its stage id, so it does not resolve: 'old_stance' was renamed to "
-        "'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+        "folder {name!r} predates the rename of its stage id, so it does not resolve: 'stance' was renamed to "
+        "'hold' (decision D-D82); results saved under a retired stage id are not migrated"
     )
-
-    @pytest.fixture(autouse=True)
-    def _retire_old_stance(self, monkeypatch):
-        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
-
-        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
 
     def test_a_run_holding_only_a_retired_stage_folder_says_why(self, tmp_path):
         run_dir = tmp_path / "run"
-        (run_dir / "01_old_stance").mkdir(parents=True)
+        (run_dir / "01_stance").mkdir(parents=True)
         for find in (_find, _follow):
             with pytest.raises(AncestorReuseError) as excinfo:
                 find(run_dir)
             message = str(excinfo.value)
-            assert message.startswith(f"{run_dir} has no stage directory for 'stance' (looked for ")
-            assert message.endswith("; " + self.FOLDER.format(name="01_old_stance"))
+            assert message.startswith(f"{run_dir} has no stage directory for 'hold' (looked for ")
+            assert message.endswith("; " + self.FOLDER.format(name="01_stance"))
 
     def test_a_run_holding_only_a_retired_ancestor_record_says_why(self, tmp_path):
         run_dir = tmp_path / "run"
-        (run_dir / ANCESTORS_DIRNAME / "old_stance").mkdir(parents=True)
-        (run_dir / ANCESTORS_DIRNAME / "old_stance" / ANCESTOR_RECORD_NAME).write_text("{}\n", encoding="utf-8")
+        (run_dir / ANCESTORS_DIRNAME / "stance").mkdir(parents=True)
+        (run_dir / ANCESTORS_DIRNAME / "stance" / ANCESTOR_RECORD_NAME).write_text("{}\n", encoding="utf-8")
         with pytest.raises(AncestorReuseError) as excinfo:
             _follow(run_dir)
         message = str(excinfo.value)
-        assert f"and no {ANCESTORS_DIRNAME}/stance/{ANCESTOR_RECORD_NAME} to follow" in message
-        assert message.endswith("; " + self.FOLDER.format(name=f"{ANCESTORS_DIRNAME}/old_stance"))
+        assert f"and no {ANCESTORS_DIRNAME}/hold/{ANCESTOR_RECORD_NAME} to follow" in message
+        assert message.endswith("; " + self.FOLDER.format(name=f"{ANCESTORS_DIRNAME}/stance"))
 
 
 class TestTrunksCompose:
@@ -719,9 +709,9 @@ class TestTrunksCompose:
 
     def test_a_record_is_followed_only_when_the_caller_opts_in(self, tmp_path):
         """The default refuses a run that holds only a record, with the pre-D-A23 wording plus the
-        record it is not following.  The case that matters is the notebook's: RUN_DIR reused stance
-        from TRUNK_DIR in an earlier pass and holds ``ancestors/stance/`` for it; on a re-run RUN_DIR
-        is tried first and must refuse — following would return the TRUNK's stance with RUN_DIR as
+        record it is not following.  The case that matters is the notebook's: RUN_DIR reused hold
+        from TRUNK_DIR in an earlier pass and holds ``ancestors/hold/`` for it; on a re-run RUN_DIR
+        is tried first and must refuse — following would return the TRUNK's hold with RUN_DIR as
         the candidate, which the loop would take for this run's own node — and TRUNK_DIR then
         resolves directly, cross-run, as before."""
         trunk = tmp_path / "trunk"
@@ -733,10 +723,8 @@ class TestTrunksCompose:
         with pytest.raises(AncestorReuseError) as excinfo:
             _find(run_dir)
         message = str(excinfo.value)
-        assert message.startswith(f"{run_dir} has no stage directory for 'stance' (looked for ")
-        assert (
-            "it holds ancestors/stance/ancestor.json for a reuse it made itself, which is not followed here" in message
-        )
+        assert message.startswith(f"{run_dir} has no stage directory for 'hold' (looked for ")
+        assert "it holds ancestors/hold/ancestor.json for a reuse it made itself, which is not followed here" in message
         assert "follow_records=False" in message
         assert "followed the ancestor record" not in message
 
@@ -884,7 +872,7 @@ class TestTrunksCompose:
             found = _follow(new_base / "20260902_120000")
 
         assert found.source_run_dir == new_base / "20260901_120000"
-        assert found.stage_dir == new_base / "20260901_120000" / "01_stance"
+        assert found.stage_dir == new_base / "20260901_120000" / "01_hold"
         assert found.run_id == "20260901_120000"
         assert found.via == (new_base / "20260902_120000",)
         assert "using its sibling" in caplog.text
@@ -902,7 +890,7 @@ class TestTrunksCompose:
 
         found = _follow(c)
 
-        assert found.run_id == "a" and found.source_run_dir == a and found.stage_dir == a / "01_stance"
+        assert found.run_id == "a" and found.source_run_dir == a and found.stage_dir == a / "01_hold"
         assert found.via == (c, b)
 
     def test_a_cycle_refuses(self, tmp_path):
@@ -919,7 +907,7 @@ class TestTrunksCompose:
         assert str(excinfo.value).startswith(f"followed the ancestor record in {c} to {b}: ")
 
         # A record naming its own run is the one-hop cycle.
-        _repoint_record(b / ANCESTORS_DIRNAME / "stance", b)
+        _repoint_record(b / ANCESTORS_DIRNAME / "hold", b)
         with pytest.raises(AncestorReuseError, match="which is a cycle"):
             _follow(b)
 
@@ -943,11 +931,11 @@ class TestTrunksCompose:
         [
             (lambda run: build_trunk_run(run, passed=False), "FAILED gate"),
             (
-                lambda run: (run / "01_stance" / "models" / "robust_best_model_vecnorm.pkl").unlink(),
+                lambda run: (run / "01_hold" / "models" / "robust_best_model_vecnorm.pkl").unlink(),
                 "no complete handoff pair",
             ),
-            (lambda run: shutil.rmtree(run / "01_stance"), "no stage directory for 'stance'"),
-            (lambda run: strip_gate_record(run / "01_stance"), "records no gate_sha256"),
+            (lambda run: shutil.rmtree(run / "01_hold"), "no stage directory for 'hold'"),
+            (lambda run: strip_gate_record(run / "01_hold"), "records no gate_sha256"),
         ],
     )
     def test_every_refusal_at_the_source_is_prefixed_with_the_hop_taken(self, tmp_path, break_source, reason):
@@ -963,7 +951,7 @@ class TestTrunksCompose:
         assert str(excinfo.value).startswith(f"followed the ancestor record in {middle} to {original}: ")
 
     def test_a_gate_refusal_at_the_source_is_prefixed_with_the_hop_taken(self, tmp_path):
-        """Rule 7 at the source: a stance reused through a record is still checked against THIS
+        """Rule 7 at the source: a hold reused through a record is still checked against THIS
         run's gate, and refused naming the threshold that differs."""
         original = tmp_path / "original"
         original.mkdir()
@@ -978,8 +966,8 @@ class TestTrunksCompose:
         assert str(excinfo.value).startswith(f"followed the ancestor record in {middle} to {original}: ")
 
     def test_the_chain_rule_is_applied_at_the_source(self, tmp_path):
-        """Rule 4 at the source: a walk reused through a record is still checked against the digest
-        resolved for its parent in THIS run, and refused on any other stance."""
+        """Rule 4 at the source: a locomote node reused through a record is still checked against the digest
+        resolved for its parent in THIS run, and refused on any other hold."""
         original = tmp_path / "original"
         original.mkdir()
         _, stance_sha256 = build_chained_trunk(original)
@@ -989,7 +977,7 @@ class TestTrunksCompose:
 
         found = _find_locomotion(middle, parent_model_sha256=stance_sha256, follow_records=True)
         assert found.source_run_dir == original and found.via == (middle,)
-        with pytest.raises(AncestorReuseError, match="descends from 'stance' checkpoint") as excinfo:
+        with pytest.raises(AncestorReuseError, match="descends from 'hold' checkpoint") as excinfo:
             _find_locomotion(middle, parent_model_sha256="sha256:" + "d" * 64, follow_records=True)
         assert str(excinfo.value).startswith("followed the ancestor record in ")
 
@@ -1000,8 +988,8 @@ class TestTrunksCompose:
             (lambda record: json.dumps([record]), "must hold a JSON object"),
             (lambda record: json.dumps({**record, "schema": "mesozoic.ancestor-record/v0"}), "declares schema"),
             (
-                lambda record: json.dumps({**record, "stage_id": "recovery"}),
-                "records stage_id 'recovery', not 'stance'",
+                lambda record: json.dumps({**record, "stage_id": "recover"}),
+                "records stage_id 'recover', not 'hold'",
             ),
             (
                 lambda record: json.dumps({k: v for k, v in record.items() if k != "source_run_dir"}),
@@ -1029,7 +1017,7 @@ class TestTrunksCompose:
 
     def test_a_run_with_neither_directory_nor_record_says_so(self, tmp_path):
         with pytest.raises(
-            AncestorReuseError, match="no stage directory for 'stance'.*and no ancestors/stance/ancestor.json to follow"
+            AncestorReuseError, match="no stage directory for 'hold'.*and no ancestors/hold/ancestor.json to follow"
         ):
             _follow(tmp_path)
 
@@ -1043,7 +1031,7 @@ BEHAVIOR_TASK = "sha256:" + "4" * 64
 
 def _tyrannosaurus_rex_chain():
     manifest = load_stage_manifest(TYRANNOSAURUS_REX)
-    return tuple(manifest.by_id(stage_id) for stage_id in ("stance", "locomotion", "behavior"))
+    return tuple(manifest.by_id(stage_id) for stage_id in ("hold", "locomote", "behavior"))
 
 
 def _tyrannosaurus_rex_stage_configs(**stance_curriculum_overrides):
@@ -1083,7 +1071,7 @@ def _select(log_dir, **overrides):
 class TestSelectTrunk:
     """Decision D-A25: ``TRUNK_FROM = "auto"`` picks the sibling run covering the most of the chain.
 
-    Run on the three-stage fixture ladder (``ladder_helpers``): every committed chain ends at walk since
+    Run on the three-stage fixture ladder (``ladder_helpers``): every committed chain ends at locomote since
     decision D-D59, so a target with two ancestors to cover needs the fixture's third advancing node."""
 
     @pytest.fixture(autouse=True)
@@ -1110,7 +1098,7 @@ class TestSelectTrunk:
 
         selection = _select(tmp_path)
 
-        assert selection.considered == ("stance", "locomotion")
+        assert selection.considered == ("hold", "locomote")
         assert [candidate.run_dir.name for candidate in selection.candidates] == [
             "20260910_000000",
             "20260905_000000",
@@ -1118,23 +1106,23 @@ class TestSelectTrunk:
         ], "scanned greatest directory name first (the newest timestamp id)"
         assert [candidate.coverage for candidate in selection.candidates] == [1, 2, 1]
         assert selection.run_dir == deeper and selection.selected is selection.candidates[1]
-        assert [ancestor.stage_id for ancestor in selection.selected.covered] == ["stance", "locomotion"]
+        assert [ancestor.stage_id for ancestor in selection.selected.covered] == ["hold", "locomote"]
         # Each child was chained onto the ancestor found for its parent (rule 4).
-        stance_sha256 = sha256_file(deeper / "01_stance" / "models" / "robust_best_model.zip")
+        stance_sha256 = sha256_file(deeper / "01_hold" / "models" / "robust_best_model.zip")
         assert selection.selected.covered[0].model_sha256 == stance_sha256
         assert selection.selected.refusal is None
         # The shallower runs name the node they could not satisfy and why.
         newest_candidate = selection.candidates[0]
         assert newest_candidate.refusal is not None
-        assert newest_candidate.refusal[0] == "locomotion" and "no stage directory" in newest_candidate.refusal[1]
+        assert newest_candidate.refusal[0] == "locomote" and "no stage directory" in newest_candidate.refusal[1]
         # Replication is reported per covered node (the fixtures record no recipe digest: counted alone).
         assert [(node.stage_id, node.distinct_seeds, node.required_seeds) for node in selection.support] == [
-            ("stance", 1, 1),
-            ("locomotion", 1, 1),
+            ("hold", 1, 1),
+            ("locomote", 1, 1),
         ]
         assert not any(node.provisional for node in selection.support)
         text = selection.describe()
-        assert "selected run 20260905_000000" in text and "covers stance, locomotion" in text
+        assert "selected run 20260905_000000" in text and "covers hold, locomote" in text
         assert "also usable: run 20260910_000000" in text and "also usable: run 20260901_000000" in text
         assert "TRUNK_FROM = '<run id>'" in text
 
@@ -1163,15 +1151,15 @@ class TestSelectTrunk:
         assert selection.run_dir == usable
         assert this_run not in [candidate.run_dir for candidate in selection.candidates]
         refusals = {candidate.run_dir.name: candidate.refusal for candidate in selection.candidates}
-        # The usable run covers stance and names locomotion as the node it could not satisfy.
-        assert refusals["20260901_000000"][0] == "locomotion"
-        assert refusals["20260905_000000"][0] == "stance" and "FAILED gate" in refusals["20260905_000000"][1]
+        # The usable run covers hold and names locomote as the node it could not satisfy.
+        assert refusals["20260901_000000"][0] == "locomote"
+        assert refusals["20260905_000000"][0] == "hold" and "FAILED gate" in refusals["20260905_000000"][1]
         assert "judged under task" in refusals["20260906_000000"][1]
         assert "no stage directory" in refusals["behaviors"][1]
         text = selection.describe()
-        assert "refused 20260905_000000: stance: " in text and "FAILED gate" in text
-        assert "refused behaviors: stance: " in text
-        assert "    locomotion: not covered: " in text, "the selected run names the node it could not satisfy"
+        assert "refused 20260905_000000: hold: " in text and "FAILED gate" in text
+        assert "refused behaviors: hold: " in text
+        assert "    locomote: not covered: " in text, "the selected run names the node it could not satisfy"
 
     def test_no_usable_run_selects_nothing_and_says_so(self, tmp_path, fixture_tasks):
         build_trunk_run(tmp_path / "20260905_000000", passed=False)
@@ -1179,7 +1167,7 @@ class TestSelectTrunk:
         selection = _select(tmp_path)
 
         assert selection.run_dir is None and selection.selected is None and selection.support == ()
-        assert "no run covers the root 'stance': every node trains here" in selection.describe()
+        assert "no run covers the root 'hold': every node trains here" in selection.describe()
         empty = _select(tmp_path / "missing")
         assert empty.run_dir is None and empty.candidates == ()
 
@@ -1189,8 +1177,8 @@ class TestSelectTrunk:
         stance, locomotion, _ = _tyrannosaurus_rex_chain()
 
         selection = _select(tmp_path, retrain_from=locomotion)
-        assert selection.considered == ("stance",)
-        assert selection.run_dir == deeper and [a.stage_id for a in selection.selected.covered] == ["stance"]
+        assert selection.considered == ("hold",)
+        assert selection.run_dir == deeper and [a.stage_id for a in selection.selected.covered] == ["hold"]
 
         selection = _select(tmp_path, retrain_from=stance)
         assert selection.considered == () and selection.run_dir is None
@@ -1216,7 +1204,7 @@ class TestSelectTrunk:
 
         selection = _select(tmp_path)
 
-        # Both cover stance; the newer (middle) run wins the tie and resolves to the source (D-A23).
+        # Both cover hold; the newer (middle) run wins the tie and resolves to the source (D-A23).
         assert selection.run_dir == middle
         ancestor = selection.selected.covered[0]
         assert ancestor.source_run_dir == source and ancestor.via == (middle,)
@@ -1277,7 +1265,7 @@ class TestSelectTrunk:
         assert selection.run_dir is None
         assert [
             (parent.run_dir.name, parent.stage_id, parent.revision_gap) for parent in selection.older_interface
-        ] == [("20260815_205206", "stance", 2)]
+        ] == [("20260815_205206", "hold", 2)]
         text = selection.describe()
         assert "older-interface parent: run 20260815_205206" in text
         assert f"policy interface r{current.policy_interface_revision - 2}" in text
@@ -1321,8 +1309,8 @@ class TestSelectTrunk:
 
         assert selection.run_dir == usable
         refusal = next(c.refusal for c in selection.candidates if c.run_dir == broken)
-        assert refusal[0] == "stance" and refusal[1].startswith("unreadable:")
-        assert "refused 20260910_000000: stance: unreadable:" in selection.describe()
+        assert refusal[0] == "hold" and refusal[1].startswith("unreadable:")
+        assert "refused 20260910_000000: hold: unreadable:" in selection.describe()
 
     def test_a_plant_identity_that_names_no_model_refuses_that_run_only(self, tmp_path, fixture_tasks):
         """No neighbour aborts the scan (decision D-D33): a run whose ``plant_identity.json`` names an embodiment
@@ -1427,7 +1415,7 @@ class TestSelectTrunk:
         selection = _select(tmp_path, retrain_from=stance)
 
         assert selection.candidates == () and selection.run_dir is None
-        assert selection.skipped == "RETRAIN_FROM='stance' covers the root: every node trains here"
+        assert selection.skipped == "RETRAIN_FROM='hold' covers the root: every node trains here"
         assert "refused" not in selection.describe()
 
     def test_limit_bounds_the_scan_and_bad_inputs_are_refused_loudly(self, tmp_path, fixture_tasks):
@@ -1445,7 +1433,7 @@ class TestSelectTrunk:
             _select(tmp_path, chain=())
         manifest = load_stage_manifest(TYRANNOSAURUS_REX)
         with pytest.raises(ValueError, match="is not on the chain"):
-            _select(tmp_path, retrain_from=manifest.by_id("recovery"))
+            _select(tmp_path, retrain_from=manifest.by_id("recover"))
 
     def test_describe_caps_the_refusals_it_prints_but_keeps_every_candidate(self, tmp_path, fixture_tasks):
         for index in range(23):
@@ -1533,7 +1521,7 @@ class TestRule8HeadingCertificate:
             gates, "_stance_heading_stage_gate", lambda *a, **k: consulted.append(k["stage_dir"]) or real(*a, **k)
         )
         ancestor = self._find_heading(run)
-        assert ancestor.stage_id == "stance" and ancestor.stage_dir == stage_dir
+        assert ancestor.stage_id == "hold" and ancestor.stage_dir == stage_dir
         assert consulted == [stage_dir]
 
     def test_a_passed_verdict_whose_heading_certificate_is_missing_is_refused(self, tmp_path):
@@ -1585,7 +1573,7 @@ class TestRule8HeadingCertificate:
 
         run = tmp_path / "run"
         build_trunk_run(run, curriculum=V2_CURRICULUM, task_sha256=TASK_SHA256)
-        assert _find(run, current_task_sha256=TASK_SHA256, current_gate_config=V2_CURRICULUM).stage_id == "stance"
+        assert _find(run, current_task_sha256=TASK_SHA256, current_gate_config=V2_CURRICULUM).stage_id == "hold"
         other = tmp_path / "v1"
         build_trunk_run(other)
-        assert _find(other).stage_id == "stance"
+        assert _find(other).stage_id == "hold"

@@ -212,9 +212,9 @@ def test_schedule_members_from_hyperparameters_mirrors_prepare_alg_kwargs(tmp_pa
     from environments.shared.config import load_stage_config
     from environments.shared.train_base import _prepare_alg_kwargs
 
-    config = load_stage_config(TYRANNOSAURUS_REX, "stance")
+    config = load_stage_config(TYRANNOSAURUS_REX, "hold")
     block = config["ppo_kwargs"]
-    assert block.get("learning_rate_end") is not None, "the T-Rex stance trains under an LR decay (the Drive parents)"
+    assert block.get("learning_rate_end") is not None, "the T-Rex hold trains under an LR decay (the Drive parents)"
     prepared, _, _ = _prepare_alg_kwargs(dict(config), "ppo", 0, tmp_path, False)
     members = schedule_members_from_hyperparameters("ppo", block)
     assert isinstance(members["learning_rate"], LinearSchedule)
@@ -442,7 +442,7 @@ def test_the_widen_tool_restates_a_parents_schedules_from_its_recorded_hyperpara
     from environments.shared.scripts import widen_checkpoint as widen
 
     name = next(n for n in FIXTURE_NAMES if MANIFEST[n]["algorithm"] == "ppo")
-    stage_dir = tmp_path / "01_stance"
+    stage_dir = tmp_path / "01_hold"
     stage_dir.mkdir()
     (stage_dir / "stage_config.json").write_text(
         json.dumps(
@@ -1209,10 +1209,11 @@ def test_policy_loading_imports_only_the_standard_library_at_import_time():
 
 PREFLIGHT = "sb3_archive_load_preflight"
 PREFLIGHT_HELPERS = ("_root_handoff_archive", "_save_throwaway_ppo")
-#: The ``walk`` chain's root in the Compsognathus robot: stance, stage 1, written as ``01_stance`` since 2026-08-20
-#: and as ``stage1`` or ``stance`` before (``stage_manifest.stage_dir_candidates``, newest naming first).
+#: The ``locomote`` chain's root in the Compsognathus robot: hold, stage 1, written as ``01_hold`` since decision D-D82
+#: (``01_stance`` from 2026-08-20, a folder that no longer resolves) and as ``stage1`` before, then its bare id ``hold``
+#: (``stage_manifest.stage_dir_candidates``, newest naming first).
 PREFLIGHT_MODEL, PREFLIGHT_ROOT = COMPSOGNATHUS_LONGIPES_ROBOT, 1
-PREFLIGHT_ROOT_DIRECTORIES = ("01_stance", "stage1", "stance")
+PREFLIGHT_ROOT_DIRECTORIES = ("01_hold", "stage1", "hold")
 PREFLIGHT_PASSED = "SB3 archive load preflight passed: archives load back on this runtime through load_sb3_model.\n"
 
 
@@ -1310,7 +1311,7 @@ def test_the_preflight_prints_flushed_immediately_before_its_one_load():
 def test_the_preflight_flushes_its_line_before_the_load_starts(tmp_path, monkeypatch):
     """Executed (no SB3 needed): by the time the load starts, the line naming the archive has been written AND
     flushed, and nothing was written after it; the "passed" line follows the load."""
-    handoff = _trunk_with_handoff(tmp_path / "trunk", "01_stance", FIXTURES / FIXTURE_NAMES[0])
+    handoff = _trunk_with_handoff(tmp_path / "trunk", "01_hold", FIXTURES / FIXTURE_NAMES[0])
     stdout = _StdoutEvents()
     monkeypatch.setattr(sys, "stdout", stdout)
 
@@ -1338,7 +1339,7 @@ def test_the_preflight_raises_what_the_load_raises_and_reports_no_pass(tmp_path,
     """Executed (no SB3 needed): a refused archive or a failed load propagates unchanged (a failure halts the
     notebook's Run all before any training), after the flushed line and without the "passed" line; an unreadable
     handoff is refused by the inspection before anything is printed or loaded."""
-    _trunk_with_handoff(tmp_path / "trunk", "01_stance", FIXTURES / FIXTURE_NAMES[0])
+    _trunk_with_handoff(tmp_path / "trunk", "01_hold", FIXTURES / FIXTURE_NAMES[0])
     refusal = PolicyLoadError("foreign bytecode outside the schedule members")
 
     def refuse(path, **kwargs):
@@ -1353,7 +1354,7 @@ def test_the_preflight_raises_what_the_load_raises_and_reports_no_pass(tmp_path,
 
     loaded: list[Path] = []
     monkeypatch.setattr(policy_loading, "load_sb3_model", lambda path, **kwargs: loaded.append(path))
-    _trunk_with_handoff(tmp_path / "unreadable", "01_stance", FIXTURES / FIXTURE_NAMES[0]).write_bytes(b"not a zip")
+    _trunk_with_handoff(tmp_path / "unreadable", "01_hold", FIXTURES / FIXTURE_NAMES[0]).write_bytes(b"not a zip")
     with pytest.raises(PolicyLoadError):
         policy_loading.sb3_archive_load_preflight(PREFLIGHT_MODEL, PREFLIGHT_ROOT, trunk_dir=tmp_path / "unreadable")
     assert loaded == [] and capsys.readouterr().out == ""
@@ -1392,15 +1393,15 @@ def test_the_preflight_loads_the_trunks_root_handoff_under_any_directory_name(tm
 def test_the_preflight_loads_the_handoff_of_the_species_and_root_it_is_given(tmp_path, monkeypatch, capsys):
     """Executed (no SB3 needed): the archive is the handoff ``select_handoff_checkpoint`` picks in the directory of
     *root_reference* in *species*' manifest, the cell's ``SPECIES`` and ``CHAIN[0].reference``. Velociraptor's stage
-    2 is ``02_locomotion``; its stage 1 (``01_stance``) and the Compsognathus robot's stage 2 (``03_locomotion``) hold
+    2 is ``02_locomote``; its stage 1 (``01_hold``) and the Compsognathus robot's stage 2 (``03_locomote``) hold
     pairs that are never loaded. A ``best_model`` pair alone is the handoff, and ``robust_best_model`` wins once
     both are complete."""
     loaded: list[Path] = []
     monkeypatch.setattr(policy_loading, "load_sb3_model", lambda path, **kwargs: loaded.append(Path(path)))
     trunk = tmp_path / "trunk"
-    for decoy in ("01_stance", "03_locomotion"):
+    for decoy in ("01_hold", "03_locomote"):
         _trunk_with_handoff(trunk, decoy, FIXTURES / FIXTURE_NAMES[0])
-    models = trunk / "02_locomotion" / "models"
+    models = trunk / "02_locomote" / "models"
     models.mkdir(parents=True)
     for name in ("best_model", "robust_best_model"):
         (models / f"{name}.zip").write_bytes((FIXTURES / FIXTURE_NAMES[0]).read_bytes())
@@ -1423,9 +1424,9 @@ def test_without_a_complete_trunk_handoff_the_preflight_loads_a_throwaway_and_wr
     for directory in (scratch, cwd, trunk_dir):
         directory.mkdir()
     if trunk == "another node's directory only":
-        _trunk_with_handoff(trunk_dir, "02_locomotion", FIXTURES / FIXTURE_NAMES[0])
+        _trunk_with_handoff(trunk_dir, "02_locomote", FIXTURES / FIXTURE_NAMES[0])
     elif trunk == "a handoff without its sidecar":
-        _trunk_with_handoff(trunk_dir, "01_stance", FIXTURES / FIXTURE_NAMES[0], sidecar=False)
+        _trunk_with_handoff(trunk_dir, "01_hold", FIXTURES / FIXTURE_NAMES[0], sidecar=False)
     before = _tree_bytes(trunk_dir)
     # torch's per-user compile cache is torch's, not the preflight's: the first optimizer a process builds imports
     # torch._dynamo, which creates $TORCHINDUCTOR_CACHE_DIR (unset: tempfile.gettempdir()/torchinductor_<user>) and
@@ -1469,7 +1470,7 @@ def test_the_preflight_loads_each_fixture_archive_through_the_loader(tmp_path, c
     names the saving Python and the bytecode members the loader supplies instead of unpickling."""
     pytest.importorskip("stable_baselines3")
     entry = MANIFEST[name]
-    handoff = _trunk_with_handoff(tmp_path / "trunk", "01_stance", FIXTURES / name)
+    handoff = _trunk_with_handoff(tmp_path / "trunk", "01_hold", FIXTURES / name)
     inspection = policy_loading.sb3_archive_load_preflight(
         PREFLIGHT_MODEL, PREFLIGHT_ROOT, trunk_dir=tmp_path / "trunk"
     )
@@ -1486,7 +1487,7 @@ def test_calling_the_preflight_never_loads_train_base(tmp_path):
     path: it imports the handoff selector, the stage manifest, gymnasium, numpy and SB3, none of which loads the
     trainer."""
     pytest.importorskip("stable_baselines3")
-    _trunk_with_handoff(tmp_path / "trunk", "01_stance", FIXTURES / FIXTURE_NAMES[0])
+    _trunk_with_handoff(tmp_path / "trunk", "01_hold", FIXTURES / FIXTURE_NAMES[0])
     code = f"""
 import sys
 

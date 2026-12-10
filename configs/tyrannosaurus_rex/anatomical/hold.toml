@@ -1,8 +1,8 @@
 [stage]
-name = "stance"
+name = "hold"
 description = "Learn to stand and balance without falling"
 
-[env]                                          # recovery.toml inherits this table (`extends`), all but the keys it writes out (the foot_contact_* keys, and stance_width_settle_steps since D-D27): an edit here moves recovery's task too, and a reward-weight edit means re-measuring recovery.toml's pushed-statue collapse_peak_floor_reference (1730.6 since physics r12; 1613.2 on r11; 1609.1 from the r10 LTSB recipe, the stance-landing decision of 2026-11-06; 1429.1 on physics r10, D-D44; 1329.1 from D-D27), as its note there says
+[env]                                          # recover.toml inherits this table (`extends`), all but the keys it writes out (the foot_contact_* keys, and stance_width_settle_steps since D-D27): an edit here moves recover's task too, and a reward-weight edit means re-measuring recover.toml's pushed-statue collapse_peak_floor_reference (1730.6 since physics r12; 1613.2 on r11; 1609.1 from the r10 LTSB recipe, the stance-landing decision of 2026-11-06; 1429.1 on physics r10, D-D44; 1329.1 from D-D27), as its note there says
 forward_vel_weight = 0.0
 backward_vel_penalty_weight = 0.0              # Redundant with drift_penalty — drift covers all horizontal directions equally
 drift_penalty_weight = 0.3                     # Penalize horizontal displacement from spawn; prevents hop-to-balance exploit
@@ -66,9 +66,9 @@ action_jerk_weight = 3.0                       # Frequency-aware smoothness: pen
                                                # ~8e4, so the term is nearly free for the behaviour we want and is
                                                # charged almost entirely to chatter.
 support_conditioned_alive_fraction = 0.5       # Keep recovery headroom while making one-foot survival less profitable
-leg_home_pose_weight = 1.0                     # The r10 LTSB stance recipe (the stance-landing decision of
+leg_home_pose_weight = 1.0                     # The r10 LTSB hold recipe (the stance-landing decision of
                                                # 2026-11-06): 1.0 and the tolerance 0.05 below, stance3's arm L+T
-                                               # (D-D37; the T. rex stance record
+                                               # (D-D37; the T. rex hold record
                                                # docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md
                                                # §16.2), with the settled reference at the end of this table.
                                                # 0.5 before that decision.
@@ -85,7 +85,7 @@ leg_home_pose_weight = 1.0                     # The r10 LTSB stance recipe (the
                                                # weight had nothing to pull on: measured DC moved 0.766 -> 0.738,
                                                # 3.7%, while the run took ~2M extra steps to escape its early
                                                # collapse. The list, not the weight, is the problem (#491).
-leg_home_pose_tolerance = 0.05                 # The r10 LTSB stance recipe (the stance-landing decision of
+leg_home_pose_tolerance = 0.05                 # The r10 LTSB hold recipe (the stance-landing decision of
                                                # 2026-11-06, arm L+T): 0.05 rad, 0.10 before.
                                                # leg_home_pose_broad_fraction 0.25 and _broad_scale 6.0 are
                                                # unchanged, so the broad component's width is 0.30 rad.
@@ -114,17 +114,17 @@ leg_home_pose_broad_scale = 6.0                # Width multiplier of the broad c
 foot_flatness_weight = 0.15                    # Prices each plantar pad's tilt from level, exp(-(tilt/tol)^2) per
                                                # pad averaged over both feet (TyrannosaurusRexAnatomicalEnv reads the boxes' own frames).
                                                # The ankle has no roll joint, so hip roll alone sets a pad's roll,
-                                               # and every 2026-09 stance (20260914 seed 42, 20260920 and 20260930
+                                               # and every 2026-09 hold run (20260914 seed 42, 20260920 and 20260930
                                                # seed 44) propped one splayed leg on its pad's front-inner corner:
                                                # 2.2-8.3 deg on the worse foot (episode means), which the touch
-                                               # sensors, the support terms and stance_quality/v1 all counted as
+                                               # sensors, the support terms and hold_quality/v1 all counted as
                                                # full support.
                                                #
                                                # CALIBRATED on replays of those checkpoints on the physics-r7 plant
                                                # they were trained on (40 episodes, seeds 3042-3081; a trajectory
                                                # does not depend on the reward, so re-scoring it is exact), against
                                                # the r7 statue on the same seeds. This term costs the three propped
-                                               # stances 61.4 / 56.5 / 68.4 per episode and the failed seed-45
+                                               # hold policies 61.4 / 56.5 / 68.4 per episode and the failed seed-45
                                                # hopper (20261001, both pads rocking 3.6-5.2 deg) 104.7. Each one's
                                                # whole positive-component advantage over the statue under the r7
                                                # reward was 35.6 / 29.0 / 32.0 / 51.3 (head clearance, neck posture
@@ -149,7 +149,7 @@ stance_width_weight = 0.1                      # Gaussian on the planar (x-y) fo
                                                # (feet 0.28 m apart laterally and 0.10 / 0.20 / 0.30 m fore-aft
                                                # score 0.89 / 0.19 / 0.001), unlike the lateral stance_width column
                                                # of stance_diagnostics.
-                                               # The same stances settled 0.314-0.388 m wide (means 0.344-0.347,
+                                               # The same hold policies settled 0.314-0.388 m wide (means 0.344-0.347,
                                                # +6.5 cm) where the r7 statue settled 0.218-0.337: the propped leg is
                                                # what widens them, so this prices the exploit through a second,
                                                # independent measurement. Same replays: it costs them 53.3 / 55.6 /
@@ -175,7 +175,7 @@ stance_width_tolerance_m = 0.05                # m; between the statue's settled
                                                # 0.08 would cut the hacks' cost 11% / 32-34%.
 stance_width_reference = "settled"             # Centres stance_width on the animal's OWN planar foot-site width at the
                                                # end of the settle (stance_width_settle_steps) and pays it only after, in
-                                               # place of the keyframe's 0.280 m (D-D27). Both physics-r8 stance runs
+                                               # place of the keyframe's 0.280 m (D-D27). Both physics-r8 hold runs
                                                # (20261006_185343 seed 42, 20261006_185704 seed 44) re-seated their feet in
                                                # the settle by an amount the spawn set -- median settle width change 2.80 /
                                                # 2.68 cm on seeds 3042-3081 against the statue's 0.64, the two seeds'
@@ -199,7 +199,7 @@ stance_width_reference = "settled"             # Centres stance_width on the ani
 stance_width_settle_steps = 200                # Equal to [curriculum] settle_steps, the gate's settle window (a test pins
                                                # the two equal). The statue's floor force is within 5% BW of its weight
                                                # from step 44 (47 at most), so its width at 200 is its settled width.
-                                               # recovery.toml moves it to 140, before its first push.
+                                               # recover.toml moves it to 140, before its first push.
 foot_terms_min_support_force = 168.0           # N, 0.20 body weight (840.9 N when sized; 0.200 of 839.0 N since the
                                                # head_bite box left, D-D59): a foot earns its foot_flatness share, and
                                                # the pair the stance_width term, only while its substep-MIN touch carries
@@ -309,7 +309,7 @@ neck_posture_tolerance = 0.35                  # rad. Sized while the target was
                                                # statue's 0.21 rad passive sag below it; kept at 0.35 when the target
                                                # moved to the settled pose (physics r8), where it no longer has to:
                                                # the statue's own error is 0.005-0.011 rad rms, the head lift to the
-                                               # keyframe costs 36.4 per episode, and the 2026-09 stances' raised
+                                               # keyframe costs 36.4 per episode, and the 2026-09 hold policies' raised
                                                # heads (0.21-0.34 rad rms from the settled pose) each lose 96-106
                                                # against the statue relative to the keyframe target. 0.20 would add
                                                # 38-51 to that at a 1.6 statue cost, but the swing at 0.35 already
@@ -321,7 +321,7 @@ neck_posture_reference = "settled"             # Centres the term on Tyrannosaur
                                                # gravity. On the keyframe target the statue scored 0.787 quality and
                                                # lifting the head back to the keyframe PAID +45.6 per episode (+41.9
                                                # neck, +5.8 clearance, -2.1 energy; 40 seeds, physics r8): the
-                                               # raised head every 2026-09 stance learned (+16 to +38 neck posture
+                                               # raised head every 2026-09 hold run learned (+16 to +38 neck posture
                                                # per checkpoint over the statue). Settled, the statue earns 198.9 of
                                                # 200 (+41.2) and the same lift costs it 36.4.
 energy_penalty_weight = 0.075                  # Setting 4 sweep: 0.075 forces efficient posture. Led to best downstream S2/S3 results (03-16, 03-17).
@@ -387,7 +387,7 @@ heading_weight = 0.0                           # 0 since policy interface r17 (d
                                                # heading-free observation cannot see and no command (command_mode
                                                # "none") states, so it would pay for an error the policy cannot
                                                # observe. Wandering stays priced by the spin and drift penalties.
-                                               # recovery.toml inherits this.
+                                               # recover.toml inherits this.
 gait_symmetry_weight = 0.0                     # Kept at 0.0: the alternation formula is fixed (base_env.py), but a
                                                # standing stage has no touchdowns to alternate, and it is unswept for the T-Rex
 height_weight = 0.6                            # Bounded target-centred height shaping; no reward for standing taller than home
@@ -398,38 +398,38 @@ reset_noise_scale = 0.05                       # Stage 1a operating point (PLANT
                                                # the repaired plant showed reset noise does not make STANDING harder
                                                # (statue standing reward 3288 -> 3167 across 0.01-0.20), it decides how
                                                # often you get to stand at all (full-horizon 100% at <=0.05, 65% at
-                                               # 0.10, 22% at 0.20). At 0.10 survival and stance quality were
+                                               # 0.10, 22% at 0.20). At 0.10 survival and hold quality were
                                                # inseparable, which is why no scalar gate over both ever worked. At
                                                # 0.05 a statue survives 100%, so survival stops being the binding
-                                               # constraint and stance-quality gates measure stance quality. The old
+                                               # constraint and hold-quality gates measure hold quality. The old
                                                # 0.10 rationale ("leave headroom below the statue") optimised for a
                                                # reward gate, which §9 retired: the statue is the reward optimum at
                                                # every noise level. Robustness is stage 1b's job, via perturbations,
                                                # not lucky-draw reset noise (§13).
-# The r10 LTSB stance recipe (the maintainer's stance-landing decision of 2026-11-06): the stance options below, off
+# The r10 LTSB hold recipe (the maintainer's stance-landing decision of 2026-11-06): the hold options below, off
 # by default in the env, are on here, with leg_home_pose 1.0 / 0.05 above and mirror-KL PPO in [ppo]. Three r10
 # screen runs of exactly this recipe with the critic phase on (stance7_r10LTSBpc_s42, _s60 and _s80, task 1e5964b6)
 # passed the six-heading certificate on branch commits; they never count as certified or as replicates
 # (run_exclusions.py), and two new seeds certify it on main. The statue-derived collapse reference in
 # [curriculum] moves with these keys. Arm L as #624 ships it (website/docs/training/mirror-symmetry.md): the
 # standing lateral-lean bonus on the centre of mass over the feet, paid after stance_width_settle_steps with both
-# feet loaded (base_env 8g; a walk pays it at a zero command via its stand block, D-D62 (2)), and the leg_home_pose
-# term centred on the statue's settled leg pose (base_env._LEG_SETTLED_QPOS, physics r10's).
+# feet loaded (base_env 8g; a locomote stage pays it at a zero command via its stand block, D-D62 (2)), and
+# the leg_home_pose term centred on the statue's settled leg pose (base_env._LEG_SETTLED_QPOS, physics r10's).
 lateral_lean_weight = 0.25
 lateral_lean_tolerance_m = 0.015
 leg_home_pose_reference = "settled"
-# The stance stagger penalty (base_env 8h; stance4's arm LTS, D-D39): -w (1 - exp(-(s/tol)^2)), s the right foot
-# site's lead over the left along the pelvis heading, paid after stance_width_settle_steps (a walk: its stand block).
+# The stance stagger penalty (base_env 8h; stance4's arm LTS, D-D39): -w (1 - exp(-(s/tol)^2)), s the right foot site's
+# lead over the left along the pelvis heading, paid after stance_width_settle_steps (a locomote stage: its stand block).
 stance_stagger_weight = 0.30
 stance_stagger_tolerance_m = 0.045
 # The per-foot centre-of-pressure band (base_env 8i; stance5's arm LTSB, D-D40 3a-3d): -w mean_feet
 # (1 - g exp(-(u/0.357)^2)), u each foot's excess of its whole-foot CoP outside [-0.6, +0.4] or of its pad CoP
-# outside [-0.65, +0.65] (span half-lengths), g the load-share ramp (0 at a share <= 0.25, 1 at >= 0.35, linear
-# between; 0 for a foot unloaded or off its pad), paid after stance_width_settle_steps (a walk: its stand block). Only
+# outside [-0.65, +0.65] (span half-lengths), g the load-share ramp (0 at a share <= 0.25, 1 at >= 0.35, linear between;
+# 0 for a foot unloaded or off its pad), paid after stance_width_settle_steps (a locomote stage: its stand block). Only
 # the weight is set here; the other seven band keys stay at their code defaults, as the screens trained them.
 stance_cop_band_weight = 0.30
 
-[ppo]                                   # recovery.toml inherits this and [ppo.policy_kwargs] (`extends`), all but ent_coef_decay_timesteps: an edit here moves recovery's hyperparameters too
+[ppo]                                   # recover.toml inherits this and [ppo.policy_kwargs] (`extends`), all but ent_coef_decay_timesteps: an edit here moves recover's hyperparameters too
 learning_rate = 3e-5                    # Setting 4 sweep: 3.23e-5 — 10x lower. All successful S1→S3 runs used this. Old 3e-4 caused instability.
 learning_rate_end = 1e-5
 n_steps = 2048                          # Setting 4 sweep: smaller rollout buffer. Matches brachio Setting 4.
@@ -502,7 +502,7 @@ ent_coef_decay_timesteps = 7000000      # 64% of the 11M budget (derived as 70% 
                                         # locks in; this anneal and the learning rate are unchanged.
 
 target_kl = 0.03                        # Cap destabilising late PPO updates (early-stop epochs on high approx-KL).
-# The r10 LTSB stance recipe (the stance-landing decision of 2026-11-06): mirror-symmetric PPO
+# The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06): mirror-symmetric PPO
 # (environments/shared/mirror_kl_ppo.py) with the committed T. rex mirror map (mirror_map.json beside this file):
 # the mirror loss at kappa 0.3 with its sigma floor 0.01 and the mirrored critic, as arm L ships them (#624); all
 # four keys written, as website/docs/training/mirror-symmetry.md asks. The schedules above are unchanged. The critic
@@ -580,11 +580,11 @@ net_arch = [512, 256]            # Match PPO architecture (obs is 59, heading-fr
 
 [curriculum]
 gate_schema_version = 1                 # Fail-closed gate declaration; see
-gate_kind = "stance_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
+gate_kind = "hold_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
 timesteps = 11000000
 
 # ---------------------------------------------------------------------------
-# The 1a gate: physical stance quality, not return.
+# The 1a gate: physical hold quality, not return.
 #
 # Adopted 2026-08-01, replacing reward_and_length/v1. That gate was passable by
 # doing nothing. Every reward figure in this block is on the leg_home_pose_weight
@@ -612,7 +612,7 @@ timesteps = 11000000
 # threshold — deliberately NOT the reward's 42 N min_support_force. Every
 # calibration point below is measured at 0.1 N.
 # ---------------------------------------------------------------------------
-# Superseded by stance_quality/v2 on 2026-10-06 (decision D-D24), kept for
+# Superseded by hold_quality/v2 on 2026-10-06 (decision D-D24), kept for
 # the record as they read: v1's certifying pair and the unscored settle prefix
 # it judged after. v2's schema rejects both duty keys; settle_steps and
 # min_full_horizon_fraction carry on below, with v2's meaning.
@@ -636,7 +636,7 @@ timesteps = 11000000
 #                                          # the horizon. Calibrate against rollout data before treating as evidence.
 
 # ---------------------------------------------------------------------------
-# stance_quality/v2: each panel episode judged on floor truth (decision D-D24,
+# hold_quality/v2: each panel episode judged on floor truth (decision D-D24,
 # adopted 2026-10-06 with physics r8; the kind itself is D-D23).
 #
 # v1 certified two panel numbers -- the full-horizon share and the upper bound
@@ -707,7 +707,7 @@ timesteps = 11000000
 # again the one bar a full-horizon statue episode fails. 1 fall in 280 against
 # r9's 4. Its pads load a few more contact points (median 2.84 here against
 # r9's 2.67) and sit closer to centre fore and aft (at most 0.322 here). The
-# stance record's appended §25
+# hold record's appended §25
 # (docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md) holds the r10
 # panels.
 #
@@ -723,15 +723,15 @@ timesteps = 11000000
 # and holds at least 2 pad contacts (median 2.80). The out-of-sample blocks
 # were not re-rolled on r12.
 #
-# The six-heading certificate (stance_quality_heading/v1, decision D-D32,
+# The six-heading certificate (hold_quality_heading/v1, decision D-D32,
 # adopted 2026-10-11; docs/HEADING_INVARIANCE_DESIGN_2026_10.md). v2 judges
-# the training heading only, and the stance stage always spawns facing +x,
-# so a stance that reads its world heading passes it: 20261009_155723 (seed
+# the training heading only, and the hold stage always spawns facing +x,
+# so a hold policy that reads its world heading passes it: 20261009_155723 (seed
 # 52) passed v2 at 39/40 and stands 0/8 with the whole scene turned -90 or
 # -45 degrees. The certificate rolls the certification panel at each of six
 # whole-scene turns (-90, -45, 0, 45, 90 and 180 degrees, protocol
 # whole_scene_yaw/v1, fixed in code: the animal and the heading reward's
-# reference direction turn together, so a heading-free stance faces
+# reference direction turn together, so a heading-free hold policy faces
 # the same task at each) and passes only when every heading passes the v2
 # decision below against the statue rolled at that heading, AND the bound on
 # seeds clean at EVERY heading clears the bar. So min_eval_episodes and
@@ -805,7 +805,7 @@ min_foot_load_share_windowed = 0.35      # The lowest foot share over the window
                                          # shifting the weight onto one leg a second at a time. The r9 statue at
                                          # least 0.462 (0.444 out of sample); r10 0.469 (0.437 out of sample).
 max_foot_contact_fraction = 0.02         # Substeps with one foot on the other. Statue and hacks 0: a guard (the
-                                         # stacked soles of the compsognathus_robot stance the audit found).
+                                         # stacked soles of the compsognathus_robot hold policy the audit found).
 max_phantom_support_fraction = 0.05      # Window steps where touch reads a load the floor does not. Statue and
                                          # hacks 0 (trex touch agrees with the floor): a guard.
 max_nonfoot_load_fraction = 0.02         # Floor load on the tail, trunk or head. Statue and hacks 0: a guard.
@@ -831,7 +831,7 @@ min_sole_contacts = 1.5                  # The worse pad's window-mean loaded co
                                          # 2.25. max_sole_cop_fore_aft below refuses that foot instead (D-D28).
                                          # The r9 statue at least 1.959 here and 1.956 out of sample, and its
                                          # median 2.67 against r8's 3.79: the elliptic cone loads fewer of a pad's
-                                         # corners, so this bar's margin is the one to watch on r9 stances.
+                                         # corners, so this bar's margin is the one to watch on r9 hold policies.
                                          # The r10 statue at least 2.0 here and out of sample, median 2.84.
 max_sole_cop_fore_aft = 0.80             # The worse pad's window mean of its per-step |fore-aft CoP| / half-length
                                          # (D-D28; 0 centred, 1 on the heel or toe edge, a step with no loaded sole
@@ -881,7 +881,7 @@ max_episode_yaw_change_deg = 25.0        # The root's heading change over the ep
                                          # the median, toward an absolute heading of about -45 deg (refused 40/40),
                                          # seed 44 at most 21.4. 2x the statue's largest (1.69x r10's 14.8; the
                                          # maintainer kept 25 on 2026-10-25). Heading DEPENDENCE -- both
-                                         # r8 stances fall when spawned 90 deg off, where the statue stands -- is
+                                         # r8 hold policies fall when spawned 90 deg off, where the statue stands -- is
                                          # what the six-heading certificate (gate_kind above, D-D32) judges; this
                                          # bar reads the drift of the heading within an episode, at each heading.
 max_hop_or_fall_episodes = 1             # Panel rail (D-D27): episodes that end early or fail min_all_feet_support,
@@ -947,7 +947,7 @@ min_avg_reward = 2260.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # 2097.1, rounded to 2100 per the nearest-10 convention.
                                         #
                                         # Re-derived for physics r8 (plant_versions note 13: hip-roll servos kp
-                                        # 150 -> 600) with the r8 stance task (neck_posture_reference settled,
+                                        # 150 -> 600) with the r8 hold task (neck_posture_reference settled,
                                         # foot_flatness 0.15 at 3 deg, stance_width 0.1 at 0.05 m): statue
                                         # 3766.1 +/- 25.6, zero_action_baseline.py seed 3042, 40 episodes
                                         # (stance_quality_baseline.py agrees). The +270.9 over 3495.2 decomposes
@@ -957,7 +957,7 @@ min_avg_reward = 2260.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # +141.4 flatness, +86.5 width. 0.60 x 3766.1 = 2259.7, rounded to 2260
                                         # per the nearest-10 convention.
                                         #
-                                        # Re-derived for the stance follow-up (D-D27: the settled width
+                                        # Re-derived for the hold follow-up (D-D27: the settled width
                                         # reference, the load gate, the floor-impact and airborne terms and
                                         # raw-command pricing; plant unchanged): statue 3756.8 +/- 17.3,
                                         # zero_action_baseline.py seed 3042, 40 episodes, the exact re-scoring
@@ -983,7 +983,7 @@ min_avg_reward = 2260.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # reference moves to 3766.6 and the rail re-derives: 0.60 x 3766.6 =
                                         # 2260.0, 2260. stance_quality_baseline.py 0.05 40 agrees (3766.6 +/- 16.2).
                                         #
-                                        # Kept at 2260 under the r10 LTSB stance recipe (the stance-landing decision
+                                        # Kept at 2260 under the r10 LTSB hold recipe (the stance-landing decision
                                         # of 2026-11-06), which moves the statue to 4470.37 +/- 30.88
                                         # (collapse_peak_floor_reference below): the gate and its bars stay as they
                                         # were (gate d26c34e6, the one the r10 screens were judged under), so 2260 is
@@ -1005,7 +1005,7 @@ min_avg_reward = 2260.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # is competence-bar reasoning, and §9 is the argument that a competence bar
                                         # cannot work here.
                                         #
-                                        # The real 1a gate is now the stance criteria above; this stays purely as a
+                                        # The real 1a gate is now the hold criteria above; this stays purely as a
                                         # rail. The old 1840 was cleared by the statue itself and certified nothing.
                                         #
                                         # Superseded, kept for the record:
@@ -1023,7 +1023,7 @@ min_avg_reward_statue_ratio = 0.60      # The same 0.60 rail against the statue 
 required_consecutive = 3                # Scheduler hysteresis ONLY. Re-running a deterministic panel is not
                                         # statistical replication (§3.4 caution 3) — the certified claim comes from
                                         # the bound above, not from repeating the same evaluation three times.
-                                        # Under the floor-truth kinds (stance_quality/v2 and, since D-D32, the
+                                        # Under the floor-truth kinds (hold_quality/v2 and, since D-D32, the
                                         # six-heading certificate) the in-training manager refuses the kind (the
                                         # certificate is the post-stage report on the handoff pair), so nothing
                                         # reads this until the in-training screen exists.
@@ -1034,7 +1034,7 @@ certification_seeds = 2                 # Publication bar, not a gate threshold 
                                         # seed 43 FAIL (run 20260815_014118) and seed 44 PASS (run 20260815_205206)
                                         # on the identical configuration, so one passing seed distinguishes "solved"
                                         # from "lucky" no better than a coin (measured on physics r7 under
-                                        # stance_quality/v1; the r8 task under v2 has no seed record yet, and the
+                                        # hold_quality/v1; the r8 task under v2 has no seed record yet, and the
                                         # third seed the gait plan's GQ-12 asks for stays the maintainer's to
                                         # schedule). Every other stage keeps the default 1.
                                         # Enters neither gate_sha256 nor hyperparameters_sha256 nor task_sha256:
@@ -1115,9 +1115,9 @@ collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot S
 # tyrannosaurus_rex anatomical --episodes 40 --seed 3042, noise 0.05: 4372.74 +/- 30.63, 40/40 full horizon;
 # -97.9 against 4470.6, of which -99.6 is the heading term (the same panel with heading_weight 0.1 scores
 # 4472.31 +/- 30.80) and +1.7 the plant and its re-centred targets. Floor 0.45 x 4372.7 = 1967.7. The absolute
-# stance rail stays at its published 2260; the live 0.60 statue ratio also applies.
+# hold rail stays at its published 2260; the live 0.60 statue ratio also applies.
 collapse_peak_floor_reference = 4372.7
-# Previous calibrations: R11, seeds 3042-3081, 40 episodes: 4470.6. The r10 LTSB stance recipe (the stance-landing decision of 2026-11-06):
+# Previous calibrations: R11, seeds 3042-3081, 40 episodes: 4470.6. The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06):
                                          # the zero-action statue panel (zero_action_baseline.py, 40 episodes, seeds
                                          # 3042-3081, noise 0.05) on this config, physics r10: 4470.37 +/- 30.88,
                                          # 40/40 full horizon, +703.81 over the D-D27 task's 3766.56 (decomposed on
@@ -1127,10 +1127,10 @@ collapse_peak_floor_reference = 4372.7
                                          # that decision, 3766.6:
                                          # the zero-action statue's standing reward at noise 0.05, 40 episodes,
                                          # seeds 3042-3081, on physics r10 (the preloaded tail springs, D-D44)
-                                         # with the D-D27 stance task: 3766.56 +/- 16.21, 40/40 full horizon
+                                         # with the D-D27 hold task: 3766.56 +/- 16.21, 40/40 full horizon
                                          # (min_avg_reward above has the figures; floor 0.45 x 3766.6 = 1695.0).
                                          # 3756.8 through r9: the hip-roll revision (physics r8) with the D-D27
-                                         # stance task (-9.3 against the r8 task's 3766.1, decomposed at
+                                         # hold task (-9.3 against the r8 task's 3766.1, decomposed at
                                          # min_avg_reward above; floor 0.45 x 3756.8 = 1690.6). 3766.1 was the r8 task:
                                          # +270.9 over r7's 3495.2.
                                          # 3495.2 was the passive-toes plant (physics r7) with the 20260810

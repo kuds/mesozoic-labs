@@ -6,6 +6,22 @@ recommendations, consolidated from the dated code reviews in
 full context stays in the archived review it came from). When a new review
 lands, fold its open items in here and archive the review document.
 
+*Note 2026-12-10 (decision D-D82):* the behaviors `stance` and `walk` are
+`hold` and `locomote`, the stages `stance`, `locomotion` and `recovery` are
+`hold`, `locomote` and `recover` (`hold.toml`, `locomote.toml`,
+`recover.toml`), and the gate kinds `stance_quality/v1`, `/v2`,
+`stance_quality_heading/v1` and `recovery_quality/v1` are `hold_quality/v1`,
+`/v2`, `hold_quality_heading/v1` and `recover_quality/v1`. An open finding
+names today's files, commands, gates, behaviors and stages by the new names;
+its dated evidence (a run's folders, a measured verdict, a quoted record, an
+update's account of its date) keeps the names of its date, as a closed
+finding does. A file the records name by its old name is at `d847cc7`, the
+tree before the rename (`git show d847cc7:<path>`). Report files, schema
+ids, `[curriculum]` keys and code identifiers keep their names until the
+later changes of D-D82 rename them; the `walk` and `follow` profiles of
+`command_tracking/v1`, stance in the gait and posture senses and recovery as
+the measured event keep theirs.
+
 **Review history:**
 
 | Review | Scope | Outcome |
@@ -26,12 +42,12 @@ robustness, **LOW** = cosmetic / QoL.
 
 ## Training / RL
 
-- **HIGH** — **the walk's `command_tracking/v1` bars are provisional, and no
-  controller in the repository has passed a committed walk panel (2026-11-24,
+- **HIGH** — **the locomote stage's `command_tracking/v1` bars are provisional, and no
+  controller in the repository has passed a committed locomote panel (2026-11-24,
   decision D-D62 (16); updated 2026-11-26, decisions D-D64 to D-D66).**
-  Every committed walk follows a live command and is judged by the gate's
+  Every committed locomote stage follows a live command and is judged by the gate's
   walk profile at `PROVISIONAL_WALK_THRESHOLDS` and the model's gait clause.
-  On the real plants the zero-action statue fails every walk on the cruise
+  On the real plants the zero-action statue fails every locomote gate on the cruise
   family's success bound (0 of 20).
   - *Resolved by D-D64:* the per-step tracking reading, D-D62 (16) (a),
     which D-D63 (2) decided. At a moving command the tracking term and the
@@ -61,7 +77,7 @@ robustness, **LOW** = cosmetic / QoL.
       tolerance; there the speed ratio and the gait clause are what the
       panels demonstrate.
   - *Still open:*
-    - No controller passes a committed walk panel. On the brachiosaurus'
+    - No controller passes a committed locomote panel. On the brachiosaurus'
       committed panel its steered reference clears every cruise bar only on
       its 5 slowest commands; no controller walks the dibothrosuchus inside
       its commanded speeds; and the velociraptor reference runs at 0.12 x its
@@ -166,7 +182,7 @@ robustness, **LOW** = cosmetic / QoL.
   which on r5 the statue under N(0, 0.05) command noise breaks on 30 of 40
   seeds while the impact term prices only from 3.0 body weights, stays at
   2.0 by the maintainer's decision of 2026-11-09, as a settle-window chatter
-  screen (it admits σ 0.02–0.03; `stance.toml`).
+  screen (it admits σ 0.02–0.03; `hold.toml`).
 
 <!-- The two items below come from the 2026-08-05 stage-1 bounce
      investigation and its addenda; full evidence in
@@ -550,15 +566,15 @@ robustness, **LOW** = cosmetic / QoL.
   second was judged, keeps replication 1 (NEXT_STEPS §2). The stance-landing
   decision stays cited by date in this records change; its number is still
   to be assigned. Record: §31 of the stance record above.
-- **LOW** — **stage 1a (stance) contains no in-episode disturbance, so a
-  stance-gate PASS certifies stance quality, not active balance control.** The
+- **LOW** — **stage 1a (hold) contains no in-episode disturbance, so a
+  hold-gate PASS certifies hold quality, not active balance control.** The
   only perturbation is joint-angle noise at reset (`reset_noise_scale 0.05`).
   That is by design since the 1a/1b split: the disturbance lives in the
-  recovery stage (`configs/tyrannosaurus_rex/anatomical/recovery.toml` — stance's `[env]` plus the
-  scheduled pushes, warm-started from the certified stance checkpoint), whose
-  `recovery_quality/v1` gate was frozen 2026-08-28 with measured thresholds.
+  recover stage (`configs/tyrannosaurus_rex/anatomical/recover.toml` — hold's `[env]` plus the
+  scheduled pushes, warm-started from the certified hold checkpoint), whose
+  `recover_quality/v1` gate was frozen 2026-08-28 with measured thresholds.
   The pre-split `--impulse-probe` envelope (2026-08-06: 0.50 m/s one way,
-  0.00 the other) is superseded by the recovery records —
+  0.00 the other) is superseded by the recover stage's records —
   [STAGE1B_IMPLEMENTATION_PLAN.md](STAGE1B_IMPLEMENTATION_PLAN.md) and
   [investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md](investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md).
   **Update (2026-09-28):** nor does a PASS always certify a clean stance: the
@@ -733,7 +749,9 @@ robustness, **LOW** = cosmetic / QoL.
   [investigations/DRIVE_RUN_SURVEY_2026_09.md](investigations/DRIVE_RUN_SURVEY_2026_09.md));
   a recover or walk session (a stand session before D-D35) considers
   stance only, which the newer `20260920_010912` also covers since
-  2026-09-20, so the tie goes to it.
+  2026-09-20, so the tie goes to it. Since decision D-D82 (2026-12-10)
+  neither run can be a trunk: their folders are named with the stage ids
+  it retired.
   Remedy for that run: none in place (corrected 2026-09-23). Its bundle is
   `complete` under a stance target (`target_deliverable "1"`), not
   `partial`; a re-entry that reuses every node never reaches the chain
@@ -920,7 +938,7 @@ robustness, **LOW** = cosmetic / QoL.
   unjudged one, written into a `complete` run adds files its manifest never
   listed, so the bundle stops verifying. `curriculum` also writes the run's
   `plant_identity.json` first, and then every node the run does not hold as
-  its own stage directory (a trunked run whose stance is only an
+  its own stage directory (a trunked run whose hold is only an
   `ancestors/` record trains the next node there). The notebook refuses this
   before it writes
   (`result_bundle.refuse_complete_run_session` in the resolve cell,
@@ -948,7 +966,7 @@ robustness, **LOW** = cosmetic / QoL.
   the reusing run declares; a verdict without the field certifies an unknown
   gate and `--trunk-from` / `TRUNK_FROM` refuses it naming the re-judge
   paths — and then TRAINS the node in the new run (the refusal is only in
-  the log: `Not reusing 'stance' from --trunk-from ...: ... Training it in
+  the log: `Not reusing 'hold' from --trunk-from ...: ... Training it in
   this run instead.`). **Superseded for every pre-Phase-C run (2026-09-14):**
   the two re-judge paths (the notebook JUDGE branch for a directory holding no
   verdict, `backfill_gate_verdict.py --force` for a pre-D-A22 verdict) and the
@@ -967,19 +985,19 @@ robustness, **LOW** = cosmetic / QoL.
   `min_avg_reward` rail moved 1940.0 → 2100.0 on 2026-08-10, the day
   `20260810_145546` ran); `--gate current` re-aggregates a
   `reward_and_length/v1` directory's evidence rows under the checkout's block,
-  but a `stance_quality/v1` verdict is read off `stance_gate_report.json`,
+  but a `hold_quality/v1` verdict is read off `stance_gate_report.json`,
   which certifies only the thresholds it scored, so the tool refuses a report
   scored under an old rail under either `--gate` (a pass at 1950 under the
-  1940 rail must never be minted as a pass under 2100) and a stance directory
-  is re-judged through the notebook JUDGE branch; recovery verdicts cannot be
+  1940 rail must never be minted as a pass under 2100) and a hold directory
+  is re-judged through the notebook JUDGE branch; recover verdicts cannot be
   backfilled and need a notebook re-roll.
 - **MEDIUM (operational)** — **pre-Phase-B stance bundles need republishing
   with the `certification_panel` seed role, and pre-D-A22 siblings join a
   deliverable's replication count only after re-backfill** (decisions
   D-B16/D-B17, Phase B WS-B4; plan §4.5). The publication audit binds
   `stance_panel_selected.csv` row `i` to `seed_roles.certification_panel + i`
-  and a recovery `gate_resolution.json`'s `decision_procedure.panel_seed_start`
-  to the role, and REFUSES a recorded `stance_quality/v1` pass whose
+  and a recover `gate_resolution.json`'s `decision_procedure.panel_seed_start`
+  to the role, and REFUSES a recorded `hold_quality/v1` pass whose
   provenance declares no such role. No committed bundle is affected, but
   every Drive bundle published before this change — the certified T-Rex
   stance run `20260810_145546` (the bundle
@@ -1012,13 +1030,13 @@ robustness, **LOW** = cosmetic / QoL.
   row, :3895; `training_summary.txt`'s "Parallel envs" line,
   `reporting/text_summaries.py:213`). It changes how the recipe trains: PPO
   collects `n_steps` × `n_envs` transitions per update (8,192 at the
-  notebook's `N_ENVS = 4` on a 2048-step stance, 16,384 at 8), and SAC counts
+  notebook's `N_ENVS = 4` on a 2048-step hold, 16,384 at 8), and SAC counts
   `train_freq` in vector steps. Seed-replicate discovery matches siblings on
   that digest (`replication.py:224-229`), the trunk scan counts a node's
   replicates through it (`ancestors.py:1057-1077`), and a same-stage resume
   refuses only a change of digest (`config.refuse_resume_recipe_change`,
   `config.py:1074`). So a replicate on another `N_ENVS` counts toward a
-  stance's `certification_seeds`, and a resume continues under another batch
+  hold's `certification_seeds`, and a resume continues under another batch
   with no warning. The SAC entry under Notebooks (the notebook's 4 SAC
   environments against the command line's 8) is one case of it. Fix: put
   `n_envs` in the digest's view (that moves every recorded digest, so it needs
@@ -1058,12 +1076,12 @@ robustness, **LOW** = cosmetic / QoL.
   difference of actions. (PLANT_VALIDATION §11.2)
 
 - **MEDIUM** — **`collapse_peak_floor` is still an absolute reward value on
-  the brachiosaurus and dibothrosuchus stance configs and cannot survive a
+  the brachiosaurus and dibothrosuchus hold configs and cannot survive a
   reward-function edit.**
-  The T-Rex is done: `stance.toml` and `recovery.toml` use the relative
+  The T-Rex is done: `hold.toml` and `recover.toml` use the relative
   `collapse_peak_floor_fraction` (PLANT_VALIDATION §14 item 3) after the
   absolute floor failed to arm twice. The anatomical `velociraptor_mongoliensis`,
-  `brachiosaurus_altithorax` and `dibothrosuchus_elaphros` `stance.toml` still carry absolute floors
+  `brachiosaurus_altithorax` and `dibothrosuchus_elaphros` `hold.toml` still carry absolute floors
   (1300 / 1300 / 1950, each commented "Absolute pending §14 item 3") derived
   from their statues' standing reward; re-derive them as fractions the same
   way. (PLANT_VALIDATION §11.4) **Update 2026-09-23:** an absolute floor at
@@ -1153,8 +1171,8 @@ robustness, **LOW** = cosmetic / QoL.
   session log; the cause was established by replaying `evaluations.npz`
   through `EvalCollapseEarlyStopCallback`. Fix: record `early_stopped`,
   the stop step and the armed peak in the stage result.
-- **LOW** — **the zero-action baseline watch compares the recovery nodes with
-  the stance statue, and calls a statue-level stance a failure (read from the
+- **LOW** — **the zero-action baseline watch compares the recover nodes with
+  the hold statue, and calls a statue-level hold a failure (read from the
   code 2026-11-26).** A run keeps one statue reward: the SB3 notebook's
   preflight (cell 13) measures stage 1 only (`BASELINE_STAGE = 1`,
   `notebooks/sb3_training.ipynb:763`) and copies the record, with its `stage`,
@@ -1162,17 +1180,17 @@ robustness, **LOW** = cosmetic / QoL.
   (`scripts/zero_action_baseline.py:385`, :417-432), and
   `read_zero_action_baseline` (`curriculum/baseline_watch.py:54-80`) takes no
   stage and never reads that field. Since decision D-D62 a live-command stage,
-  the walk, skips all three readers (the watch,
+  the locomote stage, skips all three readers (the watch,
   `build_baseline_progress_callback`, :206-217; `progress.json`'s
   `zero_action_reward`, `curriculum/progress_report.py:467-480`; the
   gate-progress "zero action" line, `visualization.py:909-919`), but the
-  recovery nodes of the T. rex and both Compsognathus models run no command
-  and still read the stance statue, so all three compare a pushed recovery
-  task with standing still. On a stance whose reward the statue all but maxes
-  (the brachiosaurus' and dibothrosuchus' `reward_and_length/v1` stances,
+  recover nodes of the T. rex and both Compsognathus models run no command
+  and still read the hold statue, so all three compare a pushed recover
+  task with standing still. On a hold stage whose reward the statue all but maxes
+  (the brachiosaurus' and dibothrosuchus' `reward_and_length/v1` hold stages,
   whose rail it clears by design, and the anatomical Compsognathus', where no
   near-statue wins its reward back,
-  `configs/compsognathus_longipes/anatomical/stance.toml:41-53`) the watch's
+  `configs/compsognathus_longipes/anatomical/hold.toml:41-53`) the watch's
   tolerance-free `latest >= self.baseline_reward` test
   (`baseline_watch.py:137`), against a statue scored on the preflight's seeds
   3042-3081 rather than the in-training evaluation's own seed stream
@@ -1180,12 +1198,12 @@ robustness, **LOW** = cosmetic / QoL.
   statue-level policy, and past 35% of the budget it warns once, also into
   `progress.json`'s warnings, that the run is "in a worse-than-trivial local
   optimum" like one that "failed its gate" (:153-178), beside a gate the
-  stance passes. On the Allosaurus, whose statue falls within a second (86-91
+  hold passes. On the Allosaurus, whose statue falls within a second (86-91
   steps of 1000 on seeds 3042-3044, measured 2026-11-26), the comparison is
   vacuous. Advisory only: no gate, verdict or checkpoint choice reads it. Fix:
   have the reader take the stage and refuse a record of another stage, so
   every node but the one measured skips the watch and the line; compare on the
-  same seed stream with a tolerance, and on a stance the statue passes by
+  same seed stream with a tolerance, and on a hold the statue passes by
   design report "statue-level (expected)" instead of a failure.
   (2026-11 notebook review:
   baseline-watch-uses-stance-statue-for-every-node,
@@ -1198,12 +1216,12 @@ robustness, **LOW** = cosmetic / QoL.
   `BaseDinoEnv._compute_quadruped_gait_symmetry` (`base_env.py`) scores the
   alternation ratio of a touchdown history that never decays: a statue logs
   one touchdown per diagonal pair at reset, the ratio is 1.0 from then on,
-  and `weight x 1.0` is paid every step. On the locomotion stages it is
+  and `weight x 1.0` is paid every step. On the locomote stages it is
   most of a typical do-nothing episode: dibothrosuchus 1994.0 of 2244.2
   (`gait_symmetry_weight` 2.0 x 997 steps, 89 percent), brachiosaurus
   2200.0 of 2244.0 (2.2 x 1000, 98 percent), measured with
   `zero_action_baseline.py --model-id <species> <embodiment> --stage 2`. Standing still is therefore a
-  strong local optimum of the walk stage, and dibothrosuchus run
+  strong local optimum of the locomote stage, and dibothrosuchus run
   `20260923_020654` judged a stand-still locomotion checkpoint
   (2249.86, 0.0012 m/s; gate FAIL on the forward rail). In two of 40
   dibothrosuchus statue episodes (seeds 3045, 3056) one diagonal pair touches
@@ -1286,7 +1304,7 @@ robustness, **LOW** = cosmetic / QoL.
   `action_saturation` row is the pre-clip quantity now named
   `diagnostics/raw_action_saturation`, and `diagnostics/action_saturation` is
   the env's filtered-command ramp fraction (the policy's own clipped command
-  on the T. rex stance and recovery since D-D27, `action_penalty_source =
+  on the T. rex hold and recover stages since D-D27, `action_penalty_source =
   "raw"`).
 
   **What this is not: the reward is not inflated.** SB3 clips before
@@ -1373,8 +1391,8 @@ robustness, **LOW** = cosmetic / QoL.
   `foot_contact_weight` / `foot_contact_gate` (`tyrannosaurus_rex/base_env.py:195-196`,
   `dibothrosuchus_elaphros/base_env.py:123-124`) and no SB3 reward reads them: they were
   knobs of the MJX reward, which left with the JAX/MJX runtime (D-D17, cleanup
-  PR-B). They stay, with their six `[env]` keys (`configs/tyrannosaurus_rex/anatomical/stance.toml:13-14`,
-  `configs/tyrannosaurus_rex/anatomical/recovery.toml:77-78`, `configs/dibothrosuchus_elaphros/anatomical/stance.toml:13-14`),
+  PR-B). They stay, with their six `[env]` keys (`configs/tyrannosaurus_rex/anatomical/hold.toml:13-14`,
+  `configs/tyrannosaurus_rex/anatomical/recover.toml:77-78`, `configs/dibothrosuchus_elaphros/anatomical/hold.toml:13-14`),
   because `task_sha256` hashes the constructor defaults overlaid with `[env]`:
   removing either moves the T-Rex and dibothrosuchus task digests (stripping the
   dibothrosuchus keys moved its certified stance task from `083e2966` to
@@ -1383,25 +1401,25 @@ robustness, **LOW** = cosmetic / QoL.
   still does nothing; a loud rejection of unknown env kwargs must keep these two
   names. (June §1.6)
 - **MEDIUM (perf)** — **in-training evaluation runs serially, at up to 0.8
-  evaluation steps per training step on a stance, and no stage can set its
+  evaluation steps per training step on a hold, and no stage can set its
   cadence (re-read from the code 2026-11-26).** Every `eval_freq` steps
   `EvalCallback` rolls max(30, `min_eval_episodes`) episodes
   (`train_base.py:152`, `:239-253`) one after another on one evaluation env
-  (`:1788-1798`): 40 on five of the seven stances (Allosaurus, both
-  Compsognathus models, T. rex, velociraptor) and on the three recoveries, 30
-  on the brachiosaurus and dibothrosuchus stances and on every walk. The SB3
+  (`:1788-1798`): 40 on five of the seven hold stages (Allosaurus, both
+  Compsognathus models, T. rex, velociraptor) and on the three recover stages, 30
+  on the brachiosaurus and dibothrosuchus hold stages and on every locomote stage. The SB3
   notebook passes `train_stage`'s default `eval_freq=50_000`
   (`notebooks/sb3_training.ipynb:856`, a line of the `.ipynb` file), with no
-  knob, and no stage TOML has a key for it. On a 1,000-step stance that is up
+  knob, and no stage TOML has a key for it. On a 1,000-step hold that is up
   to 40,000 evaluation steps per 50,000 training steps, up to 8.8M over an
-  11M-step stance at 40 episodes (6.6M at 30); the Allosaurus walk's
+  11M-step hold at 40 episodes (6.6M at 30); the Allosaurus locomote stage's
   3,000-step episodes make it up to 90,000 per 50,000. After training
   `evaluate_stage_checkpoints` rolls up to 60 more episodes, and the command
   line's `curriculum` adds a 10-episode supplementary evaluation at every
   evaluation (`CurriculumCallback`, `curriculum/advancement.py:231-270`),
   which the notebook and `train` do not run. The evaluation-count keys assume
   50,000 steps an evaluation (`collapse_min_evals = 20` is "~1M steps" in the
-  T. rex, velociraptor and quadruped walks' `locomotion.toml`, "20 evals x
+  T. rex, velociraptor and quadruped locomote stages' `locomote.toml`, "20 evals x
   50k" on the quadrupeds; `required_consecutive`), so another cadence must
   convert them. Fix: a per-stage cadence key that `train_base.train` reads and
   `stage_config.json` records, with an `EVAL_FREQ` knob in the notebook, or a
@@ -1427,14 +1445,14 @@ robustness, **LOW** = cosmetic / QoL.
   reaches no report (read from the code 2026-11-26).** `DiagnosticsCallback`
   appends one row to every series at each `_on_rollout_end`
   (`diagnostics.py:310-337`). SB3 calls it once per PPO rollout (`n_steps` ×
-  `n_envs`: on 4 envs, 4,096-8,192 transitions on a stance) but under SAC
+  `n_envs`: on 4 envs, 4,096-8,192 transitions on a hold) but under SAC
   after every `train_freq` vector steps: every 64 transitions on the
-  velociraptor, T. rex and dibothrosuchus stances, every 16 on the
+  velociraptor, T. rex and dibothrosuchus hold stages, every 16 on the
   brachiosaurus and both Compsognathus models, every 4 on the Allosaurus
-  (SB3's default `train_freq` of 1). Over a stance, 11M steps on every model,
+  (SB3's default `train_freq` of 1). Over a hold, 11M steps on every model,
   that is about 172,000 rows (the velociraptor, T. rex and dibothrosuchus) to
   2,750,000 (the Allosaurus), against about 1,300 under PPO (about 2,700 on
-  the two Compsognathus stances, whose `n_steps` is 1024). Only the rewrite
+  the two Compsognathus hold stages, whose `n_steps` is 1024). Only the rewrite
   is throttled: the whole history is saved uncompressed
   (`file_io.atomic_savez`, `np.savez`, `file_io.py:171-182`) at most every
   60 s (`diagnostics.py:230,459`), on the Drive mount in the notebook. Rows
@@ -1495,7 +1513,7 @@ robustness, **LOW** = cosmetic / QoL.
   (`logs/<species>/ppo/behaviors/<behavior>/<run-id>/`) are evaluation-only
   (decision D-D9): none is reusable through `find_certified_ancestor` or
   carried forward as a training parent. The fold-back — manifest nodes under
-  `locomotion`, the controller as the body of the reserved hook, one generic
+  `locomote`, the controller as the body of the reserved hook, one generic
   opt-in terrain env subclass, a registered gate kind, the second trainer
   deleted — is
   [CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md)
@@ -1541,8 +1559,8 @@ robustness, **LOW** = cosmetic / QoL.
   `configs/plant_versions.toml` note 24 (2026-11-23), in this same unreleased
   series, every committed walk declares `[commands]`, and
   `--override commands.*` is refused, so no committed path produces one. Until a follow or terrain node
-  with a command exists, or a command-free walk config is added (a
-  `locomotion.toml` without `[commands]` and with a gate the in-training
+  with a command exists, or a command-free locomote config is added (a
+  `locomote.toml` without `[commands]` and with a gate the in-training
   manager runs), the 63 terrain recipes have no parent a user can produce.
   The refusal is right: a command-trained walker under a command-free recipe
   sees a zero command, which its walk was trained to stand still on.
@@ -1619,7 +1637,7 @@ robustness, **LOW** = cosmetic / QoL.
   GQ-9 (a), GQ-18; D-D61 (7)). `locomotion_gait/v1` was not built; the walk
   gate's gait clause takes its place. Its bars are provisional, and no
   controller has passed a committed walk panel (D-D62 (16) and D-D64, the
-  first item of this section). The item stays open until a walk certifies under that gate;
+  first item of this section). The item stays open until a locomote stage certifies under that gate;
   the hopping certificates named above are stranded in any case by plant note
   24, which refuses every earlier checkpoint.
 
@@ -1651,13 +1669,13 @@ robustness, **LOW** = cosmetic / QoL.
   above still reads the touch sensors on both Compsognathus models until
   PR-G7's floor support.
 
-- **HIGH** — **the stance gates admit stances that chatter, march, stand on
+- **HIGH** — **the hold gates admit holds that chatter, march, stand on
   one foot, stack their feet, prop a leg on a rolled pad or hop (replayed
-  2026-09-28; re-measured 2026-10-06).** `stance_quality/v1` counts only steps
+  2026-09-28; re-measured 2026-10-06).** `hold_quality/v1` counts only steps
   with neither foot's touch sensors above 0.1 N, averaged over the panel after
   an unscored 200-step settle window; on 2026-09-28 the other three stances
   gated on a reward rail at 0.60× the statue, and the zero-action statue
-  passed all six by design (`stance_gate.py:13-20`). The Allosaurus stance,
+  passed all six by design (`stance_gate.py:13-20`). The Allosaurus hold,
   the seventh, refuses its statue. No current stance node stands as its statue
   does ([stance-hack audit](investigations/STANCE_HACK_AUDIT_2026_10.md) §3):
   all three passing T-Rex stances (seed 42 `20260914_123816`, which the
@@ -1672,7 +1690,7 @@ robustness, **LOW** = cosmetic / QoL.
   the other stacked on it; dibothrosuchus `20260923_020654` and
   `20261004_025237` certified the untrained statue, three-legged in some
   episodes ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §3–§4). The
-  floor-truth gate kind `stance_quality/v2` exists (D-D23, 2026-10-06): on
+  floor-truth gate kind `hold_quality/v2` exists (D-D23, 2026-10-06): on
   40-episode panels it fails every one of these checkpoints while every statue
   is clean on 40/40 (the stance-hack audit's §5). The T-Rex stance adopted it
   with T-Rex physics r8 (D-D24, 2026-10-06), on bars set on the r8 statue
@@ -1688,17 +1706,17 @@ robustness, **LOW** = cosmetic / QoL.
   step's ten substeps, so it reads both legs down on every step and a statue
   on every step-level bar; the kind's two optional window hop criteria
   (`max_window_airborne_substeps`, `max_window_peak_floor_force_bw`, D-D26),
-  declared on the compsognathus stance, refuse all 410 such square-wave hops
+  declared on the compsognathus hold, refuse all 410 such square-wave hops
   measured, so that gap is narrowed there, not closed: a softer two-foot
   bounce, a one-foot flutter and a fast weight shuttle still certify (the next
   entry; the T-Rex and velociraptor blocks do not declare the pair). The other
-  four stance stages still certify under v1 (the Compsognathus robot, and the
+  four hold stages still certify under v1 (the Compsognathus robot, and the
   Allosaurus, added 2026-11-21, whose statue falls in every episode) or their
   reward rail (the dibothrosuchus and the brachiosaurus,
-  `reward_and_length/v1`). Plan: each remaining stance stage adopts v2, a gate
+  `reward_and_length/v1`). Plan: each remaining hold stage adopts v2, a gate
   revision with bars re-measured on that species' own statue panel
   ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §11–§16 and PR-G8; GQ-10, open);
-  each species stays open until its stance certifies under v2, the T-Rex,
+  each species stays open until its hold certifies under v2, the T-Rex,
   velociraptor and compsognathus included: no r2 compsognathus stance has
   trained yet; every r3 velociraptor stance trained so far is clean on 0/40
   (two 6M runs and nine 1M-step reward pilots,
@@ -1739,25 +1757,25 @@ robustness, **LOW** = cosmetic / QoL.
   actuator parked negative, and seed 60's final stands with its head tip at
   1.12 m; no gate reads head posture, so check a stance's head by hand before
   using it still (§27 of the stance record).
-  *Update (2026-11-26):* the two reward-rail stances roll no stance report, so
+  *Update (2026-11-26):* the two reward-rail hold stages roll no hold report, so
   no report screens their per-foot load: the brachiosaurus' evaluations run no
   recorder, and the per-foot columns of the dibothrosuchus' evaluation ledger
   and replay `_stance.csv` reach no summary or verdict. The dibothrosuchus r3
   quick-test handoff stood on three legs in its replay (2026-11-22), and no
   summary said so (its checkpoint is stranded by plant note 24). Until they
   adopt v2 (GQ-10; the six-heading certificate since D-D74, the next
-  update), give the reward-rail stances a report-only per-foot
+  update), give the reward-rail hold stages a report-only per-foot
   floor-load screen (each foot's share of the window's floor load, and the
   share of steps with a foot unloaded), which needs the four-foot
   `derive_stance_info` of the forefeet entry below (PR-G2). (2026-11 notebook
   review: dibothrosuchus-three-legged-stance-certified-unflagged-r3)
   *Update (2026-11-27):* D-D74 (the maintainer's decision of 2026-11-26)
   changes the plan above in its target and sets its timing: each model still
-  on v1 or a reward rail adopts `stance_quality_heading/v1`, the six-heading
+  on v1 or a reward rail adopts `hold_quality_heading/v1`, the six-heading
   certificate over v2's episode classification, not v2 at one heading,
-  before its next stance run, with bars measured on its own statue panel.
+  before its next hold run, with bars measured on its own statue panel.
   That is the allosaurus (added 2026-11-21) and the Compsognathus robot from
-  `stance_quality/v1`, and the brachiosaurus and the dibothrosuchus from
+  `hold_quality/v1`, and the brachiosaurus and the dibothrosuchus from
   `reward_and_length/v1`. GQ-10 and PR-G8 name v2, which predates the
   certificate; D-D74 amends both for these four
   ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §18). No config has changed
@@ -1769,7 +1787,7 @@ robustness, **LOW** = cosmetic / QoL.
   headings, and the choice of v2 at one heading, open when D-D74 was
   taken, is moot.
 
-- **MEDIUM** — **`stance_quality/v2` on the anatomical compsognathus certifies
+- **MEDIUM** — **`hold_quality/v2` on the anatomical compsognathus certifies
   a soft two-foot bounce, a one-foot flutter and a fast weight shuttle
   (measured 2026-10-08).** A leg is down on a step when it is loaded on at
   least half of the step's ten substeps, and the window hop pair counts only
@@ -1802,23 +1820,23 @@ robustness, **LOW** = cosmetic / QoL.
   hops at a = 0.05–0.07 lift a foot off 133–224 times. The reward keeps
   0.905–0.990 of the statue on all of them, because the legacy substep-minimum
   support gate prices only a substep with both feet unloaded. Plan: until a
-  gate revision lands, count each trained r2 stance's per-foot lift-offs and
+  gate revision lands, count each trained r2 hold's per-foot lift-offs and
   view its window root height for a steady rhythm before it is used ([recipe
   review](../environments/compsognathus_longipes/TRAINING_RECIPE_REVIEW.md) amendment);
-  a follow-up revision of `stance_quality/v2` needs a periodicity criterion
+  a follow-up revision of `hold_quality/v2` needs a periodicity criterion
   (for example a spectral peak of the window's floor force), measured on the
   statue, the jittered statue and these scripts ([stance-hack
   audit](investigations/STANCE_HACK_AUDIT_2026_10.md) §11, its hack table and
   Limits).
   *Update (2026-11-26):* the check is still by hand. Nothing computes a
-  stance's per-foot lift-offs or its window root-height rhythm: the stance
+  hold's per-foot lift-offs or its window root-height rhythm: the hold
   report's touchdown bar (`max_touchdown_rate`,
-  `configs/compsognathus_longipes/anatomical/stance.toml:383`) counts
+  `configs/compsognathus_longipes/anatomical/hold.toml:383`) counts
   debounced step-level touchdowns, which the sub-step lifts above never reach;
-  the SB3 notebook does not prompt for the check; and a walk session
-  (`BEHAVIOR = "walk"`; `"auto"` left with decision D-D79) warm-starts the
-  walk from a certified stance without it. Fix: compute both
-  as report-only columns of the stance certificate (lift-offs per foot per
+  the SB3 notebook does not prompt for the check; and a locomote session
+  (`BEHAVIOR = "locomote"`; `"auto"` left with decision D-D79) warm-starts the
+  locomote stage from a certified hold without it. Fix: compute both
+  as report-only columns of the hold certificate (lift-offs per foot per
   episode, and a spectral peak of the window root height) and print them at
   the handoff. (2026-11 notebook review:
   compsognathus-manual-liftoff-check-not-automated)
@@ -1826,7 +1844,7 @@ robustness, **LOW** = cosmetic / QoL.
 - **MEDIUM** — **σ 0.20 of exploration noise topples the anatomical
   compsognathus statue, and σ 0.135 bounces it (measured 2026-10-07).**
   Physics r2, its toe armature and the soft-cubic leg residual (D-D26) moved
-  the noise cliff past the stance recipe's initial σ, but by less than 1.5×:
+  the noise cliff past the hold recipe's initial σ, but by less than 1.5×:
   zero-mean action noise on the stance task (seeds 3042 + i, paired streams)
   leaves the statue standing to the horizon on 40/40 episodes at σ 0.10, on
   151/160 at the recipe's σ 0.135 (`log_std_init` −2.0; four seed blocks of
@@ -1846,30 +1864,30 @@ robustness, **LOW** = cosmetic / QoL.
   review's 0.8). Plan: keep `log_std_init` −2.0 and the decaying entropy
   schedule ([recipe
   review](../environments/compsognathus_longipes/TRAINING_RECIPE_REVIEW.md)), watch the
-  learned standard deviation in the first r2 stance runs (at least two seeds),
+  learned standard deviation in the first r2 hold runs (at least two seeds),
   and re-measure the cliff with any plant or interface change.
 
-- **MEDIUM** — **stance exploration noise is set against the statue's noise
+- **MEDIUM** — **hold exploration noise is set against the statue's noise
   cliff on two plants only (read from the configs 2026-11-26).** The
   velociraptor (std 0.10, `log_std_init = -2.30`,
-  `configs/velociraptor_mongoliensis/anatomical/stance.toml:240`) and the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:240`) and the
   anatomical Compsognathus (0.135, `-2.0`,
-  `configs/compsognathus_longipes/anatomical/stance.toml:207`) start at a σ
+  `configs/compsognathus_longipes/anatomical/hold.toml:207`) start at a σ
   their statue was measured to survive (the entry "σ 0.20 of exploration noise
   topples the anatomical compsognathus statue" has its numbers), and only they
   have a noise-tolerance test (`test_anatomical_noise_tolerance.py` in
   `environments/velociraptor_mongoliensis/tests/` and
   `environments/compsognathus_longipes/tests/`). The T. rex's 0.22 (`-1.5`,
-  `configs/tyrannosaurus_rex/anatomical/stance.toml:518`) was set from reward
+  `configs/tyrannosaurus_rex/anatomical/hold.toml:518`) was set from reward
   cost and short PPO runs and sits above its statue's cliff by decision
   (D-D27). The rest have no measurement:
-  - The dibothrosuchus, brachiosaurus and Allosaurus `stance.toml`s set no
+  - The dibothrosuchus, brachiosaurus and Allosaurus `hold.toml`s set no
     `log_std_init`, so they train at SB3's std 1.0, with no recorded reason.
     In the 2026-11 review's quick tests, 0 of 873 dibothrosuchus training
     rollouts reached the horizon (excessive tilt 501, tail contact 295) and 0
     of 821 Allosaurus; the brachiosaurus kept 49 of 54.
   - The Compsognathus robot copies its sibling's `-2.0`
-    (`configs/compsognathus_longipes/robot/stance.toml:56`) with no
+    (`configs/compsognathus_longipes/robot/hold.toml:56`) with no
     measurement of its own, although in that review its statue fell on every
     episode at σ 0.02 (and stood at 0.01) and all 1,109 of its quick-test
     training rollouts fell. The [stance-hack
@@ -1919,19 +1937,19 @@ robustness, **LOW** = cosmetic / QoL.
   certified T-Rex recovery answers forward pushes with two-footed hops
   (replayed 2026-09-28).** The calibrated judge is posture-only on purpose,
   `min_foot_force_n = 0.0` (`recovery_evaluation.py:74-79`; the compsognathus
-  pair's calibrations the same), because quiet certified stance reads 0.0 N on
+  pair's calibrations the same), because a quiet certified hold reads 0.0 N on
   a foot during weight shifts. On a CPU replay of the seed-44 recovery in
   `20260920_010912` (certified 28/40), none of 41 forward pushes is absorbed
   in place: 27 mix two-footed hops with single-foot touches, 13 are pure
   two-footed hops and 1 falls; 37% of its touchdowns fall outside push
   windows, and it drifts 0.67 m per episode
   ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §4). Plan:
-  `recovery_quality/v2`, with windowed support clauses, registered and then
+  `recover_quality/v2`, with windowed support clauses, registered and then
   adopted per species ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G9; GQ-13,
   open); allowing no two-footed touchdown in a push window, seed 44 scores
   5/40.
 
-- **MEDIUM** — **the T. rex recovery is frozen and judged on its physics-r7
+- **MEDIUM** — **the T. rex recover stage is frozen and judged on its physics-r7
   judge, with no warning and no mark in the verdict (read from the code
   2026-11-26).** `_model_calibration` returns no calibration for
   `LEGACY_RECOVERY_JUDGE_MODEL_ID`, the anatomical T. rex
@@ -1940,36 +1958,36 @@ robustness, **LOW** = cosmetic / QoL.
   use `recovery_evaluation.py`'s `CALIBRATED_POSTURE_ONLY` safe set and
   `CALIBRATED_HEIGHT_REFERENCE_M` 0.9267 m (:79-100), measured on the r7
   certified stance. The comment above them says they are stale since physics
-  r8 and are to be re-measured on the first certified r10 stance before the
+  r8 and are to be re-measured on the first certified r10 hold before the
   gate is re-frozen (D-D24); the plant is r12 now
   (`configs/plant_versions.toml` note 24), and the comment still names r10.
-  The SB3 notebook freezes the T. rex recovery on it whenever the node trains
+  The SB3 notebook freezes the T. rex recover stage on it whenever the node trains
   (cell 20, `sb3_training.ipynb:1619`; the manual cell, :2034); the freeze
   summary's warnings (`freeze_recovery_gate.py:839-862`) say nothing of the
   judge, the quiet safe-set check that qualifies the parent on the other two
   models is skipped for it (:742-743), and neither `gate_resolution.json` nor
   `gate_verdict.json` marks the verdict as judged by an unmeasured judge. Fix:
-  refuse to freeze the T. rex recovery until the judge is re-measured on a
-  certified stance of the current plant (or warn at freeze and record the
+  refuse to freeze the T. rex recover stage until the judge is re-measured on a
+  certified hold of the current plant (or warn at freeze and record the
   legacy judge in the resolution and the verdict), and update the comment.
   (2026-11 notebook review:
   tyrannosaurus-trex-recovery-legacy-judge-auto-frozen-stale)
 
-- **LOW** — **a Compsognathus stance is checked against its recovery judge
-  only when the recovery node starts (read from the code 2026-11-26).** The
-  95% quiet safe-set occupancy a stance checkpoint must reach before its
-  recovery can freeze is measured by `_quiet_brace_controller`
+- **LOW** — **a Compsognathus hold is checked against its recovery judge
+  only when the recover node starts (read from the code 2026-11-26).** The
+  95% quiet safe-set occupancy a hold checkpoint must reach before its
+  recover node can freeze is measured by `_quiet_brace_controller`
   (`harnesses/freeze_recovery_gate.py:411-470`, the bar at :425), which runs
-  only inside `freeze_recovery_gate` when the chain loop starts the recovery
+  only inside `freeze_recovery_gate` when the chain loop starts the recover
   node (cell 20, `sb3_training.ipynb:1619`). Nothing measures it when the
-  stance is judged or handed off, so a stance can certify, and feed the walk,
-  that the recovery freeze then refuses ("recalibrate the judge from qualified
-  stance evidence before recovery training"), as the review's manual run of
+  hold is judged or handed off, so a hold can certify, and feed the locomote stage,
+  that the recover-gate freeze then refuses ("recalibrate the judge from qualified
+  hold evidence before recover training"), as the review's manual run of
   the robot's recovery was refused at 68% (2026-11-22). Recalibration is
   `scripts/calibrate_recovery.py`, from the command line only. T. rex's legacy
-  judge skips the check (the T. rex recovery entry in this section). Fix: at
-  the end of a stance whose manifest has a recovery child, measure the quiet
-  occupancy under that child's judge, record it in the stance's report, and
+  judge skips the check (the T. rex recover entry in this section). Fix: at
+  the end of a hold whose manifest has a recover child, measure the quiet
+  occupancy under that child's judge, record it in the hold's report, and
   warn below 95%. (2026-11 notebook review:
   cmp-recovery-parent-qualification-asymmetric)
 
@@ -1982,7 +2000,7 @@ robustness, **LOW** = cosmetic / QoL.
   may kneel or crawl while the root stays above the height floor. Settled
   clearance of the lowest such geom, then the root drop allowed: T-Rex tibia
   0.157 m, 0.226 m; velociraptor metatarsus already touching, 0.194 m;
-  brachiosaurus shins 0.067 m, 0.186 m (0.336 m on locomotion); dibothrosuchus
+  brachiosaurus shins 0.067 m, 0.186 m (0.336 m on the locomote stage); dibothrosuchus
   shins 0.047 m, 0.133–0.153 m. The compsognathus pair ends on any non-foot
   geom ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §3). Plan: the
   reward kit's `terminate_on_leg_contact`, set in the dibothrosuchus and
@@ -2027,21 +2045,21 @@ robustness, **LOW** = cosmetic / QoL.
   its position is recoverable; nothing re-applies it. The warm-up marker is
   cleared with a warning that the rest of the warm-up is not re-applied
   (`train_base.py:611-626`); the ramp's remainder goes without a log line. It bites when a
-  session dies early in a locomotion or behavior stage and the RESUME cell
+  session dies early in a locomote or behavior stage and the RESUME cell
   continues it: 200k steps into a 0.1 → 1.0 ramp, the policy meets the other
   0.54 of the weight in one step. Fix: re-attach the shaping on a
   continuation, offset by the counter (not on a curated `--load`, which
   `_is_resume_continuation` tells apart), or at least warn. No cleanup PR
   owns it. (2026-08 gap review TC8) Since decision D-D62 no committed stage
-  builds `RewardRampCallback`: every walk follows a live command and ramps
+  builds `RewardRampCallback`: every locomote stage follows a live command and ramps
   its commanded speeds instead, and that cruise ramp does resume, from the
   position every checkpoint records (`curriculum/cruise_ramp.py`). The
   forward-velocity ramp and the warm-up remainder still behave as above for
-  a command-free stage, and the warm-up remainder for the walk too.
+  a command-free stage, and the warm-up remainder for the locomote stage too.
 
 - **MEDIUM** — **certification is judged on one fixed 40-seed block, and the
-  held-out confirmation panel the stance design calls for does not exist
-  (read from the code 2026-09-30).** `stance_quality/v1` implements items 1
+  held-out confirmation panel the hold design calls for does not exist
+  (read from the code 2026-09-30).** `hold_quality/v1` implements items 1
   and 2 of its adopted rule; item 3, one predeclared held-out panel at
   n ≈ 100–180 for the full-horizon event, "is offline and deliberately lives
   outside this module" (`curriculum/stance_gate.py:49-51`), and no code runs
@@ -2049,17 +2067,17 @@ robustness, **LOW** = cosmetic / QoL.
   held-out panel"). Every certifying panel runs on the registered block
   3042–3081 (`constants.py:34`, `PUBLICATION_SEED_START`): publication
   refuses a `certification_panel` role that starts anywhere else
-  (`result_bundle/evidence.py:1095-1099`) and binds each stance panel row to it
+  (`result_bundle/evidence.py:1095-1099`) and binds each hold panel row to it
   (:456-463). The panel is deterministic given the policy, so a marginal
   policy that happens to fit the block passes every re-check; by the review's
   arithmetic, one with a true full-horizon rate near 0.93 fits about 46% of
   blocks and would fail a fresh one about 54% of the time. The blocks do
   differ: on physics r7 the statue scored 119/120 over three of them
-  (`configs/tyrannosaurus_rex/anatomical/stance.toml:667`), and on r8 it is clean on 40/40, 80/80
+  (`configs/tyrannosaurus_rex/anatomical/hold.toml:667`), and on r8 it is clean on 40/40, 80/80
   and 39/40 of three disjoint blocks under `stance_quality/v2` (seed 3174
   nosedives on reset noise alone). Seed replication (`certification_seeds`,
   the review's SS1 fix) counts training seeds, not fresh evaluation seeds.
-  Fix: run the confirmation panel on a disjoint seed block before a stance is
+  Fix: run the confirmation panel on a disjoint seed block before a hold is
   certified and record both blocks (`stance_gate_report.py --episodes`
   already sizes such a panel). No cleanup PR owns it. (2026-08 gap review SS3
   and SS4)
@@ -2077,41 +2095,41 @@ robustness, **LOW** = cosmetic / QoL.
   stays manual ([NEXT_STEPS.md](NEXT_STEPS.md) asks for a re-judgement on
   7042–7081 before a T-Rex stance is handed on), and of the other stances only
   the velociraptor's declares the rail (2026-11-06,
-  `configs/velociraptor_mongoliensis/anatomical/stance.toml:520`; the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:520`; the
   anatomical Compsognathus is the next entry).
 
-- **MEDIUM** — **the anatomical Compsognathus stance certifies on the
+- **MEDIUM** — **the anatomical Compsognathus hold certifies on the
   six-heading certificate without the guards the T. rex and velociraptor
-  stances carry, and records no reason (read from the code 2026-11-26).** The
-  three stances on `stance_quality_heading/v1` share the certificate, and the
+  hold stages carry, and records no reason (read from the code 2026-11-26).** The
+  three hold stages on `hold_quality_heading/v1` share the certificate, and the
   Compsognathus anneals its entropy bonus to 0 at 7M as the other two do
-  (`configs/compsognathus_longipes/anatomical/stance.toml:199-201`). Only the
+  (`configs/compsognathus_longipes/anatomical/hold.toml:199-201`). Only the
   T. rex and the velociraptor declare `certification_seeds = 2`
-  (`configs/tyrannosaurus_rex/anatomical/stance.toml:1030`,
-  `configs/velociraptor_mongoliensis/anatomical/stance.toml:633`), the
+  (`configs/tyrannosaurus_rex/anatomical/hold.toml:1030`,
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:633`), the
   500,000-step checkpoint archive (:1049 and :625), the hop watch that stops a
   seed still hopping when the entropy bonus runs out (:1152-1167 and :644-657)
   and the `max_hop_or_fall_episodes = 1` rail (:887 and :520). The
-  Compsognathus stance declares none of them and gives a reason for the rail
+  Compsognathus hold declares none of them and gives a reason for the rail
   alone ("adding one is a separate threshold decision", :354-355). So its
   default of one seed (`gate_schema.py:594-601`) publishes a single certified
   seed as certified, a seed that locks into a hop at 7M trains on to the 11M
-  budget, and no archived checkpoint is left to re-judge. No stance has
+  budget, and no archived checkpoint is left to re-judge. No hold has
   trained on the current Compsognathus plant (physics r4), so whether the
-  recipe is seed-sensitive is unmeasured. Fix: give the Compsognathus stance
+  recipe is seed-sensitive is unmeasured. Fix: give the Compsognathus hold
   `certification_seeds = 2`, the archive and a hop watch with its bar measured
   on its statue, or record in the TOML why each is left out. (2026-11 notebook
   review: cmp-certificate-stances-uneven-guards)
 
-- **MEDIUM** — **only three stances certify heading (the T. rex's and the
+- **MEDIUM** — **only three hold stages certify heading (the T. rex's and the
   anatomical compsognathus's since D-D32, heading-free since policy
   interface r14 and r4; the velociraptor's since 2026-11-06, heading-free
   since r13), and both r8 T-Rex stances stand only near the heading they
-  trained at (measured 2026-10-07).** The stance stage spawns every episode facing +x (yaw 0, the
+  trained at (measured 2026-10-07).** The hold stage spawns every episode facing +x (yaw 0, the
   prey within about ±11°), and up to policy interface r13 the T-Rex
   observation carried heading only in world-frame quantities (the pelvis
   quaternion, the pelvis linear velocity, the prey vector), so a policy could
-  learn a stance that reads its absolute heading, and no v2 bar sees it.
+  learn a hold that reads its absolute heading, and no v2 bar sees it.
   Spawned turned about vertical, the
   zero-action statue stands 8/8 at ±45° and ±90°, so the plant is
   heading-neutral (exactly so since physics r9, D-D29: on r8 the pyramidal
@@ -2125,7 +2143,7 @@ robustness, **LOW** = cosmetic / QoL.
   −45° ([stance-hack audit](investigations/STANCE_HACK_AUDIT_2026_10.md) §9).
   D-D27 added a report-only probe (`stance_probe_spawn_yaw_deg`, written to
   `stance_heading_probe.txt`; `stance_gate_report.py --spawn-yaw-offsets`)
-  and a 25° bar on episode yaw change, which refuses a stance that turns but
+  and a 25° bar on episode yaw change, which refuses a hold that turns but
   not one that only falls when turned. Fix, decided by the maintainer on
   2026-10-07 (its observation half carried out by D-D31, the update below):
   heading-free observations for the T. rex and the
@@ -2135,14 +2153,14 @@ robustness, **LOW** = cosmetic / QoL.
   compsognathus revision (D-D26) lands and before either species trains,
   each species' policy-interface revision moving so their checkpoints stop
   loading; and a gate that sees heading. The gate is carried out
-  (2026-10-11, D-D32): both stances declare the six-heading certificate
-  `stance_quality_heading/v1`, which rolls the 40 certification seeds with
+  (2026-10-11, D-D32): both hold stages declare the six-heading certificate
+  `hold_quality_heading/v1`, which rolls the 40 certification seeds with
   the whole scene turned −90, −45, 0, 45, 90 and 180 degrees and passes only
   when every heading passes the v2 decision and the bound on seeds clean at
-  every heading clears 0.80, so a stance like seed 52's, 40/40 at 0° and
+  every heading clears 0.80, so a hold like seed 52's, 40/40 at 0° and
   0/8 at −90° and −45° in the probe, fails, and handoff, reuse and
   publication refuse it. It certifies a policy, not the observation: any
-  stance that stands at every heading passes it, whatever its observation
+  hold that stands at every heading passes it, whatever its observation
   reads. The
   velociraptor follows only after the maintainer's two current velociraptor
   runs are reviewed (physics r4, D-D30, strands them; its plant, like every
@@ -2153,8 +2171,8 @@ robustness, **LOW** = cosmetic / QoL.
   its r2 statue is clean spawned
   yawed ±45° and ±90°, and two 200k-step PPO means are clean with seed 11 at
   +90° and seed 12 at −90° (20/20 each; the stance-hack audit's §11), but no
-  trained r2 stance has been rolled turned. No other species' trained stance
-  has been probed. On the stances without the certificate (the velociraptor
+  trained r2 hold has been rolled turned. No other species' trained hold
+  has been probed. On the hold stages without the certificate (the velociraptor
   and the compsognathus robot) the probe stays report only, and its text
   (`stance_heading_probe.txt`, from `reporting/stance_report.py`) now names
   the certificate as the gate where it is declared. By the maintainer's decision of
@@ -2163,11 +2181,11 @@ robustness, **LOW** = cosmetic / QoL.
   handoff-warning block in that text, which the
   `stance_gate_report.py --spawn-yaw-offsets` output prints too, and a
   logged warning where the probe is written, where `train` or the
-  command-line curriculum starts a node on the stance's handoff, and where
+  command-line curriculum starts a node on the hold's handoff, and where
   `record_ancestor` reuses it. The maintainer's approval of the same day
   turns the probe on for the velociraptor, compsognathus and compsognathus
-  robot stances too, as the T. rex stance had it (the two quadrupeds'
-  reward-and-length stances roll no stance report), and each one's statue
+  robot hold stages too, as the T. rex hold had it (the two quadrupeds'
+  reward-and-length hold stages roll no hold report), and each one's statue
   stands 8/8 on every row of it; on the T. rex and the anatomical
   compsognathus the certificate replaced the probe the same day (D-D32:
   config load refuses the key beside the certificate, and the handoff
@@ -2175,7 +2193,7 @@ robustness, **LOW** = cosmetic / QoL.
   pass, which a manual `train` load, reading no verdict, would otherwise
   hand on silently). A stage that declares the probe and
   has none warns that its heading robustness is unmeasured; the
-  command-line curriculum rolls no probe, so every stance it trains of the
+  command-line curriculum rolls no probe, so every hold it trains of the
   velociraptor and the compsognathus robot warns so at its handoff. No
   verdict changes there.
   *Update (2026-10-11, D-D31):* the observation half of the fix is carried
@@ -2219,10 +2237,10 @@ robustness, **LOW** = cosmetic / QoL.
   report-only probe, not the six-heading certificate, and the two
   quadrupeds' stances roll no stance report, so no heading of those three
   is certified.
-  *Update (2026-11-26):* the Allosaurus stance (added 2026-11-21) declares the
+  *Update (2026-11-26):* the Allosaurus hold (added 2026-11-21) declares the
   report-only probe too, `stance_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0,
-  90.0]` beside `stance_quality/v1`
-  (`configs/allosaurus_fragilis/anatomical/stance.toml:22,33`), and records no
+  90.0]` beside `hold_quality/v1`
+  (`configs/allosaurus_fragilis/anatomical/hold.toml:22,33`), and records no
   reason for either. Its observation is heading-free
   (`bipedal-heading-free/v1`, `configs/plant_versions.toml:246-248`), so every
   whole-scene row repeats the unturned episode, and its zero-action statue
@@ -2230,7 +2248,7 @@ robustness, **LOW** = cosmetic / QoL.
   `scripts/zero_action_baseline.py --stage 1`, measured 2026-11-26), so every
   row carries the warning that "the control did not stand, so those rows do
   not isolate heading" (`reporting/stance_report.py:3491-3495`): on this plant
-  the probe measures nothing. Fix: choose and record the Allosaurus stance's
+  the probe measures nothing. Fix: choose and record the Allosaurus hold's
   gate kind; the six-heading certificate, as on the other heading-free bipeds,
   needs a statue that stands, so until one does, drop the probe and say why.
   (2026-11 notebook review:
@@ -2239,7 +2257,7 @@ robustness, **LOW** = cosmetic / QoL.
 - **LOW** — **the pad centre-of-pressure bar leaves partial-edge stances
   open, and only the T. rex and the compsognathus declare it (measured
   2026-10-07 and 2026-10-08).** D-D28's `max_sole_cop_fore_aft`, declared by
-  the T. rex stance at 0.80, refuses the r8 seed-44 left foot on its pad's
+  the T. rex hold at 0.80, refuses the r8 seed-44 left foot on its pad's
   front edge; the fix and its calibration are the
   [stance-hack audit](investigations/STANCE_HACK_AUDIT_2026_10.md)'s §10.
   What it leaves open: (1) it is a window mean of the per-step reading, so
@@ -2269,7 +2287,7 @@ robustness, **LOW** = cosmetic / QoL.
   velociraptor's foot has no sole and the brachiosaurus's soles are
   ellipsoids, so the metric is unmeasured on both (on the velociraptor the
   support-geom duty and coverage bars read where its foot is loaded), and
-  the box-soled robot and dibothrosuchus are not on `stance_quality/v2` (the
+  the box-soled robot and dibothrosuchus are not on `hold_quality/v2` (the
   robot on v1, dibothrosuchus on `reward_and_length/v1`), so each gets a bar
   when it adopts v2, measured on its own statue (their statues read
   0.30–0.69 here). The compsognathus adopts v2 in its revision (D-D26),
@@ -2308,18 +2326,18 @@ robustness, **LOW** = cosmetic / QoL.
   and end the episode with its own `termination_reason`, logged. No cleanup PR
   owns it. (2026-08 gap review EP1)
 
-- **MEDIUM (design gap)** — **every push of a recovery stage has the same
+- **MEDIUM (design gap)** — **every push of a recover stage has the same
   magnitude (read from the code 2026-09-30).** `push_schedule` draws each
   push's start and heading from hash lanes `k*2` and `k*2+1`
   (`perturbation.py:74-98`), and `external_push_force` applies one scalar
-  `force_newtons` to every push (:101-119), while the recovery design
+  `force_newtons` to every push (:101-119), while the recover stage's design
   pre-generated push "times, directions, and magnitudes" per episode
   ([STAGE1B_IMPLEMENTATION_PLAN.md](STAGE1B_IMPLEMENTATION_PLAN.md) W1), so a
-  certified recovery policy has met one force. Adding magnitudes needs a hash
+  certified recover policy has met one force. Adding magnitudes needs a hash
   lane disjoint from {`k*2`, `k*2+1`} (renumbering the lanes would silently
   change every existing schedule and its null-controller pairing), and it
   changes the transition, so `SCHEDULE_IMPLEMENTATION`
-  (`task_fingerprint.py:77`) and every recovery task digest move. No cleanup
+  (`task_fingerprint.py:77`) and every recover task digest move. No cleanup
   PR owns it. (2026-08 gap review EP2)
 
 - **LOW** — **after a noisy reset one foot spawns just above the floor and
@@ -2330,7 +2348,7 @@ robustness, **LOW** = cosmetic / QoL.
   (`reset_noise_scale` 0.05, zero action), seeds 0–3 read 0.0 N on one foot
   for the first 5, 3, 3 and 4 control steps, with a step reward of 1.86–1.99
   on those steps against 3.19–3.38 within two steps of the second foot's
-  touchdown. The stance duty gate is unaffected
+  touchdown. The hold duty gate is unaffected
   (`settle_steps = 200` excludes the transient); the reward lost is small and
   the same for every policy, but any measurement window that opens at a
   reset reads the same zeros. Fix: settle each foot, or leave the first
@@ -2338,30 +2356,30 @@ robustness, **LOW** = cosmetic / QoL.
   digest-snapshot golden's `reward` lines, which capture noisy resets. No
   cleanup PR owns it. (2026-08 gap review EP4)
 
-- **LOW** — **a `stance_quality/v1` stage that leaves out `min_eval_episodes`
+- **LOW** — **a `hold_quality/v1` stage that leaves out `min_eval_episodes`
   gets a 10-episode panel floor in training and in the recorded-gate reader,
-  and a 40-episode one in the stance report and publication (read from the
+  and a 40-episode one in the hold report and publication (read from the
   code 2026-09-30).** The SB3 curriculum manager's `StageThreshold` falls
   back to `DEFAULT_MIN_EVAL_EPISODES` = 10 (`curriculum/manager.py:32-39,113`)
-  and hands it to the stance gate as a field copy (`stance_thresholds`,
+  and hands it to the hold gate as a field copy (`stance_thresholds`,
   :116-132), the in-training diagnostics callback sizes the gate's duty count
   from the same 10 (`eval_diagnostics.py:636-639`), the recorded-gate reader
   the Drive summary uses falls back to it too (`reporting/gates.py:147`), and
   the species catalog publishes it (`species_catalog.py:545`), while the
-  stance report, its probes and publication fall back to
+  hold report, its probes and publication fall back to
   `DEFAULT_MIN_EVAL_EPISODES_STANCE` = 40 (`curriculum/stance_gate.py:142`,
   `reporting/stage_artifacts.py:239,629`, `result_bundle/evidence.py:511`).
-  The gate schema requires `min_eval_episodes` of the floor-truth stance
-  kinds (`stance_quality/v2` and the six-heading certificate) but not of
-  `stance_quality/v1` (`task_success/v1`, which also required it, was
+  The gate schema requires `min_eval_episodes` of the floor-truth hold
+  kinds (`hold_quality/v2` and the six-heading certificate) but not of
+  `hold_quality/v1` (`task_success/v1`, which also required it, was
   removed with the hunt nodes, decision D-D59), so nothing stops a new
-  `stance_quality/v1` TOML from leaving it out; the two that exist (the
-  Compsognathus robot's and the Allosaurus' `stance.toml`) set 40, so it is
+  `hold_quality/v1` TOML from leaving it out; the two that exist (the
+  Compsognathus robot's and the Allosaurus' `hold.toml`) set 40, so it is
   latent. #519 named both values and kept them apart on purpose, because
   unifying them would change which panels the SB3 manager certifies (gap
   review DU4, part 2 not applied). Fix: require `min_eval_episodes` for
-  `stance_quality/v1` in the gate schema, as the floor-truth kinds do (both
-  `stance_quality/v1` TOMLs already set it), or unify the two fallbacks. No
+  `hold_quality/v1` in the gate schema, as the floor-truth kinds do (both
+  `hold_quality/v1` TOMLs already set it), or unify the two fallbacks. No
   cleanup PR owns it. (2026-08 gap review DU4)
 
 - **LOW** — **a hand-run T-Rex tool still assumes the physics r11 plant or
@@ -2372,7 +2390,7 @@ robustness, **LOW** = cosmetic / QoL.
   arguments since `e3cccca`, the range since note 24), and feeds a 63-wide policy
   the current 59-wide observation, so it runs only in a checkout of
   `3368abe` or earlier. It does not run in CI or training. Fix: port the
-  replay to a re-trained walk, or retire it with its review's Pilot4 transfer.
+  replay to a re-trained locomote checkpoint, or retire it with its review's Pilot4 transfer.
   Updated 2026-11-23: on a later checkout the script now stops before it
   reads a stage and names `3368abe` (`require_a_runnable_checkout`, pinned by
   `environments/tyrannosaurus_rex/tests/test_replay_walk.py`). The other tool
@@ -2382,9 +2400,9 @@ robustness, **LOW** = cosmetic / QoL.
   (`configs/plant_versions.toml` note 24, 159.7 N at 1.5) they pushed about
   115.8 N and 203.0 N; it now converts 120 N and 210 N to multiples on the
   plant it builds (`multiple_for_force`, through `derive_push_parameters`).
-- **HIGH** — **the Triceratops robot's stance stage certifies the plant's
+- **HIGH** — **the Triceratops robot's hold stage certifies the plant's
   hold, not a learned policy, and its trained policies fail it (2026-12-05).**
-  On `triceratops_horridus/robot` the zero action passes all sixteen stance
+  On `triceratops_horridus/robot` the zero action passes all sixteen hold
   bars (40 of 40) and a policy after one PPO update passes them (240 of 240
   across the headings), while both first-round seeds at 11M steps fail every
   episode by stepping in place (all four feet loaded 0.32 and 0.52 against
@@ -2398,7 +2416,7 @@ robustness, **LOW** = cosmetic / QoL.
   fails the same way (stepping by 49k steps), so the review expects that
   round to fail. Options, each an owner decision: read a round at its first
   100k checkpoint and stop a stepping one; certify the zero-action hold as
-  the stance; or re-base the drift and settle bars on what a quiet closed
+  the hold stage's policy; or re-base the drift and settle bars on what a quiet closed
   loop can do and add a direct load-share term. A 200k-step scout with the
   gate's deterministic measures answers each such question in minutes.
   ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) section 8; 2026-12 Triceratops build review: TRAIN-1 to
@@ -2409,33 +2427,33 @@ robustness, **LOW** = cosmetic / QoL.
   body velocity, the four foot loads, the four ankle angles and their
   speeds; the species README records the deviation), and the observation
   omits the action-filter state that sits between the policy and the joints,
-  which the build's own environment carries. A stance or walk pass on this
+  which the build's own environment carries. A hold or locomote pass on this
   schema is therefore no evidence about the hardware. The minimum set is the
   twelve drive encoders plus the IMU's gyro and gravity direction: train the
   actor on those with history and keep the rest for the critic. The scripted
   crawl and trot in the review run on that set with stance decided by the
   gait clock. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) sections 7 and 8.3; 2026-12 Triceratops build
   review: SIM-3, SIM-13, TRAIN added 2)
-- **MEDIUM** — **the Triceratops robot's walk trains a narrower task than the
+- **MEDIUM** — **the Triceratops robot's locomote stage trains a narrower task than the
   build needs, and two of its limits exclude gaits that walk (2026-12-05).**
-  `configs/triceratops_horridus/robot/locomotion.toml` draws one command per
+  `configs/triceratops_horridus/robot/locomote.toml` draws one command per
   episode from 0.075-0.15 m/s or zero, so a policy never sees a turn, a start
   or a stop inside an episode, nor the 0.05-0.10 m/s crawl speeds or the
   0.25 m/s trot the review's reference controller covers. The roll action
   reaches +-0.150 rad, and standing with the soles 40 mm further out per
   side, the most useful single change for push tolerance in the review,
-  needs 0.159 rad of fore abduction. The walk gate's gait clause counts a
+  needs 0.159 rad of fore abduction. The locomote gate's gait clause counts a
   grounded but unloaded foot as a step: a duty-0.70 scripted trot that walks
   correctly fails it at the neutral track (0 of 18) and passes at the wide
   one with a 1.0 s period (24 of 24; 10 of 18 with a 0.80 s period). The
-  review's own 300k-step scout of this walk stage did not follow commands. Fix with the own-sensors
+  review's own 300k-step scout of this locomote stage did not follow commands. Fix with the own-sensors
   schema: widen the roll reach to about 0.20 rad or adopt a wide home pose,
   add in-episode command changes, and state the gait clause on loaded
   contact. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) sections 4.2, 4.4 and 8.3; 2026-12 Triceratops
   build review: WALK-7, WALK-9, WALK added 1, TRAIN-10, PROG-2)
-- **LOW** — **the Triceratops robot's stance trains 2.7-3.8 times slower on
+- **LOW** — **the Triceratops robot's hold trains 2.7-3.8 times slower on
   Colab than on the review's 4-core sandbox, for a reason not yet found
-  (2026-12-05).** Colab ran the stance at 137-140 steps/s on `15738acc`,
+  (2026-12-05).** Colab ran the hold at 137-140 steps/s on `15738acc`,
   before the lookup table; the first check is whether the runtime puts a
   256 x 256 MLP with four environments on the GPU. The notebook's four
   environments step in one process; subprocess environments give a further
@@ -2598,10 +2616,10 @@ robustness, **LOW** = cosmetic / QoL.
   even for a node that failed, and no gate kind, verdict, failure reason,
   reuse origin, certified statistic or handoff.
   `stage_summary.txt` has the verdict and the failures (:166-185) and, on a
-  walk, the family statistics and the handoff (`_command_tracking_lines`,
-  :37-80), but no gate kind, and on a stance not the bound its verdict records
+  locomote stage, the family statistics and the handoff (`_command_tracking_lines`,
+  :37-80), but no gate kind, and on a hold not the bound its verdict records
   (`stance_heading_clean_seed_lcb`, `result_bundle/gate_verdict.py:124`),
-  which reaches only the stance reports and the CSV row
+  which reaches only the hold reports and the CSV row
   (`reporting/csv_output.py:345`). The chain loop's own line is `<node>: gate
   PASSED (<kind>); handoff <stem>.zip` (cell 20, `sb3_training.ipynb:1690`),
   and the report paths go to `logger.info`, which the notebook never shows. In
@@ -2621,25 +2639,25 @@ robustness, **LOW** = cosmetic / QoL.
   no-chain-level-human-report, summary-omits-verdicts,
   gate-reasons-not-propagated, and the CSV half of
   collected-results-dead-and-kind-dependent-columns)
-- **LOW** — **the Allosaurus stance records a 0% success rate for an event it
+- **LOW** — **the Allosaurus hold records a 0% success rate for an event it
   cannot raise (read from the code 2026-11-26).** `evaluate_stage_checkpoints`
   records `mean_success_rate` and `best_model_success_rate` for every node of
   a model that declares success keys
   (`reporting/stage_artifacts.py:1950-1954`, :2077 and :2102), by model, not
   by node. Six models declare none since the hunt's removal; the Allosaurus
   declares `course_complete`
-  (`environments/allosaurus_fragilis/base_env.py:29`), and its stance can
+  (`environments/allosaurus_fragilis/base_env.py:29`), and its hold can
   never complete the course: under `command_mode "none"` a course exists only
   while `forward_vel_weight` is positive (:191-201, :204-213), and its
-  `stance.toml` sets 0.0 (:6). So its stance prints "Eval: success_rate=0%"
+  `hold.toml` sets 0.0 (:6). So its hold prints "Eval: success_rate=0%"
   and "Success rate: 0%" in `stage_summary.txt`
   (`reporting/text_summaries.py:154-155`), and its CSV row and summary record
-  0.0, on a node no success event applies to. On its walk the rate is course
+  0.0, on a node no success event applies to. On its locomote stage the rate is course
   completion, which the `command_tracking/v1` gate does not read. Fix: record
   a success rate only for a node whose task can raise the event (a stage with
   a course), and label it the task event, never the gate. (2026-11 notebook
   review: success-rate-on-non-task-nodes)
-- **LOW** — **a passing recovery verdict records none of the statistics it was
+- **LOW** — **a passing recover verdict records none of the statistics it was
   judged on (read from the code 2026-11-26).** `RecoveryGateResult` carries
   the success bound and the paired policy-minus-statue bound
   (`curriculum/recovery_gate.py:197-237`), but `_recovery_stage_gate` keeps
@@ -2647,16 +2665,16 @@ robustness, **LOW** = cosmetic / QoL.
   so the two numbers appear only inside a failure string.
   `gate_verdict._PERSISTED_STAGE_RESULT_KEYS`
   (`result_bundle/gate_verdict.py:72-150`) has stance and command fields and
-  no recovery one, the CSV row adds statistic columns for the two stance kinds
-  and the walk only (`reporting/csv_output.py:328-350`), `stage_summary.txt`
-  prints none, and `gate_progress.png` has no recovery panel. The chain loop
+  no recovery one, the CSV row adds statistic columns for the two hold kinds
+  and the locomote stage only (`reporting/csv_output.py:328-350`), `stage_summary.txt`
+  prints none, and `gate_progress.png` has no recover panel. The chain loop
   prints the panel's count, `<k>/<n> episodes recovered`
   (`sb3_training.ipynb:1659`), and the per-episode evidence is on disk
   (`recovery_episodes_<controller>.csv`, `recovery_evaluation.py:346-359`),
   but no artifact states the bounds. T. rex and the two Compsognathus models
-  have a recovery node. Fix: return the result's counts and bounds from the
+  have a recover node. Fix: return the result's counts and bounds from the
   gate and persist them in the verdict's `stage_result`, the CSV row and
-  `stage_summary.txt`, and draw a recovery panel in `gate_progress`. (2026-11
+  `stage_summary.txt`, and draw a recover panel in `gate_progress`. (2026-11
   notebook review: tyrannosaurus-recovery-verdict-records-no-statistic)
 - **LOW** — **user-facing text names a node by its legacy stage number, which
   on three models is not its directory's prefix (read from the code
@@ -2668,9 +2686,9 @@ robustness, **LOW** = cosmetic / QoL.
   (`visualization.py:138`, :391, :495, :626), and the judge logs
   `Stage <N> curriculum gate: PASS` or `FAIL`
   (`reporting/stage_artifacts.py:1811-1813`), where `<N>` is the legacy number
-  (1 the stance, 2 the locomotion) or the bare id. On the T. rex and both
-  Compsognathus models the walk sits in `03_locomotion` and reads "Stage 2",
-  and the recovery reads "Stage recovery"; the notebook explains the two
+  (1 the hold, 2 the locomote stage) or the bare id. On the T. rex and both
+  Compsognathus models the locomote stage sits in `03_locomote` and reads "Stage 2",
+  and the recover stage reads "Stage recover"; the notebook explains the two
   numberings only for `RESUME_STAGE` (cell 17,
   `notebooks/sb3_training.ipynb:1101`). The legacy numbers and the file
   prefixes are deliberate (`stage_manifest.stage_dirname`,
@@ -2678,7 +2696,7 @@ robustness, **LOW** = cosmetic / QoL.
   this text, the legacy number only in parentheses where a file name needs it.
   (2026-11 notebook review: stage-number-wording, and the legend half of
   figure-labels-units)
-- **LOW** — **every stance report but the T. rex's logs a spurious
+- **LOW** — **every hold report but the T. rex's logs a spurious
   `stance_probe_filter_hz` warning (read from the code 2026-11-26).** The
   filtered-action probe passes
   `curriculum_kwargs.get("stance_probe_filter_hz")` to `_probe_cutoffs`
@@ -2686,10 +2704,10 @@ robustness, **LOW** = cosmetic / QoL.
   missing key's `None` in a list, fails `float(None)` and logs
   "stance_probe_filter_hz entry is not a number: None; ignoring it" at WARNING
   (:1050-1057) before it returns no cutoff. The probe is skipped, as it should
-  be, under a warning that reads as a config error. Only the T. rex stance
-  sets the key (`configs/tyrannosaurus_rex/anatomical/stance.toml:1172`), so
+  be, under a warning that reads as a config error. Only the T. rex hold
+  sets the key (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172`), so
   the velociraptor, both Compsognathus models and the Allosaurus, whose
-  stances write a stance report, log it on every artifact pass (the review saw
+  hold stages write a hold report, log it on every artifact pass (the review saw
   it on the Allosaurus). The impulse and heading probes return early on a
   missing key (`stage_artifacts.py:1317`, :1399). Fix: the same early return
   for this key. (2026-11 notebook review: probe-cutoffs-none-warning,
@@ -2719,8 +2737,8 @@ robustness, **LOW** = cosmetic / QoL.
     (`visualization.py:143`, `:156`, `:910`), so a stage with one evaluation,
     as every quick test has, shows empty panels; `command_gate_progress.png`
     uses markers.
-  - The legends name a node by its legacy stage number ("Stage recovery:
-    Recovery" on a recovery node, `S<number>` in the reward panel, `:416`; the
+  - The legends name a node by its legacy stage number ("Stage recover:
+    Recover" on a recover node, `S<number>` in the reward panel, `:416`; the
     stage-number entry above), and the locomotion-health and
     behavioral-metrics panel titles repeat the model and algorithm their
     suptitle gives.
@@ -2742,13 +2760,13 @@ robustness, **LOW** = cosmetic / QoL.
   when the key has no entry there (`reward_speed`, `reward_gait_symmetry` and
   `reward_home_pose`, `:361-363`). `DiagnosticsCallback` saves every one of
   its reward keys, as NaN where the env never emitted it
-  (`diagnostics.py:319-327`, `:682-685`). On the Allosaurus stance (checked on
+  (`diagnostics.py:319-327`, `:682-685`). On the Allosaurus hold (checked on
   its env 2026-11-26) the panel draws `drift` and three all-NaN legend entries
   for the unmapped keys, and hides `alive` (1.0 a step at the constructor's
   `alive_bonus = 1.0`, `allosaurus_fragilis/base_env.py:60`, which
-  the stance TOML does not restate), `posture` (paid at a fixed weight,
+  the hold TOML does not restate), `posture` (paid at a fixed weight,
   `:159-162`; the env has no `posture_weight` for the map to read) and
-  `energy`; its walk restates `alive_bonus` and `energy_penalty_weight` but
+  `energy`; its locomote stage restates `alive_bonus` and `energy_penalty_weight` but
   still hides `posture`. Colours are tab10 by key index
   (`visualization.py:417`), so terms ten apart share a colour and line style.
   Fix: draw the terms whose recorded series is finite and not all zero, read
@@ -2773,8 +2791,8 @@ robustness, **LOW** = cosmetic / QoL.
   review: supplementary-log-key-mismatch)
 - **LOW** — **a renderer failure costs a replay's physics-only `_stance.csv`
   with its videos, and the setup cell reports EGL rendering without trying it
-  (read from the code 2026-11-26).** `record_stage_video` collects a stance or
-  recovery replay's per-frame rows as it renders (`evaluation.py:383-412`) but
+  (read from the code 2026-11-26).** `record_stage_video` collects a hold or
+  recover replay's per-frame rows as it renders (`evaluation.py:383-412`) but
   writes `_stance.csv` only after every frame has rendered and every video is
   written (`:447-460`), so an error in `render()` or `mediapy.write_video`
   drops the CSV too, which needs no renderer. `_record_stage_replays` records
@@ -2789,15 +2807,15 @@ robustness, **LOW** = cosmetic / QoL.
   each replay its own `try`, and have the setup cell render one frame and
   print the backend that worked. (2026-11 notebook review:
   fu-colab-runtime-specifics-egl-backend-unprobed-replay-and-stance-csv-lost-together)
-- **LOW** — **the `stance_quality/v1` text report prints fixed statue support
+- **LOW** — **the `hold_quality/v1` text report prints fixed statue support
   duties for every model, and its support lines read touch only (read from the
   code 2026-11-26).** `reporting/stance_report.py:1749-1750` prints "bilateral
   support ... (statue 0.998, not gated)" and "single support ... (statue
   0.002, not gated)", literals from a T. rex statue panel of an older plant,
-  whatever model the report is for. The two v1 stances today are the
+  whatever model the report is for. The two v1 hold stages today are the
   Compsognathus robot's and the Allosaurus'
-  (`configs/compsognathus_longipes/robot/stance.toml:74`,
-  `configs/allosaurus_fragilis/anatomical/stance.toml:22`); the Allosaurus
+  (`configs/compsognathus_longipes/robot/hold.toml:74`,
+  `configs/allosaurus_fragilis/anatomical/hold.toml:22`); the Allosaurus
   statue falls in every episode (88.5 of 1,000 steps on seeds 3042-3043,
   measured 2026-11-26) and never produces those duties, and a v1 report rolls
   no statue panel to measure them. Both lines come from `derive_stance_info`
@@ -2822,7 +2840,7 @@ robustness, **LOW** = cosmetic / QoL.
   neither model has a `tail_3`. The exploration page draws
   `EXPLORATION_REFERENCE_STD` 0.08 (:352), labelled "stance3 line-2 floor 0.08
   (not applied)", on every model and node (:5664-5676); stance3 is a T. rex
-  stance design, and the label does not say so. `lr_columns` keeps the first
+  hold design, and the label does not say so. `lr_columns` keeps the first
   left-minus-right column per joint and the first hip-roll pair (:513-523), so
   on the dibothrosuchus, whose ledger lists the `fl_minus_fr` offsets before
   `rl_minus_rr`, the `09_asymmetry` page plots only the front pair, with no
@@ -2855,8 +2873,8 @@ robustness, **LOW** = cosmetic / QoL.
   `policy_probe.py:77-88`); a row whose episode ends first is dropped, and
   when none is left `build_state_bank` raises "no bank state could be built"
   (:285-286). The Allosaurus statue falls within about 90 steps on both seeds,
-  on the stance and on the walk (measured 2026-11-26; on the walk in every
-  episode, `configs/allosaurus_fragilis/anatomical/locomotion.toml:124-127`),
+  on the hold and on the locomote stage (measured 2026-11-26; on the locomote stage in every
+  episode, `configs/allosaurus_fragilis/anatomical/locomote.toml:124-127`),
   so `_on_training_start` logs the failure with its traceback and leaves the
   bank unset (`policy_probe.py:518-540`), and every later update returns at
   once (:729-730). `policy_probe.npz` then gets no row: not the bank values,
@@ -2872,7 +2890,7 @@ robustness, **LOW** = cosmetic / QoL.
   (2026-11 notebook review: training-history-pages-not-model-or-role-aware,
   telemetry-ledger-box-sole-only, policy-probe-never-builds-allosaurus)
 - **LOW** — **`provenance.json` gives every evaluation role 30 episodes,
-  whatever ran, and a stance's checkpoint-selection evaluations are unpaired
+  whatever ran, and a hold's checkpoint-selection evaluations are unpaired
   (read from the code 2026-11-26).** `initialize_result_bundle` writes one
   `evaluation_protocols` entry per evaluation seed role, each with the single
   `evaluation_episodes` count
@@ -2880,10 +2898,10 @@ robustness, **LOW** = cosmetic / QoL.
   notebook passes 30 (`notebooks/sb3_training.ipynb:514`, cell 8, and :1013,
   cell 15). What runs differs. The in-training evaluation, the
   `checkpoint_selection_evaluation` role, rolls `max(30, min_eval_episodes)`
-  episodes (`train_base.py:239-253`): 40 on the five stances and the three
-  recoveries that declare 40 (the velociraptor, the T. rex, both Compsognathus
-  models and the Allosaurus; the T. rex and both Compsognathus recoveries). A
-  walk's selection and certification panels roll their own family counts
+  episodes (`train_base.py:239-253`): 40 on the five hold stages and the three
+  recover stages that declare 40 (the velociraptor, the T. rex, both Compsognathus
+  models and the Allosaurus; the T. rex and both Compsognathus recover stages). A
+  locomote stage's selection and certification panels roll their own family counts
   (`min_cruise_episodes`, `min_stand_episodes`). No gate reads the protocol
   block; a reader of the bundle's provenance does. Fix: record episodes and
   seeds per role from what each evaluation ran. (2026-11 notebook review:
@@ -2896,39 +2914,39 @@ robustness, **LOW** = cosmetic / QoL.
   robot, whose evaluation env is noised (`observation_noise_eval`), the
   noise is drawn every step from one stream per seeded reset, so it repeats
   only while each earlier episode of an evaluation lasts as many steps as
-  before; the spawns, plant draws and delay repeat whatever the lengths. A `stance_quality/v1` or
-  `reward_and_length/v1` stance (the Allosaurus, the Compsognathus robot, the
+  before; the spawns, plant draws and delay repeat whatever the lengths. A `hold_quality/v1` or
+  `reward_and_length/v1` hold stage (the Allosaurus, the Compsognathus robot, the
   Brachiosaurus and the Dibothrosuchus, until D-D74 moves them to the
   certificate) still draws new episodes at each evaluation: the command
   line's curriculum advances those gates on the in-training evaluation.
 - **LOW** — **the offline per-actuator scripts take a legacy stage number that
-  is not the directory's prefix and cannot name the recovery, never check what
-  they load, and no command line re-rolls a recovery panel (read from the code
+  is not the directory's prefix and cannot name the recover stage, never check what
+  they load, and no command line re-rolls a recover panel (read from the code
   2026-11-26).** `scripts/action_bound_report.py` (:96),
   `scripts/joint_excursion_report.py` (:52) and
   `scripts/observation_ablation_report.py` (:187) take the stage as `type=int,
-  choices=(1, 2)`, the legacy numbers of the stance and the locomotion
+  choices=(1, 2)`, the legacy numbers of the hold and the locomote stages
   (`stage_manifest.resolve_stage_key`, :595-609), and
   `scripts/episode_trace_report.py` takes an int (:86). On the T. rex and both
-  Compsognathus models the walk is stage 2 but lives in `03_locomotion`, so
+  Compsognathus models the locomote stage is stage 2 but lives in `03_locomote`, so
   the number a user reads off the run tree names the wrong stage or none, and
-  the recovery, which has no number, cannot be named at all. The three build
+  the recover stage, which has no number, cannot be named at all. The three build
   the env from the checkout's stage TOML (`config.build_env`, `config.py:598`)
   and load the checkpoint with `load_sb3_checkpoint` passing no plant identity
   (`action_bound_report.py:118`, `joint_excursion_report.py:67`,
   `observation_ablation_report.py:213`), and nothing reads the checkpoint's
   recorded task, so a checkpoint of another stage, task or plant revision is
   scored on the current stage with no warning. Nothing else reports on a
-  recovery checkpoint either: `cli eval --stage recovery` is accepted
+  recover checkpoint either: `cli eval --stage recover` is accepted
   (`cli.py:667-672`), but `evaluate()` prints velocity, balance and
   terminations only (`evaluation.py:823-875`), no push or recovery outcome,
   and `roll_policy_panel` (`harnesses/freeze_recovery_gate.py:580`), the panel
   roller the chain loop judges with, has no command line (the module's `main`,
-  :872-918, freezes the null panels only). So a recovery checkpoint can be
+  :872-918, freezes the null panels only). So a recover checkpoint can be
   re-rolled or inspected only from Python or the notebook, and, as the
   Training / RL entry on verdicts written before the gate-configuration digest
-  says, a recovery verdict cannot be backfilled. Fix: take a node id or a
-  stage directory, resolve it through the stage manifest (the recovery
+  says, a recover verdict cannot be backfilled. Fix: take a node id or a
+  stage directory, resolve it through the stage manifest (the recover stage
   included), and refuse a checkpoint whose recorded plant or task differs, as
   training's loads do; give `roll_policy_panel` a command line that prints the
   per-seed outcomes and both bounds. (2026-11 notebook review:
@@ -2976,10 +2994,10 @@ robustness, **LOW** = cosmetic / QoL.
   fu-offline-analysis-tools-species-coverage-allosaurus-torque-plant-in-servo-reports,
   fu-offline-analysis-tools-species-coverage-robot-hardware-tools-misdrive-or-skip)
 - **LOW** — **nothing launches the seed replicates a two-seed publication bar
-  needs (read from the code 2026-11-26).** The velociraptor and T. rex stances
+  needs (read from the code 2026-11-26).** The velociraptor and T. rex hold stages
   declare `certification_seeds = 2`
-  (`configs/velociraptor_mongoliensis/anatomical/stance.toml:633`,
-  `configs/tyrannosaurus_rex/anatomical/stance.toml:1030`): the deliverable
+  (`configs/velociraptor_mongoliensis/anatomical/hold.toml:633`,
+  `configs/tyrannosaurus_rex/anatomical/hold.toml:1030`): the deliverable
   stays provisional until two distinct-seed runs of one recipe certify it.
   `replication.discover_replicates` (`environments/shared/replication.py:100`)
   counts such sibling runs, but nothing starts them: the notebook and the
@@ -2989,7 +3007,7 @@ robustness, **LOW** = cosmetic / QoL.
   [ROADMAP.md](ROADMAP.md):383-384 asks a new decision for a tuning backend),
   but a replicate is not a sweep. Fix: a small launcher, a command-line option
   or a notebook cell, that runs N seeds of one node under one recipe into
-  sibling runs of the certification tree, for a model whose stance declares
+  sibling runs of the certification tree, for a model whose hold declares
   `certification_seeds` above 1. (2026-11 notebook review:
   no-replicate-or-sweep-orchestration)
 
@@ -3003,7 +3021,7 @@ robustness, **LOW** = cosmetic / QoL.
    per stage and run the quality eval so `metrics.json` exists on that path.
    (July §4)
    *Update (2026-11-26):* the command line's verdict differs too. A
-   `curriculum` node of a `reward_and_length/v1` or `stance_quality/v1` stance
+   `curriculum` node of a `reward_and_length/v1` or `hold_quality/v1` hold
    (the brachiosaurus, the dibothrosuchus, the Compsognathus robot and the
    Allosaurus) records the in-training manager's decision, `ready_to_advance`
    (`environments/shared/train_base.py:3706`), bound to the pair
@@ -3012,20 +3030,20 @@ robustness, **LOW** = cosmetic / QoL.
    std reward alone. So a command-line PASS can certify a checkpoint whose own
    evaluations never met the gate, where the notebook stops no node on a gate
    pass and judges that handoff once, after the stage
-   (`generate_stage_artifacts`). Only the floor-truth stance kinds and the
-   walk are re-judged after training on the command line (:3710-3731). The
+   (`generate_stage_artifacts`). Only the floor-truth hold kinds and the
+   locomote stage are re-judged after training on the command line (:3710-3731). The
    command line has no baseline watch either: the callback reads
    `zero_action_baseline.json` from the run directory
    (`curriculum/baseline_watch.py:218`), which only the notebook's preflight
    writes. Fix: the call above, with its verdict, or label these verdicts
    training-time. (2026-11 notebook review: cli-notebook-judging-parity)
-3. Write the per-step replay CSV on every node, not only on stance and
-   recovery (read from the code 2026-11-26). One flag, `replay_diagnostics =
-   stage in (1, "stance", "recovery")` (`reporting/stage_artifacts.py:2451`),
+3. Write the per-step replay CSV on every node, not only on hold and
+   recover (read from the code 2026-11-26). One flag, `replay_diagnostics =
+   stage in (1, "hold", "recover")` (`reporting/stage_artifacts.py:2451`),
    turns on both the per-frame `_stance.csv` of the selected checkpoint's
    deterministic replay, with each actuator's command and position per step
    (`collect_stance_diagnostics`, :2503 and :2536), and the extra front and
-   side camera views (:2452). So a walk gets two default-view videos and no
+   side camera views (:2452). So a locomote stage gets two default-view videos and no
    per-step actuator record of the checkpoint it hands on. Its
    `command_tracking_trace.csv` (D-D61) records commanded and achieved
    velocity, heading error and course progress on one cruise and one stand
@@ -3033,7 +3051,7 @@ robustness, **LOW** = cosmetic / QoL.
    (`reporting/command_tracking_trace.py:63-82`); the per-rollout actuator
    series in `policy_probe.npz` and the per-evaluation ones are not a replay
    of the selected checkpoint. Fix: decouple the CSV from the camera views and
-   write it on every node, keeping the extra views on stance and recovery if
+   write it on every node, keeping the extra views on hold and recover if
    their cost matters. (2026-11 notebook review:
    fu-offline-analysis-tools-species-coverage-walk-hunt-nodes-no-per-actuator-record)
 
@@ -3068,6 +3086,21 @@ any re-sizing with
 Neutral-action stability and truly actuator-disabled passive behavior are now
 separate test contracts. Layered policy, physics, visual, and source identities
 are documented in [PLANT_CONTRACT.md](PLANT_CONTRACT.md).
+
+### Two MJCF comments name the stages by their names before D-D82 — open (2026-12-10)
+
+- **LOW** — **two lists of load-bearing constants still use the old stage names.**
+  `tyrannosaurus_rex_anatomical.xml:8214` names
+  `configs/tyrannosaurus_rex/anatomical/stance.toml` as the home of
+  `nosedive_termination_threshold`. Since decision D-D82 that setting is in
+  `hold.toml`. `velociraptor_mongoliensis_anatomical.xml:498` names "the
+  stance and locomotion gate rails", which are now the hold and locomote
+  stages' rails. Both comments are standing instructions (what to re-measure
+  after an edit), not records. They were left unchanged because the plant
+  contract's source closure hashes the MJCF bytes
+  ([PLANT_CONTRACT.md](PLANT_CONTRACT.md)), and the D-D82 renames move no
+  plant digest. Update each comment at the next edit of its MJCF, which moves
+  that source closure anyway.
 
 ### Brachiosaurus mesh fingerprints on macOS ARM64
 
@@ -3196,7 +3229,7 @@ review's protocol (home keyframe, `key_ctrl` held, 3000 MuJoCo steps).
   purpose (`velociraptor_mongoliensis/base_env.py`: a constructor knob would
   add its default to the effective config that `task_sha256` hashes); with
   `natural_pitch` 0.002 rad it ends an episode 30.1° nose-down, where the
-  T-Rex stance ends at 31.3°. Whether to promote it is open.
+  T-Rex hold ends at 31.3°. Whether to promote it is open.
 
 > **Note:** these changes alter the physics plant. Policies trained before the
 > change are incompatible by contract, including when a change seems marginal;
@@ -3318,8 +3351,8 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   with the MTP servo at its force cap on 64–65% of loaded steps. The
   `20260921_203149` march, replayed on the r2 plant through its own linear
   interface, survives 20 of 20 episodes on that tip (seeds 3042–3061). The
-  stance reward (the marches re-score at 0.61 of the statue) and
-  `stance_quality/v2` (support-geom duty and coverage, sole tilt, corner
+  hold reward (the marches re-score at 0.61 of the statue) and
+  `hold_quality/v2` (support-geom duty and coverage, sole tilt, corner
   lift, touchdowns) are what refuse it; `max_actuator_saturation_fraction` reads commands and is
   blind to the MTP servo's force saturation. In the review a 0.4 N·m cap
   flattened the loaded foot (at 0.3 N·m the march fell in 42–49 steps while
@@ -3437,9 +3470,9 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   or redraw the logo as a vector. (measured 2026-09-30, each file 1 byte
   longer since its final newline was added on 2026-10-12; moved from
   WEBSITE_PLAN.md's "Optimize Logo SVG")
-- **LOW** — **the T. rex stance's four probe reports have no reader
+- **LOW** — **the T. rex hold's four probe reports have no reader
   documentation, and their TOML derivations are stale (read from the code
-  2026-11-26).** `configs/tyrannosaurus_rex/anatomical/stance.toml`, the only
+  2026-11-26).** `configs/tyrannosaurus_rex/anatomical/hold.toml`, the only
   stage that declares them, turns on all four report-only probes the stage
   artifacts roll after the gate report (`stance_probe_filter_hz`, :1172;
   `stance_probe_hold_constant`, :1215; `stance_probe_release_ablation`, :1244;
@@ -3449,14 +3482,14 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   (`docs/TRAINING_ARTIFACT_PRESENTATION.md` and `website/docs/` do not mention
   them; only `docs/investigations/stance_2026_10/` does) and get no notebook
   readout. Their comments describe older plants: the release ablation counts
-  "17 on the current r7 plant" (:1258-1260), and the hold and impulse probes
+  "17 on the current r7 plant" (:1258-1260), and the constant-hold and impulse probes
   quote the August checkpoint `20260805_011234` (:1236-1238, :1278-1281), on a
   plant now at physics r12 (`configs/plant_versions.toml:944-946`). The
   impulse grid `[0.5, 1.0, 2.0]` m/s is the one the October battery found
   "starts above every role's envelope", so every sagittal row falls
   (`docs/investigations/stance_2026_10/battery/battery_report.md:83`; its item
   2, :140, proposes forward and backward rows and a 0.05-0.5 m/s grid). Fix:
-  document the four reports beside the other stance artifacts, re-derive or
+  document the four reports beside the other hold artifacts, re-derive or
   drop the stale counts, adopt the battery's grid or drop the impulse probe,
   and skip the battery under a smoke mode. (2026-11 notebook review:
   tyrannosaurus-trex-probe-battery-unscaled-undocumented)
@@ -3464,44 +3497,44 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   warm start, misstate the update-to-data ratio and "match" `[ppo]` values
   that have moved (read from the code 2026-11-26).** Three claims are wrong:
   - *The buffer.* The velociraptor, T. rex, brachiosaurus and dibothrosuchus
-    walks size `buffer_size = 1_000_000` because it "retains Stage 1 balance
+    locomote stages size `buffer_size = 1_000_000` because it "retains Stage 1 balance
     transitions"
-    (`configs/velociraptor_mongoliensis/anatomical/locomotion.toml:135`,
-    `configs/tyrannosaurus_rex/anatomical/locomotion.toml:165`,
-    `configs/brachiosaurus_altithorax/anatomical/locomotion.toml:132`,
-    `configs/dibothrosuchus_elaphros/anatomical/locomotion.toml:137`), and
-    [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md):105-108 counts it against
+    (`configs/velociraptor_mongoliensis/anatomical/locomote.toml:135`,
+    `configs/tyrannosaurus_rex/anatomical/locomote.toml:165`,
+    `configs/brachiosaurus_altithorax/anatomical/locomote.toml:132`,
+    `configs/dibothrosuchus_elaphros/anatomical/locomote.toml:137`), and
+    [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md):111-114 counts it against
     forgetting between stages. Nothing in `environments/shared/` saves or
     loads a replay buffer, and a warm start restarts the step counter
-    (`reset_num_timesteps=not resuming`, `train_base.py:2027`), so a SAC walk
+    (`reset_num_timesteps=not resuming`, `train_base.py:2027`), so a SAC locomote run
     starts with an empty buffer and `learning_starts` (10,000) uniformly
     random steps.
   - *The ratio.* SB3 counts `train_freq` in vector-env steps, each `n_envs`
     transitions. `train_freq = 16` with `gradient_steps = 8`, commented "2:1
-    data-to-update ratio" (the velociraptor's `stance.toml:276-277` and
-    `locomotion.toml:137-138`, the T. rex's `stance.toml:575-576` and
-    `locomotion.toml:168-169`, the dibothrosuchus' `stance.toml:75-76`), is 8
+    data-to-update ratio" (the velociraptor's `hold.toml:276-277` and
+    `locomote.toml:137-138`, the T. rex's `hold.toml:575-576` and
+    `locomote.toml:168-169`, the dibothrosuchus' `hold.toml:75-76`), is 8
     transitions per update on the notebook's 4 envs and 16 on the CLI's 8; the
     brachiosaurus' 4 and 4, "Match train_freq to maintain update-to-data
-    ratio" (`stance.toml:59-60`, `locomotion.toml:135-136`), and the
-    dibothrosuchus walk's
-    (`configs/dibothrosuchus_elaphros/anatomical/locomotion.toml:139-140`) are
+    ratio" (`hold.toml:59-60`, `locomote.toml:135-136`), and the
+    dibothrosuchus locomote stage's
+    (`configs/dibothrosuchus_elaphros/anatomical/locomote.toml:139-140`) are
     4; both Compsognathus models' uncommented 4 and 1 is 16, and the
     Allosaurus' SB3 default 1 and 1 is 4. The spread is fourfold and nothing
     derives it.
   - *"Match PPO".* `learning_rate = 3e-4` is commented "Match PPO starting LR"
-    on the velociraptor, brachiosaurus and dibothrosuchus stances
-    (`configs/velociraptor_mongoliensis/anatomical/stance.toml:269`,
-    `configs/brachiosaurus_altithorax/anatomical/stance.toml:50`,
-    `configs/dibothrosuchus_elaphros/anatomical/stance.toml:68`) and `gamma =
+    on the velociraptor, brachiosaurus and dibothrosuchus hold stages
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:269`,
+    `configs/brachiosaurus_altithorax/anatomical/hold.toml:50`,
+    `configs/dibothrosuchus_elaphros/anatomical/hold.toml:68`) and `gamma =
     0.99` "Match PPO" on the first two (:271, :53), beside `[ppo]` tables at
     3e-5 and 0.98; the velociraptor's `batch_size = 256` "matches PPO" (:270)
     and the brachiosaurus' is "Larger than PPO's 64" (:51), where both `[ppo]`
     tables say 128. The T. rex's `train_freq` and `gradient_steps` cite the
-    "proven raptor SAC config" (`stance.toml:575-576`,
-    `locomotion.toml:168-169`), a historical run on a plant several revisions
-    back. Only the T. rex stance's `[sac]` carries a staleness warning
-    (`stance.toml:558-563`).
+    "proven raptor SAC config" (`hold.toml:575-576`,
+    `locomote.toml:168-169`), a historical run on a plant several revisions
+    back. Only the T. rex hold's `[sac]` carries a staleness warning
+    (`hold.toml:558-563`).
 
   Fix: correct the comments (no buffer crosses a warm start; ratios as
   transitions per gradient update at the run's `n_envs`), copy the T. rex
@@ -3514,48 +3547,48 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
 - **LOW** — **the artifact guide has no table of which artifacts a node gets,
   leaves out the Allosaurus, and misdescribes the velociraptor's head and the
   dibothrosuchus' feet (read from the code 2026-11-26).** What a stage
-  directory holds depends on its gate kind, role and model: the stance report
-  and the heading probe or six-heading certificate come only with a stance
+  directory holds depends on its gate kind, role and model: the hold report
+  and the heading probe or six-heading certificate come only with a hold
   gate kind (`STANCE_GATE_KINDS`, `reporting/stage_artifacts.py:238-241`), so
-  the two quadrupeds' reward-rail stances get neither;
-  `handoff_in_training.json` is written only beside a stance gate kind's
-  report and the walk's command report (:241, :295, :336, :677), so those two
-  stances and every recovery get none; `stance_diagnostics.png` (:2291-2296)
+  the two quadrupeds' reward-rail hold stages get neither;
+  `handoff_in_training.json` is written only beside a hold gate kind's
+  report and the locomote stage's command report (:241, :295, :336, :677), so those two
+  hold stages and every recover stage get none; `stance_diagnostics.png` (:2291-2296)
   and the filtered, constant-hold, release and impulse probe reports
-  (`stance_gate_probe_*`) come only on the T. rex stance, the one model the
-  figure draws (`visualization.py:33-35`) and the one stance TOML that enables
-  those probes (`configs/tyrannosaurus_rex/anatomical/stance.toml:1172-1262`);
-  the per-frame `_stance.csv` and the extra camera views come only on stance
-  and recovery (:2451-2452); the walk gets the command report, its panel CSV,
+  (`stance_gate_probe_*`) come only on the T. rex hold, the one model the
+  figure draws (`visualization.py:33-35`) and the one hold TOML that enables
+  those probes (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172-1262`);
+  the per-frame `_stance.csv` and the extra camera views come only on hold
+  and recover (:2451-2452); the locomote stage gets the command report, its panel CSV,
   `command_tracking_trace.csv`, `command_tracking.png` and
   `command_gate_progress.png`; and the policy probe needs a rollout buffer and
   a statue that stands past step 199, so it is empty under SAC and on every
   Allosaurus node.
   [TRAINING_ARTIFACT_PRESENTATION.md](TRAINING_ARTIFACT_PRESENTATION.md)
   documents each file but has no table of node against file, and:
-  - it names the Allosaurus once, in the rollout-balance paragraph (:938-946),
-    which still says its walk ends on `course_complete`: under the committed
+  - it names the Allosaurus once, in the rollout-balance paragraph (:939-947),
+    which still says its locomote stage ends on `course_complete`: under the committed
     live command it does not
     (`environments/allosaurus_fragilis/base_env.py:191-192,219-235`), and the
     `DiagnosticsCallback` docstring repeats it
     (`environments/shared/diagnostics.py:97-100`). Its model lists stop at
-    six: the sagittal-pair keys "exist on all six" (:314-315), though the
+    six: the sagittal-pair keys "exist on all six" (:315-316), though the
     Allosaurus' torque motors are not the "unit-gear hinge position servos"
-    that sentence requires (:312-313); the recorder table and the paragraph
-    after it (:754-770) cover the other six models; and the probe paragraph
-    says a scalar reads NaN when none of its rows remain (:993-999), not that
+    that sentence requires (:313-314); the recorder table and the paragraph
+    after it (:755-771) cover the other six models; and the probe paragraph
+    says a scalar reads NaN when none of its rows remain (:994-1000), not that
     the whole file stays empty, as it does on the Allosaurus (the Allosaurus
     entry under Infrastructure);
-  - the paragraph after the recorder table (:761-765) says the velociraptor
+  - the paragraph after the recorder table (:762-766) says the velociraptor
     has "no head-tip site, no neck hinge"; since physics r5 its MJCF has a
     `head_tip` site
     (`environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml:181`)
     and `neck_pitch` and `neck_yaw` hinges (:164-165), so its posture columns
     are missing only because it has no box pad and so runs no recorder, the
     gap D-D46 kept, and a recorder would now fill them;
-  - the pad paragraphs say no dibothrosuchus foot declares digits (:125-128)
+  - the pad paragraphs say no dibothrosuchus foot declares digits (:126-129)
     and that the digit share exists only on the T. rex and the anatomical
-    Compsognathus (:267-268), but the dibothrosuchus' `FOOT_SUPPORT` lists
+    Compsognathus (:268-269), but the dibothrosuchus' `FOOT_SUPPORT` lists
     four digit pads per foot beside the sole
     (`environments/dibothrosuchus_elaphros/anatomical/env.py:24-28`), so every
     foot records `<label>_digit_share`;
@@ -3585,7 +3618,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   `canonical-valid`, while `docs/RESULT_BUNDLES.md:12` names
   `require_publishable=True` as promotion validation and the species catalog
   publishes a `partial` summary (`species_catalog.py:728-741`): a run that
-  certified its stance and failed its walk passes the catalog and is refused
+  certified its hold and failed its locomote stage passes the catalog and is refused
   by the cell. Fix: correct both README sentences, and have the cell validate
   with `require_publishable=True` (or offer both and say which promotion
   needs). (2026-11 notebook review: results-readme-and-strict-cell-drift)
@@ -3601,29 +3634,29 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   two Compsognathus pages
   (`website/docs/models/compsognathus_longipes/anatomical.mdx` and
   `robot.mdx`) show no media at all; the only GIF is the velociraptor's
-  historical `results/velociraptor_mongoliensis/anatomical/ppo/stance.gif`.
+  historical `results/velociraptor_mongoliensis/anatomical/ppo/hold.gif`.
   With no published summary, the CSV and section differences the review also
   listed are gone. Fix: generate each page's media section from the catalog
   (stage videos and reference walks) under one heading, and say on a page with
   none that none is published. (2026-11 notebook review:
   presentation-inconsistent-across-models)
-- **LOW** — **the T. rex recovery config states its recovery window at 50 Hz
+- **LOW** — **the T. rex recover config states its recovery window at 50 Hz
   (read from the code 2026-11-26).** In
-  `configs/tyrannosaurus_rex/anatomical/recovery.toml`,
+  `configs/tyrannosaurus_rex/anatomical/recover.toml`,
   `recovery_t_recover_steps = 100` is "2.0 s at the 50 Hz control rate" (:200)
   and `recovery_dwell_steps = 50` is "1.0 s" (:204). The T. rex steps at 100
   Hz (`timestep="0.002"` in its MJCF, `frame_skip` 5 at
   `environments/tyrannosaurus_rex/base_env.py:242`, which no stage overrides),
   so the window is 1.0 s and the dwell 0.5 s. Nothing reads the comment (the
   judge's own stale comment in `recovery_evaluation.py` is in the T. rex
-  recovery entry under Training / RL). Fix: correct it. (2026-11 notebook
+  recover entry under Training / RL). Fix: correct it. (2026-11 notebook
   review: tyrannosaurus-trex-recovery-timing-and-stale-comments)
-- **LOW** — **the species catalog gives four stances the command line's
+- **LOW** — **the species catalog gives four hold stages the command line's
   consecutive-pass rule, which the notebook never applies (read from the code
   2026-11-26).** The "SB3 early-advancement gate" column of
   [SPECIES_CATALOG.md](SPECIES_CATALOG.md) ends the brachiosaurus' and the
-  dibothrosuchus' `reward_and_length/v1` stance rows (:94, :123) and the
-  Compsognathus robot's and the Allosaurus' `stance_quality/v1` rows (:183,
+  dibothrosuchus' `reward_and_length/v1` hold rows (:94, :123) and the
+  Compsognathus robot's and the Allosaurus' `hold_quality/v1` rows (:183,
   :214) with "3 consecutive passes"
   (`environments/shared/species_catalog.py:1559`), and the two reward-gated
   definitions in `configs/species_manifest.toml` (:210, :262) read "over the
@@ -3632,30 +3665,30 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   with `train_base.train`, which stops no node on a gate pass, and judges the
   handoff once, on one post-stage panel (`generate_stage_artifacts`); item 2
   under Post-training artifacts has the verdict that follows. The six-heading,
-  recovery and walk rows already say "post-stage". Fix: render the criteria by
+  recover and locomote rows already say "post-stage". Fix: render the criteria by
   gate kind and entry point (one post-stage panel in the notebook, consecutive
   passes on the command line) in `species_catalog.py` and the two definitions,
   and regenerate. (2026-11 notebook review:
   cmp-catalog-gate-semantics-by-kind)
-- **LOW** — **the brachiosaurus walk's fall-floor comment gives a stance
+- **LOW** — **the brachiosaurus locomote stage's fall-floor comment gives a stance
   height the plant no longer settles at (measured 2026-11-26).** It explains
   `healthy_z_range = [0.85, 3.5]`
-  (`configs/brachiosaurus_altithorax/anatomical/locomotion.toml:46`) by a
+  (`configs/brachiosaurus_altithorax/anatomical/locomote.toml:46`) by a
   "settled stance ~1.13 m" whose gait bob dips to ~1.10 m and by
   642-of-1000-step episodes under a 1.0 floor. On physics r7 the zero-action
-  stance settles at 1.218-1.219 m of torso height on the stance and the walk
+  stance settles at 1.218-1.219 m of torso height on the hold and the locomote
   env alike (seeds 3042-3044, steps 200-1000, every episode to the horizon),
   so the floor sits 0.37 m under it, not the 0.28 m the comment implies, and
-  the episodes it cites come from an older plant. The stance's `[sac]` "Match
+  the episodes it cites come from an older plant. The hold's `[sac]` "Match
   PPO" lines are in the `[sac]` comments entry, and the statue values the
   review also found stale are re-measured on physics r7
-  (`configs/brachiosaurus_altithorax/anatomical/stance.toml:69-87`). Fix:
+  (`configs/brachiosaurus_altithorax/anatomical/hold.toml:69-87`). Fix:
   re-measure the gait's height dip on a current walker and restate the comment
   (or the floor). (2026-11 notebook review: the height half of
   brachiosaurus-stale-recipe-comments)
 - **LOW** — **the Compsognathus recipe review, cited by every Compsognathus
   TOML as the next-run protocol, describes superseded gates and observations
-  (read from the docs 2026-11-26).** The stance and walk TOMLs of both models
+  (read from the docs 2026-11-26).** The hold and locomote TOMLs of both models
   open with "See environments/compsognathus_longipes/TRAINING_RECIPE_REVIEW.md
   for evidence, validation limits, and the next-run protocol" (line 2 of
   each), and the species README sends readers there for the lift-off count and
@@ -3664,30 +3697,30 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   is the display-name change of `a7ecc79`, and:
   - its protocol's step 4 (:143-149) asks for "three consecutive qualifying
     screening evaluations", the command line's rule; the notebook judges a
-    stance once, post-stage;
+    hold once, post-stage;
   - its amendment of 2026-10-07 (:253-295) has the anatomical stance certify
     under `stance_quality/v2` and names physics r2 and interface r3. The
-    stance has been on the six-heading certificate since D-D32
-    (`configs/compsognathus_longipes/anatomical/stance.toml:232`), on physics
+    hold has been on the six-heading certificate since D-D32
+    (`configs/compsognathus_longipes/anatomical/hold.toml:232`), on physics
     r4 and interface r7. The amendment calls the heading-free observation a
     coming revision and warns that a stance on "the current observation, which
     reads the world heading" would be stranded; the anatomical model has
     observed heading-free since policy interface r4 (D-D31), and the robot
     since its interface r4 (note 24); both read `bipedal-heading-free/v1` now
     (`configs/plant_versions.toml:1189`, :1195);
-  - the protocol covers the stance alone, with nothing on the `recover` recipe
-    (D-D35) or the command-driven walk (D-D62) that the TOMLs it heads now
+  - the protocol covers the hold alone, with nothing on the `recover` recipe
+    (D-D35) or the command-driven locomote stage (D-D62) that the TOMLs it heads now
     train.
 
   Fix: a dated amendment that points the protocol at the current gates and the
-  walk, or point the TOMLs and the README at the current recipe pages instead.
+  locomote stage, or point the TOMLs and the README at the current recipe pages instead.
   (2026-11 notebook review: compsognathus-recipe-review-protocol-stale)
 - **LOW** — **ROADMAP still lists stranded nodes as certified (read from the
   docs 2026-11-26).** Its "Current focus (2026-10-05)" paragraph says the T.
   rex, the velociraptor and both Compsognathus models "have certified stance
-  and walk nodes" ([ROADMAP.md](ROADMAP.md):28-31), and the Phase 3
-  Compsognathus item says both embodiments do (:456-457). The dated update
-  under the paragraph (2026-11-24, :54-58) says those nodes no longer load
+  and walk nodes" ([ROADMAP.md](ROADMAP.md):39-42), and the Phase 3
+  Compsognathus item says both embodiments do (:505-506). The dated update
+  under the paragraph (2026-11-24, :65-69) says those nodes no longer load
   since `configs/plant_versions.toml` note 24 and that every stance and walk
   retrains; D-D24 (the T. rex), D-D25 (the velociraptor) and D-D26 (the
   anatomical Compsognathus) had stranded them already, and D-D33 every node
@@ -3710,20 +3743,20 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   `training_summary.txt` it changes only `node_budget` (cell 15,
   `sb3_training.ipynb:836-843`); no other library code reads it. Everything
   after training runs at full size: the evaluation cadence
-  (`eval_freq=50_000`, :856), the stance certification panels (40 seeds; the
-  six-heading certificate at each of six headings), the T. rex stance's probe
+  (`eval_freq=50_000`, :856), the hold certification panels (40 seeds; the
+  six-heading certificate at each of six headings), the T. rex hold's probe
   battery (the probe-report entry under Configs, docs & website), and the
   replays with their extra camera views. Where a quick test stops depends on
   the species: the review's quick runs of 2026-11-22 (before
   `configs/plant_versions.toml` note 24 moved every plant) failed the
   Allosaurus and robot stances at 50k steps and passed the velociraptor and T.
   rex ones and the quadrupeds' (whose statue already clears the gate; the
-  anatomical Compsognathus' very likely passes too, inferred), and a stance
-  that passes now chains into the walk, where a 50k-step policy can be
+  anatomical Compsognathus' very likely passes too, inferred), and a hold
+  that passes now chains into the locomote stage, where a 50k-step policy can be
   expected to fail `command_tracking/v1` on every model (the statue fails
-  every committed walk panel and no controller has passed one; the walk entry
-  under Training / RL). Under `BEHAVIOR = "walk"` (the default `"auto"` until
-  decision D-D79 of 2026-11-28 removed it; the default is `"stance"` since, and
+  every committed locomote panel and no controller has passed one; the locomote entry
+  under Training / RL). Under `BEHAVIOR = "locomote"` (the default `"auto"` until
+  decision D-D79 of 2026-11-28 removed it; the default is `"hold"` since, and
   the one-behavior guard lets a quick test train the whole chain) every quick test
   should therefore end at a gate failure, and `halt`
   (`environments/shared/notebook_runtime.py:51-57`, called at
@@ -3753,10 +3786,10 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   (`stance_report_episodes`, which sizes both).
 - **MEDIUM** — **the SB3 notebook runs chains past Colab's ~24 h session cap
   with no time check, and resuming one is a manual second pass (read from the
-  code 2026-11-26).** A stance-plus-walk chain is 14M-27M steps (the default
-  until decision D-D79; since it, the default session is one 11M stance and a
-  session trains the chain only with `RETRAIN_FROM` naming the stance; stance plus
-  locomotion: the Compsognathus pair 11M + 3M, the T. rex and velociraptor
+  code 2026-11-26).** A hold-plus-locomote chain is 14M-27M steps (the default
+  until decision D-D79; since it, the default session is one 11M hold and a
+  session trains the chain only with `RETRAIN_FROM` naming the hold; hold plus
+  locomote: the Compsognathus pair 11M + 3M, the T. rex and velociraptor
   11M + 8M, the brachiosaurus 11M + 16M), and the two 12M-step T. rex
   stances of 2026-11-07 took 23 h 07 min and 23 h 29 min on a Colab L4
   (`docs/NEXT_STEPS.md:411-412`). The chain loop (cell 20) starts each node
@@ -3815,31 +3848,31 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   parent, recipe, deliverable flag and gate only. Until decision D-D79
   (2026-11-28) `BEHAVIOR = "auto"` resolved to the last deliverable, the walk on
   all seven models, so a plain Run all trained the stance and then the walk;
-  the default is now the stance alone, and a walk session refuses to train a
-  stance it cannot reuse. What the records say instead is
+  the default is now the hold stage alone, and a locomote session refuses to train a
+  hold stage it cannot reuse. What the records say instead is
   prose the notebook never shows:
   - GQ-3 of [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md)
-    (:190, open) recommends three holds that bear on the notebook: the
+    (:198, open) recommends three holds that bear on the notebook: the
     brachiosaurus' session 5 until its `gait-r1`, any robot recovery session,
     and any walker session on the rewards of the time; its hunt holds are
     moot since D-D59, its T. rex and robot follow hold concerns the
     `behaviors/` pilots, which no chain trains, and it was written before the
     command-driven walk;
-  - every walk is judged on provisional bars, and no controller has passed a
-    committed walk panel (the first Training / RL entry); the seven model
+  - every locomote stage is judged on provisional bars, and no controller has passed a
+    committed locomote panel (the first Training / RL entry); the seven model
     pages say the bars are provisional (`website/docs/models/`), the notebook
     does not;
-  - [NEXT_STEPS.md](NEXT_STEPS.md) asks, before any velociraptor walk, for a
-    `BEHAVIOR="stance"` session on at least two seeds, each re-judged on the
-    fresh seeds 7042-7081 (:136-142), and a scan of the stance parent's noise
-    tolerance in the locomotion env (:152-159). The default chain does neither
-    and warm-starts the walk from one seed's stance: `certification_seeds = 2`
+  - [NEXT_STEPS.md](NEXT_STEPS.md) asks, before any velociraptor locomote run, for a
+    `BEHAVIOR="hold"` session on at least two seeds, each re-judged on the
+    fresh seeds 7042-7081 (:136-142), and a scan of the hold parent's noise
+    tolerance in the locomote env (:152-159). The default chain does neither
+    and warm-starts the locomote stage from one seed's hold: `certification_seeds = 2`
     is a publication bar, not a gate threshold
-    (`configs/velociraptor_mongoliensis/anatomical/stance.toml:633`);
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:633`);
   - the Allosaurus, added 2026-11-21 and the only torque-driven plant, trains
     on near-default tables, three `[ppo]` keys and two `[sac]` keys
-    (`configs/allosaurus_fragilis/anatomical/stance.toml:11-18`, copied into
-    the walk, `locomotion.toml:78-85`); neither its README nor its model page
+    (`configs/allosaurus_fragilis/anatomical/hold.toml:11-18`, copied into
+    the locomote stage, `locomote.toml:78-85`); neither its README nor its model page
     calls it untuned, and its policy probe never runs (the Allosaurus entry
     under Infrastructure).
 
@@ -3847,8 +3880,8 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   reason and a doc link), printed in the chain table, a warning or refusal
   before a held node unless an override is set, and the same mark on the
   catalog and the model pages; mark the Allosaurus a pilot; until a
-  velociraptor stance certifies on two seeds, print the NEXT_STEPS protocol
-  when `BEHAVIOR` resolves to its walk. (2026-11 notebook review:
+  velociraptor hold certifies on two seeds, print the NEXT_STEPS protocol
+  when `BEHAVIOR` resolves to its locomote stage. (2026-11 notebook review:
   cmp-no-recipe-status-signal,
   brachiosaurus-chain-hold-not-surfaced-in-notebook,
   dibothrosuchus-recipe-on-hold-not-surfaced,
@@ -3883,9 +3916,9 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   collection against gradient updates; `n_envs` is recorded, so the difference
   can be found but is never flagged. `ALGORITHM` is free text (`"ppo"` or
   `"sac"`, :223), not a dropdown, and nothing marks SAC as untried: no SAC run
-  is recorded on a current plant ([ROADMAP.md](ROADMAP.md):171 leaves "Run
-  Stages 1-3 with SAC" open), and only the T. rex stance's `[sac]` says so
-  (`configs/tyrannosaurus_rex/anatomical/stance.toml:558-563`). Of the cases
+  is recorded on a current plant ([ROADMAP.md](ROADMAP.md):182 leaves "Run
+  Stages 1-3 with SAC" open), and only the T. rex hold's `[sac]` says so
+  (`configs/tyrannosaurus_rex/anatomical/hold.toml:558-563`). Of the cases
   the repository documents as PPO-only, only the resume is refused (cell 18,
   :1225-1231). Under SAC:
   - `CRITIC_PHASE = True` writes `[ppo] critic_phase = true` into every chain
@@ -3893,24 +3926,24 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
     too, :260), but SAC reads only its `[sac]` table
     (`train_base.py:552-553`), so the switch does nothing (the configuration
     cell refuses it under SAC since decision D-D79, 2026-11-28);
-  - the T. rex stance's mirror-symmetric PPO (`[ppo] symmetry = "mirror_kl"`,
-    `stance.toml:511`) is dropped with no log: `pop_symmetry_config` runs only
+  - the T. rex hold's mirror-symmetric PPO (`[ppo] symmetry = "mirror_kl"`,
+    `hold.toml:511`) is dropped with no log: `pop_symmetry_config` runs only
     when `algorithm == "ppo"` (`train_base.py:1826`);
-  - the T. rex recovery, whose TOML says "this stage is PPO-only" and extends
-    only the stance's `[stage]`, `[env]` and `[ppo]`
-    (`configs/tyrannosaurus_rex/anatomical/recovery.toml:26-27,57`), still
+  - the T. rex recover stage, whose TOML says "this stage is PPO-only" and extends
+    only the hold's `[stage]`, `[env]` and `[ppo]`
+    (`configs/tyrannosaurus_rex/anatomical/recover.toml:26-27,57`), still
     trains: it logs that SAC "will train on stable-baselines3's default
     hyperparameters" (`train_base.py:554-562`) while the warm start keeps the
-    stance checkpoint's saved SAC settings (the load passes only the empty
+    hold checkpoint's saved SAC settings (the load passes only the empty
     table's keys, `train_base.py:959`), and its hyperparameter digest hashes
     that empty `[sac]` (`config.py:950-967`), so replicate matching ignores a
-    change to the stance's `[sac]`;
+    change to the hold's `[sac]`;
   - with no trunk, the section-4 load preflight proves the load path on a
     throwaway PPO (`policy_loading.py:826-828`), never on a SAC archive.
 
   Fix: a dropdown that labels SAC experimental; `N_ENVS` per algorithm, as the
-  CLI does; refuse `CRITIC_PHASE`, a `[ppo]` symmetry and the T. rex recovery
-  under SAC, or let the recovery extend the stance's `[sac]` too. (2026-08 gap
+  CLI does; refuse `CRITIC_PHASE`, a `[ppo]` symmetry and the T. rex recover stage
+  under SAC, or let the recover stage extend the hold's `[sac]` too. (2026-08 gap
   review NB9; 2026-11 notebook review: sac-path-second-class,
   sac-path-second-class-unflagged,
   fu-sac-artifact-path-trex-recovery-sac-recipe-unrecorded)
@@ -3920,7 +3953,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   selection and replicate discovery, and a certification run refuses it as a
   pinned `TRUNK_FROM` (`environments/shared/run_tree.py`). Two gaps remain.
   The screens and pilots trained before then sit in `<algo>/`:
-  `environments/shared/run_exclusions.py` names the nine r10 stance screens,
+  `environments/shared/run_exclusions.py` names the nine r10 hold screens,
   and the Drive summary labels them and the runs built on them `screen`, but
   the walking pilots (`pilot*_walk`) and any other older screen read
   `run_kind` `certify` there, and both scans treat them as certification runs
@@ -3979,7 +4012,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   in the setup cell; have `evaluate()` return its aggregate and cell 26 print
   it as a table, saved as an artifact the bundle declares (an undeclared file
   stops cell 32's bundle check, as cell 28's comment says) or built from the
-  node's `evaluation_selected.csv`. On the walk, the deliverable on every
+  node's `evaluation_selected.csv`. On the locomote stage, the deliverable on every
   model, lead the table with the command-tracking report's statistics: the
   printout's "Consistency" line inherits the `velocity_consistency` blow-up at
   zero speed (Infrastructure, first entry) on the stand episodes. (2026-11
@@ -3987,19 +4020,19 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   notebook-logging-hides-eval-and-certificates, cell24-eval-invisible-unsaved,
   deliverable-eval-not-persisted)
 - **LOW** — **the zero-action preflight names no next action, and reads a
-  falling statue on a stance-gated plant as a gate problem (read from the code
+  falling statue on a hold-gated plant as a gate problem (read from the code
   2026-11-26).** `preflight`
   (`environments/shared/scripts/zero_action_baseline.py:267`, which the SB3
-  notebook's cell 13 runs every session) judges a stance gate kind first
+  notebook's cell 13 runs every session) judges a hold gate kind first
   (:295-306), so a statue that falls on every episode, as the Allosaurus' does
-  under its `stance_quality/v1` gate, reads "CHECK GATE — the stance gate
+  under its `hold_quality/v1` gate, reads "CHECK GATE — the hold gate
   refuses the statue" and never reaches "CHECK PLANT — the statue never
   survives a full episode" (:311-315). On the brachiosaurus' and
-  dibothrosuchus' `reward_and_length/v1` stances, whose rail is 0.6 x the
+  dibothrosuchus' `reward_and_length/v1` hold stages, whose rail is 0.6 x the
   statue by design, it reads "FAILS — a statue clears this gate" (:309-310) in
   every session. No verdict says what to do next, so each model shows its own
   alarm, and cell 12's markdown does not say which ones are expected. Fix:
-  test `n_standing == 0` before the stance-gate branch, mark the by-design
+  test `n_standing == 0` before the hold-gate branch, mark the by-design
   cases as expected, and give each verdict its next action. (2026-11 notebook
   review: zero-action-preflight-verdicts)
 - **LOW** — **a day-long node shows no progress, ETA or notification in the
@@ -4008,7 +4041,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   SB3's own verbosity (`train_base.py:563`) as well as the progress bar's
   switch (`progress_bar=verbose >= 1`, :2021), so `VERBOSE = 1` also prints
   SB3's logger table every rollout, and the default 0 shows nothing for a node
-  of up to about 21.5 h (an 11M T. rex stance, scaled from the 12M runs).
+  of up to about 21.5 h (an 11M T. rex hold, scaled from the 12M runs).
   `progress.json` already holds a `projected_finish`
   (`curriculum/progress_report.py:449-466`) that no cell reads; cell 15 prints
   that the diagnostics "will log to TensorBoard"
@@ -4048,7 +4081,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   (2026-11 notebook review:
   fu-colab-runtime-specifics-ppo-device-unpinned-unrecorded-no-runtime-guidance)
 - **LOW** — **the SB3 notebook never prints the handoff checkpoint's step, and
-  it advances a stance the hop watch stopped (read from the code
+  it advances a hold the hop watch stopped (read from the code
   2026-11-26).** The robust-best rule has no warm-up
   (`RobustBestModelCallback`, `curriculum/checkpoints.py:36-80`), so it can
   hand off a shallow early checkpoint, and
@@ -4060,7 +4093,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   model eval: ... (at N steps)", `reporting/stage_artifacts.py:1970`),
   "Selected checkpoint: robust_best_model" (:2022) and, in the chain loop
   (cell 20), "gate PASSED (...); handoff robust_best_model.zip"
-  (`sb3_training.ipynb:1690`). A stance the hop watch stopped is judged as
+  (`sb3_training.ipynb:1690`). A hold the hop watch stopped is judged as
   usual, by design (`curriculum/hop_watch.py:20-23`), and the chain loop reads
   no `hop_watch.json`, so a stopped seed that certifies warm-starts the next
   node without a word. Fix: print the handoff's step and whether the hop watch
@@ -4074,7 +4107,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   later pair that passes it; a tie still keeps the robust-best rule's order,
   and the step is still not printed.
 - **LOW** — **the Drive summary's tables set the final checkpoint's numbers
-  beside a verdict on the selected one, show no walk statistic, and stop at
+  beside a verdict on the selected one, show no locomote statistic, and stop at
   PASS/FAIL with no certification board across models (read from the code
   2026-11-26).** In `notebooks/google_drive_summary.ipynb`:
   - the detailed and per-model tables (cells 16 and 18, :1268-1273 and the
@@ -4093,14 +4126,14 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
     checkpoint's panel (`best_model_reward` first,
     `environments/shared/reporting/gates.py:1720,1859`), the CSV's
     `selected_model_mean_reward` (`reporting/csv_output.py:304`);
-  - a walk is judged by `command_tracking/v1` on its own panels, and its
+  - a locomote stage is judged by `command_tracking/v1` on its own panels, and its
     family statistics reach the results CSV (the `command_*` columns,
     `csv_output.py:25-73`) and the stage summary, but the notebook reads no
-    `command_*` column, so a walk's row shows a final-model velocity and empty
+    `command_*` column, so a locomote stage's row shows a final-model velocity and empty
     `reward_threshold` and `forward_vel_threshold` columns (`min_avg_reward`
-    and `min_avg_forward_vel`, :598-600, which no walk declares);
+    and `min_avg_forward_vel`, :598-600, which no locomote stage declares);
   - neither table shows a gate kind, the statistic a node was certified on
-    (the six-heading seed count and bound, or a walk's cruise and stand family
+    (the six-heading seed count and bound, or a locomote stage's cruise and stand family
     numbers, all in `collected_results.csv` since D-D61), the replication
     count or provisional label, the lineage (reused-from, the trunk), the
     plant revision, or a link to a node's `training_history.html`,
@@ -4108,7 +4141,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
     deliverable for the run `select_trunk` (`ancestors.py:1157`) would choose.
 
   Fix: show the selected checkpoint's statistics in both tables
-  (`selected_model_mean_reward` beside the rail, and for a walk its cruise
+  (`selected_model_mean_reward` beside the rail, and for a locomote stage its cruise
   success bound and stand success fraction), and drop or relabel the
   final-model columns; add a "Certification status" section, one row per model
   and deliverable (the selected run, gate kind, headline statistic,
@@ -4123,18 +4156,18 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   (:60-73) base64-embeds every mp4 of a stage with `autoplay loop`. The chain
   loop calls it after each node (cell 20, `sb3_training.ipynb:1676`), and the
   replay cell embeds every certified node again, reused ancestors included
-  (cell 30, :2196-2205). A stance or recovery node records three camera views
+  (cell 30, :2196-2205). A hold or recover node records three camera views
   of the final and the selected checkpoint
   (`reporting/stage_artifacts.py:2451-2452`), six clips; the review's executed
   Allosaurus notebook held about 4.5 MB of video for episodes of about 155
-  steps, which scales to about 27 MB of base64 per 1000-step stance or
-  recovery node (2026-11-22). Cell 28 (:2169-2174) re-plots
+  steps, which scales to about 27 MB of base64 per 1000-step hold or
+  recover node (2026-11-22). Cell 28 (:2169-2174) re-plots
   `plot_training_curves` and `plot_diagnostics_graphs`, already drawn by the
   chain loop (:1677-1678), while the saved `gate_progress.png`,
-  `foot_contacts.png`, a walk's `command_tracking.png` and
+  `foot_contacts.png`, a locomote stage's `command_tracking.png` and
   `command_gate_progress.png`, and `training_history.html` are never shown
   inline (the last by design,
-  `docs/TRAINING_ARTIFACT_PRESENTATION.md:1733-1734`). Fix: inline only the
+  `docs/TRAINING_ARTIFACT_PRESENTATION.md:1734-1735`). Fix: inline only the
   selected checkpoint's default-view replay, behind a `SHOW_VIDEOS` knob, and
   print the other paths; in cell 30 show only reused ancestors; display the
   saved gate and command figures and link `training_history.html` instead of
@@ -4227,16 +4260,16 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   `generate_stage_artifacts` for the two Compsognathus models alone
   (`MODEL_IDS`, :40), and a pull request runs only its robot PPO case
   (`.github/workflows/python-ci.yml:459-466`). Since decision D-D62 every
-  model's committed walk trains through `train_base.train` and is judged by
+  model's committed locomote stage trains through `train_base.train` and is judged by
   `generate_stage_artifacts` in
   `environments/shared/tests/test_walk_species_training.py` (:120-121), on all
   seven on the nightly, dispatch and `full-ci` runs and on the robot alone on
-  a pull request (`python-ci.yml:488-494`), but its stance parent is a 64-step
+  a pull request (`python-ci.yml:488-494`), but its hold parent is a 64-step
   root whose gate is never consulted (its module docstring). So the
   velociraptor's, T. rex's, brachiosaurus', dibothrosuchus' and Allosaurus'
-  stance gates, with their own keys (the T. rex probe battery and hop watch,
+  hold gates, with their own keys (the T. rex probe battery and hop watch,
   the quadrupeds' `reward_and_length/v1`, the Allosaurus' heading probe), and
-  the T. rex recovery node never meet the post-stage judge after real training
+  the T. rex recover node never meet the post-stage judge after real training
   in a test. Fix: parametrize the notebook smoke over all seven models on the
   nightly run, with `smoke_configs`-style overrides. (2026-11 notebook review:
   cmp-notebook-path-tested-on-compso-only)

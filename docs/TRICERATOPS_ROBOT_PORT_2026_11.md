@@ -17,6 +17,16 @@ simulation evidence from scratch prototypes of each part, run at 2c1039f4 and si
 branch. §8 adds two more, **Computed** and **Estimate** (its preamble). An owner decision is a row of §2, cited by its
 number. A pass is claimed only where a tool's output showed it.
 
+*Note 2026-12-10 (decision D-D82):* the behaviours took their role names. The recipe labels `stance` and `walk` are
+`hold` and `locomote` (`recover` is unchanged); the stage ids `stance`, `locomotion` and `recovery` are `hold`,
+`locomote` and `recover`, with their config files (the robot's `hold.toml` and `locomote.toml`), run folders
+(`01_hold`, `02_recover`, `03_locomote`, or `02_locomote` with no recover stage, as on this robot) and
+`ancestors/<id>/` records; and the gate kinds `stance_quality/v1`, `/v2`, `stance_quality_heading/v1` and
+`recovery_quality/v1` are `hold_quality/v1`, `/v2`, `hold_quality_heading/v1` and `recover_quality/v1`. The
+`command_tracking/v1` profiles `walk` and `follow` keep their names. Where this record names the old ones it records
+the names of its date; the old names are refused naming the new ones, and results saved under them do not resolve.
+§11's follow-ups use the new names.
+
 ## 1. Summary
 
 - The 60 cm Triceratops robot becomes main-pipeline model `triceratops_horridus/robot`: the eighth model, seventh
@@ -2465,10 +2475,10 @@ there.
   the model, a sim-only deviation the implementer accepts, not an owner decision (§8.4).
 - A reference walk on this plant (`scripts/reference_walk.py`, from the build's model-based trot, which was written
   for 100 Hz control with the filter off and needs re-tuning for main's 50 Hz env and 4 Hz filter): it would set the
-  tracking window from the robot's own stride (§8.6) and allow a matched-basis walk collapse backstop (D-D62 (15),
-  D-D65 (1)).
+  tracking window from the robot's own stride (§8.6) and allow the locomote stage a matched-basis collapse backstop
+  (D-D62 (15), D-D65 (1)).
 - A `StageWarmupCallback` that skips the SAC reseed at a zero warm-up entropy, a shared change for main's maintainer,
-  if the build's zero PPO entropy at the walk's handoff matters (§8.6).
+  if the build's zero PPO entropy at the locomote stage's handoff matters (§8.6).
 
 The first design's follow-up on the arrival bonus under `VecNormalize`'s reward clip of 50 (`constants.py:22`) is
 moot: there is no arrival bonus (D50).

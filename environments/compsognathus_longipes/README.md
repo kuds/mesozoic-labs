@@ -94,9 +94,9 @@ python -m environments.shared.train --species compsognathus_longipes --embodimen
 python -m environments.shared.train --species compsognathus_longipes --embodiment robot curriculum --algorithm ppo
 ```
 
-It trains stance, then locomotion, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The target reaching that followed locomotion was removed with every hunt node (decision D-D59). To
-reuse the certified stance of an earlier run and train only what is missing:
+It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
+stage config. The target reaching that followed the locomote stage was removed with every hunt node (decision D-D59).
+To reuse the certified hold of an earlier run and train only what is missing:
 
 ```bash
 python -m environments.shared.train --species compsognathus_longipes --embodiment anatomical \
@@ -104,7 +104,7 @@ python -m environments.shared.train --species compsognathus_longipes --embodimen
 ```
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "compsognathus_longipes"`,
-`EMBODIMENT` to `"anatomical"` or `"robot"` and `BEHAVIOR` to `"stance"`, `"recover"` or `"walk"`. The
+`EMBODIMENT` to `"anatomical"` or `"robot"` and `BEHAVIOR` to `"hold"`, `"recover"` or `"locomote"`. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
@@ -116,18 +116,18 @@ control latency, motor calibration and sim-to-real validation are future work.
 
 Species notes:
 
-- **Recovery.** `recovery` holds the certified stance against horizontal pushes calibrated for each model. Nothing
+- **Recover.** `recover` trains the certified hold against horizontal pushes calibrated for each model. Nothing
   warm-starts from it, so `curriculum` skips it; train it in the notebook with `BEHAVIOR = "recover"`, which reuses a
-  certified stance first (one behavior a session, D-D79: with none to reuse the session stops before it writes
+  certified hold first (one behavior a session, D-D79: with none to reuse the session stops before it writes
   anything). [RECOVERY_CALIBRATION.md](RECOVERY_CALIBRATION.md) gives the push, the judge and
   the pilot targets.
-- **Stance.** The anatomical stance passes on a stance-quality check of the floor forces under each foot, rolled at
+- **Hold.** The anatomical hold passes on a hold-quality check of the floor forces under each foot, rolled at
   six headings after the stage ends, not on reward. Its bars still admit a soft two-foot bounce, a foot lifted for
-  less than half a control step and a fast weight shuttle, so count a trained stance's lift-offs by hand before using
+  less than half a control step and a fast weight shuttle, so count a trained hold's lift-offs by hand before using
   it ([KNOWN_ISSUES](../../docs/KNOWN_ISSUES.md); the amendment in
-  [TRAINING_RECIPE_REVIEW.md](TRAINING_RECIPE_REVIEW.md) says how). The robot's stance passes on full-horizon and
+  [TRAINING_RECIPE_REVIEW.md](TRAINING_RECIPE_REVIEW.md) says how). The robot's hold passes on full-horizon and
   unsupported-duty bars.
-- **Exploration noise.** Keep the anatomical stance recipe's `log_std_init` at `-2.0`: the standing model survives that
+- **Exploration noise.** Keep the anatomical hold recipe's `log_std_init` at `-2.0`: the standing model survives that
   initial noise but falls under noise not far above it
   ([`tests/test_anatomical_noise_tolerance.py`](tests/test_anatomical_noise_tolerance.py)). Re-measure after any
   change to the MJCF or the action mapping.
@@ -138,27 +138,27 @@ Species notes:
 
 ## Task and rewards
 
-The trained tasks are the stance, recovery from pushes and the walk. The target reach, the hunt that followed the
-walk, was removed by decision D-D59, and with it the target marker, its terms and its kwargs: the scene holds the
-animal and the floor, and the species declares no success event. Under the stance and recovery, forward, sideways and
-heading are measured against the episode's reference heading, the spawn's own forward.
+The trained tasks are the hold, recover (from pushes) and locomote stages. The target reach, the hunt that followed
+the locomote stage, was removed by decision D-D59, and with it the target marker, its terms and its kwargs: the scene
+holds the animal and the floor, and the species declares no success event. Under the hold and recover stages, forward,
+sideways and heading are measured against the episode's reference heading, the spawn's own forward.
 
-**The walk follows a live command** (decision D-D62); the stance and recovery run no command. Each walk episode draws
-one request at reset and holds it for the whole 20 s episode: a forward cruise at 0.04-0.08 m/s (the robot 0.02-0.04
-m/s) along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero
-command, which asks the animal to stand still. The command is the observation's last three values. A Gaussian term
-pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms,
-which the walk sets to 0, and the terms that read a forward direction measure along the commanded heading. On a zero
-command a stand block (`[commands.stand_weights]`, 16 weights on the anatomical model, 6 on the robot) pays the
-stance's reward weights, so zero means stand still, not march in place. The commanded speeds ramp from 0.25 of their
-end values to the full range over the first 2M training steps. After training the walk is judged on its
-`command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold and the biped
-gait clause with its flight cap. The bars are provisional, and no controller has yet been shown to clear them; the
-tracking width (0.02 m/s, the robot 0.01 m/s) lies under the estimated lateral sway of a stepping gait on these
-plants, and neither has a walking controller to measure it (decision D-D62 (16)). The tracking term and the gate score
-a moving command on the trailing mean of the last 1.22 s (the robot 1.50 s), a stride estimated from the leg length at
-half the cruise speed (`[commands] tracking_window_s`, decision D-D64). That only partly relieves the risk: on a
-pendulum model of the sway, the windowed error fits the tolerance for about half of the plausible strides at the
+**The locomote stage follows a live command** (decision D-D62); the hold and recover stages run no command. Each
+locomote episode draws one request at reset and holds it for the whole 20 s episode: a forward cruise at 0.04-0.08 m/s
+(the robot 0.02-0.04 m/s) along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of
+episodes, an exactly zero command, which asks the animal to stand still. The command is the observation's last three
+values. A Gaussian term pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading
+and sideways terms, which the locomote stage sets to 0, and the terms that read a forward direction measure along the
+commanded heading. On a zero command a stand block (`[commands.stand_weights]`, 16 weights on the anatomical model, 6 on
+the robot) pays the hold stage's reward weights, so zero means stand still, not march in place. The commanded speeds
+ramp from 0.25 of their end values to the full range over the first 2M training steps. After training the locomote stage
+is judged on its `command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold
+and the biped gait clause with its flight cap. The bars are provisional, and no controller has yet been shown to clear
+them; the tracking width (0.02 m/s, the robot 0.01 m/s) lies under the estimated lateral sway of a stepping gait on
+these plants, and neither has a walking controller to measure it (decision D-D62 (16)). The tracking term and the gate
+score a moving command on the trailing mean of the last 1.22 s (the robot 1.50 s), a stride estimated from the leg
+length at half the cruise speed (`[commands] tracking_window_s`, decision D-D64). That only partly relieves the risk: on
+a pendulum model of the sway, the windowed error fits the tolerance for about half of the plausible strides at the
 anatomical model's home support width, and for about one in seven on the robot's (decision D-D64 (7)).
 
 Both observations read no world heading (`bipedal-heading-free/v1`): the joint positions and velocities, projected
@@ -177,15 +177,15 @@ The main reward groups:
 
 - **Survival and posture:** an alive bonus paid while the feet carry weight, upright posture, pelvis height, the home
   joint pose and a fall penalty.
-- **Command tracking** (walk): the Gaussian of the velocity and yaw-rate errors against the command.
-- **Progress:** forward velocity and heading alignment, which the walk sets to 0.
+- **Command tracking** (locomote): the Gaussian of the velocity and yaw-rate errors against the command.
+- **Progress:** forward velocity and heading alignment, which the locomote stage sets to 0.
 - **Stability:** drift, sideways-velocity and spin penalties, and an optional gait-symmetry term.
-- **Stance quality** (anatomical stance and recovery, and the anatomical walk's zero command): support under both
-  feet, level pads and the settled stance width on loaded feet, the home leg pose and every support geom loaded, and
-  penalties on floor impacts, airborne physics substeps, commands held at their limits and action jerk.
+- **Hold quality** (anatomical hold and recover stages, and the anatomical locomote stage's zero command): support
+  under both feet, level pads and the settled stance width on loaded feet, the home leg pose and every support geom
+  loaded, and penalties on floor impacts, airborne physics substeps, commands held at their limits and action jerk.
 - **Effort:** energy and action smoothness.
 
-The weights are the `CompsognathusLongipesEnv` constructor defaults in `base_env.py` and, for the stance-quality
+The weights are the `CompsognathusLongipesEnv` constructor defaults in `base_env.py` and, for the hold-quality
 terms, the `CompsognathusLongipesAnatomicalEnv` defaults in `anatomical/env.py`, where they are off. The `[env]` table
 of each stage TOML under `configs/compsognathus_longipes/<embodiment>/` overrides them. An episode ends on a
 non-finite state, a pelvis too low or too high, excessive tilt or any body part but the feet touching the floor. The
@@ -212,7 +212,7 @@ notes, with the sizes tried for every robot concept and the parts and costs of t
 | Path | Contents |
 |---|---|
 | [`base_env.py`](base_env.py) | `CompsognathusLongipesEnv`, the species base: task, heading-free observation, action mapping, rewards, termination and the head camera |
-| [`anatomical/env.py`](anatomical/env.py) | `CompsognathusLongipesAnatomicalEnv`: the soft-cubic leg actions and the stance-quality terms |
+| [`anatomical/env.py`](anatomical/env.py) | `CompsognathusLongipesAnatomicalEnv`: the soft-cubic leg actions and the hold-quality terms |
 | [`anatomical/assets/`](anatomical/assets/) | The anatomical MJCF |
 | [`robot/env.py`](robot/env.py) | `CompsognathusLongipesRobotEnv`, with its floor-contact foot channels |
 | [`robot/assets/`](robot/assets/) | The robot MJCF and its leg and casing meshes |
@@ -233,12 +233,12 @@ notes, with the sizes tried for every robot concept and the parts and costs of t
 - [Push-recovery calibration](RECOVERY_CALIBRATION.md): the push, the physical judge, the measured fixed-command
   baselines and the pilot targets for both models.
 - [Training recipe review](TRAINING_RECIPE_REVIEW.md): why the PPO settings and stage budgets are what they are, the
-  next full-run protocol, and the amendment for the anatomical stance gate.
+  next full-run protocol, and the amendment for the anatomical hold gate.
 - [Training validation](TRAINING_VALIDATION.md): the SB3 integration checks and the anatomical physics r2 measurements.
-- [Stance-hack audit, 2026-10](../../docs/investigations/STANCE_HACK_AUDIT_2026_10.md): the floor-truth stance gate,
+- [Stance-hack audit, 2026-10](../../docs/investigations/STANCE_HACK_AUDIT_2026_10.md): the floor-truth hold gate,
   and in §11 its adoption on the anatomical model.
 - [Heading-free observations](../../docs/HEADING_INVARIANCE_DESIGN_2026_10.md): the design of the heading-free
-  observation, first on the anatomical model, and of the six-heading stance check.
+  observation, first on the anatomical model, and of the six-heading hold check.
 - [Direction following and terrain](../../docs/TRAIN_DIRECTION_AND_TERRAIN.md): the pilot behaviors in
   `configs/compsognathus_longipes/<embodiment>/behaviors/`, trained by
   `python -m environments.shared.train_behaviors`.

@@ -12,7 +12,7 @@ The layout
 Generated, renderable artifacts are grouped by kind (``docs/DRIVE_LAYOUT.md`` maps the
 whole run and stage directory)::
 
-    NN_<stage_id>/  (01_stance/, 03_locomotion/, ...)
+    NN_<stage_id>/  (01_hold/, 03_locomote/, ...)
     ├── figures/    training_curves.png  foot_contacts.png  stance_diagnostics.png
     │   │           locomotion_health.png  behavioral_metrics.png  gate_progress.png
     │   │           command_tracking.png  command_gate_progress.png  (command_tracking/v1 only)

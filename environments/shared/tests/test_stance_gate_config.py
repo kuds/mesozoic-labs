@@ -1,8 +1,8 @@
-"""The T-Rex stance stage's floor-truth declaration (decision D-D24, 2026-10-06; D-D32, 2026-10-11).
+"""The T-Rex hold stage's floor-truth declaration (decision D-D24, 2026-10-06; D-D32, 2026-10-11).
 
-``configs/tyrannosaurus_rex/anatomical/stance.toml`` moved from ``stance_quality/v1`` to the
+``configs/tyrannosaurus_rex/anatomical/hold.toml`` moved from ``hold_quality/v1`` to the
 floor-truth gate with physics r8, and to the six-heading certificate
-(``stance_quality_heading/v1``, v2's block judged at six whole-scene
+(``hold_quality_heading/v1``, v2's block judged at six whole-scene
 headings) on 2026-10-11.  Its bars were set on the r8 statue's
 40-episode panel and validated against the four audited r7 checkpoints
 (``docs/investigations/STANCE_HACK_AUDIT_2026_10.md`` §7).  This module pins
@@ -71,7 +71,7 @@ PROP_WITH_A_QUIET_RESET: dict[str, float] = {
 
 @pytest.fixture(scope="module")
 def stage() -> dict[str, Any]:
-    return load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")
+    return load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")
 
 
 @pytest.fixture(scope="module")
@@ -89,12 +89,12 @@ def _reasons(curriculum: dict[str, Any], **metrics: Any) -> set[str]:
 def test_the_stance_declares_the_heading_certificate_and_validates_as_it(stage, curriculum):
     """Since D-D32 the floor-truth block is judged at six whole-scene headings: v2's keys, the certificate's kind."""
     assert curriculum["gate_kind"] == STANCE_HEADING_GATE_KIND
-    assert validate_gate_config("stance", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
+    assert validate_gate_config("hold", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
     # The certificate replaces the report-only heading probe (config load would refuse it beside the kind).
     assert "stance_probe_spawn_yaw_deg" not in curriculum
     # It is v2's block under another kind: the v2 decision reads it unchanged at each heading.
     v2_block = {**curriculum, "gate_kind": STANCE_GATE_V2_KIND}
-    assert validate_gate_config("stance", v2_block, advancement_enabled=True) == STANCE_GATE_V2_KIND
+    assert validate_gate_config("hold", v2_block, advancement_enabled=True) == STANCE_GATE_V2_KIND
     thresholds = StanceV2Thresholds.from_curriculum(curriculum)
     env = stage["env_kwargs"]
     thresholds.validate_settle_window(float(env.get("timestep", 0.002)) * int(env.get("frame_skip", 5)))
@@ -145,7 +145,7 @@ def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
     assert binomial_lcb(40, n) == pytest.approx(0.9278, abs=1e-4)
 
 
-#: The statue reference min_avg_reward was derived from: the D-D27 stance task on physics r10.  The r10 LTSB
+#: The statue reference min_avg_reward was derived from: the D-D27 hold task on physics r10.  The r10 LTSB
 #: recipe (the stance-landing decision of 2026-11-06) moved collapse_peak_floor_reference to its own statue (4470.4) and
 #: kept the gate and its bars as they were (gate d26c34e6, the one the r10 screens were judged under), so the fixed rail
 #: stays at 0.60 of this.
@@ -163,7 +163,7 @@ def test_the_reward_rails_are_the_same_fraction_of_the_statue(curriculum):
     assert curriculum["min_full_horizon_fraction"] == 0.95
 
 
-# ── the stance follow-up (decision D-D27, 2026-10-07) ─────────────────────────
+# ── the hold follow-up (decision D-D27, 2026-10-07) ───────────────────────────
 
 #: The bars D-D27 added to the trex block, at their adopted values.
 FOLLOWUP_BARS = {
@@ -261,8 +261,8 @@ def test_the_statue_and_a_flat_forward_loaded_pad_clear_the_cop_bar(curriculum, 
 
 
 def test_only_the_tyrannosaurus_rex_and_compsognathus_longipes_stances_declare_the_cop_bar():
-    """An undeclared key is not in a stage's gate view, so no other stage's gate digest moves (recovery extends the
-    stance's [env], not its [curriculum]).  The compsognathus declares its own bar on its r2 statue (D-D26 after
+    """An undeclared key is not in a stage's gate view, so no other stage's gate digest moves (recover extends the
+    hold stage's [env], not its [curriculum]).  The compsognathus declares its own bar on its r2 statue (D-D26 after
     D-D28; ``test_compsognathus_longipes_stance_gate_config.py``)."""
     from environments.shared.curriculum.gate_schema import gate_config_view
     from environments.shared.species_names import model_ids
@@ -275,6 +275,6 @@ def test_only_the_tyrannosaurus_rex_and_compsognathus_longipes_stances_declare_t
             if "max_sole_cop_fore_aft" in gate_config_view(block)["thresholds"]:
                 declaring.append((model_id, entry.id))
     assert declaring == [
-        (ModelId("tyrannosaurus_rex", "anatomical"), "stance"),
-        (ModelId("compsognathus_longipes", "anatomical"), "stance"),
+        (ModelId("tyrannosaurus_rex", "anatomical"), "hold"),
+        (ModelId("compsognathus_longipes", "anatomical"), "hold"),
     ]

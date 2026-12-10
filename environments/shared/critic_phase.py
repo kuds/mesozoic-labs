@@ -1,10 +1,10 @@
 """The critic's episode phase: ``[ppo] critic_phase = true`` (off by default; no committed stage config sets it;
 the SB3 notebook's ``CRITIC_PHASE`` writes it, on any model).
 
-Why.  On the T. rex stance (``TyrannosaurusRexAnatomicalEnv``) one reward term of the committed stance is paid only
+Why.  On the T. rex hold (``TyrannosaurusRexAnatomicalEnv``) one reward term of the committed hold is paid only
 after the settle: ``reward_stance_width`` under ``stance_width_reference = "settled"``, while
 ``_step_count > stance_width_settle_steps`` (200).  The lateral-lean term has the same gate in code but weight 0 in
-the committed stance; the never-merged r10 run branch on which this option was screened also paid stagger and
+the committed hold; the never-merged r10 run branch on which this option was screened also paid stagger and
 CoP-band terms on that gate (four in all).  The observation carries no clock.  The working explanation of
 the tail habit on that branch, inferred and not established, is that the critic read a slowly creeping input (the
 tail_3 pitch angle, observation 6) as one, and that the policy gradient paid the actor for raising the tail.  A CPU
@@ -20,7 +20,7 @@ observation was made):
     discount  gamma ** max(0, S - k)
 
 ``S`` is the env's ``stance_width_settle_steps`` (read from the env instances, never restated) and ``gamma`` the
-stage's PPO discount: the screen's definition (S 200, gamma 0.98 on the stance), the same float arithmetic.  Only
+stage's PPO discount: the screen's definition (S 200, gamma 0.98 on the hold), the same float arithmetic.  Only
 the T. rex and the anatomical Compsognathus envs gate a reward on a settle step; every other model's env has no
 ``stance_width_settle_steps``, and there ``S`` is :data:`DEFAULT_SETTLE_STEPS` (200), so the option trains on every
 model (the maintainer's request of 2026-11-28).  There the phase is a plain clock of the episode's first ``S``
@@ -64,7 +64,7 @@ PHASE_WIDTH = len(PHASE_FEATURES)
 #: ``CompsognathusLongipesAnatomicalEnv``; no other model's env has one).
 SETTLE_ATTRIBUTE = "stance_width_settle_steps"
 #: The settle step of an env without :data:`SETTLE_ATTRIBUTE`: the 200 steps both settle-gated rewards use, and the
-#: ``[curriculum] settle_steps`` of four of the five stance gates that declare one (the Velociraptor's is 100).
+#: ``[curriculum] settle_steps`` of four of the five hold gates that declare one (the Velociraptor's is 100).
 DEFAULT_SETTLE_STEPS = 200
 #: The SB3 checkpoint attribute (JSON) that records the phase a checkpoint's critic reads.
 CHECKPOINT_ATTRIBUTE = "mesozoic_critic_phase"

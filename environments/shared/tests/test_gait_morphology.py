@@ -169,13 +169,13 @@ def _names(templates, label):
 
 @pytest.fixture(scope="module")
 def stance_env():
-    """One stance env per model, built on first use and shared by the module's tests."""
+    """One hold env per model, built on first use and shared by the module's tests."""
     built = {}
 
     def get(model_id):
         if model_id not in built:
             built[model_id] = get_species_config(model_id).env_class(
-                **dict(load_stage_config(model_id, "stance")["env_kwargs"])
+                **dict(load_stage_config(model_id, "hold")["env_kwargs"])
             )
         return built[model_id]
 

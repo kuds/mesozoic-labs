@@ -27,29 +27,29 @@ export interface SpeciesVideo {
 export interface AdvancementGate {
   /** Declared curriculum gate kind; none/v1 marks a non-advancing pilot. */
   gateKind: string | null;
-  /** Measured gate kind a none/v1 pilot is waiting on (recovery_quality/v1). */
+  /** Measured gate kind a none/v1 pilot is waiting on (recover_quality/v1). */
   pendingGateKind: string | null;
   minAverageReward: number | null;
   minAverageEpisodeLength: number | null;
   minAverageForwardVelocity: number | null;
-  /** stance_quality/v1 criteria; null on every other gate kind. */
+  /** hold_quality/v1 criteria; null on every other gate kind. */
   minFullHorizonFraction: number | null;
   maxUnsupportedDuty: number | null;
   maxUnsupportedDutyUcb: number | null;
-  /** recovery_quality/v1 criteria; null on every other gate kind. */
+  /** recover_quality/v1 criteria; null on every other gate kind. */
   minRecoverySuccessLcb: number | null;
   minPairedSuccessDeltaLcb: number | null;
   recoveryTRecoverSteps: number | null;
   recoveryDwellSteps: number | null;
-  /** stance_quality/v2 bar (the binomial LCB95 on clean episodes; the six-heading certificate's per-heading and
+  /** hold_quality/v2 bar (the binomial LCB95 on clean episodes; the six-heading certificate's per-heading and
    * grouped bar too) and settle window; null on every other gate kind. */
   minCleanStanceLcb: number | null;
   settleSteps: number | null;
-  /** stance_quality/v2 statue-relative reward rail (a fraction of the statue panel's mean); null when undeclared. */
+  /** hold_quality/v2 statue-relative reward rail (a fraction of the statue panel's mean); null when undeclared. */
   minAverageRewardStatueRatio: number | null;
-  /** stance_quality/v2 panel rail: the most episodes that may end early or fail a hop-or-fall criterion; null when undeclared. */
+  /** hold_quality/v2 panel rail: the most episodes that may end early or fail a hop-or-fall criterion; null when undeclared. */
   maxHopOrFallEpisodes: number | null;
-  /** stance_quality/v2 per-episode criteria the stage declares (the six-heading certificate's too), in report
+  /** hold_quality/v2 per-episode criteria the stage declares (the six-heading certificate's too), in report
    * order; empty on every other gate kind. */
   stanceEpisodeCriteria: StanceEpisodeCriterion[];
   /** command_tracking/v1 bars (decision D-D61): the profile's families, the gait clause and the gate's tolerance
@@ -100,8 +100,8 @@ export interface CommandToleranceOverride {
 }
 
 /**
- * A command_tracking/v1 stage's declared bars. The walk profile (every committed walk since decision D-D62) fills
- * the cruise and stand fields, the follow profile the follow fields; the other profile's read null.
+ * A command_tracking/v1 stage's declared bars. The walk profile (every committed locomote stage since decision D-D62)
+ * fills the cruise and stand fields, the follow profile the follow fields; the other profile's read null.
  */
 export interface CommandTrackingGate {
   profile: string;
@@ -133,7 +133,7 @@ export interface CommandTrackingGate {
 }
 
 /**
- * The stance_quality/v2 per-episode criteria, in the order the gate scores and
+ * The hold_quality/v2 per-episode criteria, in the order the gate scores and
  * reports them (stance_gate_v2.EPISODE_CRITERION_KEYS, which
  * test_website_stance_criteria_follow_the_gate pins this list to).
  */
@@ -167,7 +167,7 @@ export const STANCE_V2_EPISODE_CRITERIA = [
 
 export type StanceEpisodeCriterionKey = (typeof STANCE_V2_EPISODE_CRITERIA)[number];
 
-/** One declared stance_quality/v2 criterion: its TOML key (min_* a floor, max_* a ceiling) and its bar. */
+/** One declared hold_quality/v2 criterion: its TOML key (min_* a floor, max_* a ceiling) and its bar. */
 export interface StanceEpisodeCriterion {
   key: StanceEpisodeCriterionKey;
   bar: number;
@@ -188,11 +188,11 @@ export interface PlantContract {
 }
 
 export interface SpeciesStage {
-  /** Semantic stage id from the stage manifest (stance/recovery/...). */
+  /** Semantic stage id from the stage manifest (hold/recover/...). */
   id: string;
   /** 1-based curriculum position; display only, never identity. */
   position: number;
-  /** Historical stage number, or null for semantic-only stages (recovery). */
+  /** Historical stage number, or null for semantic-only stages (recover). */
   number: number | null;
   /** Canonical display reference: the legacy number, or the id. */
   label: string;
@@ -205,7 +205,7 @@ export interface SpeciesStage {
   deliverable: boolean;
   /** Stage id this node warm-starts from, or null for a root node. */
   warmStartFrom: string | null;
-  /** Behavior recipe label (stance/recover/walk) the node belongs to, or null. */
+  /** Behavior recipe label (hold/recover/locomote) the node belongs to, or null. */
   recipe: string | null;
   /** Distinct-seed runs a deliverable needs before it stops being provisional (plan §4.5, D-B9; default 1). */
   certificationSeeds: number;
@@ -252,7 +252,7 @@ export interface ResultStage {
 export interface HeadlineMetric {
   key: string;
   label: string;
-  /** Null when the summary does not record the statistic (stance/recovery until a later phase — decision D-B15). */
+  /** Null when the summary does not record the statistic (hold/recover until a later phase — decision D-B15). */
   value: number | null;
   unit: HeadlineUnit;
 }
@@ -376,9 +376,9 @@ interface RawStage {
     recovery_dwell_steps: number | null;
     min_eval_episodes: number;
     required_consecutive: number;
-    // stance_quality/v2 (species_catalog._STANCE_V2_EXPORTED_KEYS): exported
+    // hold_quality/v2 (species_catalog._STANCE_V2_EXPORTED_KEYS): exported
     // on a stage that declares the kind or the six-heading certificate
-    // (stance_quality_heading/v1, which declares the same keys) and on no
+    // (hold_quality_heading/v1, which declares the same keys) and on no
     // other, so optional here.
     min_clean_stance_lcb?: number | null;
     settle_steps?: number | null;
@@ -411,7 +411,7 @@ interface RawStage {
     min_foot_load_share_statue_ratio?: number | null;
     // command_tracking/v1 (species_catalog._COMMAND_TRACKING_EXPORTED_KEYS): exported, declared or null, on a
     // stage that declares the kind and on no other, so optional here. Its gait clause shares
-    // max_foot_contact_fraction and max_phantom_support_fraction with the stance keys above.
+    // max_foot_contact_fraction and max_phantom_support_fraction with the hold keys above.
     profile?: string | null;
     min_cruise_episodes?: number | null;
     min_stand_episodes?: number | null;
@@ -628,7 +628,7 @@ function adaptDeliverableMetric(metric: RawDeliverableMetric): DeliverableMetric
   };
 }
 
-/** The stance_quality/v2 criteria a stage declares (v2 or the six-heading certificate), in gate order; empty on
+/** The hold_quality/v2 criteria a stage declares (v2 or the six-heading certificate), in gate order; empty on
  * a stage of any other kind. */
 function adaptStanceEpisodeCriteria(gate: RawStage['advancement_gate']): StanceEpisodeCriterion[] {
   const criteria: StanceEpisodeCriterion[] = [];
@@ -885,7 +885,7 @@ export function formatHeadlineValue(metric: HeadlineMetric): string {
  * The one statistic that headlines a published result on the landing page.
  *
  * A schema-4 result headlines its primary deliverable's first gate-kind
- * metric (a walk its velocity; stance and recovery name the metric with no
+ * metric (a locomote stage its velocity; hold and recover name the metric with no
  * value until a later phase — decisions D-A9 and D-B15), and a provisional
  * primary — fewer certifying runs than the current config's
  * certification_seeds — says so with its count (plan §4.5, decision D-B11),

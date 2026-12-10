@@ -12,8 +12,8 @@ logged; and ``train`` refuses a malformed value or a SAC warm start before its s
 
 The schema and the rule run everywhere; the policy and ``train`` cases need stable-baselines3 and skip without it
 (the SB3 job runs this file through its ``test_curriculum_*.py`` glob).  Ported from the walking pilot 2 branch
-(claude/pilot-walk-r9-b fb5510d, 8c0015b); main's locomotion declares no key, so the cases that need one set it in a
-copy of the committed configs.
+(claude/pilot-walk-r9-b fb5510d, 8c0015b); main's locomote stage declares no key, so the cases that need one set it
+in a copy of the committed configs.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from environments.shared.train_base import _warm_start_log_std
 from .reporting_helpers import make_plant_identity
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
-#: The value walking pilot 2 planned: std 0.2231, the T. rex stance's own log_std_init.
+#: The value walking pilot 2 planned: std 0.2231, the T. rex hold stage's own log_std_init.
 _PILOT_VALUE = -1.5
 _GATE = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "reward_and_length/v1", "min_avg_reward": 100.0}
 #: The parent's std on walking pilot 2's parent was 0.018-0.164 (mean 0.095); this is its mean.
@@ -58,7 +58,7 @@ _PARENT_LOG_STD = math.log(0.095)
 
 
 def _configs_with_the_key(value=_PILOT_VALUE):
-    """The committed T. rex stages, with locomotion declaring the key (no committed stage does)."""
+    """The committed T. rex stages, with the locomote stage declaring the key (no committed stage does)."""
     configs = copy.deepcopy(load_all_stages(TYRANNOSAURUS_REX))
     configs[2]["curriculum_kwargs"][WARM_START_LOG_STD_KEY] = value
     return configs
@@ -68,20 +68,20 @@ def _configs_with_the_key(value=_PILOT_VALUE):
 class TestSchema:
     @pytest.mark.parametrize("value", [-1.5, -2, 0.0])
     def test_a_finite_number_is_accepted(self, value):
-        assert validate_gate_config("locomotion", dict(_GATE, warm_start_log_std=value)) == "reward_and_length/v1"
+        assert validate_gate_config("locomote", dict(_GATE, warm_start_log_std=value)) == "reward_and_length/v1"
         assert declared_warm_start_log_std({WARM_START_LOG_STD_KEY: value}) == float(value)
 
     @pytest.mark.parametrize("value", [True, "-1.5", float("nan"), float("inf"), None, [-1.5]])
     def test_anything_else_is_refused(self, value):
         with pytest.raises(GateSchemaError, match="warm_start_log_std must be a finite number"):
-            validate_gate_config("locomotion", dict(_GATE, warm_start_log_std=value))
+            validate_gate_config("locomote", dict(_GATE, warm_start_log_std=value))
 
     def test_absent_reads_none(self):
         assert declared_warm_start_log_std(_GATE) is None
 
     def test_a_misspelling_is_refused_as_unknown(self):
         with pytest.raises(GateSchemaError, match="unrecognised"):
-            validate_gate_config("locomotion", dict(_GATE, warm_start_logstd=-1.5))
+            validate_gate_config("locomote", dict(_GATE, warm_start_logstd=-1.5))
 
     def test_no_committed_stage_declares_it(self):
         from environments.shared.species_names import model_ids
@@ -95,19 +95,20 @@ class TestSchema:
                 if WARM_START_LOG_STD_KEY in curriculum:
                     declared[(str(model_id), entry.id)] = curriculum[WARM_START_LOG_STD_KEY]
         assert declared == {}
-        stance = load_stage_config(TYRANNOSAURUS_REX, "stance")
-        assert stance["ppo_kwargs"]["policy_kwargs"]["log_std_init"] == _PILOT_VALUE  # the stance's own starting noise
+        stance = load_stage_config(TYRANNOSAURUS_REX, "hold")
+        # The hold stage's own starting noise.
+        assert stance["ppo_kwargs"]["policy_kwargs"]["log_std_init"] == _PILOT_VALUE
 
     def test_the_recipe_digest_covers_it(self):
-        without = load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+        without = load_stage_config(TYRANNOSAURUS_REX, "locomote")
         config = copy.deepcopy(without)
         config["curriculum_kwargs"][WARM_START_LOG_STD_KEY] = _PILOT_VALUE
         other = copy.deepcopy(without)
         other["curriculum_kwargs"][WARM_START_LOG_STD_KEY] = -1.514
         digests = {hyperparameters_sha256(c, "PPO") for c in (config, without, other)}
         assert len(digests) == 3
-        # Absent, the locomotion digest is the one without the prefix (test_critic_phase.MAIN_RECIPE_DIGESTS: main's
-        # until decision D-D62 took the forward-velocity ramp keys out of the walk's [curriculum]).
+        # Absent, the locomote digest is the one without the prefix (test_critic_phase.MAIN_RECIPE_DIGESTS: main's
+        # until decision D-D62 took the forward-velocity ramp keys out of the locomote stage's [curriculum]).
         assert hyperparameters_sha256(without, "PPO") == (
             "sha256:1703f55481fc4a88d2b89ceb5aa693a881d54ff990b0d94c9b4240993bc33e38"
         )
@@ -126,10 +127,10 @@ def _config(value=-1.5):
 
 
 class TestWhenItApplies:
-    def _resolve(self, value=-1.5, *, algorithm="ppo", mode="initialize_next_stage", parent="stance", load="p.zip"):
+    def _resolve(self, value=-1.5, *, algorithm="ppo", mode="initialize_next_stage", parent="hold", load="p.zip"):
         return _warm_start_log_std(
             _config(value),
-            stage="locomotion",
+            stage="locomote",
             algorithm=algorithm,
             task_load_mode=mode,
             parent_id=parent,
@@ -322,7 +323,7 @@ class TestThroughTrain:
     ):
         configs = _configs_with_the_key()
         parent = _zip(tmp_path / "parent" / "stage1_6291456_steps.zip")
-        stage_dir = tmp_path / "run" / "03_locomotion"
+        stage_dir = tmp_path / "run" / "03_locomote"
 
         entered = self._train(
             tmp_path,
@@ -344,8 +345,8 @@ class TestThroughTrain:
         assert entered["record"]["curriculum"][WARM_START_LOG_STD_KEY] == -1.5
         assert run["hyperparameters_sha256"] == hyperparameters_sha256(configs[2], "PPO")
 
-        # The notebook's RESUME cell: the same stage directory, a periodic checkpoint, resume_same_stage.  The walk
-        # ramps its cruise in (decision D-D62), so its checkpoint records the ramp's position, as every session
+        # The notebook's RESUME cell: the same stage directory, a periodic checkpoint, resume_same_stage.  The locomote
+        # stage ramps its cruise in (decision D-D62), so its checkpoint records the ramp's position, as every session
         # attaches it (curriculum.cruise_ramp), and the resume continues the ramp from there.
         from environments.shared.curriculum.cruise_ramp import MODEL_CRUISE_RAMP_ATTRIBUTE, cruise_ramp_record
 
@@ -373,7 +374,7 @@ class TestThroughTrain:
         assert fresh["lines"] == [] and WARM_START_LOG_STD_KEY not in fresh["record"]["run"]
 
     def test_a_stage_without_the_key_does_not_set_it(self, th, tmp_path, monkeypatch, capsys):
-        configs = load_all_stages(TYRANNOSAURUS_REX)  # main's: locomotion declares no key
+        configs = load_all_stages(TYRANNOSAURUS_REX)  # main's: the locomote stage declares no key
         parent = _zip(tmp_path / "parent.zip")
         absent = self._train(
             tmp_path,
@@ -418,7 +419,7 @@ class TestThroughTheCurriculum:
             algorithm=algorithm,
             use_tensorboard=False,
             output_dir=str(tmp_path / "run"),
-            target="walk",
+            target="locomote",
         )
 
     def test_a_sac_chain_that_declares_it_is_refused_before_the_run_has_a_footprint(self, tmp_path, monkeypatch):

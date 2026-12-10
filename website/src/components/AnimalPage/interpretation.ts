@@ -52,8 +52,8 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     alt: 'Allosaurus with a crest ahead of each eye, bent hind limbs and a tapered tail held above the floor',
     detailLabel: 'Weight-bearing toes', detail: 'Three on each foot',
     studies: {
-      stance: {title: 'Share the load', description: 'The standing trial measures how much weight each foot carries and how far the center of mass lies inside the ground contacts.'},
-      locomotion: {
+      hold: {title: 'Share the load', description: 'The standing trial measures how much weight each foot carries and how far the center of mass lies inside the ground contacts.'},
+      locomote: {
         title: 'Follow a footfall',
         description: 'Watch one foot swing while the other supports the body. The force readings come from contact with the simulated floor.',
         referenceRecording: {
@@ -71,8 +71,8 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     alt: 'Brachiosaurus with a deep chest, raised shoulders, tapered tail and elevated neck',
     detailLabel: 'Head and neck control', detail: '6 actuators',
     studies: {
-      stance: {title: 'Hold steady', description: 'Can the body keep its balance on four feet with the neck held high?'},
-      locomotion: {
+      hold: {title: 'Hold steady', description: 'Can the body keep its balance on four feet with the neck held high?'},
+      locomote: {
         title: 'Coordinate a stride',
         description: 'Watch the hindfoot land, followed by the forefoot on the same side. The bars show when each foot carries weight.',
         referenceRecording: {
@@ -90,8 +90,8 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     alt: 'Feathered Velociraptor with a long, low snout, folded arms and a raised sickle claw on each foot',
     detailLabel: 'Tail control', detail: '4 actuators',
     studies: {
-      stance: {title: 'Balance on two feet', description: 'The stance test checks how each foot bears weight when the same animal faces six different directions.'},
-      locomotion: {
+      hold: {title: 'Balance on two feet', description: 'The hold test checks how each foot bears weight when the same animal faces six different directions.'},
+      locomote: {
         title: 'Place each foot',
         description: 'Watch the two long toes land as the sickle claw stays raised. The bars show when each foot carries weight.',
         referenceRecording: {
@@ -109,9 +109,9 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     alt: 'Tyrannosaurus model with a large skull, small arms, two weight-bearing legs and a segmented tail',
     detailLabel: 'Tail structure', detail: '5 segments',
     studies: {
-      stance: {title: 'Stand over the feet', description: 'The model balances its forward-leaning trunk and skull above two planted hind feet.'},
-      recovery: {title: 'Recover from a push', description: 'Scheduled pushes disturb a standing model. The controller tries to recover its upright stance.'},
-      locomotion: {
+      hold: {title: 'Stand over the feet', description: 'The model balances its forward-leaning trunk and skull above two planted hind feet.'},
+      recover: {title: 'Recover from a push', description: 'Scheduled pushes disturb a standing model. The controller tries to recover its upright stance.'},
+      locomote: {
         title: 'Follow the weight from foot to foot',
         description: 'The two views show the same walk. The force readings under the feet track the transfer of weight through 23 alternating touchdowns in the final 12 seconds.',
         referenceRecording: {
@@ -129,8 +129,8 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     alt: 'Slender, four-legged Dibothrosuchus model with a broad skull behind a tapering muzzle and a long tail',
     detailLabel: 'Forearm length', detail: '97.5 mm radius',
     studies: {
-      stance: {title: 'Stand tall', description: 'The foot pads hold the body above the ground as the animal maintains its erect stance.'},
-      locomotion: {
+      hold: {title: 'Stand tall', description: 'The foot pads hold the body above the ground as the animal maintains its erect stance.'},
+      locomote: {
         title: 'Trace a four-beat walk',
         description: 'Once walking steadily, the model touches down in a repeating sequence of left hindfoot, left forefoot, right hindfoot and right forefoot. The replay shows when each foot presses on the floor. This sequence comes from the scripted controller.',
         referenceRecording: {
@@ -153,14 +153,14 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
       alt: 'Compsognathus robot model with a fixed head and tail and a pair of articulated legs',
       detailLabel: 'Head and tail', detail: 'Fixed to the chassis',
       studies: {
-        stance: {title: 'Stand on two flat soles', description: 'Each foot rests on one flat sole. The toes are surface detail and carry no weight. The current check asks the robot to last almost every trial without falling, while a touch sensor under at least one foot reports contact nearly all the time. It is an older check, due to be replaced by a stricter one before the robot next trains to stand.'},
-        locomotion: {title: 'Walk upright', description: 'Each trial gives the robot one command for its two feet: walk forward at the commanded speed, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as any other part of the robot touches the floor.'},
+        hold: {title: 'Stand on two flat soles', description: 'Each foot rests on one flat sole. The toes are surface detail and carry no weight. The current check asks the robot to last almost every trial without falling, while a touch sensor under at least one foot reports contact nearly all the time. It is an older check, due to be replaced by a stricter one before the robot next trains to stand.'},
+        locomote: {title: 'Walk upright', description: 'Each trial gives the robot one command for its two feet: walk forward at the commanded speed, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as any other part of the robot touches the floor.'},
       },
     },
     studies: {
-      stance: {title: 'Settle onto both feet', description: 'The stance test checks that the foot pads and toes share the load without hopping or tipping onto an edge.'},
-      recovery: {title: 'Regain balance', description: 'In this pilot task, calibrated pushes from a random horizontal direction, about every two seconds, test how the standing model responds.'},
-      locomotion: {title: 'Walk upright', description: 'The model advances on its hind feet while keeping the rest of its body clear of the floor.'},
+      hold: {title: 'Settle onto both feet', description: 'The hold test checks that the foot pads and toes share the load without hopping or tipping onto an edge.'},
+      recover: {title: 'Regain balance', description: 'In this pilot task, calibrated pushes from a random horizontal direction, about every two seconds, test how the standing model responds.'},
+      locomote: {title: 'Walk upright', description: 'The model advances on its hind feet while keeping the rest of its body clear of the floor.'},
     },
   },
   triceratops_horridus: {
@@ -175,8 +175,8 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
       alt: '60 cm Triceratops robot model with a frilled head, an open chassis and four legs on rounded soles',
       detailLabel: 'Leg drives', detail: '12 servos',
       studies: {
-        stance: {title: 'Stand on four soles', description: 'The stance check turns the whole scene to six headings and asks, at each, that all four feet stay down and share the load without hopping, sliding or holding a drive at its limit.'},
-        locomotion: {title: 'Follow one command', description: 'Each trial gives the robot one command: walk forward at up to 0.15 m/s, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as anything but a sole touches the floor.'},
+        hold: {title: 'Stand on four soles', description: 'The hold check turns the whole scene to six headings and asks, at each, that all four feet stay down and share the load without hopping, sliding or holding a drive at its limit.'},
+        locomote: {title: 'Follow one command', description: 'Each trial gives the robot one command: walk forward at up to 0.15 m/s, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as anything but a sole touches the floor.'},
       },
     },
     studies: {},

@@ -17,7 +17,7 @@ The [fossil record](/docs/fossil-record) links each species to its specimens and
 
 - **Physics-Based Models** - Articulated MuJoCo models inspired by Mesozoic animals
 - **Reinforcement Learning** - PPO and SAC algorithms for training locomotion
-- **Behavior Recipes** - Models train the behaviors in their own stage graph, including stance and walk, declared in `configs/<species>/<embodiment>/stages.toml`
+- **Behavior Recipes** - Models train the behaviors in their own stage graph, including hold and locomote, declared in `configs/<species>/<embodiment>/stages.toml`
 - **Nine training models across seven species** - Anatomical models of T-Rex, Velociraptor, Brachiosaurus, Dibothrosuchus, Compsognathus, Allosaurus and Triceratops, plus the Compsognathus robot and the 60 cm Triceratops robot. Each model has a species and an embodiment (`anatomical` or `robot`)
 - **Sim-to-Real Roadmap** - Planned hardware, system-identification, and transfer experiments; not yet validated
 - **Open Source** - Fully open codebase for research and education
@@ -28,7 +28,7 @@ The [animal collection](/animals) also includes scripted [Triceratops](/animals/
 
 The model pages render observation and action dimensions, compiled-model facts,
 current curriculum stages, and published result summaries from the generated
-species catalog. Each stage row shows its recipe label (stance, recover or walk),
+species catalog. Each stage row shows its recipe label (hold, recover or locomote),
 whether it is a published deliverable, and the parent it warm-starts from;
 published results list one row per deliverable, headlined by the metric its
 gate kind certifies:
@@ -54,7 +54,7 @@ each model page lists the provenance available for its run.
 
 - [Getting Started](/docs/getting-started/installation) - Set up your development environment
 - [Animals](/animals) - Explore anatomical models, robot designs and movement studies
-- [Behavior Recipes](/docs/training/recipes) - Train stance, recovery and walk on one certified trunk
+- [Behavior Recipes](/docs/training/recipes) - Train hold, recover and locomote on one certified trunk
 - [Training](/docs/training/ppo) - Learn how to train your own dinosaur
 - [GitHub](https://github.com/kuds/mesozoic-labs) - View the source code
 

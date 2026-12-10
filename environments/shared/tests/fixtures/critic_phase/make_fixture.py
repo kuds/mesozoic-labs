@@ -1,6 +1,6 @@
 """Regenerate the critic-phase archive fixture beside this script, with the code that wrote the phase-critic runs.
 
-The stance runs that trained with ``[ppo] critic_phase`` were written by the never-merged screen branch
+The hold runs that trained with ``[ppo] critic_phase`` were written by the never-merged screen branch
 (claude/screen-trex-r10-phasecritic, 1dfe2327).  Their archives name ``environments.shared.critic_phase_ppo``'s
 classes by reference, so what keeps them loading -- and dropping at a warm start -- is that module's names, kwargs
 and record, which this archive pins.  Run it on a ``git archive`` export of that commit::

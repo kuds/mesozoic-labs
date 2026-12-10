@@ -87,7 +87,7 @@ CONE_CASES = {
 
 
 def make_env(model_id: ModelId, **overrides):
-    kwargs = {**dict(load_stage_config(model_id, "stance")["env_kwargs"]), **overrides}
+    kwargs = {**dict(load_stage_config(model_id, "hold")["env_kwargs"]), **overrides}
     return get_species_config(model_id).env_class(**kwargs)
 
 

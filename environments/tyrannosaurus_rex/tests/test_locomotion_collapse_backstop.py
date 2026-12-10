@@ -1,27 +1,27 @@
-"""The T. rex walk's collapse backstop under the live command: a floor above the stander (decisions D-D62, D-D64).
+"""The T. rex locomote stage's collapse backstop under the live command: a floor above the stander (D-D62, D-D64).
 
-The walk warm-starts from a quiet stance, and the evaluation env runs the end-state command from step 0 (the
+The locomote stage warm-starts from a quiet hold, and the evaluation env runs the end-state command from step 0 (the
 cruise ramp swaps only the training workers), so its first evaluations stand at the statue's level until it walks:
-the shape that stopped the dibothrosuchus run ``20260923_020654`` at 1.45M.  Under the live walk an evaluation is
-also a mix of the two command families: each of its 30 episodes is a stand with probability ``stop_probability``
-(0.15).  Since decision D-D62 (20) the evaluation env is reseeded with the run's evaluation seed before every
-evaluation, so a run has one stand count k, fixed by that seed (4 at the default seed 42), and a stander's level
-holds; the tests that draw k afresh at every evaluation keep those per-evaluation draws as a superset of the real
-variance.
+the shape that stopped the dibothrosuchus run ``20260923_020654`` at 1.45M.  Under the live locomote stage an
+evaluation is also a mix of the two command families: each of its 30 episodes is a stand with probability
+``stop_probability`` (0.15).  Since decision D-D62 (20) the evaluation env is reseeded with the run's evaluation seed
+before every evaluation, so a run has one stand count k, fixed by that seed (4 at the default seed 42), and a
+stander's level holds; the tests that draw k afresh at every evaluation keep those per-evaluation draws as a superset
+of the real variance.
 
 With the stride-averaged tracking of decision D-D64 a walk as steady as the reference walk evaluates above every
 stander's mix up to 10 stands of 30 (the per-step tracking put it under the 9-stand level), so the D-D62 (15) rule
 now places the floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``, 2.16 x 1248.7 = 2697.2)
-between a stander's 9-stand and 10-stand evaluations, as on the velociraptor walk: a standing plateau arms the
-backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a collapse, while a
-walk that tracks its command clears it.
+between a stander's 9-stand and 10-stand evaluations, as on the velociraptor locomote stage: a standing plateau arms
+the backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a collapse, while
+a walk that tracks its command clears it.
 
-The statue's family rewards below were measured on the committed walk with the zero action (physics r12,
+The statue's family rewards below were measured on the committed locomote stage with the zero action (physics r12,
 2026-11-26, with the tracking window): the 37 cruise episodes of seeds 3042-3081 (``zero_action_baseline.score``),
 800.06 +/- 4.15 (796.48 to 817.33; 800.24 +/- 4.64 per step), and the first 10 stand seeds from 3042 (3052, 3060,
-3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130), 6791.35 +/- 65.83 (6648.85 to 6874.15; a stop is scored per step,
-so the stand family is unchanged).  The real-plant tests re-measure one episode of each family and one of the
-reference walk.
+3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130), 6791.35 +/- 65.83 (6648.85 to 6874.15; a stop is scored per step, so
+the stand family is unchanged).  The real-plant tests re-measure one episode of each family and one of the reference
+walk.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ from environments.tyrannosaurus_rex.scripts.reference_walk import ReferenceWalk
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
-#: The statue's episode reward on the committed walk, per family: mean and standard deviation.
+#: The statue's episode reward on the committed locomote stage, per family: mean and standard deviation.
 STATUE_CRUISE = (800.06, 4.15)
 STATUE_STAND = (6791.35, 65.83)
 #: Episodes per in-training evaluation (train_base._DEFAULT_EVAL_EPISODES) and its spacing in steps.
@@ -57,7 +57,7 @@ RUN_20260923_PLATEAU = 2246.9
 
 
 def _walk():
-    return load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    return load_stage_config(TYRANNOSAURUS_REX, "locomote")
 
 
 def _settings(**overrides):
@@ -208,9 +208,9 @@ def test_a_standing_walk_never_arms_the_backstop():
 
 
 def test_the_scaled_standing_plateau_never_arms_with_or_without_the_warmup():
-    """Run 20260923_020654's locomotion series scaled to this walk's 1248.7 statue peaks at the statue's level, under
-    the floor, so the floor alone now holds it; under the per-step walk's 0.45 x 1248.9 floor it stopped at 1.45M
-    without the warm-up, which alone kept it running (decision D-D62)."""
+    """Run 20260923_020654's locomotion series scaled to this locomote stage's 1248.7 statue peaks at the statue's
+    level, under the floor, so the floor alone now holds it; under the per-step locomote stage's 0.45 x 1248.9 floor
+    it stopped at 1.45M without the warm-up, which alone kept it running (decision D-D62)."""
     trace = [value * 1248.7 / RUN_20260923_PLATEAU for value in RUN_20260923]
     for settings in (_settings(), _settings(peak_warmup_timesteps=0.0)):
         stopped_at, cb = _drive(trace, settings)
@@ -235,7 +235,7 @@ def test_the_shape_with_the_family_mix_never_arms_with_or_without_the_warmup():
 
 @pytest.fixture(scope="module")
 def walk_env():
-    env = build_env(TYRANNOSAURUS_REX, "locomotion")
+    env = build_env(TYRANNOSAURUS_REX, "locomote")
     yield env
     env.close()
 

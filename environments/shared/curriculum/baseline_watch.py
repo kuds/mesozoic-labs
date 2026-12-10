@@ -93,7 +93,7 @@ class BaselineProgressCallback(BaseCallback):  # type: ignore[misc]
             warning fires.
         duty_ceiling: The stage's ``max_unsupported_duty`` when it declares
             one, reported alongside so the gate's binding criterion is visible
-            in the same line.  ``None`` for stages with no stance gate.
+            in the same line.  ``None`` for stages with no hold gate.
     """
 
     #: Log-once latch, at class scope so an instance built without ``__init__``
@@ -205,12 +205,12 @@ def build_baseline_progress_callback(
         return None
     command_mode = (stage_config.get("env_kwargs") or {}).get("command_mode", "none")
     if command_mode != "none":
-        # The run's baseline is one float, the stance statue's (the notebook captures stage 1), and a live-command
+        # The run's baseline is one float, the hold statue's (the notebook captures stage 1), and a live-command
         # stage is another task: its evaluation mixes whole-episode stand and cruise commands, and its reward
         # optimum is not the do-nothing policy, so the comparison would mute a real warning or cry wolf
-        # (decision D-D62).  The walk is judged on its command-tracking panel instead.
+        # (decision D-D62).  The locomote stage is judged on its command-tracking panel instead.
         logger.info(
-            "%s trains a live command (%s); skipping the below-baseline watch, whose baseline is the stance statue.",
+            "%s trains a live command (%s); skipping the below-baseline watch, whose baseline is the hold statue.",
             model_id,
             command_mode,
         )

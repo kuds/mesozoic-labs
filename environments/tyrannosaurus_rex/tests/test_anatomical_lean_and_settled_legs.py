@@ -1,10 +1,10 @@
-"""The T. rex's two opt-in stance options: the standing lateral lean term (lateral_lean_weight,
+"""The T. rex's two opt-in hold options: the standing lateral lean term (lateral_lean_weight,
 lateral_lean_tolerance_m) and the settled leg target (leg_home_pose_reference = "settled").
 
 Both are off by default, and off they change nothing: no reward, no info key, no task fingerprint and no recorded
 stage config.  On, the lean term is a Gaussian on the centre of mass's lateral offset over the feet, gated on the
-settle and both feet loaded (a live walk pays it at a zero command through its stand block, decision D-D62), and
-exactly mirror-invariant; the settled target is the statue's own
+settle and both feet loaded (a live locomote stage pays it at a zero command through its stand block, decision
+D-D62), and exactly mirror-invariant; the settled target is the statue's own
 leg pose, mirror-symmetrised.
 """
 
@@ -28,19 +28,19 @@ from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatom
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 OPTION_KEYS = ("lateral_lean_weight", "lateral_lean_tolerance_m", "leg_home_pose_reference")
 LEAN_INFO_KEYS = {"com_lateral_offset_m", "lateral_lean_quality", "reward_lateral_lean"}
-#: The values the 2026-10 T. rex stance screen trained with (the mirror loss, the lean term and the settled leg target).
+#: The values the 2026-10 T. rex hold screen trained with (the mirror loss, the lean term and the settled leg target).
 SCREENED = {"lateral_lean_weight": 0.25, "lateral_lean_tolerance_m": 0.015, "leg_home_pose_reference": "settled"}
 
 
-#: The other T. rex stance options the committed stance turns on (the r10 LTSB recipe, the stance-landing decision of
+#: The other T. rex hold options the committed hold turns on (the r10 LTSB recipe, the stance-landing decision of
 #: 2026-11-06).
 OTHER_OPTION_KEYS = ("stance_stagger_weight", "stance_stagger_tolerance_m", "stance_cop_band_weight")
 
 
 @pytest.fixture(scope="module")
 def stance_kwargs():
-    """The committed stance's env kwargs with every opt-in stance option removed, so "off" means off."""
-    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "stance")["env_kwargs"])
+    """The committed hold's env kwargs with every opt-in hold option removed, so "off" means off."""
+    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
     for key in (*OPTION_KEYS, *OTHER_OPTION_KEYS):
         kwargs.pop(key, None)
     return kwargs
@@ -70,18 +70,18 @@ def test_the_options_default_to_off():
         "lateral_lean_tolerance_m": 0.015,
         "leg_home_pose_reference": "keyframe",
     }
-    # The committed stance turns both on at the screened values (the r10 LTSB recipe, the stance-landing decision of
-    # 2026-11-06), and recovery inherits them (recovery.toml extends stance's [env]).  The walk (decision D-D62) runs
-    # them at a zero command: its [env] states the settled reference and its stand block pays the lean at the
-    # screened weight, at the default (screened) tolerance; no other stage sets one.
+    # The committed hold turns both on at the screened values (the r10 LTSB recipe, the stance-landing decision of
+    # 2026-11-06), and recover inherits them (recover.toml extends the hold's [env]).  The locomote stage (decision
+    # D-D62) runs them at a zero command: its [env] states the settled reference and its stand block pays the lean at
+    # the screened weight, at the default (screened) tolerance; no other stage sets one.
     setting = {}
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
         present = {key: env_kwargs[key] for key in OPTION_KEYS if key in env_kwargs}
         if present:
             setting[entry.id] = present
-    assert setting == {"stance": SCREENED, "recovery": SCREENED, "locomotion": {"leg_home_pose_reference": "settled"}}
-    walk = load_stage_config(TYRANNOSAURUS_REX, "locomotion")["env_kwargs"]["command_config"]
+    assert setting == {"hold": SCREENED, "recover": SCREENED, "locomote": {"leg_home_pose_reference": "settled"}}
+    walk = load_stage_config(TYRANNOSAURUS_REX, "locomote")["env_kwargs"]["command_config"]
     assert walk.stand_weight_map()["lateral_lean_weight"] == SCREENED["lateral_lean_weight"]
 
 
@@ -99,14 +99,14 @@ def test_off_the_options_move_no_task_fingerprint_and_no_recorded_config(tmp_pat
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         committed = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference)
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
-        if entry.id == "locomotion":
-            # The walk runs both at a zero command (decision D-D62): the settled reference in its [env], the lean
-            # through its stand block, so both are on and every kwarg they list is hashed.
+        if entry.id == "locomote":
+            # The locomote stage runs both at a zero command (decision D-D62): the settled reference in its [env],
+            # the lean through its stand block, so both are on and every kwarg they list is hashed.
             assert env_kwargs["leg_home_pose_reference"] == "settled" and "lateral_lean_weight" not in env_kwargs
             assert set(OPTION_KEYS) <= set(committed["env"]), entry.id
             continue
         if set(OPTION_KEYS) & set(env_kwargs):
-            # stance and recovery set the options (the stance-landing decision of 2026-11-06): their fingerprint is the
+            # hold and recover set the options (the stance-landing decision of 2026-11-06): their fingerprint is the
             # one the screened values give, written out on top of the stage's kwargs without them.
             without = {key: value for key, value in env_kwargs.items() if key not in OPTION_KEYS}
             written = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference, env_kwargs={**without, **SCREENED})
@@ -124,10 +124,10 @@ def test_off_the_options_move_no_task_fingerprint_and_no_recorded_config(tmp_pat
     assert "leg_home_pose_reference" not in lean_on
     settled = _effective_env_kwargs(TYRANNOSAURUS_REX, {**stance_kwargs, "leg_home_pose_reference": "settled"})
     assert settled["leg_home_pose_reference"] == "settled" and "lateral_lean_tolerance_m" not in settled
-    on = stage_task_fingerprint(TYRANNOSAURUS_REX, "stance", env_kwargs={**stance_kwargs, "lateral_lean_weight": 0.25})
+    on = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs={**stance_kwargs, "lateral_lean_weight": 0.25})
     wider = stage_task_fingerprint(
         TYRANNOSAURUS_REX,
-        "stance",
+        "hold",
         env_kwargs={**stance_kwargs, "lateral_lean_weight": 0.25, "lateral_lean_tolerance_m": 0.02},
     )
     assert (
@@ -135,22 +135,22 @@ def test_off_the_options_move_no_task_fingerprint_and_no_recorded_config(tmp_pat
             {
                 on["task_sha256"],
                 wider["task_sha256"],
-                stage_task_fingerprint(TYRANNOSAURUS_REX, "stance")["task_sha256"],
+                stage_task_fingerprint(TYRANNOSAURUS_REX, "hold")["task_sha256"],
             }
         )
         == 3
     )
     # stage_config.json records no off option's defaults, and every key the TOML sets.
-    committed_config = load_stage_config(TYRANNOSAURUS_REX, "stance")
+    committed_config = load_stage_config(TYRANNOSAURUS_REX, "hold")
     config = {**committed_config, "env_kwargs": dict(stance_kwargs)}
     path = save_stage_config(
-        tmp_path / "off", "stance", config, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
+        tmp_path / "off", "hold", config, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
     )
     recorded = json.loads(path.read_text())["reward_weights"]
     assert not set(OPTION_KEYS) & set(recorded) and "stance_width_reference" in recorded
     config_on = {**config, "env_kwargs": {**config["env_kwargs"], "lateral_lean_weight": 0.25}}
     path = save_stage_config(
-        tmp_path / "on", "stance", config_on, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
+        tmp_path / "on", "hold", config_on, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
     )
     recorded = json.loads(path.read_text())["reward_weights"]
     assert (recorded["lateral_lean_weight"], recorded["lateral_lean_tolerance_m"]) == (0.25, 0.015)
@@ -207,8 +207,8 @@ def test_the_lean_term_is_a_gated_gaussian_of_the_lateral_offset(stance_kwargs):
             assert reward == info["reward_total"]
             assert reward == pytest.approx(_total_of_the_other_terms(info) + info["reward_lateral_lean"], abs=1e-12)
         assert paid > 0 and abs(info["com_lateral_offset_m"]) > 1e-5  # a real, paid lean was compared
-        # The command no longer gates the term (decision D-D62): a live walk pays it at a zero command through its
-        # stand block (environments/shared/tests/test_walk_command_mechanism.py).
+        # The command no longer gates the term (decision D-D62): a live locomote stage pays it at a zero command
+        # through its stand block (environments/shared/tests/test_walk_command_mechanism.py).
         env._command = np.array([0.0, 0.1, 0.0], dtype=np.float32)
         _, info = env._get_reward_info(np.zeros(15))
         supported = info["r_foot_terms_supported"] > 0.5 and info["l_foot_terms_supported"] > 0.5
@@ -304,7 +304,7 @@ def test_the_settled_reference_centres_leg_home_pose_on_the_settled_pose(stance_
 
 
 def test_the_settled_leg_pose_is_the_statues(stance_kwargs):
-    """Re-measured as measured (the stance config, zero action, seeds 3042-3051, mirror-symmetrised), over steps
+    """Re-measured as measured (the hold config, zero action, seeds 3042-3051, mirror-symmetrised), over steps
     200-399 instead of 200-999: within 2.5 mrad (0.14 degree).  A plant change that moves the statue's legs fails
     this, and the constant is re-measured with it."""
     env = TyrannosaurusRexAnatomicalEnv(**stance_kwargs)

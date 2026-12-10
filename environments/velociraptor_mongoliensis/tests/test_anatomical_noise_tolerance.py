@@ -1,12 +1,12 @@
-"""The statue survives PPO's initial exploration noise: the stance recipe sits at the noise cliff (2026-11-06; r5 2026-11-09).
+"""The statue survives PPO's initial exploration noise: the hold recipe sits at the noise cliff (2026-11-06; r5 2026-11-09).
 
-Every velociraptor stance trained at SB3's default action std 1.0, where the
+Every velociraptor hold policy trained at SB3's default action std 1.0, where the
 stochastic policy's flight is the exploration noise: on the physics r4 statue,
 under clip(N(0, 1)) commands no foot is down on 49% of the steps (r5: 36%).
 The maintainer's decision of 2026-11-06 ports the T-Rex's quiet start (its
 D-D27 ``log_std_init``) at this plant's own value, set by the rule the
 anatomical Compsognathus's -2.0 follows (D-D26): start at the measured cliff's
-edge.  On the stance task, seeds 3042+i with noise stream
+edge.  On the hold task, seeds 3042+i with noise stream
 default_rng(123456 + 17 i) (the Compsognathus test's protocol), the
 zero-action statue of the life-size plant (physics r5, the maintainer's
 decision of 2026-11-08) with that noise on its command reaches the horizon on
@@ -28,7 +28,7 @@ block keeps 6 or more with probability 0.02) and sigma 0.20 on none of the
 first 5.  A plant change that moves the cliff down past 0.10, or up far
 enough that half the statue's episodes survive 0.15, fails here and moves
 ``log_std_init`` with it.  The reward terms read no action noise into the
-trajectory, so the stance [env] as committed is rolled.
+trajectory, so the hold [env] as committed is rolled.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ MODEL_ID = ModelId("velociraptor_mongoliensis", "anatomical")
 
 
 def _survivors(sigma: float, episodes: int) -> int:
-    env = VelociraptorMongoliensisAnatomicalEnv(**load_stage_config(MODEL_ID, "stance")["env_kwargs"])
+    env = VelociraptorMongoliensisAnatomicalEnv(**load_stage_config(MODEL_ID, "hold")["env_kwargs"])
     survivors = 0
     try:
         for index in range(episodes):
@@ -65,7 +65,7 @@ def _survivors(sigma: float, episodes: int) -> int:
 
 def test_the_recipe_starts_at_the_pinned_sigma():
     """``log_std_init`` is the sigma this module pins; move both together."""
-    policy_kwargs = load_stage_config(MODEL_ID, "stance")["ppo_kwargs"]["policy_kwargs"]
+    policy_kwargs = load_stage_config(MODEL_ID, "hold")["ppo_kwargs"]["policy_kwargs"]
     assert math.exp(policy_kwargs["log_std_init"]) == pytest.approx(0.10, abs=0.001)
 
 

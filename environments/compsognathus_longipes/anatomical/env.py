@@ -3,7 +3,7 @@
 The species base
 :class:`~environments.compsognathus_longipes.base_env.CompsognathusLongipesEnv`
 with the soft-cubic leg residual (policy interface r3, D-D26) and the
-stance-quality reward terms.  It reads the species base's heading-free
+hold-quality reward terms.  It reads the species base's heading-free
 observation (``bipedal-heading-free/v1``, 51 values since policy interface
 r7), which it introduced at policy interface r4 (D-D31) and which the robot
 shares since the target left both scenes.  The robot keeps the species
@@ -35,18 +35,18 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     the physics r1 plant the zero-action statue survived white action noise
     only to sigma 0.01: at PPO's initial sigma 0.135 (log_std_init -2.0) it
     fell within about ten steps, PPO never sampled the quiet stance, and both
-    certified r1 stances were noise-robust tiptoe marches.  The ten leg
+    certified r1 holds were noise-robust tiptoe marches.  The ten leg
     residuals (hip pitch, hip roll, knee, ankle and toe on both legs, found by
     actuator name) are therefore shaped before the unchanged home-keyframe span:
     ``b = s*a + (1 - s)*a**3`` with ``s = residual_linear_slope = 0.1``.
     ``b(0) = 0`` keeps action zero at the gravity-preloaded home ctrl,
-    ``b(+-1) = +-1`` keeps both ctrlrange ends for recovery steps and the walk,
+    ``b(+-1) = +-1`` keeps both ctrlrange ends for recovery steps and the locomote stage,
     and ``b' = s + 3 (1 - s) a**2 > 0`` keeps the map monotone with a tenth of
     the linear slope at home.  A pure cubic (``s = 0``) leaves a dead zone for
     small corrections; a linear residual scaled by 0.1 reaches only 2-6 deg
     past home.  Neck, jaw and tail keep the linear residual.
 
-    Zero-mean white action noise on the physics r2 statue (stance [env],
+    Zero-mean white action noise on the physics r2 statue (hold [env],
     seeds 3042+i, paired noise streams): sigma 0.02 20/20 full episodes
     (the r1 plant on the linear map 5/20), 0.10 20/20, 0.135 39/40 (151/160
     over four seed blocks; r1 0/20, median 12 steps), 0.20 0/20.  The cliff
@@ -60,12 +60,12 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     same layout without the target direction and distance, which the robot
     reads too.
 
-    The constructor adds the stance-quality reward terms on top of the
+    The constructor adds the hold-quality reward terms on top of the
     inherited reward, every one inert at its default (bilateral support and
     support-conditioned alive bonus, sole flatness and stance width gated on
     each foot's load, leg home pose, support-geom coverage, floor impact,
-    airborne substeps, action saturation and jerk); the stance task's weights
-    and their measurements are in ``configs/compsognathus_longipes/anatomical/stance.toml``.  Their
+    airborne substeps, action saturation and jerk); the hold task's weights
+    and their measurements are in ``configs/compsognathus_longipes/anatomical/hold.toml``.  Their
     ids are resolved in ``__init__``, not in ``_cache_ids``: this SB3-only
     species fingerprints ``_cache_ids`` as part of its policy interface, and a
     reward target is not part of what a checkpoint observes.  The shaped
@@ -135,7 +135,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         lateral_penalty_weight: float = 0.1,
         heading_weight: float = 0.0,
         gait_symmetry_weight: float = 0.0,
-        # Stance-quality terms.  Every default is inert: zero weights (and
+        # Hold-quality terms.  Every default is inert: zero weights (and
         # alive fraction) reproduce CompsognathusLongipesEnv's reward bit for bit.
         # The weights, tolerances and saturation force are named as on
         # TyrannosaurusRexEnv, and so, since D-D27, are the stance-width reference, the
@@ -143,7 +143,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         # floor-impact and airborne terms, in this species' own forms (the
         # gate reads support_force_aggregation's load; the impact is capped);
         # support_force_aggregation and the support-geom coverage are this
-        # species' own (D-D26).  Tolerances default to the stance task's
+        # species' own (D-D26).  Tolerances default to the hold task's
         # calibrated values.
         bilateral_support_weight: float = 0.0,
         foot_contact_saturation_force: float = 4.4,

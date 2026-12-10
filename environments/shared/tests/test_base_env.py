@@ -1205,7 +1205,7 @@ class TestCacheHomeKeyframe:
         np.testing.assert_array_equal(holder._home_ctrl, [0.25])
 
 
-#: One stance env per model, every registered plant: the substep foot-force block and the species
+#: One hold env per model, every registered plant: the substep foot-force block and the species
 #: substep hook live in the shared step loop.
 _SUBSTEP_MODELS = model_ids()
 
@@ -1215,7 +1215,7 @@ def test_the_substep_force_block_and_hook_leave_every_model_bit_identical(model_
     """The block is the MIN's own rows, and a hook that reads the state cannot move a trajectory.
 
     ``BaseDinoEnv.step`` keeps every substep's per-foot force beside the
-    running MIN (the compsognathus stance's MEAN, impact and airborne terms
+    running MIN (the compsognathus hold stage's MEAN, impact and airborne terms
     read it) and calls ``_accumulate_substep`` after each substep.  Rolled
     with a hook that reads contacts and forces on every substep, each
     species reproduces the default env's observations, rewards, info and
@@ -1225,7 +1225,7 @@ def test_the_substep_force_block_and_hook_leave_every_model_bit_identical(model_
     from environments.shared.species_registry import get_species_config
 
     env_class = get_species_config(model_id).env_class
-    kwargs = load_stage_config(model_id, "stance")["env_kwargs"]
+    kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
     plain = env_class(**kwargs)
     probed = env_class(**kwargs)
     calls: list[int] = []
@@ -1278,7 +1278,7 @@ def _stance_env(model_id):
     from environments.shared.config import load_stage_config
     from environments.shared.species_registry import get_species_config
 
-    return get_species_config(model_id).env_class(**load_stage_config(model_id, "stance")["env_kwargs"])
+    return get_species_config(model_id).env_class(**load_stage_config(model_id, "hold")["env_kwargs"])
 
 
 def _np_isin_first_strike(env, ground_geoms: np.ndarray) -> int | None:

@@ -106,7 +106,7 @@ class TestSpeciesConfig:
         cfg = SpeciesConfig(
             model_id=VELOCIRAPTOR_MONGOLIENSIS,
             env_class=VelociraptorMongoliensisAnatomicalEnv,
-            stage_descriptions="1=stance, 2=locomotion",
+            stage_descriptions="1=hold, 2=locomote",
             height_label="Pelvis height",
             success_keys=[],
         )
@@ -119,7 +119,7 @@ class TestSpeciesConfig:
         cfg = SpeciesConfig(
             model_id=TYRANNOSAURUS_REX,
             env_class=TyrannosaurusRexAnatomicalEnv,
-            stage_descriptions="1=stance, 2=locomotion",
+            stage_descriptions="1=hold, 2=locomote",
             height_label="Pelvis height",
             success_keys=[],
         )
@@ -131,7 +131,7 @@ class TestSpeciesConfig:
         cfg = SpeciesConfig(
             model_id=BRACHIOSAURUS_ALTITHORAX,
             env_class=BrachiosaurusAltithoraxAnatomicalEnv,
-            stage_descriptions="1=stance, 2=locomotion",
+            stage_descriptions="1=hold, 2=locomote",
             height_label="Torso height",
             success_keys=[],
         )
@@ -955,11 +955,12 @@ class TestPrepareAlgKwargsWarnsOnAnEmptyTable:
         assert not any("table" in record.message for record in caplog.records)
 
 
-#: A velociraptor stance block as recorded before the maintainer's decision of 2026-11-06: ``stance_quality/v2`` with the report-only heading
-#: probe declared (the maintainer's decision of 2026-10-11), the shape the probe-warning tests need now that no
-#: committed biped stance but the compsognathus robot's declares the probe.
+#: A velociraptor hold block as recorded before the maintainer's decision of 2026-11-06, under the kind's D-D82 name:
+#: ``hold_quality/v2`` with the report-only heading probe declared (the maintainer's decision of 2026-10-11), the
+#: shape the probe-warning tests need now that no committed biped hold but the compsognathus robot's declares the
+#: probe.
 _PRE_2026_11_06_PROBED_STANCE = {
-    "curriculum_kwargs": {"gate_kind": "stance_quality/v2", "stance_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]}
+    "curriculum_kwargs": {"gate_kind": "hold_quality/v2", "stance_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]}
 }
 
 
@@ -977,15 +978,15 @@ def _write_heading_probe(stage_dir: Path, *, yaw_deg: float, policy_fraction: fl
 class TestTrainCurriculumWalksTheManifest:
     """Review TC7/OP6: the curriculum iterates the manifest, not ``range(1, 4)``.
 
-    Indexed into ``load_all_stages``' ``[1, "recovery", 2, 3]`` the range
-    skipped trex's recovery stage without a log line.  Every heavyweight
+    Indexed into ``load_all_stages``' ``[1, "recover", 2, 3]`` the range
+    skipped trex's recover stage without a log line.  Every heavyweight
     collaborator is replaced so the loop's ORDER, its skip, and its handoff
     are the only things exercised.
 
-    Every committed ladder ends at locomotion since decision D-D59 removed the
+    Every committed ladder ends at locomote since decision D-D59 removed the
     hunt nodes, so these walks run on the three-stage fixture ladder
     (``ladder_helpers``): the committed configs plus a third advancing node,
-    ``behavior`` (legacy 3, labelled ``sprint``, a copy of locomotion's
+    ``behavior`` (legacy 3, labelled ``sprint``, a copy of locomote's
     config), so a run has an ancestor between its root and its target.
     """
 
@@ -1125,7 +1126,7 @@ class TestTrainCurriculumWalksTheManifest:
         monkeypatch.setattr(config_module, "save_stage_config", save_config)
         monkeypatch.setattr(config_module, "record_stage_duration", record_duration)
         monkeypatch.setattr(curriculum_module, "CurriculumCallback", lambda **kwargs: MagicMock(ready_to_advance=True))
-        # A stance_quality_heading/v1 node (the trex stance since D-D32, the velociraptor stance since the
+        # A hold_quality_heading/v1 node (the trex hold since D-D32, the velociraptor hold since the
         # maintainer's decision of 2026-11-06) is judged after its budget from the floor-truth report on its
         # handoff pair, which these stubs never write; it passes here as every in-training node does
         # through the stubbed CurriculumCallback, so the walk -- not the gate -- is what this class
@@ -1175,7 +1176,7 @@ class TestTrainCurriculumWalksTheManifest:
     @staticmethod
     def _certified_ancestor(
         trunk: Path,
-        stage_id: str = "stance",
+        stage_id: str = "hold",
         stage_key: str = "1",
         model_sha256: str = "a" * 64,
         *,
@@ -1251,7 +1252,7 @@ class TestTrainCurriculumWalksTheManifest:
             # in to following its ancestor records (D-A23); the notebook's
             # same-run candidate must not, which is why the library defaults off.
             assert follow_records is True
-            if entry.id == "stance":
+            if entry.id == "hold":
                 return ancestor
             raise AncestorReuseError(f"{entry.id}: no gate_verdict.json in the trunk")
 
@@ -1260,29 +1261,29 @@ class TestTrainCurriculumWalksTheManifest:
         )
 
         # The rule is handed the resolved parent's digest so it can check the
-        # chain (rule 4): None for the root, the reused stance's for walk.
-        assert asked == [("stance", None), ("locomotion", ancestor.model_sha256)]
-        # Stance was reused, never trained; walk and the leaf were trained here.
+        # chain (rule 4): None for the root, the reused hold's for locomote.
+        assert asked == [("hold", None), ("locomote", ancestor.model_sha256)]
+        # Hold was reused, never trained; locomote and the leaf were trained here.
         assert [stage for stage, _, _ in record["saved"]] == [2, 3]
         # Only a node trained here is seeded with the run's seed (D-D11) and records its duration (D-A15).
         assert record["seeds"] == [1, 1]
-        assert [name for name, _ in record["durations"]] == ["02_locomotion", "03_behavior"]
-        assert [v["stage_id"] for v in record["verdicts"]] == ["locomotion", "behavior"]
+        assert [name for name, _ in record["durations"]] == ["02_locomote", "03_behavior"]
+        assert [v["stage_id"] for v in record["verdicts"]] == ["locomote", "behavior"]
         # D-A22: each verdict digests the block the node was judged under.
         assert [v["gate_sha256"] for v in record["verdicts"]] == [
             gate_config_sha256(gate_config_view(load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)[stage]["curriculum_kwargs"]))
             for stage in (2, 3)
         ]
-        # Walk entered on the ancestor's handoff, crossing the edge, with the
+        # Locomote entered on the ancestor's handoff, crossing the edge, with the
         # trunk's run id recorded as lineage; the leaf's parent was trained here.
         assert record["loads"][0] == ancestor.model_stem
         assert record["saved"][0] == (2, ancestor.model_stem, "initialize_next_stage")
         assert record["parent_run_ids"] == [(2, "trunk-run-id"), (3, None)]
         # The reuse left a record in this run, never a checkpoint copy.
-        assert [(run_dir, a.stage_id) for run_dir, a in record["ancestors"]] == [(tmp_path, "stance")]
+        assert [(run_dir, a.stage_id) for run_dir, a in record["ancestors"]] == [(tmp_path, "hold")]
         not_reused = [r for r in caplog.records if r.message.startswith("Not reusing")]
         assert [r.levelno for r in not_reused] == [logging.WARNING, logging.INFO]
-        assert "'locomotion'" in not_reused[0].message and "no gate_verdict.json" in not_reused[0].message
+        assert "'locomote'" in not_reused[0].message and "no gate_verdict.json" in not_reused[0].message
         assert "'behavior'" in not_reused[1].message and "it is this run's target" in not_reused[1].message
 
     def test_trunk_from_auto_selects_the_trunk_among_the_run_siblings(self, tmp_path, monkeypatch, caplog):
@@ -1304,7 +1305,7 @@ class TestTrainCurriculumWalksTheManifest:
             candidate = TrunkCandidate(run_dir=trunk, run_id="trunk-run-id", covered=(ancestor,), refusal=None)
             return TrunkSelection(
                 log_dir=Path(log_dir),
-                considered=("stance", "locomotion"),
+                considered=("hold", "locomote"),
                 candidates=(candidate,),
                 selected=candidate,
                 support=(),
@@ -1315,7 +1316,7 @@ class TestTrainCurriculumWalksTheManifest:
 
         def find_ancestor(run_dir, *, entry, **kwargs):
             assert Path(run_dir) == trunk, "the selected run is the trunk the loop consults"
-            if entry.id == "stance":
+            if entry.id == "hold":
                 return ancestor
             raise AncestorReuseError(f"{entry.id}: no gate_verdict.json in the trunk")
 
@@ -1334,12 +1335,12 @@ class TestTrainCurriculumWalksTheManifest:
         assert [Path(path).resolve() for path in asked[0]["exclude"]] == [run_dir.resolve()]
         assert asked[0]["model_id"] == VELOCIRAPTOR_MONGOLIENSIS and asked[0]["retrain_from"] is None
         assert asked[0]["algorithm"] == "ppo", "a SAC sibling never trunks a PPO curriculum"
-        assert [entry.id for entry in asked[0]["chain"]] == ["stance", "locomotion", "behavior"]
+        assert [entry.id for entry in asked[0]["chain"]] == ["hold", "locomote", "behavior"]
         assert asked[0]["plant_identity"] is not None
         # From here on the run behaves as with --trunk-from <that run>.
         assert [stage for stage, _, _ in record["saved"]] == [2, 3]
         assert record["parent_run_ids"] == [(2, "trunk-run-id"), (3, None)]
-        assert [(directory, a.stage_id) for directory, a in record["ancestors"]] == [(run_dir, "stance")]
+        assert [(directory, a.stage_id) for directory, a in record["ancestors"]] == [(run_dir, "hold")]
 
     def test_trunk_from_auto_with_no_usable_sibling_trains_every_node(self, tmp_path, monkeypatch, caplog):
         from environments.shared import ancestors as ancestors_module
@@ -1350,7 +1351,7 @@ class TestTrainCurriculumWalksTheManifest:
             "select_trunk",
             lambda log_dir, **kwargs: TrunkSelection(
                 log_dir=Path(log_dir),
-                considered=("stance", "locomotion"),
+                considered=("hold", "locomote"),
                 candidates=(),
                 selected=None,
                 support=(),
@@ -1381,60 +1382,59 @@ class TestTrainCurriculumWalksTheManifest:
 
         def find_ancestor(run_dir, *, entry, **kwargs):
             asked.append(entry.id)
-            raise AncestorReuseError("stance: gate_verdict.json records a FAILED gate")
+            raise AncestorReuseError("hold: gate_verdict.json records a FAILED gate")
 
         record = self._run(
             VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, trunk_from=trunk, find_ancestor=find_ancestor
         )
 
-        assert asked == ["stance"]
+        assert asked == ["hold"]
         assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
         assert record["parent_run_ids"] == [(1, None), (2, None), (3, None)]
         assert record["ancestors"] == []
         not_reused = [r for r in caplog.records if r.message.startswith("Not reusing")]
         assert [r.levelno for r in not_reused] == [logging.WARNING, logging.INFO, logging.INFO]
-        assert "'stance'" in not_reused[0].message and "FAILED gate" in not_reused[0].message
+        assert "'hold'" in not_reused[0].message and "FAILED gate" in not_reused[0].message
         assert (
-            "'locomotion'" in not_reused[1].message
-            and "parent 'stance' was trained in this run" in not_reused[1].message
+            "'locomote'" in not_reused[1].message and "parent 'hold' was trained in this run" in not_reused[1].message
         )
         assert "'behavior'" in not_reused[2].message and "it is this run's target" in not_reused[2].message
 
     def test_trunk_from_reuses_the_whole_chain_but_never_the_target(self, tmp_path, monkeypatch, caplog):
-        """A run's target is what it exists to certify: with stance and walk both certified in the
-        trunk, the leaf is still trained here, on the reused walk, with the trunk as its lineage.  An
+        """A run's target is what it exists to certify: with hold and locomote both certified in the
+        trunk, the leaf is still trained here, on the reused locomote stage, with the trunk as its lineage.  An
         earlier run's certified leaf is that run's deliverable, published from there."""
         trunk = tmp_path / "trunk-run"
-        stance = self._certified_ancestor(trunk, "stance", "1", model_sha256="a" * 64)
-        locomotion = self._certified_ancestor(trunk, "locomotion", "2", model_sha256="b" * 64)
+        stance = self._certified_ancestor(trunk, "hold", "1", model_sha256="a" * 64)
+        locomotion = self._certified_ancestor(trunk, "locomote", "2", model_sha256="b" * 64)
         asked: list[tuple[str, str | None]] = []
 
         def find_ancestor(run_dir, *, entry, parent_model_sha256, **kwargs):
             asked.append((entry.id, parent_model_sha256))
-            return {"stance": stance, "locomotion": locomotion}[entry.id]
+            return {"hold": stance, "locomote": locomotion}[entry.id]
 
         record = self._run(
             VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, trunk_from=trunk, find_ancestor=find_ancestor
         )
 
         # Root-first, each child checked against the digest its parent resolved to.
-        assert asked == [("stance", None), ("locomotion", stance.model_sha256)]
+        assert asked == [("hold", None), ("locomote", stance.model_sha256)]
         assert [stage for stage, _, _ in record["saved"]] == [3]
         assert [v["stage_id"] for v in record["verdicts"]] == ["behavior"]
         assert record["loads"] == [locomotion.model_stem]
         assert record["saved"] == [(3, locomotion.model_stem, "initialize_next_stage")]
         assert record["parent_run_ids"] == [(3, "trunk-run-id")]
-        assert [a.stage_id for _, a in record["ancestors"]] == ["stance", "locomotion"]
+        assert [a.stage_id for _, a in record["ancestors"]] == ["hold", "locomote"]
         target = [r for r in caplog.records if r.message.startswith("Not reusing 'behavior'")]
         assert len(target) == 1 and target[0].levelno == logging.INFO
         assert "it is this run's target" in target[0].message
 
     def test_trunk_from_a_middle_run_reuses_stance_from_the_original_run(self, tmp_path, monkeypatch, caplog):
-        """Decision D-A23: a run that itself reused stance holds only ``ancestors/stance/``, and the real
+        """Decision D-A23: a run that itself reused hold holds only ``ancestors/hold/``, and the real
         rule, which the curriculum asks to follow records (``follow_records=True`` — the trunk is
-        another run by construction), follows that record to the run that certified stance.  The curriculum passes the middle
-        run and receives the ORIGINAL: it is what is recorded as this run's ancestor and what walk's
-        ``parent_run_id`` names; walk, which the middle run neither trained nor reused, is trained
+        another run by construction), follows that record to the run that certified hold.  The curriculum passes the middle
+        run and receives the ORIGINAL: it is what is recorded as this run's ancestor and what locomote's
+        ``parent_run_id`` names; locomote, which the middle run neither trained nor reused, is trained
         here, and the leaf is the target."""
         from environments.shared.ancestors import find_certified_ancestor, record_ancestor
         from environments.shared.config import load_all_stages
@@ -1446,10 +1446,10 @@ class TestTrainCurriculumWalksTheManifest:
         plant = make_plant_identity()
         original = tmp_path / "logs" / "original-run"
         original.mkdir(parents=True)
-        # The trunk's stance was judged under the run's own velociraptor stance
+        # The trunk's hold was judged under the run's own velociraptor hold
         # block, so rule 7 (D-A22) matches the gate this run declares.  The block
         # is served as it was recorded before 2026-11-06 moved it to the six-heading
-        # certificate (stance_quality/v2 with the report-only heading probe):
+        # certificate (hold_quality/v2 with the report-only heading probe):
         # build_trunk_run writes a v2 report, and this test is about following the
         # middle run's record, not about the kind.
         configs = load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)
@@ -1465,7 +1465,7 @@ class TestTrainCurriculumWalksTheManifest:
             find_certified_ancestor(
                 original,
                 model_id=VELOCIRAPTOR_MONGOLIENSIS,
-                entry=load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).by_id("stance"),
+                entry=load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).by_id("hold"),
                 current_task_sha256=STANCE_TASK,
                 plant_identity=plant,
                 current_gate_config=stance_curriculum,
@@ -1489,14 +1489,14 @@ class TestTrainCurriculumWalksTheManifest:
         assert record["parent_run_ids"] == [(2, "original-run"), (3, None)]
         assert record["loads"][0] == str(stance_dir / "models" / "robust_best_model")
         [(child_dir, ancestor)] = record["ancestors"]
-        assert child_dir == tmp_path / "logs" / "child-run" and ancestor.stage_id == "stance"
+        assert child_dir == tmp_path / "logs" / "child-run" and ancestor.stage_id == "hold"
         assert ancestor.run_id == "original-run" and ancestor.source_run_dir == original
         assert ancestor.stage_dir == stance_dir and ancestor.via == (middle,)
         followed = [r for r in caplog.records if r.message.startswith("Following the ancestor record")]
         assert len(followed) == 1 and str(middle) in followed[0].message and str(original) in followed[0].message
         # The D-A21 ignored-edit warning (the fixture records no algorithm
         # block) and the reuse line both name the ORIGINAL run, never the middle.
-        reused = [r for r in caplog.records if r.message.startswith("Reusing certified 'stance' from run original-run")]
+        reused = [r for r in caplog.records if r.message.startswith("Reusing certified 'hold' from run original-run")]
         # So does the heading-probe warning: the served block declares the probe and the fixture rolled none.
         probe = [r for r in reused if "whose heading probe warns" in r.message]
         assert probe and all(r.levelno == logging.WARNING for r in probe)
@@ -1505,15 +1505,13 @@ class TestTrainCurriculumWalksTheManifest:
         assert not [r for r in caplog.records if "from run middle-run" in r.message]
         not_reused = [r for r in caplog.records if r.message.startswith("Not reusing")]
         assert [r.levelno for r in not_reused] == [logging.WARNING, logging.INFO]
-        assert (
-            "'locomotion'" in not_reused[0].message and "no stage directory for 'locomotion'" in not_reused[0].message
-        )
-        assert "ancestors/locomotion/ancestor.json to follow" in not_reused[0].message
+        assert "'locomote'" in not_reused[0].message and "no stage directory for 'locomote'" in not_reused[0].message
+        assert "ancestors/locomote/ancestor.json to follow" in not_reused[0].message
         assert "'behavior'" in not_reused[1].message and "it is this run's target" in not_reused[1].message
 
     def test_a_reused_child_needs_its_parent_resolved_first(self, tmp_path, monkeypatch, caplog):
-        """The parent check precedes reuse: with locomotion's edge pointing at the never-certified
-        recovery node, the trunk is not even consulted for locomotion — a certified walk from
+        """The parent check precedes reuse: with locomote's edge pointing at the never-certified
+        recover node, the trunk is not even consulted for locomote — a certified locomote stage from
         anywhere is worth nothing on top of a parent this run does not have."""
         from environments.shared.ancestors import AncestorReuseError
 
@@ -1528,13 +1526,13 @@ class TestTrainCurriculumWalksTheManifest:
             tmp_path, monkeypatch, caplog, trunk_from=trunk, find_ancestor=find_ancestor
         )
 
-        assert asked == ["stance"]
+        assert asked == ["hold"]
         assert [stage for stage, _, _ in record["saved"]] == [1]
-        skipped = [r for r in caplog.records if "Skipping 'locomotion'" in r.message]
-        assert len(skipped) == 1 and "declared parent 'recovery' has no certified checkpoint" in skipped[0].message
+        skipped = [r for r in caplog.records if "Skipping 'locomote'" in r.message]
+        assert len(skipped) == 1 and "declared parent 'recover' has no certified checkpoint" in skipped[0].message
 
     def _run_with_recovery_edge(self, tmp_path, monkeypatch, caplog, **run_kwargs):
-        """The trex curriculum with locomotion's edge retargeted at the non-advancing recovery node."""
+        """The trex curriculum with locomote's edge retargeted at the non-advancing recover node."""
         import shutil
 
         from environments.shared import config as config_module
@@ -1544,24 +1542,24 @@ class TestTrainCurriculumWalksTheManifest:
         shutil.copytree(TYRANNOSAURUS_REX.path(stage_manifest._CONFIGS_DIR), TYRANNOSAURUS_REX.path(configs))
         manifest_path = TYRANNOSAURUS_REX.path(configs) / "stages.toml"
         lines = manifest_path.read_text(encoding="utf-8").splitlines()
-        marker = 'warm_start_from = "stance"       # the 2026-08-23 lineage rule'
+        marker = 'warm_start_from = "hold"         # the 2026-08-23 lineage rule'
         (index,) = [i for i, line in enumerate(lines) if line.startswith(marker)]
-        lines[index] = 'warm_start_from = "recovery"'
+        lines[index] = 'warm_start_from = "recover"'
         manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
         monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs)
         return self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, **run_kwargs)
 
     def test_a_node_whose_parent_has_no_certified_checkpoint_stops_the_curriculum(self, tmp_path, monkeypatch, caplog):
-        """Nothing is trained from scratch silently: with locomotion's edge pointing at the
-        non-advancing recovery node (plan A2), the CLI curriculum stops after stance and says why."""
+        """Nothing is trained from scratch silently: with locomote's edge pointing at the
+        non-advancing recover node (plan A2), the CLI curriculum stops after hold and says why."""
         record = self._run_with_recovery_edge(tmp_path, monkeypatch, caplog)
 
         assert [stage for stage, _, _ in record["saved"]] == [1]
-        assert [v["stage_id"] for v in record["verdicts"]] == ["stance"]
-        skipped = [r for r in caplog.records if "Skipping 'locomotion'" in r.message]
+        assert [v["stage_id"] for v in record["verdicts"]] == ["hold"]
+        skipped = [r for r in caplog.records if "Skipping 'locomote'" in r.message]
         assert len(skipped) == 1 and skipped[0].levelno == logging.WARNING
-        assert "declared parent 'recovery' has no certified checkpoint" in skipped[0].message
+        assert "declared parent 'recover' has no certified checkpoint" in skipped[0].message
         assert record["loads"] == [None]
 
     def test_tyrannosaurus_rex_visits_the_advancing_stages_in_manifest_order_and_logs_the_skip(
@@ -1574,19 +1572,19 @@ class TestTrainCurriculumWalksTheManifest:
         manifest = load_stage_manifest(TYRANNOSAURUS_REX)
         assert [stage for stage, _, _ in record["saved"]] == [entry.reference for entry in manifest.advancing_stages]
         assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
-        skips = [r for r in caplog.records if "Skipping non-advancing stage 'recovery'" in r.message]
+        skips = [r for r in caplog.records if "Skipping non-advancing stage 'recover'" in r.message]
         assert len(skips) == 1 and skips[0].levelno == logging.WARNING
-        assert "train --stage recovery" in skips[0].message
+        assert "train --stage recover" in skips[0].message
         # Shaping is keyed on the node's declared EDGE (BEHAVIOR_RECIPES_PLAN
-        # §4.2), never on its position: stance is a root, locomotion (legacy
-        # 2, position 3) enters from stance and behavior from locomotion.
-        assert record["parents"] == [None, "stance", "locomotion"]
+        # §4.2), never on its position: hold is a root, locomote (legacy
+        # 2, position 3) enters from hold and behavior from locomote.
+        assert record["parents"] == [None, "hold", "locomote"]
 
     def test_the_handoff_skips_over_the_non_advancing_stage(self, tmp_path, monkeypatch, caplog):
         record = self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog)
 
-        stance_final = str(tmp_path / "01_stance" / "models" / "stage1_final")
-        locomotion_final = str(tmp_path / "03_locomotion" / "models" / "stage2_final")
+        stance_final = str(tmp_path / "01_hold" / "models" / "stage1_final")
+        locomotion_final = str(tmp_path / "03_locomote" / "models" / "stage2_final")
         assert record["loads"] == [None, stance_final, locomotion_final]
         # And the lineage the next stage's config records is that same handoff.
         assert record["saved"] == [
@@ -1600,7 +1598,7 @@ class TestTrainCurriculumWalksTheManifest:
 
         assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
         # The v2 file declares the edges the synthesizer used to derive.
-        assert record["parents"] == [None, "stance", "locomotion"]
+        assert record["parents"] == [None, "hold", "locomote"]
         assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
 
     def test_every_trained_node_is_seeded_and_records_its_duration(self, tmp_path, monkeypatch, caplog):
@@ -1609,27 +1607,27 @@ class TestTrainCurriculumWalksTheManifest:
         record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog)
 
         assert record["seeds"] == [1, 1, 1]
-        assert [name for name, _ in record["durations"]] == ["01_stance", "02_locomotion", "03_behavior"]
+        assert [name for name, _ in record["durations"]] == ["01_hold", "02_locomote", "03_behavior"]
         assert all(seconds >= 0.0 for _, seconds in record["durations"])
 
     def test_every_trained_node_records_the_managers_verdict(self, tmp_path, monkeypatch, caplog):
         """Decision D-A5: the in-training verdict is written per node, hash-bound to its handoff.  The
-        velociraptor stance declares the six-heading certificate since 2026-11-06 (``stance_quality/v2`` from D-D25),
+        velociraptor hold declares the six-heading certificate since 2026-11-06 (``hold_quality/v2`` from D-D25),
         so its verdict is the post-training judge's (stubbed by ``_run``) and the other two nodes' the manager's."""
         from environments.shared.train_base import CURRICULUM_MANAGER_JUDGED_BY, STANCE_HEADING_POST_TRAINING_JUDGED_BY
 
         record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog)
 
-        assert [v["stage_id"] for v in record["verdicts"]] == ["stance", "locomotion", "behavior"]
+        assert [v["stage_id"] for v in record["verdicts"]] == ["hold", "locomote", "behavior"]
         for verdict in record["verdicts"]:
             assert verdict["passed"] is True and verdict["failures"] == []
             expected = (
                 STANCE_HEADING_POST_TRAINING_JUDGED_BY
-                if verdict["stage_id"] == "stance"
+                if verdict["stage_id"] == "hold"
                 else CURRICULUM_MANAGER_JUDGED_BY
             )
             assert verdict["judged_by"] == expected
-            assert verdict["stage_dir"].name in {"01_stance", "02_locomotion", "03_behavior"}
+            assert verdict["stage_dir"].name in {"01_hold", "02_locomote", "03_behavior"}
             assert verdict["checkpoint"].suffix == ".zip" and verdict["normalization"].suffix == ".pkl"
 
     def test_every_node_derives_its_task_through_the_stage_helper(self, tmp_path, monkeypatch, caplog):
@@ -1665,8 +1663,8 @@ class TestTrainCurriculumWalksTheManifest:
             assert kwargs["plant_identity"] is plant
 
     def test_the_walk_records_the_floor_truth_result_into_the_verdict_it_writes(self, tmp_path, monkeypatch, caplog):
-        """train_curriculum passes stage_result= to write_gate_verdict for the floor-truth stance (the Tyrannosaurus
-        rex stance's six-heading certificate since D-D32; stubbed by ``_run``) and None for every other kind: the
+        """train_curriculum passes stage_result= to write_gate_verdict for the floor-truth hold (the Tyrannosaurus
+        rex hold's six-heading certificate since D-D32; stubbed by ``_run``) and None for every other kind: the
         wiring, not only the helper, is pinned. The in-training task_success/v1 record left with the gate (decision
         D-D59)."""
         from environments.shared import train_base
@@ -1679,13 +1677,13 @@ class TestTrainCurriculumWalksTheManifest:
         record = self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, eval_panel=eval_panel)
 
         by_id = {verdict["stage_id"]: verdict for verdict in record["verdicts"]}
-        assert by_id["stance"]["stage_result"] == {
+        assert by_id["hold"]["stage_result"] == {
             "stage": 1,
-            "gate_kind": "stance_quality_heading/v1",
+            "gate_kind": "hold_quality_heading/v1",
             "gate_passed": True,
         }
-        assert by_id["stance"]["judged_by"] == "train_base.train_curriculum/stance_heading_report"
-        assert by_id["locomotion"]["stage_result"] is None
+        assert by_id["hold"]["judged_by"] == "train_base.train_curriculum/stance_heading_report"
+        assert by_id["locomote"]["stage_result"] is None
         assert by_id["behavior"]["stage_result"] is None
 
     def test_a_node_declaring_the_retired_task_success_gate_is_refused_naming_the_decision(
@@ -1719,26 +1717,26 @@ class TestTrainCurriculumWalksTheManifest:
         assert [stage for stage, _, _ in record["saved"]] == [1]
         assert record["verdicts"] == []
         # The interrupted node was saved, so its duration is recorded, as train() records an interrupted stage's.
-        assert [name for name, _ in record["durations"]] == ["01_stance"]
+        assert [name for name, _ in record["durations"]] == ["01_hold"]
         assert [r for r in caplog.records if "no gate verdict recorded" in r.message]
 
     def test_retrain_from_covers_the_node_and_its_descendants_but_not_its_ancestors(
         self, tmp_path, monkeypatch, caplog
     ):
-        """Decision D-A19: ``--retrain-from locomotion`` against a trunk certifying stance AND
-        locomotion reuses stance (strictly above the named node), consults the trunk for nothing
-        else, and trains locomotion and behavior here — locomotion on the reused stance with the
-        trunk's run id as lineage, behavior on the locomotion trained here.  The retrain line is
+        """Decision D-A19: ``--retrain-from locomote`` against a trunk certifying hold AND
+        locomote reuses hold (strictly above the named node), consults the trunk for nothing
+        else, and trains locomote and behavior here — locomote on the reused hold with the
+        trunk's run id as lineage, behavior on the locomote trained here.  The retrain line is
         the INFO reason for both covered nodes (checked before the target and parent-trained-here
         branches)."""
         trunk = tmp_path / "trunk-run"
-        stance = self._certified_ancestor(trunk, "stance", "1", model_sha256="a" * 64)
-        locomotion = self._certified_ancestor(trunk, "locomotion", "2", model_sha256="b" * 64)
+        stance = self._certified_ancestor(trunk, "hold", "1", model_sha256="a" * 64)
+        locomotion = self._certified_ancestor(trunk, "locomote", "2", model_sha256="b" * 64)
         asked: list[tuple[str, str | None]] = []
 
         def find_ancestor(run_dir, *, entry, parent_model_sha256, **kwargs):
             asked.append((entry.id, parent_model_sha256))
-            return {"stance": stance, "locomotion": locomotion}[entry.id]
+            return {"hold": stance, "locomote": locomotion}[entry.id]
 
         record = self._run(
             VELOCIRAPTOR_MONGOLIENSIS,
@@ -1747,25 +1745,25 @@ class TestTrainCurriculumWalksTheManifest:
             caplog,
             trunk_from=trunk,
             find_ancestor=find_ancestor,
-            retrain_from="locomotion",
+            retrain_from="locomote",
         )
 
-        assert asked == [("stance", None)]
+        assert asked == [("hold", None)]
         assert [stage for stage, _, _ in record["saved"]] == [2, 3]
-        assert [v["stage_id"] for v in record["verdicts"]] == ["locomotion", "behavior"]
+        assert [v["stage_id"] for v in record["verdicts"]] == ["locomote", "behavior"]
         assert record["saved"][0] == (2, stance.model_stem, "initialize_next_stage")
         assert record["parent_run_ids"] == [(2, "trunk-run-id"), (3, None)]
-        assert [a.stage_id for _, a in record["ancestors"]] == ["stance"]
+        assert [a.stage_id for _, a in record["ancestors"]] == ["hold"]
         not_reused = [r for r in caplog.records if r.message.startswith("Not reusing")]
         assert [(r.levelno, r.message) for r in not_reused] == [
             (
                 logging.INFO,
-                f"Not reusing 'locomotion' from --trunk-from {trunk}: --retrain-from 'locomotion' covers it. "
+                f"Not reusing 'locomote' from --trunk-from {trunk}: --retrain-from 'locomote' covers it. "
                 "Training it here.",
             ),
             (
                 logging.INFO,
-                f"Not reusing 'behavior' from --trunk-from {trunk}: --retrain-from 'locomotion' covers it. "
+                f"Not reusing 'behavior' from --trunk-from {trunk}: --retrain-from 'locomote' covers it. "
                 "Training it here.",
             ),
         ]
@@ -1773,7 +1771,7 @@ class TestTrainCurriculumWalksTheManifest:
     def test_retrain_from_accepts_a_legacy_number_and_naming_the_root_reuses_nothing(
         self, tmp_path, monkeypatch, caplog
     ):
-        """The knob resolves through the manifest like ``--stage``: legacy 1 is stance, the root,
+        """The knob resolves through the manifest like ``--stage``: legacy 1 is hold, the root,
         so nothing above it exists to reuse and the trunk is never consulted."""
         trunk = tmp_path / "trunk-run"
         asked: list[str] = []
@@ -1796,13 +1794,13 @@ class TestTrainCurriculumWalksTheManifest:
         assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
         assert record["parent_run_ids"] == [(1, None), (2, None), (3, None)]
         assert record["ancestors"] == []
-        covered = [r for r in caplog.records if "--retrain-from 'stance' covers it" in r.message]
+        covered = [r for r in caplog.records if "--retrain-from 'hold' covers it" in r.message]
         assert [r.levelno for r in covered] == [logging.INFO] * 3
 
     @pytest.mark.parametrize(
         ("retrain_from", "match"),
         [
-            ("recovery", "non-advancing stage 'recovery'"),
+            ("recover", "non-advancing stage 'recover'"),
             ("no_such_node", "not a stage of tyrannosaurus_rex/anatomical"),
             (7, "not a stage of tyrannosaurus_rex/anatomical"),
         ],
@@ -1810,7 +1808,7 @@ class TestTrainCurriculumWalksTheManifest:
     def test_an_unknown_or_non_advancing_retrain_from_raises_before_any_directory_is_written(
         self, tmp_path, monkeypatch, caplog, retrain_from, match
     ):
-        """A retrain-from that the curriculum cannot walk (trex's non-advancing recovery, an unknown
+        """A retrain-from that the curriculum cannot walk (trex's non-advancing recover node, an unknown
         id, an unknown legacy number) is a ValueError naming the advancing ids, raised before the run
         directory exists — a typo leaves no footprint."""
         run_dir = tmp_path / "fresh-run"
@@ -1826,7 +1824,7 @@ class TestTrainCurriculumWalksTheManifest:
                 output_dir=run_dir,
             )
 
-        assert "['stance', 'locomotion', 'behavior']" in str(excinfo.value)
+        assert "['hold', 'locomote', 'behavior']" in str(excinfo.value)
         assert not run_dir.exists()
 
     # -- decision D-A24: ``target`` walks the target's chain -----------------
@@ -1846,30 +1844,30 @@ class TestTrainCurriculumWalksTheManifest:
         }
 
     def test_target_walk_trains_stance_and_locomotion_only(self, tmp_path, monkeypatch, caplog):
-        """Decision D-A24: ``target="walk"`` walks walk's chain — stance, locomotion — and stops:
+        """Decision D-A24: ``target="locomote"`` walks locomote's chain — hold, locomote — and stops:
         both are trained and judged, no third stage directory exists, behavior is skipped with a
         line naming the target, and the banner names the chain.  The manager is still keyed over
         the FULL advancing ladder (3 stages) and is advanced once per node that passed, never past
-        the target, so a walk-only run leaves it at stage 2 mid-ladder: ``is_final_stage`` False,
+        the target, so a locomote-only run leaves it at stage 2 mid-ladder: ``is_final_stage`` False,
         one more ``advance()`` legal (to 3), a second one a RuntimeError — the semantics the loop
         relies on, pinned here."""
-        record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target="walk")
+        record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target="locomote")
 
         assert [stage for stage, _, _ in record["saved"]] == [1, 2]
-        assert record["loads"] == [None, str(tmp_path / "01_stance" / "models" / "stage1_final")]
-        assert record["parents"] == [None, "stance"]
-        assert [v["stage_id"] for v in record["verdicts"]] == ["stance", "locomotion"]
+        assert record["loads"] == [None, str(tmp_path / "01_hold" / "models" / "stage1_final")]
+        assert record["parents"] == [None, "hold"]
+        assert [v["stage_id"] for v in record["verdicts"]] == ["hold", "locomote"]
         assert all(v["passed"] for v in record["verdicts"])
-        assert sorted(p.name for p in tmp_path.iterdir() if p.is_dir()) == ["01_stance", "02_locomotion"]
+        assert sorted(p.name for p in tmp_path.iterdir() if p.is_dir()) == ["01_hold", "02_locomote"]
         banner = [r for r in caplog.records if r.message.startswith("Starting automated curriculum training")]
         assert len(banner) == 1 and banner[0].message.endswith(
-            "(target 'locomotion', its chain in manifest order): stance -> locomotion"
+            "(target 'locomote', its chain in manifest order): hold -> locomote"
         )
         skipped = [r for r in caplog.records if r.message.startswith("Skipping advancing stage 'behavior'")]
         assert len(skipped) == 1 and skipped[0].levelno == logging.INFO
-        assert "target 'locomotion' (stance -> locomotion)" in skipped[0].message
+        assert "target 'locomote' (hold -> locomote)" in skipped[0].message
         assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
-        # The manager: full ladder, advanced exactly once (stance -> 2), left mid-ladder.
+        # The manager: full ladder, advanced exactly once (hold -> 2), left mid-ladder.
         [manager] = record["managers"]
         assert manager.total_stages == 3 and manager.current_stage == 2 and not manager.is_final_stage
         assert [r.message for r in caplog.records if r.message.startswith("Auto-advanced")] == [
@@ -1880,17 +1878,17 @@ class TestTrainCurriculumWalksTheManifest:
             manager.advance()
 
     def test_target_walk_never_reuses_locomotion_from_a_trunk(self, tmp_path, monkeypatch, caplog):
-        """The target-is-never-reused rule (D-A18) follows the target: with a trunk certifying stance
-        AND locomotion, ``target="walk"`` reuses stance and trains locomotion here as the target,
-        with the trunk as its lineage; the trunk is never consulted for locomotion or behavior."""
+        """The target-is-never-reused rule (D-A18) follows the target: with a trunk certifying hold
+        AND locomote, ``target="locomote"`` reuses hold and trains locomote here as the target,
+        with the trunk as its lineage; the trunk is never consulted for locomote or behavior."""
         trunk = tmp_path / "trunk-run"
-        stance = self._certified_ancestor(trunk, "stance", "1", model_sha256="a" * 64)
-        locomotion = self._certified_ancestor(trunk, "locomotion", "2", model_sha256="b" * 64)
+        stance = self._certified_ancestor(trunk, "hold", "1", model_sha256="a" * 64)
+        locomotion = self._certified_ancestor(trunk, "locomote", "2", model_sha256="b" * 64)
         asked: list[tuple[str, str | None]] = []
 
         def find_ancestor(run_dir, *, entry, parent_model_sha256, **kwargs):
             asked.append((entry.id, parent_model_sha256))
-            return {"stance": stance, "locomotion": locomotion}[entry.id]
+            return {"hold": stance, "locomote": locomotion}[entry.id]
 
         record = self._run(
             VELOCIRAPTOR_MONGOLIENSIS,
@@ -1899,17 +1897,17 @@ class TestTrainCurriculumWalksTheManifest:
             caplog,
             trunk_from=trunk,
             find_ancestor=find_ancestor,
-            target="walk",
+            target="locomote",
         )
 
-        assert asked == [("stance", None)]
+        assert asked == [("hold", None)]
         assert record["saved"] == [(2, stance.model_stem, "initialize_next_stage")]
-        assert [v["stage_id"] for v in record["verdicts"]] == ["locomotion"]
+        assert [v["stage_id"] for v in record["verdicts"]] == ["locomote"]
         assert record["parent_run_ids"] == [(2, "trunk-run-id")]
-        assert [a.stage_id for _, a in record["ancestors"]] == ["stance"]
+        assert [a.stage_id for _, a in record["ancestors"]] == ["hold"]
         not_reused = [r for r in caplog.records if r.message.startswith("Not reusing")]
         assert len(not_reused) == 1 and not_reused[0].levelno == logging.INFO
-        assert not_reused[0].message.startswith("Not reusing 'locomotion'")
+        assert not_reused[0].message.startswith("Not reusing 'locomote'")
         assert "it is this run's target" in not_reused[0].message
         [manager] = record["managers"]
         assert manager.current_stage == 2
@@ -1918,8 +1916,11 @@ class TestTrainCurriculumWalksTheManifest:
         self, tmp_path, monkeypatch, caplog
     ):
         """The fixture leaf's label, ``"behavior"`` (the deliverable's id) and ``3`` (its legacy number)
-        each walk exactly what the default walks; ``"locomotion"`` and ``2`` walk exactly what ``"walk"``
-        walks.  The record projections compare with run directories factored out."""
+        each walk exactly what the default walks; ``"locomote"``, the locomote node's label and, since decision D-D82,
+        its id alike, and ``2`` walk exactly the same chain.  The record projections compare with run directories
+        factored out."""
+        from environments.shared.stage_manifest import load_stage_manifest
+
         walks = {}
         for name, target in (
             ("default", None),
@@ -1936,59 +1937,65 @@ class TestTrainCurriculumWalksTheManifest:
         assert [stage for stage, _, _ in walks["default"]["saved"]] == [1, 2, 3]
         banners = [r.message for r in caplog.records if r.message.startswith("Starting automated")]
         assert len(banners) == 4 and all(
-            b.endswith("(target 'behavior', its chain in manifest order): stance -> locomotion -> behavior")
+            b.endswith("(target 'behavior', its chain in manifest order): hold -> locomote -> behavior")
             for b in banners
         )
         assert not [r for r in caplog.records if r.message.startswith("Skipping advancing stage")]
 
         caplog.clear()
-        for name, target in (("walk", "walk"), ("locomotion", "locomotion"), ("two", 2)):
+        # The label as the manifest declares it, the stage id and the legacy number (one name for the first two
+        # since decision D-D82).
+        label = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).by_id("locomote").recipe
+        assert label == "locomote"
+        for name, target in (("label", label), ("id", "locomote"), ("two", 2)):
             run_dir = tmp_path / name
             record = self._run(
                 VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, output_dir=run_dir, target=target
             )
             walks[name] = self._walk(record, run_dir)
-        assert walks["locomotion"] == walks["two"] == walks["walk"]
-        assert [stage for stage, _, _ in walks["walk"]["saved"]] == [1, 2]
+        assert walks["id"] == walks["two"] == walks["label"]
+        assert [stage for stage, _, _ in walks["label"]["saved"]] == [1, 2]
         assert len([r for r in caplog.records if r.message.startswith("Skipping advancing stage 'behavior'")]) == 3
 
     def test_target_stance_on_the_tyrannosaurus_rex_walks_stance_alone_like_its_legacy_number(
         self, tmp_path, monkeypatch, caplog
     ):
-        """Decisions D-D35 and D-D38: ``stance`` is the stance node's id and its recipe label on every
-        model, the T-Rex included (D-D35 made the label, then ``stand``, the stance node there; before
-        it this run was refused), so ``target="stance"`` walks exactly what ``1`` walks: stance alone,
-        the manager never advanced."""
+        """Decisions D-D35, D-D38 and D-D82: ``hold`` is the hold node's id and its recipe label on every
+        model, the T-Rex included (D-D35 made the label, then ``stand``, the node there, D-D38 renamed it
+        ``stance`` and D-D82 ``hold``; before D-D35 this run was refused), so ``target="hold"`` walks exactly what
+        ``1`` walks: hold alone, the manager never advanced."""
         walks = {}
-        for name, target in (("stance", "stance"), ("one", 1)):
+        for name, target in (("hold", "hold"), ("one", 1)):
             run_dir = tmp_path / name
             record = self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, output_dir=run_dir, target=target)
             walks[name] = self._walk(record, run_dir)
-            assert [v["stage_id"] for v in record["verdicts"]] == ["stance"]
-            assert sorted(p.name for p in run_dir.iterdir() if p.is_dir()) == ["01_stance"]
-        assert walks["stance"] == walks["one"]
-        assert [stage for stage, _, _ in walks["stance"]["saved"]] == [1]
+            assert [v["stage_id"] for v in record["verdicts"]] == ["hold"]
+            assert sorted(p.name for p in run_dir.iterdir() if p.is_dir()) == ["01_hold"]
+        assert walks["hold"] == walks["one"]
+        assert [stage for stage, _, _ in walks["hold"]["saved"]] == [1]
 
     def test_target_stand_raises_naming_stance_before_any_directory_is_written(self, tmp_path, monkeypatch, caplog):
-        """Decision D-D38: ``stand``, the stance label until then, is retired, not an alias:
-        ``target="stand"`` raises the pointer to ``stance`` and leaves no footprint."""
+        """Decisions D-D38 and D-D82: ``stand``, the label of the stage now named ``hold`` until D-D38, is retired,
+        not an alias: ``target="stand"`` raises the one-hop pointer to ``hold``, with its history through
+        ``stance``, and leaves no footprint."""
         run_dir = tmp_path / "fresh-run"
         with pytest.raises(ValueError) as excinfo:
             self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, output_dir=run_dir, target="stand")
         assert str(excinfo.value) == (
             "target 'stand' does not name a behavior of tyrannosaurus_rex/anatomical: "
             "tyrannosaurus_rex/anatomical has no behavior 'stand': "
-            "'stand' was renamed to 'stance' (decision D-D38); use 'stance'"
+            "'stand' was renamed to 'stance' (decision D-D38) and 'stance' to 'hold' (decision D-D82); use 'hold'"
         )
         assert not run_dir.exists()
 
-    @pytest.mark.parametrize("target", ["recover", "recovery"])
+    @pytest.mark.parametrize("target", ["recover"])
     def test_a_target_whose_chain_runs_through_a_non_advancing_stage_raises_before_any_directory_is_written(
         self, tmp_path, monkeypatch, caplog, target
     ):
-        """On T-Rex ``recover`` resolves to recovery (the label's only deliverable, decision D-D35) and
-        ``recovery`` names it outright; either chain is stance -> recovery, which the integer-keyed manager
-        cannot judge.
+        """On T-Rex ``recover`` is the label of the recover node (its only deliverable, decision D-D35) and, since
+        decision D-D82, its id, so the label and the id are one target (``recovery``, the id until then, is
+        refused: test_a_target_named_by_a_d_d82_retired_name_raises_its_pointer_before_any_directory_is_written);
+        its chain is hold -> recover, which the integer-keyed manager cannot judge.
         The ValueError names the offending node, the advancing ids and the notebook's BEHAVIOR knob,
         and the run directory does not exist afterwards."""
         run_dir = tmp_path / "fresh-run"
@@ -1998,15 +2005,40 @@ class TestTrainCurriculumWalksTheManifest:
 
         message = str(excinfo.value)
         assert message.startswith(
-            f"target {target!r} resolves to 'recovery', whose chain ['stance', 'recovery'] runs through"
+            f"target {target!r} resolves to 'recover', whose chain ['hold', 'recover'] runs through"
         )
-        assert "the non-advancing stage(s) ['recovery']" in message
-        assert "advancing stages ['stance', 'locomotion', 'behavior']" in message
+        assert "the non-advancing stage(s) ['recover']" in message
+        assert "advancing stages ['hold', 'locomote', 'behavior']" in message
         assert f"notebook's BEHAVIOR knob (BEHAVIOR = {target!r})" in message
         assert not run_dir.exists()
 
+    @pytest.mark.parametrize(
+        ("target", "pointer"),
+        [
+            ("stance", "'stance' was renamed to 'hold' (decision D-D82); use 'hold'"),
+            ("walk", "'walk' was renamed to 'locomote' (decision D-D82); use 'locomote'"),
+            ("locomotion", "'locomotion' was renamed to 'locomote' (decision D-D82); use 'locomote'"),
+            ("recovery", "'recovery' was renamed to 'recover' (decision D-D82); use 'recover'"),
+        ],
+        ids=["stance", "walk", "locomotion", "recovery"],
+    )
+    def test_a_target_named_by_a_d_d82_retired_name_raises_its_pointer_before_any_directory_is_written(
+        self, tmp_path, monkeypatch, caplog, target, pointer
+    ):
+        """Decision D-D82: a retired recipe label (``stance``, ``walk``) or stage id (``stance``, ``locomotion``,
+        ``recovery``) is no alias: on the T-Rex, which has every node they named, each target raises its one-hop
+        pointer and leaves no footprint."""
+        run_dir = tmp_path / "fresh-run"
+        with pytest.raises(ValueError) as excinfo:
+            self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, output_dir=run_dir, target=target)
+        assert str(excinfo.value) == (
+            f"target {target!r} does not name a behavior of tyrannosaurus_rex/anatomical: "
+            f"tyrannosaurus_rex/anatomical has no behavior {target!r}: {pointer}"
+        )
+        assert not run_dir.exists()
+
     def _run_with_behavior_edge_on_stance(self, tmp_path, monkeypatch, caplog, **run_kwargs):
-        """The velociraptor curriculum with behavior's edge retargeted at stance, leaving locomotion —
+        """The velociraptor curriculum with behavior's edge retargeted at hold, leaving locomote —
         still advancing, still numbered 2 — off the leaf's chain.  The loader accepts it: legacy numbers
         pin ids and order, not the edges between advancing nodes."""
         import shutil
@@ -2020,8 +2052,8 @@ class TestTrainCurriculumWalksTheManifest:
         )
         manifest_path = VELOCIRAPTOR_MONGOLIENSIS.path(configs) / "stages.toml"
         text = manifest_path.read_text(encoding="utf-8")
-        assert text.count('warm_start_from = "locomotion"') == 1
-        manifest_path.write_text(text.replace('warm_start_from = "locomotion"', 'warm_start_from = "stance"'))
+        assert text.count('warm_start_from = "locomote"') == 1
+        manifest_path.write_text(text.replace('warm_start_from = "locomote"', 'warm_start_from = "hold"'))
         monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
         monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs)
         return self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, **run_kwargs)
@@ -2031,8 +2063,8 @@ class TestTrainCurriculumWalksTheManifest:
         self, tmp_path, monkeypatch, caplog, target
     ):
         """An explicit target's chain must be a PREFIX of the advancing ladder, not merely all-advancing:
-        with behavior's edge on stance, the leaf's chain is stance -> behavior and the manager — advanced
-        once after stance, so at stage 2 of 3 — would judge behavior against locomotion's thresholds.
+        with behavior's edge on hold, the leaf's chain is hold -> behavior and the manager — advanced
+        once after hold, so at stage 2 of 3 — would judge behavior against locomote's thresholds.
         Refused naming the skipped stage, the ladder and the notebook, with no run directory."""
         run_dir = tmp_path / "fresh-run"
 
@@ -2040,11 +2072,8 @@ class TestTrainCurriculumWalksTheManifest:
             self._run_with_behavior_edge_on_stance(tmp_path, monkeypatch, caplog, output_dir=run_dir, target=target)
 
         message = str(excinfo.value)
-        assert message.startswith(f"target {target!r} resolves to 'behavior', whose chain ['stance', 'behavior'] skips")
-        assert (
-            "the advancing stage(s) ['locomotion'] below it on the ladder ['stance', 'locomotion', 'behavior']"
-            in message
-        )
+        assert message.startswith(f"target {target!r} resolves to 'behavior', whose chain ['hold', 'behavior'] skips")
+        assert "the advancing stage(s) ['locomote'] below it on the ladder ['hold', 'locomote', 'behavior']" in message
         assert "judge the node after the gap against the skipped stage's thresholds" in message
         expected_behavior = target if isinstance(target, str) else "behavior"
         assert f"notebook's BEHAVIOR knob (BEHAVIOR = {expected_behavior!r})" in message
@@ -2054,20 +2083,20 @@ class TestTrainCurriculumWalksTheManifest:
         self, tmp_path, monkeypatch, caplog
     ):
         """``target=None`` is the ladder itself and is not validated as a chain (the walk before D-A24,
-        bit for bit): with behavior's edge on stance every ladder node is still walked in order and
-        behavior warm-starts from stance's handoff along its declared edge."""
+        bit for bit): with behavior's edge on hold every ladder node is still walked in order and
+        behavior warm-starts from hold's handoff along its declared edge."""
         record = self._run_with_behavior_edge_on_stance(tmp_path, monkeypatch, caplog)
 
         assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
-        assert record["parents"] == [None, "stance", "stance"]
-        assert record["loads"][2] == str(tmp_path / "01_stance" / "models" / "stage1_final")
+        assert record["parents"] == [None, "hold", "hold"]
+        assert record["loads"][2] == str(tmp_path / "01_hold" / "models" / "stage1_final")
 
     @pytest.mark.parametrize(
         ("target", "match"),
         [
             (
                 "fly",
-                "target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: velociraptor_mongoliensis/anatomical has no behavior 'fly'; recipe labels: \\['stance', 'walk', 'sprint'\\], deliverable ids: \\['stance', 'locomotion', 'behavior'\\]",
+                "target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: velociraptor_mongoliensis/anatomical has no behavior 'fly'; recipe labels: \\['hold', 'locomote', 'sprint'\\], deliverable ids: \\['hold', 'locomote', 'behavior'\\]",
             ),
             (
                 7,
@@ -2086,7 +2115,7 @@ class TestTrainCurriculumWalksTheManifest:
     def test_retrain_from_outside_the_targets_chain_raises_before_any_directory_is_written(
         self, tmp_path, monkeypatch, caplog
     ):
-        """``retrain_from="behavior"`` with ``target="walk"`` names an advancing node the run never
+        """``retrain_from="behavior"`` with ``target="locomote"`` names an advancing node the run never
         walks: refused naming the chain, before the run directory exists."""
         run_dir = tmp_path / "fresh-run"
         with pytest.raises(ValueError) as excinfo:
@@ -2097,23 +2126,23 @@ class TestTrainCurriculumWalksTheManifest:
                 caplog,
                 trunk_from=tmp_path / "trunk",
                 retrain_from="behavior",
-                target="walk",
+                target="locomote",
                 output_dir=run_dir,
             )
         assert str(excinfo.value) == (
             "retrain_from 'behavior' names 'behavior', which is not on the chain this run walks to its target "
-            "'locomotion': ['stance', 'locomotion']; it must name one of those"
+            "'locomote': ['hold', 'locomote']; it must name one of those"
         )
         assert not run_dir.exists()
 
     def test_an_occupied_stage_directory_is_refused_before_it_is_written(self, tmp_path, monkeypatch, caplog):
         """Decision D-A20: the curriculum has no resume mode, so an ``output_dir`` whose stage
-        directory already records a stage (here a judged ``02_locomotion``) is refused when the walk
-        reaches it — after stance trained, before locomotion's config or models directory is
+        directory already records a stage (here a judged ``02_locomote``) is refused when the walk
+        reaches it — after hold trained, before locomote's config or models directory is
         written — and the message names the directory, the file and both ways forward."""
         from environments.shared.config import StageDirectoryOccupiedError
 
-        occupied = tmp_path / "02_locomotion"
+        occupied = tmp_path / "02_locomote"
         occupied.mkdir()
         (occupied / "gate_verdict.json").write_text("{}")
 
@@ -2124,17 +2153,17 @@ class TestTrainCurriculumWalksTheManifest:
         assert str(occupied) in message and "--output-dir" in message and "resume_same_stage" in message
         assert not (occupied / "models").exists()
         assert not (occupied / "stage_config.json").exists()
-        # Stance, whose directory was fresh, was walked (its models directory is the loop's own
-        # mkdir); the refusal stopped the run there, before anything of locomotion's.
-        assert (tmp_path / "01_stance" / "models").is_dir()
+        # Hold, whose directory was fresh, was walked (its models directory is the loop's own
+        # mkdir); the refusal stopped the run there, before anything of locomote's.
+        assert (tmp_path / "01_hold" / "models").is_dir()
         assert not (tmp_path / "03_behavior").exists()
 
     def _reuse_stance(self, tmp_path, monkeypatch, caplog, ancestor):
-        """Walk velociraptor with a trunk whose rule certifies stance only; returns the record."""
+        """Walk velociraptor with a trunk whose rule certifies hold only; returns the record."""
         from environments.shared.ancestors import AncestorReuseError
 
         def find_ancestor(run_dir, *, entry, **kwargs):
-            if entry.id == "stance":
+            if entry.id == "hold":
                 return ancestor
             raise AncestorReuseError(f"{entry.id}: not in the trunk")
 
@@ -2170,12 +2199,12 @@ class TestTrainCurriculumWalksTheManifest:
         warnings = self._ignored_edit_warnings(caplog)
         assert len(warnings) == 1
         message = warnings[0].message
-        assert "'stance'" in message and "trunk-run-id" in message
+        assert "'hold'" in message and "trunk-run-id" in message
         assert "ppo.learning_rate, shaping.warmup_timesteps" in message
-        assert "--retrain-from stance" in message
-        # Reused all the same: stance was not trained, walk and the leaf were.
+        assert "--retrain-from hold" in message
+        # Reused all the same: hold was not trained, locomote and the leaf were.
         assert [stage for stage, _, _ in record["saved"]] == [2, 3]
-        assert [a.stage_id for _, a in record["ancestors"]] == ["stance"]
+        assert [a.stage_id for _, a in record["ancestors"]] == ["hold"]
 
     def test_reuse_is_silent_when_the_ancestor_recorded_the_same_recipe(self, tmp_path, monkeypatch, caplog):
         """The digest agrees when nothing in the algorithm block or shaping keys changed, so the
@@ -2200,11 +2229,11 @@ class TestTrainCurriculumWalksTheManifest:
     def test_a_node_entering_on_a_stance_whose_probe_warns_still_trains_and_logs_it(
         self, tmp_path, monkeypatch, caplog
     ):
-        """The maintainer's decision of 2026-10-11 at the command line: the child of a reused stance
+        """The maintainer's decision of 2026-10-11 at the command line: the child of a reused hold
         whose heading probe falls on a whole-scene row is trained as before, with the warning logged
         where the node enters on it (``record_ancestor``, stubbed here, logs its own line for the
         reuse).  The probe is read for any species that has one; the ancestor here is a velociraptor
-        stance recorded before 2026-11-06 moved the species to the six-heading certificate, under v2 with the
+        hold recorded before 2026-11-06 moved the species to the six-heading certificate, under v2 with the
         probe declared, as the recorded config (not the checkout's) decides."""
         ancestor = self._certified_ancestor(tmp_path / "trunk-run", edits=_PRE_2026_11_06_PROBED_STANCE)
         _write_heading_probe(ancestor.stage_dir, yaw_deg=-45.0, policy_fraction=0.0)
@@ -2215,7 +2244,7 @@ class TestTrainCurriculumWalksTheManifest:
         assert record["loads"][0] == ancestor.model_stem
         (warning,) = [r for r in caplog.records if "heading probe warns" in r.message]
         assert warning.levelno == logging.WARNING
-        assert warning.message.startswith(f"Stage locomotion enters on the handoff of {ancestor.stage_dir}")
+        assert warning.message.startswith(f"Stage locomote enters on the handoff of {ancestor.stage_dir}")
         assert "-45 deg 0.00 (statue 1.00)" in warning.message
 
     def test_a_node_entering_on_a_stance_whose_probe_stands_logs_nothing(self, tmp_path, monkeypatch, caplog):
@@ -2416,7 +2445,7 @@ class TestTrainRefusesAnUndeclaredParent:
         assert not any(output_dir.iterdir())
 
     def test_a_parent_whose_heading_probe_warns_is_loaded_with_a_warning(self, tmp_path, monkeypatch, caplog):
-        """The maintainer's decision of 2026-10-11: the handoff of a stance whose whole-scene heading-probe
+        """The maintainer's decision of 2026-10-11: the handoff of a hold whose whole-scene heading-probe
         row is under 0.95 is logged, never refused, and the child goes on to train."""
         stance_dir = self._stance_dir_whose_probe_warns(tmp_path, policy_fraction=0.125)
 
@@ -2425,14 +2454,14 @@ class TestTrainRefusesAnUndeclaredParent:
                 tmp_path,
                 monkeypatch,
                 parent_stage=1,
-                child_stage="recovery",
+                child_stage="recover",
                 parent_stem=stance_dir / "models" / "robust_best_model",
             )
 
         assert outcome == "passed-the-check"
         (warning,) = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert warning.message.startswith(
-            f"Stage recovery enters on the handoff of {stance_dir}, whose heading probe warns: the policy's "
+            f"Stage recover enters on the handoff of {stance_dir}, whose heading probe warns: the policy's "
             "full-horizon fraction is below 0.95"
         )
         assert "+90 deg 0.12 (statue 1.00)" in warning.message
@@ -2448,7 +2477,7 @@ class TestTrainRefusesAnUndeclaredParent:
         from .stance_heading_helpers import HEADING_CURRICULUM, seed52_like_report
         from .stance_v2_helpers import stage_record
 
-        stance_dir = tmp_path / "run" / "01_stance"
+        stance_dir = tmp_path / "run" / "01_hold"
         stage_record(stance_dir, HEADING_CURRICULUM)
         # Also writes the robust_best_model handoff pair; no handoff choice, which the stage's pair (rewritten by the
         # load below) would make stale: the manual load reads no choice either way.
@@ -2461,14 +2490,14 @@ class TestTrainRefusesAnUndeclaredParent:
                 tmp_path,
                 monkeypatch,
                 parent_stage=1,
-                child_stage="recovery",
+                child_stage="recover",
                 parent_stem=stance_dir / "models" / "robust_best_model",
             )
 
         assert outcome == "passed-the-check"
         (warning,) = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert warning.message.startswith(
-            f"Stage recovery enters on the handoff of {stance_dir}, whose heading probe warns: "
+            f"Stage recover enters on the handoff of {stance_dir}, whose heading probe warns: "
             f"{stance_dir / 'stance_heading_report.json'} "
             + (
                 "does not re-derive to a passing certificate"
@@ -2476,19 +2505,19 @@ class TestTrainRefusesAnUndeclaredParent:
                 else "is missing although the stage declares the six-heading certificate"
             )
         )
-        assert warning.message.endswith("heading robustness is uncertified (stance_quality_heading/v1, D-D32)")
+        assert warning.message.endswith("heading robustness is uncertified (hold_quality_heading/v1, D-D32)")
 
     @staticmethod
     def _stance_dir_whose_probe_warns(tmp_path, *, policy_fraction=0.0):
-        """``run/01_stance`` with a heading probe the policy falls on and a ``robust_best_model`` handoff pair."""
-        stance_dir = tmp_path / "run" / "01_stance"
+        """``run/01_hold`` with a heading probe the policy falls on and a ``robust_best_model`` handoff pair."""
+        stance_dir = tmp_path / "run" / "01_hold"
         (stance_dir / "models").mkdir(parents=True)
         _write_heading_probe(stance_dir, yaw_deg=90.0, policy_fraction=policy_fraction)
         (stance_dir / "models" / "robust_best_model_vecnorm.pkl").write_bytes(b"")
         return stance_dir
 
     @pytest.mark.parametrize(
-        "relative_stem", ["models/stance_final", "checkpoints/robust_best_model"], ids=["not-the-handoff", "no-models"]
+        "relative_stem", ["models/hold_final", "checkpoints/robust_best_model"], ids=["not-the-handoff", "no-models"]
     )
     def test_a_checkpoint_other_than_the_stage_handoff_is_not_probed(
         self, tmp_path, monkeypatch, caplog, relative_stem
@@ -2502,7 +2531,7 @@ class TestTrainRefusesAnUndeclaredParent:
 
         with caplog.at_level(logging.WARNING, logger="environments.shared.train_base"):
             outcome, _ = self._train(
-                tmp_path, monkeypatch, parent_stage=1, child_stage="recovery", parent_stem=parent_stem
+                tmp_path, monkeypatch, parent_stage=1, child_stage="recover", parent_stem=parent_stem
             )
 
         assert outcome == "passed-the-check"
@@ -2604,7 +2633,7 @@ class TestTrainRefusesAnOccupiedStageDirectory:
                 tmp_path,
                 monkeypatch,
                 output_dir=occupied,
-                load_path=str(tmp_path / "stance.zip"),
+                load_path=str(tmp_path / "hold.zip"),
                 task_load_mode="initialize_next_stage",
             )
         # Nothing was written into the refused directory.
@@ -2662,8 +2691,8 @@ class TestTrainResumeKeepsTheEdge:
         from environments.shared.result_bundle import sha256_file
 
         stage_configs = load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)
-        stage_dir = tmp_path / "run" / "02_locomotion"
-        parent = self._zip(tmp_path / "run" / "01_stance" / "models" / "stance_final.zip")
+        stage_dir = tmp_path / "run" / "02_locomote"
+        parent = self._zip(tmp_path / "run" / "01_hold" / "models" / "hold_final.zip")
         save_stage_config(
             stage_dir,
             2,
@@ -2678,7 +2707,7 @@ class TestTrainResumeKeepsTheEdge:
         # The parent zip carries no task fingerprint, so parent_task_sha256 is (rightly) absent.
         edge = {key: entered[key] for key in LOAD_LINEAGE_KEYS if key in entered}
         assert set(edge) == {"load_path", "load_mode", "parent_checkpoint_sha256", "parent_run_id"}
-        periodic = self._zip(stage_dir / "models" / "locomotion_100_steps.zip")
+        periodic = self._zip(stage_dir / "models" / "locomote_100_steps.zip")
 
         def envs_reached(*args, **kwargs):
             raise self.EnvsReached()
@@ -2774,7 +2803,7 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
             1,
             total_timesteps=10,
             seed=8675309,
-            output_dir=str(tmp_path / "01_stance"),
+            output_dir=str(tmp_path / "01_hold"),
             use_tensorboard=False,
             verbose=0,
             **train_kwargs,
@@ -2787,7 +2816,7 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
         record = self._run(tmp_path, monkeypatch)
         assert record["alg_kwargs"] == [ANY] and record["alg_kwargs"][0]["seed"] == 8675309
         assert record["hpt"] == [7.0], "recorded at the final save, before the report starts"
-        assert read_stage_duration(tmp_path / "01_stance") == 7.0, "the report's time is not the stage's"
+        assert read_stage_duration(tmp_path / "01_hold") == 7.0, "the report's time is not the stage's"
         assert record["vecnorm_paths"] == [None]
 
     def test_a_seed_the_algorithm_block_names_is_kept(self, tmp_path, monkeypatch):
@@ -2800,23 +2829,23 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
 
         self._run(tmp_path, monkeypatch)
         # A periodic checkpoint: a curated one (the final) is refused over the stage's records (2026-11-24).
-        periodic = tmp_path / "01_stance" / "models" / "stage1_10_steps.zip"
+        periodic = tmp_path / "01_hold" / "models" / "stage1_10_steps.zip"
         periodic.write_bytes(b"periodic")
         self._run(tmp_path, monkeypatch, load_path=str(periodic), task_load_mode="resume_same_stage")
-        assert read_stage_duration(tmp_path / "01_stance") == 14.0
+        assert read_stage_duration(tmp_path / "01_hold") == 14.0
 
     def test_a_session_that_stops_before_its_final_save_keeps_the_earlier_sum(self, tmp_path, monkeypatch):
         from environments.shared.config import read_stage_duration
 
         self._run(tmp_path, monkeypatch)
-        periodic = tmp_path / "01_stance" / "models" / "stage1_10_steps.zip"
+        periodic = tmp_path / "01_hold" / "models" / "stage1_10_steps.zip"
         periodic.write_bytes(b"periodic")
         resume = {"load_path": str(periodic), "task_load_mode": "resume_same_stage"}
         with pytest.raises(KeyboardInterrupt):
             self._run(tmp_path, monkeypatch, interrupt=True, save_on_interrupt=False, **resume)
-        assert read_stage_duration(tmp_path / "01_stance") == 7.0, "the re-saved config keeps the recorded sum"
+        assert read_stage_duration(tmp_path / "01_hold") == 7.0, "the re-saved config keeps the recorded sum"
         self._run(tmp_path, monkeypatch, **resume)
-        assert read_stage_duration(tmp_path / "01_stance") == 14.0
+        assert read_stage_duration(tmp_path / "01_hold") == 14.0
 
     def test_the_notebook_skips_the_report_and_names_its_sidecar(self, tmp_path, monkeypatch):
         from environments.shared.config import read_stage_duration
@@ -2825,7 +2854,7 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
         assert record["hpt"] == [] and record["finals"] and record["vecnorm_paths"] == ["stats.pkl"]
         # A named sidecar is still checked against the plant: never loaded with plant validation skipped.
         assert record["vecnorm_plants"] == [_plant_identity()]
-        assert read_stage_duration(tmp_path / "01_stance") == 7.0, "the notebook's evaluation reads this record"
+        assert read_stage_duration(tmp_path / "01_hold") == 7.0, "the notebook's evaluation reads this record"
 
     def test_an_interrupt_propagates_before_the_final_save_when_asked(self, tmp_path, monkeypatch):
         from environments.shared.config import read_stage_duration
@@ -2833,11 +2862,11 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
         with pytest.raises(KeyboardInterrupt):
             self._run(tmp_path / "notebook", monkeypatch, interrupt=True, save_on_interrupt=False)
         assert self.record["finals"] == [] and self.record["hpt"] == []
-        assert read_stage_duration(tmp_path / "notebook" / "01_stance") is None
+        assert read_stage_duration(tmp_path / "notebook" / "01_hold") is None
         # The CLI default: the interrupt is logged, then the stage is saved, recorded and reported.
         record = self._run(tmp_path / "cli", monkeypatch, interrupt=True)
         assert record["finals"] and record["hpt"] == [7.0]
-        assert read_stage_duration(tmp_path / "cli" / "01_stance") == 7.0
+        assert read_stage_duration(tmp_path / "cli" / "01_hold") == 7.0
 
 
 class TestOneStageBody:
@@ -2954,8 +2983,8 @@ class TestOneStageBody:
         monkeypatch.setattr(train_base, "_record_stage_result", record_stage_result)
         monkeypatch.setattr(result_bundle, "write_gate_verdict", write_verdict)
         monkeypatch.setattr(curriculum_module, "CurriculumCallback", curriculum_callback)
-        # The velociraptor stance declares stance_quality_heading/v1 since the maintainer's decision of
-        # 2026-11-06 (stance_quality/v2 from D-D25), which train_curriculum judges after the budget from the
+        # The velociraptor hold declares hold_quality_heading/v1 since the maintainer's decision of
+        # 2026-11-06 (hold_quality/v2 from D-D25), which train_curriculum judges after the budget from the
         # floor-truth report on the handoff pair these stubs never write; it passes here as the stubbed
         # CurriculumCallback passes every other node (test_stance_heading_end_to_end.py judges the real
         # report path).
@@ -2982,7 +3011,7 @@ class TestOneStageBody:
             1,
             total_timesteps=10,
             seed=self.SEED,
-            output_dir=str(tmp_path / "01_stance"),
+            output_dir=str(tmp_path / "01_hold"),
             use_tensorboard=False,
             verbose=0,
             **train_kwargs,
@@ -3025,7 +3054,7 @@ class TestOneStageBody:
             None,
             None,
         )
-        assert body["parent_id"] is None  # the stance root has no edge
+        assert body["parent_id"] is None  # the hold root has no edge
         self._train(tmp_path / "notebook", monkeypatch, save_on_interrupt=False)
         assert self.record["bodies"][0]["save_on_interrupt"] is False
 
@@ -3178,12 +3207,12 @@ class TestOneStageBody:
         from environments.shared.config import read_stage_duration
 
         self._train(tmp_path, monkeypatch)
-        assert read_stage_duration(tmp_path / "01_stance") == 207.0
+        assert read_stage_duration(tmp_path / "01_hold") == 207.0
 
     def test_both_entry_points_seed_model_construction(self, tmp_path, monkeypatch):
         """Decision D-D11 on both paths: the model is built (``train()``, the curriculum's root) or its warm
         start re-seeded (the curriculum's children) under the run's seed, unless the stage's algorithm block
-        names one (``--override locomotion.ppo.seed=N``), which is kept."""
+        names one (``--override locomote.ppo.seed=N``), which is kept."""
         from environments.shared.config import load_all_stages
 
         self._train(tmp_path, monkeypatch)
@@ -3310,7 +3339,7 @@ class TestOneStageBody:
 # ── consolidation PR-10: the command columns at a live child's warm start ────
 #
 # A walker-shaped T. rex model per algorithm (63 observations since its heading-free
-# policy interface r14, 15 actions, the stance stage's net_arch [512, 256]; the command
+# policy interface r14, 15 actions, the hold stage's net_arch [512, 256]; the command
 # columns come from command_slice, not a literal) trained 64 steps under "none": its command columns hold
 # their random initial weights. Non-zero moments are injected into every first
 # layer's command columns (a real walker's are exactly zero: zero inputs give zero
@@ -3386,8 +3415,9 @@ def never_live_walkers(tmp_path_factory):
         load_stage_config(TYRANNOSAURUS_REX, 1),
         load_stage_config(TYRANNOSAURUS_REX, 2),
     )
-    # The never-live walk: the committed walk's [env] under command_mode "none" (the committed walk runs a live
-    # command since decision D-D62); "live" is the same [env] under the default command config.
+    # The never-live locomote stage: the committed locomote stage's [env] under command_mode "none" (the committed
+    # locomote stage runs a live command since decision D-D62); "live" is the same [env] under the default command
+    # config.
     none_kwargs = {k: v for k, v in committed["env_kwargs"].items() if k not in ("command_mode", "command_config")}
     locomotion = dict(committed, env_kwargs=none_kwargs)
     live_kwargs = dict(none_kwargs, command_mode="heading_and_speed", command_config=DirectionCommandConfig())
@@ -3395,8 +3425,8 @@ def never_live_walkers(tmp_path_factory):
     manifest = probe_env.command_manifest()
     probe_env.close()
     fingerprints = {
-        "stance": stage_task_fingerprint(TYRANNOSAURUS_REX, 1, plant_identity=identity),
-        "locomotion": stage_task_fingerprint(TYRANNOSAURUS_REX, 2, env_kwargs=none_kwargs, plant_identity=identity),
+        "hold": stage_task_fingerprint(TYRANNOSAURUS_REX, 1, plant_identity=identity),
+        "locomote": stage_task_fingerprint(TYRANNOSAURUS_REX, 2, env_kwargs=none_kwargs, plant_identity=identity),
         "live": stage_task_fingerprint(
             TYRANNOSAURUS_REX,
             2,
@@ -3405,7 +3435,7 @@ def never_live_walkers(tmp_path_factory):
             command_manifest=manifest,
         ),
     }
-    assert "command" in fingerprints["live"] and "command" not in fingerprints["locomotion"]
+    assert "command" in fingerprints["live"] and "command" not in fingerprints["locomote"]
     walkers = {}
     for algorithm, alg_cls, kwargs in (
         ("ppo", PPO, {"n_steps": 32, "batch_size": 32, "n_epochs": 1}),
@@ -3429,7 +3459,7 @@ def never_live_walkers(tmp_path_factory):
         assert hold_command_identity(venv.obs_rms)
         for artifact in (model, venv):
             attach_plant_identity(artifact, identity)
-        setattr(model, MODEL_TASK_ATTRIBUTE, fingerprints["stance"])
+        setattr(model, MODEL_TASK_ATTRIBUTE, fingerprints["hold"])
         stem = root / algorithm
         model.save(stem)
         venv.save(f"{stem}_vecnorm.pkl")
@@ -3449,7 +3479,7 @@ def never_live_walkers(tmp_path_factory):
     yield {
         "cfg": cfg,
         "identity": identity,
-        "stages": {"stance": stance, "locomotion": locomotion, "live": dict(locomotion, env_kwargs=live_kwargs)},
+        "stages": {"hold": stance, "locomote": locomotion, "live": dict(locomotion, env_kwargs=live_kwargs)},
         "fingerprints": fingerprints,
         "live_kwargs": live_kwargs,
         **walkers,
@@ -3465,7 +3495,7 @@ class TestCommandColumnWarmStart:
         from environments.shared.policy_loading import _ensure_sb3
         from environments.shared.train_base import create_vec_env
 
-        stage = 1 if child == "stance" else 2
+        stage = 1 if child == "hold" else 2
         stage_configs = {stage: walkers["stages"][child]}
         envs = [
             create_vec_env(
@@ -3509,7 +3539,7 @@ class TestCommandColumnWarmStart:
             names = _COMMAND_LAYERS[algorithm]
             assert getattr(model, MODEL_TASK_LINEAGE_ATTRIBUTE) == {
                 "mode": "initialize_next_stage",
-                "parent_task_sha256": walkers["fingerprints"]["stance"]["task_sha256"],
+                "parent_task_sha256": walkers["fingerprints"]["hold"]["task_sha256"],
                 "child_task_sha256": walkers["fingerprints"]["live"]["task_sha256"],
                 "parent_species": "tyrannosaurus_rex",
                 "parent_embodiment": "anatomical",
@@ -3576,8 +3606,8 @@ class TestCommandColumnWarmStart:
     @pytest.mark.parametrize(
         "parent,child,mode",
         [
-            ("stem", "locomotion", "initialize_next_stage"),  # every committed stage: command_mode "none"
-            ("stem", "stance", "resume_same_stage"),
+            ("stem", "locomote", "initialize_next_stage"),  # every committed stage: command_mode "none"
+            ("stem", "hold", "resume_same_stage"),
             ("live_parent", "live", "initialize_next_stage"),  # a parent that saw commands keeps what it learned
             ("live_parent", "live", "resume_same_stage"),
             ("unfingerprinted", "live", "resume_same_stage"),  # minted before 2026-08-15: no lineage, no zeroing
@@ -3653,7 +3683,7 @@ class TestCommandColumnWarmStart:
 
         walker = never_live_walkers[algorithm]
         states = {}
-        for child in ("locomotion", "live"):
+        for child in ("locomote", "live"):
             model, envs = self._warm_start(
                 never_live_walkers, algorithm, walker["stem"], child, "initialize_next_stage"
             )
@@ -3737,7 +3767,7 @@ class TestCreateVecEnvMarksTrainingRollouts:
         return SpeciesConfig(
             model_id=VELOCIRAPTOR_MONGOLIENSIS,
             env_class=Recorder,
-            stage_descriptions="1=stance",
+            stage_descriptions="1=hold",
             height_label="Pelvis height",
             success_keys=[],
         )

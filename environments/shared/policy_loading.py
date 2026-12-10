@@ -21,7 +21,7 @@ source of truth for the schedules: a training load passes them in and an
 inference load never needs them.
 
 :func:`load_sb3_checkpoint` is the one loading path the offline report
-scripts and the stance gate report share.
+scripts and the hold gate report share.
 
 Four copies of this block had drifted apart -- in how they found the
 sidecar, in what they did when it was missing, and in whether they checked
@@ -158,7 +158,7 @@ class PolicyLoadError(RuntimeError):
     raises ``AttributeError`` instead; see :func:`neutralize_command_columns`).
 
     An ordinary exception (a ``RuntimeError`` subclass) rather than
-    ``SystemExit`` on purpose: the stance gate report runs inside the
+    ``SystemExit`` on purpose: the hold gate report runs inside the
     training pipeline's artifact guard, which catches ``Exception`` so a
     diagnostic cannot sink a finished run, and ``SystemExit`` (a
     ``BaseException``) would sail straight through it. Each CLI converts

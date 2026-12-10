@@ -1,5 +1,5 @@
 [stage]
-name = "locomotion"
+name = "locomote"
 description = "Walk toward a heading at a slow commanded speed or stand at a zero command"
 
 [env]
@@ -35,9 +35,9 @@ cruise_ramp_start_fraction = 0.25
 cruise_ramp_timesteps = 2000000
 
 [commands.stand_weights]
-drift_penalty_weight = 0.5 # stance.toml:6
-smoothness_weight = 0.1 # stance.toml:7
-spin_penalty_weight = 0.1 # stance.toml:8
+drift_penalty_weight = 0.5 # hold.toml:6
+smoothness_weight = 0.1 # hold.toml:7
+spin_penalty_weight = 0.1 # hold.toml:8
 
 [ppo]
 learning_rate = 0.0003

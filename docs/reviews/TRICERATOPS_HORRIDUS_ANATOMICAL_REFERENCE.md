@@ -119,7 +119,7 @@ The articulated hand and ceratopsid trackways constrain realistic placement of t
 
 ### Speed and steering
 
-The adult viewer exposes one pace. Its 0.65 m planned stride and 2.4 s period imply 0.271 m/s. The achieved 0.259 m/s is 96% of that value. Zero motor torque was the separate stand control. These historical trials used the scripted adult controller. The [adult Gymnasium training task](../../configs/triceratops_horridus/anatomical/locomotion.toml) now exposes separate speed and heading commands for policy learning. [Adult viewer and walk parameters](../../examples/triceratops_horridus/reference_walk.py) · [Adult course definitions](../../examples/triceratops_horridus/courses.py)
+The adult viewer exposes one pace. Its 0.65 m planned stride and 2.4 s period imply 0.271 m/s. The achieved 0.259 m/s is 96% of that value. Zero motor torque was the separate stand control. These historical trials used the scripted adult controller. The [adult Gymnasium training task](../../configs/triceratops_horridus/anatomical/locomote.toml) now exposes separate speed and heading commands for policy learning. [Adult viewer and walk parameters](../../examples/triceratops_horridus/reference_walk.py) · [Adult course definitions](../../examples/triceratops_horridus/courses.py)
 
 We ran the two configured 5 m radius turns separately, each with 5.6 s straight entry, 31.2 s of curvature command and 9.6 s along the exit tangent. The paired straight-control run used the same trials with commanded curvature held at zero. The passes below measure this scripted controller at its fixed pace. [Turn procedure and acceptance bounds](../../examples/triceratops_horridus/check_turns.py) · [Full measurements](../../examples/triceratops_horridus/review_trials.json)
 

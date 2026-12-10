@@ -57,7 +57,7 @@ def _selection_code(model_id):
     tree = ast.parse(_notebook_cell("# ===== SPECIES SELECTION ====="))
     values = {"SPECIES": model_id.species, "EMBODIMENT": model_id.embodiment}
     if model_id.species == "allosaurus_fragilis":
-        values["BEHAVIOR"] = "walk"
+        values["BEHAVIOR"] = "locomote"
     assigned = set()
     for statement in tree.body:
         if (

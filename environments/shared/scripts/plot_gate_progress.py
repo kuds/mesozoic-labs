@@ -13,8 +13,8 @@ nearest ancestor of STAGE_DIR holding ``provenance.json``) is refused.
 
 Usage::
 
-    python -m environments.shared.scripts.plot_gate_progress RUN/01_stance
-    python -m environments.shared.scripts.plot_gate_progress RUN/01_stance --out /tmp/s60.png
+    python -m environments.shared.scripts.plot_gate_progress RUN/01_hold
+    python -m environments.shared.scripts.plot_gate_progress RUN/01_hold --out /tmp/s60.png
 """
 
 from __future__ import annotations

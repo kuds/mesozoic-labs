@@ -1,5 +1,5 @@
 [stage]
-name = "stance"
+name = "hold"
 description = "Learn to stand on four legs without falling"
 
 [env]
@@ -70,7 +70,7 @@ timesteps = 11000000
 # --episodes 40 --seed 3042 at noise 0.05 gives 1749.61 +/- 0.15, all 40 full horizon.
 # The independent 80 seeds 3082–3161 also reach the full horizon (1749.61 +/- 0.15).
 # Physics r6 measured the same: removing the food body left the dynamics
-# bit-identical, and no stance term read the food.
+# bit-identical, and no hold-stage term read the food.
 min_avg_reward = 1050.0                 # 0.60 x standing return, rounded to the nearest 10 (PLANT_VALIDATION §12).
 collapse_peak_floor = 1310.0            # 0.75 x standing return, rounded to the nearest 10.
 min_avg_episode_length = 950            # Encodes §12's full-horizon >= 95%; the repaired statue measures 100%.
@@ -81,7 +81,7 @@ collapse_drop_fraction = 0.5            # Only raw means >50% below the robust r
                                         # low-reward grind then a noisy breakthrough (run 20260721_004731: dip to ~1.2M,
                                         # turbulent transition at 2.2-2.3M, converged ~2.65M); the old stage-1 defaults
                                         # killed run 20260720_203454 at 1.1M off a variance-inflated 50k peak.
-collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot SET the peak (the trex stance
+collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot SET the peak (the trex hold
                                          # precedent; early_stopping.py). Same shape as dibothrosuchus stage 1:
                                          # under home-keyframe-residual/v1 the UNTRAINED policy is the statue
                                          # (1749.6 on physics r7, as on r6), above the

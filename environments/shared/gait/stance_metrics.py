@@ -2,7 +2,7 @@
 
 :func:`episode_stance_metrics` turns one recorded episode into a
 :class:`StanceEpisodeMetrics` row: every per-episode quantity a
-``stance_quality/v2`` threshold key reads, plus the report-only ones.  No
+``hold_quality/v2`` threshold key reads, plus the report-only ones.  No
 mujoco import (the trace class is imported for its type only), so the pure
 gate module can import it.
 

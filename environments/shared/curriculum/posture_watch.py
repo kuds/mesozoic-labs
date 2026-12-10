@@ -21,7 +21,7 @@ screen's own whole-foot series (to 6.16M steps), two first warn on seeds 52
 and 60 at 917,504 steps and never warn on seed 42 (through 6.03M), while
 three first warn on seed 52 at 2,359,296 steps, 1.44M steps later, and on
 seed 60 one evaluation later.  Over the 69 pad-rail series of 3M steps or
-more from the earlier T. rex stance screens, every series two warn on, three
+more from the earlier T. rex hold screens, every series two warn on, three
 warn on too, 1 to 10 evaluations later, and none warns under two only.
 
 An evaluation with no full-horizon episode has a NaN over-bar fraction

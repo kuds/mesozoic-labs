@@ -33,7 +33,7 @@ def profile_task(tmp_path, monkeypatch):
         "perturbation_capture_velocity_multiple": 1.0,
     }
     spec = {
-        "gate_kind": "recovery_quality/v1",
+        "gate_kind": "recover_quality/v1",
         "min_recovery_success_lcb": 0.5,
         "min_paired_success_delta_lcb": 0.1,
         "recovery_t_recover_steps": 40,
@@ -149,7 +149,7 @@ def test_capability_spec_must_agree_with_curriculum(profile_task):
 
 def test_missing_species_profile_never_falls_back_to_tyrannosaurus_rex(profile_task):
     with pytest.raises(GateResolutionError, match="cannot load recovery calibration"):
-        producer._model_calibration(COMPSOGNATHUS_LONGIPES_ROBOT, "recovery")
+        producer._model_calibration(COMPSOGNATHUS_LONGIPES_ROBOT, "recover")
 
 
 def _evidence(safe_set, *, full_horizon=False, n_pushes=0):
@@ -271,7 +271,7 @@ def test_brace_uses_complete_quiet_stance_and_closes_env(monkeypatch, fail_step,
 
     def build(model_id, stage):
         assert model_id == COMPSOGNATHUS_LONGIPES
-        assert stage == "stance"
+        assert stage == "hold"
         return env
 
     monkeypatch.setattr(producer, "build_env", build)
@@ -309,7 +309,7 @@ def test_checkpoint_source_is_bound_to_plant_task_and_algorithm(tmp_path, monkey
     from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE, TaskFingerprintError
 
     identity = current_plant_identity(COMPSOGNATHUS_LONGIPES)
-    task = {"task_sha256": "sha256:stance"}
+    task = {"task_sha256": "sha256:hold"}
     metadata = {
         "clip_range": 0.2,
         "n_epochs": 5,
@@ -330,9 +330,9 @@ def test_checkpoint_source_is_bound_to_plant_task_and_algorithm(tmp_path, monkey
     monkeypatch.setattr(producer, "stage_task_fingerprint", lambda *_: task)
     if mutation:
         with pytest.raises((GateResolutionError, PlantCompatibilityError, TaskFingerprintError)):
-            producer._validate_checkpoint_source(path, COMPSOGNATHUS_LONGIPES, "stance", "ppo")
+            producer._validate_checkpoint_source(path, COMPSOGNATHUS_LONGIPES, "hold", "ppo")
     else:
-        assert producer._validate_checkpoint_source(path, COMPSOGNATHUS_LONGIPES, "stance", "ppo") == identity
+        assert producer._validate_checkpoint_source(path, COMPSOGNATHUS_LONGIPES, "hold", "ppo") == identity
 
 
 def _outcome_panel(controller_id, outcomes, safe_set):
@@ -420,7 +420,7 @@ def test_compsognathus_longipes_missing_judge_refuses_cached_direct_and_reportin
     passed, failures = evaluate_stage_gate(
         {"gate_schema_version": 1, **loaded.profile["capability_spec"]},
         {},
-        stage="recovery",
+        stage="recover",
         stage_dir=tmp_path,
         recovery_successes_by_seed=counts,
     )
@@ -479,8 +479,8 @@ def test_cached_counts_cannot_recertify_after_profile_height_changes(profile_tas
 @pytest.mark.parametrize("change", [None, "checkpoint", "vecnormalize", "algorithm"])
 def test_pretraining_check_binds_brace_to_current_stance_sources(profile_task, tmp_path, monkeypatch, change):
     loaded = calibration.load_recovery_calibration(COMPSOGNATHUS_LONGIPES)
-    checkpoint, stats = tmp_path / "stance.zip", tmp_path / "stance.pkl"
-    checkpoint.write_bytes(b"stance checkpoint")
+    checkpoint, stats = tmp_path / "hold.zip", tmp_path / "hold.pkl"
+    checkpoint.write_bytes(b"hold checkpoint")
     stats.write_bytes(b"matched statistics")
     resolution = _comparison_resolution(loaded)
     resolution["null_provenance"] = {
@@ -492,7 +492,7 @@ def test_pretraining_check_binds_brace_to_current_stance_sources(profile_task, t
     }
     monkeypatch.setattr(producer, "_validated_recovery_resolution", lambda *_: (resolution, loaded))
     if change == "checkpoint":
-        checkpoint.write_bytes(b"a different stance checkpoint")
+        checkpoint.write_bytes(b"a different hold checkpoint")
     elif change == "vecnormalize":
         stats.write_bytes(b"a different statistics file")
     kwargs = {

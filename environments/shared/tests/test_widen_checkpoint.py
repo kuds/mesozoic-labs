@@ -4,12 +4,12 @@ BEHAVIOR_RECIPES_PLAN §4.6 "Widening instead of retraining" / "Exact
 transfer", invariant 7 (pins 1-4), decisions D-C8, D-C9, D-C10, D-C12 and
 amendment A13.  The ``narrow_parent`` fixture synthesises the r -> r+1
 crossing inside one checkout: a tiny PPO or SAC is trained on the REAL trex
-stance environment seen through an observation wrapper that drops the
+hold environment seen through an observation wrapper that drops the
 trailing command dims, stamped with the current plant identity mutated one
 interface revision back, and saved exactly as a certified run directory
 holds its handoff pair.  The ``widened`` fixture runs the tool ONCE per
 algorithm over that parent — and once more over a PPO parent TWO revisions
-back (``revision_gap=2``: the shape of the certified trex r11 stance
+back (``revision_gap=2``: the shape of the certified trex r11 hold
 parents, D-C17) under ``max_revision_gap=2``, so every invariant-7 pin is
 asserted on a bounded-gap widening too; all are module-cached and
 read-only — every test that mutates a parent or a widened directory works
@@ -111,7 +111,7 @@ from environments.shared.task_fingerprint import (  # noqa: E402
 from .handoff_choice_helpers import record_choice, refresh_choice  # noqa: E402
 
 MODEL_ID = ModelId("tyrannosaurus_rex", "anatomical")
-STAGE = "stance"
+STAGE = "hold"
 ALGORITHMS = ("ppo", "sac")
 #: The ``widened`` fixture's parametrisation: one r-1 widening per algorithm
 #: plus a PPO r-2 widening under ``max_revision_gap=2`` (D-C17).
@@ -206,7 +206,7 @@ def legacy_closure_schedule(initial: float, final: float):
 def rechoose(parent: dict) -> None:
     """Record *parent*'s handoff pair as its choice again after a test edited the pair, when the pair is complete.
 
-    A stance parent hands on the pair its ``models/handoff_choice.json`` chose (decision D-D80), and editing an
+    A hold parent hands on the pair its ``models/handoff_choice.json`` chose (decision D-D80), and editing an
     archive or a sidecar makes that record stale, which the widen tool refuses before anything else in the archive:
     a test of another refusal re-records the edited pair.
     """
@@ -242,8 +242,8 @@ def build_narrow_parent(
 ) -> dict:
     """A certified-shaped parent run directory holding a narrow (r-*revision_gap*, default r-1) handoff pair.
 
-    A stage whose gate kind chooses its handoff by the gated statistic, other than the walk (whose tests write its
-    choice themselves), records *handoff_name* as its choice unless *choose* is false (decision D-D80).
+    A stage whose gate kind chooses its handoff by the gated statistic, other than the locomote stage (whose tests write
+    its choice themselves), records *handoff_name* as its choice unless *choose* is false (decision D-D80).
 
     With *schedule_closures* the PPO parent trains under the CLOSURE schedules
     ``train_base.linear_schedule`` returned before the loader change (every
@@ -439,7 +439,7 @@ def widen_into(
 
 
 def stance_task_sha256(current: PlantIdentity) -> str:
-    """The stance task digest the CURRENT config derives (what reuse rule 3 compares against)."""
+    """The hold task digest the CURRENT config derives (what reuse rule 3 compares against)."""
     fingerprint = derive_stage_task_fingerprint(
         model_id=MODEL_ID,
         stage=load_stage_manifest(MODEL_ID).by_id(STAGE).reference,
@@ -919,12 +919,13 @@ def test_self_verification_asserts_every_widened_width_before_the_zero_block(wid
 
 
 def test_one_ppo_update_completes_under_initialize_next_stage(widened_ppo):
-    """The widened stem enters locomotion the way train_curriculum does, trains one update, and the columns stay zero."""
+    """The widened stem enters the locomote stage the way train_curriculum does, trains one update, and the columns
+    stay zero."""
     current = widened_ppo["current"]
     result = widened_ppo["result"]
     parent_obs = widened_ppo["parent_obs"]
     manifest = load_stage_manifest(MODEL_ID)
-    child = manifest.by_id("locomotion")
+    child = manifest.by_id("locomote")
     parent_entry = manifest.by_id(STAGE)
     assert child.warm_start_from == parent_entry.id
     stem = str(result.model_zip)[: -len(".zip")]
@@ -939,9 +940,9 @@ def test_one_ppo_update_completes_under_initialize_next_stage(widened_ppo):
     )
 
     species_cfg = get_species_config(MODEL_ID)
-    # The walk's [env] under command_mode "none": the pin below rests on zero command inputs, which carry no
-    # gradient into the widened block.  The committed walk runs a live command (decision D-D62), whose columns
-    # train by design (test_train_base.py, TestCommandColumnWarmStart).
+    # The locomote stage's [env] under command_mode "none": the pin below rests on zero command inputs, which
+    # carry no gradient into the widened block.  The committed locomote stage runs a live command (decision
+    # D-D62), whose columns train by design (test_train_base.py, TestCommandColumnWarmStart).
     locomotion = load_stage_config(MODEL_ID, child.reference)
     locomotion["env_kwargs"] = {
         k: v for k, v in locomotion["env_kwargs"].items() if k not in ("command_mode", "command_config")
@@ -1090,7 +1091,7 @@ def test_lineage_records_the_parent_hashes_in_the_archive_and_the_run_block(wide
         "hyperparameters_sha256",
     } | set(WIDEN_LINEAGE_KEYS)
     # The seed the root's in-training evaluations restart from, as train() records it (decision D-D80): a widened
-    # stance is never mistaken for a record from before D-D80.
+    # hold is never mistaken for a record from before D-D80.
     assert run["evaluation_seed"] == train_base.in_training_evaluation_seed(
         load_stage_config(parent["model_id"], parent["stage"]), run["seed"]
     )
@@ -1276,16 +1277,16 @@ def test_refusals(case, narrow_parent_ppo, tmp_path):
             f"{narrow.observation_dim}, not the {MODEL_ID} parent's {narrow.observation_dim}",
         )
     elif case == "target_not_a_stage_dirname":
-        target = tmp_path / "widened" / "01_stanc"
+        target = tmp_path / "widened" / "01_hol"
         kwargs["target_stage_dir"] = target
-        fragments = (f"{target} is not a {MODEL_ID} {STAGE} stage directory", "01_stance / stage1 / stance")
+        fragments = (f"{target} is not a {MODEL_ID} {STAGE} stage directory", "01_hold / stage1 / hold")
     elif case == "target_inside_parent_run":
         target = parent["stage_dir"] / "models" / stage_dirname(MODEL_ID, STAGE)
         kwargs["target_stage_dir"] = target
         fragments = (f"{target} lies inside the parent's directory {parent['run_dir']}",)
     elif case == "parent_inside_target":
-        parent = copy_parent(narrow_parent_ppo, tmp_path / "stance")
-        target = tmp_path / "stance"
+        parent = copy_parent(narrow_parent_ppo, tmp_path / "hold")
+        target = tmp_path / "hold"
         kwargs["target_stage_dir"] = target
         fragments = (f"{target} lies inside the parent's directory {parent['run_dir']} (or contains it)",)
     elif case == "explicit_non_handoff_stem":
@@ -1449,7 +1450,7 @@ def test_identity_gate_revision_gap_bound(narrow_parent_ppo_r2):
 
 
 def test_widened_pair_loads_through_every_repo_loader(widened):
-    """policy_loading, the curriculum loader into create_vec_env envs, and both recovery-gate loaders accept the pair."""
+    """policy_loading, the curriculum loader into create_vec_env envs, and both recover-gate loaders accept the pair."""
     parent = widened["parent"]
     result = widened["result"]
     current = widened["current"]
@@ -1542,7 +1543,7 @@ def _passing_certificate(stage_dir: Path, curriculum: dict[str, Any], *, task_sh
 
     The synthetic statue grid of ``stance_heading_helpers`` stands in for the
     12 panels the judge would roll: clean at every heading, with a policy
-    reward above the stance's 2260 rail (the synthetic statue's is 1000).
+    reward above the hold stage's 2260 rail (the synthetic statue's is 1000).
     """
     from environments.shared.curriculum.stance_heading_gate import HEADING_GRID_DEG
     from environments.shared.reporting.stance_report import write_stance_heading_report
@@ -1560,7 +1561,7 @@ def _passing_certificate(stage_dir: Path, curriculum: dict[str, Any], *, task_sh
 def test_widened_stage_dir_is_reusable_as_a_root_after_a_passed_verdict(widened, tmp_path):
     """Once judged, the widened directory passes every reuse rule as a root; rules 3, 4 and 8 still bite.
 
-    The T. rex stance declares the six-heading certificate (D-D32), so a passed
+    The T. rex hold declares the six-heading certificate (D-D32), so a passed
     verdict is reused only beside a certificate that re-derives to a PASS on
     the widened pair (rule 8).
     """
@@ -1613,7 +1614,7 @@ def test_widened_stage_dir_is_reusable_as_a_root_after_a_passed_verdict(widened,
         )
 
     run_dir, stage_dir = certified_copy("certified", task_sha256=current_task)
-    assert curriculum["gate_kind"] == "stance_quality_heading/v1"
+    assert curriculum["gate_kind"] == "hold_quality_heading/v1"
     # Rule 8: the passed verdict alone is not the evidence.
     with pytest.raises(AncestorReuseError, match=r"stance_heading_report\.json is absent or unreadable.*rule 8"):
         find(run_dir)
@@ -1794,7 +1795,7 @@ def test_main_cli_round_trip(narrow_parent_ppo, tmp_path, capsys, caplog):
     # decision 6 (b)): the widened root is a node this run holds trained but unjudged, so the loop judges it
     # before it consults any trunk, and rule 4 passes it as a root (it records no load lineage).
     manifest = load_stage_manifest(MODEL_ID)
-    walk = (manifest.resolve("stance"), manifest.resolve("locomotion"))
+    walk = (manifest.resolve("hold"), manifest.resolve("locomote"))
     refuse_widened_seed_mismatch(target.parent, seed=PARENT_SEED)
     with pytest.raises(ResultBundleError, match=f"SEED = {PARENT_SEED + 1}.*seed {PARENT_SEED}"):
         refuse_widened_seed_mismatch(target.parent, seed=PARENT_SEED + 1)
@@ -1962,17 +1963,17 @@ def test_main_cli_round_trip_with_max_revision_gap(narrow_parent_ppo_r2, tmp_pat
 
 # ── a command_tracking/v1 parent: the recorded handoff choice (decisions D-D61, D-D62) ──────────
 
-WALK = "locomotion"
+WALK = "locomote"
 
 
 def _command_stage_parent(parent: dict, root: Path, *, chosen: str | None, rank_final: bool = True) -> dict:
-    """*parent*'s narrow PPO pair re-filed as a T. rex walk stage directory (the live walk of decision D-D62).
+    """*parent*'s narrow PPO pair re-filed as a T. rex locomote stage directory (its live command, decision D-D62).
 
     ``models/`` holds ``robust_best_model`` (the parent's pair) and the stage's final pair (the same policy with one
-    action bias moved, so the two pairs differ), each stamped with the walk's task on the narrow plant, and a
+    action bias moved, so the two pairs differ), each stamped with the locomote stage's task on the narrow plant, and a
     ``handoff_choice.json`` that selects *chosen* (``None``: no record) among both pairs (only
-    ``robust_best_model`` when *rank_final* is false, a stale choice).  ``stage_config.json`` records the walk's
-    ``command_tracking/v1`` curriculum and the parent's run block.
+    ``robust_best_model`` when *rank_final* is false, a stale choice).  ``stage_config.json`` records the locomote
+    stage's ``command_tracking/v1`` curriculum and the parent's run block.
     """
     from environments.shared.curriculum.checkpoints import HANDOFF_CHOICE_FILENAME, HANDOFF_CHOICE_SCHEMA
     from environments.shared.file_io import atomic_write_json
@@ -2085,12 +2086,12 @@ def test_a_command_stage_parent_is_widened_from_the_pair_its_choice_names(narrow
 
 def test_a_parent_recording_a_renamed_kind_is_refused_naming_the_new_one(tmp_path, monkeypatch):
     """Decision D-D82 (5) and (6): the choice check routes on the recorded kind, so a parent recording a renamed
-    heading kind (a synthetic one here; nothing is renamed before the rename itself) would read as a kind that
-    chooses nothing and widen the reward-chosen pair.  It is refused naming the new kind instead; unrenamed, the
-    same record is an unknown kind and takes the path it always has."""
+    heading kind (the real D-D82 entry, ``stance_quality_heading/v1``) would read as a kind that chooses nothing and
+    widen the reward-chosen pair.  It is refused naming the new kind instead; without its table entry, the same
+    record is an unknown kind and takes the path it always has."""
     from environments.shared.curriculum.gate_schema import RENAMED_GATE_KINDS
 
-    stage_dir = tmp_path / PARENT_RUN_NAME / "01_stance"
+    stage_dir = tmp_path / PARENT_RUN_NAME / "01_hold"
     (stage_dir / "models").mkdir(parents=True)
     for name in ("robust_best_model.zip", "robust_best_model_vecnorm.pkl"):
         (stage_dir / "models" / name).write_bytes(b"pair")
@@ -2120,20 +2121,21 @@ def test_a_parent_recording_a_renamed_kind_is_refused_naming_the_new_one(tmp_pat
             parent_run_id="parent-run",
         )
 
-    record("old_stance_quality_heading/v1")
-    assert resolve().handoff_name == "robust_best_model"
-    monkeypatch.setitem(RENAMED_GATE_KINDS, "old_stance_quality_heading/v1", ("stance_quality_heading/v1", "D-T1"))
+    record("stance_quality_heading/v1")
+    with monkeypatch.context() as unrenamed:
+        unrenamed.delitem(RENAMED_GATE_KINDS, "stance_quality_heading/v1")
+        assert resolve().handoff_name == "robust_best_model"
     with pytest.raises(WidenError) as excinfo:
         resolve()
     assert str(excinfo.value) == (
-        f"{stage_dir / 'stage_config.json'}: gate_kind 'old_stance_quality_heading/v1' was renamed to "
-        "'stance_quality_heading/v1' (decision D-T1); use 'stance_quality_heading/v1' (no reader accepts both "
+        f"{stage_dir / 'stage_config.json'}: gate_kind 'stance_quality_heading/v1' was renamed to "
+        "'hold_quality_heading/v1' (decision D-D82); use 'hold_quality_heading/v1' (no reader accepts both "
         "names, so a frozen record declaring the old one cannot be re-judged: retrain the stage); a parent whose "
         "record declares the old name is not widened"
     )
     # The new name on the same record reaches the choice check, which refuses a stage with no choice.
-    record("stance_quality_heading/v1")
-    with pytest.raises(WidenError, match="is a stance_quality_heading/v1 stage"):
+    record("hold_quality_heading/v1")
+    with pytest.raises(WidenError, match="is a hold_quality_heading/v1 stage"):
         resolve()
 
 

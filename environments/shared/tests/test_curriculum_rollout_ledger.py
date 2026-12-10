@@ -432,7 +432,7 @@ class TestTheFileAndTheResume:
 
 
 def _core_callbacks(tmp_path, monkeypatch, *, model_id, n_envs=4, save_freq=400):
-    """``train_base._build_core_callbacks`` for the T. rex stance (its mkdtemp dirs kept in tmp_path)."""
+    """``train_base._build_core_callbacks`` for the T. rex hold (its mkdtemp dirs kept in tmp_path)."""
     import tempfile
 
     from stable_baselines3.common.callbacks import CheckpointCallback
@@ -458,9 +458,9 @@ def _core_callbacks(tmp_path, monkeypatch, *, model_id, n_envs=4, save_freq=400)
             100,
             save_freq,
             0,
-            load_stage_config(TYRANNOSAURUS_REX, "stance"),
+            load_stage_config(TYRANNOSAURUS_REX, "hold"),
             model_id=model_id,
-            seed=42,  # a reseeded stance's evaluation needs the run's seed (decision D-D80 (3))
+            seed=42,  # a reseeded hold's evaluation needs the run's seed (decision D-D80 (3))
         )
     finally:
         eval_env.close()

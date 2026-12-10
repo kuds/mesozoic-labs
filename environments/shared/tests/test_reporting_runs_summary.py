@@ -42,7 +42,7 @@ VALID = {
     "stage": "1",
     "checkpoint_step": "6291456",
     "checkpoint_sha256": SHA256,
-    "gate_kind": "stance_quality_heading/v1",
+    "gate_kind": "hold_quality_heading/v1",
     "verdict": "PASS",
     "passing_count": "39",
     "panel_size": "40",
@@ -111,9 +111,9 @@ class TestLoad:
 
     def test_a_semantic_stage_keeps_its_id_and_empty_optional_cells_read_none(self, tmp_path):
         optional = ("run_path", "passing_count", "panel_size", "lower_bound", "lower_bound_bar", "binding_bar", "note")
-        sparse = {**VALID, "stage": "recovery", "verdict": "WALKS", **dict.fromkeys(optional, "")}
+        sparse = {**VALID, "stage": "recover", "verdict": "WALKS", **dict.fromkeys(optional, "")}
         (row,) = load_offline_judgements(_ledger(tmp_path, sparse))
-        assert row["stage"] == "recovery"
+        assert row["stage"] == "recover"
         assert all(row[column] is None for column in optional)
         (row,) = load_offline_judgements(_ledger(tmp_path, {**VALID, "run_id": ""}))
         assert row["run_id"] is None and row["run_path"] == VALID["run_path"]
@@ -165,7 +165,13 @@ class TestLoad:
             ("embodiment", "robot", "tyrannosaurus_rex has no 'robot' embodiment"),
             ("algorithm", "ppo", "algorithm must be the public algorithm label, PPO or SAC, got 'ppo'"),
             ("algorithm", "MirrorKLPPO", "algorithm must be the public algorithm label"),
-            ("stage", "stance", "stage must be written as its key, as collected_results.csv writes it: '1'"),
+            ("stage", "hold", "stage must be written as its key, as collected_results.csv writes it: '1'"),
+            (
+                "stage",
+                "stance",
+                "stage 'stance' is not a stage of tyrannosaurus_rex/anatomical: tyrannosaurus_rex/anatomical has no "
+                "stage 'stance': 'stance' was renamed to 'hold' (decision D-D82); use 'hold'",
+            ),
             ("stage", "01", "stage must be written as its key"),
             ("stage", "walk", "stage 'walk' is not a stage of tyrannosaurus_rex/anatomical"),
             ("checkpoint_step", "-1", "checkpoint_step must be a non-negative integer"),
@@ -177,7 +183,7 @@ class TestLoad:
             ),
             ("checkpoint_sha256", SHA256.replace("abc", "ABC"), "sha256:<64 lowercase hex>"),
             ("checkpoint_sha256", SHA256[:-1], "checkpoint_sha256 must be the checkpoint file's digest"),
-            ("gate_kind", "stance quality", "gate_kind must be one word"),
+            ("gate_kind", "hold quality", "gate_kind must be one word"),
             ("verdict", "pass", "verdict must be an upper-case word"),
             ("passing_count", "39.5", "passing_count must be a non-negative integer"),
             ("panel_size", "0", "panel_size must be a positive integer"),
@@ -201,8 +207,8 @@ class TestLoad:
         assert "run_id or run_path is required" in message
 
     def test_a_recovery_stage_is_refused_on_a_model_without_one(self, tmp_path):
-        row = {**VALID, "species": "velociraptor_mongoliensis", "stage": "recovery"}
-        assert "stage 'recovery' is not a stage of velociraptor_mongoliensis/anatomical" in _refusal(tmp_path, row)
+        row = {**VALID, "species": "velociraptor_mongoliensis", "stage": "recover"}
+        assert "stage 'recover' is not a stage of velociraptor_mongoliensis/anatomical" in _refusal(tmp_path, row)
 
     def test_a_row_of_the_wrong_length_is_refused(self, tmp_path):
         cells = [VALID[column] for column in OFFLINE_JUDGEMENT_COLUMNS]
@@ -230,7 +236,7 @@ TRAINING = {
     "run_dir": "ppo/20260101_000000",
     "run_path": "ppo/20260101_000000",
     "stage": 1,
-    "stage_name": "stance",
+    "stage_name": "hold",
     "ppo_learning_rate": 3e-4,
     "best_mean_reward": np.float64(812.5),
     "mean_forward_vel": float("nan"),
@@ -292,7 +298,7 @@ class TestWrite:
         assert len(header) == len(set(header))
         offline = written[2]
         assert offline["source"] == "offline" and offline["stage_passed"] == "True"
-        assert offline["gate_kind"] == "stance_quality_heading/v1" and offline["note"] == VALID["note"]
+        assert offline["gate_kind"] == "hold_quality_heading/v1" and offline["note"] == VALID["note"]
         assert offline["best_mean_reward"] == "" and offline["ppo_learning_rate"] == ""
         assert written[0]["judged_on"] == "" and written[0]["mean_forward_vel"] == ""
         assert written[0]["best_mean_reward"] == "812.5" and written[0]["stage_passed"] == "False"

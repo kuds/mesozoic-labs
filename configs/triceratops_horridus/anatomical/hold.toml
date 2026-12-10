@@ -1,5 +1,5 @@
 [stage]
-name = "stance"
+name = "hold"
 description = "Hold a level, four-footed stance for ten seconds"
 
 [env]
@@ -46,7 +46,7 @@ net_arch = [256, 256]
 [curriculum]
 # Deliberately omit a collapse floor until adult policy training has established a learning curve.
 gate_schema_version = 1
-gate_kind = "stance_quality/v2"
+gate_kind = "hold_quality/v2"
 # A zero-action adult on seeds 3042–3081 reached all 40 ten-second horizons.
 # After 0.75 seconds all feet remained loaded, with zero further touchdowns.
 # The least-loaded foot carried at least 22.0% of weight; worst drift was 10.4 mm.

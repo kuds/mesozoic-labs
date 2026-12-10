@@ -28,13 +28,13 @@ class VelociraptorMongoliensisAnatomicalEnv(VelociraptorMongoliensisEnv):
     #: conaffinity 0; the claw since physics r6, which removed its prey-only
     #: 2/2 collision), so the rule never takes them.  The shaft ends 8 mm
     #: short of the MTP condyle and sits 14.4 mm clear of the floor at home, and stays clear at
-    #: and near the stance (every live step at action noise 0.3 on the stance
+    #: and near the stance (every live step at action noise 0.3 on the hold
     #: config, 100 seeds); only in a collapse does it load the floor (at action
     #: noise 1.0, 2 of 18216 live steps of 300 seeds, at most 33 N), which this
     #: floor truth then leaves out and the pad's touch channel counts as far as
     #: the contact falls inside the pad's touch site.
     #: The statue stands on pad / d3 / d4 at 0.300 / 0.357 / 0.343 of each
-    #: foot's load (40-episode means over steps 100-999, the stance config,
+    #: foot's load (40-episode means over steps 100-999, the hold config,
     #: seeds 3042-3081; r4 stood on d3 / d4 / metatarsus at 0.540 / 0.176 /
     #: 0.284), every site loaded on every one of those steps (at least
     #: 3.1 N).  No sole: the pad is a rounded
@@ -56,5 +56,5 @@ class VelociraptorMongoliensisAnatomicalEnv(VelociraptorMongoliensisEnv):
     #: 0.26 on the physics-r5 plant, where 0.28 nosedives at step 154 on all
     #: three stages (amplitudes 0.02-0.60 by 0.02), so 0.13 (r4: 0.1).
     #: Re-measured on physics r6 (no prey, visual claws) on its two stages,
-    #: stance and locomotion: the same 0.26, and 0.28 nosedives at step 154.
+    #: hold and locomote: the same 0.26, and 0.28 nosedives at step 154.
     REWARD_PROBE = (0.13,)

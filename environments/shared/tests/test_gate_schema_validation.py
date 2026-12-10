@@ -24,7 +24,7 @@ from environments.shared.model_id import ModelId
 _GATE = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "reward_and_length/v1"}
 _STANCE = {
     "gate_schema_version": GATE_SCHEMA_VERSION,
-    "gate_kind": "stance_quality/v1",
+    "gate_kind": "hold_quality/v1",
     "min_full_horizon_fraction": 0.95,
     "max_unsupported_duty": 0.02,
     "max_unsupported_duty_ucb": 0.02,
@@ -97,10 +97,10 @@ class TestRetiredBackendOverrideTable:
         assert _validate(curriculum) == "reward_and_length/v1"
 
 
-#: A complete stance_quality/v2 declaration: exactly its required keys (decision D-D23).
+#: A complete hold_quality/v2 declaration: exactly its required keys (decision D-D23).
 _STANCE_V2 = {
     "gate_schema_version": GATE_SCHEMA_VERSION,
-    "gate_kind": "stance_quality/v2",
+    "gate_kind": "hold_quality/v2",
     "min_eval_episodes": 40,
     "min_clean_stance_lcb": 0.80,
     "settle_steps": 200,
@@ -118,9 +118,9 @@ class TestStanceQualityV2Declaration:
     """The v2 block is validated like every kind: required keys by name, other kinds' keys misplaced."""
 
     def test_a_complete_block_validates(self):
-        assert _validate(_STANCE_V2) == "stance_quality/v2"
+        assert _validate(_STANCE_V2) == "hold_quality/v2"
         assert _validate(dict(_STANCE_V2, max_sole_corner_lift_m=0.006, min_avg_reward_statue_ratio=0.6)) == (
-            "stance_quality/v2"
+            "hold_quality/v2"
         )
 
     @pytest.mark.parametrize("key", ["max_sole_cop_fore_aft", "max_foot_cop_fore_aft"])
@@ -128,7 +128,7 @@ class TestStanceQualityV2Declaration:
     def test_a_fraction_bar_outside_its_range_is_refused_at_config_load(self, key, value):
         """``max_sole_cop_fore_aft = 80`` (a percent typo) stops the run here, not after it trained (D-D28); the
         report-only whole-foot key, should a stage ever declare it, the same way."""
-        assert _validate(dict(_STANCE_V2, **{key: 0.8})) == "stance_quality/v2"
+        assert _validate(dict(_STANCE_V2, **{key: 0.8})) == "hold_quality/v2"
         with pytest.raises(GateSchemaError, match=f"{key} must be a number strictly between 0 and 1"):
             _validate(dict(_STANCE_V2, **{key: value}))
         with pytest.raises(GateSchemaError, match="strictly between 0 and 1"):
@@ -149,7 +149,7 @@ class TestStanceQualityV2Declaration:
     def test_a_window_hop_bar_below_its_floor_is_refused_at_config_load(self, key, value):
         """A window hop bar no episode can meet stops the run here too, not after it trained (D-D26)."""
         floors = dict(_STANCE_V2, max_window_airborne_substeps=0, max_window_peak_floor_force_bw=1.0)
-        assert _validate(floors) == "stance_quality/v2"
+        assert _validate(floors) == "hold_quality/v2"
         with pytest.raises(GateSchemaError, match=rf"{key} must be a number of at least"):
             _validate(dict(floors, **{key: value}))
         with pytest.raises(GateSchemaError, match=rf"{key} must be a number of at least"):
@@ -195,7 +195,7 @@ class TestStanceQualityV2Declaration:
 
         block = dict(_STANCE_V2, max_sole_corner_lift_m=0.006, timesteps=11_000_000, stance_report_episodes=40)
         view = gate_config_view(block)
-        assert view["gate_kind"] == "stance_quality/v2" and view["gate_schema_version"] == 1
+        assert view["gate_kind"] == "hold_quality/v2" and view["gate_schema_version"] == 1
         assert set(view["thresholds"]) == set(_STANCE_V2) - {"gate_schema_version", "gate_kind"} | {
             "max_sole_corner_lift_m"
         }
@@ -204,7 +204,7 @@ class TestStanceQualityV2Declaration:
         from environments.shared.curriculum import CurriculumManager, StageThreshold
 
         thresholds = thresholds_from_configs({1: {"curriculum_kwargs": dict(_STANCE_V2, max_sole_corner_lift_m=0.006)}})
-        assert thresholds[1]["gate_kind"] == "stance_quality/v2"
+        assert thresholds[1]["gate_kind"] == "hold_quality/v2"
         assert thresholds[1]["min_clean_stance_lcb"] == 0.80 and thresholds[1]["max_sole_corner_lift_m"] == 0.006
         threshold = StageThreshold(**thresholds[1])
         copied = threshold.stance_v2_thresholds()
@@ -245,6 +245,6 @@ class TestStanceQualityV2Declaration:
         from environments.shared.curriculum import StageThreshold
 
         with pytest.raises(ValueError, match="never populated"):
-            StageThreshold(gate_kind="stance_quality/v2").stance_v2_thresholds()
+            StageThreshold(gate_kind="hold_quality/v2").stance_v2_thresholds()
         # The bar's own default is +inf: no bound clears it.
         assert StageThreshold().min_clean_stance_lcb == float("inf")

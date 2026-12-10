@@ -3,14 +3,14 @@
 The maintainer's stance-landing decision of 2026-11-06 (cited by date until the
 next records change assigns its decision id; its record is §30 of
 ``docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md``): the T. rex
-stance recipe that the r10 phase-critic screen runs passed the six-heading
+hold recipe that the r10 phase-critic screen runs passed the six-heading
 certificate with (the stance stagger penalty, the per-foot centre-of-pressure
 band, the lateral lean, the settled leg reference and mirror-KL PPO, task
 ``1e5964b6``) landed on ``main`` for its certification by two NEW seeds.  The
-nine r10 stance screen runs trained that recipe on branch commits, and their
+nine r10 hold screen runs trained that recipe on branch commits, and their
 task, gate, plant and recipe digests equal the landed recipe's byte for byte,
 so without this module replicate discovery would count them as replicates of
-a new seed and trunk selection could reuse one as the certified stance.  They
+a new seed and trunk selection could reuse one as the certified hold.  They
 never count:
 
 * ``stance6_r10LTSB_s42``, ``_s60`` and ``_s80``, trained at
@@ -103,10 +103,10 @@ EXCLUSION_DECISION = "the maintainer's stance-landing decision of 2026-11-06"
 #: Full commit -> the runs that trained at it.
 EXCLUDED_COMMITS: Mapping[str, str] = {
     # The arm-LTSB screen branch (the module docstring names both branches).
-    "8737cd3d86431de1bdd0fcdb49a0d956a45e084d": "the r10 stance screen runs stance6_r10LTSB_s42, _s60 and _s80",
+    "8737cd3d86431de1bdd0fcdb49a0d956a45e084d": "the r10 hold screen runs stance6_r10LTSB_s42, _s60 and _s80",
     # The phase-critic screen branch.
     "1dfe2327f773007fa7fd68460dc0c53740936ff9": (
-        "the r10 stance screen runs stance7_r10LTSBoff_s42, _s60 and _s80 and stance7_r10LTSBpc_s42, _s60 and _s80"
+        "the r10 hold screen runs stance7_r10LTSBoff_s42, _s60 and _s80 and stance7_r10LTSBpc_s42, _s60 and _s80"
     ),
 }
 
@@ -263,7 +263,7 @@ def excluded_handoff_reason(digest: Any) -> str | None:
     """Why a checkpoint hashing to *digest* (with or without the ``sha256:`` prefix) never counts, or None."""
     value = _normalized_sha256(digest)
     run = EXCLUDED_HANDOFF_SHA256.get(value) if value is not None else None
-    return None if run is None else f"its handoff checkpoint {value} is the r10 stance screen run {run}'s{_SUFFIX}"
+    return None if run is None else f"its handoff checkpoint {value} is the r10 hold screen run {run}'s{_SUFFIX}"
 
 
 def excluded_checkpoint_reason(digest: Any) -> str | None:
@@ -273,14 +273,14 @@ def excluded_checkpoint_reason(digest: Any) -> str | None:
         return reason
     value = _normalized_sha256(digest)
     name = EXCLUDED_CHECKPOINT_SHA256.get(value) if value is not None else None
-    return None if name is None else f"the checkpoint {value} is the r10 stance screen run checkpoint {name}{_SUFFIX}"
+    return None if name is None else f"the checkpoint {value} is the r10 hold screen run checkpoint {name}{_SUFFIX}"
 
 
 def excluded_run_id_reason(run_id: Any) -> str | None:
     """Why a record naming *run_id* as its parent never counts: the id is a screen run's, or None."""
     if not isinstance(run_id, str) or run_id.strip() not in EXCLUDED_RUN_IDS:
         return None
-    return f"it names the r10 stance screen run {run_id.strip()}{_SUFFIX}"
+    return f"it names the r10 hold screen run {run_id.strip()}{_SUFFIX}"
 
 
 def excluded_path_reason(path: Any) -> str | None:
@@ -289,7 +289,7 @@ def excluded_path_reason(path: Any) -> str | None:
         return None
     for part in re.split(r"[\\/]+", path):
         if part in EXCLUDED_RUN_IDS:
-            return f"the path {path} is inside the r10 stance screen run {part}'s folder{_SUFFIX}"
+            return f"the path {path} is inside the r10 hold screen run {part}'s folder{_SUFFIX}"
     return None
 
 
@@ -356,7 +356,7 @@ def excluded_provenance_reasons(provenance: Any) -> list[str]:
     Rule (a) on its ``repository_commit``; its selected checkpoint's ``model_hash`` and each deliverable's; and
     each ``ancestors`` record (a node this run reused from another run): its ``model_hash`` and its ``run_id``.
     Reuse rule 9 refuses a screen as an ancestor, so an ancestor record names one only if it was written before
-    the rule existed; a result built on a screen's stance is refused here all the same.
+    the rule existed; a result built on a screen's hold is refused here all the same.
     """
     if not isinstance(provenance, Mapping):
         return []

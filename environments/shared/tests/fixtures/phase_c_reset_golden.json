@@ -2,7 +2,7 @@
  "captures": {
   "compsognathus_longipes": {
    "anatomical": {
-    "recovery": {
+    "recover": {
      "embodiment": "anatomical",
      "seeds": {
       "1042": {
@@ -169,12 +169,12 @@
       }
      },
      "species": "compsognathus_longipes",
-     "stage": "recovery",
+     "stage": "recover",
      "steps": 20
     }
    },
    "robot": {
-    "recovery": {
+    "recover": {
      "embodiment": "robot",
      "seeds": {
       "1042": {
@@ -260,14 +260,14 @@
       }
      },
      "species": "compsognathus_longipes",
-     "stage": "recovery",
+     "stage": "recover",
      "steps": 20
     }
    }
   },
   "tyrannosaurus_rex": {
    "anatomical": {
-    "recovery": {
+    "recover": {
      "embodiment": "anatomical",
      "seeds": {
       "3042": {
@@ -343,10 +343,10 @@
       }
      },
      "species": "tyrannosaurus_rex",
-     "stage": "recovery",
+     "stage": "recover",
      "steps": 20
     },
-    "stance": {
+    "hold": {
      "embodiment": "anatomical",
      "seeds": {
       "3042": {
@@ -555,7 +555,7 @@
       }
      },
      "species": "tyrannosaurus_rex",
-     "stage": "stance",
+     "stage": "hold",
      "steps": 20
     }
    }
@@ -601,7 +601,7 @@
  "recaptures": {
   "compsognathus_longipes": {
    "anatomical": {
-    "recovery": {
+    "recover": {
      "mujoco_version": "3.10.0",
      "numpy_version": "2.5.3",
      "observation_includes_command_segment": true,
@@ -615,7 +615,7 @@
     }
    },
    "robot": {
-    "recovery": {
+    "recover": {
      "mujoco_version": "3.10.0",
      "numpy_version": "2.5.3",
      "observation_includes_command_segment": true,
@@ -631,7 +631,7 @@
   },
   "tyrannosaurus_rex": {
    "anatomical": {
-    "recovery": {
+    "recover": {
      "mujoco_version": "3.10.0",
      "numpy_version": "2.5.3",
      "observation_includes_command_segment": true,
@@ -643,7 +643,7 @@
      "reason": "plant_versions note 24 (D-D59): the prey and height-jitter reset draws removed, T-Rex physics r12 (head_bite removed), policy interface r17 (heading-free, no target channels)",
      "source_commit": "e3cccca"
     },
-    "stance": {
+    "hold": {
      "mujoco_version": "3.10.0",
      "numpy_version": "2.5.3",
      "observation_includes_command_segment": true,
@@ -665,28 +665,28 @@
    "embodiment": "anatomical",
    "seeds": [42, 3042, 3043, 3081],
    "species": "tyrannosaurus_rex",
-   "stage": "stance",
+   "stage": "hold",
    "steps": 20
   },
   {
    "embodiment": "anatomical",
    "seeds": [3042],
    "species": "tyrannosaurus_rex",
-   "stage": "recovery",
+   "stage": "recover",
    "steps": 20
   },
   {
    "embodiment": "anatomical",
    "seeds": [1042, 7042],
    "species": "compsognathus_longipes",
-   "stage": "recovery",
+   "stage": "recover",
    "steps": 20
   },
   {
    "embodiment": "robot",
    "seeds": [1042],
    "species": "compsognathus_longipes",
-   "stage": "recovery",
+   "stage": "recover",
    "steps": 20
   }
  ]

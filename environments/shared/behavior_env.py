@@ -57,7 +57,7 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
     keep every recipe's task as it was: its own command stream (run seed,
     episode seed and episode index, reported in the reset info), its
     ``tracking_weight`` kwarg, recorded in the task's env section, and the
-    reward rules before the live walk (decision D-D62,
+    reward rules before the live locomote stage (decision D-D62,
     :meth:`_rewards_follow_command` is False): its terms read the spawn's
     heading and position, never the command's, its idle term is computed at
     a zero command too and the Allosaurus' course is the "none" one.  A
@@ -349,7 +349,7 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
         return terminated, info
 
     def _rewards_follow_command(self) -> bool:
-        """Always False: a recipe task keeps the reward rules before the live walk (see the class docstring)."""
+        """Always False: a recipe task keeps the reward rules before the live locomote stage (class docstring)."""
         return False
 
     def _ground_height_at(self, xy: np.ndarray) -> float:

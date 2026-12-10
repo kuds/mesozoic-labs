@@ -1,4 +1,4 @@
-"""Hand-run producer: freeze the recovery stage's gate resolution (plan P5).
+"""Hand-run producer: freeze the recover stage's gate resolution (plan P5).
 
 STAGE1_SPLIT_PLAN §5 requires one atomic artifact — capability spec, null
 manifest, decision procedure — frozen before a gate that compares against
@@ -10,7 +10,7 @@ back through ``require_gate_resolution`` so a record that cannot be
 re-loaded at the current task is never left on disk claiming to be frozen.
 
 Freezing a gate is explicit: the harness CLI or opt-in notebook runs it
-before recovery training, and an existing resolution is replaced only
+before recover training, and an existing resolution is replaced only
 when ``--replace`` or ``replace=True`` says so.  Nothing is frozen, with
 ``--replace`` or without, into a stage directory that holds
 ``gate_verdict.json`` (its verdict was judged against the resolution
@@ -36,12 +36,12 @@ Examples (repo root; ``--species`` and ``--embodiment`` are required):
     # The frozen record: statue null only — the default paired null
     python -m environments.shared.harnesses.freeze_recovery_gate \
         --species tyrannosaurus_rex --embodiment anatomical \
-        --stage-dir results/tyrannosaurus_rex/anatomical/recovery
+        --stage-dir results/tyrannosaurus_rex/anatomical/recover
 
     # Both nulls: the brace is the policy's post-settle mean, held
     python -m environments.shared.harnesses.freeze_recovery_gate \
         --species tyrannosaurus_rex --embodiment anatomical \
-        --stage-dir results/tyrannosaurus_rex/anatomical/recovery \
+        --stage-dir results/tyrannosaurus_rex/anatomical/recover \
         --policy-zip <robust_best_model.zip> --vecnorm <..._vecnorm.pkl>
 """
 
@@ -165,7 +165,7 @@ class FrozenGateResolution:
 # ``build_env`` is the shared ``environments.shared.config.build_env``,
 # re-exported above: species-generic through the registry (the
 # perturbation engine is, by the 2026-08-15 standing constraint), even
-# though P5 enables the recovery stage for T-Rex only.
+# though P5 enables the recover stage for T-Rex only.
 
 
 # ---------------------------------------------------------------------------
@@ -416,12 +416,12 @@ def _quiet_brace_controller(
     The initial one-second settling interval and following one-second sample
     are physical durations, converted through this model's control timestep.
     A checkpoint that cannot survive that reference interval is not suitable
-    for a stance warm start; partial trajectories never define its brace.
+    for a hold warm start; partial trajectories never define its brace.
     """
-    env = build_env(model_id, "stance")
+    env = build_env(model_id, "hold")
     seeds = (6042, 6043, 6044, 6045)
     # An engineering compatibility check, not a learned recovery result: the
-    # stance source must inhabit the same judge that recovery will be scored by.
+    # hold source must inhabit the same judge that the recover stage will be scored by.
     min_safe_fraction = 0.95
     try:
         if env.perturbation_capture_velocity_multiple != 0:
@@ -436,13 +436,13 @@ def _quiet_brace_controller(
             for step in range(settle_steps + sample_steps):
                 action = np.asarray(predict(obs), dtype=np.float64).ravel()
                 if action.shape != env.action_space.shape or not np.all(np.isfinite(action)):
-                    raise GateResolutionError("stance checkpoint produced an invalid action during brace derivation")
+                    raise GateResolutionError("hold checkpoint produced an invalid action during brace derivation")
                 obs, _reward, terminated, truncated, _info = env.step(action)
                 if terminated or truncated:
                     raise GateResolutionError(
-                        f"stance checkpoint did not survive the complete quiet brace reference "
+                        f"hold checkpoint did not survive the complete quiet brace reference "
                         f"(seed {seed}, step {step + 1}/{settle_steps + sample_steps}); "
-                        "use a qualified stance checkpoint before recovery training"
+                        "use a qualified hold checkpoint before recover training"
                     )
                 if step >= settle_steps:
                     actions.append(action)
@@ -451,9 +451,9 @@ def _quiet_brace_controller(
             quiet_safe_fractions[str(seed)] = fraction
             if fraction < min_safe_fraction:
                 raise GateResolutionError(
-                    f"stance checkpoint does not match the calibrated recovery safe set: seed {seed} has "
+                    f"hold checkpoint does not match the calibrated recovery safe set: seed {seed} has "
                     f"{fraction:.1%} quiet safe occupancy, below the {min_safe_fraction:.0%} engineering prerequisite; "
-                    "recalibrate the judge from qualified stance evidence before recovery training"
+                    "recalibrate the judge from qualified hold evidence before recover training"
                 )
         held_action = np.mean(np.stack(actions), axis=0)
         return constant_action_controller(held_action), {
@@ -467,7 +467,7 @@ def _quiet_brace_controller(
             "quiet_safe_fractions_by_seed": quiet_safe_fractions,
             "quiet_safe_set": calibration.safe_set,
             "quiet_height_reference_m": calibration.height_reference_m,
-            "stance_env_kwargs": load_stage_config(model_id, "stance")["env_kwargs"],
+            "stance_env_kwargs": load_stage_config(model_id, "hold")["env_kwargs"],
         }
     finally:
         env.close()
@@ -543,7 +543,7 @@ def _validated_recovery_resolution(
     for controller_id in required_paired_nulls(resolution):
         if controller_id not in resolution["null_manifest"]:
             raise GateResolutionError(
-                f"required paired null {controller_id!r} is missing; re-freeze with the stance brace"
+                f"required paired null {controller_id!r} is missing; re-freeze with the hold brace"
             )
 
     return resolution, calibration
@@ -553,7 +553,7 @@ def validate_recovery_resolution(
     stage_dir: str | Path,
     *,
     model_id: ModelId,
-    stage: int | str = "recovery",
+    stage: int | str = "recover",
     policy_zip: str | Path | None = None,
     vecnorm: str | Path | None = None,
     algorithm: str = "ppo",
@@ -571,8 +571,8 @@ def validate_recovery_resolution(
         }
         if any(provenance.get(key) != value for key, value in expected.items()):
             raise GateResolutionError(
-                "frozen brace source differs from the stance checkpoint, VecNormalize or algorithm selected "
-                "for the warm start; re-freeze before recovery training"
+                "frozen brace source differs from the hold checkpoint, VecNormalize or algorithm selected "
+                "for the warm start; re-freeze before recover training"
             )
     return resolution
 
@@ -583,7 +583,7 @@ def roll_policy_panel(
     vecnorm_pkl: "str | Path",
     *,
     model_id: ModelId,
-    stage: "int | str" = "recovery",
+    stage: "int | str" = "recover",
     inference: str = "auto",
     algorithm: str = "ppo",
 ):
@@ -679,7 +679,7 @@ def _roll_frozen_judge_panel(
 
 @dataclass(frozen=True)
 class RecoverySelection:
-    """The handoff choice's selection panels of a recovery stage (decision D-D80), rolled under the frozen judge.
+    """The handoff choice's selection panels of a recover stage (decision D-D80), rolled under the frozen judge.
 
     ``nulls`` holds each required null's per-seed successes and ``policies``
     each candidate's (by the name it was passed under), or the exception its
@@ -701,7 +701,7 @@ def roll_recovery_selection(
     pairs: "Sequence[tuple[str, str | Path, str | Path]]",
     *,
     model_id: ModelId,
-    stage: "int | str" = "recovery",
+    stage: "int | str" = "recover",
     seed_start: int,
     inference: str = "auto",
     algorithm: str = "ppo",
@@ -791,7 +791,7 @@ def roll_recovery_selection(
                     seed=seeds[0],
                 ).successes_by_seed()
             except Exception as exc:  # noqa: BLE001 - one candidate that cannot be rolled ranks last, and says why
-                logger.warning("Recovery selection panel of %s could not be rolled", name, exc_info=True)
+                logger.warning("Recover selection panel of %s could not be rolled", name, exc_info=True)
                 policies[name] = exc
     finally:
         env.close()
@@ -838,7 +838,7 @@ def freeze_recovery_gate(
     stage_dir: "str | Path",
     *,
     model_id: ModelId,
-    stage: "int | str" = "recovery",
+    stage: "int | str" = "recover",
     episodes: int = MIN_EVAL_EPISODES,
     seed: int = PANEL_SEED_START,
     policy_zip: "str | Path | None" = None,
@@ -890,7 +890,7 @@ def freeze_recovery_gate(
             and policy_zip is None
         ):
             raise GateResolutionError(
-                "a full recovery freeze requires the stance checkpoint and VecNormalize for the brace null"
+                "a full recover freeze requires the hold checkpoint and VecNormalize for the brace null"
             )
         null_evidence: dict[str, RecoveryPanelEvidence] = {
             "zero_action": _roll_null(
@@ -910,7 +910,7 @@ def freeze_recovery_gate(
                 inference=inference,
                 algorithm=algorithm,
                 expected_model_id=model_id if calibration else None,
-                expected_stage="stance" if calibration else None,
+                expected_stage="hold" if calibration else None,
             )
             if calibration:
                 brace_predict, brace_metadata = _quiet_brace_controller(model_id, predict, calibration=calibration)
@@ -1013,8 +1013,8 @@ def summarize(result: FrozenGateResolution) -> str:
     if "brace" not in manifest:
         if "brace" in judge.get("required_paired_nulls", []):
             warnings.append(
-                "STATUE NULL ONLY: the required learned-stance brace was not frozen. This rehearsal cannot "
-                "qualify recovery; re-freeze with the stance checkpoint and matched VecNormalize before training."
+                "STATUE NULL ONLY: the required learned-hold brace was not frozen. This rehearsal cannot qualify "
+                "the recover stage; re-freeze with the hold checkpoint and matched VecNormalize before training."
             )
         else:
             warnings.append(
@@ -1045,13 +1045,13 @@ def _wrap(text: str, width: int = 96) -> list[str]:
 def main(argv: "list[str] | None" = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(
-        description="Freeze the recovery stage's gate resolution (plan P5).",
+        description="Freeze the recover stage's gate resolution (plan P5).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
     parser.add_argument("--stage-dir", required=True, help="directory to write gate_resolution.json into")
     add_model_arguments(parser)
-    parser.add_argument("--stage", default="recovery")
+    parser.add_argument("--stage", default="recover")
     parser.add_argument("--episodes", type=int, default=MIN_EVAL_EPISODES, help="null panel size (frozen: 40)")
     parser.add_argument("--seed", type=int, default=PANEL_SEED_START, help="first panel seed (frozen: 3042)")
     parser.add_argument("--policy-zip", help="SB3 checkpoint (.zip); with --vecnorm, adds the brace null")

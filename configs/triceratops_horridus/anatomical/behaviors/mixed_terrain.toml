@@ -3,7 +3,7 @@
 name = "mixed_terrain"
 species = "triceratops_horridus"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 2000000
 
 [commands]

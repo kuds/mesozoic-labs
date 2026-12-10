@@ -17,13 +17,18 @@ from .reporting_helpers import make_stage_result
 
 
 @pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
-@pytest.mark.parametrize("recorded_name", ["balance", "stance"])
-def test_stance_artifacts_use_full_names_without_changing_machine_identity(tmp_path, model_id, recorded_name):
+@pytest.mark.parametrize(
+    "recorded_name,display",
+    # The pre-manifest ``balance`` alias reads Hold; a ``stance`` recorded before decision D-D82 keeps its own
+    # name, never aliased (decision D-D82 (5)).
+    [("balance", "Hold"), ("hold", "Hold"), ("stance", "Stance")],
+)
+def test_stance_artifacts_use_full_names_without_changing_machine_identity(tmp_path, model_id, recorded_name, display):
     label = model_display_name(model_id)
     config = load_stage_config(model_id, 1)
-    assert config["name"] == "stance"
+    assert config["name"] == "hold"
     stage_dir = tmp_path / stage_dirname(model_id, 1)
-    assert stage_dir.name == "01_stance"
+    assert stage_dir.name == "01_hold"
     stage_dir.mkdir()
     result = make_stage_result(1, name=recorded_name, gate_passed=False, publication_gate_passed=False)
     before = copy.deepcopy(result)
@@ -31,7 +36,7 @@ def test_stance_artifacts_use_full_names_without_changing_machine_identity(tmp_p
     stage_summary = write_stage_summary(stage_dir, result, model_id, "PPO").read_text()
     run_summary = write_training_summary(tmp_path, [result], model_id, "PPO", 42, 4).read_text()
     assert f"Model:          {label}" in stage_summary and f"Model:          {label}" in run_summary
-    assert "1 (Stance)" in stage_summary and "Stage 1: Stance" in run_summary
+    assert f"1 ({display})" in stage_summary and f"Stage 1: {display}" in run_summary
     assert "Verdict:      FAIL" in stage_summary
 
     summary = json.loads(save_results_json([result], model_id, "PPO", 42, tmp_path).read_text())

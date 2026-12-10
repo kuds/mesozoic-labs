@@ -1,13 +1,13 @@
 # Experimental SB3 recipe informed by the current Tyrannosaurus Rex workflow.
 # See environments/compsognathus_longipes/TRAINING_RECIPE_REVIEW.md for evidence,
 # validation limits, and the next-run protocol. State observations are privileged.
-# recovery.toml extends this file's [stage], [env], [ppo] and [sac] (its
+# recover.toml extends this file's [stage], [env], [ppo] and [sac] (its
 # `extends` key): an [env] or [sac] edit here, or a [ppo] edit other than
-# ent_coef_decay_timesteps (which recovery sets itself), also moves the
-# recovery stage's task or hyperparameter digests, and an [env] edit makes
+# ent_coef_decay_timesteps (which recover sets itself), also moves the
+# recover stage's task or hyperparameter digests, and an [env] edit makes
 # its recovery calibration refuse until recalibrated.
 [stage]
-name = "stance"
+name = "hold"
 description = "Hold an upright stance with foot support"
 
 [env]
@@ -71,15 +71,15 @@ net_arch = [128, 128]
 
 [curriculum]
 gate_schema_version = 1
-gate_kind = "stance_quality/v1"
+gate_kind = "hold_quality/v1"
 # Shared PPO/SAC ceiling, chosen from Tyrannosaurus Rex PPO evidence; neither
 # Compsognathus algorithm has a measured convergence budget yet.
 timesteps = 11000000
-# 60% of the shared 3,000-point stance ceiling. Uses the anatomical embodiment's
+# 60% of the shared 3,000-point hold ceiling. Uses the anatomical embodiment's
 # baseline-relative target; the robot's baseline and learned performance must
 # still be evaluated separately. Foot support and survival remain required.
 min_avg_reward = 1800.0
-# Mechanical stance criteria follow configs/tyrannosaurus_rex/anatomical/stance.toml. The reward rail
+# Mechanical hold criteria follow configs/tyrannosaurus_rex/anatomical/hold.toml. The reward rail
 # above remains species-specific because the reward functions differ.
 min_full_horizon_fraction = 0.95
 max_unsupported_duty = 0.02
@@ -96,18 +96,18 @@ required_consecutive = 3
 # zero-action statue on 8 seeds with the spawn turned about vertical by each
 # offset -- the animal alone, and with the episode's reference heading turned
 # too -- beside an unturned control, and write
-# stance_heading_probe.{txt,json}. The stance stage always spawns facing +x.
+# stance_heading_probe.{txt,json}. The hold stage always spawns facing +x.
 # Until policy interface r4 the observation carried heading through the
 # world-frame pelvis quaternion, pelvis velocity and target direction, so no
-# criterion saw a stance that read its heading; since r4 it is heading-free
+# criterion saw a hold policy that read its heading; since r4 it is heading-free
 # (bipedal-heading-free/v1), and the probe measures what a turn still
 # changes: the contacts, and the lateral term on the animal-only rows, which
 # keep the unturned reference heading. The handoff tooling reads the probe: a
 # whole-scene row whose full-horizon fraction is below 0.95 is warned of,
-# without blocking, where the probe is written and wherever the stance is
-# handed on or reused, and a stance with none (a command-line curriculum run
+# without blocking, where the probe is written and wherever the hold is
+# handed on or reused, and a hold with none (a command-line curriculum run
 # rolls none) as unmeasured. Turned on by the maintainer's decision of
-# 2026-10-11, as configs/tyrannosaurus_rex/anatomical/stance.toml did until the six-heading
+# 2026-10-11, as configs/tyrannosaurus_rex/anatomical/hold.toml did until the six-heading
 # certificate replaced its probe (D-D32). The statue stands 8/8 on
 # every row, on each whole-scene row at the unturned control's reward
 # (2997.8, measured 2026-10-11). 18 panels of 8 episodes.

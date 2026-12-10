@@ -69,7 +69,7 @@ def _session(stage_dir: Path) -> tuple[StageAwareEvalCallback, StageGatePlateauC
     eval_callback.foot_pad_keys = PAD_KEYS
     eval_callback.leg_dc_pairs = (PAIR,)
     plateau = StageGatePlateauCallback(
-        eval_callback, stage="stance", curriculum_kwargs=CURRICULUM, plateau_window=3, gate_progress_dir=stage_dir
+        eval_callback, stage="hold", curriculum_kwargs=CURRICULUM, plateau_window=3, gate_progress_dir=stage_dir
     )
     model = MagicMock()
     model.logger = MagicMock()

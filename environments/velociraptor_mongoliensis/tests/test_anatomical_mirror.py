@@ -8,7 +8,7 @@ with stock PPO), but the plant was rebuilt as the T-Rex's equivalent, the mainta
 decision of 2026-11-08, so a later mirror-KL recipe (the T-Rex's LTSB, a follow-up) can
 derive one: these pin that the derivation holds on the plant (exact r <-> l geometry,
 the six per-site foot channels swapping pad for pad, digit for digit) and that the
-simulator is mirror-equivariant on the stance config, its reward and info included.
+simulator is mirror-equivariant on the hold config, its reward and info included.
 """
 
 import mujoco
@@ -25,7 +25,7 @@ MODEL_ID = ModelId("velociraptor_mongoliensis", "anatomical")
 
 @pytest.fixture(scope="module")
 def stance_kwargs():
-    return load_stage_config(MODEL_ID, "stance")["env_kwargs"]
+    return load_stage_config(MODEL_ID, "hold")["env_kwargs"]
 
 
 @pytest.fixture(scope="module")
@@ -102,7 +102,7 @@ def _swap_sides(info: dict) -> dict:
 
 
 #: Info keys that are not mirror-invariant scalars: the pelvis yaw rate flips sign, and the gait history appends "R"
-#: before "L" when both feet touch down in one step (gait_symmetry_weight is 0 on the stance).
+#: before "L" when both feet touch down in one step (gait_symmetry_weight is 0 on the hold).
 _SIGNED_INFO = {"pelvis_yaw_vel": -1.0}
 _ORDER_DEPENDENT_INFO = {"alternation_ratio", "contact_asymmetry"}
 
@@ -154,7 +154,7 @@ def _smooth_actions(n: int, seed: int, amplitude: float) -> list[np.ndarray]:
 
 @pytest.mark.parametrize("seed", [3047, 3059])
 def test_the_simulator_is_mirror_equivariant_on_the_stance(stance_kwargs, env_mirror, seed):
-    """Zero action (the statue) and small smooth actions from a mirrored reset, on the stance config (its four
+    """Zero action (the statue) and small smooth actions from a mirrored reset, on the hold config (its four
     opt-in terms on): the mirrored episode is the mirror image of the source, its observation to float32 rounding,
     its reward and info to 1e-9."""
     steps = 150

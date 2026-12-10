@@ -1194,10 +1194,10 @@ def _mirror_env_attributes(src: Any, em: EnvMirror) -> dict[str, Any]:
     ``B`` in the source and in its mirror alike, so from then on the mirrored history is no longer the mirror of the
     source's and the alternation ratios differ.  This holds from any state, an empty history at reset included
     (measured with ``gait_symmetry_weight`` 1.0 and small smooth actions mirrored from a seeded reset: on the
-    dibothrosuchus locomotion stage, seed 3044, the histories ``[A]`` and ``[B]`` both gain ``A, B`` at step 5 and the
-    rewards differ by 0.5; the velociraptor locomotion stage, seed 3042, diverges the same way from step 13), while
+    dibothrosuchus locomote stage, seed 3044, the histories ``[A]`` and ``[B]`` both gain ``A, B`` at step 5 and the
+    rewards differ by 0.5; the velociraptor locomote stage, seed 3042, diverges the same way from step 13), while
     the observations stay mirror images.  So an env whose ``gait_symmetry_weight`` is positive and that keeps a
-    touchdown history is refused; with the weight 0 (every biped stage, both quadruped stances) the gait reward is 0
+    touchdown history is refused; with the weight 0 (every biped stage, both quadruped hold stages) the gait reward is 0
     and the relabel is a correct state map for the reward, the observation and the termination.  The
     ``alternation_ratio`` / ``contact_asymmetry`` info diagnostics read the history at any weight and stay
     order-dependent.
@@ -1479,7 +1479,7 @@ class MirrorMap:
 
 # ---------------------------------------------------------------------------------------------------- training switch
 #: The ``[ppo]`` keys of mirror-symmetric training.  ``symmetry = "mirror_kl"`` selects MirrorKLPPO; the others are
-#: optional and default to the values validated on the T. rex stance (SymmetryConfig).  Absent (or
+#: optional and default to the values validated on the T. rex hold (SymmetryConfig).  Absent (or
 #: ``symmetry = "none"``), training is stock PPO.  A stage that enables it writes all four keys: the stage's
 #: ``hyperparameters_sha256`` hashes only the keys its TOML sets, so a default left implicit could change without
 #: moving that digest (the checkpoint's ``mesozoic_symmetry`` record holds the effective values either way).
@@ -1492,7 +1492,7 @@ CHECKPOINT_SCHEMA = "mesozoic.mirror-kl/v1"
 
 @dataclass(frozen=True)
 class SymmetryConfig:
-    """MirrorKLPPO's settings.  The defaults are those of the T. rex stance screen of 2026-10 (the mirror loss with
+    """MirrorKLPPO's settings.  The defaults are those of the T. rex hold screen of 2026-10 (the mirror loss with
     the lean term and the settled leg target): kappa 0.3, a sigma floor of 0.01 in the mirror loss and the mirrored
     critic on."""
 

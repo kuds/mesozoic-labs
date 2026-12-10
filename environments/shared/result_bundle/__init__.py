@@ -84,6 +84,7 @@ from .provenance import initialize_result_bundle, load_provenance, update_proven
 from .reentry import (
     refuse_complete_run_session,
     refuse_judging_off_the_resolved_parent,
+    refuse_pre_rename_run,
     refuse_trunk_other_than_recorded,
     refuse_trunk_over_unjudged_widened_root,
     refuse_widened_seed_mismatch,
@@ -127,6 +128,7 @@ __all__ = [
     "refuse_complete_run_session",
     "refuse_judging_off_the_resolved_parent",
     "refuse_output_inside_run",
+    "refuse_pre_rename_run",
     "refuse_trunk_other_than_recorded",
     "refuse_trunk_over_unjudged_widened_root",
     "refuse_widened_seed_mismatch",

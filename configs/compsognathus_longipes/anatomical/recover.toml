@@ -1,16 +1,16 @@
-# Opt-in SB3 push-recovery pilot, warm-started from a passing stance policy.
+# Opt-in SB3 push-recovery pilot, warm-started from a passing hold policy.
 # Disturbance and physical judge are calibrated against fixed-command PD
 # controls. Qualification targets are pre-registered, not measured RL results.
-# This stage does not automatically feed a checkpoint to locomotion.
-# [stage], [env], [ppo] and [sac] extend stance.toml's through the `extends`
+# This stage does not automatically feed a checkpoint to the locomote stage.
+# [stage], [env], [ppo] and [sac] extend hold.toml's through the `extends`
 # key (environments/shared/config.py): [env] adds only the perturbation block
-# below and [ppo] only its entropy-decay horizon. A stance [env] edit therefore
+# below and [ppo] only its entropy-decay horizon. A hold [env] edit therefore
 # moves this stage's task too, and its recovery calibration refuses until
 # recalibrated.
-extends = { stage = "stance", tables = ["stage", "env", "ppo", "sac"] }
+extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
 
 [stage]
-name = "recovery"
+name = "recover"
 description = "Pilot: recover an upright stance after calibrated horizontal pushes"
 
 [env]
@@ -33,7 +33,7 @@ ent_coef_decay_timesteps = 2000000
 
 [curriculum]
 gate_schema_version = 1
-gate_kind = "recovery_quality/v1"
+gate_kind = "recover_quality/v1"
 # Experimental allowance; no Compsognathus convergence budget is established.
 timesteps = 3000000
 warmup_timesteps = 100000

@@ -1,6 +1,6 @@
 """One control step's per-foot centre of pressure, for the T. rex's opt-in CoP band.
 
-The stance judge's K2b statistic is each foot's whole-foot centre of
+The hold judge's K2b statistic is each foot's whole-foot centre of
 pressure (``<label>_foot_cop_fore_aft``): every floor contact of the limb, on
 every physics substep, in the sole frame of its own substep, force-weighted,
 in span half-lengths (``gait/pad_telemetry.py``).  Only
