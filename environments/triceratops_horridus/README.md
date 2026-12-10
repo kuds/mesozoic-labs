@@ -134,8 +134,8 @@ sensors do not give (below), so they cannot run on the robot as they are.
   before the change has another task fingerprint and is not resumed under it, nor re-judged under it: a re-judgment of
   the first round's runs under revised bars (D54) runs on a checkout of 3b6b4576 with those bars, never on a later
   `main`.
-- **The gain penalty and home pull (2026-12-10; design record §12).** The second round's three Colab runs (seeds 42,
-  43 and 44) stepped in place and failed the certificate on every seed. The hold stage now also trains with
+- **The gain penalty and home pull (2026-12-10; design record §12).** The second round's two runs, and a third on seed
+  44 (a CPU runtime), stepped in place and failed the certificate on every seed. The hold stage now also trains with
   `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0` under `[ppo]` (`environments/shared/gain_penalty_ppo.py`),
   selected in sandbox experiments (simulation, exploratory), with D60's sixteen bars unchanged. The zero-action
   statue passes the same certificate, so a pass shows that the hold does not tap, slide or fall, not that it learned

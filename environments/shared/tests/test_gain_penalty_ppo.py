@@ -754,8 +754,8 @@ HOLD_PPO_RECIPE_SHA256 = "sha256:5f6951b8c8d728290899327ba83cfdb857226a3eff299f7
 
 def test_one_update_of_the_committed_hold_trains_the_recipe_it_records(tmp_path):
     """train() on the robot's committed hold [ppo] table, unmodified (8.0 and 80.0, n_steps 1024, the full net), for
-    one PPO update at the notebook's 4 environments: the model is a GainPenaltyPPO, stage_config.json records the recipe digest the
-    digest snapshot pins, and the sidecar and the checkpoint record the committed coefficients."""
+    one PPO update at the notebook's 4 environments: the model is a GainPenaltyPPO, stage_config.json records the
+    recipe digest the digest snapshot pins, and the sidecar and the checkpoint record the committed coefficients."""
     from environments.shared import train_base
     from environments.shared.config import load_all_stages
     from environments.shared.species_names import require_model_id

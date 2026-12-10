@@ -3691,8 +3691,12 @@ def train_curriculum(
         )
         # The same for each node's [ppo] gain-penalty keys, and, on a node that
         # declares one, the installed SB3's pinned sources, as train() checks
-        # them before its stage directory exists.  No node here resumes in
-        # place, so there is no checkpoint record to compare.
+        # them before its stage directory exists.  Like the check above, this
+        # runs before the trunk resolves, so a declaring node that trunk_from
+        # will cover is checked too: deliberately conservative, since a
+        # changed SB3 is a broken install for the option and constraints.txt
+        # pins SB3.  No node here resumes in place, so there is no checkpoint
+        # record to compare.
         _refuse_invalid_gain_penalty(
             stage_configs[chain_entry.reference], stage=chain_entry.reference, algorithm=algorithm
         )

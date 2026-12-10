@@ -891,8 +891,9 @@ date (section 1's note of this date, and the note after D-D38's below).*
    Then the noise scan on that hold (D-D72) and,
    in a later session (one behavior a session, D-D79), the locomote stage from the
    certified hold through `TRUNK_FROM`.
-   *2026-12-10:* the second round's three Colab runs (seeds 42, 43 and 44)
-   stepped in place and failed the certificate on every seed. The
+   *2026-12-10:* the second round's two runs and a third on seed 44 (a CPU
+   runtime; [design record](TRICERATOPS_ROBOT_PORT_2026_11.md) §12) stepped
+   in place and failed the certificate on every seed. The
    hold now also trains with `gain_penalty_coef = 8.0` and
    `home_pull_coef = 80.0` under `[ppo]`, selected in sandbox experiments
    (simulation, exploratory; [design record](TRICERATOPS_ROBOT_PORT_2026_11.md)
