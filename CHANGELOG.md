@@ -3864,6 +3864,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **The Triceratops robot's stance trains with the gain penalty and home pull (2026-12-10).**
+  `configs/triceratops_horridus/robot/stance.toml` declares `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0`
+  under `[ppo]`; nothing else in its task, gate or recipe changes. The stance's PPO recipe digest moves
+  (`b8d24d5c` -> `5f6951b8`), and with it its PPO `stage_config_view_sha256` line in the digest snapshot
+  (`f4da2f1e` -> `39fe9eb5`); its task (`1a48efc9`), gate (`182fd039`) and SAC lines do not, and no other model or
+  stage declares the keys. The recipe was selected in sandbox experiments (simulation, exploratory): a five-arm
+  screen to 1M steps on seeds 42 and 43, then this arm to 11M steps on the same two seeds, where both seeds would
+  certify. Those policies stand almost exactly like the zero-action statue, which passes every bar as well, and the
+  robot's gate has no statue-relative bar (D60); a 50k-step `QUICK_TEST` policy certified too, 40/40 at every
+  heading (the statue caveat, measured). A Colab certification run is planned at this commit with the
+  notebook unchanged (D61). The design record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and
+  the caveat, and says that a resume must pin the same commit, not `main`.
 - **Old behaviour names will be refused naming their replacements: the refusal
   machinery for the rename (decision D-D82, PR R1 of four).** Nothing is
   renamed yet and no name in use is refused: the new tables are empty of the

@@ -56,6 +56,11 @@ gae_lambda = 0.95
 clip_range = 0.2
 ent_coef = 0.0
 max_grad_norm = 1.0
+# The gain penalty and home pull (environments/shared/gain_penalty.py), selected in the sandbox (simulation,
+# exploratory): design record docs/TRICERATOPS_ROBOT_PORT_2026_11.md §12.  Floats: written as integers, the recipe
+# digest differs.
+gain_penalty_coef = 8.0
+home_pull_coef = 80.0
 
 [ppo.policy_kwargs]
 net_arch = [256, 256]

@@ -433,6 +433,64 @@ def test_the_critic_phase_reads_the_default_settle_clock_and_no_stage_or_recipe_
         assert critic_phase.CRITIC_PHASE_KEY not in recipe.get("ppo", {}), path.name
 
 
+#: The stance's recipe digests: with the gain penalty and home pull (§12 of the design record) and, the two keys
+#: removed, the round-2 recipe main recorded before them.  Its task and gate are unchanged by the keys.
+STANCE_PPO_RECIPE_SHA256 = "sha256:5f6951b8c8d728290899327ba83cfdb857226a3eff299f75b845615002ff38a2"
+STANCE_PPO_RECIPE_WITHOUT_GAIN_SHA256 = "sha256:b8d24d5cfbf1faf3a2a7441b6c1fd3db216feb6d3d54a0b552d070f0d46d7987"
+STANCE_TASK_SHA256 = "sha256:1a48efc96c67402c8907c568a9670e6493b410053777118f1975aea37eda37f1"
+STANCE_GATE_SHA256 = "sha256:182fd039fee0c91083e4dd4c2b438ac2d107e2efdd6da9d04bf8b99468438b9d"
+
+
+def test_the_stance_trains_with_the_gain_penalty_and_home_pull_as_floats():
+    """The stance's [ppo] declares gain_penalty_coef 8.0 and home_pull_coef 80.0 as floats (written as integers, the
+    recipe digest is another); they move the PPO recipe digest and nothing else of the stage, and declare no symmetry
+    or critic phase beside them (the option is built on stock PPO alone)."""
+    from environments.shared.config import hyperparameters_sha256
+    from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
+    from environments.shared.gain_penalty import GAIN_PENALTY_KEYS, GainPenaltyConfig, declared_gain_penalty
+    from environments.shared.symmetry import SYMMETRY_KEYS
+    from environments.shared.task_fingerprint import stage_task_fingerprint
+
+    config = load_stage_config(MODEL, "stance")
+    ppo = config["ppo_kwargs"]
+    assert {key: (ppo[key], type(ppo[key])) for key in GAIN_PENALTY_KEYS} == {
+        "gain_penalty_coef": (8.0, float),
+        "home_pull_coef": (80.0, float),
+    }
+    raw = tomllib.loads((CONFIGS / "stance.toml").read_text(encoding="utf-8"))["ppo"]
+    assert (type(raw["gain_penalty_coef"]), type(raw["home_pull_coef"])) == (float, float)
+    assert declared_gain_penalty(ppo) == GainPenaltyConfig(coef=8.0, home_coef=80.0)
+    assert not set(SYMMETRY_KEYS) & set(ppo) and critic_phase.CRITIC_PHASE_KEY not in ppo
+    assert hyperparameters_sha256(config, "ppo") == STANCE_PPO_RECIPE_SHA256
+    without = {**config, "ppo_kwargs": {key: value for key, value in ppo.items() if key not in GAIN_PENALTY_KEYS}}
+    assert hyperparameters_sha256(without, "ppo") == STANCE_PPO_RECIPE_WITHOUT_GAIN_SHA256
+    as_integers = {**config, "ppo_kwargs": {**ppo, "gain_penalty_coef": 8, "home_pull_coef": 80}}
+    assert hyperparameters_sha256(as_integers, "ppo") != STANCE_PPO_RECIPE_SHA256
+    assert stage_task_fingerprint(MODEL, "stance", stage_config=config)["task_sha256"] == STANCE_TASK_SHA256
+    assert gate_config_sha256(gate_config_view(config["curriculum_kwargs"])) == STANCE_GATE_SHA256
+    # The walk's [ppo] declares neither key: a warm start from the stance drops the checkpoint's record.
+    assert not set(GAIN_PENALTY_KEYS) & set(load_stage_config(MODEL, "locomotion")["ppo_kwargs"])
+
+
+def test_only_the_robot_stance_declares_the_gain_penalty_keys():
+    """No other stage of any model, and no behavior recipe, declares the gain-penalty keys: the option was selected
+    on this robot's stance alone."""
+    from environments.shared.gain_penalty import GAIN_PENALTY_KEYS
+    from environments.shared.species_names import model_ids
+
+    declaring = []
+    for model_id in model_ids():
+        for entry in load_stage_manifest(model_id).stages:
+            if set(GAIN_PENALTY_KEYS) & set(load_stage_config(model_id, entry.reference).get("ppo_kwargs", {})):
+                declaring.append((str(model_id), entry.id))
+    assert declaring == [(str(MODEL), "stance")]
+    recipes = sorted((REPOSITORY_ROOT / "configs").glob("*/*/behaviors/*.toml"))
+    assert recipes
+    for path in recipes:
+        recipe = tomllib.loads(path.read_text(encoding="utf-8"))
+        assert not set(GAIN_PENALTY_KEYS) & set(recipe.get("ppo", {})), path
+
+
 def test_the_walk_gate_is_mains_shared_provisional_walk_with_the_quadruped_clause():
     curriculum = load_stage_config(MODEL, "locomotion")["curriculum_kwargs"]
     assert curriculum["gate_kind"] == "command_tracking/v1" and curriculum["profile"] == "walk"
