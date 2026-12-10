@@ -753,7 +753,7 @@ Efforts are estimates.
 |---|---|---|
 | 1 | Telemetry T1-T6 and their tests (`test_eval_diagnostics` telemetry rows, the rollout ledger's column tests, the probe bank's tests). Built (part 7) | 2-2.5 days |
 | 2 | The pad-load term and its tests | 1.5-2 days |
-| 3 | Identity and digests (below). Passed 2026-12-10 | 0.5 day; about 1.7 hours of four-core CPU with the resumes |
+| 3 | Identity and digests (below). Passed 2026-12-10 | 0.5 day; about 2.3 hours of four-core CPU with the resumes |
 | 4 | Commit the fall-trace tool (T5), with a test that its existing fields do not change. Built with step 1 (8f3b4590) | 0.5 day |
 | 5 | Calibration in a sandbox: C1, C3 and C4, and the statue references (no archive) | 0.5-1 day; 1-2 hours of CPU |
 | 6 | Calibration in the authorized session: C2 and C5, which load archives (part 10, item 15); then the sizing rule | about half a day |
@@ -794,8 +794,8 @@ L_B″ carries code beyond 79db695a. The harness is in this directory:
 - `identity_train.py` trains seed 43 on a named checkout.
 - `identity_compare.py` compares two runs.
 
-Same-stage resumes were added to the three runs above. In each, a first session trains 8,192 steps and writes a
-periodic checkpoint there, and a second process resumes from it for 8,192 more:
+Same-stage resumes were added in three kinds. In each, a first session trains with a periodic checkpoint every 8,192
+steps, and a second process resumes from its last checkpoint for 8,192 more:
 
 - **in place**, arm B, with an evaluation record;
 - **into a fresh directory**, as the CLI's default resume does: arm A with an evaluation record, and arm B with none,
@@ -804,100 +804,134 @@ periodic checkpoint there, and a second process resumes from it for 8,192 more:
   file it continues was written before T6 (a2652757's branch). Its reference is the old code resuming the same
   session.
 
-Together they exercise T4's resume entry and session history, and T6's probe resume with the same bank and with a
-bank from before T6.
+Each kind ran twice, its first session training 8,192 steps and then 16,384. A checkpoint is written as its rollout
+ends, before that rollout's update. So the one at 8,192 holds the initial weights and an empty optimizer state, and the
+one at 16,384 one update and its Adam state (`_n_updates` 10, 13 state entries). Together they exercise T4's resume
+entry and session history, and T6's probe resume with the same bank and with a bank from before T6.
 
 How it ran:
 
 - **Threads.** Every process ran on one torch and OpenMP thread. The thread count changes the weights: the same seed
   on the old code at four threads gave other weights. So both sides of a pair must run at the same count.
 - **Arm A's runs** trained from worktrees carrying 40379991's `stance.toml`.
-- **Time.** On four cores, the six fresh runs took 23-28 minutes at once and the in-place resume pair 33 minutes. The
-  fresh-directory runs took 18 minutes for their first sessions and 23 for the five second sessions at once. Most of
-  it is the handoff choice at the end of each session.
+- **Time.** On four cores:
+  - the six fresh runs took 23-28 minutes at once;
+  - the in-place resume pair from 8,192 took 33 minutes;
+  - the fresh-directory resumes from 8,192 took 18 minutes for the four first sessions at once and 23 for the five
+    second sessions;
+  - the resumes from 16,384 took 19 minutes for the six first sessions and 18 for the seven second sessions.
 
-| Pair | Algorithm, recipe | Policy | Optimizer | VecNormalize |
+  In each session that evaluates, most of the time is the handoff choice at its end. A session with one candidate
+  takes a minute or two: one that never evaluated, or arm A's fresh directory from 16,384, which saved no new best
+  model.
+
+| Run | Algorithm, recipe | Policy | Optimizer | VecNormalize |
 |---|---|---|---|---|
 | 8,192 steps, arm B | `MirrorKLPPO`, 08ac74b7 | 8cdf0d05 | b0975feb | bc68c8b6 |
 | 106,496 steps, arm B (13 updates) | `MirrorKLPPO`, 08ac74b7 | 46c2c571 | 278999e7 | f60a315c |
 | 8,192 steps, arm A | `PPO`, 752fd4bd | 78a41b6f | d50b0c6d | 9269add2 |
-| 8,192 + 8,192 steps resumed in place, arm B | `MirrorKLPPO`, 08ac74b7 | 6db7b630 | 2e2dd950 | 6d3db654 |
-| 8,192 + 8,192 steps resumed into a fresh directory, arm A | `PPO`, 752fd4bd | 85919816 | 505f7ed2 | 233a166e |
-| the same, the new code resuming the old code's first session | `PPO`, 752fd4bd | 85919816 | 505f7ed2 | 233a166e |
-| 8,192 steps without an evaluation + 8,192 resumed into a fresh directory, arm B | `MirrorKLPPO`, 08ac74b7 | 6db7b630 | 2e2dd950 | 6d3db654 |
+| 16,384 steps, arm B | `MirrorKLPPO`, 08ac74b7 | 09daf759 | 34f39556 | 307c1cfb |
+| 16,384 steps, arm A | `PPO`, 752fd4bd | ca55b93c | 6d4f43d3 | 228e5e0c |
+| From 8,192, + 8,192: in place, and into a fresh directory without an evaluation record, arm B | `MirrorKLPPO`, 08ac74b7 | 6db7b630 | 2e2dd950 | 6d3db654 |
+| From 8,192, + 8,192: into a fresh directory, arm A, on the new code and across the versions | `PPO`, 752fd4bd | 85919816 | 505f7ed2 | 233a166e |
+| From 16,384, + 8,192: in place (three evaluations), and into a fresh directory without an evaluation record, arm B | `MirrorKLPPO`, 08ac74b7 | 77d45f78 | f042678f | 4b4f309e |
+| From 16,384, + 8,192: into a fresh directory, arm A, on the new code and across the versions | `PPO`, 752fd4bd | ef9e2af0 | 173258f1 | a2c54877 |
 
-The fresh-directory resumes' first sessions also gave the 8,192-step digests of their arm, so neither the periodic
-checkpoint nor the evaluation moves the weights. For the same reason, arm B's two resumes end on the same digests.
+Neither the evaluation, the periodic checkpoints nor the directory moves the weights:
 
-In each of the nine comparisons, the four pairs above it and each resume's two sessions, every field the old code
-writes is identical apart from the wall-clock, address and provenance fields listed below, and the new code only adds
-fields:
+- the 8,192-step first sessions gave the digests of their arm's 8,192-step run;
+- arm B's 16,384-step first sessions gave the same digests whether they evaluated or not;
+- arm B's two resumes from one checkpoint end on the same digests, since their first sessions wrote the same
+  checkpoint and VecNormalize bytes.
+
+There were fifteen comparisons:
+
+- the three fresh pairs;
+- the two in-place resume pairs, each once, after both sessions;
+- for each fresh-directory resume, its first sessions and its second sessions, the cross-version one against the old
+  code's resume of the same session.
+
+In each, every field the old code writes is identical apart from the wall-clock, address and provenance fields listed
+below, and the new code only adds fields:
 
 - **Weights and statistics.** The final digests match. So do each saved zip's policy, optimizer and
   `pytorch_variables` members, and the VecNormalize sidecars byte for byte.
 - **Evaluation and diagnostics.** Every array of `evaluations.npz` and `diagnostics.npz` and every existing key of
   `gate_progress.npz` is identical bit for bit.
-- **Ledgers.** Every existing column of both ledgers is identical cell for cell, in place, with the new columns after.
+- **Ledgers.** Every existing column of each ledger is identical cell for cell, in place, with the new columns after.
 - **Probe.** `policy_probe.npz`'s ten old rows are identical at every update, with the four new rows after them.
 - **Handoff.** `handoff_choice.json`'s choice and scores are identical.
 - **Records.** `progress.json`, and `stage_config.json` with task 04770e4f, are identical key for key apart from the
   fields below.
 
-The differences that remain are ones a rerun of the same code shows. `identity_compare.py` names each with its reason:
+The differences that remain are ones a rerun of the same code shows, apart from the commit, which names each side's
+checkout. `identity_compare.py` names each with its reason:
 
 - SB3's `start_time`;
 - each episode's elapsed `t` in `ep_info_buffer` (its return and length are identical);
 - memory addresses in the reprs SB3 keeps beside a pickled class;
 - the zips' member write times. With the fields above, they change the zips' file hashes in `handoff_choice.json`
-  and in a resume's `stage_config.json`. Each such hash was checked to be the hash of the same zip in its own run, or,
-  for a resume into a fresh directory, in the run it resumed from;
+  and in a resume's `stage_config.json`. Each such hash was checked to be the sha256 of the file the field beside it
+  names, in the run or in the run a fresh-directory resume resumed from;
 - the clock fields of `progress.json`;
 - `git_commit`, `duration_seconds` and `resumed_at` in `stage_config.json`, a resume's entry included;
 - `bank_build_seconds`;
 - the UTC time in the name of an in-place resume's `diagnostics.prior_<UTC>.npz` copy (the two copies are compared);
 - the names of the run directories, and of the runs a fresh-directory resume resumed from, in paths. The comparer
-  replaces them before comparing.
+  replaces each side's names on that side only, so a resume from the other side's parent would differ.
 
 The additions are part 7's. A fresh run gains 52 fields: 15 columns of `train_episodes.csv`, 14 of
 `eval_episodes.csv`, 16 keys of `gate_progress.npz`, `bank_ankle_side`, five keys of `progress.json` and
 `run.hardware`. Ten probe arrays also gain the four new rows, so `identity_compare.py` lists 62 additions. A session
 that never evaluates writes no evaluation ledger or gate file, so it gains 22 fields (32 additions). An in-place
-resume's entry adds its own `hardware`.
+resume's entry adds its own `hardware` (63).
 
 Other checks:
 
 - **Resumes, on the new code.**
-  - In place, and into a fresh directory with an evaluation record, the resume kept both probe updates, and the
-    ledgers, evaluation record, diagnostics and gate file continue from the first session. It wrote a two-session
-    `sessions` history.
+  - In place, and into a fresh directory with an evaluation record, the resume kept every probe update. The ledgers,
+    evaluation record, diagnostics and gate file continue from the first session, and it wrote a two-session
+    `sessions` history. From 16,384 in place, the run holds three evaluations.
   - With no evaluation record, the session history still continues from the interrupted directory's `progress.json`
-    (two sessions). The other records start again in the fresh directory, on both codes: the probe holds update
-    16,384 alone, and the ledgers this session's rows. That is 62397966's behaviour, unchanged.
-  - Across the versions, the old file's ten rows at update 8,192 are kept, NaN at the four new rows, and its session
-    joins the history with no start or device (a file from before the history).
+    (two sessions). The other records start again in the fresh directory, on both codes: the probe and the evaluation
+    record hold the resumed session's update alone, and the ledgers its rows. That is 62397966's behaviour, unchanged.
+  - Arm A's fresh directory from 16,384 saved no new best model: its one evaluation did not beat the seeded best. So
+    its handoff had one distinct candidate and chose without a selection panel, on both codes.
+  - Across the versions, the old file's ten rows at each carried update are kept, NaN at the four new rows. Its
+    session joins the history with a null `start_timesteps` and `device`; its `started_at` is that file's
+    `session_started_at`.
 - **Digest snapshot.** It printed the same 753 lines, with no error, at 62397966 and at 2de686fa (task 04770e4f).
-  Under arm A's `stance.toml` it printed the same 753 lines at 62397966 and at 79db695a, with arm A's critic-off
-  recipe 637ec12d in place of 18fa72a2. The snapshot prints the critic-off recipes; the critic-phase recipes 08ac74b7
-  and 752fd4bd are the runs' `stage_config.json` (the table).
+  Under arm A's `stance.toml` it printed the same 753 lines at 62397966 and at 79db695a. They differ from arm B's in
+  two lines: arm A's critic-off recipe 637ec12d in place of 18fa72a2, and its stage-config view e9663f55 in place of
+  c7bcd716. The snapshot prints the critic-off recipes; the critic-phase recipes 08ac74b7 and 752fd4bd are the runs'
+  `stage_config.json` (the table).
 - **Independent checks.**
-  - A separate re-comparison, written without this harness, found no other difference in any of the nine. On the
-    resumes it also flags what its rules for a fresh run do not cover: the checkpoint hashes, `resumed_at`, the
-    commit, the copy's name, the parent run's name in `run.load_path` and the log, and `steps_per_s`. Each was
-    checked by hand. The hashes are the `stage1_8192_steps.zip` each side resumed from, the two copies are identical
-    bit for bit, the logs are identical once the run names are replaced, and `steps_per_s` is 8,192 over the
-    session's wall clock.
+  - A separate re-comparison, written without this harness, found no other difference in any of the fifteen. On the
+    resumes it also flags what its rules for a fresh run do not cover. Each was checked by hand:
+    - the checkpoint hashes are those of the checkpoint each side resumed from;
+    - `resumed_at` and the commit differ, as listed above;
+    - the two `diagnostics.prior_<UTC>.npz` copies are identical bit for bit;
+    - the parent run's name in `run.load_path` and in the logs: the logs are identical once the run names are
+      replaced;
+    - `steps_per_s` is 8,192 over the session's wall clock;
+    - the `start_time` of an in-place run's earlier zips is its first session's;
+    - the resume entry's `hardware` is the addition above.
+  - A third checker recompared the five fresh-directory comparisons from 8,192 byte for byte and found the same. It
+    recomputed every digest from the saved zips.
   - An audit of `compare_id.py`, this harness's predecessor, on the three fresh pairs found that its blind spots hid
     nothing.
-  - Six planted changes were each reported as real by the independent comparer, and by `identity_compare.py` on a
-    replay: a ledger cell given one more digit, a gate value and a probe value each moved by one ULP, a
-    `progress.json` value, a policy weight and an episode return.
+  - Thirteen planted changes were each reported as real by `identity_compare.py`.
+    - The first six were also caught by the independent comparer: a ledger cell given one more digit, a gate value
+      and a probe value each moved by one ULP, a `progress.json` value, a policy weight and an episode return.
+    - Seven test its stricter rules: -0.0 for 0.0 in an array, another NaN payload, an integer written as a float, a
+      new column moved in front, a handoff hash of another zip of the run, a resume naming the other side's parent,
+      and a zip's member order.
 
 Not covered:
 
 - TensorBoard, the post-training panels and the hyperparameter metrics, which these runs turn off;
 - a GPU;
-- more than two evaluations in one run;
-- each resume variant on the other arm.
+- each resume kind on the other arm.
 
 **Tests that fail by design.** They are not read by training.
 
