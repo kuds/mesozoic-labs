@@ -753,7 +753,7 @@ Efforts are estimates.
 |---|---|---|
 | 1 | Telemetry T1-T6 and their tests (`test_eval_diagnostics` telemetry rows, the rollout ledger's column tests, the probe bank's tests). Built (part 7) | 2-2.5 days |
 | 2 | The pad-load term and its tests | 1.5-2 days |
-| 3 | Identity and digests (below). Passed 2026-12-10 | 0.5 day; about 2.3 hours of four-core CPU with the resumes |
+| 3 | Identity and digests (below). Passed 2026-12-10 | 0.5 day; about 3.2 hours of four-core CPU with the resumes |
 | 4 | Commit the fall-trace tool (T5), with a test that its existing fields do not change. Built with step 1 (8f3b4590) | 0.5 day |
 | 5 | Calibration in a sandbox: C1, C3 and C4, and the statue references (no archive) | 0.5-1 day; 1-2 hours of CPU |
 | 6 | Calibration in the authorized session: C2 and C5, which load archives (part 10, item 15); then the sizing rule | about half a day |
@@ -806,24 +806,37 @@ steps, and a second process resumes from its last checkpoint for 8,192 more:
 
 Each kind ran twice, its first session training 8,192 steps and then 16,384. A checkpoint is written as its rollout
 ends, before that rollout's update. So the one at 8,192 holds the initial weights and an empty optimizer state, and the
-one at 16,384 one update and its Adam state (`_n_updates` 10, 13 state entries). Together they exercise T4's resume
-entry and session history, and T6's probe resume with the same bank and with a bank from before T6.
+one at 16,384 one update and its Adam state (`_n_updates` 10, 13 state entries).
+
+Two more resumed from an older checkpoint, as after an interrupt. Their first session trains 24,576 steps, evaluating
+at 8,192, 16,384 and 24,576, with one checkpoint, at 16,384. The second process resumes from it, so every record holds
+rows after the resumed step that the resume must drop:
+
+- arm A in place, as the notebook's RESUME cell resumes, on arm C's base recipe;
+- arm B into a fresh directory, with an evaluation record.
+
+Together they exercise T4's resume entry and session history, and T6's probe resume with the same bank and with a
+bank from before T6.
 
 How it ran:
 
-- **Threads.** Every process ran on one torch and OpenMP thread. The thread count changes the weights: the same seed
-  on the old code at four threads gave other weights. So both sides of a pair must run at the same count.
+- **Threads.** Every process ran on one torch and OpenMP thread, except one 8,192-step arm B pair at four. The thread
+  count changes the weights: at four threads the same seed gives other weights. The new code at four threads gives the
+  old code's four-thread weights, so both sides of a pair must run at the same count.
 - **Arm A's runs** trained from worktrees carrying 40379991's `stance.toml`.
 - **Time.** On four cores:
   - the six fresh runs took 23-28 minutes at once;
   - the in-place resume pair from 8,192 took 33 minutes;
   - the fresh-directory resumes from 8,192 took 18 minutes for the four first sessions at once and 23 for the five
     second sessions;
-  - the resumes from 16,384 took 19 minutes for the six first sessions and 18 for the seven second sessions.
+  - the resumes from 16,384 took 19 minutes for the six first sessions and 18 for the seven second sessions;
+  - the resumes from an older checkpoint took 20 minutes for the four first sessions and 17 for the four second
+    sessions;
+  - the four-thread run took 17 minutes alone, its old-code side having run earlier.
 
   In each session with more than one candidate, most of the time is the handoff choice at its end. A session with
-  one candidate takes half a minute to two and a half: one that never evaluated, or arm A's fresh directory from
-  16,384, which saved no new best model.
+  one candidate takes half a minute to two and a half: one that never evaluated, or a fresh directory whose one
+  evaluation saved no new best model (arm A's from 16,384 and arm B's from an older checkpoint).
 
 | Run | Algorithm, recipe | Policy | Optimizer | VecNormalize |
 |---|---|---|---|---|
@@ -836,18 +849,24 @@ How it ran:
 | From 8,192, + 8,192: into a fresh directory, arm A, on the new code and across the versions | `PPO`, 752fd4bd | 85919816 | 505f7ed2 | 233a166e |
 | From 16,384, + 8,192: in place (three evaluations), and into a fresh directory without an evaluation record, arm B | `MirrorKLPPO`, 08ac74b7 | 77d45f78 | f042678f | 4b4f309e |
 | From 16,384, + 8,192: into a fresh directory, arm A, on the new code and across the versions | `PPO`, 752fd4bd | ef9e2af0 | 173258f1 | a2c54877 |
+| 24,576 steps, arm A | `PPO`, 752fd4bd | 9a248660 | fa5465d1 | b2347e66 |
+| 24,576 steps, arm B | `MirrorKLPPO`, 08ac74b7 | e67657d6 | accf28a9 | 3512667d |
+| From 16,384 of those, + 8,192, dropping the later rows: in place, arm A | `PPO`, 752fd4bd | bc6407cf | 45291d09 | 3aee4313 |
+| From 16,384 of those, + 8,192, dropping the later rows: into a fresh directory, arm B | `MirrorKLPPO`, 08ac74b7 | bc7592d4 | c9548f95 | 58e24ab0 |
+| 8,192 steps, arm B, at four threads | `MirrorKLPPO`, 08ac74b7 | b1c0c01f | 915515d6 | 4a6f3d3e |
 
 Neither the evaluation, the periodic checkpoints nor the directory moves the weights:
 
 - the 8,192-step first sessions gave the digests of their arm's 8,192-step run;
 - arm B's 16,384-step first sessions gave the same digests whether they evaluated or not;
-- arm B's two resumes from one checkpoint end on the same digests, since their first sessions' checkpoints hold the
-  same weight and optimizer bytes, and their VecNormalize files are the same bytes.
+- arm B's in-place resume and its resume without an evaluation record end on the same digests, from 8,192 and from
+  16,384, since their first sessions' checkpoints hold the same weight and optimizer bytes, and their VecNormalize
+  files are the same bytes.
 
-There were fifteen comparisons:
+There were nineteen comparisons:
 
-- the three fresh pairs;
-- the two in-place resume pairs, each once, after both sessions;
+- the three fresh pairs and the four-thread pair;
+- the three in-place resume pairs, each once, after both sessions;
 - for each fresh-directory resume, its first sessions and its second sessions, the cross-version one against the old
   code's resume of the same session.
 
@@ -891,9 +910,9 @@ resume's entry adds its own `hardware` (63).
 Other checks:
 
 - **Resumes, on the new code.**
-  - In place, and into a fresh directory with an evaluation record, the resume kept every probe update. The ledgers,
-    evaluation record, diagnostics and gate file continue from the first session, and it wrote a two-session
-    `sessions` history. From 16,384 in place, the run holds three evaluations.
+  - From the last checkpoint, in place and into a fresh directory with an evaluation record, the resume kept every
+    probe update. The ledgers, evaluation record, diagnostics and gate file continue from the first session, and it
+    wrote a two-session `sessions` history. From 16,384 in place, the run holds three evaluations.
   - With no evaluation record, the session history still continues from the interrupted directory's `progress.json`
     (two sessions). The other records start again in the fresh directory, on both codes: the probe holds the resumed
     session's update alone, the evaluation record, diagnostics and gate file its evaluation, and the ledgers its rows.
@@ -903,14 +922,19 @@ Other checks:
   - Across the versions, the old file's ten rows at each carried update are kept, NaN at the four new rows. Its
     session joins the history with a null `start_timesteps` and `device`; its `started_at` is that file's
     `session_started_at`.
+  - From an older checkpoint, in place and into a fresh directory, the resume dropped every record's rows after
+    16,384, as the old code does. The first session's evaluation, probe update and ledger rows at 24,576 and the
+    ledger rows past 16,384 gave way to the resumed session's. The session history keeps both sessions, the first
+    ending at 24,576.
 - **Digest snapshot.** It printed the same 753 lines, with no error, at 62397966 and at 2de686fa (task 04770e4f).
   Under arm A's `stance.toml` it printed the same 753 lines at 62397966 and at 79db695a. They differ from arm B's in
   two lines: arm A's critic-off recipe 637ec12d in place of 18fa72a2, and its stage-config view e9663f55 in place of
   c7bcd716. The snapshot prints the critic-off recipes; the critic-phase recipes 08ac74b7 and 752fd4bd are the runs'
   `stage_config.json` (the table).
 - **Independent checks.**
-  - A separate re-comparison, written without this harness, found no other difference in any of the fifteen. On the
-    resumes it also flags what its rules for a fresh run do not cover. Each was checked by hand:
+  - A separate re-comparison, written without this harness, found no other difference in any of the nineteen. On
+    the resumes, and on the four-thread pair, whose old-code side ran eight hours earlier, it also flags what its
+    rules for a fresh run do not cover. Each was checked by hand:
     - the checkpoint hashes are those of the checkpoint each side resumed from;
     - `resumed_at` and the commit differ, as listed above;
     - the two `diagnostics.prior_<UTC>.npz` copies are identical bit for bit;
@@ -918,7 +942,8 @@ Other checks:
       names are replaced;
     - `steps_per_s` is 8,192 over the session's wall clock;
     - the `start_time` of an in-place run's earlier zips is its first session's;
-    - the resume entry's `hardware` is the addition above.
+    - the resume entry's `hardware` is the addition above;
+    - the four-thread pair's `progress.json` clock fields are eight hours apart.
   - A third checker recompared the five fresh-directory comparisons from 8,192 byte for byte and found the same. It
     recomputed their policy and optimizer digests from the saved zips, and their VecNormalize digests from the
     sidecars.
@@ -934,8 +959,11 @@ Other checks:
 Not covered:
 
 - TensorBoard, the post-training panels and the hyperparameter metrics, which these runs turn off;
-- a GPU;
-- each resume kind on the other arm.
+- a GPU, and more than one thread beyond the one 8,192-step pair at four;
+- other models, stages and algorithms. The new code also writes on the other models and on later stages, but only the
+  raptor's stance trained, under PPO and `MirrorKLPPO`, with no load from a parent stage;
+- on arm A, a resume without an evaluation record; on arm B, a resume across the versions; and across the versions,
+  a resume in place or without an evaluation record.
 
 **Tests that fail by design.** They are not read by training.
 
