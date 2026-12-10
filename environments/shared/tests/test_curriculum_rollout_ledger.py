@@ -702,6 +702,45 @@ class TestFailuresCostTheTelemetryOnly:
         assert all(math.isnan(value) for column in TRAIN_LEDGER_SIDE_COLUMNS[:-1] for value in ledger.column(column))
         assert ledger.column("env_episode") == [0, 1]
 
+    def test_a_raising_spawn_read_gives_nan_spawns_once_and_the_rows_go_on(self, tmp_path, caplog, monkeypatch):
+        """The spawn is read apart from the episode's buffer (at training start and at each done): when it raises, the
+        spawn columns read NaN with one warning, and the outcome, the measured columns and env_episode are kept."""
+        from environments.shared import rollout_ledger
+        from environments.shared.rollout_ledger import SIDE_COLUMNS, SPAWN_COLUMNS
+
+        calls = []
+
+        def boom(*_args, **_kwargs):
+            calls.append(1)
+            raise RuntimeError("spawn read failed")
+
+        # _read_spawn looks read_spawn up in the module when it is called.
+        monkeypatch.setattr(rollout_ledger, "read_spawn", boom)
+        vec = _vec_env(n_envs=1, horizon=5)
+        try:
+            callback, model = _callback(vec, tmp_path, settle=0)
+            with caplog.at_level(logging.WARNING, logger="environments.shared.rollout_ledger"):
+                callback.on_training_start({}, {})
+                for _ in range(11):
+                    _obs, _rewards, dones, infos = vec.step(np.zeros((1, vec.action_space.shape[0]), np.float32))
+                    model.num_timesteps += 1
+                    callback.update_locals({"dones": dones, "infos": infos})
+                    assert callback.on_step() is True
+                callback.on_training_end()
+        finally:
+            vec.close()
+        # One read at training start and one at each of the two dones, every one raising; a single warning.
+        assert len(calls) == 3
+        warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+        assert len(warnings) == 1 and "could not read training env 0's spawn" in warnings[0].getMessage()
+        ledger = callback.ledger
+        assert ledger.column("length") == [5, 5] and ledger.column("cause") == ["truncated", "truncated"]
+        assert ledger.column("env_episode") == [0, 1]
+        assert all(math.isnan(value) for column in SPAWN_COLUMNS for value in ledger.column(column))
+        assert all(math.isfinite(value) for value in ledger.column("com_fore_aft_mean_m"))
+        assert all(math.isfinite(value) for column in SIDE_COLUMNS for value in ledger.column(column))
+        assert all(math.isfinite(value) for value in ledger.column("r_touch_share_pad"))
+
     def test_it_writes_nothing_to_the_env_and_returns_true(self):
         vec = _vec_env(n_envs=1, horizon=50)
         try:

@@ -3374,7 +3374,8 @@ class TestTheTouchShareCapture:
 
 
 class TestTheTouchSharesReachGateProgress:
-    """The plateau's side: medians over the truncated episodes measured on every foot, gate_progress.npz only."""
+    """The plateau's side: each foot's median over the truncated episodes measured on it, the cross-foot keys over
+    those measured on every foot, gate_progress.npz only."""
 
     @staticmethod
     def _plateau(tmp_path, *, causes, shares, feet=TOUCH_FEET):
@@ -3407,14 +3408,36 @@ class TestTheTouchSharesReachGateProgress:
 
         callback, _eval = self._plateau(tmp_path, causes=self.CAUSES, shares=self.SHARES)
         scalars = callback._touch_share_scalars(0)
-        # The fall (0.9) and the episode unmeasured on one foot drop: episodes 0, 1 and 4 remain.
+        # The fall (0.9) drops everywhere.  Episode 3, unmeasured on the right foot, counts in the left foot's median
+        # only: the cross-foot keys and the count keep episodes 0, 1 and 4.
         assert tuple(scalars) == touch_pad_share_keys(TOUCH_FEET)
         assert scalars["touch_pad_share_episodes"] == 3.0
-        assert scalars["touch_pad_share_r_median"] == pytest.approx(0.30)
-        assert scalars["touch_pad_share_l_median"] == pytest.approx(0.30)
+        assert scalars["touch_pad_share_r_median"] == pytest.approx(0.30)  # of 0.30, 0.40, 0.20
+        assert scalars["touch_pad_share_l_median"] == pytest.approx(0.325)  # of 0.35, 0.25, 0.5, 0.30
         assert scalars["touch_pad_share_lighter_median"] == pytest.approx(0.25)  # of 0.30, 0.25, 0.20
         assert scalars["touch_pad_share_lighter_min"] == pytest.approx(0.20)
         assert scalars["touch_pad_share_abs_r_minus_l_median"] == pytest.approx(0.10)  # of 0.05, 0.15, 0.10
+
+    def test_a_foot_unmeasured_on_every_horizon_episode_leaves_the_other_foots_median(self, tmp_path):
+        """A run that stands on its left foot through the horizon: the right pad's share is NaN on every truncated
+        episode, so its median, the cross-foot keys and the count read NaN, 0 for the count, while the left foot's
+        median is still measured; the termination count less the touch count gives the episodes left out."""
+        shares = {
+            "r_touch_share_pad": [NAN, NAN, 0.4, NAN],
+            "l_touch_share_pad": [0.6, 0.2, 0.3, 0.4],
+        }
+        causes = ["truncated", "truncated", "nosedive", "truncated"]
+        callback, _eval = self._plateau(tmp_path, causes=causes, shares=shares)
+        scalars = callback._touch_share_scalars(0)
+        assert scalars["touch_pad_share_episodes"] == 0.0
+        assert scalars["touch_pad_share_l_median"] == pytest.approx(0.4)  # of 0.6, 0.2, 0.4; not the fall's 0.3
+        assert math.isnan(scalars["touch_pad_share_r_median"])
+        for key in ("lighter_median", "lighter_min", "abs_r_minus_l_median"):
+            assert math.isnan(scalars[f"touch_pad_share_{key}"]), key
+        callback._record_stance_scalars(0, self._panel(4))
+        data = np.load(tmp_path / "gate_progress.npz")
+        assert data["termination_truncated"].tolist() == [3.0] and data["touch_pad_share_episodes"].tolist() == [0.0]
+        assert data["touch_pad_share_l_median"].tolist() == pytest.approx([0.4])
 
     def test_they_reach_the_npz_and_not_tensorboard(self, tmp_path):
         callback, _eval = self._plateau(tmp_path, causes=self.CAUSES, shares=self.SHARES)
@@ -3428,7 +3451,9 @@ class TestTheTouchSharesReachGateProgress:
     @pytest.mark.parametrize(
         ("causes", "shares", "episodes"),
         [
-            (["nosedive", "truncated"], {"r_touch_share_pad": [0.3, NAN], "l_touch_share_pad": [0.3, 0.3]}, 0.0),
+            # The fall drops, and the episode that stood is measured on neither foot (one foot unmeasured: the
+            # test above).
+            (["nosedive", "truncated"], {"r_touch_share_pad": [0.3, NAN], "l_touch_share_pad": [0.3, NAN]}, 0.0),
             (["truncated"], {}, NAN),  # a seeded evaluation's placeholder, or a model's swapped-out layout
             (["truncated", "truncated"], {"r_touch_share_pad": [0.3], "l_touch_share_pad": [0.3, 0.3]}, NAN),
             ([], {"r_touch_share_pad": [], "l_touch_share_pad": []}, NAN),  # no cause captured

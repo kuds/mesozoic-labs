@@ -525,7 +525,8 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
             self._warn_once(
                 "subproc",
                 "Training-episode ledger: the training envs are not in this process (a SubprocVecEnv); its rows "
-                "keep each episode's outcome and read NaN for the posture, touch and force columns.",
+                "keep each episode's outcome and env_episode and read NaN for the posture, touch, force, fall-side "
+                "and spawn columns.",
             )
             self._layouts = [None] * n_envs
         else:
@@ -537,7 +538,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                     self._warn_once(
                         "layout",
                         f"Training-episode ledger: could not describe training env {index}; its rows read NaN for "
-                        "the posture, touch and force columns.",
+                        "the posture, touch, force, fall-side and spawn columns.",
                         exc_info=True,
                     )
                     self._layouts.append(None)
@@ -617,7 +618,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                     self._warn_once(
                         "close",
                         "Training-episode ledger: could not reduce an episode; its row reads NaN for the posture, "
-                        "touch and force columns.",
+                        "touch, force and fall-side columns.",
                         exc_info=True,
                     )
         row.update(measured)
@@ -660,7 +661,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                 self._warn_once(
                     "read",
                     f"Training-episode ledger: could not read training env {index}; that episode's row reads "
-                    "NaN for the posture, touch and force columns.",
+                    "NaN for the posture, touch, force and fall-side columns.",
                     exc_info=True,
                 )
         if rows:

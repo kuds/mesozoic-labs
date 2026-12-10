@@ -22,18 +22,23 @@ shares, with no recorder (the Velociraptor's evaluation runs none):
   the foot's sensors over the same window, and the digits' sum likewise.
   Dimensionless, in [0, 1], with no sign; NaN when the window is empty, the
   foot's sum is not positive or the sensors could not be read.  The columns
-  come last, after the body columns.
+  follow the body columns and come before the ``live_`` fall-side and spawn
+  columns (:data:`LIVE_SIDE_COLUMNS`, the next section), which are last.
 * ``gate_progress.npz``, per evaluation, over the episodes whose cause is
-  ``truncated`` (they reached the horizon) and whose ``pad`` share is finite
-  on every such foot: ``touch_pad_share_<label>_median`` (each foot's
-  median pad share), ``touch_pad_share_lighter_median`` and
+  ``truncated`` (they reached the horizon): ``touch_pad_share_<label>_median``
+  (each foot's median pad share, over the episodes whose ``pad`` share is
+  finite on that foot), then, over the episodes whose ``pad`` share is
+  finite on every such foot, ``touch_pad_share_lighter_median`` and
   ``touch_pad_share_lighter_min`` (per episode the smallest pad share over
   the feet, then its median and its least value over the episodes),
   ``touch_pad_share_abs_r_minus_l_median`` (only for feet labelled ``r``
   and ``l``: the median of ``|r - l|`` of the pad shares) and
-  ``touch_pad_share_episodes`` (the count used).  The shares are NaN when no
-  episode qualifies (the count is then 0), and every key, the count too, is
-  NaN for an evaluation whose shares or causes were not captured.  The key
+  ``touch_pad_share_episodes`` (the count of those episodes, behind the
+  cross-foot keys; ``termination_truncated`` less it is the number of
+  horizon episodes with a foot unmeasured).  A foot's median is NaN when no
+  episode is measured on it, and the cross-foot keys when none is measured
+  on every foot (the count is then 0); every key, the count too, is NaN for
+  an evaluation whose shares or causes were not captured.  The key
   set is fixed by the feet, so every evaluation of a run carries it; none
   ends in a per-foot rail suffix or starts with a foot label, and no gate,
   plateau statistic or watch reads them.
@@ -160,8 +165,13 @@ Every ``gate_progress.npz`` row also carries :data:`EVAL_TIMING_KEYS`:
   The clock restarts with every session: a resumed run's seeded rows keep
   the prior session's values, and the series drops at the first row of each
   session.  Between two rows of one session, the difference of
-  ``wall_time_s`` less the later row's ``eval_seconds`` is the training
-  time between the two evaluations.
+  ``wall_time_s`` less the later row's ``eval_seconds`` is the time between
+  the two evaluations spent outside the timed span: training plus every
+  callback's work after the earlier evaluation's publishes (the capture
+  callback's ledger flush on the checkpoint cadence, the plateau callback's
+  ``gate_progress.npz`` write, the curriculum's supplementary evaluation,
+  checkpoint saves and the watches), so it overstates the training time
+  alone.
 
 Both read NaN when unmeasured (no training start seen, an evaluation not
 timed, a resume's seeded rows from a file without them).  They are
@@ -3124,11 +3134,13 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
 
         Only with the capture callback's extensions on and a foot with a touch
         layout (its ``touch_share_feet``).  Over the episodes whose cause is
-        ``truncated`` and whose ``<label>_touch_share_pad`` is finite on every
-        such foot (the module docstring); every key, the count too, is NaN
-        when the evaluation's shares or causes were not captured one per
-        episode (a seeded evaluation, a failed capture).  Report-only: no
-        gate, plateau statistic or watch reads them.
+        ``truncated``: each foot's median over those whose
+        ``<label>_touch_share_pad`` is finite on that foot, the cross-foot keys
+        and the count over those whose share is finite on every such foot (the
+        module docstring); every key, the count too, is NaN when the
+        evaluation's shares or causes were not captured one per episode (a
+        seeded evaluation, a failed capture).  Report-only: no gate, plateau
+        statistic or watch reads them.
         """
         if not self._extensions():
             return {}
@@ -3148,17 +3160,20 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             pads = [record.get(f"{label}{TOUCH_SHARE_INFIX}{PAD_STEM}") for label in labels]
             if not causes or any(series is None or len(series) != len(causes) for series in pads):
                 return out
-            used = []
-            for episode, cause in enumerate(causes):
-                shares = [float(series[episode]) for series in pads]
-                if str(cause) == "truncated" and all(math.isfinite(share) for share in shares):
-                    used.append(shares)
+            stood = [
+                [float(series[episode]) for series in pads]
+                for episode, cause in enumerate(causes)
+                if str(cause) == "truncated"
+            ]
+            for column, label in enumerate(labels):
+                measured = [shares[column] for shares in stood if math.isfinite(shares[column])]
+                if measured:
+                    out[f"{prefix}{label}_median"] = float(np.median(measured))
+            used = [shares for shares in stood if all(math.isfinite(share) for share in shares)]
             out[f"{prefix}episodes"] = float(len(used))
             if not used:
                 return out
             shares_by_foot = np.asarray(used, dtype=np.float64)  # (episodes, feet)
-            for column, label in enumerate(labels):
-                out[f"{prefix}{label}_median"] = float(np.median(shares_by_foot[:, column]))
             lighter = shares_by_foot.min(axis=1)
             out[f"{prefix}lighter_median"] = float(np.median(lighter))
             out[f"{prefix}lighter_min"] = float(lighter.min())
