@@ -82,12 +82,98 @@ box-soled model, whose window also holds the terminal reading).  None ends
 in a per-foot rail suffix or starts with a foot label.  They are
 ledger-only: nothing publishes them to the plateau callback, so they never
 reach ``gate_progress.npz``, a gate, a plateau statistic or a watch.
+
+Achieved leg angles (report-only, under :attr:`StageAwareEvalCallback.report_extensions`)
+------------------------------------------------------------------------------------------
+On every model the callback can describe (any in-process evaluation env; no
+recorder, so the Velociraptor's and the Brachiosaurus's evaluations have
+them too), ``gate_progress.npz`` gets, per evaluation, the achieved
+counterpart of the commanded ``leg_dc_*`` keys, read off ``qpos``
+(:func:`achieved_leg_joints`): for every left/right foot pair (the feet
+whose labels differ only in the side letter, as :func:`sagittal_leg_dc_pairs`
+pairs them) and every joint of :data:`LEG_ACHIEVED_JOINTS` (``hip_pitch``,
+``hip_roll``, ``knee``, ``ankle``; a side's hinge is ``<prefix>_<joint>``,
+the prefix of its foot's reference site, ``r_hip_roll``):
+
+* ``leg_achieved_<left>_<right>_mean_<joint>_deg``, ``(left + right) / 2``,
+  and ``leg_achieved_<left>_minus_<right>_<joint>_deg``, ``left - right``
+  (``leg_achieved_l_r_mean_ankle_deg`` and ``leg_achieved_l_minus_r_ankle_deg``
+  on a biped), where a side's value is the mean of its hinge's signed offset
+  from its angle in the model's ``home`` keyframe (``qpos0`` without one),
+  ``sign * (q - q_home)``, in degrees, over the post-step readings at or
+  after ``settle_steps`` of every episode of the evaluation, pooled (the
+  terminal reading excluded: at ``done`` the VecEnv has already reset).
+  The action DC behind ``leg_dc_*`` pools the actions of the same steps of
+  the same episodes, plus each episode's terminal step, whose post-step
+  state is the next episode's reset.
+* The signs make a mirror-symmetric posture read the same on both sides,
+  so its left-minus-right is 0 on every model, as ``leg_dc_*`` reads it: a
+  hip pitch, knee or ankle hinge is signed by its axis along the leftward
+  axis at home (:class:`SagittalLegPair`'s sign: + is a rotation about the
+  leftward axis by the right-hand rule, which swings the segment hanging
+  below the hinge backward); a hip roll hinge so that + is abduction (the
+  hinge swings the foot away from the body's midline), the sign of the
+  ledger's ``<foot>_hip_roll_mean_deg``
+  (:mod:`~environments.shared.gait.posture_telemetry`: ``axis x (foot site
+  - anchor)`` along the side's outward direction).  So the hip roll's mean
+  is the stance's widening, and its left-minus-right is negative when both
+  feet swing toward the animal's right (the left leg adducted, the right
+  one abducted): the Velociraptor's hip roll axes both point forward, so
+  both raw angles below home read a negative left-minus-right and a mean
+  near 0.  The leftward axis is the horizontal direction from the right
+  foot's reference site to the left one's at home, on a scratch ``MjData``.
+* NaN: on every evaluation for a joint the model lacks on either side (no
+  ``<prefix>_<joint>`` hinge, or one more than about 45 degrees off the axis
+  it should turn about: :data:`SAGITTAL_AXIS_MIN_LATERAL` of the leftward
+  axis for a sagittal hinge, the posture telemetry's ``AXIS_MIN_ALIGNMENT``
+  of the swing for a hip roll); and for every key on an evaluation with no
+  post-settle reading (every episode ended inside the settle window), whose
+  reads failed (logged once; a failed read costs its episode) or that a
+  resume seeded from a file without the keys.
+
+Per post-settle step it copies the readable hinges' ``qpos`` entries of
+each sub-env; the signs and the reduction run once per episode.  The key
+set is fixed by the feet: eight keys per left/right foot pair on every
+evaluation of a run, none on a model without a pair or that the callback
+cannot describe.  The prefix :data:`LEG_ACHIEVED_PREFIX` is neither
+``leg_dc_`` nor the recorder's ``leg_q_`` (``gait.balance_telemetry``:
+per-episode window means averaged over the full-horizon episodes, on
+box-soled models only, without the hip roll), so no reader of those
+families takes one up; none starts with a foot label or ends in a per-foot
+rail suffix.  They go to ``gate_progress.npz`` only (not TensorBoard, not
+the ledger), and no gate, plateau statistic, handoff choice, watch or
+certificate reads them.
+
+Evaluation timing (report-only, under :attr:`StageAwareEvalCallback.report_extensions`)
+----------------------------------------------------------------------------------------
+Every ``gate_progress.npz`` row also carries :data:`EVAL_TIMING_KEYS`:
+
+* ``eval_seconds``: the evaluation's wall-clock duration (``time.perf_counter``),
+  in seconds, from the start of the evaluation's step (before the
+  evaluation env is reseeded and the recorders attached) to the end of the
+  capture callback's publishes: SB3's ``evaluate_policy`` and its saves of
+  ``evaluations.npz`` and ``best_model``, and every reduction and ledger row
+  of this module (a ledger flush on the checkpoint cadence aside).
+* ``wall_time_s``: the seconds from this session's training start (the
+  capture callback's ``on_training_start``, which ``learn()`` calls once it
+  has set the run up) to the end of the evaluation (``time.monotonic``).
+  The clock restarts with every session: a resumed run's seeded rows keep
+  the prior session's values, and the series drops at the first row of each
+  session.  Between two rows of one session, the difference of
+  ``wall_time_s`` less the later row's ``eval_seconds`` is the training
+  time between the two evaluations.
+
+Both read NaN when unmeasured (no training start seen, an evaluation not
+timed, a resume's seeded rows from a file without them).  They are
+wall-clock: no two runs share them, so an identity check between two runs
+leaves them out.  ``gate_progress.npz`` only; nothing reads them.
 """
 
 from __future__ import annotations
 
 import logging
 import math
+import time
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -114,6 +200,17 @@ logger = logging.getLogger(__name__)
 #: with both feet planted, move the OTHER pad's centre of pressure (0.19-0.23
 #: pad half-lengths per degree on the T. rex anatomical stance).
 SAGITTAL_LEG_JOINTS: tuple[str, ...] = ("hip_pitch", "knee", "ankle")
+#: The leg joints whose achieved offset from home ``gate_progress.npz`` records beside the commanded leg DC (the
+#: module docstring), in key order: the sagittal ones and the hip roll, which swings the foot sideways.
+LEG_ACHIEVED_JOINTS: tuple[str, ...] = ("hip_pitch", "hip_roll", "knee", "ankle")
+#: The hip roll among them: signed + abduction, not along the leftward axis.
+LEG_ACHIEVED_HIP_ROLL = "hip_roll"
+#: The prefix of the achieved leg keys (``leg_achieved_<left>_<right>_mean_<joint>_deg``,
+#: ``leg_achieved_<left>_minus_<right>_<joint>_deg``): not ``leg_dc_`` and not the recorder's ``leg_q_``.
+LEG_ACHIEVED_PREFIX = "leg_achieved_"
+#: ``gate_progress.npz``'s evaluation-timing keys (the module docstring), in order: wall-clock, so an identity check
+#: between two runs leaves them out.
+EVAL_TIMING_KEYS: tuple[str, ...] = ("eval_seconds", "wall_time_s")
 
 #: The prefix of ``gate_progress.npz``'s per-evaluation termination-cause counts: ``termination_<cause>``
 #: (``termination_truncated`` for the episodes that reached their time limit).
@@ -358,6 +455,137 @@ def leg_dc_mean_degrees(env: Any, pairs: "tuple[SagittalLegPair, ...]", action_d
     return out
 
 
+class AchievedLegJoint(NamedTuple):
+    """One left/right leg hinge pair whose achieved offset from home is read off ``qpos`` (:func:`achieved_leg_joints`).
+
+    ``left_address`` and ``right_address`` are the hinges' ``qpos``
+    addresses, -1 both when the pair cannot be read (the model lacks the
+    hinge on either side, or it turns about another axis), and
+    ``left_home`` and ``right_home`` their angles in the ``home`` keyframe
+    (rad; NaN when unread).  ``left_sign`` and ``right_sign`` (+1 or -1; NaN
+    when unread) make ``sign * (q - home)`` read the same on both sides of a
+    mirror-symmetric posture: a sagittal hinge's axis sign along the
+    leftward axis (:class:`SagittalLegPair`'s), a hip roll's sign of
+    abduction.
+    """
+
+    left_label: str
+    right_label: str
+    joint: str
+    left_address: int
+    right_address: int
+    left_sign: float
+    right_sign: float
+    left_home: float
+    right_home: float
+
+    @property
+    def readable(self) -> bool:
+        return self.left_address >= 0 and self.right_address >= 0
+
+    @property
+    def mean_key(self) -> str:
+        """``leg_achieved_<left>_<right>_mean_<joint>_deg``: the mirror-even part, ``(left + right) / 2``."""
+        return f"{LEG_ACHIEVED_PREFIX}{self.left_label}_{self.right_label}_mean_{self.joint}_deg"
+
+    @property
+    def difference_key(self) -> str:
+        """``leg_achieved_<left>_minus_<right>_<joint>_deg``: ``left - right``, the leg DC's sign convention."""
+        return f"{LEG_ACHIEVED_PREFIX}{self.left_label}_minus_{self.right_label}_{self.joint}_deg"
+
+
+def achieved_leg_joints(env: Any, morphology: Any) -> tuple[AchievedLegJoint, ...]:
+    """Every left/right foot pair's :data:`LEG_ACHIEVED_JOINTS`: :class:`AchievedLegJoint`, in foot then joint order.
+
+    The pairs and the hinges' names are :func:`sagittal_leg_dc_pairs`'
+    (the feet whose labels differ only in the side letter; a side's hinge
+    is ``<prefix>_<joint>``, the prefix of its foot's reference site), but a
+    hinge needs no actuator: its angle is read off ``qpos``.  Every pair
+    gets every joint, so the key set is fixed by the feet; a joint is
+    unread (-1 addresses) unless both sides have a hinge of that name that
+    turns about the axis it should, at the model's ``home`` keyframe
+    (``qpos0`` without one) on a scratch ``MjData`` (the env's own state is
+    never touched):
+
+    * a sagittal hinge (hip pitch, knee, ankle): its axis within
+      :data:`SAGITTAL_AXIS_MIN_LATERAL` of the leftward axis, the horizontal
+      direction from the right foot's reference site to the left one's;
+      signed by its axis along that axis, as :func:`sagittal_leg_dc_pairs`
+      signs it;
+    * the hip roll: the foot's swing ``axis x (foot site - anchor)`` along
+      the side's outward direction (+ leftward for the left foot, rightward
+      for the right one) at least ``AXIS_MIN_ALIGNMENT`` of the swing's
+      length (:mod:`~environments.shared.gait.posture_telemetry`'s rule);
+      signed so that + is abduction.
+
+    A pair whose feet coincide horizontally at home has no leftward axis:
+    each of its joints is unread.
+    """
+    import mujoco
+
+    from .gait.posture_telemetry import AXIS_MIN_ALIGNMENT
+
+    unwrapped = getattr(env, "unwrapped", env)
+    model = unwrapped.model
+    feet = {foot.label: foot for foot in morphology.feet}
+    prefix = {label: str(model.site(foot.primary_site).name).split("_", 1)[0] for label, foot in feet.items()}
+    data = mujoco.MjData(model)
+    home = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "home")
+    if home >= 0:
+        mujoco.mj_resetDataKeyframe(model, data, home)
+    mujoco.mj_kinematics(model, data)
+    hinge = int(mujoco.mjtJoint.mjJNT_HINGE)
+    nan = float("nan")
+
+    def side(label: str, joint_name: str, lateral: "np.ndarray | None", outward: float) -> tuple[int, float]:
+        """``(qpos address, sign)`` of *label*'s hinge *joint_name*; ``(-1, nan)`` when it cannot be read."""
+        joint = int(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, f"{prefix[label]}_{joint_name}"))
+        if joint < 0 or int(model.jnt_type[joint]) != hinge or lateral is None:
+            return -1, nan
+        if joint_name == LEG_ACHIEVED_HIP_ROLL:
+            site = data.site_xpos[feet[label].primary_site]
+            swing = np.cross(data.xaxis[joint], site - data.xanchor[joint])
+            length = float(np.linalg.norm(swing))
+            along = outward * float(np.dot(swing, lateral))
+            if not length > 0.0 or abs(along) < AXIS_MIN_ALIGNMENT * length:
+                return -1, nan
+        else:
+            along = float(np.dot(data.xaxis[joint], lateral))
+            if abs(along) < SAGITTAL_AXIS_MIN_LATERAL:
+                return -1, nan
+        return int(model.jnt_qposadr[joint]), math.copysign(1.0, along)
+
+    joints: list[AchievedLegJoint] = []
+    for left in prefix:
+        right = left[:-1] + "r"
+        if not left.endswith("l") or right not in prefix:
+            continue
+        offset = np.array(data.site_xpos[feet[left].primary_site] - data.site_xpos[feet[right].primary_site])
+        offset[2] = 0.0
+        norm = float(np.linalg.norm(offset))
+        lateral = offset / norm if norm > 0.0 else None
+        for name in LEG_ACHIEVED_JOINTS:
+            left_address, left_sign = side(left, name, lateral, 1.0)
+            right_address, right_sign = side(right, name, lateral, -1.0)
+            if left_address < 0 or right_address < 0:
+                joints.append(AchievedLegJoint(left, right, name, -1, -1, nan, nan, nan, nan))
+                continue
+            joints.append(
+                AchievedLegJoint(
+                    left,
+                    right,
+                    name,
+                    left_address,
+                    right_address,
+                    left_sign,
+                    right_sign,
+                    float(data.qpos[left_address]),
+                    float(data.qpos[right_address]),
+                )
+            )
+    return tuple(joints)
+
+
 def _screen_thresholds(curriculum_kwargs: Mapping[str, Any]) -> Any:
     """The ``stance_quality/v2`` thresholds the in-training screen judges on, or ``None``.
 
@@ -538,7 +766,16 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
       ``xquat`` and the feet's reference sites per step of each sub-env,
       and the spawn's horizontal root velocity, read at the ``done`` that
       reset into the episode (NaN on each sub-env's first episode of an
-      evaluation); ledger columns only, with no recorder.
+      evaluation); ledger columns only, with no recorder;
+    * the **achieved leg angles** beside the commanded leg DC
+      (:attr:`leg_achieved_joints`, :attr:`evaluations_leg_achieved`; the
+      module docstring): each left/right leg hinge's offset from home, from
+      one copy of the readable hinges' ``qpos`` entries per post-settle step
+      of each sub-env, pooled over the evaluation's post-settle steps as the
+      action DC is, with no recorder;
+    * the **evaluation timing** (:attr:`evaluations_timing`, the module
+      docstring): each evaluation's wall-clock duration, and the seconds
+      from the session's training start to its end.
 
     Each group is reduced in its own guard, after the pad capture's: a
     failure costs that group's values (NaN), never the pad and rail fields,
@@ -623,6 +860,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: :attr:`report_extensions` on every model the callback can describe, recorder or not; ledger columns after the
     #: touch-share columns, last.  Empty when the model cannot be described.
     live_columns: tuple[str, ...] = ()
+    #: The achieved leg joints (:func:`achieved_leg_joints`, the module docstring), resolved with the pad keys under
+    #: :attr:`report_extensions` on every model the callback can describe; their keys are ``gate_progress.npz``'s,
+    #: never a ledger column's.  Empty when the model has no left/right foot pair or cannot be described.
+    leg_achieved_joints: tuple[AchievedLegJoint, ...] = ()
     _ledger: Any = None
     #: The ``CheckpointCallback``'s ``save_freq`` (already divided by ``n_envs``): ``eval_episodes.csv`` is
     #: rewritten on the calls a periodic checkpoint is saved on (this callback runs before the checkpoint's, so
@@ -705,6 +946,12 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         # Per sub-env, (unwrapped env, its model, root body, reference sites, root free dof), None when it is not
         # read: the fall side and spawn (`live_columns`), kept for the ledger only.
         self._live_layouts: list[Any] = []
+        # Per evaluation, the achieved leg angles by key (`leg_achieved_joints`; `{}` for a model with no foot pair)
+        # and the evaluation's timing (`EVAL_TIMING_KEYS`).  Per sub-env, (unwrapped env, its model, its
+        # AchievedLegJoint tuple, the readable hinges' qpos addresses, their home angles), None when it is not read.
+        self.evaluations_leg_achieved: list[dict[str, float]] = []
+        self.evaluations_timing: list[dict[str, float]] = []
+        self._leg_achieved_layouts: list[Any] = []
         self._ledger = None
         if self.report_extensions:
             from .episode_ledger import EpisodeLedger
@@ -933,6 +1180,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._resolve_body(setup)
             self._resolve_touch(setup)
             self._resolve_live(setup)
+            self._resolve_leg_achieved(setup)
 
     def _warn_balance(self, message: str) -> None:
         """Warn once per callback that the balance and force fields read NaN, with the reason."""
@@ -1325,6 +1573,189 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             failed.add(env_index)
             buffers.pop(env_index, None)
             self._warn_live(f"could not read evaluation env {env_index}'s root and feet")
+
+    # ------------------------------------------------------------------ achieved leg angles
+    def _warn_leg_achieved(self, message: str) -> None:
+        """Warn once per callback that the achieved leg angles read NaN, with the reason."""
+        if not self.__dict__.get("_warned_leg_achieved", False):
+            self._warned_leg_achieved = True
+            logger.warning(
+                "Achieved leg angles: %s; the leg_achieved_ keys read NaN, or are left out when the model cannot be "
+                "described (every other field is unaffected).",
+                message,
+                exc_info=True,
+            )
+
+    @staticmethod
+    def _leg_achieved_entry(env: Any, morphology: Any) -> "tuple[Any, Any, tuple[AchievedLegJoint, ...], Any, Any]":
+        """``(env, its model, joints, qpos addresses, home angles)`` for one unwrapped sub-env (may raise).
+
+        The addresses and home angles are the readable joints', left then
+        right per joint, in joint order: one ``qpos`` copy per step reads them.
+        """
+        joints = achieved_leg_joints(env, morphology)
+        readable = [joint for joint in joints if joint.readable]
+        addresses = np.array(
+            [address for joint in readable for address in (joint.left_address, joint.right_address)], dtype=np.int64
+        )
+        homes = np.array([home for joint in readable for home in (joint.left_home, joint.right_home)], dtype=np.float64)
+        return env, env.model, joints, addresses, homes
+
+    def _resolve_leg_achieved(self, setup: "list[tuple[Any, Any, Any, Any]]") -> None:
+        """Each sub-env's leg joints and the run's :attr:`leg_achieved_joints` (empty when they cannot be described).
+
+        Needs no recorder and no foot key: the reads are ``data.qpos``, so a
+        model whose evaluation runs no recorder (the Velociraptor) has them.
+        """
+        try:
+            entries = [self._leg_achieved_entry(env, morphology) for env, _model, morphology, _pad in setup]
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            self._leg_achieved_layouts = []
+            self.leg_achieved_joints = ()
+            self._warn_leg_achieved("cannot describe the evaluation env's leg joints")
+            return
+        joints = tuple(entries[0][2]) if entries else ()
+        keys = tuple(joint.difference_key for joint in joints)
+        # Every sub-env runs the same model; one whose joints have other keys is not read (NaN), never published.
+        self._leg_achieved_layouts = [
+            entry if tuple(joint.difference_key for joint in entry[2]) == keys else None for entry in entries
+        ]
+        self.leg_achieved_joints = joints
+
+    def _begin_leg_achieved_capture(self) -> None:
+        """Start this evaluation's achieved leg angles; a sub-env that swapped its model is described afresh.
+
+        A swapped model whose joints have other keys, or that cannot be
+        described, is not read for the rest of the run: its steps count for
+        nothing, so the key set the first evaluation fixed does not change.
+        Never raises.
+        """
+        joints = tuple(self.leg_achieved_joints or ())
+        self._leg_achieved_episodes = {}
+        self._leg_achieved_pool = {}
+        self._leg_achieved_failed = set()
+        layouts = self.__dict__.get("_leg_achieved_layouts") or []
+        if not joints or self.model_id is None:
+            return
+        keys = tuple(joint.difference_key for joint in joints)
+        for index, entry in enumerate(layouts):
+            if entry is None or entry[0].model is entry[1]:
+                continue
+            try:
+                from .gait.morphology import Morphology
+
+                fresh = self._leg_achieved_entry(entry[0], Morphology.from_env(entry[0], self.model_id))
+                layouts[index] = fresh if tuple(joint.difference_key for joint in fresh[2]) == keys else None
+            except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+                layouts[index] = None
+                self._warn_leg_achieved("cannot describe a swapped evaluation model's leg joints")
+
+    def _capture_leg_achieved(self, env_index: int, step_index: int, done: bool) -> None:
+        """Add this step's post-step hinge offsets from home to the episode's sums; at its end, pool them.
+
+        One copy of the readable hinges' ``qpos`` entries per step at or
+        after ``settle_steps`` (the action DC's window); ``data`` is looked
+        up on every call, never cached.  The step that reports ``done`` is
+        not read: the VecEnv has already reset, so its data is the next
+        episode's.  At ``done`` the episode's sums, signed per joint, join
+        the evaluation's pool (:meth:`_publish_leg_achieved`); an episode
+        whose read raised is left out of it (logged once).  Never raises.
+        """
+        if not tuple(self.leg_achieved_joints or ()):
+            return
+        layouts = self.__dict__.get("_leg_achieved_layouts") or []
+        entry = layouts[env_index] if env_index < len(layouts) else None
+        episodes = self.__dict__.setdefault("_leg_achieved_episodes", {})
+        failed = self.__dict__.setdefault("_leg_achieved_failed", set())
+        if done:
+            episode = episodes.pop(env_index, None)
+            if entry is not None and episode is not None and env_index not in failed:
+                try:
+                    sums, count = episode
+                    pool = self.__dict__.setdefault("_leg_achieved_pool", {})
+                    readable = [joint for joint in entry[2] if joint.readable]
+                    for position, joint in enumerate(readable):
+                        total = pool.setdefault(joint.difference_key, [0.0, 0.0, 0])
+                        total[0] += joint.left_sign * float(sums[2 * position])
+                        total[1] += joint.right_sign * float(sums[2 * position + 1])
+                        total[2] += int(count)
+                except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+                    self._warn_leg_achieved("an episode's leg angles could not be pooled")
+            failed.discard(env_index)
+            return
+        if entry is None or step_index < self.settle_steps or env_index in failed or not entry[3].size:
+            return
+        try:
+            offset = entry[0].data.qpos[entry[3]] - entry[4]  # a fancy index: already a copy
+            episode = episodes.get(env_index)
+            if episode is None:
+                episodes[env_index] = [np.asarray(offset, dtype=np.float64), 1]
+            else:
+                episode[0] += offset
+                episode[1] += 1
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            failed.add(env_index)
+            episodes.pop(env_index, None)
+            self._warn_leg_achieved(f"could not read evaluation env {env_index}'s leg joints")
+
+    def _publish_leg_achieved(self) -> None:
+        """Append this evaluation's achieved leg angles in degrees (``{}`` for a model with no foot pair).
+
+        Per joint, the pool's signed sums over every post-settle reading of
+        every episode, divided by their count: ``(left + right) / 2`` and
+        ``left - right``.  NaN for a joint that is not read or has no reading.
+        """
+        nan = float("nan")
+        joints = tuple(self.leg_achieved_joints or ())
+        values: dict[str, float] = {}
+        for joint in joints:
+            values[joint.mean_key] = nan
+            values[joint.difference_key] = nan
+        pool = self.__dict__.get("_leg_achieved_pool") or {}
+        try:
+            for joint in joints:
+                total = pool.get(joint.difference_key)
+                if total is None or not total[2] > 0:
+                    continue
+                left, right, count = total
+                values[joint.mean_key] = math.degrees((left + right) / 2.0 / count)
+                values[joint.difference_key] = math.degrees((left - right) / count)
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            values = dict.fromkeys(values, nan)
+            self._warn_leg_achieved("an evaluation's leg angles could not be reduced")
+        self.__dict__.setdefault("evaluations_leg_achieved", []).append(values)
+        self._leg_achieved_pool = {}
+
+    # ------------------------------------------------------------------ evaluation timing
+    def _on_training_start(self) -> None:
+        """SB3's hook, then (report-only) this session's training start: ``wall_time_s`` counts from it.
+
+        The first call is kept: a callback reused by a second ``learn()``
+        keeps its session's start.
+        """
+        parent = getattr(super(), "_on_training_start", None)
+        if callable(parent):
+            parent()
+        if self.report_extensions and self.__dict__.get("_training_started") is None:
+            self._training_started = time.monotonic()
+
+    def _publish_timing(self, started: float | None) -> None:
+        """Append this evaluation's ``eval_seconds`` (since *started*, ``perf_counter``) and ``wall_time_s``.
+
+        NaN for a value whose start is unknown; never raises.
+        """
+        nan = float("nan")
+        record = dict.fromkeys(EVAL_TIMING_KEYS, nan)
+        try:
+            ended, now = time.perf_counter(), time.monotonic()
+            begun = self.__dict__.get("_training_started")
+            if started is not None:
+                record["eval_seconds"] = float(ended - started)
+            if begun is not None:
+                record["wall_time_s"] = float(now - begun)
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            record = dict.fromkeys(EVAL_TIMING_KEYS, nan)
+        self.__dict__.setdefault("evaluations_timing", []).append(record)
 
     def _record_report_sites(self, recorder: Any, index: int) -> None:
         """Ask *recorder*, before it attaches, for what the posture and body columns read; never raises.
@@ -1831,6 +2262,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._capture_term_split(terms, env_index, bool(locals_["done"]))
             self._capture_touch(env_index, step_index, bool(locals_["done"]))
             self._capture_live(env_index, bool(locals_["done"]))
+            self._capture_leg_achieved(env_index, step_index, bool(locals_["done"]))
 
     def _capture_term_split(self, terms: Mapping[str, float], env_index: int, done: bool) -> None:
         """Sum each episode's reward terms apart, and at its end add them to the full-horizon or the fallen sums.
@@ -1896,6 +2328,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self.__dict__.setdefault("evaluations_actuator_force_frac", []).append([])
             self.__dict__.setdefault("evaluations_reward_terms_split", []).append({})
             self.__dict__.setdefault("evaluations_touch_share", []).append({})
+            self.__dict__.setdefault("evaluations_leg_achieved", []).append({})
+            self.__dict__.setdefault("evaluations_timing", []).append({})
             if self.command_evaluation is not None:
                 # The plan's families, which a resume that keeps the run's seed rolled, so the series stays one
                 # label per return (evaluations.npz carries it, _persist_command_families);
@@ -1982,6 +2416,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     def _on_step(self) -> bool:
         evaluation_due = self.eval_freq > 0 and self.n_calls % self.eval_freq == 0
         plan = self.command_evaluation
+        # Report-only (eval_seconds): the evaluation's wall-clock duration counts from here, before any of it runs.
+        started = time.perf_counter() if evaluation_due and self.report_extensions else None
         if evaluation_due:
             self._reset_forward_velocity_capture()
             if plan is not None:
@@ -1999,6 +2435,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             if self.report_extensions:
                 self._begin_touch_capture()  # after the pad capture's, which resolves the touch layouts
                 self._begin_live_capture()  # likewise
+                self._begin_leg_achieved_capture()  # likewise
 
         try:
             continue_training = super()._on_step()
@@ -2038,6 +2475,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._publish_screen()
                 self._publish_touch_share()  # before the ledger, whose rows read it
                 self._publish_ledger()
+                self._publish_leg_achieved()  # gate_progress.npz only: no ledger row reads it
+                self._publish_timing(started)  # last: the evaluation's duration ends with its publishes
 
         # After this call's evaluation, so a checkpoint saved on this call has its evaluation's rows on disk.
         flush_every = self.ledger_flush_every_calls
@@ -2733,6 +3172,51 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             return dict.fromkeys(keys, float("nan"))
         return out
 
+    def _leg_achieved_scalars(self, index: int) -> dict[str, float]:
+        """This evaluation's achieved leg angles as ``gate_progress.npz`` scalars (the module docstring).
+
+        Only with the capture callback's extensions on and a left/right foot
+        pair (its ``leg_achieved_joints``): per joint, the mirror-even mean
+        then the left-minus-right, in the joints' order.  Every key is NaN
+        when the evaluation's record lacks it (a seeded evaluation's
+        placeholder, a joint the model lacks).  Report-only: no gate, plateau
+        statistic or watch reads them.
+        """
+        if not self._extensions():
+            return {}
+        source = getattr(self, "eval_callback", None)
+        joints = tuple(getattr(source, "leg_achieved_joints", ()) or ())
+        if not joints:
+            return {}
+        record = self._eval_series("evaluations_leg_achieved", index)
+        record = record if isinstance(record, Mapping) else {}
+        out: dict[str, float] = {}
+        for joint in joints:
+            for key in (joint.mean_key, joint.difference_key):
+                try:
+                    out[key] = float(record.get(key, float("nan")))
+                except (TypeError, ValueError):
+                    out[key] = float("nan")
+        return out
+
+    def _timing_scalars(self, index: int) -> dict[str, float]:
+        """This evaluation's :data:`EVAL_TIMING_KEYS` (the module docstring); NaN when it was not timed.
+
+        Supplied on every row while the capture callback's extensions are on,
+        so the key set is fixed; wall-clock and report-only.
+        """
+        if not self._extensions():
+            return {}
+        record = self._eval_series("evaluations_timing", index)
+        record = record if isinstance(record, Mapping) else {}
+        out: dict[str, float] = {}
+        for key in EVAL_TIMING_KEYS:
+            try:
+                out[key] = float(record.get(key, float("nan")))
+            except (TypeError, ValueError):
+                out[key] = float("nan")
+        return out
+
     def _reward_term_split_scalars(self, index: int) -> dict[str, float]:
         """``full_horizon_term_<x>`` and ``fall_term_<x>`` per reward term of the evaluation (NaN: no such episode)."""
         if not self._extensions():
@@ -2929,6 +3413,10 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
                 self.logger.record(f"terminations/eval_{key[len(TERMINATION_KEY_PREFIX) :]}", value)
         # Report-only, gate_progress.npz only: each pad's share of its foot's touch load on the episodes that stood.
         touch = self._touch_share_scalars(index)
+        # Report-only, gate_progress.npz only: the achieved leg angles beside the commanded leg DC, then the
+        # evaluation's wall-clock timing; last, after every key above.
+        achieved = self._leg_achieved_scalars(index)
+        timing = self._timing_scalars(index)
         self._record_gate_progress(
             index,
             full_horizon_fraction=panel.full_horizon_fraction,
@@ -2948,6 +3436,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             **screen,
             **split,
             **touch,
+            **achieved,
+            **timing,
         )
         if not panel.n_duty_episodes:
             return

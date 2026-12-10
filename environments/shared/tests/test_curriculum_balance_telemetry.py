@@ -129,6 +129,9 @@ ADDED_GATE_PROGRESS_KEYS = frozenset(
     xcom_past_toe_fraction xcom_tip_margin_min_m xcom_toe_margin_mean_m xcom_toe_margin_min_m
     touch_pad_share_abs_r_minus_l_median touch_pad_share_episodes touch_pad_share_l_median
     touch_pad_share_lighter_median touch_pad_share_lighter_min touch_pad_share_r_median
+    leg_achieved_l_r_mean_hip_pitch_deg leg_achieved_l_minus_r_hip_pitch_deg leg_achieved_l_r_mean_hip_roll_deg
+    leg_achieved_l_minus_r_hip_roll_deg leg_achieved_l_r_mean_knee_deg leg_achieved_l_minus_r_knee_deg
+    leg_achieved_l_r_mean_ankle_deg leg_achieved_l_minus_r_ankle_deg eval_seconds wall_time_s
     """.split()
 )
 
@@ -412,6 +415,21 @@ def test_the_full_run_adds_exactly_this_changes_keys_and_keeps_every_value_of_th
         "rollout_falls",
         *(f"rollout_term_count_{cause}" for cause in causes),
     }
+
+
+def test_the_full_run_times_each_evaluation_and_reads_each_leg_joints_achieved_angle(trained):
+    """``learn()`` starts the session's clock: every evaluation has a duration and a time since that start, and
+    the wall time between two evaluations covers the later one's duration.  The achieved leg angles of the T. rex's
+    every joint are measured on every evaluation."""
+    full, _plain = trained
+    gate = _keys(full / "gate_progress.npz")
+    seconds, wall = gate["eval_seconds"], gate["wall_time_s"]
+    assert len(seconds) == len(wall) == len(gate["timesteps"]) == 3
+    assert np.isfinite(seconds).all() and (seconds > 0).all()
+    assert np.isfinite(wall).all() and (wall >= seconds).all()
+    assert (np.diff(wall) >= seconds[1:]).all()
+    achieved = [key for key in gate if key.startswith("leg_achieved_")]
+    assert len(achieved) == 8 and all(np.isfinite(gate[key]).all() for key in achieved)
 
 
 def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):

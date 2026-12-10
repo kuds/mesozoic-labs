@@ -2730,8 +2730,11 @@ class TestTheExtensionsOnARealEvaluation:
         for key in failing.balance_keys:
             if key != "xcom_toe_lead_s":
                 assert np.isnan(data[key]).all(), key
+        # Every key but the evaluation timing, which is wall-clock and differs between any two runs.
+        timing = eval_diagnostics_module.EVAL_TIMING_KEYS
+        assert set(timing) <= set(plain_data.files) & set(data.files)
         for key in plain_data.files:
-            if key in data.files:
+            if key in data.files and key not in timing:
                 np.testing.assert_array_equal(plain_data[key], data[key], err_msg=key)
         # The force matrix stays in the file, NaN where unmeasured (a failed reduction measures no fraction).
         assert data["actuator_force_frac_per_actuator"].shape == (2, 15)
@@ -2787,9 +2790,15 @@ class TestTheExtensionsOnARealEvaluation:
             expected = episode_posture_telemetry(trace, layout, settle_steps=settle)
             assert [row[key] for key in columns] == [repr(value) for value in expected.values()]
             assert 0.3 < float(row["head_tip_height_min_m"]) <= float(row["head_tip_height_mean_m"]) < 2.0
-        # Ledger-only: no posture column reaches gate_progress.npz.
+        # Ledger-only: no posture column reaches gate_progress.npz.  The achieved leg angles' hip roll keys are
+        # gate_progress.npz's own (leg_achieved_, read off qpos with no recorder), never a posture column.
         assert not set(columns) & set(data.files)
-        assert not any("head_tip" in key or "hip_roll" in key or "neck_pitch" in key for key in data.files)
+        npz_keys = [key for key in data.files if not key.startswith(eval_diagnostics_module.LEG_ACHIEVED_PREFIX)]
+        assert not any("head_tip" in key or "hip_roll" in key or "neck_pitch" in key for key in npz_keys)
+        assert {key for key in data.files if "hip_roll" in key} == {
+            "leg_achieved_l_r_mean_hip_roll_deg",
+            "leg_achieved_l_minus_r_hip_roll_deg",
+        }
 
     def test_a_model_without_neck_hinges_writes_nan_there_and_measures_the_rest(self, tmp_path, monkeypatch):
         import csv
@@ -2913,7 +2922,18 @@ class TestTheExtensionsOnARealEvaluation:
         assert len(rows) == 4
         assert not set(described) & (set(header) | set(data.files))
         parts = ("head_tip", "neck_pitch", "head_pitch", "hip_roll")
-        assert not any(part in key for key in (*header, *data.files) for part in parts)
+        # The achieved leg angles' hip roll keys are gate_progress.npz's own (leg_achieved_, read off qpos with no
+        # recorder), never a posture column; every other name holds none of the posture's parts.
+        prefix = eval_diagnostics_module.LEG_ACHIEVED_PREFIX
+        names = (*header, *(key for key in data.files if not key.startswith(prefix)))
+        assert not any(part in key for key in names for part in parts)
+        assert {key for key in data.files if "hip_roll" in key} == {
+            key
+            for joint in callback.leg_achieved_joints
+            if joint.joint == "hip_roll"
+            for key in (joint.mean_key, joint.difference_key)
+        }
+        assert not any(key.startswith(prefix) for key in header)  # never a ledger column
         assert "Posture telemetry" not in caplog.text
 
 
@@ -3890,7 +3910,12 @@ class TestTheLiveColumnsOnARealEvaluation:
             bare, bare_data, *_rest = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, without_live, patched, evaluations=2)
         assert bare.live_columns == ()
         assert data.files == bare_data.files
+        # Every key but the evaluation timing, which is wall-clock and differs between any two runs.
+        timing = eval_diagnostics_module.EVAL_TIMING_KEYS
+        assert set(timing) <= set(data.files)
         for key in data.files:
+            if key in timing:
+                continue
             assert np.array_equal(data[key], bare_data[key], equal_nan=data[key].dtype.kind == "f"), key
         header, rows = ledger(with_live)
         bare_header, bare_rows = ledger(without_live)
@@ -3904,3 +3929,713 @@ class TestTheLiveColumnsOnARealEvaluation:
 
         names = (*rollout_ledger.SIDE_COLUMNS, *rollout_ledger.SPAWN_COLUMNS)
         return {*eval_diagnostics_module.LIVE_SIDE_COLUMNS, *names}
+
+
+# ---------------------------------------------------------------------------------------------- achieved leg angles
+#: Two legs whose hinges every rule reads but the ankles (they turn about the vertical): the left hip pitch turns
+#: about -y and the right about +y (signs -1 and +1), the knees both about +y, the hip rolls about +x on the left
+#: and -x on the right (both + abduction).  ``{right_roll}`` names the right hip roll and ``{keyframe}`` is the
+#: ``home`` keyframe (a mirror-symmetric posture) or nothing.
+_ACHIEVED_LEGS = """
+<mujoco>
+  <worldbody>
+    <body name="pelvis" pos="0 0 1"><freejoint/>
+      <geom size="0.1"/>
+      <body name="left_thigh" pos="0 0.1 0">
+        <joint name="left_hip_pitch" axis="0 -1 0"/><joint name="left_hip_roll" axis="1 0 0"/>
+        <geom size="0.05"/>
+        <body name="left_shin" pos="0 0 -0.4"><joint name="left_knee" axis="0 1 0"/><geom size="0.05"/>
+          <body name="left_foot" pos="0 0 -0.4"><joint name="left_ankle" axis="0 0 1"/><geom size="0.05"/>
+            <site name="left_foot_site" pos="0.05 0 -0.05"/></body></body></body>
+      <body name="right_thigh" pos="0 -0.1 0">
+        <joint name="right_hip_pitch" axis="0 1 0"/><joint name="{right_roll}" axis="-1 0 0"/>
+        <geom size="0.05"/>
+        <body name="right_shin" pos="0 0 -0.4"><joint name="right_knee" axis="0 1 0"/><geom size="0.05"/>
+          <body name="right_foot" pos="0 0 -0.4"><joint name="right_ankle" axis="0 0 1"/><geom size="0.05"/>
+            <site name="right_foot_site" pos="0.05 0 -0.05"/></body></body></body>
+    </body>
+  </worldbody>
+  {keyframe}
+</mujoco>
+"""
+_ACHIEVED_HOME = '<keyframe><key name="home" qpos="0 0 1 1 0 0 0 0.2 0.05 -0.4 0.1 -0.2 0.05 -0.4 0.1"/></keyframe>'
+#: Per joint of the model above: (left qpos address, right qpos address, left sign, right sign, left home, right home).
+_ACHIEVED_READ = {
+    "hip_pitch": (7, 11, -1.0, 1.0, 0.2, -0.2),
+    "hip_roll": (8, 12, 1.0, 1.0, 0.05, 0.05),
+    "knee": (9, 13, 1.0, 1.0, -0.4, -0.4),
+}
+
+
+def _achieved_legs(*, right_roll="right_hip_roll", keyframe=_ACHIEVED_HOME):
+    """The model above, an env stand-in over its own ``MjData`` and the feet's morphology (``r`` then ``l``)."""
+    mujoco = pytest.importorskip("mujoco")
+    model = mujoco.MjModel.from_xml_string(_ACHIEVED_LEGS.format(right_roll=right_roll, keyframe=keyframe))
+    env = SimpleNamespace(model=model, data=mujoco.MjData(model))
+    feet = [
+        SimpleNamespace(label="r", primary_site=model.site("right_foot_site").id),
+        SimpleNamespace(label="l", primary_site=model.site("left_foot_site").id),
+    ]
+    return env, SimpleNamespace(feet=feet)
+
+
+def _home_qpos(model):
+    """The model's ``home`` keyframe ``qpos`` (``qpos0`` without one), read independently of the module."""
+    import mujoco
+
+    key = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "home")
+    return np.array(model.key_qpos[key] if key >= 0 else model.qpos0, dtype=np.float64)
+
+
+def _signed_foot_motion(model, morphology, joint, *, delta=1e-4):
+    """Per side, how fast its foot site moves along the leftward and the forward axis as ``sign * (q - home)`` grows.
+
+    Finite differences at the home pose, with the leftward axis the horizontal direction from the right foot's
+    site to the left one's and forward = leftward x up: ``{"left": (leftward, forward), "right": (...)}``.
+    """
+    import mujoco
+
+    data = mujoco.MjData(model)
+    home = _home_qpos(model)
+    sites = {foot.label: foot.primary_site for foot in morphology.feet}
+
+    def feet_at(qpos):
+        data.qpos[:] = qpos
+        mujoco.mj_kinematics(model, data)
+        return {label: np.array(data.site_xpos[site]) for label, site in sites.items()}
+
+    at_home = feet_at(home)
+    lateral = at_home[joint.left_label] - at_home[joint.right_label]
+    lateral[2] = 0.0
+    lateral /= np.linalg.norm(lateral)
+    forward = np.cross(lateral, [0.0, 0.0, 1.0])
+    out = {}
+    for side, label, address, sign in (
+        ("left", joint.left_label, joint.left_address, joint.left_sign),
+        ("right", joint.right_label, joint.right_address, joint.right_sign),
+    ):
+        moved = home.copy()
+        moved[address] += sign * delta
+        step = (feet_at(moved)[label] - at_home[label]) / delta
+        out[side] = (float(step @ lateral), float(step @ forward))
+    return out
+
+
+class TestTheAchievedLegJoints:
+    """:func:`achieved_leg_joints`: which hinges are read, their signs and home angles."""
+
+    def test_each_hinge_is_read_at_its_address_signed_and_homed_at_the_keyframe(self):
+        from environments.shared.eval_diagnostics import LEG_ACHIEVED_JOINTS, achieved_leg_joints
+
+        env, morphology = _achieved_legs()
+        state = np.array(env.data.qpos)
+        joints = achieved_leg_joints(env, morphology)
+        assert [(joint.left_label, joint.right_label, joint.joint) for joint in joints] == [
+            ("l", "r", name) for name in LEG_ACHIEVED_JOINTS
+        ]
+        for joint in joints[:3]:
+            left, right, left_sign, right_sign, left_home, right_home = _ACHIEVED_READ[joint.joint]
+            assert joint.readable
+            assert (joint.left_address, joint.right_address, joint.left_sign, joint.right_sign) == (
+                left,
+                right,
+                left_sign,
+                right_sign,
+            )
+            assert (joint.left_home, joint.right_home) == pytest.approx((left_home, right_home), abs=1e-12)
+        ankle = joints[3]
+        # Turning about the vertical: no sagittal hinge, so unread on both sides.
+        assert not ankle.readable and (ankle.left_address, ankle.right_address) == (-1, -1)
+        assert all(math.isnan(value) for value in ankle[5:])
+        assert [key for joint in joints for key in (joint.mean_key, joint.difference_key)] == [
+            key
+            for name in LEG_ACHIEVED_JOINTS
+            for key in (f"leg_achieved_l_r_mean_{name}_deg", f"leg_achieved_l_minus_r_{name}_deg")
+        ]
+        # A scratch MjData: the env's own state is never written.
+        assert np.array_equal(env.data.qpos, state)
+
+    def test_the_signs_follow_the_documented_conventions_by_finite_differences(self):
+        """Hip roll + moves the foot outward; hip pitch and knee + swing the foot (below the hinge) backward."""
+        from environments.shared.eval_diagnostics import achieved_leg_joints
+
+        env, morphology = _achieved_legs()
+        for joint in achieved_leg_joints(env, morphology)[:3]:
+            motion = _signed_foot_motion(env.model, morphology, joint)
+            if joint.joint == "hip_roll":
+                assert motion["left"][0] > 0.5 and motion["right"][0] < -0.5
+            else:
+                assert motion["left"][1] < -0.1 and motion["right"][1] < -0.1
+
+    def test_without_a_home_keyframe_the_home_is_qpos0(self):
+        from environments.shared.eval_diagnostics import achieved_leg_joints
+
+        env, morphology = _achieved_legs(keyframe="")
+        joints = achieved_leg_joints(env, morphology)
+        assert [joint.readable for joint in joints] == [True, True, True, False]
+        assert all(joint.left_home == 0.0 and joint.right_home == 0.0 for joint in joints[:3])
+
+    def test_a_joint_one_side_lacks_is_unread_on_both(self):
+        from environments.shared.eval_diagnostics import achieved_leg_joints
+
+        env, morphology = _achieved_legs(right_roll="right_hip_yaw")
+        joints = {joint.joint: joint for joint in achieved_leg_joints(env, morphology)}
+        assert not joints["hip_roll"].readable and joints["hip_roll"][3:5] == (-1, -1)
+        assert all(math.isnan(value) for value in joints["hip_roll"][5:])
+        assert joints["hip_pitch"].readable and joints["knee"].readable
+        assert joints["hip_roll"].difference_key == "leg_achieved_l_minus_r_hip_roll_deg"  # the key set stays
+
+    def test_feet_without_a_left_right_pair_have_no_joint(self):
+        from environments.shared.eval_diagnostics import achieved_leg_joints
+
+        env, morphology = _achieved_legs()
+        morphology.feet = [foot for foot in morphology.feet if foot.label == "l"]
+        assert achieved_leg_joints(env, morphology) == ()
+
+
+def _achieved_capturing_callback(*, settle_steps=2, **legs):
+    """A bare capture callback over one stand-in sub-env of the model above, its joints resolved."""
+    env, morphology = _achieved_legs(**legs)
+    callback = _bare_stage_aware_callback(settle_steps=settle_steps)
+    callback.model_id = VELOCIRAPTOR_MONGOLIENSIS
+    callback._resolve_leg_achieved([(env, env.model, morphology, None)])
+    callback._begin_leg_achieved_capture()
+    return callback, env
+
+
+def _achieved_posture(model, **signed):
+    """``qpos`` at home with each named joint at ``home + sign * offset`` per side: ``knee=(left, right)`` (rad)."""
+    qpos = _home_qpos(model)
+    for name, (left, right) in signed.items():
+        left_address, right_address, left_sign, right_sign, *_homes = _ACHIEVED_READ[name]
+        qpos[left_address] += left_sign * left
+        qpos[right_address] += right_sign * right
+    return qpos
+
+
+def _achieved_episode(callback, env, postures, *, env_index=0, through_the_hook=False):
+    """One episode: each posture is the ``qpos`` after a step; the last step reports ``done`` (the reset's state)."""
+    for step_index, qpos in enumerate(postures):
+        done = step_index == len(postures) - 1
+        if qpos is None:
+            env.data = None  # a read that raises
+        else:
+            env.data = SimpleNamespace(qpos=np.array(qpos, dtype=np.float64))
+        if through_the_hook:
+            callback._log_success_callback({"i": env_index, "done": done, "info": {}, "actions": np.zeros((1, 2))}, {})
+        else:
+            callback._capture_leg_achieved(env_index, step_index, done)
+
+
+class TestTheAchievedLegCapture:
+    """The capture's side: post-settle readings pooled over the evaluation's episodes, the done step excluded."""
+
+    @pytest.mark.parametrize("theta", [0.03, -0.05])
+    def test_a_symmetric_offset_reads_its_mean_and_an_antisymmetric_one_twice_it_left_minus_right(self, theta):
+        callback, env = _achieved_capturing_callback(settle_steps=0)
+        symmetric = _achieved_posture(env.model, hip_pitch=(theta, theta), hip_roll=(theta, theta), knee=(theta, theta))
+        _achieved_episode(callback, env, [symmetric, symmetric, None])
+        callback._publish_leg_achieved()
+        callback._begin_leg_achieved_capture()
+        antisymmetric = _achieved_posture(
+            env.model, hip_pitch=(theta, -theta), hip_roll=(theta, -theta), knee=(theta, -theta)
+        )
+        _achieved_episode(callback, env, [antisymmetric, antisymmetric, None])
+        callback._publish_leg_achieved()
+        first, second = callback.evaluations_leg_achieved
+        for name in ("hip_pitch", "hip_roll", "knee"):
+            assert first[f"leg_achieved_l_r_mean_{name}_deg"] == pytest.approx(math.degrees(theta))
+            assert first[f"leg_achieved_l_minus_r_{name}_deg"] == pytest.approx(0.0, abs=1e-9)
+            assert second[f"leg_achieved_l_r_mean_{name}_deg"] == pytest.approx(0.0, abs=1e-9)
+            assert second[f"leg_achieved_l_minus_r_{name}_deg"] == pytest.approx(math.degrees(2 * theta))
+        for record in (first, second):
+            assert list(record) == _achieved_keys()
+            assert math.isnan(record["leg_achieved_l_r_mean_ankle_deg"])
+            assert math.isnan(record["leg_achieved_l_minus_r_ankle_deg"])
+
+    def test_the_window_is_the_action_dcs_less_each_terminal_step_pooled_over_readings(self):
+        """Through the success hook: settle steps and the done step are not read; episodes pool by readings."""
+        callback, env = _achieved_capturing_callback(settle_steps=2)
+        far = _achieved_posture(env.model, knee=(1.0, -1.0))  # inside the window only before settle, or at done
+        one, four = (_achieved_posture(env.model, knee=(math.radians(d), 0.0)) for d in (1.0, 4.0))
+        _achieved_episode(callback, env, [far, far, one, one, far], through_the_hook=True)
+        _achieved_episode(callback, env, [far, far, four, far], through_the_hook=True)
+        _achieved_episode(callback, env, [far, far], through_the_hook=True)  # ends inside the settle window
+        # The action DC pooled the same post-settle steps plus each episode's post-settle terminal step.
+        assert callback._action_count == 3 + 2
+        assert callback._leg_achieved_pool["leg_achieved_l_minus_r_knee_deg"][2] == 3
+        callback._publish_leg_achieved()
+        (record,) = callback.evaluations_leg_achieved
+        assert record["leg_achieved_l_minus_r_knee_deg"] == pytest.approx(2.0)  # (1 + 1 + 4) / 3
+        assert record["leg_achieved_l_r_mean_knee_deg"] == pytest.approx(1.0)
+        assert record["leg_achieved_l_minus_r_hip_pitch_deg"] == pytest.approx(0.0, abs=1e-12)
+
+    def test_an_evaluation_with_no_post_settle_reading_reads_nan(self):
+        callback, env = _achieved_capturing_callback(settle_steps=5)
+        _achieved_episode(callback, env, [_home_qpos(env.model)] * 4)
+        callback._publish_leg_achieved()
+        (record,) = callback.evaluations_leg_achieved
+        assert len(record) == 8 and all(math.isnan(value) for value in record.values())
+
+    def test_a_read_that_raises_costs_its_episode_and_warns_once(self, caplog):
+        callback, env = _achieved_capturing_callback(settle_steps=0)
+        one = _achieved_posture(env.model, hip_roll=(math.radians(1.0), 0.0))
+        three = _achieved_posture(env.model, hip_roll=(math.radians(3.0), 0.0))
+        with caplog.at_level(logging.WARNING, logger="environments.shared.eval_diagnostics"):
+            _achieved_episode(callback, env, [three, None, three, three, None])  # fails mid-episode
+            _achieved_episode(callback, env, [one, one, None])
+            _achieved_episode(callback, env, [None, three, None])  # fails again: no second warning
+        callback._publish_leg_achieved()
+        (record,) = callback.evaluations_leg_achieved
+        assert record["leg_achieved_l_minus_r_hip_roll_deg"] == pytest.approx(1.0)
+        assert record["leg_achieved_l_r_mean_hip_roll_deg"] == pytest.approx(0.5)
+        assert sum("Achieved leg angles" in r.getMessage() for r in caplog.records) == 1
+
+    def test_the_capture_copies_its_reads_and_never_writes_the_env(self):
+        callback, env = _achieved_capturing_callback(settle_steps=0)
+        posture = _achieved_posture(env.model, knee=(0.1, 0.2))
+        data = SimpleNamespace(qpos=posture.copy())
+        env.data = data
+        callback._capture_leg_achieved(0, 0, False)
+        data.qpos[:] = 0.0  # a later step overwrites the buffer in place
+        assert np.array_equal(env.data.qpos, np.zeros_like(posture))
+        callback._capture_leg_achieved(0, 1, True)
+        callback._publish_leg_achieved()
+        (record,) = callback.evaluations_leg_achieved
+        assert record["leg_achieved_l_minus_r_knee_deg"] == pytest.approx(math.degrees(-0.1))
+
+    def test_a_model_without_a_foot_pair_publishes_an_empty_record(self):
+        env, morphology = _achieved_legs()
+        morphology.feet = morphology.feet[:1]
+        callback = _bare_stage_aware_callback()
+        callback.model_id = VELOCIRAPTOR_MONGOLIENSIS
+        callback._resolve_leg_achieved([(env, env.model, morphology, None)])
+        callback._begin_leg_achieved_capture()
+        callback._capture_leg_achieved(0, 0, False)
+        callback._publish_leg_achieved()
+        assert callback.leg_achieved_joints == () and callback.evaluations_leg_achieved == [{}]
+
+    def test_a_model_that_cannot_be_described_has_no_joint_and_warns(self, caplog):
+        env, _morphology = _achieved_legs()
+        callback = _bare_stage_aware_callback()
+        with caplog.at_level(logging.WARNING, logger="environments.shared.eval_diagnostics"):
+            callback._resolve_leg_achieved([(env, env.model, SimpleNamespace(feet=None), None)])
+        assert callback.leg_achieved_joints == () and callback._leg_achieved_layouts == []
+        assert sum("Achieved leg angles" in r.getMessage() for r in caplog.records) == 1
+
+    def test_a_swapped_model_is_described_afresh_at_the_next_evaluation(self, monkeypatch):
+        from environments.shared.gait import morphology as morphology_module
+
+        callback, env = _achieved_capturing_callback(settle_steps=0)
+        swapped, morphology = _achieved_legs(keyframe="")  # the same joints, homed at qpos0
+        monkeypatch.setattr(morphology_module.Morphology, "from_env", staticmethod(lambda env, model_id: morphology))
+        env.model = swapped.model
+        callback._begin_leg_achieved_capture()
+        entry = callback._leg_achieved_layouts[0]
+        assert entry[1] is swapped.model and np.array_equal(entry[4], np.zeros(6))
+        _achieved_episode(callback, env, [np.zeros(15), None])
+        callback._publish_leg_achieved()
+        (record,) = callback.evaluations_leg_achieved
+        assert record["leg_achieved_l_r_mean_knee_deg"] == pytest.approx(0.0, abs=1e-12)
+
+    def test_seeded_prior_evaluations_carry_empty_achieved_and_timing_records(self):
+        callback = _bare_stage_aware_callback()
+        callback.seed_prior_history(2)
+        assert callback.evaluations_leg_achieved == [{}, {}]
+        assert callback.evaluations_timing == [{}, {}]
+
+
+class _Clock:
+    """A fake ``time`` module: ``perf_counter`` and ``monotonic`` advance only when told, and count their reads."""
+
+    def __init__(self):
+        self.perf, self.mono, self.reads = 100.0, 5000.0, 0
+
+    def advance(self, seconds):
+        self.perf += seconds
+        self.mono += seconds
+
+    def perf_counter(self):
+        self.reads += 1
+        return self.perf
+
+    def monotonic(self):
+        self.reads += 1
+        return self.mono
+
+
+class TestTheEvaluationTiming:
+    """``eval_seconds`` and ``wall_time_s``: from the evaluation's step and from the session's training start."""
+
+    @staticmethod
+    def _timed(monkeypatch):
+        pytest.importorskip("stable_baselines3")
+        clock = _Clock()
+        monkeypatch.setattr(eval_diagnostics_module, "time", clock)
+        callback = _bare_stage_aware_callback()
+        callback.eval_freq = 10
+        callback.verbose = 0
+        callback.callback = MagicMock()  # EventCallback's child: on_training_start reaches it
+        return callback, clock
+
+    @staticmethod
+    def _step(callback, clock, n_calls, *, evaluation_seconds=2.5):
+        callback.n_calls = n_calls
+
+        def evaluate():
+            clock.advance(evaluation_seconds)
+            return True
+
+        with patch.object(eval_diagnostics_module._EvalCallback, "_on_step", side_effect=evaluate):
+            assert callback._on_step() is True
+
+    def test_each_evaluation_records_its_duration_and_the_time_since_training_started(self, monkeypatch):
+        callback, clock = self._timed(monkeypatch)
+        callback.locals, callback.globals = {"a": 1}, {}
+        callback._on_training_start()
+        callback.callback.on_training_start.assert_called_once_with({"a": 1}, {})  # SB3's own hook first
+        clock.advance(30.0)
+        self._step(callback, clock, 10)
+        clock.advance(40.0)
+        reads = clock.reads
+        self._step(callback, clock, 15, evaluation_seconds=0.0)  # not an evaluation: no record and no read
+        assert clock.reads == reads
+        self._step(callback, clock, 20, evaluation_seconds=1.0)
+        assert callback.evaluations_timing == [
+            {"eval_seconds": 2.5, "wall_time_s": 32.5},
+            {"eval_seconds": 1.0, "wall_time_s": 73.5},
+        ]
+
+    def test_a_second_training_start_keeps_the_sessions_first(self, monkeypatch):
+        callback, clock = self._timed(monkeypatch)
+        callback.locals, callback.globals = {}, {}
+        callback._on_training_start()
+        clock.advance(10.0)
+        callback._on_training_start()
+        assert callback._training_started == 5000.0 and callback.callback.on_training_start.call_count == 2
+
+    def test_without_a_training_start_the_wall_time_is_nan(self, monkeypatch):
+        callback, clock = self._timed(monkeypatch)
+        self._step(callback, clock, 10)
+        (record,) = callback.evaluations_timing
+        assert record["eval_seconds"] == 2.5 and math.isnan(record["wall_time_s"])
+
+    def test_without_the_extensions_nothing_is_timed(self, monkeypatch):
+        callback, clock = self._timed(monkeypatch)
+        monkeypatch.setattr(StageAwareEvalCallback, "report_extensions", False)
+        callback.locals, callback.globals = {}, {}
+        callback._on_training_start()
+        self._step(callback, clock, 10)
+        assert clock.reads == 0 and "_training_started" not in callback.__dict__
+        assert callback.__dict__.get("evaluations_timing", []) == []  # a bare callback: no series bound
+        callback.callback.on_training_start.assert_called_once()
+
+    def test_a_clock_that_raises_reads_nan(self, monkeypatch):
+        callback, _clock = self._timed(monkeypatch)
+        callback._training_started = 0.0
+        monkeypatch.setattr(eval_diagnostics_module, "time", SimpleNamespace(perf_counter=None, monotonic=None))
+        callback._publish_timing(1.0)
+        (record,) = callback.evaluations_timing
+        assert list(record) == list(eval_diagnostics_module.EVAL_TIMING_KEYS)
+        assert all(math.isnan(value) for value in record.values())
+
+
+def _achieved_keys(pairs=(("l", "r"),)):
+    """Every achieved key of the foot *pairs*, in the record's order."""
+    from environments.shared.eval_diagnostics import LEG_ACHIEVED_JOINTS, AchievedLegJoint
+
+    nan = float("nan")
+    joints = [
+        AchievedLegJoint(left, right, name, -1, -1, nan, nan, nan, nan)
+        for left, right in pairs
+        for name in LEG_ACHIEVED_JOINTS
+    ]
+    return [key for joint in joints for key in (joint.mean_key, joint.difference_key)]
+
+
+class TestTheAchievedLegAnglesAndTimingReachGateProgress:
+    """The plateau's side: gate_progress.npz only, appended after every other key, NaN where unmeasured."""
+
+    @staticmethod
+    def _plateau(tmp_path, *, achieved, timing):
+        from environments.shared.eval_diagnostics import achieved_leg_joints
+
+        env, morphology = _achieved_legs()
+        callback, eval_callback = _plateau_callback({"min_avg_reward": 0.0}, stage=1)
+        callback._gate_progress_dir = tmp_path
+        eval_callback.leg_achieved_joints = achieved_leg_joints(env, morphology)
+        eval_callback.evaluations_leg_achieved = achieved
+        eval_callback.evaluations_timing = timing
+        return callback, eval_callback
+
+    RECORD = {
+        "leg_achieved_l_r_mean_hip_pitch_deg": -2.0,
+        "leg_achieved_l_minus_r_hip_pitch_deg": 0.5,
+        "leg_achieved_l_r_mean_hip_roll_deg": 1.0,
+        "leg_achieved_l_minus_r_hip_roll_deg": -3.0,
+        "leg_achieved_l_r_mean_knee_deg": 4.0,
+        "leg_achieved_l_minus_r_knee_deg": 0.25,
+        "leg_achieved_l_r_mean_ankle_deg": NAN,
+        "leg_achieved_l_minus_r_ankle_deg": NAN,
+    }
+    TIMING = {"eval_seconds": 1.5, "wall_time_s": 30.0}
+
+    def test_the_scalars_are_the_records_in_joint_order(self, tmp_path):
+        callback, _eval = self._plateau(tmp_path, achieved=[self.RECORD, {}], timing=[self.TIMING, {}])
+        scalars = callback._leg_achieved_scalars(0)
+        assert list(scalars) == _achieved_keys()
+        assert scalars == pytest.approx(self.RECORD, nan_ok=True)
+        assert callback._timing_scalars(0) == self.TIMING
+        # A placeholder, or an evaluation the series does not reach: every key NaN, the key set the same.
+        for index in (1, 2):
+            assert list(callback._leg_achieved_scalars(index)) == _achieved_keys()
+            assert all(math.isnan(value) for value in callback._leg_achieved_scalars(index).values())
+            timing = callback._timing_scalars(index)
+            assert list(timing) == ["eval_seconds", "wall_time_s"] and all(map(math.isnan, timing.values()))
+
+    def test_without_a_joint_or_the_extensions_no_achieved_key_is_supplied(self, tmp_path):
+        callback, eval_callback = self._plateau(tmp_path, achieved=[self.RECORD], timing=[self.TIMING])
+        eval_callback.leg_achieved_joints = ()
+        assert callback._leg_achieved_scalars(0) == {} and callback._timing_scalars(0) == self.TIMING
+        eval_callback.report_extensions = False
+        assert callback._leg_achieved_scalars(0) == {} and callback._timing_scalars(0) == {}
+
+    def test_they_reach_the_npz_last_and_not_tensorboard(self, tmp_path):
+        callback, _eval = self._plateau(tmp_path, achieved=[self.RECORD], timing=[self.TIMING])
+        callback._record_stance_scalars(0, TestTheTouchSharesReachGateProgress._panel(3))
+        data = np.load(tmp_path / "gate_progress.npz")
+        assert list(callback._gate_progress)[-10:] == [*_achieved_keys(), "eval_seconds", "wall_time_s"]
+        for key, value in {**self.RECORD, **self.TIMING}.items():
+            assert data[key].tolist() == pytest.approx([value], nan_ok=True)
+        recorded = {call.args[0] for call in callback.logger.record.call_args_list}
+        assert not any(name in key for key in recorded for name in ("leg_achieved", "eval_seconds", "wall_time"))
+
+    @pytest.mark.parametrize(
+        ("prior", "seeded"),
+        [
+            ({}, [NAN, NAN]),  # a file from before these keys
+            ({"eval_seconds": np.array([3.0])}, [NAN, NAN]),  # a ragged column: not one value per row, dropped
+            ({"eval_seconds": np.array([3.0, 4.0]), "wall_time_s": np.array([10.0, 20.0])}, [3.0, 4.0]),
+        ],
+    )
+    def test_a_resume_seeds_from_a_file_with_or_without_the_keys(self, tmp_path, prior, seeded):
+        callback, eval_callback = self._plateau(tmp_path, achieved=[{}, {}, self.RECORD], timing=[{}, {}, self.TIMING])
+        np.savez(tmp_path / "prior.npz", timesteps=np.array([50, 100]), mean_reward=np.array([1.0, 2.0]), **prior)
+        assert callback.seed_prior_gate_progress(tmp_path / "prior.npz") == 2
+        callback.num_timesteps = 150
+        callback._record_stance_scalars(2, TestTheTouchSharesReachGateProgress._panel(3))
+        data = np.load(tmp_path / "gate_progress.npz")
+        assert data["timesteps"].tolist() == [50, 100, 150] and data["mean_reward"].tolist()[:2] == [1.0, 2.0]
+        assert data["eval_seconds"].tolist() == pytest.approx([*seeded, 1.5], nan_ok=True)
+        for key, value in self.RECORD.items():
+            assert data[key].tolist() == pytest.approx([NAN, NAN, value], nan_ok=True)
+        wall = data["wall_time_s"].tolist()
+        assert wall[2] == 30.0 and (wall[:2] == [10.0, 20.0]) == ("wall_time_s" in prior)
+
+    def test_no_reader_takes_the_keys_up_as_a_gate_rail_panel_or_block(self):
+        from environments.shared.curriculum.progress_report import (
+            _feet_of,
+            balance_block,
+            forces_block,
+            posture_block,
+            termination_counts,
+        )
+        from environments.shared.curriculum.stance_gate_v2 import EPISODE_CRITERIA, STANCE_V2_PANEL_FIELDNAMES
+        from environments.shared.gait.balance_telemetry import BALANCE_SCALAR_KEYS, FORCE_KEYS
+        from environments.shared.visualization import _gate_progress_groups
+
+        keys = [
+            *_achieved_keys((("l", "r"), ("fl", "fr"), ("rl", "rr"))),
+            *eval_diagnostics_module.EVAL_TIMING_KEYS,
+        ]
+        assert len(set(keys)) == len(keys)
+        gate_keys = {key for criterion in EPISODE_CRITERIA for key in criterion[:2]} | set(STANCE_V2_PANEL_FIELDNAMES)
+        taken = gate_keys | set(BALANCE_SCALAR_KEYS) | set(FORCE_KEYS) | set(StageGatePlateauCallback._METRIC_PRIORITY)
+        assert not set(keys) & taken
+        feet = ("r_", "l_", "fr_", "fl_", "rr_", "rl_")
+        for key in keys:
+            assert not key.endswith(RAIL_SUFFIXES) and not key.endswith(("_over_bar_fraction", "unsupported_duty"))
+            assert not key.startswith((*feet, "term_", "termination_", "max_", "min_", "screen_v2_", "touch_"))
+            assert not key.startswith(("leg_dc_", "leg_q_", "full_horizon_", "fall_", "live_"))
+        row = dict.fromkeys(keys, 1.0)
+        assert not any(_feet_of(row, suffix.lstrip("_")) for suffix in RAIL_SUFFIXES)
+        assert posture_block(row, {}) == {} and balance_block(row) == {} and forces_block(row) == {}
+        assert termination_counts(row) == {}
+        assert not any(_gate_progress_groups(keys).values())
+
+
+@pytest.mark.parametrize("model_id", sorted(REAL_TELEMETRY), ids=str)
+def test_each_models_achieved_joints_agree_with_its_leg_dc_and_posture_signs(model_id):
+    """Every manifest model: the joints read, their signs against the leg DC's and the posture telemetry's, the
+    home angles against the keyframe, and the conventions by finite differences."""
+    pytest.importorskip("mujoco")
+    from environments.shared.config import load_stage_config
+    from environments.shared.eval_diagnostics import LEG_ACHIEVED_JOINTS, achieved_leg_joints, sagittal_leg_dc_pairs
+    from environments.shared.gait.morphology import Morphology
+    from environments.shared.gait.posture_telemetry import PostureLayout
+    from environments.shared.species_registry import env_class
+
+    env = env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    try:
+        unwrapped = env.unwrapped
+        morphology = Morphology.from_env(unwrapped, model_id)
+        joints = achieved_leg_joints(unwrapped, morphology)
+        dc = {pair.key: pair for pair in sagittal_leg_dc_pairs(unwrapped, morphology)}
+        posture = PostureLayout.from_env(unwrapped, morphology)
+        rolls = dict(zip(posture.labels, posture.hip_roll))
+        home = _home_qpos(unwrapped.model)
+        quadruped = len(morphology.feet) == 4
+        pairs = (("fl", "fr"), ("rl", "rr")) if quadruped else (("l", "r"),)
+        assert [(joint.left_label, joint.right_label, joint.joint) for joint in joints] == [
+            (left, right, name) for left, right in pairs for name in LEG_ACHIEVED_JOINTS
+        ]
+        # The triceratops robot's legs name their hinges <label>_pitch / _flexion: only its ankles are read.
+        readable = {"ankle"} if model_id == ModelId("triceratops_horridus", "robot") else set(LEG_ACHIEVED_JOINTS)
+        assert {joint.joint for joint in joints if joint.readable} == readable
+        assert all(joint.readable for joint in joints if joint.joint in readable)
+        for joint in joints:
+            if not joint.readable:
+                continue
+            assert (joint.left_home, joint.right_home) == (home[joint.left_address], home[joint.right_address])
+            motion = _signed_foot_motion(unwrapped.model, morphology, joint)
+            if joint.joint == "hip_roll":
+                left, right = rolls[joint.left_label], rolls[joint.right_label]
+                assert (joint.left_sign, joint.right_sign) == (left.sign, right.sign)
+                assert (joint.left_home, joint.right_home) == pytest.approx((left.home, right.home), abs=1e-12)
+                assert motion["left"][0] > 0 and motion["right"][0] < 0  # + abduction: each foot outward
+                continue
+            pair = dc.get(f"leg_dc_{joint.left_label}_minus_{joint.right_label}_{joint.joint}_deg")
+            if pair is not None:
+                assert (joint.left_sign, joint.right_sign) == (pair.left_sign, pair.right_sign)
+            if joint.joint != "ankle":  # the foot site hangs below the hip and the knee, not always the ankle
+                assert motion["left"][1] < 0 and motion["right"][1] < 0  # + swings the foot backward
+    finally:
+        env.close()
+
+
+class TestTheAchievedLegAnglesOnARealEvaluation:
+    """The Velociraptor (no recorder) through its real eval env, and its hip rolls on a scratch MjData."""
+
+    @staticmethod
+    def _spied(monkeypatch):
+        """Each capture's raw ``qpos`` reads by joint and each action capture's window flag, taken independently."""
+        calls, actions = [], []
+        capture = StageAwareEvalCallback._capture_leg_achieved
+        capture_action = StageAwareEvalCallback._capture_action
+
+        def spy(self, env_index, step_index, done):
+            data = self._leg_achieved_layouts[env_index][0].data
+            reads = {
+                joint.joint: (float(data.qpos[joint.left_address]), float(data.qpos[joint.right_address]))
+                for joint in self.leg_achieved_joints
+                if joint.readable
+            }
+            calls.append((step_index, done, reads))
+            capture(self, env_index, step_index, done)
+
+        def action_spy(self, locals_, env_index, after_settle):
+            actions.append(after_settle)
+            capture_action(self, locals_, env_index, after_settle)
+
+        monkeypatch.setattr(StageAwareEvalCallback, "_capture_leg_achieved", spy)
+        monkeypatch.setattr(StageAwareEvalCallback, "_capture_action", action_spy)
+        return calls, actions
+
+    def test_the_velociraptors_keys_are_its_pooled_window_offsets_and_reach_the_npz_only(self, tmp_path, monkeypatch):
+        import csv
+
+        calls, actions = self._spied(monkeypatch)
+        callback, data, traces, settle, _hook = _real_evaluation(
+            VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, episodes=3
+        )
+        assert traces == []  # no recorder: the angles need none
+        joints = callback.leg_achieved_joints
+        assert [joint.joint for joint in joints if joint.readable] == ["hip_pitch", "hip_roll", "knee", "ankle"]
+        # An independent per-sample reduction: the steps at or past settle, not the done step, every episode pooled.
+        samples = {joint.joint: [] for joint in joints}
+        for step_index, done, reads in calls:
+            if done or step_index < settle:
+                continue
+            for joint in joints:
+                left, right = reads[joint.joint]
+                samples[joint.joint].append(
+                    (joint.left_sign * (left - joint.left_home), joint.right_sign * (right - joint.right_home))
+                )
+        terminal = sum(1 for step_index, done, _reads in calls if done and step_index >= settle)
+        assert terminal == 3 and all(len(values) == sum(actions) - terminal for values in samples.values())
+        for joint in joints:
+            values = np.degrees(np.array(samples[joint.joint]))
+            assert data[joint.mean_key].tolist() == pytest.approx([float(np.mean(values.sum(axis=1) / 2))], abs=1e-9)
+            assert data[joint.difference_key].tolist() == pytest.approx(
+                [float(np.mean(values[:, 0] - values[:, 1]))], abs=1e-9
+            )
+        # A zero-action statue holds near home; the commanded leg DC beside it reads the action's 0.
+        assert all(abs(data[joint.mean_key][0]) < 20.0 for joint in joints)
+        assert data["leg_dc_l_minus_r_knee_deg"].tolist() == pytest.approx([0.0], abs=1e-9)
+        # Timed: eval_seconds from the evaluation's step; no on_training_start here, so wall_time_s is NaN.
+        assert math.isfinite(float(data["eval_seconds"][0])) and float(data["eval_seconds"][0]) > 0.0
+        assert math.isnan(float(data["wall_time_s"][0]))
+        with open(tmp_path / "eval_episodes.csv", newline="") as handle:
+            header = list(csv.DictReader(handle).fieldnames or [])
+        assert not [column for column in header if column.startswith("leg_achieved_") or column in ("eval_seconds",)]
+        recorded = {call.args[0] for call in callback.logger.record.call_args_list}
+        assert not any(name in key for key in recorded for name in ("leg_achieved", "eval_seconds", "wall_time"))
+
+    def test_without_the_extensions_there_is_no_achieved_or_timing_key(self, tmp_path, monkeypatch):
+        pytest.importorskip("stable_baselines3")
+        monkeypatch.setattr(StageAwareEvalCallback, "report_extensions", False)
+        callback, data, *_rest = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch)
+        assert callback.leg_achieved_joints == () and callback.evaluations_leg_achieved == []
+        assert callback.evaluations_timing == []
+        assert not [
+            key for key in data.files if key.startswith("leg_achieved_") or key in ("eval_seconds", "wall_time_s")
+        ]
+
+    def test_the_velociraptors_hip_rolls_both_below_home_read_a_negative_left_minus_right(self):
+        """Its hip roll axes both point forward (signs +1 and -1): both raw angles below home move both feet to
+        its right, the left adducted and the right abducted -- a mean of 0 and a left-minus-right of twice the
+        angle, negative."""
+        mujoco = pytest.importorskip("mujoco")
+        from environments.shared.config import load_stage_config
+        from environments.shared.gait.morphology import Morphology
+        from environments.shared.species_registry import env_class
+
+        env = env_class(VELOCIRAPTOR_MONGOLIENSIS)(
+            **load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "stance")["env_kwargs"]
+        )
+        try:
+            model = env.unwrapped.model
+            morphology = Morphology.from_env(env.unwrapped, VELOCIRAPTOR_MONGOLIENSIS)
+            scratch = SimpleNamespace(model=model, data=mujoco.MjData(model))
+            callback = _bare_stage_aware_callback(settle_steps=0)
+            callback.model_id = VELOCIRAPTOR_MONGOLIENSIS
+            callback._resolve_leg_achieved([(scratch, model, morphology, None)])
+            (roll,) = [joint for joint in callback.leg_achieved_joints if joint.joint == "hip_roll"]
+            assert (roll.left_sign, roll.right_sign) == (1.0, -1.0)
+            sites = {foot.label: foot.primary_site for foot in morphology.feet}
+
+            def feet(qpos):
+                scratch.data.qpos[:] = qpos
+                mujoco.mj_kinematics(model, scratch.data)
+                return {label: np.array(scratch.data.site_xpos[site]) for label, site in sites.items()}
+
+            home = _home_qpos(model)
+            lowered = home.copy()
+            lowered[[roll.left_address, roll.right_address]] -= math.radians(2.0)
+            before, after = feet(home), feet(lowered)
+            leftward = before["l"] - before["r"]
+            leftward[2] = 0.0
+            assert (after["l"] - before["l"]) @ leftward < 0 and (after["r"] - before["r"]) @ leftward < 0
+            callback._begin_leg_achieved_capture()
+            for step_index in range(3):
+                callback._capture_leg_achieved(0, step_index, False)
+            callback._capture_leg_achieved(0, 3, True)
+            callback._publish_leg_achieved()
+            (record,) = callback.evaluations_leg_achieved
+            assert record[roll.difference_key] == pytest.approx(-4.0)
+            assert record[roll.mean_key] == pytest.approx(0.0, abs=1e-9)
+            # Every other joint held its home angle.
+            others = {key: value for key, value in record.items() if "hip_roll" not in key}
+            assert others == pytest.approx(dict.fromkeys(others, 0.0), abs=1e-9) and len(others) == 6
+        finally:
+            env.close()

@@ -781,6 +781,8 @@ def _policy_tensors(path: Path) -> dict[str, np.ndarray]:
 
 def test_the_additions_change_no_evaluation_and_no_checkpoint(trained):
     """Report-only: the run without this change's additions gets the same evaluations and policy parameters."""
+    from environments.shared.eval_diagnostics import EVAL_TIMING_KEYS
+
     with_additions, without = trained
     assert not (without / PROGRESS_FILENAME).exists()
     first, second = np.load(with_additions / "evaluations.npz"), np.load(without / "evaluations.npz")
@@ -791,7 +793,10 @@ def test_the_additions_change_no_evaluation_and_no_checkpoint(trained):
     added = set(gate.files) - set(plain.files)
     assert set(plain.files) <= set(gate.files)
     assert added and all(key.startswith("termination_") or "sole_tilt" in key or "corner_lift" in key for key in added)
-    for key in plain.files:
+    # Every key but the evaluation timing, which is wall-clock (report-only) and differs between any two runs.
+    timing = set(EVAL_TIMING_KEYS)
+    assert timing <= set(plain.files)
+    for key in set(plain.files) - timing:
         assert np.array_equal(gate[key], plain[key], equal_nan=True), key
     models = sorted(path.name for path in (without / "models").glob("*.zip"))
     assert models == sorted(path.name for path in (with_additions / "models").glob("*.zip"))
