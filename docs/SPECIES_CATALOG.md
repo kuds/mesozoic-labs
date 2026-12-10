@@ -224,6 +224,35 @@ Jurassic Tridactyl Theropod. **Specialty:** Level-ground walk along a commanded 
 
 [Full documentation →](../environments/allosaurus_fragilis/README.md)
 
+<a id="triceratops_horridus-anatomical"></a>
+
+### Triceratops horridus (Anatomical)
+
+Full-size three-horned herbivore. **Specialty:** Weight-bearing stance and commanded walking.
+
+| Generated specification | Value |
+|---|---|
+| Observation dimension | 71 |
+| Action dimension / actuators | 26 |
+| Generalized coordinates / velocities | nq=33, nv=32 |
+| Compiled dynamic model mass | 5936.0 kg |
+| Plant contract revisions | policy r1; physics r1; visual r1 ([details](PLANT_CONTRACT.md)) |
+| Model | `environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml` |
+
+| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | SB3 early-advancement gate |
+|---|---|---|---|---:|---:|
+| 1 — Stance | stance (deliverable) | — | Hold a level, four-footed stance for ten seconds | 11M | clean stance episodes LCB95 ≥ 0.8 over ≥ 40 episodes (settle 75 steps); an episode is clean when it reaches the horizon with min_all_feet_support ≥ 0.98, max_touchdown_rate ≤ 0.25, max_window_displacement_m ≤ 0.025, min_foot_load_share ≥ 0.16, max_actuator_saturation_fraction ≤ 0.1, max_settle_airborne_substeps ≤ 0, max_settle_peak_floor_force_bw ≤ 1.4, max_nonfoot_load_fraction ≤ 0.02; full-horizon episodes ≥ 95.0%; reward rail ≥ 900; verdict from the floor-truth stance_gate_report.json on the handoff pair (post-stage; fail-closed when absent) |
+| 2 — Locomotion | walk (deliverable) | 1 — Stance | Walk toward a heading at a slow commanded speed or stand at a zero command | 10M | cruise episodes (a non-zero reset command) success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes; a cruise episode succeeds when it reaches the horizon, settles its initial heading within 1 s + |error| / yaw_rate_max + the stage's tracking window ([commands] tracking_window_s, decision D-D64) and holds it 1 s, stays in tolerance on ≥ 60.0% of its steps after the settle (its velocity and yaw-rate errors read on that window's means), makes ≥ 0.5 × the commanded speed along the heading after 2 s and passes the gait clause; stand episodes (an exactly zero command) over ≥ 5: ≥ 60.0% hold the stop (it settles, and holds on ≥ 60.0% of the steps after 1 s) and ≤ 0 fall; gait clause (gait_limbs 4): min_pair_alternation_index ≥ 0.75, min_lead_swaps_per_stride ≥ 1, max_flight_fraction ≤ 0.05, min_limb_duty ≥ 0.2; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent) |
+
+**Backend-specific success semantics:**
+- **Stable-Baselines3 — Walk command tracking (command_tracking/v1):** The command_tracking/v1 gate evaluates 0.13–0.26 m/s forward cruise commands within 0.26 rad of spawn heading, and about 15% of its episodes are stand episodes (D-D62). A checkpoint must meet the configured cruise survival, heading and speed tracking, quadrupedal footfall and stand-hold bounds. Results are exported to summary.json from the admitted command_tracking_report.json.
+
+**Per-deliverable success semantics:**
+- **stance (1 — Stance) · Stable-Baselines3 — Grounded stance quality (stance_quality/v2):** The stance_quality/v2 gate checks the stance checkpoint for sustained floor contact and load sharing across all four limbs, drift and actuator saturation. At least 95% of the evaluation episodes must reach the 10-second horizon, alongside the configured evaluation reward floor.
+- **walk (2 — Locomotion) · Stable-Baselines3 — Walk command tracking (command_tracking/v1):** The command_tracking/v1 gate evaluates 0.13–0.26 m/s forward cruise commands within 0.26 rad of spawn heading, and about 15% of its episodes are stand episodes (D-D62). A checkpoint must meet the configured cruise survival, heading and speed tracking, quadrupedal footfall and stand-hold bounds. Results are exported to summary.json from the admitted command_tracking_report.json.
+
+[Full documentation →](../environments/triceratops_horridus/README.md)
+
 <a id="triceratops_horridus-robot"></a>
 
 ### Triceratops horridus (Robot)

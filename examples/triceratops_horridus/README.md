@@ -2,6 +2,9 @@
 
 The adult *Triceratops horridus* stands on four feet beneath a 5,936 kg body. In the neutral pose, the shoulder and hip joints sit 1.61 m and 2.03 m above the ground. The back reaches 2.58 m at the shoulders and 2.80 m at the hips. A scripted level walk covered 24.90 m in 96 measured seconds. The 23 s replay starts from a passive stand and follows a single episode with measured loads at each foot. [Play the replay](../../website/static/videos/triceratops_horridus_anatomical_reference_walk.mp4) · [Open the MuJoCo model](anatomical.xml)
 
+The [adult Gymnasium environment](../../environments/triceratops_horridus/README.md#adult-training) exposes this plant for policy training.
+Select `triceratops_horridus` and `anatomical` in the SB3 notebook. The mechanics results below come from the scripted reference controller.
+
 ## December anatomical review
 
 The revised animal measures 7.13 m from beak to tail. Its beak-to-frill chord measures 2.37 m in three dimensions, with a 1.56 m wide frill that reaches 2.96 m above the floor. The review compares these dimensions, limb proportions and body mass with identified specimens. It documents how the skin moves over the joints, the difference between claw outlines and load-bearing pads, and how the model responds to randomized starts and left and right steering commands. The paired standing and mid-stride views use the same simulated poses on both revisions. [Specimen evidence, comparison plates and measured trials](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)

@@ -1,7 +1,7 @@
 """Render the rotating specimen plates used on the Animals pages.
 
 Run with the repository's MuJoCo dependencies and FFmpeg with libx264. The adult
-Triceratops is loaded from examples/triceratops_horridus.
+Triceratops retains its original public media name.
 """
 
 import argparse
@@ -30,9 +30,11 @@ def subjects(triceratops_xml):
         species = path.parents[2].name
         version = path.parents[1].name
         if path.stem == f"{species}_{version}":
-            yield f"{species}-{version}", path
+            if species == "triceratops_horridus" and version == "anatomical":
+                yield "triceratops-anatomical", triceratops_xml or path
+            else:
+                yield f"{species}-{version}", path
     yield "stegosaurus_stenops-anatomical", ROOT / "examples/stegosaurus_stenops/model.xml"
-    yield "triceratops-anatomical", triceratops_xml or ROOT / "examples/triceratops_horridus/anatomical.xml"
     for name in CEPHALOPOD_VIEWS:
         yield name, ROOT / "examples" / name.rsplit("-", 1)[0] / "model.xml"
 

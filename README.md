@@ -19,8 +19,8 @@ In the training catalog, a *model* pairs a species with an embodiment. An `anato
 proportions and a `robot` model represents a buildable design. Most registered species are dinosaurs. Dibothrosuchus
 is a crocodylomorph, an early relative of crocodiles. Its upright, long-legged posture moves differently from the
 sprawl of a modern crocodile.
-Compsognathus also has a twelve-servo robot model, and Triceratops has only one: the 60 cm four-legged robot its
-build adopted, derived from the build's own MuJoCo model. The models are simplified for research; they are not
+Compsognathus and Triceratops each have anatomical and robot embodiments. The full-size Triceratops trains through
+26 torque controls. Its 60 cm robot uses a separate twelve-servo model derived from the hardware design. The models are simplified for research; they are not
 validated anatomical reconstructions.
 
 The registered environments support behaviors such as stance (standing balance), recovery from pushes and walk. Each behavior
@@ -51,6 +51,7 @@ and the executable environments; do not edit by hand. -->
 | <a id="compsognathus_longipes-anatomical"></a>**Compsognathus longipes (Anatomical)** | Small Bipedal Theropod | Bipedal | Small-bodied bipedal walking | 51 / 14 | [README](environments/compsognathus_longipes/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#compsognathus_longipes-anatomical) · [model page](https://mesozoiclabs.com/docs/models/compsognathus_longipes/anatomical) |
 | <a id="compsognathus_longipes-robot"></a>**Compsognathus longipes (Robot)** | Twelve-Servo Biped Prototype | Bipedal | Servo-driven bipedal walking with fixed head and tail | 41 / 12 | [README](environments/compsognathus_longipes/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#compsognathus_longipes-robot) · [model page](https://mesozoiclabs.com/docs/models/compsognathus_longipes/robot) |
 | <a id="allosaurus_fragilis-anatomical"></a>**Allosaurus fragilis (Anatomical)** | Jurassic Tridactyl Theropod | Bipedal | Level-ground walk along a commanded heading, over an eight-metre course | 41 / 10 | [README](environments/allosaurus_fragilis/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#allosaurus_fragilis-anatomical) · [model page](https://mesozoiclabs.com/docs/models/allosaurus_fragilis/anatomical) |
+| <a id="triceratops_horridus-anatomical"></a>**Triceratops horridus (Anatomical)** | Full-size three-horned herbivore | Quadrupedal | Weight-bearing stance and commanded walking | 71 / 26 | [README](environments/triceratops_horridus/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) · [model page](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) |
 | <a id="triceratops_horridus-robot"></a>**Triceratops horridus (Robot)** | Twelve-Servo 60 cm Quadruped Prototype | Quadrupedal | Servo-driven quadrupedal walking with the head and tail held | 59 / 12 | [README](environments/triceratops_horridus/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#triceratops_horridus-robot) · [model page](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
 
 The [species catalog](docs/SPECIES_CATALOG.md) holds each model's full entry: specifications, current stages
@@ -64,9 +65,8 @@ root.
 
 The full-size adult *Triceratops horridus* walked 24.90 m in 96 s under scripted control. Its anatomical review
 compares the skull, limb proportions and mass with identified specimens and includes matched views and a
-continuous replay with measured foot contacts. The Triceratops entry in the table describes the separate 60 cm
-training robot. [Adult review and replay](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) ·
-[Robot training environment](environments/triceratops_horridus/README.md)
+continuous replay with measured foot contacts. Both the adult and the 60 cm robot have training entries in the table. [Adult review and replay](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) ·
+[Adult and robot training environments](environments/triceratops_horridus/README.md)
 
 ### Marine animal examples
 

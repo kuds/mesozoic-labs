@@ -13,7 +13,7 @@ Fossil skin gives a more precise guide to the flank. HMNS PV.1506 preserves poly
 
 At the neutral stance the shoulder joint is 1.61 m above the floor and the hip is 2.03 m. These heights depend on how the limbs are posed. The 5,936 kg assigned to the model is lower than the 7,400 kg limb-based estimate for *T. horridus* NSM PV 20379. The 60 cm and 75 cm dimensions used for the lab’s robots give their design heights at the frill. [Campione & Evans (2012), table 6](https://pmc.ncbi.nlm.nih.gov/articles/PMC3403949/) · [Anatomical measurements and walking trials](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)
 
-[Explore the anatomical model and robot designs](/animals/triceratops) · [Open the training robot](/animals/triceratops_horridus)
+[Explore the anatomical model and robot designs](/animals/triceratops) · [Adult training model](/docs/models/triceratops_horridus/anatomical) · [Robot training model](/docs/models/triceratops_horridus/robot)
 
 ## References
 

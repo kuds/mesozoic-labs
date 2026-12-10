@@ -1582,6 +1582,215 @@
     },
     {
       "species": "triceratops_horridus",
+      "embodiment": "anatomical",
+      "species_display_name": "Triceratops horridus",
+      "display_name": "Triceratops horridus (Anatomical)",
+      "tagline": "Full-size three-horned herbivore",
+      "gait": "Quadrupedal",
+      "specialty": "Weight-bearing stance and commanded walking",
+      "environment": {
+        "entrypoint": "environments.triceratops_horridus.anatomical.env:TriceratopsHorridusAnatomicalEnv",
+        "observation_dim": 71,
+        "action_dim": 26
+      },
+      "model": {
+        "path": "environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml",
+        "nq": 33,
+        "nv": 32,
+        "nu": 26,
+        "dynamic_mass_kg": 5936.0,
+        "plant_contract": {
+          "bundle_sha256": "sha256:a05841a52a1c3f02421adbdd5ea8d15e82261107a247994c271cd1aea244f12d",
+          "source_closure_sha256": "sha256:c1137740ad052f16be83bc4ca1435142967d098a563b80aebfded8e0da74c4e6",
+          "policy_interface": {
+            "schema": "mesozoic.policy-interface/v1",
+            "revision": 1,
+            "observation_schema": "quadrupedal-heading-free/v1",
+            "sha256": "sha256:220da8e3829c6f7f583bdc64672581ffb5a02b13ad9dab65a4c48fce2a2a5069"
+          },
+          "physics": {
+            "schema": "mesozoic.mujoco-physics/v1",
+            "revision": 1,
+            "sha256": "sha256:74fb32fac46a143a1fd0c873d20e42a4e9ec397d367d88e84311bac66914cd7f"
+          },
+          "visual": {
+            "schema": "mesozoic.mujoco-visual/v1",
+            "revision": 1,
+            "sha256": "sha256:92d6ae287ca60d96bbcc06cc1308cb10e289abe78b803490e8c20983227af825"
+          }
+        }
+      },
+      "training_notebooks": [
+        "sb3_training"
+      ],
+      "success_metrics": [
+        {
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "command_tracking",
+          "label": "Walk command tracking (command_tracking/v1)",
+          "definition": "The command_tracking/v1 gate evaluates 0.13–0.26 m/s forward cruise commands within 0.26 rad of spawn heading, and about 15% of its episodes are stand episodes (D-D62). A checkpoint must meet the configured cruise survival, heading and speed tracking, quadrupedal footfall and stand-hold bounds. Results are exported to summary.json from the admitted command_tracking_report.json."
+        }
+      ],
+      "deliverable_metrics": [
+        {
+          "deliverable": "stance",
+          "stage_id": "stance",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "stance_quality",
+          "label": "Grounded stance quality (stance_quality/v2)",
+          "definition": "The stance_quality/v2 gate checks the stance checkpoint for sustained floor contact and load sharing across all four limbs, drift and actuator saturation. At least 95% of the evaluation episodes must reach the 10-second horizon, alongside the configured evaluation reward floor."
+        },
+        {
+          "deliverable": "walk",
+          "stage_id": "locomotion",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "command_tracking",
+          "label": "Walk command tracking (command_tracking/v1)",
+          "definition": "The command_tracking/v1 gate evaluates 0.13–0.26 m/s forward cruise commands within 0.26 rad of spawn heading, and about 15% of its episodes are stand episodes (D-D62). A checkpoint must meet the configured cruise survival, heading and speed tracking, quadrupedal footfall and stand-hold bounds. Results are exported to summary.json from the admitted command_tracking_report.json."
+        }
+      ],
+      "stages": [
+        {
+          "id": "stance",
+          "position": 1,
+          "number": 1,
+          "label": "1",
+          "name": "stance",
+          "title": "Stance",
+          "description": "Hold a level, four-footed stance for ten seconds",
+          "config_path": "configs/triceratops_horridus/anatomical/stance.toml",
+          "timesteps": 11000000,
+          "deliverable": true,
+          "warm_start_from": null,
+          "recipe": "stance",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "stance_quality/v2",
+            "pending_gate_kind": null,
+            "min_avg_reward": 900.0,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": 0.95,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": null,
+            "min_paired_success_delta_lcb": null,
+            "recovery_t_recover_steps": null,
+            "recovery_dwell_steps": null,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3,
+            "max_actuator_saturation_fraction": 0.1,
+            "max_episode_yaw_change_deg": null,
+            "max_foot_contact_fraction": null,
+            "max_foot_cop_fore_aft": null,
+            "max_hop_or_fall_episodes": null,
+            "max_nonfoot_load_fraction": 0.02,
+            "max_phantom_support_fraction": null,
+            "max_settle_airborne_substeps": 0,
+            "max_settle_peak_floor_force_bw": 1.4,
+            "max_settle_stance_width_change_m": null,
+            "max_settle_touchdowns": null,
+            "max_sole_cop_fore_aft": null,
+            "max_sole_corner_lift_m": null,
+            "max_sole_tilt_deg": null,
+            "max_sole_tilt_excess_deg": null,
+            "max_touchdown_rate": 0.25,
+            "max_window_airborne_substeps": null,
+            "max_window_displacement_m": 0.025,
+            "max_window_peak_floor_force_bw": null,
+            "min_all_feet_support": 0.98,
+            "min_avg_reward_statue_ratio": null,
+            "min_clean_stance_lcb": 0.8,
+            "min_foot_load_share": 0.16,
+            "min_foot_load_share_statue_ratio": null,
+            "min_foot_load_share_windowed": null,
+            "min_sole_contacts": null,
+            "min_support_geom_coverage": null,
+            "min_support_geom_duty": null,
+            "settle_steps": 75
+          },
+          "video": null
+        },
+        {
+          "id": "locomotion",
+          "position": 2,
+          "number": 2,
+          "label": "2",
+          "name": "locomotion",
+          "title": "Locomotion",
+          "description": "Walk toward a heading at a slow commanded speed or stand at a zero command",
+          "config_path": "configs/triceratops_horridus/anatomical/locomotion.toml",
+          "timesteps": 10000000,
+          "deliverable": true,
+          "warm_start_from": "stance",
+          "recipe": "walk",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "command_tracking/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": null,
+            "min_paired_success_delta_lcb": null,
+            "recovery_t_recover_steps": null,
+            "recovery_dwell_steps": null,
+            "min_eval_episodes": 10,
+            "required_consecutive": 3,
+            "follow_course_distance_m": null,
+            "gait_limbs": 4,
+            "gate_heading_tolerance": null,
+            "gate_stop_speed_tolerance": null,
+            "gate_stop_yaw_rate_tolerance": null,
+            "gate_velocity_tolerance": null,
+            "gate_yaw_rate_tolerance": null,
+            "max_flight_fraction": 0.05,
+            "max_foot_contact_fraction": null,
+            "max_hop_flight_fraction": null,
+            "max_phantom_support_fraction": null,
+            "max_simultaneous_fraction": null,
+            "max_stand_falls": 0,
+            "min_alternation_index": null,
+            "min_cruise_episodes": 20,
+            "min_cruise_speed_ratio": 0.5,
+            "min_cruise_success_lcb": 0.6,
+            "min_cruise_survival_lcb": 0.8,
+            "min_cruise_tracking_fraction": 0.6,
+            "min_follow_command_episodes": null,
+            "min_follow_course_fraction": null,
+            "min_follow_episodes": null,
+            "min_follow_event_settle_fraction": null,
+            "min_follow_horizon_s": null,
+            "min_follow_reference_delta_lcb": null,
+            "min_follow_stop_settle_fraction": null,
+            "min_follow_success_lcb": null,
+            "min_follow_survival_lcb": null,
+            "min_follow_tracking_fraction": null,
+            "min_follow_turn_settle_fraction": null,
+            "min_lead_swaps_per_stride": 1.0,
+            "min_limb_duty": 0.2,
+            "min_pair_alternation_index": 0.75,
+            "min_stand_episodes": 5,
+            "min_stand_hold_fraction": 0.6,
+            "min_stand_success_fraction": 0.6,
+            "profile": "walk"
+          },
+          "video": null
+        }
+      ],
+      "historical_results": []
+    },
+    {
+      "species": "triceratops_horridus",
       "embodiment": "robot",
       "species_display_name": "Triceratops horridus",
       "display_name": "Triceratops horridus (Robot)",

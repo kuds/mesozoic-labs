@@ -43,4 +43,6 @@ test('every collection card opens a 3D explorer and its species fossil record', 
   const robot = mainContent(robotRoute);
   assert.match(robot, /<button\b[^>]*aria-label="Explore in 3D: Triceratops, Robot model"/);
   assert.ok(robot.includes('href="/docs/fossil-record/triceratops_horridus"'));
+  assert.ok(robot.includes('href="/animals/triceratops_horridus?version=anatomical"'));
+  assert.ok(mainContent(triceratops).includes('href="/docs/models/triceratops_horridus/anatomical"'));
 });
