@@ -1963,8 +1963,10 @@ def _train_stage_body(
     (:func:`_record_session_hardware`), as the curriculum does for each
     node.  On a continuation, ``progress.json``'s session history is seeded
     from the ``progress.json`` beside the evaluation record the resume
-    seeds from (``TrainingProgressCallback.seed_prior_sessions``), report
-    only.
+    seeds from, or, when neither this directory nor the interrupted one
+    holds an evaluation record, from the first of them that holds a
+    ``progress.json`` (``TrainingProgressCallback.seed_prior_sessions``),
+    report only.
     """
     config = stage_configs[stage]
 
@@ -2191,11 +2193,21 @@ def _train_stage_body(
             )
         seed_resume_eval_state(eval_callback, callbacks, seed_path, max_timesteps=loaded_steps)
         # Report only: progress.json's per-session history continues the one the prior session's file beside that
-        # record kept (a file from before the history existed contributes its own session).
+        # record kept (a file from before the history existed contributes its own session).  With no evaluation
+        # record in either directory (a session stopped before its first evaluation), the first of them that holds
+        # a progress.json: a resume into a fresh directory still continues the interrupted one's history.
+        from .curriculum.progress_report import PROGRESS_FILENAME
+
+        sessions_dir = seed_path.parent
+        if not seed_path.exists():
+            sessions_dir = next(
+                (path.parent for path in seed_candidates if (path.parent / PROGRESS_FILENAME).is_file()),
+                seed_path.parent,
+            )
         for callback in callbacks:
             seed_sessions = getattr(callback, "seed_prior_sessions", None)
             if callable(seed_sessions):
-                seed_sessions(seed_path.parent)
+                seed_sessions(sessions_dir)
 
     # The decay anchor is an ABSOLUTE step count.  On a resume the default
     # (when the TOML sets no ent_coef_decay_timesteps) must be the cumulative

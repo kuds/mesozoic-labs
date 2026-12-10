@@ -34,8 +34,8 @@ The [curriculum] table contains per-stage training and advancement settings:
 Each stage directory's ``stage_config.json`` (:func:`save_stage_config`)
 also records, report only, the hardware its training sessions ran on:
 ``run.hardware`` for the session that started the record and
-``run.resume_sessions[i].hardware`` for each same-stage resume, each one
-:func:`session_hardware`'s object, read once per session just before
+``run.resume_sessions[i].hardware`` for each same-stage resume into it, each
+one :func:`session_hardware`'s object, read once per session just before
 ``learn()``: ``device`` (the model's ``str(model.device)``), ``torch_version``
 (its local part names the build, ``+cpu`` or ``+cu130``),
 ``torch_cuda_version``, ``cuda_available``, ``gpu_count`` and ``gpu_names``
@@ -44,9 +44,27 @@ also records, report only, the hardware its training sessions ran on:
 may run on), ``torch_num_threads``, ``python_version`` and ``platform``.  A
 field that could not be measured is null.  A session on a GPU reads
 ``cuda_available`` true, a ``gpu_count`` above 0 or a ``device`` starting
-``cuda``; a stage whose first session predates the record has no
-``run.hardware``, and a resume entry from before it no ``hardware``.  No
-digest, fingerprint or gate reads either.
+``cuda``.  One whose ``cuda_available`` is null (no torch, or its call
+failed; ``gpu_count`` is then null too) and whose ``device`` does not start
+``cuda`` is unverified, not a CPU session.  A stage whose first session
+predates the record has no ``run.hardware``, and a resume entry from before
+it no ``hardware``.
+
+A same-stage resume into a fresh directory (the CLI's default; the
+notebook's resume cell resumes in place) starts that directory's record:
+its ``run.hardware`` is the resuming session's own, and the earlier
+sessions' hardware stays in the ``stage_config.json`` of the stage
+directory its ``run.load_path`` checkpoint came from
+(``<stage_dir>/models/<checkpoint>``, with ``run.load_mode``
+``resume_same_stage``), as ``duration_seconds`` does.  A reader checking
+every session of a stage follows that path whenever it names another stage
+directory (an in-place resume of a stage trained from scratch records its
+own directory's checkpoint there), back through each directory that also
+began with such a resume, reads each one's ``run.hardware`` and
+``run.resume_sessions``, and reads a record it cannot reach as not
+recorded.  Of those sessions only the ``device`` also reaches the new
+directory's ``progress.json`` ``sessions``, which a resume carries over.
+No digest, fingerprint or gate reads either.
 """
 
 from __future__ import annotations
@@ -232,11 +250,15 @@ def _detect_gpu_info_nvidia_smi() -> dict[str, Any]:
 
 
 #: The key under which a stage records the hardware of the session that trained it (:func:`session_hardware`):
-#: the ``run`` block's ``hardware`` is the first session's, written once that session's model exists, just before
-#: ``learn()`` (``train_base``, through :func:`record_run_entry`), and kept by every same-stage resume
-#: (:func:`save_stage_config`); each ``run.resume_sessions`` entry records its own session's under the same key
-#: (:func:`record_resume_session`).  A stage whose first session ran before the record existed has no
+#: the ``run`` block's ``hardware`` is the session's that started this directory's record (the stage's first, unless
+#: the record began with a same-stage resume into a fresh directory, whose ``run.load_path`` names the checkpoint in
+#: the stage directory holding the earlier sessions' hardware), written once that session's model exists, just
+#: before ``learn()`` (``train_base``, through :func:`record_run_entry`), and kept by every same-stage resume in
+#: place (:func:`save_stage_config`); each ``run.resume_sessions`` entry records its own session's under the same
+#: key (:func:`record_resume_session`).  A stage whose first session ran before the record existed has no
 #: ``run.hardware``, and a resume entry from before it has no ``hardware``: read as "not recorded", never as a CPU.
+#: A record whose ``cuda_available`` is null and whose ``device`` does not start ``cuda`` is unverified, not a CPU.
+#: A reader checking every session follows ``run.load_path`` to the directory it names (module docstring).
 #: Report only: no digest, task fingerprint, lineage or exclusion rule, gate or bundle reads it.
 HARDWARE_KEY = "hardware"
 

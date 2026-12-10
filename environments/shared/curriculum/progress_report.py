@@ -26,10 +26,15 @@ record, oldest first: the session that started it and each same-stage
 resume, at most :data:`SESSIONS_KEPT` (the newest), with ``sessions_total``
 counting every session the history has seen, the dropped ones included.  A
 resume carries it from the prior session's ``progress.json``, the one beside
-the evaluation record the resume seeds from
-(:meth:`TrainingProgressCallback.seed_prior_sessions`), whatever step it
-resumes at, and appends its own entry; a session that does not continue a
-record starts it.  Each entry is ``started_at`` (the session's start, UTC, to
+the evaluation record the resume seeds from, or, when neither the resume's
+directory nor the interrupted one holds an evaluation record (a session
+stopped before its first evaluation), the first of them that holds a
+``progress.json`` (:meth:`TrainingProgressCallback.seed_prior_sessions`),
+whatever step it resumes at, and appends its own entry.  A resume into a
+fresh directory (the CLI's default) so continues the interrupted
+directory's history, and starts it at itself only when neither directory
+holds a ``progress.json``; a session that does not continue a record starts
+it.  Each entry is ``started_at`` (the session's start, UTC, to
 the second), ``start_timesteps`` (the cumulative step count when its
 training started: 0 from scratch, the loaded checkpoint's on a resume),
 ``latest_timesteps`` (the cumulative step count at its last write of the
@@ -50,8 +55,16 @@ It is **report-only**.  It reads what the evaluation callbacks already
 recorded (``StageAwareEvalCallback``'s evaluation history,
 ``StageGatePlateauCallback``'s latest ``gate_progress.npz`` row, through
 ``gate_progress_row``, the policy probe's ``latest()`` and the training
-ledger's ``summary()``) and recomputes nothing; nothing reads the file back
-but a same-stage resume's writer, for ``sessions`` alone.
+ledger's ``summary()``) and recomputes nothing.  Nothing in training reads
+the file back but a same-stage resume's writer, which takes only the prior
+session history from it (``sessions`` and ``sessions_total``, or a
+pre-history file's top-level ``session_started_at``, ``timesteps``,
+``wall_clock_s`` and ``steps_per_s``; :func:`prior_sessions`).  The report
+tooling (:mod:`environments.shared.reporting.training_history`) reads it for
+display only: the run's identity (``species``, ``embodiment``, ``seed``,
+``run_id``), ``status``, ``timesteps``, ``written_at`` and ``checkpoints``.
+No gate, plateau statistic, handoff choice, baseline watch or certificate
+reads it.
 It is rewritten atomically (:func:`~environments.shared.file_io.atomic_write_json`,
 a temporary file and ``os.replace``, safe on a Drive mount) at the start of
 training, after every periodic evaluation and when training ends, and a
@@ -471,9 +484,10 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         """Continue the session history of the ``progress.json`` in *directory*, a prior session's; never raises.
 
         ``train_base`` calls it on a same-stage resume, before training starts, with the directory of the
-        evaluation record the resume seeds from (:func:`prior_sessions` reads the file).  Returns the number of
-        prior entries kept: 0 without a readable file, which starts the history at this session, and a failure
-        is logged and costs only the prior entries.
+        evaluation record the resume seeds from, or, with no evaluation record, the first of the resume's and the
+        interrupted directory that holds a ``progress.json`` (:func:`prior_sessions` reads the file).  Returns the
+        number of prior entries kept: 0 without a readable file, which starts the history at this session, and a
+        failure is logged and costs only the prior entries.
         """
         try:
             from ..file_io import read_json_object

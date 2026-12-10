@@ -2844,7 +2844,9 @@ class TestTheSessionHardwareRecord:
     """T4 at the single-stage launch path: a session that starts the stage's record writes ``run.hardware`` with its
     model's device once the model has loaded, just before ``learn()``; a same-stage resume keeps it and lists its own
     under its ``run.resume_sessions`` entry; and a resume seeds ``progress.json``'s session history from the file
-    beside the record it continues.  Report only: a record that cannot be written costs the key, never the run."""
+    beside the record it continues (the interrupted directory's on a resume into a fresh one; with no evaluation
+    record, the first directory that holds the file).  Report only: a record that cannot be written costs the key,
+    never the run."""
 
     def _run(self, tmp_path, monkeypatch, *, device="cpu", callbacks=(), **train_kwargs):
         import torch
@@ -2954,6 +2956,62 @@ class TestTheSessionHardwareRecord:
             tmp_path, monkeypatch, callbacks=[writer], load_path=str(periodic), task_load_mode="resume_same_stage"
         )
         assert writer.seeded == [tmp_path / "01_stance"]
+
+    class _SessionsWriter:
+        """A callback that records the directory each ``seed_prior_sessions`` call names."""
+
+        def __init__(self):
+            self.seeded = []
+
+        def seed_prior_sessions(self, directory):
+            self.seeded.append(Path(directory))
+
+    def test_a_resume_into_a_fresh_directory_seeds_the_session_history_from_the_interrupted_one(
+        self, tmp_path, monkeypatch
+    ):
+        """The CLI's default resume: the history continues the record the resume seeds from, not the fresh directory,
+        and that record's directory wins over a progress.json elsewhere."""
+        import numpy as np
+
+        writer = self._SessionsWriter()
+        self._run(tmp_path / "interrupted", monkeypatch, callbacks=[writer])
+        interrupted = tmp_path / "interrupted" / "01_stance"
+        # The record the resume seeds from: only its existence picks the interrupted directory.
+        np.savez(
+            interrupted / "evaluations.npz",
+            timesteps=np.array([5]),
+            results=np.zeros((1, 1)),
+            ep_lengths=np.ones((1, 1)),
+        )
+        (interrupted / "progress.json").write_text("{}")
+        periodic = interrupted / "models" / "stage1_10_steps.zip"
+        periodic.write_bytes(b"periodic")
+        resume = {"callbacks": [writer], "load_path": str(periodic), "task_load_mode": "resume_same_stage"}
+        self._run(tmp_path / "fresh", monkeypatch, **resume)
+        assert writer.seeded == [interrupted], "the history continues the record the resume seeds from"
+        # A second resume into that directory, which now holds a progress.json but still no evaluation record.
+        (tmp_path / "fresh" / "01_stance" / "progress.json").write_text("{}")
+        self._run(tmp_path / "fresh", monkeypatch, **resume)
+        assert writer.seeded == [interrupted, interrupted], "the evaluation record's directory wins"
+
+    def test_without_an_evaluation_record_a_fresh_directory_resume_seeds_from_the_interrupted_progress_file(
+        self, tmp_path, monkeypatch
+    ):
+        """A session stopped after a periodic checkpoint but before its first evaluation: neither directory holds
+        evaluations.npz, and the history continues from the first of them that holds a progress.json."""
+        writer = self._SessionsWriter()
+        self._run(tmp_path / "interrupted", monkeypatch, callbacks=[writer])
+        interrupted = tmp_path / "interrupted" / "01_stance"
+        periodic = interrupted / "models" / "stage1_10_steps.zip"
+        periodic.write_bytes(b"periodic")
+        resume = {"callbacks": [writer], "load_path": str(periodic), "task_load_mode": "resume_same_stage"}
+        # Without a progress.json in either directory, the fresh directory's (absent) file starts the history.
+        self._run(tmp_path / "fresh_a", monkeypatch, **resume)
+        assert writer.seeded == [tmp_path / "fresh_a" / "01_stance"]
+        (interrupted / "progress.json").write_text("{}")
+        self._run(tmp_path / "fresh_b", monkeypatch, **resume)
+        assert writer.seeded[-1] == interrupted, "the interrupted directory's progress.json is not left behind"
+        assert not (tmp_path / "fresh_b" / "01_stance" / "evaluations.npz").exists()
 
 
 class TestOneStageBody:
