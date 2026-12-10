@@ -67,6 +67,15 @@ from .curriculum.schedules import CosineSchedule, LinearSchedule
 from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from .episode_start import mark_training_rollouts
+from .gain_penalty import CHECKPOINT_ATTRIBUTE as GAIN_PENALTY_ATTRIBUTE
+from .gain_penalty import (
+    GAIN_PENALTY_KEYS,
+    GainPenaltyConfig,
+    GainPenaltyError,
+    declared_gain_penalty,
+    gain_penalty_mismatch,
+    pop_gain_penalty_config,
+)
 from .model_id import ModelId
 from .paths import REPOSITORY_ROOT
 from .plant_contract import (
@@ -81,7 +90,7 @@ from .plant_contract import (
 from .policy_loading import load_sb3_model
 from .species_names import model_display_name
 from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
-from .symmetry import SymmetryConfig, pop_symmetry_config
+from .symmetry import SYMMETRY_KEYS, SymmetryConfig, pop_symmetry_config
 from .tb_sync import (  # noqa: F401  (used internally; test_train_base also imports them from here)
     _is_gcs_path,
     _make_local_tb_dir,
@@ -418,6 +427,74 @@ def _critic_phase_drop_record(
             "crosses none"
         )
     return dict(record)
+
+
+def _refuse_invalid_gain_penalty(stage_config: dict[str, Any], *, stage: "int | str", algorithm: str) -> None:
+    """Refuse a stage's ``[ppo]`` gain-penalty keys (:mod:`~environments.shared.gain_penalty`) that cannot train.
+
+    Called before the stage directory, ``stage_config.json`` or any environment exists, so a refusal leaves nothing
+    behind.  Under PPO: a value that is not a finite number >= 0, and a table that declares a key together with any
+    symmetry key or a true ``critic_phase`` (the option is built on stock PPO alone).  Any symmetry key is refused,
+    ``symmetry = "none"`` included, although that one turns symmetry off: stricter than the sandbox, which refused
+    only a symmetry that was on.  Under SAC the ``[ppo]`` table does not train and nothing is checked.  Validates
+    without removing anything: the keys stay in the table, so ``stage_config.json`` and the recipe digest record them.
+    """
+    if algorithm != "ppo":
+        return
+    ppo_kwargs = stage_config.get("ppo_kwargs", {})
+    try:
+        declared = declared_gain_penalty(ppo_kwargs)
+    except GainPenaltyError as exc:
+        raise GainPenaltyError(f"stage {stage}: {exc}") from exc
+    if declared is None:
+        return
+    keys = sorted(set(GAIN_PENALTY_KEYS) & set(ppo_kwargs))
+    symmetry = sorted(set(SYMMETRY_KEYS) & set(ppo_kwargs))
+    if symmetry:
+        raise GainPenaltyError(
+            f"stage {stage}: [ppo] declares {keys} and the symmetry keys {symmetry}; the gain penalty and home pull "
+            "are built on stock PPO only (no symmetry, no critic phase)"
+        )
+    if read_critic_phase(ppo_kwargs):
+        raise GainPenaltyError(
+            f"stage {stage}: [ppo] declares {keys} and critic_phase = true; the gain penalty and home pull are built "
+            "on stock PPO only (no symmetry, no critic phase)"
+        )
+
+
+def _refuse_gain_penalty_before_writing(
+    config: dict[str, Any], *, stage: "int | str", algorithm: str, load_path: str | None, task_load_mode: str
+) -> None:
+    """train()'s gain-penalty refusals that need SB3 or the checkpoint, before the stage directory exists.
+
+    Under PPO, when the stage declares a key (:mod:`~environments.shared.gain_penalty`): the installed SB3's pinned
+    sources (:func:`~environments.shared.gain_penalty_ppo.check_gain_penalty_sb3_pin`), so a changed SB3 is refused
+    naming ``GainPenaltyPPO`` before ``stage_config.json`` is written rather than when the model is enabled.  And on
+    a same-stage resume, declared or not: the checkpoint's recorded ``mesozoic_gain_penalty`` against the declared
+    keys, both ways (:func:`~environments.shared.gain_penalty.gain_penalty_mismatch`).  The recipe digest refuses a
+    changed table first when the stage directory records one; this covers a resume into a fresh directory, which
+    has no record to compare.  :func:`_create_or_load_model` checks the loaded model again.
+    """
+    if algorithm != "ppo":
+        return
+    from .task_fingerprint import read_checkpoint_attribute
+
+    declared = declared_gain_penalty(config.get("ppo_kwargs", {}))
+    if declared is not None:
+        from .gain_penalty_ppo import check_gain_penalty_sb3_pin
+
+        try:
+            check_gain_penalty_sb3_pin()
+        except GainPenaltyError as exc:
+            raise GainPenaltyError(f"stage {stage}: {exc}. Nothing was written.") from exc
+    if not load_path or task_load_mode != "resume_same_stage":
+        return
+    checkpoint = Path(load_path)
+    if not checkpoint.is_file() and not checkpoint.with_name(checkpoint.name + ".zip").is_file():
+        return  # nothing to read here; the load itself fails in _create_or_load_model
+    mismatch = gain_penalty_mismatch(read_checkpoint_attribute(load_path, GAIN_PENALTY_ATTRIBUTE), declared)
+    if mismatch:
+        raise GainPenaltyError(f"stage {stage}: refusing to resume {load_path}: {mismatch}. Nothing was written.")
 
 
 def _critic_phase_differs(model: Any, spec: CriticPhaseSpec) -> bool:
@@ -991,6 +1068,7 @@ def _create_or_load_model(
     critic_phase: "CriticPhaseSpec | None" = None,
     crosses_edge: bool = False,
     on_rephase: "Callable[[dict[str, Any]], None] | None" = None,
+    gain_penalty: "GainPenaltyConfig | None" = None,
 ) -> Any:
     """Create a new model or load from checkpoint.
 
@@ -1046,6 +1124,16 @@ def _create_or_load_model(
     ``train_env`` must then be the stage's
     :class:`~environments.shared.critic_phase_ppo.CriticPhaseVecNormalize`
     with the same spec.
+
+    ``gain_penalty`` (the stage's ``[ppo]`` gain-penalty keys,
+    :func:`~environments.shared.gain_penalty.pop_gain_penalty_config`;
+    ``None``: off) is checked here and enabled by the caller
+    (:func:`_enable_gain_penalty`), as the symmetry option is checked: a
+    same-stage resume must continue the coefficients its checkpoint records
+    (``mesozoic_gain_penalty``), both ways
+    (:func:`~environments.shared.gain_penalty.gain_penalty_mismatch`), and a
+    warm start into a stage that declares no key drops the parent's record,
+    so the child does not carry it.
     """
     from .symmetry import CHECKPOINT_ATTRIBUTE, MirrorMap, SymmetryError, symmetry_mismatch
     from .task_fingerprint import (
@@ -1086,6 +1174,10 @@ def _create_or_load_model(
             mismatch = symmetry_mismatch(read_checkpoint_attribute(load_path, CHECKPOINT_ATTRIBUTE), wanted)
             if mismatch:
                 raise SymmetryError(f"refusing to resume {load_path}: {mismatch}")
+            # The same for the gain penalty and home pull: a resume continues the coefficients it records.
+            mismatch = gain_penalty_mismatch(read_checkpoint_attribute(load_path, GAIN_PENALTY_ATTRIBUTE), gain_penalty)
+            if mismatch:
+                raise GainPenaltyError(f"refusing to resume {load_path}: {mismatch}")
         if plant_identity is not None:
             # The identity the archive recorded, checked before SB3 rebuilds the
             # model around train_env: SB3 refuses another observation width with
@@ -1257,8 +1349,25 @@ def _create_or_load_model(
     elif CHECKPOINT_ATTRIBUTE in getattr(model, "__dict__", {}):
         # A symmetric parent warm-starting a stage trained without symmetry: the child does not record it.
         delattr(model, CHECKPOINT_ATTRIBUTE)
+    if gain_penalty is None and GAIN_PENALTY_ATTRIBUTE in getattr(model, "__dict__", {}):
+        # A gain-penalty parent warm-starting a stage trained without it: the child does not record it.
+        delattr(model, GAIN_PENALTY_ATTRIBUTE)
 
     return model
+
+
+def _enable_gain_penalty(model: Any, gain_penalty: "GainPenaltyConfig | None", *, seed: int, log_path: Path) -> Any:
+    """The stage's model with its ``[ppo]`` gain penalty and home pull enabled (*gain_penalty* ``None``: *model*).
+
+    :mod:`~environments.shared.gain_penalty_ppo` is imported only when the stage declares a key, so the off path never
+    loads it.  Enabling draws from no random stream and changes no parameter; it writes ``gain_penalty.json`` into
+    *log_path* and records the setting on the model (:func:`~environments.shared.gain_penalty_ppo.enable_gain_penalty`).
+    """
+    if gain_penalty is None:
+        return model
+    from .gain_penalty_ppo import enable_gain_penalty
+
+    return enable_gain_penalty(model, gain_penalty, seed=seed, output_dir=log_path)
 
 
 def _build_core_callbacks(
@@ -2013,6 +2122,13 @@ def _train_stage_body(
     # hyperparameters digest record them with the rest of the table.  Absent,
     # this is None and training is stock PPO.
     symmetry = pop_symmetry_config(alg_kwargs) if algorithm == "ppo" else None
+    # The same for the [ppo] gain-penalty keys (environments/shared/gain_penalty.py): either coefficient selects
+    # GainPenaltyPPO, enabled once the model exists.  train() refused an invalid value, or the keys beside symmetry
+    # or the critic phase, before anything was written; refused again here for any other caller.
+    gain_penalty: GainPenaltyConfig | None = None
+    if algorithm == "ppo":
+        _refuse_invalid_gain_penalty(config, stage=stage, algorithm=algorithm)
+        gain_penalty = pop_gain_penalty_config(alg_kwargs)
     # The same for [ppo] critic_phase: recorded with the table, not a PPO constructor kwarg.
     critic_phase: CriticPhaseSpec | None = None
     if algorithm == "ppo" and pop_critic_phase(alg_kwargs):
@@ -2042,7 +2158,11 @@ def _train_stage_body(
         # Recorded beside the run block's other warm-start keys, before anything learns; a same-stage resume of
         # the child keeps it (WARM_START_RUN_KEYS).
         on_rephase=_rephase_recorder(log_path),
+        gain_penalty=gain_penalty,
     )
+    # The gain penalty and home pull, on a fresh model and a loaded one alike (a resume re-enables what its
+    # checkpoint records), before anything learns.
+    model = _enable_gain_penalty(model, gain_penalty, seed=seed, log_path=log_path)
     # [curriculum] warm_start_log_std, written over the parent's loaded log_std before anything learns; only on a
     # load across the node's edge, as the stage-entry shaping below.
     warm_start_log_std = _warm_start_log_std(
@@ -2509,6 +2629,10 @@ def train(
     retired = retired_gate_declarations(config.get("curriculum_kwargs", {}))
     if retired:
         raise GateSchemaError(f"stage {stage}: " + "; ".join(retired) + ".")
+    # The [ppo] gain-penalty keys, validated before the stage directory or stage_config.json exists: an invalid
+    # value, or the keys beside symmetry or a true critic_phase (the notebook's CRITIC_PHASE included, which it
+    # writes into the stage config before calling here), are refused with nothing behind them.
+    _refuse_invalid_gain_penalty(config, stage=stage, algorithm=algorithm)
     plant_identity = current_plant_identity(model_id)
     # A live stage's command section is its [commands] controller manifest, derived from the config the env
     # is built from (and checked against the built env in _train_stage_body); a "none" stage has none.
@@ -2629,6 +2753,11 @@ def train(
         continuation=_is_resume_continuation(
             load_path, task_load_mode=task_load_mode, stage_lbl=stage_label(stage), algorithm=algorithm
         ),
+    )
+    # The gain penalty's SB3 pin, and a same-stage resume whose checkpoint records other coefficients than the
+    # stage declares (into a fresh directory the recipe digest has nothing to compare), before anything is written.
+    _refuse_gain_penalty_before_writing(
+        config, stage=stage, algorithm=algorithm, load_path=load_path, task_load_mode=task_load_mode
     )
 
     log_path.mkdir(parents=True, exist_ok=True)
@@ -3559,6 +3688,10 @@ def train_curriculum(
             task_load_mode="initialize_next_stage",
             parent_id=chain_entry.warm_start_from,
             load_path="<the parent's handoff checkpoint>",
+        )
+        # The same for each node's [ppo] gain-penalty keys.
+        _refuse_invalid_gain_penalty(
+            stage_configs[chain_entry.reference], stage=chain_entry.reference, algorithm=algorithm
         )
 
     thresholds = thresholds_from_configs(stage_configs)
