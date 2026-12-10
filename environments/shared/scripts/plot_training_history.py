@@ -21,7 +21,7 @@ replication judge's K3 criterion, never a verdict, and page
 ``17_exploration_k3`` draws K3's falls there beside the leg actuators' std
 (the JSON's ``exploration.leg_std_at_k3``).  The judge files are the report's
 only K3 source: without them page 17's K3 panel says so.  They are T. rex
-stance judges; no other model has one.  A run that is still training can be
+hold judges; no other model has one.  A run that is still training can be
 drawn from a copy of its stage directory at any point.
 
 Report only.  Nothing is written into a run: an ``--out`` inside any run
@@ -36,11 +36,11 @@ the bundle is saved), not this script.
 
 Usage::
 
-    python environments/shared/scripts/plot_training_history.py RUN/01_stance --out /tmp/history_s42 \\
+    python environments/shared/scripts/plot_training_history.py RUN/01_hold --out /tmp/history_s42 \\
         --mark-steps 4194304 5242880 6291456 8388608 10485760 final
-    python environments/shared/scripts/plot_training_history.py A/01_stance B/01_stance --out /tmp/compare \\
+    python environments/shared/scripts/plot_training_history.py A/01_hold B/01_hold --out /tmp/compare \\
         --labels a b --groups band control --title "Band against control"
-    python environments/shared/scripts/plot_training_history.py RUN/01_stance --out /tmp/history_s70 \\
+    python environments/shared/scripts/plot_training_history.py RUN/01_hold --out /tmp/history_s70 \\
         --judged JUDGED/stance5_LTSB_s70 --mark-steps 6291456 final
 """
 

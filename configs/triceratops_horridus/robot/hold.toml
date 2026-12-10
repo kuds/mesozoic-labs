@@ -1,0 +1,160 @@
+# The 60 cm Triceratops robot's hold (decision D32): stand on four feet at the home pose for 20 s.
+# Written whole: no `extends` (train_behaviors.read_recipe reads the locomote stage raw, D-D62 (13)).
+[stage]
+name = "hold"
+description = "Stand on four feet at the home pose"
+
+[env]
+# The reward: the constructor defaults (alive 1.0, posture 1.0, height 0.5 within 0.03 m, energy 0.01, fall -50),
+# plus the position hold, the smoothness and the spin terms.  Heading 0: a command-free heading-free hold observes no
+# heading error (D-D60 (1), D-D59).
+drift_penalty_weight = 0.5
+# Smoothness 1.0 and spin 0.2: x50 and x10 the first hold round's 0.02 (the owner's decision of 3 Dec 2026, D67).
+# Both seeds of that round (42 and 43, main 3b6b4576) learned to step in place; reweighting their recorded evaluations
+# this way grows the statue's lead over the best evaluation from 600,000 steps on (all stepping) from +0.78 and +0.68
+# to +5.03 and +4.11 per episode.  The statue reads 1499.99 under them (1500.00 before): its zero command costs no
+# smoothness, and its spin 0.009 an episode ([curriculum], min_avg_reward).
+smoothness_weight = 1.0
+spin_penalty_weight = 0.2
+heading_weight = 0.0
+# The episode: 50 Hz control on the model's 1 ms physics step (the shared control-step readers take the step from
+# here, 0.002 s when absent), a 20 s horizon, the build's 0.02 joint reset noise.
+frame_skip = 20
+timestep = 0.001
+max_episode_steps = 1000
+reset_noise_scale = 0.02
+# The feature block, as the build trains and evaluates its robot (hardware/triceratops_build/rl/trike_env.py and
+# rl/train.py at build commit 8198001c).  A servo delay drawn per training episode from 0-20 ms in whole 1 ms steps and
+# held at 10 ms in every other env (D33).  Per-episode friction (absolute, the floor and the four soles), per-body mass,
+# servo-gain and force-limit randomisation in every env (D32, D44); the whole-robot mass factor and the payload in
+# training rollouts only (D38, D37).  Sensor noise on every step observation, in training and evaluation (D32, D37),
+# per segment in its own units (rl/trike_env.py:113-119 at 8198001c; design record §7 and §8.4).
+actuation_delay_range_s = [0.0, 0.02]            # D33
+actuation_delay_eval_s = 0.01                    # D33
+randomize_friction = [0.6, 1.0]                  # D32 (rl/trike_env.py:100 at 8198001c)
+randomize_body_mass_scale = [0.9, 1.1]           # D32 (rl/trike_env.py:101)
+randomize_actuator_kp_scale = [0.9, 1.1]         # D32 (rl/trike_env.py:102)
+randomize_actuator_force_limit_scale = [0.85, 1.0]  # D32 (rl/trike_env.py:103)
+randomize_total_mass_scale = [0.9, 1.1]          # D38, training rollouts only
+randomize_payload_kg = [0.0, 1.0]                # D38, training rollouts only
+observation_noise_eval = true                    # D37
+observation_noise_std = { joint_position = 0.005, joint_velocity = 0.05, torso_projected_gravity = 0.02, torso_angular_velocity = 0.02, torso_heading_linear_velocity = 0.02, torso_linear_acceleration = 0.2, foot_contact = 2.5, command = 0.0 }  # D32
+
+[ppo]
+# The build's PPO (rl/train.py:108-121, :731-737 at 8198001c) with SB3's default Tanh activation, a declared deviation
+# from the build's ELU (D43).  At main's 4 environments an update takes 4 x 1024 = 4096 samples, half the build's 8 x
+# 1024: a declared deviation, not pinned (design record §8.6).  So the first main-pipeline run is not a like-for-like
+# comparison with the build's runs.
+learning_rate = 0.0003
+learning_rate_end = 0.00003
+lr_schedule = "linear"
+n_steps = 1024
+batch_size = 2048
+n_epochs = 5
+gamma = 0.99
+gae_lambda = 0.95
+clip_range = 0.2
+ent_coef = 0.0
+max_grad_norm = 1.0
+# The gain penalty and home pull (environments/shared/gain_penalty.py), selected in the sandbox (simulation,
+# exploratory): design record docs/TRICERATOPS_ROBOT_PORT_2026_11.md §12.  Floats: written as integers, the recipe
+# digest differs.
+gain_penalty_coef = 8.0
+home_pull_coef = 80.0
+
+[ppo.policy_kwargs]
+net_arch = [256, 256]
+log_std_init = -1.6
+
+[sac]
+learning_rate = 0.0003
+batch_size = 256
+buffer_size = 300000
+learning_starts = 10000
+gamma = 0.99
+tau = 0.005
+train_freq = 4
+gradient_steps = 4
+ent_coef = "auto"
+
+[sac.policy_kwargs]
+net_arch = [256, 256]
+
+[curriculum]
+# The hold gate: main's six-heading certificate (hold_quality_heading/v1, D-D32), the kind decision D52 takes if
+# the four-foot check passes, which it did (design record §8.12, item 1): on the zero-action statue with this file's
+# feature block, at all six headings, every v2 statistic was finite on every episode of the 40 seeds from 3042 and of
+# the out-of-sample 80 from 3082, each seed drew the same plant, delay and noise at every heading, and the statue
+# cleared the five copied bars and D52's two rails on both panels and the five measured bars, set on the 40 seeds
+# with the margins below, on the 80.  Every bar is PROVISIONAL (D40, D52): the owner reviewed each one, with the
+# statue's value on it, on 29 Nov 2026 at the D54 review, approved the twelve below as written and added four of the
+# biped certificates' optional keys at the T. rex's values, with no statue-relative reward rail (D60; design record
+# §8.6 and §8.12, item 2).  The first hold run is judged on these, fixed before it, and D40's revision follows that
+# run (D54); the 0.8 mm window drift bar is kept, and is revised after that run if a hold that looks sound fails on
+# it (D60).  The first round (seeds 42 and 43, 30 Nov 2026) failed them, stepping in place; the second (D67, with the
+# [env] smoothness and spin above) is judged on the same sixteen bars, unchanged, and D40's revision still follows.
+# Statue values are the worst over the six headings (each heading reads the same to the last digit), in sample (seeds
+# 3042-3081) and out of sample (seeds 3082-3161), measured 2026-11-28 with stance_gate_report.py --zero-action on
+# physics r1.
+gate_schema_version = 1                  # Fail-closed gate declaration; see
+gate_kind = "hold_quality_heading/v1"    # environments/shared/curriculum/gate_schema.py
+timesteps = 11000000                     # The rule for every hold stage (D-D70)
+# Copied: the three biped certificates declare these alike.
+min_eval_episodes = 40                   # The panel the bound is specified at (seeds 3042-3081, D-B17)
+min_clean_stance_lcb = 0.80              # Admits 37/40 and refuses 36/40; statue clean on 40/40 at every heading
+                                         # (LCB95 0.928) and on 80/80 out of sample
+min_all_feet_support = 0.98              # Share of window steps with all four legs down. Statue 1.000 (1.000)
+max_touchdown_rate = 0.25                # Debounced touchdowns per foot per second over the window. Statue 0 (0)
+max_actuator_saturation_fraction = 0.10  # The most saturated actuator's share of window steps at |a| >= 0.99.
+                                         # Statue 0 (0): it commands zero
+# Measured on the statue panel (seeds 3042-3081), with the T. rex certificate's margins.
+settle_steps = 24                        # 4 x the latest step (6, over the 40 seeds) at which the statue's total
+                                         # floor force enters and stays within 5% of its own weight (the episode's,
+                                         # as drawn; out of sample 8): the settle bars read steps 5-23, every other
+                                         # bar steps 24-999
+max_settle_airborne_substeps = 0         # Substeps with every leg unloaded in steps 5-23. Statue 0 (0): structural
+max_settle_peak_floor_force_bw = 1.23    # Peak summed floor force in steps 5-23, in NOMINAL body weights (125.08 N):
+                                         # the statue's worst 1.068 plus 15%. The per-body mass draws move an
+                                         # episode's true weight by about x0.94-1.06, so most of the statue's peak
+                                         # above 1 is its own weight (design record §8.12, item 4)
+max_window_displacement_m = 0.0008       # Horizontal root travel over the window: 4 x the statue's worst 0.000196 m
+                                         # (0.000784, rounded up). Tight: 0.8 mm over 19.5 s
+min_foot_load_share = 0.17               # The lightest foot's share of the window's floor load: 0.8 x the statue's
+                                         # lightest, 0.2153 (0.172, rounded down); an even share is 0.25
+# D52's two rails, D40's numbers.
+min_avg_reward = 900.0                   # D40's 900: 0.60 x the statue's 1500.0 (zero_action_baseline.py --stage 1
+                                         # --episodes 40 --seed 3042: 1500.00 +/- 0.00, 40/40 full horizon; at D67's
+                                         # smoothness 1.0 and spin 0.2, 1499.99 +/- 0.00, 40/40, 3 Dec 2026)
+min_full_horizon_fraction = 0.95         # D40's "at least 950 of 1000 steps", read as the share of panel episodes
+                                         # that reach the horizon. Statue 1.000 (1.000)
+# The four optional guards the owner added at the D54 review (D60, 29 Nov 2026), at the T. rex's values
+# (configs/tyrannosaurus_rex/anatomical/hold.toml:807-811, :877).  Statue values from the same panels (design
+# record §8, "Built in commit 5").
+max_foot_contact_fraction = 0.02         # Share of window substeps with any contact between two legs (any part of
+                                         # either; a fore leg on a hind one included). Statue 0 (0): a guard
+max_phantom_support_fraction = 0.05      # Share of window steps on which some foot's touch reads > 0.1 N while the
+                                         # floor says that leg is up. Statue 0 (0): a guard
+max_nonfoot_load_fraction = 0.02         # Share of the window's floor load on geoms that are not a leg's.
+                                         # Statue 0 (0): a guard
+max_episode_yaw_change_deg = 25.0        # The root's heading change over the episode, spawn to last step.
+                                         # Statue 0.594 deg (0.658): a guard
+# The collapse backstop (the implementer's choice): the relative floor of the two heading certificates that declare
+# one (the T. rex's and the Velociraptor's), measured on this statue.
+collapse_peak_floor_reference = 1500.0   # The statue's hold reward, 1500.00 +/- 0.00 over the 40 seeds from 3042
+                                         # (1499.99 +/- 0.00 at D67's weights, 3 Dec 2026: 1500.0 to one decimal)
+collapse_peak_floor_fraction = 0.45      # The T. rex's and the Velociraptor's: floor 675.0
+collapse_peak_warmup_timesteps = 1000000 # The untrained policy is the statue and its peak clears the floor at once
+collapse_min_evals = 10                  # The same two holds' detector settings: wait ~1M steps (10 evals x 100k)
+collapse_patience = 10                   # 10 consecutive raw per-eval mean drops, as theirs (~1M steps at 100k; a
+                                         # count, kept at the 100k cadence: D-D79; the code default is 8)
+collapse_drop_fraction = 0.5             # Only raw means >50% below the peak count, as theirs (the code default is 0.4).
+                                         # Tighter settings abort healthy runs (curriculum/early_stopping.py,
+                                         # collapse_settings_from_config): the defaults are not the tested setting
+statue_constants_physics_revision = 1    # The physics revision the reference was measured on
+                                         # (test_statue_constant_freshness.py). Update it WITH the re-measurement.
+required_consecutive = 3                 # Scheduler hysteresis only: the in-training manager refuses the kind
+checkpoint_archive_every_timesteps = 100000  # Also keep the newest periodic checkpoint of every 100,000-step
+                                         # interval beside the newest 5: at the notebook's 100,000-step cadence,
+                                         # every one (110 pairs on an 11M run), so the second round can be read at
+                                         # any checkpoint (D67). A retention key: in no gate, task or hyperparameter
+                                         # digest; only the stage-config view digests move.

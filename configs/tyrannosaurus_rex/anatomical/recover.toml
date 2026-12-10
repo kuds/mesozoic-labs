@@ -1,0 +1,347 @@
+# T-Rex recover stage (stage 1b): keep the certified hold's stance against
+# scheduled external pushes. STAGE1_SPLIT_PLAN §3; plan doc W-streams;
+# decisions of 2026-08-15 (semantic manifest, SB3 first, full resolver
+# before the first training run).
+#
+# DERIVATION BY REFERENCE: [stage], [env] and [ppo] extend hold.toml's
+# through the `extends` key below (environments/shared/config.py), so
+# every inherited value's derivation record lives THERE. [env] adds one
+# task delta: the five perturbation_* keys, at the adopted §3.3 values. On
+# the r7 through r11 plants the multiple derives to 165.5 N over 0.20 s (capture-point
+# argument; pinned in test_perturbation.py), and to 159.7 N on physics r12, whose
+# skull lost the 0.2 kg bite box (the home CoM 4.6 mm further back, the home contact
+# box's nearest side margin 77.2 -> 74.6 mm; plant_versions note 24). Since D-D27 it also moves one
+# reward setting, stance_width_settle_steps, ahead of the first push (its
+# note below). The same reward,
+# observations, and terminations are deliberate: the push changes the
+# task, not the interface, and the recover gate (W4) measures per-shove
+# recovery rather than reward. A hold [env] or [ppo] edit therefore
+# moves this stage's task or hyperparameters too; test_stage_manifest.py
+# pins the resolved tables, key order included. Since the stance-landing
+# decision of 2026-11-06 the hold tables carry the r10 LTSB hold recipe
+# (the lateral lean, the settled leg reference with leg_home_pose 1.0 / 0.05,
+# the stance stagger penalty, the per-foot centre-of-pressure band and
+# mirror-KL PPO), so this stage inherits them; it has not trained with them,
+# and its pushed-statue reference below is re-measured with them.
+# [sac] is not inherited:
+# this stage is PPO-only, and the hold's [sac] has never been run.
+#
+# RUNNABLE AS A GATED STAGE since 2026-08-28 (plan P5): gate_kind below is
+# recover_quality/v1 at measured thresholds, replacing the none/v1
+# placeholder. W4, W5, the §8.1 transfer pilot (first-runs record §3.3: the
+# certified hold policy survives the real 165.5 N schedule unramped), the
+# P3 calibration (§4) and the off-distribution/checkpoint panels (§9) are
+# all done.
+#
+# Advancement is NOT implied by this file. The verdict comes only from the
+# stage directory's frozen gate_resolution.json — written by
+# environments/shared/harnesses/freeze_recovery_gate.py, enforced by
+# environments/shared/curriculum/gate_resolver.py — and its absence,
+# staleness, or tampering REFUSES, fail-closed. The thresholds below must
+# AGREE with that record; they never substitute for it.
+#
+# Measured capability envelope (first-runs record §9), the honest statement
+# of what a PASS here means:
+#   - Certified at the declared 165.5 N. On the training schedule per-shove
+#     recovery is 83.7% (3M) / 83.0% (5M) against the statue's 36.0%, and
+#     every null — statue and brace alike — scores 0/40 episodes.
+#   - The policy's ceiling lies between 165.5 N and 210 N (§9.2): at 210 N
+#     the paired margin over the statue collapses to LCB95 −0.009 (3M) /
+#     +0.019 (5M). Magnitude, not the push clock, is the limit.
+#   - Rejection GENERALIZES across push timing (§9.1): per-shove recovery is
+#     HIGHER at the never-trained 3.5 ± 1.5 s cadence (86.9% / 89.5%) than
+#     at the trained 2.0 ± 0.5 s one. The stage measures disturbance
+#     rejection, not schedule familiarity, so the per-episode randomization
+#     of the push clock held in reserve by §6.1 is not required.
+
+extends = { stage = "hold", tables = ["stage", "env", "ppo"] }
+
+[stage]
+name = "recover"
+description = "Hold the stance against scheduled external pushes and recover from each"
+
+[env]
+# Written out with the hold's values rather than inherited, as the cleanup
+# plan's CU-13 row requires (its §4.2 and §7 keep the gate and weight
+# keys); test_stage_manifest.py pins all three equal to the hold's.
+# The physics-r8 hold terms (neck_posture_reference, foot_flatness_*,
+# stance_width_*) are inherited on purpose, not pinned here: recovering
+# from a shove means returning to that stance, a level-footed one at the
+# home width with the head at its settled pose. The width term reads the
+# planar foot-site distance, so a recovery step forward or back counts as
+# width error too and forfeits up to its 0.1 per step until the feet
+# return; against the 1.0 alive bonus and the -100 fall that cannot make
+# falling pay. That it costs only until the stance is restored is reasoned,
+# not measured: no r8 recover policy exists yet.
+#
+# The hold follow-up's terms (D-D27: stance_width_reference "settled",
+# foot_terms_min_support_force, floor_impact_*, airborne_substep_weight,
+# action_penalty_source "raw") are inherited the same way, with the one
+# override below. The impact term charges a landing over 1.4 BW and the
+# airborne term two-foot flight, not single support, so a recovery STEP is
+# priced only if it stamps; what a stepping recover policy's landings cost
+# is unmeasured (the pushed statue never steps, never passes 1.35 BW and is
+# never airborne, and no r8 recover policy exists).
+foot_contact_gate = 0.0
+foot_contact_weight = 0.0
+foot_contact_saturation_force = 350.0
+stance_width_settle_steps = 140                # Overrides the hold's 200 (D-D27): the settled width is captured before
+                                               # the first push, which lands at 200 +- 50 steps (push_schedule:
+                                               # interval 200, jitter 50), so a capture at 200 would fall inside a
+                                               # shove on about half the episodes. 140 follows the statue's settle
+                                               # (floor force within 5% BW of its weight from step 47 at most); the
+                                               # unpushed statue earns 82.5 +/- 3.7 of the 86 the term can pay from
+                                               # step 141 (the hold task with this capture, 3042-3081; the pushed
+                                               # statue falls at step 431 on average, below).
+
+# The task delta vs hold: the declared disturbance (adopted §3.3 values).
+perturbation_capture_velocity_multiple = 1.5
+perturbation_interval = 2.0
+perturbation_jitter = 0.5
+perturbation_duration = 0.2
+perturbation_direction = "uniform_horizontal"
+
+# hold.toml's [ppo] (and its [ppo.policy_kwargs]) as the warm-start
+# default, through `extends`, with exactly one delta: ent_coef_decay_timesteps
+# is anchored to THIS stage's 3M budget (record below) after both field
+# pilots (3M run 20260819_154702, 5M run 20260821_142144) measured the
+# mirrored hold horizon never completing (first-runs record §6.3; 2026-08
+# review §3.4). The LR schedule is still the hold's, unvalidated on a warm
+# start — the P4 gated rerun re-derives it. test_stage_manifest.py pins the
+# hold-except-this-delta shape.
+[ppo]
+ent_coef_decay_timesteps = 2000000      # 2/3 of the 3M budget — the same ~64% anchor the hold uses (7M of
+                                        # 11M) — so the decay to ent_coef_end = 0.0 COMPLETES before stage
+                                        # end. The previous 7000000 was the hold's 11M-budget value mirrored
+                                        # verbatim: the 5M pilot (20260821_142144) never finished it, so the
+                                        # entire run trained at ent_coef >= 0.0014, above the 0.001 floor
+                                        # the hold's ent_coef_end record calls stand-still-unlearnable — on
+                                        # the stage whose success event is quiet stance between pushes
+                                        # (2026-08 review §3.4). Still pilot-dependent: the P4 gated rerun
+                                        # re-derives it. test_schedule_budget_coherence.py pins
+                                        # decay <= budget for every committed stage.
+
+[curriculum]
+gate_schema_version = 1
+gate_kind = "recover_quality/v1"       # environments/shared/curriculum/gate_schema.py. Frozen 2026-08-28
+                                        # (plan P5) with MEASURED thresholds, replacing the none/v1
+                                        # placeholder this file launched with: the gate statistic shipped
+                                        # 2026-08-16 (curriculum/recovery_gate.py), the P3 calibration
+                                        # measured the safe set it judges against (first-runs record §4),
+                                        # and the resolver's frozen null panels (W5) supply the paired
+                                        # criterion. Declaring it earlier, with guessed thresholds, would
+                                        # have been the we-could-not-check-reads-as-pass trap the schema
+                                        # forbids.
+timesteps = 3_000_000                   # Measured, no longer provisional: both field pilots — the 3M run
+                                        # 20260819_154702 and the 5M run 20260821_142144 — peaked at ~1.6M
+                                        # (5M run: best eval 3055.63 ± 208.86) and declined ~5% to stage
+                                        # end, so the 3M -> 5M bump (commit 0836043) did not pay and is
+                                        # REVERSED on that evidence (first-runs record §2.3/§6.3). The
+                                        # binding constraint is the warm-started entropy/LR schedule, not
+                                        # steps. Warm-started from the certified hold checkpoint via
+                                        # initialize_next_stage, not trained from scratch.
+
+# ---------------------------------------------------------------------------
+# The 1b gate: per-shove recovery. FROZEN 2026-08-28 (plan P5), on the
+# measurements in docs/investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md
+# §4 (P3 calibration) and §9 (off-distribution and checkpoint panels).
+#
+# What it certifies (environments/shared/curriculum/recovery_gate.py): an
+# episode succeeds when it reaches the full horizon AND every scheduled push
+# in it was recovered — the body re-enters the calibrated safe set within
+# recovery_t_recover_steps of pulse end and DWELLS there recovery_dwell_steps,
+# because a body that touches the safe set mid-fall and leaves again has not
+# recovered. The gate is an exact one-sided 95% Clopper-Pearson lower bound on
+# that episode-success probability, plus the paired same-seed same-schedule
+# superiority test against the frozen statue null. Pairing is structural: the
+# schedule derives from the reset seed through a PRF, so the null saw exactly
+# the same shoves and the difference isolates control.
+#
+# The SAFE SET is deliberately not declared here. It lives with the judge
+# (environments/shared/recovery_evaluation.py: CALIBRATED_POSTURE_ONLY and
+# CALIBRATED_HEIGHT_REFERENCE_M) and is frozen into gate_resolution.json —
+# height error ≤ 0.0168 m against the FIXED measured settled reference
+# 0.9267 m (not the per-episode reset stamp), tilt ≤ 0.0825 rad, planar speed
+# ≤ 0.3203 m/s, and NO per-step support term. §4.2 is why there is no support
+# term: quiet CERTIFIED hold itself transiently reads 0.0 N on a foot (p0.1
+# of min foot force is exactly 0.0), so the per-step criterion fails the very
+# thing it certifies — it denied 22 of the trained policy's shoves and masked
+# 13 of its 21 real recoveries, against 0 denials from height or tilt. Any
+# future support term must be windowed and re-derived from certified hold
+# before it can gate.
+#
+# Stale since physics r8 (2026-10-06, decision D-D24; the plant is r9 since
+# D-D29 and r10 since D-D44): the safe set and its 0.9267 m reference were
+# measured on the r7 certified hold, which r8 retires, and every
+# gate_resolution.json frozen on r7 records an r7 task_sha256 that
+# require_gate_resolution refuses. The thresholds below stay; at the first r10
+# hold certified under hold_quality/v2, re-measure the safe set on it (the
+# first-runs record's §4 protocol) and re-freeze with freeze_recovery_gate.py
+# before a recover node trains.
+#
+# Every value below must AGREE with the stage's frozen gate_resolution.json:
+# reporting/gates.py::_recovery_spec_disagreements refuses on any mismatch, so
+# editing this block without re-freezing does not move the gate, it BLOCKS it.
+# Re-freeze with environments/shared/harnesses/freeze_recovery_gate.py, whose
+# module constants carry the same derivation records as the values here.
+# ---------------------------------------------------------------------------
+min_recovery_success_lcb = 0.30         # PROJECT-OWNER DECISION, 2026-08-28, on the §9.1/§9.5 measurements.
+                                        # The certifying criterion: LCB95 of P(full horizon AND every shove
+                                        # recovered). ATTAINABLE, not aspirational — the measured LCB at the
+                                        # training schedule is 0.361 for the 3M checkpoint (20/40) and 0.338
+                                        # for the 5M (19/40), against a statue null whose one-sided UCB95 is
+                                        # 0.072. 0.30 sits below both policies and >4x clear of the null
+                                        # ceiling, so it certifies what the stage can actually do today. The
+                                        # plan's aspirational 0.725 (the LCB of 34/40) needs a materially
+                                        # stronger policy; freezing it now would declare a criterion nothing
+                                        # in the project can pass, and the honest envelope — a capability
+                                        # ceiling between 165.5 N and 210 N (§9.2) — is recorded in the
+                                        # header rather than hidden inside a number.
+recovery_t_recover_steps = 100          # 2.0 s at the 50 Hz control rate. VALIDATED by measurement, not
+                                        # merely retained from the provisional design: measured re-entry
+                                        # times have p90 = 84 steps (§4.1), comfortably inside this window,
+                                        # so the clock is not what fails a shove.
+recovery_dwell_steps = 50               # 1.0 s of continuous safe-set occupancy after re-entry — what makes
+                                        # re-entry mean recovery rather than a touch-and-go
+                                        # (recovery_gate.per_push_recovery). The window every §4.3 and §9
+                                        # panel was judged under; changing it invalidates all of them.
+min_paired_success_delta_lcb = 0.20     # PROJECT-OWNER DECISION, 2026-08-28, on the §9.1 measurements. The
+                                        # AUTHORITATIVE criterion per split plan §6: a one-sided 95% lower
+                                        # bound on the mean per-seed policy-minus-statue success difference,
+                                        # measured at +0.365 (3M) and +0.340 (5M) on the training schedule.
+                                        # 0.20 sits below both and far above zero, so a pass is a real
+                                        # superiority claim rather than a not-worse-than-nothing one. It
+                                        # consumes the resolver's FROZEN null panel, never a fresh roll, so
+                                        # the baseline cannot drift between evaluations; declared without a
+                                        # frozen panel to pair against, it fails closed.
+min_eval_episodes = 40                  # The registered panel: 40 episodes, seeds 3042-3081, the block every
+                                        # measured panel in §3, §4.3 and §9 used. Frozen AT the panel size
+                                        # because nothing else notices a claim certified on a DIFFERENT
+                                        # panel: at 30 episodes the same 50% success rate still clears both
+                                        # bounds above (LCB 0.339), so only this criterion refuses it.
+                                        # n_eval_episodes must match.
+required_consecutive = 3                # Scheduler hysteresis ONLY, and inert for this kind: the in-training
+                                        # curriculum refuses recover_quality/v1 outright (manager.py) and the
+                                        # verdict is produced once, after the stage, by
+                                        # reporting.gates.evaluate_stage_gate from the frozen resolution.
+                                        # Declared at the repo-wide value anyway so the number the species
+                                        # catalog publishes is one this file states rather than a default it
+                                        # inherited silently.
+
+# NOT declared: min_avg_reward. The kind allows an optional reward RAIL, but
+# no rail has been derived for the pushed task and inventing one would gate on
+# an unmeasured number. The failure mode a rail catches — a policy that threw
+# away most of the available return — is already covered here by the collapse
+# backstop below, which is anchored to the pushed statue (1730.6). The frozen
+# capability spec records no rail either, so a declared one could only ever be
+# an extra refusal conjunct (reporting/gates.py::_recovery_reward_rail).
+
+# Collapse backstop (PLANT_VALIDATION §14 item 3): the relative floor pair,
+# same mechanism as hold.toml — the fraction re-anchors if the shared
+# shaping ever changes, and test_curriculum_early_stopping refuses any
+# committed stage that resolves no finite floor (a backstop that never arms
+# fails silently).
+#
+# The reference is the PUSHED task's own zero-action statue, replacing the
+# un-pushed 3495.2 placeholder this file launched with (first-runs record
+# §6.5 prescribes exactly this re-anchor; 2026-08 review §5.1/§5.2).
+# Measured 2026-08-23 on physics r7 by the panel judge that reproduces the
+# committed panels exactly (0/40 success, 26/50 per-shove, mean length
+# 360.2 — review §5.1): 40 episodes, seeds 3042-3081, 974.7 ± 216.6, which
+# is the first-runs record §3 statue row. Floor = 0.45 x 974.7 = 438.6; the
+# 5M pilot's post-warmup minimum (1910.45) clears it ~4.4x, so the backstop
+# arms at the first qualifying eval and still sits far below anything a
+# warm-started policy passes through. Re-measure by re-rolling the statue
+# panel (roll_recovery_panel, environments/shared/recovery_evaluation.py,
+# same seeds and episode count) whenever a reward weight, the
+# perturbation_* block, or the plant changes.
+#
+# Re-measured for physics r8 (plant_versions note 13) with the r8 hold
+# task this file inherits, by the same roll_recovery_panel judge, 40
+# episodes, seeds 3042-3081: 1337.5 ± 506.8, mean length 431.4, 0/40 full
+# horizon, ends nosedive 27 / tail_contact 13 (r7: fallen 20, nosedive 13,
+# tail_contact 7). The same judge reproduces r7's 974.7 ± 216.6 and 360.2
+# exactly on the r7 tree. The move decomposes as +275.4 plant (1250.1 on r8
+# under the r7 task: the stiffer hip-roll servos remove all 20 lateral
+# 'fallen' ends, and the statue lasts longer before a fore-aft one) and
+# +87.4 from the new hold terms over those longer episodes. Floor = 0.45 x 1337.5 = 601.9; the r7 5M pilot's
+# post-warmup minimum (1910.45, an r7 run under the r7 task) would clear it
+# 3.2x, so the backstop still arms early and sits far below a warm-started
+# policy, but no r8 recover run exists yet to confirm that.
+#
+# Re-measured for the hold follow-up (D-D27) by the same judge, 40
+# episodes, seeds 3042-3081, with stance_width_settle_steps = 140 above:
+# 1329.1 ± 507.3, mean length 431.4 (unchanged: the reward moves no
+# trajectory), 0/40 full horizon. The same harness reproduces 1337.5 ±
+# 506.8 exactly on the r8 task. The -8.4 is the settled width reference
+# (-8.15: it pays from step 141) and the load gate (-0.27); the pushed
+# statue commands zero and its per-step peak never passes 1.35 BW, so the
+# action, impact and airborne terms charge it 0. Inherited at the hold's 200
+# it would be 1323.4. Floor = 0.45 x 1329.1 = 598.1.
+#
+# Re-measured on physics r9 (plant_versions note 16: the elliptic friction
+# cone) by the same judge (recovery_offdist_panel --controller statue
+# --schedule on --safe-set provisional), 40 episodes, seeds 3042-3081:
+# 1369.4 ± 519.6, mean length 442.1, 0/40 full horizon, ends nosedive 26 /
+# tail_contact 14, 44 of 69 shoves recovered; the same command reproduces
+# 1329.1 ± 507.3, 431.4, 27 / 13 and 43 of 68 exactly on r8. The +40.3 is
+# half of its 82 standard error, so the reference and its floor carry.
+#
+# Re-measured on physics r10 (plant_versions note 20, D-D44: the tail pitch
+# springs preloaded; the hold [env] this file inherits re-measured with
+# it: natural_pitch 0.017, nosedive_termination_threshold 0.503, the settled
+# neck and tail targets) by the same judge and command, 2026-10-25, 40
+# episodes, seeds 3042-3081: 1429.1 ± 470.1, mean length 465.4, 0/40 full
+# horizon, ends nosedive 20 / fallen 19 / tail_contact 1, 51 of 70 shoves
+# recovered; the same command reproduces r9's 1369.4 ± 519.6, 442.1, 26 / 14
+# and 44 of 69 exactly on 3ffc18e (physics r9). The +100.0 over 1329.1 is
+# 1.35 of its 74.3 standard error, so the reference moves to 1429.1. Floor =
+# 0.45 x 1429.1 = 643.1.
+#
+# Re-measured for the r10 LTSB hold recipe (the stance-landing decision of
+# 2026-11-06: the hold [env] and [ppo] this file inherits gained the lean
+# term, the settled leg reference with leg_home_pose 1.0 / 0.05, the stagger
+# penalty, the CoP band and mirror-KL PPO) by the same judge and command,
+# 2026-11-06, 40 episodes, seeds 3042-3081: 1609.1 ± 519.3 (sample SD, as
+# above; the harness prints the population SD, 512.8), mean length 465.4, 0/40
+# full horizon, 51 of 70 shoves recovered; the same command gives
+# 1429.1 ± 470.1, mean length 465.4 and 51 of 70 on 77c63ade (main before that
+# decision): the same lengths and shoves, as expected of a zero-action statue,
+# whose trajectory no reward weight moves, so the +180.0 is reward only. The
+# reference moves to 1609.1. Floor = 0.45 x 1609.1 = 724.1. The view
+# digests of this stage move with it (configs/digest_snapshot.generated.txt);
+# no task, recipe or gate digest does. Two of the
+# inherited terms, the stagger and the band, are gated on the settle step
+# alone (until decision D-D62 also on a zero command, which this stage's
+# always is), never on a push: here they also price the fore-aft foot
+# stagger and the centre-of-pressure excursions a recovery step makes (each
+# up to 0.30 a step), which no recover run has trained with yet.
+# R12 (plant_versions note 24: the 0.2 kg head_bite box removed, so the derived push is 159.7 N, not
+# 165.5, and the reset no longer draws the prey placement or the height jitter, so every seeded push
+# schedule moved), 2026-11-23, by the same
+# judge and command (recovery_offdist_panel --controller statue --schedule on --safe-set
+# provisional), seeds 3042-3081, 40 episodes: 1730.6 ± 675.4 (sample SD; the harness prints the
+# population SD, 666.9), mean length 500.25, 0/40 full horizon, ends fallen 26 / nosedive 14, 51 of
+# 80 shoves recovered. The reference moves to 1730.6. Floor = 0.45 x 1730.6 = 778.8.
+collapse_peak_floor_reference = 1730.6
+# Previous calibrations: R11, seeds 3042-3081, 40 episodes, 0/40 pushed horizons, the return over
+                                        # all trials: 1613.2. Pushed-task statue reward, noise 0.05, 40 episodes, seeds
+                                        # 3042-3081, physics r10 under the r10 LTSB hold terms
+                                        # (the stance-landing decision of 2026-11-06, above); 1429.1 on
+                                        # physics r10 before them. 1329.1 through r9: physics r8
+                                        # with the D-D27 hold terms, re-measured on r9 (1369.4) and kept.
+                                        # 1337.5 under the r8 task; 974.7 on r7 (first-runs record
+                                        # §3/§6.5; reproduced exactly 2026-08-23, review §5.1).
+collapse_peak_floor_fraction = 0.45     # Same fraction as the hold; the ratio, not the product, is what carries.
+statue_constants_physics_revision = 12  # Re-measured without the head_bite box (1730.6; r11 1613.2).
+collapse_peak_warmup_timesteps = 1000000 # Same arming delay as the hold; 1/3 of this stage's 3M budget —
+                                        # stale while the budget was 5M (commit 0836043), true again since
+                                        # the reversal above — and inside the companion budget test's
+                                        # warmup <= 0.5 x budget bound (test_curriculum_early_stopping.py::
+                                        # test_every_committed_stage_can_still_arm_within_its_budget). A
+                                        # warm-started policy evals near its final level immediately, so it
+                                        # loses no protection that matters.
+collapse_min_evals = 6                  # The backstop's wait, 600k steps as the code default of 12 gave at the
+                                        # 50k cadence: declared since the 100k cadence (decision D-D79 (4)). The
+                                        # patience stays the code default, 8 consecutive evaluations (a count:
+                                        # 800k steps at 100k).

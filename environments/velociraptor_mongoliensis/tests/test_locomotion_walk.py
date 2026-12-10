@@ -1,9 +1,9 @@
-"""The velociraptor walk's stride-averaged tracking (decision D-D64) on the real plant, through the walk gate.
+"""The velociraptor locomote stage's stride-averaged tracking (decision D-D64) on the real plant, through its gate.
 
-At a moving command the tracking term, the metrics and the gate read the trailing mean of the walk's
+At a moving command the tracking term, the metrics and the gate read the trailing mean of the locomote stage's
 ``tracking_window_s`` (0.70 s, the reference walk's own stride), so its within-stride sway cancels over a stride.
-Measured on 2026-11-26 (physics r6) with ``roll_command_panel`` and ``evaluate_command_tracking_gate`` on the walk
-panel (plan from 3042, 20 cruise and 5 stand episodes):
+Measured on 2026-11-26 (physics r6) with ``roll_command_panel`` and ``evaluate_command_tracking_gate`` on the
+locomote panel (plan from 3042, 20 cruise and 5 stand episodes):
 
 - The reference walk (``scripts/reference_walk.py``) under a command matched to its 0.257 m/s (heading offset 0):
   tracking quality after 2 s 0.955 an episode (0.785 per step), in tolerance after the settle 0.873 to 1.000, mean
@@ -45,7 +45,7 @@ REFERENCE_SPEED = 0.257
 
 
 def _walk():
-    return load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomotion")
+    return load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
 
 
 def _matched(stage):
@@ -59,7 +59,7 @@ def _matched(stage):
 
 
 def _roll(stage, *, cruise, stand, controller):
-    """Roll a reduced walk panel (plan from 3042) and judge it: (rollout, gate result, thresholds)."""
+    """Roll a reduced locomote panel (plan from 3042) and judge it: (rollout, gate result, thresholds)."""
     thresholds = thresholds_from_curriculum(
         {**stage["curriculum_kwargs"], "min_cruise_episodes": cruise, "min_stand_episodes": stand}
     )

@@ -1,16 +1,16 @@
 schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]
-id = "stance"
-config = "stance.toml"
+id = "hold"
+config = "hold.toml"
 legacy_number = 1
-recipe = "stance"
+recipe = "hold"
 deliverable = true
 
 [[stages]]
-id = "locomotion"
-config = "locomotion.toml"
+id = "locomote"
+config = "locomote.toml"
 legacy_number = 2
-recipe = "walk"
-warm_start_from = "stance"
+recipe = "locomote"
+warm_start_from = "hold"
 deliverable = true

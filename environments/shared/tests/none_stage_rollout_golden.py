@@ -1,16 +1,16 @@
-"""Golden rollouts of every command-free stage: each stance and recovery (BEHAVIOR_RECIPES_PLAN §4.6).
+"""Golden rollouts of every command-free stage: each hold and recover stage (BEHAVIOR_RECIPES_PLAN §4.6).
 
-The live walk (decision D-D62) turns every model's locomotion stage into a
+The live locomote stage (decision D-D62) turns every model's locomote stage into a
 live-command stage and adds code that runs while the command is exactly zero
-(a stand block of stance-like reward terms, idle penalties gated off), a
+(a stand block of hold-like reward terms, idle penalties gated off), a
 forward reference along the commanded heading, an Allosaurus course along it
 and new reward kwargs.  Under ``command_mode = "none"`` the command is exactly
 zero too, so each of those changes has to stay out of a command-free stage by
-construction, and none of them may move a stance or a recovery.  This module
-makes that claim executable: it rolls each model's stance, and its recovery
+construction, and none of them may move a hold or a recover stage.  This module
+makes that claim executable: it rolls each model's hold stage, and its recover stage
 where the stage manifest declares one, out of the committed stage config, and
 the fixture it writes (``fixtures/none_stage_rollout_golden.json``), captured
-on the tree of decision D-D61 before the live walk changed anything, is
+on the tree of decision D-D61 before the live locomote stage changed anything, is
 replayed by ``test_none_stage_rollout_golden.py``.
 
 Per stage (:data:`CAPTURE_SPECS`), per seed in :data:`SEEDS` and per action
@@ -73,9 +73,9 @@ fixture was captured on, so its command-free stages are captured into a
 second fixture (``fixtures/none_stage_rollout_golden_added.json``,
 :data:`ADDED_CAPTURE_SPECS`) by ``--added``, which the first leaves as it
 was: recapturing the first would lose its point as a pin taken before the
-live walk.  The second is captured on the tree of the change that last
+live locomote stage.  The second is captured on the tree of the change that last
 moved one of its stages on purpose (first the change that adds the model;
-since the Triceratops build's decision D67, the robot stance's reward
+since the Triceratops build's decision D67, the robot hold stage's reward
 weights), which cannot name its own commit: its ``source_commit`` is that
 change's parent and its ``source_modified_files`` the files the change adds
 or modifies at capture (each new file at least intent-to-added, ``git add
@@ -83,6 +83,10 @@ or modifies at capture (each new file at least intent-to-added, ``git add
 
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added --write
+
+The full-size Triceratops hold stage is captured separately on its committed training plant::
+
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --adult-triceratops --write
 """
 
 from __future__ import annotations
@@ -112,6 +116,7 @@ from environments.shared.tests.pilot_rollout_golden import (
 
 FIXTURE_SCHEMA = "mesozoic.none-stage-rollout-golden/v1"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden.json"
+TRICERATOPS_FIXTURE_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_triceratops_anatomical.json")
 #: The second fixture: the command-free stages of the models added after decision D-D62.
 ADDED_FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden_added.json"
 
@@ -131,22 +136,23 @@ PORTABLE_PREFIX: tuple[str, ...] = ("reward", "terminated", "truncated", "info_k
 #: The record components ``component_sha256`` digests separately.
 COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset")
 
-#: Every command-free stage of the manifest: each model's stance, and its recovery where one is declared.
+#: Every command-free stage of the manifest: each model's hold stage, and its recover stage where one is declared.
 CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
-    (ModelId("velociraptor_mongoliensis", "anatomical"), "stance"),
-    (ModelId("tyrannosaurus_rex", "anatomical"), "stance"),
-    (ModelId("tyrannosaurus_rex", "anatomical"), "recovery"),
-    (ModelId("brachiosaurus_altithorax", "anatomical"), "stance"),
-    (ModelId("dibothrosuchus_elaphros", "anatomical"), "stance"),
-    (ModelId("compsognathus_longipes", "anatomical"), "stance"),
-    (ModelId("compsognathus_longipes", "anatomical"), "recovery"),
-    (ModelId("compsognathus_longipes", "robot"), "stance"),
-    (ModelId("compsognathus_longipes", "robot"), "recovery"),
-    (ModelId("allosaurus_fragilis", "anatomical"), "stance"),
+    (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"),
+    (ModelId("tyrannosaurus_rex", "anatomical"), "hold"),
+    (ModelId("tyrannosaurus_rex", "anatomical"), "recover"),
+    (ModelId("brachiosaurus_altithorax", "anatomical"), "hold"),
+    (ModelId("dibothrosuchus_elaphros", "anatomical"), "hold"),
+    (ModelId("compsognathus_longipes", "anatomical"), "hold"),
+    (ModelId("compsognathus_longipes", "anatomical"), "recover"),
+    (ModelId("compsognathus_longipes", "robot"), "hold"),
+    (ModelId("compsognathus_longipes", "robot"), "recover"),
+    (ModelId("allosaurus_fragilis", "anatomical"), "hold"),
 )
 #: Every command-free stage of the models added after decision D-D62, captured into :data:`ADDED_FIXTURE_PATH`:
-#: the 60 cm Triceratops robot's stance (its design record, §8.9).
-ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "stance"),)
+#: the 60 cm Triceratops robot's hold stage (its design record, §8.9).
+ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "hold"),)
+TRICERATOPS_CAPTURE_SPECS = ((ModelId("triceratops_horridus", "anatomical"), "hold"),)
 
 
 def capture_id(model_id: ModelId, stage: str) -> str:
@@ -488,14 +494,20 @@ def check(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...] = CAPT
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--write", action="store_true", help="re-capture the fixture instead of checking it")
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
+    selection.add_argument(
         "--added", action="store_true", help="the second fixture, of the models added after decision D-D62"
     )
     parser.add_argument("--out", type=Path, default=None, help="the fixture to check or write")
     parser.add_argument("--source-commit", default=None, help="with --write: the commit to record instead of HEAD")
     args = parser.parse_args(argv)
-    specs = ADDED_CAPTURE_SPECS if args.added else CAPTURE_SPECS
-    out = args.out or (ADDED_FIXTURE_PATH if args.added else FIXTURE_PATH)
+    specs, default_path = CAPTURE_SPECS, FIXTURE_PATH
+    if args.added:
+        specs, default_path = ADDED_CAPTURE_SPECS, ADDED_FIXTURE_PATH
+    elif args.adult_triceratops:
+        specs, default_path = TRICERATOPS_CAPTURE_SPECS, TRICERATOPS_FIXTURE_PATH
+    out = args.out or default_path
     if args.write:
         fixture = build_fixture(source_commit=args.source_commit, specs=specs, excluded=out)
         out.parent.mkdir(parents=True, exist_ok=True)

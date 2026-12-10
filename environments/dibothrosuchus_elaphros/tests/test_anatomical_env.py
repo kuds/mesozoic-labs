@@ -189,7 +189,7 @@ class TestNoPreyNoSnap:
         assert across["reward_forward"] == pytest.approx(0.0, abs=1e-12)
 
     def test_stance_pays_no_heading_term(self):
-        """stance.toml sets heading_weight 0 since policy interface r11: the observation cannot see heading."""
+        """hold.toml sets heading_weight 0 since policy interface r11: the observation cannot see heading."""
         from environments.shared.config import load_stage_config
 
         kwargs = load_stage_config(ModelId("dibothrosuchus_elaphros", "anatomical"), 1)["env_kwargs"]

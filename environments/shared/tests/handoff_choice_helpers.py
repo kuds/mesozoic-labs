@@ -1,7 +1,7 @@
 """A handoff choice record (``models/handoff_choice.json``) as a chooser writes it, for tests that roll nothing.
 
 :func:`record_choice` writes the record ``reporting.handoff_choice`` writes
-for a ``stance_quality_heading/v1`` or ``recovery_quality/v1`` stage
+for a ``hold_quality_heading/v1`` or ``recover_quality/v1`` stage
 (decision D-D80): every complete ``robust_best_model``, ``best_model`` and
 ``*_final`` pair under ``models/`` a candidate (so the record is not stale),
 the selected pair's digests, the gate and task it was chosen under and its
@@ -34,12 +34,12 @@ def handoff_pair(stage_dir: Path, *, name: str = "robust_best_model") -> tuple[P
 
 
 def refresh_choice(models_dir: Path) -> None:
-    """Re-record a stance or recovery choice's digests after a test edited one of its pairs in place.
+    """Re-record the digests of a hold or recover stage's choice after a test edited one of its pairs in place.
 
     Editing an archive or a sidecar makes ``models/handoff_choice.json`` stale, which the readers that require a
     current choice refuse before anything else; a test of another refusal keeps the choice current with this.  A
-    no-op without a record, for a walk's record (its tests write their own), or when the chosen pair is no longer
-    complete.
+    no-op without a record, for a locomote stage's record (its tests write their own), or when the chosen pair is no
+    longer complete.
     """
     import json
 
@@ -82,7 +82,7 @@ def record_choice(
     """Record *selected* as ``<stage_dir>/models``' handoff choice under *curriculum*'s gate and *task_sha256*.
 
     The plan is *episodes* seeds from *seed_start* (with *plan*'s other keys);
-    *extra* adds top-level keys (a recovery choice's ``resolution_sha256``).
+    *extra* adds top-level keys (the ``resolution_sha256`` of a recover stage's choice).
     No panel is rolled: every candidate is recorded as passing.
     """
     models = Path(stage_dir) / "models"

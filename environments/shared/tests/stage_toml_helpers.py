@@ -1,6 +1,6 @@
 """Edits the tests make to a stage TOML in a copy of a model's config directory.
 
-Every committed walk (``locomotion.toml``) declares a live ``[commands]`` table and its
+Every committed locomote stage (``locomote.toml``) declares a live ``[commands]`` table and its
 ``[commands.stand_weights]`` sub-table (decision D-D62), so a test that runs a stage under another command
 replaces that table rather than appending a second one, which TOML refuses.
 """
@@ -38,13 +38,14 @@ def replace_commands_table(path: Path, table: str) -> Path:
 
 
 def command_free_walk(text: str) -> str:
-    """*text*, a committed walk (``locomotion.toml``), as a command-free advancing node: the forward walk's shape.
+    """*text*, a committed locomote stage (``locomote.toml``), as a command-free advancing node: the shape of the
+    forward locomote stage.
 
     The ``[commands]`` tables go, and the ``command_tracking/v1`` block of ``[curriculum]`` becomes a
-    ``reward_and_length/v1`` gate on ``min_avg_reward = 100.0`` (the forward walk's rail); every other key, the
-    training-loop keys included, stays.  For the curriculum-mechanics tests, whose ladders need an in-training
-    advancing gate on every node: the committed walk is judged after its stage, and a stage warm-started from a
-    live walk may not ramp its cruise in (decision D-D62).
+    ``reward_and_length/v1`` gate on ``min_avg_reward = 100.0`` (the forward locomote stage's rail); every other
+    key, the training-loop keys included, stays.  For the curriculum-mechanics tests, whose ladders need an
+    in-training advancing gate on every node: the committed locomote stage is judged after it trains, and a stage
+    warm-started from a live locomote stage may not ramp its cruise in (decision D-D62).
     """
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_THRESHOLD_KEYS
     from environments.shared.curriculum.gate_schema import GATE_KINDS

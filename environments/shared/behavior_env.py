@@ -30,6 +30,7 @@ from environments.shared.terrain import (
     apply_terrain,
     build_terrain_model,
     generate_terrain,
+    terrain_floor_id,
 )
 from environments.shared.terrain_sampling import (
     TerrainSamplerConfig,
@@ -56,7 +57,7 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
     keep every recipe's task as it was: its own command stream (run seed,
     episode seed and episode index, reported in the reset info), its
     ``tracking_weight`` kwarg, recorded in the task's env section, and the
-    reward rules before the live walk (decision D-D62,
+    reward rules before the live locomote stage (decision D-D62,
     :meth:`_rewards_follow_command` is False): its terms read the spawn's
     heading and position, never the command's, its idle term is computed at
     a zero command too and the Allosaurus' course is the "none" one.  A
@@ -230,7 +231,7 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
                 a, b = getattr(parent, name), getattr(child, name)
                 if isinstance(a, np.ndarray) and not np.array_equal(a, b):
                     raise ValueError(f"Terrain changed animal field {name}")
-        floor = mujoco.mj_name2id(parent, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+        floor = terrain_floor_id(parent)
         animal = np.arange(parent.ngeom) != floor
         for name in dir(parent):
             if name.startswith("geom_"):
@@ -348,7 +349,7 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
         return terminated, info
 
     def _rewards_follow_command(self) -> bool:
-        """Always False: a recipe task keeps the reward rules before the live walk (see the class docstring)."""
+        """Always False: a recipe task keeps the reward rules before the live locomote stage (class docstring)."""
         return False
 
     def _ground_height_at(self, xy: np.ndarray) -> float:

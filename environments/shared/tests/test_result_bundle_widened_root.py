@@ -7,7 +7,7 @@ budget and the ``widened_from_*`` lineage). The chain loop JUDGES it: the
 here, but there is no ``evaluations.npz``, so ``build_stage_results_from_eval_data``
 leaves ``best_eval_*`` as ``""`` (unmeasured). The bundle writer's canonical
 summary rule rejected that on 2026-09-20 (session 1 of NEXT_STEPS.md died at
-its first bundle write, right after the stance passed its gate): a null
+its first bundle write, right after the hold stage passed its gate): a null
 ``best_eval_reward`` is accepted only for a stage whose deliverable record
 names ``widened_from_run_id``; a root that trained here still needs its curve.
 """

@@ -66,7 +66,6 @@ from . import episode_physics_helpers, reset_golden
 from .episode_physics_helpers import EPISODE_PHYSICS_CARVE_OUTS, RANDOMIZED_ENV_CLASSES
 
 ROBOT = ModelId("compsognathus_longipes", "robot")
-ALLOSAURUS = ModelId("allosaurus_fragilis", "anatomical")
 RANDOMIZED_ROBOT = RANDOMIZED_ENV_CLASSES[ROBOT]
 
 #: The manifest models that opt into the randomisation: each lists the six keys, defaulting to ``None``, forwards
@@ -89,6 +88,9 @@ ROBOT_RANGES = {
 #: soles (design record §6, R5).
 FRICTION_HOOK_GEOMS: dict[ModelId, tuple[str, ...]] = {
     ModelId("triceratops_horridus", "robot"): ("fr_sole", "fl_sole", "rr_sole", "rl_sole"),
+    ModelId("triceratops_horridus", "anatomical"): tuple(
+        f"{foot}_pad_{i}" for foot in ("right_fore", "left_fore", "right_hind", "left_hind") for i in (1, 2, 3)
+    ),
 }
 
 MODEL_IDS = model_ids()
@@ -482,9 +484,9 @@ def test_a_species_edit_after_its_constructor_is_part_of_the_nominal_plant():
 
 
 def test_pushes_stay_in_newtons_of_the_nominal_plant():
-    """On the Compsognathus robot's recovery stage the derived push force and the perturbation manifest are the off
+    """On the Compsognathus robot's recover stage the derived push force and the perturbation manifest are the off
     env's, and every pushed step writes the same force."""
-    recovery = dict(load_stage_config(ROBOT, "recovery")["env_kwargs"])
+    recovery = dict(load_stage_config(ROBOT, "recover")["env_kwargs"])
     on = _randomized(ROBOT, recovery, **_all_ranges(ROBOT))
     off = species_registry.env_class(ROBOT)(**recovery)
     try:
@@ -623,8 +625,12 @@ def test_per_body_mass_scales_each_animal_body_and_its_inertia_together(model_id
         env.close()
 
 
-@pytest.mark.parametrize("model_id", [m for m in MODEL_IDS if m != ALLOSAURUS], ids=str)
+@pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_kp_scale_moves_gain_and_bias_together_and_keeps_the_damping(model_id):
+    if "randomize_actuator_kp_scale" not in _all_ranges(model_id):
+        with pytest.raises(ValueError, match="the model has no position servo"):
+            _randomized(model_id, randomize_actuator_kp_scale=(0.9, 1.1))
+        return
     env, nominal, live = _single(model_id, "randomize_actuator_kp_scale")
     try:
         servos = position_servos(env.model)
@@ -641,8 +647,12 @@ def test_the_kp_scale_moves_gain_and_bias_together_and_keeps_the_damping(model_i
         env.close()
 
 
-@pytest.mark.parametrize("model_id", [m for m in MODEL_IDS if m != ALLOSAURUS], ids=str)
+@pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_force_limit_scale_moves_both_ends_by_one_factor(model_id):
+    if "randomize_actuator_force_limit_scale" not in _all_ranges(model_id):
+        with pytest.raises(ValueError, match="the model has no force-limited actuator"):
+            _randomized(model_id, randomize_actuator_force_limit_scale=(0.85, 1.0))
+        return
     env, nominal, live = _single(model_id, "randomize_actuator_force_limit_scale")
     try:
         limited = force_limited_actuators(env.model)
@@ -1286,18 +1296,6 @@ def test_a_behavior_reset_inside_a_nominal_physics_block_selects_no_pool_model(o
 
 
 # ---------------------------------------------------------------------------------------------------- refusals
-@pytest.mark.parametrize(
-    ("key", "message"),
-    [
-        ("randomize_actuator_kp_scale", "has no position servo"),
-        ("randomize_actuator_force_limit_scale", "has no force-limited actuator"),
-    ],
-)
-def test_the_actuator_keys_are_refused_on_a_model_without_the_actuators(key, message):
-    with pytest.raises(ValueError, match=f"{key}: the model {message}"):
-        RANDOMIZED_ENV_CLASSES[ALLOSAURUS](**{key: (0.9, 1.0)})
-
-
 def _swap_model(env, model: mujoco.MjModel) -> None:
     env.model, env.data = model, mujoco.MjData(model)
     env._root_subtree_geom_ids = env._static_floor_geom_ids = None
@@ -1599,7 +1597,7 @@ def test_a_committed_stage_carries_the_keys_and_the_section_only_where_it_opts_i
 def test_the_section_is_absent_while_the_committed_classes_take_no_key():
     fingerprint = compute_task_fingerprint(
         model_id=ROBOT,
-        stage="stance",
+        stage="hold",
         backend="stable-baselines3",
         env_kwargs={"alive_bonus": 1.0},
         plant_identity=None,
@@ -1612,14 +1610,14 @@ def test_the_section_carries_the_tag_while_a_key_is_live_and_names_what_moved(op
     """Any live key writes the section and hashes every live key; the off keys are carved out, so an opted-in class
     keeps the committed task; a changed range names env, switching on or off names env and episode_physics, a tag
     bump names episode_physics alone."""
-    stance = load_stage_config(ROBOT, "stance")["env_kwargs"]
+    stance = load_stage_config(ROBOT, "hold")["env_kwargs"]
 
     def fingerprint(**ranges):
-        return stage_task_fingerprint(ROBOT, "stance", env_kwargs={**stance, **ranges}, plant_identity=opted_in_robot)
+        return stage_task_fingerprint(ROBOT, "hold", env_kwargs={**stance, **ranges}, plant_identity=opted_in_robot)
 
     off = fingerprint()
     assert "episode_physics" not in off and not set(EPISODE_PHYSICS_ENV_KEYS) & set(off["env"])
-    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "stance", plant_identity=opted_in_robot)["task_sha256"]
+    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "hold", plant_identity=opted_in_robot)["task_sha256"]
     for key in EPISODE_PHYSICS_ENV_KEYS:
         one = fingerprint(**{key: ROBOT_RANGES[key]})
         assert one["episode_physics"] == {"implementation": EPISODE_PHYSICS_IMPLEMENTATION}
@@ -1649,7 +1647,7 @@ def test_an_existing_species_opting_in_keeps_every_committed_robot_stage_digest(
     golden = (REPOSITORY_ROOT / "configs" / "digest_snapshot.generated.txt").read_text(encoding="utf-8").splitlines()
     prefix = f"stage\t{ROBOT.species}\t{ROBOT.embodiment}\t"
     committed = [line for line in golden if line.startswith(prefix)]
-    assert out.errors == 0 and len(committed) == 21  # stance, recovery and locomotion, 7 lines each
+    assert out.errors == 0 and len(committed) == 21  # hold, recover and locomote, 7 lines each
     assert out.kept == committed
 
 

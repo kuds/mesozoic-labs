@@ -88,14 +88,14 @@ loop reused the trunk's certified node), the record stands for the node, as
 the bundle writer reads it, and the report names that directory as kept but
 not published and reads nothing else from it.
 
-The report expects a stance stage's declared probes
+The report expects a hold stage's declared probes
 (``stage_artifacts.declared_stance_probes``) only when
 ``generate_stage_artifacts`` judged it (its verdict's ``judged_by``), since
 that is the one path that rolls them; the command-line curriculum's judge
 writes the certificate and rolls no probe.
 
 A run of the certification tree that ``run_exclusions.excluded_run_reason``
-names (the nine r10 stance screens, and runs built on them) never counts, and
+names (the nine r10 hold screens, and runs built on them) never counts, and
 its row and page say so.
 
 Cost: every reader here opens only small records (``provenance.json`` once
@@ -200,7 +200,7 @@ _NN_DIRNAME = re.compile(r"[0-9]{2}_[a-z][a-z0-9_]*")
 _STAGE_N_DIRNAME = re.compile(r"stage[0-9]+")
 #: The prefix of every ``judged_by`` the command-line curriculum records (train_base's
 #: CURRICULUM_MANAGER_JUDGED_BY, STANCE_V2_POST_TRAINING_JUDGED_BY, STANCE_HEADING_POST_TRAINING_JUDGED_BY and
-#: COMMAND_TRACKING_POST_TRAINING_JUDGED_BY); it rolls no stance probe.
+#: COMMAND_TRACKING_POST_TRAINING_JUDGED_BY); it rolls no hold probe.
 _COMMAND_LINE_JUDGED_BY = "train_base.train_curriculum/"
 #: What finishes a run in each unfinished state, for a run of a notebook tree (``{run_id}`` is its directory name).
 NEXT_STEPS = {
@@ -266,7 +266,7 @@ ROLES = {
     "training_history": "the stage-end training-history report",
     "replay": "a replay video or its per-frame stance CSV",
     "trace": "the step trace a report-only figure is drawn from",
-    "probe": "a report-only stance probe",
+    "probe": "a report-only hold probe",
     "summary_text": "a human-readable summary",
     "ancestor_record": "the record of a node reused from another run",
     "report_only": "a sidecar no reader names by a fixed path",
@@ -319,8 +319,8 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     # (and scripts/backfill_gate_verdict.py).
     ("stage", GATE_VERDICT_FILENAME, "verdict"),
     # reporting/stance_report.write_stance_gate_report and write_stance_heading_report, called by
-    # stage_artifacts._write_stance_gate_report / _write_stance_heading_certificate.  A walk's command_tracking/v1
-    # report (decision D-D61): command_tracking_report.write_command_tracking_report, called by
+    # stage_artifacts._write_stance_gate_report / _write_stance_heading_certificate.  A locomote stage's
+    # command_tracking/v1 report (decision D-D61): command_tracking_report.write_command_tracking_report, called by
     # stage_artifacts._write_command_tracking_report (generate_stage_artifacts, and train_base's command-line judge),
     # beside its panel (command_tracking_evidence.COMMAND_TRACKING_REPORT_TXT, _JSON and _PANEL_CSV).
     ("stage", "stance_gate_report.txt", "certificate"),
@@ -404,12 +404,12 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
 )
 
 #: The certification reports, by the gate kinds that write them (their text forms are read, never the JSON): the
-#: six-heading stance certificate, the stance gates v1 and v2, and a walk's command_tracking/v1 report (D-D61).
+#: six-heading hold certificate, the hold gates v1 and v2, and a locomote stage's command_tracking/v1 report (D-D61).
 CERTIFICATE_REPORTS = ("stance_heading_report.txt", "stance_gate_report.txt", "command_tracking_report.txt")
 #: A family line of the command-tracking report's text form (``command_tracking_report.render_command_tracking_report``):
 #: ``cruise     18 / 20   successful (0.900); survived 20; ...``.
 _FAMILY_LINE = re.compile(r"\S+\s+\d+ / \d+\s+successful\b")
-#: The text report each stance probe's writer leaves in the stage directory, by the label
+#: The text report each hold probe's writer leaves in the stage directory, by the label
 #: ``stage_artifacts.declared_stance_probes`` names it with (stance_report.write_action_filter_sweep,
 #: write_constant_hold_probe, write_constant_hold_ablation, write_impulse_probe, write_heading_probe).
 PROBE_REPORTS = {
@@ -679,7 +679,7 @@ def _layout(stage_dirs: Sequence[tuple[str, Path]]) -> str:
     """The generation of the run's stage directories: one of the ``LAYOUT_*`` names, :data:`LAYOUT_NONE` without one.
 
     ``NN_<stage_id>`` from 2026-08-20 (``stage_manifest.stage_dirname``),
-    ``stage<N>`` before, and a bare reserved id (``stance/``) for the
+    ``stage<N>`` before, and a bare reserved id (``hold/``) for the
     generation ``stage_manifest.stage_ref_from_dirname`` also reads.  Where
     the run sits (a tree, or the model directory) is its ``tree``.
     """
@@ -872,7 +872,7 @@ def reentry_drift(recorded: "Mapping[str, Any] | None", model_id: "ModelId | Non
 
 
 def _key_id(key: Any, manifest: "StageManifest | None") -> str:
-    """A serialized stage key (``"1"``, ``"recovery"``) as its stage id."""
+    """A serialized stage key (``"1"``, ``"recover"``) as its stage id."""
     text = str(key)
     if manifest is not None:
         try:
@@ -1129,7 +1129,7 @@ def _expect_probes(
     *,
     stranded: bool = False,
 ) -> None:
-    """The declared probes a stance stage holding a certificate lacks, by what judged it.
+    """The declared probes a hold stage holding a certificate lacks, by what judged it.
 
     Only ``generate_stage_artifacts`` rolls the probes, last
     (``stage_artifacts._run_stance_probes``), so they are expected only on a

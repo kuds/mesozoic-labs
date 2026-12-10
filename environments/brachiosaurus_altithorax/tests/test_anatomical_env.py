@@ -106,7 +106,7 @@ class TestNoFood:
     The scene holds the animal and the floor alone: no mocap body and no food
     geom, so nothing pays for, records or ends an episode on reaching food,
     the species declares no success key, and the replay camera keeps the
-    locomotion framing it always used on the walk and stance configs.  The
+    locomotion framing it always used on the locomote and hold configs.  The
     head_tip site and its framepos sensor stay (the posture telemetry reads
     the head height).  The forward reference is the spawn's own heading.
     """

@@ -455,7 +455,7 @@ def _generate_feature_terrain(config: TerrainConfig, *, run_seed: int, episode_i
 def build_terrain_model(model_path: str | PathLike[str] | mujoco.MjSpec, realization: TerrainRealization) -> Any:
     """Compile a new scene from its source, preserving relative asset paths.
 
-    Only a world-body horizontal plane named ``floor`` may be replaced. Extra
+    Only a world-body horizontal plane named ``floor`` or ``ground`` may be replaced. Extra
     planes are rejected so an invisible fallback floor cannot fill depressions.
     The canonical model/source are not changed. This is scene construction,
     not an assertion that the resulting model has the canonical plant identity.
@@ -463,14 +463,14 @@ def build_terrain_model(model_path: str | PathLike[str] | mujoco.MjSpec, realiza
     import mujoco
 
     spec = model_path.copy() if isinstance(model_path, mujoco.MjSpec) else mujoco.MjSpec.from_file(str(model_path))
-    floor = spec.geom("floor")
+    floor = spec.geom("floor") or spec.geom("ground")
     if floor is None or floor.type != mujoco.mjtGeom.mjGEOM_PLANE:
-        raise ValueError("terrain source must have a plane geom named 'floor'")
+        raise ValueError("terrain source must have a plane geom named 'floor' or 'ground'")
     if floor not in list(spec.worldbody.geoms):
         raise ValueError("terrain floor must belong directly to the world body")
     if not np.allclose(floor.quat, [1, 0, 0, 0]) or not np.allclose(floor.pos, [0, 0, 0]):
         raise ValueError("terrain source floor must be unrotated at the world origin")
-    if any(g.type == mujoco.mjtGeom.mjGEOM_PLANE and g.name != "floor" for g in spec.geoms):
+    if any(g.type == mujoco.mjtGeom.mjGEOM_PLANE and g.name != floor.name for g in spec.geoms):
         raise ValueError("terrain source must not contain additional plane geoms")
     config = realization.config
     spec.add_hfield(
@@ -488,6 +488,16 @@ def build_terrain_model(model_path: str | PathLike[str] | mujoco.MjSpec, realiza
     return model
 
 
+def terrain_floor_id(model: Any) -> int:
+    """The registered animals use floor or ground for the sole static course surface."""
+    import mujoco
+
+    geom_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+    if geom_id < 0:
+        geom_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "ground")
+    return int(geom_id)
+
+
 def apply_terrain(model: Any, realization: TerrainRealization, data: Any = None) -> None:
     """Replace samples in an existing terrain model without recompilation.
 
@@ -500,7 +510,7 @@ def apply_terrain(model: Any, realization: TerrainRealization, data: Any = None)
     """
     import mujoco
 
-    geom_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+    geom_id = terrain_floor_id(model)
     hfield_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_HFIELD, _HFIELD_NAME)
     if geom_id < 0 or hfield_id < 0 or model.geom_type[geom_id] != mujoco.mjtGeom.mjGEOM_HFIELD:
         raise ValueError("model was not constructed with a behavioral terrain floor")

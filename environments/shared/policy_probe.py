@@ -128,7 +128,7 @@ _ROLLOUT_KEYS: tuple[str, ...] = (
     "rollout_mu_q50",
     "rollout_mu_q95",
 )
-#: The buffer's observations go through the policy this many rows at a time (the T. rex stance's 8,192 in one).
+#: The buffer's observations go through the policy this many rows at a time (the T. rex hold's 8,192 in one).
 ROLLOUT_CHUNK_ROWS = 16_384
 #: The bank's description in the file: a prior session's rows are kept only when it is equal.
 _BANK_KEYS: tuple[str, ...] = ("bank_labels", "bank_seeds", "bank_steps", "bank_ankle_offset", "bank_raw_obs")
@@ -156,7 +156,7 @@ def bank_horizon(stage_horizon: int, spec: Sequence[tuple[str, int, float, int]]
     return max(int(stage_horizon), max(int(step) for *_rest, step in spec) + 2)
 
 
-#: The env keyword that switches a stage's scheduled pushes on (the recovery stages'); 0 is off.
+#: The env keyword that switches a stage's scheduled pushes on (the recover stages'); 0 is off.
 PUSH_MULTIPLE_KWARG = "perturbation_capture_velocity_multiple"
 #: The env keyword that noises the observations of an env no trainer marked (observation_noise.py); False is off.
 OBSERVATION_NOISE_EVAL_KWARG = "observation_noise_eval"
@@ -165,9 +165,9 @@ OBSERVATION_NOISE_EVAL_KWARG = "observation_noise_eval"
 def bank_env_kwargs(env_kwargs: Mapping[str, Any], horizon: int) -> dict[str, Any]:
     """The bank env's keywords: the stage's own, at *horizon*, with any scheduled pushes and observation noise off.
 
-    A recovery stage pushes the animal on a schedule, and a push topples
+    A recover stage pushes the animal on a schedule, and a push topples
     the statue and the leans before their kept steps: on the T. rex
-    recovery stage at physics r11, 6 of the 10 rows were lost, every statue
+    recover stage at physics r11, 6 of the 10 rows were lost, every statue
     row among them (5 on r12).
     The bank is the unpushed statue and held leans on every stage.  With
     the multiple at 0 the env runs no push code and its reset draws exactly

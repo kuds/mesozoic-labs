@@ -449,7 +449,12 @@ SB3_INTERFACE_QUALNAMES: dict[ModelId, dict[str, str]] = {
         "sb3_action_mapping": "CompsognathusLongipesEnv._scale_action",
         "sb3_sensor_cache": "CompsognathusLongipesEnv._cache_ids",
     },
-    # On the species base, so a later anatomical Triceratops moves none of the robot's qualnames.
+    ModelId("triceratops_horridus", "anatomical"): {
+        "sb3_observation": "TriceratopsHorridusEnv._get_obs",
+        "sb3_action_mapping": "TriceratopsHorridusEnv._scale_action",
+        "sb3_sensor_cache": "TriceratopsHorridusAnatomicalEnv._cache_ids",
+    },
+    # The robot's policy interface remains on the original species base.
     ModelId("triceratops_horridus", "robot"): {
         "sb3_observation": "TriceratopsHorridusEnv._get_obs",
         "sb3_action_mapping": "TriceratopsHorridusEnv._scale_action",
@@ -477,7 +482,7 @@ def test_the_hashed_interface_methods_sit_where_note_19_put_them(model_id):
         recorded = {key: value["qualname"] for key, value in implementations.items() if key.startswith("sb3_")}
         assert recorded == SB3_INTERFACE_QUALNAMES[model_id]
         assert implementations["home_reset"]["sb3"]["qualname"] == "BaseDinoEnv.reset"
-        if model_id.species != "compsognathus_longipes":
+        if model_id.species != "compsognathus_longipes" and model_id != ModelId("triceratops_horridus", "anatomical"):
             assert {name.split(".")[0] for name in recorded.values()} == {f"{model_id.species_pascal}Env"}
     finally:
         env.close()

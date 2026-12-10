@@ -5,20 +5,20 @@ Each model (species, embodiment; decision D-D33) has a
 configs/<species>/<embodiment>/ directory with one TOML file per stage,
 named by its stage with no number, as the model's stage manifest
 (``stages.toml`` in the same directory) declares (tyrannosaurus_rex/anatomical:
-stance.toml, recovery.toml, locomotion.toml).
+hold.toml, recover.toml, locomote.toml).
 
 Each TOML file has up to six tables: [stage], [env], [commands], [ppo],
 [sac] and [curriculum].  A top-level ``extends`` key, before the first table
 header, inherits the listed tables from another stage of the same model, one
 level deep and never [curriculum]:
 
-    extends = { stage = "stance", tables = ["stage", "env", "ppo"] }
+    extends = { stage = "hold", tables = ["stage", "env", "ppo"] }
 
 The [commands] table makes the stage's body-relative command live (decision
 D-D60).  ``mode`` names the live command mode ("heading" or
 "heading_and_speed") and every other key is a
 ``direction_commands.DirectionCommandConfig`` field.  A stage without the
-table runs command_mode "none", and the stance never declares one:
+table runs command_mode "none", and the hold stage never declares one:
 
     [commands]
     mode = "heading_and_speed"
@@ -225,7 +225,7 @@ _CONFIGS_DIR = _REPO_ROOT / "configs"
 #: and the notebook), the report scripts and the recovery harnesses go
 #: through :func:`load_stage_config`; the only library code that opens a
 #: stage TOML itself reads the ``[env]`` of a stage that extends nothing
-#: (``stance_quality_baseline`` stance's, ``train_behaviors`` locomotion's),
+#: (``stance_quality_baseline`` hold's, ``train_behaviors`` locomote's),
 #: and ``stages.toml`` has its own reader in ``stage_manifest``.  Anything
 #: else is rejected rather than ignored: a misspelled ``[environment]`` used
 #: to load as an empty ``[env]`` and the stage silently trained on
@@ -251,13 +251,13 @@ _INHERITABLE_TABLES = ("stage", "env", "commands", "ppo", "sac")
 #: The [commands] key naming the live command mode; every other key is a
 #: ``DirectionCommandConfig`` field.
 COMMANDS_MODE_KEY = "mode"
-#: The stage that never declares [commands] (decision D-D60): stance runs
+#: The stage that never declares [commands] (decision D-D60): hold runs
 #: command_mode "none", which its six-heading certificate
 #: (``stance_report.heading_protocol_refusals``) and the mirror
-#: (``symmetry.mirror_env_state``) require, and which keeps the walk warm
+#: (``symmetry.mirror_env_state``) require, and which keeps the locomote warm
 #: start's command-free-parent rule (it zeroes the command columns of a
 #: parent whose fingerprint has no command section).
-COMMAND_FREE_STAGE_ID = "stance"
+COMMAND_FREE_STAGE_ID = "hold"
 #: The ``[curriculum]`` keys of the forward-velocity reward ramp
 #: (``curriculum.RewardRampCallback``), refused on a live stage: under a live
 #: command the cruise ramp (``[commands] cruise_ramp_*``, decision D-D62)
@@ -268,7 +268,7 @@ FORWARD_VELOCITY_RAMP_KEYS = ("ramp_start_value", "ramp_timesteps")
 def _stage_command_kwargs(path: Path, stage_id: "str | None", table: Any) -> dict[str, Any]:
     """The ``command_mode`` and ``command_config`` env kwargs a stage's ``[commands]`` table declares.
 
-    Refused, naming *path*: a table on the stance (:data:`COMMAND_FREE_STAGE_ID`);
+    Refused, naming *path*: a table on the hold stage (:data:`COMMAND_FREE_STAGE_ID`);
     a missing or non-live ``mode`` (a "none" stage declares no table); an
     unknown key; a value ``DirectionCommandConfig`` refuses; and the
     ``heading`` mode with a speed range or stops, which the env refuses too.
@@ -282,7 +282,7 @@ def _stage_command_kwargs(path: Path, stage_id: "str | None", table: Any) -> dic
     if stage_id == COMMAND_FREE_STAGE_ID:
         raise ValueError(
             f"{path}: the {COMMAND_FREE_STAGE_ID} declares no [commands] table: it runs command_mode "
-            '"none", which its six-heading certificate and the mirror require and which the walk warm '
+            '"none", which its six-heading certificate and the mirror require and which the locomote warm '
             "start's command-free-parent rule reads (decision D-D60)"
         )
     if not isinstance(table, dict):
@@ -317,7 +317,7 @@ def _resolved_stage_id(model_id: Any, stage: "int | str") -> "str | None":
     """*stage*'s id in *model_id*'s manifest; else the legacy id of an integer *stage*, a string *stage* itself.
 
     The fallback serves a ``config_path`` load whose model or stage the
-    manifest does not resolve: the stance (legacy stage 1) is still named.
+    manifest does not resolve: the hold (legacy stage 1) is still named.
     """
     from .stage_manifest import LEGACY_STAGE_IDS, StageManifestError, load_stage_manifest
 
@@ -454,7 +454,7 @@ def load_stage_config(
             and artifacts keep their meaning; 3, the hunt, stays reserved and
             resolves to no stage since decision D-D59) or a semantic stage ID — any
             id the model's manifest declares, resolved through it.  Stages
-            without a legacy number — recovery, every open id — are
+            without a legacy number — recover, every open id — are
             reachable only by ID.
         config_path: Optional explicit path to a TOML file. Overrides
             automatic discovery when provided.  A file that ``extends``
@@ -590,7 +590,7 @@ def load_all_stages(model_id: ModelId) -> "dict[int | str, dict[str, Any]]":
     Returns:
         Dictionary keyed the way each stage is referenced: legacy stages by
         their historical number (1, 2, 3 — unchanged for every existing
-        consumer), stages without a numeric history (recovery) by their
+        consumer), stages without a numeric history (recover) by their
         semantic ID.  Iteration order is the manifest's curriculum order.
     """
     from .stage_manifest import load_stage_manifest
@@ -606,7 +606,7 @@ def load_all_stages(model_id: ModelId) -> "dict[int | str, dict[str, Any]]":
 def build_env(model_id: ModelId, stage: "int | str", **env_overrides: Any) -> Any:
     """Construct the stage's environment from its committed config.
 
-    The one construction path the report scripts and the frozen recovery
+    The one construction path the report scripts and the frozen recover
     gate share: every ``[env]`` key the stage TOML declares reaches the
     constructor, exactly as training builds the environment.  Keyword
     *env_overrides* replace individual ``[env]`` values for the diagnostics
@@ -618,7 +618,7 @@ def build_env(model_id: ModelId, stage: "int | str", **env_overrides: Any) -> An
     The built environment's compiled physics is compared with the current
     plant (``validate_compiled_plant``): the per-process identity cache does
     not see environment code patched in a live process, so the envs the
-    recovery gate freezes and rolls are checked here, as training's are in
+    recover gate freezes and rolls are checked here, as training's are in
     ``make_env``.  The comparison with the committed manifest is left to the
     certifying callers, which each make their own ``current_plant_identity``
     call, so a diagnostic still runs while a plant edit awaits ``--write``.
@@ -676,7 +676,7 @@ def read_recorded_stage_config(stage_dir: str | Path) -> dict[str, Any] | None:
     :func:`~environments.shared.file_io.read_json_object` reads it; NaN is
     accepted, as the writer writes it.  Callers that must refuse a bad record
     read the file themselves: :func:`record_stage_duration`, the result-bundle
-    writer, audit, evidence and ancestor readers, the recovery-gate identity
+    writer, audit, evidence and ancestor readers, the recover-gate identity
     check, the stage-results builder and the backfill and widen tools.
     """
     return read_json_object(Path(stage_dir) / STAGE_CONFIG_FILENAME)

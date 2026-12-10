@@ -96,7 +96,7 @@ def _write_csv(path: Path, rows: list[dict], columns: list[str] | None = None) -
 def _stage(tmp_path: Path, *, saturated: list[int] | None = None, name: str = "run_a") -> Path:
     """A stage directory of 10-episode evaluations; evaluation k has ``saturated[k]`` saturation-flagged episodes."""
     saturated = saturated if saturated is not None else [0, 6, 7, 0]
-    stage = tmp_path / "runs" / name / "01_stance"
+    stage = tmp_path / "runs" / name / "01_hold"
     rows = []
     for evaluation, count in enumerate(saturated):
         for episode in range(10):
@@ -206,7 +206,7 @@ class TestReductions:
         assert run.training["window_end"].tolist() == [9000] and run.last_step == 9000
 
     def test_full_horizon_falls_back_to_cause(self, tmp_path):
-        stage = tmp_path / "cause_only" / "01_stance"
+        stage = tmp_path / "cause_only" / "01_hold"
         rows = [
             {"timesteps": STEP, "cause": cause, "r_foot_cop_fore_aft": value, "l_foot_cop_fore_aft": 0.0}
             for cause, value in [("truncated", 0.2), ("truncated", 0.4), ("nosedive", 0.9)]
@@ -217,7 +217,7 @@ class TestReductions:
         assert run.column("r_foot_cop_fore_aft").tolist() == pytest.approx([0.3])  # the fall left out
 
     def test_clean_and_saturated_count_the_judged_episodes_only(self, tmp_path):
-        stage = tmp_path / "judged" / "01_stance"
+        stage = tmp_path / "judged" / "01_hold"
         rows = [
             _episode(0, 0),
             _episode(0, 1, saturated=True),
@@ -702,7 +702,7 @@ class TestRolloutShares:
 
 class TestTolerance:
     def test_missing_columns_are_absent_series(self, tmp_path):
-        stage = tmp_path / "bare" / "01_stance"
+        stage = tmp_path / "bare" / "01_hold"
         rows = [
             {"evaluation": e, "timesteps": (e + 1) * STEP, "episode": i, "return": 1.0}
             for e in range(2)
@@ -719,7 +719,7 @@ class TestTolerance:
         assert th.STAGE_CONFIG_FILENAME in run.absent and th.TRAIN_EPISODES_FILENAME in run.absent
 
     def test_missing_files_render(self, tmp_path):
-        stage = tmp_path / "empty" / "01_stance"
+        stage = tmp_path / "empty" / "01_hold"
         stage.mkdir(parents=True)
         run = th.load_run_history(stage, read_std=False)
         assert not run.steps.size and run.training is None and run.errors == []
@@ -806,7 +806,7 @@ class TestPolicyStd:
         model = ModelId("tyrannosaurus_rex", "anatomical")
         manifest = read_json_object(REPOSITORY_ROOT / "configs" / "plant_manifest.generated.json")
         physics = manifest["plants"]["tyrannosaurus_rex"]["anatomical"]["physics"]
-        stage = tmp_path / "plant" / "01_stance"
+        stage = tmp_path / "plant" / "01_hold"
         stage.mkdir(parents=True)
         assert th.plant_check(stage, model)["status"] == "unchecked"
         identity = {"physics_sha256": physics["sha256"], "physics_revision": physics["revision"]}
@@ -1283,7 +1283,7 @@ class TestRefusal:
 
     def test_the_provenance_ancestor_is_the_run(self, tmp_path):
         run_dir = tmp_path / "drive" / "run_x"
-        stage = run_dir / "nested" / "01_stance"
+        stage = run_dir / "nested" / "01_hold"
         stage.mkdir(parents=True)
         (run_dir / "provenance.json").write_text("{}", encoding="utf-8")
         assert script.refusal(run_dir / "elsewhere", [stage]) is not None
@@ -1872,7 +1872,7 @@ class TestObsNormalization:
         assert any("no VecNormalize pickle" in text.get_text() for text in empty.axes[0].texts)
 
 
-#: The gait ledger's columns (``gait.body_telemetry``) a T. rex locomotion ledger writes beside :data:`COLUMNS`.
+#: The gait ledger's columns (``gait.body_telemetry``) a T. rex locomote-stage ledger writes beside :data:`COLUMNS`.
 GAIT = [
     "window_yaw_change_signed_deg",
     "window_displacement_lateral_m",
@@ -1890,8 +1890,8 @@ GAIT = [
 def _gait_stage(
     tmp_path: Path,
     *,
-    name: str = "walk",
-    stage_name: str | None = "locomotion",
+    name: str = "locomote",
+    stage_name: str | None = "locomote",
     species: str = "tyrannosaurus_rex",
     fell: tuple[tuple[int, int], ...] = ((7, 9),),
     split: bool = False,
@@ -1915,7 +1915,7 @@ def _gait_stage(
     *fell*: (evaluation, episode) pairs that end early, written with a -100 deg yaw that no aggregate may read.
     *omit*: columns not written; *nan_columns*: nan on every episode.
     """
-    stage = tmp_path / "runs" / name / "03_locomotion"
+    stage = tmp_path / "runs" / name / "03_locomote"
     rows = []
     for evaluation in range(8):
         for episode in range(10):
@@ -1985,7 +1985,7 @@ class TestGaitLedger:
     def test_the_block_pools_the_last_evaluations_full_horizon_episodes(self, tmp_path):
         run = th.load_run_history(_gait_stage(tmp_path), read_std=False)
         block = run.gait_ledger
-        assert block["computed"] is True and block["why"] is None and block["stage"] == "locomotion"
+        assert block["computed"] is True and block["why"] is None and block["stage"] == "locomote"
         window = block["window"]
         assert window["evaluations"] == th.GAIT_LEDGER_EVALUATIONS == 6
         assert (window["from_timesteps"], window["to_timesteps"]) == (3 * STEP, 8 * STEP)
@@ -2142,17 +2142,17 @@ class TestGaitLedger:
         assert block["lines"][-1] == f"not computed: {block['why']}"
         figure = th._gait_ledger_figure(th._make_context([run], marks=[], smooth=5), title="t", dpi=30, width=12.0)
         assert any("not computed: no full-horizon" in t.get_text() for t in figure.axes[1].texts)
-        empty = tmp_path / "empty" / "03_locomotion"
+        empty = tmp_path / "empty" / "03_locomote"
         empty.mkdir(parents=True)
         nothing = th.load_run_history(empty, read_std=False)
         assert th.run_record(nothing, [])["gait_ledger"]["why"] == "no evaluation recorded (no eval_episodes.csv)"
         assert not any(error.startswith("gait ledger") for error in nothing.errors)
 
     def test_flags_are_evaluated_on_a_walking_stage_only_and_say_where_their_bars_were_set(self, tmp_path):
-        stance = th.load_run_history(_gait_stage(tmp_path, name="stand", stage_name="stance"), read_std=False)
-        block = stance.gait_ledger
+        hold = th.load_run_history(_gait_stage(tmp_path, name="hold", stage_name="hold"), read_std=False)
+        block = hold.gait_ledger
         assert block["flags_evaluated"] is False and block["flags"] == [] and block["metrics"]
-        assert "this stage is 'stance'" in block["flags_why"]
+        assert "this stage is 'hold'" in block["flags_why"]
         assert any(line.startswith("Flags not evaluated:") for line in block["lines"])
         assert any("magnitude includes target steering" in line for line in block["lines"])
         other = th.load_run_history(

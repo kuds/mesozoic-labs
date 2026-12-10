@@ -84,7 +84,7 @@ _PARENT_KWARGS: dict[str, Any] = {
     "target_kl": None,
     "device": "cpu",
 }
-#: The child: another discount, as locomotion's 0.995 after the stance's 0.98.
+#: The child: another discount, as the locomote stage's 0.995 after the hold stage's 0.98.
 _CHILD_KWARGS: dict[str, Any] = {**_PARENT_KWARGS, "gamma": 0.995, "learning_rate": 5e-5}
 
 
@@ -348,7 +348,7 @@ def test_a_malformed_or_inconsistent_archive_is_refused(phase_zip, tmp_path):  #
             stage=2,
             algorithm="ppo",
             task_load_mode="initialize_next_stage",
-            parent_id="stance",
+            parent_id="hold",
             load_path=str(malformed),
         )
     # A record on a stock policy: the archive says one thing and its classes another.
@@ -379,7 +379,7 @@ def test_the_pre_flight_refuses_what_the_drop_cannot_serve(case, match, phase_zi
         "stage": 2,
         "algorithm": "ppo",
         "task_load_mode": "initialize_next_stage",
-        "parent_id": "stance",
+        "parent_id": "hold",
         "load_path": str(phase_zip),
     }
     assert _critic_phase_drop_record({}, **kwargs) == SPEC.record()
@@ -415,8 +415,8 @@ def test_a_refused_load_leaves_no_stage_directory(phase_zip, tmp_path):  # D8
 
 def test_the_command_column_neutralisation_reads_either_critic(phase_zip):  # D10
     """The drop still comes before the neutralisation; the neutralisation also serves a critic that keeps the phase
-    (a live walk warm-started from a phase stance under its own [ppo] critic_phase): it zeroes the command columns,
-    which the phase columns follow, and leaves the phase columns as they were."""
+    (a live locomote stage warm-started from a phase hold under its own [ppo] critic_phase): it zeroes the command
+    columns, which the phase columns follow, and leaves the phase columns as they were."""
     from environments.shared.policy_loading import neutralize_command_columns
 
     undropped = _load(phase_zip)
@@ -431,7 +431,7 @@ def test_the_command_column_neutralisation_reads_either_critic(phase_zip):  # D1
 
 
 @pytest.mark.parametrize("mode", ["resume_same_stage", "initialize_next_stage", "other"])
-@pytest.mark.parametrize("parent_id", [None, "stance"])
+@pytest.mark.parametrize("parent_id", [None, "hold"])
 @pytest.mark.parametrize("load_path", [None, "", "parent.zip"])
 def test_the_edge_rule_is_the_stage_entry_shaping_s(mode, parent_id, load_path):  # B1c
     from environments.shared.train_base import _load_crosses_edge, _stage_entry_shaping_callbacks
@@ -461,7 +461,8 @@ _ACTOR_INPUT = "mlp_extractor.policy_net.0.weight"
 
 def _equal_but_the_command(state: dict, parent: dict, name: str) -> bool:
     """*name* is the parent's bitwise, but for the command columns of the actor's first layer, which are zero: the
-    walk's command-blind warm start from a command-free stance (``policy_loading.neutralize_command_columns``)."""
+    locomote stage's command-blind warm start from a command-free hold
+    (``policy_loading.neutralize_command_columns``)."""
     if name != _ACTOR_INPUT:
         return bool(torch.equal(state[name], parent[name]))
     return bool(
@@ -476,7 +477,7 @@ def _tyrannosaurus_rex_configs() -> dict:
     for stage in (1, 2):
         configs[stage]["ppo_kwargs"].update(n_steps=64, batch_size=64, n_epochs=1)
     configs[1]["ppo_kwargs"]["critic_phase"] = True
-    # One seed per heading for the stance's end-of-training handoff choice (decision D-D80): a diagnostic key, in no
+    # One seed per heading for the hold stage's end-of-training handoff choice (decision D-D80): a diagnostic key, in no
     # gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
     configs[1]["curriculum_kwargs"]["stance_report_episodes"] = 1
     return configs
@@ -484,11 +485,11 @@ def _tyrannosaurus_rex_configs() -> dict:
 
 @pytest.fixture(scope="module")
 def phase_stance_parent(tmp_path_factory) -> Path:
-    """train_base.train on the real T. rex stance with the phase: one 64-step update, its final checkpoint."""
+    """train_base.train on the real T. rex hold with the phase: one 64-step update, its final checkpoint."""
     from environments.shared import train_base
     from environments.shared.species_registry import get_species_config
 
-    out = tmp_path_factory.mktemp("tyrannosaurus_rex") / "stance"
+    out = tmp_path_factory.mktemp("tyrannosaurus_rex") / "hold"
     train_base.train(
         get_species_config(TYRANNOSAURUS_REX),
         _tyrannosaurus_rex_configs(),
@@ -503,9 +504,9 @@ def phase_stance_parent(tmp_path_factory) -> Path:
 
 
 def test_the_trainer_drops_records_and_resumes_the_child_stock(phase_stance_parent, tmp_path, monkeypatch, capsys):
-    """train_base.train on the real T. rex stages: a stance with the phase, then locomotion warm-started from it
-    (the node's edge; locomotion declares no phase), then a same-stage resume of locomotion's periodic checkpoint
-    (D7, D9)."""
+    """train_base.train on the real T. rex stages: a hold with the phase, then locomote warm-started from it
+    (the node's edge; locomote declares no phase), then a same-stage resume of the locomote stage's periodic
+    checkpoint (D7, D9)."""
     from environments.shared import train_base
     from environments.shared.species_registry import get_species_config
 
@@ -532,7 +533,7 @@ def test_the_trainer_drops_records_and_resumes_the_child_stock(phase_stance_pare
         2,
         64,
         save_freq=64,
-        output_dir=str(tmp_path / "locomotion"),
+        output_dir=str(tmp_path / "locomote"),
         load_path=str(parent),
         task_load_mode="initialize_next_stage",
         **common,
@@ -542,9 +543,9 @@ def test_the_trainer_drops_records_and_resumes_the_child_stock(phase_stance_pare
     crosses_edge, state, policy_class = loaded[-1]
     assert crosses_edge is True and policy_class is ActorCriticPolicy
     # The actor right after the load is the parent's, bitwise, but for the command columns of its first layer: the
-    # T. rex walk runs a live command (decision D-D62) and the stance parent never did, so the warm start zeroes them
-    # (the order against that step is the test above); the critic keeps every weight but the phase columns and its
-    # own command columns, zeroed the same way.
+    # T. rex locomote stage runs a live command (decision D-D62) and the hold parent never did, so the warm start
+    # zeroes them (the order against that step is the test above); the critic keeps every weight but the phase
+    # columns and its own command columns, zeroed the same way.
     actor = [name for name in state if name.startswith(ACTOR)]
     assert actor and all(_equal_but_the_command(state, parent_policy, name) for name in actor)
     # The real T. rex observation is 59 wide (plant_versions note 24), so the critic's first layer reads 59 + 3.
@@ -555,9 +556,9 @@ def test_the_trainer_drops_records_and_resumes_the_child_stock(phase_stance_pare
         type(child) is PPO and type(child.policy) is ActorCriticPolicy and type(child.rollout_buffer) is RolloutBuffer
     )
 
-    run = json.loads((tmp_path / "locomotion" / "stage_config.json").read_text())["run"]
+    run = json.loads((tmp_path / "locomote" / "stage_config.json").read_text())["run"]
     assert run["critic_phase_dropped"] == record and run["load_mode"] == "initialize_next_stage"
-    with zipfile.ZipFile(tmp_path / "locomotion" / "models" / "stage2_final.zip") as archive:
+    with zipfile.ZipFile(tmp_path / "locomote" / "models" / "stage2_final.zip") as archive:
         data = json.loads(archive.read("data"))
     assert CP.CHECKPOINT_ATTRIBUTE not in data and "critic_phase_ppo" not in json.dumps(data)
     lineage = data["mesozoic_task_lineage"]
@@ -572,14 +573,14 @@ def test_the_trainer_drops_records_and_resumes_the_child_stock(phase_stance_pare
         2,
         64,
         save_freq=10**9,
-        output_dir=str(tmp_path / "locomotion"),
-        load_path=str(tmp_path / "locomotion" / "models" / "stage2_64_steps.zip"),
+        output_dir=str(tmp_path / "locomote"),
+        load_path=str(tmp_path / "locomote" / "models" / "stage2_64_steps.zip"),
         task_load_mode="resume_same_stage",
         **common,
     )
     assert not [line for line in capsys.readouterr().out.splitlines() if line.startswith("Warm start:")]
     assert loaded[-1][0] is False and type(resumed.policy) is ActorCriticPolicy and resumed.num_timesteps == 128
-    run = json.loads((tmp_path / "locomotion" / "stage_config.json").read_text())["run"]
+    run = json.loads((tmp_path / "locomote" / "stage_config.json").read_text())["run"]
     assert run["critic_phase_dropped"] == record and run["load_mode"] == "initialize_next_stage"
     assert run["resume_load_path"].endswith("stage2_64_steps.zip")
 
@@ -611,7 +612,7 @@ def test_the_drop_and_the_log_std_reset_apply_at_the_same_warm_start(
         2,
         64,
         save_freq=10**9,
-        output_dir=str(tmp_path / "locomotion"),
+        output_dir=str(tmp_path / "locomote"),
         load_path=str(phase_stance_parent),
         task_load_mode="initialize_next_stage",
         **_TRAIN,
@@ -624,13 +625,13 @@ def test_the_drop_and_the_log_std_reset_apply_at_the_same_warm_start(
     for name in after_reset:
         if name.startswith(ACTOR) and name != "log_std":
             assert _equal_but_the_command(after_reset, parent_policy, name), name
-    run = json.loads((tmp_path / "locomotion" / "stage_config.json").read_text())["run"]
+    run = json.loads((tmp_path / "locomote" / "stage_config.json").read_text())["run"]
     assert run[WARM_START_LOG_STD_KEY] == -1.5 and run["critic_phase_dropped"]["settle_steps"] == 200
 
 
 # ---------------------------------------------------------------------------------------------------- compatibility
 def test_the_names_the_phase_critic_archives_depend_on_are_unchanged():  # L1
-    # As the phase-critic stance runs recorded them (written by the screen branch's code, 1dfe2327).
+    # As the phase-critic hold runs recorded them (written by the screen branch's code, 1dfe2327).
     assert CPP.__name__ == "environments.shared.critic_phase_ppo"
     for cls, name in (
         (CPP.CriticPhaseActorCriticPolicy, "CriticPhaseActorCriticPolicy"),
@@ -758,8 +759,8 @@ def test_the_re_phase_refuses_what_it_cannot_serve(phase_zip, tmp_path):  # R3
 
 @pytest.mark.parametrize("parent_phase", [True, False], ids=["phase-parent", "stock-parent"])
 def test_the_trainer_re_phases_records_and_resumes_the_child(parent_phase, tmp_path, capsys):  # R4
-    """train_base.train on the real T. rex stages: a stance with or without the phase, then locomotion WITH
-    ``[ppo] critic_phase`` warm-started from it across the edge (its discount is 0.995, the stance's 0.98): the
+    """train_base.train on the real T. rex stages: a hold with or without the phase, then locomote WITH
+    ``[ppo] critic_phase`` warm-started from it across the edge (its discount is 0.995, the hold stage's 0.98): the
     critic is re-phased, the run block and every checkpoint record it, and a same-stage resume keeps the record and
     re-phases nothing."""
     from environments.shared import train_base
@@ -770,7 +771,7 @@ def test_the_trainer_re_phases_records_and_resumes_the_child(parent_phase, tmp_p
     if not parent_phase:
         configs[1]["ppo_kwargs"].pop("critic_phase")
     configs[2]["ppo_kwargs"]["critic_phase"] = True
-    stance = tmp_path / "stance"
+    stance = tmp_path / "hold"
     train_base.train(species, configs, 1, 64, save_freq=10**9, output_dir=str(stance), **_TRAIN)
     parent = stance / "models" / "stage1_final.zip"
     parent_policy = load_from_zip_file(str(parent), device="cpu", load_data=False)[1]["policy"]
@@ -781,7 +782,7 @@ def test_the_trainer_re_phases_records_and_resumes_the_child(parent_phase, tmp_p
         2,
         64,
         save_freq=64,
-        output_dir=str(tmp_path / "locomotion"),
+        output_dir=str(tmp_path / "locomote"),
         load_path=str(parent),
         task_load_mode="initialize_next_stage",
         **_TRAIN,
@@ -798,11 +799,11 @@ def test_the_trainer_re_phases_records_and_resumes_the_child(parent_phase, tmp_p
         59,
         62,
     )
-    run = json.loads((tmp_path / "locomotion" / "stage_config.json").read_text())["run"]
+    run = json.loads((tmp_path / "locomote" / "stage_config.json").read_text())["run"]
     rephased = run["critic_phase_rephased"]
     assert rephased["schema"] == CPP.REPHASE_SCHEMA and rephased["phase"] == spec.record()
     assert (rephased["source"] is not None) is parent_phase and "critic_phase_dropped" not in run
-    with zipfile.ZipFile(tmp_path / "locomotion" / "models" / "stage2_final.zip") as archive:
+    with zipfile.ZipFile(tmp_path / "locomote" / "models" / "stage2_final.zip") as archive:
         data = json.loads(archive.read("data"))
     assert data[CP.CHECKPOINT_ATTRIBUTE] == spec.record()
     assert data["mesozoic_task_lineage"]["rephased_critic_phase"] == rephased
@@ -813,12 +814,12 @@ def test_the_trainer_re_phases_records_and_resumes_the_child(parent_phase, tmp_p
         2,
         64,
         save_freq=10**9,
-        output_dir=str(tmp_path / "locomotion"),
-        load_path=str(tmp_path / "locomotion" / "models" / "stage2_64_steps.zip"),
+        output_dir=str(tmp_path / "locomote"),
+        load_path=str(tmp_path / "locomote" / "models" / "stage2_64_steps.zip"),
         task_load_mode="resume_same_stage",
         **_TRAIN,
     )
     assert not [line for line in capsys.readouterr().out.splitlines() if line.startswith("Warm start:")]
     assert CPP.model_critic_phase(resumed) == spec and resumed.num_timesteps == 128
-    run = json.loads((tmp_path / "locomotion" / "stage_config.json").read_text())["run"]
+    run = json.loads((tmp_path / "locomote" / "stage_config.json").read_text())["run"]
     assert run["critic_phase_rephased"] == rephased and run["resume_load_path"].endswith("stage2_64_steps.zip")

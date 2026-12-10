@@ -134,7 +134,7 @@ class DibothrosuchusElaphrosEnv(BaseDinoEnv):
         # Read only by the retired MJX reward, which gated its alive bonus on
         # foot contact and paid a per-step grounded bonus; this env gets the
         # same effect from snout-contact and body-contact termination.  They
-        # are accepted and stored (stance.toml sets them, and
+        # are accepted and stored (hold.toml sets them, and
         # task_sha256 hashes them) but not read by _get_reward_info.
         foot_contact_weight: float = 0.0,
         foot_contact_gate: float = 0.0,

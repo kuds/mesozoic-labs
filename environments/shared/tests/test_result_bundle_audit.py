@@ -61,10 +61,10 @@ def test_a_stance_only_certified_run_is_partial_and_publishes_its_stance(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """Stand is a deliverable in its own right (schema v4, BEHAVIOR_RECIPES_PLAN §4.3).
+    """Hold is a deliverable in its own right (schema v4, BEHAVIOR_RECIPES_PLAN §4.3).
 
-    A run that certified only stance publishes it — summary.json, primary
-    deliverable ``1`` — as ``partial``: the target (walk, ``2``, the last
+    A run that certified only the hold stage publishes it — summary.json, primary
+    deliverable ``1`` — as ``partial``: the target (locomote, ``2``, the last
     advancing stage since decision D-D59 removed the hunt) is absent, so the
     bundle is never ``complete`` and stays writable for the chain's next
     node.  Before Phase A the same run was partial WITHOUT a summary.
@@ -102,7 +102,7 @@ def test_a_failed_trunk_publishes_nothing(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """A failed stance certifies nothing downstream: walk passed its own gate, but its
+    """A failed hold stage certifies nothing downstream: the locomote stage passed its own gate, but its
     chain runs through the failed root (plan invariant 5)."""
     run_dir = tmp_path / "failed-trunk"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
@@ -131,8 +131,8 @@ def test_a_walk_only_run_is_complete_when_targeted(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """A walk-only run writes a valid, COMPLETE bundle when walk was its target (invariant 5)."""
-    run_dir = tmp_path / "walk-only"
+    """A locomote-only run writes a valid, COMPLETE bundle when the locomote stage was its target (invariant 5)."""
+    run_dir = tmp_path / "locomote-only"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2))
 
     paths = _save(run_dir, stage_results, stage_configs, target_deliverable=2)
@@ -155,9 +155,9 @@ def test_a_walk_run_with_no_named_target_aims_at_walk(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """With no target named, the target is the last advancing stage, walk since decision D-D59 (it was the
-    hunt, so a run without one was partial): the stance-and-walk run is complete."""
-    run_dir = tmp_path / "walk-default-target"
+    """With no target named, the target is the last advancing stage, locomote since decision D-D59 (it was the
+    hunt, so a run without one was partial): the hold-and-locomote run is complete."""
+    run_dir = tmp_path / "locomote-default-target"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2))
 
     paths = _save(run_dir, stage_results, stage_configs)
@@ -210,18 +210,16 @@ def test_v1_manifest_species_bundle_rules_are_unchanged(
     shutil.copytree(VELOCIRAPTOR_MONGOLIENSIS.path(stage_manifest._CONFIGS_DIR), model_dir)
     (model_dir / "stages.toml").write_text(
         f'schema = "{STAGE_MANIFEST_SCHEMA_V1}"\n'
-        '[[stages]]\nid = "stance"\nconfig = "stance.toml"\nlegacy_number = 1\n'
-        '[[stages]]\nid = "locomotion"\nconfig = "locomotion.toml"\nlegacy_number = 2\n',
+        '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
+        '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n',
         encoding="utf-8",
     )
     monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
     manifest = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS)
-    assert manifest.schema == STAGE_MANIFEST_SCHEMA_V1 and [entry.id for entry in manifest.deliverables] == [
-        "locomotion"
-    ]
+    assert manifest.schema == STAGE_MANIFEST_SCHEMA_V1 and [entry.id for entry in manifest.deliverables] == ["locomote"]
 
-    # A passing stance-only run: partial WITHOUT a summary.
-    stance_dir = tmp_path / "stance-only"
+    # A passing hold-only run: partial WITHOUT a summary.
+    stance_dir = tmp_path / "hold-only"
     stance_only, stance_configs = _complete_bundle_inputs(stance_dir, algorithm="PPO", stage_refs=(1,))
     paths = _save(stance_dir, stance_only, stance_configs)
     assert "summary" not in paths
@@ -254,8 +252,8 @@ def test_a_reused_trunk_audits_through_the_ancestor_record(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """A run that reused a certified stance from another run (--trunk-from) publishes
-    walk: the ancestors/ record stands in for the stage it did not train,
+    """A run that reused a certified hold stage from another run (--trunk-from) publishes
+    the locomote stage: the ancestors/ record stands in for the stage it did not train,
     the lineage's parent_run_id binds to that record, and the audit verifies it."""
     run_dir = tmp_path / "child-run"
     stage_results, stage_configs = _reused_trunk_bundle_inputs(run_dir)
@@ -276,7 +274,7 @@ def test_a_reused_trunk_audits_through_the_ancestor_record(
     manifest = json.loads(paths["artifact_manifest"].read_text(encoding="utf-8"))
     assert manifest["status"] == "complete"
     listed = {entry["path"] for entry in manifest["files"]}
-    assert {"ancestors/stance/ancestor.json", "ancestors/stance/gate_verdict.json"} <= listed
+    assert {"ancestors/hold/ancestor.json", "ancestors/hold/gate_verdict.json"} <= listed
     report = audit_result_bundle(run_dir)
     assert report["status"] == "canonical-valid", report["errors"]
     assert report["lineage"]["2"]["parent_run_id"] == _TRUNK_RUN_ID
@@ -305,15 +303,15 @@ def test_a_stage_without_its_declared_parent_is_refused(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """Walk recorded without stance — neither trained here nor an ancestors/ record."""
-    run_dir = tmp_path / "orphan-walk"
+    """Locomote recorded without hold — neither trained here nor an ancestors/ record."""
+    run_dir = tmp_path / "orphan-locomote"
     stage_results, stage_configs = _reused_trunk_bundle_inputs(run_dir)
     import shutil
 
     shutil.rmtree(run_dir / "ancestors")
 
     with pytest.raises(ResultBundleError, match="contiguous curriculum prefix.*declared parent"):
-        _save(run_dir, stage_results, stage_configs, run_id="orphan-walk")
+        _save(run_dir, stage_results, stage_configs, run_id="orphan-locomote")
     assert not (run_dir / "summary.json").exists()
 
 
@@ -329,7 +327,7 @@ def test_provenance_ancestors_must_match_the_on_disk_records(
     # The on-disk record now names another run; the manifest is re-hashed
     # over it (as a rewrite would), so the disagreement with the provenance
     # is what the audit has to catch — not a stale hash.
-    record_path = run_dir / "ancestors" / "stance" / "ancestor.json"
+    record_path = run_dir / "ancestors" / "hold" / "ancestor.json"
     record = json.loads(record_path.read_text(encoding="utf-8"))
     record["parent_run_id"] = "some-other-run"
     record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -431,8 +429,8 @@ def test_failed_save_preserves_existing_complete_bundle_byte_for_byte(
     [
         # A failed root certifies nothing: failed, no summary.
         (1, "failed", None),
-        # A failed walk leaf publishes the certified trunk (plan invariant 5):
-        # the published model is stance's, never the failed leaf's.
+        # A failed locomote leaf publishes the certified trunk (plan invariant 5):
+        # the published model is the hold stage's, never the failed leaf's.
         (2, "partial", "1"),
     ],
 )
@@ -980,8 +978,8 @@ def test_replicates_of_a_deliverable_outside_the_published_chain_are_dropped(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """``discover_replicates_for_run`` scans every node the run directory holds a certifiable verdict for, and a
-    later session may publish a chain that leaves one of them out (stance + recovery over a run that also
-    certified walk): its key names a real deliverable with no record in this bundle, so it is dropped with a
+    later session may publish a chain that leaves one of them out (hold + recover over a run that also
+    certified locomote): its key names a real deliverable with no record in this bundle, so it is dropped with a
     logged reason — empty or not — while a key naming no deliverable of the species is still refused."""
     run_dir = tmp_path / "logs" / "velociraptor_mongoliensis" / "anatomical" / "ppo" / "20260901_120000"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1,))
@@ -1466,7 +1464,7 @@ def test_complete_bundle_in_position_prefixed_layout_audits_clean(
     die in preflight against the "complete" status. The required paths
     must resolve to whatever the run actually named its directories.
     """
-    layout = {1: "01_stance", 2: "02_locomotion"}
+    layout = {1: "01_hold", 2: "02_locomote"}
     run_dir = tmp_path / "sb3" / "ppo"
     paths, _, _ = _complete_bundle(run_dir, algorithm="PPO", backend="sb3", dirname=lambda stage: layout[stage])
     # The save's own final validate already passed, or paths would not
@@ -1485,7 +1483,7 @@ class TestAuditLoadLineageAcrossRuns:
         block = {
             "seed": 42,
             "n_envs": 4,
-            "load_path": "/elsewhere/trunk-run/01_stance/models/best_model",
+            "load_path": "/elsewhere/trunk-run/01_hold/models/best_model",
             "load_mode": "initialize_next_stage",
             "parent_task_sha256": "sha256:" + "1" * 64,
             "parent_checkpoint_sha256": self.PARENT_HASH,
@@ -1534,7 +1532,7 @@ def test_a_bundle_whose_stage_loaded_a_screen_checkpoint_is_never_a_result(
     tmp_path: Path, stable_provenance: None
 ) -> None:
     """The stance-landing decision of 2026-11-06, rule (d), through the audit's own stage-config loop: a stage whose run
-    block records that it resumed from an r10 T. rex stance screen run's checkpoint (stance7_r10LTSBpc_s42's
+    block records that it resumed from an r10 T. rex hold screen run's checkpoint (stance7_r10LTSBpc_s42's
     stage1_final.zip) is never a result, so the bundle writer, which audits before it writes the manifest, refuses it;
     the same bundle without that key is written and audits clean."""
     screen_final = "sha256:1c9d87c3d0f817b048de429bb80cdc89fcd2c83d5fbafd7f444af0b5474b9ff6"
@@ -1572,27 +1570,25 @@ def test_a_bundle_of_a_run_that_never_counts_is_never_a_result(
     assert any("this run is never a result" in error for error in errors), errors
 
 
-def test_a_stage_folder_named_with_a_retired_id_is_explained(
-    tmp_path: Path, stable_provenance: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_stage_folder_named_with_a_retired_id_is_explained(tmp_path: Path, stable_provenance: None) -> None:
     """Decision D-D82 (5): the audit of a bundle whose only folder for a stage is named with that stage's retired
     id says why the folder does not resolve, once: through the evidence check for a publishable bundle, through
     its own lookup of the stage's paths for one that is not.  Beside the live folder an old one is never named.
-    Synthetic names: no committed id moves."""
+    On the real D-D82 entry (``stance`` renamed ``hold``): stage 1's old folder is ``01_stance``."""
     from environments.shared import stage_manifest
 
     note = (
-        "stage 1: folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
-        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+        "stage 1: folder '01_stance' predates the rename of its stage id, so it does not resolve: 'stance' "
+        "was renamed to 'hold' (decision D-D82); results saved under a retired stage id are not migrated"
     )
+    assert stage_manifest.RETIRED_STAGE_IDS["stance"] == ("hold", "D-D82")
     run_dir = tmp_path / "run"
     _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
-    assert audit_result_bundle(run_dir)["errors"] == []
-    monkeypatch.setitem(stage_manifest.RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+    # The retired id in the real table leaves a bundle written under the live folder names clean.
     assert audit_result_bundle(run_dir)["errors"] == []
     # The bundle as it was written while the id was in use: its manifest lists the folder under the old name.  (A
     # manifest that does not verify is refused before any stage's paths are read, as today.)
-    (run_dir / "stage1").rename(run_dir / "01_old_stance")
+    (run_dir / "stage1").rename(run_dir / "01_stance")
     write_artifact_manifest(run_dir, status="complete")
     report = audit_result_bundle(run_dir)
     assert report["status"] == "canonical-conflict"
@@ -1604,8 +1600,8 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(
     assert "complete bundle is missing summary.json" in errors
     assert errors.count(note) == 1
     # The live folder back beside an empty old one: the stage resolves, and the old folder is not named.
-    (run_dir / "01_old_stance").rename(run_dir / "stage1")
-    (run_dir / "01_old_stance").mkdir()
+    (run_dir / "01_stance").rename(run_dir / "stage1")
+    (run_dir / "01_stance").mkdir()
     write_artifact_manifest(run_dir, status="complete")
     errors = audit_result_bundle(run_dir)["errors"]
     assert "complete bundle is missing summary.json" in errors

@@ -73,7 +73,7 @@ from environments.shared.recovery_evaluation import (
 #: as a model; the harness rolls no other).
 SCHEDULE_MODEL_ID = ModelId("tyrannosaurus_rex", "anatomical")
 
-#: §6.1 schedules.  "on" is the training distribution (recovery.toml);
+#: §6.1 schedules.  "on" is the training distribution (recover.toml);
 #: the off-distribution rows change exactly one thing each: the timing row
 #: its interval and jitter, the magnitude rows the push, to the newtons of
 #: :data:`MAGNITUDE_TARGETS_N`.
@@ -113,7 +113,7 @@ def multiple_for_force(env: Any, force_n: float, *, duration_s: float) -> float:
 def build_env(schedule: str, *, model_id: ModelId) -> Any:
     from environments.shared.species_registry import env_class
 
-    config = load_stage_config(model_id, "recovery")
+    config = load_stage_config(model_id, "recover")
     env_kwargs = dict(config["env_kwargs"])
     env_kwargs.update(SCHEDULES[schedule])
     if schedule in MAGNITUDE_TARGETS_N:

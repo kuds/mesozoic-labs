@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repeats the probe vectors (P stays unbiased). The option is off for every stage that does not declare the keys: such
   a stage trains as before, and the trainer never imports the module. The torch-free keys, validation and record are
   in `environments/shared/gain_penalty.py`.
+- The [SB3 training notebook](notebooks/sb3_training.ipynb) can train the full-size
+  `triceratops_horridus/anatomical` model using its 26 torque motors. The adult and 60 cm robot
+  have separate stance and walk configurations and checkpoint identities.
+
+- The [adult Triceratops review](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) compares the skull,
+  limbs and skin with identified specimens. Matched views and a continuous stand-to-walk replay accompany
+  the sustained stance, randomized starts, level walk and steering trials.
+
 - The [Dibothrosuchus review](docs/reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md) compares the model with the
   referred Yunnan skeleton, corrects the skull width, frontal ridges and cervical armor, and follows the neck and tail through
   a continuous stand-to-walk replay. Matched renders, measured foot contacts and separate speed and steering
@@ -3206,6 +3214,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, and its `zero_action_baseline.py` entry is deleted.
 
 ### Migration
+- **Runs from before the rename do not resume, re-enter or serve as a trunk; start a new run** (decision D-D82).
+  - Their folders (`01_stance`, `02_recovery`, `03_locomotion`, `ancestors/stance`) do not resolve; they are
+    explained, not read. Nothing on Drive is migrated.
+  - A frozen record or a saved hold gate report declaring `stance_quality…` or `recovery_quality/v1` is refused.
+  - Type `BEHAVIOR = "hold"`, `"recover"` or `"locomote"`, `--stage hold|recover|locomote`, `--target locomote`,
+    `--retrain-from locomote`, `--override hold.…`.
+  - Behavior runs write `mesozoic.behavior-run/v4`. The README's GIF is
+    `results/velociraptor_mongoliensis/anatomical/ppo/hold.gif`.
+  - Digest lines moved: 3 task (the recover stages), 10 gate, all 42 `stage_config_view`, all 99 behavior recipe and
+    both recovery calibration files. No plant, hyperparameter or behavior task digest moved.
 - **Four digest lines moved: the brachiosaurus and dibothrosuchus walks'
   `stage_config_view_sha256` (PPO and SAC)** (decision D-D65).
   `stage_config.json` records the curriculum, which loses
@@ -3864,19 +3882,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
-- **The Triceratops robot's stance trains with the gain penalty and home pull (2026-12-10).**
-  `configs/triceratops_horridus/robot/stance.toml` declares `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0`
-  under `[ppo]`; nothing else in its task, gate or recipe changes. The stance's PPO recipe digest moves (`b8d24d5c` ->
-  `5f6951b8`), and with it its PPO `stage_config_view_sha256` line in the digest snapshot (`f4da2f1e` -> `39fe9eb5`);
-  its task (`1a48efc9`), gate (`182fd039`) and SAC lines do not, and no other model or stage declares the keys. The
-  recipe was selected in sandbox experiments (simulation, exploratory): a five-arm screen to 1M steps on seeds 42 and
-  43, then this arm to 11M steps on the same two seeds, where both seeds would certify. Those policies stand almost
-  exactly like the zero-action statue, which passes every bar as well, and the robot's gate has no statue-relative bar
-  (D60). The statue caveat is measured twice: the zero-action statue scored by the same certificate passes 40/40 at
-  every heading, equal or better than the sandbox handoffs on every tight bar and on reward, and a 53,248-step
-  `QUICK_TEST` policy certified too. A Colab certification run is planned at a commit of this branch with the notebook
-  unchanged (D61). The design record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and the caveat,
-  and says that a resume must pin the same commit, not `main`.
+- **The Triceratops robot's hold trains with the gain penalty and home pull (2026-12-10).**
+  `configs/triceratops_horridus/robot/hold.toml` declares `gain_penalty_coef = 8.0` and `home_pull_coef = 80.0`
+  under `[ppo]`; nothing else in its task, gate or recipe changes. The hold's PPO recipe digest moves (`b8d24d5c` ->
+  `5f6951b8`), and with it its PPO `stage_config_view_sha256` line in the digest snapshot (`36dae51b` -> `a5c51dc9`);
+  its task (`1a48efc9`), gate (`7a128e9f`) and SAC lines do not, and no other model or stage declares the keys. The
+  recipe was selected in sandbox experiments on the stage before D-D82's rename (simulation, exploratory): a five-arm
+  screen to 1M steps on seeds 42 and 43, then this arm to 11M steps on the same two seeds, where both seeds would
+  certify. Those policies stand almost exactly like the zero-action statue, which passes every bar as well, and the
+  robot's gate has no statue-relative bar (D60). The statue caveat is measured twice: the zero-action statue scored by
+  the same certificate passes 40/40 at every heading, equal or better than the sandbox handoffs on reward and on every
+  bar but episode yaw change, and a 53,248-step `QUICK_TEST` policy certified too. A Colab certification run on seeds
+  45 and 46 is planned at the `main` commit that merges this change, with the notebook unchanged (D61). The design
+  record, `docs/TRICERATOPS_ROBOT_PORT_2026_11.md` §12, gives the evidence and the caveat, and says that a resume
+  must pin the same commit, not `main`.
+- **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
+  and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**
+  - **What changes together.** The recipe labels, the stage ids, the config files (`hold.toml`, `recover.toml`,
+    `locomote.toml`), every `warm_start_from`, `extends` and recipe `parent`, the species manifest's deliverables,
+    `stage_videos` and catalog metric keys (`hold_quality`, `recover_quality`, `hold_reward_rail`), the run folders
+    (`01_hold`, `02_recover`, `03_locomote`/`02_locomote`), the `ancestors/<id>/` records, the recover checkpoint
+    prefix (`recover_final.zip`), the gate kinds (`hold_quality/v1`, `/v2`, `hold_quality_heading/v1`,
+    `recover_quality/v1`; thresholds unchanged) and the display names ("Hold", "Recover", "Locomote"; "keeping its
+    heading" for "heading hold"). The `command_tracking/v1` profiles `walk` and `follow` keep their names.
+  - **Also renamed.** The behavior run manifest is `mesozoic.behavior-run/v4`, its `parent_behavior` and
+    `parent_stage` `locomote`. `results/velociraptor_mongoliensis/anatomical/ppo/stance.gif` is `hold.gif`, and the
+    root README's image follows it. The Dibothrosuchus review script
+    (`environments/dibothrosuchus_elaphros/scripts/review_trials.py`) builds its environments with the stage ids
+    `hold` and `locomote`, and R1's guard test allows its `stand` result key (the neutral standing trial in its
+    committed record, `data/review_trials.json`).
+  - **Old names.** They enter R1's tables, so each is refused naming its replacement, never aliased. `stand` and
+    `hunt` point to `hold` and `locomote` with their history. Legacy numbers stay with the stages
+    (`LEGACY_STAGE_IDS` = {1: `hold`, 2: `locomote`, 3: `behavior`}). The hold report
+    (`reporting/stance_report.py`) refuses a saved report recorded under a renamed gate kind (decision D-D82 (6): no
+    reader for both names).
+  - **Notebooks.** The SB3 notebook's `BEHAVIOR` defaults to `"hold"` (dropdown `hold`, `recover`, `locomote`). Its
+    RESUME cell, chain loop and manual node, the re-entry preflight (`result_bundle.refuse_pre_rename_run`) and the
+    Drive summary explain a folder named with a retired id.
+  - **Scripts.** The Compsognathus PPO probe reads a baseline from before the rename at its `stance.toml`.
+    `warm_start_noise_scan`'s `--walk-stage` flag and `WALK_RECIPE` constant keep their names until R4; their values
+    are `locomote`.
+  - **Words.** The living docs and READMEs, the website's docs and source, the notebooks, config comments, library
+    docstrings, comments and messages, and test docstrings and comments say hold, recover and locomote for the
+    behaviors, their stages and their gates. "Stance" in the gait and posture senses, "walk" as a verb and the
+    `walk` and `follow` profiles, "recovery" as the measured event, the identifiers R3 and R4 rename, and dated
+    records keep their words.
+  - **Regenerated.** Both Compsognathus recovery calibrations are restamped with a recorded reason, not re-measured.
+    The digest snapshot and the species catalog are regenerated.
+  - **Records.** Dated documents keep the old names. Links in them to renamed files resolve at `d847cc7`, the tree
+    the rename is applied to (`docs/README.md` lists the seven). NEXT_STEPS says to start a new run. D-D38, D-D59
+    and D-D82 are amended, and the active plans carry a dated note.
 - **Old behaviour names will be refused naming their replacements: the refusal
   machinery for the rename (decision D-D82, PR R1 of four).** Nothing is
   renamed yet and no name in use is refused: the new tables are empty of the

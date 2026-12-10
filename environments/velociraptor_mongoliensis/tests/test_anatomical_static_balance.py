@@ -321,7 +321,7 @@ class TestHomeKeyframeStance:
         """The servoed joints' springs are a declared compliance, not the support.
 
         With the hip, knee and ankle springs deleted the servos still hold the full horizon
-        (noise-free here; 40/40 seeds 3042-3081 at the stance's reset noise, stage 1 of the
+        (noise-free here; 40/40 seeds 3042-3081 at the hold stage's reset noise, stage 1 of the
         life-size port); on the r2 plant the same edit fell onto its tail at step 111.  The
         passive digits keep theirs: a passive toe's spring is its only support, as on the
         T-Rex (r4 deleted its servoed toes' springs too).
@@ -380,7 +380,7 @@ class TestSickleClawClearsTheFloor:
     and the shared reset's ground settle (``_root_subtree_geoms``, the colliding geoms) never
     reads it.  Its geometry still has to clear the floor, or the rendered claw would sink into it:
     digit II hinges passively on its spring and the claw is a bounded 4 N.m servo, so their whole
-    joint ranges are swept here (measured: the claw 3.30 mm clear at worst), and the stance's noisy
+    joint ranges are swept here (measured: the claw 3.30 mm clear at worst), and the hold stage's noisy
     reset (0.05, uniform on every non-root joint, the passive digits included) keeps it 16.9 mm
     clear on seeds 3042-3241.
     """
@@ -405,7 +405,7 @@ class TestSickleClawClearsTheFloor:
         from environments.shared.config import load_stage_config
         from environments.shared.model_id import ModelId
 
-        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")["env_kwargs"]
+        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")["env_kwargs"]
         env = VelociraptorMongoliensisAnatomicalEnv(**kwargs)
         try:
             claws = {int(env.model.geom(f"{side}_toe_d2_ungual").id) for side in ("r", "l")}

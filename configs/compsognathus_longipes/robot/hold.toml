@@ -1,0 +1,114 @@
+# Experimental SB3 recipe informed by the current Tyrannosaurus Rex workflow.
+# See environments/compsognathus_longipes/TRAINING_RECIPE_REVIEW.md for evidence,
+# validation limits, and the next-run protocol. State observations are privileged.
+# recover.toml extends this file's [stage], [env], [ppo] and [sac] (its
+# `extends` key): an [env] or [sac] edit here, or a [ppo] edit other than
+# ent_coef_decay_timesteps (which recover sets itself), also moves the
+# recover stage's task or hyperparameter digests, and an [env] edit makes
+# its recovery calibration refuse until recalibrated.
+[stage]
+name = "hold"
+description = "Hold an upright stance with foot support"
+
+[env]
+frame_skip = 10
+max_episode_steps = 1000
+reset_noise_scale = 0.01
+forward_vel_max = 0.15
+fall_penalty = -25.0
+energy_penalty_weight = 0.02
+smoothness_weight = 0.02
+spin_penalty_weight = 0.02
+# lateral_penalty_weight and heading_weight read the episode's reference heading, the spawn's
+# own forward (BaseDinoEnv.reset). Until the target left the scene they read the bearing to a
+# target spawned 0.8-1.2 m ahead with no lateral offset:
+# within 3.4e-4 rad of the same axis on this plant, which spawns facing +x with its root
+# 16 mm ahead of the origin and 0.3 mm to its right.
+lateral_penalty_weight = 0.1
+max_tilt_angle = 0.7
+forward_vel_weight = 0.0
+alive_bonus = 1.0
+posture_weight = 1.0
+height_weight = 1.0
+home_pose_weight = 0.15
+drift_penalty_weight = 0.5
+heading_weight = 0.0
+gait_symmetry_weight = 0.0
+
+[ppo]
+learning_rate = 0.00003
+learning_rate_end = 0.00001
+lr_schedule = "linear"
+n_steps = 1024
+batch_size = 64
+n_epochs = 5
+gamma = 0.99
+gae_lambda = 0.95
+clip_range = 0.2
+ent_coef = 0.005
+ent_coef_end = 0.0
+ent_coef_decay_timesteps = 7000000
+target_kl = 0.03
+max_grad_norm = 0.5
+
+[ppo.policy_kwargs]
+net_arch = [128, 128]
+log_std_init = -2.0
+
+[sac]
+learning_rate = 0.0003
+buffer_size = 100000
+learning_starts = 1000
+batch_size = 128
+tau = 0.005
+gamma = 0.99
+train_freq = 4
+gradient_steps = 1
+ent_coef = "auto"
+
+[sac.policy_kwargs]
+net_arch = [128, 128]
+
+[curriculum]
+gate_schema_version = 1
+gate_kind = "hold_quality/v1"
+# Shared PPO/SAC ceiling, chosen from Tyrannosaurus Rex PPO evidence; neither
+# Compsognathus algorithm has a measured convergence budget yet.
+timesteps = 11000000
+# 60% of the shared 3,000-point hold ceiling. Uses the anatomical embodiment's
+# baseline-relative target; the robot's baseline and learned performance must
+# still be evaluated separately. Foot support and survival remain required.
+min_avg_reward = 1800.0
+# Mechanical hold criteria follow configs/tyrannosaurus_rex/anatomical/hold.toml. The reward rail
+# above remains species-specific because the reward functions differ.
+min_full_horizon_fraction = 0.95
+max_unsupported_duty = 0.02
+max_unsupported_duty_ucb = 0.02
+# Same 20% settling prefix as T-Rex: 200 of 1,000 steps. At 50 Hz this is
+# 4 seconds, leaving 16 seconds of duty measurement in the 20-second episode.
+settle_steps = 200
+min_eval_episodes = 40
+required_consecutive = 3
+# Deliberately omit a collapse floor: the shared detector stays unarmed until
+# this plant has a learning history to calibrate it. Baseline reporting is advisory.
+
+# REPORT ONLY (D-D27). After the gate report, re-roll the policy and the
+# zero-action statue on 8 seeds with the spawn turned about vertical by each
+# offset -- the animal alone, and with the episode's reference heading turned
+# too -- beside an unturned control, and write
+# stance_heading_probe.{txt,json}. The hold stage always spawns facing +x.
+# Until policy interface r4 the observation carried heading through the
+# world-frame pelvis quaternion, pelvis velocity and target direction, so no
+# criterion saw a hold policy that read its heading; since r4 it is heading-free
+# (bipedal-heading-free/v1), and the probe measures what a turn still
+# changes: the contacts, and the lateral term on the animal-only rows, which
+# keep the unturned reference heading. The handoff tooling reads the probe: a
+# whole-scene row whose full-horizon fraction is below 0.95 is warned of,
+# without blocking, where the probe is written and wherever the hold is
+# handed on or reused, and a hold with none (a command-line curriculum run
+# rolls none) as unmeasured. Turned on by the maintainer's decision of
+# 2026-10-11, as configs/tyrannosaurus_rex/anatomical/hold.toml did until the six-heading
+# certificate replaced its probe (D-D32). The statue stands 8/8 on
+# every row, on each whole-scene row at the unturned control's reward
+# (2997.8, measured 2026-10-11). 18 panels of 8 episodes.
+stance_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0, 90.0]

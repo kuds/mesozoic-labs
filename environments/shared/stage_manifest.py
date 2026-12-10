@@ -1,8 +1,8 @@
 """Semantic stage identity: the per-model stage manifest, v2 (a DAG on ids).
 
 Why (STAGE1_SPLIT_PLAN §4, decided 2026-08-15): the T-Rex curriculum gains a
-real fourth stage — recovery — between stance and locomotion.  Renumbering
-(recovery becomes 2, locomotion 3, bite 4) would silently change what
+real fourth stage — recover — between hold and locomote.  Renumbering
+(recover becomes 2, locomote 3, bite 4) would silently change what
 "stage 2" and "stage 3" mean in every existing artifact, CSV, postmortem,
 and website page.  The manifest replaces renumbering with stable semantic
 IDs: a stage *is* its id, its display number is its position in the
@@ -11,8 +11,8 @@ is carried explicitly as a ``legacy_number``.
 
 The no-silent-renumbering guarantee, concretely: **an integer stage
 reference always means the legacy number**, never the manifest position.
-On the T-Rex, ``resolve(2)`` is locomotion today and stays locomotion after
-the manifest gives locomotion position 3; the recovery stage, having no
+On the T-Rex, ``resolve(2)`` is locomote today and stays locomote after
+the manifest gives locomote position 3; the recover stage, having no
 legacy number, is reachable only by its semantic ID.  New code should iterate
 ``manifest.stages`` in order (positions 1..N) instead of ``range(1, 4)``;
 old code and old artifacts keep meaning without translation.
@@ -28,17 +28,18 @@ are unchanged.  Each entry may declare three more keys:
   scratch.  "Earlier" is enforced at load, so list order is a topological
   order by construction and every in-order walker stays correct.
 * ``deliverable`` — this node's certified checkpoint is a published policy.
-* ``recipe`` — the behavior label the node belongs to (``stance`` /
-  ``recover`` / ``walk`` / ...).  A label resolves to its deepest
-  deliverable in manifest order.  On every committed manifest ``stance`` is
-  the stance node alone, ``recover`` the recovery node (stance -> recovery)
-  where a model has one (decision D-D35; before it the recovery node was
-  labelled ``stand`` too, so ``stand`` resolved to recovery on the T-Rex and
-  both Compsognathus models), and ``walk`` the locomotion node, where every
+* ``recipe`` — the behavior label the node belongs to (``hold`` /
+  ``recover`` / ``locomote`` / ...).  A label resolves to its deepest
+  deliverable in manifest order.  On every committed manifest ``hold`` is
+  the hold node alone, ``recover`` the recover node (hold -> recover)
+  where a model has one (decision D-D35; before it the recover node was
+  labelled ``stand`` too, so ``stand`` resolved to recover on the T-Rex and
+  both Compsognathus models), and ``locomote`` the locomote node, where every
   chain ends since the ``hunt`` nodes were removed (decision D-D59).  A
   label may equal a stage id only when it resolves to that stage, as
-  ``stance`` does (decision D-D38).  The stance node's label was ``stand``
-  until D-D38; a retired label (:data:`RETIRED_RECIPE_LABELS`: ``stand``,
+  ``hold`` does (decisions D-D38 and D-D82).  The hold node's label was
+  ``stand`` until D-D38 and ``stance`` until D-D82; a retired label
+  (:data:`RETIRED_RECIPE_LABELS`: ``stand``, ``stance`` and ``walk``,
   renamed, and ``hunt``, removed) does not resolve and is refused naming
   what to use instead, the rule for retired identifiers of decision D-D33.
   A retired stage id (:data:`RETIRED_STAGE_IDS`) is refused the same way
@@ -63,7 +64,7 @@ They coincide for the legacy trio only by coincidence.
 A v1 manifest reads bit-identically to before: the same entries and
 advancing trio, with ``warm_start_from`` derived as the previous advancing
 entry and ``deliverable`` set on the last advancing entry only
-(:func:`_derive_legacy_edges`).  Stance and walk become deliverables only
+(:func:`_derive_legacy_edges`).  Hold and locomote become deliverables only
 where a v2 file declares them.
 
 Every model (species, embodiment; decision D-D33) declares its manifest in
@@ -99,11 +100,11 @@ STAGE_MANIFEST_SCHEMAS = (STAGE_MANIFEST_SCHEMA_V1, STAGE_MANIFEST_SCHEMA_V2)
 #: old run directories still carry it.  The loader still accepts a
 #: ``behavior`` node with legacy number 3 under any label but ``hunt``, as the
 #: test ladder (``tests/ladder_helpers.py``) declares one.
-RESERVED_STAGE_IDS = ("stance", "recovery", "locomotion", "behavior")
+RESERVED_STAGE_IDS = ("hold", "recover", "locomote", "behavior")
 
 #: Semantic identity of the historical numeric stages, used to validate that
 #: a declared manifest's legacy claims agree with history.
-LEGACY_STAGE_IDS = {1: "stance", 2: "locomotion", 3: "behavior"}
+LEGACY_STAGE_IDS = {1: "hold", 2: "locomote", 3: "behavior"}
 
 #: The open id vocabulary.  Lower-case, digits and underscores, so an id is
 #: a valid file prefix, directory suffix and TOML bare key.
@@ -134,12 +135,15 @@ RETIRED_REMOVED = "removed"
 #: ``target`` and the species manifest's deliverables) and the loader (a
 #: manifest declaring one).  ``stand`` was renamed to ``stance`` (decision
 #: D-D38); ``hunt`` was removed with every hunt node, each of which
-#: warm-started from the walk (decision D-D59).  A replacement that is itself
+#: warm-started from the walk (decision D-D59); ``stance`` and ``walk`` were
+#: renamed to ``hold`` and ``locomote`` (decision D-D82).  A replacement that is itself
 #: retired is followed, so the pointer names the label in use and gives its
 #: history in one hop (decision D-D82 (5)).
 RETIRED_RECIPE_LABELS: "dict[str, tuple[str, str, str]]" = {
     "stand": ("stance", "D-D38", RETIRED_RENAMED),
     "hunt": ("walk", "D-D59", RETIRED_REMOVED),
+    "stance": ("hold", "D-D82", RETIRED_RENAMED),
+    "walk": ("locomote", "D-D82", RETIRED_RENAMED),
 }
 
 #: Stage ids retired by a decision: the old id, mapped to the id that replaced
@@ -152,10 +156,13 @@ RETIRED_RECIPE_LABELS: "dict[str, tuple[str, str, str]]" = {
 #: (:func:`refuse_retired_stage_id`), as do the entry points that take a stage
 #: id before they reach a manifest; a run folder or ``ancestors/<id>/`` record
 #: named with one is explained, never read (:func:`retired_stage_dir_message`,
-#: decision D-D82 (5)).  No id is retired yet: decision D-D82 retires
-#: ``stance``, ``locomotion`` and ``recovery`` (renamed ``hold``, ``locomote``
-#: and ``recover``) in the change that renames them.
-RETIRED_STAGE_IDS: "dict[str, tuple[str, str]]" = {}
+#: decision D-D82 (5)).  Decision D-D82 retired ``stance``, ``locomotion``
+#: and ``recovery``, renamed ``hold``, ``locomote`` and ``recover``.
+RETIRED_STAGE_IDS: "dict[str, tuple[str, str]]" = {
+    "stance": ("hold", "D-D82"),
+    "locomotion": ("locomote", "D-D82"),
+    "recovery": ("recover", "D-D82"),
+}
 
 #: One retirement of a chain: (retired name, replacement, decision, how).
 _Hop = tuple[str, str, str, str]
@@ -206,15 +213,15 @@ def _retirement_pointer(hops: "list[_Hop]") -> str:
 def retired_recipe_label_message(name: str) -> str:
     """The pointer a retired recipe label is refused with.
 
-    ``retired_recipe_label_message("stand")`` is ``"'stand' was renamed to
-    'stance' (decision D-D38); use 'stance'"`` and
-    ``retired_recipe_label_message("hunt")`` is ``"'hunt' was removed with
-    every node it labelled (decision D-D59); use 'walk', the behavior those
-    nodes were trained from"``.  A replacement that is retired too is
-    followed: were ``stance`` renamed to ``hold`` by decision D-D82, ``stand``
-    would read ``"'stand' was renamed to 'stance' (decision D-D38) and
-    'stance' to 'hold' (decision D-D82); use 'hold'"``.  *name* must be a key
-    of :data:`RETIRED_RECIPE_LABELS`.
+    ``retired_recipe_label_message("stance")`` is ``"'stance' was renamed to
+    'hold' (decision D-D82); use 'hold'"``.  A replacement that is retired
+    too is followed, so the pointer names the label in use with its
+    history: ``stand`` reads ``"'stand' was renamed to 'stance' (decision
+    D-D38) and 'stance' to 'hold' (decision D-D82); use 'hold'"`` and
+    ``hunt`` ``"'hunt' was removed with every node it labelled (decision
+    D-D59) and 'walk', the behavior those nodes were trained from, was
+    renamed to 'locomote' (decision D-D82); use 'locomote'"``.  *name*
+    must be a key of :data:`RETIRED_RECIPE_LABELS`.
     """
     return _retirement_pointer(_retirement_hops(RETIRED_RECIPE_LABELS, name))
 
@@ -326,14 +333,14 @@ class StageEntry:
 
     id: str
     #: 1-based order in the curriculum — the DISPLAY number.  For a model
-    #: with a recovery stage this diverges from legacy_number (locomotion is
+    #: with a recover stage this diverges from legacy_number (locomote is
     #: position 3, legacy 2); artifacts written by manifest-aware code carry
     #: the id, and integers in old artifacts resolve through legacy_number.
     position: int
     #: TOML file name under configs/<species>/<embodiment>/.
     config_file: str
     #: The integer this stage was known as before the manifest, or None for
-    #: stages (recovery) that never had a numeric identity.
+    #: stages (recover) that never had a numeric identity.
     legacy_number: int | None
     #: The id of the EARLIER entry this node initialises from
     #: (``initialize_next_stage``, lineage recorded), or None for a root.
@@ -350,7 +357,7 @@ class StageEntry:
         The one spelling writers use (load_all_stages keys, stage-result
         dicts, CSV cells): the legacy number where one exists — so every
         pre-manifest artifact and consumer keeps its meaning — and the
-        semantic id otherwise (recovery, and every open id).
+        semantic id otherwise (recover, and every open id).
         """
         return self.legacy_number if self.legacy_number is not None else self.id
 
@@ -359,7 +366,7 @@ class StageEntry:
         """The canonical serialized key: :attr:`reference` forced to a string.
 
         JSON object keys and CSV cells cannot hold integers, so ``2``
-        serializes as ``"2"`` and ``"recovery"`` as itself.  Readers accept
+        serializes as ``"2"`` and ``"recover"`` as itself.  Readers accept
         the wider vocabulary via :func:`resolve_stage_key`; writers emit
         only this spelling so two artifacts cannot name one stage two ways.
         """
@@ -402,7 +409,7 @@ class StageManifest:
                 return entry
         raise StageManifestError(
             f"{self._owner} has no stage with legacy number {number}; integer references resolve "
-            "through legacy numbers only (a stage without one, like recovery, must be named by ID)"
+            "through legacy numbers only (a stage without one, like recover, must be named by ID)"
         )
 
     def resolve(self, ref: "int | str") -> StageEntry:
@@ -430,7 +437,7 @@ class StageManifest:
         bundle/catalog migration 2026-08-23).  This is NOT the publication
         vocabulary — that is :attr:`deliverables` (manifest v2) — and the two
         coincide for the legacy trio only by coincidence (plan §4.2
-        "Curriculum manager", §7 risk 1).  Recovery and every open id are
+        "Curriculum manager", §7 risk 1).  Recover and every open id are
         non-advancing by construction: they are judged post-stage, and a
         future stage that is numbered-but-non-advancing or
         semantic-but-advancing must revisit this property, not work around
@@ -479,7 +486,7 @@ class StageManifest:
         its chain).  Otherwise *name* must be the id of a deliverable node.
         The label-before-id precedence is unambiguous because the loader
         accepts a label equal to a stage id only when it resolves to that
-        stage (``stance``, decision D-D38), so a label and an id never name
+        stage (``hold``, decisions D-D38 and D-D82), so a label and an id never name
         two nodes.  A retired label (:data:`RETIRED_RECIPE_LABELS`) is
         refused naming what to use instead, whatever the manifest declares,
         so a custom manifest's stage whose id is a retired label (no
@@ -538,7 +545,7 @@ def _derive_legacy_edges(entries: "list[StageEntry]") -> "list[StageEntry]":
 def _legacy_meaning(stage_id: "str | None") -> str:
     """What a legacy number means, for the loader's "a legacy claim must not rewrite history" refusal.
 
-    ``historically means 'locomotion'`` for an id never renamed, the text the
+    ``historically means 'behavior'`` for an id never renamed, the text the
     refusal has always had, and ``means 'hold' (named 'stance' before decision
     D-D82)`` for one renamed since: a legacy number stays with its stage
     through a rename (decision D-D82 (2)), so the message names the id in use
@@ -705,7 +712,7 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
     # resolve_behavior reads a name as a label first, so a label equal to a
     # stage id would shadow that id unless the label resolves to that very
     # stage: the deepest deliverable carrying it must be the node with that id
-    # (decision D-D38; ``stance`` on the stance node).  Then the label and the
+    # (decision D-D38; ``hold`` on the hold node).  Then the label and the
     # id name one node, and every other overlap is refused.
     labels = {entry.recipe for entry in entries if entry.recipe is not None}
     colliding: list[str] = []
@@ -742,10 +749,11 @@ def stage_display_name(ref: "int | str", configured_name: "str | None" = None) -
     """Readable stage name, including the historical ``balance`` alias.
 
     This formats presentation only. Stage references, directory names and
-    recipe labels keep their existing identities (``stance`` is both the
-    stance node's id and its recipe label, decision D-D38; ``recover``, where
-    a model has it, is the recovery node's label, whose chain is stance ->
-    recovery).
+    recipe labels keep their existing identities (``hold`` is both the
+    hold node's id and its recipe label, decisions D-D38 and D-D82;
+    ``recover``, where a model has it, is the recover node's id and label,
+    whose chain is hold -> recover).  An id decision D-D82 retired
+    (``stance``) is shown as recorded, never aliased.
     """
     if configured_name:
         name = configured_name
@@ -754,7 +762,7 @@ def stage_display_name(ref: "int | str", configured_name: "str | None" = None) -
     else:
         name = ref
     if name.casefold() == "balance":
-        name = "stance"
+        name = "hold"
     return name.replace("_", " ").title()
 
 
@@ -763,8 +771,8 @@ def stage_label(ref: "int | str") -> str:
 
     Legacy integers keep their historical ``stage{N}`` form so every
     existing path, artifact, and consumer stays valid; semantic ids are
-    their own label (a recovery run writes ``recovery_final.zip`` under a
-    ``recovery_*`` directory, never a fabricated number; an open id such as
+    their own label (a recover run writes ``recover_final.zip`` under
+    ``02_recover``, never a fabricated number; an open id such as
     ``follow_direction`` labels ``follow_direction_final.zip`` the same way).
 
     Model-free, so this validates SHAPE only (:data:`STAGE_ID_PATTERN`,
@@ -808,7 +816,7 @@ def stage_dirname(model_id: ModelId, ref: "int | str") -> str:
     """Stage DIRECTORY name for new run artifacts: ``{position:02d}_{id}``.
 
     Adopted 2026-08-20 (project decision): stage directories inside a run
-    are named ``01_stance``, ``02_recovery``, ``03_locomotion``,
+    are named ``01_hold``, ``02_recover``, ``03_locomote``,
     ``04_behavior`` so a run's folders sort in curriculum order and say
     what they trained.  An open id follows the same form
     (``05_follow_direction``).  Two rules keep this safe against the
@@ -822,8 +830,8 @@ def stage_dirname(model_id: ModelId, ref: "int | str") -> str:
       run directory is a snapshot); old runs keep their recorded layouts,
       and readers accept every generation (see
       ``stage_dir_candidates``). Deliberately NOT ``stage{position}``:
-      ``stage2`` already means locomotion to every pre-manifest artifact,
-      and a ``stage2_recovery`` directory would reintroduce through the
+      ``stage2`` already means locomote to every pre-manifest artifact,
+      and a ``stage2_recover`` directory would reintroduce through the
       filesystem exactly the renumbering hazard the manifest exists to
       prevent.
 
@@ -908,7 +916,7 @@ def stage_ref_from_dirname(name: str, *, model_id: "ModelId | None" = None) -> "
       nothing).
     * ``NN_{id}`` (:func:`stage_dirname`) -> the id's reference.  With no
       *model_id* only the :data:`RESERVED_STAGE_IDS` are recognised (a
-      numbered one as its legacy int, ``recovery`` as itself) — an
+      numbered one as its legacy int, ``recover`` as itself) — an
       ``NN_<word>`` directory on some path cannot claim to be a stage
       without a manifest to vouch for it (decision D-A12).  With *model_id*,
       any id that model's manifest declares (legacy int when numbered,
@@ -981,7 +989,7 @@ def _retired_stage_folder_message(shown: str, stage_id: str) -> str:
 def retired_stage_dir_message(name: str, *, within: "str | None" = None) -> "str | None":
     """Why a folder named with a retired stage id does not resolve, or None for any other name.
 
-    For ``01_stance`` once decision D-D82 retires ``stance`` it reads
+    For ``01_stance`` (decision D-D82 retired ``stance``) it reads
     ``"folder '01_stance' predates the rename of its stage id, so it does
     not resolve: 'stance' was renamed to 'hold' (decision D-D82); results
     saved under a retired stage id are not migrated"`` (decision D-D82 (5)).

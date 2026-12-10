@@ -2,7 +2,7 @@
 default; the SB3 classes are in :mod:`environments.shared.gain_penalty_ppo`).
 
 Why (sandbox experiments: simulation, exploratory; ``docs/TRICERATOPS_ROBOT_PORT_2026_11.md`` §12).  The Triceratops
-robot's stance policies learned to tap their feet, and the deterministic actor's state-to-action gain was seen to grow
+robot's hold policies learned to tap their feet, and the deterministic actor's state-to-action gain was seen to grow
 over training until the standing equilibrium went unstable; the cause is inferred, not tested.  The option adds two
 terms to each PPO minibatch loss, both of the actor's pre-clip mean action ``mu(s)`` on the normalised observations of
 the minibatch:

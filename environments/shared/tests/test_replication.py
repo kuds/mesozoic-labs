@@ -41,7 +41,7 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 RECIPE = {"learning_rate": 3e-4, "n_steps": 2048}
 RECIPE_DIGEST = hyperparameters_sha256({"ppo_kwargs": RECIPE, "curriculum_kwargs": STANCE_CURRICULUM}, "PPO")
 STANCE_GATE = gate_config_sha256(gate_config_view(STANCE_CURRICULUM))
-STANCE_ENTRY = load_stage_manifest(TYRANNOSAURUS_REX).by_id("stance")
+STANCE_ENTRY = load_stage_manifest(TYRANNOSAURUS_REX).by_id("hold")
 
 
 def _run(log_base: Path, name: str, **overrides: Any) -> Path:
@@ -84,7 +84,7 @@ def test_only_passed_same_recipe_distinct_seed_siblings_are_replicates(log_base:
     this_run = _run(log_base, "20260901_120000", seed=42)
     _run(log_base, "20260902_120000", seed=43)
     _run(log_base, "20260903_120000", seed=44, passed=False)
-    strip_gate_record(_run(log_base, "20260904_120000", seed=45) / "01_stance")
+    strip_gate_record(_run(log_base, "20260904_120000", seed=45) / "01_hold")
     _run(log_base, "20260905_120000", seed=46, hyperparameters={**RECIPE, "learning_rate": 1e-4})
     other_plant = make_plant_identity(
         species="tyrannosaurus_rex",
@@ -167,11 +167,11 @@ def test_two_siblings_of_one_seed_count_once(log_base: Path, caplog: Any) -> Non
 def test_a_malformed_sibling_is_skipped_with_a_logged_reason_never_raised(log_base: Path, caplog: Any) -> None:
     this_run = _run(log_base, "20260901_120000", seed=42)
     broken = _run(log_base, "20260902_120000", seed=43)
-    (broken / "01_stance" / "gate_verdict.json").write_text("{not json", encoding="utf-8")
+    (broken / "01_hold" / "gate_verdict.json").write_text("{not json", encoding="utf-8")
     unreadable_config = _run(log_base, "20260903_120000", seed=44)
-    (unreadable_config / "01_stance" / "stage_config.json").write_text("[]", encoding="utf-8")
+    (unreadable_config / "01_hold" / "stage_config.json").write_text("[]", encoding="utf-8")
     no_seed = _run(log_base, "20260904_120000", seed=45)
-    config_path = no_seed / "01_stance" / "stage_config.json"
+    config_path = no_seed / "01_hold" / "stage_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     del config["run"]["seed"]
     config_path.write_text(json.dumps(config) + "\n", encoding="utf-8")
@@ -187,7 +187,7 @@ def test_a_malformed_sibling_is_skipped_with_a_logged_reason_never_raised(log_ba
     assert any(
         "skipping 20260904_120000: its stage_config.json run block records no training seed" in m for m in messages
     )
-    assert any("skipping 20260905_120000: no stage directory for 'stance'" in message for message in messages)
+    assert any("skipping 20260905_120000: no stage directory for 'hold'" in message for message in messages)
 
 
 @pytest.mark.parametrize(
@@ -200,7 +200,7 @@ def test_a_sibling_recording_a_non_object_plant_identity_is_skipped_never_raised
     a logged reason (not an AttributeError out of ``PlantIdentity.from_mapping``)."""
     this_run = _run(log_base, "20260901_120000", seed=42)
     sibling = _run(log_base, "20260902_120000", seed=43)
-    config_path = sibling / "01_stance" / "stage_config.json"
+    config_path = sibling / "01_hold" / "stage_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     config["plant_identity"] = plant_value
     config_path.write_text(json.dumps(config) + "\n", encoding="utf-8")
@@ -256,7 +256,7 @@ def test_discover_replicates_for_run_skips_a_node_whose_own_verdict_lacks_gate_s
 ) -> None:
     """A pre-D-A22 node cannot match a gate it did not record: it counts this run alone until re-judged."""
     this_run = _run(log_base, "20260901_120000", seed=42)
-    strip_gate_record(this_run / "01_stance")
+    strip_gate_record(this_run / "01_hold")
     _run(log_base, "20260902_120000", seed=43)
 
     with caplog.at_level(logging.INFO, logger="environments.shared.replication"):
@@ -267,13 +267,13 @@ def test_discover_replicates_for_run_skips_a_node_whose_own_verdict_lacks_gate_s
 def test_discover_replicates_for_run_logs_a_node_without_a_readable_stage_config(log_base: Path, caplog: Any) -> None:
     """The counting run's own skip is logged too, so it is not mistaken for 'no replicates found'."""
     this_run = _run(log_base, "20260901_120000", seed=42)
-    (this_run / "01_stance" / "stage_config.json").write_text("[]", encoding="utf-8")
+    (this_run / "01_hold" / "stage_config.json").write_text("[]", encoding="utf-8")
     _run(log_base, "20260902_120000", seed=43)
 
     with caplog.at_level(logging.INFO, logger="environments.shared.replication"):
         assert discover_replicates_for_run(this_run, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant()) == {}
     assert any(
-        "'stance' has no readable stage_config.json, counting this run alone" in record.getMessage()
+        "'hold' has no readable stage_config.json, counting this run alone" in record.getMessage()
         for record in caplog.records
     )
 

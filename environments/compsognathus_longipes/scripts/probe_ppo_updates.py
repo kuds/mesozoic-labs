@@ -1,20 +1,22 @@
-"""Compare early PPO updates; this is not convergence or stance-gate evidence.
+"""Compare early PPO updates; this is not convergence or hold-gate evidence.
 
 python -m environments.compsognathus_longipes.scripts.probe_ppo_updates --output /tmp/compsognathus_longipes-probe
 
-Uses the current implementation for both arms. Only the original stance TOMLs
+Uses the current implementation for both arms. Only the original hold TOMLs
 come from the pinned baseline commit. Each arm preserves the production rollout,
 network, episode horizon, normalization, and complete learning-rate/entropy
 schedules, then stops on a rollout boundary. No checkpoints are written. The one
 departure: it runs without production's CommandIdentityCallback (decision
 D-D60), so the command slice's statistics are not held at mean 0 / variance 1.
-That is inert on the stance files it probes, whose command is always zero.
+That is inert on the hold files it probes, whose command is always zero.
 
-Both arms read each model's stance file at its decision D-D33 path,
-``configs/<species>/<embodiment>/stance.toml``, so the baseline ref must hold
-that layout; the recorded probe (``data/ppo_recipe_probe_v1.json``, baseline
+Both arms read each model's hold file at its decision D-D33 path,
+``configs/<species>/<embodiment>/hold.toml`` (``stance.toml`` before decision
+D-D82 renamed the stage: a baseline ref older than that rename is read at the
+old name, :func:`_baseline_config_bytes`), so the baseline ref must hold the
+D-D33 layout; the recorded probe (``data/ppo_recipe_probe_v1.json``, baseline
 ``BASELINE_REF``) predates it and is re-run from a checkout of ``f40c11d3``.
-A baseline stance file must also build with the current environment: every
+A baseline hold file must also build with the current environment: every
 ref before ``3d3ba61`` sets the prey and target arguments and
 ``reset_height_noise_scale``, which went with the prey (decision D-D59), so
 such a ref is refused before any arm trains (:func:`require_a_runnable_baseline`)
@@ -56,7 +58,7 @@ from environments.shared.train_base import (  # noqa: E402
 )
 
 BASELINE_REF = "21dfa4521b0822f0bee60be927893c2099c139c7"
-#: The last commit whose environment takes every ``[env]`` key a stance file before ``3d3ba61`` sets.
+#: The last commit whose environment takes every ``[env]`` key a hold file before ``3d3ba61`` sets.
 LAST_RUNNABLE_COMMIT = "e3cccca"
 N_ENVS = 4
 N_EVAL_EPISODES = 10
@@ -111,20 +113,41 @@ class BoundedProbePPO(PPO):
         self.update_records.append(metrics)
 
 
+#: The hold file's name before decision D-D82 renamed the stage (``hold.toml`` from then on): a baseline ref older
+#: than the rename holds the file only under this name.
+PRE_D_D82_STAGE_FILE = "stance.toml"
+
+
+def _baseline_config_bytes(model_id: ModelId, baseline_ref: str) -> bytes:
+    """The hold file at *baseline_ref*: ``hold.toml``, else ``stance.toml`` for a ref before decision D-D82.
+
+    Only the ``[env]``, ``[ppo]`` and budget of the file are read; the probe judges no gate, so a pre-rename file's
+    ``gate_kind`` (``stance_quality*``) is carried in the snapshot as recorded and never read.
+    """
+    model_dir = model_id.path(Path("configs"))
+    current = (model_dir / "hold.toml").as_posix()
+    try:
+        return subprocess.check_output(
+            ["git", "show", f"{baseline_ref}:{current}"], cwd=REPO_ROOT, stderr=subprocess.DEVNULL
+        )
+    except subprocess.CalledProcessError:
+        previous = (model_dir / PRE_D_D82_STAGE_FILE).as_posix()
+        return subprocess.check_output(["git", "show", f"{baseline_ref}:{previous}"], cwd=REPO_ROOT)
+
+
 def _load_arm_config(model_id: ModelId, arm: str, output: Path, baseline_ref: str) -> tuple[bytes, dict[str, Any]]:
-    """The arm's stance file (the baseline's from *baseline_ref*) and its loaded config, snapshotted under *output*."""
-    stage_relative = (model_id.path(Path("configs")) / "stance.toml").as_posix()
+    """The arm's hold file (the baseline's from *baseline_ref*) and its loaded config, snapshotted under *output*."""
     if arm == "baseline":
-        config_bytes = subprocess.check_output(["git", "show", f"{baseline_ref}:{stage_relative}"], cwd=REPO_ROOT)
+        config_bytes = _baseline_config_bytes(model_id, baseline_ref)
     else:
-        config_bytes = (REPO_ROOT / stage_relative).read_bytes()
+        config_bytes = (REPO_ROOT / model_id.path(Path("configs")) / "hold.toml").read_bytes()
     config_path = output / f"{model_id.species}_{model_id.embodiment}_{arm}.toml"
     config_path.write_bytes(config_bytes)
-    return config_bytes, load_stage_config(model_id, "stance", config_path=str(config_path))
+    return config_bytes, load_stage_config(model_id, "hold", config_path=str(config_path))
 
 
 def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
-    """Refuse, before any arm trains, a baseline whose stance ``[env]`` the current environment does not take."""
+    """Refuse, before any arm trains, a baseline whose hold ``[env]`` the current environment does not take."""
     refused: dict[str, list[str]] = {}
     for model_id in MODEL_IDS:
         _, config = _load_arm_config(model_id, "baseline", output, baseline_ref)
@@ -134,7 +157,7 @@ def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
             refused[str(model_id)] = names
     if refused:
         raise RuntimeError(
-            f"probe_ppo_updates cannot probe baseline {baseline_ref} on this checkout: its stance files set "
+            f"probe_ppo_updates cannot probe baseline {baseline_ref} on this checkout: its hold files set "
             f"{refused}, which this environment refuses (the prey and target arguments and "
             "reset_height_noise_scale went with the prey, decision D-D59). The environment last took them at "
             f"commit {LAST_RUNNABLE_COMMIT}; run the probe in a checkout of {LAST_RUNNABLE_COMMIT} or earlier "
@@ -145,14 +168,14 @@ def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
 
 def _run_arm(model_id: ModelId, arm: str, output: Path, baseline_ref: str, updates: int, seed: int) -> dict:
     config_bytes, config = _load_arm_config(model_id, arm, output, baseline_ref)
-    configs: dict[int | str, dict[str, Any]] = {"stance": config}
+    configs: dict[int | str, dict[str, Any]] = {"hold": config}
     horizon = config["curriculum_kwargs"]["timesteps"]
     budget = updates * N_ENVS * config["ppo_kwargs"]["n_steps"]
     if budget > horizon:
         raise ValueError(f"Probe budget {budget} exceeds {model_id} {arm} stage budget {horizon}")
     species_cfg = get_species_config(model_id)
     env = create_vec_env(
-        species_cfg, configs, "stance", N_ENVS, seed, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
+        species_cfg, configs, "hold", N_ENVS, seed, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
     )
     eval_env = None
     try:
@@ -168,7 +191,7 @@ def _run_arm(model_id: ModelId, arm: str, output: Path, baseline_ref: str, updat
         assert len(model.update_records) == updates
         assert all(record["policy_parameters_finite"] for record in model.update_records)
         eval_env = create_vec_env(
-            species_cfg, configs, "stance", 1, seed + 3000, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
+            species_cfg, configs, "hold", 1, seed + 3000, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
         )
         sync_envs_normalization(env, eval_env)
         eval_env.training = False
@@ -209,7 +232,7 @@ def main() -> None:
         "--output", type=Path, required=True, help="Directory for configuration snapshots and results.json"
     )
     parser.add_argument(
-        "--baseline-ref", default=BASELINE_REF, help="Git revision supplying only baseline stance TOMLs"
+        "--baseline-ref", default=BASELINE_REF, help="Git revision supplying only the baseline hold TOMLs"
     )
     parser.add_argument("--updates", type=_positive_int, default=8, help="Completed rollout/update cycles per arm")
     parser.add_argument(
@@ -249,7 +272,7 @@ def main() -> None:
             "approx_kl and clip_fraction are the SB3 train logger values: approx_kl covers the last attempted epoch, not a strict trust-region bound.",
             "target_kl can stop an epoch after observing a large KL; it does not guarantee KL stays below the target.",
             "epochs_counted measures attempted epochs, not fully completed epochs; these logs cannot rule out a late minibatch KL stop.",
-            "This short, single-seed probe diagnoses initial optimizer behavior; ten evaluation episodes are illustrative, not the stance certification panel.",
+            "This short, single-seed probe diagnoses initial optimizer behavior; ten evaluation episodes are illustrative, not the hold certification panel.",
             "No checkpoints or production configuration files are written.",
         ],
         "arms": [],

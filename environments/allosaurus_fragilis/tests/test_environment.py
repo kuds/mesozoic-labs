@@ -72,11 +72,12 @@ def test_observation_is_heading_free_and_targetless():
 
 
 def _forward_walk_kwargs():
-    """The forward walk before decision D-D62, under command_mode "none": the stance's [env] with the forward weight
-    and the 30 s horizon on, and no drift hold.  Its course ends the episode along the spawn heading; the committed
-    walk's live course (an event along the commanded heading) is tested in test_walk_command_mechanism.py."""
+    """The forward locomote stage before decision D-D62, under command_mode "none": the hold's [env] with the forward
+    weight and the 30 s horizon on, and no drift hold.  Its course ends the episode along the spawn heading; the
+    committed locomote stage's live course (an event along the commanded heading) is tested in
+    test_walk_command_mechanism.py."""
     return {
-        **load_stage_config(MODEL, "stance")["env_kwargs"],
+        **load_stage_config(MODEL, "hold")["env_kwargs"],
         "forward_vel_weight": 1.5,
         "drift_penalty_weight": 0.0,
         "max_episode_steps": 3000,
@@ -95,7 +96,7 @@ def _carry_along_course(env, along, lateral=0.0):
     mujoco.mj_forward(env.model, env.data)
 
 
-@pytest.mark.parametrize(("stage", "should_finish"), [("stance", False), ("forward_walk", True)])
+@pytest.mark.parametrize(("stage", "should_finish"), [("hold", False), ("forward_walk", True)])
 def test_course_end_only_ends_supported_walking(stage, should_finish):
     if stage == "forward_walk":
         kwargs = _forward_walk_kwargs()

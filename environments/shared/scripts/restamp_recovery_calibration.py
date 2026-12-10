@@ -39,7 +39,7 @@ of its date, e.g. ``compsognathus_robot``) found at the model's
 ``configs/<species>/<embodiment>/recovery_calibration.json``.  It refuses
 unless the recorded ``physics_sha256`` equals the model's current physics
 digest (the identity moved, the plant did not) and ``recovery_env_kwargs``
-equal the committed recovery ``[env]``, as a restamp does; then it writes
+equal the committed recover stage's ``[env]``, as a restamp does; then it writes
 schema v2 with ``species`` and ``embodiment``, the current plant identity
 (v2) and task hash, and the ``calibration_id`` renamed from
 ``<recorded species>-...`` to ``<species>-<embodiment>-...`` (an identifier
@@ -113,7 +113,7 @@ def restamp_recovery_calibration(
     model_id: ModelId,
     *,
     path: str | Path | None = None,
-    stage: str = "recovery",
+    stage: str = "recover",
     commit: str | None = None,
     reason: str = RESTAMP_REASON,
 ) -> bool:
@@ -220,7 +220,7 @@ def migrate_recovery_calibration_identity(
     *,
     reason: str,
     path: str | Path | None = None,
-    stage: str = "recovery",
+    stage: str = "recover",
     commit: str | None = None,
     repository_root: Path = _REPOSITORY_ROOT,
 ) -> bool:

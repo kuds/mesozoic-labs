@@ -45,7 +45,7 @@ from .recovery_gate import (
 #: ``embodiment`` (from the task fingerprint, v3).  A v1 resolution is refused.
 GATE_RESOLUTION_SCHEMA = "mesozoic.gate-resolution/v2"
 
-#: The one model whose recovery gate may still run on the historical legacy
+#: The one model whose recover gate may still run on the historical legacy
 #: judge (no ``evaluation_spec``): the anatomical T-Rex, which has no recovery
 #: calibration file.  Every other model needs a current frozen calibration.
 #: :mod:`environments.shared.harnesses.freeze_recovery_gate` reads the same
@@ -93,7 +93,7 @@ def build_gate_resolution(
         "schema": GATE_RESOLUTION_SCHEMA,
         "task_sha256": task_fingerprint["task_sha256"],
         "capability_spec": {
-            "gate_kind": "recovery_quality/v1",
+            "gate_kind": "recover_quality/v1",
             "min_recovery_success_lcb": thresholds.min_recovery_success_lcb,
             "recovery_t_recover_steps": thresholds.t_recover_steps,
             "recovery_dwell_steps": thresholds.dwell_steps,
@@ -323,7 +323,7 @@ def evaluate_recovery_gate_from_resolution(
 ):
     """The full W5 path: load the frozen resolution, pair, judge.
 
-    This is the only supported way to produce an advancing recovery-gate
+    This is the only supported way to produce an advancing recover-gate
     verdict: thresholds come from the frozen capability spec, the paired
     differences come from the frozen null manifest, and both absence and
     staleness have already blocked upstream.

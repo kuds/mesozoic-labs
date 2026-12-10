@@ -1,7 +1,7 @@
 """Backfill ``gate_verdict.json`` for a stage directory judged before Phase A.
 
 Decision D-A6 (BEHAVIOR_RECIPES_PLAN §4.2): a stage directory written before
-the per-node verdict record existed — the certified T-Rex stance run
+the per-node verdict record existed — the certified T-Rex hold run
 ``20260810_145546``, every sweep trial — carries its verdict only in the
 run-level ``collected_results.csv`` / ``summary.json``, so ancestor reuse
 (``--trunk-from``, the notebook's ``TRUNK_FROM``) refuses it with a reason
@@ -10,15 +10,15 @@ evidence the directory already holds, through the one shared judge
 ``reporting.gates.evaluate_stage_gate``, and writes it with
 ``judged_by = "backfill"``:
 
-* ``stance_quality/v1`` — from ``stance_gate_report.json`` (the same input
+* ``hold_quality/v1`` — from ``stance_gate_report.json`` (the same input
   ``generate_stage_artifacts`` certifies from), whose recorded ``thresholds``
   must state the gate being judged under: the judge reads the report's
   verdict off the panel it scored and re-derives nothing, so a report
   scored under other thresholds proves nothing about this gate and is
-  refused (a stance directory whose rail moved is re-judged through the
+  refused (a hold directory whose rail moved is re-judged through the
   notebook JUDGE branch / ``generate_stage_artifacts``, which measures a
   fresh panel under the current gate — never through ``--gate current``);
-* ``stance_quality/v2`` — from ``stance_gate_report.json`` too, and
+* ``hold_quality/v2`` — from ``stance_gate_report.json`` too, and
   refused (never written as a FAIL) unless the report is admissible for
   the judged block and the handoff picked now: scored by the v2 code
   (``scored_gate_kind``), under the judged block's thresholds over every v2
@@ -32,19 +32,19 @@ evidence the directory already holds, through the one shared judge
   missing report is a refusal, and so is one whose rows predate a metric a
   declared criterion reads (``StanceEpisodeMetrics`` fields added later,
   such as the pad's fore-aft centre of pressure): re-roll its panel;
-* ``stance_quality_heading/v1`` (the six-heading certificate, D-D32) --
+* ``hold_quality_heading/v1`` (the six-heading certificate, D-D32) --
   from ``stance_heading_report.json`` ONLY, refused (never written as a
   FAIL) unless the judge would admit it
   (``reporting.gates.stance_heading_report_refusals``: the v2 bindings plus
   protocol, grid, certification seeds, determinism, frozen normalization
   and gate digest, then the re-derivation from every (seed, heading) row).
-  A directory holding only a ``stance_quality/v2`` report is refused: a
+  A directory holding only a ``hold_quality/v2`` report is refused: a
   yaw-zero panel certifies nothing for this kind;
 * ``reward_and_length/v1`` — from the selected checkpoint's
   ``evaluation_selected.csv`` when its rows are hash-bound to the handoff
   checkpoint, else from ``evaluations.npz`` / ``metrics.json`` (the
   historical ``best_eval_*`` fallback the judge already accepts);
-* ``recovery_quality/v1`` — refused: the policy panel's per-seed successes
+* ``recover_quality/v1`` — refused: the policy panel's per-seed successes
   the frozen ``gate_resolution.json`` is paired against were never
   persisted, so there is no evidence to re-judge from (re-judge through
   the notebook chain, which rolls the panel);
@@ -55,7 +55,7 @@ evidence the directory already holds, through the one shared judge
 Every missing input is a refusal, never a default: a verdict re-derived
 from nothing would be exactly the pass-by-absence the record exists to
 prevent.  The verdict binds to the handoff pair ``select_handoff_checkpoint``
-picks NOW (robust_best_model, then best_model); the v1 stance report records
+picks NOW (robust_best_model, then best_model); the v1 hold report records
 no checkpoint path, so the tool cannot prove a v1 report scored that pair —
 it says so in the log (a v2 report records the digests, and is refused
 unless they are the pair's).  An existing verdict is never overwritten
@@ -77,9 +77,9 @@ re-judge-after-a-threshold-edit path for a directory that was never
 re-judged through the notebook, and digests that one.  Either way the
 verdict's ``gate`` names the block used, and either way the evidence must
 be re-scorable under that block: ``reward_and_length/v1`` is (the episode
-rows are re-aggregated), a stance report is not (see above).  Pre-D-A22
+rows are re-aggregated), a hold report is not (see above).  Pre-D-A22
 verdicts carry no ``gate_sha256`` and are refused by reuse rule 7;
-``--force`` re-derives them.  Recovery stays refused, so a recovery
+``--force`` re-derives them.  The recover gate stays refused, so a recover
 threshold edit forces a notebook re-roll of the node.
 
 Decision D-D33: the verdict names the model ``stage_config.json`` records.
@@ -119,7 +119,7 @@ SELECTED_EVIDENCE_CSV = "evaluation_selected.csv"
 GATE_SOURCES = ("recorded", "current")
 
 #: The thresholds ``reporting.stance_report`` records the panel was scored
-#: under.  A stance verdict is read off the report, so every one of these
+#: under.  A hold verdict is read off the report, so every one of these
 #: must state the gate the verdict is judged under.
 _STANCE_REPORT_THRESHOLD_KEYS = (
     "min_full_horizon_fraction",
@@ -372,7 +372,7 @@ def backfill_gate_verdict(
             stance_report, curriculum, report_path=stage_path / "stance_gate_report.json", stage_id=entry.id, gate=gate
         )
         logger.warning(
-            "The stance report records no checkpoint path; the verdict binds to the handoff pair selected now "
+            "The hold report records no checkpoint path; the verdict binds to the handoff pair selected now "
             "(%s). Confirm the report scored that checkpoint before trusting the backfill.",
             handoff_name,
         )
@@ -521,9 +521,9 @@ def _require_stance_report_scored_this_gate(
     stage_id: str,
     gate: str,
 ) -> None:
-    """Refuse a stance report that was not scored under the gate being judged under.
+    """Refuse a hold report that was not scored under the gate being judged under.
 
-    ``evaluate_stage_gate`` reads a ``stance_quality/v1`` verdict off the
+    ``evaluate_stage_gate`` reads a ``hold_quality/v1`` verdict off the
     report's ``passed`` and re-derives nothing, so the thresholds handed to
     it are never consulted: a report scored under a lower rail would be
     minted as a pass under the current one.  The report records the
@@ -545,7 +545,7 @@ def _require_stance_report_scored_this_gate(
         declared = StanceGateThresholds.from_curriculum(curriculum)
     except (KeyError, TypeError, ValueError) as exc:
         raise BackfillError(
-            f"the {gate} {stage_id!r} block does not declare a complete stance_quality/v1 gate to judge under "
+            f"the {gate} {stage_id!r} block does not declare a complete hold_quality/v1 gate to judge under "
             f"({type(exc).__name__}: {exc})"
         ) from exc
     disagreements = [

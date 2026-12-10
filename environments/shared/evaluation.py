@@ -28,7 +28,7 @@ def replay_seed(seed: int, stage: "int | str") -> int:
     stable small offset via crc32 — NOT ``hash()``, which varies per process
     — so the same stage replays the same episode on every run. Regression:
     the ``int + str`` form raised ``TypeError`` inside the best-effort
-    replay recorder, which silently cost the recovery stage both its
+    replay recorder, which silently cost the recover stage both its
     replays in the field.
     """
     if isinstance(stage, int):
@@ -552,7 +552,7 @@ def detect_stage_from_path(model_path: str, *, model_id: ModelId | None = None) 
     :func:`~environments.shared.stage_manifest.stage_ref_from_dirname`,
     which recognises ``stage{N}``, the ``NN_{id}`` layout (2026-08-20) and
     the bare id the 20260819 runs used, mapping a numbered id to its legacy
-    number and passing a semantic id (``"recovery"``) through.  Model-free
+    number and passing a semantic id (``"recover"``) through.  Model-free
     (the default) only the reserved ids are recognised — an ``NN_<word>``
     directory cannot claim a stage on its own (decision D-A12); with
     *model_id*, any id that model's stage manifest declares (``05_follow_direction``
@@ -590,7 +590,7 @@ def _retired_hunt_path_component(
     ``behavior`` id (``03_behavior``, bare ``behavior``) and the model
     declares no stage 3 — every committed model since decision D-D59.
     Model-aware detection reads an undeclared ``03_behavior`` as nothing
-    and would fall back to stage 1 (the stance), so the check reads the
+    and would fall back to stage 1 (the hold), so the check reads the
     component model-free as well.
     """
     from .stage_manifest import LEGACY_STAGE_IDS, stage_ref_from_dirname
@@ -621,7 +621,7 @@ def _retired_stage_path_note(model_path: str, model_id: ModelId) -> "str | None"
     the first named with a retired stage id gives its
     :func:`~environments.shared.stage_manifest.retired_stage_dir_message`.
     Detection would read such a folder as nothing and fall back to stage 1,
-    scoring the checkpoint on the stance (decision D-D82 (5)).
+    scoring the checkpoint on the hold (decision D-D82 (5)).
     """
     from .stage_manifest import LEGACY_STAGE_IDS, RETIRED_STAGE_IDS, retired_stage_dir_message, stage_ref_from_dirname
 
@@ -701,13 +701,13 @@ def evaluate(
             )
         hunt_component = _retired_hunt_path_component(model_path, stage_configs, species_cfg.model_id)
         if hunt_component is not None:
-            # Never fall back to the stance: that scores a hunt policy on
+            # Never fall back to the hold: that scores a hunt policy on
             # another task (decision D-D59).
             raise ValueError(
                 f"{model_path!r} names stage 3 (behavior, the hunt) in its path component {hunt_component!r}; "
                 "the hunt nodes were removed by decision D-D59, so this model has no stage to evaluate it on. "
-                "Evaluate a walk checkpoint (--stage locomotion) instead; a hunt checkpoint cannot be evaluated "
-                "on the current plants (configs/plant_versions.toml note 24), so train stance afresh, then the walk."
+                "Evaluate a locomote checkpoint (--stage locomote) instead; a hunt checkpoint cannot be evaluated "
+                "on the current plants (configs/plant_versions.toml note 24), so train hold afresh, then locomote."
             )
         stage = detect_stage_from_path(model_path, model_id=species_cfg.model_id)
         logger.info("Auto-detected stage %s from filename", stage)

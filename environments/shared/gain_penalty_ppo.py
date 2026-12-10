@@ -43,7 +43,7 @@ so a notebook that configures no logging shows it) and logs one line, ``Gain pen
 <steps> steps: coef ..., home_pull_coef ..., mean P ..., mean H ... over <n> minibatches``, as the enable step does
 its ``Gain penalty / home pull: ...`` line.
 
-The setting was selected on the Triceratops robot's stance in exploratory simulation (gain penalty 8.0, home pull
+The setting was selected on the Triceratops robot's hold stage in exploratory simulation (gain penalty 8.0, home pull
 80.0; ``docs/TRICERATOPS_ROBOT_PORT_2026_11.md``).
 """
 

@@ -4,11 +4,11 @@ Designed in the 2026-10-19 night continuation and screened from scratch as stanc
 (docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md §17.5 and §18.1, decision D-D39).
 It is off by default, and off it changes nothing: no reward, no info key, no trajectory, no task fingerprint
 and no recorded stage config.  On, it is -w (1 - exp(-(s/tol)^2)), s the right foot site's lead over the left along
-the gravity-aligned pelvis heading, paid only after stance_width_settle_steps (a live walk pays it at a zero
-command through its stand block, decision D-D62), and exactly mirror-invariant.
+the gravity-aligned pelvis heading, paid only after stance_width_settle_steps (a live locomote stage pays it at a
+zero command through its stand block, decision D-D62), and exactly mirror-invariant.
 
-Every test starts from the stance stage's env kwargs with the two stagger keys removed, so "off" means off whether
-or not the committed stance.toml turns the term on.
+Every test starts from the hold stage's env kwargs with the two stagger keys removed, so "off" means off whether
+or not the committed hold.toml turns the term on.
 """
 
 from __future__ import annotations
@@ -33,15 +33,15 @@ from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatom
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 OPTION_KEYS = ("stance_stagger_weight", "stance_stagger_tolerance_m")
 STAGGER_INFO_KEYS = {"foot_stagger_m", "stance_stagger_quality", "reward_stance_stagger"}
-#: The values stance4's arm LTS trained with (the record's §18.1), and the r10 LTSB stance recipe's.
+#: The values stance4's arm LTS trained with (the record's §18.1), and the r10 LTSB hold recipe's.
 SCREENED = {"stance_stagger_weight": 0.30, "stance_stagger_tolerance_m": 0.045}
 
 
 @pytest.fixture(scope="module")
 def off_kwargs():
-    """The stance stage's env kwargs with the stagger keys removed."""
-    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "stance")["env_kwargs"])
-    # The committed stance turns the CoP band on as well (the r10 LTSB recipe, the stance-landing decision of
+    """The hold stage's env kwargs with the stagger keys removed."""
+    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
+    # The committed hold turns the CoP band on as well (the r10 LTSB recipe, the stance-landing decision of
     # 2026-11-06): "off" is both off, so the stagger-on run differs from it by exactly the stagger term, summed as
     # reward_total sums it.
     for key in (*OPTION_KEYS, "stance_cop_band_weight"):
@@ -111,38 +111,38 @@ def test_off_it_changes_no_reward_no_info_key_and_no_trajectory(off_kwargs):
 
 
 def test_off_it_moves_no_task_fingerprint_and_no_recorded_config(tmp_path, off_kwargs):
-    base = stage_task_fingerprint(TYRANNOSAURUS_REX, "stance", env_kwargs=off_kwargs)
+    base = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs=off_kwargs)
     explicit_off = {**off_kwargs, "stance_stagger_weight": 0, "stance_stagger_tolerance_m": 0.02}
-    assert stage_task_fingerprint(TYRANNOSAURUS_REX, "stance", env_kwargs=explicit_off) == base
+    assert stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs=explicit_off) == base
     assert not set(OPTION_KEYS) & set(base["env"])
     # Every stage that leaves it off keeps its committed fingerprint with the keys written out at off values.
-    # The walk pays it through its stand block (decision D-D62), which turns it on there.
+    # The locomote stage pays it through its stand block (decision D-D62), which turns it on there.
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
         stand = stand_weights_of(env_kwargs.get("command_config"))
-        if entry.id == "locomotion":
+        if entry.id == "locomote":
             assert stand["stance_stagger_weight"] > 0.0 and env_kwargs.get("stance_stagger_weight", 0.0) == 0.0
         if env_kwargs.get("stance_stagger_weight", 0.0) == 0.0 and stand.get("stance_stagger_weight", 0.0) == 0.0:
             written = {**env_kwargs, "stance_stagger_weight": 0.0, "stance_stagger_tolerance_m": 0.07}
             committed = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference)
             assert stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference, env_kwargs=written) == committed, entry.id
     # On, the switch and its tolerance are hashed, the default tolerance included, and nothing else moves.
-    on = stage_task_fingerprint(TYRANNOSAURUS_REX, "stance", env_kwargs={**off_kwargs, "stance_stagger_weight": 0.3})
+    on = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs={**off_kwargs, "stance_stagger_weight": 0.3})
     assert {k: v for k, v in on["env"].items() if k not in base["env"]} == SCREENED
     assert {k: v for k, v in on["env"].items() if k in base["env"]} == base["env"]
     wider = stage_task_fingerprint(
-        TYRANNOSAURUS_REX, "stance", env_kwargs={**off_kwargs, **SCREENED, "stance_stagger_tolerance_m": 0.06}
+        TYRANNOSAURUS_REX, "hold", env_kwargs={**off_kwargs, **SCREENED, "stance_stagger_tolerance_m": 0.06}
     )
     assert len({base["task_sha256"], on["task_sha256"], wider["task_sha256"]}) == 3
     # stage_config.json records no off option's defaults; on, both keys.
-    config = {**load_stage_config(TYRANNOSAURUS_REX, "stance"), "env_kwargs": off_kwargs}
+    config = {**load_stage_config(TYRANNOSAURUS_REX, "hold"), "env_kwargs": off_kwargs}
     path = save_stage_config(
-        tmp_path / "off", "stance", config, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
+        tmp_path / "off", "hold", config, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
     )
     assert not set(OPTION_KEYS) & set(json.loads(path.read_text())["reward_weights"])
     config_on = {**config, "env_kwargs": {**off_kwargs, "stance_stagger_weight": 0.3}}
     path = save_stage_config(
-        tmp_path / "on", "stance", config_on, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
+        tmp_path / "on", "hold", config_on, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
     )
     recorded = json.loads(path.read_text())["reward_weights"]
     assert (recorded["stance_stagger_weight"], recorded["stance_stagger_tolerance_m"]) == (0.3, 0.045)
@@ -196,7 +196,7 @@ def test_on_it_matches_the_formula_on_a_constructed_state(off_kwargs):
             assert info["reward_stance_stagger"] == pytest.approx(_expected(stagger), rel=1e-12)
             staggers.append(stagger)
             # The gate: not at the settle step itself.  The command no longer gates the term (decision D-D62): a
-            # live walk pays it at a zero command through its stand block (test_walk_command_mechanism.py).
+            # live locomote stage pays it at a zero command through its stand block (test_walk_command_mechanism.py).
             env._step_count = settle
             _, info = env._get_reward_info(np.zeros(15))
             assert info["reward_stance_stagger"] == 0.0 and info["foot_stagger_m"] == stagger

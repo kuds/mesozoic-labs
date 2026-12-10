@@ -538,7 +538,7 @@ def test_a_screen_of_the_landed_recipe_is_never_a_replicate_of_a_certification_r
 # ---------------------------------------------------------------------------------------------- the Drive summary
 def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path, monkeypatch, stable_provenance):
     """``discover_runs`` walks into ``<algo>_screen/`` as into ``<algo>_quick_test/``; every training row carries
-    the ``run_kind`` its tree gives it, ``screen`` for a run of ``<algo>/`` the ledger names (the r10 stance screens
+    the ``run_kind`` its tree gives it, ``screen`` for a run of ``<algo>/`` the ledger names (the r10 hold screens
     trained there before RUN_KIND), and sweep rows none. The identity table, the pass/fail pivot, the detailed and
     settings tables and ``runs_summary.csv`` all show it."""
     pytest.importorskip("pandas")

@@ -38,7 +38,7 @@
     "perturbation_direction": "uniform_horizontal"
   },
   "capability_spec": {
-    "gate_kind": "recovery_quality/v1",
+    "gate_kind": "recover_quality/v1",
     "min_recovery_success_lcb": 0.5,
     "recovery_t_recover_steps": 40,
     "recovery_dwell_steps": 20,
@@ -67,7 +67,7 @@
     "observation_dim": 41,
     "action_dim": 12
   },
-  "task_sha256": "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
+  "task_sha256": "sha256:952745e9e94b57b064aceb7937c5de872f85cafb8e70f34c964a9ecd561be14e",
   "derived_push_manifest": {
     "root_body_id": 1.0,
     "subtree_mass_kg": 1.5856000000000003,
@@ -111,5 +111,14 @@
     "nominal_dwell_seconds": 0.4,
     "qualification_targets": "Pre-registered pilot engineering targets, not measured policy achievement.",
     "measurement_uncompressed_sha256": "sha256:8db12b07840ab95bad5b3f0c0ae21aa71ebea7e259c2b4672367c99dbccf7f4a"
-  }
+  },
+  "restamp_history": [
+    {
+      "restamped_at_commit": "d847cc7db17234e500332bc185d0a16b8f9de603",
+      "previous_policy_interface_revision": 4,
+      "previous_policy_interface_sha256": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
+      "previous_task_sha256": "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
+      "reason": "D-D82 (R2): the recover stage id (was recovery) enters the recover task fingerprint, so its task digest moves with the task otherwise unchanged; capability_spec.gate_kind recovery_quality/v1 -> recover_quality/v1 is the same gate under its new name, thresholds unchanged; restamped, not re-measured (D-C2's precedent)"
+    }
+  ]
 }

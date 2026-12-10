@@ -5,6 +5,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import mujoco
+import numpy as np
 import pytest
 
 from environments.shared.model_id import ModelId
@@ -35,6 +36,7 @@ EXPECTED_MODELS = {
     ModelId("tyrannosaurus_rex", "anatomical"): ModelExpectations(28, 27, 15, 85.52),
     # The life-size plant of physics r5 (IGM 100/986, 15 kg): 23 hinges, 17 servos (r4: 31, 30, 22, 13.5).
     ModelId("velociraptor_mongoliensis", "anatomical"): ModelExpectations(30, 29, 17, 15.0),
+    ModelId("triceratops_horridus", "anatomical"): ModelExpectations(33, 32, 26, 5936.0),
     # The 60 cm robot derived from the build's model (configs/plant_versions.toml note 25): 20 hinges, 12 servos.
     ModelId("triceratops_horridus", "robot"): ModelExpectations(27, 26, 12, 12.750593),
 }
@@ -51,6 +53,25 @@ MODEL_BY_ASSET = {model_id.asset_path(ENVIRONMENTS_DIR): model_id for model_id i
 
 def _asset_id(asset_path: Path) -> str:
     return asset_path.relative_to(ENVIRONMENTS_DIR).as_posix()
+
+
+def test_adult_example_loads_the_registered_plant(monkeypatch):
+    """A relative include must resolve the reviewed hide texture as well as the rig."""
+    root = ENVIRONMENTS_DIR.parent
+    monkeypatch.chdir(root)
+    registered = ModelId("triceratops_horridus", "anatomical").asset_path(ENVIRONMENTS_DIR)
+    direct = mujoco.MjModel.from_xml_path(str(registered))
+    example = mujoco.MjModel.from_xml_path("examples/triceratops_horridus/anatomical.xml")
+    assert direct.names == example.names
+    np.testing.assert_array_equal(direct.tex_data, example.tex_data)
+    states = []
+    for model in (direct, example):
+        data = mujoco.MjData(model)
+        mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+        mujoco.mj_step(model, data, nstep=250)
+        states.append((data.qpos.copy(), data.sensordata.copy()))
+    for original, included in zip(*states, strict=True):
+        np.testing.assert_array_equal(original, included)
 
 
 def test_mjcf_inventory_matches_expected_models():

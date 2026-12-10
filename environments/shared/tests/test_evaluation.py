@@ -201,16 +201,17 @@ class TestReplaySeed:
         assert replay_seed(42, 3) == 2045
 
     def test_semantic_stages_get_a_stable_offset(self):
-        """Regression: seed + 2000 + "recovery" raised TypeError inside the
-        best-effort replay recorder, silently costing the recovery stage
-        both its replays in the field."""
+        """Regression: seed + 2000 + "recovery" (the recover stage's id before
+        decision D-D82) raised TypeError inside the best-effort replay
+        recorder, silently costing the recover stage both its replays in
+        the field."""
         from environments.shared.evaluation import replay_seed
 
-        first = replay_seed(42, "recovery")
+        first = replay_seed(42, "recover")
         assert isinstance(first, int)
-        assert first == replay_seed(42, "recovery")  # deterministic
+        assert first == replay_seed(42, "recover")  # deterministic
         assert first >= 2042  # decorrelated band, like the integer stages
-        assert replay_seed(42, "recovery") != replay_seed(42, "some_other_stage")
+        assert replay_seed(42, "recover") != replay_seed(42, "some_other_stage")
 
 
 class TestRecordStageVideo:
@@ -353,7 +354,7 @@ class TestStanceCsvPadColumns:
 
     @staticmethod
     def _replay(tmp_path, model_id, steps):
-        """Replay *model_id*'s stance env under a zero-action policy (no rendering, plant checks stubbed)."""
+        """Replay *model_id*'s hold env under a zero-action policy (no rendering, plant checks stubbed)."""
         pytest.importorskip("mujoco")
         import csv
         import os
@@ -366,7 +367,7 @@ class TestStanceCsvPadColumns:
             def render(self):
                 return np.zeros((4, 4, 3), dtype=np.uint8)
 
-        env_kwargs = load_stage_config(model_id, "stance")["env_kwargs"]
+        env_kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
         probe = Unrendered(**env_kwargs)
         nu = probe.action_space.shape[0]
         probe.close()
@@ -1212,16 +1213,16 @@ class TestDetectStageFromPath:
     def test_nn_id_layout_maps_ids_to_legacy_numbers(self):
         from environments.shared.evaluation import detect_stage_from_path
 
-        # 03_locomotion is legacy stage 2 at manifest position 3 — the id
+        # 03_locomote is legacy stage 2 at manifest position 3 — the id
         # decides, never the digits. Regression: this silently fell back
         # to stage 1 and evaluated against the wrong env.
-        assert detect_stage_from_path("/runs/x/03_locomotion/models/best_model.zip") == 2
-        assert detect_stage_from_path("/runs/x/01_stance/models/best_model.zip") == 1
+        assert detect_stage_from_path("/runs/x/03_locomote/models/best_model.zip") == 2
+        assert detect_stage_from_path("/runs/x/01_hold/models/best_model.zip") == 1
 
     def test_semantic_only_stage_passes_through_as_id(self):
         from environments.shared.evaluation import detect_stage_from_path
 
-        assert detect_stage_from_path("/runs/x/02_recovery/models/recovery_final.zip") == "recovery"
+        assert detect_stage_from_path("/runs/x/02_recover/models/recover_final.zip") == "recover"
 
     def test_unrecognized_paths_keep_the_historical_default(self):
         from environments.shared.evaluation import detect_stage_from_path
@@ -1239,12 +1240,12 @@ class TestDetectStageFromPath:
             shutil.copytree(real.path(stage_manifest._CONFIGS_DIR), real.path(tmp_path / "configs"))
         model_dir = PILOT.path(tmp_path / "configs")
         model_dir.mkdir(parents=True)
-        for name in ("stance.toml", "follow_direction.toml"):
+        for name in ("hold.toml", "follow_direction.toml"):
             (model_dir / name).write_text("[stage]\nname = 'x'\n")
         (model_dir / "stages.toml").write_text(
             f'schema = "{stage_manifest.STAGE_MANIFEST_SCHEMA_V2}"\n'
-            '[[stages]]\nid = "stance"\nconfig = "stance.toml"\nlegacy_number = 1\ndeliverable = true\n'
-            '[[stages]]\nid = "follow_direction"\nconfig = "follow_direction.toml"\nwarm_start_from = "stance"\n'
+            '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\ndeliverable = true\n'
+            '[[stages]]\nid = "follow_direction"\nconfig = "follow_direction.toml"\nwarm_start_from = "hold"\n'
             "deliverable = true\n"
         )
         monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", tmp_path / "configs")
@@ -1269,11 +1270,10 @@ class TestDetectStageFromPath:
         assert detect_stage_from_path(path, model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
         # A reserved id the species does not declare is filtered the same way.
         assert (
-            detect_stage_from_path("/runs/x/02_recovery/models/best_model.zip", model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
+            detect_stage_from_path("/runs/x/02_recover/models/best_model.zip", model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
         )
         assert (
-            detect_stage_from_path("/runs/x/02_recovery/models/best_model.zip", model_id=TYRANNOSAURUS_REX)
-            == "recovery"
+            detect_stage_from_path("/runs/x/02_recover/models/best_model.zip", model_id=TYRANNOSAURUS_REX) == "recover"
         )
 
     def test_bare_open_id_is_not_read_as_a_stage(self, tmp_path, monkeypatch):
@@ -1286,7 +1286,7 @@ class TestDetectStageFromPath:
 
 
 class TestEvaluateRefusesAHuntCheckpointPath:
-    """Auto-detection refuses a hunt (legacy stage 3) path, never falling back to the stance (D-D59)."""
+    """Auto-detection refuses a hunt (legacy stage 3) path, never falling back to the hold (D-D59)."""
 
     @pytest.mark.parametrize(
         "path",
@@ -1314,7 +1314,7 @@ class TestEvaluateRefusesAHuntCheckpointPath:
         ):
             evaluate(species_cfg=species_cfg, stage_configs=stage_configs, model_path=path, render=False)
 
-        assert "--stage locomotion" in str(refused.value)
+        assert "--stage locomote" in str(refused.value)
         species_cfg.env_class.assert_not_called()
         mock_sb3["DummyVecEnv"].assert_not_called()
 
@@ -1325,7 +1325,7 @@ class TestEvaluateRefusesAHuntCheckpointPath:
         stage_configs = load_all_stages(TYRANNOSAURUS_REX)
         # The deepest stage component wins, as in detect_stage_from_path.
         assert (
-            _retired_hunt_path_component("/runs/stage3/02_locomotion/models/best.zip", stage_configs, TYRANNOSAURUS_REX)
+            _retired_hunt_path_component("/runs/stage3/02_locomote/models/best.zip", stage_configs, TYRANNOSAURUS_REX)
             is None
         )
         assert (
@@ -1347,7 +1347,7 @@ class TestEvaluateRefusesAHuntCheckpointPath:
         ):
             evaluate(
                 species_cfg=species_cfg,
-                stage_configs={1: {"name": "stance", "env_kwargs": {}}},
+                stage_configs={1: {"name": "hold", "env_kwargs": {}}},
                 model_path="/tmp/model.zip",
                 render=False,
                 stage=3,
@@ -1358,16 +1358,9 @@ class TestEvaluateRefusesAHuntCheckpointPath:
 
 class TestEvaluateRefusesARetiredStageFolder:
     """Decision D-D82 (5): a checkpoint under a folder named with a retired stage id is refused saying why that
-    folder does not resolve, never scored on the stance that detection would fall back to, and an explicit
-    retired stage names its replacement.  No id is retired before the rename, so synthetic ones are entered,
-    each renamed to a committed id."""
-
-    @pytest.fixture(autouse=True)
-    def _retire_synthetic_ids(self, monkeypatch):
-        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
-
-        for old, new in (("old_stance", "stance"), ("old_recovery", "recovery"), ("old_locomotion", "locomotion")):
-            monkeypatch.setitem(RETIRED_STAGE_IDS, old, (new, "D-T1"))
+    folder does not resolve, never scored on the hold that detection would fall back to, and an explicit
+    retired stage names its replacement.  The ids are the ones decision D-D82 retired (stance, recovery and
+    locomotion, renamed hold, recover and locomote)."""
 
     @staticmethod
     def _refusal(path, **kwargs):
@@ -1395,21 +1388,21 @@ class TestEvaluateRefusesARetiredStageFolder:
     @pytest.mark.parametrize(
         ("path", "folder", "old", "new"),
         [
-            ("/runs/x/02_old_recovery/models/best_model.zip", "02_old_recovery", "old_recovery", "recovery"),
+            ("/runs/x/02_recovery/models/best_model.zip", "02_recovery", "recovery", "recover"),
             (
-                "/runs/x/03_old_locomotion_20261201_120000/models/best_model.zip",
-                "03_old_locomotion_20261201_120000",
-                "old_locomotion",
+                "/runs/x/03_locomotion_20261201_120000/models/best_model.zip",
+                "03_locomotion_20261201_120000",
                 "locomotion",
+                "locomote",
             ),
-            ("/runs/20260819/old_recovery/models/best_model.zip", "old_recovery", "old_recovery", "recovery"),
+            ("/runs/20260819/recovery/models/best_model.zip", "recovery", "recovery", "recover"),
         ],
     )
     def test_a_retired_folder_path_is_refused_saying_why(self, path, folder, old, new):
         message = self._refusal(path)
         assert message == (
             f"auto-detection cannot read the stage of {path!r}: folder {folder!r} predates the rename of its stage "
-            f"id, so it does not resolve: {old!r} was renamed to {new!r} (decision D-T1); results saved under a "
+            f"id, so it does not resolve: {old!r} was renamed to {new!r} (decision D-D82); results saved under a "
             "retired stage id are not migrated; pass --stage to name the stage of this model to evaluate it on"
         )
 
@@ -1417,16 +1410,15 @@ class TestEvaluateRefusesARetiredStageFolder:
         from environments.shared.evaluation import _retired_stage_path_note
 
         # The checkpoint's own stage{N} token, and a live stage folder nearer the checkpoint, win.
-        assert _retired_stage_path_note("/runs/x/03_old_locomotion/models/stage2_final.zip", TYRANNOSAURUS_REX) is None
-        assert _retired_stage_path_note("/runs/01_old_stance/02_locomotion/models/best.zip", TYRANNOSAURUS_REX) is None
+        assert _retired_stage_path_note("/runs/x/03_locomotion/models/stage2_final.zip", TYRANNOSAURUS_REX) is None
+        assert _retired_stage_path_note("/runs/01_stance/02_locomote/models/best.zip", TYRANNOSAURUS_REX) is None
         # A retired folder nearer the checkpoint than a hunt folder is refused for what it is.
-        message = self._refusal("/runs/stage3/01_old_stance/models/best.zip")
-        assert "folder '01_old_stance' predates the rename of its stage id" in message
+        message = self._refusal("/runs/stage3/01_stance/models/best.zip")
+        assert "folder '01_stance' predates the rename of its stage id" in message
         assert "D-D59" not in message
 
     def test_an_explicit_retired_stage_names_its_replacement(self):
-        assert self._refusal("/tmp/model.zip", stage="old_stance") == (
-            "unknown stage 'old_stance' for this model: 'old_stance' was renamed to 'stance' (decision D-T1); "
-            "use 'stance'"
+        assert self._refusal("/tmp/model.zip", stage="stance") == (
+            "unknown stage 'stance' for this model: 'stance' was renamed to 'hold' (decision D-D82); use 'hold'"
         )
         assert "unknown stage 'stnce' for this model; available: [" in self._refusal("/tmp/model.zip", stage="stnce")

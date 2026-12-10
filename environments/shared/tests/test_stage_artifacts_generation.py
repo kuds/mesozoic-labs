@@ -13,7 +13,7 @@ from environments.shared.species_names import model_ids
     "model_id,stage",
     [(model_id, 1) for model_id in model_ids()]
     + [
-        (model_id, "recovery")
+        (model_id, "recover")
         for model_id in (
             ModelId("tyrannosaurus_rex", "anatomical"),
             ModelId("compsognathus_longipes", "anatomical"),
@@ -147,7 +147,7 @@ class TestGenerateTrialArtifacts:
         summary = tmp_path / "stage_summary.txt"
         assert summary.exists()
         text = summary.read_text()
-        assert "Stance" in text
+        assert "Hold" in text
         assert "Velociraptor" in text
 
         # Videos should be recorded for the selected and final checkpoints.
@@ -206,7 +206,7 @@ def test_generate_stage_artifacts_takes_sim_dt_from_the_nodes_env(tmp_path):
     species_cfg = MagicMock()
     species_cfg.model_id = ModelId("compsognathus_longipes", "anatomical")
     species_cfg.env_class = ProbeEnv
-    stage_config = {"name": "Locomotion", "description": "Walk", "env_kwargs": {"alive_bonus": 0.5}}
+    stage_config = {"name": "Locomote", "description": "Locomote", "env_kwargs": {"alive_bonus": 0.5}}
     with patch.object(stage_artifacts, "build_stage_results_from_eval_data", side_effect=fake_build):
         with pytest.raises(Stop):
             stage_artifacts.generate_stage_artifacts(
@@ -439,7 +439,7 @@ def test_the_training_history_is_drawn_at_stage_end_and_its_failure_costs_it_onl
     }
     results, listings, summaries, verdicts = {}, {}, {}, {}
     for name, patches in variants.items():
-        stage_dir = tmp_path / name / "01_stance"
+        stage_dir = tmp_path / name / "01_hold"
         stage_dir.mkdir(parents=True)
         _write_ledgers(stage_dir)
         with caplog.at_level(logging.WARNING, logger=stage_artifacts.logger.name):
@@ -457,7 +457,7 @@ def test_the_training_history_is_drawn_at_stage_end_and_its_failure_costs_it_onl
         failed = [message for message in warnings if "training history failed" in message]
         assert len(failed) == (name == "raises"), warnings
 
-    history = stage_layout.training_history_dir(tmp_path / "drawn" / "01_stance")
+    history = stage_layout.training_history_dir(tmp_path / "drawn" / "01_hold")
     pages = [f"{name}.png" for name in training_history.page_names()]
     assert sorted(path.name for path in history.iterdir()) == sorted(
         pages + [training_history.HTML_FILENAME, training_history.JSON_FILENAME]
@@ -490,7 +490,7 @@ def test_old_runs_and_missing_ledgers_are_fine(tmp_path, caplog):
     assert not (tmp_path / "old_staging").exists()
     assert any("neither eval_episodes.csv nor train_episodes.csv" in r.getMessage() for r in caplog.records)
 
-    early = tmp_path / "early" / "01_stance"
+    early = tmp_path / "early" / "01_hold"
     early.mkdir(parents=True)
     _write_ledgers(early, train=False)
     staging = tmp_path / "early_staging"
@@ -504,7 +504,7 @@ def test_old_runs_and_missing_ledgers_are_fine(tmp_path, caplog):
     assert not list(early.rglob("training_history*")), "the stage directory itself is only read"
 
     # No graphs asked for, no report either: it is drawn inside the figures' switch.
-    stage_dir = tmp_path / "no_graphs" / "01_stance"
+    stage_dir = tmp_path / "no_graphs" / "01_hold"
     stage_dir.mkdir(parents=True)
     _write_ledgers(stage_dir)
     with patch.object(stage_artifacts, "_write_training_history") as drawn:
@@ -526,7 +526,7 @@ def test_the_training_history_leaves_the_global_rng_streams_untouched(tmp_path):
 
     from environments.shared.reporting import stage_artifacts, training_history
 
-    stage_dir = tmp_path / "run" / "01_stance"
+    stage_dir = tmp_path / "run" / "01_hold"
     (stage_dir / "models").mkdir(parents=True)
     _write_ledgers(stage_dir)
     for name, steps in (("stage1_50000_steps.zip", None), ("stage1_final.zip", 100_000)):

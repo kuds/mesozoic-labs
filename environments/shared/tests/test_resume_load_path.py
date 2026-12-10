@@ -63,9 +63,9 @@ class TestResolveVecnormSidecar:
     def test_multi_underscore_prefix_survives_the_pattern(self, tmp_path):
         # The prefix group is greedy: a stage label with underscores must not
         # lose its tail to the step-count group.
-        (tmp_path / "stage2_walk_vecnormalize_500000_steps.pkl").touch()
-        resolved = _resolve_vecnorm_sidecar(str(tmp_path / "stage2_walk_500000_steps.zip"))
-        assert resolved == str(tmp_path / "stage2_walk_vecnormalize_500000_steps.pkl")
+        (tmp_path / "stage2_locomote_vecnormalize_500000_steps.pkl").touch()
+        resolved = _resolve_vecnorm_sidecar(str(tmp_path / "stage2_locomote_500000_steps.zip"))
+        assert resolved == str(tmp_path / "stage2_locomote_vecnormalize_500000_steps.pkl")
 
     def test_missing_everything_returns_the_curated_name(self, tmp_path):
         # The caller's warning must name the primary probe.
@@ -209,7 +209,7 @@ class TestStageEntryShapingCallbacks:
         callbacks = _stage_entry_shaping_callbacks(
             _shaping_config(),
             task_load_mode="resume_same_stage",
-            parent_id="stance",
+            parent_id="hold",
             load_path="/run/models/stage2_5000000_steps.zip",
         )
         assert callbacks == []
@@ -221,7 +221,7 @@ class TestStageEntryShapingCallbacks:
         callbacks = _stage_entry_shaping_callbacks(
             _shaping_config(),
             task_load_mode="initialize_next_stage",
-            parent_id="stance",
+            parent_id="hold",
             load_path="/run/models/robust_best_model.zip",
         )
         assert self._types(callbacks) == ["StageWarmupCallback", "RewardRampCallback"]
@@ -245,19 +245,19 @@ class TestStageEntryShapingCallbacks:
         callbacks = _stage_entry_shaping_callbacks(
             _shaping_config(),
             task_load_mode="initialize_next_stage",
-            parent_id="stance",
+            parent_id="hold",
             load_path=None,
         )
         assert callbacks == []
 
     def test_zero_forward_vel_weight_suppresses_the_ramp(self):
-        # Recovery mirrors stance with forward_vel_weight = 0.0; ramping
+        # The recover stage mirrors the hold stage with forward_vel_weight = 0.0; ramping
         # 0.1 -> 0.0 would inject a walk incentive the fingerprint denies.
         pytest.importorskip("stable_baselines3")
         callbacks = _stage_entry_shaping_callbacks(
             _shaping_config(forward_vel_weight=0.0),
             task_load_mode="initialize_next_stage",
-            parent_id="stance",
+            parent_id="hold",
             load_path="/run/models/robust_best_model.zip",
         )
         assert self._types(callbacks) == ["StageWarmupCallback"]
@@ -273,7 +273,7 @@ class TestStageEntryShapingCallbacks:
                 ramp_timesteps=250_000,
             ),
             task_load_mode="initialize_next_stage",
-            parent_id="stance",
+            parent_id="hold",
             load_path="/run/models/best_model.zip",
         )
         warmup, ramp = callbacks

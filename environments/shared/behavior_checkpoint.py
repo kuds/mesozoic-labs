@@ -209,12 +209,12 @@ def prepare_behavior_checkpoint(
     identity, so the constant-zero mean this preparation also checks would not
     tell it apart: zeroing its columns would erase what it learned, unseen. A
     command-trained walker continues as a manifest node, whose warm start keeps
-    its command columns. Since decision D-D62 every committed walk is such a
+    its command columns. Since decision D-D62 every committed locomote stage is such a
     walker, so a recipe starts only from a command-free walker on the current
-    interface, which no committed config trains (every walk declares
+    interface, which no committed config trains (every locomote stage declares
     ``[commands]`` and ``--override commands.*`` is refused): the terrain
     recipes have no parent a committed path produces until a follow or terrain
-    node with a command exists or a command-free walk config is added, and the
+    node with a command exists or a command-free locomote config is added, and the
     follow_direction pilots are superseded by the planned follow nodes (plan
     section 4.6).
     """
@@ -239,25 +239,25 @@ def prepare_behavior_checkpoint(
     validate_recorded_identity(raw_plant, current, artifact="parent walker checkpoint")
     task = read_checkpoint_attribute(model_path, MODEL_TASK_ATTRIBUTE)
     if not isinstance(task, Mapping):
-        raise BehaviorCheckpointError(f"The source must record the {model_id} locomotion task")
+        raise BehaviorCheckpointError(f"The source must record the {model_id} locomote task")
     try:
         same_model = model_id.matches(task)
     except ValueError as exc:
         raise BehaviorCheckpointError(f"The source's task fingerprint does not name its model: {exc}") from exc
-    if not same_model or task.get("stage") not in (2, "locomotion"):
-        raise BehaviorCheckpointError(f"The source must record the {model_id} locomotion task")
+    if not same_model or task.get("stage") not in (2, "locomote"):
+        raise BehaviorCheckpointError(f"The source must record the {model_id} locomote task")
     if "command" in task:
         command_mode = task.get("env", {}).get("command_mode") if isinstance(task.get("env"), Mapping) else None
         raise BehaviorCheckpointError(
             f"The source walker trained on live commands (its task fingerprint has a 'command' section, "
             f"command_mode {command_mode!r}): preparation zeroes the command columns of a walker that never saw a "
-            "command, which would erase what this one learned. Prepare a behavior from a command-free locomotion "
+            "command, which would erase what this one learned. Prepare a behavior from a command-free locomote "
             "checkpoint; a command-trained walker continues as a manifest node, whose warm start keeps its command "
-            "columns (decision D-D60). Every committed walk tracks a live command since decision D-D62, so a "
+            "columns (decision D-D60). Every committed locomote stage tracks a live command since decision D-D62, so a "
             "recipe starts only from a command-free walker on the current plant interface, and no committed config "
-            "trains one: until a follow or terrain node with a command exists, or a command-free walk config is "
+            "trains one: until a follow or terrain node with a command exists, or a command-free locomote config is "
             "added, the terrain recipes have no parent a committed path produces, and the follow_direction pilots "
-            "are superseded by the follow nodes planned to continue the walk (docs/BEHAVIOR_RECIPES_PLAN.md "
+            "are superseded by the follow nodes planned to continue the locomote stage (docs/BEHAVIOR_RECIPES_PLAN.md "
             "section 4.6 and decision D-D62)"
         )
     venv = _venv(env, current.observation_dim, current.action_dim)

@@ -81,7 +81,7 @@ GATE_KINDS: dict[str, frozenset[str]] = {
             "required_consecutive",
         }
     ),
-    # Stage 1a's stance-quality gate.  Judges physical stance -- did the body
+    # Stage 1a's hold-quality gate.  Judges physical stance -- did the body
     # reach the horizon, and did it keep both feet loaded once settled --
     # rather than return, because on stage 1 the zero-action statue is the
     # global optimum and no reward threshold separates it from a competent
@@ -101,7 +101,7 @@ GATE_KINDS: dict[str, frozenset[str]] = {
             "required_consecutive",
         }
     ),
-    # The floor-truth stance gate (decision D-D23): every panel episode is
+    # The floor-truth hold gate (decision D-D23): every panel episode is
     # classified clean or not on the floor normal force under each leg
     # (environments/shared/gait), and the gate certifies an exact binomial
     # LCB on the clean fraction over the 40-episode panel -- v1's touch duty
@@ -115,26 +115,26 @@ GATE_KINDS: dict[str, frozenset[str]] = {
     # registering it moves no digest (gate_config_view projects declared keys
     # only).  See :mod:`environments.shared.curriculum.stance_gate_v2`.
     STANCE_GATE_V2_KIND: STANCE_V2_THRESHOLD_KEYS,
-    # The six-heading stance certificate (decision D-D32): v2's episode
+    # The six-heading hold certificate (decision D-D32): v2's episode
     # classification on a fixed grid of whole-scene turns (-90, -45, 0, 45,
     # 90 and 180 degrees, protocol whole_scene_yaw/v1, fixed in the gate
     # module), passing only when v2 passes at every heading AND the exact
     # bound on seeds clean at every heading clears the bar.  Exactly v2's
-    # keys (``STANCE_HEADING_THRESHOLD_KEYS``), so a stance moves to it by
+    # keys (``STANCE_HEADING_THRESHOLD_KEYS``), so a hold stage moves to it by
     # its gate_kind alone; ``min_eval_episodes`` and ``min_clean_stance_lcb``
     # then state both the per-heading and the grouped panel.  Registering it
     # adds no key, so it moves no digest of a stage that does not declare it.
     # See :mod:`environments.shared.curriculum.stance_heading_gate`.
     STANCE_HEADING_GATE_KIND: STANCE_HEADING_THRESHOLD_KEYS,
-    # The recovery stage's gate (stage 1b): certifies per-shove recovery
+    # The recover stage's gate (stage 1b): certifies per-shove recovery
     # under the scheduled pushes via an exact binomial LCB on episode
     # success, with an optional paired null-superiority criterion that
     # consumes the resolver's frozen null panels and is authoritative when
     # declared.  Frozen for trex 2026-08-28 (plan P5) with measured
-    # thresholds (configs/tyrannosaurus_rex/anatomical/recovery.toml); none/v1 remains only for
+    # thresholds (configs/tyrannosaurus_rex/anatomical/recover.toml); none/v1 remains only for
     # future non-advancing pilots.  See
     # :mod:`environments.shared.curriculum.recovery_gate` for the statistic.
-    "recovery_quality/v1": frozenset(
+    "recover_quality/v1": frozenset(
         {
             "min_recovery_success_lcb",
             "recovery_t_recover_steps",
@@ -148,7 +148,7 @@ GATE_KINDS: dict[str, frozenset[str]] = {
     # The command-tracking gate (decision D-D61): a stage whose command is
     # live is judged on a fixed panel of seeded episodes under one of two
     # profiles, selected by the string-valued ``profile`` key.  ``walk``
-    # judges the walk node's cruise family (survival and success bounds:
+    # judges the locomote node's cruise family (survival and success bounds:
     # heading settle, in-tolerance fraction after settle, speed along the
     # commanded heading) and its whole-episode stand family (the stop held,
     # no fall), each with a minimum count; ``follow`` the behavior
@@ -161,7 +161,7 @@ GATE_KINDS: dict[str, frozenset[str]] = {
     # profiles' keys), and a stage may carry only its profile's
     # (``thresholds_from_curriculum``, called below).  Registering it moved
     # no digest (gate_config_view projects declared keys only, and no
-    # committed stage declared it then); every committed walk declares it,
+    # committed stage declared it then); every committed locomote stage declares it,
     # under the walk profile, since decision D-D62.  See
     # :mod:`environments.shared.curriculum.command_tracking_gate`.
     COMMAND_TRACKING_GATE_KIND: COMMAND_TRACKING_THRESHOLD_KEYS,
@@ -171,15 +171,15 @@ GATE_KINDS: dict[str, frozenset[str]] = {
     "none/v1": frozenset(),
 }
 
-#: The gate kinds whose verdict is read off a stance gate report
+#: The gate kinds whose verdict is read off a hold gate report
 #: (``reporting.stance_report``): the post-stage pipeline rolls the report for
 #: a stage declaring any of them, and each kind's judge arm then checks the
-#: report was scored under that kind (``stance_quality/v2`` and the heading
+#: report was scored under that kind (``hold_quality/v2`` and the heading
 #: certificate re-derive it).
 STANCE_GATE_KINDS: frozenset[str] = frozenset({STANCE_GATE_KIND, STANCE_GATE_V2_KIND, STANCE_HEADING_GATE_KIND})
 
-#: The stance kinds scored on floor truth with v2's keys and per-episode
-#: classification: ``stance_quality/v2`` at the training heading and the
+#: The hold kinds scored on floor truth with v2's keys and per-episode
+#: classification: ``hold_quality/v2`` at the training heading and the
 #: six-heading certificate (D-D32).  Every place that treats v2's keys --
 #: the config-load bar checks, the manager's threshold copy, the catalog's
 #: export, the CLI curriculum's post-training judge -- keys on membership
@@ -192,7 +192,7 @@ FLOOR_TRUTH_STANCE_GATE_KINDS: frozenset[str] = frozenset({STANCE_GATE_V2_KIND, 
 #: exactly that panel afterwards (``freeze_recovery_gate``).  The notebook's
 #: chain loop keys its freeze-then-roll flow on membership here rather than
 #: on a hard-coded stage id, so a second frozen-null kind joins by being
-#: listed, not by another ``== "recovery"`` predicate.
+#: listed, not by another ``== "recover"`` predicate.
 FROZEN_NULL_GATE_KINDS: frozenset[str] = frozenset({RECOVERY_GATE_KIND})
 
 #: Threshold fields a gate kind cannot function without.  Declaring a kind and
@@ -204,7 +204,7 @@ FROZEN_NULL_GATE_KINDS: frozenset[str] = frozenset({RECOVERY_GATE_KIND})
 #: hole for every gate reader.
 _REQUIRED_THRESHOLD_KEYS: dict[str, frozenset[str]] = {
     "reward_and_length/v1": frozenset({"min_avg_reward"}),
-    # All three stance criteria are required.  The UCB in particular is the
+    # All three hold criteria are required.  The UCB in particular is the
     # one that certifies -- omitting it would leave the gate resting on raw
     # panel fractions, which is the low-power reading this kind exists to
     # replace.  ``min_avg_reward`` is NOT required: it is a rail, and a config
@@ -230,7 +230,7 @@ _REQUIRED_THRESHOLD_KEYS: dict[str, frozenset[str]] = {
     # the gate would rest on a raw fraction.  min_paired_success_delta_lcb
     # is optional — it activates the paired-null criterion, which needs the
     # resolver's frozen baselines; min_avg_reward stays an optional rail.
-    "recovery_quality/v1": frozenset(
+    "recover_quality/v1": frozenset(
         {
             "min_recovery_success_lcb",
             "recovery_t_recover_steps",
@@ -269,7 +269,7 @@ _SCHEDULE_KEYS = frozenset(
 
 #: Keys that configure collapse/early-stop detection rather than the gate.
 #: The ``hop_watch_*`` keys (curriculum/hop_watch.py) are the second early
-#: stop: a stance still hopping late in training.  Like the collapse keys
+#: stop: a hold run still hopping late in training.  Like the collapse keys
 #: they enter no gate, recipe or task digest.
 _COLLAPSE_KEYS = frozenset(
     {
@@ -442,10 +442,15 @@ RETIRED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {
 #: new kind, and a frozen record that declares the old one is not re-read under
 #: it.  The replacement must be registered (checked at import), so a kind
 #: renamed twice would need its entry chained, as ``stage_manifest``'s tables
-#: are.  None yet: decision D-D82 renames ``stance_quality/v1``, ``/v2``,
-#: ``stance_quality_heading/v1`` and ``recovery_quality/v1`` in the change that
-#: renames the stages (its second PR).
-RENAMED_GATE_KINDS: dict[str, tuple[str, str]] = {}
+#: are.  Decision D-D82 renamed ``stance_quality/v1``, ``/v2``,
+#: ``stance_quality_heading/v1`` and ``recovery_quality/v1`` with the stages
+#: (its second PR), thresholds unchanged.
+RENAMED_GATE_KINDS: dict[str, tuple[str, str]] = {
+    "stance_quality/v1": ("hold_quality/v1", "D-D82"),
+    "stance_quality/v2": ("hold_quality/v2", "D-D82"),
+    "stance_quality_heading/v1": ("hold_quality_heading/v1", "D-D82"),
+    "recovery_quality/v1": ("recover_quality/v1", "D-D82"),
+}
 
 #: ``[curriculum]`` keys renamed by a decision, refused the same way: the old
 #: key, mapped to the key that replaced it and the decision.  None yet:
@@ -511,7 +516,7 @@ def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
     ``["gate_kind 'task_success/v1' was removed with the hunt nodes
     (decision D-D59); no gate reader evaluates it, so a stage or record
     declaring it is refused (a stage declares a registered kind instead,
-    e.g. 'command_tracking/v1' for a walk; known kinds: [...]; a frozen
+    e.g. 'command_tracking/v1' for a locomote stage; known kinds: [...]; a frozen
     record cannot be re-judged, so retrain the stage)"]``, and a retired key
     such as ``min_success_rate`` reads ``"[curriculum] key
     'min_success_rate' was removed with the hunt nodes (decision D-D59);
@@ -523,7 +528,7 @@ def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
     replacement: ``"gate_kind 'stance_quality/v1' was renamed to
     'hold_quality/v1' (decision D-D82); use 'hold_quality/v1' (no reader
     accepts both names, so a frozen record declaring the old one cannot be
-    re-judged: retrain the stage)"`` once decision D-D82 enters it; the keys
+    re-judged: retrain the stage)"`` since decision D-D82 entered it; the keys
     are sorted across both tables.
     """
     messages: list[str] = []
@@ -533,7 +538,7 @@ def retired_gate_declarations(curriculum: Mapping[str, Any]) -> list[str]:
         messages.append(
             f"gate_kind {kind!r} was removed with {removed_with} (decision {decision}); no gate reader "
             "evaluates it, so a stage or record declaring it is refused (a stage declares a registered kind "
-            f"instead, e.g. 'command_tracking/v1' for a walk; known kinds: {sorted(GATE_KINDS)}; a frozen "
+            f"instead, e.g. 'command_tracking/v1' for a locomote stage; known kinds: {sorted(GATE_KINDS)}; a frozen "
             "record cannot be re-judged, so retrain the stage)"
         )
     elif (renamed := renamed_gate_kind_message(kind)) is not None:
@@ -698,7 +703,7 @@ def declared_warm_start_log_std(curriculum: Mapping[str, Any], *, stage: int | s
     cannot drift between them.  A present value must be a finite real number
     (a bool is not one): the natural log of the standard deviation every
     actuator's exploration noise is set to, e.g. -1.5 for 0.223 (the T. rex
-    stance's own ``log_std_init``).  Anything else is a
+    hold's own ``log_std_init``).  Anything else is a
     :class:`GateSchemaError`, whether or not the run warm-starts.
     """
     if WARM_START_LOG_STD_KEY not in curriculum:
@@ -737,7 +742,7 @@ def validate_gate_config(
             ``[curriculum.jax]`` table, declares an
             unknown gate kind or schema version, carries a threshold field
             that its declared kind does not consume, declares a
-            floor-truth stance (``stance_quality/v2`` or the heading
+            floor-truth hold (``hold_quality/v2`` or the heading
             certificate) fraction bar outside its range
             (``stance_gate_v2.CRITERION_BAR_RANGES``) or a window hop bar
             below its floor (``stance_gate_v2.WINDOW_HOP_KEY_FLOORS``),

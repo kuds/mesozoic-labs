@@ -50,7 +50,9 @@ test('every model of the generated catalog has its still image', () => {
     const image = animalModelImage(model);
     assert.equal(
       image,
-      `/img/animals/${model.species}-${model.embodiment}.webp`,
+      model.species === 'triceratops_horridus' && model.embodiment === 'anatomical'
+        ? '/img/animals/triceratops-anatomical.webp'
+        : `/img/animals/${model.species}-${model.embodiment}.webp`,
       'animalModelImage no longer names /img/animals/<species>-<embodiment>.webp: update this test and the ' +
         "'Adding an embodiment' checklist in CONTRIBUTING.md with it",
     );

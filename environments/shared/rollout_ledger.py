@@ -1,7 +1,7 @@
 """One CSV row per training episode: its posture, its touch shares and its limited force, report-only.
 
 The evaluation episodes (``eval_episodes.csv``) are the deterministic
-policy's.  The falls a stance run learns from are its training episodes:
+policy's.  The falls a hold run learns from are its training episodes:
 15-17% of one T. rex seed's training episodes ended early at 4.7-5.2M steps
 while its evaluations stood.  Nothing recorded them beyond a per-rollout
 termination fraction.  :class:`TrainingEpisodeLedgerCallback` writes one row

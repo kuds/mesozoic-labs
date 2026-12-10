@@ -126,7 +126,7 @@ class TestAJudgedStageIsNeverResumedInPlace:
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
         monkeypatch.setattr(config_module, "save_stage_config", save_config)
-        judged = tmp_path / "run" / "01_stance"
+        judged = tmp_path / "run" / "01_hold"
         judged.mkdir(parents=True)
         (judged / "stage_config.json").write_text("{}")
         _write_verdict(judged, VELOCIRAPTOR_MONGOLIENSIS)
@@ -161,7 +161,7 @@ class TestAJudgedStageIsNeverResumedInPlace:
         )
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
-        judged = tmp_path / "run" / "01_stance"
+        judged = tmp_path / "run" / "01_hold"
         judged.mkdir(parents=True)
         (judged / "stage_config.json").write_text("{}")
         _write_verdict(judged, VELOCIRAPTOR_MONGOLIENSIS)
@@ -223,7 +223,7 @@ class TestTheManualCellRefusesAJudgedNode:
         }
         src = code_cell(NOTEBOOK_PATH, MANUAL_CELL_MARKER)
         knobs = {
-            "MANUAL_NODE = None": 'MANUAL_NODE = "stance"',
+            "MANUAL_NODE = None": 'MANUAL_NODE = "hold"',
             "MANUAL_LOAD_PATH = None": f"MANUAL_LOAD_PATH = {load_path!r}",
             "MANUAL_VECNORM_PATH = None": f"MANUAL_VECNORM_PATH = {load_path and load_path + '_vecnorm.pkl'!r}",
             'MANUAL_LOAD_MODE = "initialize_next_stage"': f"MANUAL_LOAD_MODE = {load_mode!r}",
@@ -243,7 +243,7 @@ class TestTheManualCellRefusesAJudgedNode:
         ],
     )
     def test_a_judged_node_is_refused_before_anything_is_written(self, tmp_path, load, load_mode, passed):
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         _write_verdict(stage_dir, TYRANNOSAURUS_REX, passed=passed)
         (stage_dir / "stage_config.json").write_text("{}")
         before = _digests(tmp_path)
@@ -254,14 +254,14 @@ class TestTheManualCellRefusesAJudgedNode:
             self._run(tmp_path, load_path=load_path, load_mode=load_mode, calls=calls)
 
         message = str(excinfo.value)
-        assert f"The manual node 'stance' already holds a gate verdict in {stage_dir}" in message
+        assert f"The manual node 'hold' already holds a gate verdict in {stage_dir}" in message
         assert "never trained further in place" in message and "a fresh RUN_ID" in message
         assert calls == [], "nothing is trained, judged, shown or published"
         assert _digests(tmp_path) == before
 
     def test_an_unjudged_node_still_trains(self, tmp_path):
         """The refusal reads the verdict, not the directory: an interrupted node resumes as before."""
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         stage_dir.mkdir()
         (stage_dir / "stage_config.json").write_text("{}")
         calls: list = []
@@ -304,9 +304,9 @@ class TestBackfillRefusesACompleteRun:
     @staticmethod
     def _stage(tmp_path, *, status, verdict):
         run = tmp_path / "20260101_000000"
-        stage_dir = run / "01_stance"
+        stage_dir = run / "01_hold"
         stage_dir.mkdir(parents=True)
-        (stage_dir / "stage_config.json").write_text(json.dumps({**TYRANNOSAURUS_REX.record(), "stage": "stance"}))
+        (stage_dir / "stage_config.json").write_text(json.dumps({**TYRANNOSAURUS_REX.record(), "stage": "hold"}))
         if verdict:
             _write_verdict(stage_dir, TYRANNOSAURUS_REX, passed=True)
         if status is not None:
@@ -365,7 +365,7 @@ class TestReportOutputStaysOutsideRuns:
     @staticmethod
     def _run(tmp_path, *, provenance=True):
         run = tmp_path / "20260101_000000"
-        models = run / "01_stance" / "models"
+        models = run / "01_hold" / "models"
         models.mkdir(parents=True)
         if provenance:
             (run / "provenance.json").write_text("{}")
@@ -375,8 +375,8 @@ class TestReportOutputStaysOutsideRuns:
         from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run, run_directory
 
         run, model, vecnorm = self._run(tmp_path)
-        assert run_directory(run / "01_stance" / "audit") == run.resolve()
-        for out_dir in (run, run / "01_stance", run / "01_stance" / "fresh_audit", run / "elsewhere"):
+        assert run_directory(run / "01_hold" / "audit") == run.resolve()
+        for out_dir in (run, run / "01_hold", run / "01_hold" / "fresh_audit", run / "elsewhere"):
             with pytest.raises(ResultBundleError, match="inside the run directory"):
                 refuse_output_inside_run(out_dir)  # no checkpoint named: the zero-action reference
             with pytest.raises(ResultBundleError, match="inside the run directory"):
@@ -390,7 +390,7 @@ class TestReportOutputStaysOutsideRuns:
         run, model, vecnorm = self._run(tmp_path, provenance=False)
         for source in (model, vecnorm):
             with pytest.raises(ResultBundleError, match="inside the stage directory"):
-                refuse_output_inside_run(run / "01_stance", [source])
+                refuse_output_inside_run(run / "01_hold", [source])
         refuse_output_inside_run(run / "sibling", [model, vecnorm])
 
     def test_episode_trace_keeps_its_error_type(self, tmp_path):
@@ -398,7 +398,7 @@ class TestReportOutputStaysOutsideRuns:
 
         run, model, _ = self._run(tmp_path, provenance=False)
         with pytest.raises(EpisodeTraceError, match="inside the stage directory"):
-            refuse_run_directory_output(run / "01_stance" / "trace", [model])
+            refuse_run_directory_output(run / "01_hold" / "trace", [model])
 
 
 class TestStanceGateReportOutDir:
@@ -429,7 +429,7 @@ class TestStanceGateReportOutDir:
     @pytest.mark.parametrize("zero_action", [False, True])
     def test_an_out_dir_inside_a_run_is_refused(self, tool, tmp_path, monkeypatch, zero_action):
         run = tmp_path / "20260101_000000"
-        models = run / "01_stance" / "models"
+        models = run / "01_hold" / "models"
         models.mkdir(parents=True)
         (run / "provenance.json").write_text("{}")
         checkpoint = (
@@ -437,7 +437,7 @@ class TestStanceGateReportOutDir:
             if zero_action
             else ["--model", str(models / "robust_best_model.zip"), "--vecnorm", str(models / "x_vecnorm.pkl")]
         )
-        out_dir = run / "01_stance" / "fresh_audit"
+        out_dir = run / "01_hold" / "fresh_audit"
         before = _digests(run)
 
         with pytest.raises(SystemExit) as excinfo:
@@ -456,7 +456,7 @@ class TestStanceGateReportOutDir:
 
     def test_a_scratch_directory_passes_the_guard(self, tool, tmp_path, monkeypatch):
         run = tmp_path / "20260101_000000"
-        models = run / "01_stance" / "models"
+        models = run / "01_hold" / "models"
         models.mkdir(parents=True)
         (run / "provenance.json").write_text("{}")
         model = ["--model", str(models / "robust_best_model.zip"), "--vecnorm", str(models / "x_vecnorm.pkl")]
@@ -507,7 +507,7 @@ def _roll(*args, **kwargs):
 
 class TestFreezeRecoveryGateRefusesAJudgedOrPublishedStage:
     """``harnesses/freeze_recovery_gate.py --stage-dir ... --replace`` rewrote the ``gate_resolution.json`` a judged
-    recovery verdict was paired against, or wrote into a complete run. Both are refused before anything is rolled,
+    recover verdict was paired against, or wrote into a complete run. Both are refused before anything is rolled,
     ``--replace`` or not."""
 
     @pytest.fixture
@@ -520,7 +520,7 @@ class TestFreezeRecoveryGateRefusesAJudgedOrPublishedStage:
     @staticmethod
     def _stage(tmp_path, *, status=None, verdict=False, resolution=True):
         run = tmp_path / "20260101_000000"
-        stage_dir = run / "02_recovery"
+        stage_dir = run / "02_recover"
         stage_dir.mkdir(parents=True)
         if resolution:
             (stage_dir / "gate_resolution.json").write_text("{}")
@@ -579,9 +579,9 @@ class TestRecoveryOffdistPanelOut:
 
     def test_an_out_inside_a_run_is_refused_before_anything_is_rolled(self, panel, tmp_path, monkeypatch, capsys):
         run = tmp_path / "20260101_000000"
-        (run / "02_recovery").mkdir(parents=True)
+        (run / "02_recover").mkdir(parents=True)
         (run / "provenance.json").write_text("{}")
-        out = run / "02_recovery" / "panel.json"
+        out = run / "02_recover" / "panel.json"
         with pytest.raises(SystemExit) as excinfo:
             self._main(panel, monkeypatch, out)
         assert excinfo.value.code == 2 and "inside the run directory" in capsys.readouterr().err
@@ -630,7 +630,7 @@ class TestColabWithoutDriveKeepsItsRuntime:
         from environments.shared.notebook_runtime import halt
 
         with pytest.raises(RuntimeError, match="failed its curriculum gate"):
-            halt("stance failed its curriculum gate", in_colab=True, auto=True, flush_drive=False)
+            halt("hold failed its curriculum gate", in_colab=True, auto=True, flush_drive=False)
         assert colab == []
         assert "RUNS_ON_DRIVE is False" in capsys.readouterr().out
 
@@ -699,8 +699,8 @@ class TestColabWithoutDriveKeepsItsRuntime:
         namespace.update(
             USE_GOOGLE_DRIVE=True,
             AUTO_DISCONNECT=True,
-            BEHAVIOR="stance",
-            TARGET_NODE=SimpleNamespace(id="stance"),
+            BEHAVIOR="hold",
+            TARGET_NODE=SimpleNamespace(id="hold"),
             disconnect_runtime=disconnect_runtime,
         )
         capsys.readouterr()

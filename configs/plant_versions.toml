@@ -1242,3 +1242,11 @@ physics_revision = 1
 policy_interface_revision = 1
 visual_revision = 1
 observation_schema = "quadrupedal-heading-free/v1"
+
+# 26. Register the adult reference at its reviewed full size with 26 torque motors.
+# The 100 Hz heading-free policy sees the four pad loads and the locomotion command.
+[plants.triceratops_horridus.anatomical]
+physics_revision = 1
+policy_interface_revision = 1
+visual_revision = 1
+observation_schema = "quadrupedal-heading-free/v1"

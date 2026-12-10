@@ -16,69 +16,70 @@ This 85.5 kg simulation models a scaled adult *Tyrannosaurus rex*. Its hip stand
 
 Since policy interface r14 the T-Rex's observation reads no world heading: the policy sees the direction of gravity in its own body frame and its velocity relative to the way it faces, so turning the whole scene changes nothing it observes. Since policy interface r17 (decision D-D59) it reads no prey either, as the prey has left the scene. T-Rex trains on Stable-Baselines3 only.
 
-**The walk.** Since decision D-D62 the `locomotion` node follows a live command, the first stage that does; the stance and recovery run no command. Each walk episode draws one request at reset and holds it for its whole 10 s: a forward cruise at 0.525-1.05 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (26 weights, the standing lean, foot stagger and center-of-pressure terms among them) pays the stance's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The walk is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). Because a walk sways within its stride, a moving command is scored on the trailing mean of the last 1.12 s, about one stride (decision D-D64): at a command it matches (0.633 m/s) the reference walk reads tracking quality 0.84 (0.13 a step on its own), clears the in-tolerance fraction and the speed ratio, and fails the heading settle on every episode, on its scripted start: the gate's trailing window first reads in tolerance at about 2.5 s, after the 2.12 s allowance. The later follow nodes will widen this distribution as the walk's exact continuation.
+**The locomote stage.** Since decision D-D62 the `locomote` node follows a live command, the first stage that does; the hold and recover stages run no command. Each locomote episode draws one request at reset and holds it for its whole 10 s: a forward cruise at 0.525-1.05 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (26 weights, the standing lean, foot stagger and center-of-pressure terms among them) pays the hold's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The locomote stage is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). Because a walk sways within its stride, a moving command is scored on the trailing mean of the last 1.12 s, about one stride (decision D-D64): at a command it matches (0.633 m/s) the reference walk reads tracking quality 0.84 (0.13 a step on its own), clears the in-tolerance fraction and the speed ratio, and fails the heading settle on every episode, on its scripted start: the gate's trailing window first reads in tolerance at about 2.5 s, after the 2.12 s allowance. The later follow nodes will widen this distribution as the locomote stage's exact continuation.
 
 <SpeciesCatalog species={MODEL} />
 
 ## Curriculum
 
 The T-Rex manifest (`configs/tyrannosaurus_rex/anatomical/stages.toml`, schema
-`mesozoic.stage-manifest/v2`) declares three nodes and three recipes — stance,
-recover and walk — every one of them a published deliverable:
+`mesozoic.stage-manifest/v2`) declares three nodes and three recipes — hold,
+recover and locomote — every one of them a published deliverable:
 
-1. **`stance`** (recipe `stance`; root, historical stage 1) — settle from a
-   randomized spawn and hold a stable upright pose; gated on physical stance
+1. **`hold`** (recipe `hold`; root, historical stage 1) — settle from a
+   randomized spawn and hold a stable upright pose; gated on physical hold
    quality, not reward, because a zero-action "statue" earns nearly all the
-   reward the undisturbed task pays. Since physics r8 the gate is `stance_quality/v2`:
+   reward the undisturbed task pays. Since physics r8 the gate is `hold_quality/v2`:
    every episode of a 40-episode panel is judged on the floor's force under
    each foot (no hop at reset, both feet planted, pads flat and not stood on
-   an edge, no actuator held at its limit, no turning away), and the stance
+   an edge, no actuator held at its limit, no turning away), and the hold
    certifies when at least 37 of 40 are clean and at most one hops for the
    whole episode or falls. Since 2026-10-11 (decision D-D32) the gate is the
-   six-heading certificate `stance_quality_heading/v1`: the same panel is
+   six-heading certificate `hold_quality_heading/v1`: the same panel is
    rolled with the whole scene turned −90°, −45°, 0°, 45°, 90° and 180°, every
    heading must pass that decision, and at least 37 of the 40 seeds must be
-   clean at all six, so a stance that stands only at the heading it trained
+   clean at all six, so a hold that stands only at the heading it trained
    at fails. Since the maintainer's stance-landing decision of 2026-11-06 the
-   stance trains the r10 "LTSB" recipe: mirror-symmetric PPO, a standing
+   hold trains the r10 "LTSB" recipe: mirror-symmetric PPO, a standing
    lateral-lean bonus, the leg target centred on the statue's settled pose,
    and penalties on the feet's front-to-back stagger and on each foot's centre
    of pressure leaving a band along the foot
    ([mirror symmetry](/docs/training/mirror-symmetry)).
-2. **`recovery`** (recipe `recover`; `warm_start_from = "stance"`; no legacy
+2. **`recover`** (recipe `recover`; `warm_start_from = "hold"`; no legacy
    number, addressed by id) — the same task plus scheduled external pushes
    (159.7 N for 0.20 s on the current plant, derived from the plant's own
-   mass and stance geometry), warm-started from the certified stance
+   mass and stance geometry), warm-started from the certified hold
    checkpoint. Only a disturbance can certify *active* balance control; the
-   `recovery_quality/v1` gate judges per-shove recovery against frozen null
+   `recover_quality/v1` gate judges per-shove recovery against frozen null
    baselines. It was frozen on 2026-08-28 with measured thresholds; the
    verdict comes from the stage directory's `gate_resolution.json`, written
    by `freeze_recovery_gate.py`.
-3. **`locomotion`** (recipe `walk`; `warm_start_from = "stance"`, historical
-   stage 2) — forward walking/running. Its edge is declared `stance` today;
-   the plan is to re-declare it as `recovery` by a manifest edit once a
-   recovery run passes the frozen gate (plan assumption A2) — nothing
+3. **`locomote`** (recipe `locomote`; `warm_start_from = "hold"`, historical
+   stage 2) — forward walking/running. Its edge is declared `hold` today;
+   the plan is to re-declare it as `recover` by a manifest edit once a
+   recover run passes the frozen gate (plan assumption A2) — nothing
    re-parents it on its own.
 
-The head-contact "bite" hunt that followed locomotion (`behavior`, recipe
+The head-contact "bite" hunt that followed the locomote stage (`behavior`, recipe
 `hunt`, historical stage 3) was removed by decision D-D59, so the chain ends
-at walk and `BEHAVIOR = "hunt"` is refused naming `"walk"`. Its reward,
+at locomote and `BEHAVIOR = "hunt"` is refused naming `"locomote"`. Its reward,
 termination and constructor arguments are gone from the environment, and since
 physics r12 and policy interface r17 (the same decision) so are the prey
 sphere, its observation channels and the 0.2 kg head-contact box the bite
 read.
 
-Each recipe label names one node: the notebook's `BEHAVIOR = "stance"` trains
-the stance node alone, and `BEHAVIOR = "recover"` trains recovery on a
-certified stance (reused from this run or through `TRUNK_FROM`; one behavior a
-session, decision D-D79, so a session with no stance to reuse stops before it
-writes anything) and enforces the recovery verdict. Until decision D-D35 (2026-10-16)
-the recovery node was labelled `stand` too, so `"stand"` meant that
-stance-then-recovery chain here; since decision D-D38 (2026-10-18) the stance
-node's label is `stance`, its own id, and `"stand"` is refused with a pointer
-to `"stance"`. Integer stage
+Each recipe label names one node: the notebook's `BEHAVIOR = "hold"` trains
+the hold node alone, and `BEHAVIOR = "recover"` trains the recover node on a
+certified hold (reused from this run or through `TRUNK_FROM`; one behavior a
+session, decision D-D79, so a session with no hold to reuse stops before it
+writes anything) and enforces the recover verdict. Until decision D-D35 (2026-10-16)
+the recover node was labelled `stand` too, so `"stand"` meant that
+hold-then-recover chain here; from decision D-D38 (2026-10-18) the hold
+node's label was `stance`, its id then, and since decision D-D82 it is `hold`,
+its own id; `"stand"` and `"stance"` are refused with a pointer
+to `"hold"`. Integer stage
 references keep their historical meaning everywhere (stage 2 remains
-locomotion). The catalog table above shows each node's recipe and warm-start
+the locomote stage). The catalog table above shows each node's recipe and warm-start
 parent, and the video cards below are keyed by stage id. See
 [Behavior Recipes](/docs/training/recipes).
 
@@ -98,7 +99,7 @@ After each training stage the `eval` command reports:
 |--------|-------------|
 | `mean_forward_velocity` | Average forward speed (m/s) |
 | `mean_pelvis_height` | Upright stability (m) |
-| `mean_heading_alignment` | cos θ between the body's heading and its forward reference ∈ [-1, 1]: the commanded heading on the walk, the spawn heading on a stage without a command |
+| `mean_heading_alignment` | cos θ between the body's heading and its forward reference ∈ [-1, 1]: the commanded heading on the locomote stage, the spawn heading on a stage without a command |
 
 ## Reference walk
 
@@ -129,20 +130,20 @@ python -m environments.tyrannosaurus_rex.scripts.audit_motion --mode walk --seco
 # Reproduce the filmed 16-second reference walk and its foot-contact measurements
 python -m environments.tyrannosaurus_rex.scripts.audit_motion --mode walk --seconds 16 --warmup 4 --noise 0.05 --seeds 0
 
-# Train the stance node using its current TOML-configured budget
+# Train the hold node using its current TOML-configured budget
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical train --stage 1
 
-# The advancing stages (stance, locomotion) in manifest order
+# The advancing stages (hold, locomote) in manifest order
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical curriculum --algorithm ppo
 
-# Reuse an earlier run's certified stance; train walk in a fresh directory
+# Reuse an earlier run's certified hold; train locomote in a fresh directory
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical curriculum --algorithm ppo \
   --trunk-from logs/<earlier_run> --output-dir logs/<new_run>
 
-# The recovery node, entering from a certified stance handoff (PPO-only): the pair
-# 01_stance/models/handoff_choice.json names
-python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical train --stage recovery \
-  --algorithm ppo --load logs/<run>/01_stance/models/<handoff>.zip \
+# The recover node, entering from a certified hold handoff (PPO-only): the pair
+# 01_hold/models/handoff_choice.json names
+python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical train --stage recover \
+  --algorithm ppo --load logs/<run>/01_hold/models/<handoff>.zip \
   --load-mode initialize_next_stage
 ```
 

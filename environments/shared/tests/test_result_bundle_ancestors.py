@@ -53,7 +53,7 @@ def test_records_load_and_project_to_provenance_fields(tmp_path: Path) -> None:
     assert list(records) == ["1"]
     record = records["1"]
     assert set(record) == set(ANCESTOR_RECORD_KEYS)
-    assert record["stage_id"] == "stance"
+    assert record["stage_id"] == "hold"
     assert record["run_id"] == _TRUNK_RUN_ID
     assert record["model_hash"] == checkpoint_hash
     assert record["passed"] is True
@@ -86,7 +86,7 @@ def test_a_record_whose_hashes_disagree_with_its_verdict_is_refused(tmp_path: Pa
 
 def test_a_copied_verdict_of_the_other_embodiment_or_naming_half_its_model_is_refused(tmp_path: Path) -> None:
     """Decision D-D33 (review H3): a copied verdict judges one model, both fields.  The anatomical Compsognathus's
-    stance verdict is refused for the robot, and a verdict without its embodiment is refused, never matched."""
+    hold verdict is refused for the robot, and a verdict without its embodiment is refused, never matched."""
     run_dir = tmp_path / "child"
     run_dir.mkdir()
     record_dir, _ = _write_ancestor_record(run_dir, 1, model_id=ModelId("compsognathus_longipes", "anatomical"))

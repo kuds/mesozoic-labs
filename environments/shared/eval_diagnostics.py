@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 #: The sagittal leg joints whose left-minus-right DC the plateau callback
 #: records (``leg_dc_<left>_minus_<right>_<joint>_deg``): the offsets that,
 #: with both feet planted, move the OTHER pad's centre of pressure (0.19-0.23
-#: pad half-lengths per degree on the T. rex anatomical stance).
+#: pad half-lengths per degree on the T. rex anatomical hold).
 SAGITTAL_LEG_JOINTS: tuple[str, ...] = ("hip_pitch", "knee", "ankle")
 
 #: The prefix of ``gate_progress.npz``'s per-evaluation termination-cause counts: ``termination_<cause>``
@@ -60,7 +60,7 @@ EVAL_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
     "full_horizon",
     "cause",
 )
-#: The prefix of ``gate_progress.npz``'s in-training ``stance_quality/v2`` screen keys (and their TensorBoard
+#: The prefix of ``gate_progress.npz``'s in-training ``hold_quality/v2`` screen keys (and their TensorBoard
 #: namespace, ``screen_v2/``): deliberately not the recorded-history gate's ``stance_clean_count``.
 SCREEN_KEY_PREFIX = "screen_v2_"
 #: The per-pad-foot fields the ledger keeps, in order (of the pad and roll-rail keys a foot has).
@@ -139,7 +139,7 @@ def sagittal_leg_dc_pairs(env: Any, morphology: Any) -> tuple[SagittalLegPair, .
     ``stance_diagnostics._biped_side_names`` reads the leg-home columns by.
 
     A pair is read only when both joints are driven by a direct, unit-gear
-    hinge position servo (the stance report's
+    hinge position servo (the hold report's
     ``_is_angular_position_control``: a control value is then a joint angle
     in radians) and both axes lie within :data:`SAGITTAL_AXIS_MIN_LATERAL`
     of the lateral axis; any other joint is left out.  The lateral axis is
@@ -204,7 +204,7 @@ def leg_dc_degrees(env: Any, pairs: "tuple[SagittalLegPair, ...]", action_dc: An
 
     *action_dc* is one evaluation's per-actuator action DC
     (``action_dc_per_actuator``).  It is mapped through the env's own
-    ``_scale_action`` (as the stance report probes it), less the control of
+    ``_scale_action`` (as the hold report probes it), less the control of
     action zero, the home control: that is the joint target offset the DC
     commands, in radians on the servos :func:`sagittal_leg_dc_pairs` keeps.
     Each side's offset is signed by its axis along the leftward axis, and the
@@ -261,10 +261,10 @@ def leg_dc_mean_degrees(env: Any, pairs: "tuple[SagittalLegPair, ...]", action_d
 
 
 def _screen_thresholds(curriculum_kwargs: Mapping[str, Any]) -> Any:
-    """The ``stance_quality/v2`` thresholds the in-training screen judges on, or ``None``.
+    """The ``hold_quality/v2`` thresholds the in-training screen judges on, or ``None``.
 
     The stage's own ``StanceV2Thresholds`` when it declares
-    ``stance_quality/v2`` or ``stance_quality_heading/v1`` (both judge v2's
+    ``hold_quality/v2`` or ``hold_quality_heading/v1`` (both judge v2's
     keys); ``None`` for any other kind, and, with one warning, for a block
     the reader refuses (the run's config check refuses it first).
     """
@@ -328,11 +328,11 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     post-training panels instead.
 
     Mean forward velocity is also captured for every evaluation episode so
-    the plateau diagnostic can follow the Stage 2 locomotion gate without
+    the plateau diagnostic can follow the Stage 2 locomote gate without
     launching another evaluation pass.
 
     Per-episode **unsupported duty** is captured the same way, for the
-    ``stance_quality/v1`` advancement gate.  It has to come from this pass
+    ``hold_quality/v1`` advancement gate.  It has to come from this pass
     rather than from the small supplementary evaluation: the gate's bound is
     specified at the full evaluation panel size, and reducing it to the
     10-episode supplementary sample would throw away most of the power the
@@ -375,7 +375,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     (:attr:`evaluations_termination_causes`): the env's
     ``termination_reason`` for an episode it terminated (``"terminated"``
     when it gave none), and ``"truncated"`` for one that reached its time
-    limit, read from the episode's last ``info`` as the stance report reads
+    limit, read from the episode's last ``info`` as the hold report reads
     it.
 
     Behind one switch, :attr:`report_extensions` (on; the in-suite inertness
@@ -396,7 +396,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
       (:attr:`ledger_flush_every_calls`) and at training end, or after every
       evaluation when the callback is built without that cadence;
     * the **in-training v2 screen** (:attr:`evaluations_screen_v2`): on a
-      stage that declares ``stance_quality/v2``'s keys and runs the
+      stage that declares ``hold_quality/v2``'s keys and runs the
       recorder, ``evaluate_stance_v2_gate(..., in_training=True)`` on the
       evaluation's own episodes -- the gate's bars at yaw 0 without the
       statue-relative criteria, never a verdict;
@@ -429,8 +429,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     :meth:`_persist_command_families`), so a reader of the record scores each
     evaluation as the tracker did; an evaluation whose families differ from
     the plan's is logged.  Under command_mode "none" (*command_evaluation*
-    ``None``) nothing of this runs, but a floor-truth stance or a frozen-null
-    recovery (decision D-D80) passes *evaluation_seed*
+    ``None``) nothing of this runs, but a floor-truth hold or a frozen-null
+    recover stage (decision D-D80) passes *evaluation_seed*
     (``train_base.in_training_evaluation_seed``): the evaluation env is
     reseeded with it before every evaluation all the same, so every
     evaluation rolls the same episodes (spawn jitter, on a pushed stage the
@@ -465,7 +465,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: The single switch for the report-only extensions (the class docstring); the in-suite inertness proof
     #: patches it to ``False`` on the class.
     report_extensions = True
-    #: The stage horizon and control step (the screen's), and its ``stance_quality/v2`` thresholds (``None``:
+    #: The stage horizon and control step (the screen's), and its ``hold_quality/v2`` thresholds (``None``:
     #: no screen).
     horizon = 1000
     control_dt = 0.01
@@ -486,7 +486,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: The ``CheckpointCallback``'s ``save_freq`` (already divided by ``n_envs``): ``eval_episodes.csv`` is
     #: rewritten on the calls a periodic checkpoint is saved on (this callback runs before the checkpoint's, so
     #: the rows up to it are on disk first) and at training end (:meth:`flush_records`), as ``train_episodes.csv``
-    #: is.  A whole rewrite after every evaluation was about 3.7 GB to Drive over a 12M T. rex stance.  ``None``
+    #: is.  A whole rewrite after every evaluation was about 3.7 GB to Drive over a 12M T. rex hold run.  ``None``
     #: rewrites it after every evaluation, as before.
     ledger_flush_every_calls: int | None = None
     _balance_disabled = False
@@ -1348,7 +1348,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
         A VecEnv marks a time-limit end ``TimeLimit.truncated``; a terminated
         episode carries the env's ``termination_reason`` (``"terminated"``
-        when the env gave none), the stance report's reading.
+        when the env gave none), the hold report's reading.
         """
         if info.get("TimeLimit.truncated"):
             return "truncated"
@@ -1385,7 +1385,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         step_index = self._episode_steps.get(env_index, 0)
         self._episode_steps[env_index] = step_index + 1
         if self.command_evaluation is not None and step_index == 0:
-            # The first step's command is the reset's draw, which fixes a walk episode's family.
+            # The first step's command is the reset's draw, which fixes a walk-profile episode's family.
             self._episode_command_families[env_index] = info_command_family(info)
         self._capture_action(locals_, env_index, after_settle=step_index >= self.settle_steps)
         if step_index >= self.settle_steps:
@@ -1458,7 +1458,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         file.  ``StageGatePlateauCallback`` resolves these series by the
         ABSOLUTE index into ``evaluations_results``; without padding, every
         post-resume evaluation's index points past the end of each series,
-        the stance panel resolves to ``None``, and the gate telemetry
+        the hold panel resolves to ``None``, and the gate telemetry
         (``gate_progress.npz`` appends, ``diagnostics/eval_*`` scalars)
         silently stops for the rest of the session.  The placeholders are the
         exact values ``_on_step``/``_publish_action_statistics`` append for an
@@ -1885,13 +1885,13 @@ class _GateMetric:
     sample_count: int
     percent: bool = False
     #: Samples this metric needs before it can be followed.  ``None`` means
-    #: the stage's ``min_eval_episodes``.  The stance duty overrides it: the
+    #: the stage's ``min_eval_episodes``.  The hold gate's duty overrides it: the
     #: gate certifies on ``ceil(min_eval_episodes x min_full_horizon_fraction)``
     #: duty episodes, so requiring the full panel size here made a 39-of-40
     #: panel report ``eval_gate_met = 0`` while the curriculum advanced on it.
     min_samples: int | None = None
     #: True when the threshold is an upper bound the metric must stay under
-    #: (``stance_quality/v1``'s duty ceilings) rather than a floor it must
+    #: (``hold_quality/v1``'s duty ceilings) rather than a floor it must
     #: clear. Without the distinction a ceiling read as a floor inverts:
     #: a policy chattering at duty 0.3 against a 0.02 ceiling would be
     #: reported as comfortably passing.
@@ -1909,15 +1909,15 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
     A plateau is a small range over the latest ``plateau_window`` deterministic
     evaluations, normalized by that metric's configured gate.  The callback
     follows the most behaviorally specific failing gate: forward velocity,
-    the stance criteria, episode length, then reward.  It disarms after meaningful
+    the hold criteria, episode length, then reward.  It disarms after meaningful
     movement or a gate pass and can warn again only after a later plateau.
 
     This callback is diagnostic only.  It never stops training and is separate
     from both curriculum advancement and collapse early stopping.
     """
 
-    # Ordered most behaviourally specific first. The stance metrics sit above
-    # episode length and reward because on a stance-gated stage they ARE the
+    # Ordered most behaviourally specific first. The hold gate's metrics sit above
+    # episode length and reward because on a hold-gated stage they ARE the
     # gate: without them the callback would follow mean_reward and hand out
     # reward-tuning guidance for a stage whose blocking criterion is foot
     # contact, which is worse than silence.
@@ -2033,7 +2033,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         return history[index] if index < len(history) else None
 
     def _stance_panel(self, index: int) -> Any | None:
-        """This evaluation's stance panel, or ``None`` if it cannot be built.
+        """This evaluation's hold panel, or ``None`` if it cannot be built.
 
         Built with the same :mod:`~environments.shared.curriculum.stance_gate`
         reduction the curriculum runs, so what this callback plots is what the
@@ -2222,7 +2222,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         """This evaluation's in-training v2 screen as ``gate_progress.npz`` scalars (:func:`screen_scalar_keys`).
 
         Only where the screen runs: the capture callback's extensions are on,
-        the stage declares ``stance_quality/v2``'s keys and the recorder runs
+        the stage declares ``hold_quality/v2``'s keys and the recorder runs
         (a model with pad keys).  The key set is fixed by the declaration;
         every key is NaN on an evaluation the screen did not judge (a failed
         capture, an episode without metrics), and a criterion the screen
@@ -2311,7 +2311,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
                 "mean_unsupported_duty",
                 "unsupported duty",
                 # inf when absent, so the isfinite filter drops it for stages
-                # that do not gate on stance. A ceiling cannot use 0.0 as its
+                # that do not gate on hold quality. A ceiling cannot use 0.0 as its
                 # "absent" default the way a floor does -- 0.0 would be the
                 # strictest possible bound, not the loosest.
                 float(self.curriculum_kwargs.get("max_unsupported_duty", math.inf)),
@@ -2355,7 +2355,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
 
     def _clear_plateau(self, reason: str) -> None:
         if self._plateau_active:
-            # %s, not %d: semantic stages ("recovery") reach here, and a %d
+            # %s, not %d: semantic stages ("recover") reach here, and a %d
             # would turn the diagnostic into a '--- Logging error ---'.
             logger.info(
                 "Stage %s evaluation plateau cleared at step %d: %s.",
@@ -2385,11 +2385,11 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         return abs(threshold) if threshold != 0.0 else 1.0
 
     def _record_stance_scalars(self, index: int, panel: Any | None) -> None:
-        """Emit the quantities the stance gate actually decides on.
+        """Emit the quantities the hold gate actually decides on.
 
         All three gating numbers used to be absent from TensorBoard
         entirely — only a raw all-episode duty mean was published — so a
-        stance-gated stage gave no way to tell whether it was blocked on the
+        hold-gated stage gave no way to tell whether it was blocked on the
         mean or on panel variance driving the bound, which is the single most
         useful thing to know.
 
@@ -2404,14 +2404,14 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         bilateral = self._full_horizon_mean("evaluations_bilateral_duties", index)
         # Recorded to TensorBoard AND accumulated for `gate_progress.npz`.
         # These are the deterministic, panel-estimator gate criteria -- the
-        # same numbers the stance gate tests -- and until now they existed
+        # same numbers the hold gate tests -- and until now they existed
         # only in TensorBoard. Post-hoc analysis of run 20260804_143747 had to
         # substitute the TRAINING-rollout duty from `diagnostics.npz`, which is
         # contaminated by exploration noise; it happened to agree to three
         # decimals there, but that was luck, not a property worth relying on.
         # Also to the SB3 logger, so TensorBoard carries them live
         # rather than only the npz. A diagnostic that exists solely in a file
-        # nobody opens mid-run is how the stance gate criteria stayed invisible
+        # nobody opens mid-run is how the hold gate criteria stayed invisible
         # for the whole of run 20260804_143747.
         action_stats = self._action_statistics(index)
         for key, value in action_stats.items():
@@ -2716,12 +2716,12 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
     def _process_evaluation(self, index: int) -> None:
         panel = self._stance_panel(index)
         # Record BEFORE the no-metrics early-out below: a stage whose gate
-        # declares none of the legacy scalar thresholds (the recovery stage's
-        # recovery_quality/v1 — judged post-stage from its frozen resolution)
+        # declares none of the legacy scalar thresholds (the recover stage's
+        # recover_quality/v1 — judged post-stage from its frozen resolution)
         # has no plateau metrics to follow, but its gate_progress.npz appends
         # and diagnostics/eval_* scalars are exactly the mid-run visibility
         # the stage needs.  Gating the recording on the plateau metrics made
-        # every recovery run train dark (gap review EE1).
+        # every recover run train dark (gap review EE1).
         self._record_stance_scalars(index, panel)
 
         metrics = self._metrics_for_evaluation(index, panel)
@@ -2744,7 +2744,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         # training, where episodes end before settle_steps and every duty is
         # NaN. Measured — a flat, dying run produced one "episode length
         # plateaued" warning under reward_and_length/v1 and ZERO under the
-        # stance gate, with eval_gate_met and eval_plateau_active never
+        # hold gate, with eval_gate_met and eval_plateau_active never
         # recorded at all.
         usable = [
             metric
@@ -2875,7 +2875,7 @@ def build_stage_evaluation_callbacks(
         stage=stage,
         # Taken from the stage's own gate declaration so the duty this
         # callback measures uses the same settling window the gate compares
-        # it against. Absent (any non-stance gate) it is 0, which measures the
+        # it against. Absent (any non-hold gate) it is 0, which measures the
         # whole episode and costs nothing.
         settle_steps=int(curriculum_kwargs.get("settle_steps", 0)),
         model_id=model_id,

@@ -1,7 +1,7 @@
 """Heading-free root observation frames: the ``bipedal-heading-free/v1`` and ``quadrupedal-heading-free/v1`` schemas.
 
 A policy that reads the root's world quaternion and world linear velocity
-can learn to depend on its world heading, which no stance criterion sees
+can learn to depend on its world heading, which no hold criterion sees
 (docs/HEADING_INVARIANCE_DESIGN_2026_10.md).  These schemas replace those
 blocks with quantities a rotation about world vertical leaves unchanged:
 
@@ -10,10 +10,10 @@ blocks with quantities a rotation about world vertical leaves unchanged:
 * ``H v``, the root's world linear velocity in the gravity-aligned
   root-heading frame (forward, left, up).
 
-The root is the free-floating body: the pelvis on the bipeds
-(``bipedal-heading-free/v1``) and the torso on the quadrupeds
-(``quadrupedal-heading-free/v1``); the two schemas differ only in that label
-(:data:`HEADING_FREE_ROOT_LABELS`).  ``R`` maps root coordinates to world
+The root is the free-floating body. Its policy channels use the anatomical
+label ``pelvis`` on bipeds and ``torso`` on quadrupeds
+(:data:`HEADING_FREE_ROOT_LABELS`). The adult Triceratops MJCF names its
+free torso body ``trunk``.  ``R`` maps root coordinates to world
 coordinates.  It is built from the free root's own quaternion ``qpos[3:7]``,
 validated and normalized in float64, never from ``xmat`` or an orientation
 sensor: ``_get_obs`` runs at construction before any forward pass, where both
@@ -41,7 +41,7 @@ import numpy as np
 BIPEDAL_HEADING_FREE_SCHEMA = "bipedal-heading-free/v1"
 QUADRUPEDAL_HEADING_FREE_SCHEMA = "quadrupedal-heading-free/v1"
 
-#: Each heading-free schema's root label: the name of the free-floating body its root segments describe.
+#: Each heading-free schema's anatomical label for the free-floating body's observation channels.
 HEADING_FREE_ROOT_LABELS = {
     BIPEDAL_HEADING_FREE_SCHEMA: "pelvis",
     QUADRUPEDAL_HEADING_FREE_SCHEMA: "torso",

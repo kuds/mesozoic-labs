@@ -48,7 +48,7 @@ pins each difference from the generic answer.  The registry is MEASUREMENT
 data, not plant data: it is recorded in the gait package's
 :func:`~environments.shared.gait.constants.measurement_manifest`, not in
 ``plant_versions.toml``.  Editing one model's entry after its stage adopts
-``stance_quality/v2`` moves that model's
+``hold_quality/v2`` moves that model's
 :func:`~environments.shared.gait.constants.measurement_definition_sha256`, so
 the gate's registry block and publication refuse its old reports; it needs
 no global
@@ -107,7 +107,7 @@ class FootRegistryEntry:
 
     ``{s}`` is the foot label (``r``, ``l``, ``fr``, ``fl``, ``rr``, ``rl``)
     and ``{side}`` is ``right`` / ``left`` (the robot's geom names spell the
-    side out).
+    side out). ``{foot}`` spells out quadruped names such as ``right_fore``.
 
     * ``support`` -- the geoms a flat, loaded foot stands on.  Each must be a
       colliding geom of that foot's leg.
@@ -202,6 +202,8 @@ _FOOT_LABELS = ("r", "l", "fr", "fl", "rr", "rl")
 _ANKLE_AXIS_OFF_LATERAL = 1e-6
 _PREFIX_ALIASES = {"right": "r", "left": "l"}
 _SIDE_WORDS = {"R": "right", "L": "left"}
+_QUADRUPED_FEET = {"fr": "right_fore", "fl": "left_fore", "rr": "right_hind", "rl": "left_hind"}
+_FOOT_PREFIXES = {foot: label for label, foot in _QUADRUPED_FEET.items()}
 
 
 class MorphologyError(RuntimeError):
@@ -392,8 +394,8 @@ class Morphology:
                 if int(model.sensor_objtype[sensor]) != int(mujoco.mjtObj.mjOBJ_SITE):
                     raise MorphologyError(f"foot sensor {model.sensor(sensor).name} is not attached to a site")
             names = tuple(str(model.sensor(sensor).name) for sensor in sensors)
-            prefix = names[0].split("_")[0].lower()
-            prefix = _PREFIX_ALIASES.get(prefix, prefix)
+            words = names[0].lower().split("_", 2)
+            prefix = _FOOT_PREFIXES.get("_".join(words[:2]), _PREFIX_ALIASES.get(words[0], words[0]))
             labels.append(prefix if prefix in _FOOT_LABELS else f"foot{index}")
             sensor_names.append(names)
             site_ids.append([int(model.sensor_objid[sensor]) for sensor in sensors])
@@ -520,7 +522,7 @@ def _registered_geoms(
     leg: set[int],
 ) -> tuple[list[int], int, int]:
     """``(support geoms, sole geom or -1, reference site)`` from a registry entry, each checked against the leg."""
-    names = {"s": label, "side": _SIDE_WORDS.get(side, label)}
+    names = {"s": label, "side": _SIDE_WORDS.get(side, label), "foot": _QUADRUPED_FEET.get(label, label)}
     support = []
     for template in entry.support:
         name = template.format(**names)
@@ -558,7 +560,7 @@ def _registered_ankle(model: Any, entry: FootRegistryEntry, label: str, side: st
     if not entry.declares_span:
         return -1
     assert entry.ankle is not None
-    name = entry.ankle.format(s=label, side=_SIDE_WORDS.get(side, label))
+    name = entry.ankle.format(s=label, side=_SIDE_WORDS.get(side, label), foot=_QUADRUPED_FEET.get(label, label))
     joint = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
     if joint < 0:
         raise MorphologyError(f"registry ankle {name!r} ({model_id}) is not a joint of the model")

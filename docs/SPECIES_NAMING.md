@@ -37,13 +37,14 @@ Regenerate the public catalog with
 | `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `MesozoicLabs/CompsognathusLongipes-Anatomical-v0` | [`/docs/models/compsognathus_longipes/anatomical`](../website/docs/models/compsognathus_longipes/anatomical.mdx) |
 | `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `MesozoicLabs/CompsognathusLongipes-Robot-v0` | [`/docs/models/compsognathus_longipes/robot`](../website/docs/models/compsognathus_longipes/robot.mdx) |
 | `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) | `MesozoicLabs/AllosaurusFragilis-Anatomical-v0` | [`/docs/models/allosaurus_fragilis/anatomical`](../website/docs/models/allosaurus_fragilis/anatomical.mdx) |
+| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) | `MesozoicLabs/TriceratopsHorridus-Anatomical-v0` | [`/docs/models/triceratops_horridus/anatomical`](../website/docs/models/triceratops_horridus/anatomical.mdx) |
 | `triceratops_horridus` | `robot` | Triceratops horridus (Robot) | `MesozoicLabs/TriceratopsHorridus-Robot-v0` | [`/docs/models/triceratops_horridus/robot`](../website/docs/models/triceratops_horridus/robot.mdx) |
 
 Each model has its own environment class, configs, plant revision counters,
 normalization statistics and checkpoint identity; the two Compsognathus models
 share their species' base class, task, rewards and stage graph. The Triceratops
-robot is its species' only model: the adult anatomical study in
-`examples/triceratops_horridus` is not in the manifest.
+anatomical environment uses the full-size animal from the [scripted locomotion study](../examples/triceratops_horridus/README.md).
+Its robot environment uses the 60 cm hardware design.
 
 Standalone experiments also use the binomial in their directory names. For
 example, [*Nanaimoteuthis haggarti*](../examples/nanaimoteuthis_haggarti/README.md)
@@ -67,10 +68,10 @@ Every machine identifier is built from the pair by one rule. `<Species>` and
 | Gymnasium ID (registered from the manifest) | `MesozoicLabs/<Species>-<Embodiment>-v0` | `MesozoicLabs/TyrannosaurusRex-Anatomical-v0` | `MesozoicLabs/CompsognathusLongipes-Robot-v0` |
 | MJCF | `environments/<species>/<embodiment>/assets/<species>_<embodiment>.xml`, `<mujoco model="<species>_<embodiment>">` | `environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml` | `environments/compsognathus_longipes/robot/assets/compsognathus_longipes_robot.xml` |
 | Configs | `configs/<species>/<embodiment>/` (stage files, `stages.toml`, `behaviors/`) | `configs/tyrannosaurus_rex/anatomical/` | `configs/compsognathus_longipes/robot/` |
-| Stage files | named by the stage, with no number | `stance.toml`, `recovery.toml`, `locomotion.toml` | `stance.toml`, `recovery.toml`, `locomotion.toml` |
+| Stage files | named by the stage, with no number | `hold.toml`, `recover.toml`, `locomote.toml` | `hold.toml`, `recover.toml`, `locomote.toml` |
 | Manifest table | `[species.<species>.embodiments.<embodiment>]` | `[species.tyrannosaurus_rex.embodiments.anatomical]` | `[species.compsognathus_longipes.embodiments.robot]` |
 | Plant revisions | `[plants.<species>.<embodiment>]` in `configs/plant_versions.toml` | `[plants.tyrannosaurus_rex.anatomical]` | `[plants.compsognathus_longipes.robot]` |
-| Runs | `<LOG_BASE>/<species>/<embodiment>/<algo>/<YYYYMMDD_HHMMSS>/<NN>_<stage_id>/` for a certification run; a screen or pilot (`RUN_KIND = "screen"`) uses `<algo>_screen/` and a quick test `<algo>_quick_test/` | `<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo/<YYYYMMDD_HHMMSS>/01_stance/` | `<LOG_BASE>/compsognathus_longipes/robot/ppo/<YYYYMMDD_HHMMSS>/01_stance/` |
+| Runs | `<LOG_BASE>/<species>/<embodiment>/<algo>/<YYYYMMDD_HHMMSS>/<NN>_<stage_id>/` for a certification run; a screen or pilot (`RUN_KIND = "screen"`) uses `<algo>_screen/` and a quick test `<algo>_quick_test/` | `<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo/<YYYYMMDD_HHMMSS>/01_hold/` | `<LOG_BASE>/compsognathus_longipes/robot/ppo/<YYYYMMDD_HHMMSS>/01_hold/` |
 | Default provenance run ID | `<species>-<embodiment>-<backend>-<algo>-<hex>` | `tyrannosaurus_rex-anatomical-stable-baselines3-ppo-<hex>` | `compsognathus_longipes-robot-stable-baselines3-ppo-<hex>` |
 | Results | `results/<species>/<embodiment>/<algo>/summary.json` | `results/tyrannosaurus_rex/anatomical/ppo/summary.json` | `results/compsognathus_longipes/robot/ppo/summary.json` |
 | Model page | `website/docs/models/<species>/<embodiment>.mdx`, served at `/docs/models/<species>/<embodiment>` | `/docs/models/tyrannosaurus_rex/anatomical` | `/docs/models/compsognathus_longipes/robot` |

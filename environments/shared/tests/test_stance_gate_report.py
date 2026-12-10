@@ -1,4 +1,4 @@
-"""Error paths of the stance-gate checkpoint report.
+"""Error paths of the hold-gate checkpoint report.
 
 Only the hand-written failure handling is covered here. The gate arithmetic
 itself is tested in ``test_stance_gate.py``, and the happy path needs a real
@@ -149,7 +149,7 @@ class TestTrainingPipelineHook:
         def _boom(*a, **k):
             nonlocal called
             called = True
-            raise AssertionError("must not roll a panel for a non-stance stage")
+            raise AssertionError("must not roll a panel for a non-hold stage")
 
         monkeypatch.setattr(stance_report, "build_stance_gate_report", _boom)
         stage_artifacts._write_stance_gate_report(
@@ -169,7 +169,7 @@ class TestTrainingPipelineHook:
             stage_artifacts._write_stance_gate_report(
                 model_id=TYRANNOSAURUS_REX,
                 stage=1,
-                stage_config=self._stage_config("stance_quality/v1"),
+                stage_config=self._stage_config("hold_quality/v1"),
                 stage_dir=tmp_path,
                 model_dir=tmp_path / "models",
             )
@@ -194,18 +194,18 @@ class TestTrainingPipelineHook:
             stage_artifacts._write_stance_gate_report(
                 model_id=TYRANNOSAURUS_REX,
                 stage=1,
-                stage_config=self._stage_config("stance_quality/v1"),
+                stage_config=self._stage_config("hold_quality/v1"),
                 stage_dir=tmp_path,
                 model_dir=models,
             )
-        assert "Stance gate report failed" in caplog.text
+        assert "Hold gate report failed" in caplog.text
 
     def test_skips_when_the_selected_checkpoint_has_no_vecnorm(self, tmp_path, monkeypatch, caplog):
         """No statistics means no verdict, rather than a verdict for another policy.
 
         This used to pass ``vecnorm_path=None`` and score the checkpoint on
         unnormalised observations -- a different policy -- then write the
-        result as this one's stance-gate verdict.
+        result as this one's hold-gate verdict.
         """
         from environments.shared.reporting import stage_artifacts
 
@@ -224,7 +224,7 @@ class TestTrainingPipelineHook:
             stage_artifacts._write_stance_gate_report(
                 model_id=TYRANNOSAURUS_REX,
                 stage=1,
-                stage_config=self._stage_config("stance_quality/v1"),
+                stage_config=self._stage_config("hold_quality/v1"),
                 stage_dir=tmp_path,
                 model_dir=models,
             )
@@ -252,7 +252,7 @@ class TestTrainingPipelineHook:
         stage_artifacts._write_stance_gate_report(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config=self._stage_config("stance_quality/v1"),
+            stage_config=self._stage_config("hold_quality/v1"),
             stage_dir=tmp_path,
             model_dir=models,
         )
@@ -277,7 +277,7 @@ class TestTrainingPipelineHook:
                 "schema": "mesozoic.stance-gate-report/v2",
                 **model_id.record(),
                 "stage": stage,
-                "gate_kind": "stance_quality/v1",
+                "gate_kind": "hold_quality/v1",
                 "policy": "stub",
                 "episodes": 40,
                 "seed": 3042,
@@ -311,7 +311,7 @@ class TestTrainingPipelineHook:
         stage_artifacts._write_stance_gate_report(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config=self._stage_config("stance_quality/v1"),
+            stage_config=self._stage_config("hold_quality/v1"),
             stage_dir=tmp_path,
             model_dir=models,
         )
@@ -367,7 +367,7 @@ class TestJsonIsParseable:
             "species": "tyrannosaurus_rex",
             "embodiment": "anatomical",
             "stage": 1,
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "policy": "robust_best_model.zip",
             "episodes": 40,
             "seed": 3042,
@@ -596,7 +596,7 @@ class TestBuildReportArguments:
         return {
             "curriculum_kwargs": {
                 "gate_schema_version": 1,
-                "gate_kind": "stance_quality/v1",
+                "gate_kind": "hold_quality/v1",
                 "min_full_horizon_fraction": 0.95,
                 "max_unsupported_duty": 0.02,
                 "max_unsupported_duty_ucb": 0.02,
@@ -639,7 +639,7 @@ class TestStanceReportEpisodesKnob:
     def _stage_config(self, **curriculum):
         base = {
             "gate_schema_version": 1,
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "min_full_horizon_fraction": 0.95,
             "max_unsupported_duty": 0.02,
             "max_unsupported_duty_ucb": 0.02,
@@ -706,7 +706,7 @@ class TestPlantValidation:
         return {
             "curriculum_kwargs": {
                 "gate_schema_version": 1,
-                "gate_kind": "stance_quality/v1",
+                "gate_kind": "hold_quality/v1",
                 "min_full_horizon_fraction": 0.95,
                 "max_unsupported_duty": 0.02,
                 "max_unsupported_duty_ucb": 0.02,
@@ -743,7 +743,7 @@ class TestPlantValidation:
             "species": "tyrannosaurus_rex",
             "embodiment": "anatomical",
             "stage": 1,
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "policy": "p",
             "episodes": 40,
             "seed": 3042,
@@ -794,7 +794,7 @@ class TestCheckpointPlantProvenance:
         return {
             "curriculum_kwargs": {
                 "gate_schema_version": 1,
-                "gate_kind": "stance_quality/v1",
+                "gate_kind": "hold_quality/v1",
                 "min_full_horizon_fraction": 0.95,
                 "max_unsupported_duty": 0.02,
                 "max_unsupported_duty_ucb": 0.02,
@@ -848,7 +848,7 @@ class TestCheckpointPlantProvenance:
 class TestStancePanelEvidenceFile:
     """The per-episode duty record the result bundle certifies a stage from.
 
-    `result_bundle.evidence` used to refuse stance-gated bundles outright,
+    `result_bundle.evidence` used to refuse hold-gated bundles outright,
     because `evaluation_selected.csv` carries reward and length but no duty
     and certifying on the reward rail alone would pass the statue. The refusal
     was right and it also made the stage-1 milestone unreachable. This file is
@@ -862,7 +862,7 @@ class TestStancePanelEvidenceFile:
             "species": "tyrannosaurus_rex",
             "embodiment": "anatomical",
             "stage": 1,
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "policy": "robust_best_model.zip",
             "episodes": len(episodes),
             "seed": 3042,
@@ -938,7 +938,7 @@ class TestStancePanelEvidenceFile:
         episodes = [self._episode(index, length=1000, reward=2400.0, duty=0.0) for index in range(40)]
         written = write_stance_gate_report(tmp_path, self._report(episodes))
         curriculum = {
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "min_full_horizon_fraction": 0.95,
             "max_unsupported_duty": 0.02,
             "max_unsupported_duty_ucb": 0.02,
@@ -971,7 +971,7 @@ def _minimal_stance_report() -> dict:
         "species": "tyrannosaurus_rex",
         "embodiment": "anatomical",
         "stage": 1,
-        "gate_kind": "stance_quality/v1",
+        "gate_kind": "hold_quality/v1",
         "policy": "robust_best_model.zip",
         "episodes": 40,
         "seed": 3042,
@@ -1066,7 +1066,7 @@ class TestTheProbeCannotBeMistakenForTheVerdict:
 
     Two ways it could corrupt the record: overwriting the real report, or
     supplying `stance_panel_selected.csv`, which is the per-episode evidence
-    `result_bundle.evidence` certifies a stance-gated stage from. Both are
+    `result_bundle.evidence` certifies a hold-gated stage from. Both are
     made structurally impossible rather than left to the caller.
     """
 
@@ -1487,7 +1487,7 @@ class TestConstantHoldExtraction:
             constant_hold_actions(_minimal_stance_report())
 
     def test_hold_from_report_reads_a_certificate_as_its_zero_heading_cell(self, tmp_path):
-        """On a heading-certificate stage the certificate is the only stance report written (D-D32); its action
+        """On a heading-certificate stage the certificate is the only hold report written (D-D32); its action
         statistics live per heading, so ``--hold-from-report`` holds the 0 deg cell's."""
         import json
 
@@ -2969,7 +2969,7 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
     @staticmethod
     def _probe_stage_config() -> dict:
         return {
-            "curriculum_kwargs": {"gate_kind": "stance_quality/v1", "min_eval_episodes": 40},
+            "curriculum_kwargs": {"gate_kind": "hold_quality/v1", "min_eval_episodes": 40},
             "env_kwargs": {"max_episode_steps": 1000},
         }
 
@@ -3064,7 +3064,7 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
             "_write_impulse_probe",
             "_write_heading_probe",
         ]
-        assert "Stance probe (constant hold) failed" in caplog.text
+        assert "Hold probe (constant hold) failed" in caplog.text
 
     def test_the_heading_probe_rolls_each_offset_both_ways_for_the_policy_and_the_statue(self, tmp_path, monkeypatch):
         """The helper itself, with the panel stubbed: which offsets it keeps and what each panel scores."""
@@ -3460,16 +3460,16 @@ class TestTheHandoffSidecar:
         ),
     }
 
-    @pytest.mark.parametrize("config", ["no config", "stance", "stance with a stray families key"])
+    @pytest.mark.parametrize("config", ["no config", "hold", "hold with a stray families key"])
     def test_a_command_free_stage_writes_the_bytes_it_wrote_before(self, tmp_path, config):
         """Under command_mode "none" the sidecar is the pooled one, byte for byte, whatever the record holds."""
         from environments.shared.config import load_stage_config
         from environments.shared.reporting.stage_artifacts import _write_handoff_sidecar
 
-        stage_config = None if config == "no config" else load_stage_config(TYRANNOSAURUS_REX, "stance")
+        stage_config = None if config == "no config" else load_stage_config(TYRANNOSAURUS_REX, "hold")
         assert stage_config is None or stage_config["env_kwargs"].get("command_mode", "none") == "none"
         _evaluations(tmp_path)
-        if config == "stance with a stray families key":
+        if config == "hold with a stray families key":
             np.savez(
                 tmp_path / "evaluations.npz",
                 timesteps=np.array(HANDOFF_STEPS),
@@ -3519,7 +3519,7 @@ class TestTheHandoffSidecar:
 
         families = ["cruise"] * 5 + ["stand"]
         steps, results = self._live_record(tmp_path, families)
-        walk = load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomotion")
+        walk = load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
         stop = walk["env_kwargs"]["command_config"].stop_probability
         plan = CommandEvaluationPlan(seed=1042, families=tuple(families), stop_probability=stop)
         # The tracker, driven through its evaluations as training drives it.
@@ -3550,7 +3550,7 @@ class TestTheHandoffSidecar:
         )
         assert (mean["selection_rule"], mean["step_agrees"]) == ("mean", True)
         final = _handoff_in_training(
-            tmp_path, "locomotion_final", _checkpoint_zip(tmp_path / "models" / "f.zip", num_timesteps=300), walk
+            tmp_path, "locomote_final", _checkpoint_zip(tmp_path / "models" / "f.zip", num_timesteps=300), walk
         )
         assert final["selection_rule"] is None and "error" not in final
 
@@ -3559,7 +3559,7 @@ class TestTheHandoffSidecar:
         from environments.shared.reporting.stage_artifacts import _handoff_in_training
 
         self._live_record(tmp_path, None)
-        walk = load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomotion")
+        walk = load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
         block = _handoff_in_training(
             tmp_path, "robust_best_model", _checkpoint_zip(tmp_path / "models" / "r.zip", num_timesteps=100), walk
         )
@@ -3569,7 +3569,7 @@ class TestTheHandoffSidecar:
 
     @staticmethod
     def _certify(stage_dir: Path, monkeypatch) -> "tuple[dict | None, dict]":
-        """The stance report path with a stub panel, then the verdict, as generate_stage_artifacts runs them."""
+        """The hold report path with a stub panel, then the verdict, as generate_stage_artifacts runs them."""
         from environments.shared.reporting import stage_artifacts
 
         def stub(model_id, stage, *, stage_config, model_path, vecnorm_path=None, **kwargs):
@@ -3577,7 +3577,7 @@ class TestTheHandoffSidecar:
                 "schema": "mesozoic.stance-gate-report/v2",
                 **model_id.record(),
                 "stage": stage,
-                "gate_kind": "stance_quality/v1",
+                "gate_kind": "hold_quality/v1",
                 "policy": "stub",
                 "episodes": 40,
                 "seed": 3042,
@@ -3608,7 +3608,7 @@ class TestTheHandoffSidecar:
             }
 
         monkeypatch.setattr(stance_report, "build_stance_gate_report", stub)
-        config = TestTrainingPipelineHook()._stage_config("stance_quality/v1")
+        config = TestTrainingPipelineHook()._stage_config("hold_quality/v1")
         report = stage_artifacts._write_stance_gate_report(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
@@ -3634,7 +3634,7 @@ class TestTheHandoffSidecar:
         from environments.shared import file_io
         from environments.shared.reporting import stage_artifacts
 
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         _checkpoint_zip(stage_dir / "models" / "robust_best_model.zip")
         (stage_dir / "models" / "robust_best_model_vecnorm.pkl").write_bytes(b"stats")
         _evaluations(stage_dir)
@@ -3687,7 +3687,7 @@ class TestTheHandoffSidecar:
 
         from environments.shared.reporting import stage_artifacts
 
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         _checkpoint_zip(stage_dir / "models" / "robust_best_model.zip")
         (stage_dir / "models" / "robust_best_model_vecnorm.pkl").write_bytes(b"stats")
         _evaluations(stage_dir)
@@ -3699,7 +3699,7 @@ class TestTheHandoffSidecar:
             return {"passed": True} if certified else None
 
         monkeypatch.setattr(stage_artifacts, "_write_stance_heading_certificate", certificate)
-        config = {"curriculum_kwargs": {"gate_kind": "stance_quality_heading/v1", "min_eval_episodes": 40}}
+        config = {"curriculum_kwargs": {"gate_kind": "hold_quality_heading/v1", "min_eval_episodes": 40}}
         report = stage_artifacts._write_stance_gate_report(
             model_id=TYRANNOSAURUS_REX,
             stage=1,

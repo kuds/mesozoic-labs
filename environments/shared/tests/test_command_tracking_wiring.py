@@ -17,7 +17,7 @@
 * **The readers**: the catalog renders the gate and its headline, the
   results CSV, the summary stage row and the stage summary carry the
   statistics.
-* **End to end**: a temporary live compsognathus walk stage trains a few
+* **End to end**: a temporary live compsognathus locomote stage trains a few
   hundred PPO steps, chooses its handoff, and is judged through the real
   post-stage path (``generate_stage_artifacts``, and the CLI curriculum's
   post-training judge) on a tiny panel; both paths draw the command figures
@@ -216,7 +216,7 @@ def _pair(directory: Path, name: str, payload: bytes) -> None:
 
 def _stage_dir(tmp_path: Path, curriculum: dict[str, Any] = WALK_CURRICULUM, *, command: Any = WALK_CONFIG) -> Path:
     """A stage directory: three candidate pairs, the stage record (task, [env] with the command, run edge)."""
-    stage_dir = tmp_path / "stage2_locomotion"
+    stage_dir = tmp_path / "stage2_locomote"
     models = stage_dir / "models"
     models.mkdir(parents=True)
     for name in ("robust_best_model", "best_model", "stage2_final"):
@@ -371,7 +371,7 @@ class TestJudge:
         ("edit", "expected"),
         [
             (lambda r: r.update(schema="mesozoic.stance-gate-report/v5"), "has schema"),
-            (lambda r: r.update(scored_gate_kind="stance_quality/v2"), "was scored by"),
+            (lambda r: r.update(scored_gate_kind="hold_quality/v2"), "was scored by"),
             (lambda r: r.update(protocol="command_panel/v0"), "protocol"),
             (lambda r: r.update(policy_deterministic=False), "policy_deterministic"),
             (lambda r: r.update(normalization={"mode": "none"}), "frozen VecNormalize"),
@@ -719,7 +719,7 @@ class TestHandoffChoice:
         edited = {**stage_config, "curriculum_kwargs": {**WALK_CURRICULUM, "min_cruise_success_lcb": 0.4}}
         stage_config = edited
         assert ensure() is not None and len(calls) == 2, "a choice made under another gate is made again"
-        other = {"curriculum_kwargs": {"gate_kind": "stance_quality/v2"}, "env_kwargs": {}}
+        other = {"curriculum_kwargs": {"gate_kind": "hold_quality/v2"}, "env_kwargs": {}}
         assert (
             stage_artifacts.ensure_handoff_choice(
                 model_id=COMPSOGNATHUS_LONGIPES, stage=2, stage_config=other, model_dir=models
@@ -1071,7 +1071,7 @@ class TestEvidence:
     def test_the_stage_result_numbers_come_from_the_re_derivation(self, stage_dir):
         report = _report(stage_dir, _panel())
         assert command_tracking_stage_result(None) == {}
-        assert command_tracking_stage_result({"scored_gate_kind": "stance_quality/v2"}) == {}
+        assert command_tracking_stage_result({"scored_gate_kind": "hold_quality/v2"}) == {}
         unjudged = command_tracking_stage_result(report)
         assert unjudged["command_profile"] == "walk" and unjudged["command_cruise_success_lcb"] is None
         report["result"]["families"][0]["success_lcb"] = 0.99  # an edited report block is never what is copied
@@ -1282,7 +1282,7 @@ class TestReaders:
         from environments.shared.species_catalog import _advancement_gate
         from environments.shared.stage_manifest import load_stage_manifest
 
-        return _advancement_gate(load_stage_manifest(COMPSOGNATHUS_LONGIPES).by_id("locomotion"), curriculum)
+        return _advancement_gate(load_stage_manifest(COMPSOGNATHUS_LONGIPES).by_id("locomote"), curriculum)
 
     def test_the_catalog_exports_and_renders_the_walk_gate(self):
         from environments.shared.species_catalog import _format_advancement_gate
@@ -1311,14 +1311,14 @@ class TestReaders:
         assert "paired Δ success vs the parent policy LCB95 ≥ 0" in text and "cruise" not in text
 
     def test_a_non_command_stage_exports_exactly_what_it_did(self):
-        """The stance (its kind is not command_tracking/v1) exports none of the kind's keys; the walk, which declares
-        the kind since decision D-D62, exports its profile and gait clause."""
+        """The hold stage (its kind is not command_tracking/v1) exports none of the kind's keys; the locomote stage,
+        which declares the kind since decision D-D62, exports its profile and gait clause."""
         from environments.shared.config import load_stage_config
 
-        curriculum = load_stage_config(COMPSOGNATHUS_LONGIPES, "stance")["curriculum_kwargs"]
+        curriculum = load_stage_config(COMPSOGNATHUS_LONGIPES, "hold")["curriculum_kwargs"]
         assert "profile" not in self._gate(curriculum) and "gait_limbs" not in self._gate(curriculum)
-        walk = self._gate(load_stage_config(COMPSOGNATHUS_LONGIPES, "locomotion")["curriculum_kwargs"])
-        assert walk["profile"] == "walk" and walk["gait_limbs"] == 2
+        locomote = self._gate(load_stage_config(COMPSOGNATHUS_LONGIPES, "locomote")["curriculum_kwargs"])
+        assert locomote["profile"] == "walk" and locomote["gait_limbs"] == 2
 
     def test_the_headline_reads_the_summary_row(self):
         from environments.shared.species_catalog import _deliverable_headline
@@ -1337,7 +1337,7 @@ class TestReaders:
     def _results(self) -> dict[str, Any]:
         return {
             "stage": 2,
-            "name": "Locomotion",
+            "name": "Locomote",
             "description": "walk",
             "timesteps": 1000,
             "duration_seconds": 10.0,
@@ -1442,7 +1442,7 @@ initial_heading_offset_max = 0.26
 
 @pytest.fixture(scope="module")
 def trained_stage(tmp_path_factory):
-    """A temporary live compsognathus walk stage under a tiny command panel, trained 256 PPO steps."""
+    """A temporary live compsognathus locomote stage under a tiny command panel, trained 256 PPO steps."""
     pytest.importorskip("stable_baselines3")
     pytest.importorskip("torch")
     from environments.shared import train_base
@@ -1455,10 +1455,10 @@ def trained_stage(tmp_path_factory):
     root = tmp_path_factory.mktemp("command_walk")
     directory = root / "configs" / COMPSOGNATHUS_LONGIPES.species / COMPSOGNATHUS_LONGIPES.embodiment
     shutil.copytree(COMPSOGNATHUS_LONGIPES.path(REPOSITORY_ROOT / "configs"), directory)
-    entry = load_stage_manifest(COMPSOGNATHUS_LONGIPES).by_id("locomotion")
+    entry = load_stage_manifest(COMPSOGNATHUS_LONGIPES).by_id("locomote")
     path = directory / entry.config_file
     replace_commands_table(path, WALK_COMMANDS)
-    config = load_stage_config(COMPSOGNATHUS_LONGIPES, "locomotion", config_path=str(path))
+    config = load_stage_config(COMPSOGNATHUS_LONGIPES, "locomote", config_path=str(path))
     config["env_kwargs"]["max_episode_steps"] = 75  # 1.5 s at the compsognathus's 0.02 s step
     config["ppo_kwargs"].update(n_steps=64, batch_size=64, n_epochs=1)
     curriculum = {

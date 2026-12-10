@@ -11,10 +11,10 @@ alone (decision D-D63 retired schema 2), so the summaries here are written at
 v5 (the writers' version) and the ``test_v4_*`` names keep the rule set they
 pin.
 
-Since decision D-D59 every committed chain ends at walk (stance -> locomotion,
-with recovery a sibling branch off stance on the T-Rex), so the leaf whose
-failure the rules are pinned on is the walk, ``"2"``, where it was the hunt,
-``"3"``.
+Since decision D-D59 every committed chain ends at the locomote stage (hold ->
+locomote, with recover a sibling branch off hold on the T-Rex), so the leaf whose
+failure the rules are pinned on is the locomote stage, ``"2"``, where it was the
+hunt, ``"3"``.
 """
 
 from __future__ import annotations
@@ -56,45 +56,45 @@ def _entries(model_id: ModelId, *ids: str) -> list[tuple[str, Any]]:
 
 
 def test_certified_requires_the_whole_chain() -> None:
-    # The Tyrannosaurus rex: stance -> recovery, stance -> locomotion; every node a deliverable.
+    # The Tyrannosaurus rex: hold -> recover, hold -> locomote; every node a deliverable.
     entries = _entries(TYRANNOSAURUS_REX)
     certified = certified_deliverables(
         entries,
-        {"1": True, "recovery": False, "2": True},
+        {"1": True, "recover": False, "2": True},
         None,
         model_id=TYRANNOSAURUS_REX,
     )
-    assert certified == {"1": True, "recovery": False, "2": True}
+    assert certified == {"1": True, "recover": False, "2": True}
     # A failed root certifies nothing below it, whatever the children's own verdicts.
     certified = certified_deliverables(
         entries,
-        {"1": False, "recovery": True, "2": True},
+        {"1": False, "recover": True, "2": True},
         None,
         model_id=TYRANNOSAURUS_REX,
     )
-    assert certified == {"1": False, "recovery": False, "2": False}
+    assert certified == {"1": False, "recover": False, "2": False}
     # Records carrying the verdict (a summary's stage rows) read the same as bools.
     certified = certified_deliverables(
         entries,
         {
             "1": {"stage_passed": True},
-            "recovery": {"stage_passed": False},
+            "recover": {"stage_passed": False},
             "2": {"stage_passed": True},
         },
         None,
         model_id=TYRANNOSAURUS_REX,
     )
-    assert certified == {"1": True, "recovery": False, "2": True}
+    assert certified == {"1": True, "recover": False, "2": True}
 
 
 def test_an_absent_ancestor_never_reads_as_passed() -> None:
-    # Walk recorded without stance: its chain is incomplete.
-    entries = _entries(VELOCIRAPTOR_MONGOLIENSIS, "locomotion")
+    # Locomote recorded without hold: its chain is incomplete.
+    entries = _entries(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
     assert certified_deliverables(entries, {"2": True}, None, model_id=VELOCIRAPTOR_MONGOLIENSIS) == {"2": False}
 
 
 def test_ancestor_records_complete_a_chain() -> None:
-    entries = _entries(VELOCIRAPTOR_MONGOLIENSIS, "locomotion")
+    entries = _entries(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
     stages = {"2": True}
     assert certified_deliverables(entries, stages, {"1": {"passed": True}}, model_id=VELOCIRAPTOR_MONGOLIENSIS) == {
         "2": True,
@@ -113,16 +113,16 @@ def test_ancestor_records_complete_a_chain() -> None:
 
 
 def test_primary_is_the_target_when_certified_else_the_deepest_certified() -> None:
-    deliverables = {"1": True, "recovery": False, "2": False}
-    # The walk target failed: stance, the deepest certified, is published.
+    deliverables = {"1": True, "recover": False, "2": False}
+    # The locomote target failed: hold, the deepest certified, is published.
     assert primary_deliverable_key(deliverables, model_id=TYRANNOSAURUS_REX, target="2") == "1"
     assert primary_deliverable_key(deliverables, model_id=TYRANNOSAURUS_REX, target=2) == "1"
-    # Walk targeted and certified: walk.
+    # Locomote targeted and certified: locomote.
     assert primary_deliverable_key({"1": True, "2": True}, model_id=TYRANNOSAURUS_REX, target="2") == "2"
-    # Only the stance and recover recipes certified: recovery is deeper than stance along its chain.
+    # Only the hold and recover recipes certified: recover is deeper than hold along its chain.
     assert (
-        primary_deliverable_key({"1": True, "recovery": True, "2": False}, model_id=TYRANNOSAURUS_REX, target=2)
-        == "recovery"
+        primary_deliverable_key({"1": True, "recover": True, "2": False}, model_id=TYRANNOSAURUS_REX, target=2)
+        == "recover"
     )
     # Nothing certified: no primary, so no summary.
     assert primary_deliverable_key({"1": False, "2": False}, model_id=TYRANNOSAURUS_REX, target=2) is None
@@ -130,7 +130,7 @@ def test_primary_is_the_target_when_certified_else_the_deepest_certified() -> No
 
 def test_bundle_status_is_target_aware() -> None:
     assert bundle_status_for({"1": True, "2": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2") == "complete"
-    # A stance-only run aimed at walk is partial: its target is absent.
+    # A hold-only run aimed at locomote is partial: its target is absent.
     assert bundle_status_for({"1": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2") == "partial"
     assert bundle_status_for({"1": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="1") == "complete"
     assert bundle_status_for({"1": True, "2": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target=None) == "partial"
@@ -147,7 +147,7 @@ def test_bundle_status_is_target_aware() -> None:
 
 def test_a_run_with_no_deliverable_yet_but_every_stage_passing_is_partial() -> None:
     # The pre-Phase-A rule under a v1 / synthesized manifest (one deliverable,
-    # the last advancing node): a passing stance-only run is partial, not failed.
+    # the last advancing node): a passing hold-only run is partial, not failed.
     assert bundle_status_for({}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2", stages={"1": True}) == "partial"
     assert bundle_status_for({}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2", stages={"1": False}) == "failed"
 
@@ -157,7 +157,7 @@ def test_a_run_with_no_deliverable_yet_but_every_stage_passing_is_partial() -> N
 
 def _canonical_summary_v5() -> dict[str, Any]:
     """The canonical summary under the deliverable rules, at the writers' schema (v4 before decision D-D33): every
-    stage a certified deliverable on the checkpoint it selected, walk the target and the primary."""
+    stage a certified deliverable on the checkpoint it selected, locomote the target and the primary."""
     summary = _canonical_summary()
     assert summary["schema_version"] == RESULT_SCHEMA_VERSION
     provenance = summary["provenance"]
@@ -236,7 +236,7 @@ def test_v4_canonical_provenance_requires_deliverables_primary_and_target(field:
 
 
 def test_v4_primary_must_be_certified_never_the_failed_leaf() -> None:
-    """Plan invariant 5: a failed walk publishes stance; the leaf never headlines."""
+    """Plan invariant 5: a failed locomote stage publishes hold; the leaf never headlines."""
     summary = _canonical_summary_v5()
     _fail_stage(summary, "2")
     provenance = summary["provenance"]
@@ -320,8 +320,8 @@ def test_v4_deliverables_must_record_every_deliverable_stage_the_summary_records
 
 
 def test_v4_stance_only_summary_is_complete_when_stance_is_the_target() -> None:
-    """The walk-only case of the three-stage chains before decision D-D59, one node shorter: the stance stage alone
-    is a complete bundle when stance is the target, and partial when the same stage was aimed at walk."""
+    """The locomote-only case of the three-stage chains before decision D-D59, one node shorter: the hold stage alone
+    is a complete bundle when hold is the target, and partial when the same stage was aimed at locomote."""
     summary = _stance_only_v4()
 
     validate_result_summary(
@@ -331,7 +331,7 @@ def test_v4_stance_only_summary_is_complete_when_stance_is_the_target() -> None:
         canonical_provenance=True,
     )
 
-    # The same stage aimed at walk is partial: the target is absent.
+    # The same stage aimed at locomote is partial: the target is absent.
     aimed_at_walk = deepcopy(summary)
     aimed_at_walk["provenance"]["target_deliverable"] = "2"
     aimed_at_walk["bundle_status"] = "partial"
@@ -376,12 +376,12 @@ def _canonical_publishable(summary: dict[str, Any]) -> dict[str, Any]:
 
 
 def _walk_only_v4() -> dict[str, Any]:
-    """The v4 canonical summary: stance and walk, walk targeted (the whole chain since decision D-D59)."""
+    """The v4 canonical summary: hold and locomote, locomote targeted (the whole chain since decision D-D59)."""
     return _canonical_summary_v5()
 
 
 def _stance_only_v4() -> dict[str, Any]:
-    """The v4 canonical summary reduced to stance, stance targeted."""
+    """The v4 canonical summary reduced to hold, hold targeted."""
     summary = _canonical_summary_v5()
     del summary["stages"]["2"]
     provenance = summary["provenance"]
@@ -529,13 +529,13 @@ def test_v4_deliverable_record_optional_fields_validate_and_are_kept() -> None:
     digest = "sha256:" + "d" * 64
     summary = _canonical_summary_v5()
     summary["provenance"]["deliverables"]["2"].update({"hyperparameters_sha256": digest, "label": "lr-sweep-a"})
-    summary["provenance"]["deliverables"]["1"]["label"] = "stance-only"
+    summary["provenance"]["deliverables"]["1"]["label"] = "hold-only"
 
     validated = _canonical_publishable(summary)
 
     records = validated["provenance"]["deliverables"]
     assert records["2"]["hyperparameters_sha256"] == digest and records["2"]["label"] == "lr-sweep-a"
-    assert records["1"]["label"] == "stance-only" and "hyperparameters_sha256" not in records["1"]
+    assert records["1"]["label"] == "hold-only" and "hyperparameters_sha256" not in records["1"]
 
 
 @pytest.mark.parametrize(
@@ -575,12 +575,12 @@ def test_v4_rejects_a_deliverable_key_the_manifest_does_not_flag(
     shutil.copytree(VELOCIRAPTOR_MONGOLIENSIS.path(stage_manifest._CONFIGS_DIR), model_dir)
     (model_dir / "stages.toml").write_text(
         f'schema = "{stage_manifest.STAGE_MANIFEST_SCHEMA_V1}"\n'
-        '[[stages]]\nid = "stance"\nconfig = "stance.toml"\nlegacy_number = 1\n'
-        '[[stages]]\nid = "locomotion"\nconfig = "locomotion.toml"\nlegacy_number = 2\n',
+        '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
+        '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n',
         encoding="utf-8",
     )
     monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
-    assert [entry.id for entry in load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).deliverables] == ["locomotion"]
+    assert [entry.id for entry in load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).deliverables] == ["locomote"]
 
     summary = _canonical_summary_v5()
     with pytest.raises(ResultSchemaError, match="does not flag as a deliverable"):
@@ -591,7 +591,7 @@ def test_v4_rejects_a_deliverable_key_the_manifest_does_not_flag(
 
 
 def test_v4_certified_deliverable_needs_its_chain_present() -> None:
-    """A certified walk with no stance in the summary and no ancestor record is refused."""
+    """A certified locomote stage with no hold in the summary and no ancestor record is refused."""
     summary = _walk_only_v4()
     del summary["stages"]["1"]
     provenance = summary["provenance"]
@@ -604,7 +604,7 @@ def test_v4_certified_deliverable_needs_its_chain_present() -> None:
     with pytest.raises(ResultSchemaError, match="no selected checkpoint or ancestor record for its chain ancestors"):
         _canonical_publishable(summary)
 
-    # An ancestor record for stance satisfies the chain ...
+    # An ancestor record for hold satisfies the chain ...
     provenance["ancestors"] = {"1": _ancestor_record()}
     _canonical_publishable(summary)
 
@@ -695,7 +695,7 @@ def test_a_canonical_stage_row_may_leave_the_success_rates_null() -> None:
 def test_v4_canonical_best_eval_reward_is_null_only_for_a_widened_root() -> None:
     """A widened root (widen_checkpoint) never trained in its run, so its training curve — the best
     EvalCallback panel ``best_eval_reward`` summarizes — is the parent run's. The 2026-09-20 widen
-    session died at its first bundle write on exactly this rule (the judged stance had no
+    session died at its first bundle write on exactly this rule (the judged hold had no
     evaluations.npz), so the exemption is keyed on the deliverable record naming the parent run."""
     summary = _canonical_summary_v5()
     for key in ("best_eval_reward", "best_eval_std", "best_eval_step"):

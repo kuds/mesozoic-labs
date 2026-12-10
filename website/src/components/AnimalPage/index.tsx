@@ -88,7 +88,9 @@ function SpeciesSpread({animal}: {animal: Animal}) {
   const location = useLocation();
   const isBrowser = useIsBrowser();
   const version = isBrowser ? new URLSearchParams(location.search).get('version') : null;
-  const model = animal.models.find((entry) => entry.embodiment === version) ?? animal.models[0];
+  // This published route opened the Triceratops robot before the adult was registered.
+  const defaultVersion = animal.slug === 'triceratops_horridus' ? 'robot' : null;
+  const model = animal.models.find((entry) => entry.embodiment === (version ?? defaultVersion)) ?? animal.models[0];
   const study = INTERPRETATIONS[animal.slug];
   const isRobot = model.embodiment === 'robot';
   const details = isRobot ? study?.robot : study;

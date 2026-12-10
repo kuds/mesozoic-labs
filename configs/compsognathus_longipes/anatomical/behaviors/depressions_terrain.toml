@@ -5,7 +5,7 @@
 name = "depressions_terrain"
 species = "compsognathus_longipes"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 2000000
 
 [commands]

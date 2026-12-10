@@ -1,7 +1,7 @@
-"""Semantic stages (recovery) as first-class citizens of the result bundle.
+"""Semantic stages (recover) as first-class citizens of the result bundle.
 
 The stage-manifest migration's final part (2026-08-23; review doc §4 item
-13): a trex run that trained the recovery pilot must join the run bundle —
+13): a trex run that trained the recover pilot must join the run bundle —
 CSV row, summary stage, checkpoint hashes, evaluation evidence — pass audit,
 and stay fail-closed everywhere a bad reference could slip in.  Built on the
 same helpers as ``test_result_bundle_audit.py``.
@@ -34,18 +34,18 @@ from .result_bundle_helpers import (
 )
 
 #: The T-Rex's stages in manifest order (its bite hunt, legacy 3, left with decision D-D59).
-_TYRANNOSAURUS_REX_STAGES: "tuple[int | str, ...]" = (1, "recovery", 2)
+_TYRANNOSAURUS_REX_STAGES: "tuple[int | str, ...]" = (1, "recover", 2)
 
 
 def test_tyrannosaurus_rex_bundle_with_recovery_stage_is_canonical_valid(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """A recovery-bearing bundle publishes its certified nodes, audits clean, and re-validates.
+    """A recover-bearing bundle publishes its certified nodes, audits clean, and re-validates.
 
-    Recovery is a deliverable in the v2 manifest whose none/v1 pilot verdict is
-    False, so the bundle is PARTIAL (schema v4): stance and walk are
-    certified and published, recovery is recorded honestly as uncertified, and
+    The recover node is a deliverable in the v2 manifest whose none/v1 pilot verdict is
+    False, so the bundle is PARTIAL (schema v4): hold and locomote are
+    certified and published, recover is recorded honestly as uncertified, and
     the bundle is not ``complete`` (plan decision D4).
     """
     run_dir = tmp_path / "tyrannosaurus_rex-anatomical-run"
@@ -58,17 +58,17 @@ def test_tyrannosaurus_rex_bundle_with_recovery_stage_is_canonical_valid(
     )
 
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
-    assert set(summary["stages"]) == {"1", "recovery", "2"}
+    assert set(summary["stages"]) == {"1", "recover", "2"}
     assert summary["schema_version"] == 5  # re-pinned from 4: the summary names its embodiment (decision D-D33)
     assert summary["bundle_status"] == "partial"
     # The pilot's honest verdict is recorded, not laundered.
-    assert summary["stages"]["recovery"]["stage_passed"] is False
+    assert summary["stages"]["recover"]["stage_passed"] is False
     assert {key: record["certified"] for key, record in summary["provenance"]["deliverables"].items()} == {
         "1": True,
-        "recovery": False,
+        "recover": False,
         "2": True,
     }
-    # The headline reward is the primary deliverable's — the walk target.
+    # The headline reward is the primary deliverable's — the locomote target.
     assert summary["provenance"]["primary_deliverable"] == "2"
     assert summary["final_avg_reward"] == summary["stages"]["2"]["final_eval_reward"]
     validate_result_summary(
@@ -82,12 +82,12 @@ def test_tyrannosaurus_rex_bundle_with_recovery_stage_is_canonical_valid(
         validate_result_summary(
             summary, expected_model_id=ModelId("tyrannosaurus_rex", "anatomical"), require_complete=True
         )
-    assert set(summary["provenance"]["selected_checkpoints"]) == {"1", "recovery", "2"}
+    assert set(summary["provenance"]["selected_checkpoints"]) == {"1", "recover", "2"}
 
     with paths["collected_results_csv"].open(newline="", encoding="utf-8") as source:
         rows = list(csv.DictReader(source))
-    # CSV rows in manifest order, the recovery row keyed by its id.
-    assert [row["stage"] for row in rows] == ["1", "recovery", "2"]
+    # CSV rows in manifest order, the recover row keyed by its id.
+    assert [row["stage"] for row in rows] == ["1", "recover", "2"]
     recovery_row = rows[1]
     assert recovery_row["stage_passed"] == "False"
     assert recovery_row["curriculum_gate_kind"] == "none/v1"
@@ -148,7 +148,7 @@ def test_recovery_verdict_cannot_be_laundered_into_a_pass(
         model_id=ModelId("tyrannosaurus_rex", "anatomical"),
         stage_refs=_TYRANNOSAURUS_REX_STAGES,
     )
-    recovery_result = next(result for result in stage_results if result["stage"] == "recovery")
+    recovery_result = next(result for result in stage_results if result["stage"] == "recover")
     recovery_result["gate_passed"] = True
     recovery_result["publication_gate_passed"] = True
 
@@ -166,7 +166,7 @@ def test_recovery_verdict_cannot_be_laundered_into_a_pass(
             evaluation_episodes=3,
             evaluation_seeds=[101, 102, 103],
             plant_identity=_plant_identity(ModelId("tyrannosaurus_rex", "anatomical")),
-            run_id="tyrannosaurus_rex-anatomical-laundered-recovery",
+            run_id="tyrannosaurus_rex-anatomical-laundered-recover",
         )
 
 
@@ -174,7 +174,7 @@ def test_recovery_without_its_stance_parent_is_rejected(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """Recovery warm-starts from stance; a bundle recording it without the
+    """Recover warm-starts from hold; a bundle recording it without the
     earlier advancing stage is incoherent (the historical contiguous-prefix
     rule, restated over the manifest)."""
     run_dir = tmp_path / "tyrannosaurus_rex-anatomical-run"
@@ -182,14 +182,14 @@ def test_recovery_without_its_stance_parent_is_rejected(
         run_dir,
         algorithm="PPO",
         model_id=ModelId("tyrannosaurus_rex", "anatomical"),
-        stage_refs=(1, "recovery"),
+        stage_refs=(1, "recover"),
     )
-    orphaned = [result for result in stage_results if result["stage"] == "recovery"]
+    orphaned = [result for result in stage_results if result["stage"] == "recover"]
 
     with pytest.raises(ResultBundleError, match="contiguous curriculum prefix"):
         save_result_bundle(
             orphaned,
-            {"recovery": stage_configs["recovery"]},
+            {"recover": stage_configs["recover"]},
             ModelId("tyrannosaurus_rex", "anatomical"),
             "PPO",
             42,
@@ -207,13 +207,13 @@ def test_partial_stance_plus_recovery_bundle_publishes_the_certified_stance(
     stable_provenance: None,
 ) -> None:
     """The pilot's recorded False verdict must not read as a FAILED
-    curriculum: the certified stance publishes and the bundle is partial."""
+    curriculum: the certified hold publishes and the bundle is partial."""
     run_dir = tmp_path / "tyrannosaurus_rex-anatomical-run"
     stage_results, stage_configs = _complete_bundle_inputs(
         run_dir,
         algorithm="PPO",
         model_id=ModelId("tyrannosaurus_rex", "anatomical"),
-        stage_refs=(1, "recovery"),
+        stage_refs=(1, "recover"),
     )
 
     paths = save_result_bundle(
@@ -229,7 +229,7 @@ def test_partial_stance_plus_recovery_bundle_publishes_the_certified_stance(
         evaluation_episodes=3,
         evaluation_seeds=[101, 102, 103],
         plant_identity=_plant_identity(ModelId("tyrannosaurus_rex", "anatomical")),
-        run_id="tyrannosaurus_rex-anatomical-partial-with-recovery",
+        run_id="tyrannosaurus_rex-anatomical-partial-with-recover",
     )
 
     assert paths["summary"].is_file()
@@ -238,12 +238,12 @@ def test_partial_stance_plus_recovery_bundle_publishes_the_certified_stance(
     assert summary["provenance"]["primary_deliverable"] == "1"
     assert {key: record["certified"] for key, record in summary["provenance"]["deliverables"].items()} == {
         "1": True,
-        "recovery": False,
+        "recover": False,
     }
     assert json.loads(paths["artifact_manifest"].read_text(encoding="utf-8"))["status"] == "partial"
     with paths["collected_results_csv"].open(newline="", encoding="utf-8") as source:
         rows = list(csv.DictReader(source))
-    assert [row["stage"] for row in rows] == ["1", "recovery"]
+    assert [row["stage"] for row in rows] == ["1", "recover"]
     assert audit_result_bundle(run_dir)["status"] == "canonical-partial"
 
 
@@ -282,7 +282,7 @@ def test_recovery_collected_results_row_round_trips(tmp_path: Path) -> None:
         tmp_path / "inputs",
         algorithm="PPO",
         model_id=ModelId("tyrannosaurus_rex", "anatomical"),
-        stage_refs=(1, "recovery"),
+        stage_refs=(1, "recover"),
     )
     rows = build_results_csv_rows(
         stage_results,
@@ -293,12 +293,12 @@ def test_recovery_collected_results_row_round_trips(tmp_path: Path) -> None:
         backend="stable-baselines3",
         run_id="round-trip",
     )
-    assert [row["stage"] for row in rows] == [1, "recovery"]
+    assert [row["stage"] for row in rows] == [1, "recover"]
     assert rows[1]["curriculum_gate_kind"] == "none/v1"
 
     csv_path = write_results_csv(rows, tmp_path / "collected_results.csv")
     with csv_path.open(newline="", encoding="utf-8") as source:
         reread = list(csv.DictReader(source))
-    assert [row["stage"] for row in reread] == ["1", "recovery"]
+    assert [row["stage"] for row in reread] == ["1", "recover"]
     assert ModelId.from_record(reread[1]) == ModelId("tyrannosaurus_rex", "anatomical")
     assert reread[1]["schema_version"] == "5"  # re-pinned from 4 (decision D-D33)

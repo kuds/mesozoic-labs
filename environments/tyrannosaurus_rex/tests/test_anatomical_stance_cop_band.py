@@ -9,8 +9,8 @@ no task fingerprint, no recorded stage config, and the env never loads the band'
           full_price_load_share of the two limbs' floor load; 1 from min_load_share up; linear between
           (info <s>_cop_band_guard; <s>_cop_band_counted is 1 only at g_k = 1)
     q_k = g_k * exp(-(u_k / tolerance)^2)
-    reward = -w * mean_k (1 - q_k), paid only after stance_width_settle_steps (a live walk pays it at a zero
-    command through its stand block, decision D-D62)
+    reward = -w * mean_k (1 - q_k), paid only after stance_width_settle_steps (a live locomote stage pays it at a
+    zero command through its stand block, decision D-D62)
 
 The whole-foot CoP is the judge's K2b reading for the step (every floor contact of the limb over the step's
 substeps, span half-lengths), computed with the recorder's reduction fused into one pass per step, in the neutral
@@ -21,7 +21,7 @@ rollout, so a later change to the shared reduction or the fused reader cannot mo
 computes the guard, quality and term on Python floats; the tests pin every value to the pure reward functions byte
 for byte.
 
-Every test starts from the stance stage's env kwargs with the stagger keys removed, so "off" means off.
+Every test starts from the hold stage's env kwargs with the stagger keys removed, so "off" means off.
 """
 
 from __future__ import annotations
@@ -92,8 +92,8 @@ OPENED_ANKLES = {"r_ankle": 0.135, "l_ankle": 0.135}
 
 
 def _off_kwargs() -> dict:
-    """The stance stage's env kwargs with the stagger keys (and any band key) removed."""
-    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "stance")["env_kwargs"])
+    """The hold stage's env kwargs with the stagger keys (and any band key) removed."""
+    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
     for key in ("stance_stagger_weight", "stance_stagger_tolerance_m", *OPTION_KEYS):
         kwargs.pop(key, None)
     return kwargs
@@ -299,38 +299,38 @@ def test_off_the_env_never_loads_the_band_reader(off_kwargs, monkeypatch):
 
 
 def test_off_it_moves_no_task_fingerprint_and_no_recorded_config(tmp_path, off_kwargs):
-    base = stage_task_fingerprint(TYRANNOSAURUS_REX, "stance", env_kwargs=off_kwargs)
+    base = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs=off_kwargs)
     explicit_off = {**off_kwargs, "stance_cop_band_weight": 0, "stance_cop_band_upper": 0.9}
-    assert stage_task_fingerprint(TYRANNOSAURUS_REX, "stance", env_kwargs=explicit_off) == base
+    assert stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs=explicit_off) == base
     assert not set(OPTION_KEYS) & set(base["env"])
     # Every stage that leaves it off keeps its committed fingerprint with the keys written out at off values.  The
-    # walk pays it through its stand block (decision D-D62), which turns it on there.
+    # locomote stage pays it through its stand block (decision D-D62), which turns it on there.
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
         stand = stand_weights_of(env_kwargs.get("command_config"))
-        if entry.id == "locomotion":
+        if entry.id == "locomote":
             assert stand["stance_cop_band_weight"] > 0.0 and env_kwargs.get("stance_cop_band_weight", 0.0) == 0.0
         if env_kwargs.get("stance_cop_band_weight", 0.0) == 0.0 and stand.get("stance_cop_band_weight", 0.0) == 0.0:
             written = {**env_kwargs, "stance_cop_band_weight": 0.0, "stance_cop_band_tolerance": 0.5}
             committed = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference)
             assert stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference, env_kwargs=written) == committed, entry.id
     # On, the switch and every band setting are hashed, defaults included, and nothing else moves.
-    on = stage_task_fingerprint(TYRANNOSAURUS_REX, "stance", env_kwargs={**off_kwargs, **ON})
+    on = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs={**off_kwargs, **ON})
     assert {k: v for k, v in on["env"].items() if k not in base["env"]} == {**DEFAULTS, **ON}
     assert {k: v for k, v in on["env"].items() if k in base["env"]} == base["env"]
     tighter = stage_task_fingerprint(
-        TYRANNOSAURUS_REX, "stance", env_kwargs={**off_kwargs, **ON, "stance_cop_band_pad_upper": 0.6}
+        TYRANNOSAURUS_REX, "hold", env_kwargs={**off_kwargs, **ON, "stance_cop_band_pad_upper": 0.6}
     )
     assert len({base["task_sha256"], on["task_sha256"], tighter["task_sha256"]}) == 3
     # stage_config.json records no off option's defaults; on, all eight keys.
-    config = {**load_stage_config(TYRANNOSAURUS_REX, "stance"), "env_kwargs": off_kwargs}
+    config = {**load_stage_config(TYRANNOSAURUS_REX, "hold"), "env_kwargs": off_kwargs}
     path = save_stage_config(
-        tmp_path / "off", "stance", config, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
+        tmp_path / "off", "hold", config, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
     )
     assert not set(OPTION_KEYS) & set(json.loads(path.read_text())["reward_weights"])
     config_on = {**config, "env_kwargs": {**off_kwargs, **ON}}
     path = save_stage_config(
-        tmp_path / "on", "stance", config_on, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
+        tmp_path / "on", "hold", config_on, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
     )
     recorded = json.loads(path.read_text())["reward_weights"]
     assert {key: recorded[key] for key in OPTION_KEYS} == {**DEFAULTS, **ON}
@@ -431,8 +431,8 @@ def test_on_it_matches_the_formula_and_an_independent_oracle_on_constructed_stat
 
 
 def test_the_gate_pays_nothing_at_or_before_the_settle_whatever_the_command(off_kwargs):
-    """The settle gates the band; the command no longer does (decision D-D62): a live walk pays the band at a zero
-    command through its stand block (environments/shared/tests/test_walk_command_mechanism.py)."""
+    """The settle gates the band; the command no longer does (decision D-D62): a live locomote stage pays the band at a
+    zero command through its stand block (environments/shared/tests/test_walk_command_mechanism.py)."""
     env, base = _settled({**off_kwargs, **ON})
     try:
         edits = OPENED_ANKLES
@@ -654,7 +654,7 @@ GOLDEN = {
 
 
 def _golden_rows(kwargs) -> list[dict]:
-    """The golden rollout's band info, step by step (``kwargs``: the band-off stance kwargs)."""
+    """The golden rollout's band info, step by step (``kwargs``: the band-off hold kwargs)."""
     env = TyrannosaurusRexAnatomicalEnv(**{**kwargs, **ON, "stance_width_settle_steps": 10})
     try:
         env.reset(seed=3052)

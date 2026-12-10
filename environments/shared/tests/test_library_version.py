@@ -135,7 +135,7 @@ def test_every_record_of_a_run_carries_the_one_version(tmp_path: Path, monkeypat
     _metadata(monkeypatch, _STALE_METADATA_VERSION)
 
     config = {"name": "t", "env_kwargs": {}, "ppo_kwargs": {}, "sac_kwargs": {}, "curriculum_kwargs": {}}
-    written = save_stage_config(tmp_path / "01_stance", 1, config, "PPO", model_id=VELOCIRAPTOR_MONGOLIENSIS)
+    written = save_stage_config(tmp_path / "01_hold", 1, config, "PPO", model_id=VELOCIRAPTOR_MONGOLIENSIS)
     assert json.loads(written.read_text(encoding="utf-8"))["library_version"] == "3.4.5"
     assert result_bundle_provenance._dependency_versions()["mesozoic_labs"] == "3.4.5"
 

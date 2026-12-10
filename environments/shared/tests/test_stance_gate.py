@@ -1,4 +1,4 @@
-"""Tests for the ``stance_quality/v1`` advancement gate.
+"""Tests for the ``hold_quality/v1`` advancement gate.
 
 The measured anchors these assert against, all at reset noise 0.05 and all
 using ``derive_stance_info``'s 0.1 N contact threshold:
@@ -120,9 +120,9 @@ class TestDiscrimination:
         assert any("full_horizon_fraction" in f for f in failures)
 
 
-#: The Compsognathus stance that keeps stance_quality/v1: the robot's.  The anatomical stance moved to
-#: stance_quality/v2 with its physics r2 (decision D-D26) and to the six-heading certificate
-#: stance_quality_heading/v1 with D-D32; test_compsognathus_longipes_stance_gate_config.py pins it.
+#: The Compsognathus hold stage that keeps hold_quality/v1: the robot's.  The anatomical hold stage moved to
+#: hold_quality/v2 with its physics r2 (decision D-D26) and to the six-heading certificate
+#: hold_quality_heading/v1 with D-D32; test_compsognathus_longipes_stance_gate_config.py pins it.
 V1_COMPSOGNATHUS_LONGIPES = [ModelId("compsognathus_longipes", "robot")]
 
 
@@ -146,12 +146,12 @@ def test_compsognathus_longipes_configured_reward_rail(model_id, reward, expecte
         assert "mean_reward" in failures[0] and "(rail)" in failures[0]
 
 
-#: The trex stance's stance_quality/v1 block as it stood until trex physics r8 moved the stance to
-#: stance_quality/v2 (decision D-D24): the source of truth the compsognathus pair's v1 blocks copied
-#: (the anatomical stance left v1 too, with D-D26; the robot's block still copies it).
+#: The trex hold stage's hold_quality/v1 block as it stood until trex physics r8 moved the stage to
+#: hold_quality/v2 (decision D-D24): the source of truth the compsognathus pair's v1 blocks copied
+#: (the anatomical hold stage left v1 too, with D-D26; the robot's block still copies it).
 TYRANNOSAURUS_REX_STANCE_V1_CURRICULUM = {
     "gate_schema_version": 1,
-    "gate_kind": "stance_quality/v1",
+    "gate_kind": "hold_quality/v1",
     "min_full_horizon_fraction": 0.95,
     "max_unsupported_duty": 0.02,
     "max_unsupported_duty_ucb": 0.02,
@@ -166,17 +166,17 @@ TYRANNOSAURUS_REX_STANCE_V1_CURRICULUM = {
 def test_compsognathus_longipes_mechanical_gate_matches_tyrannosaurus_rex(model_id):
     """T-Rex's last v1 block is the source of truth; only the species reward rail differs.
 
-    The trex stance itself left v1 with physics r8 and the anatomical compsognathus stance with its
+    The trex hold stage itself left v1 with physics r8 and the anatomical compsognathus hold stage with its
     physics r2 (both declare the six-heading certificate since D-D32); the robot keeps v1 until its own
-    adoption of stance_quality/v2, so it is held to the block it copied, not to trex's current one.
+    adoption of hold_quality/v2, so it is held to the block it copied, not to trex's current one.
     """
     assert (
         load_all_stages(ModelId("tyrannosaurus_rex", "anatomical"))[1]["curriculum_kwargs"]["gate_kind"]
-        == "stance_quality_heading/v1"
+        == "hold_quality_heading/v1"
     )
     assert (
         load_all_stages(ModelId("compsognathus_longipes", "anatomical"))[1]["curriculum_kwargs"]["gate_kind"]
-        == "stance_quality_heading/v1"
+        == "hold_quality_heading/v1"
     )
     config = load_all_stages(model_id)[1]
     assert config["curriculum_kwargs"]["gate_kind"] == TYRANNOSAURUS_REX_STANCE_V1_CURRICULUM["gate_kind"]
@@ -421,7 +421,7 @@ class TestFailsClosedOnBrokenInput:
 
 
 class TestManagerReachesThePanelVerdict:
-    """The SB3 manager must reach the stance gate's verdict from the same panel."""
+    """The SB3 manager must reach the hold gate's verdict from the same panel."""
 
     @pytest.mark.parametrize(
         "duty,reward,expected",

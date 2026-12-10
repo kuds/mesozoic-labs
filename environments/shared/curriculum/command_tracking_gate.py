@@ -5,8 +5,8 @@ What it certifies, and why
 A stage whose body-relative command is live (a ``[commands]`` table,
 decision D-D60) is judged on whether the animal does what the command asks,
 on a fixed panel of seeded episodes rolled with deterministic actions.  The
-walk node's ``reward_and_length/v1`` floor on mean forward speed cannot do
-that once a walk trains whole-episode stand commands: a stand episode
+locomote node's ``reward_and_length/v1`` floor on mean forward speed cannot do
+that once a locomote stage trains whole-episode stand commands: a stand episode
 dilutes the mean, and a mean says nothing about heading or stopping.  The
 behavior certificate (``behavior_certification.judge_behavior_panel``) has
 the per-event statistics, but it gates no pipeline step and reads its bars
@@ -17,7 +17,7 @@ read from the certificate's file when a stage is judged.
 
 One kind, two profiles, selected by the ``profile`` threshold key:
 
-* ``walk`` judges the walk node's narrow distribution (a forward cruise with
+* ``walk`` judges the locomote node's narrow distribution (a forward cruise with
   a small initial heading offset, no mid-episode switch, and whole-episode
   stand commands drawn at reset).  Every episode is in one FAMILY by the
   command its reset draws: ``cruise`` (a non-zero speed) or ``stand`` (an
@@ -33,7 +33,7 @@ A CRUISE episode succeeds when all of these hold:
 * it reaches the horizon (no fall, no termination);
 * its first command event settles: the first in-tolerance run starts within
   SETTLE_BASE_S + |e0|/yaw_rate_max + the unfilled tracking window (the
-  stage's ``tracking_window_s``, all of it for the walk's one event, which
+  stage's ``tracking_window_s``, all of it for the walk profile's one event, which
   starts at reset; decision D-D64) and lasts ``DWELL_S``
   (``behavior_evaluation.summarize_episode``'s event logic, with ``e0`` the
   episode's own initial heading error measured against the spawn heading);
@@ -191,7 +191,7 @@ dwell is another protocol.
 
 Provisional values
 ------------------
-Every committed walk declares the kind, under the walk profile, since
+Every committed locomote stage declares the kind, under the walk profile, since
 decision D-D62; no committed stage declares the follow profile yet.
 :data:`PROVISIONAL_WALK_THRESHOLDS` and
 :data:`PROVISIONAL_FOLLOW_THRESHOLDS` are the documented starting values,
@@ -479,7 +479,7 @@ if len(_RULED) != len(set(_RULED)) or set(_RULED) != set(COMMAND_TRACKING_THRESH
     raise RuntimeError("every command_tracking/v1 numeric threshold key needs exactly one validation rule")
 
 #: PROVISIONAL starting values of the walk profile, to be frozen from the
-#: first walk pilot's panel (decision D-D61).  Each is copied from, or
+#: first locomote pilot's panel (decision D-D61).  Each is copied from, or
 #: restates, a bar of ``configs/behavior_certification.toml``
 #: (``direction-terrain-certification/v1``), named per line; nothing reads
 #: that file when a stage is judged.  A stage declares these in its
@@ -535,7 +535,7 @@ PROVISIONAL_FOLLOW_THRESHOLDS: dict[str, Any] = {
 PROVISIONAL_FOLLOW_COURSE_FRACTION = 0.50
 
 #: PROVISIONAL starting values of a biped's gait clause (both profiles), to be
-#: frozen from the first walk pilot's panel (decision D-D61): the bars of
+#: frozen from the first locomote pilot's panel (decision D-D61): the bars of
 #: GAIT_QUALITY_PLAN_2026_09.md §4.3 A (GQ-8 (a)), each named with the per-episode
 #: range it separates on the 2026-09-28 CPU replays of the genuine walkers
 #: (compsognathus `20260921_203149`, velociraptor `20260922_125248`, certified and
@@ -567,7 +567,7 @@ PROVISIONAL_BIPED_GAIT_THRESHOLDS: dict[str, Any] = {
 #: off a biped that may run (the velociraptor at Froude 0.82).
 PROVISIONAL_BIPED_FLIGHT_FRACTION = 0.05
 #: PROVISIONAL starting values of a quadruped's gait clause (both profiles), to
-#: be frozen from the first quadruped walk pilot's panel (decision D-D61): GQ-9
+#: be frozen from the first quadruped locomote pilot's panel (decision D-D61): GQ-9
 #: (a)'s floors (§4.3 B), which no certified quadruped has met yet.  The July
 #: brachiosaurus bound passes the flight and duty floors and fails pair
 #: alternation (hind 30 of 30 episodes, fore 29 of 30); the dibothrosuchus
@@ -1512,7 +1512,7 @@ def classify_cruise_episode(episode: CommandTrackingEpisode, thresholds: WalkThr
     if horizon is not None:
         reasons.append(horizon)
     if not episode.first_event_settled:
-        # The walk's one event starts at reset, so the whole tracking window is unfilled (decision D-D64).
+        # The walk profile's one event starts at reset, so the whole tracking window is unfilled (decision D-D64).
         measurement = episode.measurement
         allowance = (
             SETTLE_BASE_S + episode.initial_heading_error_rad / measurement.yaw_rate_max + measurement.tracking_window_s

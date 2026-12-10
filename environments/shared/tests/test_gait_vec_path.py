@@ -1,6 +1,6 @@
 """The floor-truth recorder under SB3's auto-resetting vec env gives the explicit loop's trace.
 
-The in-training stance screen evaluates through ``VecNormalize(DummyVecEnv([Monitor(env)]))``,
+The in-training hold screen evaluates through ``VecNormalize(DummyVecEnv([Monitor(env)]))``,
 where the recorder learns of a step only after ``DummyVecEnv`` has already
 reset the env at ``done``: the env's own ``_aggregated_foot_contact_forces()``
 tag is stale by then, and the post-reset pose is the NEXT episode's.  The
@@ -29,7 +29,7 @@ HORIZON = 40
 
 def make_env(**overrides):
     kwargs = {
-        **dict(load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")["env_kwargs"]),
+        **dict(load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["env_kwargs"]),
         "max_episode_steps": HORIZON,
         **overrides,
     }

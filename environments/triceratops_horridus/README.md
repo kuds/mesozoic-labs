@@ -1,30 +1,46 @@
 # Triceratops horridus
 
-The 60 cm Triceratops robot in simulation: a four-legged walking robot about 60 cm tall at the frill, 1.2 m long and
-12.75 kg, with twelve position-servo leg drives (a roll, a pitch and a knee flexion drive per leg), a passive spring
-ankle and a capsule sole on each foot, and a head and tail held by springs. It is the robot model of the species;
-there is no anatomical model of *Triceratops horridus* in the manifest (the adult reference study in
-[`examples/triceratops_horridus`](../../examples/triceratops_horridus) stays outside it). The model is the design the
-robot's build adopted (its decision D41), derived from the build's own MuJoCo model by a script, never copied
-(decisions D32, D36). The design's adoption orders nothing: see
-[`docs/hardware/README.md`](../../docs/hardware/README.md).
+Two Triceratops models train through Gymnasium. The anatomical environment uses the 5,936 kg adult from the
+[specimen and locomotion review](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md).
+Its 26 motors apply joint torques. The 12.75 kg robot stands 60 cm tall at the frill and uses twelve
+leg servos, passive ankles and rounded capsule soles. The robot model derives from the adopted hardware design.
+[Build history](../../docs/hardware/README.md)
 
 ## Models
 
-| | Robot |
-|---|---|
-| Species / embodiment | `triceratops_horridus` / `robot` |
-| Gymnasium ID | `MesozoicLabs/TriceratopsHorridus-Robot-v0` |
-| Environment | [`TriceratopsHorridusRobotEnv`](robot/env.py) |
-| MuJoCo model | [`triceratops_horridus_robot.xml`](robot/assets/triceratops_horridus_robot.xml) |
-| Stage configs | [`configs/triceratops_horridus/robot/stages.toml`](../../configs/triceratops_horridus/robot/stages.toml) |
-| Catalog entry | [Triceratops horridus (Robot)](../../docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
-| Model page | [mesozoiclabs.com/docs/models/triceratops_horridus/robot](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
+| | Anatomical | Robot |
+|---|---|---|
+| Species / embodiment | `triceratops_horridus` / `anatomical` | `triceratops_horridus` / `robot` |
+| Gymnasium ID | `MesozoicLabs/TriceratopsHorridus-Anatomical-v0` | `MesozoicLabs/TriceratopsHorridus-Robot-v0` |
+| Environment | [`TriceratopsHorridusAnatomicalEnv`](anatomical/env.py) | [`TriceratopsHorridusRobotEnv`](robot/env.py) |
+| MuJoCo model | [`triceratops_horridus_anatomical.xml`](anatomical/assets/triceratops_horridus_anatomical.xml) | [`triceratops_horridus_robot.xml`](robot/assets/triceratops_horridus_robot.xml) |
+| Stage configs | [`configs/triceratops_horridus/anatomical/stages.toml`](../../configs/triceratops_horridus/anatomical/stages.toml) | [`configs/triceratops_horridus/robot/stages.toml`](../../configs/triceratops_horridus/robot/stages.toml) |
+| Catalog entry | [Triceratops horridus (Anatomical)](../../docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) | [Triceratops horridus (Robot)](../../docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
+| Model page | [mesozoiclabs.com/docs/models/triceratops_horridus/anatomical](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) | [mesozoiclabs.com/docs/models/triceratops_horridus/robot](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
 
 Dimensions, stage budgets, gates and published results are generated in the catalog entry; this page does not repeat
 them.
 
-## The model and where it comes from
+## Adult training
+
+In the [SB3 notebook](../../notebooks/sb3_training.ipynb), choose `SPECIES = "triceratops_horridus"`,
+`EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. A later locomote session can reuse a certified hold.
+The CLI selects the same adult explicitly.
+
+```bash
+python -m environments.shared.train --species triceratops_horridus --embodiment anatomical train --stage 1 --algorithm ppo
+```
+
+A CPU notebook check trained the adult hold stage with one environment and seed 42. With
+`RUN_KIND = "screen"`, the manual hold node ran 4,096 steps under PPO and 11,024 under SAC.
+Both saved policies reloaded with their matched observation normalization. On the 40-seed
+hold panel, the selected PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed
+upright for ten seconds in all 40, but moved too far to pass any. The adult also passed the
+panel with zero torque. The short runs verify the training path and measure the hold stage only.
+
+The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
+
+## Robot derivation
 
 - **Source.** The build's model `hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml` at
   build commit f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd (option C of the build's D2, the capsule sole of D19 and the
@@ -65,20 +81,20 @@ pytest environments/triceratops_horridus/tests
 
 ## Training
 
-Every model trains from the repository root through one command:
+To train the 60 cm robot, run the following command from the repository root.
 
 ```bash
 python -m environments.shared.train --species triceratops_horridus --embodiment robot curriculum --algorithm ppo
 ```
 
-It trains the stance, then the walk, warm-started from the stance, each with the budget of its stage config (11M
-steps of stance, the rule for every stance; 10M of walk). In
+It trains the hold stage, then the locomote stage, warm-started from the hold, each with the budget of its stage
+config (11M steps of hold, the rule for every hold stage; 10M of locomote). In
 [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "triceratops_horridus"` and
-`EMBODIMENT = "robot"`. The notebook trains one behavior a session (decision D-D79): train the stance in a session of
-its own (`BEHAVIOR = "stance"`, the default), then the walk in a later session (`BEHAVIOR = "walk"`) from the
-certified stance, with `TRUNK_FROM` naming the run that certified it; a walk session with no certified stance to reuse
-stops before it writes anything. Like the Compsognathus robot's, the policies read simulator state the robot's sensors
-do not give (below), so they cannot run on the robot as they are.
+`EMBODIMENT = "robot"`. The notebook trains one behavior a session (decision D-D79): train the hold in a session of
+its own (`BEHAVIOR = "hold"`, the default), then the locomote stage in a later session (`BEHAVIOR = "locomote"`) from
+the certified hold, with `TRUNK_FROM` naming the run that certified it; a locomote session with no certified hold to
+reuse stops before it writes anything. Like the Compsognathus robot's, the policies read simulator state the robot's
+sensors do not give (below), so they cannot run on the robot as they are.
 
 - **The features.** Both stages turn on the shared opt-in features (decisions D32, D33, D37, D38), as the build
   trains its robot: a servo delay of 0-20 ms drawn per training episode and a fixed 10 ms in every other environment;
@@ -86,15 +102,15 @@ do not give (below), so they cannot run on the robot as they are.
   limit (x0.85-1.0) randomisation in every environment, with a whole-robot mass factor (x0.9-1.1) and a 0-1 kg
   payload in training only; and per-segment sensor noise on every step observation, in training and evaluation. The
   ground is flat (the build's D28).
-- **The stance gate.** The stance is judged by main's six-heading certificate, `stance_quality_heading/v1`, the kind
+- **The hold gate.** The hold is judged by main's six-heading certificate, `hold_quality_heading/v1`, the kind
   decision D52 takes when a four-foot check passes. The check ran on the statue (zero action) with the feature block
   on, at all six headings, on the 40 seeds from 3042 and the 80 from 3082: every required v2 statistic was finite on
   four feet (the sole measures and the foot centre-of-pressure reach are undefined on a capsule sole, and none is
   declared), each seed drew the same plant at every heading, and the statue was clean on every episode (40 of 40 seeds
   clean at every heading, 80 of 80 out of sample), clearing D40's reward rail (900, against its 1500) and full-horizon
   rail (95%, against its 100%). Five bars are copied from the three biped certificates and five measured on this
-  statue; [`stance.toml`](../../configs/triceratops_horridus/robot/stance.toml) gives each with the statue's value.
-  Every bar is provisional (D40). The owner reviewed them, with the statue's values, before the first stance run (D54),
+  statue; [`hold.toml`](../../configs/triceratops_horridus/robot/hold.toml) gives each with the statue's value.
+  Every bar is provisional (D40). The owner reviewed them, with the statue's values, before the first hold run (D54),
   approved those twelve (the ten bars and the two rails) as written and added four optional guards at the T. rex's
   values (D60): one leg touching another on at most 2% of the window's substeps, touch reading a load the floor does not
   carry on at most 5% of its steps, at most 2% of its floor load on parts that are not a leg, and a heading change of at
@@ -102,88 +118,91 @@ do not give (below), so they cannot run on the robot as they are.
   zero action, worst heading: `stance_gate_report.py --zero-action` at the six headings, seeds 3042-3081 and 3082-3161,
   28 Nov 2026, re-run at the final bars on 29 Nov 2026; design record §8, "Built in commit 5"). The four are set above
   the statue's values; no scripted cheat stance has been tried on four feet, so they are not shown to refuse one. No
-  statue-relative reward rail is added (D60). The first stance run is judged on these bars, fixed before it, and is
+  statue-relative reward rail is added (D60). The first hold run is judged on these bars, fixed before it, and is
   published as the notebook's chain publishes it. A run that fails its provisional bars can be re-judged under revised
   bars without training again (D54); whether it is, is part of D40's revision. A certified one keeps its verdict, and a
-  revision trains it again. The window drift bar of 0.8 mm, which D60 calls the tightest, is kept; if a stance that
+  revision trains it again. The window drift bar of 0.8 mm, which D60 calls the tightest, is kept; if a hold that
   looks sound fails on it, it is revised after that run (D60).
-- **The second stance round (the build's D67, 3 Dec 2026).** The first round (seeds 42 and 43 at `main` 3b6b4576)
-  failed its certificate on both seeds: the judged policies stepped in place (the build's F32). The stance now weights
-  command jitter and body rotation more heavily, `smoothness_weight` 1.0 and `spin_penalty_weight` 0.2 (0.02 each
-  before), with nothing else in its task or training recipe changed, and it keeps every 100,000-step checkpoint
+- **The second hold round (the build's D67, 3 Dec 2026).** The first round (seeds 42 and 43 at `main` 3b6b4576)
+  failed its certificate on both seeds: the judged policies stepped in place (the build's F32). The hold stage now
+  weights command jitter and body rotation more heavily, `smoothness_weight` 1.0 and `spin_penalty_weight` 0.2 (0.02
+  each before), with nothing else in its task or training recipe changed, and it keeps every 100,000-step checkpoint
   (`checkpoint_archive_every_timesteps = 100000`), not only the newest five. It is judged on D60's sixteen bars,
   unchanged. The statue reads 1499.99 under the new weights (1500.00 before; `zero_action_baseline.py --stage 1
-  --episodes 40 --seed 3042`), so the 900 rail and the 1500.0 collapse reference stand. The walk's stand block pays
-  the two new weights on a zero command, as D-D62's rule has it; its cruise steps keep 0.02. A stance trained before
-  the change has another task fingerprint and is not resumed under it, nor re-judged under it: a re-judgment of the
-  first round's runs under revised bars (D54) runs on a checkout of 3b6b4576 with those bars, never on a later `main`.
-- **The walk gate.** The walk is judged by main's shared `command_tracking/v1` walk profile with the quadruped gait
-  clause and the lead-swap bar (D52). Its bars are main's provisional constants, to be frozen from main's first walk
-  pilot; no controller has passed a committed walk panel, and nothing here calls them attainable. D40's walking
-  reward of 2000 and episode of 550 steps have no key on this gate and are reported only: the zero-action statue on
-  the walk's 40 seeds from 3042 reads 1689.2 +/- 656.4 a 1000-step episode, every episode to the horizon (D-D62
-  (12)); on the walk's certification plan its 20 cruise episodes read 1503.3 and its 5 stand episodes 3994.7, and its
-  cruise speed ratio is 0, so it fails the cruise family as every model's statue does.
-  Before the first walk, run the warm-start noise scan on the certified stance (D-D72), then train the walk in its own
-  session from that stance.
+  --episodes 40 --seed 3042`), so the 900 rail and the 1500.0 collapse reference stand. The locomote stage's stand
+  block pays the two new weights on a zero command, as D-D62's rule has it; its cruise steps keep 0.02. A hold trained
+  before the change has another task fingerprint and is not resumed under it, nor re-judged under it: a re-judgment of
+  the first round's runs under revised bars (D54) runs on a checkout of 3b6b4576 with those bars, never on a later
+  `main`.
+- **The locomote gate.** The locomote stage is judged by main's shared `command_tracking/v1` walk profile with the
+  quadruped gait clause and the lead-swap bar (D52). Its bars are main's provisional constants, to be frozen from
+  main's first locomote pilot; no controller has passed a committed locomote panel, and nothing here calls them
+  attainable. D40's walking reward of 2000 and episode of 550 steps have no key on this gate and are reported only:
+  the zero-action statue on the locomote stage's 40 seeds from 3042 reads 1689.2 +/- 656.4 a 1000-step episode, every
+  episode to the horizon (D-D62 (12)); on the locomote stage's certification plan its 20 cruise episodes read 1503.3
+  and its 5 stand episodes 3994.7, and its cruise speed ratio is 0, so it fails the cruise family as every model's
+  statue does. Before the first locomote session, run the warm-start noise scan on the certified hold (D-D72), then
+  train the locomote stage in its own session from that hold.
 - **Training speed and environments (D55, D61).** Keep the notebook's `N_ENVS = 4`, which steps every environment in one
-  process. An 11M-step stance then projects to about 16-24 h on Colab, plus about 0.8 h for the certificate and the
+  process. An 11M-step hold run then projects to about 16-24 h on Colab, plus about 0.8 h for the certificate and the
   bundle (the T. rex's figure) and, before them, about 0.75-1.7 h for the handoff choice (decision D-D80, an estimate,
-  below): inside one Colab session of about 24 h when scaled by main's T. rex stances, at or past the cap when scaled
-  by its Compsognathus robot stance. So one session may be enough; be ready to finish the stance in a second (below).
-  These are projections, not a measured stance:
-  - **How they were made.** The stance was timed twice through main's trainer with the notebook's settings (one
-    process, `N_ENVS = 4`, an evaluation of 40 episodes every 100,000 steps) over 106,496 steps on a 4-CPU 2.3 GHz Xeon
-    sandbox (29 Nov 2026): 517 and 525 environment steps/s between evaluations and 82 s an evaluation (measured), so an
-    11M stance with its 110 evaluations projects to 8.3-8.4 h there. A sandbox's speed is not Colab's, so main's Colab
-    stances of two models at 4 environments (the T. rex's two and the Compsognathus robot's one) were timed on the same
-    sandbox, each at its own commit and at the cadence it trained at (an evaluation every 50,000 steps), and the stance
-    is scaled by them. The T. rex's two 12M stances took 23h07m and 23h29m on a Colab L4 in November, 1.87-2.03 times
-    their projected time on the sandbox: this stance projects to about 15.6-17.0 h on Colab, 5 h or more inside one
-    session with the handoff choice, the certificate and the bundle. The Compsognathus robot's 11M stance took 19h31m
-    in September, 2.63-2.84 times its projected time on the sandbox: this stance projects to about 21.9-23.8 h, about
-    24-26 h with the handoff choice, the certificate and the bundle, at or past the cap. The factor between Colab and
-    the sandbox depends on the model, and the projections come from about 1% of a stance.
+  below): inside one Colab session of about 24 h when scaled by main's T. rex hold runs, at or past the cap when
+  scaled by its Compsognathus robot hold run. So one session may be enough; be ready to finish the hold run in a
+  second (below). These are projections, not a measured hold run:
+  - **How they were made.** The hold stage was timed twice through main's trainer with the notebook's settings (one
+    process, `N_ENVS = 4`, an evaluation of 40 episodes every 100,000 steps) over 106,496 steps on a 4-CPU 2.3 GHz
+    Xeon sandbox (29 Nov 2026): 517 and 525 environment steps/s between evaluations and 82 s an evaluation (measured),
+    so an 11M hold run with its 110 evaluations projects to 8.3-8.4 h there. A sandbox's speed is not Colab's, so
+    main's Colab hold runs of two models at 4 environments (the T. rex's two and the Compsognathus robot's one) were
+    timed on the same sandbox, each at its own commit and at the cadence it trained at (an evaluation every 50,000
+    steps), and the hold run is scaled by them. The T. rex's two 12M hold runs took 23h07m and 23h29m on a Colab L4 in
+    November, 1.87-2.03 times their projected time on the sandbox: this hold run projects to about 15.6-17.0 h on
+    Colab, 5 h or more inside one session with the handoff choice, the certificate and the bundle. The Compsognathus
+    robot's 11M hold run took 19h31m in September, 2.63-2.84 times its projected time on the sandbox: this hold run
+    projects to about 21.9-23.8 h, about 24-26 h with the handoff choice, the certificate and the bundle, at or past
+    the cap. The factor between Colab and the sandbox depends on the model, and the projections come from about 1% of
+    a hold run.
   - **The handoff choice (D-D80).** After the final save, still in the training session, each distinct candidate
     (`robust_best_model`, `best_model`, the final pair: two or three policies) is rolled on a 40-seed six-heading
-    selection grid from seed 2042, and the one the stance's gate ranks first is recorded in `models/handoff_choice.json`
+    selection grid from seed 2042, and the one the hold's gate ranks first is recorded in `models/handoff_choice.json`
     and certified. The robot declares no statue-relative bar, so no statue grid is rolled. A grid of 1000-step
     episodes takes about 12 min on the sandbox (a robot episode takes about 1.7 times a T. rex's, whose grid takes
     about 7), so two or three grids take about 24-36 min there and, at the factors above, about 0.75-1.7 h on Colab:
     an estimate, from the episode times, not a timed choice.
-  - **If the session cap stops the stance**, finish it in a second session with the notebook's resume (section 5,
-    "Resume an Interrupted Node": `RUN_ID` set to the run, `RESUME_STAGE = "stance"`). It continues from the newest
-    100,000-step checkpoint and then judges the stance. A cap that stops the session after the final save, during
+  - **If the session cap stops the hold run**, finish it in a second session with the notebook's resume (section 5,
+    "Resume an Interrupted Node": `RUN_ID` set to the run, `RESUME_STAGE = "hold"`). It continues from the newest
+    100,000-step checkpoint and then judges the hold. A cap that stops the session after the final save, during
     the handoff choice or the certificate, is finished by the same steps: the resume cell finds the intact final pair
-    and trains nothing, and the chain loop judges the stance, making the choice first. A stance whose sessions
-    pinned a commit (the gain-penalty run of the design record's §12) resumes with `REPO_REF` set to that same full
-    40-character commit, whether or not it is on `main` by then.
+    and trains nothing, and the chain loop judges the hold, making the choice first. A hold whose sessions pinned a
+    commit (the gain-penalty run of the design record's §12) resumes with `REPO_REF` set to that same full
+    40-character commit, never `main`.
   - **Eight environments do not help in the notebook.** In one process they project to 8.3 h on the sandbox, the same
-    as four. They would shorten the stance only in subprocess environments, on a runtime with 8 or more CPUs, and the
+    as four. They would shorten the hold run only in subprocess environments, on a runtime with 8 or more CPUs, and the
     notebook does not use them (it passes no `use_subproc`): that needs a change to the notebook, which this model does
     not make. The 110 evaluations run one environment at any count.
   - **The route is the notebook as it is** (D61, which amends D55; design record §11): `N_ENVS = 4` in one process,
-    with the resume in a second session if the cap stops the stance. This README does not ask for 8, and the notebook
+    with the resume in a second session if the cap stops the hold run. This README does not ask for 8, and the notebook
     is not changed.
 - **PPO.** The build's PPO (rate 3e-4 to 3e-5, 1024 steps per environment, minibatch 2048, 5 epochs, no entropy
   bonus, [256, 256] networks, initial log std -1.6) with SB3's default Tanh activation, a declared deviation from the
   build's ELU (D43). At 4 environments an update takes 4 x 1024 = 4096 samples, half the build's 8 x 1024 (two
   minibatches an epoch, not four), a declared deviation that is not pinned; at 8 it is the build's. So a first
-  main-pipeline run at 4 is not a like-for-like comparison with the build's runs. The walk's stage-entry warm-up adds
-  an entropy bonus of 0.005 for its first 100k steps.
+  main-pipeline run at 4 is not a like-for-like comparison with the build's runs. The locomote stage's stage-entry
+  warm-up adds an entropy bonus of 0.005 for its first 100k steps.
 
 ## Task and rewards
 
-The stance holds the home pose for 20 s. **The walk follows a live command** (decision D-D62): each episode draws one
-request at reset and holds it for the whole 20 s episode, a forward cruise at 0.075-0.15 m/s along a heading up to
-0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks the robot
-to stand still. 0.15 m/s is the fastest command and `speed_scale` 0.225 caps every request (D51): the build's policies
-ran their worst drive at 0.70-0.83 of its rating at 0.15 m/s, against 0.83-0.95 at 0.25 m/s, and main's reward has no
-heat cost. So the pipeline does not train the adopted design's 0.25 m/s walk. A Gaussian term pays tracking the
-commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.10 s at a moving command (the stride
-of the bipeds' Froude rule at this robot's leg length, D-D64); it subsumes the forward, heading, sideways and drift
-terms, which the walk sets to 0. On a zero command a stand block pays the stance's position hold (drift 0.5) and,
-since the second stance round (D67), its smoothness and spin weights (1.0 and 0.2, against the cruise steps' 0.02).
+The hold stage holds the home pose for 20 s. **The locomote stage follows a live command** (decision D-D62): each
+episode draws one request at reset and holds it for the whole 20 s episode, a forward cruise at 0.075-0.15 m/s along a
+heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command,
+which asks the robot to stand still. 0.15 m/s is the fastest command and `speed_scale` 0.225 caps every request (D51):
+the build's policies ran their worst drive at 0.70-0.83 of its rating at 0.15 m/s, against 0.83-0.95 at 0.25 m/s, and
+main's reward has no heat cost. So the pipeline does not train the adopted design's 0.25 m/s walk. A Gaussian term
+pays tracking the commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.10 s at a moving
+command (the stride of the bipeds' Froude rule at this robot's leg length, D-D64); it subsumes the forward, heading,
+sideways and drift terms, which the locomote stage sets to 0. On a zero command a stand block pays the hold stage's
+position hold (drift 0.5) and, since the second hold round (D67), its smoothness and spin weights (1.0 and 0.2,
+against the cruise steps' 0.02).
 There is no course
 and no arrival bonus (D50): nothing ends an episode but a fall.
 
@@ -197,18 +216,18 @@ record §8.4); an own-sensors schema is a follow-up. Actions are offsets from th
 build's reach about neutral.
 
 The main reward groups: an alive bonus and a fall penalty; posture (tilt) and a torso-height term around the standing
-height; the position hold (stance and the stand block); spin, energy and smoothness penalties; and, on the walk, the
-command tracking. An episode ends when the torso height leaves 0.19-0.6 m, the torso tilts past 35 degrees, or
-anything but a sole touches the floor. The weights are the `TriceratopsHorridusEnv` constructor defaults in
-[`base_env.py`](base_env.py), overridden by each stage TOML's `[env]`.
+height; the position hold (the hold stage and the stand block); spin, energy and smoothness penalties; and, on the
+locomote stage, the command tracking. An episode ends when the torso height leaves 0.19-0.6 m, the torso tilts past 35
+degrees, or anything but a sole touches the floor. The weights are the `TriceratopsHorridusEnv` constructor defaults
+in [`base_env.py`](base_env.py), overridden by each stage TOML's `[env]`.
 
 ## Behaviour recipes
 
-The model ships all 11 behaviour recipes of every model (D42), each one of main's own command tasks, ported as decision
-D53 words it, at the walk's command contract and with terrain scaled to the robot. They are inert: they run only when
-someone starts them, and no committed walk can parent them, since every walk now follows a command (D-D62 (17)).
-Behaviour training would draw the delay and the whole-robot factors like a stage's training (the trainer marks its
-environment).
+The model ships all 11 behaviour recipes of every model (D42), each one of main's own command tasks, ported as
+decision D53 words it, at the locomote stage's command contract and with terrain scaled to the robot. They are inert:
+they run only when someone starts them, and no committed locomote stage can parent them, since every locomote stage
+now follows a command (D-D62 (17)). Behaviour training would draw the delay and the whole-robot factors like a stage's
+training (the trainer marks its environment).
 
 ## Files
 

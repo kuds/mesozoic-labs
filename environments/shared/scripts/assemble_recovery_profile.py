@@ -30,14 +30,14 @@ a quarter):
 * ``control_dt_s``: the discrete timing of the zero-command held-out panel at
   the selected multiple;
 * ``height_reference_m`` and ``safe_set``: the quiet calibration's;
-* ``recovery_env_kwargs``: the recovery stage's committed ``[env]`` block, whose
+* ``recovery_env_kwargs``: the recover stage's committed ``[env]`` block, whose
   ``perturbation_capture_velocity_multiple`` must already equal the selected
-  multiple (edit ``recovery.toml`` first when the selection moves);
-* ``capability_spec``: the recovery stage's curriculum values of
+  multiple (edit ``recover.toml`` first when the selection moves);
+* ``capability_spec``: the recover stage's curriculum values of
   :data:`CAPABILITY_SPEC_KEYS`, pre-registered targets rather than measurements;
 * ``required_paired_nulls``: ``zero_action`` and ``brace``;
 * ``plant_identity`` and ``task_sha256``: the current plant's identity and the
-  recovery stage's task fingerprint over that ``[env]`` block; the measurement's
+  recover stage's task fingerprint over that ``[env]`` block; the measurement's
   recorded hash of the model's MJCF must equal the file's, so a profile is
   never stamped with another plant's identity;
 * ``derived_push_manifest``: the push the selected zero-command held-out panel
@@ -57,13 +57,13 @@ committed one and any ``restamp_history`` it carried.  A recorded source
 (``provenance.source_sha256``) other than the MJCF that differs from the
 working tree is reported, not refused: the loader judges the task by its
 fingerprint, not by those hashes.  The new profile's bytes differ from the old
-one's, so every recovery freeze made from the old profile is refused.
+one's, so every recover freeze made from the old profile is refused.
 
 ``--check`` re-assembles every committed profile from the measurement it
 names, with its committed ``calibration_id`` (and its ``restamp_history``, which
 only a restamp writes), and exits 1 unless each equals its file byte for byte.
 It fails wherever the loader would refuse the profile (a changed plant, task or
-recovery ``[env]``) and wherever the profile was edited by hand.  It is
+recover stage's ``[env]``) and wherever the profile was edited by hand.  It is
 stricter than the loader in one place: it compares the measurement's recorded
 MJCF bytes, while ``restamp_recovery_calibration`` accepts any revision whose
 ``physics_sha256`` is unchanged.  A restamp that changes the MJCF's bytes but
@@ -90,7 +90,7 @@ from environments.shared.paths import REPOSITORY_ROOT as _REPOSITORY_ROOT
 PROFILE_FILENAME = "recovery_calibration.json"
 #: The ``status`` every profile assembled from fixed-command nulls carries.
 STATUS = "physical pilot calibration; learned-policy qualification outstanding"
-#: The recovery curriculum keys a profile's ``capability_spec`` records, in its order.
+#: The recover stage's curriculum keys a profile's ``capability_spec`` records, in its order.
 CAPABILITY_SPEC_KEYS = (
     "gate_kind",
     "min_recovery_success_lcb",
@@ -210,24 +210,24 @@ def assemble_recovery_profile(
     heldout = _heldout_zero_command_panel(evidence, selected)
     timing = heldout["discrete_timing"]
     control_dt = timing["control_dt_s"]
-    config = load_stage_config(model_id, "recovery")
+    config = load_stage_config(model_id, "recover")
     env_kwargs = json.loads(json.dumps(config["env_kwargs"]))
     if env_kwargs.get("perturbation_capture_velocity_multiple") != selected:
         raise AssemblyError(
-            f"the recovery stage's perturbation_capture_velocity_multiple is "
+            f"the recover stage's perturbation_capture_velocity_multiple is "
             f"{env_kwargs.get('perturbation_capture_velocity_multiple')!r}; the measurement selected {selected!r} "
-            "(set it in recovery.toml first)"
+            "(set it in recover.toml first)"
         )
     curriculum = config["curriculum_kwargs"]
     missing = [key for key in CAPABILITY_SPEC_KEYS if key not in curriculum]
     if missing:
-        raise AssemblyError(f"the recovery stage's curriculum does not set {missing}")
+        raise AssemblyError(f"the recover stage's curriculum does not set {missing}")
     identity = current_plant_identity(model_id).to_dict()
     model_path = identity["model_path"]
     recorded = evidence["provenance"]["source_sha256"].get(model_path)
     if recorded != _sha256((_REPOSITORY_ROOT / model_path).read_bytes()):
         raise AssemblyError(f"the measurement was not taken on the current {model_path} (recorded {recorded})")
-    task = stage_task_fingerprint(model_id, "recovery", env_kwargs=env_kwargs, plant_identity=identity)
+    task = stage_task_fingerprint(model_id, "recover", env_kwargs=env_kwargs, plant_identity=identity)
     quiet = evidence["quiet_calibration"]
     selection_episodes = {int(panel["summary"]["episodes"]) for panel in evidence["selection_panels"]}
     if len(selection_episodes) != 1:

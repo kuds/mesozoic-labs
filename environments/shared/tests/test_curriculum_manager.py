@@ -138,7 +138,7 @@ class TestCurriculumManager:
         assert manager.current_stage == 2
 
     def test_the_default_stage_count_is_the_manifests_advancing_ladder(self, manager):
-        """Locomotion is the last advancing stage of every committed manifest since decision D-D59, so the
+        """Locomote is the last advancing stage of every committed manifest since decision D-D59, so the
         default ``total_stages`` is 2, read from the manifest (it was a fixed 3, the hunt's stage included)."""
         assert manager.total_stages == 2
         assert CurriculumManager(model_id=ModelId("tyrannosaurus_rex", "anatomical")).total_stages == 2
@@ -382,27 +382,28 @@ class TestThresholdsFromConfigs:
 
         Asserts every declared kind is one the registry knows and SB3
         evaluates, rather than pinning the specific kind each stage
-        uses — pinning the literal made adopting stance_quality/v1 for T-Rex
+        uses — pinning the literal made adopting hold_quality/v1 for T-Rex
         stage 1a look like a regression instead of the intended change.
 
         The advancing chain and semantic-only stages are validated
         separately, mirroring how they run: advancement walks the legacy
         integer chain (thresholds_from_configs filters to int keys), so
         those stages must carry advancing-valid gates; a semantic-only
-        stage (today: trex "recovery") is reachable only by ID as an
+        stage (today: trex "recover") is reachable only by ID as an
         explicit pilot, and its fail-closed "none/v1" placeholder is the
-        DESIGNED state until P5 lands measured recovery_quality/v1
+        DESIGNED state until P5 lands measured recover_quality/v1
         thresholds — gate_schema's own tests pin that it refuses to
         advance.
         """
-        from environments.shared.config import load_all_stages
+        from environments.shared.config import _CONFIGS_DIR, load_all_stages
         from environments.shared.species_names import model_ids
 
-        # Every model, both Compsognathus embodiments included: D-B14 keeps
-        # them on reward_and_length/v1, and the loop must see them so a kind
-        # drift there fails here too.
-        assert len(model_ids()) == 8
-        for model_id in model_ids():
+        registered = model_ids()
+        # A committed embodiment omitted from the registry would skip the gate checks below.
+        assert {model_id.path(_CONFIGS_DIR) / "stages.toml" for model_id in registered} == set(
+            _CONFIGS_DIR.glob("*/*/stages.toml")
+        )
+        for model_id in registered:
             stages = load_all_stages(model_id)
             chain = {stage: cfg for stage, cfg in stages.items() if isinstance(stage, int)}
             kinds = validate_gate_configs(chain)
@@ -419,10 +420,10 @@ class TestThresholdsFromConfigs:
         from environments.shared.config import load_all_stages
 
         curriculum = load_all_stages(ModelId("tyrannosaurus_rex", "anatomical"))[1]["curriculum_kwargs"]
-        # The six-heading certificate since D-D32, stance_quality/v2 from physics r8 (D-D24) and
-        # stance_quality/v1 before it: a stance kind every time.
-        assert curriculum["gate_kind"] == "stance_quality_heading/v1"
-        # The statue scores 4372.7 at 1000.0 steps on the r12 plant under the LTSB stance task with heading_weight 0
+        # The six-heading certificate since D-D32, hold_quality/v2 from physics r8 (D-D24) and
+        # hold_quality/v1 before it: a hold kind every time.
+        assert curriculum["gate_kind"] == "hold_quality_heading/v1"
+        # The statue scores 4372.7 at 1000.0 steps on the r12 plant under the LTSB hold task with heading_weight 0
         # (plant_versions note 24; 4470.6 on r11, the stance-landing decision of 2026-11-06; 3766.6 on the D-D27 task and
         # physics r10, 3756.8 through r9, 3766.1 on the r8 task, 3271.8 when the reward gate was retired), so the retired
         # reward and length criteria were both cleared by doing nothing.
@@ -435,7 +436,8 @@ class TestThresholdsFromConfigs:
 
     def test_no_committed_stage_declares_a_retired_kind_or_key(self):
         """task_success/v1 and min_success_rate left with every hunt (decision D-D59), and no stage names them;
-        nor any renamed kind or key (decision D-D82), of which there is none before the rename itself."""
+        nor any renamed kind or key (decision D-D82): its second change renamed the four stance and recovery kinds,
+        and no key is renamed before its third."""
         from environments.shared.config import load_all_stages
         from environments.shared.curriculum.gate_schema import (
             GATE_KINDS,
@@ -449,10 +451,17 @@ class TestThresholdsFromConfigs:
 
         assert set(RETIRED_GATE_KINDS) == {"task_success/v1"}
         assert set(RETIRED_CURRICULUM_KEYS) == {"min_success_rate", "min_success_lcb", "task_success_panel_episodes"}
-        # D-D82's second change renames the four stance and recovery kinds, its third the keys that name a behavior;
-        # gate_schema's import check keeps a renamed name unregistered and its replacement registered.
-        assert RENAMED_GATE_KINDS == {}
+        # D-D82's second change renamed the four stance and recovery kinds, its third renames the keys that name a
+        # behavior; gate_schema's import check keeps a renamed name unregistered and its replacement registered.
+        assert RENAMED_GATE_KINDS == {
+            "stance_quality/v1": ("hold_quality/v1", "D-D82"),
+            "stance_quality/v2": ("hold_quality/v2", "D-D82"),
+            "stance_quality_heading/v1": ("hold_quality_heading/v1", "D-D82"),
+            "recovery_quality/v1": ("recover_quality/v1", "D-D82"),
+        }
         assert RENAMED_CURRICULUM_KEYS == {}
+        assert not set(RENAMED_GATE_KINDS) & set(GATE_KINDS)
+        assert {replacement for replacement, _ in RENAMED_GATE_KINDS.values()} <= set(GATE_KINDS)
         # A retired name is no longer registered, so nothing can declare it as live.
         assert not set(RETIRED_GATE_KINDS) & set(GATE_KINDS)
         assert not set(RETIRED_CURRICULUM_KEYS) & frozenset().union(*GATE_KINDS.values())
@@ -496,14 +505,15 @@ class TestPublicationKeys:
     def test_it_is_accepted_beside_every_registered_gate_kind(self):
         """Every kind a committed stage declares, plus a synthetic block for each registered kind.
 
-        The committed blocks of every species (the stances, the recoveries
-        and, since D-D62, the walks' ``command_tracking/v1``) are validated as
-        they stand; the pilot, ``stance_quality/v2`` -- registered by D-D23
-        before any stage adopts it -- the six-heading certificate (D-D32) and
-        ``command_tracking/v1`` (D-D61, both profiles at their provisional
-        values, each with a biped's and a quadruped's provisional gait clause)
-        also get a minimal schema-valid block each, so the loop covers exactly
-        ``GATE_KINDS`` whichever kinds the TOMLs happen to declare.
+        The committed blocks of every species (the hold stages, the recover
+        stages and, since D-D62, the locomote stages' ``command_tracking/v1``)
+        are validated as they stand; the pilot, ``hold_quality/v2`` --
+        registered by D-D23 before any stage adopts it -- the six-heading
+        certificate (D-D32) and ``command_tracking/v1`` (D-D61, both profiles
+        at their provisional values, each with a biped's and a quadruped's
+        provisional gait clause) also get a minimal schema-valid block each,
+        so the loop covers exactly ``GATE_KINDS`` whichever kinds the TOMLs
+        happen to declare.
         """
         from environments.shared.config import load_all_stages
         from environments.shared.curriculum.command_tracking_gate import (
@@ -579,10 +589,10 @@ class TestPublicationKeys:
         assert "certification_seeds" not in thresholds[1]
 
     def test_the_two_biped_stances_declare_two_certification_seeds_outside_every_digest(self):
-        """configs/tyrannosaurus_rex/anatomical/stance.toml declares 2 (plan A8; the seed 42/43/44 record in KNOWN_ISSUES),
-        and so does the velociraptor's since 2026-11-06; every other committed stage keeps the default 1. Each stance's
-        gate digest AND its recipe digest are exactly what they were without the key, so a certified stance trunk
-        stays reusable."""
+        """configs/tyrannosaurus_rex/anatomical/hold.toml declares 2 (plan A8; the seed 42/43/44 record in
+        KNOWN_ISSUES), and so does the velociraptor's since 2026-11-06; every other committed stage keeps the default 1.
+        Each hold stage's gate digest AND its recipe digest are exactly what they were without the key, so a certified
+        hold trunk stays reusable."""
         from environments.shared.config import hyperparameters_sha256, load_all_stages
         from environments.shared.species_names import model_ids
 

@@ -5,7 +5,7 @@
 name = "terrain_contact"
 species = "compsognathus_longipes"
 embodiment = "robot"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 300000
 
 [commands]

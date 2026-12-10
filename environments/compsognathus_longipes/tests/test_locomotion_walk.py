@@ -1,6 +1,7 @@
-"""The Compsognathus walks' stride-averaged tracking (decision D-D64) on the real plants, through the walk gate.
+"""The Compsognathus locomote stages' stride-averaged tracking (decision D-D64) on the real plants, through the
+locomote gate.
 
-At a moving command the tracking term, the metrics and the gate read the trailing mean of the walk's
+At a moving command the tracking term, the metrics and the gate read the trailing mean of the locomote stage's
 ``tracking_window_s``.  No walking controller runs on either plant, so each window is the stride the rule asks for
 (the stride at the slowest end-state command, 0.5 x cruise) estimated from the T. rex reference walk's
 dimensionless stride, T sqrt(g/L) = 3.40 at Froude 0.0445, scaled to the model's Froude number at 0.5 x cruise as
@@ -42,7 +43,7 @@ WALKS = {
 
 
 def _walk(embodiment):
-    return load_stage_config(ModelId("compsognathus_longipes", embodiment), "locomotion")
+    return load_stage_config(ModelId("compsognathus_longipes", embodiment), "locomote")
 
 
 def _froude(speed, leg):

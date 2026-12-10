@@ -1,15 +1,15 @@
-"""The floor-truth stance gate statistic: ``stance_quality/v2`` (decision D-D23).
+"""The floor-truth hold gate statistic: ``hold_quality/v2`` (decision D-D23).
 
 What it replaces, and why
 -------------------------
-``stance_quality/v1`` certifies a stance on two numbers: the full-horizon
+``hold_quality/v1`` certifies a hold on two numbers: the full-horizon
 fraction and an upper bound on mean unsupported duty read off the touch
 sensors at 0.1 N.  The 2026-10 stance-hack audit rolled every certified and
-near-certified stance on the 40-episode panel and found that both numbers
-can be met by policies that are not standing: the trex seed-42 stance
+near-certified hold on the 40-episode panel and found that both numbers
+can be met by policies that are not standing: the trex seed-42 hold
 (``20260914``) clears every GAIT plan §4.3 C criterion yet lands each episode
 at 1.55-2.86 body weights and stands on a rolled pad edge, and the
-velociraptor ``20260922`` stance saturates its hip pitch and knee for the
+velociraptor ``20260922`` hold saturates its hip pitch and knee for the
 whole episode while one toe is never loaded.  Touch reads the sensor sites,
 not the floor, and the per-substep MIN drops the very contacts a hop makes;
 a duty mean averages the hop away.
@@ -34,7 +34,7 @@ The panel **passes** when:
 * it holds at least ``min_eval_episodes`` episodes, every one measured with
   the declared ``settle_steps``;
 * :func:`~environments.shared.curriculum.recovery_gate.binomial_lcb` (exact
-  one-sided Clopper-Pearson, the bound ``recovery_quality/v1`` certifies
+  one-sided Clopper-Pearson, the bound ``recover_quality/v1`` certifies
   with) of ``k`` clean of ``n`` clears
   ``min_clean_stance_lcb``;
 * the declared panel rails hold: the absolute ``min_avg_reward``, the
@@ -54,12 +54,12 @@ pad, load-share and settle bars to the bound,
 as D-D23 sized them.  It counts from the classification reasons, which a
 recorded panel CSV re-derives, so the judge, publication and backfill need
 no new input.  Declared by trex since D-D27, where the seed-44 physics-r8
-stance kept a whole-episode hop mode on about 4% of its resets inside a
+hold kept a whole-episode hop mode on about 4% of its resets inside a
 37/40 bound.
 
 Sizing at the 40-episode panel (seeds 3042-3081): 40/40 bounds at 0.928,
 39 at 0.887, 38 at 0.851, 37 at 0.817, 36 at 0.786, 35 at 0.755 -- so a bar
-of 0.80 admits 37/40 and refuses 36/40 (GAIT plan GQ-7, taken for stance by
+of 0.80 admits 37/40 and refuses 36/40 (GAIT plan GQ-7, taken for the hold by
 D-D23).  v1 rejected a binary count because ITS candidate bar, 0.90, needs a
 clean 40/40, which a statue at the pooled 119/120 = 99.17% full-horizon rate
 scores only 71.6% of the time.  At 0.80 the same statue clears >= 37/40 with
@@ -116,7 +116,7 @@ The pad's centre of pressure
 ----------------------------
 The sole bars read a pad's tilt, its corner lift and its loaded contact
 points, and a pad standing on its front edge with its digits unloaded can
-meet all three: the physics-r8 seed-44 trex stance holds its left pad 0.7
+meet all three: the physics-r8 seed-44 trex hold keeps its left pad 0.7
 degrees toe-down on two loaded corners, which ``min_sole_contacts`` 1.5
 admits and cannot be raised against (the statue reaches 2.086).  The
 optional ``max_sole_cop_fore_aft`` reads where along the pad the floor
@@ -185,7 +185,7 @@ from .recovery_gate import binomial_lcb
 
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.
-STANCE_GATE_V2_KIND = "stance_quality/v2"
+STANCE_GATE_V2_KIND = "hold_quality/v2"
 
 #: The per-episode criteria: ``(threshold key, StanceEpisodeMetrics field,
 #: direction)``.  ``"min"`` is a floor the metric must reach, ``"max"`` a
@@ -326,7 +326,7 @@ EPISODE_CRITERION_KEYS: tuple[str, ...] = (
 #: The reason key of an episode that did not reach the horizon.
 HORIZON_REASON = "horizon"
 
-#: The schema of the stance gate report a v2 panel is scored into
+#: The schema of the hold gate report a v2 panel is scored into
 #: (``reporting.stance_report``).  Defined here, beside the panel CSV
 #: contract below, because the judge and the backfill tool check it without
 #: importing the report module (which pulls the species registry); the
@@ -367,7 +367,7 @@ def _whole_number(value: float, *, key: str, minimum: int) -> int:
 
 @dataclass(frozen=True)
 class StanceV2Thresholds:
-    """The ``stance_quality/v2`` criteria, as a stage's ``[curriculum]`` declares them.
+    """The ``hold_quality/v2`` criteria, as a stage's ``[curriculum]`` declares them.
 
     The required fields have no default: :meth:`from_curriculum` refuses a
     block without them rather than inventing a bar.  An optional criterion
@@ -891,7 +891,7 @@ STANCE_V2_PANEL_STATUE_COLUMNS: tuple[str, ...] = (
     "statue_foot_load_share",
 )
 
-#: Column order of a ``stance_quality/v2`` panel's ``stance_panel_selected.csv``.
+#: Column order of a ``hold_quality/v2`` panel's ``stance_panel_selected.csv``.
 #: v1's columns first (its touch duties stay, report-only, so the two panels
 #: read side by side), then the classification, every
 #: :data:`~environments.shared.gait.stance_metrics.STANCE_METRIC_FIELDS` scalar
@@ -971,7 +971,7 @@ def _single_value(rows: list[dict[str, str]], column: str, *, path: Path) -> str
 
 
 def read_stance_v2_panel(csv_path: "str | Path") -> StanceV2PanelEvidence:
-    """Read a ``stance_quality/v2`` panel's ``stance_panel_selected.csv`` back into gate inputs.
+    """Read a ``hold_quality/v2`` panel's ``stance_panel_selected.csv`` back into gate inputs.
 
     Strict, because every consumer -- publication above all -- re-derives a
     verdict from what this returns: a file with no rows, a column of

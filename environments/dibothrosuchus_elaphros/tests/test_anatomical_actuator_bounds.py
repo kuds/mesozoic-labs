@@ -96,7 +96,7 @@ class TestHomeControlSaturation:
 
 class TestDynamicSaturation:
     def test_trot_excitation_stays_unclipped(self):
-        """Guards the stance headroom that stage-2 locomotion depends on.
+        """Guards the stance headroom that the locomote stage depends on.
 
         A diagonal-pair trot at 2.5 Hz measures 0% clipping on every actuator
         with the committed sizing. If any stance joint rises past the ceiling

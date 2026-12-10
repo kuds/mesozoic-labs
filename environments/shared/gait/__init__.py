@@ -2,11 +2,11 @@
 
 The touch sensors the envs observe can be fooled (a sole pressed on the
 other foot reads as support, the MIN over substeps drops brief contacts), so
-the ``stance_quality/v2`` gate judges stance on FLOOR TRUTH instead: the
+the ``hold_quality/v2`` gate judges stance on FLOOR TRUTH instead: the
 normal force between each leg's geoms and the floor, decoded per physics
 substep exactly as ``mj_contactForce`` reports it.  GAIT_QUALITY_PLAN_2026_09.md
 §3.1 names this package; the stance subset landed first, with the
-``stance_quality/v2`` gate kind (decision D-D23), and the locomotion metrics
+``hold_quality/v2`` gate kind (decision D-D23), and the locomotion metrics
 and report the plan describes extend it rather than duplicate it.
 
 Modules, bottom-up:

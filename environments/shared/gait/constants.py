@@ -1,6 +1,6 @@
 """The floor-truth measurement constants, and the manifest that binds a report to them.
 
-Every value below is part of the MEANING of every ``stance_quality/v2``
+Every value below is part of the MEANING of every ``hold_quality/v2``
 threshold key: ``min_all_feet_support = 0.98`` means "0.98 of the window's
 steps had every leg's floor force above :data:`CONTACT_THRESHOLD_N` on at
 least :data:`DOWN_SUBSTEP_FRACTION` of the substeps", and the same bar under
@@ -12,7 +12,7 @@ manifest other than the one it re-derives (the gate map's "measurement
 block").  :func:`measurement_manifest` is that manifest, and
 :func:`measurement_sha256` its digest.  Editing ONE model's registry entry
 (its env class's ``FOOT_SUPPORT``, :func:`.morphology.support_entry`) after
-its stance adopts the kind needs no global bump: the entry is one of
+its hold stage adopts the kind needs no global bump: the entry is one of
 :data:`MEASUREMENT_DEFINITION_KEYS`, so that model's
 :func:`measurement_definition_sha256` moves and its old reports are refused by
 the gate's registry block and by publication, while every other model's
@@ -30,7 +30,7 @@ here.
 The values, and where each was measured (``61a3424``, mujoco 3.10.0, the
 40-episode zero-action statue panels of all six species on seeds 3042-3081
 and the trex ``20260914`` / ``20260920`` / ``20260930`` / ``20261001`` and
-velociraptor ``20260922`` stance checkpoints of the 2026-10 stance-hack
+velociraptor ``20260922`` hold checkpoints of the 2026-10 stance-hack
 audit):
 
 * :data:`CONTACT_THRESHOLD_N` 0.1 N is the threshold every other contact
@@ -51,7 +51,7 @@ audit):
 * :data:`SPAWN_GRACE_S` 0.10 s: the reset transient is a PLANT property,
   not a policy one.  The calibration statues peaked at 1.4-3.1 body weights
   during reset (velociraptor 1.67-2.42, brachiosaurus up to 3.05). In the
-  40-seed Dibothrosuchus r3 stance panel the feet are airborne for up to
+  40-seed Dibothrosuchus r3 hold panel the feet are airborne for up to
   17 substeps at spawn (34 ms in total).  The settle-window hop and impact checks therefore
   start at 0.1 s, where every statue is at or below 1.52 body weights with 0
   airborne substeps, and the trex hacks' hops -- which begin inside the
@@ -80,7 +80,7 @@ if TYPE_CHECKING:
 
 #: The version of the definitions in this package.  Bump it (and say why in
 #: the CHANGELOG) whenever a constant, the registry's schema or a metric
-#: definition changes what an adopted ``stance_quality/v2`` key means for
+#: definition changes what an adopted ``hold_quality/v2`` key means for
 #: every model; one model's registry-entry edit is bound by that model's
 #: measurement-definition digest instead (the module docstring, the
 #: maintainer's decision of 2026-11-09).
@@ -226,7 +226,7 @@ MEASUREMENT_DEFINITION_KEYS: tuple[str, ...] = ("schema", "constants", "species"
 def measurement_definition_sha256(manifest: Mapping[str, Any]) -> str:
     """The digest of *manifest*'s :data:`MEASUREMENT_DEFINITION_KEYS` alone (a key it lacks hashes as null).
 
-    What the ``stance_quality/v2`` panel CSV stamps beside the whole
+    What the ``hold_quality/v2`` panel CSV stamps beside the whole
     manifest's :func:`measurement_sha256`, so publication -- which reads
     the CSV and no model -- can refuse rows measured under constants or a
     registry entry other than this checkout's, even when nobody bumped

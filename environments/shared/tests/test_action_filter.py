@@ -3,7 +3,7 @@
 The filter is a plant-interface feature (see action_filter.py): trex enables
 it at 10 Hz, every other species leaves it off and must keep the exact legacy
 step arithmetic.  The SB3 implementation shares the alpha formula with the
-stance-gate probe filter, so probe cutoffs and plant cutoffs are directly
+hold-gate probe filter, so probe cutoffs and plant cutoffs are directly
 comparable.  The T-Rex's policy-interface digest hashes both functions' tokens
 (``interface_implementations.action_low_pass_filter``); the token pins below
 name what moved when ``plant_contract --check`` reports a stale manifest.

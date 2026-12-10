@@ -441,6 +441,7 @@ WHOLE_FOOT = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): (False, 0),
     ModelId("velociraptor_mongoliensis", "anatomical"): (False, 0),
     ModelId("brachiosaurus_altithorax", "anatomical"): (False, 0),
+    ModelId("triceratops_horridus", "anatomical"): (False, 0),
     ModelId("triceratops_horridus", "robot"): (False, 0),
 }
 #: Each model's pad feet and digit count per foot (the box soles of FOOT_SUPPORT; digits = its support less its sole).
@@ -452,6 +453,7 @@ PAD_FEET = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): {"fr": 4, "fl": 4, "rr": 4, "rl": 4},
     ModelId("velociraptor_mongoliensis", "anatomical"): {},
     ModelId("brachiosaurus_altithorax", "anatomical"): {},
+    ModelId("triceratops_horridus", "anatomical"): {},
     ModelId("triceratops_horridus", "robot"): {},  # capsule soles, no box pad (FOOT_SUPPORT's sole is None)
 }
 
@@ -463,7 +465,7 @@ def test_the_table_covers_every_manifest_model():
 
 
 def _rollout(model_id: ModelId, steps: int) -> tuple[EpisodeTrace, Any]:
-    """One zero-action episode of *model_id*'s stance env through the floor-truth recorder, cut at *steps*."""
+    """One zero-action episode of *model_id*'s hold env through the floor-truth recorder, cut at *steps*."""
     pytest.importorskip("mujoco")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     from environments.shared.config import load_stage_config
@@ -471,7 +473,7 @@ def _rollout(model_id: ModelId, steps: int) -> tuple[EpisodeTrace, Any]:
     from environments.shared.gait.recorder import SubstepContactRecorder
     from environments.shared.species_registry import env_class
 
-    env = env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    env = env_class(model_id)(**load_stage_config(model_id, "hold")["env_kwargs"])
     try:
         morphology = Morphology.from_env(env, model_id)
         with SubstepContactRecorder(env, morphology) as recorder:
@@ -618,6 +620,7 @@ RAIL_FEET = {
     ModelId("dibothrosuchus_elaphros", "anatomical"): ("fr", "fl", "rr", "rl"),
     ModelId("velociraptor_mongoliensis", "anatomical"): (),
     ModelId("brachiosaurus_altithorax", "anatomical"): (),
+    ModelId("triceratops_horridus", "anatomical"): (),
     ModelId("triceratops_horridus", "robot"): (),
 }
 

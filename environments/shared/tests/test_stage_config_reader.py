@@ -298,7 +298,7 @@ def _stage_config_self_parsers(sources: Iterable[tuple[str, list[ast.AST]]]) -> 
 STAGE_CONFIG_SELF_PARSERS = {
     # A read-modify-write: a missing or unreadable record is an error.
     "environments/shared/config.py::record_stage_duration",
-    # The recovery-gate model check refuses an unreadable record and ignores a non-object.
+    # The recover-gate model check refuses an unreadable record and ignores a non-object.
     "environments/shared/curriculum/gate_resolver.py::_resolution_model_id",
     # The bundle writer, audit and evidence reader refuse a bad record with their own errors.
     "environments/shared/reporting/bundles.py::save_result_bundle",

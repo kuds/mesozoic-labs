@@ -1,4 +1,4 @@
-"""Statue stance-quality baseline at a candidate Stage 1a operating point.
+"""Statue hold-quality baseline at a candidate Stage 1a operating point.
 
 Companion to ``zero_action_baseline.py``, which scores the do-nothing policy on
 REWARD.  Stage 1a cannot gate on reward: summing the positive stage-1 weights
@@ -7,7 +7,7 @@ energy and smoothness at exactly zero, so the statue IS the optimum and every
 active policy scores below it.  See
 docs/PLANT_VALIDATION_AND_STAGE1_OBJECTIVE.md section 9.
 
-What 1a can gate on is stance QUALITY, and these are the numbers a policy has to
+What 1a can gate on is hold QUALITY, and these are the numbers a policy has to
 MATCH rather than beat.  Usage (``--model-id`` repeats; with none, the four
 anatomical models of :data:`MODEL_IDS`, in that order)::
 
@@ -112,7 +112,7 @@ def main(argv: list[str]) -> None:
     noise, episodes = args.noise, args.episodes
     seeds = range(PUBLICATION_SEED_START, PUBLICATION_SEED_START + episodes)
 
-    print(f"statue stance quality at reset_noise={noise}, {episodes} episodes")
+    print(f"statue hold quality at reset_noise={noise}, {episodes} episodes")
     print(f"{'model':>36} {'full-hz':>8} {'all-feet':>9} {'unsup':>7} {'switch/s':>9} {'standing reward':>18}")
     for model_id in parsed_model_ids(parser, args):
         result = measure(get_species_config(model_id).env_class, model_id, noise, seeds)

@@ -1,6 +1,6 @@
-"""The Allosaurus walk's stride-averaged tracking (decision D-D64) on the real plant, through the walk gate.
+"""The Allosaurus locomote stage's stride-averaged tracking (decision D-D64) on the real plant, through its gate.
 
-At a moving command the tracking term, the metrics and the gate read the trailing mean of the walk's
+At a moving command the tracking term, the metrics and the gate read the trailing mean of the locomote stage's
 ``tracking_window_s`` (1.31 s), so the reference walk's within-stride lateral sway (RMS 0.18 m/s per step, twice the
 0.083 m/s velocity sigma) cancels over a stride.  Measured on 2026-11-26 (physics r2) with ``roll_command_panel`` and
 ``evaluate_command_tracking_gate`` on the walk panel (plan from 3042, 20 cruise and 5 stand episodes):
@@ -14,7 +14,7 @@ At a moving command the tracking term, the metrics and the gate read the trailin
   tolerance at 3.46-3.49 s (seeds 3042-3045), after the 2.31 s allowance (1 s + 0 + the 1.31 s window).  Its stand
   episodes pass (5/5).
 - The statue (the zero action) falls in every episode, cruise and stand (about 90 of 3000 steps): 0.0041 tracking
-  a step, and it FAILS the walk gate.
+  a step, and it FAILS the locomote gate.
 
 The tests below roll reduced panels of the same plan (its first cruise seeds and first stand seed).
 """
@@ -45,7 +45,7 @@ REFERENCE_SPEED = 0.345
 
 
 def _walk():
-    return load_stage_config(ALLOSAURUS_FRAGILIS, "locomotion")
+    return load_stage_config(ALLOSAURUS_FRAGILIS, "locomote")
 
 
 def _matched(stage):

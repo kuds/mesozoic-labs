@@ -15,9 +15,9 @@ heading.
 
 Actions: one per actuator, a residual about the ``home`` controls (``home-keyframe-residual/v1``).
 
-The task has no target, no course and no success event (decision D50): the stance holds the spawn, and the walk
-follows the whole-episode command of its ``[commands]`` table through the base class's tracking term, with the
-stance's weights on a stand episode (the stand block, decision D-D62).  Nothing ends an episode but a fall.
+The task has no target, no course and no success event (decision D50): the hold stage holds the spawn, and the
+locomote stage follows the whole-episode command of its ``[commands]`` table through the base class's tracking term,
+with the hold stage's weights on a stand episode (the stand block, decision D-D62).  Nothing ends an episode but a fall.
 """
 
 from __future__ import annotations
@@ -157,7 +157,7 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
             observation_noise_eval=observation_noise_eval,
         )
         # The stage TOMLs declare the physics step because the shared readers of a stage's control step (the result
-        # bundle's evidence, the gates, the episode trace, the stance and command-tracking reports, eval_diagnostics)
+        # bundle's evidence, the gates, the episode trace, the hold and command-tracking reports, eval_diagnostics)
         # take stage_config.json's timestep, 0.002 s when absent; the model's own step is the only value accepted.
         if float(timestep) != float(self.model.opt.timestep):
             raise ValueError(f"timestep {timestep!r} s is not the model's {float(self.model.opt.timestep)!r} s")
@@ -231,8 +231,8 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
 
         The forward, heading and lateral terms read :meth:`_forward_reference_2d` and the drift term
         :meth:`_drift_anchor_2d`: the spawn's heading and position under ``command_mode = "none"``, the commanded
-        heading and the command event's start under the live walk (decision D-D62).  The base class adds the
-        command-tracking term on a live-command stage.
+        heading and the command event's start under the locomote stage's live command (decision D-D62).  The base
+        class adds the command-tracking term on a live-command stage.
         """
         info: dict[str, Any] = {}
         torso = self.data.xpos[self.torso_id]

@@ -1,13 +1,13 @@
 """Measure a model's provisional push task against fixed-command PD nulls.
 
-Any model whose stage manifest declares a ``recovery`` stage, named by
+Any model whose stage manifest declares a ``recover`` stage, named by
 ``--species`` and ``--embodiment`` (both required; decision D-D33).  Run from
 the repository root::
 
     python -m environments.shared.scripts.calibrate_recovery \
         --species compsognathus_longipes --embodiment robot --output calibration.json
 
-This calibrates the task, not a learned recovery policy. It does not consume the
+This calibrates the task, not a learned recover policy. It does not consume the
 publication seeds 3042--3081. Quiet, force-selection, and held-out diagnostic
 panels use separate seeds. Neither null is passive: the model's position
 actuators continue providing their built-in proportional/derivative feedback.
@@ -54,11 +54,11 @@ FLOORS = {"height_error_max_m": 0.005, "tilt_max_rad": 0.08, "planar_speed_max_m
 
 
 def _recovery_models() -> tuple[ModelId, ...]:
-    """Every manifest model whose stage manifest declares a ``recovery`` stage."""
+    """Every manifest model whose stage manifest declares a ``recover`` stage."""
     return tuple(
         model_id
         for model_id in model_ids()
-        if any(entry.id == "recovery" for entry in load_stage_manifest(model_id).stages)
+        if any(entry.id == "recover" for entry in load_stage_manifest(model_id).stages)
     )
 
 
@@ -67,14 +67,14 @@ def _source_paths(model_id: ModelId) -> list[str]:
 
     This script, the model's environment modules (the embodiment's class and
     its bases inside ``environments/<species>/``), the shared base environment,
-    perturbation and recovery judge, the model's MJCF and its stance config.
+    perturbation and recover-gate judge, the model's MJCF and its hold config.
     """
     env_modules = [
         Path(inspect.getsourcefile(cls) or "").resolve().relative_to(REPO_ROOT).as_posix()
         for cls in env_class(model_id).__mro__
         if cls.__module__.startswith(f"environments.{model_id.species}.")
     ]
-    stance = load_stage_manifest(model_id).resolve("stance").config_file
+    stance = load_stage_manifest(model_id).resolve("hold").config_file
     return [
         "environments/shared/scripts/calibrate_recovery.py",
         *env_modules,
@@ -117,7 +117,7 @@ class TracedEnv:
 
 
 def _new_env(model_id: ModelId, multiple: float, interval: float = 2.0) -> Any:
-    kwargs = dict(load_stage_config(model_id, "stance")["env_kwargs"])
+    kwargs = dict(load_stage_config(model_id, "hold")["env_kwargs"])
     kwargs.update(
         perturbation_capture_velocity_multiple=multiple,
         perturbation_interval=interval,
@@ -437,7 +437,7 @@ def _run_model(arguments: tuple[ModelId, int, int, int, int, str | None]) -> dic
     ]
     result = {
         **model_id.record(),
-        "stance_env_kwargs": load_stage_config(model_id, "stance")["env_kwargs"],
+        "stance_env_kwargs": load_stage_config(model_id, "hold")["env_kwargs"],
         "quiet_calibration": calibration,
         "quiet_brace_check": quiet_brace,
         "selection_rule": "first ascending multiple with zero-command success <=0.5 and full-horizon survival >=0.25",
@@ -493,7 +493,7 @@ def main() -> None:
     args = parser.parse_args()
     model_id = ModelId(args.species, args.embodiment)
     if model_id not in recovery_models:
-        parser.error(f"{model_id} has no recovery stage; models with one: {', '.join(map(str, recovery_models))}")
+        parser.error(f"{model_id} has no recover stage; models with one: {', '.join(map(str, recovery_models))}")
     arguments = (
         model_id,
         args.quiet_episodes,
@@ -524,11 +524,11 @@ def main() -> None:
             "not literally instantaneous physical recovery."
         ),
         "limitations": [
-            "No certified stance or recovery policy of the model was used for calibration.",
+            "No certified hold or recover policy of the model was used for calibration.",
             "Fixed commands retain the model's built-in position-actuator PD feedback; they are not passive dynamics.",
             "Capture-velocity scaling uses a linear-inverted-pendulum approximation and home contact AABB, not a stability proof.",
             "Forces act at the selected massive body's center of mass, not the whole robot subtree center of mass.",
-            "Safe-set tolerances and timing are provisional engineering choices and must be audited against future certified stance.",
+            "Safe-set tolerances and timing are provisional engineering choices and must be audited against future certified hold.",
             "Per-shove outcomes are correlated within an episode; confidence bounds are computed only across episodes.",
             "The separate held-out and stress panels characterize task difficulty, not publication-policy performance.",
         ],

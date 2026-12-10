@@ -165,7 +165,7 @@ class TestPlotDiagnosticsGraphs:
             strike_success=np.array([0.0, 0.1]),
         )
 
-        stage_configs = {2: {"name": "Locomotion"}}
+        stage_configs = {2: {"name": "Locomote"}}
 
         fig1, fig2 = plot_diagnostics_graphs(
             [(2, tmp_path)],
@@ -181,8 +181,8 @@ class TestPlotDiagnosticsGraphs:
         assert len(fig2.axes) == 3
 
     def test_the_reward_decomposition_shows_a_live_stages_stand_block_terms(self, tmp_path):
-        """A term the walk's ``[env]`` leaves at 0 is paid on its stand episodes when the stand block names its
-        weight (decision D-D62), so the decomposition draws it; a term neither pays stays hidden."""
+        """A term the locomote stage's ``[env]`` leaves at 0 is paid on its stand episodes when the stand block names
+        its weight (decision D-D62), so the decomposition draws it; a term neither pays stays hidden."""
         matplotlib.use("Agg")
 
         from environments.shared.direction_commands import DirectionCommandConfig
@@ -200,7 +200,7 @@ class TestPlotDiagnosticsGraphs:
 
         def drawn(**extra: Any) -> set[str]:
             stage_configs: dict[int | str, dict[str, Any]] = {
-                2: {"name": "Locomotion", "env_kwargs": {**env_kwargs, **extra}}
+                2: {"name": "Locomote", "env_kwargs": {**env_kwargs, **extra}}
             }
             fig1, _ = plot_diagnostics_graphs(
                 [(2, tmp_path)],
@@ -217,9 +217,9 @@ class TestPlotDiagnosticsGraphs:
         assert "S2 tail_home_pose" not in drawn(), "without a stand block a zero-weight term stays hidden"
 
     def test_the_reward_decomposition_draws_a_live_stages_tracking_term(self, tmp_path):
-        """The walk's dominant term, ``reward_tracking`` (a ``COMMAND_TRACKING_KEYS`` series of diagnostics.npz), is
-        drawn on a live stage whose command config pays it (``tracking_weight`` above 0); a command-free stage draws
-        exactly the lines, in exactly the colours, it drew before."""
+        """The locomote stage's dominant term, ``reward_tracking`` (a ``COMMAND_TRACKING_KEYS`` series of
+        diagnostics.npz), is drawn on a live stage whose command config pays it (``tracking_weight`` above 0); a
+        command-free stage draws exactly the lines, in exactly the colours, it drew before."""
         matplotlib.use("Agg")
 
         from environments.shared.direction_commands import DirectionCommandConfig
@@ -227,7 +227,7 @@ class TestPlotDiagnosticsGraphs:
 
         def drawn(directory: Path, **env: Any) -> dict[str, Any]:
             stage_configs: dict[int | str, dict[str, Any]] = {
-                2: {"name": "Locomotion", "env_kwargs": {"energy_penalty_weight": 0.03, **env}}
+                2: {"name": "Locomote", "env_kwargs": {"energy_penalty_weight": 0.03, **env}}
             }
             fig1, _ = plot_diagnostics_graphs(
                 [(2, directory)],
@@ -279,7 +279,7 @@ class TestPlotDiagnosticsGraphs:
         command = DirectionCommandConfig(stop_probability=0.15, tracking_weight=2.5)
         stage_configs: dict[int | str, dict[str, Any]] = {
             2: {
-                "name": "Locomotion",
+                "name": "Locomote",
                 "env_kwargs": {**env, "command_mode": "heading_and_speed", "command_config": command},
             }
         }
@@ -334,10 +334,10 @@ class TestPlotDiagnosticsGraphs:
             term_timesteps=ts,
             term_fallen=np.array([0.5, 0.2, 0.1]),
         )
-        stage_configs = {"locomotion": {"name": "Locomotion", "env_kwargs": {"forward_vel_weight": 1.0}}}
+        stage_configs = {"locomote": {"name": "Locomote", "env_kwargs": {"forward_vel_weight": 1.0}}}
 
         fig1, fig2 = plot_diagnostics_graphs(
-            [("locomotion", tmp_path)],
+            [("locomote", tmp_path)],
             stage_configs,
             model_id=ModelId("velociraptor_mongoliensis", "anatomical"),
             algorithm="ppo",
@@ -393,8 +393,8 @@ class TestPlotDiagnosticsGraphs:
         np.savez(str(tmp_path / "diagnostics.npz"), timesteps=ts, **series)
 
         _, fig2 = plot_diagnostics_graphs(
-            [("locomotion", tmp_path)],
-            {"locomotion": {"name": "Locomotion"}},
+            [("locomote", tmp_path)],
+            {"locomote": {"name": "Locomote"}},
             model_id=ModelId("allosaurus_fragilis", "anatomical"),
             algorithm="ppo",
             show=False,
@@ -524,7 +524,7 @@ class TestPlotFootContacts:
             rl_foot_contact=np.array([0.6, 0.5, 0.8]),
         )
 
-        stage_configs = {2: {"name": "Locomotion"}}
+        stage_configs = {2: {"name": "Locomote"}}
         save_path = tmp_path / "foot_contacts.png"
 
         fig = plot_foot_contacts(
@@ -675,7 +675,7 @@ class TestPlotGateProgress:
         pytest.importorskip("matplotlib")
         from environments.shared.visualization import _gate_progress_groups, plot_gate_progress
 
-        stage_dir = _gate_progress(tmp_path / "run" / "01_stance")
+        stage_dir = _gate_progress(tmp_path / "run" / "01_hold")
         out = tmp_path / "figure.png"
         figure = plot_gate_progress(
             stage_dir,
@@ -710,7 +710,7 @@ class TestPlotGateProgress:
         from environments.shared.scripts import plot_gate_progress as script
 
         run = tmp_path / "run"
-        stage_dir = _gate_progress(run / "01_stance")
+        stage_dir = _gate_progress(run / "01_hold")
         (run / "provenance.json").write_text(json.dumps({"run_id": "test"}), encoding="utf-8")
         (stage_dir / "stage_config.json").write_text(
             json.dumps(
@@ -726,7 +726,7 @@ class TestPlotGateProgress:
         elsewhere.mkdir()
         monkeypatch.chdir(elsewhere)
         assert script.main([str(stage_dir)]) == 0
-        assert (elsewhere / "gate_progress_01_stance.png").stat().st_size > 0
+        assert (elsewhere / "gate_progress_01_hold.png").stat().st_size > 0
         before = sorted(path.relative_to(run) for path in run.rglob("*"))
         for inside in (run / "figure.png", stage_dir / "figures" / "gate_progress.png"):
             assert script.main([str(stage_dir), "--out", str(inside)]) == 2

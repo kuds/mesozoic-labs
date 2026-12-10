@@ -385,10 +385,10 @@ class TestFootContactSensors:
         assert seen == set(addresses), f"non-support floor contact: {sorted(seen - set(addresses))}"
 
     def test_the_identity_holds_on_every_live_step_under_exploration_noise(self):
-        """The per-site identity and the six-support floor, on the stance config under clip(N(0, 0.3)) actions.
+        """The per-site identity and the six-support floor, on the hold config under clip(N(0, 0.3)) actions.
 
-        Three times the stance's action std (0.10), so most of these episodes fall; every substep of
-        every live (non-terminal) step is checked.  Where it ends (measured, stance config, seeds
+        Three times the hold stage's action std (0.10), so most of these episodes fall; every substep of
+        every live (non-terminal) step is checked.  Where it ends (measured, hold config, seeds
         4000-4299, action rng 10000 + seed): exact on all 12116 live steps of 100 episodes at sigma
         0.3; at sigma 1.0 the right metatarsus shaft loaded the floor on 2 of 18216 live steps (one
         collapsing episode, at most 33 N, 2.2 % of the floor force), inside the pad's touch site, so
@@ -398,7 +398,7 @@ class TestFootContactSensors:
         from environments.shared.config import load_stage_config
         from environments.shared.model_id import ModelId
 
-        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")["env_kwargs"]
+        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")["env_kwargs"]
         env = VelociraptorMongoliensisAnatomicalEnv(**kwargs)
         try:
             addresses = {
@@ -556,7 +556,7 @@ class TestNaturalPitchTracksStance:
             assert abs(settled_pitch - natural_pitch) < 0.01, (
                 f"the statue settles at {settled_pitch:.4f} rad against natural_pitch {natural_pitch:.4f}: "
                 "re-measure natural_pitch for this plant (velociraptor_mongoliensis/base_env.py default) together with the nosedive "
-                "threshold and stance.toml's statue-derived constants"
+                "threshold and hold.toml's statue-derived constants"
             )
             assert natural_pitch == pytest.approx(0.002)
         finally:
@@ -580,7 +580,7 @@ class TestSettledPoseTargetsTrackTheStatue:
     since its r10, D-D44), so the statue holds the keyframe: measured within 4.3e-7 rad of
     zero on the tail and -2.78e-5 / 0.0 / 1.69e-5 rad on neck_pitch, neck_yaw and head_pitch
     (stage 1 of the life-size port, the maintainer's decision of 2026-11-08); at reset noise
-    0.05 (the stance config) the 120 statue seeds of 3042-3081, 3082-3121 and 7042-7081 hold
+    0.05 (the hold config) the 120 statue seeds of 3042-3081, 3082-3121 and 7042-7081 hold
     their window means within 2.9e-4 rad (tail) and 3.1e-4 rad (neck) of them.  Nothing
     derives them from the plant at run time, so a gain, spring or mass edit that moves the
     tail or the head would silently re-centre the statue off its own targets; this
@@ -922,11 +922,11 @@ class TestCacheIdsFailsClosed:
 
 
 class TestStanceResetStaysInsideTheHealthyEnvelope:
-    """No stance seed may start already terminated (the T-Rex's TestStage1ResetStaysInsideTheHealthyEnvelope).
+    """No hold seed may start already terminated (the T-Rex's TestStage1ResetStaysInsideTheHealthyEnvelope).
 
     The shared reset draws uniform noise on every non-root joint (the passive digits
     included) and settles the root on the lowest support geom, so the spawn height follows
-    the sampled pose.  On the stance config (reset noise 0.05) the life-size statue's pelvis
+    the sampled pose.  On the hold config (reset noise 0.05) the life-size statue's pelvis
     stays 0.5438-0.5647 m (120 seeds) inside the (0.33, 1.09) m envelope and the head tip at
     0.672 m or more above its 0.07 m termination; this checks 200 seeds at their spawn.
     """
@@ -935,7 +935,7 @@ class TestStanceResetStaysInsideTheHealthyEnvelope:
         from environments.shared.config import load_stage_config
         from environments.shared.model_id import ModelId
 
-        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")["env_kwargs"]
+        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")["env_kwargs"]
         env = VelociraptorMongoliensisAnatomicalEnv(**kwargs)
         try:
             low, high = env.healthy_z_range

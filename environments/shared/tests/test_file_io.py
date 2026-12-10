@@ -124,7 +124,7 @@ class TestAtomicWriteJson:
             (
                 {"sort_keys": True, "allow_nan": False},
                 json.dumps(VALUE, indent=2, sort_keys=True, allow_nan=False) + "\n",
-            ),  # stance reports
+            ),  # hold gate reports
             ({"ensure_ascii": False}, json.dumps(VALUE, indent=2, ensure_ascii=False) + "\n"),
         ],
     )

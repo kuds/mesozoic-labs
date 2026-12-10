@@ -15,7 +15,7 @@ species enables it.
 Why it exists: both 2026-08 trex stage-1 runs converged on poses that are
 not statically stable and survive only through 16.8–18.7 Hz command
 chatter, while the balance task itself needs ~1.1–1.4 Hz of closed-loop
-bandwidth (measured by the stance-gate filter probe).  Amplitude penalties
+bandwidth (measured by the hold-gate filter probe).  Amplitude penalties
 (smoothness/jerk) cannot price that strategy out — a saturated command is
 perfectly smooth — so the filter removes the bandwidth itself: poses that
 need fast stabilisation stop being reachable attractors during training.
@@ -46,7 +46,7 @@ def low_pass_alpha(cutoff_hz: float, control_dt: float) -> float:
     """Return the per-control-step blend factor for a first-order low-pass.
 
     ``alpha = dt / (RC + dt)`` with ``RC = 1 / (2 * pi * cutoff_hz)`` — the
-    standard discrete RC filter, identical to the stance-gate probe's.
+    standard discrete RC filter, identical to the hold-gate probe's.
     """
     if cutoff_hz <= 0.0:
         raise ValueError("cutoff_hz must be positive; use no filter instead of a zero cutoff")

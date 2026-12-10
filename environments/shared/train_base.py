@@ -122,7 +122,7 @@ class SpeciesConfig:
 
     stage_descriptions: str
     """Short stage legend for ``--stage`` argparse help
-    (e.g. ``"1=stance, 2=locomotion"``)."""
+    (e.g. ``"1=hold, 2=locomote"``)."""
 
     height_label: str
     """Label used in evaluation log output (``"Pelvis height"`` or ``"Torso height"``)."""
@@ -212,13 +212,13 @@ def _command_evaluation_plan(stage_config: dict[str, Any], seed: "int | None") -
 def _reseeds_command_free_evaluation(stage_config: dict[str, Any]) -> bool:
     """Whether a ``command_mode = "none"`` stage's in-training evaluation is reseeded before every evaluation (D-D80).
 
-    The stances whose gate is judged after training on a floor-truth panel
-    of its own (``stance_quality/v2``, ``stance_quality_heading/v1``) and the
-    frozen-null recovery (``recovery_quality/v1``): their in-training
+    The hold stages whose gate is judged after training on a floor-truth panel
+    of its own (``hold_quality/v2``, ``hold_quality_heading/v1``) and the
+    frozen-null recover stage (``recover_quality/v1``): their in-training
     evaluation judges no gate, it ranks the checkpoints the handoff is chosen
     from, so every evaluation rolls the same episodes (common random
     numbers; :func:`in_training_evaluation_seed` says how far an opt-in
-    observation noise repeats).  ``stance_quality/v1`` and ``reward_and_length/v1`` are not:
+    observation noise repeats).  ``hold_quality/v1`` and ``reward_and_length/v1`` are not:
     the command line's curriculum advances them on the in-training
     evaluation, ``required_consecutive`` passes on fresh draws.
     """
@@ -235,7 +235,7 @@ def in_training_evaluation_seed(stage_config: dict[str, Any], seed: "int | None"
     """The seed every in-training evaluation of the stage restarts from, or ``None`` when none is reseeded.
 
     :func:`eval_env_seed` of the run's *seed* for a live-command stage
-    (decision D-D62 (20)) and for the stances and recovery of
+    (decision D-D62 (20)) and for the hold stages and the recover stage of
     :func:`_reseeds_command_free_evaluation` (D-D80): the evaluation env is
     reseeded with it before every evaluation, so every evaluation rolls the
     same episodes.  Exactly what the env draws at reset or per episode
@@ -275,7 +275,7 @@ def _refuse_resume_seed_change(
 
     A live-command stage's in-training evaluation rolls one panel drawn from
     the run's evaluation seed (:func:`_command_evaluation_plan`), and so,
-    since D-D80, does a floor-truth stance's or a frozen-null recovery's
+    since D-D80, does a floor-truth hold's or a frozen-null recover stage's
     (:func:`in_training_evaluation_seed`); a resume seeds its best trackers
     and evaluation history from the prior session's record, so a resume
     under another seed would rank the prior evaluations' mean against
@@ -287,7 +287,7 @@ def _refuse_resume_seed_change(
     names no ``run.seed`` is not refused for a seed change.  A
     *continuation* (``_is_resume_continuation``: the stage's own periodic
     PPO checkpoint, whose best trackers and evaluation history the resume
-    seeds) of a floor-truth stance or frozen-null recovery whose record names
+    seeds) of a floor-truth hold or frozen-null recover stage whose record names
     no ``run.evaluation_seed`` (a session before D-D80, whose evaluations
     drew new episodes each time) is refused first, whatever the seed: its
     trackers would carry over from those draws.  A curated or SAC load seeds
@@ -338,7 +338,7 @@ def _eval_episodes_for_stage(stage_config: dict[str, Any]) -> int:
     Taking the maximum couples the two deliberately: the evaluation is sized
     to the claim the gate intends to certify.
 
-    It matters for ``stance_quality/v1``, whose bound and whose 28%-rejection
+    It matters for ``hold_quality/v1``, whose bound and whose 28%-rejection
     analysis are both specified at n=40; at n=30 neither describes the gate
     being run.
     """
@@ -1015,7 +1015,7 @@ def _load_vecnorm_into_envs(
     from a command-free parent and a warm start from a live one alike.  A
     slice off identity is refused for a live stage and re-imposed, with a
     warning, for a ``"none"`` one.  A live parent's statistics and command
-    columns are then carried unchanged into a live child (walk into follow
+    columns are then carried unchanged into a live child (locomote into follow
     is an exact continuation), while :func:`_create_or_load_model` zeroes the
     command columns of a parent that never saw a command.
     """
@@ -1265,7 +1265,7 @@ def _create_or_load_model(
             # before 2026-08-15 carries a task fingerprint, so a missing one
             # warns instead of failing.  Tighten to fail-closed once no live
             # lineage resumes a pre-2026-08-15 checkpoint (today the certified
-            # stance parent 20260810_145546 still does).
+            # hold parent 20260810_145546 still does).
             task_lineage = validate_model_task(
                 model,
                 task_fingerprint,
@@ -1284,7 +1284,7 @@ def _create_or_load_model(
                 # A live parent keeps what it learned: its statistics hold the
                 # command slice at identity, as the child's do (decision
                 # D-D60), so the child acts exactly as the parent on every
-                # command (walk into follow is an exact continuation).
+                # command (locomote into follow is an exact continuation).
                 from .policy_loading import assert_command_blind, neutralize_command_columns
                 from .task_fingerprint import MODEL_TASK_ATTRIBUTE
 
@@ -1407,7 +1407,7 @@ def _build_core_callbacks(
     stage the evaluation env is reseeded with its :func:`eval_env_seed`
     before every evaluation and the robust pair is scored by command family
     (:func:`_command_evaluation_plan`, decision D-D62), and a floor-truth
-    stance's or frozen-null recovery's is reseeded with it too
+    hold's or frozen-null recover stage's is reseeded with it too
     (:func:`in_training_evaluation_seed`, D-D80), so those stages need it.
     ``policy_probe_env_factory(horizon)`` builds a bare env of the stage
     with that ``max_episode_steps``, any scheduled pushes off and the opt-in
@@ -1470,7 +1470,7 @@ def _build_core_callbacks(
     # A live-command stage's evaluations all roll one command panel, and its robust pair is scored by family
     # (decision D-D62); None under command_mode "none".
     command_evaluation = _command_evaluation_plan(stage_config, seed)
-    # A floor-truth stance or frozen-null recovery (decision D-D80): no command families, but the evaluation env is
+    # A floor-truth hold or frozen-null recover stage (decision D-D80): no command families, but the evaluation env is
     # reseeded with the run's evaluation seed before every evaluation all the same, so best_model and
     # robust_best_model rank checkpoints scored on the same episodes (an opt-in observation noise repeats only while
     # episode lengths agree: in_training_evaluation_seed).
@@ -1526,7 +1526,7 @@ def _build_core_callbacks(
         evaluation_seed=evaluation_seed,
         # eval_episodes.csv on the checkpoint cadence and at training end, not
         # rewritten whole after every evaluation (about 28 MB by the end of an
-        # 11M T. rex stance); this callback runs before the CheckpointCallback,
+        # 11M T. rex hold); this callback runs before the CheckpointCallback,
         # so a checkpoint's evaluation rows are on disk before it is saved.
         ledger_flush_every_calls=checkpoint_stride,
     )
@@ -1680,7 +1680,7 @@ def _build_core_callbacks(
     if baseline_cb is not None:
         callbacks.append(baseline_cb)
 
-    # Opt-in early stop for a stance still hopping late in training (the
+    # Opt-in early stop for a hold run still hopping late in training (the
     # T. rex physics-r8 seed that locked into a 12.5 Hz hop at 6.5M and
     # trained to 11M on it).  Reads the plateau callback's gate_progress
     # duty, so it adds no rollout; None unless the stage declares
@@ -1789,7 +1789,7 @@ def _stage_entry_shaping_callbacks(
 
     Both launch paths (:func:`train` and :func:`train_curriculum`) MUST build
     their shaping here rather than inline — the notebook's inline copy is how
-    the ramp guard below was lost once already (the 20260821 recovery pilot).
+    the ramp guard below was lost once already (the 20260821 recover pilot).
     """
     if task_load_mode != "initialize_next_stage" or parent_id is None or not load_path:
         return []
@@ -1807,7 +1807,7 @@ def _stage_entry_shaping_callbacks(
     ]
     target_fwd_weight = stage_config["env_kwargs"].get("forward_vel_weight", 1.0)
     # Ramping forward_vel_weight only makes sense when the stage USES it:
-    # recovery mirrors stance and sets it to 0.0, and ramping 0.1 -> 0.0
+    # recover mirrors hold and sets it to 0.0, and ramping 0.1 -> 0.0
     # would inject a walk incentive the task fingerprint says is absent.  A
     # stage with a live command gets none: its entry ramp is the cruise ramp
     # (_cruise_ramp_callback, decision D-D62), and load_stage_config refuses
@@ -1844,7 +1844,7 @@ def _cruise_ramp_callback(
     columns so the child continues it exactly (decision D-D60 (5)); such a
     stage states ``cruise_ramp_start_fraction = 1.0`` and
     ``cruise_ramp_timesteps = 0`` in its ``[commands]``, overriding the pair
-    it inherits from the walk (the loader refuses a ramp of zero steps whose
+    it inherits from the locomote stage (the loader refuses a ramp of zero steps whose
     start fraction is below 1).
     """
     config = stage_config.get("env_kwargs", {}).get("command_config")
@@ -2146,8 +2146,8 @@ def _train_stage_body(
         task_fingerprint=task_fingerprint,
         # train()'s default resume_same_stage: a user --load continues the same
         # task; its --load-mode initialize_next_stage, and every load the
-        # curriculum makes, crosses a stage boundary deliberately (e.g. recovery
-        # warm-started from stance) and is recorded as lineage.
+        # curriculum makes, crosses a stage boundary deliberately (e.g. recover
+        # warm-started from hold) and is recorded as lineage.
         task_load_mode=task_load_mode,
         symmetry=symmetry,
         critic_phase=critic_phase,
@@ -2297,7 +2297,7 @@ def _train_stage_body(
     # stage passes the exact task-fingerprint check above and must resume
     # un-warmed and un-ramped, and a root never warms up.  The shared helper
     # also applies the forward_vel_weight > 0 ramp guard: a stage that sets
-    # the weight to 0.0 (recovery mirrors stance) must not have a walk
+    # the weight to 0.0 (recover mirrors hold) must not have a walk
     # incentive ramped through it.
     callbacks.extend(
         _stage_entry_shaping_callbacks(
@@ -2380,14 +2380,14 @@ def _train_stage_body(
     # Report only: learn() skipped on_training_end after the interrupt, so the
     # checkpoint-cadence records (eval_episodes.csv, train_episodes.csv,
     # policy_probe.npz) lack their rows since the newest periodic checkpoint.
-    # Written here, after the final pair is saved (an 11M T. rex stance's
+    # Written here, after the final pair is saved (an 11M T. rex hold's
     # eval_episodes.csv takes seconds, a window in which a second Ctrl-C would
     # otherwise cost the final pair), and before anything re-judges the stage.
     if interrupted:
         _flush_report_records(callbacks)
 
-    # A command_tracking/v1 (decision D-D61), stance_quality_heading/v1 or
-    # recovery_quality/v1 stage (D-D80) hands on the checkpoint its gated
+    # A command_tracking/v1 (decision D-D61), hold_quality_heading/v1 or
+    # recover_quality/v1 stage (D-D80) hands on the checkpoint its gated
     # statistic chooses, not the reward-chosen one: each complete candidate
     # (robust_best_model, best_model, the final pair) is rolled on the
     # selection panel and models/handoff_choice.json records the winner,
@@ -2517,7 +2517,7 @@ def train(
     task fingerprint is validated: ``resume_same_stage`` (default)
     requires an exact task match; ``initialize_next_stage`` records the
     crossing as lineage — the mode for warm-starting a NEW stage from a
-    previous stage's checkpoint, e.g. recovery from a stance checkpoint.
+    previous stage's checkpoint, e.g. recover from a hold checkpoint.
     The load must come from the node's declared parent: under
     ``initialize_next_stage`` the checkpoint's recorded stage must be this
     stage's manifest ``warm_start_from`` (a root accepts only an earlier
@@ -2565,7 +2565,7 @@ def train(
     checkpoint whose recorded task fingerprint differs is refused before
     anything is written as well, and so, with ``ValueError``, is a
     same-stage resume of a stage whose in-training evaluation is reseeded
-    (a live-command stage, a floor-truth stance, a frozen-null recovery)
+    (a live-command stage, a floor-truth hold, a frozen-null recover stage)
     under a seed other than the one the run recorded
     (:func:`_refuse_resume_seed_change`, decisions D-D62 (20), D-D80).  The re-saved record keeps the first
     session's commit, library version, budget, label and load lineage, and
@@ -2741,9 +2741,9 @@ def train(
         task_load_mode=task_load_mode if load_path else None,
         label=label,
     )
-    # A reseeded stage's resume (a live walk, a floor-truth stance, a frozen-null recovery) keeps the run's seed,
-    # which fixes its evaluation panel (decisions D-D62 (20), D-D80); read before the re-save below rewrites the
-    # record's run.seed.
+    # A reseeded stage's resume (a live locomote stage, a floor-truth hold, a frozen-null recover stage) keeps the
+    # run's seed, which fixes its evaluation panel (decisions D-D62 (20), D-D80); read before the re-save below
+    # rewrites the record's run.seed.
     _refuse_resume_seed_change(
         config,
         seed=seed,
@@ -3216,14 +3216,14 @@ CURRICULUM_MANAGER_JUDGED_BY = "train_base.train_curriculum/CurriculumManager"
 
 
 #: What ``train_curriculum``'s verdict records as ``judged_by`` for a
-#: ``stance_quality/v2`` node (decision D-D23): not the manager's in-training
+#: ``hold_quality/v2`` node (decision D-D23): not the manager's in-training
 #: decision (the manager refuses the kind) but the post-training judgement of
-#: the floor-truth stance report rolled on the node's handoff pair at the
+#: the floor-truth hold report rolled on the node's handoff pair at the
 #: certification panel seeds -- the same report and judge
 #: ``generate_stage_artifacts`` uses, reached from the CLI.
 STANCE_V2_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_gate_report"
 
-#: The same for a ``stance_quality_heading/v1`` node (decision D-D32): the
+#: The same for a ``hold_quality_heading/v1`` node (decision D-D32): the
 #: post-training judgement of the six-heading certificate rolled on the
 #: node's handoff pair, through the same report writer and judge.
 STANCE_HEADING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_heading_report"
@@ -3237,10 +3237,10 @@ def _post_training_stance_verdict(
     stage_dir: Path,
     model_dir: Path,
 ) -> "tuple[bool, list[str], dict[str, Any]]":
-    """Judge a floor-truth stance node after its training: ``(passed, failures, stage_result)``.
+    """Judge a floor-truth hold node after its training: ``(passed, failures, stage_result)``.
 
-    For ``stance_quality/v2`` and the six-heading certificate
-    (``stance_quality_heading/v1``, D-D32), which the in-training manager
+    For ``hold_quality/v2`` and the six-heading certificate
+    (``hold_quality_heading/v1``, D-D32), which the in-training manager
     refuses (their certificate is a panel, or six, the EvalCallback cannot
     roll), so without this a CLI curriculum could never advance such a node
     and would record the fixed "budget exhausted" FAIL whatever the policy
@@ -3413,9 +3413,9 @@ def _resolve_curriculum_target(
     of the advancing ladder (``advancing[:len(chain)]``): the command-line
     curriculum judges with the integer-keyed ``CurriculumManager`` (decision
     D-A7), advanced once per node walked, so a chain through a non-advancing
-    node (``"recover"`` on T-Rex and Compsognathus runs through recovery) or
+    node (``"recover"`` on T-Rex and Compsognathus runs through recover) or
     one that skips a ladder node (a manifest whose ``behavior`` edge points
-    at ``stance``, leaving ``locomotion`` out — the loader pins legacy
+    at ``hold``, leaving ``locomote`` out — the loader pins legacy
     numbers to ids, not the edges between them) would have the manager
     judge a node against another stage's thresholds; both are refused
     naming the offending node(s) and the notebook's ``BEHAVIOR`` knob, which
@@ -3473,7 +3473,7 @@ def _resolve_retrain_from(
 
     A stage id or legacy number, like ``--stage``.  Raises ``ValueError``
     naming the advancing ids for an unknown or non-advancing node and
-    naming the chain for an advancing node off it (one after a walk-only
+    naming the chain for an advancing node off it (one after a locomote-only
     target; decision D-A24) — before any directory is written.  *flag* is
     how the message names the knob (the CLI passes ``"--retrain-from"``).
     """
@@ -3534,32 +3534,32 @@ def train_curriculum(
     the parent failed its gate, or is a non-advancing node the in-training
     manager cannot judge — stops the curriculum with a warning naming the
     ancestor; nothing is ever trained from scratch silently.  Stages the
-    manifest marks non-advancing (no legacy number — recovery) are still
+    manifest marks non-advancing (no legacy number — recover) are still
     skipped with an explicit log line in Phase A (the manager is
     integer-keyed; decision D-A7); run one on its own with
     ``train --stage <id>``.
 
     ``target`` (``--target``; decision D-A24) names the behavior the run
-    exists to certify: a recipe label (``"walk"``), a deliverable's stage id
-    (``"locomotion"``) or a legacy number (``2``), resolved once through
+    exists to certify: a recipe label (``"locomote"``), a deliverable's stage id
+    (``"locomote"``) or a legacy number (``2``), resolved once through
     :func:`_resolve_curriculum_target` before any directory is written.  The
     walk is the target's chain — ``manifest.chain_for(target)``, root first
     — and every node on it must be advancing and the chain a prefix of the
     advancing ladder, so a chain through a non-advancing node (``"recover"``
-    on T-Rex runs through recovery) or one that skips a ladder node is a
+    on T-Rex runs through recover) or one that skips a ladder node is a
     ``ValueError`` naming the notebook's ``BEHAVIOR`` knob.  ``None`` is the
     last advancing stage and walks the WHOLE advancing ladder — the walk
     before D-A24, bit for bit, and on every committed manifest exactly that
     stage's chain — without chain validation, so a ladder node whose
     declared parent is off the ladder still stops the run with the warning
     naming the ancestor.  Advancing nodes off an explicit target's chain
-    (those after a walk-only target) are skipped with a log line, as
+    (those after a locomote-only target) are skipped with a log line, as
     non-advancing ones are.  The ``CurriculumManager`` stays
     integer-keyed over the FULL advancing ladder (``total_stages`` is its
     length) and is advanced once per node that passed or was reused, so it
     sits at each node's legacy number while the node is judged; it is never
     advanced past the target, whose pass leaves it mid-ladder for a
-    walk-only run (``is_final_stage`` False, one more ``advance()`` legal,
+    locomote-only run (``is_final_stage`` False, one more ``advance()`` legal,
     a second one a ``RuntimeError`` — pinned).
 
     ``trunk_from`` names an earlier run directory — or is the literal
@@ -3599,7 +3599,7 @@ def train_curriculum(
     are reused, as before.  It generalises the target rule: ``--retrain-from``
     naming the target changes nothing.  A value that does not resolve to an
     advancing node raises ``ValueError`` naming the advancing ids, and one
-    that names an advancing node off the chain (after a walk-only target)
+    that names an advancing node off the chain (after a locomote-only target)
     raises naming the chain, both before any directory is written.  Without
     ``trunk_from`` every node is trained here already, so the knob has
     nothing to cover.
@@ -3750,7 +3750,7 @@ def train_curriculum(
     for entry in manifest.stages:
         if entry not in chain and entry in advancing:
             # D-A24: an advancing node off the target's chain — after a
-            # walk-only target on every committed manifest — is not walked.
+            # locomote-only target on every committed manifest — is not walked.
             logger.info(
                 "Skipping advancing stage %r (position %d/%d): it is not on the chain of this run's target %r (%s).",
                 entry.id,
@@ -4077,7 +4077,7 @@ def train_curriculum(
         verdict_judged_by = CURRICULUM_MANAGER_JUDGED_BY
         verdict_stage_result: "dict[str, Any] | None" = None
         if not interrupted and cur_kwargs.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS:
-            # The manager refuses stance_quality/v2 and the six-heading
+            # The manager refuses hold_quality/v2 and the six-heading
             # certificate in-training, so the node is judged here instead,
             # after its budget: the floor-truth report (the certificate's six
             # panels for the heading kind) on the handoff pair, judged by
@@ -4094,7 +4094,7 @@ def train_curriculum(
             # The manager refuses command_tracking/v1 in-training too (D-D61):
             # the command panel on the handoff the gated statistic chose,
             # judged by evaluate_stage_gate.  Its own statement, not an elif
-            # of the stance branch: the kinds are disjoint.
+            # of the hold branch: the kinds are disjoint.
             passed, verdict_failures, verdict_stage_result = _post_training_command_verdict(
                 model_id, stage, config, stage_dir=stage_dir, model_dir=model_dir
             )
@@ -4156,7 +4156,7 @@ def train_curriculum(
             curriculum_cb,
             training_duration_seconds=stage_duration,
             plant_identity=plant_identity,
-            # A floor-truth stance or command-tracking node's verdict is the
+            # A floor-truth hold or command-tracking node's verdict is the
             # post-training judgement above, not the manager's (which refuses
             # the kind); the row records it.
             stage_passed=passed if cur_kwargs.get("gate_kind") in POST_TRAINING_JUDGED_GATE_KINDS else None,
@@ -4171,7 +4171,7 @@ def train_curriculum(
         # The manager is keyed over the full advancing ladder and advances
         # once per node that passed, so the next chain node is judged
         # against its own thresholds; it is never advanced past the target
-        # (D-A24: a walk-only target leaves it mid-ladder, which is fine —
+        # (D-A24: a locomote-only target leaves it mid-ladder, which is fine —
         # nothing after the target is walked).
         if passed and entry is not target_entry and not manager.is_final_stage:
             manager.advance()
@@ -4213,7 +4213,7 @@ def _record_stage_result(
     """Record stage hyperparameters and outcome to CSV.
 
     ``stage_passed`` overrides the manager's ``ready_to_advance`` as the
-    recorded outcome -- a ``stance_quality/v2`` or six-heading certificate
+    recorded outcome -- a ``hold_quality/v2`` or six-heading certificate
     node is judged after training, not by the manager -- and
     ``stance_result`` is that judgement's ``stage_result`` (its clean count
     and bound; the certificate's grouped ones; a ``command_tracking/v1``
@@ -4282,7 +4282,7 @@ def _record_stage_result(
         "reward_threshold": cur_kwargs.get("min_avg_reward", ""),
         "ep_length_threshold": cur_kwargs.get("min_avg_episode_length", ""),
         "forward_vel_threshold": cur_kwargs.get("min_avg_forward_vel", ""),
-        # stance_quality/v1. A stance-gated stage otherwise records only its
+        # hold_quality/v1. A hold-gated stage otherwise records only its
         # reward rail, which reads as though reward were the gate.
         "gate_kind": cur_kwargs.get("gate_kind", ""),
         "full_horizon_fraction_threshold": cur_kwargs.get("min_full_horizon_fraction", ""),
@@ -4295,7 +4295,7 @@ def _record_stage_result(
         ),
     }
     if cur_kwargs.get("gate_kind") == STANCE_GATE_V2_KIND:
-        # stance_quality/v2: the certifying bar, its panel size, and what the
+        # hold_quality/v2: the certifying bar, its panel size, and what the
         # post-training judgement measured -- the same columns
         # reporting.csv_output adds to a v2 row, and only on one.
         judged = stance_result or {}

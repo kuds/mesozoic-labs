@@ -1,13 +1,13 @@
 """Trace single episodes of a checkpoint step by step: per actuator, what the policy asks for and what the plant does.
 
 Report only.  For each episode seed it rolls the checkpoint on its stage's own
-environment exactly as the stance judge does (the same reset seeds, frozen
+environment exactly as the hold judge does (the same reset seeds, frozen
 VecNormalize statistics, ``predict(deterministic=True)`` and its clip), and
 records at every step and for every actuator the raw Gaussian mean before
 the clip, the command sent, ``data.ctrl``, the driven joint's position and
 velocity, and the actuator force with its fraction of the force limit.  It
 writes one CSV per episode and ``episode_trace.json``, a summary per episode
-and per actuator over the stance gate's post-settle window: the window means
+and per actuator over the hold gate's post-settle window: the window means
 of the command and the raw mean, the shares of window steps at
 ``|command| >= 0.99`` (the gate's ``SATURATION_ABS``) and ``>= 0.9`` and with
 ``|raw mean| > 1``, the raw mean's extremes, the first step at the rail, and
@@ -15,7 +15,7 @@ the episode's return and length.  The library half is
 :mod:`environments.shared.reporting.episode_trace`.
 
 The default rollout is the judge's: the trace of ``--seed 3042`` is the first
-episode of the stance panel.  Two flags make it a probe instead, and the
+episode of the hold panel.  Two flags make it a probe instead, and the
 summary records both:
 
 * ``--stochastic SEED`` samples the command from the policy's own Gaussian,
@@ -37,8 +37,8 @@ Usage::
 
     python environments/shared/scripts/episode_trace_report.py \\
         --species tyrannosaurus_rex --embodiment anatomical \\
-        --model path/to/run/01_stance/models/stage1_2097152_steps.zip \\
-        --vecnorm path/to/run/01_stance/models/stage1_vecnormalize_2097152_steps.pkl \\
+        --model path/to/run/01_hold/models/stage1_2097152_steps.zip \\
+        --vecnorm path/to/run/01_hold/models/stage1_vecnormalize_2097152_steps.pkl \\
         --seed 3042 --episodes 3 --actuators tail --out-dir scratch/trace_s42_2.1M
 
     # the counterfactual: the same episodes with tail_3 held level

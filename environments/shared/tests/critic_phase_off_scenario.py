@@ -13,9 +13,9 @@ Three tiny CPU runs of the notebook's trainer entry (``train_base.train`` with `
 ``save_on_interrupt=False``) on the committed T. rex stages, ``torch.set_num_threads(1)``, n_envs 2, seed 42,
 n_steps 256, batch_size 128:
 
-- S1: the stance from scratch, 1024 steps (2 updates), a periodic checkpoint at 512;
-- S2: locomotion warm-started from S1's final checkpoint under ``initialize_next_stage`` (the node's edge), 1024
-  steps;
+- S1: the hold stage from scratch, 1024 steps (2 updates), a periodic checkpoint at 512;
+- S2: the locomote stage warm-started from S1's final checkpoint under ``initialize_next_stage`` (the node's
+  edge), 1024 steps;
 - S3: a same-stage resume of S1's 512-step checkpoint in a copy of S1's stage directory, 512 more steps.
 
 Recorded per run, as ``sha256(dtype | shape | bytes)`` digests ("digests", comparable only in the environment the
@@ -43,7 +43,7 @@ BUFFER_FIELDS = ("observations", "actions", "rewards", "episode_starts", "values
 PHASE_MODULE = "environments.shared.critic_phase_ppo"
 
 
-#: The [env] keys the r10 LTSB stance recipe (the stance-landing decision of 2026-11-06) added to the T. rex stance
+#: The [env] keys the r10 LTSB hold recipe (the stance-landing decision of 2026-11-06) added to the T. rex hold
 #: config, and the [ppo] keys.
 LTSB_ENV_KEYS = (
     "lateral_lean_weight",
@@ -57,8 +57,8 @@ LTSB_PPO_KEYS = ("symmetry", "symmetry_kappa", "symmetry_sigma_floor", "symmetry
 
 
 def pre_landing_stance(configs: dict[Any, Any]) -> None:
-    """Set the T. rex stance (``configs[1]``, as ``load_all_stages`` keys it) back to its values before the r10 LTSB
-    stance recipe (the stance-landing decision of 2026-11-06), in place: no stance options, ``leg_home_pose``
+    """Set the T. rex hold stage (``configs[1]``, as ``load_all_stages`` keys it) back to its values before the r10
+    LTSB hold recipe (the stance-landing decision of 2026-11-06), in place: no hold options, ``leg_home_pose``
     0.5 / 0.10, stock PPO and the collapse reference 3766.6.  The golden was written at 4c9d5e9b, before it, and on a
     tree before it this changes nothing (test_critic_phase.py pins the pre-landing recipe and each plant's task fingerprint)."""
     stance = configs[1]
@@ -152,7 +152,7 @@ def _record(model: Any, updates: list[dict[str, Any]], stage_dir: Path, final: s
 
 
 def archived_plant_identity() -> dict[str, Any]:
-    """The r10/r15 identity recorded by the T. rex stance training screen."""
+    """The r10/r15 identity recorded by the T. rex hold training screen."""
     record = Path(__file__).parent / "fixtures" / "ltsb_stance" / "stance7_r10LTSBpc_s42.json"
     stage = json.loads(record.read_text(encoding="utf-8"))["stage_config"]
     return dict(stage["plant_identity"])
@@ -248,12 +248,12 @@ def run(tree: Path, work: Path, *, archived_r10: bool = False, explicit_off: boo
     }
     scenarios: dict[str, Any] = {}
 
-    s1 = work / "s1_stance"
+    s1 = work / "s1_hold"
     model = train_base.train(species, configs, 1, 1024, save_freq=512, output_dir=str(s1), **common)
     scenarios["S1"] = _record(model, updates, s1, "stage1_final")
 
     updates.clear()
-    s2 = work / "s2_locomotion"
+    s2 = work / "s2_locomote"
     model = train_base.train(
         species,
         configs,

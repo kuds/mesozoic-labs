@@ -267,7 +267,7 @@ def audit_result_bundle(
 
     # The stages a publishable bundle must prove are the stages its summary
     # RECORDS — historically the hardcoded trio (1, 2, 3), now resolved
-    # through the model's stage manifest so a recorded recovery stage is audited
+    # through the model's stage manifest so a recorded recover stage is audited
     # too (configs, evidence, hashes) rather than treated as foreign.  When
     # the summary is absent or its stage keys do not resolve, the audit
     # falls back to the model's advancing stages (the literal pair 1, 2

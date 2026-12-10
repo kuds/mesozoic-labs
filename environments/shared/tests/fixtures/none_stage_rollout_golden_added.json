@@ -23,16 +23,16 @@
   {
    "species": "triceratops_horridus",
    "embodiment": "robot",
-   "stage": "stance"
+   "stage": "hold"
   }
  ],
  "captures": {
   "triceratops_horridus": {
    "robot": {
-    "stance": {
+    "hold": {
      "species": "triceratops_horridus",
      "embodiment": "robot",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:1a48efc96c67402c8907c568a9670e6493b410053777118f1975aea37eda37f1",
      "info_keys": ["reward_alive", "forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "tilt_angle", "reward_posture", "pelvis_height", "height_error", "reward_height", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "reward_energy", "action_delta", "reward_smoothness", "r_foot_contact", "l_foot_contact", "rr_foot_contact", "rl_foot_contact", "alternation_ratio", "contact_asymmetry", "reward_gait_symmetry", "reward_total", "torso_height", "step", "distance_traveled", "actuation_delay_steps", "actuation_delay_s"],

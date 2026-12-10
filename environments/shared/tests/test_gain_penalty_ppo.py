@@ -35,7 +35,7 @@ from environments.shared import mirror_kl_ppo as MK  # noqa: E402
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 OBS_DIM, ACT_DIM = 9, 4
-#: The selected recipe of the Triceratops robot's stance (docs/TRICERATOPS_ROBOT_PORT_2026_11.md).
+#: The selected recipe of the Triceratops robot's hold stage (docs/TRICERATOPS_ROBOT_PORT_2026_11.md).
 RECIPE = GP.GainPenaltyConfig(coef=8.0, home_coef=80.0)
 
 
@@ -531,7 +531,7 @@ ROBOT_SPECIES, ROBOT_EMBODIMENT = "triceratops_horridus", "robot"
 
 
 def _robot_configs(**ppo: Any) -> dict:
-    """The robot's committed stages with a tiny stance [ppo] (64-step updates, one epoch, a small net) plus *ppo*."""
+    """The robot's committed stages with a tiny hold [ppo] (64-step updates, one epoch, a small net) plus *ppo*."""
     from environments.shared.config import load_all_stages
     from environments.shared.species_names import require_model_id
 
@@ -574,13 +574,13 @@ def _listing(root: Path) -> list[tuple[str, int, int]]:
 
 
 def test_train_enables_it_resumes_it_and_refuses_a_resume_that_changes_it(tmp_path, caplog):
-    """Through train() and _train_stage_body on the robot's stance: a fresh stage with the keys trains a
+    """Through train() and _train_stage_body on the robot's hold stage: a fresh stage with the keys trains a
     GainPenaltyPPO and records the keys, the sidecar and the checkpoint attribute; a same-stage resume of its
     periodic pair re-enables it; a resume whose table drops or changes a coefficient is refused writing nothing."""
     from environments.shared.config import ResumeRefusedError
     from environments.shared.curriculum import newest_intact_periodic_pair
 
-    stage_dir = tmp_path / "01_stance"
+    stage_dir = tmp_path / "01_hold"
     keys = {"gain_penalty_coef": 8.0, "home_pull_coef": 80.0}
     with caplog.at_level(logging.INFO, logger=GPP.__name__):
         model = _robot_train(_robot_configs(**keys), stage_dir, 128)
@@ -637,7 +637,7 @@ def test_invalid_keys_or_combinations_are_refused_before_anything_is_written(ppo
     from environments.shared.train_base import train_curriculum
 
     with pytest.raises(GP.GainPenaltyError):
-        _robot_train(_robot_configs(**ppo), tmp_path / "run" / "01_stance", 64)
+        _robot_train(_robot_configs(**ppo), tmp_path / "run" / "01_hold", 64)
     assert not (tmp_path / "run").exists()
     with pytest.raises(GP.GainPenaltyError):
         train_curriculum(
@@ -645,7 +645,7 @@ def test_invalid_keys_or_combinations_are_refused_before_anything_is_written(ppo
             _robot_configs(**ppo),
             n_envs=1,
             output_dir=str(tmp_path / "curriculum"),
-            target="stance",
+            target="hold",
         )
     assert not (tmp_path / "curriculum").exists()
 
@@ -655,7 +655,7 @@ def test_a_changed_sb3_is_refused_naming_gain_penalty_ppo_before_anything_is_wri
     names GainPenaltyPPO (not MirrorKLPPO, whose digests it shares)."""
     monkeypatch.setattr(MK, "stock_ppo_train_sha256", lambda: "0" * 64)
     with pytest.raises(GP.GainPenaltyError, match="stage 1: GainPenaltyPPO was copied from") as raised:
-        _robot_train(_robot_configs(gain_penalty_coef=8.0, home_pull_coef=80.0), tmp_path / "run" / "01_stance", 64)
+        _robot_train(_robot_configs(gain_penalty_coef=8.0, home_pull_coef=80.0), tmp_path / "run" / "01_hold", 64)
     assert "MirrorKLPPO" not in str(raised.value) and "Nothing was written" in str(raised.value)
     assert not (tmp_path / "run").exists()
     # Without the keys the pin is not the gain penalty's to check: under the same changed SB3 the pre-write check
@@ -688,7 +688,7 @@ def test_train_refuses_a_mismatched_resume_into_a_fresh_directory_writing_nothin
     from environments.shared.curriculum import newest_intact_periodic_pair
 
     keys = {"gain_penalty_coef": 8.0, "home_pull_coef": 80.0}
-    source = tmp_path / "source" / "01_stance"
+    source = tmp_path / "source" / "01_hold"
     _robot_train(_robot_configs(**keys), source, 64)
     (steps, checkpoint, vecnorm), _ = newest_intact_periodic_pair(source / "models", "stage1")
     assert steps == 64
@@ -705,7 +705,7 @@ def test_train_refuses_a_mismatched_resume_into_a_fresh_directory_writing_nothin
         with pytest.raises(GP.GainPenaltyError, match=f"stage 1: refusing to resume .*{reason}.*Nothing was written"):
             _robot_train(
                 _robot_configs(**declared),
-                fresh / "01_stance",
+                fresh / "01_hold",
                 64,
                 load_path=str(load),
                 vecnorm_path=str(vecnorm),
@@ -719,16 +719,16 @@ def test_the_early_refusal_reads_the_ppo_table_under_ppo_only():
     from environments.shared.train_base import _refuse_invalid_gain_penalty
 
     ok = {"ppo_kwargs": {"gain_penalty_coef": 8.0, "home_pull_coef": 80.0, "critic_phase": False}}
-    _refuse_invalid_gain_penalty(ok, stage="stance", algorithm="ppo")
-    _refuse_invalid_gain_penalty({"ppo_kwargs": {"gain_penalty_coef": -1.0}}, stage="stance", algorithm="sac")
-    _refuse_invalid_gain_penalty({}, stage="stance", algorithm="ppo")
-    with pytest.raises(GP.GainPenaltyError, match="stage stance: .*critic_phase"):
+    _refuse_invalid_gain_penalty(ok, stage="hold", algorithm="ppo")
+    _refuse_invalid_gain_penalty({"ppo_kwargs": {"gain_penalty_coef": -1.0}}, stage="hold", algorithm="sac")
+    _refuse_invalid_gain_penalty({}, stage="hold", algorithm="ppo")
+    with pytest.raises(GP.GainPenaltyError, match="stage hold: .*critic_phase"):
         _refuse_invalid_gain_penalty(
-            {"ppo_kwargs": {"home_pull_coef": 1.0, "critic_phase": True}}, stage="stance", algorithm="ppo"
+            {"ppo_kwargs": {"home_pull_coef": 1.0, "critic_phase": True}}, stage="hold", algorithm="ppo"
         )
 
 
-#: Run in a fresh interpreter: the robot's committed stance, its [ppo] keys removed, trained 128 steps through
+#: Run in a fresh interpreter: the robot's committed hold stage, its [ppo] keys removed, trained 128 steps through
 #: train(); reports whether the gain-penalty SB3 module was ever imported and what the stage recorded.
 OFF_PATH_SCRIPT = r"""
 import json, sys, zipfile
@@ -765,7 +765,7 @@ print(json.dumps({
 def test_the_off_path_never_imports_the_module_and_builds_stock_ppo(tmp_path):
     env = {**os.environ, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
     completed = subprocess.run(
-        [sys.executable, "-I", "-B", "-c", OFF_PATH_SCRIPT, str(REPOSITORY), str(tmp_path / "01_stance")],
+        [sys.executable, "-I", "-B", "-c", OFF_PATH_SCRIPT, str(REPOSITORY), str(tmp_path / "01_hold")],
         env=env,
         capture_output=True,
         text=True,

@@ -1,4 +1,4 @@
-"""Tests for the six-heading stance certificate statistic, ``stance_quality_heading/v1`` (pure; no env).
+"""Tests for the six-heading hold certificate statistic, ``hold_quality_heading/v1`` (pure; no env).
 
 Like ``test_stance_gate_v2.py``, every grid here is built from one real
 :class:`StanceEpisodeMetrics` row -- the perfect synthetic statue trace of
@@ -136,7 +136,7 @@ def judge(rows: list[HeadingEpisode], block: StanceV2Thresholds | None = None, *
 
 class TestRegistration:
     def test_the_schema_registers_the_kind_with_the_v2_key_sets(self):
-        assert STANCE_HEADING_GATE_KIND == "stance_quality_heading/v1"
+        assert STANCE_HEADING_GATE_KIND == "hold_quality_heading/v1"
         # Re-pinned from /v1 when the report began naming the embodiment (decision D-D33).
         assert STANCE_HEADING_REPORT_SCHEMA == "mesozoic.stance-heading-report/v2"
         assert HEADING_PROTOCOL == "whole_scene_yaw/v1"
@@ -528,7 +528,7 @@ class TestPanelEvidence:
             writer = csv.DictWriter(destination, fieldnames=list(STANCE_V2_PANEL_FIELDNAMES))
             writer.writeheader()
             writer.writerow({**{key: "" for key in STANCE_V2_PANEL_FIELDNAMES}, **clean.as_row()})
-        with pytest.raises(ValueError, match=r"is not a stance_quality_heading/v1 panel.*'role', 'yaw_deg'"):
+        with pytest.raises(ValueError, match=r"is not a hold_quality_heading/v1 panel.*'role', 'yaw_deg'"):
             read_stance_heading_panel(path)
 
     def test_a_heading_panel_file_is_refused_by_the_v2_reader(self, tmp_path, clean):

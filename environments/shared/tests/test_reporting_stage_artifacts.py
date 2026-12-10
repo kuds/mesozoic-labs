@@ -63,7 +63,7 @@ class TestBuildStageResultsFromEvalData:
 
     def test_an_explicit_sim_dt_wins_over_the_fallback(self, tmp_path):
         """Callers pass the env's `dt`; the 0.01 s fallback is wrong for the compsognathus pair."""
-        config = {"name": "Locomotion", "description": "Walk", "env_kwargs": {}}
+        config = {"name": "Locomote", "description": "Locomote", "env_kwargs": {}}
         default = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=config, timesteps=1)
         explicit = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=config, timesteps=1, sim_dt=0.02)
         assert default["sim_dt"] == 0.01
@@ -75,7 +75,7 @@ class TestBuildStageResultsFromEvalData:
 
         (tmp_path / "metrics.json").write_text(json.dumps({"training_duration_seconds": 123.4}))
 
-        config = {"name": "Loco", "description": "Walk", "env_kwargs": {}}
+        config = {"name": "Loco", "description": "Locomote", "env_kwargs": {}}
         result = build_stage_results_from_eval_data(
             tmp_path,
             stage=2,
@@ -104,7 +104,7 @@ class TestBuildStageResultsFromEvalData:
 
         (tmp_path / "metrics.json").write_text(json.dumps({"training_duration_seconds": 123.4}))
 
-        config = {"name": "Loco", "description": "Walk", "env_kwargs": {}}
+        config = {"name": "Loco", "description": "Locomote", "env_kwargs": {}}
         result = build_stage_results_from_eval_data(
             tmp_path,
             stage=2,
@@ -135,7 +135,7 @@ class TestBuildStageResultsFromEvalData:
     # although metrics.json (already opened for the duration) carries the
     # real panel.
 
-    _LOCO = {"name": "Loco", "description": "Walk", "env_kwargs": {}}
+    _LOCO = {"name": "Loco", "description": "Locomote", "env_kwargs": {}}
 
     def test_reads_the_velocity_panel_from_metrics_json(self, tmp_path):
         (tmp_path / "models").mkdir()
@@ -267,14 +267,14 @@ class TestApplyStageGate:
     The notebook reads `publication_gate_passed` off the dict this writes. If
     it were absent the notebook's `if not results_1["publication_gate_passed"]`
     would raise KeyError; if it were reward-derived we would be back to run
-    20260802_203215, which advanced a stance-gated stage on its rail alone.
+    20260802_203215, which advanced a hold-gated stage on its rail alone.
     """
 
     STANCE_CONFIG = {
         "name": "Balance",
         "description": "Stand",
         "curriculum_kwargs": {
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "gate_schema_version": 1,
             "min_full_horizon_fraction": 0.95,
             "max_unsupported_duty": 0.02,
@@ -303,7 +303,7 @@ class TestApplyStageGate:
         assert results["gate_failures"]
 
     def test_records_the_stance_panel_verdict(self):
-        report = {"gate_kind": "stance_quality/v1", "passed": True, "failures": []}
+        report = {"gate_kind": "hold_quality/v1", "passed": True, "failures": []}
         results = self._apply(self.STANCE_CONFIG, {"best_model_reward": 2297.0}, report)
         assert results["publication_gate_passed"] is True
         assert results["gate_failures"] == []
@@ -339,7 +339,7 @@ class TestApplyStageGate:
         assert any("gate evaluation raised" in failure for failure in results["gate_failures"])
 
     def test_a_non_iterable_failures_field_records_a_failure_instead_of_raising(self):
-        report = {"gate_kind": "stance_quality/v1", "passed": False, "failures": 7}
+        report = {"gate_kind": "hold_quality/v1", "passed": False, "failures": 7}
         results = self._apply(self.STANCE_CONFIG, {"best_model_reward": 2297.0}, report)
         assert results["publication_gate_passed"] is False
         assert results["gate_failures"]
@@ -347,7 +347,7 @@ class TestApplyStageGate:
     def test_records_the_gate_kind_beside_the_verdict(self):
         """Review SS5: a verdict without its gate kind is re-served as a bare boolean."""
         results = self._apply(self.STANCE_CONFIG, {"best_model_reward": 2297.0}, None)
-        assert results["gate_kind"] == "stance_quality/v1"
+        assert results["gate_kind"] == "hold_quality/v1"
         assert results["gate_schema_version"] == 1
 
     def test_an_undeclared_gate_kind_is_recorded_as_null(self):
@@ -443,7 +443,7 @@ class TestStageGateVerdictRecord:
     TASK = "sha256:" + "7" * 64
 
     def _stage_dir(self, tmp_path, *, with_handoff=True):
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         (stage_dir / "models").mkdir(parents=True)
         if with_handoff:
             (stage_dir / "models" / "best_model.zip").write_bytes(b"policy weights")
@@ -473,7 +473,7 @@ class TestStageGateVerdictRecord:
         from environments.shared.result_bundle import read_gate_verdict, sha256_file, verdict_is_reusable
 
         stage_dir = self._stage_dir(tmp_path)
-        results = self._apply(stage_dir, {"gate_kind": "stance_quality/v1", "passed": True, "failures": []})
+        results = self._apply(stage_dir, {"gate_kind": "hold_quality/v1", "passed": True, "failures": []})
 
         verdict = read_gate_verdict(stage_dir)
         assert verdict is not None and verdict["passed"] is True and verdict["failures"] == []
@@ -481,9 +481,9 @@ class TestStageGateVerdictRecord:
             "velociraptor_mongoliensis",
             "anatomical",
             1,
-            "stance",
+            "hold",
         )
-        assert verdict["gate_kind"] == "stance_quality/v1" and verdict["gate_schema_version"] == 1
+        assert verdict["gate_kind"] == "hold_quality/v1" and verdict["gate_schema_version"] == 1
         assert verdict["checkpoint"] == "models/best_model.zip"
         assert verdict["checkpoint_sha256"] == sha256_file(stage_dir / "models" / "best_model.zip")
         assert verdict["normalization"] == "models/best_model_vecnorm.pkl"
@@ -532,7 +532,7 @@ class TestStageGateVerdictRecord:
             encoding="utf-8",
         )
         with caplog.at_level(logging.WARNING):
-            self._apply(stage_dir, {"gate_kind": "stance_quality/v1", "passed": True, "failures": []})
+            self._apply(stage_dir, {"gate_kind": "hold_quality/v1", "passed": True, "failures": []})
 
         warnings = [r for r in caplog.records if "judged under a gate configuration that differs" in r.message]
         assert len(warnings) == 1 and warnings[0].levelno == logging.WARNING
@@ -554,7 +554,7 @@ class TestStageGateVerdictRecord:
             encoding="utf-8",
         )
         with caplog.at_level(logging.WARNING):
-            self._apply(stage_dir, {"gate_kind": "stance_quality/v1", "passed": True, "failures": []})
+            self._apply(stage_dir, {"gate_kind": "hold_quality/v1", "passed": True, "failures": []})
         assert not [r for r in caplog.records if "judged under a gate configuration" in r.message]
 
         # A DIFFERING block under the loaded-config spelling is read, not skipped: the warning names it.
@@ -569,7 +569,7 @@ class TestStageGateVerdictRecord:
             encoding="utf-8",
         )
         with caplog.at_level(logging.WARNING):
-            self._apply(stage_dir, {"gate_kind": "stance_quality/v1", "passed": True, "failures": []})
+            self._apply(stage_dir, {"gate_kind": "hold_quality/v1", "passed": True, "failures": []})
         warnings = [r for r in caplog.records if "judged under a gate configuration that differs" in r.message]
         assert len(warnings) == 1
         assert "max_unsupported_duty_ucb: judged at 0.05, configured 0.02 now" in warnings[0].message
@@ -590,7 +590,7 @@ class TestStageGateVerdictRecord:
         from environments.shared.result_bundle import read_gate_verdict, verdict_is_reusable
 
         stage_dir = self._stage_dir(tmp_path, with_handoff=False)
-        self._apply(stage_dir, {"gate_kind": "stance_quality/v1", "passed": True, "failures": []})
+        self._apply(stage_dir, {"gate_kind": "hold_quality/v1", "passed": True, "failures": []})
 
         verdict = read_gate_verdict(stage_dir)
         assert verdict is not None and verdict["passed"] is True
@@ -633,7 +633,7 @@ class TestStageGateVerdictRecord:
         monkeypatch.setattr(result_bundle, "write_gate_verdict", explode)
         stage_dir = self._stage_dir(tmp_path)
         with caplog.at_level(logging.WARNING):
-            results = self._apply(stage_dir, {"gate_kind": "stance_quality/v1", "passed": True, "failures": []})
+            results = self._apply(stage_dir, {"gate_kind": "hold_quality/v1", "passed": True, "failures": []})
         assert results["publication_gate_passed"] is True
         assert not (stage_dir / "gate_verdict.json").exists()
         assert any("gate verdict could not be written" in record.message for record in caplog.records)
@@ -762,10 +762,10 @@ def test_evaluate_stage_checkpoints_takes_every_session_fact_explicitly():
 
 
 class TestStanceV2StageGate:
-    """stance_quality/v2 through the post-stage entry points (decision D-D23).
+    """hold_quality/v2 through the post-stage entry points (decision D-D23).
 
     ``_write_stance_gate_report`` rolls the report for a v2 stage too (the
-    stance-kind predicate), and ``_apply_stage_gate`` judges it through the
+    hold-kind predicate), and ``_apply_stage_gate`` judges it through the
     v2 arm and copies the clean count, panel size, bound and statue reward
     onto ``stage_results`` -- and into ``gate_verdict.json`` -- only from a
     report the judge admits.
@@ -798,7 +798,7 @@ class TestStanceV2StageGate:
             stage_dir=tmp_path,
             model_dir=tmp_path / "models",
         )
-        assert report is not None and report["scored_gate_kind"] == "stance_quality/v2"
+        assert report is not None and report["scored_gate_kind"] == "hold_quality/v2"
         assert seen == {"model_path": str(tmp_path / "models" / "robust_best_model.zip"), "episodes": 40}
         assert (tmp_path / "stance_gate_report.json").is_file() and (tmp_path / "stance_panel_selected.csv").is_file()
 
@@ -861,7 +861,7 @@ class TestStanceV2StageGate:
             model_id=VELOCIRAPTOR_MONGOLIENSIS,
         )
         assert results["publication_gate_passed"] is False
-        assert any("no stance gate report was produced" in failure for failure in results["gate_failures"])
+        assert any("no hold gate report was produced" in failure for failure in results["gate_failures"])
 
 
 class TestStanceHeadingStageGate:
@@ -1060,7 +1060,7 @@ class TestStanceHeadingStageGate:
             "_write_impulse_probe",
         ]
         measured = dict(calls)["_write_constant_hold_probe"]["measured"]
-        assert measured["heading_cell_deg"] == 0.0 and measured["scored_gate_kind"] == "stance_quality/v2"
+        assert measured["heading_cell_deg"] == 0.0 and measured["scored_gate_kind"] == "hold_quality/v2"
         zero = next(heading for heading in report["headings"] if heading["yaw_deg"] == 0.0)
         assert measured["episode_evidence"] is zero["episode_evidence"]
         assert dict(calls)["_write_impulse_probe"]["settle_steps"] == 200
@@ -1088,7 +1088,10 @@ def test_collected_results_carry_the_heading_bar_and_grouped_count_on_a_heading_
     from .stance_heading_helpers import HEADING_CURRICULUM
 
     heading_config = {"name": "Balance", "curriculum_kwargs": dict(HEADING_CURRICULUM)}
-    other_config = {"name": "Walk", "curriculum_kwargs": {"gate_kind": "reward_and_length/v1", "min_avg_reward": 1.0}}
+    other_config = {
+        "name": "Locomote",
+        "curriculum_kwargs": {"gate_kind": "reward_and_length/v1", "min_avg_reward": 1.0},
+    }
     base = {"timesteps": 1, "publication_gate_passed": True}
     rows = build_results_csv_rows(
         [
@@ -1107,13 +1110,16 @@ def test_collected_results_carry_the_heading_bar_and_grouped_count_on_a_heading_
 
 
 def test_collected_results_carry_the_v2_bar_on_a_v2_row_only():
-    """csv_output: the certifying bar and what was measured on a stance_quality/v2 row; no new column elsewhere."""
+    """csv_output: the certifying bar and what was measured on a hold_quality/v2 row; no new column elsewhere."""
     from environments.shared.reporting.csv_output import build_results_csv_rows
 
     from .stance_v2_helpers import V2_CURRICULUM
 
     v2_config = {"name": "Balance", "curriculum_kwargs": dict(V2_CURRICULUM)}
-    other_config = {"name": "Walk", "curriculum_kwargs": {"gate_kind": "reward_and_length/v1", "min_avg_reward": 1.0}}
+    other_config = {
+        "name": "Locomote",
+        "curriculum_kwargs": {"gate_kind": "reward_and_length/v1", "min_avg_reward": 1.0},
+    }
     base = {"timesteps": 1, "publication_gate_passed": True}
     rows = build_results_csv_rows(
         [

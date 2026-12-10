@@ -8,7 +8,7 @@ Schema v3 (2026-08-23, stage-manifest migration's final part): stage keys in
 ``stages`` and ``provenance.selected_checkpoints`` are stage REFERENCES
 resolved through the species' stage manifest — the decimal string of a legacy
 number (``"1"``/``"2"``/``"3"``, their historical meaning) or a semantic
-stage id (``"recovery"``), so the recovery stage joins result bundles.  The
+stage id (``"recover"``), so the recover stage joins result bundles.  The
 v2 completeness rule "exactly stages 1, 2, and 3" meant "a complete
 curriculum recorded every advancing stage"; v3 preserved that meaning
 exactly — every advancing stage was still required — while non-advancing
@@ -273,7 +273,7 @@ def ordered_stage_entries(stage_keys: Any, *, model_id: ModelId, field: str) -> 
     by ``int()`` on the key, which would crash on semantic ids and, worse,
     silently read positions into legacy numbers.  Fail-closed: an unknown
     reference, a non-string key, and two spellings of the same stage
-    (``"2"`` beside ``"locomotion"``) are all fatal, as is a model whose
+    (``"2"`` beside ``"locomote"``) are all fatal, as is a model whose
     manifest cannot be loaded — "we could not resolve it" must never read
     as "it is a stage".
     """
@@ -481,7 +481,7 @@ def bundle_status_for(
     no DELIVERABLE is present yet, while every recorded stage passed, is
     still in progress and reads ``partial``.  That is the pre-Phase-A rule
     for a v1 manifest, whose only deliverable is the last
-    advancing node (a passing stance-only run was ``partial`` without a
+    advancing node (a passing hold-only run was ``partial`` without a
     summary).  Under the committed v2 manifests every node is a
     deliverable, so the refinement never changes a status.
     """
@@ -1378,7 +1378,7 @@ def validate_result_summary(
     raw_stages = _require_mapping(summary.get("stages"), field=f"stages in {label}")
     # Stage keys are references into the model's stage manifest — legacy decimal
     # spellings and semantic ids — validated and ORDERED there (never by
-    # int() on the key, which the recovery id would crash and a position
+    # int() on the key, which the recover id would crash and a position
     # would silently corrupt).
     stage_entries = ordered_stage_entries(raw_stages, model_id=model_id, field=f"stages in {label}")
     if not stage_entries:
@@ -1553,7 +1553,7 @@ def validate_result_summary(
             # The primary is a KEY of provenance.deliverables, spelled as
             # that map spells it (the catalog compares it to those keys
             # too); a primary that resolves to a stage but matches no key
-            # — "locomotion" over a map keyed "1", "2" — is a schema
+            # — "locomote" over a map keyed "1", "2" — is a schema
             # error, not a bare StopIteration.
             primary_entry = next((entry for key, entry in deliverable_entries if key == primary), None)
             if primary_entry is None:
@@ -1620,7 +1620,7 @@ def validate_result_summary(
             raise ResultSchemaError(
                 f"final_avg_reward in {label} does not match stage {final_stage_key} final_eval_reward"
             )
-        # Every recorded stage — recovery included — trained on the clock.
+        # Every recorded stage — recover included — trained on the clock.
         stage_duration_total = round(
             sum(float(raw_stages[key].get("training_time_seconds") or 0.0) for key, _ in stage_entries),
             1,

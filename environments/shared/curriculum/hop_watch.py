@@ -1,15 +1,15 @@
-"""Stop a stance run that is still hopping when its exploration has run out.
+"""Stop a hold run that is still hopping when its exploration has run out.
 
-The two T. rex physics-r8 stance runs (``20261006_185343`` seed 42 and
+The two T. rex physics-r8 hold runs (``20261006_185343`` seed 42 and
 ``20261006_185704`` seed 44) trained one byte-identical config for 11M steps
 and split on a coin: both entered a hop regime in the first million steps
 (evaluation unsupported duty 0.13 at 1M, 0.32-0.42 at 4M), seed 44 escaped
 it between 5.0M and 6.0M while the entropy bonus was still non-zero (duty
 under 0.05 from 5.35M, 0.0001 at 6M, 0.013 at 7M and at most 0.018 from 7M
-on, 2.8x under the T. rex stance's 0.05 bar), and seed 42 locked into a
+on, 2.8x under the T. rex hold's 0.05 bar), and seed 42 locked into a
 12.5 Hz two-foot micro-hop just before the bonus reached zero at 7M
 (``ent_coef_decay_timesteps``) and held exactly 0.375 at every evaluation
-from 6.5M to 11M.  Nothing in the run said so; the stance_quality/v2 report
+from 6.5M to 11M.  Nothing in the run said so; the hold_quality/v2 report
 refused the checkpoint at the end (0/40 clean), four million steps later.
 
 This callback reads the evaluation unsupported duty the plateau diagnostics
@@ -138,7 +138,7 @@ class HopRegimeWatchCallback(BaseCallback):  # type: ignore[misc]
         self._tripped = True
         action = "stopping training" if self.stop else "training continues (hop_watch_stop = false)"
         message = (
-            "HopWatch: evaluation unsupported duty %.4f > %.4f at %d steps (watching from %d); %s. A stance still "
+            "HopWatch: evaluation unsupported duty %.4f > %.4f at %d steps (watching from %d); %s. A hold run still "
             "hopping when its entropy bonus has run out did not escape the hop regime on the T. rex physics-r8 "
             "runs; the post-stage report judges the handoff pair as usual, and the remedy is a new seed."
         ) % (duty, self.max_unsupported_duty, timestep, self.after_timesteps, action)

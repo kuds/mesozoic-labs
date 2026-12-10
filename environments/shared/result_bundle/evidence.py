@@ -221,7 +221,7 @@ def _evaluation_evidence_aggregates(
         rows = list(reader)
     # The task-event column was renamed "success" -> "task_success" on
     # 2026-08-15 (the bare name was misread as the stage-gate verdict in
-    # stance-gated stages). Accept the legacy header so bundles written
+    # hold-gated stages). Accept the legacy header so bundles written
     # before the rename still audit; both names carry the same quantity.
     # Neither is present for a model without success keys.
     success_column = next((name for name in ("task_success", "success") if name in fieldnames), None)
@@ -434,7 +434,7 @@ def _validate_stance_panel_evidence(
     stage: "int | str",
     panel_seed_start: int,
 ) -> None:
-    """Re-derive the stance verdict from the panel's per-episode measurements.
+    """Re-derive the hold verdict from the panel's per-episode measurements.
 
     Deliberately recomputes rather than reading the verdict recorded in
     ``stance_gate_report.json``.  The whole point of an evidence file is that
@@ -472,7 +472,7 @@ def _validate_stance_panel_evidence(
     reached_flags: list[bool | None] = []
     with panel_path.open(newline="", encoding="utf-8") as source:
         reader = csv.DictReader(source)
-        # A stance_quality/v2 panel carries every column read below (its
+        # A hold_quality/v2 panel carries every column read below (its
         # length, reward and touch duties among its own), so without this a
         # v2 file would be scored as a v1 panel; its measurement stamp is the
         # column no v1 panel has.
@@ -487,13 +487,13 @@ def _validate_stance_panel_evidence(
             expected_seed = panel_seed_start + index - 1
             if panel_seed != expected_seed:
                 raise ResultBundleError(
-                    f"stance panel row {index - 1} for stage {stage} ran on panel_seed "
+                    f"hold panel row {index - 1} for stage {stage} ran on panel_seed "
                     f"{row.get('panel_seed') or 'nothing'}, not the certification_panel seed {expected_seed}"
                 )
             length = _optional_csv_number(row.get("length"))
             reward = _optional_csv_number(row.get("reward"))
             if length is None or reward is None:
-                raise ResultBundleError(f"stage {stage} stance panel episode {index} is missing length or reward")
+                raise ResultBundleError(f"stage {stage} hold panel episode {index} is missing length or reward")
             lengths.append(length)
             rewards.append(reward)
             reached_flags.append(_optional_csv_bool(row.get("reached_horizon")))
@@ -503,7 +503,7 @@ def _validate_stance_panel_evidence(
             # perfect result.
             duties.append(_optional_csv_number(row.get("unsupported_duty")))
     if not lengths:
-        raise ResultBundleError(f"stage {stage} stance panel evidence records no episodes")
+        raise ResultBundleError(f"stage {stage} hold panel evidence records no episodes")
 
     # No default. The horizon decides which episodes count as survivals, so
     # guessing it is a fail-open with a very quiet failure mode: assume 1000
@@ -533,7 +533,7 @@ def _validate_stance_panel_evidence(
     for index, (length, claimed) in enumerate(zip(lengths, reached_flags), start=1):
         if claimed is not None and claimed != (length >= horizon):
             raise ResultBundleError(
-                f"stage {stage} stance panel episode {index} claims reached_horizon={claimed} but "
+                f"stage {stage} hold panel episode {index} claims reached_horizon={claimed} but "
                 f"its length {length:.0f} against horizon {horizon} says otherwise"
             )
 
@@ -577,7 +577,7 @@ def _validate_stance_v2_panel_evidence(
     model_id: ModelId,
     task_sha256: "str | None",
 ) -> None:
-    """Re-derive a ``stance_quality/v2`` pass from the panel's per-episode floor-truth rows.
+    """Re-derive a ``hold_quality/v2`` pass from the panel's per-episode floor-truth rows.
 
     The v2 twin of :func:`_validate_stance_panel_evidence`, and stricter on
     the binding: the published claim must be reproducible from
@@ -640,7 +640,7 @@ def _validate_stance_v2_panel_evidence(
     for index, seed in enumerate(evidence.panel_seeds):
         if seed != panel_seed_start + index:
             raise ResultBundleError(
-                f"stance panel row {index} for stage {stage} ran on panel_seed {seed}, not the "
+                f"hold panel row {index} for stage {stage} ran on panel_seed {seed}, not the "
                 f"certification_panel seed {panel_seed_start + index}"
             )
     if evidence.checkpoint_sha256 is None:
@@ -700,7 +700,7 @@ def _validate_stance_v2_panel_evidence(
     for index, (episode, claimed) in enumerate(zip(evidence.episodes, evidence.reached_horizon)):
         if claimed != (episode.length >= horizon):
             raise ResultBundleError(
-                f"stage {stage} stance panel episode {index} claims reached_horizon={claimed} but its length "
+                f"stage {stage} hold panel episode {index} claims reached_horizon={claimed} but its length "
                 f"{episode.length} against horizon {horizon} says otherwise"
             )
     try:
@@ -726,7 +726,7 @@ def _validate_stance_v2_panel_evidence(
     if rederived != evidence.recorded_clean:
         index = next(i for i, (a, b) in enumerate(zip(rederived, evidence.recorded_clean)) if a != b)
         raise ResultBundleError(
-            f"stage {stage} stance panel episode {index} records clean={evidence.recorded_clean[index]} but "
+            f"stage {stage} hold panel episode {index} records clean={evidence.recorded_clean[index]} but "
             f"re-derives clean={rederived[index]} under the declared gate"
         )
     if not result.passed:
@@ -765,7 +765,7 @@ def _validate_stance_heading_panel_evidence(
     model_id: ModelId,
     task_sha256: "str | None",
 ) -> None:
-    """Re-derive a six-heading certificate's pass (``stance_quality_heading/v1``, D-D32) from its grid CSV alone.
+    """Re-derive a six-heading certificate's pass (``hold_quality_heading/v1``, D-D32) from its grid CSV alone.
 
     The certificate twin of :func:`_validate_stance_v2_panel_evidence`: the
     published claim must be reproducible from ``stance_heading_panel_selected.csv``
@@ -1134,7 +1134,7 @@ def _check_resolution_panel_seed(resolution_path: Path, *, stage: "int | str", p
     (``harnesses.freeze_recovery_gate``); it must equal the provenance's
     ``certification_panel`` role, and a bundle that declares no such role
     cannot bind it.  Read as plain JSON: the resolution's integrity hash and
-    task binding are the recovery gate's own checks at judge time.
+    task binding are the recover gate's own checks at judge time.
     """
     try:
         resolution = json.loads(resolution_path.read_text(encoding="utf-8"))
@@ -1191,7 +1191,7 @@ def validate_evaluation_evidence(
         raise ResultBundleError("provenance publication_evaluation seed role must be a non-negative integer")
     # The certification panel's start seed (decision D-B17).  Optional in
     # the provenance — a pre-Phase-B bundle has none — but the evidence it
-    # binds (a stance PASS, a frozen recovery resolution) then refuses.
+    # binds (a hold PASS, a frozen recover-gate resolution) then refuses.
     # When declared it is THE registered panel block
     # (``constants.PUBLICATION_SEED_START``): the per-evidence binding below
     # checks the rows against the role, so a role that named another block
@@ -1211,7 +1211,7 @@ def validate_evaluation_evidence(
     stages = summary.get("stages")
     if not isinstance(stages, Mapping):
         raise ResultBundleError("summary stages must be an object")
-    # Every stage the summary claims — the optional recovery stage included —
+    # Every stage the summary claims — the optional recover stage included —
     # must be backed by evidence, so the stage set comes from the summary
     # itself, resolved and ordered through the model's stage manifest rather
     # than the historical hardcoded (1, 2, 3).
@@ -1254,7 +1254,7 @@ def validate_evaluation_evidence(
     }
     for stage_key, stage_entry in stage_entries:
         # `stage` is the manifest reference (legacy int, or the semantic id
-        # for recovery): what find_stage_dir resolves and messages print.
+        # for recover): what find_stage_dir resolves and messages print.
         stage = stage_entry.reference
         stage_summary = stages.get(stage_key)
         if not isinstance(stage_summary, Mapping):
@@ -1335,20 +1335,20 @@ def validate_evaluation_evidence(
         # A stage whose gate this evidence file cannot express must NOT be
         # certified on whichever thresholds happen to be checkable.
         #
-        # ``stance_quality/v1`` carries ``min_avg_reward`` only as a rail --
+        # ``hold_quality/v1`` carries ``min_avg_reward`` only as a rail --
         # deliberately set below the zero-action statue, which clears it by
         # 68% -- and states its real criteria as a full-horizon fraction and
         # two ceilings on unsupported duty. ``evaluation_selected.csv`` has
         # ``reward`` and ``length`` but no duty column, so evaluating the four
         # legacy thresholds here would certify the stage on the rail alone:
-        # exactly the "a statue clears this gate" failure the stance gate was
+        # exactly the "a statue clears this gate" failure the hold gate was
         # introduced to remove, reappearing in the publication path.
         #
         # So the criteria are re-derived from the panel's own per-episode
         # evidence instead. This used to be a flat refusal, which was the
         # right call while no duty evidence was persisted -- and which also
         # made the stage-1 milestone unreachable: a run that genuinely
-        # cleared the stance gate trained all three stages and then failed
+        # cleared the hold gate trained all three stages and then failed
         # at bundle finalisation. Observed on run 20260803_012355, whose
         # collected_results.csv and artifact_manifest.json stop at stage 2
         # while stage 3's own artifacts were written in full.
@@ -1360,7 +1360,7 @@ def validate_evaluation_evidence(
         retired = retired_gate_declarations(curriculum)
         if retired:
             raise ResultBundleError(f"stage {stage} publication gate config: " + "; ".join(retired))
-        # A none/v1 stage (the recovery pilot) has no criteria to re-derive,
+        # A none/v1 stage (the recover pilot) has no criteria to re-derive,
         # but its verdict is still bound: the placeholder gate REFUSES to
         # pass, so a summary claiming stage_passed=True beside it is a
         # laundered pass — exactly the recorded-verdict-contradicts-evidence
@@ -1388,29 +1388,29 @@ def validate_evaluation_evidence(
         # must be reproducible from the evidence — that is what certifies
         # it — while a recorded failure is bound to its evidence above and
         # below but is not required to fail again here (a criterion such as
-        # required_consecutive or the recovery paired null is not
+        # required_consecutive or the recover gate's paired null is not
         # re-derivable from these files), and can never be certified.  A
-        # failed stance stage therefore needs no panel file.
+        # failed hold stage therefore needs no panel file.
         recorded_pass = stage_summary.get("stage_passed") is True
-        # A frozen recovery resolution (``gate_resolution.json``) registers
+        # A frozen recover-gate resolution (``gate_resolution.json``) registers
         # the panel it was judged on; its start seed must be the declared
         # certification panel (D-B17), whatever the recorded verdict.
         resolution_path = find_stage_dir(run_path, stage) / "gate_resolution.json"
         if resolution_path.is_file():
             _check_resolution_panel_seed(resolution_path, stage=stage, panel_seed_start=certification_panel_seed)
         if recorded_pass and gate_kind == STANCE_GATE_KIND:
-            # The stance criteria REPLACE the legacy threshold loop below
+            # The hold criteria REPLACE the legacy threshold loop below
             # rather than joining it: applying `min_avg_reward` here as if it
             # were the gate is the reading this kind exists to reject, and
             # `evaluate_stance_gate` already checks it as a rail against the
-            # same panel. Only this block is stance-specific -- the
+            # same panel. Only this block is hold-specific -- the
             # final-checkpoint evidence below is validated for every stage.
             # The panel is bound to the certification_panel role, which a
-            # stance PASS therefore cannot be published without (D-B17).
+            # hold PASS therefore cannot be published without (D-B17).
             if certification_panel_seed is None:
                 raise ResultBundleError(
                     f"provenance seed_roles must declare certification_panel for a {STANCE_GATE_KIND} pass "
-                    f"(stage {stage}): the stance panel rows are bound to that seed block"
+                    f"(stage {stage}): the hold panel rows are bound to that seed block"
                 )
             _validate_stance_panel_evidence(
                 find_stage_dir(run_path, stage) / "stance_panel_selected.csv",
@@ -1422,7 +1422,7 @@ def validate_evaluation_evidence(
                 panel_seed_start=certification_panel_seed,
             )
         elif recorded_pass and gate_kind == STANCE_GATE_V2_KIND:
-            # The floor-truth stance gate (D-D23) is re-derived from the
+            # The floor-truth hold gate (D-D23) is re-derived from the
             # panel's own per-episode rows, bound to the certification panel
             # seeds AND to the certified handoff pair -- it REPLACES the
             # legacy loop below exactly as the v1 arm does, because that loop
@@ -1431,7 +1431,7 @@ def validate_evaluation_evidence(
             if certification_panel_seed is None:
                 raise ResultBundleError(
                     f"provenance seed_roles must declare certification_panel for a {STANCE_GATE_V2_KIND} pass "
-                    f"(stage {stage}): the stance panel rows are bound to that seed block"
+                    f"(stage {stage}): the hold panel rows are bound to that seed block"
                 )
             recorded_task = config_value.get("task_fingerprint")
             _validate_stance_v2_panel_evidence(
@@ -1474,7 +1474,7 @@ def validate_evaluation_evidence(
             # command_tracking/v1 (D-D61) is re-derived from its panel CSV --
             # every episode record, bound to the certified pair, the task,
             # the gate, the stage's command and its panel plan -- and REPLACES
-            # the legacy loop below like the stance arms.
+            # the legacy loop below like the hold arms.
             if certification_panel_seed is None:
                 raise ResultBundleError(
                     f"provenance seed_roles must declare certification_panel for a {COMMAND_TRACKING_GATE_KIND} pass "

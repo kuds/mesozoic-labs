@@ -5,7 +5,7 @@ The panel
 A panel is a fixed list of reset seeds for a stage, rolled one episode per
 seed with deterministic actions in the stage's own environment
 (``env_kwargs``, its live ``[commands]`` table included).  The seeds come
-from the publication seed family that the stance and recovery panels start
+from the publication seed family that the hold and recover panels start
 from (:data:`~environments.shared.constants.PUBLICATION_SEED_START`, 3042):
 training resets the run's ``seed + rank`` and evaluates on ``seed + 1000``,
 and a panel reset at a seed of this family replays no reset sequence the
@@ -30,7 +30,7 @@ against the env's own draw and raises :class:`CommandPanelError` on a
 mismatch: that is a defect in this replica, never a policy outcome.
 
 The follow profile's panel is the first ``min_follow_episodes`` seeds of the
-family, contiguous, as the stance panel's are.
+family, contiguous, as the hold panel's are.
 
 The rollout
 -----------

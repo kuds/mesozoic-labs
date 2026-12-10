@@ -62,10 +62,11 @@ contract code:
 * The recovery-calibration restamp tool is idempotent and refuses a physics
   change; the committed compsognathus calibrations load (decision D-C2).  Both
   were re-measured for plant_versions note 24 (decision D-D59), which moved the
-  seeded push schedules, so neither records a restamp any more; each profile is
-  read off its measurement (the quiet posture, safe-set thresholds and push
-  screen), and the restamp and identity-migration tests roll a committed
-  profile back synthetically.
+  seeded push schedules, so neither recorded a restamp until decision D-D82
+  (R2) restamped both, not re-measured, when the recover stage id moved their
+  task digest; each profile is read off its measurement (the quiet posture,
+  safe-set thresholds and push screen), and the restamp and identity-migration
+  tests roll a committed profile back synthetically.
 
 Nothing here imports stable_baselines3, torch or jax, so the module runs in
 full in the shared legs of the test matrix (``.[test]`` only); the SB3 job
@@ -124,6 +125,7 @@ from environments.shared.task_fingerprint import (
     stage_task_fingerprint,
 )
 from environments.shared.tests import reset_golden
+from environments.triceratops_horridus.anatomical.env import TriceratopsHorridusAnatomicalEnv
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
@@ -141,6 +143,7 @@ MODEL_ENVS = [
         (DibothrosuchusElaphrosAnatomicalEnv, ModelId("dibothrosuchus_elaphros", "anatomical")),
         (CompsognathusLongipesAnatomicalEnv, COMPSOGNATHUS_LONGIPES),
         (CompsognathusLongipesRobotEnv, COMPSOGNATHUS_LONGIPES_ROBOT),
+        (TriceratopsHorridusAnatomicalEnv, ModelId("triceratops_horridus", "anatomical")),
         (TriceratopsHorridusRobotEnv, ModelId("triceratops_horridus", "robot")),
     )
 ]
@@ -214,16 +217,16 @@ def test_golden_fixture_records_its_provenance():
 #: All four were re-taken for plant_versions note 24 (decision D-D59: the prey and height-jitter reset draws
 #: removed, every model heading-free), the robot's for the first time.
 RECAPTURED = {
-    (TYRANNOSAURUS_REX, "stance"): 12,
-    (TYRANNOSAURUS_REX, "recovery"): 12,
-    (COMPSOGNATHUS_LONGIPES, "recovery"): 4,
-    (COMPSOGNATHUS_LONGIPES_ROBOT, "recovery"): 2,
+    (TYRANNOSAURUS_REX, "hold"): 12,
+    (TYRANNOSAURUS_REX, "recover"): 12,
+    (COMPSOGNATHUS_LONGIPES, "recover"): 4,
+    (COMPSOGNATHUS_LONGIPES_ROBOT, "recover"): 2,
 }
 RECAPTURED_INTERFACES = {
-    (TYRANNOSAURUS_REX, "stance"): (17, "bipedal-heading-free/v1"),
-    (TYRANNOSAURUS_REX, "recovery"): (17, "bipedal-heading-free/v1"),
-    (COMPSOGNATHUS_LONGIPES, "recovery"): (7, "bipedal-heading-free/v1"),
-    (COMPSOGNATHUS_LONGIPES_ROBOT, "recovery"): (4, "bipedal-heading-free/v1"),
+    (TYRANNOSAURUS_REX, "hold"): (17, "bipedal-heading-free/v1"),
+    (TYRANNOSAURUS_REX, "recover"): (17, "bipedal-heading-free/v1"),
+    (COMPSOGNATHUS_LONGIPES, "recover"): (7, "bipedal-heading-free/v1"),
+    (COMPSOGNATHUS_LONGIPES_ROBOT, "recover"): (4, "bipedal-heading-free/v1"),
 }
 
 
@@ -256,6 +259,34 @@ def test_recaptured_goldens_record_the_plant_they_were_taken_on():
         assert record["mujoco_version"] == GOLDEN["mujoco_version"] and record["reason"]
 
 
+def test_the_reset_golden_helper_recaptures_a_capture_by_its_current_stage_id():
+    """Decision D-D82 (R2) re-keyed the fixture and ``reset_golden.DEFAULT_SPEC`` together, so the spec names the
+    ``hold`` and ``recover`` stages and ``reset_golden.py --recapture`` finds the T. rex hold capture by its current
+    id: it re-takes that capture with its draw stream and observation unchanged, records the recapture, and leaves
+    every other capture as stored.  A retired id names no capture."""
+    assert {stage for _, stage, _, _ in reset_golden.DEFAULT_SPEC} == {"hold", "recover"}
+    key = (TYRANNOSAURUS_REX, "hold")
+    updated = reset_golden.recapture_fixture(GOLDEN, [key], reason="D-D82 (R2) helper check", source_commit="0" * 7)
+    retaken = _flatten(updated["captures"])
+    assert retaken.keys() == CAPTURES.keys()
+    assert {other: retaken[other] for other in CAPTURES if other != key} == {
+        other: record for other, record in CAPTURES.items() if other != key
+    }
+    assert retaken[key]["stage"] == "hold" and retaken[key]["seeds"].keys() == CAPTURES[key]["seeds"].keys()
+    for seed, record in CAPTURES[key]["seeds"].items():
+        for half in ("reset", "second_reset", "observation"):
+            assert retaken[key]["seeds"][seed][half] == record[half], f"{key} seed {seed}: {half} moved"
+    recorded = _flatten(updated["recaptures"])[key]
+    assert (recorded["reason"], recorded["source_commit"]) == ("D-D82 (R2) helper check", "0000000")
+    with pytest.raises(ValueError) as refused:
+        reset_golden.recapture_fixture(GOLDEN, [(TYRANNOSAURUS_REX, "stance")], reason="unused")
+    assert str(refused.value) == (
+        "no capture named ['tyrannosaurus_rex/anatomical stance']; the spec names "
+        "['compsognathus_longipes/anatomical recover', 'compsognathus_longipes/robot recover', "
+        "'tyrannosaurus_rex/anatomical hold', 'tyrannosaurus_rex/anatomical recover']"
+    )
+
+
 @pytest.mark.parametrize("key", GOLDEN_KEYS, ids=GOLDEN_IDS)
 def test_reset_draw_stream_matches_the_pre_bump_golden(key):
     """THE CONTRACT: qpos/qvel/push schedules/generator state after reset(seed), exact at 6 decimals.
@@ -275,7 +306,7 @@ def test_reset_draw_stream_matches_the_pre_bump_golden(key):
             f"{key} seed {seed}: the unseeded second reset moved (an extra RNG draw in reset?)"
         )
         assert record["second_reset"]["rng_state"] != record["reset"]["rng_state"]
-        if key[1] == "recovery":
+        if key[1] == "recover":
             assert record["reset"]["push_schedule_starts"], f"{key} must exercise the push schedule"
             assert record["second_reset"]["push_schedule_starts"] != record["reset"]["push_schedule_starts"]
 
@@ -425,7 +456,7 @@ def test_command_hook_draws_no_rng_and_runs_after_every_reset_draw():
             command: np.ndarray = marker.copy()
             return command
 
-    env = RecordingEnv(**load_stage_config(TYRANNOSAURUS_REX, "recovery")["env_kwargs"])
+    env = RecordingEnv(**load_stage_config(TYRANNOSAURUS_REX, "recover")["env_kwargs"])
     try:
         env.reset(seed=5)
         previous_starts = np.array(env._push_schedule_starts, copy=True)
@@ -572,7 +603,7 @@ def _command_stream_schedule_seed(seed: int, episode: int) -> int:
 def test_a_live_mode_draws_nothing_from_the_reset_stream_of_a_pushed_stage():
     """Decision D-D60 on a pushed stage (it replaced D-C5's one draw on the reset stream): the schedule seed comes
     from the command stream, so the pushes, the pose and the generator state equal the "none" twin's."""
-    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "recovery")["env_kwargs"])
+    kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "recover")["env_kwargs"])
     config = DirectionCommandConfig(switch_interval_s=0.05, straight_probability=0.0, turn_increment_max=0.6)
     live = TyrannosaurusRexAnatomicalEnv(command_mode="heading_and_speed", command_config=config, **kwargs)
     none = TyrannosaurusRexAnatomicalEnv(**kwargs)
@@ -580,7 +611,7 @@ def test_a_live_mode_draws_nothing_from_the_reset_stream_of_a_pushed_stage():
         for seed in (11, 12):
             live.reset(seed=seed)
             none.reset(seed=seed)
-            assert len(none._push_schedule_starts) > 0, "the recovery stage schedules pushes"
+            assert len(none._push_schedule_starts) > 0, "the recover stage schedules pushes"
             np.testing.assert_array_equal(live._push_schedule_starts, none._push_schedule_starts)
             np.testing.assert_array_equal(live._push_schedule_directions, none._push_schedule_directions)
             np.testing.assert_array_equal(live.data.qpos, none.data.qpos)
@@ -672,12 +703,12 @@ def _fingerprint(**overrides):
 
 
 def test_committed_stages_carry_no_command_keys_and_no_command_section():
-    """(i): under the committed TOMLs every stance and recovery env section is command-free; the walk (locomotion)
-    runs its live command since decision D-D62, so its section keeps both keys and its payload a command section."""
+    """(i): under the committed TOMLs every hold and recover env section is command-free; the locomote stage runs its
+    live command since decision D-D62, so its section keeps both keys and its payload a command section."""
     for model_id in model_ids():
         identity = current_plant_identity(model_id, verify_generated=False).to_dict()
         for stage_key, stage_config in load_all_stages(model_id).items():
-            live = stage_config["name"] == "locomotion"
+            live = stage_config["name"] == "locomote"
             payload = derive_stage_task_fingerprint(
                 model_id=model_id,
                 stage=stage_key,
@@ -777,7 +808,7 @@ def test_the_task_fingerprint_refuses_each_retired_command_kwarg_by_name(retired
     with pytest.raises(TaskFingerprintError, match=message):
         _fingerprint(env_kwargs=env_kwargs, command_manifest=manifest)
     with pytest.raises(TaskFingerprintError, match=message):
-        stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", env_kwargs=env_kwargs, command_manifest=manifest)
+        stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", env_kwargs=env_kwargs, command_manifest=manifest)
 
 
 #: What ``save_stage_config`` recorded for the five retired kwargs before PR-9: their inert defaults.
@@ -797,12 +828,12 @@ _COMPSOGNATHUS_LONGIPES_PUSH_KEYS = (
     "perturbation_direction",
 )
 #: Every committed command-free stage: a record written before PR-9 ran command_mode "none", and since decision
-#: D-D62 the walk (locomotion) runs a live command, whose record holds its command config.
+#: D-D62 the locomote stage runs a live command, whose record holds its command config.
 _STAGES = [
     pytest.param(model_id, entry.id, id=f"{model_id.species}-{model_id.embodiment}-{entry.id}")
     for model_id in model_ids()
     for entry in load_stage_manifest(model_id).stages
-    if entry.id != "locomotion"
+    if entry.id != "locomote"
 ]
 
 
@@ -844,10 +875,10 @@ def test_a_record_written_before_pr9_rebuilds_its_stage_once_the_retired_keys_ar
 
 CALIBRATED_MODELS = (COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT)
 #: Both profiles were re-measured for plant_versions note 24 (decision D-D59: the prey and height-jitter reset draws
-#: removed, so every push schedule moved), and neither records a restamp: the robot's Phase C restamp and D-D33
-#: identity migration described its earlier profile, so the restamp and migration tests below roll a committed
-#: profile back synthetically.  Per model: the physics and policy interface revisions it was measured on, its
-#: calibration_id suffix and its measurement artifact under environments/<species>/data/.
+#: removed, so every push schedule moved), and neither recorded a restamp until decision D-D82 (R2, below): the
+#: robot's Phase C restamp and D-D33 identity migration described its earlier profile, so the restamp and migration
+#: tests below roll a committed profile back synthetically.  Per model: the physics and policy interface revisions it
+#: was measured on, its calibration_id suffix and its measurement artifact under environments/<species>/data/.
 MEASURED_PROFILES = {
     COMPSOGNATHUS_LONGIPES: (4, 7, "fixed-command-recovery-2026-11-v4", "recovery_calibration_anatomical_r4.json.gz"),
     COMPSOGNATHUS_LONGIPES_ROBOT: (2, 4, "fixed-command-recovery-2026-11-v2", "recovery_calibration_robot_r2.json.gz"),
@@ -874,6 +905,19 @@ PRE_D_D33_SPECIES = dict(
 _PREVIOUS_INTERFACE_SHA256 = "sha256:" + "a" * 64
 _PREVIOUS_TASK_SHA256 = "sha256:" + "b" * 64
 _RESTAMP_COMMIT = "0" * 40
+#: The one restamp each committed profile records (decision D-D82, R2), restamped, not re-measured (D-C2's
+#: precedent): the recover stage id (was recovery) enters the recover task fingerprint, so only the task digest
+#: moved.  The reason it recorded, the commit the R2 branch started from, and per model the task digest it replaced.
+D_D82_RESTAMP_REASON = (
+    "D-D82 (R2): the recover stage id (was recovery) enters the recover task fingerprint, so its task digest moves "
+    "with the task otherwise unchanged; capability_spec.gate_kind recovery_quality/v1 -> recover_quality/v1 is the "
+    "same gate under its new name, thresholds unchanged; restamped, not re-measured (D-C2's precedent)"
+)
+D_D82_RESTAMP_COMMIT = "d847cc7db17234e500332bc185d0a16b8f9de603"
+PRE_D_D82_TASK_SHA256 = {
+    COMPSOGNATHUS_LONGIPES: "sha256:67cdf03c33e2d0573fae38182fe97eb8571ff89277e7fb0f5b78a8476246a7bc",
+    COMPSOGNATHUS_LONGIPES_ROBOT: "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
+}
 
 
 def _committed_profile(model_id: ModelId) -> tuple[Path, str, dict[str, Any]]:
@@ -912,19 +956,24 @@ def _write(model_id: ModelId, root: Path, profile: dict[str, Any]) -> Path:
 
 def _pre_restamp_copy(model_id: ModelId, root: Path, reason: str) -> tuple[Path, dict[str, Any]]:
     """The committed profile one interface revision behind, at the current schema, and the profile a restamp
-    recording *reason* at :data:`_RESTAMP_COMMIT` must turn it into (the committed one plus that entry)."""
+    recording *reason* at :data:`_RESTAMP_COMMIT` must turn it into (the committed one, its D-D82 entry kept, plus
+    that entry)."""
     committed = _committed_profile(model_id)[2]
     behind, replaced = _one_revision_behind(committed)
     expected = {
         **committed,
-        "restamp_history": [{"restamped_at_commit": _RESTAMP_COMMIT, **replaced, "reason": reason}],
+        "restamp_history": [
+            *committed["restamp_history"],
+            {"restamped_at_commit": _RESTAMP_COMMIT, **replaced, "reason": reason},
+        ],
     }
     return _write(model_id, root, behind), expected
 
 
 def _pre_migration_copy(model_id: ModelId, root: Path) -> tuple[Path, dict[str, Any]]:
     """The committed profile as a schema-v1 profile one interface revision behind (what ``--migrate-identity``
-    found, decision D-D33), and the profile the migration must turn it into at :data:`_RESTAMP_COMMIT`.
+    found, decision D-D33), and the profile the migration must turn it into at :data:`_RESTAMP_COMMIT` (the
+    committed one, its D-D82 entry kept, plus the migration's entry).
 
     The schema, the species ID of its date, the ``calibration_id`` it named and the measurement under that
     species' directory are the v1 profile's; of the replaced plant identity, the tool reads only the physics digest
@@ -959,7 +1008,7 @@ def _pre_migration_copy(model_id: ModelId, root: Path) -> tuple[Path, dict[str, 
         **replaced,
         "reason": IDENTITY_MIGRATION_REASON,
     }
-    return _write(model_id, root, profile), {**committed, "restamp_history": [entry]}
+    return _write(model_id, root, profile), {**committed, "restamp_history": [*committed["restamp_history"], entry]}
 
 
 def _committed_copy(model_id: ModelId, root: Path) -> Path:
@@ -971,9 +1020,10 @@ def _committed_copy(model_id: ModelId, root: Path) -> Path:
 
 @pytest.mark.parametrize("model_id", CALIBRATED_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
 def test_committed_recovery_profiles_load_and_agree_with_their_measurements(model_id, tmp_path):
-    """Each committed profile was measured on its model's current plant (plant_versions note 24), restamps nothing,
-    and is read off the measurement it names: the quiet safe set and height reference, the selection rule's
-    multiple and the push the selected zero-command held-out panel was rolled under."""
+    """Each committed profile was measured on its model's current plant (plant_versions note 24), records one
+    restamp, decision D-D82's (R2: the recover stage id moved its task digest; nothing was re-measured), restamps
+    nothing more, and is read off the measurement it names: the quiet safe set and height reference, the selection
+    rule's multiple and the push the selected zero-command held-out panel was rolled under."""
     from environments.shared.recovery_calibration import load_recovery_calibration
     from environments.shared.scripts import restamp_recovery_calibration as tool
 
@@ -984,7 +1034,17 @@ def test_committed_recovery_profiles_load_and_agree_with_their_measurements(mode
     assert profile["plant_identity"] == identity.to_dict()
     assert (identity.physics_revision, identity.policy_interface_revision) == (physics, interface)
     assert profile["calibration_id"] == f"{model_id.species}-{model_id.embodiment}-{suffix}"
-    assert "restamp_history" not in profile
+    assert profile["capability_spec"]["gate_kind"] == "recover_quality/v1"
+    assert profile["restamp_history"] == [
+        {
+            "restamped_at_commit": D_D82_RESTAMP_COMMIT,
+            "previous_policy_interface_revision": interface,
+            "previous_policy_interface_sha256": identity.policy_interface_sha256,
+            "previous_task_sha256": PRE_D_D82_TASK_SHA256[model_id],
+            "reason": D_D82_RESTAMP_REASON,
+        }
+    ]
+    assert profile["task_sha256"] != PRE_D_D82_TASK_SHA256[model_id]
     provenance = profile["provenance"]
     assert provenance["measurement_artifact"] == f"environments/{model_id.species}/data/{artifact_name}"
     raw = gzip.decompress((CONFIGS_ROOT.parent / provenance["measurement_artifact"]).read_bytes())
@@ -1014,7 +1074,7 @@ def test_committed_recovery_profiles_load_and_agree_with_their_measurements(mode
     ]
     assert profile["derived_push_manifest"] == heldout["perturbation"]
     assert profile["control_dt_s"] == heldout["discrete_timing"]["control_dt_s"]
-    measured_env = json.loads(json.dumps(load_stage_config(model_id, "recovery")["env_kwargs"]))
+    measured_env = json.loads(json.dumps(load_stage_config(model_id, "recover")["env_kwargs"]))
     assert profile["recovery_env_kwargs"] == measured_env
     assert measured_env["perturbation_capture_velocity_multiple"] == selected
     path = _committed_copy(model_id, tmp_path / "configs")
@@ -1027,7 +1087,8 @@ def test_restamp_recovery_calibration_is_idempotent_and_refuses_a_physics_change
 
     root = tmp_path / "configs"
     # A committed profile one interface revision behind: a plain restamp must give back the committed bytes plus
-    # one entry naming the replaced identity (no previous_identity: only the D-D33 migration renamed a model).
+    # one entry naming the replaced identity (no previous_identity: only the D-D33 migration renamed a model),
+    # appended after the D-D82 entry the committed profile records.
     # The recorded commit is passed explicitly so the replay does not depend on the checkout's HEAD.
     for model_id in CALIBRATED_MODELS:
         path, expected = _pre_restamp_copy(model_id, root, "r99 interface bump")
@@ -1045,7 +1106,7 @@ def test_restamp_recovery_calibration_is_idempotent_and_refuses_a_physics_change
     for model_id in CALIBRATED_MODELS:
         after = (model_id.path(root) / "recovery_calibration.json").read_bytes()
         assert after == before[model_id], model_id
-        assert len(json.loads(after)["restamp_history"]) == 1
+        assert len(json.loads(after)["restamp_history"]) == 2  # the committed D-D82 entry and the r99 one
 
     # A physics change needs a real recalibration, not a restamp.
     path = COMPSOGNATHUS_LONGIPES.path(root) / "recovery_calibration.json"
@@ -1165,7 +1226,7 @@ def test_restamp_recovery_calibration_records_the_given_reason(tmp_path):
         == 0
     )
     history = json.loads(path.read_text(encoding="utf-8"))["restamp_history"]
-    assert [item["reason"] for item in history] == ["r99 bump"]
+    assert [item["reason"] for item in history] == [D_D82_RESTAMP_REASON, "r99 bump"]
     assert history[-1]["previous_task_sha256"] == _PREVIOUS_TASK_SHA256
 
     path, _ = _pre_restamp_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "default", RESTAMP_REASON)
@@ -1173,7 +1234,8 @@ def test_restamp_recovery_calibration_records_the_given_reason(tmp_path):
         tool.main(["--model-id", "compsognathus_longipes", "robot", "--configs-root", str(tmp_path / "default")]) == 0
     )
     assert [item["reason"] for item in json.loads(path.read_text(encoding="utf-8"))["restamp_history"]] == [
-        RESTAMP_REASON
+        D_D82_RESTAMP_REASON,
+        RESTAMP_REASON,
     ]
 
     path, _ = _pre_restamp_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "blank", "unused")

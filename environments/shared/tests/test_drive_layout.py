@@ -3,9 +3,9 @@
 The page is a living reference: it names, for every file under ``LOG_BASE``,
 the code that writes it and the code that reads it, by path and by dotted
 name.  These tests fail when a cited module, name or private function no
-longer exists, when a model's stage directory or its walk's gate and command
-is missing from the stage-level section, when the page names the hunt nodes
-that decision D-D59 removed as anything but what older runs hold, when the
+longer exists, when a model's stage directory or its locomote stage's gate and
+command is missing from the stage-level section, when the page names the hunt
+nodes that decision D-D59 removed as anything but what older runs hold, when the
 run-state table drifts from ``reporting.run_index.RUN_STATES`` (or the index's
 ``unreadable`` group goes unnamed), when the role table drifts from
 ``run_index.ROLES``, or when a link to or from the page no longer resolves.
@@ -120,9 +120,9 @@ def test_the_hunt_is_named_only_as_what_older_runs_hold() -> None:
 
 @pytest.mark.parametrize("model_id", model_ids(), ids=str)
 def test_the_stage_level_names_the_walks_command_and_gate(model_id) -> None:
-    """Every model's walk follows a live command (decision D-D62) and is judged by its gate kind and profile
+    """Every model's locomote stage follows a live command (decision D-D62) and is judged by its gate kind and profile
     (decision D-D61); the stage level names both as the stage config declares them."""
-    walk = load_stage_config(model_id, "locomotion")
+    walk = load_stage_config(model_id, "locomote")
     curriculum, env = walk["curriculum_kwargs"], walk["env_kwargs"]
     section = " ".join(_section("The stage level").split())
     assert f"`{curriculum['gate_kind']}` with the `{curriculum['profile']}` profile" in section, model_id

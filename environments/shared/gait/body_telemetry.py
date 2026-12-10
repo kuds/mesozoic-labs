@@ -131,7 +131,7 @@ RAIL_STEP_SHARE = 0.10
 TAIL_HINGE = re.compile(r"^tail_\d+_(?P<kind>pitch|yaw)$")
 #: The joints of the energy groups other than the legs (the legs are found from the feet).
 TAIL_JOINT = re.compile(r"^tail_")
-NECK_HEAD_JOINT = re.compile(r"^(?:neck|head|jaw)")
+NECK_HEAD_JOINT = re.compile(r"^(?:neck|head|jaw|occipital_)")
 NECK_JOINT = re.compile(r"^neck")
 #: The tail-tip site of the chord.
 TAIL_TIP_SITE = "tail_tip"

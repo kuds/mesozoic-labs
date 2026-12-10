@@ -14,7 +14,7 @@ way is called *mirror-symmetric*.
 Stock PPO is never told this. Every joint, foot and sensor is just another
 number to it, so nothing stops it from settling into a lopsided habit, such
 as leaning onto the edge of one foot or holding one ankle more bent than the
-other, and the T. rex stance runs of 2026 did exactly that. Mirror-symmetric
+other, and the T. rex hold runs of 2026 did exactly that. Mirror-symmetric
 training adds the missing knowledge. It is an option, **off by default**: no
 stage config turns it on, and with its keys absent training is stock PPO, bit
 for bit.
@@ -47,11 +47,10 @@ python -m environments.shared.symmetry --write --species tyrannosaurus_rex --emb
 python -m environments.shared.symmetry --check
 ```
 
-Today the anatomical T. rex has a committed map. Every other anatomical
-model derives one too: since decision D-D59 every observation follows the
-same heading-free layout, the bipeds' rooted at the pelvis and the
-quadrupeds' at the torso, and the mirror rules cover both. The Compsognathus
-robot fails the checks, because its model is not mirror-symmetric as built.
+The anatomical T. rex has a committed map. The full-size Triceratops uses ordinary
+PPO or SAC. Its 26 controls and physical contact surfaces mirror left to right, while
+the vertex distribution of its rendered face prevents an exact full-scene map.
+The two robot models also have physical asymmetries.
 
 ## What mirror-symmetric training does
 
@@ -73,7 +72,7 @@ four additions:
    its right partner.
 
 The usual alternative, adding mirrored copies of the experience to the PPO
-batch, was measured on stored stance rollouts and rejected. Its corrective
+batch, was measured on stored hold rollouts and rejected. Its corrective
 push is measured relative to the exploration noise, and a standing policy
 explores very little (a few hundredths of an action unit). At that scale a
 small asymmetry already pushes most mirrored samples outside PPO's clipping
@@ -100,7 +99,7 @@ symmetry_mirror_critic = true   # the mirrored critic
 ```
 
 The three settings shown are the defaults, so `symmetry = "mirror_kl"` alone
-gives the same training. They are what the T. rex stance screen of October
+gives the same training. They are what the T. rex hold screen of October
 2026 used. Still, write all four keys in a stage that turns the option on: the
 stage's training recipe (its `hyperparameters_sha256`) hashes only the keys
 its TOML writes, so a default left implicit could later change without moving
@@ -109,8 +108,8 @@ pass all four, since an override without a stage prefix applies to every stage
 of the run:
 
 ```bash
---override stance.ppo.symmetry=mirror_kl stance.ppo.symmetry_kappa=0.3 \
-  stance.ppo.symmetry_sigma_floor=0.01 stance.ppo.symmetry_mirror_critic=true
+--override hold.ppo.symmetry=mirror_kl hold.ppo.symmetry_kappa=0.3 \
+  hold.ppo.symmetry_sigma_floor=0.01 hold.ppo.symmetry_mirror_critic=true
 ```
 
 They are part of the training recipe, not of the task: the task fingerprint
@@ -122,9 +121,9 @@ trained without the option is refused too, because that checkpoint's
 exploration noise and observation statistics are not mirror-symmetric. So
 turn it on from the first stage of a chain, or start the stage fresh.
 
-## Two T. rex stance options
+## Two T. rex hold options
 
-The same screen tried two reward changes on the T. rex stance, which ship as
+The same screen tried two reward changes on the T. rex hold stage, which ship as
 `[env]` options, also off by default:
 
 ```toml
@@ -139,8 +138,8 @@ leg_home_pose_reference = "settled"   # default "keyframe"
   bonus of up to `lateral_lean_weight` per step, which falls to about 37% of
   that at an offset of `lateral_lean_tolerance_m`. It is paid after the
   stance settle (`stance_width_settle_steps`) while both feet carry load
-  (`foot_terms_min_support_force`). On a stance, which runs no command
-  (`command_mode = "none"`), every step's command is zero. The walk, which
+  (`foot_terms_min_support_force`). On a hold stage, which runs no command
+  (`command_mode = "none"`), every step's command is zero. The locomote stage, which
   follows a live command, leaves it at 0 in its `[env]` and pays it at a
   zero command through its `[commands.stand_weights]` stand block
   (decision D-D62 (2)).
@@ -160,7 +159,7 @@ On, they are part of the task like any other `[env]` setting.
 
 ## What the screen found
 
-In the October 2026 screen, three T. rex stance seeds trained to 6M steps
+In the October 2026 screen, three T. rex hold seeds trained to 6M steps
 with mirror-symmetric training, the lean term and the settled leg target.
 The policies came out symmetric (every joint group's median mirror asymmetry
 under 0.1 degree), did not fall in any of the 120 final evaluation episodes
@@ -168,14 +167,14 @@ and passed the single-heading stance check (`stance_quality/v2`) on two of the
 three seeds; the stage's six-heading certificate was not run. They did not
 pass the screen's stricter criteria for the foot's front-to-back pressure and
 for robustness to action noise, so no stage enabled the options then. They were
-kept as tested building blocks for later stance and walking experiments, and
+kept as tested building blocks for later hold and walking experiments, and
 for other species once they have a map.
 
-## The committed T. rex stance (the stance-landing decision of 2026-11-06)
+## The committed T. rex hold (the stance-landing decision of 2026-11-06)
 
-Since the maintainer's stance-landing decision of 2026-11-06 the T. rex stance
-stage turns them on, in `configs/tyrannosaurus_rex/anatomical/stance.toml`, as
-part of the r10 "LTSB" stance recipe: mirror-symmetric training with all four
+Since the maintainer's stance-landing decision of 2026-11-06 the T. rex hold
+stage turns them on, in `configs/tyrannosaurus_rex/anatomical/hold.toml`, as
+part of the r10 "LTSB" hold recipe: mirror-symmetric training with all four
 keys above, the lean term and the settled leg target, `leg_home_pose_weight`
 1.0 and `leg_home_pose_tolerance` 0.05, and two more opt-in `[env]` options of
 the T. rex env, a penalty on the front-to-back stagger of the feet
@@ -187,5 +186,5 @@ recipe, trained with the critic's episode phase on (the notebook's
 physics r10. They trained on a branch, so they never count as certified or
 as replicates (`environments/shared/run_exclusions.py`); two new seeds, 44
 and 43, certified it on `main` on 2026-11-08, each clean on all 40
-certificate seeds at every heading. The recovery stage inherits the stance's
+certificate seeds at every heading. The recover stage inherits the hold's
 `[env]` and `[ppo]` tables, so it trains with the options and mirror-KL too.

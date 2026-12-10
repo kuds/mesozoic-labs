@@ -1,8 +1,9 @@
 """The 60 cm Triceratops robot's shared opt-in features, as its stages and recipes turn them on (design record §8.10).
 
 The robot is the one model that opts into the actuation delay (D33), the per-episode physics randomisation (D32, D38,
-D44) and the observation noise (D32, D37): the stance, the walk and every recipe carry one feature block, evaluation
-envs hold the 10 ms delay and leave out the whole-robot draws, and the noise is on in training and evaluation.
+D44) and the observation noise (D32, D37): the hold stage, the locomote stage and every recipe carry one feature
+block, evaluation envs hold the 10 ms delay and leave out the whole-robot draws, and the noise is on in training and
+evaluation.
 """
 
 from __future__ import annotations
@@ -67,7 +68,7 @@ def _recipes() -> list:
 
 def test_every_stage_and_recipe_carries_the_one_feature_block():
     blocks = {}
-    for stage in ("stance", "locomotion"):
+    for stage in ("hold", "locomote"):
         env_kwargs = load_stage_config(MODEL, stage)["env_kwargs"]
         blocks[stage] = _tuples({key: env_kwargs[key] for key in FEATURE_KEYS})
     for path in _recipes():
@@ -77,8 +78,8 @@ def test_every_stage_and_recipe_carries_the_one_feature_block():
     for name, block in blocks.items():
         assert {key: block[key] for key in FEATURE_BLOCK} == FEATURE_BLOCK, name
         assert dict(block["observation_noise_std"]) == NOISE_TABLE, name
-    # The walk's table is written whole (an extends would replace it whole, P12): equal to the stance's.
-    assert blocks["locomotion"]["observation_noise_std"] == blocks["stance"]["observation_noise_std"]
+    # The locomote stage's table is written whole (an extends would replace it whole, P12): equal to the hold stage's.
+    assert blocks["locomote"]["observation_noise_std"] == blocks["hold"]["observation_noise_std"]
 
 
 def test_the_constructor_leaves_every_feature_off():
@@ -96,7 +97,7 @@ def test_the_constructor_leaves_every_feature_off():
 
 
 def test_an_evaluation_env_holds_10_ms_and_a_marked_one_draws_0_to_20():
-    env = build_env(MODEL, "stance")
+    env = build_env(MODEL, "hold")
     try:
         assert env.training_rollouts is False
         for seed in range(3):
@@ -139,7 +140,7 @@ def test_a_behavior_env_draws_0_to_20_when_marked_and_holds_10_when_not():
 def test_the_whole_robot_draws_apply_in_training_only_and_the_per_body_draws_match():
     """For one seed, a training env and an evaluation env draw the same per-body factors; the whole-robot factor and
     the payload apply in the training env alone (D37, D38)."""
-    training, evaluation = build_env(MODEL, "stance"), build_env(MODEL, "stance")
+    training, evaluation = build_env(MODEL, "hold"), build_env(MODEL, "hold")
     try:
         mark_training_rollouts(training, True)
         training.reset(seed=11)
@@ -159,7 +160,7 @@ def test_the_whole_robot_draws_apply_in_training_only_and_the_per_body_draws_mat
 
 
 def test_friction_reaches_the_floor_and_the_four_soles_only():
-    env = build_env(MODEL, "stance")
+    env = build_env(MODEL, "hold")
     try:
         nominal = env.model.geom_friction.copy()
         env.reset(seed=5)
@@ -176,7 +177,7 @@ def test_friction_reaches_the_floor_and_the_four_soles_only():
 
 def _noise_samples(steps: int = 2100):
     """Noisy and clean step observations of an evaluation env (noise on, D37), the statue at its home pose."""
-    env = build_env(MODEL, "stance")
+    env = build_env(MODEL, "hold")
     noisy: list[np.ndarray] = []
     clean: list[np.ndarray] = []
     try:
@@ -242,7 +243,7 @@ def test_both_validators_pass_before_the_first_reset_and_inside_nominal_physics(
     from environments.shared.plant_contract import PlantCompatibilityError
 
     identity = current_plant_identity(MODEL)
-    env = build_env(MODEL, "stance")
+    env = build_env(MODEL, "hold")
     try:
         validate_environment_plant(env, identity, artifact="before the first reset")
         validate_compiled_plant(env.model, identity)
@@ -257,12 +258,12 @@ def test_both_validators_pass_before_the_first_reset_and_inside_nominal_physics(
 
 
 @pytest.mark.parametrize("training", [False, True], ids=["evaluation", "training"])
-@pytest.mark.parametrize("case", ["stance", "walk-cruise", "walk-stand"])
+@pytest.mark.parametrize("case", ["hold", "locomote-cruise", "locomote-stand"])
 def test_the_statue_stands_under_every_feature(case, training):
-    """Zero action, every feature on, 8 seeds of each: the stance, a cruise and a stand episode of the walk, in an
-    evaluation env and a trainer's rollout env (whole-robot draws on), each to the horizon (M4, R14; no weight
-    check, since the plant's mass is drawn)."""
-    stage = "stance" if case == "stance" else "locomotion"
+    """Zero action, every feature on, 8 seeds of each: the hold stage, a cruise and a stand episode of the locomote
+    stage, in an evaluation env and a trainer's rollout env (whole-robot draws on), each to the horizon (M4, R14; no
+    weight check, since the plant's mass is drawn)."""
+    stage = "hold" if case == "hold" else "locomote"
     env = build_env(MODEL, stage)
     try:
         mark_training_rollouts(env, training)
@@ -271,9 +272,9 @@ def test_the_statue_stands_under_every_feature(case, training):
         while stood < 8:
             env.reset(seed=seed)
             seed += 1
-            if case != "stance":
+            if case != "hold":
                 standing = not np.any(env._command)
-                if standing != (case == "walk-stand"):
+                if standing != (case == "locomote-stand"):
                     continue
             for _ in range(env.max_episode_steps):
                 _, _, terminated, truncated, info = env.step(np.zeros(12, dtype=np.float32))

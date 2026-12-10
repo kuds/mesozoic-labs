@@ -252,14 +252,14 @@ def digest(value: Any) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-#: The walk ``[env]`` settings decision D-D62 added after the capture, by (species, embodiment): the stance's
-#: settings of the walk's stand-block terms, each cited ``# stance.toml:N`` in the model's locomotion.toml.
-#: ``read_recipe`` builds a recipe on the walk's ``[env]``, so the pilots of these models inherit them; each term is
-#: at weight 0 in the walk's ``[env]`` and the recipe env runs no stand block, so they move no pilot reward or
-#: trajectory, only the pilot's task digest and those terms' diagnostic info keys.  The replay builds each pilot with
-#: them as at the capture (absent, so at the constructor default), which keeps it a pin on the pipeline's code: its
-#: task digest comparison proves that no other inherited key moved (``test_phase_d_command_plumbing.py`` checks the
-#: keys are exactly the cited ones).
+#: The locomote stage's ``[env]`` settings decision D-D62 added after the capture, by (species, embodiment): the
+#: hold stage's settings of the locomote stage's stand-block terms, each cited ``# hold.toml:N`` in the model's
+#: locomote.toml.  ``read_recipe`` builds a recipe on the locomote stage's ``[env]``, so the pilots of these models
+#: inherit them; each term is at weight 0 in the locomote stage's ``[env]`` and the recipe env runs no stand block,
+#: so they move no pilot reward or trajectory, only the pilot's task digest and those terms' diagnostic info keys.
+#: The replay builds each pilot with them as at the capture (absent, so at the constructor default), which keeps it a
+#: pin on the pipeline's code: its task digest comparison proves that no other inherited key moved
+#: (``test_phase_d_command_plumbing.py`` checks the keys are exactly the cited ones).
 WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
     ("velociraptor_mongoliensis", "anatomical"): ("foot_contact_saturation_force", "leg_home_pose_tolerance"),
     ("tyrannosaurus_rex", "anatomical"): (
@@ -280,8 +280,9 @@ WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
 
 
 def build_pilot_env(species: str, embodiment: str, recipe: str, run_seed: int) -> Any:
-    """The env ``train_behaviors.main`` builds, unwrapped: ``read_recipe`` then ``create_behavior_env``, on the walk
-    ``[env]`` of the capture (:data:`WALK_STAND_SETTINGS_SINCE_CAPTURE` left out unless the recipe states them).
+    """The env ``train_behaviors.main`` builds, unwrapped: ``read_recipe`` then ``create_behavior_env``, on the
+    locomote stage's ``[env]`` of the capture (:data:`WALK_STAND_SETTINGS_SINCE_CAPTURE` left out unless the recipe
+    states them).
 
     Training wraps it in ``Monitor(EpisodeManifestRecorder(...))``; neither wrapper changes a reward, a
     flag or an observation, and ``Monitor`` adds a wall-clock ``episode`` entry to the last step's info.

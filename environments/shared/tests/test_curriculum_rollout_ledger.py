@@ -273,6 +273,7 @@ class TestTheColumnSet:
             ModelId("dibothrosuchus_elaphros", "anatomical"),
             ModelId("velociraptor_mongoliensis", "anatomical"),
             ModelId("brachiosaurus_altithorax", "anatomical"),
+            ModelId("triceratops_horridus", "anatomical"),
             ModelId("triceratops_horridus", "robot"),
         ],
         ids=str,
@@ -300,7 +301,13 @@ class TestTheColumnSet:
             assert touch == []
         assert header == [*TRAIN_LEDGER_FIXED_COLUMNS, *touch]
         assert not [column for column in header if column.endswith("_digit_share")]  # a foot rail's suffix
-        assert len(rows) == 1 and math.isfinite(float(rows[0]["actuator_force_limited_fraction"]))
+        assert len(rows) == 1
+        fraction = float(rows[0]["actuator_force_limited_fraction"])
+        if model_id == ModelId("triceratops_horridus", "anatomical"):
+            # The torque motors are control-limited, without a separate MuJoCo actuator force limiter.
+            assert math.isnan(fraction)
+        else:
+            assert math.isfinite(fraction)
         assert math.isfinite(float(rows[0]["com_fore_aft_mean_m"]))
 
 
@@ -425,7 +432,7 @@ class TestTheFileAndTheResume:
 
 
 def _core_callbacks(tmp_path, monkeypatch, *, model_id, n_envs=4, save_freq=400):
-    """``train_base._build_core_callbacks`` for the T. rex stance (its mkdtemp dirs kept in tmp_path)."""
+    """``train_base._build_core_callbacks`` for the T. rex hold (its mkdtemp dirs kept in tmp_path)."""
     import tempfile
 
     from stable_baselines3.common.callbacks import CheckpointCallback
@@ -451,9 +458,9 @@ def _core_callbacks(tmp_path, monkeypatch, *, model_id, n_envs=4, save_freq=400)
             100,
             save_freq,
             0,
-            load_stage_config(TYRANNOSAURUS_REX, "stance"),
+            load_stage_config(TYRANNOSAURUS_REX, "hold"),
             model_id=model_id,
-            seed=42,  # a reseeded stance's evaluation needs the run's seed (decision D-D80 (3))
+            seed=42,  # a reseeded hold's evaluation needs the run's seed (decision D-D80 (3))
         )
     finally:
         eval_env.close()

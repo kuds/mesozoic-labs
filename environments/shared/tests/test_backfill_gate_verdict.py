@@ -73,10 +73,10 @@ def _stage_dir(
     evidence: bool = True,
     model_id: ModelId = DIBOTHROSUCHUS_ELAPHROS,
 ) -> Path:
-    """A dibothrosuchus stance directory as a pre-Phase-A run left it: config, handoff pair, evidence.
+    """A dibothrosuchus hold directory as a pre-Phase-A run left it: config, handoff pair, evidence.
 
-    Dibothrosuchus because its stance still declares ``reward_and_length/v1``, the kind ``--gate current``
-    re-judges this evidence under; the velociraptor stance these tests used moved to ``stance_quality/v2``
+    Dibothrosuchus because its hold stage still declares ``reward_and_length/v1``, the kind ``--gate current``
+    re-judges this evidence under; the velociraptor hold stage these tests used moved to ``hold_quality/v2``
     with physics r3 (D-D25), whose arm admits only a report scored on the handoff pair, and to the
     six-heading certificate with the maintainer's decision of 2026-11-06.  *model_id* names another
     model in ``stage_config.json``.
@@ -137,11 +137,14 @@ def _stage_dir(
     return stage_dir
 
 
-#: The trex stance block as it was declared on the day the certified run
+#: The trex hold block as it was declared on the day the certified run
 #: ``20260810_145546`` trained: the rail sat at 1940.0 before commit
-#: 8d26376 moved it to 2100.0 the same day.
+#: 8d26376 moved it to 2100.0 the same day.  Its kind is spelled by its
+#: current name: the run recorded ``stance_quality/v1``, which decision
+#: D-D82 renamed, so that record itself is refused, never judged
+#: (``test_the_certified_run_s_own_record_is_refused_by_the_kind_rename``).
 STANCE_CURRICULUM_AT_1940: dict[str, Any] = {
-    "gate_kind": "stance_quality/v1",
+    "gate_kind": "hold_quality/v1",
     "gate_schema_version": 1,
     "timesteps": 11_000_000,
     "min_full_horizon_fraction": 0.95,
@@ -161,7 +164,7 @@ def _stance_report(curriculum: dict[str, Any], *, mean_reward: float = 1950.0, t
         "species": "tyrannosaurus_rex",
         "embodiment": "anatomical",
         "stage": 1,
-        "gate_kind": "stance_quality/v1",
+        "gate_kind": "hold_quality/v1",
         "episodes": 40,
         "passed": True,
         "failures": [],
@@ -188,8 +191,9 @@ def _stance_report(curriculum: dict[str, Any], *, mean_reward: float = 1950.0, t
 
 
 def _stance_stage_dir(tmp_path: Path, *, recorded: dict[str, Any], report: dict[str, Any]) -> Path:
-    """A trex 01_stance directory as the certified run left it: config, handoff pair, stance report."""
-    stage_dir = tmp_path / "20260810_145546" / "01_stance"
+    """A trex hold directory as the certified run left its ``01_stance`` (config, handoff pair, hold report), under
+    the folder and kind names decision D-D82 gave them (:data:`STANCE_CURRICULUM_AT_1940`)."""
+    stage_dir = tmp_path / "20260810_145546" / "01_hold"
     models = stage_dir / "models"
     models.mkdir(parents=True)
     (models / "robust_best_model.zip").write_bytes(b"policy weights")
@@ -241,7 +245,7 @@ class TestBackfill:
             "dibothrosuchus_elaphros",
             "anatomical",
             1,
-            "stance",
+            "hold",
         )
         assert verdict["gate_kind"] == "reward_and_length/v1" and verdict["gate_schema_version"] == 1
         assert verdict["judged_by"] == BACKFILL_JUDGED_BY
@@ -289,7 +293,7 @@ class TestBackfill:
 
     def test_gate_current_judges_and_digests_the_checkouts_block(self, tmp_path, caplog):
         """``--gate current``: the re-judge-after-a-threshold-edit path.  The verdict is judged
-        under the checkout's dibothrosuchus stance block (whose floors this evidence does not clear)
+        under the checkout's dibothrosuchus hold block (whose floors this evidence does not clear)
         and records THAT gate — not the block the directory trained under."""
         stage_dir = _stage_dir(tmp_path)
         current = load_all_stages(ModelId("dibothrosuchus_elaphros", "anatomical"))[1]["curriculum_kwargs"]
@@ -307,7 +311,7 @@ class TestBackfill:
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(current))
         assert verdict["passed"] is False
         assert any("best model reward 200.00 <" in failure for failure in verdict["failures"])
-        assert "under the checkout's current dibothrosuchus_elaphros/anatomical 'stance' gate" in caplog.text
+        assert "under the checkout's current dibothrosuchus_elaphros/anatomical 'hold' gate" in caplog.text
         # The recorded block on disk is untouched: only the verdict names the gate judged under.
         recorded = json.loads((stage_dir / "stage_config.json").read_text(encoding="utf-8"))["curriculum"]
         assert recorded == RECORDED_CURRICULUM
@@ -364,7 +368,7 @@ class TestBackfill:
 
         with pytest.raises(
             BackfillError,
-            match=r"the recorded 'stance' block cannot be judged: gate_kind 'task_success/v1' was removed with the "
+            match=r"the recorded 'hold' block cannot be judged: gate_kind 'task_success/v1' was removed with the "
             r"hunt nodes \(decision D-D59\)",
         ):
             backfill_gate_verdict(stage_dir)
@@ -382,7 +386,7 @@ class TestBackfill:
         stage_dir = _stage_dir(
             tmp_path,
             curriculum={
-                "gate_kind": "recovery_quality/v1",
+                "gate_kind": "recover_quality/v1",
                 "gate_schema_version": 1,
                 "min_recovery_success_lcb": 0.3,
                 "recovery_t_recover_steps": 100,
@@ -391,7 +395,7 @@ class TestBackfill:
             model_id=ModelId("tyrannosaurus_rex", "anatomical"),
         )
         with pytest.raises(BackfillError, match="never persisted"):
-            backfill_gate_verdict(stage_dir, stage="recovery")
+            backfill_gate_verdict(stage_dir, stage="recover")
         assert read_gate_verdict(stage_dir) is None
 
     def test_an_override_names_the_model_only_of_a_record_that_does_not_name_it_whole(self, tmp_path):
@@ -468,7 +472,7 @@ class TestBackfill:
 
 
 class TestStanceReports:
-    """A stance verdict is read off the report's ``passed`` — the judge re-derives nothing — so the
+    """A hold verdict is read off the report's ``passed`` — the judge re-derives nothing — so the
     report certifies only the thresholds it scored.  The rail moved 1940.0 -> 2100.0 the day the
     certified run trained; a report scored under 1940.0 must never be minted as a pass under 2100.0."""
 
@@ -478,20 +482,37 @@ class TestStanceReports:
         )
         backfill_gate_verdict(stage_dir)
         verdict = read_gate_verdict(stage_dir)
-        assert verdict is not None and verdict["passed"] is True and verdict["gate_kind"] == "stance_quality/v1"
+        assert verdict is not None and verdict["passed"] is True and verdict["gate_kind"] == "hold_quality/v1"
         assert verdict["gate"] == gate_config_view(STANCE_CURRICULUM_AT_1940)
         assert verdict["gate"]["thresholds"]["min_avg_reward"] == 1940.0
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(STANCE_CURRICULUM_AT_1940))
 
+    def test_the_certified_run_s_own_record_is_refused_by_the_kind_rename(self, tmp_path):
+        """The run recorded ``stance_quality/v1`` in ``01_stance``; decision D-D82 renamed the kind to
+        ``hold_quality/v1`` and no reader accepts both names, so that record is refused naming the rename,
+        never judged, and nothing is written."""
+        recorded = {**STANCE_CURRICULUM_AT_1940, "gate_kind": "stance_quality/v1"}
+        report = {**_stance_report(recorded), "gate_kind": "stance_quality/v1"}
+        stage_dir = _stance_stage_dir(tmp_path, recorded=recorded, report=report)
+        stage_dir = stage_dir.rename(stage_dir.with_name("01_stance"))
+        with pytest.raises(BackfillError) as excinfo:
+            backfill_gate_verdict(stage_dir)
+        assert str(excinfo.value) == (
+            "the recorded 'hold' block cannot be judged: gate_kind 'stance_quality/v1' was renamed to "
+            "'hold_quality/v1' (decision D-D82); use 'hold_quality/v1' (no reader accepts both names, so a frozen "
+            "record declaring the old one cannot be re-judged: retrain the stage)"
+        )
+        assert read_gate_verdict(stage_dir) is None
+
     def test_gate_current_refuses_a_report_scored_under_another_gate(self, tmp_path):
-        """The one real-world use of ``--gate current`` on a stance directory: refused, never a false
-        certificate under the moved gate.  Trex stance now declares the six-heading certificate
-        ``stance_quality_heading/v1`` (D-D32; ``stance_quality/v2`` from D-D24), whose arm admits only a
+        """The one real-world use of ``--gate current`` on a hold directory: refused, never a false
+        certificate under the moved gate.  The trex hold stage now declares the six-heading certificate
+        ``hold_quality_heading/v1`` (D-D32; ``hold_quality/v2`` from D-D24), whose arm admits only a
         ``stance_heading_report.json`` the heading code scored on this handoff pair; the directory holds
         none, and a v1 report scored under the 1940 rail (whose 1950 would also fail the current 2260
         rail) is not one under any name."""
         current = load_all_stages(ModelId("tyrannosaurus_rex", "anatomical"))[1]["curriculum_kwargs"]
-        assert current["gate_kind"] == "stance_quality_heading/v1" and current["min_avg_reward"] == 2260.0
+        assert current["gate_kind"] == "hold_quality_heading/v1" and current["min_avg_reward"] == 2260.0
         stage_dir = _stance_stage_dir(
             tmp_path, recorded=STANCE_CURRICULUM_AT_1940, report=_stance_report(STANCE_CURRICULUM_AT_1940)
         )
@@ -505,7 +526,7 @@ class TestStanceReports:
         with pytest.raises(BackfillError) as excinfo:
             backfill_gate_verdict(stage_dir, gate="current", force=True)
         message = str(excinfo.value)
-        assert "cannot back a stance_quality_heading/v1 verdict under the current 'stance' block" in message
+        assert "cannot back a hold_quality_heading/v1 verdict under the current 'hold' block" in message
         # The certificate schema was re-pinned from /v1 to /v2 (decision D-D33).
         assert "not 'mesozoic.stance-heading-report/v2'" in message
         assert "notebook JUDGE branch" in message
@@ -525,7 +546,7 @@ class TestStanceReports:
         from .stance_heading_helpers import heading_report
         from .stance_v2_helpers import stage_record
 
-        heading_dir = tmp_path / "20261010_120000" / "01_stance"
+        heading_dir = tmp_path / "20261010_120000" / "01_hold"
         stage_record(heading_dir, current)
         write_stance_heading_report(heading_dir, heading_report(heading_dir, current))
         backfill_gate_verdict(heading_dir, gate="current")
@@ -536,13 +557,13 @@ class TestStanceReports:
         assert all("mean_reward 1000.0 < 2260.0 (rail)" in failure for failure in verdict["failures"])
 
     def test_gate_current_on_a_v2_stance_refuses_another_gate_and_re_derives_its_own(self, tmp_path, monkeypatch):
-        """``--gate current`` on a stance whose current gate is ``stance_quality/v2``: a v2 report scored under an
+        """``--gate current`` on a hold stage whose current gate is ``hold_quality/v2``: a v2 report scored under an
         older rail is refused, never re-scored; one the v2 code scored under the current block re-derives, so its
         verdict is written -- the FAIL it re-derives to, since its statue-like episodes score 1000 against the rail.
 
-        No committed stance declares v2 since the velociraptor's moved to the six-heading certificate (2026-11-06, as the
-        T-Rex's and the anatomical compsognathus's did with D-D32), so the checkout's current block is the
-        velociraptor's own v2 block under the v2 kind, served the way the checkout would serve it."""
+        No committed hold stage declares v2 since the velociraptor's moved to the six-heading certificate
+        (2026-11-06, as the T-Rex's and the anatomical compsognathus's did with D-D32), so the checkout's current
+        block is the velociraptor's own v2 block under the v2 kind, served the way the checkout would serve it."""
         from environments.shared import config as config_module
         from environments.shared.reporting.stance_report import write_stance_gate_report
 
@@ -550,19 +571,19 @@ class TestStanceReports:
 
         model_id = ModelId("velociraptor_mongoliensis", "anatomical")
         stages = load_all_stages(model_id)
-        current = {**stages[1]["curriculum_kwargs"], "gate_kind": "stance_quality/v2"}
+        current = {**stages[1]["curriculum_kwargs"], "gate_kind": "hold_quality/v2"}
         rail = current["min_avg_reward"]
         assert rail == 1950.0  # 0.60 x the physics-r6 statue (3241.7); 2000 on r5
         served = {**stages, 1: {**stages[1], "curriculum_kwargs": current}}
         monkeypatch.setattr(config_module, "load_all_stages", lambda species: served)
         older = {**current, "min_avg_reward": 900.0}
-        stale_dir = tmp_path / "20261009_120000" / "01_stance"
+        stale_dir = tmp_path / "20261009_120000" / "01_hold"
         stage_record(stale_dir, older, model_id=model_id)
         write_stance_gate_report(stale_dir, v2_report(stale_dir, older, model_id=model_id))
         with pytest.raises(BackfillError) as excinfo:
             backfill_gate_verdict(stale_dir, gate="current", force=True)
         message = str(excinfo.value)
-        assert "cannot back a stance_quality/v2 verdict under the current 'stance' block" in message
+        assert "cannot back a hold_quality/v2 verdict under the current 'hold' block" in message
         assert f"min_avg_reward: judged at 900.0, configured {rail} now" in message
         assert "notebook JUDGE branch" in message
         assert read_gate_verdict(stale_dir) is None
@@ -570,7 +591,7 @@ class TestStanceReports:
         backfill_gate_verdict(stale_dir, gate="recorded")
         assert read_gate_verdict(stale_dir)["gate_sha256"] == gate_config_sha256(gate_config_view(older))
 
-        v2_dir = tmp_path / "20261010_120000" / "01_stance"
+        v2_dir = tmp_path / "20261010_120000" / "01_hold"
         stage_record(v2_dir, current, model_id=model_id)
         write_stance_gate_report(v2_dir, v2_report(v2_dir, current, model_id=model_id))
         backfill_gate_verdict(v2_dir, gate="current")
@@ -602,7 +623,7 @@ class TestStanceReports:
     def test_a_judged_block_without_a_complete_stance_gate_is_refused(self, tmp_path):
         recorded = {k: v for k, v in STANCE_CURRICULUM_AT_1940.items() if k != "max_unsupported_duty_ucb"}
         stage_dir = _stance_stage_dir(tmp_path, recorded=recorded, report=_stance_report(STANCE_CURRICULUM_AT_1940))
-        with pytest.raises(BackfillError, match="does not declare a complete stance_quality/v1 gate"):
+        with pytest.raises(BackfillError, match="does not declare a complete hold_quality/v1 gate"):
             backfill_gate_verdict(stage_dir)
         assert read_gate_verdict(stage_dir) is None
 
@@ -638,7 +659,7 @@ class TestCommandLine:
 
 
 class TestStanceV2Reports:
-    """``stance_quality/v2`` (decision D-D23): admitted on the judge's own check, or refused -- never a FAIL written.
+    """``hold_quality/v2`` (decision D-D23): admitted on the judge's own check, or refused -- never a FAIL written.
 
     The v2 report records which code scored it, the full gate view, the
     measurement manifest and the handoff digests, so unlike v1 the tool can
@@ -655,7 +676,7 @@ class TestStanceV2Reports:
 
         from .stance_v2_helpers import stage_record, v2_report
 
-        stage_dir = tmp_path / run / "01_stance"
+        stage_dir = tmp_path / run / "01_hold"
         stage_dir.mkdir(parents=True)
         # The record the stage ran under (its block may differ from the one
         # the report scored), written first so v2_report keeps it.
@@ -670,7 +691,7 @@ class TestStanceV2Reports:
         verdict = read_gate_verdict(stage_dir)
         assert verdict is not None
         assert verdict["passed"] is True and verdict["failures"] == []
-        assert verdict["gate_kind"] == "stance_quality/v2" and verdict["judged_by"] == BACKFILL_JUDGED_BY
+        assert verdict["gate_kind"] == "hold_quality/v2" and verdict["judged_by"] == BACKFILL_JUDGED_BY
         assert verdict["stage_result"]["stance_clean_count"] == 40
         assert verdict["stage_result"]["stance_n_episodes"] == 40
         assert verdict["stage_result"]["stance_clean_fraction"] == 1.0  # what the catalog headlines beside the bound
@@ -746,9 +767,9 @@ class TestStanceV2Reports:
         stage_dir = self._stage(tmp_path)
         path = stage_dir / "stance_gate_report.json"
         report = json.loads(path.read_text(encoding="utf-8"))
-        report["scored_gate_kind"] = "stance_quality/v1"
+        report["scored_gate_kind"] = "hold_quality/v1"
         path.write_text(json.dumps(report), encoding="utf-8")
-        with pytest.raises(BackfillError, match="was scored by 'stance_quality/v1'"):
+        with pytest.raises(BackfillError, match="was scored by 'hold_quality/v1'"):
             backfill_gate_verdict(stage_dir)
 
     @pytest.mark.parametrize(
@@ -798,7 +819,7 @@ class TestStanceHeadingCertificates:
         from .stance_heading_helpers import HEADING_CURRICULUM, heading_report
         from .stance_v2_helpers import stage_record
 
-        stage_dir = tmp_path / run / "01_stance"
+        stage_dir = tmp_path / run / "01_hold"
         stage_dir.mkdir(parents=True)
         stage_record(stage_dir, HEADING_CURRICULUM)
         write_stance_heading_report(stage_dir, heading_report(stage_dir, **report_kwargs))
@@ -811,7 +832,7 @@ class TestStanceHeadingCertificates:
         backfill_gate_verdict(stage_dir)
         verdict = read_gate_verdict(stage_dir)
         assert verdict is not None and verdict["passed"] is True and verdict["judged_by"] == BACKFILL_JUDGED_BY
-        assert verdict["gate_kind"] == "stance_quality_heading/v1"
+        assert verdict["gate_kind"] == "hold_quality_heading/v1"
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(HEADING_CURRICULUM))
         assert verdict["stage_result"]["stance_heading_clean_seeds"] == 40
         assert verdict["stage_result"]["stance_heading_n_seeds"] == 40
@@ -861,7 +882,7 @@ class TestStanceHeadingCertificates:
         (stage_dir / "models" / "robust_best_model.zip").write_bytes(b"retrained after judging")
         with pytest.raises(BackfillError) as excinfo:
             backfill_gate_verdict(stage_dir)
-        assert "cannot back a stance_quality_heading/v1 verdict" in str(excinfo.value)
+        assert "cannot back a hold_quality_heading/v1 verdict" in str(excinfo.value)
         assert "not the handoff robust_best_model's" in str(excinfo.value)
         assert not (stage_dir / GATE_VERDICT_FILENAME).exists()
 

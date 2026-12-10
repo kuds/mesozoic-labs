@@ -7,7 +7,7 @@
 
 MuJoCo simulations of Mesozoic animals, from walking dinosaurs to swimming cephalopods.
 
-![A simulated Velociraptor holding its balance](results/velociraptor_mongoliensis/anatomical/ppo/stance.gif)
+![A simulated Velociraptor holding its balance](results/velociraptor_mongoliensis/anatomical/ppo/hold.gif)
 
 *Velociraptor balance from a historical, unverified PPO run. It is not evidence for the current model.*
 
@@ -19,15 +19,15 @@ In the training catalog, a *model* pairs a species with an embodiment. An `anato
 proportions and a `robot` model represents a buildable design. Most registered species are dinosaurs. Dibothrosuchus
 is a crocodylomorph, an early relative of crocodiles. Its upright, long-legged posture moves differently from the
 sprawl of a modern crocodile.
-Compsognathus also has a twelve-servo robot model, and Triceratops has only one: the 60 cm four-legged robot its
-build adopted, derived from the build's own MuJoCo model. The models are simplified for research; they are not
+Compsognathus and Triceratops each have anatomical and robot embodiments. The full-size Triceratops trains through
+26 torque controls. Its 60 cm robot uses a separate twelve-servo model derived from the hardware design. The models are simplified for research; they are not
 validated anatomical reconstructions.
 
-The registered environments support behaviors such as stance (standing balance), recovery from pushes and walk. Each behavior
-is a separate policy, judged against its own pass/fail test and published on its own. A behavior that passes its test
-is certified, and later stages start from it, so a certified policy is reused, not trained again. The walk follows a
-live heading-and-speed command and is judged by `command_tracking/v1`, whose bars are provisional (decision D-D62), so
-no walk is certified until they are frozen.
+The registered environments support behaviors such as hold (standing balance), recover (from pushes) and locomote.
+Each behavior is a separate policy, judged against its own pass/fail test and published on its own. A behavior that
+passes its test is certified, and later stages start from it, so a certified policy is reused, not trained again. The
+locomote stage follows a live heading-and-speed command and is judged by `command_tracking/v1`, whose bars are
+provisional (decision D-D62), so no locomote policy is certified until they are frozen.
 
 The goals are locomotion controllers for these bodies, walking that follows a commanded direction and speed, and, in
 the long run, policies that run on real robots. All work so far is in simulation. Hardware transfer is future work,
@@ -51,6 +51,7 @@ and the executable environments; do not edit by hand. -->
 | <a id="compsognathus_longipes-anatomical"></a>**Compsognathus longipes (Anatomical)** | Small Bipedal Theropod | Bipedal | Small-bodied bipedal walking | 51 / 14 | [README](environments/compsognathus_longipes/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#compsognathus_longipes-anatomical) · [model page](https://mesozoiclabs.com/docs/models/compsognathus_longipes/anatomical) |
 | <a id="compsognathus_longipes-robot"></a>**Compsognathus longipes (Robot)** | Twelve-Servo Biped Prototype | Bipedal | Servo-driven bipedal walking with fixed head and tail | 41 / 12 | [README](environments/compsognathus_longipes/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#compsognathus_longipes-robot) · [model page](https://mesozoiclabs.com/docs/models/compsognathus_longipes/robot) |
 | <a id="allosaurus_fragilis-anatomical"></a>**Allosaurus fragilis (Anatomical)** | Jurassic Tridactyl Theropod | Bipedal | Level-ground walk along a commanded heading, over an eight-metre course | 41 / 10 | [README](environments/allosaurus_fragilis/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#allosaurus_fragilis-anatomical) · [model page](https://mesozoiclabs.com/docs/models/allosaurus_fragilis/anatomical) |
+| <a id="triceratops_horridus-anatomical"></a>**Triceratops horridus (Anatomical)** | Full-size three-horned herbivore | Quadrupedal | Weight-bearing stance and commanded walking | 71 / 26 | [README](environments/triceratops_horridus/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) · [model page](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) |
 | <a id="triceratops_horridus-robot"></a>**Triceratops horridus (Robot)** | Twelve-Servo 60 cm Quadruped Prototype | Quadrupedal | Servo-driven quadrupedal walking with the head and tail held | 59 / 12 | [README](environments/triceratops_horridus/README.md) · [catalog entry](docs/SPECIES_CATALOG.md#triceratops_horridus-robot) · [model page](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
 
 The [species catalog](docs/SPECIES_CATALOG.md) holds each model's full entry: specifications, current stages
@@ -62,11 +63,10 @@ reconstruction built from specimen measurements. It stands and walks with a scri
 policy. To watch it on a machine with a display, run `python -m examples.stegosaurus_stenops` from the repository
 root.
 
-The [adult Triceratops anatomical study](examples/triceratops_horridus/README.md) compares the revised body and feet
-with the original design and reports measured balance, footfalls and slip during a free-standing reference walk. It
-stays outside the table; the Triceratops row is the 60 cm robot (`triceratops_horridus/robot`), the first model to
-train with the shared servo delay, per-episode physics randomisation and sensor noise
-([its README](environments/triceratops_horridus/README.md)).
+The full-size adult *Triceratops horridus* walked 24.90 m in 96 s under scripted control. Its anatomical review
+compares the skull, limb proportions and mass with identified specimens and includes matched views and a
+continuous replay with measured foot contacts. Both the adult and the 60 cm robot have training entries in the table. [Adult review and replay](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) ·
+[Adult and robot training environments](environments/triceratops_horridus/README.md)
 
 ### Marine animal examples
 
@@ -135,7 +135,7 @@ In Colab it writes each run to Google Drive by default, under `MyDrive/mesozoic-
 | [`notebooks/google_drive_summary.ipynb`](notebooks/google_drive_summary.ipynb) | Collect and summarize training artifacts from Google Drive. |
 <!-- END GENERATED: NOTEBOOKS -->
 
-On the command line, one command trains a model through its stages, from stance up to walk. Each stage uses the
+On the command line, one command trains a model through its stages, from hold up to locomote. Each stage uses the
 budget and hyperparameters in its stage config. Stages run for millions of steps, so a full run takes hours:
 
 ```bash
@@ -147,7 +147,7 @@ Every model trains through this one entry point. `--species` and `--embodiment` 
 `--species compsognathus_longipes --embodiment robot`. Running `python -m environments.shared.train` without them
 prints every model's IDs. The [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers
 stopping at one behavior (`--target`), reusing certified stages from an earlier run (`--trunk-from`), retraining a
-stage, the recovery stage and the notebook's settings.
+stage, the recover stage and the notebook's settings.
 
 ## Repository layout
 
@@ -168,7 +168,7 @@ Start with the guides on [mesozoiclabs.com](https://mesozoiclabs.com) and the ge
 | To… | Read |
 |---|---|
 | Install, view a model, train, evaluate and override hyperparameters step by step | [Installation](https://mesozoiclabs.com/docs/getting-started/installation) and [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) |
-| Train stance, recovery and walk, reuse certified stages across runs and read a run directory; the training command's flags and the notebook's settings | [Behavior recipes](https://mesozoiclabs.com/docs/training/recipes) |
+| Train hold, recover and locomote, reuse certified stages across runs and read a run directory; the training command's flags and the notebook's settings | [Behavior recipes](https://mesozoiclabs.com/docs/training/recipes) |
 | Tune PPO, SAC and the stage configs | [Training guides](https://mesozoiclabs.com/docs/training/ppo) |
 | Look up a registered model's specifications, stages, pass/fail tests and published run summaries | [Species catalog](docs/SPECIES_CATALOG.md) and [model pages](#species) |
 | Watch the cephalopod experiments or add a new sea animal | [Marine animal examples](#marine-animal-examples) and [contributor guide](CONTRIBUTING.md#adding-a-marine-reference) |

@@ -54,7 +54,7 @@ def test_the_knobs_are_keyword_only_and_required(colab):
 
 @pytest.mark.parametrize("auto,released", [(True, ["flush", "sleep 5", "unassign"]), (False, [])])
 def test_halt_releases_the_runtime_then_raises_the_reason(colab, auto, released):
-    reason = "recovery failed its curriculum gate: success rate below the rail."
+    reason = "recover failed its curriculum gate: success rate below the rail."
     with pytest.raises(RuntimeError) as excinfo:
         halt(reason, in_colab=True, auto=auto, flush_drive=True)
     assert str(excinfo.value) == reason

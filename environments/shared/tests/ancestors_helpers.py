@@ -22,7 +22,7 @@ from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE, TASK_FING
 
 from .reporting_helpers import make_plant_identity
 
-#: The task digest the trunk fixture's stance node was judged under; the
+#: The task digest the trunk fixture's hold node was judged under; the
 #: curriculum tests derive the same digest for stage 1 so reuse can match.
 STANCE_TASK = "sha256:" + "1" * 64
 OTHER_TASK = "sha256:" + "2" * 64
@@ -31,12 +31,12 @@ JUDGED_BY = "reporting.stage_artifacts.generate_stage_artifacts"
 #: The model every trunk fixture is stamped with unless a test passes another.
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
-#: The ``[curriculum]`` block the trunk fixture's stance node records and is
+#: The ``[curriculum]`` block the trunk fixture's hold node records and is
 #: judged under, and the CURRENT block ``_find`` compares it against (rule
-#: 7): the gate keys of ``stance_quality/v1`` plus a few keys that are not
+#: 7): the gate keys of ``hold_quality/v1`` plus a few keys that are not
 #: the gate (schedule and collapse), which must never enter the digest.
 STANCE_CURRICULUM: "dict[str, Any]" = {
-    "gate_kind": "stance_quality/v1",
+    "gate_kind": "hold_quality/v1",
     "gate_schema_version": 1,
     "timesteps": 11_000_000,
     "min_full_horizon_fraction": 0.95,
@@ -48,10 +48,10 @@ STANCE_CURRICULUM: "dict[str, Any]" = {
     "required_consecutive": 3,
     "collapse_patience": 10,
 }
-#: The locomotion child's block: an unregistered kind (the fixture's, not a
+#: The locomote child's block: an unregistered kind (the fixture's, not a
 #: real one), which the view projects through every known threshold key.
 LOCOMOTION_CURRICULUM: "dict[str, Any]" = {
-    "gate_kind": "locomotion/v1",
+    "gate_kind": "locomote/v1",
     "gate_schema_version": 1,
     "timesteps": 8_000_000,
     "min_avg_reward": 100.0,
@@ -79,9 +79,9 @@ def trunk_plant():
 def build_trunk_run(
     run_dir: Path,
     *,
-    stage_dirname: str = "01_stance",
+    stage_dirname: str = "01_hold",
     stage: "int | str" = 1,
-    stage_id: str = "stance",
+    stage_id: str = "hold",
     task_sha256: str = STANCE_TASK,
     handoff: str = "robust_best_model",
     plant=None,
@@ -165,7 +165,7 @@ def build_trunk_run(
             model_id=model_id,
             stage=stage,
             stage_id=stage_id,
-            gate_kind=curriculum.get("gate_kind", "stance_quality/v1"),
+            gate_kind=curriculum.get("gate_kind", "hold_quality/v1"),
             gate_schema_version=curriculum.get("gate_schema_version", 1),
             passed=passed,
             failures=[] if passed else ["unsupported_duty_ucb 0.2153 > 0.0200"],
@@ -190,11 +190,11 @@ def strip_gate_record(stage_dir: Path) -> Path:
 def build_chained_trunk(
     run_dir: Path, *, parent_sha256: "str | None" = None, **locomotion_overrides
 ) -> tuple[Path, str]:
-    """A stance root plus a locomotion child that recorded entering from it.
+    """A hold root plus a locomote child that recorded entering from it.
 
-    Returns the locomotion stage directory and the stance handoff's digest —
+    Returns the locomote stage directory and the hold handoff's digest —
     the ``parent_checkpoint_sha256`` the child recorded unless
-    *parent_sha256* overrides it (a child trained from some OTHER stance).
+    *parent_sha256* overrides it (a child trained from some OTHER hold).
     """
     stance_dir = build_trunk_run(run_dir)
     stance_sha256 = sha256_file(stance_dir / "models" / "robust_best_model.zip")
@@ -205,9 +205,9 @@ def build_chained_trunk(
         "parent_task_sha256": STANCE_TASK,
     }
     kwargs: dict[str, Any] = dict(
-        stage_dirname="03_locomotion",
+        stage_dirname="03_locomote",
         stage=2,
-        stage_id="locomotion",
+        stage_id="locomote",
         task_sha256=LOCOMOTION_TASK,
         curriculum=LOCOMOTION_CURRICULUM,
         lineage=lineage,

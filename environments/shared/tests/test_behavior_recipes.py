@@ -83,7 +83,7 @@ def test_recipe_resolves_its_own_locomotion_parent_and_valid_task(model_id, beha
         sections.add("terrain_sampler")
     assert set(recipe) == sections
     assert ModelId.from_record(recipe["behavior"]) == model_id
-    assert recipe["behavior"]["parent"] == "locomotion"
+    assert recipe["behavior"]["parent"] == "locomote"
     assert recipe["behavior"]["timesteps"] > 0
     assert recipe["behavior"]["name"]
     parent = load_stage_manifest(model_id).resolve(recipe["behavior"]["parent"])
@@ -202,7 +202,7 @@ def test_terrain_scale_fits_the_actual_animal_and_25_second_course(model_id):
     )
     recipe = _recipe(model_id, "combined_mixed_terrain")
     terrain = _terrain(recipe)
-    # The control step as the recipe runs it: the frame_skip read_recipe resolves (the walk's [env] under the
+    # The control step as the recipe runs it: the frame_skip read_recipe resolves (the locomote stage's [env] under the
     # recipe's), else the class default, at the model's own physics step.
     frame_skip = _resolved_frame_skip(model_id, "combined_mixed_terrain")
     duration = recipe["env"]["max_episode_steps"] * frame_skip * model.opt.timestep
@@ -232,7 +232,7 @@ def test_mixed_recipe_repeats_exactly_but_varies_between_runs_and_episodes(model
 # Every bad-recipe case sits under a valid [behavior] header: since consolidation PR-6 a recipe without one is
 # refused for that reason alone, which would let every case below pass without testing its named defect.
 _BEHAVIOR_HEADER = (
-    '[behavior]\nspecies = "tyrannosaurus_rex"\nembodiment = "anatomical"\nname = "bad"\nparent = "locomotion"\n'
+    '[behavior]\nspecies = "tyrannosaurus_rex"\nembodiment = "anatomical"\nname = "bad"\nparent = "locomote"\n'
 )
 
 
@@ -264,22 +264,26 @@ def test_bad_recipe_refuses_before_environment_or_policy_loading(tmp_path, conte
         read_recipe(path, TYRANNOSAURUS_REX)
 
 
-def test_a_recipe_parent_naming_a_retired_stage_id_names_its_replacement(tmp_path, monkeypatch):
-    """Decision D-D82 (5): a recipe ``parent`` that is a retired stage id (a synthetic one here; none is
-    retired before the rename) is refused naming the id in use, not as any other parent."""
-    from environments.shared.stage_manifest import RETIRED_STAGE_IDS
+@pytest.mark.parametrize(
+    "retired,message",
+    [
+        ("locomotion", "behavior.parent 'locomotion' was renamed to 'locomote' (decision D-D82); use 'locomote'"),
+        ("stance", "behavior.parent 'stance' was renamed to 'hold' (decision D-D82); use 'hold'"),
+        ("recovery", "behavior.parent 'recovery' was renamed to 'recover' (decision D-D82); use 'recover'"),
+    ],
+)
+def test_a_recipe_parent_naming_a_retired_stage_id_names_its_replacement(tmp_path, retired, message):
+    """Decision D-D82 (5): a recipe ``parent`` that is a retired stage id (each id decision D-D82 retired, the
+    locomote node's ``locomotion`` among them) is refused naming the id in use, not as any other parent."""
     from environments.shared.train_behaviors import read_recipe
 
-    monkeypatch.setitem(RETIRED_STAGE_IDS, "old_locomotion", ("locomotion", "D-T1"))
     path = tmp_path / "retired.toml"
-    path.write_text(_BEHAVIOR_HEADER.replace('parent = "locomotion"', 'parent = "old_locomotion"'))
+    path.write_text(_BEHAVIOR_HEADER.replace('parent = "locomote"', f'parent = "{retired}"'))
     with pytest.raises(ValueError) as excinfo:
         read_recipe(path, TYRANNOSAURUS_REX)
-    assert str(excinfo.value) == (
-        "behavior.parent 'old_locomotion' was renamed to 'locomotion' (decision D-T1); use 'locomotion'"
-    )
-    path.write_text(_BEHAVIOR_HEADER.replace('parent = "locomotion"', 'parent = "x"'))
-    with pytest.raises(ValueError, match="behavior.parent must be locomotion"):
+    assert str(excinfo.value) == message
+    path.write_text(_BEHAVIOR_HEADER.replace('parent = "locomote"', 'parent = "x"'))
+    with pytest.raises(ValueError, match="behavior.parent must be locomote"):
         read_recipe(path, TYRANNOSAURUS_REX)
 
 

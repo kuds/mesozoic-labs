@@ -138,6 +138,16 @@ at walk. The walk follows a live command since D-D62, so the follow nodes, not b
 continuation ([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §4.6), judged by `command_tracking/v1`'s follow
 profile (D-D61).
 
+*Note 2026-12-10 (decision D-D82, outside this sequence):* the behaviors took their role names. The recipe labels
+`stance` and `walk` are `hold` and `locomote` (`recover` is unchanged); the stage ids `stance`, `locomotion` and
+`recovery` are `hold`, `locomote` and `recover`, with their config files, run folders (`01_hold`, `02_recover`,
+`03_locomote`, or `02_locomote` with no recover stage) and `ancestors/<id>/` records; and the gate kinds
+`stance_quality/v1`, `/v2`, `stance_quality_heading/v1` and `recovery_quality/v1` are `hold_quality/v1`, `/v2`,
+`hold_quality_heading/v1` and `recover_quality/v1`. The `command_tracking/v1` profiles `walk` and `follow` keep their
+names. Where this plan names the old ones it records the names of its date; the old names are refused naming the new
+ones, and results saved under them do not resolve. PR-11's goal and workflow consequence, still to be carried out, use
+the new names.
+
 ## 1. Headline
 
 Two bodies of work landed in four days. The recipes program (#528–#539, ~31k
@@ -398,14 +408,14 @@ on all six species, `[ppo]` = the recipe's learning_rate/ent_coef/target_kl,
 the same commands plus terrain_* scalars and `terrain_families`), and
 `difficult_terrain.toml` (commands-free, terrain_* scalars, `terrain_families`;
 the optional diagnostic sibling); `[[stages]]` entries after `behavior` with
-`warm_start_from = "locomotion"` / `"follow_direction"`, `deliverable = true`,
+`warm_start_from = "locomote"` / `"follow_direction"`, `deliverable = true`,
 `recipe = "follow"` / `"terrain"` (the manifest allows a second child of
-locomotion: `parent_of`, stage_manifest.py:232-237; `resolve_behavior` picks the
+locomote: `parent_of`, stage_manifest.py:232-237; `resolve_behavior` picks the
 deepest deliverable per label, 253-262, so `follow` resolves to
 `follow_direction_difficult_terrain`). The 19 per-species scale values
 (`cruise_speed`, three scales, `course_distance`, `max_episode_steps`, 13
 terrain size keys) come from the TOMLs verbatim. D-D5 takes `extends =
-"locomotion"` (~20 lines in `load_stage_config`; no inheritance exists today)
+"locomote"` (~20 lines in `load_stage_config`; no inheritance exists today)
 over self-contained `[env]` blocks like configs/trex/behavior.toml. The nodes
 are non-advancing (no `legacy_number`), so `train_curriculum --target
 follow_direction` refuses them by design (train_base.py:1937-1955) and they run
@@ -419,7 +429,7 @@ config-generator proposal (the generator-script variant is superseded by D-D1),
 and the target half of the cross-cutting trainer finding.
 Breaks: nothing yet (the trainer still reads the 66 files until PR-12). Workflow
 consequence to state: under the manifest a follow/terrain node needs a CERTIFIED
-locomotion ancestor at the Phase C interface (r13 for trex; each other species
+locomote ancestor at the Phase C interface (r13 for trex; each other species
 at its own current `policy_interface_revision` in configs/plant_versions.toml).
 At the time of the assessment none existed; the
 2026-09-17 Drive survey found one for trex (20260914_123816, both nodes reused

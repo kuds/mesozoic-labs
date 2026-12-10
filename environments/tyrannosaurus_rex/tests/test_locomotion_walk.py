@@ -1,9 +1,9 @@
-"""The T. rex walk's stride-averaged tracking (decision D-D64) on the real plant, through the walk gate.
+"""The T. rex locomote stage's stride-averaged tracking (decision D-D64) on the real plant, through its gate.
 
-At a moving command the tracking term, the metrics and the gate read the trailing mean of the walk's
+At a moving command the tracking term, the metrics and the gate read the trailing mean of the locomote stage's
 ``tracking_window_s`` (1.12 s), so the reference walk's within-stride sway, which is not a tracking error, cancels
 over a stride.  Measured on 2026-11-26 (physics r12) with ``roll_command_panel`` and
-``evaluate_command_tracking_gate`` on the walk panel (plan from 3042, 20 cruise and 5 stand episodes):
+``evaluate_command_tracking_gate`` on the locomote panel (plan from 3042, 20 cruise and 5 stand episodes):
 
 - The reference walk (``scripts/reference_walk.py``) under a command matched to its 0.633 m/s (heading offset 0):
   tracking quality after 2 s 0.843 an episode (0.131 per step), in tolerance after the settle 0.888 to 0.953, mean
@@ -44,12 +44,12 @@ from environments.tyrannosaurus_rex.scripts.reference_walk import ReferenceWalk
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 #: The reference walk's measured speed along its heading (its nominal stride over period, 0.66 m / 1.04 s, is 0.635).
 REFERENCE_SPEED = 0.633
-#: The gait module's leg length on this plant (the walk TOML's flight-cap comment).
+#: The gait module's leg length on this plant (the locomote TOML's flight-cap comment).
 LEG_LENGTH_M = 0.917
 
 
 def _walk():
-    return load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    return load_stage_config(TYRANNOSAURUS_REX, "locomote")
 
 
 def _matched(stage):
@@ -63,7 +63,7 @@ def _matched(stage):
 
 
 def _roll(stage, *, cruise, stand, controller):
-    """Roll a reduced walk panel (plan from 3042) and judge it: (rollout, gate result, thresholds)."""
+    """Roll a reduced locomote panel (plan from 3042) and judge it: (rollout, gate result, thresholds)."""
     thresholds = thresholds_from_curriculum(
         {**stage["curriculum_kwargs"], "min_cruise_episodes": cruise, "min_stand_episodes": stand}
     )

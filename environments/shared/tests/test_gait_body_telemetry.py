@@ -448,6 +448,21 @@ EXPECTED = {
         "head": "skull",
         "reasons": set(MARGIN_COLUMNS),
     },
+    ModelId("triceratops_horridus", "anatomical"): {
+        "groups": {"legs": 16, "tail": 6, "neck_head": 4},
+        "tail": {},
+        "stops": 22,
+        "wrench": ("tail_1_yaw", "neck_yaw"),
+        "head": "",
+        "reasons": {
+            *(f"{group}_torque_rms_frac" for group in ("legs", "tail", "neck_head")),
+            *(f"tail_{i}_{axis}_mean_deg" for i in range(1, 4) for axis in ("yaw", "pitch")),
+            *(f"{leg}_{field}" for leg in ("fr", "fl", "rr", "rl") for field in ("slip_m", "slip_speed_max_mps")),
+            *TAIL_CHORD_COLUMNS,
+            *MARGIN_COLUMNS,
+            *HEAD_RATE_COLUMNS,
+        },
+    },
     # The 60 cm robot: twelve leg servos; its neck and tail are passive springs (the build's held servos folded,
     # plant_versions note 25), so no tail or neck-and-head actuator group, no actuated tail hinge and no named head.
     ModelId("triceratops_horridus", "robot"): {
@@ -475,7 +490,7 @@ def test_each_recorded_model_reads_what_it_has_and_says_why_not_the_rest(model_i
     from environments.shared.gait.morphology import Morphology
     from environments.shared.species_registry import env_class
 
-    env = env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    env = env_class(model_id)(**load_stage_config(model_id, "hold")["env_kwargs"])
     try:
         morphology = Morphology.from_env(env.unwrapped, model_id)
         layout = BodyLayout.from_env(env, morphology)
@@ -501,6 +516,9 @@ def test_each_recorded_model_reads_what_it_has_and_says_why_not_the_rest(model_i
         left = data.xmat[morphology.root_body].reshape(3, 3)[:, 1].copy()
         tip = layout.tail_tip_site
         for name, joint in layout.tail_hinges:
+            if joint is None:
+                assert f"{name}_mean_deg" in layout.reasons
+                continue
             data.qpos[:] = home
             data.qpos[model.jnt_qposadr[model.joint(name).id]] += 0.05
             mujoco.mj_kinematics(model, data)
@@ -536,7 +554,7 @@ def _env(model_id):
     from environments.shared.config import load_stage_config
     from environments.shared.species_registry import env_class
 
-    return env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    return env_class(model_id)(**load_stage_config(model_id, "hold")["env_kwargs"])
 
 
 class SubstepReference:
@@ -681,8 +699,11 @@ def test_the_captures_are_mujocos_own_numbers_at_the_same_substep_and_change_no_
     # The sliding speed from efc_vel's tangential rows is the contact points' own, to 1e-12 (elliptic cone).
     slip = np.array([row["slip"] for row in rows]).reshape(steps, substeps, -1)
     assert np.isfinite(slip).any()
-    np.testing.assert_array_equal(np.isnan(trace.leg_slip_speed), np.isnan(slip))
-    np.testing.assert_allclose(trace.leg_slip_speed, slip, rtol=0, atol=1e-12, equal_nan=True)
+    if layout.elliptic:
+        np.testing.assert_array_equal(np.isnan(trace.leg_slip_speed), np.isnan(slip))
+        np.testing.assert_allclose(trace.leg_slip_speed, slip, rtol=0, atol=1e-12, equal_nan=True)
+    else:
+        assert trace.leg_slip_speed is None
     limit = np.array([row["limit"] for row in rows]).reshape(steps, substeps, -1)
     np.testing.assert_allclose(trace.joint_limit_torque, limit, rtol=0, atol=1e-9)
     boundary = [row for row in rows if "momentum" in row]
@@ -702,7 +723,7 @@ def test_the_captures_are_mujocos_own_numbers_at_the_same_substep_and_change_no_
             assert value == "" or math.isnan(value), column
         elif not isinstance(value, str) and not column.endswith("_slip_speed_max_mps"):
             assert math.isfinite(value), column  # (a foot never loaded in the window has no top slip speed)
-    assert any(math.isfinite(out[f"{label}_slip_speed_max_mps"]) for label in layout.labels)
+    assert any(math.isfinite(out[f"{label}_slip_speed_max_mps"]) for label in layout.labels) == layout.elliptic
 
 
 @pytest.mark.parametrize("side", ["lower", "upper"])

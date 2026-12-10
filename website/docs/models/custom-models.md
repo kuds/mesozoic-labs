@@ -137,49 +137,51 @@ children. The committed Velociraptor manifest is the two-node template:
 schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]                       # quiet stance; gate reward-cleared by the statue (plan §4.8)
-id = "stance"
-config = "stance.toml"
+id = "hold"
+config = "hold.toml"
 legacy_number = 1
-recipe = "stance"
+recipe = "hold"
 deliverable = true
 
 [[stages]]
-id = "locomotion"
-config = "locomotion.toml"
+id = "locomote"
+config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "stance"
-recipe = "walk"
+warm_start_from = "hold"
+recipe = "locomote"
 deliverable = true
 ```
 
-Per entry: `id` must match `^[a-z][a-z0-9_]*$` (`stance`, `recovery`,
-`locomotion` and `behavior` are reserved, and a numbered reserved id must
-declare its `legacy_number`); `config` is the stage TOML filename;
-`legacy_number` is one of the historical numbers (1 for `stance`, 2 for
-`locomotion`; 3, the removed hunt's `behavior`, stays reserved), absent on an
+Per entry: `id` must match `^[a-z][a-z0-9_]*$` (`hold`, `recover`,
+`locomote` and `behavior` are reserved; `stance`, `recovery` and `locomotion`,
+their ids until decision D-D82, are refused naming the new ones; and a numbered reserved
+id must declare its `legacy_number`); `config` is the stage TOML filename;
+`legacy_number` is one of the historical numbers (1 for `hold`, 2 for
+`locomote`; 3, the removed hunt's `behavior`, stays reserved), absent on an
 id-only stage; `warm_start_from` names an **earlier** entry (a self or forward
 reference is fatal); `deliverable = true` marks every node whose certified
 checkpoint is a published policy (a v2 manifest with no deliverable is fatal);
-and `recipe` is the behavior label (`stance`, `recover`, `walk`), equal
+and `recipe` is the behavior label (`hold`, `recover`, `locomote`), equal
 to a stage id only when it resolves to that stage (a label naming another
-stage's id is fatal). A model with a recovery node uses the three-entry T-Rex
-layout, where `recovery` (recipe `recover`, `warm_start_from = "stance"`, no
-legacy number) sits between stance and locomotion; `stance` labels the stance
-node alone on every model (decisions D-D35 and D-D38). `stand`, the stance
-label until D-D38, is refused at load, naming `stance`, and `hunt`, removed
-with the hunt nodes by decision D-D59, naming `walk`. See [Behavior Recipes](/docs/training/recipes) for how the
+stage's id is fatal). A model with a recover node uses the three-entry T-Rex
+layout, where `recover` (recipe `recover`, `warm_start_from = "hold"`, no
+legacy number) sits between hold and locomote; `hold` labels the hold
+node alone on every model (decisions D-D35, D-D38 and D-D82). `stand`, the hold
+label until D-D38, and `stance`, until D-D82, are refused at load, naming `hold`;
+`walk`, the locomote label until D-D82, naming `locomote`; and `hunt`, removed
+with the hunt nodes by decision D-D59, naming `locomote`. See [Behavior Recipes](/docs/training/recipes) for how the
 manifest drives training and publication.
 
 ## Config Files
 
 Create the TOML configs the manifest names, one per training stage, under
 `configs/<species>/<embodiment>/`, each named by its stage with no number
-(`stance.toml`, `locomotion.toml`, ...). The stance stage's
-`stance.toml`:
+(`hold.toml`, `locomote.toml`, ...). The hold stage's
+`hold.toml`:
 
 ```toml
 [stage]
-name = "stance"
+name = "hold"
 description = "Learn to stand without falling"
 
 [env]
@@ -241,27 +243,27 @@ stating what "success" means for that checkpoint:
 
 ```toml
 [[species.custom_dino.embodiments.anatomical.deliverable_metrics]]
-deliverable = "walk"                 # a recipe label, or a deliverable stage id
+deliverable = "locomote"             # a recipe label, or a deliverable stage id
 backends = ["stable-baselines3"]
 key = "command_tracking"
-label = "Walk command tracking (command_tracking/v1)"
-definition = "The locomotion checkpoint the handoff choice selected clears the command_tracking/v1 walk panel: ..."
+label = "Locomote command tracking (command_tracking/v1)"
+definition = "The locomote checkpoint the handoff choice selected clears the command_tracking/v1 walk-profile panel: ..."
 ```
 
-Every committed walk states its deliverable this way since its node follows a live
+Every committed locomote stage states its deliverable this way since its node follows a live
 command (decision D-D62); `configs/species_manifest.toml` holds the full
-definitions. A walk that is still command-free and gated by
+definitions. A locomote stage that is still command-free and gated by
 `reward_and_length/v1` should say so in its definition instead.
 
 `deliverable` resolves exactly as the training notebook's `BEHAVIOR` knob
-does: a recipe label names its deepest deliverable in manifest order (`"stance"`
-the stance node and `"recover"` the recovery node, so every committed model
+does: a recipe label names its deepest deliverable in manifest order (`"hold"`
+the hold node and `"recover"` the recover node, so every committed model
 names its deliverables by label), and a stage id must be a deliverable. The generator fails
 closed on an unknown deliverable or label, on a backend the model does not
 train, and on two entries for the same stage and backend, and it requires a
 `stable-baselines3` entry for every deliverable the stage manifest declares.
-A stance stage that is still gated by `reward_and_length/v1` should say so in
-its definition rather than claim certified stance quality.
+A hold stage that is still gated by `reward_and_length/v1` should say so in
+its definition rather than claim certified hold quality.
 
 ### Stage videos
 
@@ -269,7 +271,7 @@ its definition rather than claim certified stance quality.
 
 ```toml
 [[species.custom_dino.embodiments.anatomical.stage_videos]]
-stage = "locomotion"                 # the stage id; a legacy integer (2) is an accepted alias
+stage = "locomote"                   # the stage id; a legacy integer (2) is an accepted alias
 path = "website/static/videos/<species>_<embodiment>_ppo_stage2_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
@@ -280,7 +282,7 @@ verification_status = "unverified"
 The id is the spelling that survives renumbering; a legacy integer resolves
 through the stage manifest's `legacy_number` mapping, and naming one stage
 both ways is rejected as a duplicate. A stage without a legacy number
-(`recovery`) is reachable only by id.
+(`recover`) is reachable only by id.
 
 Do not copy observation, action, or compiled-model dimensions into the
 manifest. The generator derives those values from the environment and MJCF,

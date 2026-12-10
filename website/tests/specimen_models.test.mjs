@@ -10,11 +10,12 @@ const modelsDir = new URL('../static/models/', import.meta.url);
 const catalog = JSON.parse(readFileSync(new URL('species.generated.json', dataDir), 'utf8'));
 const dimensions = JSON.parse(readFileSync(new URL('modelDimensions.generated.json', dataDir), 'utf8'));
 const specimenKeys = new Set([
-  ...catalog.models.map(model => `${model.species}-${model.embodiment}`),
+  ...catalog.models.map(model => model.species === 'triceratops_horridus' && model.embodiment === 'anatomical'
+    ? 'triceratops-anatomical'
+    : `${model.species}-${model.embodiment}`),
   'keuppia_levante-robot',
   'nanaimoteuthis_haggarti-anatomical',
   'stegosaurus_stenops-anatomical',
-  'triceratops-anatomical',
   'triceratops-60cm-capsule',
   'triceratops-concept',
 ]);

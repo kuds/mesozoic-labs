@@ -1,17 +1,17 @@
-"""The walk warm-start noise-tolerance scan (``scripts/warm_start_noise_scan.py``): report only.
+"""The locomote stage's warm-start noise-tolerance scan (``scripts/warm_start_noise_scan.py``): report only.
 
 The grid, the stand counts, the answer and the refusals before anything loads
-are pure and run everywhere.  The rollouts use tiny real PPO stance parents
-(:func:`tiny_parent`), saved as a run's stance stage directory holds its
+are pure and run everywhere.  The rollouts use tiny real PPO hold parents
+(:func:`tiny_parent`), saved as a run's hold stage directory holds its
 handoff pair, stamped with the model's current plant identity and with the
-command slice of their statistics at identity, as training saves a stance
+command slice of their statistics at identity, as training saves a hold
 (decision D-D60), so the selector, the loader's plant checks, the warm
-start's policy preparation and the live walk env run as on a real parent.
-Every committed walk is a live command walk (decision D-D62), and the scan
+start's policy preparation and the live locomote env run as on a real parent.
+Every committed locomote stage is a live command stage (decision D-D62), and the scan
 rolls it at the cruise ramp's start.  The smoke runs cover a T. rex, the
 Compsognathus robot (a 0.01 s and a 0.02 s control step, two different
 plants) and a critic-phase, mirror-KL T. rex parent (the kind of the T. rex's
-certified stance) on two seeds, one noise stream and a short horizon.
+certified hold) on two seeds, one noise stream and a short horizon.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ ALL_MODELS = (
     ModelId("brachiosaurus_altithorax", "anatomical"),
     ModelId("dibothrosuchus_elaphros", "anatomical"),
     ModelId("allosaurus_fragilis", "anatomical"),
+    ModelId("triceratops_horridus", "anatomical"),
     ModelId("triceratops_horridus", "robot"),
 )
 #: Walking pilot 3's parent: its largest learned log_std (tail_1_yaw) and its smallest (a knee).
@@ -181,7 +182,7 @@ def test_the_answer_is_the_largest_value_at_which_every_episode_stood():
     assert not answer["edge_above_grid"] and answer["failing_below"] == []
     line = scan.recommendation_line(
         answer,
-        walk_config="configs/x/locomotion.toml",
+        walk_config="configs/x/locomote.toml",
         references={scan.MEAN: _reference(40, 40), scan.OWN: _reference(120, 120)},
     )
     assert "-2 (std 0.135, 120/120)" in line and "-1.875, stood 116/120" in line
@@ -230,7 +231,7 @@ def test_when_no_grid_value_stands_the_line_says_whether_the_mean_action_stood()
 def test_a_shortened_panel_is_named_in_the_line():
     assert scan._protocol_note(seeds=scan.DEFAULT_SEEDS, streams=3, horizon=1000, episode_steps=1000) is None
     note = scan._protocol_note(seeds=(3042, 3043), streams=1, horizon=30, episode_steps=1000)
-    assert note is not None and "2 seeds x 1 stream to 30 of the walk's 1000 steps" in note
+    assert note is not None and "2 seeds x 1 stream to 30 of the locomote stage's 1000 steps" in note
     every = scan.largest_standing([_row(-1.5, 2, 2)])
     assert note in scan.recommendation_line(every, walk_config="c", protocol=note)
 
@@ -270,54 +271,55 @@ def _manifest(directory: Path, body: str) -> StageManifest:
 
 _HEAD = """schema = "mesozoic.stage-manifest/v2"
 [[stages]]
-id = "stance"
-config = "stance.toml"
+id = "hold"
+config = "hold.toml"
 legacy_number = 1
-recipe = "stance"
+recipe = "hold"
 deliverable = true
 [[stages]]
-id = "recovery"
-config = "recovery.toml"
-warm_start_from = "stance"
+id = "recover"
+config = "recover.toml"
+warm_start_from = "hold"
 recipe = "recover"
 deliverable = true
 """
 _NO_WALK = _HEAD
+# Neither child has the id 'locomote': since decision D-D82 the label is that id too, and a label equal to a stage id
+# must resolve to that one stage (decision D-D38), so a manifest giving it to a second child does not load.
 _TWO_WALKS = (
     _HEAD
     + """[[stages]]
-id = "locomotion"
-config = "locomotion.toml"
-legacy_number = 2
-warm_start_from = "stance"
-recipe = "walk"
+id = "cruise"
+config = "cruise.toml"
+warm_start_from = "hold"
+recipe = "locomote"
 deliverable = true
 [[stages]]
 id = "trot"
 config = "trot.toml"
-warm_start_from = "stance"
-recipe = "walk"
+warm_start_from = "hold"
+recipe = "locomote"
 deliverable = true
 """
 )
 _UNLABELLED_LOCOMOTION = (
     _HEAD
     + """[[stages]]
-id = "locomotion"
-config = "locomotion.toml"
+id = "locomote"
+config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "stance"
+warm_start_from = "hold"
 deliverable = true
 """
 )
 _WALK_FROM_RECOVERY = (
     _HEAD
     + """[[stages]]
-id = "locomotion"
-config = "locomotion.toml"
+id = "locomote"
+config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "recovery"
-recipe = "walk"
+warm_start_from = "recover"
+recipe = "locomote"
 deliverable = true
 """
 )
@@ -326,42 +328,43 @@ deliverable = true
 @pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
 def test_every_model_walks_from_its_stance_into_locomotion(model_id):
     manifest = load_stage_manifest(model_id)
-    assert scan.resolve_walk_stage(manifest, "stance").id == "locomotion"
+    assert scan.resolve_walk_stage(manifest, "hold").id == "locomote"
     parent, walk = scan.resolve_stages(manifest, parent=None, walk_stage=None)
-    assert (parent.id, walk.id) == ("stance", "locomotion")
+    assert (parent.id, walk.id) == ("hold", "locomote")
 
 
 def test_a_model_with_no_walk_stage_is_refused(tmp_path):
     manifest = _manifest(tmp_path / "no_walk", _NO_WALK)
-    with pytest.raises(scan.NoiseScanError, match="declares no walk stage that warm-starts from 'stance'"):
-        scan.resolve_walk_stage(manifest, "stance")
+    with pytest.raises(scan.NoiseScanError, match="declares no locomote stage that warm-starts from 'hold'"):
+        scan.resolve_walk_stage(manifest, "hold")
 
 
 def test_two_walk_children_are_refused_and_an_unlabelled_locomotion_child_is_the_walk(tmp_path):
-    with pytest.raises(scan.NoiseScanError, match="more than one walk stage"):
-        scan.resolve_walk_stage(_manifest(tmp_path / "two", _TWO_WALKS), "stance")
-    assert scan.resolve_walk_stage(_manifest(tmp_path / "bare", _UNLABELLED_LOCOMOTION), "stance").id == "locomotion"
+    with pytest.raises(scan.NoiseScanError, match="more than one locomote stage"):
+        scan.resolve_walk_stage(_manifest(tmp_path / "two", _TWO_WALKS), "hold")
+    assert scan.resolve_walk_stage(_manifest(tmp_path / "bare", _UNLABELLED_LOCOMOTION), "hold").id == "locomote"
 
 
 def test_a_named_stage_off_the_parents_edge_is_refused_with_the_way_to_scan_it(tmp_path):
-    # Every committed node warm-starts from the stance, so the edge case is a manifest whose walk follows recovery.
-    assert scan.resolve_walk_stage(load_stage_manifest(TYRANNOSAURUS_REX), "stance", "recovery").id == "recovery"
+    # Every committed node warm-starts from the hold, so the edge case is a manifest whose locomote stage follows
+    # the recover stage.
+    assert scan.resolve_walk_stage(load_stage_manifest(TYRANNOSAURUS_REX), "hold", "recover").id == "recover"
     manifest = _manifest(tmp_path / "from_recovery", _WALK_FROM_RECOVERY)
-    with pytest.raises(scan.NoiseScanError, match="warm-starts from 'recovery', not from 'stance'") as refused:
-        scan.resolve_walk_stage(manifest, "stance", "locomotion")
-    assert "point --stage-dir at a 'recovery' stage directory" in str(refused.value)
-    assert str(refused.value).split("they are")[1].strip(" )") == "['recovery']"
+    with pytest.raises(scan.NoiseScanError, match="warm-starts from 'recover', not from 'hold'") as refused:
+        scan.resolve_walk_stage(manifest, "hold", "locomote")
+    assert "point --stage-dir at a 'recover' stage directory" in str(refused.value)
+    assert str(refused.value).split("they are")[1].strip(" )") == "['recover']"
 
 
 def test_a_model_pair_takes_its_parent_from_the_walk_stages_declared_edge(tmp_path):
     manifest = _manifest(tmp_path / "from_recovery", _WALK_FROM_RECOVERY)
-    parent, walk = scan.resolve_stages(manifest, parent=None, walk_stage="locomotion")
-    assert (parent.id, walk.id) == ("recovery", "locomotion")
-    # Without --walk-stage the parent is the stance, whose children hold no walk here.
-    with pytest.raises(scan.NoiseScanError, match="declares no walk stage"):
+    parent, walk = scan.resolve_stages(manifest, parent=None, walk_stage="locomote")
+    assert (parent.id, walk.id) == ("recover", "locomote")
+    # Without --walk-stage the parent is the hold, none of whose children is a locomote stage here.
+    with pytest.raises(scan.NoiseScanError, match="declares no locomote stage"):
         scan.resolve_stages(manifest, parent=None, walk_stage=None)
-    with pytest.raises(scan.NoiseScanError, match="'stance' is a root.*\\['recovery', 'locomotion'\\]"):
-        scan.resolve_stages(manifest, parent=None, walk_stage="stance")
+    with pytest.raises(scan.NoiseScanError, match="'hold' is a root.*\\['recover', 'locomote'\\]"):
+        scan.resolve_stages(manifest, parent=None, walk_stage="hold")
 
 
 def test_the_command_line_refuses_a_model_with_no_walk_stage_before_loading_anything(tmp_path, monkeypatch):
@@ -370,7 +373,7 @@ def test_the_command_line_refuses_a_model_with_no_walk_stage_before_loading_anyt
     configs = tmp_path / "configs"
     _manifest(TYRANNOSAURUS_REX.path(configs), _NO_WALK)
     monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
-    with pytest.raises(SystemExit, match="declares no walk stage"):
+    with pytest.raises(SystemExit, match="declares no locomote stage"):
         scan.main(
             [
                 *TYRANNOSAURUS_REX_ARGS,
@@ -383,16 +386,16 @@ def test_the_command_line_refuses_a_model_with_no_walk_stage_before_loading_anyt
 
 def test_an_out_dir_inside_a_run_or_the_parents_stage_directory_is_refused_before_loading(tmp_path):
     run = tmp_path / "run"
-    models = run / "01_stance" / "models"
+    models = run / "01_hold" / "models"
     models.mkdir(parents=True)
     pair = ["--model", str(models / "robust_best_model.zip")]
     pair += ["--vecnorm", str(models / "robust_best_model_vecnorm.pkl")]
     with pytest.raises(SystemExit, match="inside the stage directory"):
-        scan.main([*TYRANNOSAURUS_REX_ARGS, *pair, "--out-dir", str(run / "01_stance" / "scan")])
+        scan.main([*TYRANNOSAURUS_REX_ARGS, *pair, "--out-dir", str(run / "01_hold" / "scan")])
     (run / "provenance.json").write_text("{}", encoding="utf-8")
     with pytest.raises(SystemExit, match="inside the run directory"):
         scan.main([*TYRANNOSAURUS_REX_ARGS, *pair, "--out-dir", str(run / "reports" / "scan")])
-    assert not (run / "reports").exists() and not (run / "01_stance" / "scan").exists()
+    assert not (run / "reports").exists() and not (run / "01_hold" / "scan").exists()
 
 
 def test_an_out_dir_holding_an_earlier_scan_is_refused_before_loading(tmp_path):
@@ -406,11 +409,11 @@ def test_an_out_dir_holding_an_earlier_scan_is_refused_before_loading(tmp_path):
 
 
 def test_a_stage_directory_without_a_handoff_pair_is_refused(tmp_path):
-    (tmp_path / "01_stance" / "models").mkdir(parents=True)
-    (tmp_path / "01_stance" / "models" / "robust_best_model.zip").write_bytes(b"")
+    (tmp_path / "01_hold" / "models").mkdir(parents=True)
+    (tmp_path / "01_hold" / "models" / "robust_best_model.zip").write_bytes(b"")
     with pytest.raises(SystemExit, match="holds no complete handoff pair"):
         scan.main(
-            [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", str(tmp_path / "01_stance"), "--out-dir", str(tmp_path / "out")]
+            [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", str(tmp_path / "01_hold"), "--out-dir", str(tmp_path / "out")]
         )
 
 
@@ -462,18 +465,18 @@ def test_a_checkpoint_stem_resolves_to_its_zip(tmp_path):
 
 def test_a_horizon_beyond_the_walks_episode_is_refused(tmp_path):
     pair = ["--model", str(tmp_path / "missing.zip"), "--vecnorm", str(tmp_path / "missing.pkl")]
-    with pytest.raises(SystemExit, match="--horizon 1001 is longer than .*locomotion.toml's episode \\(1000 steps\\)"):
+    with pytest.raises(SystemExit, match="--horizon 1001 is longer than .*locomote.toml's episode \\(1000 steps\\)"):
         scan.main([*TYRANNOSAURUS_REX_ARGS, *pair, "--horizon", "1001", "--out-dir", str(tmp_path / "out")])
 
 
 @pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
 def test_every_committed_walk_starts_at_its_cruise_ramps_start_with_no_reward_ramp(model_id):
-    """Training's step 0 of a fresh walk: the workers draw from the cruise ramp's start, and no reward weight ramps
-    (a live stage builds no forward-velocity ramp; its [curriculum] refuses ramp_start_value)."""
+    """Training's step 0 of a fresh locomote run: the workers draw from the cruise ramp's start, and no reward weight
+    ramps (a live stage builds no forward-velocity ramp; its [curriculum] refuses ramp_start_value)."""
     pytest.importorskip("stable_baselines3")
     from environments.shared.config import load_stage_config
 
-    config = load_stage_config(model_id, "locomotion")
+    config = load_stage_config(model_id, "locomote")
     declared = config["env_kwargs"]["command_config"]
     command, record = scan.warm_start_command(config, load_path=None)
     assert command == declared.ramped(declared.cruise_ramp_start_fraction)
@@ -488,7 +491,7 @@ def test_every_committed_walk_starts_at_its_cruise_ramps_start_with_no_reward_ra
     assert record["speed_range_mps"] == pytest.approx([0.25 * speed for speed in declared.speed_range])
     assert record["declared_cruise_speed_mps"] == declared.cruise_speed
     assert record["stop_probability"] == declared.stop_probability
-    assert scan.warm_start_reward_weights(config, parent_id="stance", load_path="parent.zip") == {}
+    assert scan.warm_start_reward_weights(config, parent_id="hold", load_path="parent.zip") == {}
 
 
 def test_a_command_free_stage_draws_no_command_and_keeps_its_reward_ramps():
@@ -497,10 +500,10 @@ def test_a_command_free_stage_draws_no_command_and_keeps_its_reward_ramps():
     pytest.importorskip("stable_baselines3")
     from environments.shared.config import load_stage_config
 
-    recovery = load_stage_config(TYRANNOSAURUS_REX, "recovery")
+    recovery = load_stage_config(TYRANNOSAURUS_REX, "recover")
     assert scan.warm_start_command(recovery, load_path=None) == (None, None)
     walking = {**recovery, "env_kwargs": {**recovery["env_kwargs"], "forward_vel_weight": 2.0}}
-    weights = scan.warm_start_reward_weights(walking, parent_id="stance", load_path="parent.zip")
+    weights = scan.warm_start_reward_weights(walking, parent_id="hold", load_path="parent.zip")
     assert weights == {"forward_vel_weight": 0.1}
 
 
@@ -508,12 +511,12 @@ def test_a_command_free_stage_draws_no_command_and_keeps_its_reward_ramps():
     ("argv", "message"),
     [
         (["--model", "m.zip"], "--model needs --vecnorm"),
-        (["--stage-dir", "01_stance", "--vecnorm", "v.pkl"], "--vecnorm goes with --model"),
-        (["--stage-dir", "01_stance", "--seeds", "3042,x"], "--seeds must be comma-separated whole numbers"),
-        (["--stage-dir", "01_stance", "--seeds", ","], "--seeds names no seed"),
-        (["--stage-dir", "01_stance", "--seeds", "3042,3042"], "--seeds repeats a seed"),
-        (["--stage-dir", "01_stance", "--streams", "0"], "--streams must be at least 1"),
-        (["--stage-dir", "01_stance", "--horizon", "0"], "--horizon must be at least 1"),
+        (["--stage-dir", "01_hold", "--vecnorm", "v.pkl"], "--vecnorm goes with --model"),
+        (["--stage-dir", "01_hold", "--seeds", "3042,x"], "--seeds must be comma-separated whole numbers"),
+        (["--stage-dir", "01_hold", "--seeds", ","], "--seeds names no seed"),
+        (["--stage-dir", "01_hold", "--seeds", "3042,3042"], "--seeds repeats a seed"),
+        (["--stage-dir", "01_hold", "--streams", "0"], "--streams must be at least 1"),
+        (["--stage-dir", "01_hold", "--horizon", "0"], "--horizon must be at least 1"),
     ],
     ids=[
         "model-without-vecnorm",
@@ -560,13 +563,13 @@ def tiny_parent(
     stamp: bool = True,
     command_identity: bool = True,
 ):
-    """A tiny real PPO stance parent, its handoff pair in ``<run_dir>/01_stance/models``, plant-stamped.
+    """A tiny real PPO hold parent, its handoff pair in ``<run_dir>/01_hold/models``, plant-stamped.
 
     Its ``log_std`` differs per actuator (from -3.0 to -2.2), so the parent's own row and the grid's reference
     are not the uniform values the grid writes.  Its statistics hold the command slice at identity, as training
-    saves a stance's (decision D-D60); ``command_identity=False`` leaves the slice where 20 command-free steps
+    saves a hold's (decision D-D60); ``command_identity=False`` leaves the slice where 20 command-free steps
     moved it (variance below 1: statistics saved before the rule).  *critic_phase_mirror_kl* builds it as the
-    T. rex's certified stance was trained: a critic-phase policy and statistics (``CRITIC_PHASE = True``, with
+    T. rex's certified hold was trained: a critic-phase policy and statistics (``CRITIC_PHASE = True``, with
     the checkpoint's phase record) under mirror-KL PPO, with mirror-symmetric ``log_std`` pairs.
     ``stamp=False`` leaves out the plant identity (a pre-contract parent).
     """
@@ -600,11 +603,11 @@ def tiny_parent(
         setattr(model, CRITIC_PHASE_ATTRIBUTE, normalizer.critic_phase.record())
         model = MK.enable_mirror_kl(model, SY.SymmetryConfig(), mirror_map)
     else:
-        env_kwargs = load_stage_config(model_id, "stance")["env_kwargs"]
+        env_kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
         cls = env_class(model_id)
         normalizer = VecNormalize(DummyVecEnv([lambda: cls(**env_kwargs)]))
         model = PPO("MlpPolicy", normalizer, policy_kwargs={"net_arch": [16, 16]}, **kwargs)
-    models = run_dir / "01_stance" / "models"
+    models = run_dir / "01_hold" / "models"
     models.mkdir(parents=True)
     try:
         nu = int(cast(Any, model.action_space).shape[0])
@@ -628,7 +631,7 @@ def tiny_parent(
         normalizer.close()
     learned = np.asarray(np.float32(log_std), dtype=np.float64)
     return TinyParent(
-        run_dir / "01_stance", models / "robust_best_model.zip", models / "robust_best_model_vecnorm.pkl", learned
+        run_dir / "01_hold", models / "robust_best_model.zip", models / "robust_best_model_vecnorm.pkl", learned
     )
 
 
@@ -649,17 +652,18 @@ def tyrannosaurus_rex_critic_phase_parent(tmp_path_factory):
 
 
 def _spec(parent: TinyParent, model_id: ModelId, *, horizon: int, seeds=(3042,), **overrides: Any) -> Any:
-    """The scan's spec for *parent* into the model's walk, as ``_scan`` builds it; *overrides* replace fields."""
+    """The scan's spec for *parent* into the model's locomote stage, as ``_scan`` builds it; *overrides* replace
+    fields."""
     from environments.shared.config import load_stage_config
 
-    config = load_stage_config(model_id, "locomotion")
+    config = load_stage_config(model_id, "locomote")
     command_config, _record = scan.warm_start_command(config, load_path=str(parent.model))
     fields = {
         "model_id": model_id,
         "model_path": str(parent.model),
         "vecnorm_path": str(parent.vecnorm),
-        "walk_stage": "locomotion",
-        "reward_weights": scan.warm_start_reward_weights(config, parent_id="stance", load_path=str(parent.model)),
+        "walk_stage": "locomote",
+        "reward_weights": scan.warm_start_reward_weights(config, parent_id="hold", load_path=str(parent.model)),
         "horizon": horizon,
         "seeds": tuple(seeds),
         "command_config": command_config,
@@ -770,8 +774,8 @@ def test_the_warm_start_policy_is_the_parents_on_zero_commands_and_blind_to_the_
     tyrannosaurus_rex_parent,
 ):
     """As train_base prepares a never-live parent for a live child: the command columns of both first layers are
-    zeroed and proven, so the walk's commands, which the unprepared stance would read through untrained weights,
-    move no action; on a zero command the actions are the parent's own."""
+    zeroed and proven, so the locomote stage's commands, which the unprepared hold would read through untrained
+    weights, move no action; on a zero command the actions are the parent's own."""
     from environments.shared.command_frame import command_slice
     from environments.shared.config import build_env
     from environments.shared.plant_contract import current_plant_identity
@@ -780,7 +784,7 @@ def test_the_warm_start_policy_is_the_parents_on_zero_commands_and_blind_to_the_
     parent = load_trace_policy(
         str(tyrannosaurus_rex_parent.model),
         str(tyrannosaurus_rex_parent.vecnorm),
-        lambda: build_env(TYRANNOSAURUS_REX, "locomotion"),
+        lambda: build_env(TYRANNOSAURUS_REX, "locomote"),
         plant_identity=current_plant_identity(TYRANNOSAURUS_REX),
     )
     context = scan.open_context(_spec(tyrannosaurus_rex_parent, TYRANNOSAURUS_REX, horizon=4))
@@ -802,7 +806,8 @@ def test_the_warm_start_policy_is_the_parents_on_zero_commands_and_blind_to_the_
         prepared_live = scan.action_mean_and_std(model, live)[0]
         assert np.allclose(prepared_live, scan.action_mean_and_std(model, zero)[0], atol=1e-6)
         assert np.allclose(prepared_live, scan.action_mean_and_std(parent.model, zero)[0], atol=1e-6)
-        # Unprepared, the stance acts on the command: the scan would measure a policy the walk never starts from.
+        # Unprepared, the hold acts on the command: the scan would measure a policy the locomote stage never starts
+        # from.
         assert not np.allclose(scan.action_mean_and_std(parent.model, live)[0], prepared_live, atol=1e-6)
     finally:
         context.close()
@@ -812,17 +817,17 @@ def test_the_walk_env_draws_each_seeds_command_at_the_cruise_ramps_start(tyranno
     from environments.shared.config import load_stage_config
     from environments.shared.curriculum.command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 
-    declared = load_stage_config(TYRANNOSAURUS_REX, "locomotion")["env_kwargs"]["command_config"]
+    declared = load_stage_config(TYRANNOSAURUS_REX, "locomote")["env_kwargs"]["command_config"]
     ramped = declared.ramped(declared.cruise_ramp_start_fraction)
     stand, cruise = _first_seed_of(STAND_FAMILY, ramped), _first_seed_of(CRUISE_FAMILY, ramped)
     context = scan.open_context(_spec(tyrannosaurus_rex_parent, TYRANNOSAURUS_REX, horizon=3, seeds=(cruise, stand)))
     try:
         base = context.env.unwrapped
         assert base.command_mode == "heading_and_speed" and base.command_config == ramped
-        # The fingerprinted task is still the declared walk: only the training draw is ramped.
+        # The fingerprinted task is still the declared locomote stage's: only the training draw is ramped.
         assert (
             base.command_manifest()
-            == type(base)(**load_stage_config(TYRANNOSAURUS_REX, "locomotion")["env_kwargs"]).command_manifest()
+            == type(base)(**load_stage_config(TYRANNOSAURUS_REX, "locomote")["env_kwargs"]).command_manifest()
         )
         first, second = scan.roll_setting(context, scan.MEAN, stream=0)
     finally:
@@ -839,8 +844,8 @@ def test_the_walk_env_draws_each_seeds_command_at_the_cruise_ramps_start(tyranno
 
 
 def test_a_critic_phase_parent_loses_its_critics_phase_and_keeps_its_actor(tyrannosaurus_rex_critic_phase_parent):
-    """The walk declares no [ppo] critic_phase, so the warm start drops the critic's phase inputs before the command
-    columns are zeroed, as train_base does; the actor reads the same columns as before."""
+    """The locomote stage declares no [ppo] critic_phase, so the warm start drops the critic's phase inputs before
+    the command columns are zeroed, as train_base does; the actor reads the same columns as before."""
     context = scan.open_context(_spec(tyrannosaurus_rex_critic_phase_parent, TYRANNOSAURUS_REX, horizon=2))
     try:
         dropped = context.preparation["dropped_critic_phase"]
@@ -943,11 +948,11 @@ def test_a_smoke_scan_writes_the_table_and_the_json(
     assert report["schema"] == scan.SCAN_SCHEMA
     assert (report["species"], report["embodiment"]) == (model_id.species, model_id.embodiment)
     assert (report["parent_stage"], report["walk_stage"], report["handoff"]) == (
-        "stance",
-        "locomotion",
+        "hold",
+        "locomote",
         "robust_best_model",
     )
-    assert report["walk_config"] == f"configs/{model_id.species}/{model_id.embodiment}/locomotion.toml"
+    assert report["walk_config"] == f"configs/{model_id.species}/{model_id.embodiment}/locomote.toml"
     assert report["declared_warm_start_log_std"] is None
     assert report["checkpoint_plant_validated"] is True
     assert report["policy"]["policy_class"] == policy_class
@@ -956,9 +961,9 @@ def test_a_smoke_scan_writes_the_table_and_the_json(
     assert report["lift_off_debounce_steps"] == debounce_steps
     assert f"{debounce_steps} control step" in report["definitions"]["lift_offs"]
     assert report["parent"]["log_std"] == pytest.approx(parent.log_std.tolist())
-    # A live walk ramps no reward weight: its commanded speeds start at the cruise ramp's 0.25.
+    # A live locomote stage ramps no reward weight: its commanded speeds start at the cruise ramp's 0.25.
     assert report["reward_weights"] == {}
-    declared = load_stage_config(model_id, "locomotion")["env_kwargs"]["command_config"]
+    declared = load_stage_config(model_id, "locomote")["env_kwargs"]["command_config"]
     command = report["command"]
     assert (command["mode"], command["cruise_ramp"]["ramp_step"], command["cruise_ramp"]["fraction"]) == (
         "heading_and_speed",
@@ -990,7 +995,7 @@ def test_a_smoke_scan_writes_the_table_and_the_json(
     text = (tmp_path / "out" / scan.SCAN_TEXT).read_text(encoding="utf-8")
     assert text in printed and report["recommendation"] in text
     assert "maintainer's decision" in report["recommendation"]
-    assert "a shortened panel: 2 seeds x 1 stream to 12 of the walk's 1000 steps" in report["recommendation"]
+    assert "a shortened panel: 2 seeds x 1 stream to 12 of the locomote stage's 1000 steps" in report["recommendation"]
     assert "mean action, without noise, stood" in report["recommendation"]
     assert (
         "commands: heading_and_speed at the cruise ramp's start (ramp step 0, 0.25 of the end state's speeds)" in text
@@ -1004,14 +1009,14 @@ def test_a_model_pair_given_as_a_stem_with_its_walk_stage_scans_from_the_declare
     stem = str(tyrannosaurus_rex_parent.model)[: -len(".zip")]
     code = scan.main(
         [
-            *TYRANNOSAURUS_REX_ARGS, "--model", stem, "--vecnorm", str(tyrannosaurus_rex_parent.vecnorm), "--walk-stage", "locomotion",
+            *TYRANNOSAURUS_REX_ARGS, "--model", stem, "--vecnorm", str(tyrannosaurus_rex_parent.vecnorm), "--walk-stage", "locomote",
             *SHORT, "--out-dir", str(tmp_path / "out"),
         ]
     )  # fmt: skip
     report = json.loads((tmp_path / "out" / scan.SCAN_JSON).read_text(encoding="utf-8"))
     assert code == 0 and (report["parent_stage"], report["walk_stage"], report["handoff"]) == (
-        "stance",
-        "locomotion",
+        "hold",
+        "locomote",
         None,
     )
     assert report["checkpoint"] == str(tyrannosaurus_rex_parent.model)
@@ -1331,8 +1336,8 @@ def test_a_parent_recording_another_stage_is_refused_as_training_refuses_it(
 
 def test_a_pair_that_changes_on_disk_during_the_scan_is_refused(tyrannosaurus_rex_parent, tmp_path, monkeypatch):
     run = tmp_path / "copied-run"
-    shutil.copytree(tyrannosaurus_rex_parent.stage_dir, run / "01_stance")
-    vecnorm = run / "01_stance" / "models" / "robust_best_model_vecnorm.pkl"
+    shutil.copytree(tyrannosaurus_rex_parent.stage_dir, run / "01_hold")
+    vecnorm = run / "01_hold" / "models" / "robust_best_model_vecnorm.pkl"
     real = scan.run_scan
 
     def touching_run_scan(*args: Any, **kwargs: Any) -> Any:
@@ -1344,7 +1349,7 @@ def test_a_pair_that_changes_on_disk_during_the_scan_is_refused(tyrannosaurus_re
     monkeypatch.setattr(scan, "run_scan", touching_run_scan)
     with pytest.raises(SystemExit, match="the checkpoint pair changed on disk during the scan"):
         scan.main(
-            [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", str(run / "01_stance"), *SHORT, "--out-dir", str(tmp_path / "out")]
+            [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", str(run / "01_hold"), *SHORT, "--out-dir", str(tmp_path / "out")]
         )
     # The progress file the scan wrote is removed with the refusal: those rows measure no one checkpoint.
     assert not any((tmp_path / "out").iterdir())

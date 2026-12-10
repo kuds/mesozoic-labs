@@ -1,0 +1,28 @@
+---
+sidebar_position: 1
+sidebar_label: Anatomical
+---
+
+import SpeciesCatalog from '@site/src/components/SpeciesCatalog';
+import {requireModel} from '@site/src/data/species';
+
+export const MODEL = requireModel('triceratops_horridus', 'anatomical');
+
+# Triceratops horridus (Anatomical)
+
+The 5,936 kg adult measures 7.13 m from beak to tail in the neutral pose. Its 26 joint motors apply torques. The reference controller walked it 24.90 m in 96 seconds. That trial used a scripted controller, and its replay shows the measured contacts under all four feet. [Anatomical review, trial results and replay](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)
+
+<SpeciesCatalog species={MODEL} />
+
+## Training the adult
+
+In the SB3 notebook choose `SPECIES = "triceratops_horridus"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. Select PPO or SAC with `ALGORITHM`. For a later locomote session select `BEHAVIOR = "locomote"` and reuse a certified adult hold through `TRUNK_FROM`. The locomote stage draws a forward cruise speed of 0.13–0.26 m/s and a heading within 0.26 radians of the starting direction. About 15% of episodes ask the animal to stand still. [Training notebook](https://github.com/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) · [Adult configuration](https://github.com/kuds/mesozoic-labs/tree/main/configs/triceratops_horridus/anatomical)
+
+From the repository root, the same adult hold stage can train through the CLI.
+
+```bash
+pip install -e ".[train]"
+python -m environments.shared.train --species triceratops_horridus --embodiment anatomical train --stage 1 --algorithm ppo
+```
+
+The 60 cm, twelve-servo hardware model trains under the `robot` embodiment and has its own policy checkpoints. [Robot model](/docs/models/triceratops_horridus/robot)

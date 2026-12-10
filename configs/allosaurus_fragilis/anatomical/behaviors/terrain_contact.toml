@@ -5,7 +5,7 @@
 name = "terrain_contact"
 species = "allosaurus_fragilis"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 300000
 
 [commands]

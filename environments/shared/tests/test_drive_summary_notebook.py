@@ -227,7 +227,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
         exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
 
     out = capsys.readouterr().out
-    # Two-stage velociraptor runs and a stance/recovery/locomotion T-Rex run (the hunt stages left with D-D59).
+    # Two-stage velociraptor runs and a hold/recover/locomote T-Rex run (the hunt stages left with D-D59).
     assert "Found 10 stage results across 5 runs/sweeps." in out
     assert "Skipped top-level directories (not a species of the manifest; not read): pre_rename_tree" in out
     assert namespace["SKIPPED_DIRS"] == ["pre_rename_tree"]
@@ -249,12 +249,12 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
                 partial,
                 str(s),
                 f"Stage {s}",
-                str(s != "recovery"),
+                str(s != "recover"),
                 "training",
                 sb3,
                 "canonical-partial",
             )
-            for s in (1, "recovery", 2)
+            for s in (1, "recover", 2)
         ),
         *(
             ("velociraptor_mongoliensis", failed, str(s), f"Stage {s}", "False", "training", sb3, "failed")
@@ -317,6 +317,73 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     assert json.loads(capsys.readouterr().out.split("---\n", 1)[1])["name"] == "Stage 1"
 
 
+#: A T. rex run trained before decision D-D82 renamed its stage ids: its folders, and why each does not resolve.
+PRE_RENAME_FOLDERS = {
+    "01_stance": "folder '01_stance' predates the rename of its stage id, so it does not resolve: 'stance' was "
+    "renamed to 'hold' (decision D-D82); results saved under a retired stage id are not migrated",
+    "02_recovery": "folder '02_recovery' predates the rename of its stage id, so it does not resolve: 'recovery' was "
+    "renamed to 'recover' (decision D-D82); results saved under a retired stage id are not migrated",
+    "03_locomotion": "folder '03_locomotion' predates the rename of its stage id, so it does not resolve: 'locomotion' "
+    "was renamed to 'locomote' (decision D-D82); results saved under a retired stage id are not migrated",
+}
+
+
+@pytest.mark.parametrize("collected_results", [False, True], ids=["folders-only", "with-collected-results"])
+def test_a_pre_rename_run_is_discovered_and_its_retired_folders_are_named_once(
+    tmp_path, monkeypatch, capsys, collected_results
+):
+    """Decision D-D82 (5), (6): a run holding ``01_stance/``, ``02_recovery/`` and ``03_locomotion/`` is found (by
+    those folders when they hold a stage config, else by its ``collected_results.csv``), each folder is explained once
+    in ``RETIRED_STAGE_DIRS`` and in the cell's output, and none is read; ``show_full_config`` refuses a retired stage
+    id and, for a current one, names the folder that predates it."""
+    pytest.importorskip("pandas")  # before cell 5, which pip-installs pandas when the import fails
+
+    def _no_install(command, **kwargs):
+        raise AssertionError(f"a reader cell ran {command}")
+
+    monkeypatch.setattr(subprocess, "check_call", _no_install)
+    logs = tmp_path / "logs"
+    run_path = "ppo/20261101_000000"
+    run = ModelId("tyrannosaurus_rex", "anatomical").path(logs) / run_path
+    for name in PRE_RENAME_FOLDERS:
+        (run / name / "models").mkdir(parents=True)
+        if not collected_results:
+            (run / name / "stage_config.json").write_text(json.dumps({"name": name, "algorithm": "PPO"}), "utf-8")
+    if collected_results:
+        (run / "collected_results.csv").write_text(
+            "stage,stage_name,stage_passed,best_mean_reward\n1,Stance,True,1.0\nrecovery,Recovery,False,2.0\n"
+            "2,Locomotion,False,3.0\n",
+            encoding="utf-8",
+        )
+
+    sources = code_cell_sources(DRIVE_SUMMARY_PATH)
+    namespace = {"LOGS_DIR": logs, "Path": Path, "display": lambda value: None}
+    for index in (cell_index(sources, marker) for marker in READER_CELL_MARKERS):
+        exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
+
+    out = capsys.readouterr().out
+    assert namespace["discover_runs"](run.parent.parent) == ([run], [])
+    assert {record["run_path"]: record["status"] for record in namespace["BUNDLE_AUDITS"].values()} == {
+        run_path: "legacy-unverified"
+    }
+    assert namespace["RETIRED_STAGE_DIRS"] == [(run, message) for message in PRE_RENAME_FOLDERS.values()]
+    assert out.count("Folders named with a retired stage id (decision D-D82; not read):\n") == 1
+    for message in PRE_RENAME_FOLDERS.values():
+        assert out.count(message) == 1
+        assert f"  tyrannosaurus_rex/anatomical/{run_path}: {message}\n" in out
+    assert "Found 0 stage results." in out and namespace["df"].empty
+
+    exec(compile(code_cell(DRIVE_SUMMARY_PATH, "def show_full_config("), "show_full_config", "exec"), namespace)
+    namespace["show_full_config"]("tyrannosaurus_rex", "anatomical", run_path, "recovery")
+    assert capsys.readouterr().out == (
+        f"run {str(run)!r} has no stage 'recovery': 'recovery' was renamed to 'recover' (decision D-D82); "
+        "use 'recover'\n"
+    )
+    for stage, folder in ((1, "01_stance"), ("recover", "02_recovery"), (2, "03_locomotion")):
+        namespace["show_full_config"]("tyrannosaurus_rex", "anatomical", run_path, stage)
+        assert capsys.readouterr().out == PRE_RENAME_FOLDERS[folder] + "\n", stage
+
+
 def test_display_and_export_cells_align_historical_stance_names_without_rewriting_ids(tmp_path, monkeypatch, capsys):
     pd = pytest.importorskip("pandas")
     from environments.shared import reporting
@@ -341,7 +408,9 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
             "best_mean_reward": float(index),
         }
         for model_id in model_ids()
-        for index, (source, name) in enumerate((("training", "balance"), ("training", "stance"), ("sweep", None)))
+        for index, (source, name) in enumerate(
+            (("training", "balance"), ("training", "hold"), ("training", "stance"), ("sweep", None))
+        )
     ]
     frame = pd.DataFrame(rows)
     before = frame.copy(deep=True)
@@ -350,12 +419,16 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
     exec(compile(code_cell(DRIVE_SUMMARY_PATH, "import pandas as pd"), "summary_imports", "exec"), namespace)
     for marker in ("Training runs pivot", "styled =", "Settings vs Outcome", "Combined CSV across all models"):
         exec(compile(code_cell(DRIVE_SUMMARY_PATH, marker), marker, "exec"), namespace)
-    # Both old and new records occupy the same Stance column in each pivot.
-    for pivot in displayed[:2]:
+    # Both old and new records occupy the same Hold column in each pivot: the pre-manifest ``balance`` record and a
+    # ``hold`` row (and the sweep's row with no name). A row recorded as ``stance`` keeps a Stance column of its own
+    # (decision D-D82: a retired id is shown as recorded, never aliased), which only the training pivot has.
+    for pivot, stage_columns in zip(displayed[:2], (["stage1 (Hold)", "stage1 (Stance)"], ["stage1 (Hold)"])):
         assert set(pivot["species"]) == set(labels.values())
-        assert "stage1 (Stance)" in pivot and not any("balance" in column for column in pivot)
+        assert [column for column in pivot if column.startswith("stage1")] == stage_columns
+        assert not any("balance" in column for column in pivot)
     details = displayed[2].data
-    assert set(details["stage_name"]) == {"Stance"}
+    assert set(details["stage_name"]) == {"Hold", "Stance"}
+    assert list(details["stage_name"]) == ["Hold", "Hold", "Stance", "Hold"] * len(model_ids())
     assert set(details["species"]) == set(labels.values())
     output = capsys.readouterr().out
     assert all(label in output for label in labels.values())
@@ -363,7 +436,7 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
     exported = pd.read_csv(tmp_path / "runs_summary.csv")
     assert set(exported["species"]) == set(labels)
     assert set(zip(exported["species"], exported["embodiment"])) == {(m.species, m.embodiment) for m in model_ids()}
-    assert set(exported["stage_name"].dropna()) == {"balance", "stance"}
+    assert set(exported["stage_name"].dropna()) == {"balance", "hold", "stance"}
     # One file per model, in its own directory (decision D-D33).
     for model_id in model_ids():
         assert (model_id.path(tmp_path) / "runs_summary.csv").is_file()

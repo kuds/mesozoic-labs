@@ -16,23 +16,23 @@ The reconstructed French-specimen proportions give a 95 mm femur, 114 mm tibia, 
 
 Training footage recorded before physics r3 documents the earlier anatomy and contact mechanics. Demonstrating a learned behavior on this reconstruction requires training a policy on the current plant (physics r4, whose dynamics are those of r3, and policy interface r7), evaluating it and recording that rollout.
 
-The stance node certifies stance quality, not reward: since physics r2 its gate is `stance_quality/v2`, which judges
+The hold node certifies hold quality, not reward: since physics r2 its gate is `hold_quality/v2`, which judges
 every episode of a 40-episode panel on the floor's force under each foot (no hop or stomp at reset, no long two-foot
 flight or hard landing later, both feet planted, the pad and all three toes of each foot loaded, level pads not stood
-on an edge, no drift, no actuator held at its limit) and certifies the stance when at least 37 of 40 are clean. Since
+on an edge, no drift, no actuator held at its limit) and certifies the hold when at least 37 of 40 are clean. Since
 2026-10-11 (decision D-D32) it is applied at six whole-scene headings, the six-heading certificate
-`stance_quality_heading/v1`: every heading must pass, and at least 37 of the 40 seeds must be clean at all six. A soft, low bounce, or a foot
-that lifts for less than half of a 20 ms control step, can still pass it, so a trained stance is also checked by hand. Since the same revision the leg actions are
+`hold_quality_heading/v1`: every heading must pass, and at least 37 of the 40 seeds must be clean at all six. A soft, low bounce, or a foot
+that lifts for less than half of a 20 ms control step, can still pass it, so a trained hold is also checked by hand. Since the same revision the leg actions are
 softened near the standing pose (a soft-cubic residual that keeps both ends of each joint's range), so the small
 exploration noise PPO starts with no longer topples the standing animal.
 
-**The walk.** Since decision D-D62 the `locomotion` node follows a live command, the first stage that does; the stance and recovery run no command. Each walk episode draws one request at reset and holds it for its whole 20 s: a forward cruise at 0.04-0.08 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (16 weights) pays the stance's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The walk is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet been shown to clear them: the tracking width (0.02 m/s) lies under the estimated lateral sway of a stepping gait on this plant, and no walking controller exists to measure it (decision D-D62 (16)). A moving command is scored on the trailing mean of the last 1.22 s, a stride estimated from the leg length at half the cruise speed (decision D-D64); on a pendulum model of the sway that fits the tolerance for about half of the plausible strides at the home support width, so the risk is only partly relieved. The later follow nodes will widen this distribution as the walk's exact continuation.
+**The locomote stage.** Since decision D-D62 the `locomote` node follows a live command, the first stage that does; the hold and recover stages run no command. Each locomote episode draws one request at reset and holds it for its whole 20 s: a forward cruise at 0.04-0.08 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (16 weights) pays the hold's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The locomote stage is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet been shown to clear them: the tracking width (0.02 m/s) lies under the estimated lateral sway of a stepping gait on this plant, and no walking controller exists to measure it (decision D-D62 (16)). A moving command is scored on the trailing mean of the last 1.22 s, a stride estimated from the leg length at half the cruise speed (decision D-D64); on a pendulum model of the sway that fits the tolerance for about half of the plausible strides at the home support width, so the risk is only partly relieved. The later follow nodes will widen this distribution as the locomote stage's exact continuation.
 
 <SpeciesCatalog species={MODEL} />
 
 ## Training
 
-Set `SPECIES = "compsognathus_longipes"` and `EMBODIMENT = "anatomical"` in the SB3 training notebook. Its manifest (`configs/compsognathus_longipes/anatomical/stages.toml`) declares three nodes, all published deliverables: `stance` (stance), `recovery` (recover, warm-started from stance) and `locomotion` (walk, warm-started from stance). The non-contact target-reach hunt that followed walk was removed by decision D-D59. The notebook trains one behavior a session (decision D-D79): `BEHAVIOR = "stance"`, the default, trains the stance alone, and `BEHAVIOR = "recover"` or `"walk"` trains push recovery or the walk on a certified stance from this run or `TRUNK_FROM`, stopping before it writes anything when no stance can be reused (decision D-D35 for `"recover"`; before it the stance label, then `"stand"`, meant that chain here; since decision D-D38 `"stand"` is refused with a pointer to `"stance"`).
+Set `SPECIES = "compsognathus_longipes"` and `EMBODIMENT = "anatomical"` in the SB3 training notebook. Its manifest (`configs/compsognathus_longipes/anatomical/stages.toml`) declares three nodes, all published deliverables: `hold` (hold), `recover` (recover, warm-started from hold) and `locomote` (locomote, warm-started from hold). The non-contact target-reach hunt that followed the locomote stage was removed by decision D-D59. The notebook trains one behavior a session (decision D-D79): `BEHAVIOR = "hold"`, the default, trains the hold alone, and `BEHAVIOR = "recover"` or `"locomote"` trains push recovery or the locomote stage on a certified hold from this run or `TRUNK_FROM`, stopping before it writes anything when no hold can be reused (decision D-D35 for `"recover"`; before it the hold label, then `"stand"`, meant that chain here; since decision D-D38 `"stand"` is refused, with a pointer to `"hold"` since decision D-D82).
 
 ```bash
 pip install -e ".[train]"
@@ -40,10 +40,10 @@ pip install -e ".[train]"
 # View the model (requires a display; on macOS, use mjpython instead of python)
 python -m environments.compsognathus_longipes.scripts.view_model --embodiment anatomical
 
-# Train the stance node using its current TOML-configured budget
+# Train the hold node using its current TOML-configured budget
 python -m environments.shared.train --species compsognathus_longipes --embodiment anatomical train --stage 1
 
-# The advancing stages in manifest order; reuse an earlier run's certified stance, train walk here
+# The advancing stages in manifest order; reuse an earlier run's certified hold, train locomote here
 python -m environments.shared.train --species compsognathus_longipes --embodiment anatomical \
   curriculum --algorithm ppo --trunk-from logs/<earlier_run> --output-dir logs/<new_run>
 ```

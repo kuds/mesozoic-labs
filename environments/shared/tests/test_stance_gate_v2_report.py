@@ -1,4 +1,4 @@
-"""The ``stance_quality/v2`` report end to end on a real plant: roll, score, write, judge, publish.
+"""The ``hold_quality/v2`` report end to end on a real plant: roll, score, write, judge, publish.
 
 A short floor-truth panel on compsognathus (0.02 s steps, 200 settling
 steps followed by 100 scored steps) under a v2 block at the floor map
@@ -33,7 +33,7 @@ recorder is the real recorder, and the verdict is the real gate:
 * a probe on a v2 stage keeps the v1-shaped report with no recorder, no
   statue panel and no CSV, and the recorder is detached even when the
   rollout raises;
-* on the T. rex, whose stance block declares the pad centre-of-pressure
+* on the T. rex, whose hold block declares the pad centre-of-pressure
   bar, a pad pushed onto its front edge, flat by every other pad bar, fails
   that bar while the statue rolled in the same report reads under it, and
   the judge re-derives the FAIL; on the compsognathus, whose block declares
@@ -71,7 +71,7 @@ from environments.shared.species_registry import env_class as model_env_class
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
 MODEL_ID = ModelId("compsognathus_longipes", "anatomical")
-SETTLE_STEPS = 200  # Give the revised feet the same settling interval as the stance recipe.
+SETTLE_STEPS = 200  # Give the revised feet the same settling interval as the hold recipe.
 HORIZON = SETTLE_STEPS + 100
 EPISODES = 3
 
@@ -431,18 +431,18 @@ def _without_later_metrics(report: dict[str, Any]) -> dict[str, Any]:
 
 # ── the pad's centre of pressure, on the T. rex and the compsognathus (D-D28) ──
 
-#: The species whose stance block declared ``max_sole_cop_fore_aft`` first (0.80, calibrated on its statue).
+#: The species whose hold block declared ``max_sole_cop_fore_aft`` first (0.80, calibrated on its statue).
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 TYRANNOSAURUS_REX_HORIZON = 400
-#: The compsognathus stance declares it too (0.70, on its r2 statue): 200 window steps after its 200-step settle.
+#: The compsognathus hold declares it too (0.70, on its r2 statue): 200 window steps after its 200-step settle.
 COMPSOGNATHUS_LONGIPES_HORIZON = 400
 
 
 def _declared_stage_config(model_id: ModelId, horizon: int) -> dict[str, Any]:
-    """*species*' stance block on a 3-episode panel at a shortened horizon: every bar it declares but the reward
+    """*species*' hold block on a 3-episode panel at a shortened horizon: every bar it declares but the reward
     floor, which is set for its 1000 steps.
 
-    Scored as the yaw-zero ``stance_quality/v2`` panel this file tests: both stances declare the six-heading
+    Scored as the yaw-zero ``hold_quality/v2`` panel this file tests: both holds declare the six-heading
     certificate since D-D32, which classifies each heading's cell under these same bars
     (``test_stance_heading_report.py`` rolls it).
     """
@@ -540,7 +540,7 @@ class TestThePadCentreOfPressure:
     def test_compsognathus_longipes_pads_leaned_onto_their_front_edges_fail_the_bar_alone(
         self, tmp_path, monkeypatch, nu
     ):
-        """Real physics on the compsognathus r3 plant, under its own stance block.
+        """Real physics on the compsognathus r3 plant, under its own hold block.
 
         Both ankle actions, ramped to -0.40 under the soft-cubic map over
         the first 150 steps, lean the animal forward
@@ -602,8 +602,16 @@ class TestTheJudge:
     @pytest.mark.parametrize(
         ("edit", "message"),
         [
-            (lambda r: r.update(scored_gate_kind="stance_quality/v1"), "was scored by 'stance_quality/v1'"),
-            (lambda r: r.update(gate_kind="stance_quality/v1"), "records declared gate_kind 'stance_quality/v1'"),
+            (lambda r: r.update(scored_gate_kind="hold_quality/v1"), "was scored by 'hold_quality/v1'"),
+            (
+                # A report scored under the declared kind's name before decision D-D82: refused naming the rename.
+                lambda r: r.update(scored_gate_kind="stance_quality/v2"),
+                "declares hold_quality/v2 but the hold report was scored by 'stance_quality/v2': gate_kind "
+                "'stance_quality/v2' was renamed to 'hold_quality/v2' (decision D-D82); use 'hold_quality/v2' (no "
+                "reader accepts both names, so a frozen record declaring the old one cannot be re-judged: retrain "
+                "the stage)",
+            ),
+            (lambda r: r.update(gate_kind="hold_quality/v1"), "records declared gate_kind 'hold_quality/v1'"),
             (lambda r: r.update(schema="mesozoic.stance-gate-report/v2"), "has schema"),
             (lambda r: r.update(filter_actions_hz=5.0), "is a probe"),
             (lambda r: r.update(spawn_yaw={"kind": "spawn_yaw/v1", "yaw_deg": 90.0}), "is a probe (spawn_yaw)"),
@@ -630,6 +638,7 @@ class TestTheJudge:
         ],
         ids=[
             "v1-scored",
+            "pre-rename-scored",
             "v1-declared",
             "schema",
             "probe",
@@ -663,7 +672,7 @@ class TestTheJudge:
         passed, failures = evaluate_stage_gate(
             {**CURRICULUM, "min_avg_reward": 1.0}, {"best_model_reward": 1e9}, stage=1, stage_dir=stage_dir
         )
-        assert passed is False and any("no stance gate report was produced" in f for f in failures)
+        assert passed is False and any("no hold gate report was produced" in f for f in failures)
 
     @pytest.mark.parametrize(
         "change", [{"min_all_feet_support": 0.99}, {"settle_steps": 60}, {"max_sole_tilt_deg": 2.0}]
@@ -843,7 +852,7 @@ class TestPublication:
             self._validate(stage_dir, certified_hash="sha256:" + "0" * 64)
         with pytest.raises(ResultBundleError, match="not the certified selected statistics"):
             self._validate(stage_dir, normalization="sha256:" + "0" * 64)
-        with pytest.raises(ResultBundleError, match="publication gate fails stance_quality/v2"):
+        with pytest.raises(ResultBundleError, match="publication gate fails hold_quality/v2"):
             self._validate(stage_dir, min_clean_stance_lcb=0.5)
 
     def test_the_panel_is_bound_to_the_task_the_stage_recorded(self, statue):
@@ -935,13 +944,13 @@ class TestProbesAndHygiene:
         assert panels == [False]  # one panel, unrecorded: no statue roll
         # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump is /v4.
         assert report["schema"] == "mesozoic.stance-gate-report/v4"
-        assert report["scored_gate_kind"] == "stance_quality/v1" and report["gate_kind"] == STANCE_GATE_V2_KIND
+        assert report["scored_gate_kind"] == "hold_quality/v1" and report["gate_kind"] == STANCE_GATE_V2_KIND
         assert "statue" not in report and "measurement" not in report
         written = stance_report.write_stance_gate_report(tmp_path, report)
         assert set(written) == {"stance_gate_report_txt", "stance_gate_report_json"}
         assert not (tmp_path / "stance_panel_selected.csv").exists()
         text = written["stance_gate_report_txt"].read_text(encoding="utf-8")
-        assert "PROBE" in text and "scored the 'stance_quality/v1' criteria" in text
+        assert "PROBE" in text and "scored the 'hold_quality/v1' criteria" in text
         passed, failures = _judge(tmp_path, report)
         assert passed is False
 

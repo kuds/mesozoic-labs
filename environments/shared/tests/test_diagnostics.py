@@ -564,7 +564,7 @@ class TestActionJerkIsNotDiscarded:
 
 
 class TestTheActionJerkRewardKey:
-    """``reward_action_jerk``: the env emits it on every stance stage; it is recorded like every reward term."""
+    """``reward_action_jerk``: the env emits it on every hold stage; it is recorded like every reward term."""
 
     def test_it_is_recorded_from_the_infos_into_the_npz(self, callback, tmp_path):
         assert DiagnosticsCallback.REWARD_KEYS.index("reward_action_jerk") == (
@@ -587,7 +587,7 @@ class TestTheActionJerkRewardKey:
         assert _REWARD_KEY_TO_CONFIG_WEIGHTS["reward_action_jerk"] == ("action_jerk_weight",)
 
 
-#: The T. rex stance options the committed stance pays since the stance-landing decision of 2026-11-06: each reward key
+#: The T. rex hold options the committed hold pays since the stance-landing decision of 2026-11-06: each reward key
 #: and the weight that scales it.
 _STANCE_OPTION_REWARD_KEYS = [
     ("reward_lateral_lean", "lateral_lean_weight"),
@@ -598,7 +598,7 @@ _STANCE_OPTION_REWARD_KEYS = [
 
 class TestTheStanceOptionRewardKeys:
     """The lean, stagger and CoP-band terms: the T. rex env emits each while its weight is above 0, the committed
-    stance pays all three, and each is recorded like every reward term and read with its weight."""
+    hold pays all three, and each is recorded like every reward term and read with its weight."""
 
     @pytest.mark.parametrize(("key", "weight"), _STANCE_OPTION_REWARD_KEYS)
     def test_it_is_recorded_from_the_infos_into_the_npz(self, callback, tmp_path, key, weight):

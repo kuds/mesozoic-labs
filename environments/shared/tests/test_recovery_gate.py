@@ -152,24 +152,24 @@ class TestGateSchemaRegistration:
 
         curriculum = {
             "gate_schema_version": 1,
-            "gate_kind": "recovery_quality/v1",
+            "gate_kind": "recover_quality/v1",
             "min_recovery_success_lcb": 0.70,
             "recovery_t_recover_steps": 100,
             "recovery_dwell_steps": 50,
             "min_eval_episodes": 40,
             "timesteps": 3_000_000,
         }
-        assert validate_gate_config("recovery", curriculum) == "recovery_quality/v1"
+        assert validate_gate_config("recover", curriculum) == "recover_quality/v1"
 
     def test_missing_required_keys_are_fatal(self):
         from environments.shared.curriculum.gate_schema import GateSchemaError, validate_gate_config
 
         with pytest.raises(GateSchemaError, match="missing required"):
             validate_gate_config(
-                "recovery",
+                "recover",
                 {
                     "gate_schema_version": 1,
-                    "gate_kind": "recovery_quality/v1",
+                    "gate_kind": "recover_quality/v1",
                     "min_recovery_success_lcb": 0.70,
                 },
             )
@@ -177,12 +177,14 @@ class TestGateSchemaRegistration:
     def test_recovery_keys_on_a_stance_gate_are_fatal(self):
         from environments.shared.curriculum.gate_schema import GateSchemaError, validate_gate_config
 
-        with pytest.raises(GateSchemaError):
+        with pytest.raises(
+            GateSchemaError, match=r"does not consume threshold field\(s\) \['recovery_t_recover_steps'\]"
+        ):
             validate_gate_config(
                 1,
                 {
                     "gate_schema_version": 1,
-                    "gate_kind": "stance_quality/v1",
+                    "gate_kind": "hold_quality/v1",
                     "min_full_horizon_fraction": 0.95,
                     "max_unsupported_duty": 0.02,
                     "max_unsupported_duty_ucb": 0.02,

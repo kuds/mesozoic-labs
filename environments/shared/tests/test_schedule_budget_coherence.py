@@ -1,12 +1,12 @@
 """Entropy-decay horizons must fit inside their stage budgets.
 
 Incident (2026-08 review §3.4 finding 7; first-runs record
-TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md §6.3): trex recovery.toml mirrored
-stance's ``[ppo]`` verbatim as its warm-start default, so
-``ent_coef_decay_timesteps = 7M`` — a derivation for stance's 11M budget —
+TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md §6.3): trex recover.toml mirrored
+the hold's ``[ppo]`` verbatim as its warm-start default, so
+``ent_coef_decay_timesteps = 7M`` — a derivation for the hold's 11M budget —
 shipped against a 5M stage.  The decay to ``ent_coef_end = 0.0`` therefore
 never completed, and the ``20260821_142144`` pilot trained its entire budget
-at ``ent_coef >= 0.0014``, above the 0.001 floor stance's own derivation
+at ``ent_coef >= 0.0014``, above the 0.001 floor the hold's own derivation
 record calls stand-still-unlearnable — on the stage whose success event is
 quiet stance between pushes.  Nothing tested ``decay <= budget``, so the
 mirror-a-schedule-past-its-budget class could recur in any species' config.
@@ -35,7 +35,7 @@ def test_ent_coef_decay_completes_within_every_committed_stage_budget() -> None:
                 f"{model_id} stage {stage}: ent_coef_decay_timesteps={decay} exceeds "
                 f"timesteps={budget}, so the entropy decay can never complete and the "
                 "stage trains its whole budget above the intended ent_coef_end — the "
-                "recovery-pilot bug this test exists to prevent (2026-08 review §3.4)."
+                "recover-stage pilot bug this test exists to prevent (2026-08 review §3.4)."
             )
     # Never pass vacuously: every species sets both keys on at least one
     # stage today, so a zero count means the loader or the premise broke.

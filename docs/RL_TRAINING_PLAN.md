@@ -32,6 +32,12 @@
 > model has a Stage 3 (`behavior`) any more, and the Brachiosaurus Stage 3
 > `food_reach` trials below (2 and 4) and every Stage 3 gate they name have no
 > task left to run; since D-D62 (2026-11-24) the walk follows a live command.
+>
+> **Update (2026-12-10):** D-D82 renamed the behaviors: `BEHAVIOR = "stance"` and
+> `"walk"` are now `"hold"` and `"locomote"`, the stages `stance`, `locomotion`
+> and `recovery` are `hold`, `locomote` and `recover`, and `"hunt"` is refused
+> naming `"locomote"`. The notes above and the trials below keep the names of
+> their dates.
 
 ---
 
