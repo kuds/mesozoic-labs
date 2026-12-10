@@ -1163,7 +1163,7 @@ robustness, **LOW** = cosmetic / QoL.
   stage and never reads that field. Since decision D-D62 a live-command stage,
   the walk, skips all three readers (the watch,
   `build_baseline_progress_callback`, :206-217; `progress.json`'s
-  `zero_action_reward`, `curriculum/progress_report.py:467-480`; the
+  `zero_action_reward`, `curriculum/progress_report.py:628-641`; the
   gate-progress "zero action" line, `visualization.py:909-919`), but the
   recovery nodes of the T. rex and both Compsognathus models run no command
   and still read the stance statue, so all three compare a pushed recovery
@@ -1420,7 +1420,11 @@ robustness, **LOW** = cosmetic / QoL.
   recovery) now spans 1M (800k) steps and a collapse is caught later, not
   oftener on noise. The 5-evaluation smoothing window, `required_consecutive`
   (a gate key) and the advisory posture-watch counts did not move either.
-  Still open: a per-stage cadence key, and the serial evaluation env.
+  Still open: a per-stage cadence key, and the serial evaluation env. Since
+  2026-12-10 each `gate_progress.npz` row records the evaluation's wall time
+  (`eval_seconds`) and the seconds since the session's training start
+  (`wall_time_s`, which restarts each session), so a run measures its
+  evaluation share instead of estimating it from step counts.
 - **MEDIUM** — **under SAC, `diagnostics.npz` gains a row every few
   transitions and is rewritten whole every minute, and SAC's exploration
   reaches no report (read from the code 2026-11-26).** `DiagnosticsCallback`
@@ -2436,7 +2440,10 @@ robustness, **LOW** = cosmetic / QoL.
   Colab than on the review's 4-core sandbox, for a reason not yet found
   (2026-12-05).** Colab ran the stance at 137-140 steps/s on `15738acc`,
   before the lookup table; the first check is whether the runtime puts a
-  256 x 256 MLP with four environments on the GPU. The notebook's four
+  256 x 256 MLP with four environments on the GPU. Since 2026-12-10 a run
+  answers it: `stage_config.json`'s `run.hardware` records the policy's
+  `device`, and `progress.json`'s `sessions` each session's `device` and
+  `steps_per_s` (environment steps per wall-clock second). The notebook's four
   environments step in one process; subprocess environments give a further
   1.4 times, per the review.
   ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) section 8.3; 2026-12 Triceratops build review: TRAIN-11;
@@ -2844,21 +2851,24 @@ robustness, **LOW** = cosmetic / QoL.
   mostly placeholder pages (about 14 of 20 in the review's quick-test run,
   2026-11-22). `sagittal_leg_dc_pairs` finds no pair on it (its leg joints are
   torque motors, and the function keeps only joints driven by a unit-gear
-  hinge position servo, `eval_diagnostics.py:131-160`, :180-183), so it has no
+  hinge position servo, `eval_diagnostics.py:336-365`, :385-388), so it has no
   leg-DC columns, and its info
   (`environments/allosaurus_fragilis/base_env.py:166-178`) carries none of the
   `heading_alignment`, `pelvis_angular_vel`, `pelvis_yaw_vel` and
   `spin_instability` keys `diagnostics.py:199-209` records. The policy probe's
-  state bank keeps the statue at steps 199 and 599 and three ankle leans at
-  steps 400 and 599, on seeds 3042 and 3043 (`BANK_SPEC`,
-  `policy_probe.py:77-88`); a row whose episode ends first is dropped, and
+  state bank (`BANK_SPEC`, `policy_probe.py:139-154`) holds the statue at
+  steps 199 and 599, three ankle leans of both sides at steps 400 and 599 and,
+  since 2026-12-10, a lean of the left ankles alone and one of the right
+  ankles alone at step 599, on seeds 3042 and 3043. A model without a sagittal
+  ankle pair keeps its statue rows only (:347-349), so the Allosaurus bank
+  holds the four statue rows. A row whose episode ends first is dropped, and
   when none is left `build_state_bank` raises "no bank state could be built"
-  (:285-286). The Allosaurus statue falls within about 90 steps on both seeds,
+  (:390-391). The Allosaurus statue falls within about 90 steps on both seeds,
   on the stance and on the walk (measured 2026-11-26; on the walk in every
   episode, `configs/allosaurus_fragilis/anatomical/locomotion.toml:124-127`),
   so `_on_training_start` logs the failure with its traceback and leaves the
-  bank unset (`policy_probe.py:518-540`), and every later update returns at
-  once (:729-730). `policy_probe.npz` then gets no row: not the bank values,
+  bank unset (`policy_probe.py:681-704`), and every later update returns at
+  once (:919-920). `policy_probe.npz` then gets no row: not the bank values,
   and not the per-update std per actuator, normalizer drift or rollout clip
   share either, which read only the parameters and the rollout buffer, so the
   training-history pages that read it are empty on every Allosaurus node.
@@ -2908,11 +2918,11 @@ robustness, **LOW** = cosmetic / QoL.
   `scripts/observation_ablation_report.py` (:187) take the stage as `type=int,
   choices=(1, 2)`, the legacy numbers of the stance and the locomotion
   (`stage_manifest.resolve_stage_key`, :595-609), and
-  `scripts/episode_trace_report.py` takes an int (:86). On the T. rex and both
+  `scripts/episode_trace_report.py` takes an int (:126). On the T. rex and both
   Compsognathus models the walk is stage 2 but lives in `03_locomotion`, so
   the number a user reads off the run tree names the wrong stage or none, and
   the recovery, which has no number, cannot be named at all. The three build
-  the env from the checkout's stage TOML (`config.build_env`, `config.py:598`)
+  the env from the checkout's stage TOML (`config.build_env`, `config.py:743`)
   and load the checkpoint with `load_sb3_checkpoint` passing no plant identity
   (`action_bound_report.py:118`, `joint_excursion_report.py:67`,
   `observation_ablation_report.py:213`), and nothing reads the checkpoint's
@@ -3473,20 +3483,20 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   Allosaurus node.
   [TRAINING_ARTIFACT_PRESENTATION.md](TRAINING_ARTIFACT_PRESENTATION.md)
   documents each file but has no table of node against file, and:
-  - it names the Allosaurus once, in the rollout-balance paragraph (:938-946),
-    which still says its walk ends on `course_complete`: under the committed
-    live command it does not
+  - it names the Allosaurus once, in the rollout-balance paragraph
+    (:1168-1176), which still says its walk ends on `course_complete`: under
+    the committed live command it does not
     (`environments/allosaurus_fragilis/base_env.py:191-192,219-235`), and the
     `DiagnosticsCallback` docstring repeats it
     (`environments/shared/diagnostics.py:97-100`). Its model lists stop at
-    six: the sagittal-pair keys "exist on all six" (:314-315), though the
+    six: the sagittal-pair keys "exist on all six" (:323-324), though the
     Allosaurus' torque motors are not the "unit-gear hinge position servos"
-    that sentence requires (:312-313); the recorder table and the paragraph
-    after it (:754-770) cover the other six models; and the probe paragraph
-    says a scalar reads NaN when none of its rows remain (:993-999), not that
-    the whole file stays empty, as it does on the Allosaurus (the Allosaurus
-    entry under Infrastructure);
-  - the paragraph after the recorder table (:761-765) says the velociraptor
+    that sentence requires (:321-322); the recorder table and the paragraph
+    after it (:871-887) cover the other six models; and the probe paragraph
+    says a scalar reads NaN when none of its rows remain (:1237-1240), not
+    that the whole file stays empty, as it does on the Allosaurus (the
+    Allosaurus entry under Infrastructure);
+  - the paragraph after the recorder table (:878-882) says the velociraptor
     has "no head-tip site, no neck hinge"; since physics r5 its MJCF has a
     `head_tip` site
     (`environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml:181`)
@@ -3495,7 +3505,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
     gap D-D46 kept, and a recorder would now fill them;
   - the pad paragraphs say no dibothrosuchus foot declares digits (:125-128)
     and that the digit share exists only on the T. rex and the anatomical
-    Compsognathus (:267-268), but the dibothrosuchus' `FOOT_SUPPORT` lists
+    Compsognathus (:274-275), but the dibothrosuchus' `FOOT_SUPPORT` lists
     four digit pads per foot beside the sole
     (`environments/dibothrosuchus_elaphros/anatomical/env.py:24-28`), so every
     foot records `<label>_digit_share`;
@@ -3714,7 +3724,10 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   records no duration: `train_base.train` writes `run.duration_seconds` only
   at the final save, summed over the sessions that reached one
   (`train_base.py:2418-2420`, :2453-2455, :2492; decision D-A15), so a capped
-  segment drops out of `training_summary.txt`'s total. Fix: accept
+  segment drops out of `training_summary.txt`'s total. Since 2026-12-10
+  `progress.json`'s `sessions` keeps a capped session's `wall_clock_s` as of
+  its last write (after its last evaluation), and a resume carries it, but
+  nothing adds it to `run.duration_seconds`. Fix: accept
   `RESUME_STAGE = "auto"` (adopt `trunk_run.json` and the interrupted node,
   keeping every refusal), persist `RUN_ID` to the run tree on Drive, record
   the duration at each periodic checkpoint, and add a session-budget knob that
@@ -3945,12 +3958,12 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 - **LOW** — **a day-long node shows no progress, ETA or notification in the
   SB3 notebook (read from the code 2026-11-26).** `VERBOSE` (cell 6, "0=quiet,
   1=progress bar, 2=debug", `notebooks/sb3_training.ipynb:226`) is passed as
-  SB3's own verbosity (`train_base.py:563`) as well as the progress bar's
-  switch (`progress_bar=verbose >= 1`, :2021), so `VERBOSE = 1` also prints
+  SB3's own verbosity (`train_base.py:725`) as well as the progress bar's
+  switch (`progress_bar=verbose >= 1`, :2266), so `VERBOSE = 1` also prints
   SB3's logger table every rollout, and the default 0 shows nothing for a node
   of up to about 21.5 h (an 11M T. rex stance, scaled from the 12M runs).
   `progress.json` already holds a `projected_finish`
-  (`curriculum/progress_report.py:449-466`) that no cell reads; cell 15 prints
+  (`curriculum/progress_report.py:591-607`) that no cell reads; cell 15 prints
   that the diagnostics "will log to TensorBoard"
   (`sb3_training.ipynb:1033-1035`), but no cell opens it; and nothing tells the
   user when an unattended node finishes, fails its gate or crashes: status is
@@ -3965,26 +3978,31 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   notebook review: no-progress-eta-or-tensorboard,
   fu-colab-runtime-specifics-no-unattended-run-signal-or-colab-tier-guidance)
 - **LOW** — **the SB3 notebook trains on whatever device torch finds, and
-  neither chooses, prints nor records it (read from the code 2026-11-26).**
+  neither chooses nor prints it (read from the code 2026-11-26).**
   The notebook's metadata opens Colab on an L4 GPU (`"accelerator": "GPU"`,
   `"gpuType": "L4"`, `notebooks/sb3_training.ipynb:2282-2284`), and
   `train_base` builds PPO and SAC at SB3's default `device="auto"`
-  (`train_base.py:1058`, `:1061`), so a Colab run trains its small MLP policy
+  (`train_base.py:1258`, `:1261`), so a Colab run trains its small MLP policy
   on CUDA, with no stated reason. No knob chooses the device and the notebook
   never prints it (`VERBOSE = 0`, `sb3_training.ipynb:226`, hides SB3's
   "Using cuda device"); only SB3's GPU warning below names it, for a plain PPO
-  policy alone. No record names it either: `stage_config.json` carries a `gpu`
-  block whenever a GPU is present (`config.py:1398-1400`) and provenance the
-  CUDA runtime and driver (`result_bundle/provenance.py:136-165`), which say
-  that a GPU existed, not that the policy ran on it. SB3's warning that PPO
-  with an MLP policy belongs on the CPU fires only for a policy class named
-  `ActorCriticPolicy` (`_maybe_recommend_cpu` in SB3 2.9.0's
-  `on_policy_algorithm.py`), so it stays silent for
-  `CriticPhaseActorCriticPolicy` (`critic_phase_ppo.py:231`), which the
-  notebook's `CRITIC_PHASE` switch builds. Whether the L4 trains these
-  networks faster than Colab's CPU is unmeasured. Fix: measure PPO throughput
-  on both, then add a `DEVICE` knob that `train_base.train` passes to the
-  model, printed at start and recorded in `stage_config.json`'s run block.
+  policy alone. Since 2026-12-10 the record names it: `stage_config.json`'s
+  `run.hardware` and each `run.resume_sessions` entry's `hardware` hold the
+  model's `str(model.device)` as `device` (`config.session_hardware`,
+  `config.py:306`). Before then no record did: the `gpu` block that
+  `stage_config.json` carries whenever a GPU is present
+  (`config.py:1585-1587`) and provenance's CUDA runtime and driver
+  (`result_bundle/provenance.py:136-165`) say that a GPU existed, not that the
+  policy ran on it. SB3's warning that PPO with an MLP policy belongs on the
+  CPU fires only for a policy class named `ActorCriticPolicy`
+  (`_maybe_recommend_cpu` in SB3 2.9.0's `on_policy_algorithm.py`), so it
+  stays silent for `CriticPhaseActorCriticPolicy` (`critic_phase_ppo.py:231`),
+  which the notebook's `CRITIC_PHASE` switch builds. Whether the L4 trains
+  these networks faster than Colab's CPU is unmeasured. Fix: measure PPO
+  throughput on both (since 2026-12-10 `progress.json`'s `sessions` record
+  each session's `steps_per_s` and `device`), then add a `DEVICE` knob that
+  `train_base.train` passes to the model and prints at start (`run.hardware`
+  already records the device).
   (2026-11 notebook review:
   fu-colab-runtime-specifics-ppo-device-unpinned-unrecorded-no-runtime-guidance)
 - **LOW** — **the SB3 notebook never prints the handoff checkpoint's step, and
@@ -4074,7 +4092,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   `foot_contacts.png`, a walk's `command_tracking.png` and
   `command_gate_progress.png`, and `training_history.html` are never shown
   inline (the last by design,
-  `docs/TRAINING_ARTIFACT_PRESENTATION.md:1733-1734`). Fix: inline only the
+  `docs/TRAINING_ARTIFACT_PRESENTATION.md:2141-2142`). Fix: inline only the
   selected checkpoint's default-view replay, behind a `SHOW_VIDEOS` knob, and
   print the other paths; in cell 30 show only reused ancestors; display the
   saved gate and command figures and link `training_history.html` instead of

@@ -9,6 +9,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Report-only telemetry for the Velociraptor stance's arm C (T1-T6 of
+  `docs/investigations/velociraptor_stance_2026_11/ARM_C_PLAN.md` §7), on
+  every model's stages unless an item says otherwise.** No reward, training
+  update, gate, plateau statistic, handoff choice or certificate reads any
+  of it, and the digest snapshot is unchanged.
+  - T1, touch shares: `rollout_ledger.TouchLayout` now reads a foot without
+    a sole, so the Velociraptor's `train_episodes.csv` gets
+    `<label>_touch_share_*` (and so its `progress.json`
+    `training_rollouts.touch_shares`). The evaluation now reads the same
+    shares itself, with no recorder, on the T. rex and the Velociraptor:
+    `eval_episodes.csv` gets them per episode and `gate_progress.npz` a
+    `touch_pad_share_*` summary.
+  - T2, fall side and spawn: `train_episodes.csv` gets `root_roll_*`,
+    `com_lateral_*`, `spawn_root_vel_*` and `env_episode`, and
+    `eval_episodes.csv` the side and spawn columns as `live_*`.
+  - T3, achieved leg angles and evaluation timing: `gate_progress.npz` gets
+    `leg_achieved_*` (for every left/right foot pair, the achieved mean and
+    left-minus-right of hip pitch, hip roll, knee and ankle, beside
+    `leg_dc_*`), `eval_seconds` and `wall_time_s`. The last two are
+    wall-clock, so no two runs' `gate_progress.npz` agree on them.
+  - T4, hardware and speed: `stage_config.json` gets `run.hardware` and
+    `run.resume_sessions[i].hardware` (`config.session_hardware`), and
+    `progress.json` a speed history, `sessions` (each session's start,
+    steps, wall clock, steps per second and device; the newest 20), with
+    `sessions_total`. A same-stage resume now reads the prior
+    `progress.json` and carries the history on (a file written before the
+    history counts as one session), under the same schema string.
+  - T5, fall traces: `environments/shared/scripts/episode_trace_report.py`
+    (library: `environments/shared/reporting/episode_trace.py`) gets
+    per-step balance columns (root pitch and roll, CoM, foot load, pad
+    share, leg-joint error), each episode's spawn and leg-error onset, and
+    `--zero-action` (the statue, no checkpoint).
+  - T6, one-sided ankle leans: `policy_probe.BANK_SPEC` gains four
+    one-sided ankle rows after its ten mirror-even ones (the T. rex keeps 13
+    of the 14; a model without a sagittal ankle pair gets none), with
+    `bank_ankle_side` in `policy_probe.npz` and two scalars,
+    `value_ankle_left_minus_minus_statue` and
+    `value_ankle_right_minus_minus_statue`, in TensorBoard's
+    `policy_probe/` and `progress.json`'s `policy`. A same-stage resume of
+    a `policy_probe.npz` written before the one-sided rows keeps its
+    updates at or before the resumed step, with `bank_value_*` and
+    `bank_action_*` NaN at the one-sided bank rows; any other bank change
+    still drops them, with one warning.
+  - Tests: the in-suite inertness proof
+    (`test_curriculum_balance_telemetry.py`) now also trains the
+    Velociraptor's stance on two training envs with the additions and
+    without them, and the two runs train, evaluate and save alike. Each
+    item's own tests are in `test_curriculum_rollout_ledger.py`,
+    `test_eval_diagnostics.py`, `test_config.py`, `test_train_base.py`,
+    `test_curriculum_progress_report.py`, `test_episode_trace.py`,
+    `test_curriculum_policy_probe.py` and `test_critic_phase_ppo.py`.
+    Documented in `docs/TRAINING_ARTIFACT_PRESENTATION.md`,
+    `docs/RESULT_BUNDLES.md`, `docs/DRIVE_LAYOUT.md`, `docs/KNOWN_ISSUES.md`
+    (the open items the new records bear on), the arm C plan and its
+    `TELEMETRY.md`.
 - Two marine cephalopod [MuJoCo examples](README.md#marine-animal-examples) include measured trials and replays.
   The 8 m *Nanaimoteuthis haggarti* swims straight and turns in still water using scripted fin strokes.
   The life-size *Keuppia levante* robot curls and releases a tendon-driven arm on a dry tabletop.

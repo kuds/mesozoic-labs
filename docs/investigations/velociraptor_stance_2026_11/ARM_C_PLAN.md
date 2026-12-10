@@ -5,9 +5,10 @@ arm C code exists.
 
 **Status:** agreed. On 2026-12-10 the maintainer settled all fifteen decisions in part 10 as this plan recommended,
 except that calibration steps C2 and C5 run in a cloud session the maintainer authorized to load their archives (item
-15). Nothing in it is built or trained. Its rules go into arm C's launch commits as a new §5 subsection, "Arm C",
-which fixes the base, the change and the whole screen before any seed trains (§5, For arm C; §6). § numbers name the
-sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names this plan's.
+15). Only telemetry T1-T6 is built (part 7; part 8, steps 1 and 4), and nothing is trained. The plan's rules go into
+arm C's launch commits as a new §5 subsection, "Arm C", which fixes the base, the change and the whole screen before
+any seed trains (§5, For arm C; §6). § numbers name the sections of
+`docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names this plan's.
 
 ## 1. Status and what this plan is
 
@@ -632,7 +633,7 @@ The controls have no 2M report and stay out of that last test.
 None of this changes training or a digest. Part 8, step 3 checks it bit for bit. Only the hardware record enters a
 verdict, as a standing condition. The rest has no bar measured on trained policies, so it is reported.
 
-What the raptor logs today:
+What the raptor logged before step 1 (the line numbers here and in the table are of 40837eff):
 
 - no pad share anywhere live. The rollout ledger skips feet without a sole (`rollout_ledger.py:136`), and the
   evaluation's floor-truth screen is shut off at seven places in `eval_diagnostics.py` (842, 888, 985, 1056, 1657,
@@ -652,6 +653,81 @@ What the raptor logs today:
 | T5 | A committed fall-trace tool, with per-step root roll and pitch, lateral CoM and velocity, each foot's load, each pad's share and the leg-joint errors | `environments/shared/scripts/episode_trace_report.py` (extended), offline | The five traced ends came from a scratchpad tool that is not committed (§8), and none of B′'s 14 early ends was traced | every early end traced after the verdict | 60-100 lines |
 | T6 | One-sided probe rows: left-only and right-only ankle −0.03 on 3042 and 3043 | `policy_probe.py` `BANK_SPEC` (lines 77-88; a separate environment under the global RNG guard) | The bank moves both ankles together, so it could not see arm A's split (§5) | reported; informative on arm C, about symmetric under B″'s mirror critic. It must land before training, because a bank change drops earlier rows on resume | about 30 lines |
 | T7 | `term_pad_load` | `diagnostics.py`, `visualization.py` (with the term) | the term's charge per evaluation | reported (arm C) | 1 line each |
+
+**Built (part 8, step 1, 2026-12-10).** T1-T6 are in, report only, and the digests are unchanged. Step 3, the
+identity check, is next. c360d451 and b0a9ee1d are review fixes to T1-T3. What each item added, and where it differs
+from its row:
+
+- **T1** (6cfb1aee). `TouchLayout.from_morphology` takes a foot without a sole. The raptor's pad sensor is
+  `r_foot_touch` / `l_foot_touch`, on the metatarsus that carries the MTP pad capsule.
+  - `train_episodes.csv` gets eight raptor columns, not six: `<r|l>_touch_share_pad`, `_toe_d3`, `_toe_d4` and
+    `_digits` (pad + digits = 1). `eval_episodes.csv` gets each model's touch-share columns per episode too, before
+    T2's `live_` columns: these eight on the raptor, and the T. rex's ten, with `_toe_d2`.
+  - `gate_progress.npz` gets, on both models, `touch_pad_share_r_median`, `_l_median`, `_lighter_median`,
+    `_lighter_min`, `_abs_r_minus_l_median` and `_episodes`, over the `truncated` episodes. A foot's median takes the
+    episodes measured on that foot (c360d451), and the other keys those measured on both. Unlike `leg_dc_*`, none
+    goes to TensorBoard.
+  - `progress.json`'s `training_rollouts` now has `touch_shares` for the raptor too: per foot, the mean of its `pad`,
+    `toe_d3`, `toe_d4` and `digits` shares over the training episodes that ended in the last 262,144 steps, falls
+    included.
+  - On the zero-action statue (seeds 3042-3047), the evaluation's six touch shares were within 6.07e-5 of the stance
+    report's floor-truth `support_geom_share`.
+- **T2** (3e603380). `train_episodes.csv` ends, on every model, with `root_roll_mean_deg`, `root_roll_last_deg`,
+  `com_lateral_mean_m`, `com_lateral_last_m`, `spawn_root_vel_fore_aft_mps`, `spawn_root_vel_lateral_mps` and
+  `env_episode`, which restarts at 0 in every session.
+  - `eval_episodes.csv` gets the six measures behind a `live_` prefix (`live_root_roll_mean_deg` and so on), so none
+    takes a recorder-gated body column's name. It has no `env_episode`: `evaluation`, `episode` and `env` name the
+    episode.
+  - Each sub-env's first episode of every evaluation reads a NaN spawn, because `evaluate_policy` resets before any
+    callback sees it.
+- **T3** (b5c09c48). `gate_progress.npz` gets `leg_achieved_l_r_mean_<joint>_deg` and
+  `leg_achieved_l_minus_r_<joint>_deg` for `hip_pitch`, `hip_roll`, `knee` and `ankle`, the offsets from the `home`
+  keyframe. They go to neither TensorBoard nor the ledger.
+  - The sagittal joints take `leg_dc_*`'s signs, and the hip roll is signed + abduction. The raptor's hip-roll axes
+    both point forward, so both hip rolls 2° below home in MuJoCo's own sign read L−R −4.0° and a mean of 0.
+  - The window leaves out each episode's terminal step, which `leg_dc_*` pools.
+- **T4** (69fb70c7 and 79db695a; the wall time came with T3, b5c09c48).
+  - `stage_config.json` gets `run.hardware` from the session that starts the record, and
+    `run.resume_sessions[i].hardware` from each resume into it: `config.session_hardware()`'s `device`,
+    `torch_version`, `torch_cuda_version`, `cuda_available`, `gpu_count`, `gpu_names`, `cpu_model`, `cpu_count`,
+    `cpu_count_usable`, `torch_num_threads`, `python_version` and `platform`. It is written just before `learn()`. A
+    record reads as a GPU session when `cuda_available` is true, `gpu_count` is above 0 or `device` starts `cuda`.
+    One whose `cuda_available` is null and whose `device` does not start `cuda` is unverified, not CPU.
+  - A same-stage resume into a fresh directory (the CLI's default) starts a new record with its own `run.hardware`.
+    The earlier sessions' hardware stays in the stage directory that `run.load_path` names, so the judge must follow
+    `run.load_path` back through every such resume. No judge reads the record yet (step 9).
+  - `progress.json` gets `sessions_total` and `sessions` (the newest 20), each with `started_at`,
+    `start_timesteps`, `latest_timesteps`, `wall_clock_s`, `steps_per_s` and `device`. A resume carries the history
+    from the `progress.json` beside the evaluation record it seeds from, or, without one, from the first of its
+    directory and the interrupted one that holds a `progress.json` (79db695a). A file from before the history adds
+    one entry, with `start_timesteps` and `device` null.
+  - `gate_progress.npz` gets `eval_seconds` and `wall_time_s`. They are wall-clock, so no two runs share them, and
+    `wall_time_s` restarts with each session.
+- **T5** (8f3b4590). The per-step CSV of `episode_trace_report.py` ends with `root_pitch_deg`, `root_roll_deg`,
+  `com_fore_aft_m`, `com_lateral_m`, `com_lateral_vel_mps`, `<label>_load_bw`, `<label>_touch_share_pad` and
+  `<joint>_error_deg`. `episode_trace.json` adds per episode `spawn_root_vel_fore_aft_mps`,
+  `spawn_root_vel_lateral_mps`, `leg_error_onset_step` and `leg_error_onset_joint` (the first step a leg hinge is
+  more than 6° from home, and the hinge with the largest error at that step). After `episodes`, the report adds
+  `zero_action`, `body_weight_n`, `foot_labels`, `leg_error_joints` and `leg_error_onset_deg`.
+  - `--zero-action` traces the statue. It takes no `--model`, `--vecnorm`, `--stochastic`, `--allow-unnormalized` or
+    `--allow-legacy-plant`; `--hold` still applies.
+  - `com_lateral_vel_mps` differences the CoM over one control step, because MuJoCo fills `subtree_linvel` only for
+    a sensor that asks for it and none does. Step 0 is empty: the reset's reading lies a substep short of a control
+    step before step 0's. `<joint>_error_deg` keeps MuJoCo's own sign, not T3's. The onset step is 0-based.
+  - A test pins every existing column and field, so step 4 of part 8 is done with it. On the raptor statue the spawn
+    reads 0.034 and 0.031 m/s to the left on 3063 and 3069, the traced values.
+- **T6** (e2c99652 and a2652757). `BANK_SPEC` gains `ankle_left_minus_0.03` and `ankle_right_minus_0.03` on 3042
+  and 3043, after the ten rows, kept at step 599. Each moves one member of every sagittal ankle pair and holds the
+  other at 0.
+  - `policy_probe.npz` gains `bank_ankle_side` (`both`, `left` or `right` per row). TensorBoard (`policy_probe/*`)
+    and `progress.json`'s `policy` block gain `value_ankle_left_minus_minus_statue` and
+    `value_ankle_right_minus_minus_statue`, after every other scalar: per seed, the critic's value at the one-sided
+    row less its value at the statue at step 599, averaged over the seeds.
+  - The one-sided rows go through the policy in a second batch, so the mirror-even rows' values and actions are,
+    bit for bit, those of a bank without them.
+  - On a resume, a file written before these rows keeps its rows when its bank is the new bank's mirror-even rows
+    (a2652757); their `bank_value_*` and `bank_action_*` read NaN at the one-sided rows. Any other bank change still
+    drops the earlier rows. So a run started before e2c99652 keeps its probe history, without one-sided values.
 
 **Later, not in arm C's launch commits:**
 
@@ -674,10 +750,10 @@ Efforts are estimates.
 
 | Step | Work | Effort |
 |---|---|---|
-| 1 | Telemetry T1-T6 and their tests (`test_eval_diagnostics` telemetry rows, the rollout ledger's column tests, the probe bank's tests) | 2-2.5 days |
+| 1 | Telemetry T1-T6 and their tests (`test_eval_diagnostics` telemetry rows, the rollout ledger's column tests, the probe bank's tests). Built (part 7) | 2-2.5 days |
 | 2 | The pad-load term and its tests | 1.5-2 days |
 | 3 | Identity and digests (below) | 0.5 day; about 20 minutes of four-core CPU |
-| 4 | Commit the fall-trace tool (T5), with a test that its existing fields do not change | 0.5 day |
+| 4 | Commit the fall-trace tool (T5), with a test that its existing fields do not change. Built with step 1 (8f3b4590) | 0.5 day |
 | 5 | Calibration in a sandbox: C1, C3 and C4, and the statue references (no archive) | 0.5-1 day; 1-2 hours of CPU |
 | 6 | Calibration in the authorized session: C2 and C5, which load archives (part 10, item 15); then the sizing rule | about half a day |
 | 7 | Arm C's `stance.toml`, `collapse_peak_floor_reference` from C1 and its pin at `test_velociraptor_mongoliensis_stance_gate_config.py:281` (3728.4 today); the recipe 752fd4bd confirmed; the task recorded | 0.5 day |
@@ -686,6 +762,8 @@ Efforts are estimates.
 | 10 | The doc: a §5 "Arm C" section (Why, Rules and what is post hoc, Launch, Judging, Then), and the corrections below | 0.5-1 day |
 | 11 | Review: methods, every number against its source, the term and telemetry code | 0.5-1 day |
 | 12 | Commits L_B″, L_C, then J | — |
+
+Steps 1 and 4 are built (part 7). Step 3, the identity check, is next.
 
 That is about 8-11 working days before launch. After it come two training batches of about 2.5-3.5 hours each, and
 24 single-core rolls of 9-10 minutes each (about 4 hours, which can run in parallel), plus 3M rolls where needed.
@@ -702,7 +780,7 @@ timing, this takes about 20 minutes. Each pair must give:
 - the same policy and optimizer weights and normalisation statistics;
 - the same `evaluations.npz`, every existing key of `gate_progress.npz` and `diagnostics.npz`, and the existing
   columns of `train_episodes.csv` and `eval_episodes.csv`;
-- the same `policy_probe.npz` apart from `bank_build_seconds` and T6's new rows;
+- the same `policy_probe.npz` apart from `bank_build_seconds`, T6's four new rows and its new `bank_ankle_side` array;
 - `digest_snapshot --check` printing the same lines as at 62397966, with task 04770e4f and recipes 08ac74b7 and
   752fd4bd.
 
@@ -734,7 +812,8 @@ The landing PR decides whether the walk takes the stance's settings or lists the
     and coverage bars. 0.5M is unverified.
   - For arm A, duty and coverage held at 1M; only the continuous pad share separated it.
 - **§8.** The ankle split has been logged live, as a commanded value, since the registered screen. What was missing
-  was a rule that read it; the achieved angles are not logged.
+  was a rule that read it. The achieved angles were not logged until T3, which records them in `gate_progress.npz`
+  (`leg_achieved_*`), report only.
 
 ## 9. Risks and what is post-hoc
 

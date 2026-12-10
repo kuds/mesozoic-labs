@@ -233,6 +233,13 @@ signed per-foot centre-of-pressure series.
 | `max_sole_tilt_deg_mean`, `max_sole_corner_lift_m_mean` | A model with a box sole: the evaluation's mean, over its full-horizon episodes, of each episode's own `max_sole_tilt_deg` and `max_sole_corner_lift_m` |
 | `max_sole_tilt_deg_over_bar_fraction`, `max_sole_corner_lift_m_over_bar_fraction` | A model with a box sole, on a stage that declares the bar (the T. rex 2.0° and 0.004 m, the anatomical Compsognathus 2.0° and 0.003 m): the fraction of the full-horizon episodes whose value exceeds the bar |
 | `termination_<cause>` | Per evaluation, the number of its episodes that ended by each cause: the env's `termination_reason` for an episode it terminated (`nosedive`, `head_contact`, `fallen`, ...; `terminated` when the env gave none) and `truncated` for one that reached its time limit. Every cause the file has seen is written on every evaluation, so the counts of one evaluation sum to its episodes |
+| `touch_pad_share_<label>_median` | A model whose feet have a pad touch sensor beside digit ones (the T. rex and the Velociraptor), per foot: the median pad share (`eval_episodes.csv`'s `<label>_touch_share_pad`) over the evaluation's episodes that ended at the time limit (cause `truncated`) and are measured on that foot. Read off the touch sensors, with no recorder |
+| `touch_pad_share_lighter_median`, `touch_pad_share_lighter_min` | The same models: per episode, the smaller pad share of the feet; its median and its least value over the `truncated` episodes measured on every foot |
+| `touch_pad_share_abs_r_minus_l_median` | The same models (feet `r` and `l`): the median of `\|r - l\|` of the pad shares over the `truncated` episodes measured on every foot |
+| `touch_pad_share_episodes` | The same models: the number of `truncated` episodes measured on every foot, the episodes behind the three cross-foot keys |
+| `leg_achieved_<left>_minus_<right>_<joint>_deg`, `leg_achieved_<left>_<right>_mean_<joint>_deg` | Per left/right foot pair and joint (`hip_pitch`, `hip_roll`, `knee`, `ankle`), on every model the callback can describe that has such a pair: the achieved counterpart of the leg DC, read off `qpos` with no recorder. Each side's hinge offset from the model's `home` keyframe, signed per side (below), averaged over the evaluation's post-settle readings; left minus right, and the mirror-even mean, in degrees |
+| `eval_seconds` | The evaluation's wall-clock duration (s), the capture callback's reductions and ledger rows included |
+| `wall_time_s` | The wall-clock seconds from this session's training start to the end of the evaluation; it restarts with each session |
 
 The pad and leg DC keys exist so that an asymmetric pad posture is visible
 when it forms. In the 2026-10-11 T. rex stance run, the left-right leg offset
@@ -267,6 +274,8 @@ columns:
 - The digit share exists only on a box-soled foot with digits: the Tyrannosaurus
   rex and the anatomical Compsognathus.
 - The Velociraptor and the Brachiosaurus have no pad key: they have no box pad.
+  The Velociraptor's `touch_pad_share_*` keys (below) are not pad keys in
+  this sense: they read its touch sensors, not the recorder.
 - The `max_sole_cop_fore_aft_*` keys follow the pad keys, and the bar
   fraction exists only where the stage declares the bar.
 - The whole-foot keys, and `max_foot_cop_fore_aft_mean`, exist only on a foot
@@ -334,11 +343,127 @@ before these counts existed, which read NaN, as does every count of an
 evaluation whose causes were not captured. Before the first cause there is
 no `termination_` key at all.
 
+The touch-share keys exist so that a foot without a box pad has a live pad
+readout. The Velociraptor's arm A runs had none: their right pads' share of
+the foot's load fell to 0.007 and 0.093 by 2M steps, and only offline rolls
+found it (`docs/investigations/velociraptor_stance_2026_11/TELEMETRY.md`,
+item 1). The keys read the touch sensors off `data.sensordata`, so they need
+no recorder. They exist on a model whose feet each have one touch sensor on
+the pad and at least one on a hinged digit (`rollout_ledger.TouchLayout`):
+the T. rex (one on its sole and one on each of digits II to IV) and the
+Velociraptor (one on its metatarsus, which carries the metatarsal pad
+capsule, `r_mtp_pad` or `l_mtp_pad`, and one on each of digits III and IV).
+Both have feet `r` and `l`, so both have all six keys. An episode's pad
+share, its `eval_episodes.csv` column `<label>_touch_share_pad`, is the pad
+sensor's summed post-step readings over the post-settle window (the steps at
+or after `settle_steps`, the terminal reading excluded: at `done` the VecEnv
+has already reset) over the summed readings of all the foot's sensors. It is
+NaN, the foot unmeasured, when the window is empty, the foot's sum is not
+positive or the sensors could not be read. Every key reduces the episodes
+that ended at the time limit (cause `truncated`), but not all the same ones:
+
+- `touch_pad_share_<label>_median` takes those measured on that foot. An
+  episode unmeasured on one foot still counts in the other foot's median.
+- The cross-foot keys (`touch_pad_share_lighter_median`, `_lighter_min` and
+  `_abs_r_minus_l_median`) and `touch_pad_share_episodes` take those
+  measured on every foot. `termination_truncated` less
+  `touch_pad_share_episodes` is the number of `truncated` episodes left out
+  of them.
+- A foot's median is NaN when no `truncated` episode is measured on that
+  foot. The cross-foot keys are NaN when none is measured on every foot, and
+  the count is then 0.
+- Every key, the count too, is NaN on an evaluation whose shares or
+  termination causes were not captured one per episode, or whose reduction
+  failed (logged once). Rows a same-stage resume carried over keep the prior
+  file's values, and read NaN when that file was recorded before these keys
+  existed.
+
+The `leg_achieved_` keys are the achieved counterpart of the leg DC, read
+off `qpos` with no recorder, so every model with a left/right foot pair has
+them, the Velociraptor and the Brachiosaurus included. The foot pairs are
+the leg DC's (`l` and `r`; `fl` and `fr`, `rl` and `rr` on a quadruped),
+and a side's hinge is `<prefix>_<joint>` with its foot site's prefix
+(`r_hip_roll`). Every pair gets all four joints, eight keys, so the key set
+is fixed by the feet. A side's value is `sign * (q - q_home)`: the hinge's
+offset from its angle in the model's `home` keyframe (`qpos0` without one),
+signed per side so that a mirror-symmetric posture reads the same on both
+sides and its left minus right reads 0.
+
+- Hip pitch, knee and ankle take the sign of the hinge axis along the
+  leftward axis, as the `leg_dc_` keys do: + is a rotation about the
+  leftward axis by the right-hand rule, which swings the segment below the
+  hinge backward.
+- The hip roll is signed so that + is abduction on either side (the foot
+  swings away from the midline), the sign of `eval_episodes.csv`'s
+  `<label>_hip_roll_mean_deg`. Its mean is the stance's widening, and its
+  left minus right is negative when both feet swing toward the animal's
+  right. The Velociraptor's hip roll axes both point forward, so both raw
+  angles below home read a negative left minus right and a mean near 0.
+
+Each key pools every post-step reading at or after `settle_steps` of every
+episode of the evaluation, fallen ones included, so a longer episode weighs
+more. Each episode's terminal reading is left out: at `done` the VecEnv has
+already reset, so that state is the next episode's. The action DC behind
+`leg_dc_*` pools the same steps plus each episode's terminal step. The
+recorder's `leg_q_` keys (below) are instead per-episode window means
+averaged over the full-horizon episodes, on the box-soled models only,
+without the hip roll. A joint reads NaN on every evaluation when either side
+lacks it: no `<prefix>_<joint>` hinge, or one that turns the wrong way at
+home (a sagittal hinge whose axis is more than about 45° off the leftward
+axis, or a hip roll whose swing of the foot, `axis × (foot site - anchor)`,
+is more than about 45° off the side's outward direction). The Triceratops
+robot's leg hinges are `<prefix>_roll`, `_pitch`, `_flexion` and `_ankle`,
+so only the two `ankle` keys of each of its pairs are read; the other six
+read NaN on every evaluation. Every key reads NaN on an evaluation with no
+post-settle reading (every episode ended inside the settle window), whose
+reads all failed (logged once; a failed read or pooling costs its episode)
+or whose reduction failed (logged once), and on rows a resume carried over
+from a file recorded before these keys existed.
+
+`eval_seconds` and `wall_time_s` are wall-clock times, so they differ
+between any two runs, two runs of one seed included, and an identity check
+between two runs' files must leave them out. `eval_seconds`
+(`time.perf_counter`) runs from the start of the evaluation's step in the
+capture callback (`StageAwareEvalCallback`), before the evaluation env is
+reseeded and the recorder attached, to the end of that callback's
+publishes. It covers SB3's `evaluate_policy`, its saves of
+`evaluations.npz` and `best_model` (with its VecNormalize statistics,
+through `callback_on_new_best`) and its logger dump, and the capture
+callback's reductions and ledger rows, but not a ledger flush on the
+checkpoint cadence. `wall_time_s` (`time.monotonic`) is the time from this
+session's training start (the capture callback's `on_training_start`,
+which `learn()` calls once it has set the run up) to the end of the
+evaluation. It restarts with every session: a resumed run's carried-over
+rows keep the prior session's values, and the series drops at the first row
+of each session.
+
+Between two rows of one session, the difference of `wall_time_s` less the
+later row's `eval_seconds` is the time between the two evaluations spent
+outside the timed span. That is training plus every callback's work after
+the earlier evaluation's publishes: the ledger flush on the checkpoint
+cadence, `StageGatePlateauCallback`'s `gate_progress.npz` write, the
+curriculum's supplementary evaluation, checkpoint saves and the watches. So
+it overstates the training time alone. It does not hold across a session
+boundary, where the clock restarts. Both keys read NaN when unmeasured: no
+training start seen, an evaluation not timed, or rows carried over from a
+file recorded before them.
+
 A training run that names no model (`model_id=None`) records neither the pad
-and roll-rail keys nor the leg DC keys. TensorBoard carries the finite values
-of the same keys as `diagnostics/eval_<key>`, and the termination counts as
+and roll-rail keys nor the leg DC keys. A run whose evaluation env the
+callback cannot describe (no `model_id`, an evaluation env that is not an
+in-process VecEnv, or a model the morphology refuses) records none of the
+touch-share or `leg_achieved_` keys; it still records `eval_seconds` and
+`wall_time_s`. All three groups are behind `report_extensions`.
+TensorBoard carries the finite values of the pad, roll-rail and leg DC keys
+as `diagnostics/eval_<key>`, and the termination counts as
 `terminations/eval_<cause>` (the training rollouts' termination fractions are
-`terminations/<cause>`).
+`terminations/<cause>`). The touch-share, `leg_achieved_` and timing keys go
+to `gate_progress.npz` only, not to TensorBoard, and no gate, plateau
+statistic or watch reads them. The names keep them apart from the readers
+that pick keys by name: no touch-share key starts with a foot label or ends
+in a foot rail's suffix, and the `leg_achieved_` prefix is neither
+`leg_dc_` nor `leg_q_`, so `progress.json`'s `posture` block and the gate
+progress figure do not take them up.
 
 ### Whole-body balance and floor forces
 
@@ -426,7 +551,8 @@ before.
   span and ankle, and the tip margin needs hinged digits: the
   Tyrannosaurus rex only.
 - The Velociraptor and the Brachiosaurus have none of them: no box pad, no
-  recorder.
+  recorder. Their achieved leg angles are the `leg_achieved_` keys (above),
+  which need no recorder.
 - `leg_dc_<left>_<right>_mean_<joint>_deg` follows the left-minus-right leg
   DC keys: every model.
 
@@ -596,8 +722,9 @@ against millions of steps.
 6. The leg DC, left minus right and mirror-even: commanded (`leg_dc_`,
    solid) and achieved (`leg_q_`, dashed).
 
-It is drawn after the other figures in its own guard, so a failure costs
-this figure only. To plot a run while it trains, from a copy of its stage
+It draws none of the touch-share, `leg_achieved_` or timing keys. It is
+drawn after the other figures in its own guard, so a failure costs this
+figure only. To plot a run while it trains, from a copy of its stage
 directory (a Drive download): `python
 environments/shared/scripts/plot_gate_progress.py <stage_dir> [--out
 PNG]`. It reads the bars from the copy's `stage_config.json` and writes
@@ -712,10 +839,12 @@ evaluation could not align with its episodes reads empty.
 | `<label>_sole_cop_fore_aft`, `<label>_sole_cop_fore_aft_gate`, `<label>_digit_share`, `<label>_foot_cop_fore_aft`, `<label>_foot_cop_fore_aft_gate`, `<label>_toe_margin_nm`, `<label>_sole_tilt_deg`, `<label>_sole_corner_lift_m` | Per foot, where it has them: the episode values whose full-horizon means `gate_progress.npz` holds |
 | `max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m` | The episode's maxima over the feet, the per-episode numbers the gate's rails read |
 | The balance and force keys | The episode's own values of the keys in the balance table above, with `xcom_toe_lead_s` in place of its fall mean (NaN on an episode that did not fall) |
-| `head_tip_height_mean_m`, `head_tip_height_min_m` | Where the recorder runs, last: the head tip's height over the post-settle window, its mean and minimum (m above the floor plane `z = 0`; a heightfield's local height is not subtracted). The model's `head_tip` site, else `snout_tip`, read at each control step's boundary substep, as the recorder reads the feet and the root: bit for bit the env's own `info["head_tip_z"]` on flat ground, one physics step before forward kinematics at the control boundary would read it (on stance3's walking parent, at most 3.8e-5 m per episode in the mean and 2.9e-4 m in the minimum on physics r9, 4.7e-6 m and 6.3e-5 m on r10; measured). In this file only |
+| `head_tip_height_mean_m`, `head_tip_height_min_m` | Where the recorder runs: the head tip's height over the post-settle window, its mean and minimum (m above the floor plane `z = 0`; a heightfield's local height is not subtracted). The model's `head_tip` site, else `snout_tip`, read at each control step's boundary substep, as the recorder reads the feet and the root: bit for bit the env's own `info["head_tip_z"]` on flat ground, one physics step before forward kinematics at the control boundary would read it (on stance3's walking parent, at most 3.8e-5 m per episode in the mean and 2.9e-4 m in the minimum on physics r9, 4.7e-6 m and 6.3e-5 m on r10; measured). In this file only |
 | `neck_pitch_mean_deg`, `head_pitch_mean_deg` | Where the recorder runs: the window mean of the neck's pitch (the sum over its pitch hinges, `neck_pitch` or `neck_<n>_pitch`) and of the `head_pitch` hinge, each from its home keyframe angle and signed about the animal's leftward axis, so + pitches the head down (nose down), in degrees, at the control boundary. Every model's hinges have home 0 and point left today, so these are the joints' own angles. In this file only |
 | `<label>_hip_roll_mean_deg`, `<label>_hip_roll_max_abs_deg` | Where the recorder runs, per foot: the window mean of its leg's hip roll hinge (`<prefix>_hip_roll`, the prefix of the foot's reference site) from its home angle, signed so + is abduction (the foot away from the midline) on either side, so a mirror-symmetric posture reads the same on both legs; and the window maximum of its absolute angle from home, unsigned. Degrees. In this file only |
-| The body columns | Where the recorder runs, last: the commands, tail and body posture, energy, drift and slip, and the four `MjData` extras of "The body columns" below. In this file only |
+| The body columns | Where the recorder runs, after the posture columns: the commands, tail and body posture, energy, drift and slip, and the four `MjData` extras of "The body columns" below. In this file only |
+| `<label>_touch_share_pad`, `<label>_touch_share_<stem>`, `<label>_touch_share_digits` | On a model whose feet have a pad touch sensor beside digit ones (the T. rex and the Velociraptor), recorder or not: the training ledger's touch shares of the episode ("The touch-share and `live_` columns" below). `gate_progress.npz`'s `touch_pad_share_` keys reduce the pad column |
+| `live_root_roll_mean_deg`, `live_root_roll_last_deg`, `live_com_lateral_mean_m`, `live_com_lateral_last_m`, `live_spawn_root_vel_fore_aft_mps`, `live_spawn_root_vel_lateral_mps` | On every model the callback can describe, recorder or not, last: the training ledger's fall-side and spawn columns of the episode, behind a `live_` prefix (below). In this file only |
 
 The per-digit load fields and the whole-foot CoP spread and frequency stay
 in `gate_progress.npz` only. On the T. rex a row has 76 columns and about
@@ -723,7 +852,9 @@ in `gate_progress.npz` only. On the T. rex a row has 76 columns and about
 columns add 13 bytes to a row that names no actuator and up to about 50 to
 one that does, and the eight head posture and hip roll columns 148 to 157
 bytes, measured on physics r10 rows of the walking parent and the statue);
-the 118 body columns bring it to 194 columns and about 3 KB (below).
+the 118 body columns bring it to 194 columns and about 3 KB (below), and
+the 10 touch-share and 6 `live_` columns after them bring it to 210
+columns and about 0.3 KB more (inferred, below).
 
 The saturating-actuator columns name what `max_actuator_saturation_fraction`
 only flags: `gait.stance_metrics.saturated_actuator` reads the trace the
@@ -770,13 +901,14 @@ is empty on a model whose evaluation runs no recorder, as on one it cannot
 describe. Like the saturating-actuator columns, these are not
 `StanceEpisodeMetrics` fields, panel columns, balance keys or gate keys,
 never reach `gate_progress.npz` or `progress.json`, and no name begins with
-`max_`, `min_` or `leg_q_` or ends in a per-foot rail suffix. They are
-appended after every other column, so a ledger written before them keeps
-each column where it was, and a resumed run's earlier rows read empty.
+`max_`, `min_` or `leg_q_` or ends in a per-foot rail suffix. They follow
+every column that came before them, so a ledger written before them keeps
+each column where it was, and a resumed run's earlier rows read empty. The
+body, touch-share and `live_` columns follow them.
 
 ### The body columns: commands, tail and body posture, energy, drift and slip, and four `MjData` extras
 
-After the posture columns, last, each evaluation episode where the recorder
+After the posture columns, each evaluation episode where the recorder
 runs gets the body columns of `gait.body_telemetry.episode_body_telemetry`
 (the maintainer's decisions of 2026-10-25 15:44 UTC, items (1) to (3), and
 16:15 UTC, the four extras; the specification's defaults accepted). They
@@ -882,18 +1014,83 @@ specification's +10%. The columns add about 1.6 to 2.0 KB to a row
 [measured: 1.59 to 1.88 KB on the r10 statue and K3 joint-noise episodes,
 whose many exact zeros print short, and 1.95 to 1.97 KB on the inertness
 proof's trained toy policy, whose rows are 3.19 to 3.23 KB], so a T. rex
-row is about 3.2 KB: the file of a 12M stance at main's default cadence
-(9,600 rows) ends at about 31 MB and its rewrites at every evaluation wrote
-about 3.7 GB to Drive over the run; at the first r10 round's draft cadence
-(10 episodes every 131,072 steps, 910 rows) about 2.9 MB and 135 MB
-[inferred from the measured rows; a synthetic 910-row ledger measures
-2.94 MB]. Since 2026-11-24 the file is rewritten on the checkpoint cadence
-instead, every 100,000 steps on the notebook's cadence against an
-evaluation every 50,000, which halves that total to about 1.9 GB [inferred:
-the same rows over half as many rewrites]. Since 2026-11-28 the evaluation is
-every 100,000 steps too (decision D-D79 (4)): half the rows over the same
-rewrites, 4,800 rows and about 15 MB at the end, about 0.9 GB written for 12M
-steps [inferred: 3.2 KB a row, 40 rows an evaluation, 120 rewrites].
+row was about 3.2 KB before the touch-share and `live_` columns: the file
+of a 12M stance at main's default cadence (9,600 rows) ends at about 31 MB
+and its rewrites at every evaluation wrote about 3.7 GB to Drive over the
+run; at the first r10 round's draft cadence (10 episodes every 131,072
+steps, 910 rows) about 2.9 MB and 135 MB [inferred from the measured rows;
+a synthetic 910-row ledger measures 2.94 MB]. Since 2026-11-24 the file is
+rewritten on the checkpoint cadence instead, every 100,000 steps on the
+notebook's cadence against an evaluation every 50,000, which halves that
+total to about 1.9 GB [inferred: the same rows over half as many
+rewrites]. Since 2026-11-28 the evaluation is every 100,000 steps too
+(decision D-D79 (4)): half the rows over the same rewrites, 4,800 rows and
+about 15 MB at the end, about 0.9 GB written for 12M steps [inferred:
+3.2 KB a row, 40 rows an evaluation, 120 rewrites]. Since 2026-12-10 the
+16 touch-share and `live_` columns add about 0.3 KB to a T. rex row, about
+1.5 MB at the end and 0.1 GB written over such a run [inferred: 16 values
+of about 20 characters each; not measured].
+
+### The touch-share and `live_` columns: pad shares, fall side and spawn
+
+Since 2026-12-10 two groups of columns come after every other column (after
+the body columns where the recorder runs), behind `report_extensions`: the
+touch-share columns, then the `live_` columns, last. They read the
+evaluation env's own `MjData`, with no recorder, so the Velociraptor's
+ledger has them too. A Velociraptor row holds the 8 outcome columns (the
+table's first two rows), its 8 touch-share columns and the 6 `live_`
+columns; a Brachiosaurus row holds the outcome and `live_` columns. A
+ledger written before them keeps each column where it was, and a resumed
+run's earlier rows read empty in them.
+Both groups are left out, not written as NaN, when the callback cannot
+describe the evaluation env: no `model_id`, an evaluation env that is not
+an in-process VecEnv, or a model the morphology refuses.
+
+The touch-share columns are the training ledger's, from the same feet,
+sensors and reduction (`TouchLayout.shares`; "Training episodes" below):
+`<label>_touch_share_pad`, `<label>_touch_share_<stem>` per digit sensor
+and `<label>_touch_share_digits`, the right foot's then the left's. The
+T. rex has 10 and the Velociraptor 8; no other model has any. On each
+post-settle step of each sub-env the callback copies the layout's
+`sensordata` entries once and adds them to the episode's sums. The step
+that reports `done` is not read: the VecEnv has already reset, so its data
+is the next episode's. A foot's shares read NaN when its window is empty,
+its sum is not positive or its sensors could not be read (one warning).
+`gate_progress.npz`'s `touch_pad_share_` keys (above) reduce the pad
+column. On the Velociraptor's zero-action statue, reset seeds 3042 to
+3047, each pad and digit share was within 6.07e-5 of the stance report's
+floor-truth `support_geom_share` [measured].
+
+The `live_` columns are the training ledger's fall-side and spawn columns,
+with the same definitions, signs, units and code (`rollout_ledger`'s
+`side_columns` and `read_spawn`), each behind the prefix `live_`:
+`live_root_roll_mean_deg`, `live_root_roll_last_deg`,
+`live_com_lateral_mean_m`, `live_com_lateral_last_m`,
+`live_spawn_root_vel_fore_aft_mps` and `live_spawn_root_vel_lateral_mps`.
+They are written on every model the callback can describe. No other column
+starts with `live_`, so none of them can take the name of a recorder-gated
+column. Without the prefix, the roll would collide with the body group's
+`root_roll_mean_deg` on a box-soled model. That column's window also holds
+the terminal reading, and the training history's gait ledger reads it
+(`training_history.GAIT_ROLL_COLUMN`). Per step the callback copies the
+root's `subtree_com` and `xquat` and the feet's reference sites of each
+sub-env; the frames and reductions run once per episode.
+
+SB3's `evaluate_policy` resets the evaluation env itself before its first
+step, and no callback sees that reset. So each sub-env's first episode of
+every evaluation reads NaN in both spawn columns; with one evaluation
+sub-env, that is episode 0 of every evaluation. Every later episode carries
+the spawn read at the `done` that reset into it, read only while the env's
+`_step_count` is 0 and its root has a free joint, as in training. The means
+read NaN when the window is empty and the `_last` columns when no reading
+was taken. A failed read of the root and feet costs that episode's four
+fall-side columns, and a failed spawn read costs the next episode's two
+spawn columns (one warning). A sub-env whose model was swapped for one the
+callback cannot describe reads NaN in all six for the rest of the run. The
+file has no `env_episode`: `evaluation`, `episode` and `env` already name
+each episode. The `live_` columns are ledger-only: they never reach
+`gate_progress.npz`, `progress.json`, a gate, a plateau statistic or a
+watch.
 
 ## Training episodes: `train_episodes.csv` and the rollout counts
 
@@ -911,7 +1108,20 @@ the command-line curriculum:
 | `com_fore_aft_mean_m`, `root_pitch_mean_deg` | The evaluation keys' definitions, over the post-settle window |
 | `com_fore_aft_last_m`, `root_pitch_last_deg` | The same at the last reading before the episode ended |
 | `actuator_force_limited_fraction` | The evaluation key's definition (one function serves both), over the window |
-| `<label>_touch_share_pad`, `<label>_touch_share_<stem>`, `<label>_touch_share_digits` | On a foot with a sole, one touch sensor on the sole's body and at least one on a hinged digit (the T. rex: `toe_d2`, `toe_d3` and `toe_d4`): each sensor's share of the foot's summed touch readings over the window, and the digits' sum. Measured against floor truth, these four shares predict the whole-foot centre of pressure with R² 0.91. No other model has such a foot |
+| `<label>_touch_share_pad`, `<label>_touch_share_<stem>`, `<label>_touch_share_digits` | On a foot with one touch sensor on its pad's body and at least one on a hinged digit's (below): each sensor's share of the foot's summed touch readings over the window, and the digits' sum, so `pad` plus `digits` is 1. `<stem>` is the digit sensor's name less the foot label and `_touch` (`r_toe_d2_touch`: `toe_d2`). NaN on a foot whose window sum is not positive. The T. rex has `pad`, `toe_d2`, `toe_d3` and `toe_d4` per foot; measured against floor truth, these four shares predict the whole-foot centre of pressure with R² 0.91. Since 2026-12-10 the Velociraptor has `pad`, `toe_d3` and `toe_d4`. No other model has such a foot |
+| `root_roll_mean_deg`, `root_roll_last_deg` | The root's roll, `asin(R[2, 1])` of its rotation (its leftward axis above horizontal), degrees, + left side up: the window mean and the last reading, as `root_pitch_*` |
+| `com_lateral_mean_m`, `com_lateral_last_m` | The whole animal's centre of mass (`subtree_com` of the root) less the mean foot reference site, along the heading frame's leftward axis, m, + toward the animal's left: the window mean and the last reading, as `com_fore_aft_*` |
+| `spawn_root_vel_fore_aft_mps`, `spawn_root_vel_lateral_mps` | The root free joint's horizontal velocity in the state the reset that started the episode left, in that state's heading frame, m/s, + forward and + toward the animal's left (below) |
+| `env_episode` | The number of episodes this env had closed in this session before this one, from 0 (below) |
+
+The columns come in this order: the five outcome columns, the five
+posture and force columns in the order `com_fore_aft_mean_m`,
+`com_fore_aft_last_m`, `root_pitch_mean_deg`, `root_pitch_last_deg`,
+`actuator_force_limited_fraction`, the touch-share columns (the right
+foot's, then the left's), then the fall-side, spawn and `env_episode`
+columns, last on every model (`rollout_ledger.TRAIN_LEDGER_SIDE_COLUMNS`,
+in the table's order). A ledger written before a column keeps its rows on
+a resume, and they read empty in it.
 
 When an env reports `done` it has already reset, so its data belong to the
 next episode: the terminal state is never read, and the window is the
@@ -920,14 +1130,16 @@ episode that ends inside the settle window has NaN means and finite last
 values. Per step the callback only copies raw `mjData` reads of the envs
 that are not done (the root's CoM and orientation, the feet's reference
 sites, those touch sensors and the actuator forces); the frames and
-reductions run once per episode. A `SubprocVecEnv`'s envs live in other
-processes: their rows keep the outcome columns and read NaN in the rest
-(one warning). A failure costs that env's episode (NaN, one warning), never
-the run. The file is rewritten on the checkpoint cadence (in the calls a
-periodic checkpoint is saved in), at training end and, since 2026-11-24,
-after the final save of an interrupt the trainer saves (as
-`eval_episodes.csv` is), and a same-stage resume keeps the previous
-session's rows at or before the resumed step.
+reductions run once per episode. The fall-side columns reduce the same
+copies, and the spawn adds one copy of the root's `qvel` and `xquat` per
+episode. A `SubprocVecEnv`'s envs live in other processes: their rows keep
+the outcome columns and `env_episode` and read NaN in the rest, and the
+file has no touch-share columns (one warning). A failure costs that env's
+episode (NaN, one warning), never the run. The file is rewritten on the
+checkpoint cadence (in the calls a periodic checkpoint is saved in), at
+training end and, since 2026-11-24, after the final save of an interrupt
+the trainer saves (as `eval_episodes.csv` is), and a same-stage resume
+keeps the previous session's rows at or before the resumed step.
 On four T. rex envs the per-step copies cost 44 to 48 µs per vector step
 in a micro-benchmark, against a 4.8 to 5.2 ms physics step (about 0.9%);
 the short T. rex proof run clocked the whole callback, row closes and
@@ -936,7 +1148,45 @@ over 14,336 vector steps, about 1.2% of the physics step), with the main
 run beside it on the same machine. TensorBoard gets, per
 rollout, over the episodes that ended in it: `rollout_balance/episodes`,
 `falls`, `com_fore_aft_mean_m`, `com_fore_aft_last_falls_m` and
-`force_limited_fraction_falls`.
+`force_limited_fraction_falls`. Neither TensorBoard nor `progress.json`'s
+`training_rollouts` reads the fall-side, spawn or `env_episode` columns;
+`training_rollouts.touch_shares` takes every foot with touch-share columns,
+so it holds the Velociraptor's feet too.
+
+A foot gets touch-share columns when it has exactly one touch sensor on its
+pad's body and at least one on the body of a hinged digit
+(`rollout_ledger.TouchLayout.from_morphology`). On a foot with a sole, the
+pad's body is the sole's, and a hinged digit is a support geom with an MTP
+joint in the morphology (`support_geom_mtp`): on the T. rex, one sensor on
+the sole and one on each of digits II to IV. A foot without a sole has no
+MTP joint in the morphology, whose rule needs a sole. Its hinged digits are
+instead the support geoms that rule accepts with another of the foot's
+support geoms standing in for the sole: a capsule on a child body of that
+geom's body, joined to it by exactly one hinge. Its pad is the body of the
+foot's other support geoms. On the Velociraptor these are digits III and
+IV, on children of the metatarsus, and the metatarsus itself, which carries
+the metatarsal pad capsule (`r_mtp_pad`, `l_mtp_pad`) and the pad sensor
+(`r_foot_touch`, `l_foot_touch`); its `<label>_touch_share_pad` is the
+metatarsal pad's share of the foot's load. A sensor on any other body
+counts for neither. The T. rex keeps its layout, columns and values bit for
+bit, and every model but these two has no touch-share column.
+
+The spawn columns read the state that the reset starting the episode left:
+the root free joint's `qvel[0:2]` (world axes), turned into the heading
+frame of that state's root pose. When an env reports `done` its data is
+already that state for its next episode, so the next row's spawn is read
+there. An env's first episode in a session is read in
+`_on_training_start`: SB3's `learn()` resets the envs before that hook, on
+a fresh start and on a resume that loads the checkpoint with its env. A
+spawn is read only from an env whose `_step_count` is 0 (just reset) and
+whose root has a free joint. It reads NaN otherwise, as on an env that is
+mid-episode at training start (`learn()` called again without a reset), and
+when the read fails (one warning). `env_episode` counts the `done`s the env
+had reported in this session before this episode, a row that failed to
+close included, so `env` and `env_episode` name an episode within a
+session. It restarts at 0 in every session, a same-stage resume included;
+the rows a resume keeps carry their own values, or read empty when the
+prior file predates the column.
 
 A fall here is any episode that did not reach the time limit (`cause` not
 `truncated`). On a stance stage no termination is a success. On a task stage
@@ -987,59 +1237,95 @@ trains, or what its critic makes of a lean. `PolicyProbeCallback`
 rollout (so for the policy that collected it, before `train()` updates
 it), the policy's state and its outputs on a fixed bank of states.
 
-The bank specifies ten states (`policy_probe.BANK_SPEC`) of the stage's own
-env, on reset seeds 3042 and 3043: the settled statue at step 199, the
-statue at step 599, mirror-symmetric ankle leans of +0.03 and -0.03 action
-units (ramped over steps 200 to 300, then held) at step 599, and a -0.05
-lean at step 400. The lean is applied as `sign × x` to each side of every
-sagittal ankle pair, with each side's leftward-axis sign, so it is the same
-posture on every model. The bank is built once per session on a separate env
-instance that nothing else steps, with a horizon of its own (the stage's, or
-601 steps if that is longer), so a short stage horizon truncates no row
-before its kept step. A row whose episode ends at or before its kept step is
-dropped, with one warning naming every dropped row; a scalar that compares
-with it averages the seeds whose rows remain and reads NaN (`null` in
-`progress.json`) when none does. A guard snapshots and restores the global
-random generators around the build, which draws from none of them. The
-build costs about 5.6 s per session on the T. rex. SAC gets no bank and no
-rows.
+The bank specifies fourteen states (`policy_probe.BANK_SPEC`) of the stage's
+own env, on reset seeds 3042 and 3043. The first ten are mirror-even: the
+settled statue at step 199, the statue at step 599, mirror-symmetric ankle
+leans of +0.03 and -0.03 action units (ramped over steps 200 to 300, then
+held) at step 599, and a -0.05 lean at step 400. The lean is applied as
+`sign × x` to each side of every sagittal ankle pair, with each side's
+leftward-axis sign, so it is the same posture on every model. The last four
+are one-sided: `ankle_left_minus_0.03` and `ankle_right_minus_0.03` on each
+seed, the -0.03 lean ramped and held the same way and kept at step 599, on
+the left member of every sagittal ankle pair alone (or the right one), the
+other ankle at 0. The moved ankle gets exactly what `ankle_minus_0.03` gives
+it; on a quadruped `left` moves the front and rear left ankles. A
+mirror-even lean moves both ankles together, so it cannot show a policy that
+leans on one side; the one-sided rows can. They are rolled after the ten, on
+the same bank env and seeds, so the ten rows' states and the bank's horizon
+are unchanged. A model without a sagittal ankle pair (the Triceratops robot,
+for one) keeps its statue rows only, and logs each lean it leaves out,
+mirror-even or one-sided. The bank is built once per session on a separate
+env instance that nothing else steps, with a horizon of its own (the
+stage's, or 601 steps if that is longer), so a short stage horizon truncates
+no row before its kept step. A row whose episode ends at or before its kept
+step is dropped, with one warning naming every dropped row; a scalar that
+compares with it averages the seeds whose rows remain and reads NaN (`null`
+in `progress.json`) when none does. A guard snapshots and restores the
+global random generators around the build, which draws from none of them.
+The build cost about 5.6 s per session on the T. rex, measured on the ten
+mirror-even rows, which roll eight episodes; the one-sided rows add four
+more, of 600 control steps each, about 1.3 s more on the T. rex and 1.4 s
+on the Velociraptor (measured 2026-12-10 against the ten-row build). SAC
+gets no bank and no rows.
 
 Since T. rex physics r12 (`configs/plant_versions.toml` note 24) the
-T. rex's bank holds nine of the ten states, on its stance and recovery
-stages alike: the +0.03 lean, a backward lean of the shank, falls on seed
-3043 at step 515, before its kept step 599, so that row is dropped. It held
-on r11; the r12 statue, its skull's 0.2 kg bite box gone, stands 4.6 mm
-further back, and a +0.025 lean holds on seeds 3042 to 3045. The bank's
-specification stays as it is: a dropped row is what the probe is built to
-tolerate, and the T. rex's scalars that compare with the +0.03 lean average
-the seed-3042 row alone (measured 2026-11-23; both Compsognathus banks hold
-all ten).
+T. rex's bank holds nine of the ten mirror-even states, on its stance and
+recovery stages alike: the +0.03 lean, a backward lean of the shank, falls
+on seed 3043 at step 515, before its kept step 599, so that row is dropped.
+It held on r11; the r12 statue, its skull's 0.2 kg bite box gone, stands
+4.6 mm further back, and a +0.025 lean holds on seeds 3042 to 3045. The
+bank's specification stays as it is: a dropped row is what the probe is
+built to tolerate, and the T. rex's scalars that compare with the +0.03 lean
+average the seed-3042 row alone (measured 2026-11-23 on the ten-row bank;
+both Compsognathus banks held all ten). On its stance stage the T. rex holds
+all four one-sided rows, 13 of the 14 states, and the Velociraptor's stance
+bank holds all 14 (measured 2026-12-10; the probe's tests pin both); the
+one-sided rows were not measured on the other models or stages.
 
 On a stage with scheduled pushes (a recovery stage's
 `perturbation_capture_velocity_multiple`), the bank env runs with the
 pushes off (`policy_probe.bank_env_kwargs`): a push topples the statue and
 the leans before their kept steps. With the pushes on, the T. rex recovery
-stage kept 4 of the 10 states (no `statue` row) and the anatomical
-Compsognathus recovery stage 6, measured on the T. rex's physics r11 and
-the push schedules of that date. Note 24 moved both schedules (the reset
-draws fewer numbers before them): on the current plants the same build
-keeps 5 of the 10 on the T. rex (neither `statue` row), all 10 on the
-anatomical Compsognathus and 9 on the robot (measured 2026-11-23). With the
-multiple at 0 the env's reset draws exactly what a push-free reset of the
-same seed draws, and the observation does not depend on it. On a stage
-that sets the opt-in observation noise's `observation_noise_eval`, the bank
-env holds it false too: the bank env is never a trainer's rollout env, so
-its states are the clean observations.
+stage kept 4 of the 10 mirror-even states (no `statue` row) and the
+anatomical Compsognathus recovery stage 6, measured on the T. rex's physics
+r11 and the push schedules of that date. Note 24 moved both schedules (the
+reset draws fewer numbers before them): on the current plants the same
+build keeps 5 of the 10 on the T. rex (neither `statue` row), all 10 on the
+anatomical Compsognathus and 9 on the robot (measured 2026-11-23, before
+the one-sided rows). With the multiple at 0 the env's reset draws exactly
+what a push-free reset of the same seed draws, and the observation does not
+depend on it. On a stage that sets the opt-in observation noise's
+`observation_noise_eval`, the bank env holds it false too: the bank env is
+never a trainer's rollout env, so its states are the clean observations.
 
 Per update the probe reads parameters and runs `torch.no_grad()` forward
 passes of the constant bank: no sampling, no gradient, and no parameter,
 optimizer, buffer or training-mode change. It cost 1.6 to 2.3 ms per update
-on the T. rex. The file is rewritten atomically on the checkpoint cadence,
-at training end and after the final save of an interrupt the trainer saves
-(as `eval_episodes.csv` is). A same-stage resume keeps the previous session's rows
-at or before the resumed step when its bank equals this session's (the
-labels, seeds, steps, offsets and raw observations); otherwise it drops
-them with one warning.
+on the T. rex, measured on the ten-row bank. The mirror-even rows go through
+the policy in one batch and the one-sided rows in a second
+(`policy_probe._forward_batches`): a float32 matrix product's rounding can
+depend on the size of its batch, and the two batches keep the mirror-even
+rows' values and actions bit for bit the ones a bank without the one-sided
+rows gives. The file is rewritten atomically on the checkpoint cadence, at
+training end and after the final save of an interrupt the trainer saves (as
+`eval_episodes.csv` is).
+
+A same-stage resume keeps the previous session's rows at or before the
+resumed step when its bank equals this session's (the labels, seeds, steps,
+offsets, sides and raw observations, in order). A prior file without
+`bank_ankle_side` reads as every row mirror-even, so a model without a
+sagittal ankle pair, whose bank did not change, keeps its rows. A prior file
+whose bank is a strict prefix of this session's, every one of its rows
+mirror-even and every row after them one-sided (a file written before the
+one-sided rows), keeps its rows too, with one info line naming the counts:
+their `bank_value_now`, `bank_value_frozen`, `bank_action_now` and
+`bank_action_frozen` read NaN at the one-sided rows, which that session did
+not probe, so
+`value_ankle_left_minus_minus_statue` and
+`value_ankle_right_minus_minus_statue` read NaN (`null` in `progress.json`)
+on them; every other array is as the file held it. Any other bank change
+drops the prior rows, with one warning, and the file starts again at this
+session's first update.
 
 The probe also reads the rollout itself. SB3 clips a sampled action to the
 action bounds only at `env.step`; the rollout buffer keeps the unclipped
@@ -1064,9 +1350,10 @@ share was equal). It reads the buffer and draws nothing; on the T. rex
 stance config (4 envs, `n_steps` 2048, `[512, 256]`, one CPU thread) it
 added 41 to 46 ms per rollout, about 0.25% of the 13 to 15 s collection
 and 3.5 to 3.7 s update of that rollout (the bank's passes took 1.2 to
-1.4 ms of the row). A buffer of dict observations or a non-`Box` action
-space reads NaN, with one warning, and a pass that fails costs the row's
-`rollout_*` arrays only (NaN, with one warning), never the rest of it.
+1.4 ms of the row; both measured on the ten-row bank, before the one-sided
+rows). A buffer of dict observations or a non-`Box` action space reads
+NaN, with one warning, and a pass that fails costs the row's `rollout_*`
+arrays only (NaN, with one warning), never the rest of it.
 
 | Key | Shape | Meaning |
 |---|---|---|
@@ -1087,11 +1374,20 @@ space reads NaN, with one warning, and a pass that fails costs the row's
 | `bank_labels`, `bank_seeds`, `bank_steps`, `bank_ankle_offset`, `bank_com_fore_aft_m` | (B,) | The bank: each state's label, reset seed, step, lean, and its CoM ahead of the feet (m) |
 | `bank_horizon`, `bank_build_seconds` | () | The bank env's horizon and the build's wall time |
 | `ankle_actuators`, `ankle_signs` | (P, 2) | Each ankle pair's left and right actuators and leftward-axis signs: one pair on a biped, two on the Dibothrosuchus and the Brachiosaurus |
+| `bank_ankle_side` | (B,) | Which members of each sagittal ankle pair a row's lean moves: `both` (the mirror-even rows), `left` or `right` (the other ankle at 0). The file's last array; a file without it reads `both` on every row |
+
+Every per-row array holds the one-sided rows after the mirror-even ones, so
+a mirror-even row keeps the index it had before them. A reader that
+averages, or takes an extreme, over every bank row must now select the
+mirror-even rows (`bank_ankle_side == "both"`, or every row of a file
+without it); one that picks its rows by label, as the probe's scalars and
+the training history pages do, is unaffected.
 
 The per-update arrays are float32, but the step counts and `rollout_rows`
-(int64) and `obs_rms_count` (float64): about 2.4 KB per update on the
-T. rex of policy interface r16 (15 actuators, 63 observations, 10 states; 0.5 KB of it the
-`rollout_*` arrays), about 3.5 MB over the 1,465 updates of a 12M run. A
+(int64) and `obs_rms_count` (float64): about 2.7 KB per update on the
+T. rex stance (15 actuators, 59 observations, 13 states; 0.5 KB of it the
+`rollout_*` arrays), about 4.0 MB over the 1,465 updates of a 12M run,
+counted from the arrays' shapes (the file is an uncompressed `np.savez`). A
 same-stage resume from a file written before the `rollout_*` arrays keeps
 its rows, with 0 rows and NaN there. TensorBoard gets, at every update and
 never on the console:
@@ -1108,6 +1404,7 @@ never on the console:
 | `policy_probe/ankle_gain_per_m` | The difference of the mirror-even ankle action between the +0.03 and -0.03 leans over the difference of their CoM positions, averaged over the seeds: the deterministic policy's ankle feedback gain to a CoM lean, in action units per metre |
 | `policy_probe/rollout_action_clip_share_max`, `rollout_mu_beyond_share_max` | The rollout's largest per-actuator share of clipped samples, and of means beyond a bound, each actuator's two bounds summed |
 | `policy_probe/rollout_action_saturated_share_max` | The rollout's largest per-actuator share of clipped samples at `\|a\| >= 0.99` |
+| `policy_probe/value_ankle_left_minus_minus_statue`, `value_ankle_right_minus_minus_statue` | Each one-sided -0.03 lean's value less the statue's (step 599) on the same seed, from `bank_value_now`, averaged over the seeds whose bank holds both rows (when none does, NaN: no TensorBoard point at that update, `null` in `progress.json`); positive when the critic values the one-sided lean above the statue. After every other tag, here and in `progress.json`'s `policy` block |
 
 The frozen statistics are VecNormalize's at the session's start. On a
 stage that loads a normalizer (a later stage, or a resume) they are that
@@ -1172,7 +1469,8 @@ step at 0.99 with a median of 216
 (`investigations/stance_2026_10/stance4/satdiag/report.md`).
 `environments/shared/scripts/episode_trace_report.py` (library:
 `environments/shared/reporting/episode_trace.py`) measures them for any
-checkpoint, offline and report-only:
+checkpoint, or for the statue, offline and report-only, and since
+2026-12-10 it also traces each step's balance (below):
 
 ```bash
 python -m environments.shared.scripts.episode_trace_report \
@@ -1191,7 +1489,8 @@ and clip; and `env.reset(seed=s)` per episode. The trace of seed `3042 + i`
 is episode `i` of the stance panel, command for command, on the v1 and v2
 panels and the heading certificate's 0 degree cell (`test_episode_trace.py`
 checks it against `run_panel`). `--seeds 3042,3059` picks episodes;
-`--actuators SUBSTRING` (repeatable) narrows the columns and the summary.
+`--actuators SUBSTRING` (repeatable) narrows the actuator columns and
+their summary.
 
 Each episode writes `episode_trace_seed<seed>.csv`, one row per step, with
 `step` (0-based, the gate's index), `time_s`, `in_window` and `reward`, and
@@ -1207,6 +1506,50 @@ is the trace's row k - 1):
 | `<actuator>_joint_pos`, `<actuator>_joint_vel` | The driven joint's position and velocity after the step (empty for another transmission) |
 | `<actuator>_force`, `<actuator>_force_frac` | `data.actuator_force` after the step (the last substep's) and its fraction of the force limit on that side, as the balance telemetry computes it (empty without a limit) |
 
+Since 2026-12-10 every row then ends, after every actuator's columns and
+whatever `--actuators` selects, with the step's balance
+(`episode_trace.balance_columns`). These columns commit the per-step
+readout that traced the Velociraptor's early ends, slow falls to the left,
+which an uncommitted tool had taken
+(`docs/investigations/velociraptor_stance_2026_11/TELEMETRY.md`, item 5).
+They follow the training ledger's definitions and share its frame code
+(`rollout_ledger`; "Training episodes" above), but read every step, the
+terminal one included, with no window:
+
+| Column | Meaning |
+|---|---|
+| `root_pitch_deg` | The root's forward axis above horizontal, `asin(R[2, 0])` of its rotation, degrees, + nose up |
+| `root_roll_deg` | The root's leftward axis above horizontal, `asin(R[2, 1])`, degrees, + left side up: per step what `train_episodes.csv`'s `root_roll_mean_deg` and `root_roll_last_deg` reduce |
+| `com_fore_aft_m`, `com_lateral_m` | The whole animal's centre of mass (`subtree_com` of the root) less the mean of the feet's reference sites, along the heading frame's forward axis and its leftward axis `(-forward_y, forward_x)`, m, + forward and + toward the animal's left: per step what the ledger's `com_fore_aft_*` and `com_lateral_*` reduce |
+| `com_lateral_vel_mps` | The centre of mass's velocity along this step's leftward axis, m/s, + toward the animal's left: its horizontal displacement since the previous step's reading, over the control step (`timestep * frame_skip`). Empty at step 0 (below) |
+| `<label>_load_bw` | Per foot of the model's `Morphology`, in its order: the foot's touch sensors summed, over the body weight (`Morphology.body_weight_n`, the root's subtree mass times `\|g_z\|`). Dimensionless and never negative; the feet's sum is about 1 standing still. Empty for a foot without a touch sensor |
+| `<label>_touch_share_pad` | Per foot: its pad sensor over its pad and digit sensors summed, on this step's readings, in [0, 1]: the ledger's column of the same name over one step (`TouchLayout.shares`). Empty when the foot is unloaded (that sum is not positive) or has no pad share: only the T. rex's sole and the Velociraptor's metatarsal pad have one |
+| `<joint>_error_deg` | Per leg hinge: `q - q_home` in degrees, in the hinge's own MuJoCo sign, not the per-side sign of the `leg_achieved_` keys; `q_home` is its angle in the model's `home` keyframe (`qpos0` without one) |
+
+The per-foot columns come in two runs, every foot's `_load_bw` and then
+every foot's `_touch_share_pad`, and the hinges last. The hinges are the
+ones the `leg_achieved_` keys name (`eval_diagnostics.achieved_leg_joints`):
+`<prefix>_<joint>` for each foot, with its reference site's prefix, and
+`hip_pitch`, `hip_roll`, `knee` and `ankle`, in foot then joint order; here
+every such hinge the model has, unpaired and without the axis check. On the
+T. rex and the Velociraptor the feet are `r` and `l`, so a row gains 17
+columns: five whole-body ones, four per-foot ones and eight hinges, from
+`r_hip_pitch_error_deg` to `l_ankle_error_deg`.
+
+`com_lateral_vel_mps` differences the centre of mass instead of reading
+`subtree_linvel`, which MuJoCo computes only for a sensor that asks for it
+(no model here has one, so it reads 0). The centre of mass, root pose,
+sites and touch sensors are the last physics substep's forward-pass reads,
+and `qpos` the state after it, as the ledgers read them. So consecutive
+steps' readings lie exactly one control step apart, but the reset state's
+lies one substep short of that before step 0's, and step 0 is empty.
+
+A model the morphology cannot describe gets the five whole-body columns
+empty and no per-foot or per-hinge column, and a read that fails empties
+that episode's balance columns; either logs one warning. The reads copy
+`mjData` after `env.step`, write nothing and draw no random number, so the
+rollout and every other column are the same with them or without them.
+
 `episode_trace.json` (`mesozoic.episode-trace/v1`) records the inputs and,
 per episode, the length, return, termination and the gate's two saturation
 fractions over every actuator, and per traced actuator over the gate's
@@ -1218,8 +1561,34 @@ mean's maximum and minimum (`raw_mean_max`, `raw_mean_min`); and the first
 step at `|command| >= 0.99`, anywhere and in the window. The reset transient
 can touch the rail, and push the raw mean past its window maximum, before
 the window opens: `first_saturated_step` and `raw_mean_episode_max` and
-`raw_mean_episode_min` read the whole episode, and nothing else does. The
-script prints the same summary (`rawmax` is the window maximum).
+`raw_mean_episode_min` read the whole episode, and no other actuator field
+does. The script prints the same summary (`rawmax` is the window maximum).
+
+Since 2026-12-10 each episode's summary ends, after `actuators`, with four
+fields that read the whole episode, the reset transient included:
+
+* `spawn_root_vel_fore_aft_mps` and `spawn_root_vel_lateral_mps`: the root
+  free joint's horizontal velocity (`qvel[0:2]`, world axes) in the state
+  `env.reset(seed=s)` left, in that state's heading frame, m/s, + forward
+  and + toward the animal's left (`rollout_ledger.read_spawn`, the training
+  ledger's spawn columns); `null` when it cannot be read. It is read before
+  the first action, so it does not depend on the policy.
+* `leg_error_onset_step`: the first step (0-based, the CSV's `step`) whose
+  post-step state has a traced hinge more than `LEG_ERROR_ONSET_DEG`, 6°,
+  from home (`|<joint>_error_deg| > 6`; exactly 6° does not count, nor an
+  empty cell); `null` when none does or no hinge is traced. 6° is the onset
+  marker of the investigation's fall traces.
+* `leg_error_onset_joint`: the hinge with the largest `|error|` at that
+  step; `null` with it.
+
+The report ends, after `episodes`, with `zero_action`, `body_weight_n` (N;
+`null` without a morphology), `foot_labels` and `leg_error_joints` (the
+feet and hinges of the per-foot and per-hinge columns, in column order) and
+`leg_error_onset_deg`. The printed summary adds a line per episode with the
+spawn velocity and the onset step and hinge, and its closing legend a
+sentence saying that the per-step balance is in the CSVs. Every column and
+field the trace had before keeps its name, order and value, and the schema
+stays `mesozoic.episode-trace/v1` (`test_episode_trace.py` pins them).
 
 Two flags make the rollout a probe, and the summary records them:
 
@@ -1231,11 +1600,45 @@ Two flags make the rollout a probe, and the summary records them:
   step, while the raw mean still says what the policy would have sent: the
   satdiag's counterfactual of holding `tail_3_pitch_act` at 0.
 
-The trace writes to `--out-dir` (default `episode_trace_<checkpoint stem>`
-in the current directory) and refuses one inside a run directory (the
-nearest ancestor holding `provenance.json`) or inside the stage directory of
-the checkpoint or its statistics (`result_bundle.refuse_output_inside_run`,
-which `stance_gate_report.py`, `warm_start_noise_scan.py` and
+`--zero-action` (since 2026-12-10) traces the statue instead of a
+checkpoint: action 0, the home control, on every step, as
+`stance_gate_report.py --zero-action` rolls it, so the trace of seed
+`3042 + i` is episode `i` of the statue's panel (`test_episode_trace.py`
+checks the length and return against `run_panel`). It takes no `--model`,
+`--vecnorm`, `--stochastic`, `--allow-unnormalized` or
+`--allow-legacy-plant`: any of them with it is a usage error (exit 2), as
+is giving neither `--model` nor `--zero-action`. `--hold` still applies, a
+static hold on the statue. The raw mean columns are empty and the raw
+mean's summary fields `null`; the summary records `zero_action` true,
+`checkpoint`, `vecnorm` and `checkpoint_plant_validated` `null` and the
+normalization mode `none`, and the printed header gives the checkpoint as
+`none (zero action)` and the rollout as the statue. To trace a
+Velociraptor checkpoint's early ends on 3063 and 3069, the panel seeds
+whose falls the investigation traced, and then the statue on the same
+resets:
+
+```bash
+python -m environments.shared.scripts.episode_trace_report \
+    --species velociraptor_mongoliensis --embodiment anatomical \
+    --model RUN/01_stance/models/stage1_1000000_steps.zip \
+    --vecnorm RUN/01_stance/models/stage1_vecnormalize_1000000_steps.pkl \
+    --seeds 3063,3069 --actuators hip --actuators ankle \
+    --out-dir scratch/falls_1M
+python -m environments.shared.scripts.episode_trace_report \
+    --species velociraptor_mongoliensis --embodiment anatomical \
+    --zero-action --seeds 3063,3069 --out-dir scratch/falls_statue
+```
+
+On these two resets `spawn_root_vel_lateral_mps` reads 0.034 and
+0.031 m/s, the leftward drift the investigation's traced falls began from
+(a test pins both on the statue).
+
+The trace writes to `--out-dir` (default `episode_trace_<checkpoint stem>`,
+or `episode_trace_zero_action` for the statue, in the current directory)
+and refuses one inside a run directory (the nearest ancestor holding
+`provenance.json`) or inside the stage directory of the checkpoint or its
+statistics (`result_bundle.refuse_output_inside_run`, which
+`stance_gate_report.py`, `warm_start_noise_scan.py` and
 `harnesses/recovery_offdist_panel.py` share; `plot_gate_progress.py` has
 its own, narrower guard: it refuses an `--out` inside the run of the stage
 directory it plots): a result bundle's
@@ -1359,7 +1762,9 @@ without opening the binary `.npz` files. On the T. rex it is about 8 KB
 before any warning (7.8 KB measured on a short stance run, which wrote
 4.6 KB without the balance, force, policy and training-rollout blocks
 below); each warning it keeps adds 0.6 to 0.9 KB, and it keeps the
-newest ten, so it stays under about 17 KB. On Colab, open it from
+newest ten; each session in its session history adds about 0.2 KB
+(counted from an entry's JSON, not measured), and it keeps the newest
+twenty; so it stays under about 21 KB. On Colab, open it from
 Drive (`MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/<stage_dir>/progress.json`).
 `TrainingProgressCallback` (`environments/shared/curriculum/progress_report.py`)
 rewrites it atomically (a temporary file in the stage directory, then
@@ -1367,18 +1772,25 @@ rewrites it atomically (a temporary file in the stage directory, then
 periodic evaluation and when training ends. It reads what the evaluation
 callbacks already recorded (the evaluation history, the latest
 `gate_progress.npz` row, the policy probe's latest row and the training
-ledger's summary) and recomputes nothing. Nothing reads it back, and
-a failure to write it is logged once and never stops a run. It is strict
-JSON: a value that could not be measured is `null`, never NaN. Numbers keep
-six significant digits, and the posture, balance, force and probe
-statistics four. A block whose source a run does not have is left out,
-never filled with `null`.
+ledger's summary) and recomputes nothing. In training, only a same-stage
+resume's writer reads it back, and only for the session history (below).
+`reporting/training_history.py` reads it for display: the run's identity
+(`species`, `embodiment`, `seed`, `run_id`), `status`, `timesteps`,
+`written_at` and `checkpoints`. No gate, plateau statistic, handoff
+choice, baseline watch or certificate reads it. A failure to write it is
+logged once and never stops a run. It is strict JSON: a value that could
+not be measured is `null`, never NaN. Numbers keep six significant digits,
+the posture, balance, force and probe statistics and `fraction_done` four,
+and the clock's `wall_clock_s` seven and `steps_per_s` four, at the top
+level and in each `sessions` entry. A block whose source a run does not
+have is left out, never filled with `null`.
 
 The schema string changes only when a key is removed or renamed, or changes
 its meaning, units or type. Adding a key or a block does not change it:
-the balance, force, policy and training-rollout blocks, the screen and the
-achieved leg offsets were added under `mesozoic.training-progress/v1`, and
-every key and type the file had before is kept.
+the balance, force, policy and training-rollout blocks, the screen, the
+achieved leg offsets and the session history were added under
+`mesozoic.training-progress/v1`, and every key and type the file had
+before is kept.
 
 | Key | Meaning |
 |---|---|
@@ -1396,11 +1808,41 @@ every key and type the file had before is kept.
 | `posture` | Per rail the model measures (`max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m`): `bar` (the stage's, `null` when it declares none), `mean` (the `_mean` key), `over_bar_fraction` (with a bar only) and `per_foot`. Per foot, the CoP rails give `gate` (the per-foot statistic's mean) with the signed CoP and the digit share or the moment margins where the foot has them; the roll rails a number. Then `leg_dc_deg`, the commanded leg DC per joint pair, left minus right (`l_minus_r_ankle`) and mirror-even (`l_r_mean_ankle`), and, where the recorder runs, `leg_q_deg`, the achieved joint offsets in the same form. `{}` before the first evaluation |
 | `balance` | Where the recorder runs: the latest row's balance keys (`com_fore_aft_mean_m`, `root_pitch_mean_deg`, `xcom_fore_aft_max_m`, the Hof terms, and on the T. rex the XcoM margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`, `fall_xcom_toe_lead_s` and `xcom_tip_margin_min_m`) |
 | `forces` | Where the recorder runs: `actuator_force_frac_max`, `actuator_force_limited_fraction`, `shear_over_normal`, and `per_foot` with `shear_over_normal`, `cone_use_mean`, `cone_use_max` and, on a declared ankle, `ankle_moment_arm_m` |
-| `policy` | PPO stages: the policy probe's latest row, its `policy_probe/*` scalars (without the prefix) and `update_timesteps` |
+| `policy` | PPO stages: the policy probe's latest row, its `policy_probe/*` scalars (without the prefix, in their TensorBoard order, so `value_ankle_left_minus_minus_statue` and `value_ankle_right_minus_minus_statue` last) and `update_timesteps` |
 | `training_rollouts` | The training episodes that ended in the last 262,144 steps (`window_timesteps`): `episodes`, `falls` (episodes that did not reach the time limit, a task stage's success terminations included), `fall_fraction`, `com_fore_aft_mean_m` over them, `com_fore_aft_last_falls_m` and `force_limited_fraction_falls` over the falls, and per foot with touch shares `touch_shares` (`pad`, each digit, `digits`; each a mean of the episodes' shares); then this session's `episodes_total` and `falls_total` |
 | `history` | The last 5 evaluations, oldest first: the `evaluation` fields but the causes and the screen, with each rail's `_mean` and `_over_bar_fraction`, and the screen's `screen_v2_clean_count` and `screen_v2_clean_lcb`, where recorded |
 | `checkpoints` | `latest_periodic_timesteps` (the newest periodic checkpoint in `models/`, by its name), `periodic_timesteps` (every periodic checkpoint kept, sorted: the newest few and, under the archive rule below, one per interval), `best_model_timesteps` and `best_mean_reward` (SB3's mean-reward best), `robust_best_model_timesteps` and `robust_best_score` (the robust tracker's score: mean minus one standard deviation; on a live-command stage the family-aware score of decision D-D62, each family's mean minus one standard deviation weighted at the stage's family probabilities, cruise 1 - p and stand p, on the families each evaluation rolled, so the step is the evaluation whose score the tracker saved at). A best checkpoint whose evaluation a resume dropped from the history reads `null`, while its score (`best_mean_reward`, `robust_best_score`) keeps the value the resumed tracker carried over |
 | `warnings_total`, `warnings` | How many advisories this session has raised, and the newest 10 in step order, each `{"timesteps", "source", "message"}`: `posture_drift` and `posture_trend` (each with `rails`), `evaluation_plateau`, `zero_action_baseline` and `hop_watch`. Each also appears as a warning line in the training output. A resumed session counts its own |
+| `sessions_total`, `sessions` | Last: how many training sessions the stage's history has seen, and the newest 20 (`SESSIONS_KEPT`), oldest first, each `{"started_at", "start_timesteps", "latest_timesteps", "wall_clock_s", "steps_per_s", "device"}`: when its training started (UTC, to the second), the cumulative step count then (0 from scratch, the loaded checkpoint's on a resume) and at its last write of the file, the wall-clock seconds from its start to that write (evaluations included), `(latest_timesteps - start_timesteps) / wall_clock_s` (`null` until the session has stepped), and `str(model.device)`, the device the algorithm ran on (`cpu`, `cuda`). The last entry is this session's, equal to the top-level `session_started_at`, `timesteps`, `wall_clock_s` and `steps_per_s`; an earlier one keeps its session's last write |
+
+A same-stage resume continues the session history: before training starts
+it reads the prior `progress.json` beside the evaluation record it seeds
+from (this stage directory's `evaluations.npz`, else the one of the
+interrupted directory, whose `models/` holds the loaded checkpoint). When
+neither directory holds an evaluation record (a session stopped before its
+first evaluation), it reads the first of the two that holds a
+`progress.json`, so a resume into a fresh directory (the command line's
+default) still continues the interrupted directory's history, and starts
+it at itself only when neither directory holds one. It keeps the prior
+entries whatever step it resumes at, appends its own and counts itself in
+`sessions_total`. A prior file written before the history existed
+contributes one entry, its own session, from its top-level
+`session_started_at`, `timesteps`, `wall_clock_s` and `steps_per_s`, with
+`start_timesteps` and `device` `null`, and counts once (the sessions before
+it are not counted); one without a `session_started_at` string contributes
+none, as does an unreadable one. Each prior entry is read field by field: a
+field of the wrong type, a negative step count or a non-finite number reads
+`null`, and any other field, or an entry that is not an object, is dropped.
+A `sessions_total` that is missing or below the list's length reads as the
+length. A session that is not a same-stage resume starts the history at
+itself. `device` is the algorithm's device only: each session's full
+hardware record is in the `stage_config.json` of the directory it trained
+in, as `run.hardware` for the session that started that directory's record
+and as `hardware` in each `run.resume_sessions` entry. After a resume into
+a fresh directory the earlier sessions' records stay in the
+`stage_config.json` of the directory whose `models/` holds the
+`run.load_path` checkpoint (`docs/RESULT_BUNDLES.md`); a session from
+before the record has none.
 
 ## Training history pages: `plot_training_history.py`
 
@@ -1826,11 +2268,14 @@ so there the cadence sets the resolution. `progress.json`'s
 ## Which model records what
 
 Every model whose stage is trained by `train()` or the command-line
-curriculum records `train_episodes.csv` (its outcome, posture and
-limited-force columns), the rollout counts and `reward_action_jerk` in
-`diagnostics.npz`, `eval_episodes.csv` (its outcome columns), the reward
-terms split by outcome, the mirror-even leg DC, and, on PPO,
-`policy_probe.npz`. The rest follows each model's feet:
+curriculum records `train_episodes.csv` (its outcome, posture,
+limited-force, fall-side and spawn columns and `env_episode`), the rollout
+counts and `reward_action_jerk` in `diagnostics.npz`, `eval_episodes.csv`
+(its outcome and `live_` columns), the reward terms split by outcome, the
+mirror-even leg DC, `eval_seconds` and `wall_time_s`, each training
+session's hardware in `stage_config.json` and its entry in
+`progress.json`'s `sessions`, and, on PPO, `policy_probe.npz`. The rest
+follows each model's feet:
 
 | Model | Balance and force keys | Span, tip and ankle keys | In-training screen | Touch shares | Probe ankle pairs |
 |---|---|---|---|---|---|
@@ -1838,11 +2283,27 @@ terms split by outcome, the mirror-even leg DC, and, on PPO,
 | Compsognathus longipes (Anatomical) | yes | no | yes | no | 1 |
 | Compsognathus longipes (Robot) | yes | no | no (`stance_quality/v1`) | no | 1 |
 | Dibothrosuchus elaphros | yes | no | no (`reward_and_length/v1`) | no | 2 |
-| Velociraptor mongoliensis | no (no box pad) | no | no (no recorder) | no | 1 |
+| Velociraptor mongoliensis | no (no box pad) | no | no (no recorder) | `pad`, `toe_d3`, `toe_d4`, `digits` per foot (since 2026-12-10) | 1 |
 | Brachiosaurus altithorax | no (no box pad) | no | no | no | 2 |
 
+A model with touch shares has them in both episode ledgers, in
+`progress.json`'s `training_rollouts.touch_shares` and as the
+`touch_pad_share_` keys in `gate_progress.npz`; the Velociraptor's read its
+metatarsal pad and digits III and IV, with no recorder. Every model in the
+table has the `leg_achieved_` keys for all four joints of each left/right
+foot pair, eight keys per pair, and, on PPO, a probe bank whose four
+one-sided rows move one member of each of its ankle pairs. The Allosaurus
+and the Triceratops robot, not in the table, have no touch-share column
+and no sagittal ankle pair, so the probe bank of each holds its statue
+rows only; the Allosaurus's `leg_achieved_` keys read all four joints, the
+Triceratops robot's only its ankles. The balance columns of
+`episode_trace_report.py` follow the same feet: `<label>_touch_share_pad`
+is empty except on the T. rex and the Velociraptor.
+
 Behaviour stages trained by `train_behaviors.py` build their own callbacks
-and get none of these, nor `progress.json`.
+and get none of these, nor `progress.json` or the session hardware record.
+Their `run.json` names the device (`training.device`) and the torch
+version (`versions.torch`), and nothing more of the hardware.
 
 ## Compatibility and verification
 
@@ -1880,3 +2341,69 @@ six-step horizon. It produces six videos and two CSVs per model, checks
 the encoded frame counts and durations with `ffprobe`, and inspects all
 eighteen camera views. These short runs verify artifact production and
 playback; they are not evidence that a trained policy passes its stance gate.
+
+The step 1 telemetry of the Velociraptor stance arm C plan (2026-12-10;
+T1 to T6 in part 7 of
+`docs/investigations/velociraptor_stance_2026_11/ARM_C_PLAN.md`) is
+report-only and adds without removing or renaming any key, column, field
+or array a file had before. The schema strings stay
+`mesozoic.training-progress/v1` and `mesozoic.episode-trace/v1`. A file
+written before it reads as follows:
+
+- `gate_progress.npz`: a same-stage resume keeps the prior file's rows, and
+  they read NaN in every key that file lacks (`touch_pad_share_*`,
+  `leg_achieved_*`, `eval_seconds`, `wall_time_s`).
+- `eval_episodes.csv` and `train_episodes.csv`: every column keeps its
+  place, and the rows a resume keeps read empty in the columns they predate.
+  In `eval_episodes.csv` those are the touch-share and `live_` columns; in
+  `train_episodes.csv` the Velociraptor's touch-share columns, the
+  fall-side and spawn columns and `env_episode`. `env_episode` restarts at
+  0 in every session, so with `env` it names an episode within its session
+  only.
+- `policy_probe.npz`: a file without `bank_ankle_side` reads `both` on every
+  row. A same-stage resume keeps the rows of a file written before the
+  one-sided rows, with `bank_value_*` and `bank_action_*` NaN at the
+  one-sided rows, and `value_ankle_left_minus_minus_statue` and
+  `value_ankle_right_minus_minus_statue` read NaN (`null` in
+  `progress.json`) on them. A model without a sagittal ankle pair, whose
+  bank did not change, keeps its rows as they were. On a model with an
+  ankle pair every per-row array now holds the one-sided rows too, so a
+  reader that averages over every bank row, or takes an extreme, must
+  select the mirror-even rows.
+- `stage_config.json`: a stage whose first session trained before the
+  hardware record has no `run.hardware`, and a `run.resume_sessions` entry
+  from before it no `hardware`; a resume in place adds no `run.hardware`
+  and records its own session's in its entry. A resume into a fresh
+  directory (the command line's default) writes its own `run.hardware`
+  there, and the earlier sessions' records, or their absence, are read
+  through `run.load_path`. A judge reads a missing record as unverified,
+  never as a CPU session, as it reads a record whose `cuda_available` is
+  `null` and whose `device` does not start `cuda`
+  (`docs/RESULT_BUNDLES.md`).
+- `progress.json`: a resume from a file without `sessions` starts the
+  history with one entry, that file's own session, from its top-level
+  `session_started_at`, `timesteps`, `wall_clock_s` and `steps_per_s`, with
+  `start_timesteps` and `device` `null`. The sessions before it are not
+  counted in `sessions_total`, and an unreadable file contributes no entry.
+- `episode_trace.json`: a summary written before the balance fields still
+  renders (`render_episode_trace`), without the spawn and onset line; its
+  closing legend gains the sentence on the per-step balance columns, as
+  every summary's does.
+
+The digest snapshot is unchanged. The in-suite inertness proof
+(`test_curriculum_balance_telemetry.py`) trains each pair with its
+switchable additions on and off, and the new evaluation, ledger and probe
+telemetry sits behind those switches (the hardware record and the session
+history do not). A third pair, the Velociraptor's stance over two training
+envs, joins the two T. rex pairs, and its two runs train and evaluate
+exactly alike too. `test_curriculum_policy_probe.py` checks that the
+mirror-even rows' states, values and actions and every earlier scalar are
+bit for bit those of a bank without the one-sided rows, and the two probe
+resumes above. `test_curriculum_progress_report.py`, `test_config.py` and
+`test_train_base.py` check the session history and the hardware record
+across resumes. `test_episode_trace.py` pins every column and field the
+trace had before, values included, and checks the balance columns against
+an independent re-roll of the Velociraptor's statue, read straight off
+`mjData`. `eval_seconds` and `wall_time_s` are wall-clock, so a comparison
+of two runs' `gate_progress.npz` leaves them out, as a comparison of their
+`policy_probe.npz` leaves out `bank_build_seconds`, the build's wall time.

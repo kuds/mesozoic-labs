@@ -181,12 +181,12 @@ lineage keys. Every same-stage resume into a directory whose
 `git_commit` and `library_version` and the run block's `timesteps` and
 `label` stay the first session's, and each resume session that reached
 training (its model loaded) appends its commit, library version, timesteps,
-continued-from checkpoint and UTC time to `run.resume_sessions`
-(`config.RESUME_SESSIONS_KEY`, `config.record_resume_session`; before
-2026-11-24 a resume rewrote all four with its own, the remaining budget as
-`timesteps`, and a root's lineage with its own load). A resume whose
-`hyperparameters_sha256`, or whose non-empty label, differs from the
-record's is refused before anything is written
+continued-from checkpoint, UTC time and, since 2026-12-10, hardware (below)
+to `run.resume_sessions` (`config.RESUME_SESSIONS_KEY`,
+`config.record_resume_session`; before 2026-11-24 a resume rewrote all four
+with its own, the remaining budget as `timesteps`, and a root's lineage with
+its own load). A resume whose `hyperparameters_sha256`, or whose non-empty
+label, differs from the record's is refused before anything is written
 (`config.refuse_resume_recipe_change`), as are a checkpoint trained on
 another task and a load that cannot continue the run (a SAC load, or a
 curated PPO checkpoint) into a stage directory that already holds the
@@ -201,6 +201,58 @@ interrupted-then-resumed notebook node reports the resumed session only, and a
 CLI resume into a fresh directory records its own session. A curriculum node
 never resumes, and a Ctrl-C saves it, so it records the one session that
 trained it.
+
+Since 2026-12-10 the run block also records, report only, the hardware each
+training session ran on (`config.HARDWARE_KEY`; not `provenance.json`'s
+`hardware`, a label: the notebook's `Google Colab` or `local`): the object
+`config.session_hardware` returns, its keys in the order of
+`config.SESSION_HARDWARE_FIELDS`. They are `device` (the model's
+`str(model.device)`: `cpu`, `cuda`, `cuda:0`), `torch_version` (its local
+part names the build, `+cpu` or `+cu130`), `torch_cuda_version` (the CUDA
+version torch was built against, `null` for a CPU build), `cuda_available`
+(`torch.cuda.is_available()`), `gpu_count` and `gpu_names` (`0` and `[]`
+without CUDA), `cpu_model` (`/proc/cpuinfo`'s first `model name`, else
+`platform.processor()`), `cpu_count` and `cpu_count_usable` (logical CPUs:
+the machine's, and those the process may run on), `torch_num_threads`
+(torch's intra-op threads), `python_version` and `platform`. A field that
+could not be measured is `null`; the read never fails a run. The session that
+starts a directory's record (one from scratch, a load across the node's edge,
+a resume into a fresh directory, each node the CLI `curriculum` trains)
+writes it as `run.hardware`. A same-stage resume into a directory whose
+`stage_config.json` is readable keeps that `run.hardware` verbatim (a record
+without one gains none) and writes its own as the last key of its
+`run.resume_sessions` entry. Both are written once the model has loaded, just
+before `learn()`, so a session refused or failed before training writes none.
+A `run.hardware` write that fails is logged and costs the key, never the run.
+A resume's entry is written whole, its `hardware` included, by
+`config.record_resume_session`, and a failure there stops the session before
+`learn()`, as it did before 2026-12-10. A resume into a fresh directory (the
+CLI's default; the notebook's RESUME cell resumes in place) records the
+resuming session as that directory's `run.hardware`; the interrupted
+sessions' records stay in the `stage_config.json` of the stage directory
+whose `models/` holds the `run.load_path` checkpoint (`run.load_mode`
+`resume_same_stage`), as their `duration_seconds` does. To read every session
+of a stage, follow `run.load_path` whenever `run.load_mode` is
+`resume_same_stage` and the path names another stage directory (an in-place
+resume of a root trained from scratch names its own; a node that entered from
+its parent records `initialize_next_stage` and its parent's checkpoint, which
+is not followed), back through each directory that also began with such a
+resume, and read each one's `run.hardware` and `run.resume_sessions`. A
+reader counts a session as a GPU session when its record reads
+`cuda_available` true, a `gpu_count` above 0 or a `device` starting `cuda`,
+and as a CPU session when it reads `cuda_available` false and a `device` that
+does not start `cuda`. Every other case reads as unverified, never as a CPU
+session: a record whose `cuda_available` is `null` (no torch, or its call
+failed; `gpu_count` is then `null` too) and whose `device` does not start
+`cuda`, and a missing record. A stage whose first session trained before
+2026-12-10 has no `run.hardware` and a resume entry from before then no
+`hardware`; a widened root (below) trains nothing and records none; and a
+record the reader cannot reach reads as not recorded. The top-level `gpu`
+block is re-detected at every save and written only when that save sees a
+GPU, so it describes the last session to save the record, not each one. No
+gate, task fingerprint, recipe digest, lineage rule or deliverable record
+reads either hardware record; they enter a digest only as part of the whole
+`stage_config.json`, which the bundle's `config_hash` and manifest hash.
 
 A stage directory written by `environments/shared/scripts/widen_checkpoint.py`
 (BEHAVIOR_RECIPES_PLAN §4.6 "Widening instead of retraining"; decisions D-C8,

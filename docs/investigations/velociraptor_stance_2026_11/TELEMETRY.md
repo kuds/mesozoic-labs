@@ -3,6 +3,10 @@
 **Date:** 2026-12-09. A companion to `ARM_C_PLAN.md` (part 7 there chooses which of these arm C's launch
 commits carry). § numbers name the sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`.
 
+**Built:** items 1-5 and 7, on 2026-12-10, as the plan's T1-T6 (its part 8, step 1). Each says so below, with its
+commits; part 7 of the plan names the new columns and keys. Items 6 and 8-10 are not built. Apart from the Built
+bullets, this note describes the code before step 1, and its line numbers are of 40837eff.
+
 The largest gap is that the raptor's training and evaluation logs record nothing about where
 the load sits under each foot:
 
@@ -41,6 +45,12 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
   pad medians were 0.293-0.309, its lighter pad at least 0.262, and its |R−L| median 0.030-0.032). The certify run
   watches it to 11M. It is not judged, because the proxy is verified only on the statue and on static holds, not under
   a noisy policy or in falls.
+- **Built.** As T1 (6cfb1aee; review fix c360d451). The raptor's pad sensor is `r_foot_touch` / `l_foot_touch`, on
+  the metatarsus that carries the MTP pad. The training ledger has eight raptor columns, not six (a `_digits` column
+  per foot), and `eval_episodes.csv` has them too. `gate_progress.npz` has `touch_pad_share_r_median`, `_l_median`,
+  `_lighter_median`, `_lighter_min`, `_abs_r_minus_l_median` and `_episodes`, which do not go to TensorBoard.
+  `progress.json`'s `training_rollouts` now has `touch_shares` for the raptor too. On the statue (seeds 3042-3047)
+  the evaluation's touch shares were within 6.07e-5 of floor truth.
 
 ## 2. Hardware and device per session, and wall time per evaluation
 
@@ -65,6 +75,11 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
   digest. `digest_snapshot --check` should confirm it.
 - **Arm C.** Judged, as a standing condition. Every session must be on a CPU runtime: a GPU session reads NOT COUNTED,
   and a missing record reads UNVERIFIED.
+- **Built.** As T4 (69fb70c7, 79db695a), with the timing in T3's commit (b5c09c48): `run.hardware` and
+  `run.resume_sessions[i].hardware` (`config.session_hardware()`, twelve fields), `progress.json`'s `sessions_total`
+  and `sessions` (the newest 20, each with its `steps_per_s` and `device`), and `gate_progress.npz`'s `eval_seconds`
+  and `wall_time_s`. The `gpu` block and the provenance sessions are unchanged. After a same-stage resume into a
+  fresh directory, the earlier sessions' hardware is in the stage directory that `run.load_path` names.
 
 ## 3. Fall side and spawn per episode
 
@@ -82,6 +97,10 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
   every step; for evaluation, `_episode_spawn` and `_spawn_columns` in `eval_diagnostics.py`. Size: about 10 columns,
   30-50 lines (estimate).
 - **Arm C.** Reported. Its early-end Then reads it (early ends by side, and spawn velocity as a predictor).
+- **Built.** As T2 (3e603380): in `train_episodes.csv`, `root_roll_mean_deg`, `root_roll_last_deg`,
+  `com_lateral_mean_m`, `com_lateral_last_m`, `spawn_root_vel_fore_aft_mps`, `spawn_root_vel_lateral_mps` and
+  `env_episode`; in `eval_episodes.csv`, the six measures behind a `live_` prefix, with no `env_episode` and a NaN
+  spawn on each sub-env's first episode of an evaluation. The per-leg summary of the reset noise is not built.
 
 ## 4. Achieved leg angles beside the commanded ones
 
@@ -96,6 +115,10 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
 - **Where.** `_publish_leg_dc` (`eval_diagnostics.py:1316`), from `qpos` at each evaluation step. Size: 20-40 lines
   (estimate).
 - **Arm C.** Reported. The judged split stays the commanded one, whose history exists.
+- **Built.** As T3 (b5c09c48): `leg_achieved_l_r_mean_<joint>_deg` and `leg_achieved_l_minus_r_<joint>_deg`. The
+  hip roll is signed + abduction. The raptor's hip-roll axes both point forward, so both hip rolls below home in
+  MuJoCo's own sign read a negative L−R and a mean near 0. The window leaves out each episode's terminal step, which
+  `leg_dc_*` pools.
 
 ## 5. A committed fall-trace tool
 
@@ -110,6 +133,9 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
 - **Where.** `environments/shared/scripts/episode_trace_report.py` (extended); the evaluation callback, for the
   automatic version. Size: 60-100 lines (estimate).
 - **Arm C.** Every early end is traced after the verdict and recorded beside it, not judged.
+- **Built.** As T5 (8f3b4590), the committed tool only: the per-step balance columns, the spawn and a 6° leg-error
+  onset per episode, and `--zero-action` for the statue. `<joint>_error_deg` keeps MuJoCo's own sign. The automatic
+  traces are not built.
 
 ## 6. A judged readout on the ankle split that is already logged
 
@@ -135,11 +161,27 @@ no box sole: the 2026-10-25 decision names the Velociraptor and the Brachiosauru
   because a resume drops the earlier rows when the bank changes.
 - **Arm C.** Reported. It is informative on the base-A cell. Under B″'s mirror critic it reads about symmetric by
   construction, and its value is unverified.
+- **Built.** As T6 (e2c99652, a2652757): `ankle_left_minus_0.03` and `ankle_right_minus_0.03` on 3042 and 3043 after
+  the ten rows, `bank_ankle_side`, and `value_ankle_left_minus_minus_statue` and
+  `value_ankle_right_minus_minus_statue`. A resume keeps the rows of a file written before them when its bank is the
+  new bank's mirror-even rows, NaN at the one-sided rows; any other bank change still drops the earlier rows.
+  - Readers: archived scripts under `docs/investigations/stance_2026_10` that reduce over every bank row would include
+    the one-sided rows on a file written after e2c99652. Among them, a mean or maximum over the rows of
+    `bank_action_now`, or of its difference from their own pass: `overnight_probes/early_bias/` `eb_probe_noise.py`,
+    `eb_probe_fine.py`, `eb_probe_series.py`, `eb_actual.py` and `eb_explore.py`,
+    `overnight_probes/early_warning/ew_events.py`, `overnight_probes/verify_early_warning/vew_probecheck.py`, and
+    `stance5/tailscreen/probes/` `policy_probe_read/read_probe.py`, `skeptic/npz_spot.py` and
+    `probecheck/npz_read.py`; these read NaN on a resumed file's older rows. Every `bank_raw_obs` row:
+    `overnight_probes/early_warning/ew_common.py`'s REF set, `overnight_probes/early_bias/` `eb_realized.py`,
+    `eb_update.py` and `eb_update_prev.py`, `overnight_probes/verify_early_bias/` `vb_bank_weights.py`, `vb_update.py`
+    and `vb_update_v1.py`, and `overnight_probes/verify_early_warning/vew_measure.py`. Where they index
+    `statue_settled` as rows 0 and 5, that still holds.
 
 ## 8. The floor-truth recorder and `screen_v2` for sole-less feet
 
 - **What.** Let the evaluation's contact recorder run for the raptor. That means replacing the seven gates on the foot
-  keys with a "recorder wanted" predicate (`eval_diagnostics.py` 842, 888, 985, 1056, 1657, 1749, 2234). It unlocks:
+  keys with a "recorder wanted" predicate (`eval_diagnostics.py` 842, 888, 985, 1056, 1657, 1749, 2234 at 40837eff;
+  1251, 1297, 1833, 1904, 2520, 2612, 3110 at 79db695a). It unlocks:
   - the 23 `screen_v2_*` keys;
   - per-geom share and duty;
   - posture columns, hip roll among them;
