@@ -1,7 +1,7 @@
-"""Tests for environments.shared.run_exclusions: the r10 T. rex stance screen runs never count (the maintainer's
+"""Tests for environments.shared.run_exclusions: the r10 T. rex hold screen runs never count (the maintainer's
 stance-landing decision of 2026-11-06).
 
-The nine screen runs trained the landed stance recipe on branch commits, so their task, gate, plant and recipe digests
+The nine screen runs trained the landed hold recipe on branch commits, so their task, gate, plant and recipe digests
 equal a new certification seed's: every rule replicate discovery and reuse apply would accept them.  These tests pin
 the one rule that keeps them out, at every call site (replicate discovery for a sibling and for the run itself, reuse
 rule 9 directly and through a followed record, trunk selection, the older-interface widening hint, the widening tool,
@@ -57,7 +57,7 @@ from .ancestors_helpers import (
 from .reporting_helpers import make_plant_identity
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
-STANCE_ENTRY = load_stage_manifest(TYRANNOSAURUS_REX).by_id("stance")
+STANCE_ENTRY = load_stage_manifest(TYRANNOSAURUS_REX).by_id("hold")
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 #: The phase-critic and switch-off screens' commit, the stance6 screens' commit, and main's commit at the landing's base.
@@ -205,13 +205,13 @@ def test_any_of_the_three_records_excludes_a_run(log_base, monkeypatch):
     by_provenance = _run(log_base, "by_provenance", seed=42, commit=SCREEN_COMMIT)
     by_stage_record = _run(log_base, "by_stage_record", seed=60, stage_commit=STANCE6_COMMIT)
     by_handoff = _run(log_base, "by_handoff", seed=80)
-    _exclude_handoff(monkeypatch, by_handoff / "01_stance")
+    _exclude_handoff(monkeypatch, by_handoff / "01_hold")
     control = _run(log_base, "control", seed=43, commit=MAIN_COMMIT, stage_commit=MAIN_COMMIT)
 
     assert "provenance.json" in (excluded_run_reason(by_provenance) or "")
-    assert "01_stance/stage_config.json" in (excluded_run_reason(by_stage_record) or "")
-    assert "01_stance/gate_verdict.json" in (excluded_run_reason(by_handoff) or "")
-    assert excluded_run_reason(by_handoff, by_handoff / "01_stance") is not None
+    assert "01_hold/stage_config.json" in (excluded_run_reason(by_stage_record) or "")
+    assert "01_hold/gate_verdict.json" in (excluded_run_reason(by_handoff) or "")
+    assert excluded_run_reason(by_handoff, by_handoff / "01_hold") is not None
     assert excluded_run_reason(control) is None
 
 
@@ -221,14 +221,14 @@ def test_a_screen_run_resumed_on_main_stays_excluded(log_base, monkeypatch):
     resumed = _run(log_base, "resumed", seed=42, commit=SCREEN_COMMIT, stage_commit=MAIN_COMMIT)
     assert excluded_run_reason(resumed) is not None
     copied = _run(log_base, "copied", seed=60, stage_commit=MAIN_COMMIT)
-    _exclude_handoff(monkeypatch, copied / "01_stance")
+    _exclude_handoff(monkeypatch, copied / "01_hold")
     assert excluded_run_reason(copied) is not None
 
 
 def test_unreadable_records_decide_nothing(log_base):
     run = _run(log_base, "malformed", seed=42)
     (run / "provenance.json").write_text("{not json", encoding="utf-8")
-    (run / "01_stance" / "stage_config.json").write_text("[1, 2]\n", encoding="utf-8")
+    (run / "01_hold" / "stage_config.json").write_text("[1, 2]\n", encoding="utf-8")
     assert excluded_run_reason(run) is None
     assert excluded_run_reason(log_base / "absent") is None
 
@@ -245,17 +245,17 @@ def test_the_records_form_agrees_with_the_stage_reader(log_base, monkeypatch):
         _run(log_base, "by_lineage", seed=45, lineage={"parent_run_id": "stance7_r10LTSBpc_s80"}),
         _run(log_base, "control", seed=43, commit=MAIN_COMMIT, stage_commit=MAIN_COMMIT),
     ]
-    _exclude_handoff(monkeypatch, runs[1] / "01_stance")
+    _exclude_handoff(monkeypatch, runs[1] / "01_hold")
     answers = []
     for run in runs:
-        stage_dir = run / "01_stance"
+        stage_dir = run / "01_hold"
         expected = excluded_stage_reason(stage_dir)
         config = read_json_object(stage_dir / "stage_config.json")
         verdict = read_json_object(stage_dir / "gate_verdict.json")
         assert excluded_stage_records_reason(stage_dir.name, config, verdict) == expected, run.name
         answers.append(expected is not None)
     assert answers == [True, True, True, False]
-    assert excluded_stage_records_reason("01_stance", None, None) is None
+    assert excluded_stage_records_reason("01_hold", None, None) is None
 
 
 # ------------------------------------------------------------------------------------------------- replicate discovery
@@ -268,7 +268,7 @@ def test_a_screen_sibling_never_counts_and_the_same_files_at_main_do(log_base, m
     _run(log_base, "stance7_r10LTSBpc_s42", seed=42, commit=SCREEN_COMMIT, stage_commit=SCREEN_COMMIT)
     _run(log_base, "copy_without_provenance", seed=60, stage_commit=SCREEN_COMMIT)
     by_handoff = _run(log_base, "stance6_r10LTSB_s80", seed=80, commit=MAIN_COMMIT)
-    _exclude_handoff(monkeypatch, by_handoff / "01_stance")
+    _exclude_handoff(monkeypatch, by_handoff / "01_hold")
     _run(log_base, "cert_s43", seed=43, commit=MAIN_COMMIT)
 
     with caplog.at_level(logging.INFO, logger="environments.shared.replication"):
@@ -304,7 +304,7 @@ def test_a_copied_screen_stage_directory_never_counts(log_base):
     screen = _run(log_base, "stance7_r10LTSBoff_s60", seed=60, commit=SCREEN_COMMIT, stage_commit=SCREEN_COMMIT)
     copy = log_base / "my_copy"
     copy.mkdir()
-    shutil.copytree(screen / "01_stance", copy / "01_stance")
+    shutil.copytree(screen / "01_hold", copy / "01_hold")
     this_run = _run(log_base, "cert_s44", seed=44, commit=MAIN_COMMIT)
     assert _discover(this_run) == []
 
@@ -345,7 +345,7 @@ def test_reuse_rule_9_is_applied_at_a_followed_source(tmp_path):
 
 def _chain_and_configs():
     manifest = load_stage_manifest(TYRANNOSAURUS_REX)
-    chain = tuple(manifest.by_id(stage_id) for stage_id in ("stance", "locomotion"))
+    chain = tuple(manifest.by_id(stage_id) for stage_id in ("hold", "locomote"))
     configs = {
         1: {"env_kwargs": {}, "curriculum_kwargs": STANCE_CURRICULUM},
         2: {"env_kwargs": {}, "curriculum_kwargs": LOCOMOTION_CURRICULUM},
@@ -355,7 +355,7 @@ def _chain_and_configs():
 
 @pytest.fixture
 def fixture_tasks(monkeypatch):
-    """Derive the stance node's task digest as the trunk fixtures were judged under."""
+    """Derive the hold node's task digest as the trunk fixtures were judged under."""
     from environments.shared import task_fingerprint as task_fingerprint_module
 
     monkeypatch.setattr(
@@ -394,7 +394,7 @@ def test_the_older_interface_hint_never_offers_a_screen_run(tmp_path, fixture_ta
     )
     for name in ("20260815_000000", "20260816_000000"):
         build_trunk_run(tmp_path / name, plant=older_plant, task_sha256=OTHER_TASK)
-    _set_stage_commit(tmp_path / "20260816_000000" / "01_stance", SCREEN_COMMIT)
+    _set_stage_commit(tmp_path / "20260816_000000" / "01_hold", SCREEN_COMMIT)
     chain, configs = _chain_and_configs()
 
     selection = select_trunk(
@@ -517,7 +517,7 @@ def test_rule_d_reads_what_save_stage_config_records_for_a_load(tmp_path, monkey
     def loaded_from(source: Path, name: str, task: str) -> Path:
         # The fixture's checkpoints differ only by the task digest they carry, so each source gets its own.
         handoff = build_trunk_run(source, task_sha256=task) / "models" / "robust_best_model.zip"
-        stage_dir: Path = tmp_path / name / "01_stance"
+        stage_dir: Path = tmp_path / name / "01_hold"
         save_stage_config(
             stage_dir,
             1,
@@ -534,7 +534,7 @@ def test_rule_d_reads_what_save_stage_config_records_for_a_load(tmp_path, monkey
     copy = tmp_path / "parents" / "copy"
     from_copy = loaded_from(copy, "loaded_from_copy", OTHER_TASK)
     control = loaded_from(tmp_path / "drive" / "cert_s43", "loaded_from_a_new_seed", "sha256:" + "c" * 64)
-    _exclude_checkpoint(monkeypatch, sha256_file(copy / "01_stance" / "models" / "robust_best_model.zip"))
+    _exclude_checkpoint(monkeypatch, sha256_file(copy / "01_hold" / "models" / "robust_best_model.zip"))
 
     assert "stage_config.json run.load_path: " in (excluded_run_reason(from_folder.parent) or "")
     assert "stage_config.json run.parent_checkpoint_sha256: " in (excluded_run_reason(from_copy.parent) or "")
@@ -570,7 +570,7 @@ def test_rule_d_reads_what_save_stage_config_records_for_a_load(tmp_path, monkey
         ),
         pytest.param(
             {
-                "resume_load_path": "/content/drive/runs/cert_s45/01_stance/models/stage1_8388608_steps.zip",
+                "resume_load_path": "/content/drive/runs/cert_s45/01_hold/models/stage1_8388608_steps.zip",
                 "resume_checkpoint_sha256": "sha256:" + "2" * 64,
                 "parent_run_id": "stance7_r10LTSBpc_s80",
             },
@@ -587,14 +587,14 @@ def test_rule_d_reads_what_save_stage_config_records_for_a_load(tmp_path, monkey
     ],
 )
 def test_a_new_run_that_loaded_a_screen_checkpoint_never_counts(log_base, monkeypatch, lineage):
-    """Cases B5 and B6 of the equivalence review: a fresh run at main's commit, its own id and seed, whose stance
+    """Cases B5 and B6 of the equivalence review: a fresh run at main's commit, its own id and seed, whose hold
     was loaded from a screen's weights.  Rules (a) to (c) see nothing of the screen; rule (d) alone keeps it out of
     discovery (both ways) and reuse, and with the lists emptied the same run counts."""
     this_run = _run(log_base, "cert_s44", seed=44, commit=MAIN_COMMIT)
     loaded = _run(log_base, "cert_s45", seed=45, commit=MAIN_COMMIT, stage_commit=MAIN_COMMIT, lineage=lineage)
     _run(log_base, "cert_s43", seed=43, commit=MAIN_COMMIT)
 
-    assert "01_stance/stage_config.json run." in (excluded_run_reason(loaded) or "")
+    assert "01_hold/stage_config.json run." in (excluded_run_reason(loaded) or "")
     assert _discover(this_run) == [{"run_id": "cert_s43", "training_seed": 43}]
     assert _discover(loaded, training_seed=45) == []
     with pytest.raises(AncestorReuseError, match="reuse rule 9"):
@@ -613,7 +613,7 @@ def test_a_copied_screen_stage_resumed_and_rejudged_on_main_never_counts(log_bas
     checkpoint names the screen."""
     this_run = _run(log_base, "cert_s44", seed=44, commit=MAIN_COMMIT)
     resume = {
-        "load_path": "/content/drive/runs/my_copy/01_stance/models/stage1_final.zip",
+        "load_path": "/content/drive/runs/my_copy/01_hold/models/stage1_final.zip",
         "load_mode": "resume_same_stage",
         "parent_checkpoint_sha256": PC_S42_FINAL,
     }

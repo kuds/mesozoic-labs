@@ -75,12 +75,12 @@ RAIL_SUFFIXES = (
     "_toe_margin_nm",
     "_heel_margin_nm",
 )
-#: The scripted probe's settle window: its windows start at step 200, the T. rex stance's settle_steps.
+#: The scripted probe's settle window: its windows start at step 200, the T. rex hold stage's settle_steps.
 SETTLE = 200
 
 
 def make_env(model_id: ModelId, **overrides):
-    kwargs = {**dict(load_stage_config(model_id, "stance")["env_kwargs"]), **overrides}
+    kwargs = {**dict(load_stage_config(model_id, "hold")["env_kwargs"]), **overrides}
     return get_species_config(model_id).env_class(**kwargs)
 
 

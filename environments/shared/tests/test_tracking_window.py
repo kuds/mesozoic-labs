@@ -17,7 +17,7 @@
   event, a stand episode is scored exactly as per step, a window that is
   not a whole number of control steps is refused, and command_mode "none"
   builds nothing.
-* **The committed walks** each declare the window of D-D64's table.
+* **The committed locomote stages** each declare the window of D-D64's table.
 * **The panel** refuses an env whose window is not its measurement's.
 """
 
@@ -237,17 +237,17 @@ def test_the_record_round_trips_and_a_record_from_before_it_rebuilds_per_step():
 
 
 def test_the_walk_task_records_its_window_and_the_per_step_task_does_not():
-    config = load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote")
     command = config["env_kwargs"]["command_config"]
     assert command.tracking_window_s == 1.12
-    fingerprint = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", stage_config=config)
+    fingerprint = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=config)
     assert fingerprint["command"]["config"]["tracking_window_s"] == 1.12
     assert fingerprint["env"]["command_config"]["tracking_window_s"] == 1.12
     per_step = {
         **config,
         "env_kwargs": {**config["env_kwargs"], "command_config": replace(command, tracking_window_s=0.0)},
     }
-    before = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", stage_config=per_step)
+    before = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=per_step)
     assert "tracking_window_s" not in before["command"]["config"]
     assert "tracking_window_s" not in before["env"]["command_config"]
     assert before["task_sha256"] != fingerprint["task_sha256"]
@@ -261,23 +261,23 @@ def test_extends_inherits_the_window_unless_the_child_restates_it(tmp_path: Path
 
     directory = tmp_path / TYRANNOSAURUS_REX.species / TYRANNOSAURUS_REX.embodiment
     shutil.copytree(TYRANNOSAURUS_REX.path(REPOSITORY_ROOT / "configs"), directory)
-    child = directory / load_stage_manifest(TYRANNOSAURUS_REX).by_id("recovery").config_file
+    child = directory / load_stage_manifest(TYRANNOSAURUS_REX).by_id("recover").config_file
     text = child.read_text()
-    assert 'extends = { stage = "stance", tables = ["stage", "env", "ppo"] }' in text
+    assert 'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }' in text
     child.write_text(
         text.replace(
-            'extends = { stage = "stance", tables = ["stage", "env", "ppo"] }',
-            'extends = { stage = "locomotion", tables = ["commands"] }',
+            'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }',
+            'extends = { stage = "locomote", tables = ["commands"] }',
         )
         + "\n[commands]\ncruise_ramp_start_fraction = 1.0\ncruise_ramp_timesteps = 0\n"
     )
 
     def window() -> float:
-        loaded = load_stage_config(TYRANNOSAURUS_REX, "recovery", config_path=str(child))
+        loaded = load_stage_config(TYRANNOSAURUS_REX, "recover", config_path=str(child))
         value: float = loaded["env_kwargs"]["command_config"].tracking_window_s
         return value
 
-    assert window() == 1.12, "a node that continues the walk inherits its window"
+    assert window() == 1.12, "a node that continues the locomote stage inherits its window"
     child.write_text(
         child.read_text().replace("cruise_ramp_timesteps = 0\n", "cruise_ramp_timesteps = 0\ntracking_window_s = 0.5\n")
     )
@@ -289,7 +289,7 @@ def test_every_committed_walk_declares_its_window(key):
     species, embodiment = key.split("/")
     model_id = ModelId(species, embodiment)
     window_s, steps = WALK_WINDOWS[key]
-    config = load_stage_config(model_id, "locomotion")
+    config = load_stage_config(model_id, "locomote")
     command = config["env_kwargs"]["command_config"]
     assert command.tracking_window_s == window_s
     dt = float(config["env_kwargs"].get("timestep", 0.002)) * int(config["env_kwargs"].get("frame_skip", 5))
@@ -308,8 +308,8 @@ def test_the_windows_cover_every_walk():
 
 
 def _walk_env(window_s: float | None = None) -> Any:
-    """The committed T. rex walk's env, with its window replaced by *window_s* when given."""
-    config = load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    """The committed T. rex locomote stage's env, with its window replaced by *window_s* when given."""
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote")
     kwargs = dict(config["env_kwargs"])
     if window_s is not None:
         kwargs["command_config"] = replace(kwargs["command_config"], tracking_window_s=window_s)
@@ -317,7 +317,7 @@ def _walk_env(window_s: float | None = None) -> Any:
 
 
 def _seed(family: str) -> int:
-    config = load_stage_config(TYRANNOSAURUS_REX, "locomotion")["env_kwargs"]["command_config"]
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote")["env_kwargs"]["command_config"]
     return next(seed for seed in range(3042, 3542) if reset_command_family(config, seed) == family)
 
 
@@ -341,7 +341,7 @@ def _same(left: dict[str, Any], right: dict[str, Any]) -> bool:
 
 @pytest.fixture(scope="module")
 def envs():
-    """The per-step walk (window 0), the committed one (1.12 s) and a one-step window (0.01 s)."""
+    """The per-step locomote env (window 0), the committed one (1.12 s) and a one-step window (0.01 s)."""
     built = {"per_step": _walk_env(0.0), "walk": _walk_env(), "one_step": _walk_env(0.01)}
     yield built
     for env in built.values():
@@ -447,7 +447,7 @@ def test_a_window_that_is_not_a_whole_number_of_control_steps_is_refused():
 
 
 def test_command_mode_none_builds_no_window():
-    config = load_stage_config(TYRANNOSAURUS_REX, "stance")
+    config = load_stage_config(TYRANNOSAURUS_REX, "hold")
     assert config["env_kwargs"].get("command_mode", "none") == "none"
     env = env_class(TYRANNOSAURUS_REX)(**config["env_kwargs"])
     try:
@@ -464,7 +464,7 @@ def test_the_panel_refuses_an_env_whose_window_is_not_the_measurements(monkeypat
     import environments.shared.species_registry as species_registry
     from environments.shared.command_tracking_panel import CommandPanelError, roll_command_panel
 
-    config = load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote")
     original = species_registry.env_class
 
     def per_step_env(model_id: ModelId) -> Any:

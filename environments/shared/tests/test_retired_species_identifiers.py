@@ -264,7 +264,7 @@ def test_no_notebook_code_cell_names_a_retired_identifier() -> None:
 
 def test_no_config_value_names_a_retired_identifier() -> None:
     paths = sorted(CONFIGS.rglob("*.toml"))
-    assert CONFIGS / "tyrannosaurus_rex" / "anatomical" / "stance.toml" in paths
+    assert CONFIGS / "tyrannosaurus_rex" / "anatomical" / "hold.toml" in paths
     hits = [
         f"{path.relative_to(REPOSITORY_ROOT).as_posix()}: {'.'.join(map(str, key))} = {value!r}"
         for path in paths
@@ -288,9 +288,34 @@ def test_no_recovery_calibration_names_a_retired_identifier_outside_its_recorded
     ]
     assert not hits, "these calibration entries name a model by a retired identifier (D-D33)\n" + "\n".join(hits)
     # Both profiles were measured under their binomials (plant_versions note 24 re-measured the robot's, whose
-    # migrated predecessor recorded its old identity), so neither records any history.
+    # migrated predecessor recorded its old identity), so neither records a previous identity: the one entry each
+    # history holds is the D-D82 (R2) restamp, which moved the recover task digest and the gate kind's name and left
+    # the identity as measured.
+    reason = (
+        "D-D82 (R2): the recover stage id (was recovery) enters the recover task fingerprint, so its task digest "
+        "moves with the task otherwise unchanged; capability_spec.gate_kind recovery_quality/v1 -> "
+        "recover_quality/v1 is the same gate under its new name, thresholds unchanged; restamped, not re-measured "
+        "(D-C2's precedent)"
+    )
+    restamped = {
+        "compsognathus_longipes/anatomical": {
+            "restamped_at_commit": "d847cc7db17234e500332bc185d0a16b8f9de603",
+            "previous_policy_interface_revision": 7,
+            "previous_policy_interface_sha256": "sha256:0c99a7965f6c7a0cc565ab1b5d247aecadd42a4d9e48aa81f0b2c00a6f7728ad",
+            "previous_task_sha256": "sha256:67cdf03c33e2d0573fae38182fe97eb8571ff89277e7fb0f5b78a8476246a7bc",
+            "reason": reason,
+        },
+        "compsognathus_longipes/robot": {
+            "restamped_at_commit": "d847cc7db17234e500332bc185d0a16b8f9de603",
+            "previous_policy_interface_revision": 4,
+            "previous_policy_interface_sha256": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
+            "previous_task_sha256": "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
+            "reason": reason,
+        },
+    }
     for path in paths:
-        assert not json.loads(path.read_text(encoding="utf-8")).get("restamp_history"), path
+        history = json.loads(path.read_text(encoding="utf-8")).get("restamp_history")
+        assert history == [restamped[path.relative_to(CONFIGS).parent.as_posix()]], path
 
 
 def test_the_pattern_catches_a_retired_identifier_at_any_boundary_and_spares_the_binomials() -> None:
@@ -449,10 +474,11 @@ def test_a_behavior_recipe_naming_an_alias_is_refused(species: str, embodiment: 
         "[behavior]\n"
         f"species = {json.dumps(species)}\n"
         f"embodiment = {json.dumps(embodiment)}\n"
-        'name = "walk"\nparent = "locomotion"\n',
+        'name = "walk"\nparent = "locomote"\n',
         encoding="utf-8",
     )
-    with pytest.raises(ValueError):
+    # Refused on the model it names, not on its parent: a retired parent id is refused first (decision D-D82 (5)).
+    with pytest.raises(ValueError, match=r"^Recipe names species "):
         read_recipe(recipe, ModelId("tyrannosaurus_rex", "anatomical"))
 
 

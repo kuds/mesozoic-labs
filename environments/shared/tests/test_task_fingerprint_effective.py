@@ -150,10 +150,10 @@ class TestSchemaV1IsRefused:
         pytest.importorskip("mujoco")
         from environments.shared.config import load_stage_config
 
-        env_kwargs = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "recovery")["env_kwargs"]
+        env_kwargs = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "recover")["env_kwargs"]
         current = derive_stage_task_fingerprint(
             model_id=ModelId("tyrannosaurus_rex", "anatomical"),
-            stage="recovery",
+            stage="recover",
             backend="stable-baselines3",
             env_kwargs=env_kwargs,
             plant_identity=_PLANT,

@@ -1,16 +1,16 @@
-"""Golden rollouts of every command-free stage: each stance and recovery (BEHAVIOR_RECIPES_PLAN §4.6).
+"""Golden rollouts of every command-free stage: each hold and recover stage (BEHAVIOR_RECIPES_PLAN §4.6).
 
-The live walk (decision D-D62) turns every model's locomotion stage into a
+The live locomote stage (decision D-D62) turns every model's locomote stage into a
 live-command stage and adds code that runs while the command is exactly zero
-(a stand block of stance-like reward terms, idle penalties gated off), a
+(a stand block of hold-like reward terms, idle penalties gated off), a
 forward reference along the commanded heading, an Allosaurus course along it
 and new reward kwargs.  Under ``command_mode = "none"`` the command is exactly
 zero too, so each of those changes has to stay out of a command-free stage by
-construction, and none of them may move a stance or a recovery.  This module
-makes that claim executable: it rolls each model's stance, and its recovery
+construction, and none of them may move a hold or a recover stage.  This module
+makes that claim executable: it rolls each model's hold stage, and its recover stage
 where the stage manifest declares one, out of the committed stage config, and
 the fixture it writes (``fixtures/none_stage_rollout_golden.json``), captured
-on the tree of decision D-D61 before the live walk changed anything, is
+on the tree of decision D-D61 before the live locomote stage changed anything, is
 replayed by ``test_none_stage_rollout_golden.py``.
 
 Per stage (:data:`CAPTURE_SPECS`), per seed in :data:`SEEDS` and per action
@@ -73,9 +73,9 @@ fixture was captured on, so its command-free stages are captured into a
 second fixture (``fixtures/none_stage_rollout_golden_added.json``,
 :data:`ADDED_CAPTURE_SPECS`) by ``--added``, which the first leaves as it
 was: recapturing the first would lose its point as a pin taken before the
-live walk.  The second is captured on the tree of the change that last
+live locomote stage.  The second is captured on the tree of the change that last
 moved one of its stages on purpose (first the change that adds the model;
-since the Triceratops build's decision D67, the robot stance's reward
+since the Triceratops build's decision D67, the robot hold stage's reward
 weights), which cannot name its own commit: its ``source_commit`` is that
 change's parent and its ``source_modified_files`` the files the change adds
 or modifies at capture (each new file at least intent-to-added, ``git add
@@ -131,7 +131,7 @@ PORTABLE_PREFIX: tuple[str, ...] = ("reward", "terminated", "truncated", "info_k
 #: The record components ``component_sha256`` digests separately.
 COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset")
 
-#: Every command-free stage of the manifest: each model's stance, and its recovery where one is declared.
+#: Every command-free stage of the manifest: each model's hold stage, and its recover stage where one is declared.
 CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
     (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"),
     (ModelId("tyrannosaurus_rex", "anatomical"), "hold"),
@@ -145,7 +145,7 @@ CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
     (ModelId("allosaurus_fragilis", "anatomical"), "hold"),
 )
 #: Every command-free stage of the models added after decision D-D62, captured into :data:`ADDED_FIXTURE_PATH`:
-#: the 60 cm Triceratops robot's stance (its design record, §8.9).
+#: the 60 cm Triceratops robot's hold stage (its design record, §8.9).
 ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "hold"),)
 
 

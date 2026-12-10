@@ -89,7 +89,7 @@ class TestHomeControlSaturation:
 
 class TestDynamicSaturation:
     def test_gait_excitation_stays_unclipped(self):
-        """Guards the gait headroom that stage-2 locomotion depends on.
+        """Guards the gait headroom that the locomote stage depends on.
 
         At 0.8x kp the caps clipped hips 44-50%, knees 10-14%, and ankles
         ~31% of a moderate 2.5 Hz gait cycle; at 1.5x kp the same

@@ -1,4 +1,4 @@
-"""A synthetic but internally consistent six-heading stance certificate, for tests that need no rollout.
+"""A synthetic but internally consistent six-heading hold certificate, for tests that need no rollout.
 
 :func:`heading_report` builds the ``mesozoic.stance-heading-report/v1``
 certificate ``reporting.stance_report.build_stance_heading_report`` would
@@ -204,7 +204,7 @@ def heading_choice(
     task_sha256: str = TASK_SHA256,
     seed_start: int = HANDOFF_SELECTION_SEED_START,
 ) -> dict[str, Any]:
-    """Record *handoff_name* as ``<stage_dir>/models``' handoff choice, the shape the stance chooser writes (D-D80).
+    """Record *handoff_name* as ``<stage_dir>/models``' handoff choice, the shape the hold chooser writes (D-D80).
 
     :func:`~.handoff_choice_helpers.record_choice` under *curriculum*'s gate
     and *task_sha256*, on a selection grid of *n* seeds from *seed_start* at
@@ -231,7 +231,7 @@ def seed52_like_report(stage_dir: Path, **kwargs: Any) -> dict[str, Any]:
 
 
 def heading_trunk_run(run_dir: Path, *, passed: bool = True, verdict: bool = True) -> Path:
-    """A judged trex stance directory declaring the certificate (``ancestors_helpers.build_trunk_run``).
+    """A judged trex hold directory declaring the certificate (``ancestors_helpers.build_trunk_run``).
 
     Its handoff pair carries the trunk plant tag, its task is
     :data:`~.stance_v2_helpers.TASK_SHA256` and its ``[env]`` block the horizon

@@ -1,6 +1,6 @@
 """Tests for environments.shared.curriculum.hop_watch (decision D-D27).
 
-The two T. rex physics-r8 stance runs trained one config and split: seed 44's
+The two T. rex physics-r8 hold runs trained one config and split: seed 44's
 evaluation unsupported duty fell under the 0.05 bar from 5.35M (0.0001 at 6M,
 0.013 at 7M and at most 0.018 from 7M on), while seed 42 locked into a 12.5 Hz
 two-foot hop at exactly 0.375 from 6.5M to 11M.  The series below are those
@@ -81,19 +81,19 @@ class TestSettings:
         assert hop_watch_settings({}) is None
 
     def test_the_tyrannosaurus_rex_stance_block(self):
-        curriculum = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")["curriculum_kwargs"]
+        curriculum = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["curriculum_kwargs"]
         assert hop_watch_settings(curriculum) == (0.05, 7_000_000, True)
         # Anchored to the entropy anneal's end: move the two together.
         assert (
             curriculum["hop_watch_after_timesteps"]
-            == load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")["ppo_kwargs"][
+            == load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["ppo_kwargs"][
                 "ent_coef_decay_timesteps"
             ]
         )
 
     def test_the_velociraptor_mongoliensis_stance_block(self):
         """The T-Rex's watch ported with its anchor (the maintainer's decision that day): the duty bar, the entropy anneal's end, stop."""
-        stage = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")
+        stage = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")
         curriculum = stage["curriculum_kwargs"]
         assert hop_watch_settings(curriculum) == (0.05, 7_000_000, True)
         assert curriculum["hop_watch_after_timesteps"] == stage["ppo_kwargs"]["ent_coef_decay_timesteps"]
@@ -119,8 +119,8 @@ class TestSettings:
 
     def test_the_keys_configure_early_stopping_not_the_gate(self):
         assert set(HOP_WATCH_KEYS) <= _COLLAPSE_KEYS
-        curriculum = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")["curriculum_kwargs"]
-        assert validate_gate_config("stance", curriculum) == "stance_quality_heading/v1"
+        curriculum = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["curriculum_kwargs"]
+        assert validate_gate_config("hold", curriculum) == "hold_quality_heading/v1"
 
 
 class TestReplay:
@@ -163,7 +163,7 @@ class TestBuild:
         assert build_hop_watch_callback(plateau, brachiosaurus_altithorax, stage_dir=None) is None
         assert (
             build_hop_watch_callback(
-                None, load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance"), stage_dir=None
+                None, load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold"), stage_dir=None
             )
             is None
         )
@@ -171,16 +171,16 @@ class TestBuild:
     def test_tyrannosaurus_rex_stance_builds_a_stopping_watch(self, tmp_path):
         pytest.importorskip("stable_baselines3")
         watch = build_hop_watch_callback(
-            _Plateau(), load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance"), stage_dir=tmp_path
+            _Plateau(), load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold"), stage_dir=tmp_path
         )
         assert isinstance(watch, HopRegimeWatchCallback)
         assert (watch.max_unsupported_duty, watch.after_timesteps, watch.stop) == (0.05, 7_000_000, True)
 
     def test_recovery_inherits_no_watch(self):
-        # [curriculum] is never inherited (recovery.toml's extends), so the warm-started stage has none.
+        # [curriculum] is never inherited (recover.toml's extends), so the warm-started stage has none.
         assert (
             build_hop_watch_callback(
-                _Plateau(), load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "recovery"), stage_dir=None
+                _Plateau(), load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "recover"), stage_dir=None
             )
             is None
         )
@@ -222,7 +222,7 @@ class TestTrainerWiring:
                 100,
                 0,
                 stage_config,
-                seed=42,  # a reseeded stance's evaluation needs the run's seed (decision D-D80 (3))
+                seed=42,  # a reseeded hold stage's evaluation needs the run's seed (decision D-D80 (3))
             )
         finally:
             eval_env.close()
@@ -232,7 +232,7 @@ class TestTrainerWiring:
         from environments.shared.eval_diagnostics import StageGatePlateauCallback
 
         callbacks = self._callbacks(
-            tmp_path, monkeypatch, load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")
+            tmp_path, monkeypatch, load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")
         )
         kinds = [type(callback) for callback in callbacks]
         assert kinds.count(HopRegimeWatchCallback) == 1

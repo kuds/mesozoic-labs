@@ -159,16 +159,16 @@ def _define_node_budget(namespace: dict) -> None:
     exec_top_level_def(_cell(INFRA_CELL_MARKER), "node_budget", namespace)
 
 
-#: The deliverable :func:`_deep_chain_configs` adds below locomotion, and its recipe label.
+#: The deliverable :func:`_deep_chain_configs` adds below the locomote stage, and its recipe label.
 DEEP_NODE = "follow_direction"
 DEEP_BEHAVIOR = "follow"
 
 
 def _deep_chain_configs(configs_root: Path, monkeypatch, model_id: ModelId) -> None:
     """Serve a copy of *model_id*'s configs with one more deliverable, ``follow_direction`` (recipe ``follow``,
-    warm-started from locomotion, its config a copy of ``locomotion.toml``), from *configs_root*.
+    warm-started from locomote, its config a copy of ``locomote.toml``), from *configs_root*.
 
-    Since decision D-D59 removed the hunt nodes every committed chain ends at walk, so no committed chain has a
+    Since decision D-D59 removed the hunt nodes every committed chain ends at locomote, so no committed chain has a
     non-root ancestor below its target; the cases that need one (a node between the root and the target) run on
     this copy. Both readers of the configs root (the stage manifest and the stage config loader) are pointed at
     it."""
@@ -180,17 +180,17 @@ def _deep_chain_configs(configs_root: Path, monkeypatch, model_id: ModelId) -> N
     source = model_id.path(stage_manifest_module._CONFIGS_DIR)
     target = model_id.path(configs_root)
     shutil.copytree(source, target)
-    shutil.copyfile(target / "locomotion.toml", target / f"{DEEP_NODE}.toml")
+    shutil.copyfile(target / "locomote.toml", target / f"{DEEP_NODE}.toml")
     with open(target / "stages.toml", "a", encoding="utf-8") as handle:
         handle.write(
-            f'\n[[stages]]\nid = "{DEEP_NODE}"\nconfig = "{DEEP_NODE}.toml"\nwarm_start_from = "locomotion"\n'
+            f'\n[[stages]]\nid = "{DEEP_NODE}"\nconfig = "{DEEP_NODE}.toml"\nwarm_start_from = "locomote"\n'
             f'recipe = "{DEEP_BEHAVIOR}"\ndeliverable = true\n'
         )
     monkeypatch.setattr(stage_manifest_module, "_CONFIGS_DIR", configs_root)
     monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs_root)
     assert [entry.id for entry in load_stage_manifest(model_id).chain_for(DEEP_NODE)] == [
-        "stance",
-        "locomotion",
+        "hold",
+        "locomote",
         DEEP_NODE,
     ]
 
@@ -319,7 +319,7 @@ def _train_branch(judge_if: ast.If) -> list[ast.stmt]:
 
 
 class TestBehaviorKnob:
-    """§4.7: the config cell declares the behavior recipe knobs; the recovery pilot knob is gone."""
+    """§4.7: the config cell declares the behavior recipe knobs; the recover-stage pilot knob is gone."""
 
     def test_behavior_and_trunk_from_are_declared_in_the_config_cell(self):
         assigns = _top_level_assigns(_cell(CONFIG_CELL_MARKER))
@@ -352,13 +352,14 @@ class TestBehaviorKnob:
         for name in ("WIDEN_FROM", "WIDEN_MAX_REVISION_GAP"):
             assert name not in assigns, f"{name} left the notebook with the widen cell (D-D14)"
         assert DEFAULT_MAX_REVISION_GAP == 1
-        # One behavior a session (2026-11-28): "auto" left, and the default is the stance alone.
-        assert assigns["BEHAVIOR"].value == "stance"
+        # One behavior a session (2026-11-28): "auto" left, and the default is the hold stage alone.
+        assert assigns["BEHAVIOR"].value == "hold"
 
     def test_run_recovery_stage_knob_is_gone(self):
         for index, src in enumerate(_all_cell_sources()):
             assert "RUN_RECOVERY_STAGE" not in src, (
-                f"cell {index} mentions RUN_RECOVERY_STAGE: recovery is a chain node under BEHAVIOR, not an opt-in pilot"
+                f"cell {index} mentions RUN_RECOVERY_STAGE: the recover stage is a chain node under BEHAVIOR, "
+                "not an opt-in pilot"
             )
 
     def test_the_certified_library_knobs_and_prose_are_gone_from_every_cell(self):
@@ -705,12 +706,12 @@ class TestReuseRule:
         ``ancestors/<stage_id>/ancestor.json`` to the run that certified the node — opt-in through
         ``follow_records`` (library default False).  The loop tries RUN_DIR before TRUNK_DIR with one
         call and reads ``same_run = candidate == RUN_DIR`` off the CANDIDATE, so RUN_DIR must never
-        follow: a re-run after a pass that reused stance from the trunk would otherwise get the
-        trunk's stance back with ``same_run`` True — its results re-entered as trained here, the
+        follow: a re-run after a pass that reused hold from the trunk would otherwise get the
+        trunk's hold back with ``same_run`` True — its results re-entered as trained here, the
         bundle refusing the node as both trained and reused, later nodes recording no
         ``parent_run_id``, and for the target (``candidates = [RUN_DIR]``) a cross-run reuse (D-A18).
         The call therefore passes exactly ``follow_records=candidate is not RUN_DIR``: the trunk
-        candidate composes (a trunk that itself reused stance resolves it to the run that certified
+        candidate composes (a trunk that itself reused hold resolves it to the run that certified
         it), this run's own directory never does."""
         import inspect
 
@@ -772,7 +773,7 @@ class TestReuseRule:
         *namespace*; the caller patches the reuse rule (and whatever it spies on) first."""
         from environments.shared.config import load_all_stages
         from environments.shared.plant_contract import current_plant_identity
-        from environments.shared.stage_manifest import stage_dirname, stage_label
+        from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
 
         run_dir.mkdir(parents=True, exist_ok=True)
         namespace.update(load_all_stages=load_all_stages, load_stage_manifest=load_stage_manifest)
@@ -784,6 +785,7 @@ class TestReuseRule:
             Path=Path,
             stage_dirname=stage_dirname,
             stage_label=stage_label,
+            retired_stage_dir_note=retired_stage_dir_note,
             PLANT_IDENTITY=current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
             NODE_RESULTS={},
             completed_stages=[],
@@ -826,9 +828,9 @@ class TestReuseRule:
         monkeypatch.setattr(ancestors, "find_certified_ancestor", find)
         namespace: dict = {}
         with pytest.raises(Asked):
-            self._run_chain_loop(namespace, tmp_path / "20260930_000000", behavior="stance", trunk_dir=None)
+            self._run_chain_loop(namespace, tmp_path / "20260930_000000", behavior="hold", trunk_dir=None)
 
-        reference = load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("stance").reference
+        reference = load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("hold").reference
         config = namespace["STAGE_CONFIGS"][reference]
         identity = namespace["PLANT_IDENTITY"]
         ((args, kwargs),) = helper_calls
@@ -863,13 +865,13 @@ class TestReuseRule:
             """The reuse reached record_ancestor: what follows is pinned elsewhere."""
 
         trunk = tmp_path / "20260921_000000"
-        stance_dir = trunk / "01_stance"
+        stance_dir = trunk / "01_hold"
         stance_dir.mkdir(parents=True)
         (stance_dir / "stage_config.json").write_text("[]", encoding="utf-8")
-        copy = types.SimpleNamespace(stage_id="stance", run_id=trunk.name, stage_dir=stance_dir)
+        copy = types.SimpleNamespace(stage_id="hold", run_id=trunk.name, stage_dir=stance_dir)
 
         def find(candidate, **kwargs):
-            if candidate == trunk and kwargs["entry"].id == "stance":
+            if candidate == trunk and kwargs["entry"].id == "hold":
                 return copy
             raise AncestorReuseError("refused by the reuse rule")
 
@@ -880,9 +882,9 @@ class TestReuseRule:
         monkeypatch.setattr(ancestors, "find_certified_ancestor", find)
         monkeypatch.setattr(ancestors, "record_ancestor", record)
         with pytest.raises(Recorded):
-            self._run_chain_loop({}, tmp_path / "20260930_000000", behavior="walk", trunk_dir=trunk)
+            self._run_chain_loop({}, tmp_path / "20260930_000000", behavior="locomote", trunk_dir=trunk)
         assert (
-            "WARNING: reusing certified 'stance' from run 20260921_000000 ignores this run's hyperparameter edit: "
+            "WARNING: reusing certified 'hold' from run 20260921_000000 ignores this run's hyperparameter edit: "
             "<unreadable stage_config.json> differ"
         ) in capsys.readouterr().out
 
@@ -1007,7 +1009,7 @@ class TestStorageCellRerun:
         from environments.shared.result_bundle import ResultBundleError
 
         run_dir = tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260924_000000"
-        stage_dir = run_dir / "01_stance"
+        stage_dir = run_dir / "01_hold"
         stage_dir.mkdir(parents=True)
         (stage_dir / "stage_config.json").write_text(
             json.dumps({"run": {"seed": 44, "n_envs": 4, "widened_from_run_id": "20260815_205206"}})
@@ -1019,7 +1021,7 @@ class TestStorageCellRerun:
         namespace["RUN_ID"] = run_dir.name
         with pytest.raises(ResultBundleError, match="SEED = 42.*20260815_205206.*seed 44"):
             exec(compile(src, "sb3_storage", "exec"), namespace)
-        assert len(provenance_calls) == 1 and sorted(p.name for p in run_dir.iterdir()) == ["01_stance"]
+        assert len(provenance_calls) == 1 and sorted(p.name for p in run_dir.iterdir()) == ["01_hold"]
         assert namespace["RUN_DIR"] == earlier and namespace["_ACTIVE_RUN_ID"] == earlier.name
         namespace["SEED"] = 44
         exec(compile(src, "sb3_storage", "exec"), namespace)
@@ -1060,7 +1062,7 @@ class TestStorageCellRerun:
             exec(compile(src, "sb3_storage_own_trunk", "exec"), namespace)
 
     def test_a_quick_test_run_lives_outside_the_tree_trunks_and_replicates_come_from(self, tmp_path, monkeypatch):
-        """A 50k-step QUICK_TEST stance can pass a statue-level gate, so it must never be what ``TRUNK_FROM = "auto"``
+        """A 50k-step QUICK_TEST hold can pass a statue-level gate, so it must never be what ``TRUNK_FROM = "auto"``
         selects or what seed replication counts: its run lives under ``<algo>_quick_test/``, beside the ``<algo>/``
         tree ``select_trunk`` and ``discover_replicates_for_run`` scan, while a pinned trunk still resolves there."""
         real = tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260101_000000"
@@ -1247,7 +1249,9 @@ class TestAutoTrunk:
         assert "WIDEN_FROM" not in src, "D-D14: widening is the command-line tool's; no widen session is special-cased"
 
     def test_the_resolve_cell_ends_with_the_complete_run_refusal_then_the_trunk_record(self):
-        """The guard on a bound ``RUN_DIR`` is last, once ``TRUNK_DIR`` is final. It refuses a session that would
+        """The guard on a bound ``RUN_DIR`` is last, once ``TRUNK_DIR`` is final. It refuses a run written before
+        decision D-D82 renamed its stage ids (``refuse_pre_rename_run``, executed:
+        test_the_resolve_cell_refuses_a_pre_rename_run_before_anything_is_written), then a session that would
         write into a complete run, then records the trunk this session resolved in ``RUN_DIR/trunk_run.json``
         (cleanup ROW-4/6, decision 4 (a); executed: TestTrunkRecord), so a refused session writes nothing, and section
         3's markdown says so. D-C13's widened-root refusal left it with ROW-4/6's decision 6 (b): the chain loop
@@ -1272,12 +1276,17 @@ class TestAutoTrunk:
             ("trunk_dir", "TRUNK_DIR"),
         ):
             assert _keyword_source(src, complete, keyword) == value, keyword
-        imported, refused, recorded = guard.body
+        imported, pre_rename, refused, recorded = guard.body
         assert isinstance(imported, ast.ImportFrom) and [alias.name for alias in imported.names] == [
             "record_trunk_run",
             "refuse_complete_run_session",
+            "refuse_pre_rename_run",
         ]
-        assert isinstance(refused, ast.Expr) and refused.value is complete, "the refusal comes first"
+        assert isinstance(pre_rename, ast.Expr) and pre_rename.value is _call(guard, "refuse_pre_rename_run")
+        assert ast.unparse(pre_rename) == "refuse_pre_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)", (
+            "the pre-rename refusal (decision D-D82) comes first, before refuse_complete_run_session"
+        )
+        assert isinstance(refused, ast.Expr) and refused.value is complete, "then the complete-run refusal"
         assert isinstance(recorded, ast.Expr) and ast.unparse(recorded) == (
             "print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))"
         ), "then the trunk record, printed, under the directory a TRUNK_FROM id resolves under"
@@ -1306,14 +1315,44 @@ class TestAutoTrunk:
         before = {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()}
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         exec(_cell(CONFIG_CELL_MARKER), namespace)
-        namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="stance")
-        exec(_cell(RESOLVE_CELL_MARKER), namespace)  # stance is reused in place: nothing to refuse
-        namespace["BEHAVIOR"] = "walk"
-        with pytest.raises(ResultBundleError, match="would judge or train 'locomotion' here") as excinfo:
+        namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="hold")
+        exec(_cell(RESOLVE_CELL_MARKER), namespace)  # hold is reused in place: nothing to refuse
+        namespace["BEHAVIOR"] = "locomote"
+        with pytest.raises(ResultBundleError, match="would judge or train 'locomote' here") as excinfo:
             exec(_cell(RESOLVE_CELL_MARKER), namespace)
         assert 'TRUNK_FROM = "20260920_010912"' in str(excinfo.value)
         assert {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()} == before
         assert not (run_dir / "trunk_run.json").exists(), "nothing is recorded into a complete run"
+
+    def test_the_resolve_cell_refuses_a_pre_rename_run_before_anything_is_written(self, tmp_path):
+        """Decision D-D82 (R2): a run re-entered with its nodes saved under their retired ids (``01_stance/``,
+        ``02_locomotion/``) is refused by ``refuse_pre_rename_run`` with every folder's note and "Start a new run",
+        before the complete-run refusal (this run is complete too) and before the trunk record writes anything."""
+        from environments.shared.config import load_all_stages
+        from environments.shared.result_bundle import DEFAULT_MANIFEST_NAME, ResultBundleError
+
+        run_dir = tmp_path / "20260920_010912"
+        for old in ("01_stance", "02_locomotion"):
+            (run_dir / old).mkdir(parents=True)
+            (run_dir / old / "gate_verdict.json").write_text("{}")
+        (run_dir / DEFAULT_MANIFEST_NAME).write_text(json.dumps({"status": "complete"}))
+        before = {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()}
+        namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
+        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="locomote")
+        with pytest.raises(ResultBundleError) as excinfo:
+            exec(_cell(RESOLVE_CELL_MARKER), namespace)
+        assert str(excinfo.value) == (
+            f"Run '20260920_010912' ({run_dir}) was written before decision D-D82 renamed its stage ids: "
+            "folder '01_stance' predates the rename of its stage id, so it does not resolve: 'stance' was renamed to "
+            "'hold' (decision D-D82); results saved under a retired stage id are not migrated; "
+            "folder '02_locomotion' predates the rename of its stage id, so it does not resolve: 'locomotion' was "
+            "renamed to 'locomote' (decision D-D82); results saved under a retired stage id are not migrated. "
+            'Nothing has been trained or written. Start a new run: in the configuration cell set RUN_ID = "" '
+            "(or any id no run uses yet) and leave TRUNK_FROM empty; a run from before the rename cannot be a trunk."
+        )
+        assert {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()} == before
+        assert not (run_dir / "trunk_run.json").exists(), "nothing is recorded into a pre-rename run"
 
 
 class TestTrunkRecord:
@@ -1340,7 +1379,7 @@ class TestTrunkRecord:
         if namespace is None:
             namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
             exec(_cell(CONFIG_CELL_MARKER), namespace)
-        namespace.update(LOG_BASE=tmp_path / "logs", RUN_DIR=run_dir, TRUNK_DIR=trunk_dir, BEHAVIOR="walk")
+        namespace.update(LOG_BASE=tmp_path / "logs", RUN_DIR=run_dir, TRUNK_DIR=trunk_dir, BEHAVIOR="locomote")
         if auto:
             from environments.shared.plant_contract import current_plant_identity
 
@@ -1421,15 +1460,14 @@ class TestTrunkRecord:
         the recorded trunk."""
         run_dir = self._run_dir(tmp_path)
         namespace = self._resolve(tmp_path, trunk=self.TRUNK_ID)
-        self._ancestor_record(run_dir, "stance")
+        self._ancestor_record(run_dir, "hold")
         written = (run_dir / "trunk_run.json").read_bytes()
         capsys.readouterr()
         self._resolve(tmp_path, trunk="20260922_000000", namespace=namespace)
         assert (run_dir / "trunk_run.json").read_bytes() == written
         out = capsys.readouterr().out
         assert (
-            f"WARNING: this run's ancestor records ('stance') were reused through TRUNK_FROM = \"{self.TRUNK_ID}\""
-            in out
+            f"WARNING: this run's ancestor records ('hold') were reused through TRUNK_FROM = \"{self.TRUNK_ID}\"" in out
         )
         assert f'Set TRUNK_FROM = "{self.TRUNK_ID}" in the configuration cell' in out
 
@@ -1438,14 +1476,14 @@ class TestTrunkRecord:
     ):
         """A run opened before ROW-4/6 that holds records: the resume recipe's manual route applies."""
         run_dir = self._run_dir(tmp_path)
-        self._ancestor_record(run_dir, "stance")
+        self._ancestor_record(run_dir, "hold")
         self._resolve(tmp_path, trunk=self.TRUNK_ID)
         assert not (run_dir / "trunk_run.json").exists()
-        assert "Trunk record:  none; this run holds ancestor records ('stance')" in capsys.readouterr().out
+        assert "Trunk record:  none; this run holds ancestor records ('hold')" in capsys.readouterr().out
 
     def test_executed_an_unreadable_trunk_record_in_a_run_with_records_is_kept_and_warned_about(self, tmp_path, capsys):
         run_dir = self._run_dir(tmp_path)
-        self._ancestor_record(run_dir, "stance")
+        self._ancestor_record(run_dir, "hold")
         (run_dir / "trunk_run.json").write_text("{")
         self._resolve(tmp_path, trunk=self.TRUNK_ID)
         assert (run_dir / "trunk_run.json").read_text() == "{"
@@ -1992,16 +2030,16 @@ class TestChainLoop:
     @staticmethod
     def _complete_run_loop(tmp_path, monkeypatch, *, find, prepare):
         """Execute the configuration, resolve and chain-loop cells for a complete velociraptor run under
-        ``BEHAVIOR = "walk"`` with a pinned trunk run; ``find`` stands in for ``find_certified_ancestor`` (the reuse
-        rule) and ``prepare(run_dir)`` adds what the run holds beside its judged locomotion. Returns the run
+        ``BEHAVIOR = "locomote"`` with a pinned trunk run; ``find`` stands in for ``find_certified_ancestor`` (the
+        reuse rule) and ``prepare(run_dir)`` adds what the run holds beside its judged locomote stage. Returns the run
         directory, its files before the loop, and the ``train_stage`` / ``record_ancestor`` calls made."""
         from environments.shared import ancestors
         from environments.shared.config import load_all_stages
         from environments.shared.plant_contract import current_plant_identity
-        from environments.shared.stage_manifest import stage_dirname, stage_label
+        from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
 
         run_dir = tmp_path / "20260920_010912"
-        locomotion = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), "locomotion")
+        locomotion = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), "locomote")
         locomotion.mkdir(parents=True)
         (locomotion / "gate_verdict.json").write_text("{}")
         (run_dir / "artifact_manifest.json").write_text(json.dumps({"status": "complete"}))
@@ -2010,7 +2048,10 @@ class TestChainLoop:
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         exec(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(
-            LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=tmp_path / "20260921_000000", BEHAVIOR="walk"
+            LOG_BASE=run_dir.parent / "logs",
+            RUN_DIR=run_dir,
+            TRUNK_DIR=tmp_path / "20260921_000000",
+            BEHAVIOR="locomote",
         )
         exec(_cell(RESOLVE_CELL_MARKER), namespace)  # the directory alone predicts a reuse-only session
         trained: list = []
@@ -2021,6 +2062,7 @@ class TestChainLoop:
             Path=Path,
             stage_dirname=stage_dirname,
             stage_label=stage_label,
+            retired_stage_dir_note=retired_stage_dir_note,
             PLANT_IDENTITY=current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
             NODE_RESULTS={},
             completed_stages=[],
@@ -2047,10 +2089,10 @@ class TestChainLoop:
         from environments.shared.ancestors import AncestorReuseError
         from environments.shared.config import load_all_stages
         from environments.shared.plant_contract import current_plant_identity
-        from environments.shared.stage_manifest import stage_dirname, stage_label
+        from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
 
         run_dir = tmp_path / "20260925_000000"
-        reference = load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("stance").reference
+        reference = load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("hold").reference
         models = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), reference) / "models"
         final = models / f"{stage_label(reference)}_final"
         TestResumeCell._write_pair(Path(f"{final}.zip"), Path(f"{final}_vecnorm.pkl"))
@@ -2062,7 +2104,7 @@ class TestChainLoop:
             Path(f"{final}_vecnorm.pkl").unlink()
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         exec(_cell(CONFIG_CELL_MARKER), namespace)
-        namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="stance")
+        namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="hold")
         exec(_cell(RESOLVE_CELL_MARKER), namespace)
 
         def refuse(candidate, **kwargs):
@@ -2085,6 +2127,7 @@ class TestChainLoop:
             Path=Path,
             stage_dirname=stage_dirname,
             stage_label=stage_label,
+            retired_stage_dir_note=retired_stage_dir_note,
             PLANT_IDENTITY=current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
             NODE_RESULTS={},
             completed_stages=[],
@@ -2118,16 +2161,16 @@ class TestChainLoop:
             raise AncestorReuseError("not certified here")
 
         def record_stance(run_dir):
-            record = run_dir / "ancestors" / "stance" / "ancestor.json"
+            record = run_dir / "ancestors" / "hold" / "ancestor.json"
             record.parent.mkdir(parents=True)
             record.write_text("{}")
 
-        with pytest.raises(ResultBundleError, match="Judging or training 'stance' would write into run") as excinfo:
+        with pytest.raises(ResultBundleError, match="Judging or training 'hold' would write into run") as excinfo:
             self._complete_run_loop(tmp_path, monkeypatch, find=refuse, prepare=record_stance)
         assert 'TRUNK_FROM = "20260920_010912"' in str(excinfo.value)
 
     def test_executed_a_trunk_copy_is_never_recorded_into_a_complete_run(self, tmp_path, monkeypatch):
-        """The run's own stance verdict is refused by the reuse rule while the trunk's copy is accepted."""
+        """The run's own hold verdict is refused by the reuse rule while the trunk's copy is accepted."""
         import types
 
         from environments.shared.ancestors import AncestorReuseError
@@ -2135,19 +2178,19 @@ class TestChainLoop:
         from environments.shared.stage_manifest import stage_dirname
 
         trunk = tmp_path / "20260921_000000"
-        copy = types.SimpleNamespace(stage_id="stance", run_id=trunk.name, stage_dir=trunk / "01_stance")
+        copy = types.SimpleNamespace(stage_id="hold", run_id=trunk.name, stage_dir=trunk / "01_hold")
 
         def find(candidate, **kwargs):
-            if candidate == trunk and kwargs["entry"].id == "stance":
+            if candidate == trunk and kwargs["entry"].id == "hold":
                 return copy
             raise AncestorReuseError("refused by the reuse rule")
 
         def judge_stance(run_dir):
-            stance = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")
+            stance = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")
             stance.mkdir(parents=True)
             (stance / "gate_verdict.json").write_text("{}")
 
-        with pytest.raises(ResultBundleError, match="Recording 'stance' from run 20260921_000000 would write into"):
+        with pytest.raises(ResultBundleError, match="Recording 'hold' from run 20260921_000000 would write into"):
             self._complete_run_loop(tmp_path, monkeypatch, find=find, prepare=judge_stance)
 
 
@@ -2182,7 +2225,7 @@ class TestJudgeFirst:
         from environments.shared.ancestors import AncestorReuseError
         from environments.shared.config import load_all_stages
         from environments.shared.plant_contract import current_plant_identity
-        from environments.shared.stage_manifest import stage_dirname, stage_label
+        from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
 
         run_dir = tmp_path / "logs" / "velociraptor_mongoliensis" / "anatomical" / "ppo" / cls.RUN_ID
         trunk_dir = run_dir.parent / cls.TRUNK_ID if trunk else None
@@ -2241,6 +2284,7 @@ class TestJudgeFirst:
             Path=Path,
             stage_dirname=stage_dirname,
             stage_label=stage_label,
+            retired_stage_dir_note=retired_stage_dir_note,
             PLANT_IDENTITY=current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
             NODE_RESULTS={},
             completed_stages=[],
@@ -2294,30 +2338,30 @@ class TestJudgeFirst:
         record.write_text("{}", encoding="utf-8")
 
     def test_executed_an_unjudged_root_is_judged_before_a_certifying_trunk(self, tmp_path, monkeypatch, capsys):
-        """A node a trunk's copy stood in for before ROW-4/6: the trunk certifies stance, yet the loop never asks it
+        """A node a trunk's copy stood in for before ROW-4/6: the trunk certifies hold, yet the loop never asks it
         and judges this run's own copy; nothing is recorded, and the reason is printed."""
         finals: dict = {}
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="walk",
-            prepare=lambda run: finals.update(stance=self._final_pair(run, "stance")),
+            behavior="locomote",
+            prepare=lambda run: finals.update(hold=self._final_pair(run, "hold")),
         )
         with pytest.raises(self.Judged):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert judged == [finals["stance"]]
-        assert asked == [(self.RUN_ID, "stance")], "the trunk is never asked for a node this run trained"
+        assert judged == [finals["hold"]]
+        assert asked == [(self.RUN_ID, "hold")], "the trunk is never asked for a node this run trained"
         assert recorded == [] and trained == []
-        assert f"Not consulting the trunk for 'stance': {self._stage_dir(namespace['RUN_DIR'], 'stance')}" in (
+        assert f"Not consulting the trunk for 'hold': {self._stage_dir(namespace['RUN_DIR'], 'hold')}" in (
             capsys.readouterr().out
         )
 
     def test_executed_an_unjudged_ancestor_on_the_resolved_parent_is_judged(
         self, tmp_path, tmp_path_factory, monkeypatch
     ):
-        """A non-root trained here on the parent this session resolved (the trunk's stance) is judged; the trunk
-        still stands in for stance, which this run never trained. Run on a chain one node deeper than walk
-        (:func:`_deep_chain_configs`), so locomotion is an ancestor, not the target."""
+        """A non-root trained here on the parent this session resolved (the trunk's hold) is judged; the trunk
+        still stands in for hold, which this run never trained. Run on a chain one node deeper than locomote
+        (:func:`_deep_chain_configs`), so locomote is an ancestor, not the target."""
         _deep_chain_configs(
             tmp_path_factory.mktemp("configs"), monkeypatch, ModelId("velociraptor_mongoliensis", "anatomical")
         )
@@ -2327,14 +2371,14 @@ class TestJudgeFirst:
             monkeypatch,
             behavior=DEEP_BEHAVIOR,
             prepare=lambda run: finals.update(
-                locomotion=self._final_pair(run, "locomotion", run_block=self._edge(self.TRUNK_SHA))
+                locomote=self._final_pair(run, "locomote", run_block=self._edge(self.TRUNK_SHA))
             ),
         )
         with pytest.raises(self.Judged):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert judged == [finals["locomotion"]]
-        assert recorded == ["stance"]
-        assert asked == [(self.RUN_ID, "stance"), (self.TRUNK_ID, "stance"), (self.RUN_ID, "locomotion")]
+        assert judged == [finals["locomote"]]
+        assert recorded == ["hold"]
+        assert asked == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold"), (self.RUN_ID, "locomote")]
 
     def test_executed_an_unjudged_ancestor_on_another_parent_is_refused_before_the_trunk_is_asked(
         self, tmp_path, tmp_path_factory, monkeypatch
@@ -2351,13 +2395,13 @@ class TestJudgeFirst:
             tmp_path,
             monkeypatch,
             behavior=DEEP_BEHAVIOR,
-            prepare=lambda run: self._final_pair(run, "locomotion", run_block=self._edge("sha256:" + "c" * 64)),
+            prepare=lambda run: self._final_pair(run, "locomote", run_block=self._edge("sha256:" + "c" * 64)),
         )
         with pytest.raises(ResultBundleError, match="does not chain onto the parent this session resolved") as excinfo:
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert "fresh RUN_ID" in str(excinfo.value) and "gate_verdict.json" not in str(excinfo.value)
         assert judged == [] and trained == []
-        assert asked == [(self.RUN_ID, "stance"), (self.TRUNK_ID, "stance")], "locomotion is never looked up"
+        assert asked == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold")], "locomote is never looked up"
 
     @pytest.mark.parametrize("held", ["periodic checkpoints only", "a final pair without its sidecar"])
     def test_executed_an_interrupted_node_under_a_certifying_trunk_is_refused_toward_resume(
@@ -2370,22 +2414,22 @@ class TestJudgeFirst:
 
         def prepare(run_dir):
             if held == "periodic checkpoints only":
-                models = self._stage_dir(run_dir, "stance") / "models"
+                models = self._stage_dir(run_dir, "hold") / "models"
                 label = stage_label(
-                    load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("stance").reference
+                    load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("hold").reference
                 )
                 TestResumeCell._write_pair(
                     models / f"{label}_100000_steps.zip", models / f"{label}_vecnormalize_100000_steps.pkl"
                 )
             else:
-                Path(f"{self._final_pair(run_dir, 'stance')}_vecnorm.pkl").unlink()
+                Path(f"{self._final_pair(run_dir, 'hold')}_vecnorm.pkl").unlink()
 
         namespace, asked, recorded, judged, trained = self._loop(
-            tmp_path, monkeypatch, behavior="walk", prepare=prepare
+            tmp_path, monkeypatch, behavior="locomote", prepare=prepare
         )
         with pytest.raises(RuntimeError, match="an interrupted node. Set RESUME_STAGE"):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert asked == [(self.RUN_ID, "stance")]
+        assert asked == [(self.RUN_ID, "hold")]
         assert recorded == [] and judged == [] and trained == []
 
     @pytest.mark.parametrize(
@@ -2399,16 +2443,16 @@ class TestJudgeFirst:
         verdict is refused."""
 
         def prepare(run_dir):
-            self._final_pair(run_dir, "stance")
-            (self._stage_dir(run_dir, "stance") / "gate_verdict.json").write_text(verdict, encoding="utf-8")
+            self._final_pair(run_dir, "hold")
+            (self._stage_dir(run_dir, "hold") / "gate_verdict.json").write_text(verdict, encoding="utf-8")
 
         namespace, asked, recorded, judged, trained = self._loop(
-            tmp_path, monkeypatch, behavior="walk", prepare=prepare
+            tmp_path, monkeypatch, behavior="locomote", prepare=prepare
         )
-        with pytest.raises(self.Trained):  # the target, locomotion, is trained next
+        with pytest.raises(self.Trained):  # the target, locomote, is trained next
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert asked == [(self.RUN_ID, "stance"), (self.TRUNK_ID, "stance"), (self.RUN_ID, "locomotion")]
-        assert recorded == ["stance"] and judged == []
+        assert asked == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold"), (self.RUN_ID, "locomote")]
+        assert recorded == ["hold"] and judged == []
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
     def test_executed_a_node_the_run_holds_as_an_ancestor_record_keeps_the_trunk(self, tmp_path, monkeypatch, capsys):
@@ -2417,16 +2461,16 @@ class TestJudgeFirst:
         later bundle write refuse it as both trained and reused."""
 
         def prepare(run_dir):
-            self._final_pair(run_dir, "stance")
-            self._record(run_dir, "stance")
+            self._final_pair(run_dir, "hold")
+            self._record(run_dir, "hold")
 
         namespace, asked, recorded, judged, trained = self._loop(
-            tmp_path, monkeypatch, behavior="walk", prepare=prepare
+            tmp_path, monkeypatch, behavior="locomote", prepare=prepare
         )
         with pytest.raises(self.Trained):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert judged == [], "a record-held node is never judged"
-        assert asked[:2] == [(self.RUN_ID, "stance"), (self.TRUNK_ID, "stance")] and recorded == ["stance"]
+        assert asked[:2] == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold")] and recorded == ["hold"]
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
     def test_executed_a_covered_node_trains_and_no_trunk_is_asked(self, tmp_path, monkeypatch, capsys):
@@ -2435,15 +2479,15 @@ class TestJudgeFirst:
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="walk",
-            retrain_from="stance",
-            prepare=lambda run: self._final_pair(run, "stance"),
+            behavior="locomote",
+            retrain_from="hold",
+            prepare=lambda run: self._final_pair(run, "hold"),
         )
         with pytest.raises(self.Trained):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert asked == [] and recorded == [] and judged == []
         assert trained == [
-            load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("stance").reference
+            load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).resolve("hold").reference
         ]
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
@@ -2453,12 +2497,12 @@ class TestJudgeFirst:
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="stance",
-            prepare=lambda run: finals.update(stance=self._final_pair(run, "stance")),
+            behavior="hold",
+            prepare=lambda run: finals.update(hold=self._final_pair(run, "hold")),
         )
         with pytest.raises(self.Judged):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert judged == [finals["stance"]] and asked == [(self.RUN_ID, "stance")] and recorded == []
+        assert judged == [finals["hold"]] and asked == [(self.RUN_ID, "hold")] and recorded == []
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
     def test_executed_without_a_trunk_the_loop_judges_as_before(self, tmp_path, monkeypatch, capsys):
@@ -2467,13 +2511,13 @@ class TestJudgeFirst:
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="walk",
+            behavior="locomote",
             trunk=False,
-            prepare=lambda run: finals.update(stance=self._final_pair(run, "stance")),
+            prepare=lambda run: finals.update(hold=self._final_pair(run, "hold")),
         )
         with pytest.raises(self.Judged):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert judged == [finals["stance"]] and asked == [(self.RUN_ID, "stance")] and recorded == []
+        assert judged == [finals["hold"]] and asked == [(self.RUN_ID, "hold")] and recorded == []
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
     def test_executed_a_widened_root_under_a_trunk_passes_the_resolve_cell_and_is_judged(
@@ -2488,14 +2532,14 @@ class TestJudgeFirst:
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="walk",
-            prepare=lambda run: finals.update(stance=self._final_pair(run, "stance", run_block=widened)),
+            behavior="locomote",
+            prepare=lambda run: finals.update(hold=self._final_pair(run, "hold", run_block=widened)),
         )  # the resolve cell ran with the trunk set, and passed
         with pytest.raises(self.Judged):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert judged == [finals["stance"]]
-        assert asked == [(self.RUN_ID, "stance")] and recorded == [] and trained == []
-        assert "Not consulting the trunk for 'stance'" in capsys.readouterr().out
+        assert judged == [finals["hold"]]
+        assert asked == [(self.RUN_ID, "hold")] and recorded == [] and trained == []
+        assert "Not consulting the trunk for 'hold'" in capsys.readouterr().out
 
     def test_executed_a_widened_root_cut_short_under_a_trunk_is_an_interrupted_node(self, tmp_path, monkeypatch):
         """A widened pair without its sidecar is not judged, and not replaced by the trunk's copy either: it is
@@ -2503,14 +2547,14 @@ class TestJudgeFirst:
 
         def prepare(run_dir):
             widened = {"seed": 42, "n_envs": 4, "widened_from_run_id": "20260815_205206"}
-            Path(f"{self._final_pair(run_dir, 'stance', run_block=widened)}_vecnorm.pkl").unlink()
+            Path(f"{self._final_pair(run_dir, 'hold', run_block=widened)}_vecnorm.pkl").unlink()
 
         namespace, asked, recorded, judged, trained = self._loop(
-            tmp_path, monkeypatch, behavior="walk", prepare=prepare
+            tmp_path, monkeypatch, behavior="locomote", prepare=prepare
         )
         with pytest.raises(RuntimeError, match="an interrupted node. Set RESUME_STAGE"):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert asked == [(self.RUN_ID, "stance")] and recorded == [] and judged == []
+        assert asked == [(self.RUN_ID, "hold")] and recorded == [] and judged == []
 
     @pytest.mark.parametrize("trunk", [True, False], ids=["trunk", "no-trunk"])
     def test_executed_a_widened_root_the_run_holds_as_an_ancestor_record_is_refused(self, tmp_path, monkeypatch, trunk):
@@ -2522,13 +2566,13 @@ class TestJudgeFirst:
 
         def prepare(run_dir):
             widened = {"seed": 42, "n_envs": 4, "widened_from_run_id": "20260815_205206"}
-            self._final_pair(run_dir, "stance", run_block=widened)
-            self._record(run_dir, "stance")
+            self._final_pair(run_dir, "hold", run_block=widened)
+            self._record(run_dir, "hold")
 
         namespace, asked, recorded, judged, trained = self._loop(
-            tmp_path, monkeypatch, behavior="walk", prepare=prepare, trunk=trunk
+            tmp_path, monkeypatch, behavior="locomote", prepare=prepare, trunk=trunk
         )
-        with pytest.raises(ResultBundleError, match=r"already holds 'stance' as a reused ancestor.*new run id"):
+        with pytest.raises(ResultBundleError, match=r"already holds 'hold' as a reused ancestor.*new run id"):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert asked == recorded == judged == trained == []
 
@@ -2580,7 +2624,7 @@ class TestFrozenNullFlow:
             "an existing resolution is validated, never re-frozen"
         )
         for marker in (CHAIN_CELL_MARKER, MANUAL_CELL_MARKER):
-            assert '== "recovery"' not in _cell(marker), "the frozen-null flow is keyed on the kind, not the id"
+            assert '== "recover"' not in _cell(marker), "the frozen-null flow is keyed on the kind, not the id"
 
 
 class TestPublication:
@@ -2784,11 +2828,13 @@ class TestEscapeHatch:
     def test_the_manual_cell_records_but_never_enforces_the_verdict(self):
         src = _cell(MANUAL_CELL_MARKER)
         tree = ast.parse(src)
-        # Its one raise refuses a judged node before any write (D-A20 as amended 2026-11-24; executed in
+        # Its two raises refuse, before any write, a node folder named with a retired stage id (decision D-D82;
+        # executed in TestRetiredStageFolders) and a judged node (D-A20 as amended 2026-11-24; executed in
         # test_write_guards.py), never a verdict: its other refusal, a complete run, is a helper call.
-        raises = [node for node in ast.walk(tree) if isinstance(node, ast.Raise)]
+        raises = sorted((node for node in ast.walk(tree) if isinstance(node, ast.Raise)), key=lambda node: node.lineno)
+        retired = _the_if(tree, src, lambda test: test == "_note is not None", "retired-folder refusal")
         judged = _the_if(tree, src, lambda test: test == "read_gate_verdict(_manual_dir) is not None", "judged refusal")
-        assert raises == [judged.body[0]], "the manual cell never raises on a verdict"
+        assert raises == [retired.body[0], judged.body[0]], "the manual cell never raises on a verdict"
         assert not _calls(tree, "disconnect_runtime") and not _calls(tree, "halt"), (
             "the manual cell never releases the runtime"
         )
@@ -2987,17 +3033,19 @@ class TestResumeCell:
         retrain_from: str | None = None,
         calls: list[dict] | None = None,
         trunk_dir: "Path | None" = None,
+        folder: "str | None" = None,
     ) -> list[dict]:
         """Execute the RESUME cell against one intact periodic pair of *reference* at *steps* (none when *steps* is
         None: a widened root holds only its handoff and final pairs); return the train_stage calls. Whatever else the
         stage directory holds (a verdict, a final pair, an ``ancestors/`` record, ``trunk_run.json``) is the
         caller's. ``RUN_DIR`` is *tmp_path*, and ``LOG_BASE`` and ``ALGORITHM`` are bound as the storage and
         configuration cells bind them, so a trunk under ``LOG_BASE/<species>/<embodiment>/ppo/`` is recorded by its id;
-        ``TRUNK_DIR`` is *trunk_dir* (cleanup ROW-4/6, decision 4 (a))."""
+        ``TRUNK_DIR`` is *trunk_dir* (cleanup ROW-4/6, decision 4 (a)). With *folder* the pair is written in the run
+        folder of that name (a folder of a run from before decision D-D82, ``01_stance``) instead of the node's own."""
         from environments.shared.config import load_all_stages
         from environments.shared.stage_manifest import stage_dirname, stage_label
 
-        models = tmp_path / stage_dirname(model_id, reference) / "models"
+        models = tmp_path / (folder or stage_dirname(model_id, reference)) / "models"
         models.mkdir(parents=True, exist_ok=True)
         label = stage_label(reference)
         if steps is not None:
@@ -3033,10 +3081,10 @@ class TestResumeCell:
 
     @pytest.mark.parametrize(
         ("behavior", "resume_stage", "reference"),
-        [("walk", "locomotion", 2), ("walk", 2, 2), ("recover", "recovery", "recovery")],
+        [("locomote", "locomote", 2), ("locomote", 2, 2), ("recover", "recover", "recover")],
     )
     def test_the_resume_cell_takes_a_stage_number_or_id(self, tmp_path, capsys, behavior, resume_stage, reference):
-        """Executed: ``RESUME_STAGE = "locomotion"`` resumes the same node as ``2`` (it used to raise ``KeyError``),
+        """Executed: ``RESUME_STAGE = "locomote"`` resumes the same node as ``2`` (it used to raise ``KeyError``),
         finding the ``stage2_*`` checkpoints the chain loop wrote; a stage without a number keeps its id."""
         from environments.shared.config import load_all_stages
         from environments.shared.stage_manifest import stage_dirname, stage_label
@@ -3053,9 +3101,13 @@ class TestResumeCell:
 
     def test_the_resume_cell_refuses_a_node_off_the_chain_before_it_trains(self, tmp_path):
         """Executed: the chain loop visits only CHAIN, so a node off it would train and never be judged — a
-        ``recover`` run's recovery reopened under ``walk`` is refused with the knobs to restore."""
-        with pytest.raises(RuntimeError, match=r"'recovery', which is not on the chain of behavior 'walk'") as refused:
-            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "recovery", "recovery")
+        ``recover`` run's recover stage reopened under ``locomote`` is refused with the knobs to restore."""
+        with pytest.raises(
+            RuntimeError, match=r"'recover', which is not on the chain of behavior 'locomote'"
+        ) as refused:
+            self._run_resume_cell(
+                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "recover", "recover"
+            )
         assert "BEHAVIOR" in str(refused.value) and "re-run sections 2-3" in str(refused.value)
 
     @pytest.mark.parametrize("steps", [100_000, None])
@@ -3085,12 +3137,12 @@ class TestResumeCell:
         )
         assert (
             self._run_resume_cell(
-                tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=steps
+                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=steps
             )
             == []
         )
         out = capsys.readouterr().out
-        assert "Nothing to resume: 'locomotion' already holds a gate verdict" in out and "JUDGE" in out
+        assert "Nothing to resume: 'locomote' already holds a gate verdict" in out and "JUDGE" in out
 
     @pytest.mark.parametrize("steps", [1_450_000, 2_999_970, None])
     def test_a_finished_node_is_never_resumed_whatever_its_periodic_steps(self, tmp_path, capsys, steps):
@@ -3103,7 +3155,8 @@ class TestResumeCell:
         models = tmp_path / stage_dirname(ModelId("compsognathus_longipes", "robot"), 2) / "models"
         self._write_pair(models / "stage2_final.zip", models / "stage2_final_vecnorm.pkl")
         assert (
-            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", 2, 2, steps=steps) == []
+            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", 2, 2, steps=steps)
+            == []
         )
         assert "already holds its final pair stage2_final.zip" in capsys.readouterr().out
 
@@ -3117,7 +3170,7 @@ class TestResumeCell:
         models.mkdir(parents=True)
         (models / "stage2_final.zip").write_bytes(b"truncated")
         [call] = self._run_resume_cell(
-            tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=2_900_000
+            tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=2_900_000
         )
         assert call["timesteps"] == 100_000 and call["load_path"].endswith("stage2_2900000_steps.zip")
 
@@ -3138,10 +3191,10 @@ class TestResumeCell:
         else:
             (models / "stage2_final_vecnorm.pkl").write_bytes(pickle.dumps({"obs_rms": list(range(50))})[:20])
         [call] = self._run_resume_cell(
-            tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=2_900_000
+            tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=2_900_000
         )
         assert call["timesteps"] == 100_000 and call["load_path"].endswith("stage2_2900000_steps.zip")
-        assert "WARNING: the final pair of 'locomotion' is incomplete" in capsys.readouterr().out
+        assert "WARNING: the final pair of 'locomote' is incomplete" in capsys.readouterr().out
 
     def test_a_final_pair_cut_short_after_an_early_stop_is_refused(self, tmp_path):
         """Executed: a broken final pair means learn() returned; its newest intact periodic pair 200k short of the
@@ -3155,7 +3208,7 @@ class TestResumeCell:
         calls: list[dict] = []
         with pytest.raises(RuntimeError, match=r"200,000 steps short .* early stop .* fresh RUN_ID"):
             self._run_resume_cell(
-                tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", 2, 2, steps=2_800_000, calls=calls
+                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", 2, 2, steps=2_800_000, calls=calls
             )
         assert calls == []
 
@@ -3233,12 +3286,12 @@ class TestResumeCell:
         if refused:
             with pytest.raises(RuntimeError, match=r"200,000 steps short .* early stop .* fresh RUN_ID"):
                 self._run_resume_cell(
-                    run_dir, ModelId("compsognathus_longipes", "robot"), "walk", 2, 2, steps=steps, calls=calls
+                    run_dir, ModelId("compsognathus_longipes", "robot"), "locomote", 2, 2, steps=steps, calls=calls
                 )
             assert calls == []
         else:
             [call] = self._run_resume_cell(
-                run_dir, ModelId("compsognathus_longipes", "robot"), "walk", 2, 2, steps=steps, calls=calls
+                run_dir, ModelId("compsognathus_longipes", "robot"), "locomote", 2, 2, steps=steps, calls=calls
             )
             assert call["timesteps"] == 100_000 and call["load_path"].endswith("stage2_2900000_steps.zip")
 
@@ -3254,9 +3307,9 @@ class TestResumeCell:
         with pytest.raises(
             RuntimeError, match=r"stage2_final\.zip is incomplete \(VecNormalize sidecar .* fresh RUN_ID"
         ):
-            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", 2, 2, steps=budget)
+            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", 2, 2, steps=budget)
 
-    @pytest.mark.parametrize("retrain_from", ["stance", "locomotion"])
+    @pytest.mark.parametrize("retrain_from", ["hold", "locomote"])
     def test_a_node_retrain_from_covers_is_refused_before_it_trains(self, tmp_path, retrain_from):
         """Executed: the chain loop trains a node ``RETRAIN_FROM`` covers from its parent instead of judging it, and
         D-A20 refuses its occupied directory, so a resume under it could never be judged."""
@@ -3265,8 +3318,8 @@ class TestResumeCell:
             self._run_resume_cell(
                 tmp_path,
                 ModelId("compsognathus_longipes", "robot"),
-                "walk",
-                "locomotion",
+                "locomote",
+                "locomote",
                 2,
                 retrain_from=retrain_from,
                 calls=calls,
@@ -3278,11 +3331,11 @@ class TestResumeCell:
 
     def test_a_retrain_from_below_the_resumed_node_does_not_cover_it(self, tmp_path, tmp_path_factory, monkeypatch):
         """Executed: RETRAIN_FROM covers the named node and its descendants only; resuming an ancestor of it
-        trains as usual. On a chain one node deeper than walk (:func:`_deep_chain_configs`), since every
-        committed chain ends at walk (decision D-D59)."""
+        trains as usual. On a chain one node deeper than locomote (:func:`_deep_chain_configs`), since every
+        committed chain ends at locomote (decision D-D59)."""
         model_id = ModelId("compsognathus_longipes", "robot")
         _deep_chain_configs(tmp_path_factory.mktemp("configs"), monkeypatch, model_id)
-        [call] = self._run_resume_cell(tmp_path, model_id, DEEP_BEHAVIOR, "locomotion", 2, retrain_from=DEEP_NODE)
+        [call] = self._run_resume_cell(tmp_path, model_id, DEEP_BEHAVIOR, "locomote", 2, retrain_from=DEEP_NODE)
         assert call["stage"] == 2
 
     def test_a_broken_newest_periodic_pair_falls_back_to_the_next_intact_one(self, tmp_path, capsys):
@@ -3294,7 +3347,7 @@ class TestResumeCell:
         self._write_pair(models / "stage2_2800000_steps.zip", models / "stage2_vecnormalize_2800000_steps.pkl")
         (models / "stage2_2800000_steps.zip").write_bytes(b"PK\x03\x04 truncated")
         [call] = self._run_resume_cell(
-            tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=2_700_000
+            tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=2_700_000
         )
         assert call["load_path"].endswith("stage2_2700000_steps.zip") and call["timesteps"] == 300_000
         assert "WARNING: skipping stage2_2800000_steps.zip: bad/truncated checkpoint zip" in capsys.readouterr().out
@@ -3310,11 +3363,11 @@ class TestResumeCell:
         self._write_pair(models / "stage2_2800000_steps.zip", models / "stage2_vecnormalize_2800000_steps.pkl")
         (models / "stage2_vecnormalize_2800000_steps.pkl").unlink()
         self._run_resume_cell(
-            tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=2_700_000
+            tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=2_700_000
         )
         budget = load_all_stages(ModelId("compsognathus_longipes", "robot"))[2]["curriculum_kwargs"]["timesteps"]
         lines = capsys.readouterr().out.splitlines()
-        assert lines[0].startswith("Resuming 'locomotion' (stage 2) from ")
+        assert lines[0].startswith("Resuming 'locomote' (stage 2) from ")
         assert lines[1:6] == [
             "WARNING: skipping stage2_2800000_steps.zip: missing matched VecNormalize sidecar "
             "stage2_vecnormalize_2800000_steps.pkl",
@@ -3331,13 +3384,13 @@ class TestResumeCell:
         calls: list[dict] = []
         with pytest.raises(RuntimeError) as refused:
             self._run_resume_cell(
-                tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=None, calls=calls
+                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=None, calls=calls
             )
         message = str(refused.value)
         assert message.startswith("No periodic checkpoint stage2_*_steps.zip in ")
         assert "RUN_ID in the configuration cell names the interrupted run" in message
         assert "run the storage cell (section 3) after changing it" in message
-        assert "RESUME_STAGE names its node (it resolved to 'locomotion'" in message
+        assert "RESUME_STAGE names its node (it resolved to 'locomote'" in message
         assert "not the resolve table's # or the NN_ prefix" in message
         assert calls == [] and "WARNING" not in capsys.readouterr().out
 
@@ -3354,7 +3407,7 @@ class TestResumeCell:
         calls: list[dict] = []
         with pytest.raises(FileNotFoundError) as refused:
             self._run_resume_cell(
-                tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=None, calls=calls
+                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=None, calls=calls
             )
         message = str(refused.value)
         assert message.startswith(
@@ -3387,7 +3440,7 @@ class TestResumeCell:
             for member in members:
                 archive.writestr(member, b"x")
         [call] = self._run_resume_cell(
-            tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, steps=2_900_000
+            tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=2_900_000
         )
         assert call["timesteps"] == 100_000
 
@@ -3399,7 +3452,7 @@ class TestResumeCell:
 
         budget = load_all_stages(ModelId("compsognathus_longipes", "robot"))[2]["curriculum_kwargs"]["timesteps"]
         with pytest.raises(RuntimeError, match=r"never saved .* fresh RUN_ID"):
-            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", 2, 2, steps=budget)
+            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", 2, 2, steps=budget)
 
     def test_the_resume_cell_refuses_a_complete_run_before_it_trains(self):
         """A complete bundle is immutable (consolidation PR-14a): nothing is resumed into it; the spent-budget branch
@@ -3452,7 +3505,7 @@ class TestResumeCell:
         again here; a run directory with the recorded name elsewhere is another trunk."""
         from environments.shared.result_bundle import ResultBundleError
 
-        self._ancestor_record(tmp_path, "stance")
+        self._ancestor_record(tmp_path, "hold")
         self._trunk_record(tmp_path, self.RECORDED_TRUNK)
         written = (tmp_path / "trunk_run.json").read_bytes()
         trunk_dir = {
@@ -3467,8 +3520,8 @@ class TestResumeCell:
             self._run_resume_cell(
                 tmp_path,
                 ModelId("compsognathus_longipes", "robot"),
-                "walk",
-                "locomotion",
+                "locomote",
+                "locomote",
                 2,
                 calls=calls,
                 trunk_dir=trunk_dir,
@@ -3479,11 +3532,11 @@ class TestResumeCell:
 
     @pytest.mark.parametrize("recorded", ["", RECORDED_TRUNK])
     def test_executed_a_resume_under_the_trunk_the_run_records_trains(self, tmp_path, capsys, recorded):
-        self._ancestor_record(tmp_path, "stance")
+        self._ancestor_record(tmp_path, "hold")
         self._trunk_record(tmp_path, recorded)
         trunk_dir = tmp_path / "logs" / "compsognathus_longipes" / "robot" / "ppo" / recorded if recorded else None
         [call] = self._run_resume_cell(
-            tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, trunk_dir=trunk_dir
+            tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, trunk_dir=trunk_dir
         )
         assert call["stage"] == 2
         assert "WARNING" not in capsys.readouterr().out
@@ -3495,24 +3548,24 @@ class TestResumeCell:
             self._trunk_record(tmp_path, self.RECORDED_TRUNK)
         else:
             (tmp_path / "trunk_run.json").write_text("{")
-        [call] = self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2)
+        [call] = self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2)
         assert call["stage"] == 2
 
     def test_executed_a_run_with_records_but_no_trunk_record_resumes_by_the_manual_route(self, tmp_path):
         """A run opened before ROW-4/6: nothing records its trunk, and the recipe's manual route pins it."""
-        self._ancestor_record(tmp_path, "stance")
-        [call] = self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2)
+        self._ancestor_record(tmp_path, "hold")
+        [call] = self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2)
         assert call["stage"] == 2
 
     def test_executed_an_unreadable_trunk_record_in_a_run_with_records_is_refused(self, tmp_path):
         from environments.shared.result_bundle import ResultBundleError
 
-        self._ancestor_record(tmp_path, "stance")
+        self._ancestor_record(tmp_path, "hold")
         (tmp_path / "trunk_run.json").write_text("{")
         calls: list[dict] = []
         with pytest.raises(ResultBundleError, match=r"cannot read the trunk record .* Remove that file") as excinfo:
             self._run_resume_cell(
-                tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, calls=calls
+                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, calls=calls
             )
         assert calls == [] and "manual route (section 5, step 1)" in str(excinfo.value)
 
@@ -3523,12 +3576,12 @@ class TestResumeCell:
         too."""
         from environments.shared.result_bundle import ResultBundleError
 
-        self._ancestor_record(tmp_path, "locomotion")
+        self._ancestor_record(tmp_path, "locomote")
         self._trunk_record(tmp_path, "")
         calls: list[dict] = []
-        with pytest.raises(ResultBundleError, match=r"holds 'locomotion' as a reused ancestor .* fresh RUN_ID"):
+        with pytest.raises(ResultBundleError, match=r"holds 'locomote' as a reused ancestor .* fresh RUN_ID"):
             self._run_resume_cell(
-                tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2, calls=calls
+                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, calls=calls
             )
         assert calls == []
 
@@ -3537,11 +3590,11 @@ class TestResumeCell:
         refusal sits in the resuming branch only."""
         from environments.shared.stage_manifest import stage_dirname
 
-        self._ancestor_record(tmp_path, "locomotion")
+        self._ancestor_record(tmp_path, "locomote")
         models = tmp_path / stage_dirname(ModelId("compsognathus_longipes", "robot"), 2) / "models"
         self._write_pair(models / "stage2_final.zip", models / "stage2_final_vecnorm.pkl")
         assert (
-            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "walk", "locomotion", 2) == []
+            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2) == []
         )
         assert "Nothing to resume" in capsys.readouterr().out
 
@@ -3818,14 +3871,14 @@ class TestCommandSliceIdentity:
             )
 
     def test_every_stance_and_recovery_is_command_mode_none_and_every_walk_live(self):
-        """The flag is per stage, set by the stage's config, not by the notebook: every stance and recovery runs
-        command_mode "none", and every walk (locomotion) the live walk command since decision D-D62."""
+        """The flag is per stage, set by the stage's config, not by the notebook: every hold and recover stage runs
+        command_mode "none", and every locomote stage the live walk command since decision D-D62."""
         from environments.shared.config import load_all_stages
 
         for model_id in MODELS_WITH_MANIFESTS:
             for reference, config in load_all_stages(model_id).items():
                 mode = config.get("env_kwargs", {}).get("command_mode", "none")
-                expected = "heading_and_speed" if config["name"] == "locomotion" else "none"
+                expected = "heading_and_speed" if config["name"] == "locomote" else "none"
                 assert mode == expected, (model_id, reference)
 
 
@@ -4019,7 +4072,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
 
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         exec(_cell(CONFIG_CELL_MARKER), namespace)
-        assert namespace["BEHAVIOR"] == "stance"
+        assert namespace["BEHAVIOR"] == "hold"
         assert (namespace["SPECIES"], namespace["EMBODIMENT"]) == ("velociraptor_mongoliensis", "anatomical")
         assert namespace["MODEL_ID"] == ModelId("velociraptor_mongoliensis", "anatomical")
         assert namespace["N_ENVS"] == 4 and namespace["SEED"] == 42
@@ -4027,16 +4080,17 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         assert "WIDEN_FROM" not in namespace and "WIDEN_MAX_REVISION_GAP" not in namespace
         assert "COMMAND_TERRAIN_BEHAVIOR" not in namespace
         assert not [name for name in namespace if name.startswith("BEHAVIOR_")]
-        namespace["BEHAVIOR"] = "stance"
+        namespace["BEHAVIOR"] = "hold"
         exec(_cell("EnvClass = SPECIES_CFG.env_class"), namespace)
-        assert namespace["TARGET_NODE"].id == "stance"
-        assert [node.id for node in namespace["CHAIN"]] == ["stance"]
+        assert namespace["TARGET_NODE"].id == "hold"
+        assert [node.id for node in namespace["CHAIN"]] == ["hold"]
 
     @pytest.mark.parametrize("model_id", MODELS_WITH_MANIFESTS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_every_model_defaults_to_the_stance_and_refuses_auto_and_hunt(self, model_id):
-        """One behavior a session (2026-11-28): the default is the stance alone on every model, ``"walk"``
-        is stance -> locomotion (decision D-D59), ``BEHAVIOR = "auto"`` stops the configuration cell before anything
-        is written, and ``"hunt"`` stops the resolve cell with the pointer to ``"walk"``, binding no chain."""
+        """One behavior a session (2026-11-28): the default is the hold stage alone on every model, ``"locomote"``
+        is hold -> locomote (decision D-D59), ``BEHAVIOR = "auto"`` stops the configuration cell before anything
+        is written, and ``"hunt"`` stops the resolve cell with the one-hop pointer to ``"locomote"`` (decision
+        D-D82), binding no chain."""
         from environments.shared.config import load_all_stages
 
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
@@ -4047,22 +4101,28 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         exec(config, namespace)
         resolve = _cell("EnvClass = SPECIES_CFG.env_class")
         exec(resolve, namespace)
-        assert namespace["BEHAVIOR"] == "stance"
-        assert [node.id for node in namespace["CHAIN"]] == ["stance"]
+        assert namespace["BEHAVIOR"] == "hold"
+        assert [node.id for node in namespace["CHAIN"]] == ["hold"]
+        assert config.count('BEHAVIOR = "hold"') == 1, "the knob's default, edited below"
         walk = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(config.replace('BEHAVIOR = "stance"', 'BEHAVIOR = "walk"', 1), walk)
+        exec(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "locomote"', 1), walk)
         exec(resolve, walk)
-        assert walk["TARGET_NODE"].recipe == "walk"
-        assert [node.id for node in walk["CHAIN"]] == ["stance", "locomotion"]
+        assert walk["TARGET_NODE"].recipe == "locomote"
+        assert [node.id for node in walk["CHAIN"]] == ["hold", "locomote"]
         auto = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         with pytest.raises(ValueError, match=r'BEHAVIOR = "auto" was removed .* one behavior'):
-            exec(config.replace('BEHAVIOR = "stance"', 'BEHAVIOR = "auto"', 1), auto)
+            exec(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "auto"', 1), auto)
         assert "RUN_DIR" not in auto
         fresh = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         exec(config, fresh)
         fresh["BEHAVIOR"] = "hunt"
-        with pytest.raises(StageManifestError, match=r"has no behavior 'hunt': .* use 'walk'"):
+        with pytest.raises(StageManifestError) as excinfo:
             exec(resolve, fresh)
+        assert str(excinfo.value) == (
+            f"{model_id.species}/{model_id.embodiment} has no behavior 'hunt': 'hunt' was removed with every node it "
+            "labelled (decision D-D59) and 'walk', the behavior those nodes were trained from, was renamed to "
+            "'locomote' (decision D-D82); use 'locomote'"
+        )
         assert "TARGET_NODE" not in fresh and "CHAIN" not in fresh
 
     @staticmethod
@@ -4075,11 +4135,11 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         exec(config.replace('SPECIES = "velociraptor_mongoliensis"', 'SPECIES = "tyrannosaurus_rex"'), namespace)
         return namespace
 
-    @pytest.mark.parametrize(("behavior", "chain"), [("stance", ["stance"]), ("recover", ["stance", "recovery"])])
+    @pytest.mark.parametrize(("behavior", "chain"), [("hold", ["hold"]), ("recover", ["hold", "recover"])])
     def test_the_tyrannosaurus_rex_resolves_stance_to_stance_and_recover_to_recovery(self, capsys, behavior, chain):
-        """Decisions D-D35 and D-D38, executed: on the T. rex the resolve cell takes ``"stance"``, the stance
-        stage's id and its recipe label, to the stance stage alone, and ``"recover"`` to stance -> recovery
-        (before D-D35 the stance label, then ``"stand"``, resolved to recovery there)."""
+        """Decisions D-D35, D-D38 and D-D82, executed: on the T. rex the resolve cell takes ``"hold"``, the hold
+        stage's id and its recipe label, to the hold stage alone, and ``"recover"`` to hold -> recover
+        (before D-D35 the hold stage's label, then ``"stand"``, resolved to the recover stage there)."""
         namespace = self._tyrannosaurus_rex_configuration()
         namespace["BEHAVIOR"] = behavior
         exec(_cell("EnvClass = SPECIES_CFG.env_class"), namespace)
@@ -4089,22 +4149,27 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         assert expected in capsys.readouterr().out
 
     def test_the_resolve_cell_refuses_stand_naming_stance(self):
-        """Decision D-D38, executed: ``BEHAVIOR = "stand"``, the stance label until then, stops the resolve
-        cell with the pointer to ``"stance"``; it is no alias, so no chain is bound."""
+        """Decisions D-D38 and D-D82, executed: ``BEHAVIOR = "stand"``, the hold stage's label until D-D38, stops
+        the resolve cell with the one-hop pointer to ``"hold"``, naming ``"stance"``, its label from D-D38 to D-D82;
+        it is no alias, so no chain is bound."""
         namespace = self._tyrannosaurus_rex_configuration()
         namespace["BEHAVIOR"] = "stand"
-        with pytest.raises(StageManifestError, match=r"renamed to .stance. \(decision D-D38\); use .stance.$"):
+        with pytest.raises(StageManifestError) as excinfo:
             exec(_cell("EnvClass = SPECIES_CFG.env_class"), namespace)
+        assert str(excinfo.value) == (
+            "tyrannosaurus_rex/anatomical has no behavior 'stand': 'stand' was renamed to 'stance' (decision D-D38) "
+            "and 'stance' to 'hold' (decision D-D82); use 'hold'"
+        )
         assert "TARGET_NODE" not in namespace and "CHAIN" not in namespace
 
     def test_the_behavior_dropdown_allows_free_input_and_every_param_annotation_is_json(self):
         config = _cell(CONFIG_CELL_MARKER)
         behavior_line = next(line for line in config.splitlines() if line.startswith("BEHAVIOR ="))
         options, trailing = json.JSONDecoder().raw_decode(behavior_line.split("# @param ", 1)[1])
-        # The three recipe labels (decisions D-D35, D-D38 and D-D59): "recover" is the recovery stage's label,
-        # "stance", the stance stage's id and label, is the stance stage alone on every model, and "hunt" left
+        # The three recipe labels (decisions D-D35, D-D38, D-D59 and D-D82): "recover" is the recover stage's label,
+        # "hold", the hold stage's id and label, is the hold stage alone on every model, and "hunt" left
         # with the hunt nodes. "auto" left on 2026-11-28: one session trains one behavior.
-        assert options == ["stance", "recover", "walk"]
+        assert options == ["hold", "recover", "locomote"]
         assert not set(options) & set(self.PILOT_BEHAVIORS), "the pilots have no notebook path until PR-11"
         assert json.loads(behavior_line.split("# @param ", 1)[1][trailing:].strip()) == {"allow-input": True}
         for source in (_cell("REPO_REF ="), config):
@@ -4113,26 +4178,26 @@ class TestNotebookWithoutTheDirectionTerrainMode:
                     assert "type" in json.loads(line.split("# @param ", 1)[1])
 
     def test_the_walk_help_describes_the_command_driven_walk(self):
-        """Decision D-D62: walk is the first live-command stage on every model, so ``BEHAVIOR``'s help in the
-        configuration guide and on the knob itself names its command, its stand episodes and its post-stage
-        command-tracking judge; and every committed walk is what the help says (one forward cruise or an exactly
-        zero command a reset, about 15% stands, a heading within 0.26 rad, speeds in [0.5, 1] x cruise, ramped in
-        from a quarter over 2M steps, command_tracking/v1's walk profile)."""
+        """Decision D-D62: the locomote stage is the first live-command stage on every model, so ``BEHAVIOR``'s help in
+        the configuration guide and on the knob itself names its command, its stand episodes and its post-stage
+        command-tracking judge; and every committed locomote stage is what the help says (one forward cruise or an
+        exactly zero command a reset, about 15% stands, a heading within 0.26 rad, speeds in [0.5, 1] x cruise,
+        ramped in from a quarter over 2M steps, command_tracking/v1's walk profile)."""
         from environments.shared.config import load_all_stages
 
         sources = _all_cell_sources()
         guide = sources[_cell_index(sources, "- `BEHAVIOR`: the deliverable")]
-        walk_help = guide.split('`"walk"` is stance → locomotion', 1)[1].split('`"hunt"`', 1)[0]
+        walk_help = guide.split('`"locomote"` is hold → locomote', 1)[1].split('`"hunt"`', 1)[0]
         for phrase in (
-            "the command-driven walk (decision D-D62)",
+            "the command-driven locomote stage (decision D-D62)",
             "a forward cruise at 0.5-1 × the model's cruise speed on a heading within ±15° of the spawn's",
             "on about 15% of episodes, an exactly zero command (stand still)",
             "from a quarter of them over the first 2M steps",
             "(`command_tracking/v1`, walk profile)",
         ):
             assert phrase in walk_help, phrase
-        knob = _cell(CONFIG_CELL_MARKER).split('#   "walk"', 1)[1].split("BEHAVIOR =", 1)[0]
-        for phrase in ("follow a forward cruise command with heading hold", "about 15% of episodes (D-D62)"):
+        knob = _cell(CONFIG_CELL_MARKER).split('#   "locomote"', 1)[1].split("BEHAVIOR =", 1)[0]
+        for phrase in ("follow a forward cruise command, keeping its heading", "about 15% of episodes (D-D62)"):
             assert phrase in " ".join(line.lstrip("# ").strip() for line in knob.splitlines()), phrase
         assert "(command_tracking/v1)" in knob
         for model_id in MODELS_WITH_MANIFESTS:
@@ -4476,21 +4541,21 @@ class TestOneBehaviorASession:
         self, tmp_path, monkeypatch, *, behavior, quick_test=False, retrain_from="", stance_reuse=None, trunk_dir=None
     ):
         """Execute the configuration, resolve and chain-loop cells for the velociraptor under *behavior* with no trunk;
-        the reuse rule refuses every node unless *stance_reuse* (a fake ancestor) serves the stance from *trunk_dir*.  Returns the
-        namespace and the halt and train_stage calls."""
+        the reuse rule refuses every node unless *stance_reuse* (a fake ancestor) serves the hold stage from
+        *trunk_dir*.  Returns the namespace and the halt and train_stage calls."""
         import types
 
         from environments.shared import ancestors
         from environments.shared.ancestors import AncestorReuseError
         from environments.shared.config import load_all_stages
         from environments.shared.plant_contract import current_plant_identity
-        from environments.shared.stage_manifest import stage_dirname, stage_label
+        from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
 
         halts: list = []
         trained: list = []
 
         def find(candidate, **kwargs):
-            if stance_reuse is not None and kwargs["entry"].id == "stance" and candidate == trunk_dir:
+            if stance_reuse is not None and kwargs["entry"].id == "hold" and candidate == trunk_dir:
                 return stance_reuse
             raise AncestorReuseError("refused by the reuse rule (test)")
 
@@ -4522,6 +4587,7 @@ class TestOneBehaviorASession:
             types=types,
             stage_dirname=stage_dirname,
             stage_label=stage_label,
+            retired_stage_dir_note=retired_stage_dir_note,
             PLANT_IDENTITY=current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
             NODE_RESULTS={},
             completed_stages=[],
@@ -4540,28 +4606,26 @@ class TestOneBehaviorASession:
         return namespace, halts, trained
 
     def test_a_walk_session_without_a_reusable_stance_stops_before_writing_anything(self, tmp_path, monkeypatch):
-        namespace, halts, trained = self._run(tmp_path, monkeypatch, behavior="walk")
-        assert trained == [], "the stance is never trained on the way to the walk"
+        namespace, halts, trained = self._run(tmp_path, monkeypatch, behavior="locomote")
+        assert trained == [], "the hold stage is never trained on the way to the locomote stage"
         [(reason, kwargs)] = halts
-        assert reason.startswith(
-            "Refusing to train 'stance' on the way to 'locomotion': one session trains one behavior"
-        )
+        assert reason.startswith("Refusing to train 'hold' on the way to 'locomote': one session trains one behavior")
         assert "could not be reused from this run, and no trunk was selected (TRUNK_FROM = 'auto'" in reason
-        assert "train it in a session of its own (BEHAVIOR = 'stance') and point TRUNK_FROM at that run" in reason
-        assert "set RETRAIN_FROM = 'stance' to train it here on purpose" in reason
+        assert "train it in a session of its own (BEHAVIOR = 'hold') and point TRUNK_FROM at that run" in reason
+        assert "set RETRAIN_FROM = 'hold' to train it here on purpose" in reason
         # The release knobs, as the gate-failure halt reads them.
         assert kwargs == {"in_colab": False, "auto": namespace["AUTO_DISCONNECT"], "flush_drive": False}
-        assert not (namespace["RUN_DIR"] / "01_stance").exists(), "nothing is written for the refused node"
+        assert not (namespace["RUN_DIR"] / "01_hold").exists(), "nothing is written for the refused node"
 
     def test_an_ancestor_this_run_reuses_through_its_record_names_the_recorded_trunk_or_a_fresh_run(
         self, tmp_path, monkeypatch
     ):
         """A node the run holds as an ancestors/ record, which no trunk certifies in this session: another trunk would
         be refused as a second parent and a retrain as a node both reused and trained, so the message names neither."""
-        record = tmp_path / "20261128_000000" / "ancestors" / "stance" / "ancestor.json"
+        record = tmp_path / "20261128_000000" / "ancestors" / "hold" / "ancestor.json"
         record.parent.mkdir(parents=True)
         record.write_text("{}", encoding="utf-8")
-        _, halts, trained = self._run(tmp_path, monkeypatch, behavior="walk")
+        _, halts, trained = self._run(tmp_path, monkeypatch, behavior="locomote")
         assert trained == []
         [(reason, _)] = halts
         assert "this run reuses it through its ancestors/ record" in reason
@@ -4569,29 +4633,29 @@ class TestOneBehaviorASession:
         assert "RETRAIN_FROM" not in reason and "session of its own" not in reason
 
     def test_the_resolve_cell_says_which_ancestors_must_be_reused(self, tmp_path, monkeypatch, capsys):
-        self._run(tmp_path / "walk", monkeypatch, behavior="walk")
+        self._run(tmp_path / "locomote", monkeypatch, behavior="locomote")
         out = capsys.readouterr().out
-        assert "One behavior a session: the chain loop trains only 'locomotion'; 'stance' must be reused" in out
-        for kwargs in ({"behavior": "stance"}, {"behavior": "walk", "quick_test": True}):
+        assert "One behavior a session: the chain loop trains only 'locomote'; 'hold' must be reused" in out
+        for kwargs in ({"behavior": "hold"}, {"behavior": "locomote", "quick_test": True}):
             self._run(tmp_path / str(len(kwargs)), monkeypatch, **kwargs)
             assert "One behavior a session" not in capsys.readouterr().out, kwargs
 
     def test_the_deliverable_trains_and_so_does_a_covered_or_quick_test_ancestor(self, tmp_path, monkeypatch):
-        _, halts, trained = self._run(tmp_path / "stance", monkeypatch, behavior="stance")
+        _, halts, trained = self._run(tmp_path / "hold", monkeypatch, behavior="hold")
         assert halts == [] and [call["stage"] for call in trained] == [1]
-        _, halts, trained = self._run(tmp_path / "retrain", monkeypatch, behavior="walk", retrain_from="stance")
+        _, halts, trained = self._run(tmp_path / "retrain", monkeypatch, behavior="locomote", retrain_from="hold")
         assert halts == [] and [call["stage"] for call in trained] == [1]
-        _, halts, trained = self._run(tmp_path / "quick", monkeypatch, behavior="walk", quick_test=True)
+        _, halts, trained = self._run(tmp_path / "quick", monkeypatch, behavior="locomote", quick_test=True)
         assert halts == [] and [call["stage"] for call in trained] == [1]
 
     def test_a_reused_stance_lets_the_walk_train(self, tmp_path, monkeypatch, capsys):
         import types
 
         trunk = tmp_path / "trunk" / "20261127_000000"
-        stance_dir = trunk / "01_stance"
+        stance_dir = trunk / "01_hold"
         stance_dir.mkdir(parents=True)
         ancestor = types.SimpleNamespace(
-            stage_id="stance",
+            stage_id="hold",
             run_id=trunk.name,
             stage_dir=stance_dir,
             source_run_dir=trunk,
@@ -4611,18 +4675,18 @@ class TestOneBehaviorASession:
         }
         (stance_dir / "stage_config.json").write_text(json.dumps(recorded), encoding="utf-8")
         _, halts, trained = self._run(
-            tmp_path / "run", monkeypatch, behavior="walk", stance_reuse=ancestor, trunk_dir=trunk
+            tmp_path / "run", monkeypatch, behavior="locomote", stance_reuse=ancestor, trunk_dir=trunk
         )
         assert halts == [] and [call["stage"] for call in trained] == [2]
         assert (
             trained[0]["task_load_mode"] == "initialize_next_stage" and trained[0]["load_path"] == ancestor.model_stem
         )
         out = capsys.readouterr().out
-        # The stance was certified with the critic phase, which CRITIC_PHASE = False does not give it here: a note,
-        # not the warning that sends the reader to RETRAIN_FROM (which would train the stance again in this session).
-        assert f"Note: certified 'stance' from run {trunk.name} was trained with another [ppo] critic_phase" in out
+        # The hold stage was certified with the critic phase, which CRITIC_PHASE = False does not give it here: a
+        # note, not the warning that sends the reader to RETRAIN_FROM (which would train it again in this session).
+        assert f"Note: certified 'hold' from run {trunk.name} was trained with another [ppo] critic_phase" in out
         assert "Nothing to do: RETRAIN_FROM would train it again here." in out
-        assert "WARNING: reusing certified 'stance'" not in out
+        assert "WARNING: reusing certified 'hold'" not in out
 
     def test_the_in_training_evaluation_runs_every_100000_steps_everywhere(self):
         import inspect
@@ -4638,3 +4702,190 @@ class TestOneBehaviorASession:
             assert inspect.signature(function).parameters["eval_freq"].default == DEFAULT_EVAL_FREQ
         # The command line's --eval-freq defaults are pinned in test_cli.py
         # (test_a_positive_eval_freq_reaches_both_trainers).
+
+
+class TestRetiredStageFolders:
+    """Decision D-D82 (R2): a run written before the rename holds its nodes under their retired ids (``01_stance/``,
+    ``02_recovery/``, ``03_locomotion/``), which no reader resolves (decision D-D82 (6)). Right after each cell
+    computes a node's folder and finds none, the RESUME cell, the chain loop and the manual cell name the old folder
+    through ``retired_stage_dir_note`` and stop before anything is trained or written, sending the operator to a new
+    run (the resolve cell's ``refuse_pre_rename_run`` is executed in TestAutoTrunk). Executed against a run holding
+    the old folder, as the RESUME and chain-loop tests execute their cells."""
+
+    #: The note ``retired_stage_dir_note`` gives for each old folder (``retired_stage_dir_message``'s exact text).
+    NOTES = {
+        "01_stance": "folder '01_stance' predates the rename of its stage id, so it does not resolve: 'stance' was "
+        "renamed to 'hold' (decision D-D82); results saved under a retired stage id are not migrated",
+        "02_recovery": "folder '02_recovery' predates the rename of its stage id, so it does not resolve: 'recovery' "
+        "was renamed to 'recover' (decision D-D82); results saved under a retired stage id are not migrated",
+        "03_locomotion": "folder '03_locomotion' predates the rename of its stage id, so it does not resolve: "
+        "'locomotion' was renamed to 'locomote' (decision D-D82); results saved under a retired stage id are not "
+        "migrated",
+    }
+
+    @staticmethod
+    def _files(run_dir: Path) -> dict:
+        return {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()}
+
+    @pytest.mark.parametrize(
+        ("behavior", "resume_stage", "reference", "old"),
+        [
+            ("hold", "hold", 1, "01_stance"),
+            ("hold", 1, 1, "01_stance"),
+            ("recover", "recover", "recover", "02_recovery"),
+            ("locomote", "locomote", 2, "03_locomotion"),
+        ],
+    )
+    def test_executed_the_resume_cell_names_the_old_folder_and_starts_a_new_run(
+        self, tmp_path, behavior, resume_stage, reference, old
+    ):
+        """The interrupted node's periodic pair sits in its old folder: the RESUME cell refuses before it resumes."""
+        from environments.shared.stage_manifest import stage_label
+
+        calls: list[dict] = []
+        with pytest.raises(RuntimeError) as excinfo:
+            TestResumeCell._run_resume_cell(
+                tmp_path,
+                ModelId("compsognathus_longipes", "robot"),
+                behavior,
+                resume_stage,
+                reference,
+                calls=calls,
+                folder=old,
+            )
+        assert str(excinfo.value) == (
+            f"RESUME_STAGE={resume_stage!r}: {self.NOTES[old]}. Start a new run (a fresh RUN_ID)."
+        )
+        assert calls == [], "refused before anything trains"
+        assert sorted(path.name for path in tmp_path.iterdir()) == [old], "nothing is written beside the old folder"
+        # ... nor in it: the run holds the interrupted pair alone, as written.
+        label = stage_label(reference)
+        assert sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*") if path.is_file()) == [
+            f"{old}/models/{label}_100000_steps.zip",
+            f"{old}/models/{label}_vecnormalize_100000_steps.pkl",
+        ]
+
+    def test_executed_the_resume_cell_resumes_the_new_folder_beside_an_old_one(self, tmp_path):
+        """The note is read only when the node has no folder under its own name: a run that also holds the new folder
+        resumes from it."""
+        (tmp_path / "01_stance").mkdir()
+        [call] = self._resume(tmp_path)
+        assert call["stage"] == 1
+
+    @staticmethod
+    def _resume(tmp_path) -> list[dict]:
+        return TestResumeCell._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "hold", "hold", 1)
+
+    @pytest.mark.parametrize("behavior", ["hold", "locomote"])
+    def test_executed_the_chain_loop_names_the_old_folder_and_starts_a_new_run(self, tmp_path, monkeypatch, behavior):
+        """The resolve cell ran before the old folder appeared (its ``refuse_pre_rename_run`` passed an empty run):
+        the chain loop stops at the root, before the reuse rule is asked or anything is judged, trained or written."""
+        namespace, asked, recorded, judged, trained = TestJudgeFirst._loop(
+            tmp_path, monkeypatch, behavior=behavior, prepare=lambda run_dir: None, trunk=False
+        )
+        run_dir = namespace["RUN_DIR"]
+        (run_dir / "01_stance" / "models").mkdir(parents=True)
+        (run_dir / "01_stance" / "gate_verdict.json").write_text("{}", encoding="utf-8")
+        before = self._files(run_dir)
+        with pytest.raises(RuntimeError) as excinfo:
+            exec(_cell(CHAIN_CELL_MARKER), namespace)
+        assert str(excinfo.value) == f"Node 'hold': {self.NOTES['01_stance']}. Start a new run (RUN_ID = \"\")."
+        assert asked == recorded == judged == trained == []
+        # The resolve cell's trunk record (decision 4 (a)) is all the run held besides the old folder.
+        assert self._files(run_dir) == before
+        assert sorted(path.name for path in run_dir.iterdir()) == ["01_stance", "trunk_run.json"]
+
+    def test_executed_the_chain_loop_judges_the_new_folder_beside_an_old_one(self, tmp_path, monkeypatch):
+        """The positive control: a node that has a folder under its own name is refused neither by the resolve cell's
+        ``refuse_pre_rename_run`` nor by the chain loop for an old folder beside it; the loop judges the new folder."""
+        finals: dict = {}
+
+        def prepare(run_dir):
+            (run_dir / "01_stance" / "models").mkdir(parents=True)
+            finals["hold"] = TestJudgeFirst._final_pair(run_dir, "hold")
+
+        namespace, asked, recorded, judged, trained = TestJudgeFirst._loop(
+            tmp_path, monkeypatch, behavior="hold", prepare=prepare, trunk=False
+        )
+        with pytest.raises(TestJudgeFirst.Judged):
+            exec(_cell(CHAIN_CELL_MARKER), namespace)
+        assert judged == [finals["hold"]] and asked == [(TestJudgeFirst.RUN_ID, "hold")]
+        assert recorded == [] and trained == []
+
+    class Trained(Exception):
+        """The manual cell reached ``train_stage``: what follows it is pinned elsewhere."""
+
+    @classmethod
+    def _run_manual_cell(cls, run_dir: Path, manual_node, made: list) -> None:
+        """Execute the manual cell for the T. rex's *manual_node* in *run_dir*, appending to *made* the keywords of
+        each ``train_stage`` and ``generate_stage_artifacts`` call; ``train_stage`` raises :class:`Trained`."""
+        from environments.shared.config import load_all_stages
+        from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname
+
+        model_id = ModelId("tyrannosaurus_rex", "anatomical")
+
+        def train_stage(*args, **kwargs):
+            made.append(kwargs)
+            raise cls.Trained
+
+        def generate_stage_artifacts(*args, **kwargs):
+            made.append(kwargs)
+            raise AssertionError("nothing is judged before the manual node trains")
+
+        namespace = {
+            "Path": Path,
+            "MODEL_ID": model_id,
+            "MANIFEST": load_stage_manifest(model_id),
+            "STAGE_CONFIGS": load_all_stages(model_id),
+            "RUN_DIR": run_dir,
+            "RUN_LABEL": "",
+            "ALGORITHM": "ppo",
+            "stage_dirname": stage_dirname,
+            "retired_stage_dir_note": retired_stage_dir_note,
+            "node_budget": lambda stage: 1_000,
+            "train_stage": train_stage,
+            "generate_stage_artifacts": generate_stage_artifacts,
+        }
+        src = _cell(MANUAL_CELL_MARKER)
+        assert src.count("MANUAL_NODE = None") == 1
+        src = src.replace("MANUAL_NODE = None", f"MANUAL_NODE = {manual_node!r}", 1)
+        exec(compile(src, "sb3_manual", "exec"), namespace)
+
+    @pytest.mark.parametrize(
+        ("manual_node", "old"), [("hold", "01_stance"), ("recover", "02_recovery"), (2, "03_locomotion")]
+    )
+    def test_executed_the_manual_cell_names_the_old_folder_and_starts_a_new_run(self, tmp_path, manual_node, old):
+        """The manual node's folder exists only under its retired id: refused before the freeze or the training."""
+        (tmp_path / old / "models").mkdir(parents=True)
+        (tmp_path / old / "stage_config.json").write_text("{}", encoding="utf-8")
+        before = self._files(tmp_path)
+        made: list = []
+        with pytest.raises(RuntimeError) as excinfo:
+            self._run_manual_cell(tmp_path, manual_node, made)
+        assert str(excinfo.value) == (
+            f"MANUAL_NODE={manual_node!r}: {self.NOTES[old]}. Start a new run (a fresh RUN_ID)."
+        )
+        assert made == [], "nothing is frozen, trained or judged for a node of a pre-rename run"
+        assert self._files(tmp_path) == before
+        assert sorted(path.name for path in tmp_path.iterdir()) == [old]
+
+    def test_executed_the_manual_cell_trains_the_new_folder_beside_an_old_one(self, tmp_path):
+        """The positive control: the manual node's own folder exists, so the old folder beside it is not read."""
+        (tmp_path / "01_stance").mkdir()
+        (tmp_path / "01_hold").mkdir()
+        made: list = []
+        with pytest.raises(self.Trained):
+            self._run_manual_cell(tmp_path, "hold", made)
+        assert [call["stage"] for call in made] == [1]
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["01_hold", "01_stance"]
+
+    def test_the_chain_loop_and_the_manual_cell_read_the_note_the_import_cell_binds(self):
+        """The executed tests above bind ``retired_stage_dir_note`` as the import cell does: the chain loop and the
+        manual cell call it without importing it, so the import cell's ``stage_manifest`` import must bind it (a
+        missing name would stop them on a NameError in Colab); the RESUME cell imports it itself."""
+        assert "retired_stage_dir_note" in _bound_names(ast.parse(_cell("# Add repo root to path")))
+        for marker in (CHAIN_CELL_MARKER, MANUAL_CELL_MARKER):
+            tree = ast.parse(_cell(marker))
+            assert "retired_stage_dir_note" in _loaded_names(tree), marker
+            assert "retired_stage_dir_note" not in _bound_names(tree), marker
+        assert "retired_stage_dir_note" in _bound_names(ast.parse(_cell(RESUME_CELL_MARKER)))

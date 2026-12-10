@@ -1,11 +1,11 @@
-"""Every model's committed walk trains, saves, reloads and is judged, under PPO and SAC (decision D-D62).
+"""Every model's committed locomote stage trains, saves, reloads and is judged, under PPO and SAC (decision D-D62).
 
 A short smoke run per model and algorithm, explicitly not a trained walker:
 
-* **The stance parent** is built from scratch: 64 steps of the committed stance
+* **The hold parent** is built from scratch: 64 steps of the committed hold
   through ``train_base.train`` (its gate is never consulted), so it is
-  command-free, as every stance is.
-* **The walk** is the committed ``locomotion`` stage, warm-started from that
+  command-free, as every hold is.
+* **The locomote stage** is the committed ``locomote`` node, warm-started from that
   parent through ``train_base.train`` under ``initialize_next_stage`` for 256
   steps: the entry zeroes the parent's command columns and proves the policy
   command-blind (``policy_loading.assert_command_blind``), the cruise ramp
@@ -16,16 +16,16 @@ A short smoke run per model and algorithm, explicitly not a trained walker:
   the command slice at identity, and now reads the command: the blindness
   proof refuses it, since training moved its command columns.
 * **The judge**: the post-stage path (``generate_stage_artifacts``, the
-  notebook's) rolls the ``command_tracking/v1`` walk panel on that pair and
+  notebook's) rolls the ``command_tracking/v1`` walk-profile panel on that pair and
   writes ``command_tracking_report.json`` and ``gate_verdict.json``.  The
   verdict is a FAIL, as it must be: a one-episode cruise family's success
   bound is at most LCB95(1, 1) = 0.025, under the 0.60 bar.
 
 The test changes the budget, never the task: the algorithm blocks shrink to
 fit a few hundred steps (PPO 64-step rollouts and one epoch; SAC learning from
-step 64 on a small buffer), training runs no evaluation, and the walk panel's
+step 64 on a small buffer), training runs no evaluation, and the walk-profile panel's
 minimums (``min_cruise_episodes``, ``min_stand_episodes``) are one episode
-each.  The walk's recorded task digest is the committed one.  One model and
+each.  The locomote stage's recorded task digest is the committed one.  One model and
 algorithm per test; at reduced depth the SB3 job runs the
 compsognathus_longipes/robot pair only, the full depth every model
 (consolidation PR-3).
@@ -81,15 +81,15 @@ MODEL_IDS = model_ids(backend="stable-baselines3")
 ALGORITHMS = ("ppo", "sac")
 STANCE_TIMESTEPS = 64
 WALK_TIMESTEPS = 256
-#: The run seed.  Its reset draw (make_env's ``seed + rank``, one worker) is a cruise episode, so the walk's
-#: first updates see a live command (asserted below).
+#: The run seed.  Its reset draw (make_env's ``seed + rank``, one worker) is a cruise episode, so the locomote
+#: stage's first updates see a live command (asserted below).
 SEED = 5
 #: The algorithm blocks shrunk to the budget: hyperparameters, outside the task digest.
 SMALL_ALGORITHM: dict[str, dict[str, Any]] = {
     "ppo": {"n_steps": 64, "batch_size": 64, "n_epochs": 1},
     "sac": {"learning_starts": 64, "buffer_size": 2_000, "batch_size": 64, "train_freq": 16, "gradient_steps": 1},
 }
-#: The walk panel's minimums for this test only: one cruise and one stand episode.
+#: The walk-profile panel's minimums for this test only: one cruise and one stand episode.
 TINY_PANEL = {"min_cruise_episodes": 1, "min_stand_episodes": 1}
 #: No in-training evaluation or periodic save within the budget, and no post-training panels.
 TRAIN_OPTIONS: dict[str, Any] = dict(
@@ -106,9 +106,9 @@ TRAIN_OPTIONS: dict[str, Any] = dict(
 
 
 def _configs(model_id: ModelId, algorithm: str) -> tuple[dict[Any, dict[str, Any]], Any, Any]:
-    """The committed stage configs with the budget's algorithm blocks and the tiny walk panel."""
+    """The committed stage configs with the budget's algorithm blocks and the tiny walk-profile panel."""
     manifest = load_stage_manifest(model_id)
-    stance, walk = manifest.by_id("stance").reference, manifest.by_id("locomotion").reference
+    stance, walk = manifest.by_id("hold").reference, manifest.by_id("locomote").reference
     configs = load_all_stages(model_id)
     for key in (stance, walk):
         configs[key][f"{algorithm}_kwargs"].update(SMALL_ALGORITHM[algorithm])
@@ -127,26 +127,28 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
     command = config["env_kwargs"]["command_config"]
     assert config["env_kwargs"]["command_mode"] == "heading_and_speed"
     assert config["curriculum_kwargs"]["gate_kind"] == COMMAND_TRACKING_GATE_KIND
-    assert command.has_cruise_ramp and command.stand_weight_map(), "the committed walk: a ramp and a stand block"
+    assert command.has_cruise_ramp and command.stand_weight_map(), (
+        "the committed locomote stage: a ramp and a stand block"
+    )
     assert reset_command_family(command, SEED) == "cruise"
     species = get_species_config(model_id)
-    committed = stage_task_fingerprint(model_id, "locomotion")
+    committed = stage_task_fingerprint(model_id, "locomote")
 
-    # The stance parent: command-free, built from scratch.
+    # The hold parent: command-free, built from scratch.
     train_base.train(
         species,
         configs,
         stance,
         total_timesteps=STANCE_TIMESTEPS,
         algorithm=algorithm,
-        output_dir=str(tmp_path / "stance"),
+        output_dir=str(tmp_path / "hold"),
         **TRAIN_OPTIONS,
     )
-    (parent,) = (tmp_path / "stance" / "models").glob("*_final.zip")
+    (parent,) = (tmp_path / "hold" / "models").glob("*_final.zip")
     parent_task = read_checkpoint_task_fingerprint(str(parent))
     assert parent_task is not None and "command" not in parent_task
 
-    # The walk, warm-started from it; the entry's blindness proof is captured as it runs.
+    # The locomote stage, warm-started from it; the entry's blindness proof is captured as it runs.
     probes: list[dict[str, Any]] = []
     prove = policy_loading.assert_command_blind
 
@@ -155,7 +157,7 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
         return probes[-1]
 
     monkeypatch.setattr(policy_loading, "assert_command_blind", capture)
-    stage_dir = tmp_path / "walk"
+    stage_dir = tmp_path / "locomote"
     train_base.train(
         species,
         configs,
@@ -173,7 +175,9 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
     for key in ("max_action_delta", "max_value_delta", "max_probe_vector_action_delta", "max_probe_vector_value_delta"):
         assert entry[key] <= ACTION_DELTA_ATOL, key
     recorded = json.loads((stage_dir / "stage_config.json").read_text())
-    assert recorded["task_fingerprint"]["task_sha256"] == committed["task_sha256"], "the committed walk's task"
+    assert recorded["task_fingerprint"]["task_sha256"] == committed["task_sha256"], (
+        "the committed locomote stage's task"
+    )
     assert recorded["run"]["load_mode"] == "initialize_next_stage"
     assert recorded["run"]["parent_checkpoint_sha256"] == sha256_file(parent)
 
@@ -193,7 +197,7 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
     # The reload: identity command slice, the entry's lineage, the ramp's position, and a policy that now reads
     # the command it was blind to at entry.
     model, normalizer, _ = policy_loading.load_sb3_checkpoint(
-        f"{stem}.zip", vecnorm, lambda: build_env(model_id, "locomotion")
+        f"{stem}.zip", vecnorm, lambda: build_env(model_id, "locomote")
     )
     try:
         assert command_identity_gap(normalizer.obs_rms) == 0.0
@@ -213,7 +217,7 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
     finally:
         normalizer.close()
 
-    # The post-stage judge: the walk panel on the chosen pair, a report bound to the stage, a FAIL verdict.
+    # The post-stage judge: the walk-profile panel on the chosen pair, a report bound to the stage, a FAIL verdict.
     results = generate_stage_artifacts(
         species, config, walk, algorithm, stage_dir, SEED, record_videos=False, generate_graphs=False
     )

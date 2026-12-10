@@ -1,6 +1,6 @@
 """The balance telemetry's additions change no training: the in-suite inertness proof.
 
-A short real T. rex stance run on CPU (768 steps, one env, an evaluation of
+A short real T. rex hold run on CPU (768 steps, one env, an evaluation of
 two episodes every 256 steps, the horizon 40 steps past the settle window,
 seed 11) is trained twice: with every addition of this change, and with
 each switched off -- the capture callback's ``report_extensions`` (the
@@ -55,7 +55,7 @@ from environments.shared.model_id import ModelId
 from .critic_phase_off_scenario import pre_landing_stance
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
-#: The reward keys the r10 LTSB stance recipe (the stance-landing decision of 2026-11-06) added to
+#: The reward keys the r10 LTSB hold recipe (the stance-landing decision of 2026-11-06) added to
 #: DiagnosticsCallback.REWARD_KEYS.
 LTSB_REWARD_KEYS = ("reward_lateral_lean", "reward_stance_stagger", "reward_stance_cop_band")
 #: The velociraptor's neck home-pose term (its physics r5, the maintainer's decision of 2026-11-08), which joined
@@ -195,7 +195,7 @@ def _instrument(monkeypatch, record: dict) -> None:
 
 
 def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) -> Path:
-    """Train the T. rex stance for 768 steps into ``root/run/01_stance``; ``additions=False`` switches every
+    """Train the T. rex hold stage for 768 steps into ``root/run/01_hold``; ``additions=False`` switches every
     addition of this change off, ``symmetry=True`` trains mirror-symmetric PPO (``[ppo] symmetry = "mirror_kl"``).
     The instrumentation's record goes to ``root/run/instrumentation.json``."""
     pytest.importorskip("stable_baselines3")
@@ -210,8 +210,8 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
 
     monkeypatch.setattr(train_base, "_report_hpt_metrics", lambda *a, **k: None)
     monkeypatch.setattr(train_base, "_eval_episodes_for_stage", lambda config: EPISODES)
-    # The three stance-option reward keys joined DiagnosticsCallback.REWARD_KEYS with the LTSB recipe (the
-    # stance-landing decision of 2026-11-06); the stance trained here pays none of them (above), so neither run records
+    # The three hold-option reward keys joined DiagnosticsCallback.REWARD_KEYS with the LTSB recipe (the
+    # stance-landing decision of 2026-11-06); the hold trained here pays none of them (above), so neither run records
     # them, as before they were listed.  The same holds for the velociraptor's neck term, which no T. rex env emits.
     monkeypatch.setattr(
         DiagnosticsCallback,
@@ -237,9 +237,9 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
     record: dict[str, Any] = {"rollout_add": [], "updates": [], "learn_end": None}
     _instrument(monkeypatch, record)
     configs = load_all_stages(TYRANNOSAURUS_REX)
-    # The key sets below were pinned on 2e734e29, before the r10 LTSB stance recipe (the stance-landing decision of
-    # 2026-11-06) turned the stance options and mirror-KL PPO on in stance.toml, and the plain pair trains stock PPO:
-    # the stance is trained as it was then.
+    # The key sets below were pinned on 2e734e29, before the r10 LTSB hold recipe (the stance-landing decision of
+    # 2026-11-06) turned the hold options and mirror-KL PPO on in stance.toml (hold.toml since decision D-D82), and
+    # the plain pair trains stock PPO: the hold is trained as it was then.
     pre_landing_stance(configs)
     stance = configs[1]
     stance["env_kwargs"]["max_episode_steps"] = int(stance["curriculum_kwargs"]["settle_steps"]) + 40
@@ -266,12 +266,12 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
             save_freq=512,
             verbose=0,
             use_tensorboard=False,
-            output_dir=str(run / "01_stance"),
+            output_dir=str(run / "01_hold"),
         )
     finally:
         torch.set_num_threads(threads)
     (run / "instrumentation.json").write_text(json.dumps(record), encoding="utf-8")
-    return run / "01_stance"
+    return run / "01_hold"
 
 
 def _train_pair(tmp_path_factory, *, symmetry: bool) -> tuple[Path, Path]:
@@ -394,7 +394,7 @@ def test_the_full_run_adds_exactly_this_changes_keys_and_keeps_every_value_of_th
             assert np.array_equal(mine[key], values, equal_nan=True), (name, key)
     gate, plain_gate = _keys(full / "gate_progress.npz"), _keys(plain / "gate_progress.npz")
     terms = [key[len("term_") :] for key in plain_gate if key.startswith("term_")]
-    thresholds = _screen_thresholds(load_stage_config(TYRANNOSAURUS_REX, "stance")["curriculum_kwargs"])
+    thresholds = _screen_thresholds(load_stage_config(TYRANNOSAURUS_REX, "hold")["curriculum_kwargs"])
     expected = {
         *ADDED_GATE_PROGRESS_KEYS,
         *(f"{kind}_term_{term}" for kind in ("full_horizon", "fall") for term in terms),

@@ -1,11 +1,11 @@
 """The anatomical statue survives PPO's initial exploration noise (the noise cliff, D-D26).
 
 On the physics r1 plant with the linear home-keyframe residual, the zero-action
-statue fell within about ten steps under zero-mean action noise at the stance
+statue fell within about ten steps under zero-mean action noise at the hold
 recipe's initial sigma (0.135, log_std_init -2.0): PPO never sampled the quiet
-stance, and both certified r1 stances were noise-robust tiptoe marches.  Physics
+stance, and both certified r1 holds were noise-robust tiptoe marches.  Physics
 r2 (its toe armature included) with the soft-cubic leg residual moved that
-cliff past the recipe's sigma: on the stance task, seeds 3042+i with noise
+cliff past the recipe's sigma: on the hold task, seeds 3042+i with noise
 stream default_rng(123456 + 17 i), the statue reaches the horizon on 40/40
 episodes at sigma 0.10, on 39/40 at 0.135 and on 0/40 at 0.20 (median 180
 steps; 18 of the first 20 end on the tail tip, 2 on tilt).  At 0.135 the
@@ -34,7 +34,7 @@ from environments.shared.model_id import ModelId
 
 def _survivors(sigma: float, episodes: int) -> int:
     kwargs = {
-        **load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "stance")["env_kwargs"],
+        **load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "hold")["env_kwargs"],
         "support_geom_coverage_weight": 0.0,
     }
     env = CompsognathusLongipesAnatomicalEnv(**kwargs)

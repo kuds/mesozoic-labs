@@ -166,8 +166,8 @@ class TestBuilder:
         assert built is None
 
     def test_returns_none_on_a_live_command_stage(self, tmp_path):
-        """The captured baseline is the stance statue's; a live-command walk mixes stand and cruise episodes and is
-        another task, so it is not compared with it (decision D-D62).  A "none" stage still is."""
+        """The captured baseline is the hold statue's; a live-command locomote stage mixes stand and cruise episodes
+        and is another task, so it is not compared with it (decision D-D62).  A "none" stage still is."""
         _write_baseline(tmp_path)
         live = build_baseline_progress_callback(
             MagicMock(),
@@ -189,18 +189,18 @@ class TestBuilder:
                 built = build_baseline_progress_callback(
                     MagicMock(), run_dir=tmp_path, model_id=model_id, stage_config=config
                 )
-                walk = resolve_stage_key(model_id, stage).id == "locomotion"
+                walk = resolve_stage_key(model_id, stage).id == "locomote"
                 assert (built is None) == walk, (model_id, stage)
 
     def test_progress_json_reports_no_zero_action_reward_on_a_live_command_stage(self, tmp_path):
-        """progress.json's ``zero_action_reward`` reads the same stance statue the watch skips on a live stage."""
+        """progress.json's ``zero_action_reward`` reads the same hold statue the watch skips on a live stage."""
         from environments.shared.curriculum.progress_report import TrainingProgressCallback
 
         _write_baseline(tmp_path)
         for live, expected in ((True, None), (False, pytest.approx(STATUE))):
             callback = object.__new__(TrainingProgressCallback)
             callback.model_id = TYRANNOSAURUS_REX
-            callback.stage_dir = tmp_path / "02_locomotion"
+            callback.stage_dir = tmp_path / "02_locomote"
             callback.live_command = live
             assert callback._zero_action_reward() == expected
 
@@ -214,7 +214,7 @@ class TestBuilder:
                 MagicMock(),
                 stage_dir=tmp_path / "stage",
                 model_dir=tmp_path / "stage" / "models",
-                stage="locomotion",
+                stage="locomote",
                 model_id=TYRANNOSAURUS_REX,
                 seed=42,
                 total_timesteps=1000,
@@ -236,7 +236,7 @@ class TestBuilder:
         from environments.shared.visualization import plot_gate_progress
 
         _write_baseline(tmp_path)
-        stage_dir = tmp_path / "02_locomotion"
+        stage_dir = tmp_path / "02_locomote"
         stage_dir.mkdir()
         np.savez(stage_dir / "gate_progress.npz", timesteps=np.array([1e5, 2e5]), mean_reward=np.array([900.0, 1100.0]))
 
@@ -354,7 +354,7 @@ def test_the_config_key_is_accepted_by_the_gate_schema():
         1,
         {
             "gate_schema_version": 1,
-            "gate_kind": "stance_quality/v1",
+            "gate_kind": "hold_quality/v1",
             "min_full_horizon_fraction": 0.95,
             "max_unsupported_duty": 0.02,
             "max_unsupported_duty_ucb": 0.02,

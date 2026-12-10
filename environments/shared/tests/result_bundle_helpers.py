@@ -38,7 +38,7 @@ _TRUNK_RUN_ID = "velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-trun
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 #: The model every synthetic bundle names unless a test passes another.
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
-#: The advancing stages of every committed manifest: stance and locomotion (decision D-D59 removed legacy 3).
+#: The advancing stages of every committed manifest: hold and locomote (decision D-D59 removed legacy 3).
 ADVANCING_STAGES: "tuple[int, ...]" = (1, 2)
 
 #: The run id the historical fixture's deliverable records replicate, and the canonical fixture's ``run_id``.
@@ -59,14 +59,14 @@ def _historical_deliverable(stage: int) -> dict[str, Any]:
 
 
 #: A complete schema-5 historical summary for the velociraptor (decision D-D63 retired schema 2, the integer-stage
-#: form the curated summaries had).  Its two stage rows are the stance and walk rows of the 2026-03 PPO summary that
+#: form the curated summaries had).  Its two stage rows are the hold and locomote rows of the 2026-03 PPO summary that
 #: ``results/`` held until decision D-D59 deleted it with the hunt nodes (``git show
 #: 6c9982d81c8a:results/velociraptor_mongoliensis/anatomical/ppo/summary.json``, a schema-2 summary); that summary's
 #: stage-3 hunt row is left out and the run totals are re-summed over the two stages, so the validators' totals
 #: checks hold.  Its provenance is historical and unverified with null identifiers, as curated, plus what schema 5
 #: publishes by: the model, the backend and a deliverable record per stage (both certified under the reward gate
-#: their rows passed; the rows record no gate kind, as curated), walk the target and the primary.  A test fixture
-#: only: nothing publishes it.
+#: their rows passed; the rows record no gate kind, as curated), the locomote stage the target and the primary.  A
+#: test fixture only: nothing publishes it.
 HISTORICAL_SUMMARY: dict[str, Any] = {
     "schema_version": 5,
     "bundle_status": "complete",
@@ -162,7 +162,7 @@ def _stage_result(
 ) -> dict[str, Any]:
     # ``magnitude`` decouples the synthetic metric values from the stage
     # REFERENCE, which since the manifest migration may be a semantic id
-    # (recovery) rather than a legacy number.  Integer stages keep their
+    # (recover) rather than a legacy number.  Integer stages keep their
     # historical stage-derived values so every existing assertion holds.
     if magnitude is None:
         if not isinstance(stage, int):
@@ -224,8 +224,8 @@ def _stage_config(
 
 def _legacy_stage_dirname(stage: "int | str") -> str:
     # stage{N} for legacy numbers; the bare id for semantic stages
-    # (stage_manifest.stage_label semantics — "recovery", never a minted
-    # "stagerecovery").
+    # (stage_manifest.stage_label semantics — "recover", never a minted
+    # "stagerecover").
     return f"stage{stage}" if isinstance(stage, int) else str(stage)
 
 
@@ -304,14 +304,14 @@ def _complete_bundle_inputs(
     stage_refs: "tuple[int | str, ...]" = ADVANCING_STAGES,
 ) -> "tuple[list[dict[str, Any]], dict[int | str, dict[str, Any]]]":
     # Metric magnitudes stay keyed to the legacy stages' historical values;
-    # a semantic stage (recovery) reuses magnitude 1 so its evaluation
+    # a semantic stage (recover) reuses magnitude 1 so its evaluation
     # evidence below reproduces the same aggregates its stage result claims.
     def _magnitude(stage: "int | str") -> int:
         return stage if isinstance(stage, int) else 1
 
     stage_configs: "dict[int | str, dict[str, Any]]" = {}
     for stage in stage_refs:
-        if stage == "recovery":
+        if stage == "recover":
             # The pilot's real declaration: a recorded non-advancing gate.
             curriculum = {"gate_kind": "none/v1", "gate_schema_version": 1}
         else:
@@ -328,7 +328,7 @@ def _complete_bundle_inputs(
         selected_vecnorm.write_bytes(f"selected normalization stage {stage}".encode())
         stage_result = _stage_result(stage, model_path=selected_model, magnitude=magnitude, model_id=model_id)
         stage_result["vecnorm_path"] = str(selected_vecnorm)
-        if stage == "recovery":
+        if stage == "recover":
             # none/v1 refuses to pass; the pilot's honest verdict is False.
             stage_result["gate_passed"] = False
             stage_result["publication_gate_passed"] = False

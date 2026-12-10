@@ -22,7 +22,7 @@ from environments.shared.tests.reward_test_helpers import (
 )
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
-#: The stance follow-up's TyrannosaurusRexAnatomicalEnv kwargs (decision D-D27), all inert at their defaults.
+#: The hold follow-up's TyrannosaurusRexAnatomicalEnv kwargs (decision D-D27), all inert at their defaults.
 _FOLLOWUP_KEYS = frozenset(
     {
         "stance_width_reference",
@@ -251,7 +251,7 @@ class TestCurriculumStageRewards:
 
 
 class TestStageOneStanceRewardPrimitives:
-    """Focused coverage for the opt-in Stage-1 stance signals."""
+    """Focused coverage for the opt-in Stage-1 hold signals."""
 
     @staticmethod
     def _reward_info(env):
@@ -470,7 +470,7 @@ class TestStageOneStanceRewardPrimitives:
         """The physics-r8 terms are opt-in: at their defaults the total is the pre-r8 sum, bit for bit.
 
         Summed here in the order ``_get_reward_info`` summed before the terms
-        existed, with exact equality, on the shipped stance shaping minus the
+        existed, with exact equality, on the shipped hold shaping minus the
         new keys, so every legacy term is live.
         """
         from environments.shared.config import load_stage_config
@@ -485,7 +485,7 @@ class TestStageOneStanceRewardPrimitives:
         }
         kwargs = {
             k: v
-            for k, v in load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")["env_kwargs"].items()
+            for k, v in load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["env_kwargs"].items()
             if k not in new_keys
         }
         legacy_terms = (
@@ -539,7 +539,7 @@ class TestStageOneStanceRewardPrimitives:
     def test_followup_defaults_leave_the_r8_total_bit_identical(self):
         """The D-D27 terms are opt-in: at their defaults the total is the physics-r8 (D-D24) sum, bit for bit.
 
-        On the shipped stance shaping minus the seven D-D27 keys, through the
+        On the shipped hold shaping minus the seven D-D27 keys, through the
         real step (the 10 Hz filter included), summed in the order
         ``_get_reward_info`` summed before the terms existed.
         """
@@ -547,7 +547,7 @@ class TestStageOneStanceRewardPrimitives:
 
         kwargs = {
             k: v
-            for k, v in load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "stance")["env_kwargs"].items()
+            for k, v in load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["env_kwargs"].items()
             if k not in _FOLLOWUP_KEYS
         }
         r8_terms = (
@@ -792,7 +792,7 @@ class TestStanceFollowupTerms:
         env = TyrannosaurusRexAnatomicalEnv()
         try:
             # 85.52 kg x 9.81 (85.72 kg until the 0.2 kg head_bite box left with the hunt, D-D59):
-            # stance.toml's foot_load_balance_min_support_force is 5% of the same weight.
+            # hold.toml's foot_load_balance_min_support_force is 5% of the same weight.
             assert env._body_weight_n == pytest.approx(839.0, abs=0.1)
         finally:
             env.close()
@@ -828,7 +828,7 @@ class TestStanceFollowupTerms:
             info = self._reward_info(env)
             assert info["peak_foot_force_bw"] == pytest.approx(1.2)
             assert info["reward_floor_impact"] == pytest.approx(0.0)
-            # The threshold is the configured one, not the stance's 1.4: 0.1 BW over 1.2 costs 0.2.
+            # The threshold is the configured one, not the hold stage's 1.4: 0.1 BW over 1.2 costs 0.2.
             block = np.array([[0.5, 0.5], [1.0, 0.3], [0.3, 1.0], [0.5, 0.5], [0.5, 0.5]]) * weight
             env._substep_foot_force_block = lambda: block
             info = self._reward_info(env)

@@ -1,4 +1,4 @@
-"""Tests for the floor-truth stance gate statistic, ``stance_quality/v2`` (pure; no env).
+"""Tests for the floor-truth hold gate statistic, ``hold_quality/v2`` (pure; no env).
 
 Every panel here is built from one real :class:`StanceEpisodeMetrics` row:
 the metrics of the perfect synthetic statue trace of
@@ -148,8 +148,8 @@ class TestRegistration:
         fresh at JUDGE, so v2 must not join the notebook's freeze-then-roll chain."""
         assert GATE_SCHEMA_VERSION == 1
         assert STANCE_GATE_V2_KIND not in FROZEN_NULL_GATE_KINDS
-        # The six-heading certificate (D-D32) is a stance kind too, scored on v2's own classification.
-        assert STANCE_GATE_KINDS == {"stance_quality/v1", STANCE_GATE_V2_KIND, "stance_quality_heading/v1"}
+        # The six-heading certificate (D-D32) is a hold kind too, scored on v2's own classification.
+        assert STANCE_GATE_KINDS == {"hold_quality/v1", STANCE_GATE_V2_KIND, "hold_quality_heading/v1"}
 
     def test_every_criterion_reads_a_scalar_metric_field_and_every_key_is_numeric_in_the_view(self):
         assert {metric for _, metric, _ in EPISODE_CRITERIA} <= set(STANCE_METRIC_FIELDS)
@@ -692,7 +692,7 @@ class TestPanelEvidence:
     def test_a_v1_panel_file_is_refused_on_its_columns(self, tmp_path):
         path = tmp_path / "v1.csv"
         path.write_text("episode,panel_seed,length,reward,reached_horizon,unsupported_duty\n0,3042,1000,1.0,True,0.0\n")
-        with pytest.raises(ValueError, match="is not a stance_quality/v2 panel"):
+        with pytest.raises(ValueError, match="is not a hold_quality/v2 panel"):
             read_stance_v2_panel(path)
 
     @pytest.mark.parametrize(

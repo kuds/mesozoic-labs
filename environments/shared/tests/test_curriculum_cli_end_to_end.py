@@ -9,20 +9,20 @@ model, environments, callbacks, config writer, CSV writer and verdict writer;
 argv to artifacts.  These tests do: the real entry point,
 ``environments/shared/train.py --species <s> --embodiment <e> curriculum``, runs in a
 subprocess with tiny budgets and 32-step episodes, and ``--override`` opens
-the stance's gate so that it advances on its first evaluation.  They check
+the hold stage's gate so that it advances on its first evaluation.  They check
 the run's on-disk contract, not learning.
 
-The ladder is the Dibothrosuchus's: its stance gates on
+The ladder is the Dibothrosuchus's: its hold stage gates on
 ``reward_and_length/v1``, which stage-scoped ``--override`` keys open
-(``stance.curriculum.*``; velociraptor's was, until its stance moved to
-``stance_quality/v2`` with physics r3, decision D-D25: the overrides that open
-a reward gate are keys v2 refuses), and its walk tracks a live command on
+(``hold.curriculum.*``; velociraptor's was, until its hold moved to
+``hold_quality/v2`` with physics r3, decision D-D25: the overrides that open
+a reward gate are keys v2 refuses), and its locomote stage tracks a live command on
 ``command_tracking/v1`` (decision D-D62; its snap hunt left with decision
 D-D59), which refuses those keys and is judged once, after the stage, on its
 command panel: a 64-step policy on 32-step episodes settles no heading, so
-the walk's verdict is a recorded FAIL, the run's target, and the run still
-completes.  No gate is opened for it: no bar of the kind can be.  Compsognathus's stance
-node, gated by ``stance_quality/v1``, is run on its own (``--target stance``)
+the locomote stage's verdict is a recorded FAIL, the run's target, and the run still
+completes.  No gate is opened for it: no bar of the kind can be.  Compsognathus's hold
+node, gated by ``hold_quality/v1``, is run on its own (``--target hold``)
 and judged at the overridden 32-step horizon (cleanup CU-10a):
 ``train_curriculum`` hands ``CurriculumCallback`` the horizon of the
 overridden stage config.  Until CU-10a the callback took it from the stage
@@ -68,35 +68,35 @@ LABEL = "cli-e2e"
 
 # The run's shape: one 64-step stage (two 32-step PPO rollouts), one evaluation
 # at step 64 over 32-step episodes, one supplementary episode, and a single
-# passing evaluation to advance the stance (the walk's command_tracking/v1
-# reads no consecutive passes, so the key is the stance's alone).
+# passing evaluation to advance the hold stage (the locomote stage's command_tracking/v1
+# reads no consecutive passes, so the key is the hold stage's alone).
 RUN_SHAPE = (
     "curriculum.timesteps=64",
-    "stance.curriculum.required_consecutive=1",
+    "hold.curriculum.required_consecutive=1",
     "curriculum.supplementary_episodes=1",
     "env.max_episode_steps=32",
     "ppo.n_steps=32",
     "ppo.batch_size=32",
     "ppo.n_epochs=1",
 )
-# The stance's reward_and_length/v1 criteria opened: no panel reward is below
-# the rail, and no episode is too short.  Stage-scoped: the walk's
+# The hold stage's reward_and_length/v1 criteria opened: no panel reward is below
+# the rail, and no episode is too short.  Stage-scoped: the locomote stage's
 # command_tracking/v1 refuses them at load (decision D-D62).
 OPEN_GATES = (
-    "stance.curriculum.min_avg_reward=-1000000000",
-    "stance.curriculum.min_avg_episode_length=0",
+    "hold.curriculum.min_avg_reward=-1000000000",
+    "hold.curriculum.min_avg_episode_length=0",
 )
-# The compsognathus robot's stance node under stance_quality/v1 at the 32-step
+# The compsognathus robot's hold node under hold_quality/v1 at the 32-step
 # horizon (cleanup CU-10a). Only what is sized to the TOML's 1,000-step episode
 # is overridden: the settling window (the TOML's 20%, 200 steps, becomes 6) and
 # the reward rail (a 1,000-step return). The duty ceilings, the full-horizon
 # fraction and the 40-episode panel keep the TOML's values. The robot, not the
-# anatomical species, since the latter's stance moved to stance_quality/v2
+# anatomical species, since the latter's hold moved to hold_quality/v2
 # (decision D-D26); the robot trains through the unified entry point.
 STANCE_MODEL_ID = ModelId("compsognathus_longipes", "robot")
 STANCE_AT_32_STEPS = (
-    "stance.curriculum.settle_steps=6",
-    "stance.curriculum.min_avg_reward=-1000000000",
+    "hold.curriculum.settle_steps=6",
+    "hold.curriculum.min_avg_reward=-1000000000",
 )
 # The CLI flags, all real arguments of the `curriculum` subparser.
 FLAGS = ("--n-envs", "1", "--seed", "0", "--eval-freq", "64", "--save-freq", "64", "--verbose", "0")
@@ -189,7 +189,7 @@ def _assert_checkpoints_record_the_run_seed(models: Path, run: dict[str, Any]) -
 
 @pytest.fixture(scope="module")
 def ladder(tmp_path_factory):
-    """One full CLI curriculum run (stance -> locomotion), shared by the tests below."""
+    """One full CLI curriculum run (hold -> locomote), shared by the tests below."""
     run_dir = tmp_path_factory.mktemp("cli_curriculum") / "ladder"
     result = _run_cli(run_dir)
     return run_dir, result
@@ -241,15 +241,15 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
             assert (models / f"{stem}_vecnorm.pkl").is_file(), f"{stage_dir.name}/models/{stem}_vecnorm.pkl"
 
         # The verdict (D-A5), hash-bound to the handoff pair and to the gate
-        # this run judged under (D-A22): the stance's in-training one, the
-        # walk's from its post-stage command panel on the pair its gated
+        # this run judged under (D-A22): the hold stage's in-training one, the
+        # locomote stage's from its post-stage command panel on the pair its gated
         # statistic chose (decisions D-D61, D-D62).
         verdict = _read(stage_dir / "gate_verdict.json")
         assert ModelId.from_record(verdict) == MODEL_ID
         assert verdict["stage"] == stage and verdict["stage_id"] == entry.id
         cur_kwargs = configs[stage]["curriculum_kwargs"]
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(cur_kwargs))
-        if entry.id == "stance":
+        if entry.id == "hold":
             assert verdict["passed"] is True and verdict["failures"] == []
             assert verdict["judged_by"] == CURRICULUM_MANAGER_JUDGED_BY
             assert verdict["gate_kind"] == "reward_and_length/v1"
@@ -340,8 +340,8 @@ def test_a_cli_run_serves_as_the_next_runs_trunk(ladder):
         "plant_identity.json",
         "curriculum_results.csv",
     }
-    assert sorted(path.name for path in (run_dir / "ancestors").iterdir()) == ["stance"]
-    for stage_id in ("stance",):
+    assert sorted(path.name for path in (run_dir / "ancestors").iterdir()) == ["hold"]
+    for stage_id in ("hold",):
         assert (run_dir / "ancestors" / stage_id / "ancestor.json").is_file()
         assert (run_dir / "ancestors" / stage_id / "gate_verdict.json").is_file()
         # A record, never the checkpoint.
@@ -353,7 +353,7 @@ def test_a_cli_run_serves_as_the_next_runs_trunk(ladder):
     assert Path(run["load_path"]) == trunk / stage_dirname(MODEL_ID, 1) / parent_verdict["checkpoint"]
     assert run["parent_checkpoint_sha256"] == parent_verdict["checkpoint_sha256"]
     assert run["parent_run_id"] == trunk.name
-    # The walk is judged on its command panel after the stage (decision D-D62); a 64-step policy fails it.
+    # The locomote stage is judged on its command panel after the stage (decision D-D62); a 64-step policy fails it.
     verdict = _read(run_dir / target_dir / "gate_verdict.json")
     assert verdict["passed"] is False and verdict["judged_by"] == COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
     # Warm-started from the other run's checkpoint (seed 0), and re-seeded under this run's seed 1 (D-D11).
@@ -365,7 +365,7 @@ def test_a_cli_run_serves_as_the_next_runs_trunk(ladder):
 
 def test_a_failed_gate_stops_the_cli_curriculum_after_recording_it(tmp_path):
     run_dir = tmp_path / "stopped"
-    closed_stance = RUN_SHAPE + OPEN_GATES + ("stance.curriculum.min_avg_reward=1000000000",)
+    closed_stance = RUN_SHAPE + OPEN_GATES + ("hold.curriculum.min_avg_reward=1000000000",)
     result = _run_cli(run_dir, overrides=closed_stance)
     # The run itself succeeds: the failure is recorded, not raised.
     _assert_succeeded(result)
@@ -383,17 +383,17 @@ def test_a_failed_gate_stops_the_cli_curriculum_after_recording_it(tmp_path):
 
 
 def test_the_cli_curriculum_judges_a_stance_gate_at_the_overridden_horizon(tmp_path):
-    """Cleanup CU-10a: a ``stance_quality/v1`` node passes at ``--override env.max_episode_steps=32``.
+    """Cleanup CU-10a: a ``hold_quality/v1`` node passes at ``--override env.max_episode_steps=32``.
 
     Its 40 evaluation episodes end at 32 steps, short of the TOML's horizon; the
     callback must count them as full-horizon for any of them to supply a duty.
     """
     toml = load_all_stages(STANCE_MODEL_ID)[1]
-    assert toml["curriculum_kwargs"]["gate_kind"] == "stance_quality/v1"
+    assert toml["curriculum_kwargs"]["gate_kind"] == "hold_quality/v1"
     assert toml["env_kwargs"]["max_episode_steps"] > 32  # the override shortens the TOML's horizon
 
-    run_dir = tmp_path / "stance"
-    result = _run_cli(run_dir, "--target", "stance", overrides=RUN_SHAPE + STANCE_AT_32_STEPS, model_id=STANCE_MODEL_ID)
+    run_dir = tmp_path / "hold"
+    result = _run_cli(run_dir, "--target", "hold", overrides=RUN_SHAPE + STANCE_AT_32_STEPS, model_id=STANCE_MODEL_ID)
     _assert_succeeded(result)
     _assert_no_cloud_imports(result)
     assert "Curriculum training complete!" in result.stderr
@@ -414,9 +414,9 @@ def test_the_cli_curriculum_judges_a_stance_gate_at_the_overridden_horizon(tmp_p
     evaluations = [line for line in result.stderr.splitlines() if "Stage 1 eval:" in line]
     assert verdict["passed"] is True and verdict["failures"] == [], evaluations
     assert ModelId.from_record(verdict) == STANCE_MODEL_ID
-    assert verdict["stage"] == 1 and verdict["stage_id"] == "stance"
+    assert verdict["stage"] == 1 and verdict["stage_id"] == "hold"
     assert verdict["judged_by"] == CURRICULUM_MANAGER_JUDGED_BY
-    assert verdict["gate_kind"] == "stance_quality/v1"
+    assert verdict["gate_kind"] == "hold_quality/v1"
     assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(cur_kwargs))
     thresholds = verdict["gate"]["thresholds"]
     assert thresholds["settle_steps"] == 6

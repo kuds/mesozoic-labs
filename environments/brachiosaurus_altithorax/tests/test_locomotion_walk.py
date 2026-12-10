@@ -1,6 +1,6 @@
-"""The brachiosaurus walk under the live command (decision D-D62) on the real plant, and its collapse backstop.
+"""The brachiosaurus locomote stage under the live command (D-D62) on the real plant, and its collapse backstop.
 
-The numbers below were measured on the committed locomotion config (the end-state command) with the zero action
+The numbers below were measured on the committed locomote config (the end-state command) with the zero action
 and with the species' reference walk (``scripts/reference_walk.py``) on 2026-11-24 (physics r7, MuJoCo 3.10.0), and
 again on 2026-11-26 under the tracking window of decision D-D64:
 
@@ -8,37 +8,37 @@ again on 2026-11-26 under the tracking window of decision D-D64:
   ``zero_action_baseline.score``; 2192.0 to 2236.2), 2195.5 of it from ``gait_symmetry``: both diagonal pairs land
   on the settle's first steps and never lift again, so the alternation ratio holds at 1 and the term pays its whole
   weight on every step.  A stand episode earns 4149.84 +/- 28.83 (the first 10 stand seeds from 3042: 3052, 3060,
-  3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130; 4100.6 to 4190.4), the stance's weights plus the tracking term
+  3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130; 4100.6 to 4190.4), the hold stage's weights plus the tracking term
   at a held stop.  The window moves only the cruise spread's last digit (10.16 scored per step): the statue's
   tracking term is 0.0008 a cruise step either way, and a stop is scored per step.
-- The reference walk, unsteered at its own 0.35 m/s, on the walk panel's 20 cruise episodes (plan from 3042): every
-  quadruped gait bar the walk declares clears on all 20 (flight 0, limb duty 0.59-0.61, pair alternation 0.79-0.92,
-  lead swaps 1.67-1.82 a stride), and it earns 2033 a cruise episode scored per step (2105 on the window), under
-  the statue's 2215: it walks slower than most cruise commands, and its lateral-sequence footfalls collect 0.71 of
+- The reference walk, unsteered at its own 0.35 m/s, on the locomote panel's 20 cruise episodes (plan from 3042): every
+  quadruped gait bar the locomote stage declares clears on all 20 (flight 0, limb duty 0.59-0.61, pair alternation
+  0.79-0.92, lead swaps 1.67-1.82 a stride), and it earns 2033 a cruise episode scored per step (2105 on the window),
+  under the statue's 2215: it walks slower than most cruise commands, and its lateral-sequence footfalls collect 0.71 of
   ``gait_symmetry`` where the statue collects all of it.
 - The window (1.40 s, the reference walk's stride) removes the within-stride sway from the tracking measure.  Under
   a command matched to its 0.35 m/s along the spawn heading, the reference walk (unsteered, or its root servo
   steered to the commanded heading) reads a tracking quality of 0.98 after 2 s (0.34 per step), is in tolerance on
   every step after the settle (per step: 0.28-0.40 steered, 0.25-0.37 unsteered) and settles its heading on 20 of
-  20 episodes (0 per step): it clears every cruise bar and passes the whole walk gate (stand seed 3053's stop_settle
+  20 episodes (0 per step): it clears every cruise bar and passes the whole locomote gate (stand seed 3053's stop_settle
   aside, a stand being scored per step).  It earns 3.93 a step there, to the statue's 2.24.  The statue still reads
   nothing in tolerance and fails every cruise episode.
 
-Under the live walk an in-training evaluation is a mix of the two families: its 30 episodes are each a stand with
-probability ``stop_probability`` (0.15).  Since decision D-D62 (20) the evaluation env is reseeded with the run's
-evaluation seed before every evaluation, so a run has one stand count k, fixed by that seed (4 at the default seed
-42), and a stander's level holds; the tests that draw k afresh at every evaluation keep those per-evaluation draws as
-a superset of the real variance.
+On the live-command locomote stage an in-training evaluation is a mix of the two families: its 30 episodes are each a
+stand with probability ``stop_probability`` (0.15).  Since decision D-D62 (20) the evaluation env is reseeded with the
+run's evaluation seed before every evaluation, so a run has one stand count k, fixed by that seed (4 at the default seed
+42), and a stander's level holds; the tests that draw k afresh at every evaluation keep those per-evaluation draws as a
+superset of the real variance.
 
 Since decision D-D65 (1) the D-D62 (15) floor rule reads one basis on every model: the reference walk under a command
 matched to its own speed along the spawn heading.  There the steered reference earns 3932.87 a cruise episode, an
-expected evaluation of 0.85 x 3932.87 + 0.15 x 4149.84 = 3965.4, above a stander's 10-stand level (2859.8), so the
-floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``, 1.20 x 2359.7 = 2831.6) stands between a
-stander's 9-stand and 10-stand evaluations (2795.3, 2859.8), as on the velociraptor and the T. rex: a standing
-plateau arms the backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a
-collapse, while a walk that tracks its command clears it.  The forward walk's absolute floor of 100, which a standing
-plateau armed once past the warm-up, is gone: a collapse from standing is no longer caught, and the dip while a
-policy starts to walk can no longer stop the run (the trade decision D-D65 (1) accepted).
+expected evaluation of 0.85 x 3932.87 + 0.15 x 4149.84 = 3965.4, above a stander's 10-stand level (2859.8), so the floor
+(``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``, 1.20 x 2359.7 = 2831.6) stands between a
+stander's 9-stand and 10-stand evaluations (2795.3, 2859.8), as on the velociraptor and the T. rex: a standing plateau
+arms the backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a collapse,
+while a walk that tracks its command clears it.  The forward locomote stage's absolute floor of 100, which a standing
+plateau armed once past the warm-up, is gone: a collapse from standing is no longer caught, and the dip while a policy
+starts to walk can no longer stop the run (the trade decision D-D65 (1) accepted).
 """
 
 from __future__ import annotations
@@ -68,18 +68,18 @@ from environments.shared.tests import test_curriculum_early_stopping as early_st
 
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 
-#: The statue's episode reward on the committed walk, per family: mean and standard deviation.
+#: The statue's episode reward on the committed locomote stage, per family: mean and standard deviation.
 STATUE_CRUISE = (2214.82, 10.17)
 STATUE_STAND = (4149.84, 28.83)
 #: The tracking window (decision D-D64) and the reference walk's own speed (WalkCycle stride / period).
 TRACKING_WINDOW_S = 1.40
 REFERENCE_WALK_SPEED = 0.35
-#: The reference walk's cruise episode under a command matched to its own 0.35 m/s along the spawn heading (the walk
+#: The reference walk's cruise episode under a command matched to its own 0.35 m/s along the spawn heading (the locomote
 #: panel's 20 cruise episodes from 3042, its root servo steered to the commanded heading, on the window): the walking
-#: level of the D-D62 (15) floor rule on the matched basis (decision D-D65 (1)).  Unsteered it reads 3854.42 +/-
-#: 181.32; scored per step, the steered trajectories read 2709.91.
+#: level of the D-D62 (15) floor rule on the matched basis (decision D-D65 (1)).  Unsteered it reads 3854.42 +/- 181.32;
+#: scored per step, the steered trajectories read 2709.91.
 REFERENCE_WALK_MATCHED = (3932.87, 213.67)
-#: The same walk on the committed walk panel's commands (0.375-0.75 m/s, faster than it walks), steered: the basis
+#: The same walk on the committed locomote panel's commands (0.375-0.75 m/s, faster than it walks), steered: the basis
 #: D-D64 read the rule on for this model, under which the floor stayed absolute.
 REFERENCE_WALK_COMMITTED = 2619.85
 #: Episodes per in-training evaluation (train_base._DEFAULT_EVAL_EPISODES) and its spacing in steps.
@@ -89,13 +89,13 @@ HISTORICAL_COUNTS = early_stopping_tests.TestDibothrosuchusElaphrosAndBrachiosau
 #: The most stand episodes an evaluation of a stander may hold and still read below the floor.
 STANDS_BELOW_THE_FLOOR = 9
 
-#: Run 20260923_020654's locomotion series (the dibothrosuchus forward walk) and its standing plateau.
+#: Run 20260923_020654's locomote series (the dibothrosuchus forward locomote stage) and its standing plateau.
 RUN_20260923 = early_stopping_tests.TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups.LOCOMOTION_20260923
 RUN_20260923_PLATEAU = 2246.9
 
 
 def _walk():
-    return load_stage_config(BRACHIOSAURUS_ALTITHORAX, "locomotion")
+    return load_stage_config(BRACHIOSAURUS_ALTITHORAX, "locomote")
 
 
 def _settings(**overrides):
@@ -239,10 +239,10 @@ def test_a_standing_walk_never_arms_the_backstop():
 
 
 def test_the_run_20260923_shape_never_arms_with_or_without_the_warmup():
-    """Stand until the clip release, then lunge and fall: the dibothrosuchus run's series as a ratio of this walk's
-    standing mix (each evaluation draws its stand episodes at 0.15) peaks at the mix, under the floor, so the floor
-    alone now holds it; under the forward walk's absolute floor of 100 it stopped at 1.45M without the warm-up, which
-    alone kept it running."""
+    """Stand until the clip release, then lunge and fall: the dibothrosuchus run's series as a ratio of this locomote
+    stage's standing mix (each evaluation draws its stand episodes at 0.15) peaks at the mix, under the floor, so the
+    floor alone now holds it; under the forward locomote stage's absolute floor of 100 it stopped at 1.45M without the
+    warm-up, which alone kept it running."""
     stop_probability = _walk()["env_kwargs"]["command_config"].stop_probability
     rng = np.random.default_rng(20261124)
     for _ in range(10):
@@ -289,7 +289,7 @@ def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_
 
 @pytest.fixture(scope="module")
 def walk_env():
-    env = build_env(BRACHIOSAURUS_ALTITHORAX, "locomotion")
+    env = build_env(BRACHIOSAURUS_ALTITHORAX, "locomote")
     yield env
     env.close()
 
@@ -313,7 +313,7 @@ def _statue_episode(env, seed):
 def test_the_statue_reads_the_family_rewards_the_floor_is_derived_from(walk_env, seed, family):
     """One episode of each family, inside the range its 37 (10) measured episodes span.  On the cruise episode the
     statue collects gait_symmetry's whole weight on every step after the settle; on the stand episode the stand
-    block pays the stance's weights (alive 1.75, no gait_symmetry)."""
+    block pays the hold stage's weights (alive 1.75, no gait_symmetry)."""
     stand, reward, symmetry, alive, full_horizon = _statue_episode(walk_env, seed)
     raw = walk_env.unwrapped
     assert full_horizon
@@ -361,9 +361,10 @@ def _roll_panel(monkeypatch, stage, thresholds, plan, *, walk, keep_steps=False)
 
 
 def test_the_reference_walk_clears_the_declared_gait_clause_on_a_walk_panel_episode(monkeypatch):
-    """The reference walk on the walk panel's cruise seed 3043 (and the statue on its stand seed 3052), through
-    roll_command_panel and the gait clause the walk declares, the optional lead-swap bar included: the clause costs
-    a genuine lateral-sequence walk nothing.  It fails the tracking bars (it walks its own 0.35 m/s, unsteered)."""
+    """The reference walk on the locomote panel's cruise seed 3043 (and the statue on its stand seed 3052), through
+    roll_command_panel and the gait clause the locomote stage declares, the optional lead-swap bar included: the clause
+    costs a genuine lateral-sequence walk nothing.  It fails the tracking bars (it walks its own 0.35 m/s,
+    unsteered)."""
     stage = _walk()
     thresholds = thresholds_from_curriculum(
         {**stage["curriculum_kwargs"], "min_cruise_episodes": 1, "min_stand_episodes": 1}
@@ -387,7 +388,7 @@ def test_the_reference_walk_clears_the_declared_gait_clause_on_a_walk_panel_epis
 
 
 def _matched(stage, speed=REFERENCE_WALK_SPEED):
-    """The walk with its cruise command matched to *speed*, along the spawn heading (offset 0)."""
+    """The locomote stage with its cruise command matched to *speed*, along the spawn heading (offset 0)."""
     command = dataclasses.replace(
         stage["env_kwargs"]["command_config"], speed_range=(speed, speed), initial_heading_offset_max=0.0
     )
@@ -420,7 +421,7 @@ def test_the_walk_scores_a_moving_command_on_one_reference_stride():
     command = stage["env_kwargs"]["command_config"]
     assert command.tracking_window_s == TRACKING_WINDOW_S == ReferenceWalk.cycle.period
     assert REFERENCE_WALK_SPEED < 0.5 * command.cruise_speed == command.speed_range[0]
-    env = build_env(BRACHIOSAURUS_ALTITHORAX, "locomotion")
+    env = build_env(BRACHIOSAURUS_ALTITHORAX, "locomote")
     try:
         assert env.unwrapped._tracking_window.size == round(TRACKING_WINDOW_S / env.unwrapped.dt) == 140
     finally:
@@ -455,8 +456,8 @@ def test_the_reference_walk_clears_the_tracking_bars_at_a_command_it_matches(mon
 
 
 def test_the_statue_still_fails_every_cruise_episode_on_the_window(monkeypatch):
-    """The zero action on the committed walk's first three cruise seeds: nothing in tolerance after the settle, no
-    heading settled, and a tracking term of a few thousandths a step (the statue's whole-panel 0.0012)."""
+    """The zero action on the committed locomote stage's first three cruise seeds: nothing in tolerance after the
+    settle, no heading settled, and a tracking term of a few thousandths a step (the statue's whole-panel 0.0012)."""
     stage = _walk()
     thresholds = thresholds_from_curriculum(
         {**stage["curriculum_kwargs"], "min_cruise_episodes": 3, "min_stand_episodes": 1}

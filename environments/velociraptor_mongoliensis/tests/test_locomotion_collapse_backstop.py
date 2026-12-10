@@ -1,18 +1,19 @@
-"""The velociraptor walk's collapse backstop under the live command (decision D-D62): a floor above the stander.
+"""The velociraptor locomote stage's collapse backstop under the live command (decision D-D62): a floor above the
+stander.
 
-Under the live walk an in-training evaluation is a mix of the two command families: each of its 30 episodes is a
-stand with probability ``stop_probability`` (0.15).  Since decision D-D62 (20) the evaluation env is reseeded with
-the run's evaluation seed before every evaluation, so a run has one stand count k, fixed by that seed (4 at the
+Under the live locomote stage an in-training evaluation is a mix of the two command families: each of its 30 episodes
+is a stand with probability ``stop_probability`` (0.15).  Since decision D-D62 (20) the evaluation env is reseeded
+with the run's evaluation seed before every evaluation, so a run has one stand count k, fixed by that seed (4 at the
 default seed 42, whose evaluation seed is 1042), and a stander's evaluations hold one level.  The zero-action statue
 earns the stand block on its stand episodes, about eleven times its cruise episodes' reward, so a policy that only
 stands evaluates, depending on the run's k, anywhere from its cruise level to well above the statue's 40-episode
-reference.  The walk's floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``) therefore stands
-above every evaluation a stander reads with at most 9 of its 30 episodes stands, so a standing plateau arms the
-backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a collapse, and the
-statue's cruise episodes alone come nowhere near it, while a walk that tracks its command clears it.  The tests that
-draw k afresh at every evaluation keep those per-evaluation draws as a superset of the real variance.
+reference.  The locomote stage's floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``)
+therefore stands above every evaluation a stander reads with at most 9 of its 30 episodes stands, so a standing
+plateau arms the backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a
+collapse, and the statue's cruise episodes alone come nowhere near it, while a walk that tracks its command clears it.
+The tests that draw k afresh at every evaluation keep those per-evaluation draws as a superset of the real variance.
 
-The statue's family rewards below were measured on the committed walk with the zero action (physics r6,
+The statue's family rewards below were measured on the committed locomote stage with the zero action (physics r6,
 2026-11-26, with the tracking window of decision D-D64): the 37 cruise episodes of seeds 3042-3081
 (``zero_action_baseline.score``), 499.76 +/- 0.92 (497.92 to 503.26; 499.76 +/- 0.93 per step), and the first 10
 stand seeds from 3042 (3052, 3060, 3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130), 5709.24 +/- 25.79 (5675.11 to
@@ -37,7 +38,7 @@ from environments.velociraptor_mongoliensis.scripts.reference_walk import Refere
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 
-#: The statue's episode reward on the committed walk, per family: mean and standard deviation.
+#: The statue's episode reward on the committed locomote stage, per family: mean and standard deviation.
 STATUE_CRUISE = (499.76, 0.92)
 STATUE_STAND = (5709.24, 25.79)
 #: Episodes per in-training evaluation (train_base._DEFAULT_EVAL_EPISODES) and its spacing in steps.
@@ -53,7 +54,7 @@ RUN_20260923_PLATEAU = 2246.9
 
 
 def _walk():
-    return load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomotion")
+    return load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
 
 
 def _settings(**overrides):
@@ -199,7 +200,8 @@ def test_a_standing_walk_never_arms_the_backstop():
 
 
 def test_the_scaled_standing_plateau_never_arms_with_or_without_the_warmup():
-    """Run 20260923_020654's locomotion series scaled to this walk's 891.3 statue: the floor alone now holds it."""
+    """Run 20260923_020654's locomotion series scaled to this locomote stage's 891.3 statue: the floor alone now
+    holds it."""
     trace = [value * 891.3 / RUN_20260923_PLATEAU for value in RUN_20260923]
     for settings in (_settings(), _settings(peak_warmup_timesteps=0.0)):
         stopped_at, cb = _drive(trace, settings)
@@ -208,7 +210,7 @@ def test_the_scaled_standing_plateau_never_arms_with_or_without_the_warmup():
 
 @pytest.fixture(scope="module")
 def walk_env():
-    env = build_env(VELOCIRAPTOR_MONGOLIENSIS, "locomotion")
+    env = build_env(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
     yield env
     env.close()
 

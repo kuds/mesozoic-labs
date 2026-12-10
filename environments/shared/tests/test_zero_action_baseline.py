@@ -235,10 +235,10 @@ def test_preflight_table_records_and_run_copy(tmp_path, monkeypatch, capsys, wit
 
 @pytest.mark.parametrize("passed", [True, False])
 def test_a_stance_gated_stage_is_judged_by_the_stance_gate_on_the_statue(tmp_path, monkeypatch, capsys, passed):
-    """KNOWN_ISSUES LOW (2026-09-28): a stance stage used to be judged by its reward RAIL, which the statue
-    clears by design, so every stance stage printed "FAILS — a statue clears this gate". The statue is a
-    stance gate's quality ceiling and must PASS it; the verdict is the stance report's own, on the same
-    seeds, for both stance kinds."""
+    """KNOWN_ISSUES LOW (2026-09-28): a hold stage used to be judged by its reward RAIL, which the statue
+    clears by design, so every hold stage printed "FAILS — a statue clears this gate". The statue is a
+    hold gate's quality ceiling and must PASS it; the verdict is the hold report's own, on the same
+    seeds, for both hold kinds."""
     import environments.shared.reporting.stance_report as stance_report
 
     baseline_module = _stub_stage(monkeypatch, {COMPSOGNATHUS_LONGIPES: [1000] * 4}, {COMPSOGNATHUS_LONGIPES: 100.0})
@@ -246,7 +246,7 @@ def test_a_stance_gated_stage_is_judged_by_the_stance_gate_on_the_statue(tmp_pat
         baseline_module,
         "load_stage_config",
         lambda model_id, stage: {
-            "curriculum_kwargs": {"gate_kind": "stance_quality/v2", "min_avg_reward": 100.0},
+            "curriculum_kwargs": {"gate_kind": "hold_quality/v2", "min_avg_reward": 100.0},
             "env_kwargs": {},
         },
     )
@@ -255,8 +255,8 @@ def test_a_stance_gated_stage_is_judged_by_the_stance_gate_on_the_statue(tmp_pat
     def fake_report(model_id, stage, *, stage_config, zero_action, episodes, seed):
         calls.append((model_id, stage, zero_action, episodes, seed))
         return {
-            "gate_kind": "stance_quality/v2",
-            "scored_gate_kind": "stance_quality/v2",
+            "gate_kind": "hold_quality/v2",
+            "scored_gate_kind": "hold_quality/v2",
             "passed": passed,
             "failures": [] if passed else ["clean_stance_lcb 0.7856 < 0.8000 (36/40 episodes clean)"],
             "result": {"n_clean": 40 if passed else 36, "n_episodes": 40, "clean_lcb": 0.93 if passed else 0.79},
@@ -282,9 +282,9 @@ def test_a_stance_gated_stage_is_judged_by_the_stance_gate_on_the_statue(tmp_pat
     result = record["results"]["compsognathus_longipes"]["anatomical"]
     assert result["stance_gate"]["passed"] is passed and result["stance_gate"]["n_episodes"] == 40
     if passed:
-        assert result["verdict"] == "OK — the statue passes the stance gate"
+        assert result["verdict"] == "OK — the statue passes the hold gate"
     else:
-        assert result["verdict"] == "CHECK GATE — the stance gate refuses the statue"
+        assert result["verdict"] == "CHECK GATE — the hold gate refuses the statue"
         assert "36/40 episodes clean" in out
     assert "FAILS — a statue clears this gate" not in out
 
@@ -314,12 +314,12 @@ def test_a_heading_certificate_stage_is_preflighted_at_its_zero_heading_cell_onl
         "max_sole_corner_lift_m": 0.003,
     }
     record = statue_stance_verdict(COMPSOGNATHUS_LONGIPES, 1, config, episodes=2, seed=3042)
-    assert record["gate_kind"] == "stance_quality_heading/v1"
-    assert record["scored_gate_kind"] == "stance_quality/v2"
+    assert record["gate_kind"] == "hold_quality_heading/v1"
+    assert record["scored_gate_kind"] == "hold_quality/v2"
     assert record["headings_deg"] == [0.0]
     assert record["passed"] is True and (record["n_clean"], record["n_episodes"]) == (2, 2)
     # The caller's block is never relabelled in place.
-    assert config["curriculum_kwargs"]["gate_kind"] == "stance_quality_heading/v1"
+    assert config["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1"
 
 
 def test_stage_3_is_refused_when_the_arguments_are_parsed(capsys):

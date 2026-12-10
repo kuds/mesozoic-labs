@@ -45,7 +45,7 @@ class TestTaskSuccessIsNoGate:
         try:
             callback, _plateau = build_stage_evaluation_callbacks(
                 eval_env,
-                stage="walk",
+                stage="locomote",
                 stage_config={"curriculum_kwargs": {"min_avg_reward": 1.0}, "env_kwargs": {}},
             )
         finally:
@@ -253,13 +253,13 @@ def _add_evaluation(
 class TestPlateauMessagesRenderForSemanticStages:
     """Regression: ``%d`` on a string stage raised inside ``getMessage()``.
 
-    The recovery stage reaches the plateau callback as ``"recovery"``, and
+    The recover stage reaches the plateau callback as ``"recover"``, and
     logging swallowed the TypeError into a '--- Logging error ---' traceback
     on stderr — replacing the one diagnostic the run needed.
     """
 
     def test_plateau_warning_and_cleared_message_render_for_recovery(self, caplog):
-        callback, eval_callback = _plateau_callback({"min_avg_reward": 100.0}, stage="recovery")
+        callback, eval_callback = _plateau_callback({"min_avg_reward": 100.0}, stage="recover")
 
         with caplog.at_level(logging.INFO, logger="environments.shared.eval_diagnostics"):
             for _ in range(3):
@@ -270,8 +270,8 @@ class TestPlateauMessagesRenderForSemanticStages:
 
         # getMessage() is exactly what raised; render every record through it.
         messages = [record.getMessage() for record in caplog.records]
-        assert any("STAGE recovery EVALUATION PLATEAU" in message for message in messages)
-        assert any("Stage recovery evaluation plateau cleared" in message for message in messages)
+        assert any("STAGE recover EVALUATION PLATEAU" in message for message in messages)
+        assert any("Stage recover evaluation plateau cleared" in message for message in messages)
 
 
 class TestStageGatePlateauCallback:
@@ -613,7 +613,7 @@ class TestStanceScalarsMatchTheGate:
 
     HORIZON = 1000
     CURRICULUM = {
-        "gate_kind": "stance_quality/v1",
+        "gate_kind": "hold_quality/v1",
         "min_full_horizon_fraction": 0.95,
         "max_unsupported_duty": 0.02,
         "max_unsupported_duty_ucb": 0.02,
@@ -705,7 +705,7 @@ class TestStanceScalarsMatchTheGate:
 class TestRecoveryStageStillGetsEvalDiagnostics:
     """A stage with no legacy scalar thresholds must not train dark.
 
-    The recovery stage's ``recovery_quality/v1`` gate is judged post-stage
+    The recover stage's ``recover_quality/v1`` gate is judged post-stage
     from its frozen resolution, so its curriculum block declares none of the
     plateau metrics.  The metrics early-out in ``_process_evaluation`` used
     to fire before ``_record_stance_scalars``, so no ``diagnostics/eval_*``
@@ -715,7 +715,7 @@ class TestRecoveryStageStillGetsEvalDiagnostics:
     """
 
     RECOVERY_CURRICULUM = {
-        "gate_kind": "recovery_quality/v1",
+        "gate_kind": "recover_quality/v1",
         "min_recovery_success_lcb": 0.30,
         "recovery_t_recover_steps": 100,
         "recovery_dwell_steps": 50,
@@ -777,7 +777,7 @@ class TestPlateauSurvivesAnUnmeasurableMetric:
         return recorded, [message for message in warnings if "PLATEAU" in message]
 
     STANCE = {
-        "gate_kind": "stance_quality/v1",
+        "gate_kind": "hold_quality/v1",
         "min_full_horizon_fraction": 0.95,
         "max_unsupported_duty": 0.02,
         "max_unsupported_duty_ucb": 0.02,
@@ -828,12 +828,12 @@ class TestDiagnosticAgreesWithTheGate:
     ``ceil(min_eval_episodes x min_full_horizon_fraction)`` duty episodes --
     38 of 40 for trex 1a. Requiring the full panel size here made a 39-of-40
     panel PASS the gate while ``eval_gate_met`` read 0, which is the same
-    curve-vs-gate disagreement the stance scalars were fixed for.
+    curve-vs-gate disagreement the hold-gate scalars were fixed for.
     """
 
     HORIZON = 1000
     CURRICULUM = {
-        "gate_kind": "stance_quality/v1",
+        "gate_kind": "hold_quality/v1",
         "min_full_horizon_fraction": 0.95,
         "max_unsupported_duty": 0.02,
         "max_unsupported_duty_ucb": 0.02,
@@ -1684,7 +1684,8 @@ def _rail_keys(model_id) -> tuple[str, ...]:
 def _real_evaluation(
     model_id, tmp_path, monkeypatch, *, action=None, episodes=2, extra_steps=40, seed=0, evaluations=1, policy=None
 ):
-    """*evaluations* short evaluations of *model_id*'s stance on its real eval env (VecNormalize over a DummyVecEnv).
+    """*evaluations* short evaluations of *model_id*'s hold stage on its real eval env (VecNormalize over a
+    DummyVecEnv).
 
     The policy holds *action* (zero by default), or *policy* answers ``predict`` (``(observations, **kwargs) ->
     (actions, None)``).
@@ -1706,7 +1707,7 @@ def _real_evaluation(
     from environments.shared.gait import pad_telemetry
     from environments.shared.species_registry import env_class
 
-    config = load_stage_config(model_id, "stance")
+    config = load_stage_config(model_id, "hold")
     settle = int(config["curriculum_kwargs"].get("settle_steps", 0))
     config["env_kwargs"]["max_episode_steps"] = settle + extra_steps
     cls = env_class(model_id)
@@ -1723,7 +1724,7 @@ def _real_evaluation(
     monkeypatch.setattr(pad_telemetry, "episode_pad_telemetry", keep)
     callback, plateau = build_stage_evaluation_callbacks(
         eval_env,
-        stage="stance",
+        stage="hold",
         stage_config=config,
         model_id=model_id,
         gate_progress_dir=tmp_path,
@@ -1810,10 +1811,10 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
         assert max(episodes[f"{foot}_sole_cop_fore_aft_gate"][number] for foot in pad_feet) == gate
     # A standing statue measures every field its model has.
     assert all(math.isfinite(data[key][0]) for key in pad_keys + rail_keys)
-    bar = load_stage_config(model_id, "stance")["curriculum_kwargs"].get("max_sole_cop_fore_aft")
+    bar = load_stage_config(model_id, "hold")["curriculum_kwargs"].get("max_sole_cop_fore_aft")
     panel_keys = {key for key in data.files if key.startswith("max_sole_cop_fore_aft_")}
     # The whole foot's own statistic, on a model that declares a span: report-only, so never a bar fraction.
-    assert "max_foot_cop_fore_aft" not in load_stage_config(model_id, "stance")["curriculum_kwargs"]
+    assert "max_foot_cop_fore_aft" not in load_stage_config(model_id, "hold")["curriculum_kwargs"]
     whole_keys = {key for key in data.files if key.startswith("max_foot_cop_fore_aft_")}
     if whole_foot:
         metrics = [episode_stance_metrics(trace, settle_steps=settle).max_foot_cop_fore_aft for trace in traces]
@@ -1844,7 +1845,7 @@ def test_a_held_left_ankle_offset_reads_as_a_negative_left_minus_right_ankle_dc(
     from environments.shared.config import load_stage_config
     from environments.shared.species_registry import env_class
 
-    env = env_class(TYRANNOSAURUS_REX)(**load_stage_config(TYRANNOSAURUS_REX, "stance")["env_kwargs"])
+    env = env_class(TYRANNOSAURUS_REX)(**load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
     try:
         span = float(env.unwrapped._home_ctrl[10] - env.unwrapped.model.actuator_ctrlrange[10, 0])
     finally:
@@ -1866,7 +1867,7 @@ def test_the_robots_mirrored_hips_read_a_held_symmetric_offset_as_zero(tmp_path,
     from environments.shared.config import load_stage_config
     from environments.shared.species_registry import env_class
 
-    env = env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    env = env_class(model_id)(**load_stage_config(model_id, "hold")["env_kwargs"])
     try:
         unwrapped = env.unwrapped
         home = np.asarray(unwrapped._home_ctrl, dtype=float)
@@ -2087,7 +2088,7 @@ def test_a_real_evaluation_records_each_models_roll_rails_and_termination_causes
     recorded = [call.args for call in callback.logger.record.call_args_list]
     assert ("terminations/eval_truncated", 2.0) in recorded
     rail_keys = _rail_keys(model_id)
-    curriculum = load_stage_config(model_id, "stance")["curriculum_kwargs"]
+    curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
     rail_panel = {key for key in data.files if key.startswith(("max_sole_tilt_deg_", "max_sole_corner_lift_m_"))}
     if not rail_keys:
         assert rail_panel == set() and traces == []
@@ -2113,7 +2114,7 @@ def test_a_real_evaluation_records_each_models_roll_rails_and_termination_causes
 #: A synthetic v2 block for the synthetic statue of test_gait_pad_telemetry (400 steps, settle 100), with
 #: generous bars but the pad's fore-aft one, and the hop-or-fall rail.
 SCREEN_CURRICULUM = {
-    "gate_kind": "stance_quality/v2",
+    "gate_kind": "hold_quality/v2",
     "min_eval_episodes": 4,
     "min_clean_stance_lcb": 0.05,
     "settle_steps": 100,
@@ -2296,7 +2297,7 @@ class TestTheInTrainingScreen:
         from environments.shared.gait.stance_metrics import episode_stance_metrics
         from environments.shared.tests.test_gait_pad_telemetry import LAYOUT, _trace
 
-        curriculum = load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "stance")["curriculum_kwargs"]
+        curriculum = load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "hold")["curriculum_kwargs"]
         thresholds = eval_diagnostics_module._screen_thresholds(curriculum)
         assert thresholds is not None and thresholds.min_foot_load_share_statue_ratio is not None
         skipped_key = "screen_v2_fail_min_foot_load_share_statue_ratio_count"
@@ -2326,9 +2327,9 @@ class TestTheInTrainingScreen:
     @pytest.mark.parametrize(
         ("model_id", "screened"),
         [
-            (TYRANNOSAURUS_REX, True),  # stance_quality_heading/v1
-            (ModelId("compsognathus_longipes", "anatomical"), True),  # stance_quality_heading/v1
-            (ModelId("compsognathus_longipes", "robot"), False),  # stance_quality/v1
+            (TYRANNOSAURUS_REX, True),  # hold_quality_heading/v1
+            (ModelId("compsognathus_longipes", "anatomical"), True),  # hold_quality_heading/v1
+            (ModelId("compsognathus_longipes", "robot"), False),  # hold_quality/v1
             (ModelId("dibothrosuchus_elaphros", "anatomical"), False),  # reward_and_length/v1
             (BRACHIOSAURUS_ALTITHORAX, False),  # reward_and_length/v1
         ],
@@ -2337,7 +2338,7 @@ class TestTheInTrainingScreen:
     def test_the_screen_runs_only_on_a_stage_that_declares_v2s_keys(self, model_id, screened):
         from environments.shared.config import load_stage_config
 
-        curriculum = load_stage_config(model_id, "stance")["curriculum_kwargs"]
+        curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
         thresholds = eval_diagnostics_module._screen_thresholds(curriculum)
         assert (thresholds is not None) == screened
         if screened:
@@ -3018,8 +3019,8 @@ def test_the_recorded_history_reads_no_stance_v2_gate_from_the_npz_keys(tmp_path
     _callback, data, _traces, _settle, _hook = _real_evaluation(TYRANNOSAURUS_REX, tmp_path, monkeypatch)
     rows = [{key: float(data[key][0]) for key in data.files if data[key].ndim == 1}]
     curriculum = {
-        **load_stage_config(TYRANNOSAURUS_REX, "stance")["curriculum_kwargs"],
-        "gate_kind": "stance_quality/v2",
+        **load_stage_config(TYRANNOSAURUS_REX, "hold")["curriculum_kwargs"],
+        "gate_kind": "hold_quality/v2",
     }
     assert _recorded_stance_v2_gate(curriculum, rows) is None
     assert not set(data.files) & {"stance_clean_count", "n_stance_samples", "success_count", "n_success_samples"}

@@ -315,7 +315,7 @@ class TestAncestorRecordCopies:
         ancestor = find_certified_ancestor(
             trunk,
             model_id=TYRANNOSAURUS_REX,
-            entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("stance"),
+            entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("hold"),
             current_task_sha256=STANCE_TASK,
             plant_identity=trunk_plant(),
             current_gate_config=STANCE_CURRICULUM,
@@ -743,14 +743,15 @@ class TestTheTrainerFlushesAfterASavedInterrupt:
             1,
             total_timesteps=10,
             seed=harness.SEED,
-            output_dir=str(tmp_path / "01_stance"),
+            output_dir=str(tmp_path / "01_hold"),
             use_tensorboard=False,
             verbose=0,
         )
         return events
 
     def test_every_record_is_rewritten_after_the_final_save(self, tmp_path, monkeypatch):
-        """After it: a second Ctrl-C during a rewrite (seconds on an 11M T. rex stance) cannot cost the final pair."""
+        """After it: a second Ctrl-C during a rewrite (seconds on an 11M T. rex hold stage) cannot cost the final
+        pair."""
         events = self._train(tmp_path, monkeypatch)
 
         flushes = [event for event in events if isinstance(event, str) and event.startswith("flush")]

@@ -278,7 +278,7 @@ class TestGenerateStageArtifactsLayout:
 class TestSelectedCheckpointReplay:
     """The replay must show the checkpoint the evidence CSV is evidence for.
 
-    `evaluation_selected.csv`, the next-stage handoff, and the stance gate
+    `evaluation_selected.csv`, the next-stage handoff, and the hold gate
     report all resolve through `_select_handoff_checkpoint`, which prefers
     the risk-adjusted `robust_best_model`. The replay used to hardcode
     `best_model`, so on any run carrying both the video and the evidence in

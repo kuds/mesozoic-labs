@@ -195,22 +195,22 @@ class TestLoadAllStages:
     def test_returns_every_manifest_stage(self, model_id):
         stages = load_all_stages(model_id)
         # The legacy numbers are present for every species; a species whose
-        # manifest declares semantic-only stages (trex: recovery) carries
+        # manifest declares semantic-only stages (trex: recover) carries
         # them under their IDs without moving the integers. Legacy 3, the
         # hunt, left every manifest with decision D-D59.
         assert {1, 2} <= set(stages.keys())
         assert 3 not in stages
         extra = set(stages.keys()) - {1, 2}
-        assert extra == ({"recovery"} if model_id == TYRANNOSAURUS_REX else set())
+        assert extra == ({"recover"} if model_id == TYRANNOSAURUS_REX else set())
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_stage1_is_stance(self, model_id):
         stages = load_all_stages(model_id)
-        assert stages[1]["name"] == "stance"
+        assert stages[1]["name"] == "hold"
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_stage1_no_forward_reward(self, model_id):
-        """Stage 1 (stance) should have zero forward velocity weight."""
+        """Stage 1 (hold) should have zero forward velocity weight."""
         stages = load_all_stages(model_id)
         assert stages[1]["env_kwargs"]["forward_vel_weight"] == 0.0
 
@@ -342,8 +342,8 @@ class TestCatastrophicForgettingMitigation:
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_stage2_has_reward_ramp_config(self, model_id):
-        """Stage 2 must introduce its locomotion signal gradually: the walk's cruise ramp (decision D-D62), which
-        replaced the forward_vel_weight ramp under its live command, starts the commanded speeds at a fraction."""
+        """Stage 2 must introduce its locomotion signal gradually: the locomote stage's cruise ramp (decision D-D62),
+        which replaced the forward_vel_weight ramp under its live command, starts the commanded speeds at a fraction."""
         stages = load_all_stages(model_id)
         cur = stages[2].get("curriculum_kwargs", {})
         assert "ramp_timesteps" not in cur and "ramp_start_value" not in cur, f"{model_id} Stage 2 is live"
@@ -387,7 +387,7 @@ class TestSaveStageConfig:
 
     def test_saves_sac_config(self, tmp_path):
         stage_config = {
-            "name": "locomotion",
+            "name": "locomote",
             "description": "Walk forward",
             "env_kwargs": {"forward_vel_weight": 1.0},
             "ppo_kwargs": {},
@@ -616,7 +616,7 @@ class TestStageFileResolution:
 
         model_dir = PILOT.path(tmp_path / "configs")
         model_dir.mkdir(parents=True)
-        (model_dir / "stance.toml").write_text("")
+        (model_dir / "hold.toml").write_text("")
         with pytest.raises(StageManifestError, match="declares no stage manifest"):
             load_stage_manifest(PILOT, configs_dir=tmp_path / "configs")
 
@@ -737,7 +737,7 @@ class TestStageConfigExtends:
     """CU-13: a stage TOML inherits the tables it lists from a parent stage through ``extends``.
 
     Each case builds a tmp configs root whose model ``PILOT`` declares
-    stance, recovery and push in its manifest, and loads by explicit path:
+    hold, recover and push in its manifest, and loads by explicit path:
     the parent resolves through the file's own directory, never the model
     argument or the repository's configs.
     """
@@ -748,7 +748,7 @@ class TestStageConfigExtends:
         "[ppo]\nlearning_rate = 3e-5\nent_coef_decay_timesteps = 7000000\ntarget_kl = 0.03\n\n"
         "[ppo.policy_kwargs]\nnet_arch = [512, 256]\nlog_std_init = -2.0\n\n"
         "[sac]\nlearning_rate = 3e-4\nbatch_size = 256\n\n"
-        '[curriculum]\ngate_kind = "stance_quality/v1"\ntimesteps = 11000000\n'
+        '[curriculum]\ngate_kind = "hold_quality/v1"\ntimesteps = 11000000\n'
     )
 
     def _tree(self, tmp_path, recovery, *, stance=None, push=None):
@@ -758,26 +758,26 @@ class TestStageConfigExtends:
         species_dir.mkdir(parents=True)
         (species_dir / "stages.toml").write_text(
             f'schema = "{STAGE_MANIFEST_SCHEMA_V1}"\n'
-            '[[stages]]\nid = "stance"\nconfig = "stance.toml"\nlegacy_number = 1\n'
-            '[[stages]]\nid = "recovery"\nconfig = "recovery.toml"\n'
+            '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
+            '[[stages]]\nid = "recover"\nconfig = "recover.toml"\n'
             '[[stages]]\nid = "push"\nconfig = "push.toml"\n'
         )
-        (species_dir / "stance.toml").write_text(self.PARENT if stance is None else stance)
-        (species_dir / "recovery.toml").write_text(recovery)
+        (species_dir / "hold.toml").write_text(self.PARENT if stance is None else stance)
+        (species_dir / "recover.toml").write_text(recovery)
         (species_dir / "push.toml").write_text('[stage]\nname = "push"\n' if push is None else push)
         return species_dir
 
-    def _load(self, species_dir, stage_file="recovery.toml"):
+    def _load(self, species_dir, stage_file="recover.toml"):
         return load_stage_config(PILOT, "ignored", config_path=str(species_dir / stage_file))
 
     def test_only_the_listed_tables_are_inherited(self, tmp_path):
         species_dir = self._tree(
             tmp_path,
-            'extends = { stage = "stance", tables = ["env"] }\n\n'
-            '[stage]\nname = "recovery"\n\n[ppo]\nlearning_rate = 1e-5\n\n[curriculum]\ntimesteps = 3000000\n',
+            'extends = { stage = "hold", tables = ["env"] }\n\n'
+            '[stage]\nname = "recover"\n\n[ppo]\nlearning_rate = 1e-5\n\n[curriculum]\ntimesteps = 3000000\n',
         )
         config = self._load(species_dir)
-        assert config["name"] == "recovery" and config["description"] == ""
+        assert config["name"] == "recover" and config["description"] == ""
         assert config["env_kwargs"] == {"alive_bonus": 1.0, "fall_penalty": -10.0, "max_episode_steps": 1000}
         assert config["ppo_kwargs"] == {"learning_rate": 1e-5}
         assert config["sac_kwargs"] == {}
@@ -786,13 +786,13 @@ class TestStageConfigExtends:
     def test_child_keys_override_in_place_and_new_keys_are_appended(self, tmp_path):
         species_dir = self._tree(
             tmp_path,
-            'extends = { stage = "stance", tables = ["stage", "env", "ppo", "sac"] }\n\n'
-            '[stage]\nname = "recovery"\n\n'
+            'extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }\n\n'
+            '[stage]\nname = "recover"\n\n'
             '[env]\nreset_noise_scale = 0.01\nfall_penalty = -25.0\nperturbation_direction = "uniform_horizontal"\n\n'
             "[ppo]\nent_coef_decay_timesteps = 2000000\n\n[curriculum]\ntimesteps = 3000000\n",
         )
         config = self._load(species_dir)
-        assert (config["name"], config["description"]) == ("recovery", "stand")
+        assert (config["name"], config["description"]) == ("recover", "stand")
         assert list(config["env_kwargs"].items()) == [
             ("alive_bonus", 1.0),
             ("fall_penalty", -25.0),
@@ -811,7 +811,7 @@ class TestStageConfigExtends:
     def test_a_nested_table_the_child_declares_replaces_the_parents_whole(self, tmp_path):
         species_dir = self._tree(
             tmp_path,
-            'extends = { stage = "stance", tables = ["env", "ppo"] }\n\n[ppo.policy_kwargs]\nnet_arch = [64, 64]\n',
+            'extends = { stage = "hold", tables = ["env", "ppo"] }\n\n[ppo.policy_kwargs]\nnet_arch = [64, 64]\n',
         )
         ppo = self._load(species_dir)["ppo_kwargs"]
         assert ppo["policy_kwargs"] == {"net_arch": [64, 64]}
@@ -827,25 +827,25 @@ class TestStageConfigExtends:
     )
     def test_curriculum_and_unknown_tables_are_refused(self, tmp_path, tables, refused):
         species_dir = self._tree(
-            tmp_path, f'extends = {{ stage = "stance", tables = {tables} }}\n\n[stage]\nname = "r"\n'
+            tmp_path, f'extends = {{ stage = "hold", tables = {tables} }}\n\n[stage]\nname = "r"\n'
         )
         with pytest.raises(ValueError, match=re.escape(f"extends cannot inherit {refused}")) as excinfo:
             self._load(species_dir)
-        assert str(species_dir / "recovery.toml") in str(excinfo.value)
+        assert str(species_dir / "recover.toml") in str(excinfo.value)
         assert "never [curriculum]" in str(excinfo.value)
 
     def test_a_chained_extends_is_refused(self, tmp_path):
         species_dir = self._tree(
             tmp_path,
-            'extends = { stage = "stance", tables = ["env"] }\n\n[stage]\nname = "recovery"\n',
-            push='extends = { stage = "recovery", tables = ["env"] }\n\n[stage]\nname = "push"\n',
+            'extends = { stage = "hold", tables = ["env"] }\n\n[stage]\nname = "recover"\n',
+            push='extends = { stage = "recover", tables = ["env"] }\n\n[stage]\nname = "push"\n',
         )
         assert self._load(species_dir)["env_kwargs"]["alive_bonus"] == 1.0
         with pytest.raises(ValueError, match="which itself extends another stage; extends is one level deep"):
             self._load(species_dir, "push.toml")
 
     def test_a_stage_extending_itself_is_refused(self, tmp_path):
-        species_dir = self._tree(tmp_path, 'extends = { stage = "recovery", tables = ["env"] }\n')
+        species_dir = self._tree(tmp_path, 'extends = { stage = "recover", tables = ["env"] }\n')
         with pytest.raises(ValueError, match="itself extends another stage"):
             self._load(species_dir)
 
@@ -854,59 +854,55 @@ class TestStageConfigExtends:
         with pytest.raises(ValueError, match="extends stage 'balance'.*this stage manifest has no stage 'balance'"):
             self._load(species_dir)
 
-    def test_extending_a_retired_stage_id_names_its_replacement(self, tmp_path, monkeypatch):
-        """Decision D-D82 (5): ``extends`` resolves through ``by_id``, so a retired id (a synthetic one here)
+    def test_extending_a_retired_stage_id_names_its_replacement(self, tmp_path):
+        """Decision D-D82 (5): ``extends`` resolves through ``by_id``, so a retired id (the real D-D82 one here)
         is refused naming the id in use, inside the unchanged extends wrapper."""
-        from environments.shared.stage_manifest import RETIRED_STAGE_IDS
-
-        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
-        species_dir = self._tree(tmp_path, 'extends = { stage = "old_stance", tables = ["env"] }\n')
+        species_dir = self._tree(tmp_path, 'extends = { stage = "stance", tables = ["env"] }\n')
         with pytest.raises(ValueError) as excinfo:
             self._load(species_dir)
         assert (
-            "extends stage 'old_stance', which the stage manifest of its own directory does not resolve (this "
-            "stage manifest has no stage 'old_stance': 'old_stance' was renamed to 'stance' (decision D-T1); use "
-            "'stance')"
+            "extends stage 'stance', which the stage manifest of its own directory does not resolve (this "
+            "stage manifest has no stage 'stance': 'stance' was renamed to 'hold' (decision D-D82); use "
+            "'hold')"
         ) in str(excinfo.value)
 
     @pytest.mark.parametrize(
         "body",
-        ['[stage]\nname = "recovery"\n\n[commands]\nmode = "heading"\n', '[stage]\nname = "recovery"\n'],
+        ['[stage]\nname = "recover"\n\n[commands]\nmode = "heading"\n', '[stage]\nname = "recover"\n'],
         ids=["with-commands", "command-free"],
     )
-    def test_a_config_path_load_under_a_retired_stage_id_is_refused(self, tmp_path, monkeypatch, body):
+    def test_a_config_path_load_under_a_retired_stage_id_is_refused(self, tmp_path, body):
         """A ``config_path`` load names its stage by the id it is given; a retired one is refused with
         ``by_id``'s text before the file is read, with or without a ``[commands]`` table (whose check would
-        otherwise read the stage as the old id and could miss the stance's command-free rule, decision D-D60)."""
-        from environments.shared.stage_manifest import RETIRED_STAGE_IDS, StageManifestError
+        otherwise read the stage as the old id and could miss the hold stage's command-free rule, decision D-D60).  The
+        real D-D82 entry is used: ``stance``, renamed ``hold``."""
+        from environments.shared.stage_manifest import StageManifestError
 
-        monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
         species_dir = self._tree(tmp_path, body)
         with pytest.raises(StageManifestError) as excinfo:
-            load_stage_config(TYRANNOSAURUS_REX, "old_stance", config_path=str(species_dir / "recovery.toml"))
+            load_stage_config(TYRANNOSAURUS_REX, "stance", config_path=str(species_dir / "recover.toml"))
         assert str(excinfo.value) == (
-            f"{TYRANNOSAURUS_REX} has no stage 'old_stance': 'old_stance' was renamed to 'stance' (decision D-T1); "
-            "use 'stance'"
+            f"{TYRANNOSAURUS_REX} has no stage 'stance': 'stance' was renamed to 'hold' (decision D-D82); use 'hold'"
         )
 
     def test_a_listed_table_the_parent_lacks_is_refused(self, tmp_path):
         stance = self.PARENT.replace("[sac]\nlearning_rate = 3e-4\nbatch_size = 256\n\n", "")
-        species_dir = self._tree(tmp_path, 'extends = { stage = "stance", tables = ["env", "sac"] }\n', stance=stance)
-        with pytest.raises(ValueError, match=r"extends lists \[sac\], which .*stance\.toml does not declare"):
+        species_dir = self._tree(tmp_path, 'extends = { stage = "hold", tables = ["env", "sac"] }\n', stance=stance)
+        with pytest.raises(ValueError, match=r"extends lists \[sac\], which .*hold\.toml does not declare"):
             self._load(species_dir)
 
     @pytest.mark.parametrize(
         "value",
         [
-            '"stance"',
-            '{ stage = "stance" }',
+            '"hold"',
+            '{ stage = "hold" }',
             '{ tables = ["env"] }',
-            '{ stage = "stance", tables = "env" }',
+            '{ stage = "hold", tables = "env" }',
             '{ stage = 1, tables = ["env"] }',
-            '{ stage = "stance", tables = [] }',
-            '{ stage = "stance", tables = ["env", "env"] }',
-            '{ stage = "stance", tables = [1] }',
-            '{ stage = "stance", tables = ["env"], depth = 2 }',
+            '{ stage = "hold", tables = [] }',
+            '{ stage = "hold", tables = ["env", "env"] }',
+            '{ stage = "hold", tables = [1] }',
+            '{ stage = "hold", tables = ["env"], depth = 2 }',
         ],
     )
     def test_a_malformed_value_is_refused(self, tmp_path, value):
@@ -923,35 +919,35 @@ class TestStageConfigExtends:
     def test_extends_written_inside_a_table_is_refused(self, tmp_path, header, where, in_parent):
         # Unchecked, the child's would be silently ignored (nothing inherited)
         # and the parent's merged into the child's resolved tables.
-        misplaced = f'{header}\nname = "x"\nextends = {{ stage = "stance", tables = ["env"] }}\n'
+        misplaced = f'{header}\nname = "x"\nextends = {{ stage = "hold", tables = ["env"] }}\n'
         if in_parent:
             stance = f"[env]\nalive_bonus = 1.0\n\n{misplaced}"
-            species_dir = self._tree(tmp_path, 'extends = { stage = "stance", tables = ["env"] }\n', stance=stance)
+            species_dir = self._tree(tmp_path, 'extends = { stage = "hold", tables = ["env"] }\n', stance=stance)
         else:
             species_dir = self._tree(tmp_path, misplaced)
-        at_fault = species_dir / ("stance.toml" if in_parent else "recovery.toml")
+        at_fault = species_dir / ("hold.toml" if in_parent else "recover.toml")
         refusal = f"{at_fault}: extends is declared inside ['{where}']; it is a top-level key"
         with pytest.raises(ValueError, match=f"^{re.escape(refusal)}"):
             self._load(species_dir)
 
     def test_a_copy_outside_its_model_directory_fails_clearly(self, tmp_path):
-        species_dir = self._tree(tmp_path, 'extends = { stage = "stance", tables = ["env"] }\n')
+        species_dir = self._tree(tmp_path, 'extends = { stage = "hold", tables = ["env"] }\n')
         elsewhere = tmp_path / "elsewhere"
         elsewhere.mkdir()
-        copied = elsewhere / "recovery.toml"
-        copied.write_text((species_dir / "recovery.toml").read_text())
+        copied = elsewhere / "recover.toml"
+        copied.write_text((species_dir / "recover.toml").read_text())
         with pytest.raises(ValueError, match="loads only from its model directory") as excinfo:
-            load_stage_config(PILOT, "recovery", config_path=str(copied))
+            load_stage_config(PILOT, "recover", config_path=str(copied))
         assert str(copied) in str(excinfo.value)
 
     def test_the_warnings_judge_the_resolved_tables(self, tmp_path, caplog):
-        inherits = self._tree(tmp_path, 'extends = { stage = "stance", tables = ["env", "ppo"] }\n')
+        inherits = self._tree(tmp_path, 'extends = { stage = "hold", tables = ["env", "ppo"] }\n')
         with caplog.at_level(logging.WARNING, logger="environments.shared.config"):
             self._load(inherits)
         assert not [r for r in caplog.records if "no [env] table" in r.message or "no algorithm table" in r.message]
 
         caplog.clear()
-        bare = self._tree(tmp_path / "bare", 'extends = { stage = "stance", tables = ["stage"] }\n')
+        bare = self._tree(tmp_path / "bare", 'extends = { stage = "hold", tables = ["stage"] }\n')
         with caplog.at_level(logging.WARNING, logger="environments.shared.config"):
             config = self._load(bare)
         assert config["name"] == "balance" and config["env_kwargs"] == {}
@@ -1045,7 +1041,7 @@ class TestSaveStageConfigLoadLineage:
         assert LOAD_LINEAGE_KEYS[-1] == "parent_run_id"
         assert set(audit._LOAD_LINEAGE_KEYS) == set(LOAD_LINEAGE_KEYS)
         # The audit's rule for the new key: present means a non-empty string.
-        base = {"load_path": "01_stance/models/best_model.zip", "load_mode": "initialize_next_stage"}
+        base = {"load_path": "01_hold/models/best_model.zip", "load_mode": "initialize_next_stage"}
         _, problems = audit._audit_load_lineage(
             {**base, "parent_run_id": "20260901_120000"}, stage=2, run_path=tmp_path, declared_hashes={}
         )
@@ -1106,7 +1102,7 @@ class TestSaveStageConfigLoadLineage:
         from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE
 
         parent = _sb3_style_zip(
-            tmp_path / "stance_final.zip", {MODEL_TASK_ATTRIBUTE: {"task_sha256": "sha256:" + "a" * 64}}
+            tmp_path / "hold_final.zip", {MODEL_TASK_ATTRIBUTE: {"task_sha256": "sha256:" + "a" * 64}}
         )
         entered = self._run_block(
             tmp_path, load_path=str(parent), load_mode="initialize_next_stage", parent_run_id=parent_run_id
@@ -1150,7 +1146,7 @@ class TestSaveStageConfigLoadLineage:
 
         parent, _, periodic = self._entered_from_parent(tmp_path)
         self._run_block(tmp_path, load_path=str(periodic), load_mode="resume_same_stage")
-        locomotion = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).by_id("locomotion")
+        locomotion = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).by_id("locomote")
         _check_chain(tmp_path / "run", entry=locomotion, parent_model_sha256=sha256_file(parent))
         with pytest.raises(AncestorReuseError, match="a certified node is reusable only on top of the parent"):
             _check_chain(tmp_path / "run", entry=locomotion, parent_model_sha256=sha256_file(periodic))
@@ -1182,7 +1178,7 @@ class TestSaveStageConfigLoadLineage:
         assert run["load_mode"] == "resume_same_stage" and not set(RESUME_LINEAGE_KEYS) & set(run)
         # Entering from a parent never reads the old record: the new edge replaces it outright.
         self._entered_from_parent(tmp_path)
-        other = _sb3_style_zip(tmp_path / "other_stance.zip", {})
+        other = _sb3_style_zip(tmp_path / "other_hold.zip", {})
         run = self._run_block(tmp_path, load_path=str(other), load_mode="initialize_next_stage")
         assert run["load_path"] == str(other) and run["parent_checkpoint_sha256"] == sha256_file(other)
         assert "parent_run_id" not in run and not set(RESUME_LINEAGE_KEYS) & set(run)
@@ -1193,12 +1189,12 @@ class TestSaveStageConfigLoadLineage:
         parent, _, periodic = self._entered_from_parent(tmp_path, parent_run_id=None)
         resumed = self._run_block(tmp_path, load_path=str(periodic), load_mode="resume_same_stage")
         lineage, problems = audit._audit_load_lineage(
-            resumed, stage=2, run_path=tmp_path, declared_hashes={"stance_final.zip": sha256_file(parent)}
+            resumed, stage=2, run_path=tmp_path, declared_hashes={"hold_final.zip": sha256_file(parent)}
         )
         assert problems == [] and lineage["parent_checkpoint_sha256"] == sha256_file(parent)
         assert not set(RESUME_LINEAGE_KEYS) & set(lineage), "the resume keys are not lineage"
         _, problems = audit._audit_load_lineage(
-            resumed, stage=2, run_path=tmp_path, declared_hashes={"stance_final.zip": "sha256:" + "0" * 64}
+            resumed, stage=2, run_path=tmp_path, declared_hashes={"hold_final.zip": "sha256:" + "0" * 64}
         )
         assert len(problems) == 1 and "parent_checkpoint_sha256" in problems[0]
 

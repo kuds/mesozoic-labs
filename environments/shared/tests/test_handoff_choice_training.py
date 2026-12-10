@@ -1,6 +1,6 @@
-"""A T. rex stance trained end to end hands on the checkpoint its certificate's statistic chooses (decision D-D80).
+"""A T. rex hold stage trained end to end hands on the checkpoint its certificate's statistic chooses (decision D-D80).
 
-One short stance (256 PPO steps, a 260-step horizon, a two-seed certificate)
+One short hold run (256 PPO steps, a 260-step horizon, a two-seed certificate)
 through ``train_base.train`` and the post-stage pipeline, so the real pieces
 meet: the trainer's two in-training evaluations are reseeded with the run's
 evaluation seed and roll the same episodes, the end-of-training hook rolls
@@ -35,7 +35,7 @@ def trained_stance(tmp_path_factory):
     from environments.shared.config import load_all_stages
     from environments.shared.species_registry import get_species_config
 
-    root = tmp_path_factory.mktemp("stance_choice")
+    root = tmp_path_factory.mktemp("hold_choice")
     configs = load_all_stages(TYRANNOSAURUS_REX)
     config = configs[1]
     config["env_kwargs"]["max_episode_steps"] = 260  # the 200-step settle window and 60 judged steps

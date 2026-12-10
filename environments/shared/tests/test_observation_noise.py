@@ -126,7 +126,7 @@ def _first_stage_kwargs(model_id: ModelId) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def stance_kwargs():
-    return dict(load_stage_config(ROBOT, "stance")["env_kwargs"])
+    return dict(load_stage_config(ROBOT, "hold")["env_kwargs"])
 
 
 def _table(env) -> dict[str, float]:
@@ -883,16 +883,16 @@ def test_a_stage_tomls_table_stays_a_plain_dict_in_the_kwargs_and_they_pickle(st
     from environments.shared.cli import _apply_overrides
     from environments.shared.policy_probe import bank_env_kwargs
 
-    text = (REPOSITORY_ROOT / "configs" / "compsognathus_longipes" / "robot" / "stance.toml").read_text("utf-8")
+    text = (REPOSITORY_ROOT / "configs" / "compsognathus_longipes" / "robot" / "hold.toml").read_text("utf-8")
     assert text.count("\n[env]\n") == 1
     inline = ", ".join(f"{name} = {std!r}" for name, std in robot_table.items())
-    path = tmp_path / "stance.toml"
+    path = tmp_path / "hold.toml"
     path.write_text(text.replace("\n[env]\n", f"\n[env]\nobservation_noise_std = {{ {inline} }}\n"), "utf-8")
-    config = load_stage_config(ROBOT, "stance", config_path=str(path))
+    config = load_stage_config(ROBOT, "hold", config_path=str(path))
     kwargs = config["env_kwargs"]
     assert type(kwargs["observation_noise_std"]) is dict and kwargs["observation_noise_std"] == robot_table
     assert {name: value for name, value in kwargs.items() if name != "observation_noise_std"} == stance_kwargs
-    _apply_overrides({"stance": config}, ["env.observation_noise_std.joint_position=0.01"], ROBOT)
+    _apply_overrides({"hold": config}, ["env.observation_noise_std.joint_position=0.01"], ROBOT)
     table = kwargs["observation_noise_std"]
     assert type(table) is dict and table == {**robot_table, "joint_position": 0.01}
     bank = bank_env_kwargs({**kwargs, "observation_noise_eval": True}, 700)
@@ -994,10 +994,10 @@ def _record_stand_block(env) -> list[dict[str, float]]:
 def test_set_direction_noises_the_observation_it_returns_exactly_when_the_episode_is_noised(
     opted_in_robot, robot_table, kind, speed
 ):
-    """BaseDinoEnv.set_direction, which a behaviour env and a live walk share, returns the observation the policy
-    acts on next: in a noised episode it is _get_obs() plus one draw of the noise's stream, as step()'s is (its
+    """BaseDinoEnv.set_direction, which a behaviour env and a live locomote stage share, returns the observation the
+    policy acts on next: in a noised episode it is _get_obs() plus one draw of the noise's stream, as step()'s is (its
     command exact: never noised); otherwise it is the very array _get_obs built, and the stream is not drawn.  The
-    step after it is noised the same way, a stand-block step included: on the walk, whose stage declares stand
+    step after it is noised the same way, a stand-block step included: on the locomote stage, which declares stand
     weights, a zero speed is a live zero command, so step() holds the stand block (main's decision D-D62) around
     the step body that noises."""
     from environments.shared.behavior_env import get_behavior_env_class
@@ -1009,8 +1009,8 @@ def test_set_direction_noises_the_observation_it_returns_exactly_when_the_episod
         noisy = behavior_class(commands=commands, observation_noise_std=robot_table, observation_noise_eval=True)
         quiet = behavior_class(commands=commands, observation_noise_std=robot_table)
     else:
-        # The walk follows a live command on every model (main's decision D-D62).
-        walk = dict(load_stage_config(ROBOT, "locomotion")["env_kwargs"])
+        # The locomote stage follows a live command on every model (main's decision D-D62).
+        walk = dict(load_stage_config(ROBOT, "locomote")["env_kwargs"])
         assert walk["command_mode"] != "none"
         noisy = NOISY_ROBOT(**walk, observation_noise_std=robot_table, observation_noise_eval=True)
         quiet = NOISY_ROBOT(**walk, observation_noise_std=robot_table)
@@ -1053,7 +1053,7 @@ def test_the_policy_probe_bank_holds_the_noise_off_only_where_the_stage_declares
     multiple to 0; the bank env is never marked, so its observations are the clean ones."""
     from environments.shared.policy_probe import OBSERVATION_NOISE_EVAL_KWARG, PUSH_MULTIPLE_KWARG, bank_env_kwargs
 
-    recovery = load_stage_config(ROBOT, "recovery")["env_kwargs"]
+    recovery = load_stage_config(ROBOT, "recover")["env_kwargs"]
     assert OBSERVATION_NOISE_EVAL_KWARG not in recovery and recovery[PUSH_MULTIPLE_KWARG] > 0.0
     assert bank_env_kwargs(recovery, 700) == {**recovery, "max_episode_steps": 700, PUSH_MULTIPLE_KWARG: 0.0}
     declared = {**recovery, "observation_noise_std": robot_table, OBSERVATION_NOISE_EVAL_KWARG: True}
@@ -1116,7 +1116,7 @@ def test_a_committed_stage_carries_the_keys_and_the_section_only_where_it_opts_i
 def test_the_section_is_absent_while_the_committed_classes_take_no_key():
     fingerprint = compute_task_fingerprint(
         model_id=ROBOT,
-        stage="stance",
+        stage="hold",
         backend="stable-baselines3",
         env_kwargs={"alive_bonus": 1.0},
         plant_identity=None,
@@ -1149,17 +1149,17 @@ def test_the_section_carries_the_tag_while_the_table_is_set_and_names_what_moved
     """The table writes the section and hashes both keys; off, the carve-out drops both, so an opted-in class keeps
     the committed task; a changed std or flag names env, switching off names env and observation_noise, a tag bump
     names observation_noise alone."""
-    stance = load_stage_config(ROBOT, "stance")["env_kwargs"]
+    stance = load_stage_config(ROBOT, "hold")["env_kwargs"]
 
     def fingerprint(**noise):
-        return stage_task_fingerprint(ROBOT, "stance", env_kwargs={**stance, **noise}, plant_identity=opted_in_robot)
+        return stage_task_fingerprint(ROBOT, "hold", env_kwargs={**stance, **noise}, plant_identity=opted_in_robot)
 
     on = fingerprint(observation_noise_std=robot_table, observation_noise_eval=True)
     assert on["observation_noise"] == {"implementation": OBSERVATION_NOISE_IMPLEMENTATION}
     assert on["env"]["observation_noise_std"] == robot_table and on["env"]["observation_noise_eval"] is True
     off = fingerprint()
     assert "observation_noise" not in off and not set(OBSERVATION_NOISE_ENV_KEYS) & set(off["env"])
-    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "stance", plant_identity=opted_in_robot)["task_sha256"]
+    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "hold", plant_identity=opted_in_robot)["task_sha256"]
     changed_std = fingerprint(
         observation_noise_std={**robot_table, "joint_position": 0.01}, observation_noise_eval=True
     )
@@ -1191,7 +1191,7 @@ def test_an_existing_species_opting_in_keeps_every_committed_robot_stage_digest(
     golden = (REPOSITORY_ROOT / "configs" / "digest_snapshot.generated.txt").read_text(encoding="utf-8").splitlines()
     prefix = f"stage\t{ROBOT.species}\t{ROBOT.embodiment}\t"
     committed = [line for line in golden if line.startswith(prefix)]
-    assert out.errors == 0 and len(committed) == 21  # stance, recovery and locomotion, 7 lines each
+    assert out.errors == 0 and len(committed) == 21  # hold, recover and locomote, 7 lines each
     assert out.kept == committed
 
 

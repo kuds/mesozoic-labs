@@ -1,10 +1,10 @@
 """Semantic-stage tooling regressions (review §3.5, findings F9-F13).
 
-The recovery stage has no legacy number, so every tool that assumed an
+The recover stage has no legacy number, so every tool that assumed an
 integer stage reference silently dropped it: figure generation crashed
 inside stage_artifacts' broad try/except (F9), the CLI raised a raw
 KeyError before its friendly unknown-stage error (F10), eval stage
-detection misread recovery checkpoints and its --stage could not override
+detection misread recover checkpoints and its --stage could not override
 the misread (F11). (F13, the W&B run name, went with the W&B integration.)
 These tests pin the restored behavior for BOTH generations of stage
 references: legacy integers keep their exact historical behavior, and
@@ -37,20 +37,20 @@ class TestStageStyleIndex:
             assert _stage_style_index(stage, model_id=TYRANNOSAURUS_REX) == stage
 
     def test_semantic_id_uses_manifest_position(self):
-        # configs/tyrannosaurus_rex/anatomical/stages.toml places recovery at position 2.
-        assert _stage_style_index("recovery", model_id=TYRANNOSAURUS_REX) == 2
+        # configs/tyrannosaurus_rex/anatomical/stages.toml places recover at position 2.
+        assert _stage_style_index("recover", model_id=TYRANNOSAURUS_REX) == 2
 
     def test_unresolvable_id_gets_stable_crc32_fallback(self):
         # crc32, not hash(): hash() varies per process, which would shuffle
         # colors between figure regenerations of the same run.
-        expected = zlib.crc32(b"recovery") % 1000
-        assert _stage_style_index("recovery") == expected
-        assert _stage_style_index("recovery", model_id=ModelId("no_such_species", "anatomical")) == expected
-        assert _stage_style_index("recovery") != _stage_style_index("behavior")
+        expected = zlib.crc32(b"recover") % 1000
+        assert _stage_style_index("recover") == expected
+        assert _stage_style_index("recover", model_id=ModelId("no_such_species", "anatomical")) == expected
+        assert _stage_style_index("recover") != _stage_style_index("behavior")
 
 
 class TestRecoveryStageFigures:
-    """The four figures F9 cost every recovery run must render again."""
+    """The four figures F9 cost every recover run must render again."""
 
     @pytest.fixture()
     def recovery_stage_dir(self, tmp_path):
@@ -79,7 +79,7 @@ class TestRecoveryStageFigures:
         )
         return tmp_path
 
-    _CONFIGS = {"recovery": {"name": "Recovery", "curriculum_kwargs": {}, "env_kwargs": {"alive_bonus": 1.0}}}
+    _CONFIGS = {"recover": {"name": "Recover", "curriculum_kwargs": {}, "env_kwargs": {"alive_bonus": 1.0}}}
 
     def test_training_curves_render_for_stage_recovery(self, recovery_stage_dir):
         import matplotlib.pyplot as plt
@@ -88,7 +88,7 @@ class TestRecoveryStageFigures:
 
         save_path = recovery_stage_dir / "training_curves.png"
         fig = plot_training_curves(
-            [("recovery", recovery_stage_dir)],
+            [("recover", recovery_stage_dir)],
             self._CONFIGS,
             model_id=TYRANNOSAURUS_REX,
             algorithm="ppo",
@@ -100,13 +100,13 @@ class TestRecoveryStageFigures:
         assert save_path.stat().st_size > 0
 
     def test_diagnostics_graphs_render_for_stage_recovery(self, recovery_stage_dir):
-        # Regression (F9): "recovery" % 10 raised TypeError here, and
+        # Regression (F9): "recover" % 10 raised TypeError here, and
         # stage_artifacts' broad try/except swallowed it — one figure where
-        # stance got five.
+        # the hold stage got five.
         from environments.shared.visualization import plot_diagnostics_graphs
 
         plot_diagnostics_graphs(
-            [("recovery", recovery_stage_dir)],
+            [("recover", recovery_stage_dir)],
             self._CONFIGS,
             model_id=TYRANNOSAURUS_REX,
             algorithm="ppo",
@@ -121,7 +121,7 @@ class TestRecoveryStageFigures:
 
         save_path = recovery_stage_dir / "foot_contacts.png"
         fig = plot_foot_contacts(
-            [("recovery", recovery_stage_dir)],
+            [("recover", recovery_stage_dir)],
             self._CONFIGS,
             model_id=TYRANNOSAURUS_REX,
             algorithm="ppo",
@@ -130,14 +130,16 @@ class TestRecoveryStageFigures:
         )
         assert save_path.exists()
         labels = [line.get_label() for line in fig.axes[0].get_lines()]
-        assert any("recovery" in label for label in labels)
+        # The stage id as the label names it ("Stage recover: Recover", then the foot): a bare "recover" substring
+        # would also match the retired id "recovery".
+        assert any("Stage recover:" in label for label in labels)
 
     def test_stance_diagnostics_render_for_stage_recovery(self, recovery_stage_dir):
         from environments.shared.visualization import plot_stance_diagnostics
 
         save_path = recovery_stage_dir / "stance_diagnostics.png"
         fig = plot_stance_diagnostics(
-            [("recovery", recovery_stage_dir)],
+            [("recover", recovery_stage_dir)],
             self._CONFIGS,
             model_id=TYRANNOSAURUS_REX,
             algorithm="ppo",
@@ -156,29 +158,29 @@ class TestDetectStageFromPathSemanticLayouts:
         # this exact layout was misread as stage 1 in the 5M pilot.
         assert (
             detect_stage_from_path(
-                "/logs/tyrannosaurus_rex/anatomical/02_recovery_20260821_142144/models/best_model.zip"
+                "/logs/tyrannosaurus_rex/anatomical/02_recover_20260821_142144/models/best_model.zip"
             )
-            == "recovery"
+            == "recover"
         )
 
     def test_bare_semantic_dir_from_20260819_layout(self):
         assert (
             detect_stage_from_path(
-                "/logs/tyrannosaurus_rex/anatomical/ppo_20260819_120000/recovery/models/best_model.zip"
+                "/logs/tyrannosaurus_rex/anatomical/ppo_20260819_120000/recover/models/best_model.zip"
             )
-            == "recovery"
+            == "recover"
         )
 
     def test_stage1b_component_does_not_read_as_stage1(self):
         # "stage1" matched as a raw substring of "stage1b" and outranked the
-        # explicit recovery dir deeper in the path.
-        assert detect_stage_from_path("/runs/stage1b/02_recovery/models/best_model.zip") == "recovery"
+        # explicit recover dir deeper in the path.
+        assert detect_stage_from_path("/runs/stage1b/02_recover/models/best_model.zip") == "recover"
 
     def test_stage10_component_does_not_read_as_stage1(self):
-        assert detect_stage_from_path("/runs/stage10/03_locomotion/models/best_model.zip") == 2
+        assert detect_stage_from_path("/runs/stage10/03_locomote/models/best_model.zip") == 2
 
     def test_deepest_evidence_wins_over_outer_stage_folder(self):
-        assert detect_stage_from_path("/logs/stage1_experiments/02_recovery/models/best_model.zip") == "recovery"
+        assert detect_stage_from_path("/logs/stage1_experiments/02_recover/models/best_model.zip") == "recover"
 
     def test_existing_stage2_layouts_stay_pinned(self):
         assert detect_stage_from_path("/runs/20260817/stage2/models/best_model.zip") == 2
@@ -201,30 +203,30 @@ class TestCliStageResolution:
     def test_parse_stage_ref_coerces_digits_only(self):
         assert _parse_stage_ref("2") == 2
         assert isinstance(_parse_stage_ref("2"), int)
-        assert _parse_stage_ref("recovery") == "recovery"
+        assert _parse_stage_ref("recover") == "recover"
 
     def test_legacy_semantic_id_resolves_to_historical_number(self):
         configs = {1: {}, 2: {"curriculum_kwargs": {"timesteps": 123_456}}}
-        resolved = _resolve_stage_ref("locomotion", configs, TYRANNOSAURUS_REX)
+        resolved = _resolve_stage_ref("locomote", configs, TYRANNOSAURUS_REX)
         assert resolved == 2
         # The default-timesteps lookup that used to raise a raw KeyError.
         assert configs[resolved]["curriculum_kwargs"]["timesteps"] == 123_456
 
     def test_semantic_only_id_passes_through_as_config_key(self):
-        assert _resolve_stage_ref("recovery", {1: {}, "recovery": {}}, TYRANNOSAURUS_REX) == "recovery"
+        assert _resolve_stage_ref("recover", {1: {}, "recover": {}}, TYRANNOSAURUS_REX) == "recover"
 
     def test_unknown_refs_return_none_for_the_friendly_error(self):
         configs = {1: {}, 2: {}}
         assert _resolve_stage_ref("cartwheel", configs, TYRANNOSAURUS_REX) is None
         assert _resolve_stage_ref(5, configs, TYRANNOSAURUS_REX) is None
-        # A species whose manifest has no recovery stage fails closed.
-        assert _resolve_stage_ref("recovery", configs, VELOCIRAPTOR_MONGOLIENSIS) is None
+        # A species whose manifest has no recover stage fails closed.
+        assert _resolve_stage_ref("recover", configs, VELOCIRAPTOR_MONGOLIENSIS) is None
 
     @pytest.fixture
     def species_cfg(self):
         cfg = MagicMock()
         cfg.model_id = VELOCIRAPTOR_MONGOLIENSIS
-        cfg.stage_descriptions = "1=stance, 2=locomotion"
+        cfg.stage_descriptions = "1=hold, 2=locomote"
         return cfg
 
     def test_train_stage_locomotion_without_timesteps_uses_stage_config(self, species_cfg):
@@ -238,7 +240,7 @@ class TestCliStageResolution:
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.train_base.train", mock_train),
-            patch("sys.argv", ["prog", "train", "--stage", "locomotion"]),
+            patch("sys.argv", ["prog", "train", "--stage", "locomote"]),
         ):
             main(species_cfg)
 
@@ -260,20 +262,20 @@ class TestCliStageResolution:
 
     def test_eval_stage_recovery_reaches_evaluate(self):
         # F11: eval --stage was int choices=[1, 2, 3], so a misdetected
-        # recovery checkpoint could not be corrected from the CLI.
+        # recover checkpoint could not be corrected from the CLI.
         species_cfg = MagicMock()
         species_cfg.model_id = TYRANNOSAURUS_REX
-        species_cfg.stage_descriptions = "1=stance, 2=locomotion"
+        species_cfg.stage_descriptions = "1=hold, 2=locomote"
         mock_eval = MagicMock()
-        mock_load = MagicMock(return_value={1: {}, 2: {}, "recovery": {}})
+        mock_load = MagicMock(return_value={1: {}, 2: {}, "recover": {}})
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.evaluation.evaluate", mock_eval),
-            patch("sys.argv", ["prog", "eval", "/tmp/model.zip", "--stage", "recovery"]),
+            patch("sys.argv", ["prog", "eval", "/tmp/model.zip", "--stage", "recover"]),
         ):
             main(species_cfg)
 
-        assert mock_eval.call_args.kwargs["stage"] == "recovery"
+        assert mock_eval.call_args.kwargs["stage"] == "recover"
 
     def test_eval_integer_stage_keeps_current_behavior(self, species_cfg):
         mock_eval = MagicMock()

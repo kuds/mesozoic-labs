@@ -106,7 +106,7 @@ def test_record_round_trip_carries_two_fields(species, embodiment):
 
     assert model_id.record() == {"species": species, "embodiment": embodiment}
     assert ModelId.from_record(model_id.record()) == model_id
-    assert ModelId.from_record({**model_id.record(), "stage": "stance"}) == model_id
+    assert ModelId.from_record({**model_id.record(), "stage": "hold"}) == model_id
 
 
 def test_identity_is_a_frozen_hashable_value_ordered_by_species_then_embodiment():

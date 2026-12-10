@@ -1,8 +1,8 @@
-"""Every command-free stage reproduces the rollouts captured before the live walk (decision D-D62).
+"""Every command-free stage reproduces the rollouts captured before the live locomote stage (decision D-D62).
 
-The live walk adds reward code that runs while the command is exactly zero,
-and a command-free stage's command is exactly zero too.  Each stance and
-recovery must therefore roll out exactly as it did on the tree of decision
+The live locomote stage adds reward code that runs while the command is exactly
+zero, and a command-free stage's command is exactly zero too.  Each hold and
+recover stage must therefore roll out exactly as it did on the tree of decision
 D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.json``):
 
 * **Exactly**, in the numerics environment the fixture was captured in:
@@ -12,15 +12,15 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
 * **Portably**, on any machine with the fixture's MuJoCo release and numpy
   major version: each rollout's first steps within the pilot golden's
   tolerance, and the task digest, command mode and info keys exactly.
-* The golden covers every stance and recovery the stage manifests declare,
+* The golden covers every hold and recover stage the stage manifests declare,
   each of them ``command_mode = "none"``, and was captured on a committed
   tree.  A model added after decision D-D62 is pinned by a second fixture
   (``fixtures/none_stage_rollout_golden_added.json``) on the same rules, the
   coverage reading the union of the two; it is captured on the tree of the
   change that last moved one of its stages on purpose (first the change that
-  added the model; since the build's decision D67, the robot stance's reward
-  weights), so it names that change's parent commit and the files the change
-  adds or modifies.
+  added the model; since the build's decision D67, the robot hold stage's
+  reward weights), so it names that change's parent commit and the files the
+  change adds or modifies.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -54,13 +54,13 @@ ALL_SPECS = (*golden.CAPTURE_SPECS, *golden.ADDED_CAPTURE_SPECS)
 CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
 #: The cheapest stage to roll (25 info keys, about 0.3 s a rollout).  Its zero-action statue falls on its 97th step at
 #: seed 42, so the tampered step 130 below lies in the episode after a fall and a reset.
-PROBE = (ModelId("allosaurus_fragilis", "anatomical"), "stance")
+PROBE = (ModelId("allosaurus_fragilis", "anatomical"), "hold")
 #: The commit of decision D-D61 the fixture was captured on.
 SOURCE_COMMIT = "857b6dd"
-#: The commit the second fixture was captured on: the parent of the change that moves the Triceratops robot stance's
-#: smoothness and spin weights on purpose (its build's decision D67, 3 Dec 2026), main 3b6b457, with that change's files
-#: in place.  It was first captured on ccaaf83, the parent of the change that adds the robot (the port branch's record
-#: of section 8, after its merge of main a232da31).
+#: The commit the second fixture was captured on: the parent of the change that moves the Triceratops robot hold
+#: stage's smoothness and spin weights on purpose (its build's decision D67, 3 Dec 2026), main 3b6b457, with that
+#: change's files in place.  It was first captured on ccaaf83, the parent of the change that adds the robot (the port
+#: branch's record of section 8, after its merge of main a232da31).
 ADDED_SOURCE_COMMIT = "3b6b457"
 #: The construction path a rollout takes, unpatched (each tampered rollout below patches ``config.build_env`` anew).
 BUILD_ENV = config.build_env
@@ -99,13 +99,13 @@ def test_every_command_free_stage_reproduces_its_first_steps_on_any_machine(spec
 
 
 def test_the_golden_covers_every_command_free_stage():
-    """Each model's stance and every recovery the manifests declare, each committed with no [commands] table, in one
-    of the two fixtures and not both."""
+    """Each model's hold stage and every recover stage the manifests declare, each committed with no [commands]
+    table, in one of the two fixtures and not both."""
     declared = {
         (model_id, entry.id)
         for model_id in model_ids()
         for entry in load_stage_manifest(model_id).stages
-        if entry.id in {"stance", "recovery"}
+        if entry.id in {"hold", "recover"}
     }
     assert set(ALL_SPECS) == declared
     assert len(ALL_SPECS) == len(declared)
@@ -129,8 +129,10 @@ def _assert_fixture_layout(fixture: dict[str, Any], specs: tuple[tuple[ModelId, 
     assert fixture["spec"] == [{**model_id.record(), "stage": stage} for model_id, stage in specs]
 
 
-#: The files the change that moves the robot stance's weights (D67) modified when the second fixture was captured, as
-#: the capture recorded them (``git diff --name-only HEAD``), the fixture excepted.
+#: The files the change that moves the robot hold stage's weights (D67) modified when the second fixture was
+#: captured, as the capture recorded them (``git diff --name-only HEAD``), the fixture excepted.  A record diffed
+#: against git history, so its stage configs keep the names they had then (decision D-D82 renamed
+#: ``stance.toml`` and ``locomotion.toml`` to ``hold.toml`` and ``locomote.toml`` later).
 ADDED_SOURCE_MODIFIED_FILES: list[str] = [
     "CHANGELOG.md",
     "configs/digest_snapshot.generated.txt",
@@ -150,9 +152,9 @@ ADDED_SOURCE_MODIFIED_FILES: list[str] = [
 
 
 def test_the_added_golden_was_captured_on_the_tree_that_last_moved_its_models():
-    """The second fixture names the parent of the change that last moved its capture on purpose (the robot stance's
-    weights, D67; the change that added the robot before it) and that change's files, among them the stage config the
-    move is in; a later fix to anything the capture reads is recaptured on the same rule."""
+    """The second fixture names the parent of the change that last moved its capture on purpose (the robot hold
+    stage's weights, D67; the change that added the robot before it) and that change's files, among them the stage
+    config the move is in; a later fix to anything the capture reads is recaptured on the same rule."""
     _assert_fixture_layout(ADDED, golden.ADDED_CAPTURE_SPECS)
     assert ADDED["source_commit"] == ADDED_SOURCE_COMMIT
     assert ADDED["source_modified_files"] == ADDED_SOURCE_MODIFIED_FILES

@@ -13,20 +13,20 @@ from environments.shared.model_id import ModelId
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 #: The T. rex recipe digests of main at 4c9d5e9b, before the option existed (configs/digest_snapshot.generated.txt
 #: there, lines 384-406).  Written out here, never read from a golden a later --write could move.
-#: The T. rex recipe digests on main.  The stance and recovery PPO digests moved with the r10 LTSB stance recipe
-#: (the stance-landing decision of 2026-11-06: mirror-KL PPO in stance's [ppo], which recovery inherits); the
+#: The T. rex recipe digests on main.  The hold and recover PPO digests moved with the r10 LTSB hold recipe
+#: (the stance-landing decision of 2026-11-06: mirror-KL PPO in the hold's [ppo], which recover inherits); the
 #: critic-phase option still adds no committed key.  The SAC digests read only [sac] and [curriculum] keys that did not
 #: move.  The bite hunt's two digests left with its stage (decision D-D59); the other six are unmoved by that removal.
 MAIN_RECIPE_DIGESTS = {
-    ("stance", "PPO"): "sha256:054ab48303167eda1bd66c8894a64ef516bedd041a9e12f57dbd20e75c026b9c",
-    ("stance", "SAC"): "sha256:c6eb8d73dfdde463350306ba49070b031cbe327407cfdaf6aee270eb52d8fd26",
-    ("recovery", "PPO"): "sha256:de9c9af0411e29a3a00e01f7fe096b1a2d0d12b2e64bbcbbbafe57c4c4e7eb65",
-    ("recovery", "SAC"): "sha256:09b1e8034671fa666c74e2e4faac98fa751288a4ead8dc3473d1c702b7116b31",
-    # The walk's moved with decision D-D62, and only by its [curriculum] losing the forward-velocity ramp
-    # (ramp_timesteps 2000000, ramp_start_value 0.2), a shaping key of the recipe: with the two restored, the walk
-    # gives main's sha256:fde660ac...33f6980c (PPO) and sha256:49ef875a...ab1d1a799 (SAC).
-    ("locomotion", "PPO"): "sha256:1703f55481fc4a88d2b89ceb5aa693a881d54ff990b0d94c9b4240993bc33e38",
-    ("locomotion", "SAC"): "sha256:02e78fc9e0e5686bf689ea202fd6050722987cda43e3177cc1df60f94d620bcc",
+    ("hold", "PPO"): "sha256:054ab48303167eda1bd66c8894a64ef516bedd041a9e12f57dbd20e75c026b9c",
+    ("hold", "SAC"): "sha256:c6eb8d73dfdde463350306ba49070b031cbe327407cfdaf6aee270eb52d8fd26",
+    ("recover", "PPO"): "sha256:de9c9af0411e29a3a00e01f7fe096b1a2d0d12b2e64bbcbbbafe57c4c4e7eb65",
+    ("recover", "SAC"): "sha256:09b1e8034671fa666c74e2e4faac98fa751288a4ead8dc3473d1c702b7116b31",
+    # The locomote stage's moved with decision D-D62, and only by its [curriculum] losing the forward-velocity ramp
+    # (ramp_timesteps 2000000, ramp_start_value 0.2), a shaping key of the recipe: with the two restored, the
+    # locomote stage gives main's sha256:fde660ac...33f6980c (PPO) and sha256:49ef875a...ab1d1a799 (SAC).
+    ("locomote", "PPO"): "sha256:1703f55481fc4a88d2b89ceb5aa693a881d54ff990b0d94c9b4240993bc33e38",
+    ("locomote", "SAC"): "sha256:02e78fc9e0e5686bf689ea202fd6050722987cda43e3177cc1df60f94d620bcc",
 }
 
 
@@ -50,7 +50,7 @@ def test_the_features_at_the_gate_and_the_horizon():
 
 def test_settled_says_the_next_reward_is_gated_in():
     # BaseDinoEnv.step increments _step_count before the observation and the reward: the observation with
-    # _step_count k is followed by the reward of step k + 1, which the stance gates pay iff k + 1 > S.
+    # _step_count k is followed by the reward of step k + 1, which the hold gates pay iff k + 1 > S.
     spec = CP.CriticPhaseSpec(settle_steps=200, gamma=0.98)
     for k in range(0, 400):
         assert spec.features(k)[1] == (1.0 if k + 1 > 200 else 0.0)
@@ -85,7 +85,7 @@ def test_the_record_round_trips_and_names_the_features():
 
 
 def test_the_record_and_keys_are_the_ones_the_phase_critic_runs_recorded():
-    # The archives the phase-critic stance runs wrote (the screen branch's code) carry these literals: a change here
+    # The archives the phase-critic hold runs wrote (the screen branch's code) carry these literals: a change here
     # would stop them loading, or dropping at a warm start.  The record is the chosen walking parent's, verbatim.
     assert CP.CRITIC_PHASE_KEY == "critic_phase" and CP.CHECKPOINT_ATTRIBUTE == "mesozoic_critic_phase"
     assert CP.CHECKPOINT_SCHEMA == "mesozoic.critic-phase/v1" and CP.SETTLE_ATTRIBUTE == "stance_width_settle_steps"
@@ -149,22 +149,22 @@ def test_the_tyrannosaurus_rex_recipe_digests_are_main_s(stage, algorithm):
 def test_the_recipe_digest_records_the_switch_when_a_table_writes_it():
     import copy
 
-    stance = load_stage_config(TYRANNOSAURUS_REX, "stance")
+    stance = load_stage_config(TYRANNOSAURUS_REX, "hold")
     digests = {"absent": hyperparameters_sha256(stance, "PPO")}
     for name, value in (("on", True), ("off", False)):
         written = copy.deepcopy(stance)
         written["ppo_kwargs"][CP.CRITIC_PHASE_KEY] = value
         digests[name] = hyperparameters_sha256(written, "PPO")
-    assert digests["absent"] == MAIN_RECIPE_DIGESTS[("stance", "PPO")]
+    assert digests["absent"] == MAIN_RECIPE_DIGESTS[("hold", "PPO")]
     # Each moves the digest, an explicit false too: "absent" is the default, and the record says what the table said.
     assert len(set(digests.values())) == 3
-    # With the switch written on (the notebook's CRITIC_PHASE = True writes exactly this), the committed stance is
+    # With the switch written on (the notebook's CRITIC_PHASE = True writes exactly this), the committed hold is
     # the recipe the r10 phase-critic screens recorded (stance7_r10LTSBpc_*, run.hyperparameters_sha256).
     assert digests["on"] == "sha256:c64211e8f84782e97a38141d3d2b6a7cc8f0e455b1a0524a32afb6b4a137a954"
 
 
 def test_the_off_path_scenario_restores_the_pre_landing_recipe_on_each_plant():
-    """The same pre-LTSB stance settings identify distinct tasks on the archived and current plants."""
+    """The same pre-LTSB hold settings identify distinct tasks on the archived and current plants."""
     import copy
 
     from environments.shared.config import load_all_stages
@@ -181,7 +181,7 @@ def test_the_off_path_scenario_restores_the_pre_landing_recipe_on_each_plant():
     )
     # The critic-off golden captured physics r10 / policy interface r15 at 4c9d5e9b, where this task read
     # 533fff20 (e9d349f8 on the current plant); both moved when the T. rex hunt arguments left its constructor
-    # defaults (decision D-D59's amendment), which changes no reward the stance computes (cab8c221 / df516f13),
+    # defaults (decision D-D59's amendment), which changes no reward the hold computes (cab8c221 / df516f13),
     # and again with plant_versions note 24 (D-D59: the prey kwargs gone from the constructor, the reset's prey
     # draws and the heading-free observation in the code the task hashes; the current plant physics r12).
     archived = stage_task_fingerprint(
@@ -198,11 +198,11 @@ def test_the_off_path_scenario_restores_the_pre_landing_recipe_on_each_plant():
 def test_the_recipe_digest_records_a_warm_start_log_std_when_a_stage_declares_one():
     import copy
 
-    locomotion = load_stage_config(TYRANNOSAURUS_REX, "locomotion")
+    locomotion = load_stage_config(TYRANNOSAURUS_REX, "locomote")
     declared = copy.deepcopy(locomotion)
     declared["curriculum_kwargs"]["warm_start_log_std"] = -1.5
-    assert hyperparameters_sha256(locomotion, "PPO") == MAIN_RECIPE_DIGESTS[("locomotion", "PPO")]
-    assert hyperparameters_sha256(declared, "PPO") != MAIN_RECIPE_DIGESTS[("locomotion", "PPO")]
+    assert hyperparameters_sha256(locomotion, "PPO") == MAIN_RECIPE_DIGESTS[("locomote", "PPO")]
+    assert hyperparameters_sha256(declared, "PPO") != MAIN_RECIPE_DIGESTS[("locomote", "PPO")]
 
 
 def test_the_tyrannosaurus_rex_stance_gates_are_the_spec_s_settle_step():

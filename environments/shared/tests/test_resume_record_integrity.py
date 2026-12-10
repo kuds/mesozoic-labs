@@ -48,7 +48,7 @@ from environments.shared.stage_manifest import load_stage_manifest, stage_dirnam
 from .test_sb3_notebook_pins import RESUME_CELL_MARKER, _all_cell_sources, _cell, _define_node_budget
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
-#: The run block a stance trained since decision D-D80 records: its in-training evaluations restart from this seed
+#: The run block a hold stage trained since decision D-D80 records: its in-training evaluations restart from this seed
 #: (``train_base.in_training_evaluation_seed``), so a continuation of it is not refused as a pre-D-D80 record.
 RESEEDED: dict[str, int] = {"evaluation_seed": 1042}
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
@@ -77,7 +77,7 @@ class _ConfigReached(RuntimeError):
 def _train_to_the_config_save(
     monkeypatch, stage_dir: Path, *, algorithm: str = "ppo", configs=None, task: dict | None = None, **kwargs
 ) -> None:
-    """``train_base.train`` on the velociraptor stance, stopped at its stage-config save (raising
+    """``train_base.train`` on the velociraptor hold stage, stopped at its stage-config save (raising
     :class:`_ConfigReached`): the declared-parent, D-A20 and resume refusals before that save run for real.
     *task* is the task fingerprint this session derives (``{}`` by default)."""
     from environments.shared import config as config_module
@@ -108,7 +108,7 @@ class _BodyReached(RuntimeError):
 
 
 def _train_into_a_stubbed_body(monkeypatch, stage_dir: Path, *, learns: bool, **kwargs) -> None:
-    """``train_base.train`` on the velociraptor stance with its refusals and stage-config save run for real and
+    """``train_base.train`` on the velociraptor hold stage with its refusals and stage-config save run for real and
     ``_train_stage_body`` stubbed: it raises :class:`_BodyReached` before the model loads, or (*learns*) once it
     has called ``before_learn``, as a session interrupted in ``learn()`` would have."""
     from environments.shared import task_fingerprint, train_base
@@ -155,7 +155,7 @@ class TestOnlyAContinuationResumesInPlace:
 
     @staticmethod
     def _interrupted_stage(tmp_path: Path, record: str) -> tuple[Path, Path]:
-        stage_dir = tmp_path / "run" / "01_stance"
+        stage_dir = tmp_path / "run" / "01_hold"
         save_stage_config(
             stage_dir,
             1,
@@ -476,7 +476,7 @@ class TestDiagnosticsContinueAcrossAResume:
 class TestAResumeKeepsTheRecipe:
     @staticmethod
     def _recorded(tmp_path: Path, config: dict, *, label: str | None = None) -> tuple[Path, Path]:
-        stage_dir = tmp_path / "run" / "01_stance"
+        stage_dir = tmp_path / "run" / "01_hold"
         save_stage_config(
             stage_dir,
             1,
@@ -672,7 +672,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
     def test_each_resume_keeps_the_first_identity_and_appends_its_session(self, tmp_path, monkeypatch):
         from environments.shared.result_bundle import sha256_file
 
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         first = self._session(monkeypatch, stage_dir, "a" * 40, "0.4.0.dev0", label="lr-sweep-a")
         periodic = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
         resumed = self._session(
@@ -719,7 +719,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
     def test_the_save_alone_appends_no_session(self, tmp_path, monkeypatch):
         """``save_stage_config`` keeps the identity and the earlier sessions; this session is appended by
         ``record_resume_session``, once the model has loaded."""
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         self._session(monkeypatch, stage_dir, "a" * 40, "0.4.0.dev0")
         periodic = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
         self._session(
@@ -747,7 +747,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
         build) trained nothing, so it lists no session; one that reaches ``learn()`` does, interrupted or not."""
         from environments.shared import config as config_module
 
-        stage_dir = tmp_path / "run" / "01_stance"
+        stage_dir = tmp_path / "run" / "01_hold"
         save_stage_config(
             stage_dir,
             1,
@@ -765,7 +765,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
         [session] = json.loads((stage_dir / "stage_config.json").read_text())["run"]["resume_sessions"]
         assert session["git_commit"] == "d" * 40 and session["timesteps"] == 600
         # A resume into a fresh directory is its own first session: nothing to append to.
-        fresh = tmp_path / "fresh" / "01_stance"
+        fresh = tmp_path / "fresh" / "01_hold"
         _train_into_a_stubbed_body(monkeypatch, fresh, learns=True, load_path=str(periodic))
         assert "resume_sessions" not in json.loads((fresh / "stage_config.json").read_text())["run"]
 
@@ -774,13 +774,15 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
         so rule (d) still sees a screen's weights after an in-place resume."""
         from environments.shared.run_exclusions import EXCLUDED_RUN_IDS, excluded_stage_reason
 
+        # The screen run's folder as it was recorded (before decision D-D82 renamed the stage): rule (d) reads the
+        # run id.
         screen = _sb3_style_zip(tmp_path / sorted(EXCLUDED_RUN_IDS)[0] / "01_stance" / "models" / "stage1_final.zip")
-        stage_dir = tmp_path / "mine" / "01_stance"
+        stage_dir = tmp_path / "mine" / "01_hold"
         first = self._session(
             monkeypatch, stage_dir, "a" * 40, "0.4.0.dev0", load_path=str(screen), load_mode="resume_same_stage"
         )
         assert "resume_sessions" not in first["run"]
-        assert (excluded_stage_reason(stage_dir) or "").startswith("01_stance/stage_config.json run.load_path:")
+        assert (excluded_stage_reason(stage_dir) or "").startswith("01_hold/stage_config.json run.load_path:")
         own = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
         resumed = self._session(
             monkeypatch, stage_dir, "b" * 40, "0.4.0.dev0", load_path=str(own), load_mode="resume_same_stage"
@@ -793,8 +795,8 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
     def test_an_entered_stage_keeps_its_edge_its_identity_and_its_sessions(self, tmp_path, monkeypatch):
         from environments.shared.config import LOAD_LINEAGE_KEYS
 
-        stage_dir = tmp_path / "02_locomotion"
-        parent = _sb3_style_zip(tmp_path / "stance_final.zip")
+        stage_dir = tmp_path / "02_locomote"
+        parent = _sb3_style_zip(tmp_path / "hold_final.zip")
         entered = self._session(
             monkeypatch, stage_dir, "a" * 40, "0.4.0.dev0", load_path=str(parent), load_mode="initialize_next_stage"
         )
@@ -824,7 +826,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
     def test_the_duration_record_keeps_the_sessions(self, tmp_path, monkeypatch):
         from environments.shared.config import read_stage_duration, record_stage_duration
 
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         self._session(monkeypatch, stage_dir, "a" * 40, "0.4.0.dev0")
         periodic = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
         self._session(
@@ -849,7 +851,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
         )
 
         screen_commit = next(iter(EXCLUDED_COMMITS))
-        stage_dir = tmp_path / "01_stance"
+        stage_dir = tmp_path / "01_hold"
         self._session(monkeypatch, stage_dir, "a" * 40, "0.4.0.dev0")
         periodic = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
         record = self._session(
@@ -879,8 +881,8 @@ def _write_pair(zip_path: Path, vecnorm_path: Path) -> None:
 def _run_resume_cell(
     tmp_path: Path,
     *,
-    behavior: str = "walk",
-    resume_stage: Any = "locomotion",
+    behavior: str = "locomote",
+    resume_stage: Any = "locomote",
     reference: Any = 2,
     algorithm: str = "ppo",
     steps: int = 100_000,
@@ -937,13 +939,13 @@ class TestTheResumeCellWarns:
 
     def test_a_recorded_target_other_than_behaviors_is_warned(self, tmp_path, capsys):
         (tmp_path / "provenance.json").write_text(json.dumps({"target_deliverable": "3"}))
-        [_] = _run_resume_cell(tmp_path, behavior="walk")
+        [_] = _run_resume_cell(tmp_path, behavior="locomote")
         out = capsys.readouterr().out
-        assert "records the target deliverable '3'" in out and "BEHAVIOR='walk' resolves to '2' ('locomotion')" in out
+        assert "records the target deliverable '3'" in out and "BEHAVIOR='locomote' resolves to '2' ('locomote')" in out
         assert "interrupt the run before the chain loop (section 6) starts" in out
         capsys.readouterr()
         (tmp_path / "provenance.json").write_text(json.dumps({"target_deliverable": "2"}))
-        [_] = _run_resume_cell(tmp_path, behavior="walk")
+        [_] = _run_resume_cell(tmp_path, behavior="locomote")
         assert "WARNING" not in capsys.readouterr().out
 
     @pytest.mark.parametrize("checkout", ["f" * 40, "e" * 40])
@@ -1002,7 +1004,7 @@ def one_torch_thread():
 def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
     tmp_path, monkeypatch, one_torch_thread
 ):
-    """The real entry point twice over the Compsognathus stance: the second session seeds the first's
+    """The real entry point twice over the Compsognathus hold stage: the second session seeds the first's
     diagnostics.npz up to the resumed checkpoint and sets the file it replaces aside, and the re-saved
     stage_config.json keeps the first session's identity; a SAC resume, a changed recipe or a changed task in
     that directory is refused before anything is written, and a resume that fails at model load lists no
@@ -1018,7 +1020,7 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
 
     configs = copy.deepcopy(load_all_stages(COMPSOGNATHUS_LONGIPES))
     configs[1]["ppo_kwargs"].update(n_steps=256, batch_size=64, n_epochs=1)
-    out = tmp_path / "01_stance"
+    out = tmp_path / "01_hold"
     common: dict[str, Any] = {
         "species_cfg": get_species_config(COMPSOGNATHUS_LONGIPES),
         "stage_configs": configs,

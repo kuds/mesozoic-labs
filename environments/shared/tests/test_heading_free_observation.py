@@ -92,10 +92,10 @@ EXPECTED_LAYOUTS = {
 #: unless listed.  The sauropod's four-legged base stands N(0, 0.8) for the whole 1000-step horizon (seeds 3042
 #: and 3043); N(0, 5) clipped, nearly bang-bang, fells it at step 723 of seed 3042.  The Triceratops robot's
 #: kp-598.5 servos behind its 4 Hz filter stand seed 3042 to the horizon at every scale from 0.8 to 3.75 (steps of
-#: 0.25) on its stance's delay and per-episode plant, the env this module builds; N(0, 4) tilts it past 35 degrees at
-#: step 727.  The outcome is seed-specific and not monotonic in the scale (N(0, 4.25), 4.5 and 4.75 and every scale
-#: tried from 5.25 to 20 stand seed 3042; N(0, 5) ends it at step 724), so the entry pins seed 3042's, and a plant or
-#: feature change can make it stand.
+#: 0.25) on its hold stage's delay and per-episode plant, the env this module builds; N(0, 4) tilts it past 35
+#: degrees at step 727.  The outcome is seed-specific and not monotonic in the scale (N(0, 4.25), 4.5 and 4.75 and
+#: every scale tried from 5.25 to 20 stand seed 3042; N(0, 5) ends it at step 724), so the entry pins seed 3042's, and
+#: a plant or feature change can make it stand.
 WILD_ACTION_SCALES: dict[type, float] = {BrachiosaurusAltithoraxAnatomicalEnv: 5.0, TriceratopsHorridusRobotEnv: 4.0}
 #: Whole-scene turns for the pointwise test, across the yaw wrap.
 TURNS_DEG = (-179.9, -90.0, -45.0, 17.0, 90.0, 180.0, 359.0)
@@ -113,11 +113,12 @@ PAIRED_ENDS = {
 
 
 def _stance_env(env_class, model_id: ModelId):
-    """The model's stance env without its observation noise: the layout tests compare a step observation with the
-    raw state bit for bit, and the Triceratops robot's stance, the first committed one with the noise on, noises
+    """The model's hold env without its observation noise: the layout tests compare a step observation with the
+    raw state bit for bit, and the Triceratops robot's hold stage, the first committed one with the noise on, noises
     every step observation of an evaluation env (``observation_noise_eval``, decision D37).  The delay and the
-    per-episode physics stay as the stance declares them; nothing changes for a model that does not set the keys."""
-    env_kwargs = load_stage_config(model_id, "stance")["env_kwargs"]
+    per-episode physics stay as the hold stage declares them; nothing changes for a model that does not set the
+    keys."""
+    env_kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
     return env_class(**{key: value for key, value in env_kwargs.items() if key not in OBSERVATION_NOISE_ENV_KEYS})
 
 

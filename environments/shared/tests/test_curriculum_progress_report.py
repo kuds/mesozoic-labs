@@ -2,7 +2,7 @@
 
 The record is built from what the evaluation callbacks already hold (the
 evaluation history and the latest ``gate_progress.npz`` row) and rewritten
-atomically.  Last, a short real T. rex stance training run on CPU writes it,
+atomically.  Last, a short real T. rex hold training run on CPU writes it,
 and the same run with every addition of this change switched off (the file,
 the posture watch, the roll rails and the termination counts) trains and
 evaluates exactly the same: the same ``evaluations.npz``, the same
@@ -343,7 +343,7 @@ class _Plateau:
 
 def _callback(tmp_path: Path, *, evaluations: int = 3, model_id: ModelId | None = TYRANNOSAURUS_REX):
     """A writer built without ``__init__`` (no stable-baselines3), as of its third evaluation by default."""
-    stage_dir = tmp_path / "run" / "01_stance"
+    stage_dir = tmp_path / "run" / "01_hold"
     (stage_dir / "models").mkdir(parents=True)
     callback = object.__new__(TrainingProgressCallback)
     callback.eval_callback = _eval_callback(evaluations)
@@ -351,7 +351,7 @@ def _callback(tmp_path: Path, *, evaluations: int = 3, model_id: ModelId | None 
     callback.plateau_callback = _Plateau(rows)
     callback.stage_dir = stage_dir
     callback.model_dir = stage_dir / "models"
-    callback.stage = "stance"
+    callback.stage = "hold"
     callback.model_id = model_id
     callback.seed = 42
     callback.total_timesteps = 1200
@@ -373,13 +373,13 @@ class TestTheRecord:
         assert (record["species"], record["embodiment"], record["stage"]) == (
             "tyrannosaurus_rex",
             "anatomical",
-            "stance",
+            "hold",
         )
         assert record["model"] == "Tyrannosaurus rex (Anatomical)"
         assert (record["run_id"], record["run_dir"], record["stage_dir"]) == (
             "tyrannosaurus_rex-anatomical-run-1",
             "run",
-            "01_stance",
+            "01_hold",
         )
         assert (record["seed"], record["timesteps"], record["budget_timesteps"]) == (42, 300, 1200)
         assert record["fraction_done"] == 0.25
@@ -420,7 +420,7 @@ class TestTheRecord:
 
     def test_the_checkpoints_name_the_newest_periodic_pair_and_the_best_evaluations(self, tmp_path):
         callback = _callback(tmp_path)
-        for name in ("stance_100_steps.zip", "stance_200_steps.zip", "stance_x_900_steps.zip", "best_model.zip"):
+        for name in ("hold_100_steps.zip", "hold_200_steps.zip", "hold_x_900_steps.zip", "best_model.zip"):
             (callback.model_dir / name).write_bytes(b"")
         callback.robust_callback = SimpleNamespace(
             risk_coef=1.0, best_score=float(103.5 - np.std([102, 103, 104, 105]))
@@ -512,7 +512,7 @@ class TestTheFile:
         callback = _callback(tmp_path)
         callback.write("training")
         text = callback.path.read_text(encoding="utf-8")
-        assert callback.path == tmp_path / "run" / "01_stance" / PROGRESS_FILENAME
+        assert callback.path == tmp_path / "run" / "01_hold" / PROGRESS_FILENAME
         assert "NaN" not in text and text.endswith("\n")
         record = json.loads(text)
         assert record["posture"]["max_sole_cop_fore_aft"]["per_foot"]["l"]["digit_share"] is None
@@ -562,14 +562,14 @@ class TestTheFile:
         assert writes == ["training", "training", "ended"]
 
 
-# ── a short real T. rex stance training run ─────────────────────────────────
+# ── a short real T. rex hold training run ───────────────────────────────────
 
 EPISODES = 2
 STEPS = 768
 
 
 def _train(root: Path, monkeypatch, *, additions: bool) -> Path:
-    """Train the T. rex stance for 768 steps on CPU (an evaluation every 256), into ``root/run/01_stance``.
+    """Train the T. rex hold stage for 768 steps on CPU (an evaluation every 256), into ``root/run/01_hold``.
 
     ``additions=False`` switches off everything this change adds: the
     progress file, the posture watch, the roll-rail telemetry and the
@@ -618,11 +618,11 @@ def _train(root: Path, monkeypatch, *, additions: bool) -> Path:
             save_freq=512,
             verbose=0,
             use_tensorboard=False,
-            output_dir=str(run / "01_stance"),
+            output_dir=str(run / "01_hold"),
         )
     finally:
         torch.set_num_threads(threads)
-    return run / "01_stance"
+    return run / "01_hold"
 
 
 @pytest.fixture(scope="module")
@@ -647,11 +647,11 @@ def test_a_real_tyrannosaurus_rex_stance_run_writes_its_progress(trained):
     evaluations = np.load(stage_dir / "evaluations.npz")
     gate = np.load(stage_dir / "gate_progress.npz")
     assert record["schema"] == PROGRESS_SCHEMA and record["status"] == "ended"
-    assert (record["species"], record["embodiment"], record["stage"]) == ("tyrannosaurus_rex", "anatomical", "stance")
+    assert (record["species"], record["embodiment"], record["stage"]) == ("tyrannosaurus_rex", "anatomical", "hold")
     assert (record["run_id"], record["run_dir"], record["stage_dir"]) == (
         "tyrannosaurus_rex-anatomical-progress-test",
         "run",
-        "01_stance",
+        "01_hold",
     )
     assert (record["seed"], record["timesteps"], record["budget_timesteps"], record["fraction_done"]) == (
         11,

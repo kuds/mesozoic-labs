@@ -271,7 +271,7 @@ class TestStanceQualityRewards:
     """The stance-quality terms added with the physics-r3 plant (TyrannosaurusRexAnatomicalEnv's names).
 
     Every default is inert, so an env that does not set them computes exactly
-    the reward that predates them; stance.toml sets them.
+    the reward that predates them; hold.toml sets them.
     """
 
     #: The reward components that predate the stance-quality terms, in the
@@ -381,7 +381,7 @@ class TestStanceQualityRewards:
             env.close()
 
     def test_quiet_statue_earns_full_support_credit_at_the_stage_saturation(self):
-        """The settled statue's weaker foot clears the stance stage's 55 N saturation.
+        """The settled statue's weaker foot clears the hold stage's 55 N saturation.
 
         Each foot carries half of the 147.15 N animal of physics r5 (73.6 N measured at step
         200 noise-free; r4 66.2 N of 132.4) once the summed touch reads the whole foot, so the
@@ -506,7 +506,7 @@ class TestPortedStanceTerms:
 
     Each is off by default and declared in ``OPT_IN_TASK_KWARGS``: off, it emits
     no info key and leaves the reward and the task fingerprint as they were;
-    the stance stage turns all three on.  The neck home pose of physics r5 (the
+    the hold stage turns all three on.  The neck home pose of physics r5 (the
     maintainer's decision of 2026-11-08) joined them; TestNeckHomePose covers it.
     """
 
@@ -523,7 +523,7 @@ class TestPortedStanceTerms:
         "airborne_substeps",
         "reward_airborne_substeps",
     )
-    #: The stance stage's weights (configs/velociraptor_mongoliensis/anatomical/stance.toml).
+    #: The hold stage's weights (configs/velociraptor_mongoliensis/anatomical/hold.toml).
     ON = {
         "tail_home_pose_weight": 0.25,
         "neck_home_pose_weight": 0.25,
@@ -606,7 +606,7 @@ class TestPortedStanceTerms:
         env = VelociraptorMongoliensisAnatomicalEnv(reset_noise_scale=0.0, floor_impact_weight=0.5)
         try:
             env.reset(seed=0)
-            # The 15.0 kg life-size animal of physics r5 (r4 13.5 kg); the default threshold is the stance's
+            # The 15.0 kg life-size animal of physics r5 (r4 13.5 kg); the default threshold is the hold's
             # 3.0 BW, above the 2.56 BW the reset pop reaches on 3000 seeds.
             weight = env._body_weight_n
             assert weight == pytest.approx(15.0 * 9.81, rel=1e-12)
@@ -666,12 +666,12 @@ class TestPortedStanceTerms:
             "floor_impact_threshold_bw",
             "airborne_substep_weight",
         }
-        assert names <= set(stage_task_fingerprint(model_id, "stance")["env"])
-        # The walk pays them only through its stand block (decision D-D62): its [env] leaves each switch at 0, and the
-        # block turns them on, so every kwarg they list is hashed there too.  A stage that left them off would hash
-        # none (test_walk_command_mechanism.py covers the rule).
-        walk = stage_task_fingerprint(model_id, "locomotion")
-        assert names <= set(walk["env"]), "the stand block turns the options on in the walk"
+        assert names <= set(stage_task_fingerprint(model_id, "hold")["env"])
+        # The locomote stage pays them only through its stand block (decision D-D62): its [env] leaves each switch at
+        # 0, and the block turns them on, so every kwarg they list is hashed there too.  A stage that left them off
+        # would hash none (test_walk_command_mechanism.py covers the rule).
+        walk = stage_task_fingerprint(model_id, "locomote")
+        assert names <= set(walk["env"]), "the stand block turns the options on in the locomote stage"
         assert {name: walk["env"][name] for name in names if name.endswith("_weight")} == dict.fromkeys(
             ("tail_home_pose_weight", "neck_home_pose_weight", "floor_impact_weight", "airborne_substep_weight"), 0.0
         )
@@ -684,7 +684,7 @@ class TestNeckHomePose:
     head_pitch) around the statue's settled carriage (``_NECK_SETTLED_QPOS``;
     TestSettledPoseTargetsTrackTheStatue re-measures it).  The posture term reads only the
     pelvis frame, so without it a policy carries the head anywhere for free: stage 2 measured
-    a 0.10 rad head raise earning +0.85 per episode with the term off, and with the stance's
+    a 0.10 rad head raise earning +0.85 per episode with the term off, and with the hold's
     0.25 / 0.05 rad on a drooped or raised head losing 85-176 per episode against the statue,
     which keeps 0.998 of the term's maximum.  Off by default and in ``OPT_IN_TASK_KWARGS``:
     off it emits no info key, changes no reward bit and stays out of the task fingerprint
@@ -782,12 +782,12 @@ class TestNeckHomePose:
         assert qualities["drooped"] < 0.8
 
     def test_the_training_telemetry_records_every_reward_key_the_stance_emits(self):
-        """The stance pays the term, so its training telemetry must keep it.
+        """The hold pays the term, so its training telemetry must keep it.
 
         ``DiagnosticsCallback.REWARD_KEYS`` is the list every consumer reads (the TensorBoard
         ``diagnostics/*`` scalars, ``diagnostics.npz``,
         ``LocomotionMetrics`` and the reward-decomposition plot); a key the env emits that it
-        does not list is dropped without a warning.  The plot shows the term on the stance by
+        does not list is dropped without a warning.  The plot shows the term on the hold by
         its weight.
         """
         from environments.shared.config import load_stage_config
@@ -795,7 +795,7 @@ class TestNeckHomePose:
         from environments.shared.model_id import ModelId
         from environments.shared.visualization import _REWARD_KEY_TO_CONFIG_WEIGHTS
 
-        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")["env_kwargs"]
+        kwargs = load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")["env_kwargs"]
         assert kwargs["neck_home_pose_weight"] > 0.0
         env = VelociraptorMongoliensisAnatomicalEnv(**kwargs)
         try:

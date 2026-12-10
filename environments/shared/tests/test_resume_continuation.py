@@ -131,10 +131,10 @@ class TestSeedResumeEvalState:
 class TestSeedResumeEvalStateDiagnosticsAlignment:
     """The Phase R diff review's headline regression, pinned.
 
-    StageGatePlateauCallback resolves the stance-gate capture series by the
+    StageGatePlateauCallback resolves the hold-gate capture series by the
     ABSOLUTE index into evaluations_results; seeding SB3's lists without
     padding the parallel series (or advancing the eval-count cursors) makes
-    every post-resume evaluation's stance panel resolve to None — gate
+    every post-resume evaluation's hold panel resolve to None — gate
     telemetry silently stops for the whole resumed session.
     """
 
@@ -445,7 +445,7 @@ class TestRemoteMountDetection:
 
 
 class TestTrainResumeIntegration:
-    """Two real train() sessions over the trex stance env.
+    """Two real train() sessions over the trex hold env.
 
     Pins the wiring the unit tests cannot see: removing
     ``reset_num_timesteps=not resuming``, the ``seed_resume_eval_state``

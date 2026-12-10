@@ -1,20 +1,22 @@
-"""Each walk's stand block is its stance's reward, line for line (decision D-D62).
+"""Each locomote stage's stand block is its hold stage's reward, line for line (decision D-D62).
 
-A walk's ``[commands.stand_weights]`` is paid in place of its ``[env]`` weights on every step under an exactly zero
-command, so that zero means stand.  The rule every committed walk follows: at a zero command each reward weight is
-the stance's (``stance.toml`` ``[env]``, or the constructor default the stance runs at), and so is each setting of a
-term (a tolerance, a reference, a force floor), except where this module lists the difference with its reason.  A
-weight both share is paid anyway and is not restated; one the walk's ``[env]`` holds at another value is restated in
-the stand block, and the stand block swaps weights only (``BaseDinoEnv._stand_block``), so a stand term's settings
-are declared in the walk's ``[env]``, each at the term's weight 0 there.
+A locomote stage's ``[commands.stand_weights]`` is paid in place of its ``[env]`` weights on every step under an
+exactly zero command, so that zero means stand.  The rule every committed locomote stage follows: at a zero command
+each reward weight is the hold stage's (``hold.toml`` ``[env]``, or the constructor default the hold stage runs at),
+and so is each setting of a term (a tolerance, a reference, a force floor), except where this module lists the
+difference with its reason.  A weight both share is paid anyway and is not restated; one the locomote stage's
+``[env]`` holds at another value is restated in the stand block, and the stand block swaps weights only
+(``BaseDinoEnv._stand_block``), so a stand term's settings are declared in the locomote stage's ``[env]``, each at
+the term's weight 0 there.
 
-The tests hold that rule from both sides, so neither the stance nor the walk can drift without one failing:
+The tests hold that rule from both sides, so neither the hold stage nor the locomote stage can drift without one
+failing:
 
-* each weight at a zero command is the stance's, or a listed difference whose values really differ;
-* the stand block restates no weight the walk already pays;
-* each stand weight and each stand-term setting names the ``stance.toml`` line it was copied from
-  (``# stance.toml:N``), and that line holds the same key at the same value;
-* every setting is the stance's, or a listed difference;
+* each weight at a zero command is the hold stage's, or a listed difference whose values really differ;
+* the stand block restates no weight the locomote stage already pays;
+* each stand weight and each stand-term setting names the ``hold.toml`` line it was copied from
+  (``# hold.toml:N``), and that line holds the same key at the same value;
+* every setting is the hold stage's, or a listed difference;
 * the stand-term settings move no reward on a cruise step (their terms are at weight 0 there), and do move the
   reward on a stand step (the block runs them).
 """
@@ -56,10 +58,10 @@ STAND_WEIGHT_NAMES = frozenset({"alive_bonus", "support_conditioned_alive_fracti
 
 _IDLE = (
     "the idle penalty is never paid at a live zero command (BaseDinoEnv._speed_terms, D-D62 (3)), so a stand step "
-    "pays the stance's 0 with no stand weight (the block may name it only at 0)"
+    "pays the hold stage's 0 with no stand weight (the block may name it only at 0)"
 )
 _UNREAD = "read by no reward since D-D17 retired the MJX trainer, its only reader; it stays hashed"
-#: Reward weights a zero command pays at another value than the stance's, on purpose.
+#: Reward weights a zero command pays at another value than the hold stage's, on purpose.
 WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     VELOCIRAPTOR_MONGOLIENSIS: {},
     TYRANNOSAURUS_REX: {},
@@ -71,11 +73,11 @@ WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 
-_FALL = "a terminal penalty, not a weight the stand block swaps: a stand episode that falls pays the walk's"
-_FORWARD_ONLY = "scales only the forward and backward terms, which are 0 on every walk step, stand or cruise"
-_TERMINATION = "a termination on every step, cruise steps included; the walk keeps its own"
-#: Settings (constructor parameters that are not stand-block weights) the walk holds at another value than the
-#: stance's, on purpose.  The stand block swaps weights only, so each of these is also what a stand step runs.
+_FALL = "a terminal penalty, not a weight the stand block swaps: a stand episode that falls pays the locomote stage's"
+_FORWARD_ONLY = "scales only the forward and backward terms, which are 0 on every locomote-stage step, stand or cruise"
+_TERMINATION = "a termination on every step, cruise steps included; the locomote stage keeps its own"
+#: Settings (constructor parameters that are not stand-block weights) the locomote stage holds at another value than
+#: the hold stage's, on purpose.  The stand block swaps weights only, so each of these is also what a stand step runs.
 SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     VELOCIRAPTOR_MONGOLIENSIS: {"fall_penalty": _FALL, "forward_vel_max": _FORWARD_ONLY},
     TYRANNOSAURUS_REX: {
@@ -83,12 +85,12 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
         "forward_vel_max": _FORWARD_ONLY,
         "nosedive_termination_threshold": _TERMINATION,
         "action_penalty_source": (
-            "selects the action the energy, smoothness, jerk and saturation terms read on every step: the stance's "
-            "raw action would move the energy and smoothness terms the walk keeps on cruise steps"
+            "selects the action the energy, smoothness, jerk and saturation terms read on every step: the hold "
+            "stage's raw action would move the energy and smoothness terms the locomote stage keeps on cruise steps"
         ),
         "height_target_tolerance": (
-            "shapes the height term the walk keeps on cruise steps (height_weight 0.3): the stance's tolerance "
-            "would move it"
+            "shapes the height term the locomote stage keeps on cruise steps (height_weight 0.3): the hold stage's "
+            "tolerance would move it"
         ),
         "foot_load_balance_airborne_penalty": (
             "a penalty paid whatever foot_load_balance_weight is (reward_functions.reward_foot_load_balance), so "
@@ -97,7 +99,9 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     },
     BRACHIOSAURUS_ALTITHORAX: {
         "forward_vel_max": _FORWARD_ONLY,
-        "natural_pitch": "the pitch reference of the posture and nosedive terms the walk keeps on cruise steps",
+        "natural_pitch": (
+            "the pitch reference of the posture and nosedive terms the locomote stage keeps on cruise steps"
+        ),
         "idle_velocity_threshold": "the idle penalty's speed scale; the idle penalty is never paid at a zero command",
         "healthy_z_range": _TERMINATION,
     },
@@ -111,12 +115,14 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     },
     COMPSOGNATHUS_LONGIPES: {},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
-    ALLOSAURUS_FRAGILIS: {"max_episode_steps": "the walk's horizon, 30 s, which the eight-metre course needs"},
+    ALLOSAURUS_FRAGILIS: {
+        "max_episode_steps": "the locomote stage's horizon, 30 s, which the eight-metre course needs"
+    },
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 
-#: A walk line that cites the stance line it copies: ``key = value  # stance.toml:N ...``.
-_CITATION = re.compile(r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[^#]+?)\s*#\s*stance\.toml:(?P<line>\d+)\b")
+#: A locomote.toml line that cites the hold.toml line it copies: ``key = value  # hold.toml:N ...``.
+_CITATION = re.compile(r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[^#]+?)\s*#\s*hold\.toml:(?P<line>\d+)\b")
 
 
 def _ids(model_id: ModelId) -> str:
@@ -148,7 +154,7 @@ def _effective(model_id: ModelId, stage: str) -> dict[str, Any]:
 
 
 def _stand(model_id: ModelId) -> dict[str, float]:
-    config: DirectionCommandConfig = load_stage_config(model_id, "locomotion")["env_kwargs"]["command_config"]
+    config: DirectionCommandConfig = load_stage_config(model_id, "locomote")["env_kwargs"]["command_config"]
     return config.stand_weight_map()
 
 
@@ -160,10 +166,10 @@ def _is_weight(model_id: ModelId, name: str) -> bool:
 
 
 def _citations(model_id: ModelId) -> dict[str, dict[str, tuple[str, int]]]:
-    """The walk's cited lines by table: ``{"env": {key: (value, line)}, "stand_weights": {...}}``."""
+    """The locomote stage's cited lines by table: ``{"env": {key: (value, line)}, "stand_weights": {...}}``."""
     tables: dict[str, dict[str, tuple[str, int]]] = {"env": {}, "stand_weights": {}}
     table = None
-    for line in (_model_dir(model_id) / "locomotion.toml").read_text().splitlines():
+    for line in (_model_dir(model_id) / "locomote.toml").read_text().splitlines():
         if line.startswith("["):
             table = {"[env]": "env", "[commands.stand_weights]": "stand_weights"}.get(line.strip())
             continue
@@ -178,9 +184,10 @@ def _toml_value(key: str, text: str) -> Any:
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_each_weight_at_a_zero_command_is_the_stance_weight(model_id):
-    """For every reward weight the stand block may swap: the stand weight if the block names it, else the walk's
-    ``[env]`` value, equals the stance's, or the weight is a listed difference and the two really differ."""
-    stance, walk, stand = _effective(model_id, "stance"), _effective(model_id, "locomotion"), _stand(model_id)
+    """For every reward weight the stand block may swap: the stand weight if the block names it, else the locomote
+    stage's ``[env]`` value, equals the hold stage's, or the weight is a listed difference and the two really
+    differ."""
+    stance, walk, stand = _effective(model_id, "hold"), _effective(model_id, "locomote"), _stand(model_id)
     listed = WEIGHT_DIFFERENCES[model_id]
     unknown = set(listed) - set(_defaults(model_id))
     assert not unknown, f"listed differences name no constructor weight: {sorted(unknown)}"
@@ -189,69 +196,74 @@ def test_each_weight_at_a_zero_command_is_the_stance_weight(model_id):
             continue
         at_stand = stand.get(name, walk[name])
         if name in listed:
-            assert at_stand != stance[name], f"{name} is listed as a difference but a zero command pays the stance's"
+            assert at_stand != stance[name], (
+                f"{name} is listed as a difference but a zero command pays the hold stage's"
+            )
         else:
             assert at_stand == stance[name], (
-                f"{name}: a zero command pays {at_stand!r}, the stance {stance[name]!r}; restate it in "
+                f"{name}: a zero command pays {at_stand!r}, the hold stage {stance[name]!r}; restate it in "
                 "[commands.stand_weights] or list the difference with its reason"
             )
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_the_stand_block_restates_no_weight_the_walk_already_pays(model_id):
-    walk = _effective(model_id, "locomotion")
-    assert _stand(model_id), "every walk declares a stand block"
+    walk = _effective(model_id, "locomote")
+    assert _stand(model_id), "every locomote stage declares a stand block"
     for name, weight in _stand(model_id).items():
         assert _is_weight(model_id, name), name
-        assert weight != walk[name], f"{name} = {weight!r} is the walk's [env] value already"
+        assert weight != walk[name], f"{name} = {weight!r} is the locomote stage's [env] value already"
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_each_stand_weight_and_setting_names_its_stance_line(model_id):
-    """Every stand weight cites ``stance.toml:N``, as does every ``[env]`` setting the walk declares for a stand
-    term, and line N of the model's stance.toml holds that key at that value (comments aside)."""
+    """Every stand weight cites ``hold.toml:N``, as does every ``[env]`` setting the locomote stage declares for a
+    stand term, and line N of the model's hold.toml holds that key at that value (comments aside)."""
     cited = _citations(model_id)
-    assert set(cited["stand_weights"]) == set(_stand(model_id)), "every stand weight cites its stance line"
-    stance_lines = (_model_dir(model_id) / "stance.toml").read_text().splitlines()
+    assert set(cited["stand_weights"]) == set(_stand(model_id)), "every stand weight cites its hold.toml line"
+    stance_lines = (_model_dir(model_id) / "hold.toml").read_text().splitlines()
     for table in ("stand_weights", "env"):
         for key, (value, number) in cited[table].items():
             source = stance_lines[number - 1]
             match = re.match(rf"^{key}\s*=\s*(?P<value>[^#]+?)\s*(#|$)", source)
-            assert match, f"[{table}] {key} cites stance.toml:{number}, which reads {source!r}"
+            assert match, f"[{table}] {key} cites hold.toml:{number}, which reads {source!r}"
             assert _toml_value(key, match["value"]) == _toml_value(key, value), (table, key, number)
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_every_setting_is_the_stance_setting_or_a_listed_difference(model_id):
-    """For every constructor parameter that is not a stand-block weight: the walk's value is the stance's (so a stand
-    term runs the stance's settings), or the parameter is a listed difference and the two really differ.  Each
-    setting the walk cites from the stance is a setting, not a weight, held off its constructor default."""
-    stance, walk = _effective(model_id, "stance"), _effective(model_id, "locomotion")
+    """For every constructor parameter that is not a stand-block weight: the locomote stage's value is the hold
+    stage's (so a stand term runs the hold stage's settings), or the parameter is a listed difference and the two
+    really differ.  Each setting the locomote stage cites from the hold stage is a setting, not a weight, held off
+    its constructor default."""
+    stance, walk = _effective(model_id, "hold"), _effective(model_id, "locomote")
     listed = SETTING_DIFFERENCES[model_id]
     assert not set(listed) - set(_defaults(model_id))
     for name in _defaults(model_id):
         if _is_weight(model_id, name):
             continue
         if name in listed:
-            assert walk[name] != stance[name], f"{name} is listed as a difference but the walk holds the stance's"
+            assert walk[name] != stance[name], (
+                f"{name} is listed as a difference but the locomote stage holds the hold stage's"
+            )
         else:
             assert walk[name] == stance[name], (
-                f"{name}: the walk runs {walk[name]!r}, the stance {stance[name]!r}; declare the stance's in the "
-                "walk's [env] citing its line, or list the difference with its reason"
+                f"{name}: the locomote stage runs {walk[name]!r}, the hold stage {stance[name]!r}; declare the hold "
+                "stage's in the locomote stage's [env] citing its line, or list the difference with its reason"
             )
     for name in _citations(model_id)["env"]:
         assert not _is_weight(model_id, name), f"[env] {name} is a weight: a stand weight goes in the stand block"
-        assert walk[name] != _defaults(model_id)[name], f"[env] {name} cites the stance at the constructor default"
+        assert walk[name] != _defaults(model_id)[name], f"[env] {name} cites the hold stage at the constructor default"
 
 
 def _seed(model_id: ModelId, family: str) -> int:
-    config = load_stage_config(model_id, "locomotion")["env_kwargs"]["command_config"]
+    config = load_stage_config(model_id, "locomote")["env_kwargs"]["command_config"]
     return next(seed for seed in range(3042, 3542) if reset_command_family(config, seed) == family)
 
 
 def _rollout(model_id: ModelId, seed: int, **overrides: Any) -> list[tuple[float, bool, bool]]:
     """150 steps of a seeded random action (amplitude 0.3) from ``reset(seed=seed)``: (reward, flags) per step."""
-    env = build_env(model_id, "locomotion", **overrides)
+    env = build_env(model_id, "locomote", **overrides)
     try:
         env.reset(seed=seed)
         actions = np.random.default_rng([20261124, seed]).uniform(-0.3, 0.3, (150, env.action_space.shape[0]))
@@ -268,12 +280,12 @@ def _rollout(model_id: ModelId, seed: int, **overrides: Any) -> list[tuple[float
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_the_stand_term_settings_move_no_cruise_reward_and_do_move_the_stand_reward(model_id):
-    """The walk built with every cited ``[env]`` setting reverted to its constructor default: a cruise episode's
-    rewards and flags are bit-identical (the settings' terms are at weight 0 there), and a stand episode's reward
-    moves (the stand block runs those terms)."""
+    """The locomote stage built with every cited ``[env]`` setting reverted to its constructor default: a cruise
+    episode's rewards and flags are bit-identical (the settings' terms are at weight 0 there), and a stand episode's
+    reward moves (the stand block runs those terms)."""
     settings = _citations(model_id)["env"]
     if not settings:
-        pytest.skip(f"{model_id}'s stand terms run at their constructor settings, which are the stance's")
+        pytest.skip(f"{model_id}'s stand terms run at their constructor settings, which are the hold stage's")
     reverted = {name: _defaults(model_id)[name] for name in settings}
     cruise, stand = _seed(model_id, CRUISE_FAMILY), _seed(model_id, STAND_FAMILY)
     assert _rollout(model_id, cruise) == _rollout(model_id, cruise, **reverted)

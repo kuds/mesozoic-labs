@@ -463,7 +463,7 @@ def test_the_table_covers_every_manifest_model():
 
 
 def _rollout(model_id: ModelId, steps: int) -> tuple[EpisodeTrace, Any]:
-    """One zero-action episode of *model_id*'s stance env through the floor-truth recorder, cut at *steps*."""
+    """One zero-action episode of *model_id*'s hold env through the floor-truth recorder, cut at *steps*."""
     pytest.importorskip("mujoco")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     from environments.shared.config import load_stage_config
@@ -471,7 +471,7 @@ def _rollout(model_id: ModelId, steps: int) -> tuple[EpisodeTrace, Any]:
     from environments.shared.gait.recorder import SubstepContactRecorder
     from environments.shared.species_registry import env_class
 
-    env = env_class(model_id)(**load_stage_config(model_id, "stance")["env_kwargs"])
+    env = env_class(model_id)(**load_stage_config(model_id, "hold")["env_kwargs"])
     try:
         morphology = Morphology.from_env(env, model_id)
         with SubstepContactRecorder(env, morphology) as recorder:

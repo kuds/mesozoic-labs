@@ -1,6 +1,6 @@
 """The per-step episode trace (``reporting/episode_trace.py``, ``scripts/episode_trace_report.py``): report-only.
 
-The property that matters most is that the default trace IS the stance
+The property that matters most is that the default trace IS the hold
 judge's rollout: the same command at every step, the same rewards and
 lengths, for the v1 and v2 panels and the heading certificate's 0 degree
 cell.  The rest checks what the columns and the summary mean, the two
@@ -62,7 +62,7 @@ def deterministic(checkpoint):
 
 
 def _judge_commands(checkpoint, **panel_kwargs):
-    """The stance report's ``run_panel`` on the same checkpoint and seeds, with every command it sent recorded."""
+    """The hold report's ``run_panel`` on the same checkpoint and seeds, with every command it sent recorded."""
     from environments.shared.plant_contract import current_plant_identity
     from environments.shared.reporting import stance_report
     from environments.shared.species_registry import env_class
@@ -272,9 +272,9 @@ def test_the_writer_puts_one_csv_per_episode_and_a_strict_json_summary(determini
 
 def test_the_refusals(checkpoint, tmp_path):
     run = tmp_path / "run"
-    (run / "01_stance" / "models").mkdir(parents=True)
+    (run / "01_hold" / "models").mkdir(parents=True)
     (run / "provenance.json").write_text("{}")
-    model = run / "01_stance" / "models" / "model.zip"
+    model = run / "01_hold" / "models" / "model.zip"
     with pytest.raises(EpisodeTraceError, match="inside the run directory"):
         refuse_run_directory_output(run / "trace", [model, None])
     refuse_run_directory_output(tmp_path / "elsewhere", [model])

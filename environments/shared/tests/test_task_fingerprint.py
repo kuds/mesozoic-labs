@@ -200,15 +200,15 @@ class TestDeriveStageFingerprint:
         """The identity's repo-relative model_path must not depend on cwd.
 
         Regression: Colab adds the clone to sys.path without chdir-ing into
-        it, so the first pushed-stage fingerprint (the notebook's recovery
+        it, so the first pushed-stage fingerprint (the notebook's recover
         cell) crashed on ParseXML before the stage directory existed —
-        run-all halted at the stance/recovery boundary with no artifact to
+        run-all halted at the hold/recover boundary with no artifact to
         show why, twice.
         """
         pytest.importorskip("mujoco")
         kwargs = dict(
             model_id=TYRANNOSAURUS_REX,
-            stage="recovery",
+            stage="recover",
             backend="stable-baselines3",
             env_kwargs={**_ENV, "perturbation_capture_velocity_multiple": 1.5},
             plant_identity=_PLANT,
@@ -222,7 +222,7 @@ class TestDeriveStageFingerprint:
         with pytest.raises(TaskFingerprintError, match="cannot find the plant model"):
             derive_stage_task_fingerprint(
                 model_id=ModelId("tyrannosaurus_rex", "anatomical"),
-                stage="recovery",
+                stage="recover",
                 backend="stable-baselines3",
                 env_kwargs={"perturbation_capture_velocity_multiple": 1.5},
                 plant_identity={"model_path": "environments/tyrannosaurus_rex/assets/no_such_model.xml"},
@@ -296,21 +296,21 @@ class TestDeclaredParent:
         )
 
     def test_a_parent_recorded_as_the_declared_edge_is_accepted(self):
-        # T-Rex locomotion (legacy 2) declares warm_start_from = stance (legacy 1).
+        # T-Rex locomote (legacy 2) declares warm_start_from = hold (legacy 1).
         self._check(_fingerprint(stage=1), declared_parent=1, child_stage=2)
-        # A semantic edge compares by id: recovery declares stance too.
-        self._check(_fingerprint(stage=1), declared_parent=1, child_stage="recovery")
+        # A semantic edge compares by id: recover declares hold too.
+        self._check(_fingerprint(stage=1), declared_parent=1, child_stage="recover")
         # And a semantic parent compares by its id.
-        self._check(_fingerprint(stage="recovery"), declared_parent="recovery", child_stage=2)
+        self._check(_fingerprint(stage="recover"), declared_parent="recover", child_stage=2)
 
     def test_a_parent_from_another_node_is_refused(self):
-        with pytest.raises(TaskFingerprintError, match="declares warm_start_from = 1 \\(stance\\)"):
+        with pytest.raises(TaskFingerprintError, match="declares warm_start_from = 1 \\(hold\\)"):
             self._check(_fingerprint(stage=3), declared_parent=1, child_stage=2)
-        with pytest.raises(TaskFingerprintError, match="records tyrannosaurus_rex/anatomical stage 'recovery'"):
-            self._check(_fingerprint(stage="recovery"), declared_parent=1, child_stage=2)
+        with pytest.raises(TaskFingerprintError, match="records tyrannosaurus_rex/anatomical stage 'recover'"):
+            self._check(_fingerprint(stage="recover"), declared_parent=1, child_stage=2)
 
     def test_a_root_accepts_only_an_earlier_checkpoint_of_itself(self):
-        # Decision D-A3: re-initialising stance from an earlier stance run.
+        # Decision D-A3: re-initialising hold from an earlier hold run.
         self._check(_fingerprint(stage=1), declared_parent=None, child_stage=1)
         with pytest.raises(TaskFingerprintError, match="is a root node"):
             self._check(_fingerprint(stage=2), declared_parent=None, child_stage=1)

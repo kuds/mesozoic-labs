@@ -25,7 +25,7 @@ seeds 3042 and 3043 over the full 1000-step horizon: the float64 traces of
 ``heading_free_helpers.paired_traces``, to its closed-loop bounds (joint state
 and reward to 1e-6, each observation element to four float32 ulps of
 0 degrees' value or 1e-5, whichever is larger; its module docstring), and the
-``stance_quality/v2`` floor-truth panel (``run_panel(..., floor_truth=True)``
+``hold_quality/v2`` floor-truth panel (``run_panel(..., floor_truth=True)``
 with the heading probe's whole-scene ``SpawnYaw``), whose every
 ``StanceEpisodeMetrics`` field must agree across headings to ``METRIC_ATOL``.
 Measured with torch's default threads, the actions agree exactly, joint state
@@ -113,7 +113,7 @@ def frozen_policy(request):
 
 def test_full_horizon_traces_repeat_at_every_heading(frozen_policy):
     model_id, predict = frozen_policy
-    horizon = int(load_stage_config(model_id, "stance")["env_kwargs"]["max_episode_steps"])
+    horizon = int(load_stage_config(model_id, "hold")["env_kwargs"]["max_episode_steps"])
     for seed in SEEDS:
         traces = paired_traces(model_id, seed, lambda env, observation_dim: predict, horizon)
         assert len(traces[0.0]["actions"]) == horizon, f"{model_id} seed {seed} must stand the whole horizon"
@@ -132,7 +132,7 @@ def _metric_rows(result: dict[str, Any]) -> list[dict[str, Any]]:
 
 def test_full_horizon_floor_truth_metrics_repeat_at_every_heading(frozen_policy):
     model_id, predict = frozen_policy
-    config = load_stage_config(model_id, "stance")
+    config = load_stage_config(model_id, "hold")
     env_kwargs = config["env_kwargs"]
     horizon = int(env_kwargs["max_episode_steps"])
     panels = {

@@ -1,7 +1,7 @@
 """Yaw zero passes, -90 and -45 fall: every consumer of the six-heading certificate refuses it (decision D-D32).
 
-The acceptance case the heading design asks for: a stance that
-``stance_quality/v2`` certifies at the training heading -- seed 52's shape,
+The acceptance case the heading design asks for: a hold that
+``hold_quality/v2`` certifies at the training heading -- seed 52's shape,
 ``20261009_155723``, 40/40 clean at 0 deg -- falls on every seed when the
 whole scene is turned -90 or -45 degrees.  With the certificate declared,
 the stage directory holds that certificate AND a v2 PASS beside it, and:
@@ -57,7 +57,7 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 def _find(run_dir: Path, **overrides: Any):
     kwargs: dict[str, Any] = dict(
         model_id=TYRANNOSAURUS_REX,
-        entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("stance"),
+        entry=load_stage_manifest(TYRANNOSAURUS_REX).by_id("hold"),
         current_task_sha256=TASK_SHA256,
         plant_identity=trunk_plant(),
         current_gate_config=HEADING_CURRICULUM,
@@ -73,7 +73,7 @@ def _forge_pass(stage_dir: Path) -> None:
         stage_dir,
         model_id=TYRANNOSAURUS_REX,
         stage=1,
-        stage_id="stance",
+        stage_id="hold",
         gate_kind=HEADING_CURRICULUM["gate_kind"],
         gate_schema_version=1,
         passed=True,
@@ -129,7 +129,7 @@ def test_yaw_zero_passes_but_minus_90_fails_and_handoff_publication_and_reuse_al
     assert "heading -90" in str(excinfo.value) and "heading -45" in str(excinfo.value)
 
     # Publication: a summary that claims the stage passed is refused from the grid CSV alone.
-    with pytest.raises(ResultBundleError, match=r"publication gate fails stance_quality_heading/v1.*0/40 seeds clean"):
+    with pytest.raises(ResultBundleError, match=r"publication gate fails hold_quality_heading/v1.*0/40 seeds clean"):
         _validate_stance_heading_panel_evidence(
             stage_dir / STANCE_HEADING_PANEL_CSV,
             HEADING_CURRICULUM,
@@ -208,9 +208,9 @@ def test_the_cli_curriculum_judges_a_heading_node_after_training(tmp_path, monke
     passed, failures, stage_result = train_base._post_training_stance_verdict(
         TYRANNOSAURUS_REX, 1, config, stage_dir=tmp_path, model_dir=tmp_path / "models"
     )
-    assert calls == [(TYRANNOSAURUS_REX, 1, "stance_quality_heading/v1", tmp_path / "models")]
+    assert calls == [(TYRANNOSAURUS_REX, 1, "hold_quality_heading/v1", tmp_path / "models")]
     assert (passed, failures) == (True, [])
-    assert stage_result["gate_kind"] == "stance_quality_heading/v1" and stage_result["gate_passed"] is True
+    assert stage_result["gate_kind"] == "hold_quality_heading/v1" and stage_result["gate_passed"] is True
     assert stage_result["stance_heading_clean_seeds"] == 40 and "stance_clean_count" not in stage_result
     # No certificate is a named FAIL, never the yaw-zero panel's verdict.
     monkeypatch.setattr(stage_artifacts, "_write_stance_gate_report", lambda **kwargs: None)

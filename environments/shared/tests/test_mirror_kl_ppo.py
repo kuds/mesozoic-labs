@@ -347,8 +347,9 @@ def test_the_ppo_symmetry_keys_select_mirror_kl_ppo_on_fresh_and_resumed_models(
 
 
 def test_only_the_tyrannosaurus_rex_stance_and_its_recovery_enable_symmetry():
-    """The r10 LTSB stance recipe (the stance-landing decision of 2026-11-06) writes all four symmetry keys in the
-    T. rex stance's [ppo], which recovery inherits (`extends`); no other stage of any model enables it."""
+    """The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06) writes all four symmetry keys in the
+    T. rex hold stage's [ppo], which the recover stage inherits (`extends`); no other stage of any model enables
+    it."""
     from environments.shared.species_names import model_ids
     from environments.shared.stage_manifest import load_stage_manifest
 
@@ -361,6 +362,6 @@ def test_only_the_tyrannosaurus_rex_stance_and_its_recovery_enable_symmetry():
             if config is not None:
                 enabled[(str(model_id), entry.id)] = config
     model = "tyrannosaurus_rex/anatomical"
-    assert sorted(enabled) == [(model, "recovery"), (model, "stance")]
+    assert sorted(enabled) == [(model, "hold"), (model, "recover")]
     expected = SY.SymmetryConfig(kappa=0.3, sigma_floor=0.01, mirror_critic=True)
     assert all(config == expected for config in enabled.values())

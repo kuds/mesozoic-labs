@@ -283,7 +283,7 @@ class TestARealEpisode:
         from environments.shared.gait.recorder import SubstepContactRecorder
         from environments.shared.species_registry import env_class
 
-        config = load_stage_config(TYRANNOSAURUS_REX, "stance")
+        config = load_stage_config(TYRANNOSAURUS_REX, "hold")
         env = env_class(TYRANNOSAURUS_REX)(**config["env_kwargs"])
         morphology = Morphology.from_env(env.unwrapped, TYRANNOSAURUS_REX)
         layout = PostureLayout.from_env(env, morphology)

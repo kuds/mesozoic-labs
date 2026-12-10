@@ -1,6 +1,6 @@
 """The policy probe (``policy_probe``): the policy at every PPO update on a fixed state bank, report-only.
 
-The bank is built on the T. rex stance (ten states, two seeds), and the
+The bank is built on the T. rex hold stage (ten states, two seeds), and the
 probe is attached to a small PPO on a real T. rex env: it draws no random
 number and changes no parameter, optimizer state, normalizer or training
 flag; its values and actions are the policy's own forward passes; its
@@ -32,7 +32,7 @@ pytest.importorskip("mujoco")
 
 
 def _factory(model_id=TYRANNOSAURUS_REX, stage=None, record=None):
-    """``factory(horizon)``: a bare env of the model's first (stance) stage; *record* collects its actions."""
+    """``factory(horizon)``: a bare env of the model's first (hold) stage; *record* collects its actions."""
     from environments.shared.config import load_all_stages
     from environments.shared.species_registry import get_species_config
 
@@ -76,7 +76,7 @@ def _same_states(first, second):
 
 @pytest.fixture(scope="module")
 def bank():
-    """The T. rex stance bank at a 240-step stage horizon, built once without the guard; and whether it drew."""
+    """The T. rex hold-stage bank at a 240-step stage horizon, built once without the guard; and whether it drew."""
     import torch
 
     from environments.shared.policy_probe import build_state_bank
@@ -128,7 +128,7 @@ def _update(model, callback, steps=64):
     callback.on_rollout_end()
 
 
-#: The bank rows the T. rex stance env cannot hold to their kept step.  On physics r12 (plant_versions note 24: the
+#: The bank rows the T. rex hold-stage env cannot hold to their kept step.  On physics r12 (plant_versions note 24: the
 #: skull's 0.2 kg bite box gone, the statue standing 4.6 mm further back) the +0.03 lean, a backward lean of the
 #: shank, falls at step 515 of seed 3043 (it held on r11); +0.025 holds on seeds 3042-3045.  Kept dropped by
 #: decision D-D63 (8): the bank's +0.03 lean stays the same on every model, so probe files stay comparable, and the
@@ -188,7 +188,7 @@ class TestTheBank:
             assert built.ankle_signs.tolist() == [[-1.0, -1.0]]
 
 
-#: Three rows on seed 3043, where the T. rex recovery stage's pushes topple the statue at step 364 and the
+#: Three rows on seed 3043, where the T. rex recover stage's pushes topple the statue at step 364 and the
 #: -0.05 lean at step 347: the settled statue (step 199) survives them, the other two do not.
 _PUSHED_SPEC = (
     ("statue_settled", 3043, 0.0, 199),
@@ -198,19 +198,19 @@ _PUSHED_SPEC = (
 
 
 class TestAStageWithPushes:
-    """A recovery stage pushes the animal on a schedule; the bank env runs with the pushes off."""
+    """A recover stage pushes the animal on a schedule; the bank env runs with the pushes off."""
 
     def test_the_bank_env_keywords_switch_off_the_pushes_and_nothing_else(self):
         from environments.shared.config import load_stage_config
         from environments.shared.policy_probe import PUSH_MULTIPLE_KWARG, bank_env_kwargs
 
-        recovery = load_stage_config(TYRANNOSAURUS_REX, "recovery")["env_kwargs"]
+        recovery = load_stage_config(TYRANNOSAURUS_REX, "recover")["env_kwargs"]
         assert recovery[PUSH_MULTIPLE_KWARG] > 0.0
         kwargs = bank_env_kwargs(recovery, 601)
         assert kwargs == {**recovery, "max_episode_steps": 601, PUSH_MULTIPLE_KWARG: 0.0}
         assert recovery[PUSH_MULTIPLE_KWARG] > 0.0  # the stage's own mapping is untouched
         # A stage that declares no pushes is handed no push keyword at all.
-        stance = load_stage_config(TYRANNOSAURUS_REX, "stance")["env_kwargs"]
+        stance = load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"]
         assert PUSH_MULTIPLE_KWARG not in stance
         assert bank_env_kwargs(stance, 601) == {**stance, "max_episode_steps": 601}
 
@@ -220,7 +220,7 @@ class TestAStageWithPushes:
         from environments.shared.species_registry import get_species_config
 
         env_class = get_species_config(TYRANNOSAURUS_REX).env_class
-        recovery = load_stage_config(TYRANNOSAURUS_REX, "recovery")["env_kwargs"]
+        recovery = load_stage_config(TYRANNOSAURUS_REX, "recover")["env_kwargs"]
         horizon = int(recovery["max_episode_steps"])
         with caplog.at_level(logging.WARNING, logger="environments.shared.policy_probe"):
             whole = build_state_bank(
@@ -720,10 +720,10 @@ def _core_callbacks(tmp_path, monkeypatch, *, factory):
             100,
             400,
             0,
-            load_stage_config(TYRANNOSAURUS_REX, "stance"),
+            load_stage_config(TYRANNOSAURUS_REX, "hold"),
             model_id=TYRANNOSAURUS_REX,
             policy_probe_env_factory=factory,
-            seed=42,  # a reseeded stance's evaluation needs the run's seed (decision D-D80 (3))
+            seed=42,  # a reseeded hold stage's evaluation needs the run's seed (decision D-D80 (3))
         )
     finally:
         eval_env.close()

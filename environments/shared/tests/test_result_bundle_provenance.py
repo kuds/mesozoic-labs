@@ -411,14 +411,14 @@ def test_old_style_provenance_without_sessions_still_audits_and_resumes(
     run_dir = tmp_path / "run"
     configs: dict[int | str, dict[str, Any]] = {1: _stage_config(1, "PPO")}
     _write_stage_configs(run_dir, configs)
-    # An uncertified stance (schema v4 would publish a certified one, which
+    # An uncertified hold (schema v4 would publish a certified one, which
     # needs its checkpoint on disk): the bundle is unpublishable, and what is
     # under test is the provenance's session handling.
-    failed_stance = _stage_result(1)
-    failed_stance["gate_passed"] = False
-    failed_stance["publication_gate_passed"] = False
+    failed_hold = _stage_result(1)
+    failed_hold["gate_passed"] = False
+    failed_hold["publication_gate_passed"] = False
     paths = save_result_bundle(
-        [failed_stance],
+        [failed_hold],
         configs,
         VELOCIRAPTOR_MONGOLIENSIS,
         "PPO",
@@ -583,11 +583,11 @@ def test_an_unpublishable_bundle_requires_complete_capture_time_provenance(
     run_dir = tmp_path / "run"
     configs: dict[int | str, dict[str, Any]] = {1: _stage_config(1, "PPO")}
     _write_stage_configs(run_dir, configs)
-    failed_stance = _stage_result(1)
-    failed_stance["gate_passed"] = False
-    failed_stance["publication_gate_passed"] = False
+    failed_hold = _stage_result(1)
+    failed_hold["gate_passed"] = False
+    failed_hold["publication_gate_passed"] = False
     paths = save_result_bundle(
-        [failed_stance],
+        [failed_hold],
         configs,
         VELOCIRAPTOR_MONGOLIENSIS,
         "PPO",

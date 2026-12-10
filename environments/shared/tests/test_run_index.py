@@ -63,8 +63,8 @@ ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 #: A biped, the robot and the two quadrupeds.
 SEVERAL_MODELS = (TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES_ROBOT, BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS)
 
-#: Every file a real 64-step notebook stance stage held after ``train_stage`` and ``generate_stage_artifacts``
-#: (graphs and replays on) on 2026-11-27, for the Compsognathus robot (stance_quality/v1 and its heading probe),
+#: Every file a real 64-step notebook hold stage held after ``train_stage`` and ``generate_stage_artifacts``
+#: (graphs and replays on) on 2026-11-27, for the Compsognathus robot (hold_quality/v1 and its heading probe),
 #: the T. rex (the six-heading certificate, its filtered and impulse probes) and the Brachiosaurus
 #: (reward_and_length/v1); the twenty training-history pages and the replays are added per model below.
 REAL_STAGE_FILES = (
@@ -149,11 +149,11 @@ RUN_FILES = (
     "artifact_manifest.json",
     "training_summary.txt",
     "zero_action_baseline.json",
-    "ancestors/stance/ancestor.json",
-    "ancestors/stance/gate_verdict.json",
-    "ancestors/stance/stage_config.json",
-    "ancestors/stance/task_fingerprint.json",
-    "ancestors/stance/plant_identity.json",
+    "ancestors/hold/ancestor.json",
+    "ancestors/hold/gate_verdict.json",
+    "ancestors/hold/stage_config.json",
+    "ancestors/hold/task_fingerprint.json",
+    "ancestors/hold/plant_identity.json",
 )
 
 
@@ -280,39 +280,40 @@ def test_every_file_a_real_stage_and_run_hold_is_classified(model_id):
     classified = {path: run_index.classify(path, model_id=model_id) for path in paths}
     assert not [path for path, (_, role) in classified.items() if role == run_index.UNCLASSIFIED]
     assert {role for _, role in classified.values()} <= set(run_index.ROLES)
-    assert classified[f"{stage}/gate_verdict.json"] == ("stance", "verdict")
-    assert classified[f"{stage}/stance_heading_report.txt"] == ("stance", "certificate")
-    assert classified[f"{stage}/stance_heading_panel_selected.csv"] == ("stance", "evidence")
-    assert classified[f"{stage}/stance_gate_probe_impulse.txt"] == ("stance", "probe")
-    assert classified[f"{stage}/models/robust_best_model_vecnorm.pkl"] == ("stance", "normalization")
-    assert classified[f"{stage}/models/stage1_vecnormalize_64_steps.pkl"] == ("stance", "normalization")
-    assert classified[f"{stage}/models/stage1_final.zip"] == ("stance", "checkpoint")
-    assert classified[f"{stage}/figures/training_history/01_outcomes.png"] == ("stance", "training_history")
-    assert classified[f"{stage}/{_replays(model_id)[-1]}"] == ("stance", "replay")
-    assert classified[f"{stage}/handoff_in_training.json"] == ("stance", "report_only")
-    assert classified[f"{stage}/k3_panel.json"] == classified[f"{stage}/k3_panel.csv"] == ("stance", "report_only")
-    assert classified["stage1/training_curves.png"] == ("stance", "figure")
-    assert classified["stage1/velociraptor_mongoliensis_anatomical_ppo_stage1_best_stance.csv"] == ("stance", "replay")
-    assert classified["ancestors/stance/gate_verdict.json"] == ("stance", "ancestor_record")
+    assert classified[f"{stage}/gate_verdict.json"] == ("hold", "verdict")
+    assert classified[f"{stage}/stance_heading_report.txt"] == ("hold", "certificate")
+    assert classified[f"{stage}/stance_heading_panel_selected.csv"] == ("hold", "evidence")
+    assert classified[f"{stage}/stance_gate_probe_impulse.txt"] == ("hold", "probe")
+    assert classified[f"{stage}/models/robust_best_model_vecnorm.pkl"] == ("hold", "normalization")
+    assert classified[f"{stage}/models/stage1_vecnormalize_64_steps.pkl"] == ("hold", "normalization")
+    assert classified[f"{stage}/models/stage1_final.zip"] == ("hold", "checkpoint")
+    assert classified[f"{stage}/figures/training_history/01_outcomes.png"] == ("hold", "training_history")
+    assert classified[f"{stage}/{_replays(model_id)[-1]}"] == ("hold", "replay")
+    assert classified[f"{stage}/handoff_in_training.json"] == ("hold", "report_only")
+    assert classified[f"{stage}/k3_panel.json"] == classified[f"{stage}/k3_panel.csv"] == ("hold", "report_only")
+    assert classified["stage1/training_curves.png"] == ("hold", "figure")
+    assert classified["stage1/velociraptor_mongoliensis_anatomical_ppo_stage1_best_stance.csv"] == ("hold", "replay")
+    assert classified["ancestors/hold/gate_verdict.json"] == ("hold", "ancestor_record")
     assert classified["artifact_manifest.json"] == (None, "bundle")
     assert classified["zero_action_baseline.json"] == (None, "baseline")
 
 
 def test_the_recovery_stage_and_open_ids_classify_by_the_models_manifest():
-    assert run_index.classify("02_recovery/gate_resolution.json", model_id=TYRANNOSAURUS_REX) == ("recovery", "config")
-    assert run_index.classify("recovery/models/recovery_final.zip", model_id=TYRANNOSAURUS_REX) == (
-        "recovery",
+    assert run_index.classify("02_recover/gate_resolution.json", model_id=TYRANNOSAURUS_REX) == ("recover", "config")
+    assert run_index.classify("recover/models/recover_final.zip", model_id=TYRANNOSAURUS_REX) == (
+        "recover",
         "checkpoint",
     )
-    assert run_index.classify("stage2/evaluations.npz", model_id=BRACHIOSAURUS_ALTITHORAX) == ("locomotion", "ledger")
+    assert run_index.classify("stage2/evaluations.npz", model_id=BRACHIOSAURUS_ALTITHORAX) == ("locomote", "ledger")
     assert run_index.classify("09_no_such_node/stage_config.json", model_id=TYRANNOSAURUS_REX)[1] == "unclassified"
 
 
 @pytest.mark.parametrize("model_id", (TYRANNOSAURUS_REX, BRACHIOSAURUS_ALTITHORAX), ids=str)
 def test_a_command_driven_walk_stage_is_classified_and_its_report_read(tmp_path, model_id):
-    """The walk judged by ``command_tracking/v1`` (decision D-D61) as the chain loop leaves it (test_publish_cell's
-    run: its handoff choice, its command panel and report, its verdict), plus what the figure writer adds after the
-    verdict: every file has its role under the writers' own names, and the page reads the report's text form."""
+    """The locomote stage judged by ``command_tracking/v1`` (decision D-D61) as the chain loop leaves it
+    (test_publish_cell's run: its handoff choice, its command panel and report, its verdict), plus what the figure
+    writer adds after the verdict: every file has its role under the writers' own names, and the page reads the
+    report's text form."""
     from environments.shared.curriculum.checkpoints import HANDOFF_CHOICE_FILENAME
     from environments.shared.curriculum.command_tracking_evidence import (
         COMMAND_TRACKING_PANEL_CSV,
@@ -345,15 +346,15 @@ def test_a_command_driven_walk_stage_is_classified_and_its_report_read(tmp_path,
         f"figures/{COMMAND_GATE_PROGRESS_FIGURE}": "figure",
     }
     for name, role in expected.items():
-        assert roles[f"{walk}/{name}"] == ("locomotion", role), name
+        assert roles[f"{walk}/{name}"] == ("locomote", role), name
     page = run_index.render_run_report(run_dir)
     assert index["summary"]["stranded"] is None and "Stranded" not in page
-    [line] = [line for line in page.splitlines() if line.startswith("- `locomotion` certificate, ")]
+    [line] = [line for line in page.splitlines() if line.startswith("- `locomote` certificate, ")]
     assert (
         f"[{walk}/{COMMAND_TRACKING_REPORT_TXT}](<{walk}/{COMMAND_TRACKING_REPORT_TXT}>): GATE: PASS; cruise " in line
     )
     assert "successful" in line and ", stand " in line, line
-    assert "| locomotion | " + walk + " | PASS | command_tracking/v1 | " in page
+    assert "| locomote | " + walk + " | PASS | command_tracking/v1 | " in page
 
 
 @pytest.mark.parametrize(
@@ -393,7 +394,7 @@ def test_a_hunt_stage_the_manifest_no_longer_declares_still_reads_as_its_stage(t
     index = run_index.build_run_index(run_dir)
     assert not [entry["path"] for entry in index["files"] if entry["role"] == run_index.UNCLASSIFIED]
     nodes = index["summary"]["nodes"]
-    assert [node["id"] for node in nodes] == ["stance", "behavior"]
+    assert [node["id"] for node in nodes] == ["hold", "behavior"]
     assert [node["retired"] for node in nodes] == [False, True]
     page = run_index.render_run_report(run_dir)
     assert (
@@ -449,93 +450,82 @@ def test_every_file_the_generation_tests_write_is_classified(tmp_path):
         assert not [entry["path"] for entry in index["files"] if entry["role"] == "unclassified"], run_dir
         assert not [warning for warning in index["warnings"] if "no writer names" in warning], run_dir
     roles = {entry["path"]: entry["role"] for entry in run_index.build_run_index(judged)["files"]}
-    assert roles["01_stance/figures/gate_progress.png"] == "figure"
-    assert roles["01_stance/figures/training_history/training_history.html"] == "training_history"
-    assert roles["01_stance/gate_verdict.json"] == "verdict" and roles["provenance.json"] == "provenance"
+    assert roles["01_hold/figures/gate_progress.png"] == "figure"
+    assert roles["01_hold/figures/training_history/training_history.html"] == "training_history"
+    assert roles["01_hold/gate_verdict.json"] == "verdict" and roles["provenance.json"] == "provenance"
 
 
 def test_a_file_no_writer_names_is_unclassified_and_a_warning(tmp_path):
     run_dir = _run(tmp_path / "logs", COMPSOGNATHUS_LONGIPES_ROBOT)
     _provenance(run_dir, COMPSOGNATHUS_LONGIPES_ROBOT)
-    stage_dir = run_dir / "01_stance"
+    stage_dir = run_dir / "01_hold"
     _verdict(stage_dir, COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
-    for name in ("01_stance/notes.txt", "scratch.bin", "01_stance/.gate_verdict.json.abc.tmp", ".DS_Store"):
+    for name in ("01_hold/notes.txt", "scratch.bin", "01_hold/.gate_verdict.json.abc.tmp", ".DS_Store"):
         (run_dir / name).write_bytes(b"x")
     index = run_index.build_run_index(run_dir)
     roles = {entry["path"]: entry["role"] for entry in index["files"]}
     assert ".DS_Store" not in roles, "the manifest's litter is not a file of the run"
     assert [path for path, role in roles.items() if role == "unclassified"] == [
-        "01_stance/.gate_verdict.json.abc.tmp",
-        "01_stance/notes.txt",
+        "01_hold/.gate_verdict.json.abc.tmp",
+        "01_hold/notes.txt",
         "scratch.bin",
     ]
     assert any(warning.startswith("3 file(s) no writer names: ") for warning in index["warnings"])
 
 
-@pytest.fixture
-def _retired_old_stance(monkeypatch):
-    """A synthetic retired stage id renamed to the committed ``stance`` (no id is retired before the rename,
-    decision D-D82 (9)), with the cached directory-name reading cleared around the test."""
-    from environments.shared.stage_manifest import RETIRED_STAGE_IDS
-
-    run_index._stage_id.cache_clear()
-    monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
-    yield
-    run_index._stage_id.cache_clear()
-
-
-def test_a_folder_named_with_a_retired_stage_id_is_explained_not_unclassified(tmp_path, _retired_old_stance):
-    """Decision D-D82 (5): such a folder still reads as no stage, and the index says why in one warning
-    rather than listing its files under advice to name them in ARTIFACT_ROLES."""
+def test_a_folder_named_with_a_retired_stage_id_is_explained_not_unclassified(tmp_path):
+    """Decision D-D82 (5): such a folder (the real D-D82 entry: ``01_stance/``, a hold stage saved before the
+    rename) still reads as no stage, and the index says why in one warning rather than listing its files under
+    advice to name them in ARTIFACT_ROLES."""
     run_dir = _run(tmp_path / "logs", COMPSOGNATHUS_LONGIPES_ROBOT)
     _provenance(run_dir, COMPSOGNATHUS_LONGIPES_ROBOT)
-    _verdict(run_dir / "01_stance", COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
-    (run_dir / "01_old_stance" / "models").mkdir(parents=True)
-    (run_dir / "01_old_stance" / "stage_config.json").write_text("{}", encoding="utf-8")
-    (run_dir / "01_old_stance" / "models" / "best_model.zip").write_bytes(b"checkpoint")
+    _verdict(run_dir / "01_hold", COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
+    (run_dir / "01_stance" / "models").mkdir(parents=True)
+    (run_dir / "01_stance" / "stage_config.json").write_text("{}", encoding="utf-8")
+    (run_dir / "01_stance" / "models" / "best_model.zip").write_bytes(b"checkpoint")
     index = run_index.build_run_index(run_dir)
     roles = {entry["path"]: entry["role"] for entry in index["files"]}
-    assert roles["01_old_stance/stage_config.json"] == roles["01_old_stance/models/best_model.zip"] == "unclassified"
+    assert roles["01_stance/stage_config.json"] == roles["01_stance/models/best_model.zip"] == "unclassified"
     assert (
-        "folder '01_old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' was "
-        "renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+        "folder '01_stance' predates the rename of its stage id, so it does not resolve: 'stance' was "
+        "renamed to 'hold' (decision D-D82); results saved under a retired stage id are not migrated"
     ) in index["warnings"]
     assert not [warning for warning in index["warnings"] if "no writer names" in warning]
-    assert [node["id"] for node in index["summary"]["nodes"]] == ["stance"]
+    assert [node["id"] for node in index["summary"]["nodes"]] == ["hold"]
 
 
-def test_an_ancestor_record_named_with_a_retired_stage_id_is_explained_not_read(tmp_path, _retired_old_stance):
-    """Decision D-D82 (5): an ``ancestors/<id>/`` record named with a retired id is no node (no row, no "declares
-    no such node" note), and the index says why in one warning."""
+def test_an_ancestor_record_named_with_a_retired_stage_id_is_explained_not_read(tmp_path):
+    """Decision D-D82 (5): an ``ancestors/<id>/`` record named with a retired id (the real D-D82 entry:
+    ``ancestors/stance/``) is no node (no row, no "declares no such node" note), and the index says why in one
+    warning."""
     from .result_bundle_helpers import _write_ancestor_record
 
     model_id = COMPSOGNATHUS_LONGIPES_ROBOT
     run_dir = _run(tmp_path / "logs", model_id)
     _provenance(run_dir, model_id)
     _write_ancestor_record(run_dir, 1, model_id=model_id, source_run_dir=run_dir.parent / "20261120_090000")
-    (run_dir / "ancestors" / "stance").rename(run_dir / "ancestors" / "old_stance")
+    (run_dir / "ancestors" / "hold").rename(run_dir / "ancestors" / "stance")
     index = run_index.build_run_index(run_dir)
     assert [node["id"] for node in index["summary"]["nodes"]] == []
     note = (
-        "folder 'ancestors/old_stance' predates the rename of its stage id, so it does not resolve: 'old_stance' "
-        "was renamed to 'stance' (decision D-T1); results saved under a retired stage id are not migrated"
+        "folder 'ancestors/stance' predates the rename of its stage id, so it does not resolve: 'stance' "
+        "was renamed to 'hold' (decision D-D82); results saved under a retired stage id are not migrated"
     )
     assert index["warnings"].count(note) == 1
     page = run_index.render_run_report(run_dir, index=index)
     assert f"- {note}" in page
-    assert "old_stance`: the model's stage manifest declares no such node" not in page
+    assert "stance`: the model's stage manifest declares no such node" not in page
 
 
-def test_a_run_holding_only_retired_stage_folders_is_still_a_run(tmp_path, monkeypatch):
-    """A run from before result bundles is recognised by its stage folders; one named with a retired id
-    counts, so the run is listed (with the warning above) rather than dropped."""
-    from environments.shared.stage_manifest import RETIRED_STAGE_IDS
-
+def test_a_run_holding_only_retired_stage_folders_is_still_a_run(tmp_path):
+    """A run from before result bundles is recognised by its stage folders; one named with a retired id (the real
+    D-D82 entry: ``01_stance/``) counts, so the run is listed (with the warning above) rather than dropped, where a
+    folder named like no stage does not."""
     run_dir = tmp_path / "20260901_120000"
-    (run_dir / "01_old_stance").mkdir(parents=True)
-    (run_dir / "01_old_stance" / "stage_config.json").write_text("{}", encoding="utf-8")
+    (run_dir / "01_no_such_node").mkdir(parents=True)
+    (run_dir / "01_no_such_node" / "stage_config.json").write_text("{}", encoding="utf-8")
     assert not run_index.is_run_dir(run_dir)
-    monkeypatch.setitem(RETIRED_STAGE_IDS, "old_stance", ("stance", "D-T1"))
+    (run_dir / "01_no_such_node").rename(run_dir / "01_stance")
     assert run_index.is_run_dir(run_dir)
 
 
@@ -659,8 +649,8 @@ def test_a_flat_run_and_a_named_run_are_dated_and_indexed(tmp_path):
 @pytest.mark.parametrize(
     ("model_id", "name", "dirname", "layout"),
     (
-        (BRACHIOSAURUS_ALTITHORAX, "curriculum_20261120_101500", "01_stance", "NN_<stage_id>"),
-        (COMPSOGNATHUS_LONGIPES_ROBOT, "ppo_20260819_101500", "stance", "bare <stage_id>"),
+        (BRACHIOSAURUS_ALTITHORAX, "curriculum_20261120_101500", "01_hold", "NN_<stage_id>"),
+        (COMPSOGNATHUS_LONGIPES_ROBOT, "ppo_20260819_101500", "hold", "bare <stage_id>"),
         (TYRANNOSAURUS_REX, "ppo_20260301_120000", "stage1", "stage<N>"),
     ),
     ids=("command-line curriculum", "bare ids", "stage<N>"),
@@ -732,13 +722,13 @@ def test_the_manifest_disagreeing_with_the_files_is_a_warning(tmp_path):
         backend="stable-baselines3",
         dirname=lambda stage: stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, stage),
     )
-    (run_dir / "01_stance" / "evaluation_final.csv").unlink()
+    (run_dir / "01_hold" / "evaluation_final.csv").unlink()
     with (run_dir / "collected_results.csv").open("a", encoding="utf-8") as handle:
         handle.write("a row added by hand\n")
-    (run_dir / "02_locomotion" / "models" / "best_model.pkl").unlink()
+    (run_dir / "02_locomote" / "models" / "best_model.pkl").unlink()
     warnings = run_index.build_run_index(run_dir)["warnings"]
     assert "artifact_manifest.json lists 2 file(s) that no longer exist: " in " ".join(warnings)
-    assert any("01_stance/evaluation_final.csv" in warning for warning in warnings)
+    assert any("01_hold/evaluation_final.csv" in warning for warning in warnings)
     assert any(warning.startswith("1 file(s) changed size since artifact_manifest.json") for warning in warnings)
 
 
@@ -763,25 +753,25 @@ def test_a_reused_node_links_the_trunk_runs_report(tmp_path):
         run_id="child-run",
     )
     trunk = run_dir.parent / "trunk-run"
-    assert (trunk / "stage1" / "gate_verdict.json").is_file(), "the helper wrote the trunk's judged stance"
+    assert (trunk / "stage1" / "gate_verdict.json").is_file(), "the helper wrote the trunk's judged hold"
     model_dir = VELOCIRAPTOR_MONGOLIENSIS.path(logs)
     written = run_report.write_model_reports(model_dir)
     assert not written.failed
     page = (model_dir / "reports" / "ppo" / run_dir.name / "report.md").read_text(encoding="utf-8")
     trunk_link = "reused from [ppo/trunk-run/stage1](<../trunk-run/report.md>)"
-    assert f"| stance | — | reused (PASS) | reward_and_length/v1 | {trunk_link} |" in page
+    assert f"| hold | — | reused (PASS) | reward_and_length/v1 | {trunk_link} |" in page
     assert (model_dir / "reports" / "ppo" / "trunk-run" / "report.md").is_file(), "the link resolves"
-    assert "| locomotion | stage2 | not judged | — | — |" in page
-    assert "**State: complete.**" in page and "Target deliverable: `locomotion`." in page
-    assert "| locomotion | yes | no | 1 | 1 | stage2/models/best_model.pkl |" in page
+    assert "| locomote | stage2 | not judged | — | — |" in page
+    assert "**State: complete.**" in page and "Target deliverable: `locomote`." in page
+    assert "| locomote | yes | no | 1 | 1 | stage2/models/best_model.pkl |" in page
     trunk_page = (model_dir / "reports" / "ppo" / "trunk-run" / "report.md").read_text(encoding="utf-8")
-    assert "| stance | stage1 | PASS | reward_and_length/v1 | stage1/models/best_model.zip |" in trunk_page
+    assert "| hold | stage1 | PASS | reward_and_length/v1 | stage1/models/best_model.zip |" in trunk_page
 
 
 @pytest.mark.parametrize("own_stance", ["passed", "failed"])
 def test_an_ancestor_record_beside_the_runs_own_stage_directory_stands_for_the_node(tmp_path, own_stance, capsys):
-    """The run's own stance verdict no longer passed the reuse rule, so the chain loop reused the trunk's certified
-    stance (ancestors/stance/) beside the run's own 01_stance/, and the publish cell sealed the bundle with stance
+    """The run's own hold verdict no longer passed the reuse rule, so the chain loop reused the trunk's certified
+    hold (ancestors/hold/) beside the run's own 01_hold/, and the publish cell sealed the bundle with the hold
     reused (test_publish_cell's case). The page shows the node as reused, linked to the trunk's report, names the
     run's own directory as kept but not published, and reads nothing else from it: no certificate, probe or
     failure of its own, and the index row's passed nodes leave it out."""
@@ -791,13 +781,13 @@ def test_an_ancestor_record_beside_the_runs_own_stage_directory_stands_for_the_n
     run_dir = _run_dir(tmp_path, model_id, run_id="20261123_120000")
     configs = _trunked_run(run_dir, model_id)
     _judged_run(run_dir, model_id, (1,), failed=(1,) if own_stance == "failed" else ())
-    own = run_dir / "01_stance"
+    own = run_dir / "01_hold"
     # What would make the page read the stage directory: a certificate and a declared probe it lacks.
     (own / "stance_gate_report.txt").write_text("GATE: FAIL\n", encoding="utf-8")
     config = json.loads((own / "stage_config.json").read_text(encoding="utf-8"))
-    config["curriculum_kwargs"].update(gate_kind="stance_quality/v1", stance_probe_hold_constant=True)
+    config["curriculum_kwargs"].update(gate_kind="hold_quality/v1", stance_probe_hold_constant=True)
     (own / "stage_config.json").write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    _publish(_namespace(run_dir, model_id, "walk", configs))
+    _publish(_namespace(run_dir, model_id, "locomote", configs))
     capsys.readouterr()
     assert set(json.loads((run_dir / "provenance.json").read_text())["ancestors"]) == {"1"}
     model_dir = model_id.path(tmp_path / "logs")
@@ -805,18 +795,18 @@ def test_an_ancestor_record_beside_the_runs_own_stage_directory_stands_for_the_n
     page = (model_dir / "reports" / "ppo" / run_dir.name / "report.md").read_text(encoding="utf-8")
     verdict = "PASS" if own_stance == "passed" else "FAIL"
     assert (
-        "| stance | 01_stance (not published) | reused (PASS) | reward_and_length/v1 | reused from "
+        "| hold | 01_hold (not published) | reused (PASS) | reward_and_length/v1 | reused from "
         "[ppo/20261101_000000/stage1](<../20261101_000000/report.md>) |"
     ) in page
     assert (
-        "`stance`: `ancestors/stance/` stands for this node, and the bundle records it as reused. The run's own "
-        f"`01_stance/` (its verdict there: {verdict}) stays in the run but is not published; this page reads nothing "
+        "`hold`: `ancestors/hold/` stands for this node, and the bundle records it as reused. The run's own "
+        f"`01_hold/` (its verdict there: {verdict}) stays in the run but is not published; this page reads nothing "
         "else from it."
     ) in page
-    assert "`stance` failed its gate" not in page and "stance_gate_report.txt:" not in page
-    assert "its stage_config.json declares the" not in page and "01_stance/gate_verdict.json names" not in page
+    assert "`hold` failed its gate" not in page and "stance_gate_report.txt:" not in page
+    assert "its stage_config.json declares the" not in page and "01_hold/gate_verdict.json names" not in page
     [row] = [row for row in run_index.build_model_index(model_dir) if row["run_id"] == run_dir.name]
-    assert row["state"] == "complete" and row["passed"] == ["locomotion"] and row["certified"] == ["locomotion"]
+    assert row["state"] == "complete" and row["passed"] == ["locomote"] and row["certified"] == ["locomote"]
 
 
 def test_a_trunk_directly_in_the_model_directory_is_linked(tmp_path):
@@ -835,7 +825,7 @@ def test_a_trunk_directly_in_the_model_directory_is_linked(tmp_path):
     assert (model_dir / "reports" / "curriculum_20261120_101500" / "report.md").is_file()
     page = (model_dir / "reports" / "ppo" / run_dir.name / "report.md").read_text(encoding="utf-8")
     assert (
-        "| stance | — | reused (PASS) | reward_and_length/v1 | reused from "
+        "| hold | — | reused (PASS) | reward_and_length/v1 | reused from "
         "[curriculum_20261120_101500/stage1](<../../curriculum_20261120_101500/report.md>) |"
     ) in page
     assert "anatomical/curriculum_20261120_101500" not in page and "not built yet" not in page
@@ -861,7 +851,7 @@ def test_a_trunk_read_where_it_was_not_written_is_found_beside_the_run(tmp_path)
     (moved_run.parent / "20261120_090000" / "stage1" / "models" / "best_model.zip").unlink()
     [warning] = [warning for warning in run_index.build_run_index(moved_run)["warnings"] if "ancestor.json" in warning]
     sibling = moved_run.parent / "20261120_090000" / "stage1" / "models" / "best_model.zip"
-    assert warning.startswith("ancestors/stance/ancestor.json names the trunk's model_path ")
+    assert warning.startswith("ancestors/hold/ancestor.json names the trunk's model_path ")
     assert f", which is neither there nor at {sibling}, in the trunk run beside this run: " in warning
 
 
@@ -879,7 +869,7 @@ def test_deliverables_without_a_sealed_bundle_are_not_shown_as_certified(tmp_pat
         dirname=lambda stage: stage_dirname(model_id, stage),
         model_id=model_id,
     )
-    _verdict(run_dir / "01_stance", model_id, 1, passed=True)
+    _verdict(run_dir / "01_hold", model_id, 1, passed=True)
     if state == "judged_no_bundle":
         (run_dir / "artifact_manifest.json").unlink()
     else:
@@ -887,19 +877,19 @@ def test_deliverables_without_a_sealed_bundle_are_not_shown_as_certified(tmp_pat
     assert json.loads((run_dir / "provenance.json").read_text())["deliverables"]["1"]["certified"] is True
     summary = run_index.build_run_index(run_dir)["summary"]
     assert summary["state"] == state and summary["certified"] == [] and summary["provisional"] is None
-    assert summary["replicates"] is None and summary["passed"] == ["stance"]
+    assert summary["replicates"] is None and summary["passed"] == ["hold"]
     page = run_index.render_run_report(run_dir)
     assert (
         "Recorded in `provenance.json` by a bundle save that sealed no bundle (the run's `artifact_manifest.json` is "
         "missing or cannot be read), so none of these is published:"
     ) in page
-    assert "| stance | yes | no |" in page, "the recorded table is still shown, under that line"
+    assert "| hold | yes | no |" in page, "the recorded table is still shown, under that line"
     index = run_index.render_model_index(run_dir.parents[1], run_index.build_model_index(run_dir.parents[1]))
-    assert f"| {run_dir.name} | ppo | {state} | none published (passed: stance) |" in index
+    assert f"| {run_dir.name} | ppo | {state} | none published (passed: hold) |" in index
 
 
 def test_a_run_that_never_counts_says_so_in_its_row_and_page(tmp_path):
-    """A copy of a complete stance run named and recorded as one of the r10 screens (run_exclusions): the page
+    """A copy of a complete hold run named and recorded as one of the r10 screens (run_exclusions): the page
     and the index say it never counts, as the Drive summary reads it; the same run in the screen tree is a screen
     anyway and carries no marker."""
     from environments.shared.run_exclusions import EXCLUSION_DECISION
@@ -943,8 +933,8 @@ def test_a_run_without_provenance_says_what_it_holds_instead(tmp_path):
     ) in page
     assert "holds no deliverables (no bundle was written)" not in page
     cli = BRACHIOSAURUS_ALTITHORAX.path(tmp_path / "logs") / "curriculum_20261120_101500"
-    (cli / "01_stance" / "models").mkdir(parents=True)
-    (cli / "01_stance" / "stage_config.json").write_text("{}", encoding="utf-8")
+    (cli / "01_hold" / "models").mkdir(parents=True)
+    (cli / "01_hold" / "stage_config.json").write_text("{}", encoding="utf-8")
     (cli / "curriculum_results.csv").write_text("stage,passed\n1,True\n", encoding="utf-8")
     assert "Its `curriculum_results.csv` holds a row per stage (the command-line curriculum writes no bundle)." in (
         run_index.render_run_report(cli)
@@ -994,11 +984,11 @@ def test_the_index_groups_by_state_newest_first(tmp_path):
     ):
         run_dir = _run(logs, model_id, tree="ppo_screen", run_id=run_id)
         _provenance(run_dir, model_id, captured_at=captured)
-        _verdict(run_dir / "01_stance", model_id, 1, passed=passed)
+        _verdict(run_dir / "01_hold", model_id, 1, passed=passed)
     quick = _run(logs, model_id, tree="ppo_quick_test", run_id="20261103_000000")
-    (quick / "01_stance" / "models").mkdir(parents=True)
-    (quick / "01_stance" / "models" / "stage1_50000_steps.zip").write_bytes(b"checkpoint")
-    (quick / "01_stance" / "stage_config.json").write_text("{}", encoding="utf-8")
+    (quick / "01_hold" / "models").mkdir(parents=True)
+    (quick / "01_hold" / "models" / "stage1_50000_steps.zip").write_bytes(b"checkpoint")
+    (quick / "01_hold" / "stage_config.json").write_text("{}", encoding="utf-8")
     _run(logs, model_id, run_id="stance screen LTSB s52").joinpath("provenance.json").write_text("{}", encoding="utf-8")
     # Not runs: the reports tree, the zero-action baselines, a tree's hidden temporary.
     (model_dir / "zero_action_baselines").mkdir()
@@ -1012,9 +1002,9 @@ def test_the_index_groups_by_state_newest_first(tmp_path):
         ("20261103_000000", "training_cut"),
         ("stance screen LTSB s52", "empty"),
     ]
-    assert rows[0]["certified"] == ["stance", "locomotion"] and rows[0]["provisional"] is False
+    assert rows[0]["certified"] == ["hold", "locomote"] and rows[0]["provisional"] is False
     assert rows[0]["replicates"] == 1 and rows[0]["handoff"] == f"{stage_dirname(model_id, 2)}/models/best_model.pkl"
-    assert rows[2]["passed"] == ["stance"] and rows[2]["handoff"] == "01_stance/models/robust_best_model.zip"
+    assert rows[2]["passed"] == ["hold"] and rows[2]["handoff"] == "01_hold/models/robust_best_model.zip"
     assert rows[2]["tree"] == "ppo_screen" and rows[2]["kind"] == "screen" and rows[4]["kind"] == "quick_test"
     assert all("warnings" not in row for row in rows), "a row reads less than a report: it carries no warning count"
     written = run_report.write_model_reports(model_dir)
@@ -1023,7 +1013,7 @@ def test_the_index_groups_by_state_newest_first(tmp_path):
     sections = [line for line in page.splitlines() if line.startswith("## ")]
     assert sections == ["## complete", "## judged_no_bundle", "## training_cut", "## empty"]
     assert page.index("| newer |") < page.index("| older |") < page.index("| judged_late |")
-    assert "| judged_late | ppo_screen | judged_no_bundle | none published (passed: stance) |" in page
+    assert "| judged_late | ppo_screen | judged_no_bundle | none published (passed: hold) |" in page
     assert "[report](<ppo/stance screen LTSB s52/report.md>)" in page
     document = json.loads((model_dir / "reports" / "index.json").read_text(encoding="utf-8"))
     assert document["schema"] == run_index.MODEL_INDEX_SCHEMA and document["model"] == model_id.record()
@@ -1098,7 +1088,7 @@ def test_a_stranded_stage_names_no_command_that_rolls_its_probes_again(tmp_path)
 
     run_dir = _run(tmp_path / "logs", TYRANNOSAURUS_REX)
     _provenance(run_dir, TYRANNOSAURUS_REX)
-    stage_dir = run_dir / "01_stance"
+    stage_dir = run_dir / "01_hold"
     stage_dir.mkdir()
     _verdict(
         stage_dir,
@@ -1279,7 +1269,7 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
 
     run_dir = _run(tmp_path / "logs", TYRANNOSAURUS_REX)
     _provenance(run_dir, TYRANNOSAURUS_REX)
-    stage_dir = run_dir / "01_stance"
+    stage_dir = run_dir / "01_hold"
     stage_dir.mkdir()
     curriculum = {**HEADING_CURRICULUM, "stance_probe_impulse_speeds": [1.0], "stance_probe_hold_constant": True}
     _verdict(stage_dir, TYRANNOSAURUS_REX, 1, passed=False, curriculum=curriculum)
@@ -1304,11 +1294,11 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
     page = run_index.render_run_report(run_dir)
     assert "stance_heading_report.json" not in opened
     assert (
-        "- `stance` certificate, 01_stance/stance_heading_report.txt: GATE: FAIL; seeds clean at every heading 38 / 40 "
+        "- `hold` certificate, 01_hold/stance_heading_report.txt: GATE: FAIL; seeds clean at every heading 38 / 40 "
         "LCB95 0.7612 (>= 0.8000, min_eval_episodes 40: the statistic)"
     ) in page.replace(
-        "[01_stance/stance_heading_report.txt](<01_stance/stance_heading_report.txt>)",
-        "01_stance/stance_heading_report.txt",
+        "[01_hold/stance_heading_report.txt](<01_hold/stance_heading_report.txt>)",
+        "01_hold/stance_heading_report.txt",
     )
     assert "PROBE: a lateral impulse applied to the root partway through each episode." in page
     assert "declares the constant hold probe, and it holds no stance_gate_probe_constant.txt." in page
@@ -1317,17 +1307,17 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
     assert (
         "`<model>` is LOG_BASE/tyrannosaurus_rex/anatomical; the script scores the checkout's stage file with its own "
         "episode counts): `python -m environments.shared.scripts.stance_gate_report --species tyrannosaurus_rex "
-        "--embodiment anatomical --stage 1 --model <model>/ppo/20261121_175147/01_stance/models/robust_best_model.zip "
-        "--vecnorm <model>/ppo/20261121_175147/01_stance/models/robust_best_model_vecnorm.pkl --hold-constant "
-        "--out-dir <model>/reports/ppo/20261121_175147.probes/01_stance/constant`"
+        "--embodiment anatomical --stage 1 --model <model>/ppo/20261121_175147/01_hold/models/robust_best_model.zip "
+        "--vecnorm <model>/ppo/20261121_175147/01_hold/models/robust_best_model_vecnorm.pkl --hold-constant "
+        "--out-dir <model>/reports/ppo/20261121_175147.probes/01_hold/constant`"
     ) in page
     assert "stance_gate_probe_impulse.txt." not in page
-    assert "`stance` failed its gate:\n- min_avg_reward: evidence=0.5 threshold=1.0" in page
+    assert "`hold` failed its gate:\n- min_avg_reward: evidence=0.5 threshold=1.0" in page
 
 
 @pytest.mark.parametrize("model_id", (TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES_ROBOT, ALLOSAURUS_FRAGILIS), ids=str)
 def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_path, model_id):
-    """The committed stance stage of each model that declares probes: judged by the command-line curriculum (which
+    """The committed hold stage of each model that declares probes: judged by the command-line curriculum (which
     writes the certificate and rolls no probe), it gets a note and no warning; judged by generate_stage_artifacts, a
     warning per declared probe it lacks."""
     from environments.shared import train_base
@@ -1336,10 +1326,10 @@ def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_pat
     for name in ("CURRICULUM_MANAGER_JUDGED_BY", "STANCE_V2_POST_TRAINING_JUDGED_BY"):
         assert getattr(train_base, name).startswith(run_index._COMMAND_LINE_JUDGED_BY)
     assert train_base.STANCE_HEADING_POST_TRAINING_JUDGED_BY.startswith(run_index._COMMAND_LINE_JUDGED_BY)
-    curriculum = load_stage_config(model_id, "stance")["curriculum_kwargs"]
+    curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
     declared = stage_artifacts.declared_stance_probes(curriculum)
-    assert declared, "the committed stance stage declares a probe"
-    heading = curriculum["gate_kind"] == "stance_quality_heading/v1"
+    assert declared, "the committed hold stage declares a probe"
+    heading = curriculum["gate_kind"] == "hold_quality_heading/v1"
     certificate = "stance_heading_report.txt" if heading else "stance_gate_report.txt"
     command_line = (
         train_base.STANCE_HEADING_POST_TRAINING_JUDGED_BY if heading else train_base.CURRICULUM_MANAGER_JUDGED_BY
@@ -1347,8 +1337,8 @@ def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_pat
     for judged_by in (command_line, stage_artifacts.GATE_VERDICT_JUDGED_BY):
         run_dir = _run(tmp_path / judged_by.replace("/", "_").replace(".", "_"), model_id)
         _provenance(run_dir, model_id)
-        stage_dir = run_dir / stage_dirname(model_id, "stance")
-        _verdict(stage_dir, model_id, "stance", passed=True, curriculum=curriculum, judged_by=judged_by)
+        stage_dir = run_dir / stage_dirname(model_id, "hold")
+        _verdict(stage_dir, model_id, "hold", passed=True, curriculum=curriculum, judged_by=judged_by)
         (stage_dir / certificate).write_text("GATE: PASS\n", encoding="utf-8")
         index = run_index.build_run_index(run_dir)
         missing = [warning for warning in index["warnings"] if "its stage_config.json declares the " in warning]
@@ -1356,7 +1346,7 @@ def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_pat
         if judged_by == command_line:
             assert missing == [] and index["summary"]["nodes"][0]["missing_probes"] == []
             assert (
-                f"- `stance` probes: none, as expected: its stage_config.json declares the {', '.join(declared)} "
+                f"- `hold` probes: none, as expected: its stage_config.json declares the {', '.join(declared)} "
                 f"probe(s), and the command-line curriculum that judged it ({judged_by}) rolls no probe."
             ) in page
         else:
@@ -1427,7 +1417,7 @@ def _rolled(tmp_path: Path, stage_config: dict[str, Any], monkeypatch) -> tuple[
 
 
 def test_the_declared_probes_are_the_ones_the_stage_rolls(tmp_path, monkeypatch):
-    """For every committed stance stage of every model and a block declaring each probe alone: the probes
+    """For every committed hold stage of every model and a block declaring each probe alone: the probes
     ``declared_stance_probes`` names are the ones ``_run_stance_probes`` gets past each writer's switch for."""
     from environments.shared.config import load_all_stages
     from environments.shared.curriculum.gate_schema import STANCE_GATE_KINDS
@@ -1446,7 +1436,7 @@ def test_the_declared_probes_are_the_ones_the_stage_rolls(tmp_path, monkeypatch)
         "stance_probe_impulse_speeds": [0.0, 1.0],
         "stance_probe_spawn_yaw_deg": [0.0, 90.0],
     }
-    v1 = {"gate_kind": "stance_quality/v1", "min_eval_episodes": 40}
+    v1 = {"gate_kind": "hold_quality/v1", "min_eval_episodes": 40}
     configs += [{"curriculum_kwargs": {**v1, key: value}, "env_kwargs": {}} for key, value in switches.items()]
     configs += [{"curriculum_kwargs": {**v1, key: [0.0]}, "env_kwargs": {}} for key in switches]
     configs.append({"curriculum_kwargs": {**HEADING_CURRICULUM, **switches}, "env_kwargs": {}})
@@ -1471,7 +1461,7 @@ def test_the_runner_calls_every_writer_and_each_writers_switch_decides(tmp_path,
     (tmp_path / "models").mkdir()
     for name in ("robust_best_model.zip", "robust_best_model_vecnorm.pkl"):
         (tmp_path / "models" / name).write_bytes(b"pair")
-    curriculum = {"gate_kind": "stance_quality/v1", "min_eval_episodes": 40}
+    curriculum = {"gate_kind": "hold_quality/v1", "min_eval_episodes": 40}
     assert stage_artifacts.declared_stance_probes(curriculum) == ()
     stage_artifacts._run_stance_probes(
         model_id=TYRANNOSAURUS_REX,
@@ -1500,7 +1490,7 @@ def test_a_probe_value_that_is_no_number_declares_nothing_and_is_logged_at_stage
     (tmp_path / "models").mkdir()
     for name in ("robust_best_model.zip", "robust_best_model_vecnorm.pkl"):
         (tmp_path / "models" / name).write_bytes(b"pair")
-    curriculum = {"gate_kind": "stance_quality/v1", "min_eval_episodes": 40, key: value}
+    curriculum = {"gate_kind": "hold_quality/v1", "min_eval_episodes": 40, key: value}
     assert stage_artifacts.declared_stance_probes(curriculum) == ()
     with caplog.at_level(logging.WARNING):
         stage_artifacts._run_stance_probes(
@@ -1529,12 +1519,12 @@ def test_the_probe_labels_are_the_runners_and_name_the_writers_files(tmp_path, m
         stage_artifacts._run_stance_probes(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config={"curriculum_kwargs": {"gate_kind": "stance_quality/v1", **_EVERY_PROBE}},
+            stage_config={"curriculum_kwargs": {"gate_kind": "hold_quality/v1", **_EVERY_PROBE}},
             stage_dir=tmp_path,
             model_dir=tmp_path / "models",
             report=_minimal_stance_report(),
         )
-    logged = [record.getMessage() for record in caplog.records if record.getMessage().startswith("Stance probe (")]
+    logged = [record.getMessage() for record in caplog.records if record.getMessage().startswith("Hold probe (")]
     assert [message.split("(")[1].split(")")[0] for message in logged] == list(stage_artifacts.STANCE_PROBE_LABELS)
     assert tuple(run_index.PROBE_REPORTS) == stage_artifacts.STANCE_PROBE_LABELS
     # Each writer's text file is the one PROBE_REPORTS names.
@@ -1578,9 +1568,9 @@ def test_the_script_refuses_before_writing_anything(tmp_path, capsys, monkeypatc
     with pytest.raises(run_report.RunReportError, match="is a run, not a model directory: pass the run as RUN_DIR"):
         run_report.write_run_report(elsewhere, model_dir=elsewhere)
     # A directory inside a run, passed as the run: its stage directory.
-    _verdict(elsewhere / "01_stance", COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
+    _verdict(elsewhere / "01_hold", COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
     with pytest.raises(run_report.RunReportError, match="this looks like a directory inside a run: pass the run"):
-        run_report.write_run_report(elsewhere / "01_stance", model_dir=model_dir)
+        run_report.write_run_report(elsewhere / "01_hold", model_dir=model_dir)
     # A model directory inside a run: its reports/ would land in the run, whose manifest hashes every file.
     nested_model = elsewhere / "copied" / "compsognathus_longipes" / "robot"
     nested = _run(elsewhere / "copied", COMPSOGNATHUS_LONGIPES_ROBOT)
@@ -1649,7 +1639,7 @@ def test_a_report_folder_is_replaced_whole_and_kept_when_a_build_fails(tmp_path,
     logs = tmp_path / "logs"
     run_dir = _run(logs, BRACHIOSAURUS_ALTITHORAX)
     _provenance(run_dir, BRACHIOSAURUS_ALTITHORAX)
-    _verdict(run_dir / "01_stance", BRACHIOSAURUS_ALTITHORAX, 1, passed=False)
+    _verdict(run_dir / "01_hold", BRACHIOSAURUS_ALTITHORAX, 1, passed=False)
     run_before = _files(run_dir)
     assert run_report.main([str(run_dir)]) == 0
     folder = BRACHIOSAURUS_ALTITHORAX.path(logs) / "reports" / "ppo" / run_dir.name
@@ -1721,7 +1711,7 @@ def test_a_report_folder_and_its_temporaries_survive_a_lost_runtime(tmp_path, ca
     logs = tmp_path / "logs"
     run_dir = _run(logs, DIBOTHROSUCHUS_ELAPHROS)
     _provenance(run_dir, DIBOTHROSUCHUS_ELAPHROS)
-    _verdict(run_dir / "01_stance", DIBOTHROSUCHUS_ELAPHROS, 1, passed=True)
+    _verdict(run_dir / "01_hold", DIBOTHROSUCHUS_ELAPHROS, 1, passed=True)
     run_report.write_run_report(run_dir)
     folder = DIBOTHROSUCHUS_ELAPHROS.path(logs) / "reports" / "ppo" / run_dir.name
     (folder / "notes.txt").write_text("mine", encoding="utf-8")
@@ -1760,7 +1750,7 @@ def test_model_mode_keeps_going_when_one_run_fails(tmp_path, monkeypatch, capsys
     for run_id in ("20261101_000000", "20261102_000000"):
         run_dir = _run(logs, DIBOTHROSUCHUS_ELAPHROS, run_id=run_id)
         _provenance(run_dir, DIBOTHROSUCHUS_ELAPHROS)
-        _verdict(run_dir / "01_stance", DIBOTHROSUCHUS_ELAPHROS, 1, passed=True)
+        _verdict(run_dir / "01_hold", DIBOTHROSUCHUS_ELAPHROS, 1, passed=True)
     assert run_report.main(["--model-dir", str(model_dir)]) == 0
     kept = _files(model_dir / "reports" / "ppo" / "20261101_000000")
     real = run_index.build_run_index
@@ -1792,7 +1782,7 @@ def test_a_trunk_report_not_built_yet_is_named_not_linked(tmp_path, capsys):
     written = run_report.write_run_report(run_dir)
     page = written["report"].read_text(encoding="utf-8")
     not_built = "reused from ppo/trunk-run/stage1 (its report is not built yet) |"
-    assert f"| stance | — | reused (PASS) | reward_and_length/v1 | {not_built}" in page
+    assert f"| hold | — | reused (PASS) | reward_and_length/v1 | {not_built}" in page
     run_report.write_run_report(trunk)
     written = run_report.write_run_report(run_dir)
     assert "report" not in written.unchanged, "the page changed once the trunk's report was built"
@@ -1816,7 +1806,7 @@ def test_a_run_the_index_cannot_read_is_listed_as_unreadable_with_its_error(tmp_
     )
     fine = _run(logs, model_id, run_id="20261102_000000")
     _provenance(fine, model_id)
-    _verdict(fine / "01_stance", model_id, 1, passed=True)
+    _verdict(fine / "01_hold", model_id, 1, passed=True)
     real = run_index.read_gate_verdict
 
     def drive_read_error(stage_dir):
@@ -1847,8 +1837,8 @@ def test_each_record_is_read_once_and_an_index_row_reads_less(tmp_path, monkeypa
     for run_id in ("20261101_000000", "20261102_000000"):
         run_dir = _run(logs, model_id, run_id=run_id)
         _provenance(run_dir, model_id)
-        _verdict(run_dir / "01_stance", model_id, 1, passed=True)
-        (run_dir / "01_stance" / "stance_gate_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
+        _verdict(run_dir / "01_hold", model_id, 1, passed=True)
+        (run_dir / "01_hold" / "stance_gate_report.txt").write_text("GATE: PASS\n", encoding="utf-8")
         runs.append(run_dir)
     opened: list[str] = []
     real_read_text = Path.read_text
@@ -1870,12 +1860,12 @@ def test_each_record_is_read_once_and_an_index_row_reads_less(tmp_path, monkeypa
 
 def _unreadable_case(case: str, run_dir: Path, model_id: ModelId) -> str:
     """Make one record of the run at *run_dir* unreadable, missing or wrong; the warning the report gives."""
-    stage_dir = run_dir / "01_stance"
+    stage_dir = run_dir / "01_hold"
     if case == "checkpoint deleted":
         _verdict(stage_dir, model_id, 1, passed=True)
         (stage_dir / "models" / "robust_best_model.zip").unlink()
         return (
-            "01_stance/gate_verdict.json names its checkpoint 01_stance/models/robust_best_model.zip, which no longer "
+            "01_hold/gate_verdict.json names its checkpoint 01_hold/models/robust_best_model.zip, which no longer "
             "exists (the verdict is bound to that file: re-judge the stage before reusing it)"
         )
     if case == "trunk handoff gone":
@@ -1883,17 +1873,17 @@ def _unreadable_case(case: str, run_dir: Path, model_id: ModelId) -> str:
 
         _write_ancestor_record(run_dir, 1, model_id=model_id)
         (run_dir.parent / "trunk-run" / "stage1" / "models" / "best_model.zip").unlink()
-        return "ancestors/stance/ancestor.json names the trunk's model_path "
+        return "ancestors/hold/ancestor.json names the trunk's model_path "
     if case == "ancestor record corrupt":
         from .result_bundle_helpers import _write_ancestor_record
 
         record_dir, _ = _write_ancestor_record(run_dir, 1, model_id=model_id)
         (record_dir / "ancestor.json").write_text("[]", encoding="utf-8")
-        return "ancestors/stance/ancestor.json is missing or cannot be read"
+        return "ancestors/hold/ancestor.json is missing or cannot be read"
     if case == "verdict corrupt":
         _verdict(stage_dir, model_id, 1, passed=True)
         (stage_dir / "gate_verdict.json").write_text("{not json", encoding="utf-8")
-        return "01_stance/gate_verdict.json is not readable JSON: "
+        return "01_hold/gate_verdict.json is not readable JSON: "
     if case == "provenance corrupt":
         (run_dir / "provenance.json").write_text("{not json", encoding="utf-8")
         return "provenance.json cannot be read, or holds no JSON object"
@@ -1903,7 +1893,7 @@ def _unreadable_case(case: str, run_dir: Path, model_id: ModelId) -> str:
     if case == "certificate not UTF-8":
         _verdict(stage_dir, model_id, 1, passed=True)
         (stage_dir / "stance_gate_report.txt").write_bytes(b"\xff\xfeGATE: PASS")
-        return "01_stance/stance_gate_report.txt cannot be read: "
+        return "01_hold/stance_gate_report.txt cannot be read: "
     if case == "certificate a directory":
         _verdict(stage_dir, model_id, 1, passed=True)
         (stage_dir / "stance_gate_report.txt").mkdir()
@@ -1949,14 +1939,14 @@ def test_an_unreadable_or_missing_record_is_a_warning_and_the_report_is_written(
         assert [warning for warning in warnings if warning.startswith(expected)], warnings
         assert f"- {expected}" in page
     if case == "verdict corrupt":
-        assert "| stance | 01_stance | unreadable |" in page
+        assert "| hold | 01_hold | unreadable |" in page
         [warning] = [warning for warning in warnings if warning.startswith(expected)]
         assert str(run_dir) not in warning and warning.endswith(
-            "re-judge the stage, e.g. `python -m environments.shared.scripts.backfill_gate_verdict <run>/01_stance "
+            "re-judge the stage, e.g. `python -m environments.shared.scripts.backfill_gate_verdict <run>/01_hold "
             "--force` (it refuses a run whose bundle is complete)"
         )
     if case == "certificate not UTF-8":
-        assert "certificate, [01_stance/stance_gate_report.txt](<" in page and "): unreadable" in page
+        assert "certificate, [01_hold/stance_gate_report.txt](<" in page and "): unreadable" in page
     assert _files(run_dir) == before, "the run is only read"
     capsys.readouterr()
 
@@ -1972,7 +1962,7 @@ def test_the_notebook_helper_writes_the_report_and_never_raises(tmp_path, monkey
     logs = tmp_path / "logs"
     run_dir = _run(logs, model_id)
     _provenance(run_dir, model_id)
-    _verdict(run_dir / "01_stance", model_id, 1, passed=True)
+    _verdict(run_dir / "01_hold", model_id, 1, passed=True)
     before = _files(run_dir)
     namespace = _helpers_namespace(run_dir, model_id, LOG_BASE=logs)
     namespace["write_run_report_quietly"]()
@@ -1983,7 +1973,7 @@ def test_the_notebook_helper_writes_the_report_and_never_raises(tmp_path, monkey
     # Without the storage cell's LOG_BASE, with the tool refusing, and with it raising: one warning line each.
     for names, patch in (
         ({}, None),
-        ({"LOG_BASE": logs, "RUN_DIR": run_dir / "01_stance"}, None),
+        ({"LOG_BASE": logs, "RUN_DIR": run_dir / "01_hold"}, None),
         ({"LOG_BASE": logs}, RuntimeError("a library without the tool")),
     ):
         namespace = _helpers_namespace(names.pop("RUN_DIR", run_dir), model_id, **names)
@@ -2006,12 +1996,12 @@ def test_save_run_bundle_writes_the_report_after_the_bundle(tmp_path, capsys):
     logs = tmp_path / "logs"
     run_dir = _run(logs, VELOCIRAPTOR_MONGOLIENSIS)
     _provenance(run_dir, VELOCIRAPTOR_MONGOLIENSIS)
-    _verdict(run_dir / "01_stance", VELOCIRAPTOR_MONGOLIENSIS, 1, passed=True)
+    _verdict(run_dir / "01_hold", VELOCIRAPTOR_MONGOLIENSIS, 1, passed=True)
     order: list[str] = []
     namespace = _helpers_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, LOG_BASE=logs)
     real = namespace["write_run_report_quietly"]
     namespace.update(
-        TARGET_NODE=load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).resolve("stance"),
+        TARGET_NODE=load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).resolve("hold"),
         STAGE_CONFIGS={},
         ALGORITHM="ppo",
         SEED=42,
@@ -2092,16 +2082,18 @@ def test_the_storage_cell_survives_a_model_index_it_cannot_reach(tmp_path, monke
 
 # ---------------------------------------------------------------------------------------------- the Drive summary
 def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
-    from environments.shared.stage_manifest import stage_ref_from_dirname
+    from environments.shared.stage_manifest import retired_stage_dir_message, stage_ref_from_dirname
 
     model_dir = TYRANNOSAURUS_REX.path(tmp_path / "logs")
     run_dir = _run(tmp_path / "logs", TYRANNOSAURUS_REX)
     _provenance(run_dir, TYRANNOSAURUS_REX)
-    _verdict(run_dir / "01_stance", TYRANNOSAURUS_REX, 1, passed=True)
+    _verdict(run_dir / "01_hold", TYRANNOSAURUS_REX, 1, passed=True)
     run_report.write_model_reports(model_dir)
     # A report folder holding what makes a run directory a run, as a hand-copied one could.
     (model_dir / "reports" / "ppo" / run_dir.name / "collected_results.csv").write_text("stage\n1\n", encoding="utf-8")
     namespace: dict[str, Any] = {"stage_ref_from_dirname": stage_ref_from_dirname, "re": __import__("re")}
+    # The summary's imports cell: _is_run_dir explains a folder named with a retired stage id (decision D-D82 (5)).
+    namespace["retired_stage_dir_message"] = retired_stage_dir_message
     namespace["datetime"] = __import__("datetime").datetime
     exec_top_level_def(code_cell(DRIVE_SUMMARY, "def parse_run_dir_name("), "parse_sweep_dir_name", namespace)
     walker = code_cell(DRIVE_SUMMARY, "def discover_runs(")
@@ -2129,7 +2121,7 @@ def test_the_drive_summary_cell_rebuilds_every_models_reports_best_effort(tmp_pa
     for model_id in (COMPSOGNATHUS_LONGIPES_ROBOT, BRACHIOSAURUS_ALTITHORAX):
         run_dir = _run(logs, model_id)
         _provenance(run_dir, model_id)
-        _verdict(run_dir / "01_stance", model_id, 1, passed=True)
+        _verdict(run_dir / "01_hold", model_id, 1, passed=True)
     before = _files(COMPSOGNATHUS_LONGIPES_ROBOT.path(logs) / "ppo")
 
     def run_cells() -> str:

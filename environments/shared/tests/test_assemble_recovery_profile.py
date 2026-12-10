@@ -31,10 +31,10 @@ ASSEMBLER = "environments/shared/scripts/assemble_recovery_profile.py"
 #: here with its new hash, or re-measure.
 EDITED_SINCE_MEASUREMENT = {
     # Decision D-D60 added the live-command code (the tracking reward, metrics and dwell, set_direction and the
-    # independent command stream) to BaseDinoEnv; none of it runs under the recovery stage's command_mode "none",
-    # whose task fingerprint, reset stream and digests are unchanged.  Decision D-D62 added the live walk's rules
-    # (the command's forward reference and drift anchor, the stand block, the idle gate, set_command_config), each
-    # keyed on a live command: under "none" the recovery's rollouts replay byte for byte
+    # independent command stream) to BaseDinoEnv; none of it runs under the recover stage's command_mode "none",
+    # whose task fingerprint, reset stream and digests are unchanged.  Decision D-D62 added the live locomote stage's
+    # rules (the command's forward reference and drift anchor, the stand block, the idle gate, set_command_config),
+    # each keyed on a live command: under "none" the recover stage's rollouts replay byte for byte
     # (test_none_stage_rollout_golden.py) and its task_sha256 is unchanged.  2026-11-24: a comment-only edit, no
     # behavior change (the is_success comment in _step_body now says no in-training reader collects it since
     # decision D-D59).  2026-11-26: D-D64 tracking window, live-only; the none golden replays (the window is built only
@@ -48,15 +48,53 @@ EDITED_SINCE_MEASUREMENT = {
     # (_ground_geom_table, which makes the ground-geom array it is keyed on read-only) in place of its two np.isin
     # calls a substep; the table equals np.isin on every id a contact carries, so the latch is the same: the none
     # golden replays, every digest is unchanged, the --exact capture is byte-identical, and reset() is untouched.
-    "environments/shared/base_env.py": "f16f1b2ccf18ab9e9b30c426dbb52ab8b463a647b37b1062282e1b852c001d41",
+    # 2026-12-10: decision D-D82 (R2) reworded comments and docstrings (the hold, recover and locomote stages); the
+    # executable tokens are identical (tokenize compare, comments and docstrings masked).
+    "environments/shared/base_env.py": "c261ebef4f8ac139acc8a167cb8e4a40c2b2538e0a4097d49d54a79dbf2c9801",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
-    # recovery's command_mode "none" are the spawn arrays it read before (the same golden proves it).
+    # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.
     # lowbias32, hash_uniform01, push_schedule and external_push_force return the same bytes and dtypes as before
-    # the edit, the recovery profiles still re-assemble (--check) and the digest snapshot is current.
-    "environments/shared/perturbation.py": "2e9a4622ac247ed6cdcee36f95405bd257f6705cbbf062f430f9987d9fe1f81c",
+    # the edit, the recovery profiles still re-assemble (--check) and the digest snapshot is current.  2026-12-10:
+    # decision D-D82 (R2) reworded the module docstring (the recover stage); executable tokens identical.
+    "environments/shared/perturbation.py": "d0fb4906339187c7b9b5a7a3bc4463b2bc987a87cdc268609cfebf07b54e3b73",
+    # 2026-12-10, decision D-D82 (R2): the stage ids it names are the same stages under their new ids.  It selects
+    # the models whose manifest declares a "recover" stage (was "recovery": the same two Compsognathus models) and
+    # builds the measured env from the "hold" stage's [env] (was "stance": the config it records and the two
+    # load_stage_config calls), which is identical after the move (hold.toml below), so the measured task is
+    # unchanged and both profiles re-assemble (--check).  Its refusal text ("has no recover stage") and the two
+    # limitation notes it writes into a new measurement read hold and recover now; the committed measurements keep
+    # their recorded text.  Comments and docstrings reworded.
+    "environments/shared/scripts/calibrate_recovery.py": "26b0ca8788ada9d844ee8347b0d11e200241d8ee926255b9547f95258afb5faf",
+    # 2026-12-10, decision D-D82 (R2): RECOVERY_GATE_KIND "recovery_quality/v1" -> "recover_quality/v1", the same gate
+    # under its new name (criteria and thresholds unchanged); docstrings reworded.  The kind names the judge, not the
+    # measured task; the profiles' capability_spec.gate_kind moved with the D-D82 restamp.
+    "environments/shared/curriculum/recovery_gate.py": "87a7d6ec4db3dbd4d8ab7e44f15ae8103792a32eff61b1456db3ac063208c768",
+    # 2026-12-10, decision D-D82 (R2): comments and docstrings only; executable tokens identical.
+    "environments/shared/recovery_evaluation.py": "befc14f7e0a9b23fcf86ed46588e27c97f1f4cc116929f4b7280ad5f6ee0c504",
+    # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
+    # wording); executable tokens identical.
+    "environments/compsognathus_longipes/anatomical/env.py": "7e1326c0f9476aaf35b479b6e657b33dff025a41846a8c7842bacb41a32edde0",
+    # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
+    # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
+    # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are
+    # identical, so the measured task is unchanged.  Comments reworded.
+    "configs/compsognathus_longipes/anatomical/hold.toml": "9c4da34d71082cd0f2608383bdfb6afe62c4fc7a0ca74648f551cb0ea56ac74a",
+    "configs/compsognathus_longipes/robot/hold.toml": "aa6f444350fdc5e5ea2c7f11036a1dc96c7fcbba8308f768738e812713e5e81b",
+}
+#: Recorded sources decision D-D82 (R2) moved, from the path the measurement hashed to the path the same file has
+#: now (pinned in EDITED_SINCE_MEASUREMENT under its new path).
+RENAMED_SINCE_MEASUREMENT = {
+    "configs/compsognathus_longipes/anatomical/stance.toml": "configs/compsognathus_longipes/anatomical/hold.toml",
+    "configs/compsognathus_longipes/robot/stance.toml": "configs/compsognathus_longipes/robot/hold.toml",
+}
+#: The task digests the committed profiles recorded before decision D-D82 (R2) restamped them: the recover stage id
+#: (``recovery`` until then) enters the recover task fingerprint, so the digest moved with the task unchanged.
+PRE_RENAME_TASK_SHA256 = {
+    ANATOMICAL: "sha256:67cdf03c33e2d0573fae38182fe97eb8571ff89277e7fb0f5b78a8476246a7bc",
+    ROBOT: "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
 }
 
 
@@ -66,6 +104,25 @@ def _committed(model_id: ModelId) -> tuple[str, dict, bytes]:
     profile = json.loads(text)
     raw = tool.read_measurement(REPOSITORY_ROOT / profile["provenance"]["measurement_artifact"])
     return text, profile, raw
+
+
+def _without_history(profile: dict) -> str:
+    """The on-disk form of *profile* less its ``restamp_history``: what an assembly writes (only a restamp writes
+    the history, and ``--check`` carries it over)."""
+    return tool.render_profile({key: value for key, value in profile.items() if key != "restamp_history"})
+
+
+def _assert_drift_is_explained(drifted: list[str]) -> None:
+    """Each recorded source that differs from the tree is an explained edit at its pinned sha256 (a moved one at its
+    new path, and gone from its old one)."""
+    for source in drifted:
+        current = RENAMED_SINCE_MEASUREMENT.get(source, source)
+        if current != source:
+            assert not (REPOSITORY_ROOT / source).exists(), f"{source} is listed as moved but is still there"
+        assert current in EDITED_SINCE_MEASUREMENT, drifted
+        assert (
+            hashlib.sha256((REPOSITORY_ROOT / current).read_bytes()).hexdigest() == EDITED_SINCE_MEASUREMENT[current]
+        ), f"{current} changed since its edit was explained; re-explain it in EDITED_SINCE_MEASUREMENT or re-measure"
 
 
 def test_the_committed_profiles_are_the_two_compsognathus_longipes_models():
@@ -81,8 +138,13 @@ def test_each_committed_profile_reassembles_byte_for_byte(model_id):
         measurement_artifact=profile["provenance"]["measurement_artifact"],
         calibration_id=profile["calibration_id"],
     )
-    assert tool.render_profile(assembled) == text
-    assert "restamp_history" not in profile
+    # Decision D-D82 (R2) restamped each profile once, not re-measured: the re-assembly is the committed profile
+    # less its restamp_history, and with the history carried over (as --check does) it is the committed bytes.
+    assert tool.render_profile(assembled) == _without_history(profile)
+    assert tool.render_profile({**assembled, "restamp_history": profile["restamp_history"]}) == text
+    (restamp,) = profile["restamp_history"]
+    assert restamp["reason"].startswith("D-D82 (R2)")
+    assert restamp["previous_task_sha256"] == PRE_RENAME_TASK_SHA256[model_id] != profile["task_sha256"]
 
 
 def test_the_check_cli_passes_on_the_committed_profiles(capsys):
@@ -128,16 +190,12 @@ def test_assembling_writes_the_artifact_and_the_profile(tmp_path):
         configs_root=configs,
         repository_root=repository,
     )
-    assert path == tool.profile_path(ROBOT, configs) and path.read_text(encoding="utf-8") == text
+    assert path == tool.profile_path(ROBOT, configs) and path.read_text(encoding="utf-8") == _without_history(profile)
     assert written == repository / profile["provenance"]["measurement_artifact"]
     compressed = written.read_bytes()
     assert gzip.decompress(compressed) == raw and compressed[4:8] == b"\0\0\0\0"  # gzip mtime 0
     # The committed measurement's recorded sources are this tree's, but for the explained edits.
-    assert set(drifted) <= set(EDITED_SINCE_MEASUREMENT), drifted
-    for source in drifted:
-        assert (
-            hashlib.sha256((REPOSITORY_ROOT / source).read_bytes()).hexdigest() == EDITED_SINCE_MEASUREMENT[source]
-        ), f"{source} changed since its edit was explained; re-explain it in EDITED_SINCE_MEASUREMENT or re-measure"
+    _assert_drift_is_explained(drifted)
     # The same measurement again is a no-op on the artifact; another measurement under its name is refused.
     tool.write_recovery_profile(
         ROBOT, measurement, artifact=artifact, calibration_id="x", configs_root=configs, repository_root=repository
@@ -173,7 +231,7 @@ def test_the_cli_assembles_from_the_committed_artifact_in_place(tmp_path, capsys
         str(tmp_path),
     ]
     assert tool.main(argv) == 0
-    assert tool.profile_path(ANATOMICAL, tmp_path).read_text(encoding="utf-8") == text
+    assert tool.profile_path(ANATOMICAL, tmp_path).read_text(encoding="utf-8") == _without_history(profile)
     assert artifact.read_bytes() == before
     assert capsys.readouterr().out.startswith("Wrote ")
 
@@ -233,13 +291,25 @@ def test_a_selection_the_recovery_stage_does_not_run_is_refused(monkeypatch):
         return {**loaded, "env_kwargs": {**loaded["env_kwargs"], "perturbation_capture_velocity_multiple": 1.5}}
 
     monkeypatch.setattr(config, "load_stage_config", moved)
-    with pytest.raises(tool.AssemblyError, match=r"multiple is 1.5; the measurement selected 1.2 \(set it in recovery"):
+    with pytest.raises(tool.AssemblyError) as excinfo:
         tool.assemble_recovery_profile(
             ROBOT,
             raw,
             measurement_artifact=profile["provenance"]["measurement_artifact"],
             calibration_id=profile["calibration_id"],
         )
+    assert str(excinfo.value) == (
+        "the recover stage's perturbation_capture_velocity_multiple is 1.5; the measurement selected 1.2 "
+        "(set it in recover.toml first)"
+    )
+
+
+@pytest.mark.parametrize("model_id", PROFILED, ids=str)
+def test_each_measurements_drifted_sources_are_explained(model_id):
+    """Both measurements, not only the robot's that the assembly test writes: the anatomical one also records its
+    own env module, and each records its own stage config."""
+    _, _, raw = _committed(model_id)
+    _assert_drift_is_explained(tool.drifted_sources(json.loads(raw)))
 
 
 @pytest.mark.parametrize("model_id", PROFILED, ids=str)

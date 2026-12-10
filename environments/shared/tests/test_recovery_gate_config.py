@@ -1,7 +1,7 @@
-"""The T-Rex recovery stage's FROZEN gate declaration (plan P5, 2026-08-28).
+"""The T-Rex recover stage's FROZEN gate declaration (plan P5, 2026-08-28).
 
-``configs/tyrannosaurus_rex/anatomical/recovery.toml`` stopped being a non-advancing pilot on
-2026-08-28: its ``[curriculum]`` block declares ``recovery_quality/v1`` with
+``configs/tyrannosaurus_rex/anatomical/recover.toml`` stopped being a non-advancing pilot on
+2026-08-28: its ``[curriculum]`` block declares ``recover_quality/v1`` with
 thresholds taken from measurement, not from aspiration.  This module pins
 that declaration in three ways, because each is a different failure:
 
@@ -55,7 +55,7 @@ from environments.shared.curriculum.recovery_gate import (
 )
 from environments.shared.model_id import ModelId
 
-RECOVERY_CONFIG = Path("configs/tyrannosaurus_rex/anatomical/recovery.toml")
+RECOVERY_CONFIG = Path("configs/tyrannosaurus_rex/anatomical/recover.toml")
 
 #: The §9.1 training-schedule panels, as their counts.  Every bound this
 #: module checks is recomputed from these rather than quoted, so the frozen
@@ -69,7 +69,7 @@ STATUE_SUCCESSES = 0
 @pytest.fixture(scope="module")
 def curriculum() -> dict[str, Any]:
     """The committed ``[curriculum]`` block, read the way a stage reads it."""
-    loaded = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "recovery")
+    loaded = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "recover")
     block: dict[str, Any] = dict(loaded["curriculum_kwargs"])
     # The loader is the path that matters, but the raw TOML is what a reviewer
     # edits; a divergence between them would make every pin below vacuous.
@@ -91,7 +91,7 @@ def _paired_differences_against_the_statue(policy_successes: int) -> tuple[float
 
 class TestFrozenDeclaration:
     def test_the_config_declares_the_recovery_gate_at_this_schema_version(self, curriculum: dict[str, Any]) -> None:
-        assert curriculum["gate_kind"] == RECOVERY_GATE_KIND == "recovery_quality/v1"
+        assert curriculum["gate_kind"] == RECOVERY_GATE_KIND == "recover_quality/v1"
         assert curriculum["gate_schema_version"] == GATE_SCHEMA_VERSION
 
     def test_it_validates_as_that_kind_with_advancement_enabled(self, curriculum: dict[str, Any]) -> None:
@@ -101,22 +101,22 @@ class TestFrozenDeclaration:
         declaration raises here, and so does a declared kind missing any of
         its required threshold fields.
         """
-        assert validate_gate_config("recovery", curriculum) == RECOVERY_GATE_KIND
+        assert validate_gate_config("recover", curriculum) == RECOVERY_GATE_KIND
         # A single-stage pilot of the same config stays legal, and resolves to
         # the same kind rather than degrading to a non-advancing placeholder.
-        assert validate_gate_config("recovery", curriculum, advancement_enabled=False) == RECOVERY_GATE_KIND
+        assert validate_gate_config("recover", curriculum, advancement_enabled=False) == RECOVERY_GATE_KIND
 
     def test_the_recovery_gate_is_the_only_frozen_null_kind(self) -> None:
         """The kinds whose null resolution is frozen before training and rolled after: the
         notebook's chain loop keys its freeze-then-roll flow on this set, not on a stage id, so it
-        must be a subset of the declared kinds and, today, exactly the recovery gate."""
+        must be a subset of the declared kinds and, today, exactly the recover gate."""
         from environments.shared.curriculum import FROZEN_NULL_GATE_KINDS as exported
         from environments.shared.curriculum.gate_schema import FROZEN_NULL_GATE_KINDS
 
         assert FROZEN_NULL_GATE_KINDS is exported
         assert isinstance(FROZEN_NULL_GATE_KINDS, frozenset)
         assert FROZEN_NULL_GATE_KINDS <= frozenset(GATE_KINDS)
-        assert FROZEN_NULL_GATE_KINDS == frozenset({RECOVERY_GATE_KIND}) == {"recovery_quality/v1"}
+        assert FROZEN_NULL_GATE_KINDS == frozenset({RECOVERY_GATE_KIND}) == {"recover_quality/v1"}
 
     def test_no_threshold_belongs_to_a_different_gate_kind(self, curriculum: dict[str, Any]) -> None:
         """A leftover field from another kind implies a gate nobody enforces."""
@@ -125,7 +125,7 @@ class TestFrozenDeclaration:
 
     def test_certification_seeds_is_a_publication_key_not_a_threshold(self, curriculum: dict[str, Any]) -> None:
         """Plan §4.5 / decision D-B9: accepted beside the frozen gate, never in its threshold set or its
-        digest, and not declared by the committed recovery block (default 1)."""
+        digest, and not declared by the committed recover block (default 1)."""
         from environments.shared.curriculum.gate_schema import (
             declared_certification_seeds,
             gate_config_sha256,
@@ -133,14 +133,14 @@ class TestFrozenDeclaration:
         )
 
         assert "certification_seeds" not in curriculum
-        assert declared_certification_seeds(curriculum, stage="recovery") == 1
+        assert declared_certification_seeds(curriculum, stage="recover") == 1
         with_bar = {**curriculum, "certification_seeds": 2}
-        assert validate_gate_config("recovery", with_bar) == RECOVERY_GATE_KIND
+        assert validate_gate_config("recover", with_bar) == RECOVERY_GATE_KIND
         assert "certification_seeds" not in GATE_KINDS[RECOVERY_GATE_KIND]
         assert "certification_seeds" not in gate_config_view(with_bar)["thresholds"]
         assert gate_config_sha256(gate_config_view(with_bar)) == gate_config_sha256(gate_config_view(curriculum))
         with pytest.raises(GateSchemaError, match="certification_seeds must be a positive integer"):
-            validate_gate_config("recovery", {**curriculum, "certification_seeds": 0})
+            validate_gate_config("recover", {**curriculum, "certification_seeds": 0})
 
     @pytest.mark.parametrize(
         "field",
@@ -158,7 +158,7 @@ class TestFrozenDeclaration:
         """
         stripped = {key: value for key, value in curriculum.items() if key != field}
         with pytest.raises(GateSchemaError, match="missing required"):
-            validate_gate_config("recovery", stripped)
+            validate_gate_config("recover", stripped)
 
     def test_no_reward_rail_is_declared(self, curriculum: dict[str, Any]) -> None:
         """``min_avg_reward`` is allowed by the kind and deliberately absent.
@@ -167,8 +167,8 @@ class TestFrozenDeclaration:
         capability spec records none, so declaring one would gate on a number
         nobody measured.  The discarded-return failure mode a rail catches is
         covered by the collapse backstop, which is anchored to the pushed
-        statue (1730.6 on physics r12, 1613.2 on physics r11, 1609.1 on physics r10 under the r10 LTSB stance terms, the stance-landing decision of 2026-11-06;
-        1429.1 on physics r10 before them; 1329.1 on physics r8 with the D-D27 stance terms, kept on r9,
+        statue (1730.6 on physics r12, 1613.2 on physics r11, 1609.1 on physics r10 under the r10 LTSB hold terms, the stance-landing decision of 2026-11-06;
+        1429.1 on physics r10 before them; 1329.1 on physics r8 with the D-D27 hold terms, kept on r9,
         1337.5 under the r8 task; 974.7 on r7, first-runs record §3/§6.5).
         """
         assert "min_avg_reward" not in curriculum

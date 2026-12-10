@@ -2,7 +2,7 @@
 
 ``task_fingerprint.stage_task_fingerprint`` is how every site derives a
 stage's task digest: ``train_base.train`` and ``train_curriculum``,
-``ancestors.select_trunk``, the recovery freeze, the widen tool, the recovery
+``ancestors.select_trunk``, the recover-gate freeze, the widen tool, the recovery
 calibration and its restamp script, and the SB3 notebook's chain loop.  These
 tests hold it to the committed digests (the golden snapshot and both recovery
 profiles) in every form a caller uses, keep ``FINGERPRINT_BACKEND`` defined
@@ -144,10 +144,10 @@ def test_every_form_of_the_helper_is_the_committed_digest(model_id, stage_id):
         backend="stable-baselines3",
         env_kwargs=env_kwargs,
         plant_identity=identity.to_dict(),
-        # The walk's live command (decision D-D62) is a section of its task; "none" stages derive none.
+        # The locomote stage's live command (decision D-D62) is a section of its task; "none" stages derive none.
         command_manifest=task_fingerprint.stage_command_manifest(model_id, env_kwargs),
     )
-    assert (derived.get("command") is not None) == (stage_id == "locomotion")
+    assert (derived.get("command") is not None) == (stage_id == "locomote")
     assert by_id == by_reference == in_memory == as_mapping == derived
     assert derived["task_sha256"] == GOLDEN_TASKS[(model_id, stage_id)]
     assert derived["stage"] == reference and derived["backend"] == task_fingerprint.FINGERPRINT_BACKEND
@@ -166,9 +166,9 @@ def test_the_measured_recovery_env_gives_each_committed_profile_digest(model_id)
     )
     measured = profile["recovery_env_kwargs"]
     helper = task_fingerprint.stage_task_fingerprint
-    assert helper(model_id, "recovery", env_kwargs=measured)["task_sha256"] == profile["task_sha256"]
+    assert helper(model_id, "recover", env_kwargs=measured)["task_sha256"] == profile["task_sha256"]
     assert (
-        helper(model_id, "recovery", env_kwargs=measured, plant_identity=profile["plant_identity"])["task_sha256"]
+        helper(model_id, "recover", env_kwargs=measured, plant_identity=profile["plant_identity"])["task_sha256"]
         == profile["task_sha256"]
     )
 
@@ -187,12 +187,12 @@ def test_the_helper_hands_the_derivation_exactly_its_five_inputs(monkeypatch):
     identity = {"physics_sha256": "sha256:plant"}
     assert task_fingerprint.stage_task_fingerprint(
         ModelId("tyrannosaurus_rex", "anatomical"),
-        "stance",
+        "hold",
         stage_config={"env_kwargs": {"push_prob": 0.25}},
         plant_identity=identity,
     ) == {"task_sha256": "sha256:derived"}
     task_fingerprint.stage_task_fingerprint(
-        ModelId("tyrannosaurus_rex", "anatomical"), "recovery", env_kwargs={"a": 1}, plant_identity=identity
+        ModelId("tyrannosaurus_rex", "anatomical"), "recover", env_kwargs={"a": 1}, plant_identity=identity
     )
     task_fingerprint.stage_task_fingerprint(
         ModelId("tyrannosaurus_rex", "anatomical"), 1, stage_config={"name": "no env block"}, plant_identity=identity
@@ -207,7 +207,7 @@ def test_the_helper_hands_the_derivation_exactly_its_five_inputs(monkeypatch):
         },
         {
             "model_id": ModelId("tyrannosaurus_rex", "anatomical"),
-            "stage": "recovery",
+            "stage": "recover",
             "backend": "stable-baselines3",
             "env_kwargs": {"a": 1},
             "plant_identity": identity,
@@ -241,21 +241,21 @@ def test_the_helper_derives_the_command_section_from_the_env_block(monkeypatch):
     config = DirectionCommandConfig(cruise_speed=0.5)
     manifest = DirectionCommandController(config).manifest()
     live = {"command_mode": "heading_and_speed", "command_config": config}
-    task_fingerprint.stage_task_fingerprint(model_id, "stance", env_kwargs={}, plant_identity=identity)
-    task_fingerprint.stage_task_fingerprint(model_id, "locomotion", env_kwargs=live, plant_identity=identity)
+    task_fingerprint.stage_task_fingerprint(model_id, "hold", env_kwargs={}, plant_identity=identity)
+    task_fingerprint.stage_task_fingerprint(model_id, "locomote", env_kwargs=live, plant_identity=identity)
     task_fingerprint.stage_task_fingerprint(
-        model_id, "locomotion", env_kwargs=live, plant_identity=identity, command_manifest=manifest
+        model_id, "locomote", env_kwargs=live, plant_identity=identity, command_manifest=manifest
     )
     assert "command_manifest" not in derived[0] and len(derived[0]) == 5
     assert derived[1]["command_manifest"] == manifest and derived[2] == derived[1]
     with pytest.raises(task_fingerprint.TaskFingerprintError, match="command_mode is 'none'"):
         task_fingerprint.stage_task_fingerprint(
-            model_id, "stance", env_kwargs={}, plant_identity=identity, command_manifest=manifest
+            model_id, "hold", env_kwargs={}, plant_identity=identity, command_manifest=manifest
         )
     other = DirectionCommandController(DirectionCommandConfig(cruise_speed=0.75)).manifest()
     with pytest.raises(task_fingerprint.TaskFingerprintError, match="controller manifest"):
         task_fingerprint.stage_task_fingerprint(
-            model_id, "locomotion", env_kwargs=live, plant_identity=identity, command_manifest=other
+            model_id, "locomote", env_kwargs=live, plant_identity=identity, command_manifest=other
         )
     assert len(derived) == 3
 
@@ -270,24 +270,22 @@ def test_a_live_stage_is_derived_with_its_manifest_and_refused_without_a_config(
     model_id = ModelId("tyrannosaurus_rex", "anatomical")
     config = DirectionCommandConfig(cruise_speed=0.5, speed_range=(0.25, 0.5), stop_probability=0.2)
     manifest = DirectionCommandController(config).manifest()
-    env = {**load_stage_config(model_id, "locomotion")["env_kwargs"], "command_mode": "heading_and_speed"}
+    env = {**load_stage_config(model_id, "locomote")["env_kwargs"], "command_mode": "heading_and_speed"}
     live = task_fingerprint.stage_task_fingerprint(
-        model_id, "locomotion", env_kwargs={**env, "command_config": config}, command_manifest=manifest
+        model_id, "locomote", env_kwargs={**env, "command_config": config}, command_manifest=manifest
     )
     assert live["command"] == json.loads(json.dumps(manifest)) and live["env"]["command_mode"] == "heading_and_speed"
     assert live == task_fingerprint.stage_task_fingerprint(
-        model_id, "locomotion", env_kwargs={**env, "command_config": config}
+        model_id, "locomote", env_kwargs={**env, "command_config": config}
     )
-    assert live["task_sha256"] != task_fingerprint.stage_task_fingerprint(model_id, "locomotion")["task_sha256"]
+    assert live["task_sha256"] != task_fingerprint.stage_task_fingerprint(model_id, "locomote")["task_sha256"]
     for missing in (None, "cruise_speed = 0.5"):
         with pytest.raises(task_fingerprint.TaskFingerprintError, match="needs a command_config"):
-            task_fingerprint.stage_task_fingerprint(
-                model_id, "locomotion", env_kwargs={**env, "command_config": missing}
-            )
+            task_fingerprint.stage_task_fingerprint(model_id, "locomote", env_kwargs={**env, "command_config": missing})
     with pytest.raises(task_fingerprint.TaskFingerprintError, match="exactly when command_mode is not 'none'"):
         task_fingerprint.compute_task_fingerprint(
             model_id=model_id,
-            stage="locomotion",
+            stage="locomote",
             backend=task_fingerprint.FINGERPRINT_BACKEND,
             env_kwargs={**env, "command_config": config},
             plant_identity=None,
@@ -305,7 +303,7 @@ def test_a_stage_config_and_a_measured_env_together_are_refused(monkeypatch):
     with pytest.raises(TypeError, match="stage_config or env_kwargs, not both"):
         task_fingerprint.stage_task_fingerprint(
             ModelId("tyrannosaurus_rex", "anatomical"),
-            "recovery",
+            "recover",
             stage_config={"env_kwargs": {}},
             env_kwargs={},
             plant_identity={},
@@ -324,13 +322,10 @@ def test_a_stage_the_manifest_does_not_name_is_refused_not_hashed(stage):
         )
 
 
-def test_a_parent_recorded_under_a_retired_stage_id_names_its_replacement(monkeypatch):
+def test_a_parent_recorded_under_a_retired_stage_id_names_its_replacement():
     """Decision D-D82 (5) and (6): a parent whose fingerprint records a stage id renamed since is refused naming the
-    id in use, not told to load "that parent's checkpoint", which no reader takes under the new id.  Synthetic
-    names: no committed id moves."""
-    from environments.shared import stage_manifest
-
-    monkeypatch.setitem(stage_manifest.RETIRED_STAGE_IDS, "old_recovery", ("recovery", "D-T1"))
+    id in use, not told to load "that parent's checkpoint", which no reader takes under the new id.  The real
+    D-D82 entry: ``recovery``, the recover stage's id before the rename."""
     model_id = ModelId("tyrannosaurus_rex", "anatomical")
 
     def check(stage: str) -> None:
@@ -343,10 +338,10 @@ def test_a_parent_recorded_under_a_retired_stage_id_names_its_replacement(monkey
         )
 
     with pytest.raises(task_fingerprint.TaskFingerprintError) as refused:
-        check("old_recovery")
+        check("recovery")
     assert str(refused.value) == (
-        f"parent.zip records {model_id} stage 'old_recovery': 'old_recovery' was renamed to 'recovery' "
-        "(decision D-T1); use 'recovery'; results saved under a retired stage id are not migrated"
+        f"parent.zip records {model_id} stage 'recovery': 'recovery' was renamed to 'recover' "
+        "(decision D-D82); use 'recover'; results saved under a retired stage id are not migrated"
     )
     # A recorded stage that is no retired id keeps today's text.
     with pytest.raises(task_fingerprint.TaskFingerprintError, match="Load that parent's checkpoint") as refused:

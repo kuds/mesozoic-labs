@@ -130,7 +130,7 @@ class TestCalibratedSafeSetIsSingleSourced:
     """One definition of "calibrated", imported everywhere it is used."""
 
     def test_measured_values(self):
-        # First-runs record §4.1 (quiet certified stance's p99.9 x 1.5) and
+        # First-runs record §4.1 (quiet certified hold's p99.9 x 1.5) and
         # the measured settled median pelvis height.
         assert CALIBRATED_POSTURE_ONLY == {
             "height_error_max_m": 0.0168,
@@ -164,11 +164,11 @@ class TestCalibratedSafeSetIsSingleSourced:
     def test_the_hand_harness_magnitude_rows_push_their_newtons_on_the_current_plant(self):
         """§6.1's 120 N and 210 N rows are converted to multiples on the plant the env builds, so a physics
         revision that moves the derived push cannot move them (on r12 the old fixed multiples pushed about 115.8 N
-        and 203.0 N); the training and timing rows keep the recovery stage's multiple."""
+        and 203.0 N); the training and timing rows keep the recover stage's multiple."""
         assert offdist.MAGNITUDE_TARGETS_N == {"mag120": 120.0, "mag210": 210.0}
         assert set(offdist.SCHEDULES) == {"on", "timing", *offdist.MAGNITUDE_TARGETS_N}
         stage = float(
-            load_stage_config(TYRANNOSAURUS_REX, "recovery")["env_kwargs"]["perturbation_capture_velocity_multiple"]
+            load_stage_config(TYRANNOSAURUS_REX, "recover")["env_kwargs"]["perturbation_capture_velocity_multiple"]
         )
         for schedule in offdist.SCHEDULES:
             env = offdist.build_env(schedule, model_id=TYRANNOSAURUS_REX)
@@ -182,7 +182,7 @@ class TestCalibratedSafeSetIsSingleSourced:
                 env.close()
 
     def test_the_support_clause_is_vacuous_under_the_calibrated_set(self, monkeypatch):
-        """§4.2: certified stance itself reads 0.0 N, so support cannot gate.
+        """§4.2: certified hold itself reads 0.0 N, so support cannot gate.
 
         ``min_foot_force_n = 0.0`` expresses "posture-only" without changing
         the predicate's shape: the support clause still runs, and still
@@ -243,8 +243,8 @@ class TestNumpyForwardPass:
 
 @pytest.fixture(scope="module")
 def frozen(tmp_path_factory):
-    """One real freeze of the T-Rex recovery stage, at a rehearsal panel size."""
-    stage_dir = tmp_path_factory.mktemp("recovery_stage")
+    """One real freeze of the T-Rex recover stage, at a rehearsal panel size."""
+    stage_dir = tmp_path_factory.mktemp("recover_stage")
     return producer.freeze_recovery_gate(stage_dir, episodes=2, seed=3042, model_id=TYRANNOSAURUS_REX)
 
 
@@ -264,7 +264,7 @@ class TestProducer:
             min_eval_episodes=40,
             min_paired_success_delta_lcb=0.20,
         )
-        assert loaded["capability_spec"]["gate_kind"] == "recovery_quality/v1"
+        assert loaded["capability_spec"]["gate_kind"] == "recover_quality/v1"
         assert loaded["decision_procedure"]["panel_seed_start"] == 3042
 
     def test_the_null_manifest_is_the_statue_under_the_calibrated_judge(self, frozen):
@@ -297,7 +297,7 @@ class TestProducer:
     def test_the_frozen_task_is_the_stage_fingerprint(self, frozen):
         assert (
             frozen.resolution["task_sha256"]
-            == producer.stage_task_fingerprint(TYRANNOSAURUS_REX, "recovery")["task_sha256"]
+            == producer.stage_task_fingerprint(TYRANNOSAURUS_REX, "recover")["task_sha256"]
         )
 
     def test_half_a_brace_configuration_is_refused(self, tmp_path):
@@ -345,13 +345,13 @@ class TestHistoricalBraceNull:
             tmp_path,
             episodes=2,
             seed=3042,
-            policy_zip="stance.zip",
-            vecnorm="stance_vecnorm.pkl",
+            policy_zip="hold.zip",
+            vecnorm="hold_vecnorm.pkl",
             model_id=TYRANNOSAURUS_REX,
         )
 
         [(args, kwargs)] = calls
-        assert args == ("stance.zip", "stance_vecnorm.pkl")
+        assert args == ("hold.zip", "hold_vecnorm.pkl")
         # The brace is the library's post-settle mean of THIS checkpoint.
         assert braced == policies
         # And the brace null the producer rolls is that controller, not the checkpoint or the statue.

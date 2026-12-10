@@ -1,4 +1,4 @@
-"""The six-heading stance certificate on a real plant: roll, write, read back, judge (decision D-D32).
+"""The six-heading hold certificate on a real plant: roll, write, read back, judge (decision D-D32).
 
 Short grids -- two seeds at each of the six headings, 150-step episodes --
 through ``build_stance_heading_report`` exactly as the post-stage pipeline
@@ -9,7 +9,7 @@ the whole-scene turn, the floor-truth recorder and the verdict are real:
 * every heading is rolled with its own statue panel, and the turned statue
   repeats the unturned one to solver tolerance on both certified species
   (every plant declares the elliptic friction cone);
-* the 0 degree cell is the ``stance_quality/v2`` panel bit for bit;
+* the 0 degree cell is the ``hold_quality/v2`` panel bit for bit;
 * the certificate records everything the judge binds, round-trips through
   its JSON and its grid CSV exactly, and the judge and publication admit it;
 * a rollout that raises at one heading leaves no certificate and no
@@ -344,7 +344,7 @@ def test_a_rollout_that_raises_at_one_heading_writes_no_certificate_and_the_stag
     passed, failures = evaluate_stage_gate(
         config["curriculum_kwargs"], {"best_model_reward": 1e9}, stage=1, stance_report=report, stage_dir=tmp_path
     )
-    assert passed is False and "never falls back to the yaw-zero stance_quality/v2 panel" in failures[0]
+    assert passed is False and "never falls back to the yaw-zero hold_quality/v2 panel" in failures[0]
 
 
 def test_a_stage_with_commands_pushes_or_terrain_is_refused_before_anything_is_rolled(monkeypatch):
@@ -367,7 +367,7 @@ def test_a_non_probe_v1_or_v2_build_of_a_heading_stage_is_refused(monkeypatch):
     config = _stage_config()
     with pytest.raises(ValueError, match="build it with build_stance_heading_report"):
         stance_report.build_stance_gate_report(MODEL_ID, 1, stage_config=config, zero_action=True)
-    with pytest.raises(ValueError, match="not 'stance_quality_heading/v1'"):
+    with pytest.raises(ValueError, match="not 'hold_quality_heading/v1'"):
         stance_report.build_stance_heading_report(
             MODEL_ID, 1, stage_config=_stage_config(gate_kind=STANCE_GATE_V2_KIND), zero_action=True
         )
@@ -375,7 +375,7 @@ def test_a_non_probe_v1_or_v2_build_of_a_heading_stage_is_refused(monkeypatch):
     probe = stance_report.build_stance_gate_report(
         MODEL_ID, 1, stage_config=config, zero_action=True, episodes=1, spawn_yaw=stance_report.SpawnYaw(90.0, True)
     )
-    assert probe["scored_gate_kind"] == "stance_quality/v1" and stance_report.probe_stem(probe) is not None
+    assert probe["scored_gate_kind"] == "hold_quality/v1" and stance_report.probe_stem(probe) is not None
 
 
 def test_the_turn_text_cites_the_elliptic_cone():
@@ -383,7 +383,7 @@ def test_the_turn_text_cites_the_elliptic_cone():
     doc = " ".join((stance_report.SpawnYaw.__doc__ or "").split())
     assert 'cone="elliptic"' in doc and "D-D29" in doc and "D-D30" in doc
     assert "changes nothing physical -- the floor is level and isotropic" not in doc
-    assert "stance_quality_heading/v1" in doc and "makes this probe a gate check" not in doc
+    assert "hold_quality_heading/v1" in doc and "makes this probe a gate check" not in doc
     from .test_stance_heading_probe import STANDS, _sweeps
 
     # The observation half (D-D31): the T-Rex from r14 and the anatomical Compsognathus from r4 observe no world
@@ -398,7 +398,7 @@ def test_the_turn_text_cites_the_elliptic_cone():
     assert "The Velociraptor and the Compsognathus robot still observe" not in doc
     assert "only the world-frame observation differs" not in doc
     text, payload = stance_report.render_heading_probe(*_sweeps(STANDS), probe_episodes=8)
-    assert "elliptic friction cone" in payload["note"] and "stance_quality_heading/v1" in payload["note"]
+    assert "elliptic friction cone" in payload["note"] and "hold_quality_heading/v1" in payload["note"]
     assert "the six-heading certificate, D-D32" in text and "not a gate result" in text
     assert "every model observes no world heading (the heading-free schemas)" in payload["note"]
     assert "only the world-frame" not in payload["note"] and "the Velociraptor's and" not in payload["note"]

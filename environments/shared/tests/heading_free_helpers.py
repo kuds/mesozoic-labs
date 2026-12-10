@@ -127,7 +127,7 @@ PolicyFactory = Callable[[Any, int], Callable[[np.ndarray], np.ndarray]]
 
 
 def stance_env(model_id: ModelId) -> Any:
-    return HEADING_FREE_ENVS[model_id](**load_stage_config(model_id, "stance")["env_kwargs"])
+    return HEADING_FREE_ENVS[model_id](**load_stage_config(model_id, "hold")["env_kwargs"])
 
 
 def zero_policy(env: Any, observation_dim: int) -> Callable[[np.ndarray], np.ndarray]:

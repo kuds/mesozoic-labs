@@ -478,17 +478,17 @@ def test_preparation_requires_the_recipe_task_fingerprint(parent, fingerprint):
         )
 
 
-@pytest.mark.parametrize("task", ["locomotion", "stage_id"])
+@pytest.mark.parametrize("task", ["locomote", "stage_id"])
 def test_preparation_refuses_a_task_a_manifest_node_could_resume(parent, task):
     """D-D9 under the canonical stamps: a stage id stamped on a behavior artifact would let canonical train_base
     resume or warm-start from it, so preparation refuses one before loading anything (the recipe env's stage never
-    is one): the canonical locomotion task's own fingerprint, and a stage-id string."""
+    is one): the canonical locomote task's own fingerprint, and a stage-id string."""
     from environments.shared.task_fingerprint import stage_task_fingerprint
 
     model_path, vecnorm_path, *_ = parent
     fingerprint = {**BEHAVIOR, "stage": "behavior"}
-    if task == "locomotion":
-        fingerprint = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion")
+    if task == "locomote":
+        fingerprint = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote")
     with pytest.raises(BehaviorCheckpointError, match="whose stage is never a stage id"):
         prepare_behavior_checkpoint(
             model_path, vecnorm_path, None, task_fingerprint=fingerprint, model_id=TYRANNOSAURUS_REX
@@ -512,7 +512,7 @@ def test_a_behavior_checkpoint_is_not_a_walker_parent(parent, tmp_path):
         normalizer.save(str(tmp_path / "behavior.pkl"))
     finally:
         normalizer.close()
-    with pytest.raises(BehaviorCheckpointError, match="must record the tyrannosaurus_rex/anatomical locomotion task"):
+    with pytest.raises(BehaviorCheckpointError, match="must record the tyrannosaurus_rex/anatomical locomote task"):
         prepare_behavior_checkpoint(
             tmp_path / "behavior.zip",
             tmp_path / "behavior.pkl",
@@ -526,9 +526,9 @@ def test_a_behavior_checkpoint_is_not_a_walker_parent(parent, tmp_path):
 def test_a_command_trained_walker_is_refused_before_anything_loads(parent, tmp_path, monkeypatch, command_mode):
     """Decision D-D60: a walker whose task fingerprint has a ``command`` section learned its command columns, and
     its sidecar holds the command slice at identity (mean 0), so the constant-zero mean check would pass it and the
-    preparation would zero what it learned, unseen.  It is refused by its task, before the sidecar or the policy
-    is read.  Since decision D-D62 every committed walk trains such a walker, so the refusal names what the pilot
-    pipeline still accepts and where its follow_direction pilots went: the plan's follow nodes."""
+    preparation would zero what it learned, unseen.  It is refused by its task, before the sidecar or the policy is
+    read.  Since decision D-D62 every committed locomote stage trains such a walker, so the refusal names what the
+    pilot pipeline still accepts and where its follow_direction pilots went: the plan's follow nodes."""
     from environments.shared import behavior_checkpoint
 
     model_path, vecnorm_path, *_ = parent
@@ -536,7 +536,7 @@ def test_a_command_trained_walker_is_refused_before_anything_loads(parent, tmp_p
         "schema": "mesozoic.task-fingerprint/v2",
         "species": "tyrannosaurus_rex",
         "embodiment": "anatomical",
-        "stage": "locomotion",
+        "stage": "locomote",
         "env": {"command_mode": command_mode},
         "command": {"mode": command_mode, "config": {"cruise_speed": 0.5}},
         "task_sha256": "sha256:live-walker",
@@ -551,16 +551,16 @@ def test_a_command_trained_walker_is_refused_before_anything_loads(parent, tmp_p
     with pytest.raises(
         BehaviorCheckpointError,
         match=rf"trained on live commands \(its task fingerprint has a 'command' section, command_mode "
-        rf"'{command_mode}'\).*command-free locomotion checkpoint.*D-D60",
+        rf"'{command_mode}'\).*command-free locomote checkpoint.*D-D60",
     ) as excinfo:
         prepare_behavior_checkpoint(
             live_walker, vecnorm_path, CommandEnv(live=True), task_fingerprint=BEHAVIOR, model_id=TYRANNOSAURUS_REX
         )
     message = str(excinfo.value)
     for fragment in (
-        "Every committed walk tracks a live command since decision D-D62",
+        "Every committed locomote stage tracks a live command since decision D-D62",
         "no committed config trains one",
-        "until a follow or terrain node with a command exists, or a command-free walk config is added",
+        "until a follow or terrain node with a command exists, or a command-free locomote config is added",
         "the follow_direction pilots are superseded by the follow nodes",
         "docs/BEHAVIOR_RECIPES_PLAN.md section 4.6 and decision D-D62",
     ):
@@ -613,7 +613,7 @@ def test_preparation_refuses_another_embodiment_and_a_task_naming_half_its_model
     walker = {"species": "tyrannosaurus_rex", "embodiment": "robot", "stage": 2, "task_sha256": "sha256:walker"}
     other_walker = tmp_path / "robot_walker.zip"
     _metadata_copy(model_path, other_walker, MODEL_TASK_ATTRIBUTE, walker)
-    with pytest.raises(BehaviorCheckpointError, match="must record the tyrannosaurus_rex/anatomical locomotion task"):
+    with pytest.raises(BehaviorCheckpointError, match="must record the tyrannosaurus_rex/anatomical locomote task"):
         prepare_behavior_checkpoint(
             other_walker, vecnorm_path, CommandEnv(), task_fingerprint=BEHAVIOR, model_id=TYRANNOSAURUS_REX
         )
@@ -628,14 +628,14 @@ def test_preparation_refuses_another_embodiment_and_a_task_naming_half_its_model
 
 def test_refuses_wrong_task_missing_sidecar_and_existing_normalization(parent, tmp_path):
     model_path, vecnorm_path, *_ = parent
-    wrong_task = tmp_path / "stance.zip"
+    wrong_task = tmp_path / "hold.zip"
     _metadata_copy(
         model_path,
         wrong_task,
         MODEL_TASK_ATTRIBUTE,
         {"species": "tyrannosaurus_rex", "embodiment": "anatomical", "stage": 1},
     )
-    with pytest.raises(BehaviorCheckpointError, match="locomotion task"):
+    with pytest.raises(BehaviorCheckpointError, match="locomote task"):
         prepare_behavior_checkpoint(
             wrong_task, vecnorm_path, CommandEnv(), task_fingerprint=BEHAVIOR, model_id=TYRANNOSAURUS_REX
         )
@@ -1270,7 +1270,7 @@ def _short_recipe(directory: Path) -> Path:
     """A recipe with no [env] table, for the cheap command envs below (which take no species kwargs)."""
     config = directory / "short.toml"
     config.write_text(
-        '[behavior]\nspecies = "tyrannosaurus_rex"\nembodiment = "anatomical"\nname = "short"\nparent = "locomotion"\n'
+        '[behavior]\nspecies = "tyrannosaurus_rex"\nembodiment = "anatomical"\nname = "short"\nparent = "locomote"\n'
         "timesteps = 48\n"
     )
     return config
@@ -1443,7 +1443,7 @@ def test_real_ppo_cli_resume_preserves_recipe_and_releases_stage_warmup(tmp_path
     monkeypatch.setattr(train_behaviors, "get_behavior_env_class", lambda species: PilotEnv)
     config = tmp_path / "short.toml"
     config.write_text(
-        '[behavior]\nspecies = "tyrannosaurus_rex"\nembodiment = "anatomical"\nname = "short"\nparent = "locomotion"\n'
+        '[behavior]\nspecies = "tyrannosaurus_rex"\nembodiment = "anatomical"\nname = "short"\nparent = "locomote"\n'
         "timesteps = 48\n[ppo]\nwarmup_timesteps = 24\n"
     )
     updates = []

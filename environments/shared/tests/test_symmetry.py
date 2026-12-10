@@ -44,7 +44,7 @@ def mirror_map(plant):
 
 @pytest.fixture(scope="module")
 def stance_kwargs():
-    return dict(load_stage_config(TYRANNOSAURUS_REX, "stance")["env_kwargs"])
+    return dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
 
 
 # ---------------------------------------------------------------------------------------------------- signed maps
@@ -574,7 +574,7 @@ def _smooth_actions(n: int, seed: int, amplitude: float) -> list[np.ndarray]:
     return out
 
 
-#: The T. rex stance options as the 2026-10 screen trained them (lean term and settled leg target on).
+#: The T. rex hold options as the 2026-10 screen trained them (lean term and settled leg target on).
 _SCREENED_OPTIONS = {
     "lateral_lean_weight": 0.25,
     "lateral_lean_tolerance_m": 0.015,
@@ -584,10 +584,10 @@ _SCREENED_OPTIONS = {
 _STAGGER_OPTIONS = {**_SCREENED_OPTIONS, "stance_stagger_weight": 0.30, "stance_stagger_tolerance_m": 0.045}
 #: The screened options plus the per-foot CoP band (the stance5 band screen, decision D-D40).
 _BAND_OPTIONS = {**_SCREENED_OPTIONS, "stance_cop_band_weight": 0.30}
-#: All six opt-in stance options as the committed T. rex stance sets them (the r10 LTSB recipe, the stance-landing
+#: All six opt-in hold options as the committed T. rex hold stage sets them (the r10 LTSB recipe, the stance-landing
 #: decision of 2026-11-06).
 _LTSB_OPTIONS = {**_STAGGER_OPTIONS, "stance_cop_band_weight": 0.30}
-#: The opt-in stance options; "options off" is the committed stance without any of them.
+#: The opt-in hold options; "options off" is the committed hold stage without any of them.
 _OPTION_KEYS = frozenset(_LTSB_OPTIONS)
 #: The band with its load guard's ramp widened to 0.40 -> 0.49, so a foot sits on the ramp on most steps of every
 #: rollout here (measured: 145-233 of 260 per seed and action set; the default 0.25 -> 0.35 ramp, 0-22).
@@ -621,10 +621,10 @@ _BAND_RAMP_OPTIONS = {
 @pytest.mark.parametrize("seed", [3047, 3059])
 def test_the_simulator_is_mirror_equivariant_on_the_stance(stance_kwargs, mirror_map, seed, options, steps):
     """Zero action (the statue) and small smooth actions from a mirrored reset: the mirrored episode is the
-    mirror image of the source, its observation to float32 rounding, its reward and info to 1e-9, with the stance
-    options off (the committed stance without its six opt-in options, as every other stage has them), with the
+    mirror image of the source, its observation to float32 rounding, its reward and info to 1e-9, with the hold
+    options off (the committed hold stage without its six opt-in options, as every other stage has them), with the
     lean term and the settled leg target on, and with the stagger penalty on as well; with the CoP band on instead,
-    its load guard's ramp at its defaults and widened; and with all six on, as the committed stance has them."""
+    its load guard's ramp at its defaults and widened; and with all six on, as the committed hold stage has them."""
     off = {key: value for key, value in stance_kwargs.items() if key not in _OPTION_KEYS}
     kwargs = {**off, **options}
     stagger_live = steps > kwargs.get("stance_width_settle_steps", 200) and kwargs.get("stance_stagger_weight", 0) > 0
@@ -646,8 +646,8 @@ def test_the_simulator_is_mirror_equivariant_on_the_stance(stance_kwargs, mirror
 
 
 def test_the_ltsb_case_is_the_committed_stance(stance_kwargs):
-    """The "committed LTSB stance" case above sets exactly the committed stance's opt-in options (the stance-landing
-    decision of 2026-11-06), and the "options off" case strips exactly those."""
+    """The "committed LTSB stance" case above sets exactly the committed hold stage's opt-in options (the
+    stance-landing decision of 2026-11-06), and the "options off" case strips exactly those."""
     assert {key: stance_kwargs[key] for key in _OPTION_KEYS if key in stance_kwargs} == _LTSB_OPTIONS
 
 
@@ -710,7 +710,7 @@ def test_a_delayed_env_mirrored_mid_episode_stays_the_mirror_image(seed):
 
     from .actuation_delay_helpers import DelayedVelociraptorMongoliensisAnatomicalEnv
 
-    kwargs = {**load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "stance")["env_kwargs"]}
+    kwargs = {**load_stage_config(ModelId("velociraptor_mongoliensis", "anatomical"), "hold")["env_kwargs"]}
     errors = {}
     for drop in (False, True):
         source, mirror = (
@@ -914,9 +914,9 @@ def test_the_state_mirror_refuses_an_episode_the_observation_noise_noises():
 
 # ---------------------------------------------------------------------------------------------------- gait history
 def _locomotion_kwargs(model_id: ModelId, **overrides) -> dict:
-    """The walk's [env] kwargs under command_mode "none": the mirror refuses the walk's live command (decision
-    D-D62), and these tests exercise its reward terms (the quadrupeds' gait symmetry)."""
-    env_kwargs = load_stage_config(model_id, "locomotion")["env_kwargs"]
+    """The locomote stage's [env] kwargs under command_mode "none": the mirror refuses the locomote stage's live
+    command (decision D-D62), and these tests exercise its reward terms (the quadrupeds' gait symmetry)."""
+    env_kwargs = load_stage_config(model_id, "locomote")["env_kwargs"]
     return {**{k: v for k, v in env_kwargs.items() if k not in ("command_mode", "command_config")}, **overrides}
 
 
@@ -933,7 +933,7 @@ def _smooth_steps(env, n: int, seed: int, amplitude: float = 0.3) -> np.random.G
 @pytest.mark.parametrize(
     ("env_class", "model_id", "schema", "overrides"),
     [
-        # The committed quadruped locomotion stage pays the diagonal alternation (gait_symmetry_weight 2.0).
+        # The committed quadruped locomote stage pays the diagonal alternation (gait_symmetry_weight 2.0).
         (DibothrosuchusElaphrosAnatomicalEnv, DIBOTHROSUCHUS_ELAPHROS, SY.QUADRUPEDAL_HEADING_FREE_SCHEMA, {}),
         # Every biped stage sets the weight 0; the same order dependence refuses a positive one.
         (
@@ -1052,7 +1052,7 @@ def test_the_symmetry_keys_select_mirror_kl_with_the_screened_defaults():
     kwargs = {"symmetry": "mirror_kl", "batch_size": 128}
     config = SY.pop_symmetry_config(kwargs)
     assert kwargs == {"batch_size": 128}
-    # The values the T. rex stance screen trained: changing a default is a recipe change.
+    # The values the T. rex hold screen trained: changing a default is a recipe change.
     assert config == SY.SymmetryConfig(kappa=0.3, sigma_floor=0.01, mirror_critic=True)
     explicit = SY.pop_symmetry_config(
         {"symmetry": "mirror_kl", "symmetry_kappa": 0, "symmetry_sigma_floor": 0.02, "symmetry_mirror_critic": False}

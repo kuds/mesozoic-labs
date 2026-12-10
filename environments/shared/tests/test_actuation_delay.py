@@ -69,7 +69,7 @@ MODEL_STAGES = [
 
 @pytest.fixture(scope="module")
 def stance_kwargs():
-    return dict(load_stage_config(ROBOT, "stance")["env_kwargs"])
+    return dict(load_stage_config(ROBOT, "hold")["env_kwargs"])
 
 
 def _delayed(stance_kwargs, range_s, eval_s=None, **overrides):
@@ -115,7 +115,7 @@ def test_the_validated_delay_is_none_while_off_and_whole_steps_while_on():
     assert validate_actuation_delay((0.004, 0.004), None, 0.002).eval_steps is None
 
 
-#: The Compsognathus robot's stance episode in physics steps (1000 control steps x frame_skip 10).
+#: The Compsognathus robot's hold episode in physics steps (1000 control steps x frame_skip 10).
 EPISODE_STEPS = 1000 * FRAME_SKIP
 
 #: (range, eval, the refusal) at the robot's 2 ms step: every way a config is refused.
@@ -338,12 +338,12 @@ def test_each_target_reaches_the_plant_exactly_k_physics_steps_later(stance_kwar
 @pytest.mark.parametrize("k", [0, 1, 3, 10, 25])
 def test_each_target_reaches_the_triceratops_robot_exactly_k_physics_steps_later(k):
     """The same on the model that opts in (design record §8.9): the 60 cm Triceratops robot at 1 ms physics and
-    ``frame_skip`` 20, on its committed stance with every other feature on, delayed by k whole 1 ms steps.  Its
+    ``frame_skip`` 20, on its committed hold stage with every other feature on, delayed by k whole 1 ms steps.  Its
     target is the shared 4 Hz filter's output (seeded from the first action), scaled; k = 25 is longer than a control
     step, and 0-20 is the training range of D33."""
     model_id = ModelId("triceratops_horridus", "robot")
     kwargs = {
-        **load_stage_config(model_id, "stance")["env_kwargs"],
+        **load_stage_config(model_id, "hold")["env_kwargs"],
         "actuation_delay_range_s": (k * 0.001, k * 0.001),
         "actuation_delay_eval_s": None,
     }
@@ -452,10 +452,10 @@ def test_every_episode_primes_the_fifo_again_from_its_own_reset(stance_kwargs):
 
 
 def test_a_stand_block_step_is_delayed_as_any_other():
-    """On a live walk whose stage declares stand weights, a zero command makes step() hold the stand block (main's
+    """On a live locomote stage that declares stand weights, a zero command makes step() hold the stand block (main's
     decision D-D62) around the step body; that step's target still reaches the plant k physics steps late, through
     the FIFO, and the step's info carries the delay.  set_direction(heading, 0) makes the command a live zero."""
-    walk = dict(load_stage_config(ROBOT, "locomotion")["env_kwargs"])
+    walk = dict(load_stage_config(ROBOT, "locomote")["env_kwargs"])
     assert walk["command_mode"] != "none"
     k = 3
     env = DelayedCompsognathusLongipesRobotEnv(**walk, actuation_delay_range_s=(_steps(k), _steps(k)))
@@ -720,7 +720,7 @@ def test_the_fifo_holds_the_filtered_scaled_target(stance_kwargs):
 
 def test_a_pushed_zero_action_rollout_is_bit_identical_with_the_delay():
     """Zero action commands the reset ctrl, the FIFO's prime, so a delay changes nothing; pushes included."""
-    recovery = load_stage_config(ROBOT, "recovery")["env_kwargs"]
+    recovery = load_stage_config(ROBOT, "recover")["env_kwargs"]
     delayed = DelayedCompsognathusLongipesRobotEnv(
         **recovery, actuation_delay_range_s=(0.0, 0.040), actuation_delay_eval_s=0.014
     )
@@ -789,7 +789,7 @@ def test_the_section_is_written_exactly_while_the_delay_is_on():
     def fingerprint(**env_kwargs):
         return compute_task_fingerprint(
             model_id=ROBOT,
-            stage="stance",
+            stage="hold",
             backend="stable-baselines3",
             env_kwargs=env_kwargs,
             plant_identity=None,
@@ -834,7 +834,7 @@ def test_an_existing_species_opting_in_keeps_every_committed_robot_stage_digest(
     golden = (REPOSITORY_ROOT / "configs" / "digest_snapshot.generated.txt").read_text(encoding="utf-8").splitlines()
     prefix = f"stage\t{ROBOT.species}\t{ROBOT.embodiment}\t"
     committed = [line for line in golden if line.startswith(prefix)]
-    assert out.errors == 0 and len(committed) == 21  # stance, recovery and locomotion, 7 lines each
+    assert out.errors == 0 and len(committed) == 21  # hold, recover and locomote, 7 lines each
     assert out.kept == committed
 
 
@@ -861,10 +861,10 @@ def test_an_existing_species_opting_in_keeps_every_committed_robot_behavior_dige
 def test_the_delay_section_names_what_moved(opted_in_robot, monkeypatch):
     """A changed value is refused naming env; switching the delay off names env and actuation_delay; a tag bump
     names actuation_delay alone."""
-    stance = load_stage_config(ROBOT, "stance")["env_kwargs"]
+    stance = load_stage_config(ROBOT, "hold")["env_kwargs"]
 
     def fingerprint(**delay):
-        return stage_task_fingerprint(ROBOT, "stance", env_kwargs={**stance, **delay}, plant_identity=opted_in_robot)
+        return stage_task_fingerprint(ROBOT, "hold", env_kwargs={**stance, **delay}, plant_identity=opted_in_robot)
 
     on = fingerprint(actuation_delay_range_s=(0.0, 0.020), actuation_delay_eval_s=0.010)
     assert on["actuation_delay"] == {"implementation": ACTUATION_DELAY_IMPLEMENTATION}
@@ -872,7 +872,7 @@ def test_the_delay_section_names_what_moved(opted_in_robot, monkeypatch):
     off = fingerprint()
     assert "actuation_delay" not in off and "actuation_delay_range_s" not in off["env"]
     # Off, the opted-in class keeps the committed task.
-    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "stance", plant_identity=opted_in_robot)["task_sha256"]
+    assert off["task_sha256"] == stage_task_fingerprint(ROBOT, "hold", plant_identity=opted_in_robot)["task_sha256"]
     changed = fingerprint(actuation_delay_range_s=(0.0, 0.020), actuation_delay_eval_s=0.012)
     monkeypatch.setattr(task_fingerprint, "ACTUATION_DELAY_IMPLEMENTATION", ACTUATION_DELAY_IMPLEMENTATION + "+next")
     bumped = fingerprint(actuation_delay_range_s=(0.0, 0.020), actuation_delay_eval_s=0.010)

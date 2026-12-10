@@ -1,7 +1,7 @@
 """The in-run K3 noise panel is retired (the maintainer's decision of 2026-11-26): no module, launch option or reader.
 
 Decision D-D48 added the panel (``environments/shared/k3_panel.py``) as a report-only readout for the first r10
-T. rex stance round; that purpose was met, and the offline judges' K3 stays the K3 of record
+T. rex hold round; that purpose was met, and the offline judges' K3 stays the K3 of record
 (``docs/TRAINING_ARTIFACT_PRESENTATION.md``, "The in-run K3 noise panel (retired)").  These pins fail if the
 module, ``train()``'s ``k3_panel`` keyword, the command line's ``--k3-panel`` flags, the notebook's ``K3_PANEL``
 settings or the training history's reader of ``k3_panel.json`` come back.  Needs no SB3.

@@ -1,4 +1,4 @@
-"""The live walk's shared mechanism (decision D-D62), each inert under command_mode "none".
+"""The live locomote stage's shared mechanism (decision D-D62), each inert under command_mode "none".
 
 * **The forward reference**: under a live command the forward, heading and
   lateral terms read the commanded heading (``_forward_reference_2d``) and
@@ -17,12 +17,12 @@
 * **The cruise ramp**: ``cruise_ramp_start_fraction`` / ``cruise_ramp_timesteps``
   scale the commanded speeds on the training workers only, keep the stand
   draw, record their position in every checkpoint and resume from it.
-* **The committed walks**: on every model's ``locomotion.toml`` as committed,
+* **The committed locomote stages**: on every model's ``locomote.toml`` as committed,
   the forward reference is the reset's commanded heading and follows a later
   request, the whole stand block is in force exactly at a zero command, the
   Allosaurus course runs along each reset heading, and a same-stage resume
   continues the cruise ramp from its checkpoint's position (PPO and SAC).
-  The warm start from a stance, command-blind at entry and reading the
+  The warm start from a hold, command-blind at entry and reading the
   command after training, is ``test_walk_species_training.py``'s.
 * **The digest harness** scores a live stage's state probes as ``step()``
   does.
@@ -101,7 +101,7 @@ def _seed(config: DirectionCommandConfig, family: str, start: int = 3042) -> int
     return next(seed for seed in range(start, start + 500) if _family(config, seed) == family)
 
 
-def _live(model_id: ModelId, stage: str = "locomotion", env: dict[str, Any] | None = None, **config: Any) -> Any:
+def _live(model_id: ModelId, stage: str = "locomote", env: dict[str, Any] | None = None, **config: Any) -> Any:
     command = DirectionCommandConfig(**{**WALK, **config})
     return build_env(model_id, stage, command_mode="heading_and_speed", command_config=command, **(env or {}))
 
@@ -227,17 +227,17 @@ lateral_lean_weight = 0.25
 
 
 def _walk_stage(tmp_path: Path, model_id: ModelId = TYRANNOSAURUS_REX, table: str = WALK_TABLE) -> Path:
-    """A copy of *model_id*'s config directory whose locomotion.toml declares *table* in place of its own [commands]
+    """A copy of *model_id*'s config directory whose locomote.toml declares *table* in place of its own [commands]
     (and no forward ramp)."""
     directory = tmp_path / model_id.species / model_id.embodiment
     shutil.copytree(model_id.path(REPOSITORY_ROOT / "configs"), directory)
-    path = directory / load_stage_manifest(model_id).by_id("locomotion").config_file
+    path = directory / load_stage_manifest(model_id).by_id("locomote").config_file
     return replace_commands_table(path, table)
 
 
 def test_a_commands_table_declares_the_stand_block_and_the_ramp(tmp_path):
     path = _walk_stage(tmp_path)
-    config = load_stage_config(TYRANNOSAURUS_REX, "locomotion", config_path=str(path))
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote", config_path=str(path))
     command = config["env_kwargs"]["command_config"]
     assert command.stand_weight_map() == {"drift_penalty_weight": 0.3, "lateral_lean_weight": 0.25}
     assert (command.cruise_ramp_start_fraction, command.cruise_ramp_timesteps) == (0.25, 2_000_000)
@@ -245,7 +245,7 @@ def test_a_commands_table_declares_the_stand_block_and_the_ramp(tmp_path):
 
     record = save_stage_config(
         tmp_path / "run",
-        "locomotion",
+        "locomote",
         config,
         "PPO",
         env_class=TyrannosaurusRexAnatomicalEnv,
@@ -260,30 +260,30 @@ def test_a_live_stage_refuses_the_forward_velocity_ramp_keys(tmp_path):
     path = _walk_stage(tmp_path)
     path.write_text(path.read_text().replace("[curriculum]\n", "[curriculum]\nramp_timesteps = 2000000\n", 1))
     with pytest.raises(ValueError, match="trains no forward-velocity ramp"):
-        load_stage_config(TYRANNOSAURUS_REX, "locomotion", config_path=str(path))
+        load_stage_config(TYRANNOSAURUS_REX, "locomote", config_path=str(path))
 
 
 def test_extends_inherits_the_stand_block_whole_unless_the_child_states_its_own(tmp_path):
     path = _walk_stage(tmp_path)
-    child = path.parent / "recovery.toml"
+    child = path.parent / "recover.toml"
     text = child.read_text().replace(
-        'extends = { stage = "stance", tables = ["stage", "env", "ppo"] }',
-        'extends = { stage = "locomotion", tables = ["commands"] }',
+        'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }',
+        'extends = { stage = "locomote", tables = ["commands"] }',
     )
     child.write_text(
         text + "\n[commands]\nstop_probability = 0.3\ncruise_ramp_start_fraction = 1.0\ncruise_ramp_timesteps = 0\n"
     )
-    inherited = load_stage_config(TYRANNOSAURUS_REX, "recovery", config_path=str(child))["env_kwargs"]["command_config"]
+    inherited = load_stage_config(TYRANNOSAURUS_REX, "recover", config_path=str(child))["env_kwargs"]["command_config"]
     assert inherited.stand_weight_map() == {"drift_penalty_weight": 0.3, "lateral_lean_weight": 0.25}
     assert not inherited.has_cruise_ramp
     child.write_text(child.read_text() + "\n[commands.stand_weights]\nposture_weight = 1.0\n")
-    replaced = load_stage_config(TYRANNOSAURUS_REX, "recovery", config_path=str(child))["env_kwargs"]["command_config"]
+    replaced = load_stage_config(TYRANNOSAURUS_REX, "recover", config_path=str(child))["env_kwargs"]["command_config"]
     assert replaced.stand_weight_map() == {"posture_weight": 1.0}
 
 
 def test_the_stand_block_and_the_ramp_are_part_of_a_live_task_only(tmp_path):
-    config = load_stage_config(TYRANNOSAURUS_REX, "locomotion", config_path=str(_walk_stage(tmp_path)))
-    fingerprint = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", stage_config=config)
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote", config_path=str(_walk_stage(tmp_path)))
+    fingerprint = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=config)
     recorded = fingerprint["command"]["config"]
     assert recorded["stand_weights"] == {"drift_penalty_weight": 0.3, "lateral_lean_weight": 0.25}
     assert (recorded["cruise_ramp_start_fraction"], recorded["cruise_ramp_timesteps"]) == (0.25, 2_000_000)
@@ -295,12 +295,12 @@ def test_the_stand_block_and_the_ramp_are_part_of_a_live_task_only(tmp_path):
         {"cruise_ramp_start_fraction": 0.3},
     ):
         other = {**config, "env_kwargs": {**config["env_kwargs"], "command_config": replace(command, **change)}}
-        moved.append(stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", stage_config=other)["task_sha256"])
+        moved.append(stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=other)["task_sha256"])
     assert len({fingerprint["task_sha256"], *moved}) == 4
 
 
 def test_a_stand_weight_turns_an_opt_in_option_on_and_hashes_its_kwargs():
-    """T. rex's lateral lean is off in a walk's [env]; paid by the stand block, its tolerance is hashed too."""
+    """T. rex's lateral lean is off in its locomote.toml [env]; paid by the stand block, its tolerance is hashed too."""
     from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv as Env
 
     off = DirectionCommandConfig(**WALK)
@@ -314,7 +314,7 @@ def test_a_stand_weight_turns_an_opt_in_option_on_and_hashes_its_kwargs():
         {"env_kwargs": {"command_mode": "heading_and_speed", "command_config": on, "lateral_lean_tolerance_m": tol}}
         for tol in (0.015, 0.02)
     ]
-    digests = {stage_task_fingerprint(TYRANNOSAURUS_REX, "locomotion", stage_config=c)["task_sha256"] for c in configs}
+    digests = {stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=c)["task_sha256"] for c in configs}
     assert len(digests) == 2
 
 
@@ -325,7 +325,7 @@ def test_a_stand_weight_turns_an_opt_in_option_on_and_hashes_its_kwargs():
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_a_none_stage_keeps_the_spawn_anchors_themselves(model_id):
-    env = build_env(model_id, "stance")
+    env = build_env(model_id, "hold")
     try:
         env.reset(seed=3042)
         assert env._forward_reference_2d() is env._reference_heading_2d
@@ -375,7 +375,7 @@ def test_a_new_command_event_moves_the_drift_anchor_to_where_it_began():
 # The stand block
 # ---------------------------------------------------------------------------
 
-#: T. rex's three standing terms, stance-only kwargs a walk's [env] leaves at 0.
+#: T. rex's three standing terms, hold-only kwargs a locomote stage's [env] leaves at 0.
 TYRANNOSAURUS_REX_STAND = {"lateral_lean_weight": 0.25, "stance_stagger_weight": 0.30, "stance_cop_band_weight": 0.30}
 
 
@@ -484,8 +484,8 @@ def _displace(env: Any, distance: float, direction: np.ndarray) -> None:
 
 
 def test_a_none_course_ends_the_episode_along_the_spawn_heading():
-    """The forward walk before decision D-D62, under "none": the stance with the forward weight on."""
-    env = build_env(ALLOSAURUS_FRAGILIS, "stance", forward_vel_weight=1.5, max_episode_steps=3000)
+    """The forward locomote stage before decision D-D62, under "none": the hold stage with the forward weight on."""
+    env = build_env(ALLOSAURUS_FRAGILIS, "hold", forward_vel_weight=1.5, max_episode_steps=3000)
     try:
         assert env.forward_vel_weight > 0.0 and env.command_mode == "none"
         env.reset(seed=3042)
@@ -572,7 +572,7 @@ def test_set_command_config_swaps_only_the_commanded_speeds_and_keeps_the_declar
                 env.set_command_config(replace(declared, **change))
     finally:
         env.close()
-    plain = build_env(TYRANNOSAURUS_REX, "stance")
+    plain = build_env(TYRANNOSAURUS_REX, "hold")
     try:
         with pytest.raises(RuntimeError, match="needs a live command_mode"):
             plain.set_command_config(declared)
@@ -698,10 +698,10 @@ def test_train_base_builds_the_ramp_on_every_load_mode_and_refuses_it_from_a_liv
     assert none is None
     fresh = train_base._cruise_ramp_callback(stage, task_load_mode="resume_same_stage", load_path=None)
     assert fresh.start_ramp_steps == 0
-    stance = _checkpoint(tmp_path / "stance.zip", {"mesozoic_task_fingerprint": {"task_sha256": "sha256:0"}})
+    stance = _checkpoint(tmp_path / "hold.zip", {"mesozoic_task_fingerprint": {"task_sha256": "sha256:0"}})
     entry = train_base._cruise_ramp_callback(stage, task_load_mode="initialize_next_stage", load_path=str(stance))
     assert entry.start_ramp_steps == 0
-    walker = _checkpoint(tmp_path / "walk.zip", {"mesozoic_task_fingerprint": {"command": {"schema": "x"}}})
+    walker = _checkpoint(tmp_path / "locomote.zip", {"mesozoic_task_fingerprint": {"command": {"schema": "x"}}})
     # The guidance names both keys: the loader refuses cruise_ramp_timesteps = 0 under an inherited start fraction.
     with pytest.raises(
         CruiseRampError,
@@ -714,7 +714,7 @@ def test_train_base_builds_the_ramp_on_every_load_mode_and_refuses_it_from_a_liv
     assert resume.start_ramp_steps == 40_000
     # A live stage enters with no forward-velocity ramp, whatever its forward_vel_weight.
     shaping = train_base._stage_entry_shaping_callbacks(
-        stage, task_load_mode="initialize_next_stage", parent_id="stance", load_path=str(stance)
+        stage, task_load_mode="initialize_next_stage", parent_id="hold", load_path=str(stance)
     )
     assert [type(callback).__name__ for callback in shaping] == ["StageWarmupCallback"]
 
@@ -729,10 +729,10 @@ def test_a_live_stage_trains_under_its_ramp_and_resumes_from_its_position(tmp_pa
     from environments.shared.species_registry import get_species_config
 
     configs = load_all_stages(COMPSOGNATHUS_LONGIPES)
-    key = next(ref for ref in configs if load_stage_manifest(COMPSOGNATHUS_LONGIPES).resolve(ref).id == "locomotion")
+    key = next(ref for ref in configs if load_stage_manifest(COMPSOGNATHUS_LONGIPES).resolve(ref).id == "locomote")
     live = load_stage_config(
         COMPSOGNATHUS_LONGIPES,
-        "locomotion",
+        "locomote",
         config_path=str(
             _walk_stage(
                 tmp_path / "configs", COMPSOGNATHUS_LONGIPES, WALK_TABLE.replace("lateral_lean_weight = 0.25\n", "")
@@ -792,7 +792,7 @@ def test_a_live_stage_trains_under_its_ramp_and_resumes_from_its_position(tmp_pa
 
 
 # ---------------------------------------------------------------------------
-# The committed walks: each mechanism on every model's locomotion.toml as committed
+# The committed locomote stages: each mechanism on every model's locomote.toml as committed
 # ---------------------------------------------------------------------------
 
 
@@ -811,9 +811,10 @@ def _unit(heading: float) -> list[float]:
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_every_committed_walk_reads_forward_along_its_commanded_heading_and_follows_a_new_one(model_id):
-    """The walk's forward is the reset's commanded heading, off the spawn by the initial heading offset; a later
-    request (a follow node's turn) moves it, a stop keeps the last heading, and the stance keeps the spawn's."""
-    env = build_env(model_id, "locomotion")
+    """The locomote stage's forward is the reset's commanded heading, off the spawn by the initial heading offset; a
+    later request (a follow node's turn) moves it, a stop keeps the last heading, and the hold stage keeps the
+    spawn's."""
+    env = build_env(model_id, "locomote")
     try:
         command = env.command_config
         seed = _cruise_seed_off_the_spawn(command)
@@ -834,7 +835,7 @@ def test_every_committed_walk_reads_forward_along_its_commanded_heading_and_foll
         np.testing.assert_allclose(env._forward_reference_2d(), _unit(turned), atol=0)
     finally:
         env.close()
-    stance = build_env(model_id, "stance")
+    stance = build_env(model_id, "hold")
     try:
         stance.reset(seed=seed)
         assert stance._forward_reference_2d() is stance._reference_heading_2d
@@ -847,7 +848,7 @@ def test_every_committed_walk_swaps_in_its_whole_stand_block_exactly_at_a_zero_c
     """Every committed stand weight is in force through a step taken under an exactly zero command (a reset stand
     draw, or a stop requested mid-episode) and none through one under a small non-zero command; the constructor's
     weights are back after every step."""
-    env = build_env(model_id, "locomotion")
+    env = build_env(model_id, "locomote")
     try:
         stand = env.command_config.stand_weight_map()
         assert stand and env._stand_weights == stand
@@ -880,10 +881,10 @@ def test_every_committed_walk_swaps_in_its_whole_stand_block_exactly_at_a_zero_c
 
 
 def test_the_committed_allosaurus_walk_runs_each_course_along_its_reset_heading():
-    """The committed walk zeroes forward_vel_weight, yet every cruise episode has a course along its reset
+    """The committed locomote stage zeroes forward_vel_weight, yet every cruise episode has a course along its reset
     heading (both signs of the offset), a later request leaves it there, completing it is an event, and a stand
     episode has none."""
-    env = build_env(ALLOSAURUS_FRAGILIS, "locomotion")
+    env = build_env(ALLOSAURUS_FRAGILIS, "locomote")
     try:
         assert env.forward_vel_weight == 0.0 and env.max_episode_steps == 3000
         config = env.command_config
@@ -929,8 +930,8 @@ def _move_ramp_record(archive: Path, steps: int) -> None:
 
 @pytest.mark.parametrize("algorithm", ["ppo", "sac"])
 def test_the_committed_walk_resumes_its_cruise_ramp_where_its_checkpoint_left_it(tmp_path, algorithm):
-    """A ``resume_same_stage`` of the committed walk (from scratch, then from its final pair moved 1M steps into
-    the 2M ramp) primes its workers at the recorded position (0.625 of the end-state speeds, not the 0.25
+    """A ``resume_same_stage`` of the committed locomote stage (from scratch, then from its final pair moved 1M
+    steps into the 2M ramp) primes its workers at the recorded position (0.625 of the end-state speeds, not the 0.25
     start), and its own final pair records the position it continued from."""
     pytest.importorskip("stable_baselines3")
     pytest.importorskip("torch")
@@ -940,7 +941,7 @@ def test_the_committed_walk_resumes_its_cruise_ramp_where_its_checkpoint_left_it
 
     model_id = COMPSOGNATHUS_LONGIPES
     configs = load_all_stages(model_id)
-    key = load_stage_manifest(model_id).by_id("locomotion").reference
+    key = load_stage_manifest(model_id).by_id("locomote").reference
     config = configs[key]
     command = config["env_kwargs"]["command_config"]
     assert (command.cruise_ramp_start_fraction, command.cruise_ramp_timesteps) == (0.25, 2_000_000)
@@ -1004,15 +1005,15 @@ def test_the_committed_walk_resumes_its_cruise_ramp_where_its_checkpoint_left_it
 def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_path):
     """A live stage's evaluation panel is drawn from the run's seed (D-D62 (20)), so a ``resume_same_stage`` given
     another seed is refused before the re-save rewrites ``run.seed``: into the stage directory it continues, and
-    into a fresh one (the CLI's default) by the record beside the checkpoint.  So is a floor-truth stance's or a
-    frozen-null recovery's, whose evaluations are reseeded too since D-D80.  The run's own seed, a stance gated in
-    training, a warm start and a record without a seed are not refused."""
+    into a fresh one (the CLI's default) by the record beside the checkpoint.  So is a floor-truth hold stage's or a
+    frozen-null recover stage's, whose evaluations are reseeded too since D-D80.  The run's own seed, a hold stage
+    gated in training, a warm start and a record without a seed are not refused."""
     from environments.shared import train_base
 
     interrupted = tmp_path / "interrupted"
     (interrupted / "models").mkdir(parents=True)
-    (interrupted / "stage_config.json").write_text(json.dumps({"stage": "locomotion", "run": {"seed": 5}}))
-    checkpoint = str(interrupted / "models" / "locomotion_256_steps")
+    (interrupted / "stage_config.json").write_text(json.dumps({"stage": "locomote", "run": {"seed": 5}}))
+    checkpoint = str(interrupted / "models" / "locomote_256_steps")
     live = {"env_kwargs": {"command_mode": "heading_and_speed"}}
 
     def refuse(
@@ -1031,30 +1032,30 @@ def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_p
         refuse({"env_kwargs": {"command_mode": "none"}}, 6, log_path)
         refuse({"env_kwargs": {}}, 6, log_path)
         refuse(live, 6, log_path, mode="initialize_next_stage")
-        for kind in ("stance_quality_heading/v1", "stance_quality/v2", "recovery_quality/v1"):
+        for kind in ("hold_quality_heading/v1", "hold_quality/v2", "recover_quality/v1"):
             # A curated load of a reseeded stage under another seed is refused for the seed (it seeds no tracker).
             with pytest.raises(ValueError, match=r"records run\.seed 5.*given seed 6.*D-D80"):
                 refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path, continuation=False)
-        for kind in ("stance_quality/v1", "reward_and_length/v1"):
+        for kind in ("hold_quality/v1", "reward_and_length/v1"):
             refuse({"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind}}, 6, log_path)
-    # Continuing a reseeded stance's or recovery's record from before D-D80 (no run.evaluation_seed) is refused
+    # Continuing a reseeded hold or recover stage's record from before D-D80 (no run.evaluation_seed) is refused
     # whatever the seed, before the seed check (whose remedy it would block); a curated load of it, which seeds
     # nothing, is not; and a record that names the seed is continued under the run's own seed.
-    heading = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": "stance_quality_heading/v1"}}
+    heading = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": "hold_quality_heading/v1"}}
     for seed in (5, 6):
         with pytest.raises(ValueError, match=r"records no run\.evaluation_seed.*before decision D-D80.*new RUN_ID"):
             refuse(heading, seed, interrupted)
     refuse(heading, 5, interrupted, continuation=False)
     (interrupted / "stage_config.json").write_text(
-        json.dumps({"stage": "stance", "run": {"seed": 5, "evaluation_seed": 1005}})
+        json.dumps({"stage": "hold", "run": {"seed": 5, "evaluation_seed": 1005}})
     )
     refuse(heading, 5, interrupted)
     refuse(live, 5, interrupted)
-    (interrupted / "stage_config.json").write_text(json.dumps({"stage": "locomotion", "run": {"seed": 5}}))
+    (interrupted / "stage_config.json").write_text(json.dumps({"stage": "locomote", "run": {"seed": 5}}))
     train_base._refuse_resume_seed_change(
         live, seed=6, log_path=interrupted, load_path=None, task_load_mode="resume_same_stage"
     )
-    (interrupted / "stage_config.json").write_text(json.dumps({"stage": "locomotion", "run": {}}))
+    (interrupted / "stage_config.json").write_text(json.dumps({"stage": "locomote", "run": {}}))
     refuse(live, 6, interrupted)
 
 
@@ -1062,8 +1063,8 @@ def test_a_same_stage_resume_of_a_live_stage_under_another_seed_is_refused(tmp_p
 # The in-training evaluation of a live stage
 # ---------------------------------------------------------------------------
 
-#: Per-episode returns of the velociraptor walk's zero-action statue (D-D62 (18)): cruise about 500, stand about
-#: 5720; a checkpoint that stands worse is the same statue earning 3000 on a stand episode.
+#: Per-episode returns of the velociraptor locomote stage's zero-action statue (D-D62 (18)): cruise about 500, stand
+#: about 5720; a checkpoint that stands worse is the same statue earning 3000 on a stand episode.
 _CRUISE_RETURN, _GOOD_STAND_RETURN, _POOR_STAND_RETURN = 500.0, 5720.0, 3000.0
 
 
@@ -1075,7 +1076,7 @@ def test_the_evaluation_plan_is_the_command_stream_of_an_env_reseeded_at_its_see
     from environments.shared.curriculum.command_evaluation import command_evaluation_plan, episode_command_family
     from environments.shared.train_base import eval_env_seed
 
-    env = build_env(model_id, "locomotion")
+    env = build_env(model_id, "locomote")
     try:
         command = env.command_config
         seed = eval_env_seed(42)
@@ -1146,8 +1147,8 @@ def test_the_post_training_judged_stances_and_the_recoveries_are_reseeded_too():
                     in_training_evaluation_seed(config, None)
             seen.add(f"{kind}:{expected is not None}")
     # Every reseeded kind and both kept kinds are among the committed stages.
-    assert {"stance_quality_heading/v1:True", "recovery_quality/v1:True", "command_tracking/v1:True"} <= seen
-    assert {"stance_quality/v1:False", "reward_and_length/v1:False"} <= seen
+    assert {"hold_quality_heading/v1:True", "recover_quality/v1:True", "command_tracking/v1:True"} <= seen
+    assert {"hold_quality/v1:False", "reward_and_length/v1:False"} <= seen
 
 
 def test_a_reseeded_callback_refuses_a_seed_other_than_its_plans():
@@ -1164,10 +1165,10 @@ def test_the_evaluation_plan_is_built_for_a_live_stage_only():
     from environments.shared.train_base import _command_evaluation_plan, eval_env_seed
 
     for model_id in MODEL_IDS:
-        walk = load_stage_config(model_id, "locomotion")
+        walk = load_stage_config(model_id, "locomote")
         plan = _command_evaluation_plan(walk, 7)
         assert plan == command_evaluation_plan(walk["env_kwargs"]["command_config"], eval_env_seed(7), 30)
-        assert _command_evaluation_plan(load_stage_config(model_id, "stance"), 7) is None
+        assert _command_evaluation_plan(load_stage_config(model_id, "hold"), 7) is None
         with pytest.raises(ValueError, match="pass the run's seed"):
             _command_evaluation_plan(walk, None)
     with pytest.raises(ValueError, match="unknown command families"):
@@ -1318,7 +1319,7 @@ def test_a_live_evaluation_adds_its_families_to_the_record_and_a_failure_costs_o
 
 
 def test_a_live_stage_reseeds_every_evaluation_and_scores_its_robust_pair_by_family(tmp_path):
-    """Trained through ``train_base.train`` on the committed walk (episodes cut to 4 steps so an evaluation of
+    """Trained through ``train_base.train`` on the committed locomote stage (episodes cut to 4 steps so an evaluation of
     30 is cheap): both evaluations roll the plan's families, from the plan's seed, and the robust tracker holds
     the better family-aware score of the two."""
     pytest.importorskip("stable_baselines3")
@@ -1332,7 +1333,7 @@ def test_a_live_stage_reseeds_every_evaluation_and_scores_its_robust_pair_by_fam
 
     model_id = BRACHIOSAURUS_ALTITHORAX
     configs = load_all_stages(model_id)
-    key = load_stage_manifest(model_id).by_id("locomotion").reference
+    key = load_stage_manifest(model_id).by_id("locomote").reference
     config = configs[key]
     config["env_kwargs"]["max_episode_steps"] = 4
     config["ppo_kwargs"].update({"n_steps": 32, "batch_size": 32, "n_epochs": 1})
@@ -1431,7 +1432,7 @@ def test_the_state_probes_score_a_live_stage_as_its_step_does():
             assert {"tracking_in_tolerance", "tracking_dwell_s"} <= set(digest_snapshot._posed_command_info(env))
     finally:
         env.close()
-    plain = build_env(VELOCIRAPTOR_MONGOLIENSIS, "stance")
+    plain = build_env(VELOCIRAPTOR_MONGOLIENSIS, "hold")
     try:
         plain.reset(seed=3042)
         reward, info = digest_snapshot._posed_reward(plain, _zero(plain))
@@ -1443,7 +1444,7 @@ def test_the_state_probes_score_a_live_stage_as_its_step_does():
 
 
 # ---------------------------------------------------------------------------
-# The recipe env keeps the rules before the live walk
+# The recipe env keeps the rules before the live locomote stage
 # ---------------------------------------------------------------------------
 
 

@@ -66,12 +66,12 @@ _REWARD_NAMES = ["summary", "poses", "shape_sha256", "rounded_values_sha256"]
 #: Stages in which the model's success probe ends the episode, with its reason ("-": the probe's step ends nothing);
 #: None for a model with no success probe, as it declares no SUCCESS_KEYS (decision D-D59 removed the strike, the
 #: bite, the food reach and the snap, and the target-free revision the Compsognathus target reach).  The Allosaurus'
-#: probe moves its root the course length along the episode's forward reference ("root_displacement").  Its walk
-#: runs the live course of decision D-D62 (4), which completes as an event and ends nothing (the forward walk's
-#: course terminated it with "course_complete"), so no stage's probe step ends the episode;
+#: probe moves its root the course length along the episode's forward reference ("root_displacement").  Its locomote
+#: stage runs the live course of decision D-D62 (4), which completes as an event and ends nothing (the forward
+#: locomote stage's course terminated it with "course_complete"), so no stage's probe step ends the episode;
 #: test_the_allosaurus_success_probe_completes_the_live_course checks the event itself.
 _SUCCESS: dict[ModelId, dict[str, str] | None] = {
-    ModelId("allosaurus_fragilis", "anatomical"): {"locomotion": "-"},
+    ModelId("allosaurus_fragilis", "anatomical"): {"locomote": "-"},
     ModelId("brachiosaurus_altithorax", "anatomical"): None,
     ModelId("compsognathus_longipes", "anatomical"): None,
     ModelId("compsognathus_longipes", "robot"): None,
@@ -310,6 +310,11 @@ def test_golden_holds_every_stage_reward_capture() -> None:
 
 def test_golden_reward_probes_reach_the_ends_they_probe() -> None:
     # A probe that stops reaching its end (a renamed element, a moved attribute) would pass --check once regenerated.
+    # _SUCCESS is keyed by stage id, and a key that names no stage (a renamed id, decision D-D82) would leave its
+    # stage on the lookup's default unseen.
+    for model_id, success_ends in _SUCCESS.items():
+        if success_ends is not None:
+            assert set(success_ends) <= {entry.id for entry in load_stage_manifest(model_id).stages}, model_id
     for fields in (line.split("\t") for line in _golden_lines() if line.startswith("reward\t")):
         if fields[4] != "summary":
             continue
@@ -317,7 +322,7 @@ def test_golden_reward_probes_reach_the_ends_they_probe() -> None:
         model_id, stage = ModelId(fields[1], fields[2]), fields[3]
         ends = dict(part.split("=") for part in fields[5].split(" "))
         steps = {part: end.split(":")[:2] for part, end in ends.items()}
-        pushes = ["zero"] if stage == "recovery" else []
+        pushes = ["zero"] if stage == "recover" else []
         probes, success_ends = ["success"], _SUCCESS[model_id]
         if success_ends is None:
             probes = []
@@ -345,16 +350,16 @@ def test_golden_reward_probes_reach_the_ends_they_probe() -> None:
 
 
 def test_the_allosaurus_success_probe_completes_the_live_course() -> None:
-    """The success probe still reaches the end it probes on the live walk (decision D-D62 (4)): the root moved the
-    course length along the reset command's heading completes the course on the probe's one zero-action step,
-    as an event (``course_complete`` 1.0, ``success`` from then on) that ends nothing, on the golden's own seed; and
-    the stance, command-free, has no course to complete."""
+    """The success probe still reaches the end it probes on the live locomote stage (decision D-D62 (4)): the root
+    moved the course length along the reset command's heading completes the course on the probe's one zero-action
+    step, as an event (``course_complete`` 1.0, ``success`` from then on) that ends nothing, on the golden's own seed;
+    and the hold stage, command-free, has no course to complete."""
     import mujoco
 
     from environments.shared.config import build_env
 
     model_id = ModelId("allosaurus_fragilis", "anatomical")
-    for stage, completes in (("locomotion", True), ("stance", False)):
+    for stage, completes in (("locomote", True), ("hold", False)):
         env = build_env(model_id, stage)
         try:
             env.reset(seed=digest_snapshot.REWARD_SEED)
@@ -483,8 +488,8 @@ def test_state_probes_keep_clear_of_the_thresholds() -> None:
 _LINES = [
     "plant.check_plant_manifest\tOK",
     "plant\ttyrannosaurus_rex\tanatomical\tphysics_sha256\tsha256:aaa",
-    "stage\ttyrannosaurus_rex\tanatomical\tstance\tgate_sha256\tsha256:bbb",
-    "behavior\ttyrannosaurus_rex\tanatomical\twalk\tbehavior_identity_sha256\tsha256:ccc",
+    "stage\ttyrannosaurus_rex\tanatomical\thold\tgate_sha256\tsha256:bbb",
+    "behavior\ttyrannosaurus_rex\tanatomical\tlocomote\tbehavior_identity_sha256\tsha256:ccc",
 ]
 
 
@@ -503,16 +508,16 @@ def test_check_failure_names_every_moved_line_and_the_write_command() -> None:
         _LINES[0],
         _LINES[1].replace("sha256:aaa", "sha256:ddd"),  # changed
         _LINES[3],  # the stage line is gone
-        "behavior\ttyrannosaurus_rex\tanatomical\twalk\tsource:environments/tyrannosaurus_rex/base_env.py\teee",  # added
+        "behavior\ttyrannosaurus_rex\tanatomical\tlocomote\tsource:environments/tyrannosaurus_rex/base_env.py\teee",  # added
     ]
     report = digest_snapshot.golden_mismatch(golden, run, 0, digest_snapshot.GOLDEN)
     assert report is not None
     lines = report.splitlines()
     assert "3 digest line(s) moved (1 changed, 1 added, 1 removed):" in lines
     assert "  changed  plant tyrannosaurus_rex anatomical physics_sha256" in lines
-    assert "  removed  stage tyrannosaurus_rex anatomical stance gate_sha256" in lines
+    assert "  removed  stage tyrannosaurus_rex anatomical hold gate_sha256" in lines
     assert (
-        "  added    behavior tyrannosaurus_rex anatomical walk source:environments/tyrannosaurus_rex/base_env.py"
+        "  added    behavior tyrannosaurus_rex anatomical locomote source:environments/tyrannosaurus_rex/base_env.py"
         in lines
     )
     assert not any("behavior_identity_sha256" in line for line in lines), "an unmoved line is not reported"
@@ -524,7 +529,10 @@ def test_check_failure_names_every_moved_line_and_the_write_command() -> None:
 
 
 def test_check_fails_a_run_with_an_error_line_even_when_the_golden_holds_it() -> None:
-    run = [*_LINES, "behavior.tyrannosaurus_rex.anatomical.walk\tERROR\tValueError\tgenerated plant manifest is stale"]
+    run = [
+        *_LINES,
+        "behavior.tyrannosaurus_rex.anatomical.locomote\tERROR\tValueError\tgenerated plant manifest is stale",
+    ]
     report = digest_snapshot.golden_mismatch(digest_snapshot.render(run), run, 1, digest_snapshot.GOLDEN)
     assert report is not None
     assert f"  {run[-1]}" in report.splitlines()
@@ -546,7 +554,7 @@ def test_check_reports_a_byte_order_mark_or_extra_newlines_as_form_not_moves() -
 
 
 def test_check_counts_every_moved_line_once() -> None:
-    error = "stage.tyrannosaurus_rex.anatomical.stance.view\tERROR\tTypeError\tbad env class"
+    error = "stage.tyrannosaurus_rex.anatomical.hold.view\tERROR\tTypeError\tbad env class"
     report = digest_snapshot.golden_mismatch(digest_snapshot.render(_LINES), [*_LINES, error, error], 2, "x")
     assert report is not None
     assert "2 digest line(s) moved (0 changed, 2 added, 0 removed):" in report.splitlines()
@@ -560,7 +568,9 @@ def test_check_golden_and_write_golden(tmp_path: Path, capsys: pytest.CaptureFix
     assert digest_snapshot.check_golden(path, "snapshot.txt", _LINES, 0) == 0
     assert "Digest snapshot is current: snapshot.txt (4 lines)" in capsys.readouterr().out
     assert digest_snapshot.check_golden(path, "snapshot.txt", _LINES[:-1], 0) == 1
-    assert "  removed  behavior tyrannosaurus_rex anatomical walk behavior_identity_sha256" in capsys.readouterr().err
+    assert (
+        "  removed  behavior tyrannosaurus_rex anatomical locomote behavior_identity_sha256" in capsys.readouterr().err
+    )
     # A run with an ERROR line writes nothing.
     error = "plant.tyrannosaurus_rex.anatomical.identity\tERROR\tRuntimeError\tno MuJoCo"
     assert digest_snapshot.write_golden(path, "snapshot.txt", [*_LINES, error], 1) == 1
@@ -629,7 +639,9 @@ def test_main_checks_without_writing_and_writes_what_check_accepts(
 
     assert digest_snapshot.main([*repo, "--check", str(path)]) == 1
     assert path.read_text(encoding="utf-8") == stale, "--check never writes the golden"
-    assert "  added    behavior tyrannosaurus_rex anatomical walk behavior_identity_sha256" in capsys.readouterr().err
+    assert (
+        "  added    behavior tyrannosaurus_rex anatomical locomote behavior_identity_sha256" in capsys.readouterr().err
+    )
     assert digest_snapshot.main([*repo, "--write", str(path)]) == 0
     assert path.read_text(encoding="utf-8") == digest_snapshot.render(_LINES)
     assert digest_snapshot.main([*repo, "--check", str(path)]) == 0
@@ -643,14 +655,14 @@ def test_main_exact_prints_only_the_reward_captures(
 
     def reward_section(out: digest_snapshot._Snapshot, exact: bool = False, behaviors: bool = False) -> None:
         calls.append((exact, behaviors))
-        out.emit("reward-exact", "tyrannosaurus_rex", "anatomical", "stance", "roll", "reward", "sha256:e")
+        out.emit("reward-exact", "tyrannosaurus_rex", "anatomical", "hold", "roll", "reward", "sha256:e")
 
     monkeypatch.setattr(digest_snapshot, "reward_section", reward_section)
     repo = ["--repo", str(REPOSITORY_ROOT)]
     assert digest_snapshot.main([*repo, "--exact", "--skip-behaviors"]) == 0
     assert digest_snapshot.main([*repo, "--exact"]) == 0
     assert (
-        capsys.readouterr().out == "reward-exact\ttyrannosaurus_rex\tanatomical\tstance\troll\treward\tsha256:e\n" * 2
+        capsys.readouterr().out == "reward-exact\ttyrannosaurus_rex\tanatomical\thold\troll\treward\tsha256:e\n" * 2
     ), "no other section"
     assert calls == [(True, False), (True, True)]
     with pytest.raises(SystemExit):  # never a golden

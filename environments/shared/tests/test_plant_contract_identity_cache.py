@@ -287,13 +287,13 @@ def test_a_build_of_other_bytes_than_the_key_read_is_never_stored(builds, monkey
 
 def test_patched_physics_code_after_a_hit_is_refused_where_the_recovery_gate_builds(monkeypatch, tmp_path):
     # The known limit: a hit does not see environment code, patched in a live process, that
-    # changes the compiled model.  config.build_env, which the frozen recovery gate, its
+    # changes the compiled model.  config.build_env, which the frozen recover gate, its
     # calibration and the zero-action baseline build through, compares the env it built.
     from environments.shared.config import build_env
     from environments.shared.harnesses.freeze_recovery_gate import freeze_recovery_gate
     from environments.shared.recovery_calibration import load_recovery_calibration
 
-    build_env(MODEL_ID, "recovery").close()  # the unpatched plant is accepted and cached
+    build_env(MODEL_ID, "recover").close()  # the unpatched plant is accepted and cached
     env_class = manifest._load_environment(COMMITTED_ENTRY["env_entrypoint"])
     original = env_class.__init__
 
@@ -304,7 +304,7 @@ def test_patched_physics_code_after_a_hit_is_refused_where_the_recovery_gate_bui
 
     monkeypatch.setattr(env_class, "__init__", heavier_pelvis)
     for certify in (
-        lambda: build_env(MODEL_ID, "recovery"),
+        lambda: build_env(MODEL_ID, "recover"),
         lambda: load_recovery_calibration(MODEL_ID),
         lambda: freeze_recovery_gate(tmp_path, model_id=MODEL_ID, episodes=1),
     ):

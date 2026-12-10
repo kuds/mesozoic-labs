@@ -365,7 +365,7 @@ class TestTheCommandTrackingFigure:
                 {
                     "run": {
                         "load_mode": "resume_same_stage",
-                        "load_path": "/runs/x/02_locomotion/models/walk_40000_steps.zip",
+                        "load_path": "/runs/x/02_locomote/models/locomote_40000_steps.zip",
                     }
                 },
                 None,
@@ -374,8 +374,8 @@ class TestTheCommandTrackingFigure:
                 {
                     "run": {
                         "load_mode": "initialize_next_stage",
-                        "load_path": "/runs/x/01_stance/models/robust_best_model.zip",
-                        "resume_load_path": "/runs/x/02_locomotion/models/walk_40000_steps.zip",
+                        "load_path": "/runs/x/01_hold/models/robust_best_model.zip",
+                        "resume_load_path": "/runs/x/02_locomote/models/locomote_40000_steps.zip",
                     }
                 },
                 None,
@@ -383,10 +383,10 @@ class TestTheCommandTrackingFigure:
             (
                 {
                     "algorithm": "PPO",
-                    "stage": "locomotion",
+                    "stage": "locomote",
                     "run": {
                         "load_mode": "resume_same_stage",
-                        "load_path": "/runs/x/02_locomotion/models/locomotion_40000_steps.zip",
+                        "load_path": "/runs/x/02_locomote/models/locomote_40000_steps.zip",
                     },
                 },
                 None,
@@ -395,7 +395,7 @@ class TestTheCommandTrackingFigure:
                 {
                     "run": {
                         "load_mode": "resume_same_stage",
-                        "load_path": "/runs/x/02_locomotion/models/walk_10000_steps.zip",
+                        "load_path": "/runs/x/02_locomote/models/locomote_10000_steps.zip",
                     }
                 },
                 "after",
@@ -404,25 +404,28 @@ class TestTheCommandTrackingFigure:
                 {
                     "run": {
                         "load_mode": "initialize_next_stage",
-                        "load_path": "/runs/x/01_stance/models/robust_best_model.zip",
-                        "resume_sessions": [{"resume_load_path": "/runs/x/02_locomotion/models/walk_10000_steps.zip"}],
+                        "load_path": "/runs/x/01_hold/models/robust_best_model.zip",
+                        "resume_sessions": [
+                            {"resume_load_path": "/runs/x/02_locomote/models/locomote_10000_steps.zip"}
+                        ],
                     }
                 },
                 "after",
             ),
             (
-                {"run": {"load_mode": "resume_same_stage", "load_path": "/runs/x/02_locomotion/models/best_model.zip"}},
+                {"run": {"load_mode": "resume_same_stage", "load_path": "/runs/x/02_locomote/models/best_model.zip"}},
                 "best_model.zip",
             ),
             (
-                # The SAC walk interrupted at step 60,000, refused in place, resumed into a fresh directory from its
-                # step-40,000 checkpoint: the counter restarts, so the series starts below the checkpoint's step.
+                # The SAC locomote stage interrupted at step 60,000, refused in place, resumed into a fresh
+                # directory from its step-40,000 checkpoint: the counter restarts, so the series starts below the
+                # checkpoint's step.
                 {
                     "algorithm": "SAC",
                     "stage": 2,
                     "run": {
                         "load_mode": "resume_same_stage",
-                        "load_path": "/runs/x/02_locomotion/models/stage2_40000_steps.zip",
+                        "load_path": "/runs/x/02_locomote/models/stage2_40000_steps.zip",
                     },
                 },
                 "stage2_40000_steps.zip",
@@ -430,13 +433,13 @@ class TestTheCommandTrackingFigure:
             (
                 {
                     "algorithm": "PPO",
-                    "stage": "locomotion",
+                    "stage": "locomote",
                     "run": {
                         "load_mode": "resume_same_stage",
-                        "load_path": "/runs/x/01_stance/models/stance_40000_steps.zip",
+                        "load_path": "/runs/x/01_hold/models/hold_40000_steps.zip",
                     },
                 },
-                "stance_40000_steps.zip",
+                "hold_40000_steps.zip",
             ),
             (
                 # A curated load into a fresh directory, then continued in place from its own periodic checkpoint:
@@ -444,12 +447,14 @@ class TestTheCommandTrackingFigure:
                 {
                     "run": {
                         "load_mode": "resume_same_stage",
-                        "load_path": "/runs/x/02_locomotion/models/walk_final.zip",
-                        "resume_load_path": "/runs/y/02_locomotion/models/walk_40000_steps.zip",
-                        "resume_sessions": [{"resume_load_path": "/runs/y/02_locomotion/models/walk_40000_steps.zip"}],
+                        "load_path": "/runs/x/02_locomote/models/locomote_final.zip",
+                        "resume_load_path": "/runs/y/02_locomote/models/locomote_40000_steps.zip",
+                        "resume_sessions": [
+                            {"resume_load_path": "/runs/y/02_locomote/models/locomote_40000_steps.zip"}
+                        ],
                     }
                 },
-                "walk_final.zip",
+                "locomote_final.zip",
             ),
         ],
         ids=[
@@ -1011,7 +1016,8 @@ class TestTheWiring:
 
 @pytest.fixture(scope="module")
 def live_stage(tmp_path_factory) -> dict[str, Any]:
-    """The compsognathus's committed locomotion stage with the design's walk command, a 2 + 1 panel of 3 s episodes."""
+    """The compsognathus's committed locomote stage with the design's locomote-stage command, a 2 + 1 panel of 3 s
+    episodes."""
     from environments.shared.config import load_stage_config
     from environments.shared.curriculum.gate_schema import NON_THRESHOLD_CURRICULUM_KEYS
     from environments.shared.paths import REPOSITORY_ROOT
@@ -1022,9 +1028,9 @@ def live_stage(tmp_path_factory) -> dict[str, Any]:
     root = tmp_path_factory.mktemp("configs")
     directory = root / COMPSOGNATHUS_LONGIPES.species / COMPSOGNATHUS_LONGIPES.embodiment
     shutil.copytree(COMPSOGNATHUS_LONGIPES.path(REPOSITORY_ROOT / "configs"), directory)
-    path = directory / load_stage_manifest(COMPSOGNATHUS_LONGIPES).by_id("locomotion").config_file
+    path = directory / load_stage_manifest(COMPSOGNATHUS_LONGIPES).by_id("locomote").config_file
     replace_commands_table(path, WALK_COMMANDS)
-    config = load_stage_config(COMPSOGNATHUS_LONGIPES, "locomotion", config_path=str(path))
+    config = load_stage_config(COMPSOGNATHUS_LONGIPES, "locomote", config_path=str(path))
     config["env_kwargs"]["max_episode_steps"] = 150
     curriculum = {k: v for k, v in config["curriculum_kwargs"].items() if k in NON_THRESHOLD_CURRICULUM_KEYS}
     curriculum.update({**WALK_CURRICULUM, "min_cruise_episodes": 2, "min_stand_episodes": 1})
@@ -1040,10 +1046,10 @@ class TestARealPlant:
         from environments.shared.species_registry import env_class
 
         report = build_command_tracking_report(
-            COMPSOGNATHUS_LONGIPES, "locomotion", stage_config=live_stage, zero_action=True
+            COMPSOGNATHUS_LONGIPES, "locomote", stage_config=live_stage, zero_action=True
         )
         rows = roll_command_trace(
-            COMPSOGNATHUS_LONGIPES, "locomotion", stage_config=live_stage, report=report, zero_action=True
+            COMPSOGNATHUS_LONGIPES, "locomote", stage_config=live_stage, report=report, zero_action=True
         )
         plan = report["plan"]
         expected = chart_plan(

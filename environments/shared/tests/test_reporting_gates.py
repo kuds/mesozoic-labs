@@ -36,9 +36,9 @@ class TestStrictRecordedGate:
 
 
 class TestStanceQualityRecordedGate:
-    """The stance criteria are CEILINGS, so the direction has to be right.
+    """The hold criteria are CEILINGS, so the direction has to be right.
 
-    Reporting them as floors, or omitting them, would describe a stance-gated
+    Reporting them as floors, or omitting them, would describe a hold-gated
     stage as gated on its reward rail alone -- a threshold the statue clears
     by 68%, which is the claim the gate exists to refute.
     """
@@ -78,7 +78,7 @@ class TestStanceQualityRecordedGate:
         assert evaluate_recorded_gate(self.CURRICULUM, history) is False
 
     def test_missing_stance_metrics_cannot_prove_a_pass(self):
-        """An old history lacking the stance keys is unprovable, not a pass."""
+        """An old history lacking the hold keys is unprovable, not a pass."""
         legacy = [{"mean_reward": 3271.8, "n_episodes": 40}] * 2
         assert evaluate_recorded_gate(self.CURRICULUM, legacy) is None
 
@@ -86,18 +86,18 @@ class TestStanceQualityRecordedGate:
 class TestEvaluateStageGate:
     """The advancement decision, which used to live in each trainer.
 
-    Run 20260802_203215 is the regression these cover: a stance-gated stage 1
+    Run 20260802_203215 is the regression these cover: a hold-gated stage 1
     whose reward cleared its rail advanced to stage 2 with
-    ``publication_gate_passed = True`` recorded beside a stance report reading
+    ``publication_gate_passed = True`` recorded beside a hold report reading
     ``GATE: FAIL`` at 10.6x the duty ceiling, because the notebook's private
     checklist knew only about reward and length.
     """
 
-    # As shipped in configs/tyrannosaurus_rex/anatomical/stance.toml: note there is no
+    # As shipped in configs/tyrannosaurus_rex/anatomical/hold.toml: note there is no
     # min_avg_episode_length, so a reward-only reading of this block has
     # exactly one criterion, which the statue clears by 68%.
     STANCE_CURRICULUM = {
-        "gate_kind": "stance_quality/v1",
+        "gate_kind": "hold_quality/v1",
         "gate_schema_version": 1,
         "min_full_horizon_fraction": 0.95,
         "max_unsupported_duty": 0.02,
@@ -116,18 +116,18 @@ class TestEvaluateStageGate:
         "mean_episode_length": 1000.0,
     }
 
-    def _report(self, passed, failures=(), gate_kind="stance_quality/v1"):
+    def _report(self, passed, failures=(), gate_kind="hold_quality/v1"):
         return {"gate_kind": gate_kind, "passed": passed, "failures": list(failures)}
 
     def test_stance_stage_without_a_panel_cannot_pass_on_its_reward_rail(self):
-        """The exact 20260802_203215 defect: reward clears, nothing measured stance."""
+        """The exact 20260802_203215 defect: reward clears, nothing measured the hold."""
         passed, failures = evaluate_stage_gate(
             self.STANCE_CURRICULUM,
             self.STANCE_RESULTS,
             stage=1,
         )
         assert passed is False
-        assert any("no stance panel was measured" in failure for failure in failures)
+        assert any("no hold panel was measured" in failure for failure in failures)
 
     def test_stance_stage_fails_with_the_panel_s_own_reasons(self):
         report = self._report(
@@ -163,21 +163,14 @@ class TestEvaluateStageGate:
         assert passed is False
         assert any("different gate" in failure for failure in failures)
 
-    def test_a_report_scored_under_a_renamed_kind_names_the_new_one(self, tmp_path, monkeypatch):
-        # Decision D-D82 (5) and (6): a stance report scored before its kind was renamed carries the old name and is
-        # refused naming the rename, not as a verdict for a different gate.  Synthetic names: no committed kind moves.
-        from environments.shared.curriculum import gate_schema
-
+    def test_a_report_scored_under_a_renamed_kind_names_the_new_one(self, tmp_path):
+        # Decision D-D82 (5) and (6): a hold report scored before its kind was renamed carries the old name and is
+        # refused naming the rename, not as a verdict for a different gate.  The real D-D82 entries, one hop each.
         from .stance_heading_helpers import HEADING_CURRICULUM, heading_report
-
-        monkeypatch.setitem(gate_schema.RENAMED_GATE_KINDS, "old_stance_quality/v1", ("stance_quality/v1", "D-T1"))
-        monkeypatch.setitem(
-            gate_schema.RENAMED_GATE_KINDS, "old_stance_quality_heading/v1", ("stance_quality_heading/v1", "D-T1")
-        )
 
         def renamed(old, new):
             return (
-                f"{old!r}: gate_kind {old!r} was renamed to {new!r} (decision D-T1); use {new!r} (no reader accepts "
+                f"{old!r}: gate_kind {old!r} was renamed to {new!r} (decision D-D82); use {new!r} (no reader accepts "
                 "both names, so a frozen record declaring the old one cannot be re-judged: retrain the stage)"
             )
 
@@ -185,13 +178,13 @@ class TestEvaluateStageGate:
             self.STANCE_CURRICULUM,
             self.STANCE_RESULTS,
             stage=1,
-            stance_report=self._report(True, gate_kind="old_stance_quality/v1"),
+            stance_report=self._report(True, gate_kind="stance_quality/v1"),
         )
         assert (passed, failures) == (
             False,
             [
-                "stage 1 declares stance_quality/v1 but the stance report scored "
-                + renamed("old_stance_quality/v1", "stance_quality/v1")
+                "stage 1 declares hold_quality/v1 but the hold report scored "
+                + renamed("stance_quality/v1", "hold_quality/v1")
             ],
         )
         report = heading_report(tmp_path)
@@ -202,23 +195,23 @@ class TestEvaluateStageGate:
             HEADING_CURRICULUM,
             {"best_model_reward": 1e9},
             stage=1,
-            stance_report={**report, "scored_gate_kind": "old_stance_quality_heading/v1"},
+            stance_report={**report, "scored_gate_kind": "stance_quality_heading/v1"},
             stage_dir=tmp_path,
         )
         assert passed is False
         assert (
-            "stage 1 declares stance_quality_heading/v1 but the stance report was scored by "
-            + renamed("old_stance_quality_heading/v1", "stance_quality_heading/v1")
+            "stage 1 declares hold_quality_heading/v1 but the hold report was scored by "
+            + renamed("stance_quality_heading/v1", "hold_quality_heading/v1")
         ) in failures
         # A report scored by an unrelated kind keeps today's text.
         _, failures = evaluate_stage_gate(
             self.STANCE_CURRICULUM,
             self.STANCE_RESULTS,
             stage=1,
-            stance_report=self._report(True, gate_kind="stance_quality_heading/v1"),
+            stance_report=self._report(True, gate_kind="hold_quality_heading/v1"),
         )
         assert failures == [
-            "stage 1 declares stance_quality/v1 but the stance report scored 'stance_quality_heading/v1'; a verdict "
+            "stage 1 declares hold_quality/v1 but the hold report scored 'hold_quality_heading/v1'; a verdict "
             "for a different gate cannot certify this one"
         ]
 
@@ -349,8 +342,8 @@ class TestRetiredTaskSuccessGate:
         assert failures == [
             "stage 3: gate_kind 'task_success/v1' was removed with the hunt nodes (decision D-D59); no gate reader "
             "evaluates it, so a stage or record declaring it is refused (a stage declares a registered kind "
-            f"instead, e.g. 'command_tracking/v1' for a walk; known kinds: {sorted(GATE_KINDS)}; a frozen record "
-            "cannot be re-judged, so retrain the stage)",
+            f"instead, e.g. 'command_tracking/v1' for a locomote stage; known kinds: {sorted(GATE_KINDS)}; a frozen "
+            "record cannot be re-judged, so retrain the stage)",
             "stage 3: [curriculum] key 'min_success_lcb' was removed with the hunt nodes (decision D-D59); no gate "
             "reader evaluates it, so a stage or record setting it is refused (delete the key)",
         ]
@@ -375,10 +368,10 @@ class TestEvaluateStageGateFailsClosed:
         assert any("no gate_kind" in failure for failure in failures)
 
     def test_an_unknown_gate_kind_cannot_pass(self):
-        # stance_quality/v2 was the stand-in unknown kind here until D-D23
-        # registered it; the next unregistered stance revision takes its place.
+        # stance_quality/v2 (hold_quality/v2 since D-D82) was the stand-in unknown kind here until D-D23
+        # registered it; the next unregistered hold revision takes its place.
         passed, failures = evaluate_stage_gate(
-            {"gate_kind": "stance_quality/v9", "gate_schema_version": 1},
+            {"gate_kind": "hold_quality/v9", "gate_schema_version": 1},
             {"best_model_reward": 9999.0},
             stage=1,
         )
@@ -388,12 +381,12 @@ class TestEvaluateStageGateFailsClosed:
     def test_stance_quality_v2_without_a_report_cannot_pass_on_reward(self):
         """The registered v2 kind with no report is refused by its own arm, never the reward conjunction."""
         passed, failures = evaluate_stage_gate(
-            {"gate_kind": "stance_quality/v2", "gate_schema_version": 1, "min_avg_reward": 100.0},
+            {"gate_kind": "hold_quality/v2", "gate_schema_version": 1, "min_avg_reward": 100.0},
             {"best_model_reward": 9999.0},
             stage=1,
         )
         assert passed is False
-        assert any("no stance gate report was produced" in failure for failure in failures)
+        assert any("no hold gate report was produced" in failure for failure in failures)
 
     def test_none_v1_refuses_to_advance(self):
         passed, failures = evaluate_stage_gate(
@@ -452,10 +445,10 @@ class TestEvaluateStageGateAdversarial:
     def test_a_string_failure_list_is_not_shredded_into_characters(self):
         """A bare string is iterable; comprehending it produced 13 one-char reasons."""
         _, failures = evaluate_stage_gate(
-            {"gate_kind": "stance_quality/v1", "gate_schema_version": 1},
+            {"gate_kind": "hold_quality/v1", "gate_schema_version": 1},
             {},
             stage=1,
-            stance_report={"gate_kind": "stance_quality/v1", "passed": False, "failures": "duty too high"},
+            stance_report={"gate_kind": "hold_quality/v1", "passed": False, "failures": "duty too high"},
         )
         assert failures == ["duty too high"]
 

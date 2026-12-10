@@ -1,10 +1,10 @@
 """A tiny real T. rex checkpoint for the episode trace and the replay's command columns.
 
-A PPO on the T. rex stance env, shortened to :data:`HORIZON` steps, whose
+A PPO on the T. rex hold env, shortened to :data:`HORIZON` steps, whose
 VecNormalize statistics have seen a few zero-action steps and whose
 ``tail_3_pitch_act`` output is biased to +1.1: the raw Gaussian mean then
 sits beyond the action bound and the command on the rail, the shape of the
-stance habit the trace exists to measure.  Both artifacts carry the
+hold habit the trace exists to measure.  Both artifacts carry the
 model's current plant identity, so every plant check runs as on a real one.
 """
 
@@ -34,7 +34,7 @@ class TinyCheckpoint(NamedTuple):
 
 
 def short_stance_config() -> dict[str, Any]:
-    """The T. rex stance stage's config at :data:`HORIZON` steps with a :data:`SETTLE_STEPS` window."""
+    """The T. rex hold stage's config at :data:`HORIZON` steps with a :data:`SETTLE_STEPS` window."""
     from environments.shared.config import load_stage_config
 
     config = load_stage_config(TYRANNOSAURUS_REX, 1)

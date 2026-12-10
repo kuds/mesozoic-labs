@@ -2,7 +2,7 @@
 
 The Phase C command segment is appended to every species' observation
 WITHOUT touching a single reset RNG draw (plan §4.6, decision D3: the
-stance re-panel must be a near-reproduction, not a fresh roll of a
+hold re-panel must be a near-reproduction, not a fresh roll of a
 seed-sensitive certificate; decision D-C2: the compsognathus recovery
 calibrations are restamped rather than re-measured because their
 fixed-command nulls never read the observation and the seeded draw stream
@@ -140,8 +140,8 @@ QUANTIZATION_DECIMALS = 6
 
 #: The capture specification: (model, stage, seeds, steps).  T-Rex hold
 #: seeds are the certified run's training seed and the first/second/last
-#: publication-panel seeds; T-Rex recovery exercises the push schedule; the
-#: two Compsognathus recovery captures are what a calibration restamp rests on
+#: publication-panel seeds; the T-Rex recover stage exercises the push schedule;
+#: the two Compsognathus recover captures are what a calibration restamp rests on
 #: (decision D-C2: a restamp needs the seeded draw stream unchanged).
 DEFAULT_SPEC: tuple[tuple[ModelId, str, tuple[int, ...], int], ...] = (
     (ModelId("tyrannosaurus_rex", "anatomical"), "hold", (42, 3042, 3043, 3081), 20),
@@ -358,7 +358,10 @@ def migrate_fixture_identity(
     """*fixture* (schema v1) under the models' identities (decision D-D33); a v2 fixture is returned unchanged.
 
     The module docstring lists every guard.  Raises ``ValueError`` on every
-    refusal.
+    refusal.  A v1 spec names the stages ``stance`` and ``recovery``, which
+    ``DEFAULT_SPEC`` has named ``hold`` and ``recover`` since decision D-D82,
+    so it no longer pairs and is refused; the one v1 fixture was migrated
+    before that, and its spec is kept as ``identity_migrations[0].previous_spec``.
     """
     import mujoco
 

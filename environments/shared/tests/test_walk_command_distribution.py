@@ -1,15 +1,16 @@
-"""The walk's command distribution on every committed locomotion stage (decision D-D62).
+"""The command distribution of every committed locomote stage (decision D-D62).
 
-Each model's walk (``configs/<species>/<embodiment>/locomotion.toml``) declares one whole-episode command per
+Each model's locomote stage (``configs/<species>/<embodiment>/locomote.toml``) declares one whole-episode command per
 episode, drawn at reset from the env's own command stream: a forward cruise at a speed in ``[0.5, 1] x cruise``
 about the spawn heading turned by at most ``initial_heading_offset_max``, or, with ``stop_probability``, an
 exactly zero command, the stand.  No turn and no switch comes within the horizon.  The command scaling is the
-model's pilot ``follow_direction`` recipe's, so the walk and the follow nodes that widen it share one scaling.
+model's pilot ``follow_direction`` recipe's, so the locomote stage and the follow nodes that widen it share one
+scaling.
 
 The tests build each env from the committed stage config (``config.build_env``, the kwargs
 ``train_base.make_env`` passes) and reset it on :data:`SEEDS`, reading the draw off the env itself:
 
-* the declared distribution (every number the walk states, the same on every model but the scaling);
+* the declared distribution (every number the locomote stage states, the same on every model but the scaling);
 * the stand fraction, within an exact two-sided binomial interval of ``stop_probability``, and every stand
   episode an exactly zero command, observed as such;
 * the cruise speeds and the heading offsets spanning their ranges, with about half of each in the inner half;
@@ -41,7 +42,7 @@ from environments.shared.species_names import model_ids
 MODEL_IDS = model_ids(backend="stable-baselines3")
 #: The reset seeds every model is drawn on: the publication seed family's first 400.
 SEEDS = range(3042, 3042 + 400)
-#: The walk's declared distribution, the same on every model (decision D-D62).
+#: The locomote stage's declared distribution, the same on every model (decision D-D62).
 STOP_PROBABILITY = 0.15
 HEADING_OFFSET_MAX = 0.26
 TRACKING_WEIGHT = 2.5
@@ -49,7 +50,7 @@ CRUISE_RAMP = (0.25, 2_000_000)
 #: The two-sided tail probability of the binomial intervals below.  The draws are seeded, so every test is
 #: deterministic; the interval says how far a correct schedule's count can sit from its expectation.
 TAIL = 1e-4
-#: The [commands] fields the walk takes from the model's follow_direction pilot recipe.
+#: The [commands] fields the locomote stage takes from the model's follow_direction pilot recipe.
 RECIPE_SCALING = ("cruise_speed", "speed_scale", "lateral_speed_scale", "yaw_rate_scale")
 
 
@@ -69,8 +70,9 @@ def _binomial_interval(trials: int, probability: float, tail: float = TAIL) -> t
 
 @cache
 def _draws(model_id: ModelId) -> dict[str, Any]:
-    """Every seed's reset draw on the committed walk, read off the env: family, offset, speed, command, events."""
-    env = build_env(model_id, "locomotion")
+    """Every seed's reset draw on the committed locomote stage, read off the env: family, offset, speed, command,
+    events."""
+    env = build_env(model_id, "locomote")
     raw = env.unwrapped
     horizon_s = raw.max_episode_steps * raw.dt
     rows = []
@@ -99,7 +101,7 @@ def _draws(model_id: ModelId) -> dict[str, Any]:
 
 
 def _config(model_id: ModelId) -> Any:
-    return load_stage_config(model_id, "locomotion")["env_kwargs"]["command_config"]
+    return load_stage_config(model_id, "locomote")["env_kwargs"]["command_config"]
 
 
 def _recipe_commands(model_id: ModelId) -> dict[str, Any]:
@@ -113,7 +115,7 @@ def _recipe_commands(model_id: ModelId) -> dict[str, Any]:
 def test_every_walk_declares_the_narrow_distribution(model_id):
     """One distribution on every model: speeds [0.5, 1] x the recipe's cruise, 15% stands, a 0.26 rad offset, no
     turns, a switch interval longer than the horizon, the recipe's scaling, tracking 2.5 and the 0.25 / 2M ramp."""
-    stage = load_stage_config(model_id, "locomotion")
+    stage = load_stage_config(model_id, "locomote")
     env_kwargs = stage["env_kwargs"]
     config = env_kwargs["command_config"]
     assert env_kwargs["command_mode"] == "heading_and_speed"
@@ -127,7 +129,7 @@ def test_every_walk_declares_the_narrow_distribution(model_id):
     assert config.turn_slowdown is True and config.yaw_rate_max == 0.3
     assert 2.0 <= config.tracking_weight <= 2.5 and config.tracking_weight == TRACKING_WEIGHT
     assert (config.cruise_ramp_start_fraction, config.cruise_ramp_timesteps) == CRUISE_RAMP
-    assert config.stand_weights, "a walk declares its stand block"
+    assert config.stand_weights, "a locomote stage declares its stand block"
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
@@ -194,7 +196,7 @@ def test_a_rolled_episode_keeps_its_reset_request(model_id, family):
     """On the env itself: each step of an episode (zero action, 200 steps or to its end) reports the reset's event
     and the reset's requested heading and speed; the stand's command stays exactly zero."""
     seed = next(row["seed"] for row in _draws(model_id)["rows"] if row["family"] == family)
-    env = build_env(model_id, "locomotion")
+    env = build_env(model_id, "locomote")
     raw = env.unwrapped
     try:
         env.reset(seed=seed)
@@ -219,7 +221,7 @@ def test_the_cruise_ramp_start_keeps_every_family_and_scales_the_speed(model_id)
     config = _config(model_id)
     fraction = config.cruise_ramp_start_fraction
     rows = _draws(model_id)["rows"][:100]
-    env = build_env(model_id, "locomotion")
+    env = build_env(model_id, "locomote")
     raw = env.unwrapped
     try:
         raw.set_command_config(config.ramped(fraction))

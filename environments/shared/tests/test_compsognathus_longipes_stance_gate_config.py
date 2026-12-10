@@ -1,9 +1,9 @@
-"""The anatomical compsognathus stance's floor-truth declaration (decision D-D26, 2026-10-07; D-D32, 2026-10-11).
+"""The anatomical compsognathus hold's floor-truth declaration (decision D-D26, 2026-10-07; D-D32, 2026-10-11).
 
-``configs/compsognathus_longipes/anatomical/stance.toml`` moved from ``stance_quality/v1``, which
-both certified r1 stances cleared while marching on one digit tip, to the
+``configs/compsognathus_longipes/anatomical/hold.toml`` moved from ``hold_quality/v1``, which
+both certified r1 hold policies cleared while marching on one digit tip, to the
 floor-truth gate with physics r2 and the soft-cubic leg interface, and to
-the six-heading certificate (``stance_quality_heading/v1``, v2's block
+the six-heading certificate (``hold_quality_heading/v1``, v2's block
 judged at six whole-scene headings) on 2026-10-11.  Its bars
 were set on the r2 statue's 40-episode panel and validated against the two
 certified r1 marches (``20260921_203149`` and ``20261001_225856``), rolled on
@@ -98,7 +98,7 @@ FAMILIES = {
     "window peak": ("max_window_peak_floor_force_bw",),
 }
 
-#: The r2 statue panel's mean per-foot load share (right, left) and its standing reward under the stance [env].
+#: The r2 statue panel's mean per-foot load share (right, left) and its standing reward under the hold [env].
 STATUE = StatueReference(n_episodes=40, n_full_horizon=40, mean_reward=4570.4, foot_load_share=(0.5, 0.5))
 
 #: The 20261001_225856 march's quietest panel episode (seed 3042), as the v2 report measured it on the r1
@@ -459,7 +459,7 @@ TOE_TAP: dict[str, Any] = {
 
 @pytest.fixture(scope="module")
 def stage() -> dict[str, Any]:
-    return load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "stance")
+    return load_stage_config(ModelId("compsognathus_longipes", "anatomical"), "hold")
 
 
 @pytest.fixture(scope="module")
@@ -500,16 +500,16 @@ def _without(curriculum: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any
 def test_the_stance_declares_the_heading_certificate_and_validates_as_it(stage, curriculum):
     """Since D-D32 the floor-truth block is judged at six whole-scene headings: v2's keys, the certificate's kind."""
     assert curriculum["gate_kind"] == STANCE_HEADING_GATE_KIND
-    assert validate_gate_config("stance", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
+    assert validate_gate_config("hold", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
     assert "stance_probe_spawn_yaw_deg" not in curriculum  # the certificate replaces the report-only probe
     v2_block = {**curriculum, "gate_kind": STANCE_GATE_V2_KIND}
-    assert validate_gate_config("stance", v2_block, advancement_enabled=True) == STANCE_GATE_V2_KIND
+    assert validate_gate_config("hold", v2_block, advancement_enabled=True) == STANCE_GATE_V2_KIND
     # No hop-or-fall rail: unchanged by the certificate (adding one is a separate threshold decision).
     assert "max_hop_or_fall_episodes" not in curriculum
     thresholds = StanceV2Thresholds.from_curriculum(curriculum)
     env = stage["env_kwargs"]
     thresholds.validate_settle_window(0.002 * int(env["frame_skip"]))
-    # stance_quality/v1's keys are a superseded record in the file's comments, not keys.
+    # hold_quality/v1's keys are a superseded record in the file's comments, not keys.
     assert not {"max_unsupported_duty", "max_unsupported_duty_ucb", "min_avg_episode_length"} & set(curriculum)
     assert {key for key in curriculum if key in STANCE_V2_THRESHOLD_KEYS} == set(thresholds.declared()) | {
         "required_consecutive"
@@ -629,7 +629,7 @@ def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
 def test_the_reward_rails_are_their_fractions_of_the_statue(curriculum):
     """min_avg_reward is 0.60 of the statue rounded to 10; the reference is pinned to the plant it was measured on.
 
-    The reference is the r3 statue's standing reward under the stance [env] (4574.4, 40 episodes, seeds
+    The reference is the r3 statue's standing reward under the hold [env] (4574.4, 40 episodes, seeds
     3042-3081), which physics r4 (the prey removed, dynamics bit-identical) re-measured unchanged;
     test_statue_constant_freshness.py checks the physics pin.  The collapse detector stays
     unarmed: the stage declares neither a floor nor a fraction of the reference.
