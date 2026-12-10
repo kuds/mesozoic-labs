@@ -85,7 +85,7 @@ class RecoveryCalibration:
 
 
 def load_recovery_calibration(
-    model_id: ModelId, stage: int | str = "recovery", *, env: Any = None
+    model_id: ModelId, stage: int | str = "recover", *, env: Any = None
 ) -> RecoveryCalibration:
     """Require a current profile of the model, matching the actual measured task.
 
@@ -132,7 +132,7 @@ def load_recovery_calibration(
     if safe["tilt_max_rad"] >= math.pi / 2 or safe["height_error_max_m"] >= height:
         raise GateResolutionError(f"{path} safe_set admits a fallen posture")
     spec = profile.get("capability_spec")
-    if not isinstance(spec, dict) or set(spec) != CAPABILITY_KEYS or spec["gate_kind"] != "recovery_quality/v1":
+    if not isinstance(spec, dict) or set(spec) != CAPABILITY_KEYS or spec["gate_kind"] != "recover_quality/v1":
         raise GateResolutionError(f"{path} has an incomplete recovery capability_spec")
     for key in ("min_recovery_success_lcb", "min_paired_success_delta_lcb"):
         if _finite(spec[key], key, strict=True) > 1:

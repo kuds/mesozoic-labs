@@ -17,7 +17,7 @@ This 15 kg reconstruction of *Velociraptor mongoliensis* has a long, narrow snou
 The stance node certifies stance quality, not reward: since physics r3 its gate judges every episode of a 40-episode
 panel on the floor's force under each foot (no hop at reset, both feet planted, every support of each foot loaded, no
 splay, drift or turn, no actuator held at its limit), and since policy interface r13 (the maintainer's decision of 2026-11-06) it is
-the six-heading certificate `stance_quality_heading/v1`: the panel is rolled with the whole scene turned -90, -45, 0,
+the six-heading certificate `hold_quality_heading/v1`: the panel is rolled with the whole scene turned -90, -45, 0,
 45, 90 and 180 degrees, and the stance certifies when at least 37 of the 40 seeds are clean at every heading. Its
 observation reads no world heading (projected gravity and the root velocity in the animal's own heading frame), as
 every model's does, and its stance training starts at a small action noise (std 0.10), at the edge of what

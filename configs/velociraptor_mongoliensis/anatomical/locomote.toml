@@ -1,6 +1,6 @@
 [stage]
-name = "locomotion"
-description = "Walk: follow a forward command with heading hold, and stand still on a zero command"
+name = "locomote"
+description = "Locomote: follow a forward command, keeping its heading, and stand still on a zero command"
 
 # The walk (decision D-D62): every episode draws one whole-episode command at reset ([commands]), a forward cruise
 # about a heading near the spawn's or, on about 15% of episodes, an exactly zero command, the stand.  The reward is
@@ -32,11 +32,11 @@ forward_vel_max = 2.6                  # Scales only the forward and backward te
                                        # (train_behaviors.read_recipe), keep the scale they had: r4's 2.5
                                        # Froude-matched to the life-size plant (physics r5), 2.5 x sqrt(0.5488 /
                                        # 0.5055 m hip height) = 2.605 -> 2.6.
-# Stand-block term settings: the stance's, from the stance.toml line named, where it differs from the constructor
+# Stand-block term settings: the stance's, from the hold.toml line named, where it differs from the constructor
 # default.  The stand block swaps weights only (D-D62 (2)), so a stand term's settings are this table's; every term
 # they set is at weight 0 above, so no cruise-step reward reads them (test_walk_stand_block.py checks both).
-foot_contact_saturation_force = 55.0   # stance.toml:82 (bilateral support; default 50.0)
-leg_home_pose_tolerance = 0.2          # stance.toml:95 (leg home pose; default 0.35)
+foot_contact_saturation_force = 55.0   # hold.toml:82 (bilateral support; default 50.0)
+leg_home_pose_tolerance = 0.2          # hold.toml:95 (leg home pose; default 0.35)
 # The episode.
 max_episode_steps = 1000
 reset_noise_scale = 0.05               # Was omitted, so SB3 silently fell back to the class default 0.01
@@ -79,25 +79,25 @@ cruise_ramp_timesteps = 2000000
 
 [commands.stand_weights]
 # The stand block (D-D62 (2)): paid in place of the [env] weights on every step under an exactly zero command.
-# Each is the stance's weight, from the stance.toml line named, wherever it differs from the [env] above (a weight
+# Each is the stance's weight, from the hold.toml line named, wherever it differs from the [env] above (a weight
 # both share is paid anyway); test_walk_stand_block.py pins each one and lists every deliberate difference.
-drift_penalty_weight = 0.3             # stance.toml:8
-alive_bonus = 1.75                     # stance.toml:9
-support_conditioned_alive_fraction = 0.2  # stance.toml:67
-bilateral_support_weight = 0.5         # stance.toml:75
-leg_home_pose_weight = 0.5             # stance.toml:88
-action_saturation_weight = 0.5         # stance.toml:102
-action_jerk_weight = 1.0               # stance.toml:111
-tail_home_pose_weight = 0.25           # stance.toml:119
-floor_impact_weight = 0.5              # stance.toml:136
-neck_home_pose_weight = 0.25           # stance.toml:159
-airborne_substep_weight = 1.0          # stance.toml:181
-energy_penalty_weight = 0.075          # stance.toml:193
-tail_stability_weight = 0.02           # stance.toml:194
-posture_weight = 1.5                   # stance.toml:195
-nosedive_weight = 1.5                  # stance.toml:196
-spin_penalty_weight = 0.1              # stance.toml:204
-speed_penalty_weight = 0.3             # stance.toml:205
+drift_penalty_weight = 0.3             # hold.toml:8
+alive_bonus = 1.75                     # hold.toml:9
+support_conditioned_alive_fraction = 0.2  # hold.toml:67
+bilateral_support_weight = 0.5         # hold.toml:75
+leg_home_pose_weight = 0.5             # hold.toml:88
+action_saturation_weight = 0.5         # hold.toml:102
+action_jerk_weight = 1.0               # hold.toml:111
+tail_home_pose_weight = 0.25           # hold.toml:119
+floor_impact_weight = 0.5              # hold.toml:136
+neck_home_pose_weight = 0.25           # hold.toml:159
+airborne_substep_weight = 1.0          # hold.toml:181
+energy_penalty_weight = 0.075          # hold.toml:193
+tail_stability_weight = 0.02           # hold.toml:194
+posture_weight = 1.5                   # hold.toml:195
+nosedive_weight = 1.5                  # hold.toml:196
+spin_penalty_weight = 0.1              # hold.toml:204
+speed_penalty_weight = 0.3             # hold.toml:205
 
 [ppo]
 learning_rate = 5e-5

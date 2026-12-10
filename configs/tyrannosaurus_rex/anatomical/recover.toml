@@ -3,7 +3,7 @@
 # decisions of 2026-08-15 (semantic manifest, SB3 first, full resolver
 # before the first training run).
 #
-# DERIVATION BY REFERENCE: [stage], [env] and [ppo] extend stance.toml's
+# DERIVATION BY REFERENCE: [stage], [env] and [ppo] extend hold.toml's
 # through the `extends` key below (environments/shared/config.py), so
 # every inherited value's derivation record lives THERE. [env] adds one
 # task delta: the five perturbation_* keys, at the adopted §3.3 values. On
@@ -27,7 +27,7 @@
 # this stage is PPO-only, and stance's [sac] has never been run.
 #
 # RUNNABLE AS A GATED STAGE since 2026-08-28 (plan P5): gate_kind below is
-# recovery_quality/v1 at measured thresholds, replacing the none/v1
+# recover_quality/v1 at measured thresholds, replacing the none/v1
 # placeholder. W4, W5, the §8.1 transfer pilot (first-runs record §3.3: the
 # certified stance policy survives the real 165.5 N schedule unramped), the
 # P3 calibration (§4) and the off-distribution/checkpoint panels (§9) are
@@ -54,10 +54,10 @@
 #     rejection, not schedule familiarity, so the per-episode randomization
 #     of the push clock held in reserve by §6.1 is not required.
 
-extends = { stage = "stance", tables = ["stage", "env", "ppo"] }
+extends = { stage = "hold", tables = ["stage", "env", "ppo"] }
 
 [stage]
-name = "recovery"
+name = "recover"
 description = "Hold the stance against scheduled external pushes and recover from each"
 
 [env]
@@ -101,7 +101,7 @@ perturbation_jitter = 0.5
 perturbation_duration = 0.2
 perturbation_direction = "uniform_horizontal"
 
-# Stance.toml's [ppo] (and its [ppo.policy_kwargs]) as the warm-start
+# hold.toml's [ppo] (and its [ppo.policy_kwargs]) as the warm-start
 # default, through `extends`, with exactly one delta: ent_coef_decay_timesteps
 # is anchored to THIS stage's 3M budget (record below) after both field
 # pilots (3M run 20260819_154702, 5M run 20260821_142144) measured the
@@ -123,7 +123,7 @@ ent_coef_decay_timesteps = 2000000      # 2/3 of the 3M budget — the same ~64%
 
 [curriculum]
 gate_schema_version = 1
-gate_kind = "recovery_quality/v1"       # environments/shared/curriculum/gate_schema.py. Frozen 2026-08-28
+gate_kind = "recover_quality/v1"       # environments/shared/curriculum/gate_schema.py. Frozen 2026-08-28
                                         # (plan P5) with MEASURED thresholds, replacing the none/v1
                                         # placeholder this file launched with: the gate statistic shipped
                                         # 2026-08-16 (curriculum/recovery_gate.py), the P3 calibration
@@ -175,7 +175,7 @@ timesteps = 3_000_000                   # Measured, no longer provisional: both 
 # measured on the r7 certified stance, which r8 retires, and every
 # gate_resolution.json frozen on r7 records an r7 task_sha256 that
 # require_gate_resolution refuses. The thresholds below stay; at the first r10
-# stance certified under stance_quality/v2, re-measure the safe set on it (the
+# stance certified under hold_quality/v2, re-measure the safe set on it (the
 # first-runs record's §4 protocol) and re-freeze with freeze_recovery_gate.py
 # before a recovery node trains.
 #
@@ -221,7 +221,7 @@ min_eval_episodes = 40                  # The registered panel: 40 episodes, see
                                         # bounds above (LCB 0.339), so only this criterion refuses it.
                                         # n_eval_episodes must match.
 required_consecutive = 3                # Scheduler hysteresis ONLY, and inert for this kind: the in-training
-                                        # curriculum refuses recovery_quality/v1 outright (manager.py) and the
+                                        # curriculum refuses recover_quality/v1 outright (manager.py) and the
                                         # verdict is produced once, after the stage, by
                                         # reporting.gates.evaluate_stage_gate from the frozen resolution.
                                         # Declared at the repo-wide value anyway so the number the species
@@ -237,7 +237,7 @@ required_consecutive = 3                # Scheduler hysteresis ONLY, and inert f
 # an extra refusal conjunct (reporting/gates.py::_recovery_reward_rail).
 
 # Collapse backstop (PLANT_VALIDATION §14 item 3): the relative floor pair,
-# same mechanism as stance.toml — the fraction re-anchors if the shared
+# same mechanism as hold.toml — the fraction re-anchors if the shared
 # shaping ever changes, and test_curriculum_early_stopping refuses any
 # committed stage that resolves no finite floor (a backstop that never arms
 # fails silently).

@@ -1,6 +1,6 @@
 """Measure a model's provisional push task against fixed-command PD nulls.
 
-Any model whose stage manifest declares a ``recovery`` stage, named by
+Any model whose stage manifest declares a ``recover`` stage, named by
 ``--species`` and ``--embodiment`` (both required; decision D-D33).  Run from
 the repository root::
 
@@ -54,11 +54,11 @@ FLOORS = {"height_error_max_m": 0.005, "tilt_max_rad": 0.08, "planar_speed_max_m
 
 
 def _recovery_models() -> tuple[ModelId, ...]:
-    """Every manifest model whose stage manifest declares a ``recovery`` stage."""
+    """Every manifest model whose stage manifest declares a ``recover`` stage."""
     return tuple(
         model_id
         for model_id in model_ids()
-        if any(entry.id == "recovery" for entry in load_stage_manifest(model_id).stages)
+        if any(entry.id == "recover" for entry in load_stage_manifest(model_id).stages)
     )
 
 
@@ -74,7 +74,7 @@ def _source_paths(model_id: ModelId) -> list[str]:
         for cls in env_class(model_id).__mro__
         if cls.__module__.startswith(f"environments.{model_id.species}.")
     ]
-    stance = load_stage_manifest(model_id).resolve("stance").config_file
+    stance = load_stage_manifest(model_id).resolve("hold").config_file
     return [
         "environments/shared/scripts/calibrate_recovery.py",
         *env_modules,
@@ -117,7 +117,7 @@ class TracedEnv:
 
 
 def _new_env(model_id: ModelId, multiple: float, interval: float = 2.0) -> Any:
-    kwargs = dict(load_stage_config(model_id, "stance")["env_kwargs"])
+    kwargs = dict(load_stage_config(model_id, "hold")["env_kwargs"])
     kwargs.update(
         perturbation_capture_velocity_multiple=multiple,
         perturbation_interval=interval,
@@ -437,7 +437,7 @@ def _run_model(arguments: tuple[ModelId, int, int, int, int, str | None]) -> dic
     ]
     result = {
         **model_id.record(),
-        "stance_env_kwargs": load_stage_config(model_id, "stance")["env_kwargs"],
+        "stance_env_kwargs": load_stage_config(model_id, "hold")["env_kwargs"],
         "quiet_calibration": calibration,
         "quiet_brace_check": quiet_brace,
         "selection_rule": "first ascending multiple with zero-command success <=0.5 and full-horizon survival >=0.25",

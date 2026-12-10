@@ -1,39 +1,39 @@
 # compsognathus_longipes/robot stage manifest (mesozoic.stage-manifest/v2; BEHAVIOR_RECIPES_PLAN §4.1/§4.8).
 # The species landed (PRs #521-#526) with a v1 manifest declaring exactly the
-# T-Rex layout; this v2 file keeps the same ids, legacy numbers, config files
-# and order for the stages it still declares — every artifact and integer
-# reference keeps its meaning — and makes the edges the v1 reader derived
+# T-Rex layout; this v2 file kept the same ids, legacy numbers, config files
+# and order for the stages it still declares (decision D-D82 later renamed the
+# ids and config files, refusing pre-rename run folders) and makes the edges the v1 reader derived
 # explicit (each node warm-starts from the previous advancing entry, so
-# recovery and locomotion both start from stance) so that stance, recover and
-# walk publish as deliverables instead of only the behavior leaf. The behavior
+# recover and locomote both start from hold) so that hold, recover and
+# locomote publish as deliverables instead of only the behavior leaf. The behavior
 # leaf, the target_reach hunt (id "behavior", legacy number 3, recipe "hunt"),
 # was removed with every hunt node (decision D-D59), so the chain ends at
-# walk. Recipe labels follow the shared convention: the recovery node is
-# labelled "recover" (decision D-D35) and the stance node "stance", its own id
-# (decision D-D38; it was "stand", which is now refused naming "stance"), so
-# "stance" is the stance node alone, as on every model, and "recover" trains
-# stance -> recovery.
+# locomote. Recipe labels follow the shared convention: the recover node is
+# labelled "recover" (decision D-D35) and the hold node "hold", its own id
+# (decision D-D82; it was "stance", and "stand" before D-D38, both refused naming "hold"), so
+# "hold" is the hold node alone, as on every model, and "recover" trains
+# hold -> recover.
 
 schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]                       # quiet stance
-id = "stance"
-config = "stance.toml"
+id = "hold"
+config = "hold.toml"
 legacy_number = 1
-recipe = "stance"
-deliverable = true               # stance_quality/v1
+recipe = "hold"
+deliverable = true               # hold_quality/v1
 
 [[stages]]                       # balance under pushes
-id = "recovery"
-config = "recovery.toml"
-warm_start_from = "stance"
+id = "recover"
+config = "recover.toml"
+warm_start_from = "hold"
 recipe = "recover"
-deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
+deliverable = true               # recover_quality/v1, judged against a per-run frozen resolution
 
 [[stages]]
-id = "locomotion"
-config = "locomotion.toml"
+id = "locomote"
+config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "stance"       # the previous advancing entry, as the v1 reader derived
-recipe = "walk"
+warm_start_from = "hold"         # the previous advancing entry, as the v1 reader derived
+recipe = "locomote"
 deliverable = true

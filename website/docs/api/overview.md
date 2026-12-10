@@ -166,12 +166,12 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 # Or control stages individually; each command reads its budget from TOML, and a
 # later stage enters from its parent's handoff under initialize_next_stage
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  train --stage 1 --algorithm ppo --output-dir logs/<run>/01_stance
+  train --stage 1 --algorithm ppo --output-dir logs/<run>/01_hold
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomotion \
-  --load logs/<run>/01_stance/models/<handoff>.zip --load-mode initialize_next_stage  # the pair models/handoff_choice.json names
+  train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomote \
+  --load logs/<run>/01_hold/models/<handoff>.zip --load-mode initialize_next_stage  # the pair models/handoff_choice.json names
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  eval logs/<run>/02_locomotion/models/robust_best_model.zip --algorithm ppo --stage 2 --no-render
+  eval logs/<run>/02_locomote/models/robust_best_model.zip --algorithm ppo --stage 2 --no-render
 
 # Use SAC instead
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \

@@ -318,14 +318,14 @@ def build_results_csv_rows(
         row["reward_threshold"] = cur.get("min_avg_reward", "")
         row["ep_length_threshold"] = cur.get("min_avg_episode_length", "")
         row["forward_vel_threshold"] = cur.get("min_avg_forward_vel", "")
-        # stance_quality/v1. Without these a stance-gated stage exports only
+        # hold_quality/v1. Without these a stance-gated stage exports only
         # its reward RAIL, reading as though reward were the gate.
         row["gate_kind"] = cur.get("gate_kind", "")
         row["full_horizon_fraction_threshold"] = cur.get("min_full_horizon_fraction", "")
         row["unsupported_duty_ceiling"] = cur.get("max_unsupported_duty", "")
         row["unsupported_duty_ucb_ceiling"] = cur.get("max_unsupported_duty_ucb", "")
         if cur.get("gate_kind") == STANCE_GATE_V2_KIND:
-            # stance_quality/v2: the certifying bar and the panel it is
+            # hold_quality/v2: the certifying bar and the panel it is
             # specified at, so the row does not read as gated on its rail
             # (every v2 criterion is also in its curriculum_* column).  Only
             # on a v2 row, so every other kind's row keeps its columns.

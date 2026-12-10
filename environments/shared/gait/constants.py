@@ -1,6 +1,6 @@
 """The floor-truth measurement constants, and the manifest that binds a report to them.
 
-Every value below is part of the MEANING of every ``stance_quality/v2``
+Every value below is part of the MEANING of every ``hold_quality/v2``
 threshold key: ``min_all_feet_support = 0.98`` means "0.98 of the window's
 steps had every leg's floor force above :data:`CONTACT_THRESHOLD_N` on at
 least :data:`DOWN_SUBSTEP_FRACTION` of the substeps", and the same bar under
@@ -80,7 +80,7 @@ if TYPE_CHECKING:
 
 #: The version of the definitions in this package.  Bump it (and say why in
 #: the CHANGELOG) whenever a constant, the registry's schema or a metric
-#: definition changes what an adopted ``stance_quality/v2`` key means for
+#: definition changes what an adopted ``hold_quality/v2`` key means for
 #: every model; one model's registry-entry edit is bound by that model's
 #: measurement-definition digest instead (the module docstring, the
 #: maintainer's decision of 2026-11-09).
@@ -226,7 +226,7 @@ MEASUREMENT_DEFINITION_KEYS: tuple[str, ...] = ("schema", "constants", "species"
 def measurement_definition_sha256(manifest: Mapping[str, Any]) -> str:
     """The digest of *manifest*'s :data:`MEASUREMENT_DEFINITION_KEYS` alone (a key it lacks hashes as null).
 
-    What the ``stance_quality/v2`` panel CSV stamps beside the whole
+    What the ``hold_quality/v2`` panel CSV stamps beside the whole
     manifest's :func:`measurement_sha256`, so publication -- which reads
     the CSV and no model -- can refuse rows measured under constants or a
     registry entry other than this checkout's, even when nobody bumped

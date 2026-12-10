@@ -112,7 +112,7 @@ how to evaluate a checkpoint.
 Species notes:
 
 - **Recovery stage.** `recovery` holds the certified stance against scheduled pushes sized from the plant itself. It
-  is a published behavior, judged after the stage against a frozen recovery gate (`recovery.toml`). Nothing
+  is a published behavior, judged after the stage against a frozen recovery gate (`recover.toml`). Nothing
   warm-starts from it, so `curriculum` skips it. Train it on its own from the stance's handoff checkpoint (the one its
   `gate_verdict.json` names); the load is refused unless that checkpoint is a stance. It trains with PPO only. In the
   notebook, `BEHAVIOR = "recover"` trains recovery on a certified stance it reuses (from the run or through

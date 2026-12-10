@@ -37,8 +37,8 @@ Usage::
 
     python environments/shared/scripts/episode_trace_report.py \\
         --species tyrannosaurus_rex --embodiment anatomical \\
-        --model path/to/run/01_stance/models/stage1_2097152_steps.zip \\
-        --vecnorm path/to/run/01_stance/models/stage1_vecnormalize_2097152_steps.pkl \\
+        --model path/to/run/01_hold/models/stage1_2097152_steps.zip \\
+        --vecnorm path/to/run/01_hold/models/stage1_vecnormalize_2097152_steps.pkl \\
         --seed 3042 --episodes 3 --actuators tail --out-dir scratch/trace_s42_2.1M
 
     # the counterfactual: the same episodes with tail_3 held level

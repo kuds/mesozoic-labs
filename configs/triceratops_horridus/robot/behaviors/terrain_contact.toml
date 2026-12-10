@@ -8,7 +8,7 @@
 name = "terrain_contact"
 species = "triceratops_horridus"
 embodiment = "robot"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 300000
 
 [commands]

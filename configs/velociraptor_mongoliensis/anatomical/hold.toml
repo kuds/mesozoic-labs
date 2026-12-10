@@ -1,5 +1,5 @@
 [stage]
-name = "stance"
+name = "hold"
 description = "Learn to stand and balance without falling"
 
 [env]
@@ -281,7 +281,7 @@ net_arch = [512, 256]            # Match PPO architecture for fair comparison
 
 [curriculum]
 gate_schema_version = 1                 # Fail-closed gate declaration; see
-gate_kind = "stance_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
+gate_kind = "hold_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
 timesteps = 11000000
 
 # ---------------------------------------------------------------------------
@@ -609,7 +609,7 @@ statue_constants_physics_revision = 6   # The velociraptor physics revision the 
                                         # test_statue_constant_freshness.py cross-checks this against the plant
                                         # manifest, so a plant revision bump that forgets to re-measure the statue
                                         # fails CI. Update it WITH the re-measurement, never alone.
-required_consecutive = 3                # Scheduler hysteresis ONLY. Under the floor-truth kinds (stance_quality/v2
+required_consecutive = 3                # Scheduler hysteresis ONLY. Under the floor-truth kinds (hold_quality/v2
                                         # and the six-heading certificate) the in-training manager refuses the kind (the certificate is the post-stage report on
                                         # the handoff pair), so nothing reads this until the in-training screen
                                         # exists.

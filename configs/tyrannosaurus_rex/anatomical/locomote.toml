@@ -1,6 +1,6 @@
 [stage]
-name = "locomotion"
-description = "Walk: follow a forward command with heading hold, and stand still on a zero command"
+name = "locomote"
+description = "Locomote: follow a forward command, keeping its heading, and stand still on a zero command"
 
 # The walk (decision D-D62): every episode draws one whole-episode command at reset ([commands]), a forward cruise
 # about a heading near the spawn's or, on about 15% of episodes, an exactly zero command, the stand.  The reward is
@@ -35,20 +35,20 @@ forward_vel_max = 2.5                  # Scales only the forward and backward te
                                        # diagnostics and the behavior recipes, which inherit this [env]
                                        # (train_behaviors.read_recipe), keep the scale they had (the 2.0 m/s
                                        # gate's saturation, STAGE2_RECOMMENDATIONS.md R4).
-# Stand-block term settings: the stance's, from the stance.toml line named, where it differs from the constructor
+# Stand-block term settings: the stance's, from the hold.toml line named, where it differs from the constructor
 # default.  The stand block swaps weights only (D-D62 (2)), so a stand term's settings are this table's; every term
 # they set is at weight 0 above, so no cruise-step reward reads them (test_walk_stand_block.py checks both).
-foot_contact_saturation_force = 350.0  # stance.toml:16 (bilateral support; default 100.0)
-foot_load_balance_min_support_force = 42.0  # stance.toml:18 (foot load balance; default 0.0)
-leg_home_pose_tolerance = 0.05         # stance.toml:88 (leg home pose; default 0.35)
-leg_home_pose_broad_fraction = 0.25    # stance.toml:102 (leg home pose; default 0.0)
-stance_width_reference = "settled"     # stance.toml:176 (stance width; default "keyframe")
-foot_terms_min_support_force = 168.0   # stance.toml:203 (flatness, width, lean, stagger; default 0.0)
-tail_home_pose_tolerance = 0.05        # stance.toml:283 (tail home pose; default 0.1)
-head_clearance_target = 0.9            # stance.toml:304 (head clearance; default 0.6)
-head_clearance_tolerance = 0.15        # stance.toml:306 (head clearance; default 0.48)
-neck_posture_reference = "settled"     # stance.toml:317 (neck posture; default "keyframe")
-leg_home_pose_reference = "settled"    # stance.toml:420 (leg home pose; default "keyframe")
+foot_contact_saturation_force = 350.0  # hold.toml:16 (bilateral support; default 100.0)
+foot_load_balance_min_support_force = 42.0  # hold.toml:18 (foot load balance; default 0.0)
+leg_home_pose_tolerance = 0.05         # hold.toml:88 (leg home pose; default 0.35)
+leg_home_pose_broad_fraction = 0.25    # hold.toml:102 (leg home pose; default 0.0)
+stance_width_reference = "settled"     # hold.toml:176 (stance width; default "keyframe")
+foot_terms_min_support_force = 168.0   # hold.toml:203 (flatness, width, lean, stagger; default 0.0)
+tail_home_pose_tolerance = 0.05        # hold.toml:283 (tail home pose; default 0.1)
+head_clearance_target = 0.9            # hold.toml:304 (head clearance; default 0.6)
+head_clearance_tolerance = 0.15        # hold.toml:306 (head clearance; default 0.48)
+neck_posture_reference = "settled"     # hold.toml:317 (neck posture; default "keyframe")
+leg_home_pose_reference = "settled"    # hold.toml:420 (leg home pose; default "keyframe")
 # The episode.
 max_episode_steps = 1000
 reset_noise_scale = 0.05               # Was omitted, so SB3 silently fell back to the class default 0.01
@@ -94,34 +94,34 @@ cruise_ramp_timesteps = 2000000
 
 [commands.stand_weights]
 # The stand block (D-D62 (2)): paid in place of the [env] weights on every step under an exactly zero command.
-# Each is the stance's weight, from the stance.toml line named, wherever it differs from the [env] above (a weight
+# Each is the stance's weight, from the hold.toml line named, wherever it differs from the [env] above (a weight
 # both share is paid anyway); test_walk_stand_block.py pins each one and lists every deliberate difference.
-drift_penalty_weight = 0.3             # stance.toml:8
-spin_penalty_weight = 0.1              # stance.toml:9
-speed_penalty_weight = 0.3             # stance.toml:10
-alive_bonus = 1.0                      # stance.toml:12
-bilateral_support_weight = 0.6         # stance.toml:15
-foot_load_balance_weight = 0.3         # stance.toml:17
-action_jerk_weight = 3.0               # stance.toml:33
-support_conditioned_alive_fraction = 0.5  # stance.toml:68
-leg_home_pose_weight = 1.0             # stance.toml:69
-foot_flatness_weight = 0.15            # stance.toml:114
-stance_width_weight = 0.1              # stance.toml:146
-floor_impact_weight = 2.0              # stance.toml:214
-airborne_substep_weight = 1.0          # stance.toml:245
-tail_home_pose_weight = 0.25           # stance.toml:279
-action_saturation_weight = 0.5         # stance.toml:295
-head_clearance_weight = 0.35           # stance.toml:303
-neck_posture_weight = 0.2              # stance.toml:307
-energy_penalty_weight = 0.075          # stance.toml:327
-tail_stability_weight = 0.15           # stance.toml:328
-posture_weight = 1.5                   # stance.toml:329
-nosedive_weight = 1.5                  # stance.toml:333
-smoothness_weight = 2.0                # stance.toml:354
-height_weight = 0.6                    # stance.toml:393
-lateral_lean_weight = 0.25             # stance.toml:418
-stance_stagger_weight = 0.3            # stance.toml:423
-stance_cop_band_weight = 0.3           # stance.toml:430
+drift_penalty_weight = 0.3             # hold.toml:8
+spin_penalty_weight = 0.1              # hold.toml:9
+speed_penalty_weight = 0.3             # hold.toml:10
+alive_bonus = 1.0                      # hold.toml:12
+bilateral_support_weight = 0.6         # hold.toml:15
+foot_load_balance_weight = 0.3         # hold.toml:17
+action_jerk_weight = 3.0               # hold.toml:33
+support_conditioned_alive_fraction = 0.5  # hold.toml:68
+leg_home_pose_weight = 1.0             # hold.toml:69
+foot_flatness_weight = 0.15            # hold.toml:114
+stance_width_weight = 0.1              # hold.toml:146
+floor_impact_weight = 2.0              # hold.toml:214
+airborne_substep_weight = 1.0          # hold.toml:245
+tail_home_pose_weight = 0.25           # hold.toml:279
+action_saturation_weight = 0.5         # hold.toml:295
+head_clearance_weight = 0.35           # hold.toml:303
+neck_posture_weight = 0.2              # hold.toml:307
+energy_penalty_weight = 0.075          # hold.toml:327
+tail_stability_weight = 0.15           # hold.toml:328
+posture_weight = 1.5                   # hold.toml:329
+nosedive_weight = 1.5                  # hold.toml:333
+smoothness_weight = 2.0                # hold.toml:354
+height_weight = 0.6                    # hold.toml:393
+lateral_lean_weight = 0.25             # hold.toml:418
+stance_stagger_weight = 0.3            # hold.toml:423
+stance_cop_band_weight = 0.3           # hold.toml:430
 
 [ppo]
 learning_rate = 5e-5                    # Reduce from 1e-4: prevent catastrophic forgetting of Stage 1 balance

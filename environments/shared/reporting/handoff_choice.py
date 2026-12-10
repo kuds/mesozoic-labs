@@ -9,9 +9,9 @@ statistic instead:
 
 * ``command_tracking/v1`` (the walk, D-D61):
   ``command_tracking_report.choose_command_handoff``;
-* ``stance_quality_heading/v1`` (the six-heading stance certificate, D-D80):
+* ``hold_quality_heading/v1`` (the six-heading stance certificate, D-D80):
   :func:`choose_stance_heading_handoff`;
-* ``recovery_quality/v1`` (the pushed recovery panel, D-D80):
+* ``recover_quality/v1`` (the pushed recovery panel, D-D80):
   :func:`choose_recovery_handoff`.
 
 Each complete candidate (:func:`handoff_candidates`) is rolled on a SELECTION
@@ -277,7 +277,7 @@ def stance_certificate_episodes(curriculum: Mapping[str, Any]) -> int:
 
 
 def stance_selection_plan(curriculum: Mapping[str, Any], *, seed_start: int = HANDOFF_SELECTION_SEED_START) -> dict:
-    """The selection grid a ``stance_quality_heading/v1`` choice rolls: its seeds, size, headings and protocol."""
+    """The selection grid a ``hold_quality_heading/v1`` choice rolls: its seeds, size, headings and protocol."""
     from ..curriculum.stance_heading_gate import HEADING_GRID_DEG, HEADING_PROTOCOL
 
     episodes = stance_certificate_episodes(curriculum)
@@ -298,7 +298,7 @@ def choose_stance_heading_handoff(
     final_stem: "str | Path | None" = None,
     seed_start: int = HANDOFF_SELECTION_SEED_START,
 ) -> dict[str, Any] | None:
-    """Choose a ``stance_quality_heading/v1`` stage's handoff by the certificate's statistic and record it.
+    """Choose a ``hold_quality_heading/v1`` stage's handoff by the certificate's statistic and record it.
 
     ``None`` when no candidate is complete.  Every distinct complete
     candidate is rolled on the six-heading selection grid from *seed_start*
@@ -380,7 +380,7 @@ def choose_stance_heading_handoff(
 
 # ── the recovery gate ────────────────────────────────────────────────────────
 
-#: The rule a ``recovery_quality/v1`` stage's handoff is chosen by (decision D-D80), as the choice record states it:
+#: The rule a ``recover_quality/v1`` stage's handoff is chosen by (decision D-D80), as the choice record states it:
 #: the gate's own verdict and bounds on a selection panel of each candidate, paired against the required nulls
 #: rolled on the same seeds, never its reward (:func:`recovery_selection_key`).  Kept here rather than beside the gate
 #: in ``curriculum.recovery_gate``, whose source the recovery calibration's measurement records.
@@ -422,7 +422,7 @@ def choose_recovery_handoff(
     seed_start: int = HANDOFF_SELECTION_SEED_START,
     algorithm: str = "ppo",
 ) -> dict[str, Any] | None:
-    """Choose a ``recovery_quality/v1`` stage's handoff by the frozen gate's statistic and record it.
+    """Choose a ``recover_quality/v1`` stage's handoff by the frozen gate's statistic and record it.
 
     ``None`` when no candidate is complete.  The stage directory is
     *model_dir*'s parent, whose ``gate_resolution.json`` holds the frozen
@@ -577,7 +577,7 @@ def choose_handoff(
     final_stem: "str | Path | None" = None,
     algorithm: str = "ppo",
 ) -> dict[str, Any] | None:
-    """Choose the handoff of a ``stance_quality_heading/v1`` or ``recovery_quality/v1`` stage (D-D80).
+    """Choose the handoff of a ``hold_quality_heading/v1`` or ``recover_quality/v1`` stage (D-D80).
 
     *algorithm* is the stage's; the recovery loads its candidates as it (the
     stance's loader reads it from each archive).

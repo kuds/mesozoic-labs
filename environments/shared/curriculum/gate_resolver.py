@@ -93,7 +93,7 @@ def build_gate_resolution(
         "schema": GATE_RESOLUTION_SCHEMA,
         "task_sha256": task_fingerprint["task_sha256"],
         "capability_spec": {
-            "gate_kind": "recovery_quality/v1",
+            "gate_kind": "recover_quality/v1",
             "min_recovery_success_lcb": thresholds.min_recovery_success_lcb,
             "recovery_t_recover_steps": thresholds.t_recover_steps,
             "recovery_dwell_steps": thresholds.dwell_steps,

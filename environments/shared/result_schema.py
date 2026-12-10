@@ -8,7 +8,7 @@ Schema v3 (2026-08-23, stage-manifest migration's final part): stage keys in
 ``stages`` and ``provenance.selected_checkpoints`` are stage REFERENCES
 resolved through the species' stage manifest — the decimal string of a legacy
 number (``"1"``/``"2"``/``"3"``, their historical meaning) or a semantic
-stage id (``"recovery"``), so the recovery stage joins result bundles.  The
+stage id (``"recover"``), so the recover stage joins result bundles.  The
 v2 completeness rule "exactly stages 1, 2, and 3" meant "a complete
 curriculum recorded every advancing stage"; v3 preserved that meaning
 exactly — every advancing stage was still required — while non-advancing
@@ -273,7 +273,7 @@ def ordered_stage_entries(stage_keys: Any, *, model_id: ModelId, field: str) -> 
     by ``int()`` on the key, which would crash on semantic ids and, worse,
     silently read positions into legacy numbers.  Fail-closed: an unknown
     reference, a non-string key, and two spellings of the same stage
-    (``"2"`` beside ``"locomotion"``) are all fatal, as is a model whose
+    (``"2"`` beside ``"locomote"``) are all fatal, as is a model whose
     manifest cannot be loaded — "we could not resolve it" must never read
     as "it is a stage".
     """
@@ -1553,7 +1553,7 @@ def validate_result_summary(
             # The primary is a KEY of provenance.deliverables, spelled as
             # that map spells it (the catalog compares it to those keys
             # too); a primary that resolves to a stage but matches no key
-            # — "locomotion" over a map keyed "1", "2" — is a schema
+            # — "locomote" over a map keyed "1", "2" — is a schema
             # error, not a bare StopIteration.
             primary_entry = next((entry for key, entry in deliverable_entries if key == primary), None)
             if primary_entry is None:

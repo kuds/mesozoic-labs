@@ -103,7 +103,7 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "best_model_std_fwd_vel",
     "best_model_distance",
     "best_model_success_rate",
-    # stance_quality/v2 (decision D-D23): the clean count, panel size,
+    # hold_quality/v2 (decision D-D23): the clean count, panel size,
     # clean fraction and bound the floor-truth verdict was re-derived on, and
     # the statue panel's full-horizon mean reward its statue-relative rail
     # scaled (None when no statue panel was rolled), copied from the admitted
@@ -113,7 +113,7 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "stance_clean_fraction",
     "stance_clean_lcb",
     "stance_statue_mean_reward",
-    # stance_quality_heading/v1 (decision D-D32): the seed groups, the
+    # hold_quality_heading/v1 (decision D-D32): the seed groups, the
     # seeds clean at every heading, their fraction and the grouped bound the
     # six-heading certificate was re-derived on, and the lowest of its
     # per-heading statue references' mean rewards (None with no statue

@@ -75,8 +75,8 @@ never re-trained:
   directory and raises :class:`WidenError`.
 
 A ``command_tracking/v1`` parent (decision D-D61; every walk since decision
-D-D62), and since decision D-D80 a ``stance_quality_heading/v1`` or
-``recovery_quality/v1`` one, hands on the pair its ``models/handoff_choice.json``
+D-D62), and since decision D-D80 a ``hold_quality_heading/v1`` or
+``recover_quality/v1`` one, hands on the pair its ``models/handoff_choice.json``
 chose by the gated statistic, which may be its final pair: the stage-directory form
 widens exactly that pair, read through ``select_handoff_checkpoint``, and
 refuses such a parent whose choice is missing, invalid or stale
@@ -99,8 +99,8 @@ failure after the first write removes the target and every directory the
 tool created above it.
 
 Run: ``python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical
---stage stance --from-stage-dir <run>/01_stance --to-stage-dir
-<newrun>/01_stance [--label L] [--parent-run-id ID] [--allow-legacy-plant]
+--stage hold --from-stage-dir <run>/01_hold --to-stage-dir
+<newrun>/01_hold [--label L] [--parent-run-id ID] [--allow-legacy-plant]
 [--max-revision-gap N]`` or the explicit-pair form ``--model <zip> --vecnorm
 <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T``.
 ``--max-revision-gap N`` (default 1, an integer >= 1) bounds how many
@@ -115,7 +115,7 @@ timestamp ``YYYYMMDD_HHMMSS`` like the ids the storage cell mints
 (``TRUNK_FROM = "auto"`` breaks a coverage tie by the greatest directory name,
 so an id in another format would outrank every later run), with
 ``--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)>``
-(``01_stance`` for every current root: the chain loop judges the
+(``01_hold`` for every current root: the chain loop judges the
 ``<stage_label>_final`` pair in that directory only) and ``--label`` set to
 the session's ``RUN_LABEL`` when it sets one.  On Colab, in three steps:
 
@@ -442,8 +442,8 @@ def _complete_candidate_pairs(models_dir: Path) -> list[str]:
 def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any]) -> None:
     """Refuse a parent stage whose gate chooses its handoff but holds no valid, current choice (D-D61, D-D80).
 
-    A ``command_tracking/v1``, ``stance_quality_heading/v1`` or
-    ``recovery_quality/v1`` stage (``reporting.handoff_choice.HANDOFF_CHOICE_GATE_KINDS``)
+    A ``command_tracking/v1``, ``hold_quality_heading/v1`` or
+    ``recover_quality/v1`` stage (``reporting.handoff_choice.HANDOFF_CHOICE_GATE_KINDS``)
     hands on the pair its ``models/handoff_choice.json`` chose by the gated statistic, and its judge refuses any
     other; ``select_handoff_checkpoint`` would fall back to the reward-chosen pairs when the record is missing or
     invalid, which for these kinds is a pair the current judge refuses (a stance or recovery certified before D-D80
@@ -1468,7 +1468,7 @@ def main(argv: "list[str] | None" = None) -> int:
         required=True,
         help=(
             "the fresh stage directory to write the widened pair into; for the SB3 notebook to judge it, "
-            "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)> (01_stance) "
+            "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)> (01_hold) "
             "in a run the "
             "notebook has not opened yet, <new run id> being a new timestamp id (YYYYMMDD_HHMMSS, the format the "
             'storage cell mints) that no run uses yet, then the notebook with RUN_ID = "<new run id>", SEED = the '

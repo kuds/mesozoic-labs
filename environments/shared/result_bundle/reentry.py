@@ -62,7 +62,7 @@ from typing import TYPE_CHECKING, Any, Sequence
 
 from ..config import read_recorded_stage_config
 from ..model_id import ModelId
-from ..stage_manifest import stage_dir_candidates, stage_dirname
+from ..stage_manifest import retired_stage_dir_note, stage_dir_candidates, stage_dirname
 from .constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME, TRUNK_RECORD_NAME
 from .errors import ResultBundleError
 from .gate_verdict import GATE_VERDICT_FILENAME
@@ -188,13 +188,51 @@ def refuse_complete_run_session(
         )
 
 
+def refuse_pre_rename_run(
+    run_dir: "str | Path",
+    *,
+    model_id: ModelId,
+    chain: "Sequence[StageEntry]",
+) -> None:
+    """Refuse a session that re-enters a run written before decision D-D82 renamed its stage ids.
+
+    For each node of *chain* that has no folder in *run_dir* under any name
+    :func:`stage_dir_candidates` gives, a sibling folder named with the
+    node's retired id (``01_stance/``, ``02_recovery/``, ``03_locomotion/``,
+    or ``ancestors/stance/``) is explained by
+    :func:`~environments.shared.stage_manifest.retired_stage_dir_note`.  Any
+    such note raises :class:`ResultBundleError`: the run's results are not
+    migrated (decision D-D82 (6)), a node judged here would be written
+    beside its old folder, and a pre-rename run cannot be a trunk, so the
+    remedy is a new run.  A run with no such folder returns silently.
+    """
+    run_path = Path(run_dir)
+    if not run_path.is_dir():
+        return
+    notes: list[str] = []
+    for node in chain:
+        if any((run_path / name).is_dir() for name in stage_dir_candidates(model_id, node.reference)):
+            continue
+        for within in (None, ANCESTORS_DIRNAME):
+            note = retired_stage_dir_note(run_path, node.reference, within=within)
+            if note is not None and note not in notes:
+                notes.append(note)
+    if notes:
+        raise ResultBundleError(
+            f"Run {run_path.name!r} ({run_path}) was written before decision D-D82 renamed its stage ids: "
+            + "; ".join(notes)
+            + '. Nothing has been trained or written. Start a new run: in the configuration cell set RUN_ID = "" '
+            "(or any id no run uses yet) and leave TRUNK_FROM empty; a run from before the rename cannot be a trunk."
+        )
+
+
 def refuse_write_into_complete_run(
     run_dir: "str | Path",
     *,
     what: str,
     fresh_run_id: "str | None" = None,
 ) -> None:
-    """Refuse one write (*what*: "Resuming 2", "The manual node 'recovery'") into a run whose bundle is complete.
+    """Refuse one write (*what*: "Resuming 2", "The manual node 'recover'") into a run whose bundle is complete.
 
     The one-write form of :func:`refuse_complete_run_session`, called right
     before the first write it guards; a run without a manifest, or with a

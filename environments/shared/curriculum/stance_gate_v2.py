@@ -1,8 +1,8 @@
-"""The floor-truth stance gate statistic: ``stance_quality/v2`` (decision D-D23).
+"""The floor-truth stance gate statistic: ``hold_quality/v2`` (decision D-D23).
 
 What it replaces, and why
 -------------------------
-``stance_quality/v1`` certifies a stance on two numbers: the full-horizon
+``hold_quality/v1`` certifies a stance on two numbers: the full-horizon
 fraction and an upper bound on mean unsupported duty read off the touch
 sensors at 0.1 N.  The 2026-10 stance-hack audit rolled every certified and
 near-certified stance on the 40-episode panel and found that both numbers
@@ -34,7 +34,7 @@ The panel **passes** when:
 * it holds at least ``min_eval_episodes`` episodes, every one measured with
   the declared ``settle_steps``;
 * :func:`~environments.shared.curriculum.recovery_gate.binomial_lcb` (exact
-  one-sided Clopper-Pearson, the bound ``recovery_quality/v1`` certifies
+  one-sided Clopper-Pearson, the bound ``recover_quality/v1`` certifies
   with) of ``k`` clean of ``n`` clears
   ``min_clean_stance_lcb``;
 * the declared panel rails hold: the absolute ``min_avg_reward``, the
@@ -185,7 +185,7 @@ from .recovery_gate import binomial_lcb
 
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.
-STANCE_GATE_V2_KIND = "stance_quality/v2"
+STANCE_GATE_V2_KIND = "hold_quality/v2"
 
 #: The per-episode criteria: ``(threshold key, StanceEpisodeMetrics field,
 #: direction)``.  ``"min"`` is a floor the metric must reach, ``"max"`` a
@@ -367,7 +367,7 @@ def _whole_number(value: float, *, key: str, minimum: int) -> int:
 
 @dataclass(frozen=True)
 class StanceV2Thresholds:
-    """The ``stance_quality/v2`` criteria, as a stage's ``[curriculum]`` declares them.
+    """The ``hold_quality/v2`` criteria, as a stage's ``[curriculum]`` declares them.
 
     The required fields have no default: :meth:`from_curriculum` refuses a
     block without them rather than inventing a bar.  An optional criterion
@@ -891,7 +891,7 @@ STANCE_V2_PANEL_STATUE_COLUMNS: tuple[str, ...] = (
     "statue_foot_load_share",
 )
 
-#: Column order of a ``stance_quality/v2`` panel's ``stance_panel_selected.csv``.
+#: Column order of a ``hold_quality/v2`` panel's ``stance_panel_selected.csv``.
 #: v1's columns first (its touch duties stay, report-only, so the two panels
 #: read side by side), then the classification, every
 #: :data:`~environments.shared.gait.stance_metrics.STANCE_METRIC_FIELDS` scalar
@@ -971,7 +971,7 @@ def _single_value(rows: list[dict[str, str]], column: str, *, path: Path) -> str
 
 
 def read_stance_v2_panel(csv_path: "str | Path") -> StanceV2PanelEvidence:
-    """Read a ``stance_quality/v2`` panel's ``stance_panel_selected.csv`` back into gate inputs.
+    """Read a ``hold_quality/v2`` panel's ``stance_panel_selected.csv`` back into gate inputs.
 
     Strict, because every consumer -- publication above all -- re-derives a
     verdict from what this returns: a file with no rows, a column of

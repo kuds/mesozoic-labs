@@ -1,6 +1,6 @@
 """Per-foot pad telemetry on a floor-truth :class:`.recorder.EpisodeTrace`: report-only, pure numpy.
 
-``stance_quality/v2``'s ``max_sole_cop_fore_aft`` keeps one number per
+``hold_quality/v2``'s ``max_sole_cop_fore_aft`` keeps one number per
 episode, the worse pad's, unsigned.  A run that fails it says neither which
 foot nor which edge, nor when in training the posture formed (the T. rex
 stance run of 2026-10-11 failed it on 39 of 40 episodes with its right pad
@@ -76,7 +76,7 @@ such thing", and NaN in a field that exists means "not measured this time".
 
 The sole's roll rails
 ---------------------
-``stance_quality/v2`` also rails on how flat each sole stands:
+``hold_quality/v2`` also rails on how flat each sole stands:
 ``max_sole_tilt_deg``, the worse sole's window-mean tilt from level, and
 ``max_sole_corner_lift_m``, the worse sole's window-mean height of its
 highest bottom corner over its lowest (a box sole rolled onto an edge lifts
@@ -401,7 +401,7 @@ def pad_step_columns(trace: "EpisodeTrace", layout: PadLayout) -> dict[str, np.n
 RAIL_TILT_FIELD = "sole_tilt_deg"
 #: The per-foot field whose maximum over the feet is the episode's ``max_sole_corner_lift_m``.
 RAIL_LIFT_FIELD = "sole_corner_lift_m"
-#: The roll-rail fields, as suffixes of ``<label>_``, each with the ``stance_quality/v2`` key its maximum over the
+#: The roll-rail fields, as suffixes of ``<label>_``, each with the ``hold_quality/v2`` key its maximum over the
 #: feet is.
 RAIL_EPISODE_FIELDS: tuple[tuple[str, str], ...] = (
     (RAIL_TILT_FIELD, "max_sole_tilt_deg"),

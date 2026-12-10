@@ -64,7 +64,7 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
             locomotion report and the compatibility fallback samples.
         verbose: Verbosity level.
         eval_horizon: Episode length that counts as reaching the horizon in
-            a ``stance_quality/v1`` panel: the ``max_episode_steps`` of the
+            a ``hold_quality/v1`` panel: the ``max_episode_steps`` of the
             stage config *eval_env* was built from.  ``None`` (the default)
             reads it from the manager's ``current_config()``, the stage TOML,
             which an overridden ``env.max_episode_steps`` does not reach.
@@ -357,7 +357,7 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
         forward_vels: list[float] = []
         episode_reports: list[dict[str, Any]] = []
         # Per-episode unsupported duty, so this path can drive
-        # stance_quality/v1 too. Without it a stage on that gate would fail
+        # hold_quality/v1 too. Without it a stage on that gate would fail
         # closed forever here — correct, but a silent dead end.
         settle_steps = self.curriculum_manager.current_threshold.settle_steps
         episode_duties: list[float] = []

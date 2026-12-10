@@ -2919,7 +2919,7 @@ robustness, **LOW** = cosmetic / QoL.
   `observation_ablation_report.py:213`), and nothing reads the checkpoint's
   recorded task, so a checkpoint of another stage, task or plant revision is
   scored on the current stage with no warning. Nothing else reports on a
-  recovery checkpoint either: `cli eval --stage recovery` is accepted
+  recovery checkpoint either: `cli eval --stage recover` is accepted
   (`cli.py:667-672`), but `evaluate()` prints velocity, balance and
   terminations only (`evaluation.py:823-875`), no push or recovery outcome,
   and `roll_policy_panel` (`harnesses/freeze_recovery_gate.py:580`), the panel
@@ -3601,7 +3601,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   two Compsognathus pages
   (`website/docs/models/compsognathus_longipes/anatomical.mdx` and
   `robot.mdx`) show no media at all; the only GIF is the velociraptor's
-  historical `results/velociraptor_mongoliensis/anatomical/ppo/stance.gif`.
+  historical `results/velociraptor_mongoliensis/anatomical/ppo/hold.gif`.
   With no published summary, the CSV and section differences the review also
   listed are gone. Fix: generate each page's media section from the catalog
   (stage videos and reference walks) under one heading, and say on a page with

@@ -52,7 +52,7 @@ the T-Rex and the two Compsognathus models, the notebook's `recover` trains
 `recovery` after stance (decision D-D35; `stance` is the stance alone on every
 model, its label `stand` until decision D-D38), a side branch that `walk` does
 not use. It is second in their manifests, so their walker is node
-`03_locomotion` (`02_locomotion` elsewhere).
+`03_locomote` (`02_locomote` elsewhere).
 `difficult_terrain` is an optional diagnostic sibling, not a step. The
 sequence under "Follow directions on difficult terrain" is advice for
 command-line pilots, not this chain.
@@ -87,7 +87,7 @@ import json, sys
 from pathlib import Path
 from google.colab import drive
 drive.mount("/content/drive")
-WALKER = Path("/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical/ppo/<run_id>/03_locomotion")
+WALKER = Path("/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical/ppo/<run_id>/03_locomote")
 verdict = json.loads((WALKER / "gate_verdict.json").read_text())
 assert verdict["passed"], "not a certified walker"
 CKPT, NORM = WALKER / verdict["checkpoint"], WALKER / verdict["normalization"]
@@ -249,7 +249,7 @@ walker on the current plant interface, and no committed path produces one:
 that interface is this unreleased series' own (`configs/plant_versions.toml`
 note 24), every committed walk declares `[commands]`, and
 `--override commands.*` is refused. Until a follow or terrain node with a
-command exists, or a command-free walk config is added (a `locomotion.toml`
+command exists, or a command-free walk config is added (a `locomote.toml`
 without `[commands]`, under a gate the in-training manager runs), the terrain
 recipes have no parent a user can produce. The refusal is right: a
 command-trained walker under a command-free recipe sees a zero command, on

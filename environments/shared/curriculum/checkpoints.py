@@ -202,8 +202,8 @@ def select_handoff_checkpoint(model_dir: Path) -> tuple[str, str, str] | None:
     vecnorm_path)`` or ``None`` when neither candidate is complete.
 
     A stage whose gate chooses its handoff by the gated statistic
-    (``command_tracking/v1``, decision D-D61; ``stance_quality_heading/v1``
-    and ``recovery_quality/v1``, D-D80) records the choice in
+    (``command_tracking/v1``, decision D-D61; ``hold_quality_heading/v1``
+    and ``recover_quality/v1``, D-D80) records the choice in
     ``models/handoff_choice.json`` (:data:`HANDOFF_CHOICE_FILENAME`); a
     valid record (:func:`recorded_handoff_choice`: its schema, a pair in
     *model_dir* whose two files hash to the digests it records) names the

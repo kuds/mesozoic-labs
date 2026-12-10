@@ -216,13 +216,13 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     quality ceiling a stance policy must MATCH, not a floor to beat
     (``curriculum/stance_gate.py``), so the check is that the statue PASSES
     the gate as configured -- the acceptance check every stance TOML needs,
-    and for ``stance_quality/v2`` the >= 37/40-clean check on its declared
+    and for ``hold_quality/v2`` the >= 37/40-clean check on its declared
     bars.  The verdict is ``reporting.stance_report.build_stance_gate_report``
     with ``zero_action=True`` on the same seeds, so it is the one the
     pipeline would reach: the floor-truth panel for v2, the touch-duty panel
     for v1.
 
-    A stage that declares the six-heading certificate (``stance_quality_heading/v1``,
+    A stage that declares the six-heading certificate (``hold_quality_heading/v1``,
     D-D32) is judged at its 0 degree cell only -- v2's decision on the statue
     under the same keys and bars, the maintainer's decision of 2026-10-11:
     the plant's heading invariance is covered by the tests (every plant

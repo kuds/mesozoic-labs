@@ -57,7 +57,7 @@ class StageThreshold:
     min_avg_episode_length: float = 0.0
     min_avg_forward_vel: float = 0.0
 
-    # stance_quality/v1.  Ceilings default to +inf and the floor to 0.0 so a
+    # hold_quality/v1.  Ceilings default to +inf and the floor to 0.0 so a
     # field the schema failed to populate cannot silently tighten the gate;
     # the schema requires all three of the real ones, so these defaults are
     # only ever seen by a stage using a different kind.
@@ -66,7 +66,7 @@ class StageThreshold:
     max_unsupported_duty_ucb: float = np.inf
     settle_steps: int = 0
 
-    # stance_quality/v2 (decision D-D23).  The bar defaults to +inf so a
+    # hold_quality/v2 (decision D-D23).  The bar defaults to +inf so a
     # field the schema failed to populate can never be reached: no binomial
     # bound is >= inf, which is the fail-closed default for a floor.
     # Every per-episode criterion defaults to None, meaning "not declared":
@@ -110,7 +110,7 @@ class StageThreshold:
     required_consecutive: int = 3
 
     def stance_thresholds(self) -> StanceGateThresholds:
-        """The ``stance_quality/v1`` fields, as :func:`evaluate_stance_gate` reads them.
+        """The ``hold_quality/v1`` fields, as :func:`evaluate_stance_gate` reads them.
 
         A field copy on purpose, never :meth:`StanceGateThresholds.from_curriculum`:
         this dataclass defaults ``min_eval_episodes`` to 10 where the
@@ -128,7 +128,7 @@ class StageThreshold:
         )
 
     def stance_v2_thresholds(self) -> StanceV2Thresholds:
-        """The ``stance_quality/v2`` fields, as :func:`~.stance_gate_v2.evaluate_stance_v2_gate` reads them.
+        """The ``hold_quality/v2`` fields, as :func:`~.stance_gate_v2.evaluate_stance_v2_gate` reads them.
 
         A field copy, like :meth:`stance_thresholds`, for the in-training
         screen a later tier adds; the shared ``min_full_horizon_fraction`` and
@@ -240,7 +240,7 @@ class CurriculumManager:
             episode_lengths: List of episode lengths from evaluation.
             forward_velocities: Optional list of mean forward velocities
                 per episode (m/s). Used for locomotion stage gating.
-            stance_panel: Optional stance summary for ``stance_quality/v1``.
+            stance_panel: Optional stance summary for ``hold_quality/v1``.
                 Build it with
                 :func:`~environments.shared.curriculum.stance_gate.stance_panel_from_episode_duties`
                 rather than assembling a ``StancePanel`` by hand, so the
@@ -308,16 +308,16 @@ class CurriculumManager:
             rewards: Per-episode total rewards.
             episode_lengths: Per-episode step counts.
             forward_velocities: Per-episode mean forward velocities (m/s).
-            stance_panel: Stance summary, required by ``stance_quality/v1``.
+            stance_panel: Stance summary, required by ``hold_quality/v1``.
                 A stage declaring that kind without one fails closed.
 
         Returns:
             True if the current stage thresholds have been met for the
             required number of consecutive evaluations.  Always False for
-            ``recovery_quality/v1``: that verdict comes only from the frozen
+            ``recover_quality/v1``: that verdict comes only from the frozen
             gate resolution, whose inputs this path structurally cannot
             supply — see :meth:`_recovery_gate_refuses`.  Always False for
-            ``stance_quality/v2`` and ``stance_quality_heading/v1`` too:
+            ``hold_quality/v2`` and ``hold_quality_heading/v1`` too:
             their certificate is the post-stage floor-truth panel (the
             heading kind's, six of them) on the handoff pair — see
             :meth:`_stance_v2_gate_refuses`.  And always False for
@@ -423,7 +423,7 @@ class CurriculumManager:
         return passes
 
     def _recovery_gate_refuses(self) -> bool:
-        """Refuse ``recovery_quality/v1`` here, naming what this path lacks.
+        """Refuse ``recover_quality/v1`` here, naming what this path lacks.
 
         P5 wired the frozen resolver
         (:func:`~environments.shared.curriculum.gate_resolver.evaluate_recovery_gate_from_resolution`)
@@ -489,7 +489,7 @@ class CurriculumManager:
         (a recorder on the eval env and the statue-relative criteria
         skipped) is a later tier, not this arm.
 
-        The six-heading certificate (``stance_quality_heading/v1``, D-D32)
+        The six-heading certificate (``hold_quality_heading/v1``, D-D32)
         is refused the same way, by name: it is the same classification at
         each of six whole-scene turns of the same seeds, rolled after the
         stage by ``reporting.stance_report.build_stance_heading_report``.
@@ -551,7 +551,7 @@ class CurriculumManager:
         return False
 
     def _stance_gate_passes(self, latest: dict[str, float]) -> bool:
-        """Evaluate ``stance_quality/v1`` against one evaluation.
+        """Evaluate ``hold_quality/v1`` against one evaluation.
 
         Reconstructs a :class:`StancePanel` from the recorded summary so the
         shared criterion logic in
@@ -654,7 +654,7 @@ def thresholds_from_configs(
     # by ID) are deliberately excluded: train_curriculum walks the manifest
     # and skips every non-advancing stage with a log line, and the recovery
     # stage is judged post-stage by reporting/gates.py::evaluate_stage_gate
-    # from its frozen gate_resolution.json — its recovery_quality/v1
+    # from its frozen gate_resolution.json — its recover_quality/v1
     # threshold keys are deliberately not carried onto StageThreshold (see
     # the comment on the copy below and _recovery_gate_refuses).
     for stage, cfg in configs.items():
@@ -671,7 +671,7 @@ def thresholds_from_configs(
         # gate from which fields happen to be present — inference is how a
         # dropped field used to become a disabled criterion.
         #
-        # The recovery_quality/v1 threshold keys (min_recovery_success_lcb,
+        # The recover_quality/v1 threshold keys (min_recovery_success_lcb,
         # recovery_t_recover_steps, recovery_dwell_steps,
         # min_paired_success_delta_lcb) are deliberately NOT copied below:
         # carrying them onto StageThreshold would imply this manager judges
@@ -680,7 +680,7 @@ def thresholds_from_configs(
         # config edited after the freeze cannot change a verdict the frozen
         # record already fixed.  should_advance refuses the kind outright.
         #
-        # stance_quality/v2's keys are copied too, unlike recovery's: they
+        # hold_quality/v2's keys are copied too, unlike recovery's: they
         # are read from the config (there is no frozen record to defer to),
         # so the threshold states the gate the schema validated, and the
         # in-training screen a later tier adds reads them from here.  The
@@ -711,7 +711,7 @@ def thresholds_from_configs(
     return thresholds
 
 
-#: The ``stance_quality/v2`` keys :func:`thresholds_from_configs` copies onto
+#: The ``hold_quality/v2`` keys :func:`thresholds_from_configs` copies onto
 #: a v2 (or six-heading certificate) stage's threshold, beyond the shared ones it copies for every kind
 #: (``settle_steps``, ``min_eval_episodes``, ``min_avg_reward``,
 #: ``min_full_horizon_fraction``, ``required_consecutive``).

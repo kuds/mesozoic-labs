@@ -10,9 +10,11 @@ departure: it runs without production's CommandIdentityCallback (decision
 D-D60), so the command slice's statistics are not held at mean 0 / variance 1.
 That is inert on the stance files it probes, whose command is always zero.
 
-Both arms read each model's stance file at its decision D-D33 path,
-``configs/<species>/<embodiment>/stance.toml``, so the baseline ref must hold
-that layout; the recorded probe (``data/ppo_recipe_probe_v1.json``, baseline
+Both arms read each model's hold file at its decision D-D33 path,
+``configs/<species>/<embodiment>/hold.toml`` (``stance.toml`` before decision
+D-D82 renamed the stage: a baseline ref older than that rename is read at the
+old name, :func:`_baseline_config_bytes`), so the baseline ref must hold the
+D-D33 layout; the recorded probe (``data/ppo_recipe_probe_v1.json``, baseline
 ``BASELINE_REF``) predates it and is re-run from a checkout of ``f40c11d3``.
 A baseline stance file must also build with the current environment: every
 ref before ``3d3ba61`` sets the prey and target arguments and
@@ -111,16 +113,37 @@ class BoundedProbePPO(PPO):
         self.update_records.append(metrics)
 
 
+#: The hold file's name before decision D-D82 renamed the stage (``hold.toml`` from then on): a baseline ref older
+#: than the rename holds the file only under this name.
+PRE_D_D82_STAGE_FILE = "stance.toml"
+
+
+def _baseline_config_bytes(model_id: ModelId, baseline_ref: str) -> bytes:
+    """The hold file at *baseline_ref*: ``hold.toml``, else ``stance.toml`` for a ref before decision D-D82.
+
+    Only the ``[env]``, ``[ppo]`` and budget of the file are read; the probe judges no gate, so a pre-rename file's
+    ``gate_kind`` (``stance_quality*``) is carried in the snapshot as recorded and never read.
+    """
+    model_dir = model_id.path(Path("configs"))
+    current = (model_dir / "hold.toml").as_posix()
+    try:
+        return subprocess.check_output(
+            ["git", "show", f"{baseline_ref}:{current}"], cwd=REPO_ROOT, stderr=subprocess.DEVNULL
+        )
+    except subprocess.CalledProcessError:
+        previous = (model_dir / PRE_D_D82_STAGE_FILE).as_posix()
+        return subprocess.check_output(["git", "show", f"{baseline_ref}:{previous}"], cwd=REPO_ROOT)
+
+
 def _load_arm_config(model_id: ModelId, arm: str, output: Path, baseline_ref: str) -> tuple[bytes, dict[str, Any]]:
-    """The arm's stance file (the baseline's from *baseline_ref*) and its loaded config, snapshotted under *output*."""
-    stage_relative = (model_id.path(Path("configs")) / "stance.toml").as_posix()
+    """The arm's hold file (the baseline's from *baseline_ref*) and its loaded config, snapshotted under *output*."""
     if arm == "baseline":
-        config_bytes = subprocess.check_output(["git", "show", f"{baseline_ref}:{stage_relative}"], cwd=REPO_ROOT)
+        config_bytes = _baseline_config_bytes(model_id, baseline_ref)
     else:
-        config_bytes = (REPO_ROOT / stage_relative).read_bytes()
+        config_bytes = (REPO_ROOT / model_id.path(Path("configs")) / "hold.toml").read_bytes()
     config_path = output / f"{model_id.species}_{model_id.embodiment}_{arm}.toml"
     config_path.write_bytes(config_bytes)
-    return config_bytes, load_stage_config(model_id, "stance", config_path=str(config_path))
+    return config_bytes, load_stage_config(model_id, "hold", config_path=str(config_path))
 
 
 def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
@@ -145,14 +168,14 @@ def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
 
 def _run_arm(model_id: ModelId, arm: str, output: Path, baseline_ref: str, updates: int, seed: int) -> dict:
     config_bytes, config = _load_arm_config(model_id, arm, output, baseline_ref)
-    configs: dict[int | str, dict[str, Any]] = {"stance": config}
+    configs: dict[int | str, dict[str, Any]] = {"hold": config}
     horizon = config["curriculum_kwargs"]["timesteps"]
     budget = updates * N_ENVS * config["ppo_kwargs"]["n_steps"]
     if budget > horizon:
         raise ValueError(f"Probe budget {budget} exceeds {model_id} {arm} stage budget {horizon}")
     species_cfg = get_species_config(model_id)
     env = create_vec_env(
-        species_cfg, configs, "stance", N_ENVS, seed, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
+        species_cfg, configs, "hold", N_ENVS, seed, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
     )
     eval_env = None
     try:
@@ -168,7 +191,7 @@ def _run_arm(model_id: ModelId, arm: str, output: Path, baseline_ref: str, updat
         assert len(model.update_records) == updates
         assert all(record["policy_parameters_finite"] for record in model.update_records)
         eval_env = create_vec_env(
-            species_cfg, configs, "stance", 1, seed + 3000, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
+            species_cfg, configs, "hold", 1, seed + 3000, algorithm="ppo", gamma=config["ppo_kwargs"]["gamma"]
         )
         sync_envs_normalization(env, eval_env)
         eval_env.training = False

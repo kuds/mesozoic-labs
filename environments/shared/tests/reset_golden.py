@@ -61,8 +61,8 @@ first -- a pass proves the revision consumed no reset draw -- then re-take
 only that species' captures, leaving every other capture byte-identical::
 
     PYTHONPATH=. python environments/shared/tests/reset_golden.py \\
-        --recapture tyrannosaurus_rex anatomical stance \\
-        --recapture tyrannosaurus_rex anatomical recovery \\
+        --recapture tyrannosaurus_rex anatomical hold \\
+        --recapture tyrannosaurus_rex anatomical recover \\
         --reason "T-Rex physics r8 (plant_versions note 13)"
 
 ``recaptures`` then records, per re-taken capture, the plant it was taken
@@ -138,16 +138,16 @@ _PRE_D_D33_FIXTURE_SCHEMA = "mesozoic.phase-c-reset-golden/v1"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "phase_c_reset_golden.json"
 QUANTIZATION_DECIMALS = 6
 
-#: The capture specification: (model, stage, seeds, steps).  T-Rex stance
+#: The capture specification: (model, stage, seeds, steps).  T-Rex hold
 #: seeds are the certified run's training seed and the first/second/last
 #: publication-panel seeds; T-Rex recovery exercises the push schedule; the
 #: two Compsognathus recovery captures are what a calibration restamp rests on
 #: (decision D-C2: a restamp needs the seeded draw stream unchanged).
 DEFAULT_SPEC: tuple[tuple[ModelId, str, tuple[int, ...], int], ...] = (
-    (ModelId("tyrannosaurus_rex", "anatomical"), "stance", (42, 3042, 3043, 3081), 20),
-    (ModelId("tyrannosaurus_rex", "anatomical"), "recovery", (3042,), 20),
-    (ModelId("compsognathus_longipes", "anatomical"), "recovery", (1042, 7042), 20),
-    (ModelId("compsognathus_longipes", "robot"), "recovery", (1042,), 20),
+    (ModelId("tyrannosaurus_rex", "anatomical"), "hold", (42, 3042, 3043, 3081), 20),
+    (ModelId("tyrannosaurus_rex", "anatomical"), "recover", (3042,), 20),
+    (ModelId("compsognathus_longipes", "anatomical"), "recover", (1042, 7042), 20),
+    (ModelId("compsognathus_longipes", "robot"), "recover", (1042,), 20),
 )
 
 

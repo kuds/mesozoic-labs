@@ -523,7 +523,7 @@ def read_checkpoint_task_fingerprint(checkpoint: "str | Path") -> dict[str, Any]
 
 
 def _describe_stage(model_id: ModelId, ref: Any) -> str:
-    """``3 (behavior)`` / ``'recovery'`` — the reference with its id when the manifest knows it."""
+    """``3 (behavior)`` / ``'recover'`` — the reference with its id when the manifest knows it."""
     from .stage_manifest import StageManifestError, load_stage_manifest
 
     try:
@@ -714,7 +714,7 @@ def stage_task_fingerprint(
 
     *stage* is an id or a reference; it is canonicalised to the manifest
     reference (the legacy integer for a numbered stage, the id otherwise),
-    which is what every recorded fingerprint hashes, so ``"stance"`` and
+    which is what every recorded fingerprint hashes, so ``"hold"`` and
     ``1`` give the same digest.  The ``[env]`` block is *env_kwargs* when
     given (the recovery calibration's measured task), else *stage_config*'s
     ``env_kwargs`` (an in-memory config, overrides applied), else the

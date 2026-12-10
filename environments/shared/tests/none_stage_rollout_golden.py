@@ -133,20 +133,20 @@ COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset"
 
 #: Every command-free stage of the manifest: each model's stance, and its recovery where one is declared.
 CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
-    (ModelId("velociraptor_mongoliensis", "anatomical"), "stance"),
-    (ModelId("tyrannosaurus_rex", "anatomical"), "stance"),
-    (ModelId("tyrannosaurus_rex", "anatomical"), "recovery"),
-    (ModelId("brachiosaurus_altithorax", "anatomical"), "stance"),
-    (ModelId("dibothrosuchus_elaphros", "anatomical"), "stance"),
-    (ModelId("compsognathus_longipes", "anatomical"), "stance"),
-    (ModelId("compsognathus_longipes", "anatomical"), "recovery"),
-    (ModelId("compsognathus_longipes", "robot"), "stance"),
-    (ModelId("compsognathus_longipes", "robot"), "recovery"),
-    (ModelId("allosaurus_fragilis", "anatomical"), "stance"),
+    (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"),
+    (ModelId("tyrannosaurus_rex", "anatomical"), "hold"),
+    (ModelId("tyrannosaurus_rex", "anatomical"), "recover"),
+    (ModelId("brachiosaurus_altithorax", "anatomical"), "hold"),
+    (ModelId("dibothrosuchus_elaphros", "anatomical"), "hold"),
+    (ModelId("compsognathus_longipes", "anatomical"), "hold"),
+    (ModelId("compsognathus_longipes", "anatomical"), "recover"),
+    (ModelId("compsognathus_longipes", "robot"), "hold"),
+    (ModelId("compsognathus_longipes", "robot"), "recover"),
+    (ModelId("allosaurus_fragilis", "anatomical"), "hold"),
 )
 #: Every command-free stage of the models added after decision D-D62, captured into :data:`ADDED_FIXTURE_PATH`:
 #: the 60 cm Triceratops robot's stance (its design record, §8.9).
-ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "stance"),)
+ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "hold"),)
 
 
 def capture_id(model_id: ModelId, stage: str) -> str:

@@ -5,7 +5,7 @@
 name = "bumps_terrain"
 species = "brachiosaurus_altithorax"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 2000000
 
 [commands]

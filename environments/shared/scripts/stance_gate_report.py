@@ -1,4 +1,4 @@
-"""Score a saved checkpoint against its stage's stance gate (``stance_quality/v1``, ``/v2`` or the heading certificate).
+"""Score a saved checkpoint against its stage's stance gate (``hold_quality/v1``, ``/v2`` or the heading certificate).
 
 Answers one question: **would this policy advance?** It rolls the checkpoint
 on the stage's own configured environment, reduces the episodes with the same
@@ -36,7 +36,7 @@ Usage::
         --vecnorm path/to/robust_best_model_vecnorm.pkl \\
         --hold-constant
 
-A stage that declares ``stance_quality_heading/v1`` (decision D-D32) is
+A stage that declares ``hold_quality_heading/v1`` (decision D-D32) is
 scored by its six-heading certificate (``build_stance_heading_report``: the
 v2 panel and its statue at each whole-scene turn of -90, -45, 0, 45, 90 and
 180 degrees), and ``--out-dir`` writes ``stance_heading_report.{txt,json}``
@@ -162,7 +162,7 @@ def hold_source_report(path: "str | Path") -> dict[str, Any]:
 
     A ``stance_gate_report.json`` is itself; a six-heading certificate
     (``stance_heading_report.json``, the only stance report a stage that
-    declares ``stance_quality_heading/v1`` writes) keeps its action
+    declares ``hold_quality_heading/v1`` writes) keeps its action
     statistics per heading, so it is read as its 0 deg cell
     (:func:`heading_zero_panel`), the panel at the training heading.
     """
@@ -351,8 +351,7 @@ def main() -> int:
     # The six-heading certificate (D-D32) is the verdict of a stage that declares it; a filtered rollout is a
     # probe and keeps the v1-shaped report on any stage.
     certificate = (
-        stage_config["curriculum_kwargs"].get("gate_kind") == "stance_quality_heading/v1"
-        and args.filter_actions is None
+        stage_config["curriculum_kwargs"].get("gate_kind") == "hold_quality_heading/v1" and args.filter_actions is None
     )
     try:
         if certificate:

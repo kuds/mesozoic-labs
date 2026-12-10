@@ -109,8 +109,8 @@ pass all four, since an override without a stage prefix applies to every stage
 of the run:
 
 ```bash
---override stance.ppo.symmetry=mirror_kl stance.ppo.symmetry_kappa=0.3 \
-  stance.ppo.symmetry_sigma_floor=0.01 stance.ppo.symmetry_mirror_critic=true
+--override hold.ppo.symmetry=mirror_kl hold.ppo.symmetry_kappa=0.3 \
+  hold.ppo.symmetry_sigma_floor=0.01 hold.ppo.symmetry_mirror_critic=true
 ```
 
 They are part of the training recipe, not of the task: the task fingerprint
@@ -164,7 +164,7 @@ In the October 2026 screen, three T. rex stance seeds trained to 6M steps
 with mirror-symmetric training, the lean term and the settled leg target.
 The policies came out symmetric (every joint group's median mirror asymmetry
 under 0.1 degree), did not fall in any of the 120 final evaluation episodes
-and passed the single-heading stance check (`stance_quality/v2`) on two of the
+and passed the single-heading stance check (`hold_quality/v2`) on two of the
 three seeds; the stage's six-heading certificate was not run. They did not
 pass the screen's stricter criteria for the foot's front-to-back pressure and
 for robustness to action noise, so no stage enabled the options then. They were
@@ -174,7 +174,7 @@ for other species once they have a map.
 ## The committed T. rex stance (the stance-landing decision of 2026-11-06)
 
 Since the maintainer's stance-landing decision of 2026-11-06 the T. rex stance
-stage turns them on, in `configs/tyrannosaurus_rex/anatomical/stance.toml`, as
+stage turns them on, in `configs/tyrannosaurus_rex/anatomical/hold.toml`, as
 part of the r10 "LTSB" stance recipe: mirror-symmetric training with all four
 keys above, the lean term and the settled leg target, `leg_home_pose_weight`
 1.0 and `leg_home_pose_tolerance` 0.05, and two more opt-in `[env]` options of

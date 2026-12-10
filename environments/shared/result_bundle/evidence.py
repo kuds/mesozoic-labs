@@ -472,7 +472,7 @@ def _validate_stance_panel_evidence(
     reached_flags: list[bool | None] = []
     with panel_path.open(newline="", encoding="utf-8") as source:
         reader = csv.DictReader(source)
-        # A stance_quality/v2 panel carries every column read below (its
+        # A hold_quality/v2 panel carries every column read below (its
         # length, reward and touch duties among its own), so without this a
         # v2 file would be scored as a v1 panel; its measurement stamp is the
         # column no v1 panel has.
@@ -577,7 +577,7 @@ def _validate_stance_v2_panel_evidence(
     model_id: ModelId,
     task_sha256: "str | None",
 ) -> None:
-    """Re-derive a ``stance_quality/v2`` pass from the panel's per-episode floor-truth rows.
+    """Re-derive a ``hold_quality/v2`` pass from the panel's per-episode floor-truth rows.
 
     The v2 twin of :func:`_validate_stance_panel_evidence`, and stricter on
     the binding: the published claim must be reproducible from
@@ -765,7 +765,7 @@ def _validate_stance_heading_panel_evidence(
     model_id: ModelId,
     task_sha256: "str | None",
 ) -> None:
-    """Re-derive a six-heading certificate's pass (``stance_quality_heading/v1``, D-D32) from its grid CSV alone.
+    """Re-derive a six-heading certificate's pass (``hold_quality_heading/v1``, D-D32) from its grid CSV alone.
 
     The certificate twin of :func:`_validate_stance_v2_panel_evidence`: the
     published claim must be reproducible from ``stance_heading_panel_selected.csv``
@@ -1335,7 +1335,7 @@ def validate_evaluation_evidence(
         # A stage whose gate this evidence file cannot express must NOT be
         # certified on whichever thresholds happen to be checkable.
         #
-        # ``stance_quality/v1`` carries ``min_avg_reward`` only as a rail --
+        # ``hold_quality/v1`` carries ``min_avg_reward`` only as a rail --
         # deliberately set below the zero-action statue, which clears it by
         # 68% -- and states its real criteria as a full-horizon fraction and
         # two ceilings on unsupported duty. ``evaluation_selected.csv`` has

@@ -253,7 +253,7 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
      (`docs/PLANT_CONTRACT.md`, "The heading-free observation schema")
 
 5. **Add curriculum configs** (`configs/<species>/anatomical/`):
-   - Create `stance.toml` and `locomotion.toml`, each named by its stage
+   - Create `hold.toml` and `locomote.toml`, each named by its stage
      with no number (the hunt stage that once followed locomotion was
      removed by decision D-D59), plus `stages.toml` and the eleven
      behavior recipes under `behaviors/`, each with
@@ -373,7 +373,7 @@ until one is adopted (the maintainer's decision of 2026-11-26):
    with the robot stance file's `reset_noise_scale` (the tool's default is
    0.05; the notebook's zero-action preflight scores the same 40 episodes).
    Never copy the anatomical model's numbers (the Compsognathus
-   robot's `stance.toml` still holds the anatomical reward target, as its
+   robot's `hold.toml` still holds the anatomical reward target, as its
    comment says).
 3. **The manifest table** `[species.<species>.embodiments.robot]`, with its own
    `training_backends = ["stable-baselines3"]`.

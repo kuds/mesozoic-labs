@@ -86,14 +86,14 @@ do not give (below), so they cannot run on the robot as they are.
   limit (x0.85-1.0) randomisation in every environment, with a whole-robot mass factor (x0.9-1.1) and a 0-1 kg
   payload in training only; and per-segment sensor noise on every step observation, in training and evaluation. The
   ground is flat (the build's D28).
-- **The stance gate.** The stance is judged by main's six-heading certificate, `stance_quality_heading/v1`, the kind
+- **The stance gate.** The stance is judged by main's six-heading certificate, `hold_quality_heading/v1`, the kind
   decision D52 takes when a four-foot check passes. The check ran on the statue (zero action) with the feature block
   on, at all six headings, on the 40 seeds from 3042 and the 80 from 3082: every required v2 statistic was finite on
   four feet (the sole measures and the foot centre-of-pressure reach are undefined on a capsule sole, and none is
   declared), each seed drew the same plant at every heading, and the statue was clean on every episode (40 of 40 seeds
   clean at every heading, 80 of 80 out of sample), clearing D40's reward rail (900, against its 1500) and full-horizon
   rail (95%, against its 100%). Five bars are copied from the three biped certificates and five measured on this
-  statue; [`stance.toml`](../../configs/triceratops_horridus/robot/stance.toml) gives each with the statue's value.
+  statue; [`hold.toml`](../../configs/triceratops_horridus/robot/hold.toml) gives each with the statue's value.
   Every bar is provisional (D40). The owner reviewed them, with the statue's values, before the first stance run (D54),
   approved those twelve (the ten bars and the two rails) as written and added four optional guards at the T. rex's
   values (D60): one leg touching another on at most 2% of the window's substeps, touch reading a load the floor does not

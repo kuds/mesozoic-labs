@@ -194,7 +194,7 @@ def forces_block(row: Mapping[str, float]) -> dict[str, Any]:
 def screen_block(entry: Mapping[str, Any], curriculum: Mapping[str, Any]) -> dict[str, Any]:
     """``evaluation.screen_v2``: one evaluation's in-training v2 screen against the stage's bars.
 
-    The stage's own ``stance_quality/v2`` bars at yaw 0 on the evaluation's
+    The stage's own ``hold_quality/v2`` bars at yaw 0 on the evaluation's
     episodes, without the statue-relative criteria (``skipped``):
     ``yaw0_bars_met`` is never a verdict, which only the post-stage
     certificate gives.

@@ -107,9 +107,9 @@ certified; a tie keeps the reward rule's order. Their in-training evaluation
 env is reseeded before every evaluation as the walk's is, so `best_model` and
 `robust_best_model` are ranked on the same episodes (on the Triceratops robot,
 the observation noise drawn every step repeats only while the earlier episodes
-of an evaluation last as many steps as before). A `stance_quality/v2`
+of an evaluation last as many steps as before). A `hold_quality/v2`
 stance is reseeded too but keeps the reward-chosen handoff; the
-`stance_quality/v1` and `reward_and_length/v1` stances keep both the
+`hold_quality/v1` and `reward_and_length/v1` stances keep both the
 reward-chosen handoff and fresh evaluation draws.
 
 ## The stage manifest
@@ -134,21 +134,21 @@ schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]                       # quiet stance
 id = "stance"
-config = "stance.toml"
+config = "hold.toml"
 legacy_number = 1
 recipe = "stance"
 deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no r10 seed yet (bar 2)
 
 [[stages]]                       # balance under pushes
 id = "recovery"
-config = "recovery.toml"
+config = "recover.toml"
 warm_start_from = "stance"
 recipe = "recover"
-deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
+deliverable = true               # recover_quality/v1, judged against a per-run frozen resolution
 
 [[stages]]
 id = "locomotion"
-config = "locomotion.toml"
+config = "locomote.toml"
 legacy_number = 2
 warm_start_from = "stance"       # the 2026-08-23 lineage rule, now declared;
 recipe = "walk"                  # flips to "recovery" once a recovery run passes (plan A2)
@@ -158,8 +158,8 @@ deliverable = true
 The anatomical Compsognathus and the Compsognathus robot commit the same
 three-node layout, labels included. The anatomical Velociraptor, Brachiosaurus,
 Dibothrosuchus and Allosaurus and the Triceratops robot commit two nodes — `stance` (labelled `stance`)
-and `locomotion` (`walk`, warm-started from stance) — over `stance.toml` and
-`locomotion.toml`; every stage file is named by its stage, with no number.
+and `locomotion` (`walk`, warm-started from stance) — over `hold.toml` and
+`locomote.toml`; every stage file is named by its stage, with no number.
 Every node in every committed manifest is a deliverable.
 
 The labels are `stance`, `recover` and `walk`. Each names one node
@@ -182,11 +182,11 @@ refuses it with `'stand' was renamed to 'stance' (decision D-D38); use
 'stance'`. The hunt label is refused the same way since decision D-D59, with
 `'hunt' was removed with every node it labelled (decision D-D59); use 'walk',
 the behavior those nodes were trained from`. Inside a run, stage directories
-are named `{position:02d}_{id}` (`01_stance`, `02_locomotion` for the two-node
-models; `01_stance`, `02_recovery`, `03_locomotion` on the T-Rex and both
+are named `{position:02d}_{id}` (`01_hold`, `02_locomote` for the two-node
+models; `01_hold`, `02_recover`, `03_locomote` on the T-Rex and both
 Compsognathus models; an older run may also hold `03_behavior` or
 `04_behavior`), and file labels keep `stage1`, `stage2` for the
-legacy-numbered stages and the bare id otherwise (`recovery_final.zip`).
+legacy-numbered stages and the bare id otherwise (`recover_final.zip`).
 
 ## What one run does
 
@@ -257,7 +257,7 @@ first walk:
 ```bash
 python -m environments.shared.scripts.warm_start_noise_scan \
   --species velociraptor_mongoliensis --embodiment anatomical \
-  --stage-dir logs/<run>/01_stance --jobs 4 --out-dir scratch/noise_scan
+  --stage-dir logs/<run>/01_hold --jobs 4 --out-dir scratch/noise_scan
 ```
 
 It loads the stage's handoff pair (or `--model` and `--vecnorm`), checked
@@ -367,12 +367,12 @@ Two runs that both certified stance produced two different checkpoints; a
 walk descends from exactly one of them, and ids never stand in for digests.
 
 Trunks compose. A run that reused stance from an earlier
-trunk holds no stance directory, only `ancestors/stance/`; asked to follow
+trunk holds no stance directory, only `ancestors/hold/`; asked to follow
 records (`find_certified_ancestor(..., follow_records=True)`, which
 `curriculum --trunk-from` and the notebook's trunk candidate pass), rule 1 resolves through that record to the
 run that certified stance, one machine-visible run directory away, and
 applies every rule there. A later run trunked from it therefore reuses stance
-from the original run — its `ancestors/stance/ancestor.json` and walk's
+from the original run — its `ancestors/hold/ancestor.json` and walk's
 `parent_run_id` name the original, never the middle run — and reuses the walk
 the middle run trained itself. The log names the path taken (`Following the
 ancestor record in <middle> to run <original>`). A source rewritten and
@@ -414,13 +414,13 @@ no `gate_sha256` and is refused by rule 7. `--gate recorded` (the default) judge
 `stage_config.json` recorded and digests it; `--gate current` judges under
 the checkout's block for the stage and digests that one, the re-judge path
 after a threshold edit for a `reward_and_length/v1` directory, whose episode
-rows are re-aggregated under the new floors. A `stance_quality/v1` verdict is
+rows are re-aggregated under the new floors. A `hold_quality/v1` verdict is
 read off `stance_gate_report.json` and re-derives nothing, so the tool refuses
 a report whose recorded `thresholds` are not the ones being judged under
 (under either `--gate`): a stance directory whose rail moved is re-judged
 through the notebook's JUDGE branch, which measures a fresh panel. The tool
 refuses when the evidence is missing, and cannot backfill
-`recovery_quality/v1`. It refuses, before it writes anything and `--force` or
+`recover_quality/v1`. It refuses, before it writes anything and `--force` or
 not, a stage directory whose run holds a `complete` bundle: that bundle is
 immutable, and a verdict added or rewritten in it would stop its manifest
 verifying.
@@ -499,7 +499,7 @@ certified nodes across runs.
 A checkpoint trained behind this checkout's policy interface is widened on the
 command line into a new run, one the notebook has not opened yet (`python -m
 environments.shared.scripts.widen_checkpoint ... --to-stage-dir
-<LOG_BASE>/<species>/<embodiment>/<algorithm>/<new run id>/01_stance`, with
+<LOG_BASE>/<species>/<embodiment>/<algorithm>/<new run id>/01_hold`, with
 `<algorithm>_screen/` in place of `<algorithm>/` for a screen, where `<new run id>`
 is a new timestamp id `YYYYMMDD_HHMMSS` that no run uses yet, with
 `--max-revision-gap N` for a parent more than one revision behind, decision
@@ -555,7 +555,7 @@ nobody asked for. Reuse looks in this run first, then — for ancestors only
 — in the trunk. A reused stance whose recipe differs from this session's only
 in `[ppo] critic_phase` is reused as it was certified (a note, not the
 `RETRAIN_FROM` warning a real edit gets), and the walk's warm start drops or
-re-phases the critic's phase inputs as the walk declares. For a frozen-null gate kind (`recovery_quality/v1`, the
+re-phases the critic's phase inputs as the walk declares. For a frozen-null gate kind (`recover_quality/v1`, the
 `FROZEN_NULL_GATE_KINDS` set) the gate's thresholds and null panels freeze
 **before** the node trains and the policy panel rolls after, on the same
 frozen seeds. Every trained or judged node writes its artifacts, the training
@@ -614,8 +614,8 @@ its verdict passed, its task digest and plant match, and it entered from no
 parent; then trains `locomotion` here, warm-started from the reused stance
 handoff (a walk warm-started from a stance begins blind to its command and
 learns to read it), and judges it after its budget on its `command_tracking/v1`
-panel. The run directory gains `ancestors/stance/`, the trained
-`02_locomotion/` records `parent_run_id`, and the bundle publishes
+panel. The run directory gains `ancestors/hold/`, the trained
+`02_locomote/` records `parent_run_id`, and the bundle publishes
 `locomotion` as its one deliverable (`target_deliverable = "2"`, its stage
 key), with `provenance.ancestors` carrying stance — certified through the
 trunk's verdict and still published by the trunk run.
@@ -631,7 +631,7 @@ The chain is `stance -> recovery`. The stance is reused, certified in this run
 or through `TRUNK_FROM` (the chain loop stops at a stance it cannot reuse
 unless `RETRAIN_FROM = "stance"` or `QUICK_TEST`), then the recovery resolution
 is frozen from the stance handoff, recovery trains, the
-frozen panel is rolled, and the `recovery_quality/v1` verdict is enforced
+frozen panel is rolled, and the `recover_quality/v1` verdict is enforced
 exactly like any other node's. `BEHAVIOR = "stance"` trains the stance node
 alone, on these models as on every other. The old
 `RUN_RECOVERY_STAGE` switch no longer exists.
@@ -728,16 +728,16 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
   curriculum --algorithm ppo --label "lr-3e-4"
 
 # One node by hand, entering from its declared parent's handoff (the pair
-# 01_stance/models/handoff_choice.json names)
+# 01_hold/models/handoff_choice.json names)
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
   train --stage locomotion --algorithm ppo \
-  --load logs/<run>/01_stance/models/<handoff>.zip \
+  --load logs/<run>/01_hold/models/<handoff>.zip \
   --load-mode initialize_next_stage
 
 # The non-advancing recovery node (T-Rex, Compsognathus): never part of the CLI curriculum
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
   train --stage recovery --algorithm ppo \
-  --load logs/<run>/01_stance/models/<handoff>.zip \
+  --load logs/<run>/01_hold/models/<handoff>.zip \
   --load-mode initialize_next_stage
 ```
 
@@ -756,7 +756,7 @@ lineage and checkpoint pair but writes no `gate_verdict.json` (the
 curriculum, `generate_stage_artifacts` and the backfill tool are what write
 one), and it writes into its own `--output-dir` — by default
 `logs/<species>/<embodiment>/<stage_dir>_<timestamp>/` under the repository
-root — not into a `<run>/01_stance/`
+root — not into a `<run>/01_hold/`
 layout. A hand-chained ladder therefore cannot be passed as `--trunk-from`
 until each stage directory has been re-judged from its recorded evidence
 with the backfill tool above.
@@ -792,7 +792,7 @@ Refusals:
   `stage_config.json`. Such a `--load` into a fresh directory (the default
   without `--output-dir`) trains.
 - A same-stage resume of a stage whose in-training evaluation is reseeded (a
-  live-command walk, decision D-D62; a six-heading or `stance_quality/v2`
+  live-command walk, decision D-D62; a six-heading or `hold_quality/v2`
   stance and a frozen-null recovery, decision D-D80) under a `--seed` other
   than the run's is refused before `train` writes anything: its in-training
   evaluation panel is drawn from that seed. The seed is read from the
@@ -801,7 +801,7 @@ Refusals:
   such a stance or recovery from a periodic checkpoint whose record names no
   `run.evaluation_seed` (trained before D-D80, when its evaluations drew new
   episodes each time) is refused whatever the seed: train it again. The other
-  stances (`stance_quality/v1`, `reward_and_length/v1`) are not refused.
+  stances (`hold_quality/v1`, `reward_and_length/v1`) are not refused.
 - Non-advancing nodes (no legacy number — recovery) are skipped by the CLI
   curriculum with a log line in Phase A and trained on their own with
   `train --stage recovery`.
@@ -832,7 +832,7 @@ After a notebook walk run that reused a trunk's stance, a T-Rex run directory
 │   └── stance/                 reused from run 20261127_150000: ancestor.json + copies of its
 │       ├── ancestor.json         gate_verdict, stage_config, task_fingerprint, plant_identity
 │       └── ...                   (never the checkpoint)
-└── 03_locomotion/              NN is the node's manifest position; 02 is recovery, off this chain
+└── 03_locomote/              NN is the node's manifest position; 02 is recovery, off this chain
     ├── models/                 the robust_best_model, best_model and final pairs (.zip + _vecnorm.pkl)
     │                             and handoff_choice.json, the pair the gated statistic chose (D-D61)
     ├── stage_config.json       run block: load_mode = initialize_next_stage,
@@ -841,8 +841,8 @@ After a notebook walk run that reused a trunk's stance, a T-Rex run directory
                                   always trained here
 ```
 
-A run that trained its stance holds `01_stance/` instead of
-`ancestors/stance/`. A run can hold both when its own stance verdict failed or
+A run that trained its stance holds `01_hold/` instead of
+`ancestors/hold/`. A run can hold both when its own stance verdict failed or
 no longer passes the reuse rule and the chain loop then reused the trunk's
 certified stance: the record stands for the node, and the bundle records
 stance as reused (published by the trunk run), never as trained in this run.
@@ -973,15 +973,15 @@ from it:
 
 ```bash
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  curriculum --algorithm ppo --trunk-from logs/<certified_run> --retrain-from locomotion \
+  curriculum --algorithm ppo --trunk-from logs/<certified_run> --retrain-from locomote \
   --output-dir logs/<variant_run>
 ```
 
-The variant reuses stance as an ancestor and trains locomotion here. A
-later run of a node built on locomotion, trunked from `<variant_run>`, reuses
-the variant's locomotion and, through the variant's `ancestors/stance/`
-record, the stance that `<certified_run>` certified (rule 1 above): the
-winning locomotion carries into later runs without retraining anything,
+The variant reuses hold as an ancestor and trains locomote here. A
+later run of a node built on locomote, trunked from `<variant_run>`, reuses
+the variant's locomote and, through the variant's `ancestors/hold/`
+record, the hold that `<certified_run>` certified (rule 1 above): the
+winning locomote carries into later runs without retraining anything,
 provided the original run is still visible from the machine — as recorded,
 or beside the variant under the same log base.
 

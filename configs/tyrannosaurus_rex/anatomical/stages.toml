@@ -2,22 +2,22 @@
 # adopted 2026-09-05; v1 of STAGE1_SPLIT_PLAN §4, 2026-08-15). A stage's
 # identity is its semantic id, not its number: legacy_number is the integer
 # the stage was known as before the manifest existed — old artifacts and
-# integer references resolve through it, which is why locomotion stays
-# "stage 2" to history at position 3 here. recovery has no legacy_number and
+# integer references resolve through it, which is why locomote stays
+# "stage 2" to history at position 3 here. recover has no legacy_number and
 # is addressed by id everywhere. The bite hunt, legacy stage 3 (id "behavior",
 # recipe "hunt"), was removed with every hunt node (decision D-D59), so the
-# chain ends at walk; legacy number 3 resolves to no stage.
+# chain ends at locomote; legacy number 3 resolves to no stage.
 #
 # v2 adds the recipe DAG on top of the same ids, numbers and config files:
 #   warm_start_from  the EARLIER entry this node initialises from
 #                    (initialize_next_stage, lineage recorded); absent = root
 #   deliverable      this node's certified checkpoint is a published policy
 #   recipe           the behavior label the node belongs to; a label resolves
-#                    to its deepest deliverable in manifest order. stance is
-#                    "stance" and recovery "recover" (decision D-D35, before
+#                    to its deepest deliverable in manifest order. hold is
+#                    "hold" and recover "recover" (decision D-D35, before
 #                    which both were "stand", so "stand" meant recovery here;
-#                    stance was "stand" until decision D-D38, which refuses
-#                    "stand" naming "stance"). A label may equal a stage id
+#                    hold was "stand" until D-D38 and "stance" until D-D82,
+#                    both refused naming "hold"). A label may equal a stage id
 #                    only when it resolves to that stage.
 # Recipes are derived from the edges (a deliverable plus its ancestor chain),
 # never declared in a second table.
@@ -29,23 +29,23 @@
 schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]                       # quiet stance
-id = "stance"
-config = "stance.toml"
+id = "hold"
+config = "hold.toml"
 legacy_number = 1
-recipe = "stance"
+recipe = "hold"
 deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no r10 seed yet (bar 2)
 
 [[stages]]                       # balance under pushes
-id = "recovery"
-config = "recovery.toml"
-warm_start_from = "stance"
+id = "recover"
+config = "recover.toml"
+warm_start_from = "hold"
 recipe = "recover"
-deliverable = true               # recovery_quality/v1, judged against a per-run frozen resolution
+deliverable = true               # recover_quality/v1, judged against a per-run frozen resolution
 
 [[stages]]
-id = "locomotion"
-config = "locomotion.toml"
+id = "locomote"
+config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "stance"       # the 2026-08-23 lineage rule, now declared;
-recipe = "walk"                  # flips to "recovery" once a recovery run passes (plan A2)
+warm_start_from = "hold"         # the 2026-08-23 lineage rule, now declared;
+recipe = "locomote"              # flips to "recover" once a recover run passes (plan A2)
 deliverable = true

@@ -1,8 +1,8 @@
-"""The six-heading stance certificate statistic: ``stance_quality_heading/v1`` (decision D-D32).
+"""The six-heading stance certificate statistic: ``hold_quality_heading/v1`` (decision D-D32).
 
 What it adds, and why
 ---------------------
-``stance_quality/v2`` (D-D23) classifies every episode of the 40-episode
+``hold_quality/v2`` (D-D23) classifies every episode of the 40-episode
 certification panel on floor truth and certifies a one-sided 95% lower
 bound on the clean fraction -- at the training heading only.  The stance
 stage always spawns facing +x, so a stance that reads its world heading
@@ -108,10 +108,10 @@ from .stance_gate_v2 import (
 
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.  Not
-#: ``stance_quality/v3``: the v2 kind wrote reports with schema
+#: ``hold_quality/v3``: the v2 kind wrote reports with schema
 #: ``mesozoic.stance-gate-report/v3`` (``/v5`` since decision D-D33), and a v3
 #: kind would invite reading a v3 report as a v3 certificate.
-STANCE_HEADING_GATE_KIND = "stance_quality_heading/v1"
+STANCE_HEADING_GATE_KIND = "hold_quality_heading/v1"
 
 #: The protocol the grid is rolled under: the whole scene (the animal and the
 #: episode's reference heading; no plant has a mocap body) turned about vertical
@@ -445,11 +445,11 @@ def _refused(reason: str, *, grid: tuple[Any, ...], seeds: tuple[int, ...]) -> S
     )
 
 
-#: The rule a ``stance_quality_heading/v1`` stage's handoff is chosen by (decision D-D80), as the choice record
+#: The rule a ``hold_quality_heading/v1`` stage's handoff is chosen by (decision D-D80), as the choice record
 #: states it: the certificate's own verdict and bound on a selection grid of each candidate, never its reward
 #: (:func:`handoff_selection_key`).
 HANDOFF_SELECTION_RULE = (
-    "passed, then the LCB95 of seeds clean at every heading, then the headings whose stance_quality/v2 decision "
+    "passed, then the LCB95 of seeds clean at every heading, then the headings whose hold_quality/v2 decision "
     "passes, then the smallest per-heading clean LCB95 (larger first); ties keep the candidate order"
 )
 

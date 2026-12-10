@@ -869,7 +869,7 @@ def reentry_drift(recorded: "Mapping[str, Any] | None", model_id: "ModelId | Non
 
 
 def _key_id(key: Any, manifest: "StageManifest | None") -> str:
-    """A serialized stage key (``"1"``, ``"recovery"``) as its stage id."""
+    """A serialized stage key (``"1"``, ``"recover"``) as its stage id."""
     text = str(key)
     if manifest is not None:
         try:

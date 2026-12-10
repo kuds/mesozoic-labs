@@ -65,7 +65,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     support-conditioned alive bonus, sole flatness and stance width gated on
     each foot's load, leg home pose, support-geom coverage, floor impact,
     airborne substeps, action saturation and jerk); the stance task's weights
-    and their measurements are in ``configs/compsognathus_longipes/anatomical/stance.toml``.  Their
+    and their measurements are in ``configs/compsognathus_longipes/anatomical/hold.toml``.  Their
     ids are resolved in ``__init__``, not in ``_cache_ids``: this SB3-only
     species fingerprints ``_cache_ids`` as part of its policy interface, and a
     reward target is not part of what a checkpoint observes.  The shaped

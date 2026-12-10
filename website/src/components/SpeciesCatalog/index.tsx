@@ -48,7 +48,7 @@ function formatVerdict(stage: ResultStage): string {
 
 function requireCriterion(gate: AdvancementGate, value: number | null, key: string): number {
   // The Python renderer indexes a kind's own threshold directly and fails
-  // on a missing one; a recovery_quality/v1 or floor-truth stance gate without
+  // on a missing one; a recover_quality/v1 or floor-truth stance gate without
   // its thresholds is a catalog bug, not a row to render with blanks.
   if (value === null) throw new Error(`${gate.gateKind} gate is missing ${key}`);
   return value;
@@ -114,11 +114,11 @@ function formatGate(gate: AdvancementGate): string {
     const pending = gate.pendingGateKind === null ? '' : `; gate ${gate.pendingGateKind} pending calibration (P5)`;
     return `non-advancing pilot (gate_kind none/v1); never advances${pending}`;
   }
-  // A recovery_quality/v1 verdict is produced once, post-stage, from the
+  // A recover_quality/v1 verdict is produced once, post-stage, from the
   // frozen gate_resolution.json -- the in-training scheduler refuses the
   // kind outright -- so the generic consecutive-passes tail below would
   // publish hysteresis that never applies to it.
-  if (gate.gateKind === 'recovery_quality/v1') {
+  if (gate.gateKind === 'recover_quality/v1') {
     const recoveryCriteria = [
       `recovery success LCB95 ≥ ${requireCriterion(gate, gate.minRecoverySuccessLcb, 'min_recovery_success_lcb').toLocaleString()}`,
     ];
@@ -137,13 +137,13 @@ function formatGate(gate: AdvancementGate): string {
     );
     return recoveryCriteria.join('; ');
   }
-  // A stance_quality/v2 verdict is produced once, post-stage, from the
+  // A hold_quality/v2 verdict is produced once, post-stage, from the
   // floor-truth stance_gate_report.json rolled on the handoff pair at the
   // certification panel seeds; the in-training manager refuses the kind, so
   // the consecutive-passes tail is not rendered. Every declared per-episode
   // criterion is listed under its TOML key, in the gate's order; both rails
   // read "reward rail" so the generic path's "reward ≥ " stays unique to it.
-  if (gate.gateKind === 'stance_quality/v2') {
+  if (gate.gateKind === 'hold_quality/v2') {
     const lcb = requireCriterion(gate, gate.minCleanStanceLcb, 'min_clean_stance_lcb').toLocaleString();
     const settle = requireCriterion(gate, gate.settleSteps, 'settle_steps').toLocaleString();
     const stanceCriteria = [
@@ -168,13 +168,13 @@ function formatGate(gate: AdvancementGate): string {
     );
     return stanceCriteria.join('; ');
   }
-  // A stance_quality_heading/v1 verdict (the six-heading certificate) is
+  // A hold_quality_heading/v1 verdict (the six-heading certificate) is
   // produced once, post-stage, from stance_heading_report.json: the v2
   // criteria at every heading of the fixed whole-scene grid, each heading's
   // full v2 decision, and the bound on seeds clean at every heading, so
   // min_eval_episodes and min_clean_stance_lcb read as both the per-heading
   // and the grouped panel. No consecutive-passes tail, as for v2.
-  if (gate.gateKind === 'stance_quality_heading/v1') {
+  if (gate.gateKind === 'hold_quality_heading/v1') {
     const lcb = requireCriterion(gate, gate.minCleanStanceLcb, 'min_clean_stance_lcb').toLocaleString();
     const settle = requireCriterion(gate, gate.settleSteps, 'settle_steps').toLocaleString();
     const headingCriteria = [
@@ -228,7 +228,7 @@ function formatGate(gate: AdvancementGate): string {
   return criteria.join('; ');
 }
 
-/** `1 — Balance` / `recovery — Recovery`: the label the tables address a stage by (_stage_heading). */
+/** `1 — Hold` / `recover — Recover`: the label the tables address a stage by (_stage_heading). */
 function stageHeading(stage: SpeciesStage): string {
   return `${stage.label} — ${stage.title}`;
 }
@@ -383,7 +383,7 @@ export function PublishedResults({species}: {species: Species}): React.JSX.Eleme
             <tbody>
               {result.stages.map((stage) => (
                 <tr key={stage.id}>
-                  <td>{stage.label} — {stage.id === 'stance' ? 'Stance' : stage.name.replace('_', ' ')}</td>
+                  <td>{stage.label} — {stage.id === 'hold' ? 'Hold' : stage.name.replace('_', ' ')}</td>
                   <td>{formatMillions(stage.timesteps)}</td>
                   <td>{formatNumber(stage.bestEvalReward)}</td>
                   <td>{stage.averageForwardVelocity === null ? '—' : `${stage.averageForwardVelocity.toFixed(2)} m/s`}</td>

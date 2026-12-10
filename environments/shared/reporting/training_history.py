@@ -423,7 +423,7 @@ GAIT_YAW_CAVEAT = "measured from the settle step to the episode end: magnitude i
 #: is a choice, set on three pilot seeds and three mirror-symmetric hand-built walks, never validated.
 GAIT_LEDGER_BARS: dict[str, float] = {"VEER": 0.8, "ASYMMETRY": 1.3, "LEAN": 2.0, "ON STOP": 0.05}
 #: The stage names the bars were set on (walking); another stage's ledger gets the numbers without flags.
-GAIT_LEDGER_STAGES: tuple[str, ...] = ("locomotion",)
+GAIT_LEDGER_STAGES: tuple[str, ...] = ("locomote",)
 #: Under this share of full-horizon episodes, every aggregate line says "survivors only".
 GAIT_SURVIVOR_SHARE = 0.8
 GAIT_LEDGER_NOTE = (
@@ -3167,7 +3167,7 @@ PAGES: tuple[PageSpec, ...] = (
     PageSpec(
         "01_outcomes",
         "Outcomes: clean episodes, falls and return",
-        "Counts are over each evaluation's episodes ({episodes}). Clean is the in-training stance_quality/v2 screen "
+        "Counts are over each evaluation's episodes ({episodes}). Clean is the in-training hold_quality/v2 screen "
         "at yaw 0 without the statue-relative criteria (never a verdict). Evaluation episodes are the deterministic "
         "policy's; the training falls come from train_episodes.csv (the stochastic policy). Counts are never "
         "smoothed: a comparison draws one strip per run, a cell per evaluation (per window for training falls)."

@@ -1,4 +1,4 @@
-"""The recovery gate statistic: ``recovery_quality/v1`` (stage 1b, W4).
+"""The recovery gate statistic: ``recover_quality/v1`` (stage 1b, W4).
 
 What it certifies (STAGE1_SPLIT_PLAN §3.4): not survival under pushes but
 **per-shove recovery** — after each scheduled push the body re-enters a
@@ -23,7 +23,7 @@ isolates control.
 
 The thresholds were provisional until the P3/P5 calibration runs measured
 the finalized pushed task; since 2026-08-28 the trex recovery config
-(configs/tyrannosaurus_rex/anatomical/recovery.toml) declares ``recovery_quality/v1`` at measured
+(configs/tyrannosaurus_rex/anatomical/recover.toml) declares ``recover_quality/v1`` at measured
 values, and the resolver's (W5) frozen null panels supply the paired
 criterion this gate consumes.  Everything fails closed: NaN or
 missing inputs are gate failures, never passes.
@@ -37,7 +37,7 @@ from typing import Sequence
 
 from .stance_gate import one_sided_t95
 
-RECOVERY_GATE_KIND = "recovery_quality/v1"
+RECOVERY_GATE_KIND = "recover_quality/v1"
 
 
 def _log_binom_pmf(k: int, n: int, p: float) -> float:
@@ -167,7 +167,7 @@ def episode_recovery_success(full_horizon: bool, per_push_recovered: Sequence[bo
 
 @dataclass(frozen=True)
 class RecoveryGateThresholds:
-    """The ``recovery_quality/v1`` criteria.
+    """The ``recover_quality/v1`` criteria.
 
     ``min_recovery_success_lcb`` is the load-bearing bound.
     ``min_paired_success_delta_lcb`` is optional (None disables) because it

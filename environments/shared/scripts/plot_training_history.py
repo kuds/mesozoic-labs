@@ -36,11 +36,11 @@ the bundle is saved), not this script.
 
 Usage::
 
-    python environments/shared/scripts/plot_training_history.py RUN/01_stance --out /tmp/history_s42 \\
+    python environments/shared/scripts/plot_training_history.py RUN/01_hold --out /tmp/history_s42 \\
         --mark-steps 4194304 5242880 6291456 8388608 10485760 final
-    python environments/shared/scripts/plot_training_history.py A/01_stance B/01_stance --out /tmp/compare \\
+    python environments/shared/scripts/plot_training_history.py A/01_hold B/01_hold --out /tmp/compare \\
         --labels a b --groups band control --title "Band against control"
-    python environments/shared/scripts/plot_training_history.py RUN/01_stance --out /tmp/history_s70 \\
+    python environments/shared/scripts/plot_training_history.py RUN/01_hold --out /tmp/history_s70 \\
         --judged JUDGED/stance5_LTSB_s70 --mark-steps 6291456 final
 """
 

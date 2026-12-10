@@ -114,7 +114,7 @@ Species notes:
   after the stage ends, not on reward. The catalog entry lists its bars.
 - **Measured constants.** Several stance constants are measured on the zero-action model: the settled pitch that the
   posture term centers on (`natural_pitch`), the settled tail and neck poses, and the starting action noise.
-  `log_std_init = -2.30` in `stance.toml` gives σ 0.10, the edge of what the standing model survives: it holds 40/40
+  `log_std_init = -2.30` in `hold.toml` gives σ 0.10, the edge of what the standing model survives: it holds 40/40
   episodes up to σ 0.09 and 38/40 at σ 0.10 (`tests/test_anatomical_noise_tolerance.py`). Re-measure them after any
   change to the MJCF.
 

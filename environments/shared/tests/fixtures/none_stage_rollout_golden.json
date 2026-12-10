@@ -23,61 +23,61 @@
   {
    "species": "velociraptor_mongoliensis",
    "embodiment": "anatomical",
-   "stage": "stance"
+   "stage": "hold"
   },
   {
    "species": "tyrannosaurus_rex",
    "embodiment": "anatomical",
-   "stage": "stance"
+   "stage": "hold"
   },
   {
    "species": "tyrannosaurus_rex",
    "embodiment": "anatomical",
-   "stage": "recovery"
+   "stage": "recover"
   },
   {
    "species": "brachiosaurus_altithorax",
    "embodiment": "anatomical",
-   "stage": "stance"
+   "stage": "hold"
   },
   {
    "species": "dibothrosuchus_elaphros",
    "embodiment": "anatomical",
-   "stage": "stance"
+   "stage": "hold"
   },
   {
    "species": "compsognathus_longipes",
    "embodiment": "anatomical",
-   "stage": "stance"
+   "stage": "hold"
   },
   {
    "species": "compsognathus_longipes",
    "embodiment": "anatomical",
-   "stage": "recovery"
+   "stage": "recover"
   },
   {
    "species": "compsognathus_longipes",
    "embodiment": "robot",
-   "stage": "stance"
+   "stage": "hold"
   },
   {
    "species": "compsognathus_longipes",
    "embodiment": "robot",
-   "stage": "recovery"
+   "stage": "recover"
   },
   {
    "species": "allosaurus_fragilis",
    "embodiment": "anatomical",
-   "stage": "stance"
+   "stage": "hold"
   }
  ],
  "captures": {
   "velociraptor_mongoliensis": {
    "anatomical": {
-    "stance": {
+    "hold": {
      "species": "velociraptor_mongoliensis",
      "embodiment": "anatomical",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:9bb2c75d3d580f0b7577973d8f9267b843155b0b8dd807acd7fafc374f325328",
      "info_keys": ["forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "r_foot_contact", "l_foot_contact", "bilateral_support_quality", "reward_bilateral_support", "raw_alive", "alive_gate", "reward_alive", "reward_energy", "tail_instability", "reward_tail", "tilt_angle", "reward_posture", "forward_z", "reward_nosedive", "pelvis_height", "leg_home_pose_error", "leg_home_pose_quality", "reward_leg_home_pose", "tail_home_pose_error", "tail_home_pose_quality", "reward_tail_home_pose", "neck_home_pose_error", "neck_home_pose_quality", "reward_neck_home_pose", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "alternation_ratio", "contact_asymmetry", "reward_gait", "peak_foot_force_bw", "reward_floor_impact", "airborne_substeps", "reward_airborne_substeps", "action_jerk", "reward_action_jerk", "action_delta", "reward_smoothness", "action_saturation", "reward_action_saturation", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "abs_speed", "reward_speed", "reward_idle", "reward_total", "head_tip_z", "step", "distance_traveled"],
@@ -262,10 +262,10 @@
   },
   "tyrannosaurus_rex": {
    "anatomical": {
-    "stance": {
+    "hold": {
      "species": "tyrannosaurus_rex",
      "embodiment": "anatomical",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:2624c86a9a0b9be7352a6170b5fa438b426842fcf2abe7f75436de78c71aac7f",
      "info_keys": ["forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "r_foot_contact", "l_foot_contact", "bilateral_support_quality", "reward_bilateral_support", "foot_load_imbalance", "reward_foot_load_balance", "raw_alive", "alive_gate", "reward_alive", "reward_energy", "tail_instability", "reward_tail", "head_tip_z", "head_pelvis_rel_z", "head_clearance_quality", "reward_head_clearance", "neck_posture_error", "neck_posture_quality", "reward_neck_posture", "tail_home_pose_error", "tail_home_pose_quality", "reward_tail_home_pose", "tilt_angle", "reward_posture", "forward_z", "reward_nosedive", "pelvis_height", "height_error", "height_quality", "reward_height", "leg_home_pose_error", "leg_home_pose_quality", "reward_leg_home_pose", "r_foot_terms_supported", "l_foot_terms_supported", "r_sole_tilt_deg", "l_sole_tilt_deg", "foot_flatness_quality", "reward_foot_flatness", "stance_width", "stance_width_target", "stance_width_error", "stance_width_quality", "reward_stance_width", "com_lateral_offset_m", "lateral_lean_quality", "reward_lateral_lean", "foot_stagger_m", "stance_stagger_quality", "reward_stance_stagger", "r_cop_band_foot_cop", "r_cop_band_pad_cop", "r_cop_band_load_share", "r_cop_band_digit_share", "r_cop_band_guard", "r_cop_band_counted", "r_cop_band_quality", "l_cop_band_foot_cop", "l_cop_band_pad_cop", "l_cop_band_load_share", "l_cop_band_digit_share", "l_cop_band_guard", "l_cop_band_counted", "l_cop_band_quality", "stance_cop_band_quality", "reward_stance_cop_band", "alternation_ratio", "contact_asymmetry", "reward_gait", "peak_foot_force_bw", "airborne_substeps", "reward_floor_impact", "reward_airborne_substeps", "action_jerk", "reward_action_jerk", "action_delta", "reward_smoothness", "action_saturation", "reward_action_saturation", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "abs_speed", "reward_speed", "reward_idle", "reward_total", "step", "distance_traveled"],
@@ -446,12 +446,12 @@
       }
      }
     },
-    "recovery": {
+    "recover": {
      "species": "tyrannosaurus_rex",
      "embodiment": "anatomical",
-     "stage": "recovery",
+     "stage": "recover",
      "command_mode": "none",
-     "task_sha256": "sha256:2861565858ef15469ba2b89bc07925951bffeac614c3a741321db360582e7fba",
+     "task_sha256": "sha256:353fc9e0b8cdc8472a0d78c60c023a49195950ffd951734d8061cc5680248cb4",
      "info_keys": ["forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "r_foot_contact", "l_foot_contact", "bilateral_support_quality", "reward_bilateral_support", "foot_load_imbalance", "reward_foot_load_balance", "raw_alive", "alive_gate", "reward_alive", "reward_energy", "tail_instability", "reward_tail", "head_tip_z", "head_pelvis_rel_z", "head_clearance_quality", "reward_head_clearance", "neck_posture_error", "neck_posture_quality", "reward_neck_posture", "tail_home_pose_error", "tail_home_pose_quality", "reward_tail_home_pose", "tilt_angle", "reward_posture", "forward_z", "reward_nosedive", "pelvis_height", "height_error", "height_quality", "reward_height", "leg_home_pose_error", "leg_home_pose_quality", "reward_leg_home_pose", "r_foot_terms_supported", "l_foot_terms_supported", "r_sole_tilt_deg", "l_sole_tilt_deg", "foot_flatness_quality", "reward_foot_flatness", "stance_width", "stance_width_target", "stance_width_error", "stance_width_quality", "reward_stance_width", "com_lateral_offset_m", "lateral_lean_quality", "reward_lateral_lean", "foot_stagger_m", "stance_stagger_quality", "reward_stance_stagger", "r_cop_band_foot_cop", "r_cop_band_pad_cop", "r_cop_band_load_share", "r_cop_band_digit_share", "r_cop_band_guard", "r_cop_band_counted", "r_cop_band_quality", "l_cop_band_foot_cop", "l_cop_band_pad_cop", "l_cop_band_load_share", "l_cop_band_digit_share", "l_cop_band_guard", "l_cop_band_counted", "l_cop_band_quality", "stance_cop_band_quality", "reward_stance_cop_band", "alternation_ratio", "contact_asymmetry", "reward_gait", "peak_foot_force_bw", "airborne_substeps", "reward_floor_impact", "reward_airborne_substeps", "action_jerk", "reward_action_jerk", "action_delta", "reward_smoothness", "action_saturation", "reward_action_saturation", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "abs_speed", "reward_speed", "reward_idle", "reward_total", "step", "distance_traveled"],
      "rollouts": {
       "zero": {
@@ -634,10 +634,10 @@
   },
   "brachiosaurus_altithorax": {
    "anatomical": {
-    "stance": {
+    "hold": {
      "species": "brachiosaurus_altithorax",
      "embodiment": "anatomical",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:98db150bf2c7c1a2fcb4df7aff668b2fbd3ab62f020aa3e7a77bb9b8d6fe65ba",
      "info_keys": ["forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "reward_alive", "reward_energy", "gait_instability", "reward_gait", "tail_instability", "reward_tail", "tilt_angle", "reward_posture", "forward_z", "reward_nosedive", "pelvis_height", "reward_height", "r_foot_contact", "l_foot_contact", "rr_foot_contact", "rl_foot_contact", "alternation_ratio", "contact_asymmetry", "reward_gait_symmetry", "action_delta", "reward_smoothness", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "abs_speed", "reward_speed", "reward_idle", "reward_total", "torso_height", "step", "distance_traveled"],
@@ -802,10 +802,10 @@
   },
   "dibothrosuchus_elaphros": {
    "anatomical": {
-    "stance": {
+    "hold": {
      "species": "dibothrosuchus_elaphros",
      "embodiment": "anatomical",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:d1cf944a6173aa605719cb73effe6fd5d5d79e408bfeef499ddf6463a7195fd9",
      "info_keys": ["forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "reward_alive", "reward_energy", "gait_instability", "reward_gait", "tail_instability", "reward_tail", "tilt_angle", "reward_posture", "forward_z", "reward_nosedive", "torso_height", "pelvis_height", "reward_height", "r_foot_contact", "l_foot_contact", "rr_foot_contact", "rl_foot_contact", "alternation_ratio", "contact_asymmetry", "reward_gait_symmetry", "action_delta", "reward_smoothness", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "abs_speed", "reward_speed", "reward_idle", "reward_total", "snout_tip_z", "step", "distance_traveled"],
@@ -985,10 +985,10 @@
   },
   "compsognathus_longipes": {
    "anatomical": {
-    "stance": {
+    "hold": {
      "species": "compsognathus_longipes",
      "embodiment": "anatomical",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:bc0cffb651dbd9fa87824d350c2be160de57e348b711f2c4d73904ab45842b89",
      "info_keys": ["reward_alive", "reward_forward", "reward_energy", "reward_posture", "reward_height", "reward_home_pose", "reward_smoothness", "reward_spin", "reward_drift", "reward_lateral", "reward_heading", "reward_gait", "reward_total", "forward_vel", "pelvis_height", "tilt_angle", "heading_alignment", "r_foot_contact", "l_foot_contact", "pelvis_angular_vel", "pelvis_yaw_vel", "drift_distance", "r_foot_contact_duty", "l_foot_contact_duty", "bilateral_support_duty", "single_support_duty", "unsupported_duty", "r_foot_load_share", "l_foot_load_share", "foot_load_imbalance", "foot_load_asymmetry", "foot_load_balance", "r_support_geom_coverage", "l_support_geom_coverage", "support_geom_coverage", "raw_alive", "alive_gate", "bilateral_support_quality", "reward_bilateral_support", "r_sole_tilt_deg", "l_sole_tilt_deg", "foot_flatness_quality", "reward_foot_flatness", "stance_width", "stance_width_target", "stance_width_error", "stance_width_quality", "reward_stance_width", "leg_home_pose_error", "leg_home_pose_quality", "reward_leg_home_pose", "reward_support_geom_coverage", "peak_foot_force_bw", "airborne_substeps", "reward_floor_impact", "reward_airborne_substeps", "action_saturation", "reward_action_saturation", "action_jerk", "reward_action_jerk", "success", "step", "distance_traveled"],
@@ -1224,12 +1224,12 @@
       }
      }
     },
-    "recovery": {
+    "recover": {
      "species": "compsognathus_longipes",
      "embodiment": "anatomical",
-     "stage": "recovery",
+     "stage": "recover",
      "command_mode": "none",
-     "task_sha256": "sha256:67cdf03c33e2d0573fae38182fe97eb8571ff89277e7fb0f5b78a8476246a7bc",
+     "task_sha256": "sha256:0738056fa9c5263f44bda87ff2ade0a303f7ed125b69a76240e1db2143bc9f8e",
      "info_keys": ["reward_alive", "reward_forward", "reward_energy", "reward_posture", "reward_height", "reward_home_pose", "reward_smoothness", "reward_spin", "reward_drift", "reward_lateral", "reward_heading", "reward_gait", "reward_total", "forward_vel", "pelvis_height", "tilt_angle", "heading_alignment", "r_foot_contact", "l_foot_contact", "pelvis_angular_vel", "pelvis_yaw_vel", "drift_distance", "r_foot_contact_duty", "l_foot_contact_duty", "bilateral_support_duty", "single_support_duty", "unsupported_duty", "r_foot_load_share", "l_foot_load_share", "foot_load_imbalance", "foot_load_asymmetry", "foot_load_balance", "r_support_geom_coverage", "l_support_geom_coverage", "support_geom_coverage", "raw_alive", "alive_gate", "bilateral_support_quality", "reward_bilateral_support", "r_sole_tilt_deg", "l_sole_tilt_deg", "foot_flatness_quality", "reward_foot_flatness", "stance_width", "stance_width_target", "stance_width_error", "stance_width_quality", "reward_stance_width", "leg_home_pose_error", "leg_home_pose_quality", "reward_leg_home_pose", "reward_support_geom_coverage", "peak_foot_force_bw", "airborne_substeps", "reward_floor_impact", "reward_airborne_substeps", "action_saturation", "reward_action_saturation", "action_jerk", "reward_action_jerk", "success", "step", "distance_traveled"],
      "rollouts": {
       "zero": {
@@ -1465,10 +1465,10 @@
     }
    },
    "robot": {
-    "stance": {
+    "hold": {
      "species": "compsognathus_longipes",
      "embodiment": "robot",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:870626bbd98fe3c6523a51b6e0791efcfca25b8dbe99135884e593cb7b249139",
      "info_keys": ["reward_alive", "reward_forward", "reward_energy", "reward_posture", "reward_height", "reward_home_pose", "reward_smoothness", "reward_spin", "reward_drift", "reward_lateral", "reward_heading", "reward_gait", "reward_total", "forward_vel", "pelvis_height", "tilt_angle", "heading_alignment", "r_foot_contact", "l_foot_contact", "pelvis_angular_vel", "pelvis_yaw_vel", "drift_distance", "r_foot_contact_duty", "l_foot_contact_duty", "bilateral_support_duty", "single_support_duty", "unsupported_duty", "r_foot_load_share", "l_foot_load_share", "foot_load_imbalance", "foot_load_asymmetry", "foot_load_balance", "success", "step", "distance_traveled"],
@@ -1819,12 +1819,12 @@
       }
      }
     },
-    "recovery": {
+    "recover": {
      "species": "compsognathus_longipes",
      "embodiment": "robot",
-     "stage": "recovery",
+     "stage": "recover",
      "command_mode": "none",
-     "task_sha256": "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
+     "task_sha256": "sha256:952745e9e94b57b064aceb7937c5de872f85cafb8e70f34c964a9ecd561be14e",
      "info_keys": ["reward_alive", "reward_forward", "reward_energy", "reward_posture", "reward_height", "reward_home_pose", "reward_smoothness", "reward_spin", "reward_drift", "reward_lateral", "reward_heading", "reward_gait", "reward_total", "forward_vel", "pelvis_height", "tilt_angle", "heading_alignment", "r_foot_contact", "l_foot_contact", "pelvis_angular_vel", "pelvis_yaw_vel", "drift_distance", "r_foot_contact_duty", "l_foot_contact_duty", "bilateral_support_duty", "single_support_duty", "unsupported_duty", "r_foot_load_share", "l_foot_load_share", "foot_load_imbalance", "foot_load_asymmetry", "foot_load_balance", "success", "step", "distance_traveled"],
      "rollouts": {
       "zero": {
@@ -2192,10 +2192,10 @@
   },
   "allosaurus_fragilis": {
    "anatomical": {
-    "stance": {
+    "hold": {
      "species": "allosaurus_fragilis",
      "embodiment": "anatomical",
-     "stage": "stance",
+     "stage": "hold",
      "command_mode": "none",
      "task_sha256": "sha256:443c96fbb04ac647c7c4f34305a96f5df36ee9713f9014855f01297326cc3786",
      "info_keys": ["reward_alive", "reward_posture", "reward_forward", "reward_drift", "reward_energy", "reward_total", "forward_vel", "pelvis_height", "tilt_angle", "r_foot_contact", "l_foot_contact", "drift_distance", "course_complete", "r_foot_contact_duty", "l_foot_contact_duty", "bilateral_support_duty", "single_support_duty", "unsupported_duty", "r_foot_load_share", "l_foot_load_share", "foot_load_imbalance", "foot_load_asymmetry", "foot_load_balance", "step", "distance_traveled"],

@@ -1137,6 +1137,29 @@ _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
         (f"environments/{species}/scripts/audit_motion.py", "stand"): "the reference controller's standing mode"
         for species in ("allosaurus_fragilis", "tyrannosaurus_rex", "velociraptor_mongoliensis")
     },
+    **{
+        (path, "walk"): "the command_tracking/v1 walk profile (decision D-D62), never renamed (decision D-D82 (7))"
+        for path in (
+            "environments/shared/curriculum/command_tracking_gate.py",
+            "environments/shared/visualization.py",
+        )
+    },
+    **{
+        (f"environments/{species}/scripts/audit_motion.py", "walk"): "the reference controller's walking mode"
+        for species in ("allosaurus_fragilis", "tyrannosaurus_rex", "velociraptor_mongoliensis")
+    },
+    ("environments/dibothrosuchus_elaphros/scripts/review_trials.py", "stand"): (
+        "the neutral standing trial's key in the committed record data/review_trials.json, not the retired label"
+    ),
+    ("environments/tyrannosaurus_rex/scripts/replay_walk.py", "locomotion"): (
+        "the stage id a recorded r10 Pilot4 gate_verdict.json carries, read at LAST_RUNNABLE_COMMIT (a dated record)"
+    ),
+    ("environments/shared/harnesses/digest_snapshot.py", "recovery"): (
+        "the section label of the recovery_calibration.json lines (the file family, not the stage id)"
+    ),
+    ("environments/shared/reporting/gates.py", "recovery"): (
+        "the recovery-rail failure label of _recovery_reward_rail (the measured event; the function is R4's)"
+    ),
 }
 
 

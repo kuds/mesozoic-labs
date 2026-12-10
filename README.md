@@ -7,7 +7,7 @@
 
 MuJoCo simulations of Mesozoic animals, from walking dinosaurs to swimming cephalopods.
 
-![A simulated Velociraptor holding its balance](results/velociraptor_mongoliensis/anatomical/ppo/stance.gif)
+![A simulated Velociraptor holding its balance](results/velociraptor_mongoliensis/anatomical/ppo/hold.gif)
 
 *Velociraptor balance from a historical, unverified PPO run. It is not evidence for the current model.*
 

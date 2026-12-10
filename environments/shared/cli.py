@@ -54,8 +54,8 @@ def _resolve_override_stage_token(token: str, configs: dict, model_id: "ModelId 
     """Map an override's leading token onto its ``configs`` key, if it is one.
 
     Digits mean a legacy stage number; a string token can be a semantic
-    config key directly (``recovery``) or, when *model_id* is known, any
-    manifest stage id (``stance``, ``locomotion``) resolved through the
+    config key directly (``recover``) or, when *model_id* is known, any
+    manifest stage id (``hold``, ``locomote``) resolved through the
     manifest.
     Returns ``None`` when the token does not name a stage — the override is
     then an all-stages ``section.key`` form.
@@ -122,9 +122,9 @@ def _apply_overrides(configs: dict, overrides: list | None, model_id: "ModelId |
 
     - ``section.key=value``       -- applies to **all** stages
     - ``STAGE.section.key=value`` -- applies to one stage only, where STAGE
-      is a legacy number (``2``), a semantic config key (``recovery``), or —
-      when *model_id* is given — any manifest stage id (``stance``,
-      ``locomotion``)
+      is a legacy number (``2``), a semantic config key (``recover``), or —
+      when *model_id* is given — any manifest stage id (``hold``,
+      ``locomote``)
 
     ``key`` may be a dotted path into a nested table, in either form:
     ``ppo.policy_kwargs.log_std_init=-1.5`` sets
@@ -241,7 +241,7 @@ def _positive_steps(value: str) -> int:
 def _parse_stage_ref(value: str) -> "int | str":
     """argparse type for --stage: digits mean a legacy stage number (their
     historical meaning, per the stage manifest), anything else a semantic
-    stage ID such as "recovery"."""
+    stage ID such as "recover"."""
     return int(value) if value.isdigit() else value
 
 
@@ -277,9 +277,9 @@ def _resolve_stage_ref(stage_ref: "int | str", stage_configs: dict, model_id: "M
     """Map a --stage reference onto its ``stage_configs`` key.
 
     A ref that is already a config key passes through: legacy numbers
-    (1-3) and semantic ids without a numeric history ("recovery").  A
+    (1-3) and semantic ids without a numeric history ("recover").  A
     semantic id naming a LEGACY stage resolves to its historical number,
-    so ``--stage locomotion`` works wherever ``--stage 2`` does.  Returns
+    so ``--stage locomote`` works wherever ``--stage 2`` does.  Returns
     ``None`` for a ref this model cannot satisfy — the caller owns the
     friendly ``parser.error``.  Resolution must run before ANY
     ``stage_configs[...]`` lookup: the default-timesteps lookup used to
@@ -325,7 +325,7 @@ def main(species_cfg):
         default=1,
         help=(
             f"Curriculum stage: a legacy number ({species_cfg.stage_descriptions}) "
-            "or a semantic stage id from the model's manifest (e.g. 'recovery')"
+            "or a semantic stage id from the model's manifest (e.g. 'recover')"
         ),
     )
     train_parser.add_argument(
@@ -343,8 +343,8 @@ def main(species_cfg):
         help=(
             "How the loaded checkpoint's task fingerprint is validated: resume_same_stage "
             "requires an exact task match; initialize_next_stage records the boundary as "
-            "lineage (use it to warm-start a new stage, e.g. --stage recovery from a "
-            "stance checkpoint) and refuses a checkpoint whose recorded stage is not this "
+            "lineage (use it to warm-start a new stage, e.g. --stage recover from a "
+            "hold checkpoint) and refuses a checkpoint whose recorded stage is not this "
             "node's declared warm_start_from parent in the model's stage manifest"
         ),
     )
@@ -422,7 +422,7 @@ def main(species_cfg):
         "advancing stage), walking the target's chain of advancing stages in manifest order; each node "
         "warm-starts from its manifest parent (warm_start_from) and a node whose parent has no certified "
         "checkpoint stops the curriculum (a non-advancing pilot stage such as tyrannosaurus_rex/anatomical "
-        "'recovery' is skipped with a log line; train it on its own with `train --stage recovery`)",
+        "'recover' is skipped with a log line; train it on its own with `train --stage recover`)",
     )
     cur_parser.add_argument(
         "--target",
@@ -430,14 +430,14 @@ def main(species_cfg):
         default=None,
         metavar="BEHAVIOR",
         help=(
-            "The behavior this run certifies: a recipe label ('stance', 'recover', 'walk') or a "
-            "deliverable's stage id ('locomotion'), resolved as the notebook's BEHAVIOR knob resolves them, or a "
+            "The behavior this run certifies: a recipe label ('hold', 'recover', 'locomote') or a "
+            "deliverable's stage id ('locomote'), resolved as the notebook's BEHAVIOR knob resolves them, or a "
             "legacy number (2), resolved as --stage resolves it. The run walks the target's chain of advancing "
-            "stages and stops there, so `--target walk` certifies a walk-only run and `--target stance` a "
-            "stance-only one ('stand', the stance label until decision D-D38, is refused naming 'stance'; "
-            "'hunt', removed with the hunt nodes by decision D-D59, is refused naming 'walk'). "
-            "Default: the last advancing stage (the whole ladder, which ends at walk). A chain through a "
-            "non-advancing stage ('recover' on tyrannosaurus_rex/anatomical runs through recovery) or one that "
+            "stages and stops there, so `--target locomote` certifies a locomote-only run and `--target hold` a "
+            "hold-only one ('stance', the hold label until decision D-D82, and 'stand', until D-D38, are "
+            "refused naming 'hold'; 'hunt', removed with the hunt nodes by decision D-D59, is refused "
+            "naming 'locomote'). Default: the last advancing stage (the whole ladder, which ends at locomote). A chain through a "
+            "non-advancing stage ('recover' on tyrannosaurus_rex/anatomical runs through recover) or one that "
             "skips a ladder stage is refused here; train it through the notebook"
         ),
     )
@@ -507,7 +507,7 @@ def main(species_cfg):
         help=(
             "Curriculum stage (auto-detected if omitted): a legacy number "
             f"({species_cfg.stage_descriptions}) or a semantic stage id from "
-            "the model's manifest (e.g. 'recovery')"
+            "the model's manifest (e.g. 'recover')"
         ),
     )
     eval_parser.add_argument("--episodes", type=int, default=10, help="Number of episodes")

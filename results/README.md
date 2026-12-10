@@ -12,7 +12,7 @@ results/
 ├── velociraptor_mongoliensis/
 │   └── anatomical/
 │       └── ppo/
-│           └── stance.gif
+│           └── hold.gif
 ├── offline_judgements.csv
 └── README.md
 ```
@@ -56,7 +56,7 @@ GIFs, `website/static/img/ppo_apex.gif` and `sac_apex.gif`, were byte-identical
 copies of the two `strike.gif` and were deleted with them; the same commit
 holds them (`git show 6c9982d81c8a:website/static/img/<name>`).
 
-`velociraptor_mongoliensis/anatomical/ppo/stance.gif` is the stance stage of
+`velociraptor_mongoliensis/anatomical/ppo/hold.gif` is the stance stage of
 the March 2026 velociraptor PPO run whose summary was removed. It stays as
 the root README's illustration, a historical recording rather than a result
 of the current model.
@@ -116,10 +116,10 @@ holds a comma.
 | `algorithm` | yes | The public algorithm label, `PPO` or `SAC` (mirror-symmetric PPO is `PPO`). |
 | `run_id` | one of the two | The run's `run_id`, as its `provenance.json` records it. |
 | `run_path` | one of the two | The run's directory relative to `logs/<species>/<embodiment>/` on Drive (`ppo/<run directory>`), as the table's `run_path` reads; for a checkpoint judged elsewhere, where it was taken from. |
-| `stage` | yes | The stage as `collected_results.csv` writes it: the legacy number (`1` for the stance stage) or the semantic ID (`recovery`). |
+| `stage` | yes | The stage as `collected_results.csv` writes it: the legacy number (`1` for the hold stage) or the semantic ID (`recover`). |
 | `checkpoint_step` | yes | The checkpoint's training step, in timesteps. |
 | `checkpoint_sha256` | yes | The digest of the checkpoint file judged, as the bundle and evidence files record one: `sha256:` and 64 lowercase hexadecimal digits (`result_bundle.sha256_file`). |
-| `gate_kind` | yes | The gate kind applied (`stance_quality_heading/v1`, `stance_quality/v2`, ...), or for a judgement that is no gate's, the name of the fixed criteria applied. One word. |
+| `gate_kind` | yes | The gate kind applied (`hold_quality_heading/v1`, `hold_quality/v2`, ...), or for a judgement that is no gate's, the name of the fixed criteria applied. One word. |
 | `verdict` | yes | `PASS` or `FAIL` for a gate; otherwise the criteria's own outcome (`WALKS`, `MIXED`, ...). Upper-case letters, digits and `_`. In the table, `PASS` reads `stage_passed` true, `FAIL` false, and any other verdict leaves it empty. |
 | `passing_count` | no | How many units of the panel met the criterion: clean seeds for a stance certificate, WALK episodes for a gait judgement. |
 | `panel_size` | no | The panel's size, n; at least `passing_count`. |

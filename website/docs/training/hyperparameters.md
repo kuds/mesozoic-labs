@@ -14,52 +14,52 @@ All hyperparameters are defined in TOML config files under `configs/<species>/<e
 configs/
 ├── velociraptor_mongoliensis/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── tyrannosaurus_rex/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── recovery.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── recover.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── brachiosaurus_altithorax/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── dibothrosuchus_elaphros/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── compsognathus_longipes/
 │   ├── anatomical/
-│   │   ├── stance.toml
-│   │   ├── recovery.toml
-│   │   ├── locomotion.toml
+│   │   ├── hold.toml
+│   │   ├── recover.toml
+│   │   ├── locomote.toml
 │   │   └── stages.toml
 │   └── robot/
-│       ├── stance.toml
-│       ├── recovery.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── recover.toml
+│       ├── locomote.toml
 │       └── stages.toml
 ├── allosaurus_fragilis/
 │   └── anatomical/
-│       ├── stance.toml
-│       ├── locomotion.toml
+│       ├── hold.toml
+│       ├── locomote.toml
 │       └── stages.toml
 └── triceratops_horridus/
     └── robot/
-        ├── stance.toml
-        ├── locomotion.toml
+        ├── hold.toml
+        ├── locomote.toml
         └── stages.toml
 ```
 
 Each model directory also holds its behavior recipes under `behaviors/`, and the
 Compsognathus models their `recovery_calibration.json`.
 
-Each stage's config has `[stage]`, `[env]` and `[curriculum]` sections plus the algorithm sections it supports: `[ppo]` and `[sac]` for every stage except the T-Rex `recovery`, which is PPO-only. A stage may also declare a `[commands]` table, its live command task (see [Commands](#commands)); every model's `locomotion` (walk) declares one since decision D-D62, and no stance or recovery does. A stage TOML file declares these tables itself or inherits any of them but `[curriculum]` from another stage of its model through a top-level key written before the first table, `extends = { stage = "stance", tables = ["stage", "env", "ppo"] }`: each listed table is the parent's, with the file's own keys overriding in place or appended, one level deep (a nested table such as `[ppo.policy_kwargs]` is replaced whole), and a parent that itself extends is refused. Each `recovery.toml` extends its `stance.toml` this way; the T-Rex one does not list `sac`. The loader rejects any other table, `[jax]` included: the JAX/MJX backend was retired (decision D-D17). `stages.toml` carries no hyperparameters. It records the manifest schema and, per `[[stages]]` entry in manifest order: the stage `id`, its `config` file, an optional `legacy_number` (how integer stage references resolve), `warm_start_from` (the id of an earlier entry the node initialises from; absent means root), `deliverable = true` (its certified checkpoint is a published policy) and a `recipe` label (`stance`, `recover` or `walk`; a label equals a stage id only when it resolves to that stage, as `stance` does, `stand`, the stance label until decision D-D38, is refused naming `stance`, and `hunt`, removed with the hunt nodes by decision D-D59, is refused naming `walk`; a label resolves to its deepest deliverable in manifest order). Recipes are derived from the edges, never declared in a second table. Ids are an open vocabulary matching `^[a-z][a-z0-9_]*$`, with `stance`, `recovery`, `locomotion` and `behavior` reserved. See [Behavior Recipes](recipes.md#the-stage-manifest).
+Each stage's config has `[stage]`, `[env]` and `[curriculum]` sections plus the algorithm sections it supports: `[ppo]` and `[sac]` for every stage except the T-Rex `recovery`, which is PPO-only. A stage may also declare a `[commands]` table, its live command task (see [Commands](#commands)); every model's `locomotion` (walk) declares one since decision D-D62, and no stance or recovery does. A stage TOML file declares these tables itself or inherits any of them but `[curriculum]` from another stage of its model through a top-level key written before the first table, `extends = { stage = "stance", tables = ["stage", "env", "ppo"] }`: each listed table is the parent's, with the file's own keys overriding in place or appended, one level deep (a nested table such as `[ppo.policy_kwargs]` is replaced whole), and a parent that itself extends is refused. Each `recover.toml` extends its `hold.toml` this way; the T-Rex one does not list `sac`. The loader rejects any other table, `[jax]` included: the JAX/MJX backend was retired (decision D-D17). `stages.toml` carries no hyperparameters. It records the manifest schema and, per `[[stages]]` entry in manifest order: the stage `id`, its `config` file, an optional `legacy_number` (how integer stage references resolve), `warm_start_from` (the id of an earlier entry the node initialises from; absent means root), `deliverable = true` (its certified checkpoint is a published policy) and a `recipe` label (`stance`, `recover` or `walk`; a label equals a stage id only when it resolves to that stage, as `stance` does, `stand`, the stance label until decision D-D38, is refused naming `stance`, and `hunt`, removed with the hunt nodes by decision D-D59, is refused naming `walk`; a label resolves to its deepest deliverable in manifest order). Recipes are derived from the edges, never declared in a second table. Ids are an open vocabulary matching `^[a-z][a-z0-9_]*$`, with `stance`, `recovery`, `locomotion` and `behavior` reserved. See [Behavior Recipes](recipes.md#the-stage-manifest).
 
 ## Per-Stage Hyperparameters
 
@@ -117,8 +117,8 @@ cruise_ramp_start_fraction = 0.25
 cruise_ramp_timesteps = 2000000
 
 [commands.stand_weights]               # paid in place of the [env] weights at an exactly zero command
-drift_penalty_weight = 0.3             # stance.toml:8
-alive_bonus = 1.0                      # stance.toml:12
+drift_penalty_weight = 0.3             # hold.toml:8
+alive_bonus = 1.0                      # hold.toml:12
 # ... 24 more, each the stance's weight where it differs from the walk's [env]
 ```
 
@@ -198,7 +198,7 @@ alive_bonus = 1.0                      # stance.toml:12
   references are the stage's `[env]` values. The walk cannot `extends` the
   stance (one level deep, and the follow nodes will extend the walk), so each
   walk restates the stance's weights that differ from its own `[env]`, each
-  citing its `stance.toml` line (`test_walk_stand_block.py` pins them). The
+  citing its `hold.toml` line (`test_walk_stand_block.py` pins them). The
   idle penalty is never paid at a zero command. The block is part of the
   command task, so it is in the task fingerprint of a live stage only.
 - **Cruise ramp.** `cruise_ramp_start_fraction` and `cruise_ramp_timesteps`
@@ -488,7 +488,7 @@ only `policy_kwargs` is created when a stage has none, and any other step is ref
 
 A `[commands]` key has no override prefix (`commands.X` is refused as an unknown section): a stage's command task is edited in its TOML.
 
-For stage-scoped overrides, prefix with the stage's legacy number or its id: `1.ppo.learning_rate=3e-4 2.ppo.learning_rate=1e-4`, or `recovery.ppo.learning_rate=1e-4` on a `train --stage recovery` run. Plain `section.key=value` still applies to all stages.
+For stage-scoped overrides, prefix with the stage's legacy number or its id: `1.ppo.learning_rate=3e-4 2.ppo.learning_rate=1e-4`, or `recover.ppo.learning_rate=1e-4` on a `train --stage recovery` run. Plain `section.key=value` still applies to all stages.
 
 ### Experimenting on a node that already passes
 
@@ -542,7 +542,7 @@ the original run's checkpoint. See
 
 Use this section as a symptom-driven reference when a run is misbehaving. Each entry lists the most effective knobs first. Adjust one group at a time so you can attribute outcomes to changes.
 
-### Stage 1 — Balance
+### Stage 1 — Hold
 
 | Symptom | Most likely cause | What to change |
 |---|---|---|
@@ -553,12 +553,12 @@ Use this section as a symptom-driven reference when a run is misbehaving. Each e
 | Reward is highly variable across seeds | Init noise dominates | Lower `env.reset_noise_scale` (default `0.05`, try `0.02`) |
 | Jerky, unstable joint motion | Smoothness under-weighted | Raise `env.smoothness_weight` and `env.energy_penalty_weight` |
 
-### Stage 2 — Locomotion
+### Stage 2 — Locomote
 
 | Symptom | Most likely cause | What to change |
 |---|---|---|
 | Stands still on cruise commands (tracking near zero, stand episodes held) | The kept terms pay a standing animal (on the quadrupeds the gait-symmetry term pays a statue its whole weight) and the tracking Gaussian pays little far from the commanded speed | Check that the cruise ramp is declared (`[commands] cruise_ramp_start_fraction`, `cruise_ramp_timesteps`); see decision D-D62 (16) before re-weighting |
-| Marches in place on a zero command | A stance weight missing from the stand block | Compare `[commands.stand_weights]` with `stance.toml` (`test_walk_stand_block.py`) |
+| Marches in place on a zero command | A stance weight missing from the stand block | Compare `[commands.stand_weights]` with `hold.toml` (`test_walk_stand_block.py`) |
 | Crab-walks or turns off the commanded heading | The tracking term tolerates the error | Raise `[commands] tracking_weight` within 2.0–2.5, or narrow the lateral and yaw sigmas |
 | Walks but falls frequently | Balance reward zeroed too aggressively | Keep `env.posture_weight ≥ 0.3` and the walk's `env.alive_bonus` |
 | Unrealistic "ice-skating" gait | Symmetry and smoothness under-weighted | Raise `env.gait_symmetry_weight`, raise `env.smoothness_weight` |

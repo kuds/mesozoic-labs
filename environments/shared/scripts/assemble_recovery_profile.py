@@ -32,7 +32,7 @@ a quarter):
 * ``height_reference_m`` and ``safe_set``: the quiet calibration's;
 * ``recovery_env_kwargs``: the recovery stage's committed ``[env]`` block, whose
   ``perturbation_capture_velocity_multiple`` must already equal the selected
-  multiple (edit ``recovery.toml`` first when the selection moves);
+  multiple (edit ``recover.toml`` first when the selection moves);
 * ``capability_spec``: the recovery stage's curriculum values of
   :data:`CAPABILITY_SPEC_KEYS`, pre-registered targets rather than measurements;
 * ``required_paired_nulls``: ``zero_action`` and ``brace``;
@@ -210,13 +210,13 @@ def assemble_recovery_profile(
     heldout = _heldout_zero_command_panel(evidence, selected)
     timing = heldout["discrete_timing"]
     control_dt = timing["control_dt_s"]
-    config = load_stage_config(model_id, "recovery")
+    config = load_stage_config(model_id, "recover")
     env_kwargs = json.loads(json.dumps(config["env_kwargs"]))
     if env_kwargs.get("perturbation_capture_velocity_multiple") != selected:
         raise AssemblyError(
             f"the recovery stage's perturbation_capture_velocity_multiple is "
             f"{env_kwargs.get('perturbation_capture_velocity_multiple')!r}; the measurement selected {selected!r} "
-            "(set it in recovery.toml first)"
+            "(set it in recover.toml first)"
         )
     curriculum = config["curriculum_kwargs"]
     missing = [key for key in CAPABILITY_SPEC_KEYS if key not in curriculum]
@@ -227,7 +227,7 @@ def assemble_recovery_profile(
     recorded = evidence["provenance"]["source_sha256"].get(model_path)
     if recorded != _sha256((_REPOSITORY_ROOT / model_path).read_bytes()):
         raise AssemblyError(f"the measurement was not taken on the current {model_path} (recorded {recorded})")
-    task = stage_task_fingerprint(model_id, "recovery", env_kwargs=env_kwargs, plant_identity=identity)
+    task = stage_task_fingerprint(model_id, "recover", env_kwargs=env_kwargs, plant_identity=identity)
     quiet = evidence["quiet_calibration"]
     selection_episodes = {int(panel["summary"]["episodes"]) for panel in evidence["selection_panels"]}
     if len(selection_episodes) != 1:

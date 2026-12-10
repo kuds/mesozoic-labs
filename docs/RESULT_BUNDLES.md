@@ -82,17 +82,17 @@ that trained its stance:
 ├── summary.json                 # written whenever >= 1 deliverable is certified
 ├── training_summary.txt
 ├── artifact_manifest.json       # status marker (complete / partial / failed); written last
-├── 01_stance/                   # NN_<id>: NN is the node's manifest position (stage{N} before 2026-08-20)
+├── 01_hold/                   # NN_<id>: NN is the node's manifest position (stage{N} before 2026-08-20)
 │   ├── stage_config.json
 │   ├── gate_verdict.json        # per-node verdict, hash-bound to the handoff pair
 │   ├── evaluation_final.csv
 │   ├── evaluation_selected.csv
 │   └── models/
-└── 03_locomotion/               # the walk, the last stage since D-D59; 02 is recovery, off this chain
+└── 03_locomote/               # the walk, the last stage since D-D59; 02 is recovery, off this chain
 ```
 
 The same walk with its stance reused from the trunk run holds the same run
-files and an `ancestors/stance/` record:
+files and an `ancestors/hold/` record:
 
 ```text
 <run-id>/
@@ -104,7 +104,7 @@ files and an `ancestors/stance/` record:
 │       ├── stage_config.json
 │       ├── task_fingerprint.json
 │       └── plant_identity.json
-└── 03_locomotion/
+└── 03_locomote/
 ```
 
 A run written before decision D-D59 removed the hunt nodes may also hold a
@@ -131,14 +131,14 @@ none, and the audit does not require it. A run judged before Phase A
 therefore cannot serve as a `--trunk-from` / `TRUNK_FROM` trunk until its
 stage directories are re-judged — by `generate_stage_artifacts`, or by
 `python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`,
-which re-derives a `stance_quality/v1` or `reward_and_length/v1` verdict
+which re-derives a `hold_quality/v1` or `reward_and_length/v1` verdict
 from the evidence the directory already holds (`judged_by = "backfill"`),
 refuses a recorded block that names a gate kind or key retired with the hunt
 nodes (`task_success/v1`, `min_success_rate` and the rest; decision D-D59),
-re-derives a `stance_quality/v2` verdict only
+re-derives a `hold_quality/v2` verdict only
 from a `stance_gate_report.json` the judge admits for the stage's gate,
 measurement definition, handoff pair and recorded task and can re-derive
-from its own rows (decision D-D23), re-derives a `stance_quality_heading/v1`
+from its own rows (decision D-D23), re-derives a `hold_quality_heading/v1`
 verdict only from a `stance_heading_report.json` the judge admits the same
 way and for its protocol, six-heading grid and certification seeds (decision
 D-D32; a directory holding only a v2 report is refused), re-derives a
@@ -147,7 +147,7 @@ judge admits for the stage's gate, handoff pair, handoff choice, task and
 command (decision D-D61) and for the current panel protocol
 (`command_panel/v2` since decision D-D64, which refuses a v1 report), refuses
 to invent one from missing evidence, and cannot backfill
-`recovery_quality/v1` (re-judge that through the notebook chain, which rolls
+`recover_quality/v1` (re-judge that through the notebook chain, which rolls
 the panel). It also refuses, `--force` or not and before it writes anything,
 a stage directory whose run holds a `complete` bundle, which a new or
 rewritten verdict would stop verifying. The verdict also records the gate it
@@ -319,7 +319,7 @@ validator treats disagreements as conflicts.
   rows and a recovery stage's frozen `gate_resolution.json` are bound to at
   publication — row `i` must carry `panel_seed == role + i`, and the
   resolution's `decision_procedure.panel_seed_start` must equal the role; a
-  recorded `stance_quality/v1` or `stance_quality/v2` PASS in a bundle whose
+  recorded `hold_quality/v1` or `hold_quality/v2` PASS in a bundle whose
   provenance lacks the role is refused (a v2 pass is also re-derived from the
   panel's floor-truth rows, which must record the certified checkpoint's
   digest, the certified sidecar's when there is one, the task the stage's
@@ -329,7 +329,7 @@ validator treats disagreements as conflicts.
   under a gate that declares its key, and re-rolled), and so is a role
   naming any block other than the registered one (the rows are checked
   against the role, so the role itself is pinned).  A recorded
-  `stance_quality_heading/v1` PASS (decision D-D32) is re-derived from
+  `hold_quality_heading/v1` PASS (decision D-D32) is re-derived from
   `stance_heading_panel_selected.csv` alone under the same bindings plus the
   gate digest of the block the stage records: its seed block must start at
   the role, and its policy rows (and, where a statue-relative criterion is

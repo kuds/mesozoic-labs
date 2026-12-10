@@ -48,7 +48,7 @@ pins each difference from the generic answer.  The registry is MEASUREMENT
 data, not plant data: it is recorded in the gait package's
 :func:`~environments.shared.gait.constants.measurement_manifest`, not in
 ``plant_versions.toml``.  Editing one model's entry after its stage adopts
-``stance_quality/v2`` moves that model's
+``hold_quality/v2`` moves that model's
 :func:`~environments.shared.gait.constants.measurement_definition_sha256`, so
 the gate's registry block and publication refuse its old reports; it needs
 no global

@@ -538,7 +538,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # box from the snout with the hunt (decision D-D59), and the lighter
         # head lets the plant settle 0.69° nose-down: forward_z -0.01209 the
         # same way, asin 0.01209 rad, so 0.012.
-        # nosedive_termination_threshold in configs/tyrannosaurus_rex/anatomical/stance.toml is
+        # nosedive_termination_threshold in configs/tyrannosaurus_rex/anatomical/hold.toml is
         # calibrated against this number and moved with it.
         # Unlike the raptor, the T-Rex posture reward stays centred on world
         # vertical (see _get_reward_info).
@@ -814,7 +814,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # The animal's weight in N, for the floor-impact term: the pelvis
         # subtree is the whole animal (the scene's only other body is the
         # world), so this is the 85.52 kg x 9.81 = 839.0 N the floor-truth
-        # library divides by (85.72 kg and 840.9 N, which stance.toml's
+        # library divides by (85.72 kg and 840.9 N, which hold.toml's
         # foot-force thresholds were sized on, until the 0.2 kg head_bite box
         # left the skull).
         self._body_weight_n = float(self.model.body_subtreemass[self.pelvis_id] * abs(self.model.opt.gravity[2]))
@@ -964,7 +964,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         smoothness and saturation terms price it; the filtered command still
         drives the plant and the energy term.  The clip is the base class's
         own (and the floor-truth recorder's), so the reward prices exactly
-        the command stance_quality/v2's saturation criterion reads.  Tagged
+        the command hold_quality/v2's saturation criterion reads.  Tagged
         with the step count the reward will see (``step`` increments it
         after the filter).
         """
@@ -1271,7 +1271,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # with AUC 0.99.  A bonus adds about 0.25 x 800 = 200 to every
         # standing episode's return.  The committed stance pays it since
         # the stance-landing decision of 2026-11-06 (the r10 LTSB recipe;
-        # stance.toml's collapse_peak_floor_reference re-measured with it), so
+        # hold.toml's collapse_peak_floor_reference re-measured with it), so
         # reward_lateral_lean is in DiagnosticsCallback.REWARD_KEYS and
         # visualization's reward-decomposition weight map.
         if self.lateral_lean_weight > 0.0:

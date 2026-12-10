@@ -113,7 +113,7 @@ class SpeciesConfig:
 
     stage_descriptions: str
     """Short stage legend for ``--stage`` argparse help
-    (e.g. ``"1=stance, 2=locomotion"``)."""
+    (e.g. ``"1=hold, 2=locomote"``)."""
 
     height_label: str
     """Label used in evaluation log output (``"Pelvis height"`` or ``"Torso height"``)."""
@@ -204,12 +204,12 @@ def _reseeds_command_free_evaluation(stage_config: dict[str, Any]) -> bool:
     """Whether a ``command_mode = "none"`` stage's in-training evaluation is reseeded before every evaluation (D-D80).
 
     The stances whose gate is judged after training on a floor-truth panel
-    of its own (``stance_quality/v2``, ``stance_quality_heading/v1``) and the
-    frozen-null recovery (``recovery_quality/v1``): their in-training
+    of its own (``hold_quality/v2``, ``hold_quality_heading/v1``) and the
+    frozen-null recovery (``recover_quality/v1``): their in-training
     evaluation judges no gate, it ranks the checkpoints the handoff is chosen
     from, so every evaluation rolls the same episodes (common random
     numbers; :func:`in_training_evaluation_seed` says how far an opt-in
-    observation noise repeats).  ``stance_quality/v1`` and ``reward_and_length/v1`` are not:
+    observation noise repeats).  ``hold_quality/v1`` and ``reward_and_length/v1`` are not:
     the command line's curriculum advances them on the in-training
     evaluation, ``required_consecutive`` passes on fresh draws.
     """
@@ -329,7 +329,7 @@ def _eval_episodes_for_stage(stage_config: dict[str, Any]) -> int:
     Taking the maximum couples the two deliberately: the evaluation is sized
     to the claim the gate intends to certify.
 
-    It matters for ``stance_quality/v1``, whose bound and whose 28%-rejection
+    It matters for ``hold_quality/v1``, whose bound and whose 28%-rejection
     analysis are both specified at n=40; at n=30 neither describes the gate
     being run.
     """
@@ -2266,8 +2266,8 @@ def _train_stage_body(
     if interrupted:
         _flush_report_records(callbacks)
 
-    # A command_tracking/v1 (decision D-D61), stance_quality_heading/v1 or
-    # recovery_quality/v1 stage (D-D80) hands on the checkpoint its gated
+    # A command_tracking/v1 (decision D-D61), hold_quality_heading/v1 or
+    # recover_quality/v1 stage (D-D80) hands on the checkpoint its gated
     # statistic chooses, not the reward-chosen one: each complete candidate
     # (robust_best_model, best_model, the final pair) is rolled on the
     # selection panel and models/handoff_choice.json records the winner,
@@ -3087,14 +3087,14 @@ CURRICULUM_MANAGER_JUDGED_BY = "train_base.train_curriculum/CurriculumManager"
 
 
 #: What ``train_curriculum``'s verdict records as ``judged_by`` for a
-#: ``stance_quality/v2`` node (decision D-D23): not the manager's in-training
+#: ``hold_quality/v2`` node (decision D-D23): not the manager's in-training
 #: decision (the manager refuses the kind) but the post-training judgement of
 #: the floor-truth stance report rolled on the node's handoff pair at the
 #: certification panel seeds -- the same report and judge
 #: ``generate_stage_artifacts`` uses, reached from the CLI.
 STANCE_V2_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_gate_report"
 
-#: The same for a ``stance_quality_heading/v1`` node (decision D-D32): the
+#: The same for a ``hold_quality_heading/v1`` node (decision D-D32): the
 #: post-training judgement of the six-heading certificate rolled on the
 #: node's handoff pair, through the same report writer and judge.
 STANCE_HEADING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_heading_report"
@@ -3110,8 +3110,8 @@ def _post_training_stance_verdict(
 ) -> "tuple[bool, list[str], dict[str, Any]]":
     """Judge a floor-truth stance node after its training: ``(passed, failures, stage_result)``.
 
-    For ``stance_quality/v2`` and the six-heading certificate
-    (``stance_quality_heading/v1``, D-D32), which the in-training manager
+    For ``hold_quality/v2`` and the six-heading certificate
+    (``hold_quality_heading/v1``, D-D32), which the in-training manager
     refuses (their certificate is a panel, or six, the EvalCallback cannot
     roll), so without this a CLI curriculum could never advance such a node
     and would record the fixed "budget exhausted" FAIL whatever the policy
@@ -3284,9 +3284,9 @@ def _resolve_curriculum_target(
     of the advancing ladder (``advancing[:len(chain)]``): the command-line
     curriculum judges with the integer-keyed ``CurriculumManager`` (decision
     D-A7), advanced once per node walked, so a chain through a non-advancing
-    node (``"recover"`` on T-Rex and Compsognathus runs through recovery) or
+    node (``"recover"`` on T-Rex and Compsognathus runs through recover) or
     one that skips a ladder node (a manifest whose ``behavior`` edge points
-    at ``stance``, leaving ``locomotion`` out — the loader pins legacy
+    at ``hold``, leaving ``locomote`` out — the loader pins legacy
     numbers to ids, not the edges between them) would have the manager
     judge a node against another stage's thresholds; both are refused
     naming the offending node(s) and the notebook's ``BEHAVIOR`` knob, which
@@ -3411,8 +3411,8 @@ def train_curriculum(
     ``train --stage <id>``.
 
     ``target`` (``--target``; decision D-A24) names the behavior the run
-    exists to certify: a recipe label (``"walk"``), a deliverable's stage id
-    (``"locomotion"``) or a legacy number (``2``), resolved once through
+    exists to certify: a recipe label (``"locomote"``), a deliverable's stage id
+    (``"locomote"``) or a legacy number (``2``), resolved once through
     :func:`_resolve_curriculum_target` before any directory is written.  The
     walk is the target's chain — ``manifest.chain_for(target)``, root first
     — and every node on it must be advancing and the chain a prefix of the
@@ -3944,7 +3944,7 @@ def train_curriculum(
         verdict_judged_by = CURRICULUM_MANAGER_JUDGED_BY
         verdict_stage_result: "dict[str, Any] | None" = None
         if not interrupted and cur_kwargs.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS:
-            # The manager refuses stance_quality/v2 and the six-heading
+            # The manager refuses hold_quality/v2 and the six-heading
             # certificate in-training, so the node is judged here instead,
             # after its budget: the floor-truth report (the certificate's six
             # panels for the heading kind) on the handoff pair, judged by
@@ -4080,7 +4080,7 @@ def _record_stage_result(
     """Record stage hyperparameters and outcome to CSV.
 
     ``stage_passed`` overrides the manager's ``ready_to_advance`` as the
-    recorded outcome -- a ``stance_quality/v2`` or six-heading certificate
+    recorded outcome -- a ``hold_quality/v2`` or six-heading certificate
     node is judged after training, not by the manager -- and
     ``stance_result`` is that judgement's ``stage_result`` (its clean count
     and bound; the certificate's grouped ones; a ``command_tracking/v1``
@@ -4149,7 +4149,7 @@ def _record_stage_result(
         "reward_threshold": cur_kwargs.get("min_avg_reward", ""),
         "ep_length_threshold": cur_kwargs.get("min_avg_episode_length", ""),
         "forward_vel_threshold": cur_kwargs.get("min_avg_forward_vel", ""),
-        # stance_quality/v1. A stance-gated stage otherwise records only its
+        # hold_quality/v1. A stance-gated stage otherwise records only its
         # reward rail, which reads as though reward were the gate.
         "gate_kind": cur_kwargs.get("gate_kind", ""),
         "full_horizon_fraction_threshold": cur_kwargs.get("min_full_horizon_fraction", ""),
@@ -4162,7 +4162,7 @@ def _record_stage_result(
         ),
     }
     if cur_kwargs.get("gate_kind") == STANCE_GATE_V2_KIND:
-        # stance_quality/v2: the certifying bar, its panel size, and what the
+        # hold_quality/v2: the certifying bar, its panel size, and what the
         # post-training judgement measured -- the same columns
         # reporting.csv_output adds to a v2 row, and only on one.
         judged = stance_result or {}

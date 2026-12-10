@@ -239,13 +239,13 @@ def prepare_behavior_checkpoint(
     validate_recorded_identity(raw_plant, current, artifact="parent walker checkpoint")
     task = read_checkpoint_attribute(model_path, MODEL_TASK_ATTRIBUTE)
     if not isinstance(task, Mapping):
-        raise BehaviorCheckpointError(f"The source must record the {model_id} locomotion task")
+        raise BehaviorCheckpointError(f"The source must record the {model_id} locomote task")
     try:
         same_model = model_id.matches(task)
     except ValueError as exc:
         raise BehaviorCheckpointError(f"The source's task fingerprint does not name its model: {exc}") from exc
-    if not same_model or task.get("stage") not in (2, "locomotion"):
-        raise BehaviorCheckpointError(f"The source must record the {model_id} locomotion task")
+    if not same_model or task.get("stage") not in (2, "locomote"):
+        raise BehaviorCheckpointError(f"The source must record the {model_id} locomote task")
     if "command" in task:
         command_mode = task.get("env", {}).get("command_mode") if isinstance(task.get("env"), Mapping) else None
         raise BehaviorCheckpointError(

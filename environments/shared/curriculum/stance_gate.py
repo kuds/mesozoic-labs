@@ -94,7 +94,7 @@ import numpy as np
 
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.
-STANCE_GATE_KIND = "stance_quality/v1"
+STANCE_GATE_KIND = "hold_quality/v1"
 
 #: One-sided Student-t quantiles at 95%, by degrees of freedom.  Tabulated
 #: rather than taken from ``scipy.stats``: scipy is declared only in the
@@ -144,7 +144,7 @@ DEFAULT_MIN_EVAL_EPISODES_STANCE: int = 40
 
 @dataclass(frozen=True)
 class StanceGateThresholds:
-    """The ``stance_quality/v1`` thresholds, as declared in ``[curriculum]``."""
+    """The ``hold_quality/v1`` thresholds, as declared in ``[curriculum]``."""
 
     min_full_horizon_fraction: float
     max_unsupported_duty: float

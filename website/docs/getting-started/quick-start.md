@@ -58,7 +58,7 @@ locomotion) in manifest order in a single call. Each node loads its
 own hyperparameters from its TOML config, warm-starts from its declared
 `warm_start_from` parent's handoff checkpoint, and writes a `gate_verdict.json`
 beside that handoff; a node whose parent has no certified checkpoint stops the
-run. Stance and walk are each published on their own — see
+run. Hold and locomote are each published on their own — see
 [Behavior Recipes](/docs/training/recipes).
 
 ```bash
@@ -75,15 +75,15 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 # logs/<species>/<embodiment>/<stage_dir>_<timestamp>/ under the repository root).
 # A later node enters from its declared parent's handoff under initialize_next_stage.
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  train --stage 1 --algorithm ppo --output-dir logs/<run>/01_stance
+  train --stage 1 --algorithm ppo --output-dir logs/<run>/01_hold
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-  train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomotion \
-  --load logs/<run>/01_stance/models/<handoff>.zip \
+  train --stage 2 --algorithm ppo --output-dir logs/<run>/02_locomote \
+  --load logs/<run>/01_hold/models/<handoff>.zip \
   --load-mode initialize_next_stage
 ```
 
 `--label TEXT` tags a run (train or curriculum). Stage directories inside a run
-are named `{position:02d}_{id}` (`01_stance`, `02_locomotion`);
+are named `{position:02d}_{id}` (`01_hold`, `02_locomote`);
 the walk, the six-heading stance and the recovery hand on the pair their
 `models/handoff_choice.json` chose (`<handoff>` above), and the other stances hand on
 `robust_best_model`, else `best_model`

@@ -12,7 +12,7 @@ The second exists because it did not, and every trainer carried its own copy
 of the rule.  ``notebooks/sb3_training.ipynb`` checked ``min_avg_reward`` /
 ``min_avg_episode_length`` / ``min_avg_forward_vel`` / ``min_success_rate``
 inline and knew nothing about ``gate_kind``; when T-Rex stage 1 moved to
-``stance_quality/v1`` and retired ``min_avg_episode_length``, that checklist
+``hold_quality/v1`` and retired ``min_avg_episode_length``, that checklist
 silently degraded to *reward alone* — the one criterion the zero-action statue
 clears by 68%, and the exact reading the stance gate exists to refute.  Run
 ``20260802_203215`` advanced to stage 2 with ``publication_gate_passed = True``
@@ -25,7 +25,7 @@ unknown kind, a missing stance panel and an unreadable verdict all return
 *False* with a reason, because "we could not check" must never read as "it
 passed".
 
-``recovery_quality/v1`` (stage 1b, plan P5) is dispatched here too, and it is
+``recover_quality/v1`` (stage 1b, plan P5) is dispatched here too, and it is
 the one kind whose verdict this module does not compute at all: it delegates
 to :func:`~environments.shared.curriculum.gate_resolver.evaluate_recovery_gate_from_resolution`,
 which reads the stage's frozen ``gate_resolution.json`` — capability spec,
@@ -36,7 +36,7 @@ successes) is a *refusal* naming what is missing, never a fall-through to the
 reward gate: a pushed stage certified on return alone is precisely the
 advance-on-unmeasured-evidence failure the gate architecture exists to stop.
 
-``stance_quality/v2`` (the floor-truth stance gate, decision D-D23) is
+``hold_quality/v2`` (the floor-truth stance gate, decision D-D23) is
 judged from the stage's v2 stance gate report, and unlike v1 the arm trusts
 none of it: :func:`stance_v2_report_refusals` refuses a report not scored by
 the v2 code (``scored_gate_kind``), scored under other thresholds or another
@@ -48,7 +48,7 @@ rows through
 :func:`~environments.shared.curriculum.stance_gate_v2.evaluate_stance_v2_gate`
 and must agree with the recorded one -- a report that cannot be re-derived
 is refused, never judged a FAIL.
-``stance_quality_heading/v1`` (the six-heading certificate, decision D-D32)
+``hold_quality_heading/v1`` (the six-heading certificate, decision D-D32)
 is judged from the stage's ``stance_heading_report.json`` the same way --
 :func:`stance_heading_report_refusals` binds it like a v2 report and to its
 protocol, grid, seed list, determinism, frozen normalization and gate
@@ -115,14 +115,14 @@ def evaluate_recorded_gate(
     judged on, and judging it on the thresholds it has left would prove a
     pass of a gate nobody declared.
 
-    A ``stance_quality/v2`` history is read from each evaluation's
+    A ``hold_quality/v2`` history is read from each evaluation's
     ``stance_clean_count`` / ``n_stance_samples`` through the exact binomial
     bound the gate certifies with — and since
     the in-training manager refuses the kind and records neither today, it
     reads ``None``: never the generic arm below, which would judge a v2
     stage on the reward rail its statue clears.
 
-    A ``stance_quality_heading/v1`` history is always ``None``: no recorded
+    A ``hold_quality_heading/v1`` history is always ``None``: no recorded
     count can stand for every seed at every heading of the grid, so a
     history can prove neither a pass nor a failure of the certificate.
 
@@ -154,7 +154,7 @@ def evaluate_recorded_gate(
         criteria.append(("mean_episode_length", float(curriculum["min_avg_episode_length"])))
     if float(curriculum.get("min_avg_forward_vel") or 0.0) > 0.0:
         criteria.append(("mean_forward_vel", float(curriculum["min_avg_forward_vel"])))
-    # stance_quality/v1. Without these a stance-gated stage would be reported
+    # hold_quality/v1. Without these a stance-gated stage would be reported
     # as gated on its reward RAIL alone -- which is the claim that gate exists
     # to refute, since the statue clears the rail by 68%.
     if curriculum.get("min_full_horizon_fraction") is not None:
@@ -194,7 +194,7 @@ def _recorded_stance_v2_gate(
     curriculum: Mapping[str, Any],
     evaluations: list[dict[str, Any]],
 ) -> bool | None:
-    """The ``stance_quality/v2`` reading of a recorded evaluation history.
+    """The ``hold_quality/v2`` reading of a recorded evaluation history.
 
     Each evaluation needs ``stance_clean_count`` and ``n_stance_samples``
     (the scalars an in-training screen would record); the binomial bound
@@ -443,7 +443,7 @@ def stance_v2_report_refusals(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> list[str]:
-    """Every reason *stance_report* cannot be the ``stance_quality/v2`` evidence for this stage and handoff.
+    """Every reason *stance_report* cannot be the ``hold_quality/v2`` evidence for this stage and handoff.
 
     Empty exactly when the judge would re-derive a verdict from it
     (:func:`_stance_v2_stage_gate`, which reads the verdict off the same
@@ -454,7 +454,7 @@ def stance_v2_report_refusals(
     each by name:
 
     * no report, or one whose ``schema`` is not the v3 report a v2 panel writes;
-    * ``scored_gate_kind`` other than ``stance_quality/v2`` -- the report
+    * ``scored_gate_kind`` other than ``hold_quality/v2`` -- the report
       echoes the DECLARED kind in ``gate_kind``, so a v1-scored report
       labelled v2 would otherwise pass on full horizon and the rail -- and a
       declared kind or a probe marker that says it is not this verdict;
@@ -544,7 +544,7 @@ def _stance_report_identity_refusals(
 ) -> list[str]:
     """What a floor-truth stance report must say about itself to be *kind*'s evidence for this gate.
 
-    Shared by ``stance_quality/v2`` and the six-heading certificate, each
+    Shared by ``hold_quality/v2`` and the six-heading certificate, each
     by name: the ``schema``; ``scored_gate_kind`` -- the code that scored it,
     since the report echoes the DECLARED kind in ``gate_kind`` -- and the
     declared kind; no probe marker (every one the report writer knows);
@@ -638,7 +638,7 @@ def _stance_report_stage_refusals(
 ) -> "tuple[list[str], int | None, float | None]":
     """``(refusals, horizon, control_dt)``: how a floor-truth stance report is bound to *stage_dir*.
 
-    Shared by ``stance_quality/v2`` and the six-heading certificate: the
+    Shared by ``hold_quality/v2`` and the six-heading certificate: the
     handoff digests must be the pair ``select_handoff_checkpoint`` picks now
     (a report that scored no checkpoint certifies none); the task the report
     rolled must be the one the stage recorded it ran; its horizon must be
@@ -849,7 +849,7 @@ def _stance_v2_stage_gate(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> tuple[bool, list[str]]:
-    """Judge ``stance_quality/v2`` by re-deriving the report's verdict, refusing every substitute.
+    """Judge ``hold_quality/v2`` by re-deriving the report's verdict, refusing every substitute.
 
     :func:`_admit_stance_v2_report` -- the :func:`stance_v2_report_refusals`
     binding checks, then the re-derivation from the report's own rows
@@ -881,7 +881,7 @@ def stance_heading_report_refusals(
     only ever a certificate whose rows re-derive cleanly to a failing
     verdict.  Refused, each by name:
 
-    * no certificate; a ``stance_quality/v2`` report (``mesozoic.stance-gate-report/v5``),
+    * no certificate; a ``hold_quality/v2`` report (``mesozoic.stance-gate-report/v5``),
       which certifies yaw zero only and cannot be promoted; the report-only
       heading probe (``mesozoic.stance-heading-probe/v1``); any other schema;
     * everything a v2 report is refused for
@@ -937,13 +937,13 @@ def _admit_stance_heading_report(
     if report is None:
         return [
             f"stage {stage} declares {kind} but no six-heading certificate ({STANCE_HEADING_REPORT_JSON}) was "
-            "produced, so no heading was measured. The gate never falls back to the yaw-zero stance_quality/v2 "
+            "produced, so no heading was measured. The gate never falls back to the yaw-zero hold_quality/v2 "
             "panel, nor to the reward rail the zero-action statue clears."
         ], None
     schema = report.get("schema")
     if schema == STANCE_V2_REPORT_SCHEMA:
         return [
-            f"stage {stage} declares {kind} but its stance report is a stance_quality/v2 report ({schema}), which "
+            f"stage {stage} declares {kind} but its stance report is a hold_quality/v2 report ({schema}), which "
             "certifies yaw zero only and cannot be promoted to the six-heading certificate, whatever is attached "
             "beside it"
         ], None
@@ -1224,7 +1224,7 @@ def _stance_heading_stage_gate(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> tuple[bool, list[str]]:
-    """Judge ``stance_quality_heading/v1`` by re-deriving the certificate, refusing every substitute.
+    """Judge ``hold_quality_heading/v1`` by re-deriving the certificate, refusing every substitute.
 
     :func:`_admit_stance_heading_report` -- the binding checks, then the
     re-derivation from every (seed, heading) row -- and the verdict is the
@@ -1833,8 +1833,8 @@ def _reward_rail(
 ) -> list[str]:
     """Enforce the optional reward RAIL a composite-gate config may declare.
 
-    ``recovery_quality/v1`` may carry ``min_avg_reward`` in the same role
-    ``stance_quality/v1`` gives it — a rail well below the null, not the
+    ``recover_quality/v1`` may carry ``min_avg_reward`` in the same role
+    ``hold_quality/v1`` gives it — a rail well below the null, not the
     gate — but the frozen recovery capability spec records no rail, so its
     own evaluator cannot enforce one.  A declared criterion nobody evaluates
     is the half-enforced gate this module exists to prevent, so it is
@@ -1874,7 +1874,7 @@ def _recovery_stage_gate(
     stage_dir: "str | Path | None",
     recovery_successes_by_seed: "Mapping[int, bool] | None",
 ) -> tuple[bool, list[str]]:
-    """Judge ``recovery_quality/v1`` through the stage's FROZEN resolution.
+    """Judge ``recover_quality/v1`` through the stage's FROZEN resolution.
 
     The verdict itself is produced by
     :func:`~environments.shared.curriculum.gate_resolver.evaluate_recovery_gate_from_resolution`
@@ -1898,14 +1898,14 @@ def _recovery_stage_gate(
 
     if stage_dir is None:
         return False, [
-            f"stage {stage} declares recovery_quality/v1 but this call carried no stage_dir, "
+            f"stage {stage} declares recover_quality/v1 but this call carried no stage_dir, "
             "so its frozen gate_resolution.json cannot be read. A recovery verdict comes only "
             "from curriculum.gate_resolver.evaluate_recovery_gate_from_resolution, and no "
             "resolution means no advancement: missing baselines block, they are never skipped."
         ]
     if recovery_successes_by_seed is None:
         return False, [
-            f"stage {stage} declares recovery_quality/v1 but no pushed-panel evidence was "
+            f"stage {stage} declares recover_quality/v1 but no pushed-panel evidence was "
             "supplied (recovery_successes_by_seed). The gate's estimand is per-seed episode "
             "success on the registered panel seeds, paired against the frozen null manifest; "
             "roll it with recovery_evaluation.roll_recovery_panel and pass "
@@ -1914,7 +1914,7 @@ def _recovery_stage_gate(
         ]
     if not recovery_successes_by_seed:
         return False, [
-            f"stage {stage} declares recovery_quality/v1 and its pushed panel carried no "
+            f"stage {stage} declares recover_quality/v1 and its pushed panel carried no "
             "episodes, so nothing was measured; an empty panel is a blocked gate, not a pass"
         ]
 
@@ -1922,7 +1922,7 @@ def _recovery_stage_gate(
     current_task_sha256 = _current_task_sha256(resolved_dir)
     if current_task_sha256 is None:
         return False, [
-            f"stage {stage} declares recovery_quality/v1 but {resolved_dir} records no task "
+            f"stage {stage} declares recover_quality/v1 but {resolved_dir} records no task "
             f"fingerprint ({' or '.join(_TASK_FINGERPRINT_ARTIFACTS)}), so the frozen "
             "resolution's staleness check cannot run. A resolution that cannot be compared "
             "against the current task is treated as stale: recalibrate rather than proceeding."
@@ -2054,22 +2054,22 @@ def evaluate_stage_gate(
             ``best_eval_*`` and then the live-eval means).
         stage: Stage identifier, used only in failure messages.
         stance_report: The stance gate report dict produced for this stage
-            (``mesozoic.stance-gate-report/v4`` for ``stance_quality/v1``,
-            ``/v5`` for ``stance_quality/v2`` -- the report revisions, bumped
+            (``mesozoic.stance-gate-report/v4`` for ``hold_quality/v1``,
+            ``/v5`` for ``hold_quality/v2`` -- the report revisions, bumped
             from /v2 and /v3 by decision D-D33, not the kinds -- the
             ``mesozoic.stance-heading-report/v2`` certificate for
-            ``stance_quality_heading/v1``), required by every stance kind
+            ``hold_quality_heading/v1``), required by every stance kind
             and ignored by every other kind.
         stage_dir: The stage's own directory, required by
-            ``recovery_quality/v1`` (it holds the frozen
+            ``recover_quality/v1`` (it holds the frozen
             ``gate_resolution.json`` and the task fingerprint that resolution
-            is checked against) and by ``stance_quality/v2`` and
-            ``stance_quality_heading/v1`` (the handoff pair their report
+            is checked against) and by ``hold_quality/v2`` and
+            ``hold_quality_heading/v1`` (the handoff pair their report
             must have scored), ignored by every other kind.  Omitting it
             does not soften any of them — all three refuse.
         recovery_successes_by_seed: The pushed panel's per-episode successes
             keyed by panel seed (``RecoveryPanelEvidence.successes_by_seed()``),
-            required by ``recovery_quality/v1`` and ignored by every other
+            required by ``recover_quality/v1`` and ignored by every other
             kind.  The seeds must be the ones the frozen null manifest was
             measured on; the resolver refuses any other pairing.
         command_tracking_report: The ``mesozoic.command-tracking-report/v1``

@@ -92,7 +92,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
 5. the handoff pair the directory selects NOW re-hashes to the verdict's
    digests, so a checkpoint rewritten after judging is refused;
 8. the evidence, for a node whose CURRENT gate is the six-heading stance
-   certificate (``stance_quality_heading/v1``, decision D-D32): the stage
+   certificate (``hold_quality_heading/v1``, decision D-D32): the stage
    directory's ``stance_heading_report.json`` must be admitted by the
    judge's own checks (``reporting.gates.stance_heading_report_refusals``:
    bound to this gate, protocol, grid, certification seeds, measurement,
@@ -126,7 +126,7 @@ and ``--retrain-from <stage_id>`` (the notebook's ``RETRAIN_FROM``, decision
 D-A19) generalises that: the rule is consulted for the certified ancestors
 strictly above the named node, while the node and every descendant are
 trained in this run.  And it never treats the checkpoint hashes as replaceable by ids: two runs
-that both certified ``stance`` produced two different checkpoints, and a
+that both certified ``hold`` produced two different checkpoints, and a
 walk descends from exactly one of them.
 
 On reuse the child run records the ancestor under

@@ -10,7 +10,7 @@ evidence the directory already holds, through the one shared judge
 ``reporting.gates.evaluate_stage_gate``, and writes it with
 ``judged_by = "backfill"``:
 
-* ``stance_quality/v1`` — from ``stance_gate_report.json`` (the same input
+* ``hold_quality/v1`` — from ``stance_gate_report.json`` (the same input
   ``generate_stage_artifacts`` certifies from), whose recorded ``thresholds``
   must state the gate being judged under: the judge reads the report's
   verdict off the panel it scored and re-derives nothing, so a report
@@ -18,7 +18,7 @@ evidence the directory already holds, through the one shared judge
   refused (a stance directory whose rail moved is re-judged through the
   notebook JUDGE branch / ``generate_stage_artifacts``, which measures a
   fresh panel under the current gate — never through ``--gate current``);
-* ``stance_quality/v2`` — from ``stance_gate_report.json`` too, and
+* ``hold_quality/v2`` — from ``stance_gate_report.json`` too, and
   refused (never written as a FAIL) unless the report is admissible for
   the judged block and the handoff picked now: scored by the v2 code
   (``scored_gate_kind``), under the judged block's thresholds over every v2
@@ -32,19 +32,19 @@ evidence the directory already holds, through the one shared judge
   missing report is a refusal, and so is one whose rows predate a metric a
   declared criterion reads (``StanceEpisodeMetrics`` fields added later,
   such as the pad's fore-aft centre of pressure): re-roll its panel;
-* ``stance_quality_heading/v1`` (the six-heading certificate, D-D32) --
+* ``hold_quality_heading/v1`` (the six-heading certificate, D-D32) --
   from ``stance_heading_report.json`` ONLY, refused (never written as a
   FAIL) unless the judge would admit it
   (``reporting.gates.stance_heading_report_refusals``: the v2 bindings plus
   protocol, grid, certification seeds, determinism, frozen normalization
   and gate digest, then the re-derivation from every (seed, heading) row).
-  A directory holding only a ``stance_quality/v2`` report is refused: a
+  A directory holding only a ``hold_quality/v2`` report is refused: a
   yaw-zero panel certifies nothing for this kind;
 * ``reward_and_length/v1`` — from the selected checkpoint's
   ``evaluation_selected.csv`` when its rows are hash-bound to the handoff
   checkpoint, else from ``evaluations.npz`` / ``metrics.json`` (the
   historical ``best_eval_*`` fallback the judge already accepts);
-* ``recovery_quality/v1`` — refused: the policy panel's per-seed successes
+* ``recover_quality/v1`` — refused: the policy panel's per-seed successes
   the frozen ``gate_resolution.json`` is paired against were never
   persisted, so there is no evidence to re-judge from (re-judge through
   the notebook chain, which rolls the panel);
@@ -523,7 +523,7 @@ def _require_stance_report_scored_this_gate(
 ) -> None:
     """Refuse a stance report that was not scored under the gate being judged under.
 
-    ``evaluate_stage_gate`` reads a ``stance_quality/v1`` verdict off the
+    ``evaluate_stage_gate`` reads a ``hold_quality/v1`` verdict off the
     report's ``passed`` and re-derives nothing, so the thresholds handed to
     it are never consulted: a report scored under a lower rail would be
     minted as a pass under the current one.  The report records the
@@ -545,7 +545,7 @@ def _require_stance_report_scored_this_gate(
         declared = StanceGateThresholds.from_curriculum(curriculum)
     except (KeyError, TypeError, ValueError) as exc:
         raise BackfillError(
-            f"the {gate} {stage_id!r} block does not declare a complete stance_quality/v1 gate to judge under "
+            f"the {gate} {stage_id!r} block does not declare a complete hold_quality/v1 gate to judge under "
             f"({type(exc).__name__}: {exc})"
         ) from exc
     disagreements = [

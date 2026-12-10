@@ -217,10 +217,10 @@ def _write_stance_gate_report(
     from, so ``None`` fails that stage closed.
 
     Only for stages that actually declare a stance kind
-    (``gate_schema.STANCE_GATE_KINDS``: ``stance_quality/v1``, or
-    ``stance_quality/v2``, whose report is scored on floor truth with a
+    (``gate_schema.STANCE_GATE_KINDS``: ``hold_quality/v1``, or
+    ``hold_quality/v2``, whose report is scored on floor truth with a
     statue panel when its criteria need one, or the six-heading certificate
-    ``stance_quality_heading/v1``, D-D32, rolled by
+    ``hold_quality_heading/v1``, D-D32, rolled by
     :func:`_write_stance_heading_certificate`): rolling a 40-episode panel
     costs a few minutes, which is nothing beside a multi-hour stage but is
     pure waste for a stage the criteria do not govern.
@@ -321,7 +321,7 @@ def _write_stance_gate_report(
         )
         written = write_stance_gate_report(stage_dir, report)
         if "result" in report:
-            # stance_quality/v2: the clean count and its bound are the verdict.
+            # hold_quality/v2: the clean count and its bound are the verdict.
             logger.info(
                 "Stance gate report: %s (%d/%d episodes clean, LCB95 %.4f) -> %s",
                 "PASS" if report["passed"] else "FAIL",
@@ -542,7 +542,7 @@ def _write_stance_heading_certificate(
 ) -> dict[str, Any] | None:
     """Roll the six-heading certificate on the selected handoff pair (D-D32), into the run dir.
 
-    :func:`_write_stance_gate_report`'s twin for ``stance_quality_heading/v1``,
+    :func:`_write_stance_gate_report`'s twin for ``hold_quality_heading/v1``,
     with its handoff selection, its ``stance_report_episodes`` override (the
     seeds per heading) and its non-fatal contract: an exception -- a lost
     runtime partway through the grid, a rollout that raised at one heading --
@@ -751,7 +751,7 @@ def ensure_handoff_choice(
     with the walk's chooser (``command_tracking_report.choose_command_handoff``),
     so a node judged under an edited gate is handed on by that gate's
     statistic.
-    ``stance_quality_heading/v1`` and ``recovery_quality/v1``: a no-op
+    ``hold_quality_heading/v1`` and ``recover_quality/v1``: a no-op
     (``None``) when the recorded choice stands
     (``handoff_choice.recorded_choice_problem``), else the choice is made
     (``handoff_choice.choose_handoff``) and its record returned.  A recovery
@@ -1685,7 +1685,7 @@ def _warn_if_judged_under_another_gate(stage: "int | str", stage_dir: Path, curr
 
 
 def stance_v2_stage_result(stance_report: "Mapping[str, Any] | None") -> dict[str, Any]:
-    """The ``stage_result`` numbers a ``stance_quality/v2`` verdict was judged on, from its report.
+    """The ``stage_result`` numbers a ``hold_quality/v2`` verdict was judged on, from its report.
 
     ``stance_clean_count``, ``stance_n_episodes``, ``stance_clean_fraction``
     (the fraction the bound bounds, which the catalog headlines beside it),
@@ -1875,7 +1875,7 @@ def _apply_stage_gate(
             stage_results,
             stage=stage,
             stance_report=stance_report,
-            # recovery_quality/v1 judges solely through the stage directory's
+            # recover_quality/v1 judges solely through the stage directory's
             # frozen gate_resolution.json plus the pushed panel's per-seed
             # successes; forwarding both is what makes the frozen gate
             # REACHABLE from this shared entry point (gap review EE2 — before
@@ -2125,8 +2125,8 @@ def evaluate_stage_checkpoints(
     # mode while a fat failure tail is already growing (run 20260709_185946).
     # It requires the matched VecNormalize stats, so it cannot return a hybrid.
     #
-    # A command_tracking/v1 (D-D61), stance_quality_heading/v1 or
-    # recovery_quality/v1 stage (D-D80) hands on the pair its gated
+    # A command_tracking/v1 (D-D61), hold_quality_heading/v1 or
+    # recover_quality/v1 stage (D-D80) hands on the pair its gated
     # statistic chooses: made here when the stage has no valid choice under
     # its current gate (the JUDGE branch of a node trained before, or judged
     # under an edited gate), before anything below reads the handoff.
@@ -2237,7 +2237,7 @@ def evaluate_stage_checkpoints(
     # and records `gate_passed` / `publication_gate_passed` / `gate_failures`
     # onto this dict; the chain loop enforces it. The notebook's own checklist
     # knew nothing about `gate_kind`, so when Tyrannosaurus rex stage 1 moved
-    # to stance_quality/v1 it quietly degraded to a reward comparison, which
+    # to hold_quality/v1 it quietly degraded to a reward comparison, which
     # the zero-action statue clears by 68% (run 20260802_203215 advanced to
     # stage 2 beside a stance_gate_report.txt reading GATE: FAIL).
 
@@ -2291,7 +2291,7 @@ def generate_stage_artifacts(
     diagnostic graphs are saved to the stage directory.  Requires
     ``matplotlib``.
 
-    For a ``recovery_quality/v1`` stage, pass *recovery_successes_by_seed*
+    For a ``recover_quality/v1`` stage, pass *recovery_successes_by_seed*
     (``RecoveryPanelEvidence.successes_by_seed()`` from the post-training
     pushed panel); the gate is judged against the stage directory's frozen
     ``gate_resolution.json`` and refuses without both.
@@ -2583,7 +2583,7 @@ def _record_stage_replays(
         # Every model's stance and recovery replays share the same views and
         # per-frame CSV. Framing follows each model's camera size; the old
         # T. rex distance stays compatible with its existing comparisons.
-        replay_diagnostics = stage in (1, "stance", "recovery")
+        replay_diagnostics = stage in (1, "hold", "recover")
         replay_camera_views = stance_camera_views(model_id) if replay_diagnostics else None
 
         # The SELECTED checkpoint, via the same selector that decides the

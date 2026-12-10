@@ -131,10 +131,10 @@ GATE_KINDS: dict[str, frozenset[str]] = {
     # success, with an optional paired null-superiority criterion that
     # consumes the resolver's frozen null panels and is authoritative when
     # declared.  Frozen for trex 2026-08-28 (plan P5) with measured
-    # thresholds (configs/tyrannosaurus_rex/anatomical/recovery.toml); none/v1 remains only for
+    # thresholds (configs/tyrannosaurus_rex/anatomical/recover.toml); none/v1 remains only for
     # future non-advancing pilots.  See
     # :mod:`environments.shared.curriculum.recovery_gate` for the statistic.
-    "recovery_quality/v1": frozenset(
+    "recover_quality/v1": frozenset(
         {
             "min_recovery_success_lcb",
             "recovery_t_recover_steps",
@@ -174,12 +174,12 @@ GATE_KINDS: dict[str, frozenset[str]] = {
 #: The gate kinds whose verdict is read off a stance gate report
 #: (``reporting.stance_report``): the post-stage pipeline rolls the report for
 #: a stage declaring any of them, and each kind's judge arm then checks the
-#: report was scored under that kind (``stance_quality/v2`` and the heading
+#: report was scored under that kind (``hold_quality/v2`` and the heading
 #: certificate re-derive it).
 STANCE_GATE_KINDS: frozenset[str] = frozenset({STANCE_GATE_KIND, STANCE_GATE_V2_KIND, STANCE_HEADING_GATE_KIND})
 
 #: The stance kinds scored on floor truth with v2's keys and per-episode
-#: classification: ``stance_quality/v2`` at the training heading and the
+#: classification: ``hold_quality/v2`` at the training heading and the
 #: six-heading certificate (D-D32).  Every place that treats v2's keys --
 #: the config-load bar checks, the manager's threshold copy, the catalog's
 #: export, the CLI curriculum's post-training judge -- keys on membership
@@ -192,7 +192,7 @@ FLOOR_TRUTH_STANCE_GATE_KINDS: frozenset[str] = frozenset({STANCE_GATE_V2_KIND, 
 #: exactly that panel afterwards (``freeze_recovery_gate``).  The notebook's
 #: chain loop keys its freeze-then-roll flow on membership here rather than
 #: on a hard-coded stage id, so a second frozen-null kind joins by being
-#: listed, not by another ``== "recovery"`` predicate.
+#: listed, not by another ``== "recover"`` predicate.
 FROZEN_NULL_GATE_KINDS: frozenset[str] = frozenset({RECOVERY_GATE_KIND})
 
 #: Threshold fields a gate kind cannot function without.  Declaring a kind and
@@ -230,7 +230,7 @@ _REQUIRED_THRESHOLD_KEYS: dict[str, frozenset[str]] = {
     # the gate would rest on a raw fraction.  min_paired_success_delta_lcb
     # is optional — it activates the paired-null criterion, which needs the
     # resolver's frozen baselines; min_avg_reward stays an optional rail.
-    "recovery_quality/v1": frozenset(
+    "recover_quality/v1": frozenset(
         {
             "min_recovery_success_lcb",
             "recovery_t_recover_steps",
@@ -442,10 +442,15 @@ RETIRED_CURRICULUM_KEYS: dict[str, tuple[str, str]] = {
 #: new kind, and a frozen record that declares the old one is not re-read under
 #: it.  The replacement must be registered (checked at import), so a kind
 #: renamed twice would need its entry chained, as ``stage_manifest``'s tables
-#: are.  None yet: decision D-D82 renames ``stance_quality/v1``, ``/v2``,
-#: ``stance_quality_heading/v1`` and ``recovery_quality/v1`` in the change that
-#: renames the stages (its second PR).
-RENAMED_GATE_KINDS: dict[str, tuple[str, str]] = {}
+#: are.  Decision D-D82 renamed ``stance_quality/v1``, ``/v2``,
+#: ``stance_quality_heading/v1`` and ``recovery_quality/v1`` with the stages
+#: (its second PR), thresholds unchanged.
+RENAMED_GATE_KINDS: dict[str, tuple[str, str]] = {
+    "stance_quality/v1": ("hold_quality/v1", "D-D82"),
+    "stance_quality/v2": ("hold_quality/v2", "D-D82"),
+    "stance_quality_heading/v1": ("hold_quality_heading/v1", "D-D82"),
+    "recovery_quality/v1": ("recover_quality/v1", "D-D82"),
+}
 
 #: ``[curriculum]`` keys renamed by a decision, refused the same way: the old
 #: key, mapped to the key that replaced it and the decision.  None yet:
@@ -737,7 +742,7 @@ def validate_gate_config(
             ``[curriculum.jax]`` table, declares an
             unknown gate kind or schema version, carries a threshold field
             that its declared kind does not consume, declares a
-            floor-truth stance (``stance_quality/v2`` or the heading
+            floor-truth stance (``hold_quality/v2`` or the heading
             certificate) fraction bar outside its range
             (``stance_gate_v2.CRITERION_BAR_RANGES``) or a window hop bar
             below its floor (``stance_gate_v2.WINDOW_HOP_KEY_FLOORS``),

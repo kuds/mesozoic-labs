@@ -50,7 +50,7 @@ HANDOFF_SELECTION_SEED_START: int = 2042
 # notebook it judges no gate (every gate is judged after training on its own
 # panel), though it ranks the checkpoints the handoff is chosen from; the
 # command line's curriculum also advances the stance gates that can pass
-# in training (reward_and_length/v1, stance_quality/v1) on it.  The collapse
+# in training (reward_and_length/v1, hold_quality/v1) on it.  The collapse
 # backstop's wait, collapse_min_evals, was halved with it (20 -> 10 on the
 # eight configs that declare it, 6 declared on the T. rex recovery) to keep
 # its step span; its patience, a count of consecutive low evaluations

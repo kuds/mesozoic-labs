@@ -114,14 +114,14 @@ DEFAULT_STAGE_THRESHOLD = StageThreshold()
 #: The measured gate kind a ``none/v1`` pilot stage graduates to, keyed by
 #: semantic stage id.  ``none/v1`` is the recorded non-advancing placeholder
 #: (curriculum.gate_schema): the recovery stage's real gate —
-#: ``recovery_quality/v1`` — was frozen by P5 on 2026-08-28, and the
+#: ``recover_quality/v1`` — was frozen by P5 on 2026-08-28, and the
 #: committed trex config now declares it, so this map is dormant for trex;
 #: it stays so that any stage run as a pilot (a future species' recovery,
 #: or a deliberate regression to none/v1) names what is pending instead of
 #: rendering the pilot as though it had no gate at all.  Keyed by stage id, not
 #: species, so any species that gains a recovery stage inherits the honest
 #: description.
-_PENDING_GATE_KINDS = {"recovery": RECOVERY_GATE_KIND}
+_PENDING_GATE_KINDS = {"recover": RECOVERY_GATE_KIND}
 
 #: The units a deliverable headline metric can carry; the website formats
 #: by unit, so this vocabulary is part of the catalog contract.
@@ -504,7 +504,7 @@ def _stage_config_path(model_id: ModelId, stage_ref: "int | str", configs_dir: "
     return model_id.path(root) / entry.config_file
 
 
-#: The ``stance_quality/v2`` keys the catalog exports beside the shared ones,
+#: The ``hold_quality/v2`` keys the catalog exports beside the shared ones,
 #: on a stage that declares the kind -- or the six-heading certificate
 #: (D-D32), which declares the same keys -- and on no other.  Exported only there
 #: so a stage on any other kind exports exactly the keys it always did: no
@@ -544,14 +544,14 @@ def _advancement_gate(entry: Any, curriculum: dict[str, Any]) -> dict[str, Any]:
         "min_avg_reward": curriculum.get("min_avg_reward"),
         "min_avg_episode_length": curriculum.get("min_avg_episode_length"),
         "min_avg_forward_velocity": curriculum.get("min_avg_forward_vel"),
-        # stance_quality/v1. Exported so the published gate is the
+        # hold_quality/v1. Exported so the published gate is the
         # one actually enforced: a stance-gated stage whose only
         # listed criterion was its reward rail would read as gated
         # on a threshold its own statue clears by 68%.
         "min_full_horizon_fraction": curriculum.get("min_full_horizon_fraction"),
         "max_unsupported_duty": curriculum.get("max_unsupported_duty"),
         "max_unsupported_duty_ucb": curriculum.get("max_unsupported_duty_ucb"),
-        # recovery_quality/v1. The certifying criteria are frozen
+        # recover_quality/v1. The certifying criteria are frozen
         # in the stage directory's gate_resolution.json
         # (curriculum/gate_resolver); the config declares the same
         # numbers and reporting/gates refuses when the two
@@ -567,7 +567,7 @@ def _advancement_gate(entry: Any, curriculum: dict[str, Any]) -> dict[str, Any]:
         ),
     }
     if curriculum.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS:
-        # stance_quality/v2 (D-D23) and the six-heading certificate (D-D32):
+        # hold_quality/v2 (D-D23) and the six-heading certificate (D-D32):
         # their own criteria, declared or null, so the published gate is the
         # floor-truth one actually enforced rather than a list that shows
         # only the shared rail and panel size.
@@ -1371,7 +1371,7 @@ def _species_readme(model: dict[str, Any]) -> str:
 
 
 def _stage_heading(stage: dict[str, Any]) -> str:
-    """``1 — Stance`` / ``recovery — Recovery``: the label the tables address a stage by."""
+    """``1 — Hold`` / ``recover — Recover``: the label the tables address a stage by."""
     return f"{stage['label']} — {stage['title']}"
 
 
@@ -1443,19 +1443,19 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
     # to list, and rendering the episode/consecutive defaults below would
     # dress the placeholder up as a permissive gate.  Say what it is, and —
     # when the stage vocabulary knows its measured successor (recovery →
-    # recovery_quality/v1) — what it is waiting on.
+    # recover_quality/v1) — what it is waiting on.
     if gate.get("gate_kind") == "none/v1":
         text = "non-advancing pilot (gate_kind none/v1); never advances"
         if gate.get("pending_gate_kind"):
             text += f"; gate {gate['pending_gate_kind']} pending calibration (P5)"
         return text
-    # A recovery_quality/v1 verdict is produced once, post-stage, from the
+    # A recover_quality/v1 verdict is produced once, post-stage, from the
     # frozen gate_resolution.json (curriculum/gate_resolver) -- the
     # in-training scheduler refuses the kind outright -- so the generic
     # consecutive-passes tail below would publish hysteresis that never
     # applies to it. Render the frozen criteria and say where the verdict
     # comes from.
-    if gate.get("gate_kind") == "recovery_quality/v1":
+    if gate.get("gate_kind") == "recover_quality/v1":
         recovery_criteria = [f"recovery success LCB95 ≥ {gate['min_recovery_success_lcb']:g}"]
         if gate.get("min_paired_success_delta_lcb") is not None:
             recovery_criteria.append(
@@ -1470,14 +1470,14 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
             ]
         )
         return "; ".join(recovery_criteria)
-    # A stance_quality/v2 verdict is produced once, post-stage, from the
+    # A hold_quality/v2 verdict is produced once, post-stage, from the
     # floor-truth stance_gate_report.json rolled on the handoff pair at the
     # certification panel seeds (D-D23); the in-training manager refuses the
     # kind outright, so the consecutive-passes tail is not rendered. Every
     # declared per-episode criterion is listed under its key, because the
     # keys are what the TOML and the report name; both rails are rendered as
     # "reward rail" so the generic path's "reward ≥ " stays unique to it.
-    if gate.get("gate_kind") == "stance_quality/v2":
+    if gate.get("gate_kind") == "hold_quality/v2":
         stance_criteria = [
             f"clean stance episodes LCB95 ≥ {gate['min_clean_stance_lcb']:g} over ≥ {gate['min_eval_episodes']} "
             f"episodes (settle {gate['settle_steps']:g} steps)"
@@ -1501,13 +1501,13 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
             "when absent)"
         )
         return "; ".join(stance_criteria)
-    # A stance_quality_heading/v1 verdict (the six-heading certificate, D-D32)
+    # A hold_quality_heading/v1 verdict (the six-heading certificate, D-D32)
     # is produced once, post-stage, from stance_heading_report.json: the v2
     # criteria at every heading of the fixed whole-scene grid, each heading's
     # full v2 decision, and the bound on seeds clean at every heading -- so
     # min_eval_episodes and min_clean_stance_lcb read as both the per-heading
     # and the grouped panel. No consecutive-passes tail, as for v2.
-    if gate.get("gate_kind") == "stance_quality_heading/v1":
+    if gate.get("gate_kind") == "hold_quality_heading/v1":
         heading_criteria = [
             f"seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ "
             f"{gate['min_clean_stance_lcb']:g} over ≥ {gate['min_eval_episodes']} seeds (settle "

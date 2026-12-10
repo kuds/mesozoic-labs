@@ -265,7 +265,7 @@ def load_offline_judgements(path: str | Path = OFFLINE_JUDGEMENTS_PATH) -> list[
     absent.  Each cell is stripped of surrounding blanks.  ``judged_on`` stays the
     ``YYYY-MM-DD`` text; ``checkpoint_step``, ``passing_count`` and ``panel_size`` read as
     ``int`` and ``lower_bound`` and ``lower_bound_bar`` as ``float``; ``stage`` reads as the
-    stage's reference (``1``, ``"recovery"``), as the notebook's rows hold it; an empty
+    stage's reference (``1``, ``"recover"``), as the notebook's rows hold it; an empty
     optional cell reads ``None``.  Every problem in the file is collected and raised
     together as :class:`OfflineJudgementError`, each with its line.  A missing file raises
     ``FileNotFoundError``.

@@ -1,7 +1,7 @@
 """Scan how much policy noise a stance parent tolerates in its walk stage's env, before a walk warm-starts from it.
 
-Report only.  A walk stage (the manifest node with recipe ``walk``,
-``locomotion`` on every committed model) warm-starts PPO from its parent's
+Report only.  A walk stage (the manifest node with recipe ``locomote``,
+``locomote`` on every committed model) warm-starts PPO from its parent's
 handoff checkpoint and inherits the parent's learned action std.  Too little
 noise and the walk explores nothing: the T. rex's walking pilot 1 read STILL
 on 3 of 3 seeds from a parent of std 0.095.  Too much and the parent falls at
@@ -20,7 +20,7 @@ decision.
 Protocol:
 
 * **Parent.**  ``--stage-dir`` names the parent's stage directory (for
-  example ``RUN/01_stance``; its name says which stage it is), and the
+  example ``RUN/01_hold``; its name says which stage it is), and the
   checkpoint pair is the stage's handoff, the pair
   ``curriculum.checkpoints.select_handoff_checkpoint`` picks in its
   ``models/`` directory (a stance's ``robust_best_model``, else
@@ -40,8 +40,8 @@ Protocol:
   makes).  The policy must be a diagonal Gaussian with one state-independent
   ``log_std`` per actuator (no gSDE, no SAC), the policy a warm-start reset
   can apply to.  A critic-phase or mirror-KL parent is such a policy.
-* **Walk stage.**  By default this is the manifest node with recipe ``walk``
-  that warm-starts from the parent (``locomotion``, from the stance on every
+* **Walk stage.**  By default this is the manifest node with recipe ``locomote``
+  that warm-starts from the parent (``locomote``, from the hold on every
   committed model).  ``--walk-stage`` names another child of the parent.  A
   model with no such node is refused.
 * **Env.**  The env is built from the walk stage's committed ``[env]`` and
@@ -250,12 +250,12 @@ Usage::
 
     python -m environments.shared.scripts.warm_start_noise_scan \\
         --species velociraptor_mongoliensis --embodiment anatomical \\
-        --stage-dir RUN/01_stance --jobs 4 --out-dir scratch/noise_scan_vel_r5
+        --stage-dir RUN/01_hold --jobs 4 --out-dir scratch/noise_scan_vel_r5
 
     python -m environments.shared.scripts.warm_start_noise_scan \\
         --species tyrannosaurus_rex --embodiment anatomical \\
-        --model RUN/01_stance/models/robust_best_model.zip \\
-        --vecnorm RUN/01_stance/models/robust_best_model_vecnorm.pkl \\
+        --model RUN/01_hold/models/robust_best_model.zip \\
+        --vecnorm RUN/01_hold/models/robust_best_model_vecnorm.pkl \\
         --log-std -2.25 -2.0 -1.875 -1.75 --out-dir scratch/noise_scan_trex
 """
 
@@ -307,7 +307,7 @@ OWN = "own"
 #: A setting: :data:`MEAN`, :data:`OWN`, or a grid value written into every entry of ``log_std``.
 Setting: TypeAlias = "str | float"
 #: The recipe label of the stage the scan measures.
-WALK_RECIPE = "walk"
+WALK_RECIPE = "locomote"
 
 STANDS_DEFINITION = (
     "an episode stands when it reaches the horizon and env.step reported terminated=False on every step; "
@@ -406,10 +406,10 @@ def _owner(manifest: StageManifest) -> str:
 
 
 def resolve_walk_stage(manifest: StageManifest, parent_id: str, walk_stage: "int | str | None" = None) -> StageEntry:
-    """The walk node that warm-starts from *parent_id*: *walk_stage* when given, else the manifest's ``walk`` child.
+    """The walk node that warm-starts from *parent_id*: *walk_stage* when given, else the manifest's ``locomote`` child.
 
-    The default is the one child of the parent with recipe ``walk``, else the
-    one child with id ``locomotion``.  A manifest with none is refused, as is
+    The default is the one child of the parent with recipe ``locomote``, else the
+    one child with id ``locomote``.  A manifest with none is refused, as is
     a named stage whose declared parent is another node.
     """
     owner = _owner(manifest)
@@ -429,12 +429,12 @@ def resolve_walk_stage(manifest: StageManifest, parent_id: str, walk_stage: "int
             )
         return entry
     walks = [entry for entry in children if entry.recipe == WALK_RECIPE] or [
-        entry for entry in children if entry.id == "locomotion"
+        entry for entry in children if entry.id == "locomote"
     ]
     if len(walks) != 1:
         raise NoiseScanError(
             f"{owner} declares {'no' if not walks else 'more than one'} walk stage that warm-starts from "
-            f"{parent_id!r} (recipe {WALK_RECIPE!r}, or id 'locomotion'); the stages that warm-start from "
+            f"{parent_id!r} (recipe {WALK_RECIPE!r}, or id 'locomote'); the stages that warm-start from "
             f"{parent_id!r} are {[entry.id for entry in children]}. The scan measures a walk's warm start; name one "
             "with --walk-stage"
         )
@@ -460,18 +460,18 @@ def resolve_stages(
                 f"{[entry.id for entry in manifest.stages if entry.warm_start_from is not None]}"
             )
         return manifest.by_id(walk.warm_start_from), walk
-    stance = manifest.by_id("stance")
+    stance = manifest.by_id("hold")
     return stance, resolve_walk_stage(manifest, stance.id)
 
 
 def parent_stage_of_directory(model_id: ModelId, manifest: StageManifest, stage_dir: Path) -> StageEntry:
-    """The stage a stage directory's name denotes (``01_stance``, ``stage1``, ``stance``), or a refusal."""
+    """The stage a stage directory's name denotes (``01_hold``, ``stage1``, ``hold``), or a refusal."""
     from environments.shared.stage_manifest import stage_ref_from_dirname
 
     reference = stage_ref_from_dirname(stage_dir.resolve().name, model_id=model_id)
     if reference is None:
         raise NoiseScanError(
-            f"{stage_dir} is not named as a stage directory of {model_id} (e.g. 01_stance), so it does not say "
+            f"{stage_dir} is not named as a stage directory of {model_id} (e.g. 01_hold), so it does not say "
             "which stage the parent is. Name the pair with --model and --vecnorm instead (the parent is then the "
             "stance, or the declared parent of --walk-stage)"
         )
@@ -1468,7 +1468,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--walk-stage",
         type=_stage_reference,
-        help="The walk stage (default: the manifest's walk node that warm-starts from the parent, 'locomotion')",
+        help="The locomote stage (default: the manifest's locomote node that warm-starts from the parent, 'locomote')",
     )
     parser.add_argument(
         "--log-std",

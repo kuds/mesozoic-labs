@@ -113,7 +113,7 @@ def restamp_recovery_calibration(
     model_id: ModelId,
     *,
     path: str | Path | None = None,
-    stage: str = "recovery",
+    stage: str = "recover",
     commit: str | None = None,
     reason: str = RESTAMP_REASON,
 ) -> bool:
@@ -220,7 +220,7 @@ def migrate_recovery_calibration_identity(
     *,
     reason: str,
     path: str | Path | None = None,
-    stage: str = "recovery",
+    stage: str = "recover",
     commit: str | None = None,
     repository_root: Path = _REPOSITORY_ROOT,
 ) -> bool:

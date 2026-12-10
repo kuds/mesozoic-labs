@@ -138,14 +138,14 @@ schema = "mesozoic.stage-manifest/v2"
 
 [[stages]]                       # quiet stance; gate reward-cleared by the statue (plan §4.8)
 id = "stance"
-config = "stance.toml"
+config = "hold.toml"
 legacy_number = 1
 recipe = "stance"
 deliverable = true
 
 [[stages]]
 id = "locomotion"
-config = "locomotion.toml"
+config = "locomote.toml"
 legacy_number = 2
 warm_start_from = "stance"
 recipe = "walk"
@@ -174,8 +174,8 @@ manifest drives training and publication.
 
 Create the TOML configs the manifest names, one per training stage, under
 `configs/<species>/<embodiment>/`, each named by its stage with no number
-(`stance.toml`, `locomotion.toml`, ...). The stance stage's
-`stance.toml`:
+(`hold.toml`, `locomote.toml`, ...). The stance stage's
+`hold.toml`:
 
 ```toml
 [stage]

@@ -57,9 +57,9 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 SAC settings vary by model and curriculum stage. The authoritative values are
 the `[sac]` sections in the stage TOML files each model's `stages.toml` names,
 under `configs/<species>/<embodiment>/` and each named by its stage
-(`stance.toml` and `locomotion.toml` on every model; the T-Rex
-`recovery.toml` is PPO-only, while both Compsognathus `recovery.toml` files
-inherit their `stance.toml`'s `[sac]` through `extends`); copied defaults
+(`hold.toml` and `locomote.toml` on every model; the T-Rex
+`recover.toml` is PPO-only, while both Compsognathus `recover.toml` files
+inherit their `hold.toml`'s `[sac]` through `extends`); copied defaults
 here would quickly become stale.
 The main fields are `learning_rate`, `batch_size`, `gamma`, `tau`, `ent_coef`,
 `buffer_size`, `train_freq`, and `gradient_steps`.
@@ -74,9 +74,9 @@ sidecar, a node whose parent has no certified checkpoint stops the run, and
 each trained node writes `gate_verdict.json` beside its handoff:
 
 1. **`stance`** (stance; root, historical stage 1): stand upright without falling (`forward_vel_weight=0`, high `alive_bonus`)
-2. **`locomotion`** (walk; `warm_start_from = "stance"`, historical stage 2): follow a forward command with heading hold, and stand still on the exactly zero command of about 15% of episodes (a live `[commands]` table with a stand block and a cruise ramp; the tracking term replaces the forward, heading and sideways weights; judged after training by `command_tracking/v1`, decision D-D62, whose bars are provisional: no controller has yet passed a committed walk panel, D-D62 (16); a moving command is scored on a one-stride trailing mean since D-D64)
+2. **`locomotion`** (walk; `warm_start_from = "stance"`, historical stage 2): follow a forward command keeping its heading, and stand still on the exactly zero command of about 15% of episodes (a live `[commands]` table with a stand block and a cruise ramp; the tracking term replaces the forward, heading and sideways weights; judged after training by `command_tracking/v1`, decision D-D62, whose bars are provisional: no controller has yet passed a committed walk panel, D-D62 (16); a moving command is scored on a one-stride trailing mean since D-D64)
 
-The `recovery` node is PPO-only on the T-Rex, whose `recovery.toml` does
+The `recovery` node is PPO-only on the T-Rex, whose `recover.toml` does
 not inherit stance's `[sac]`; both Compsognathus models do. Every node is a
 deliverable, so stance and walk (and recover, where a model has a
 recovery node) are each certified and published on their own. The hunt

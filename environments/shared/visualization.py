@@ -171,7 +171,7 @@ def plot_training_curves(
         if min_length is not None:
             axes[0, 1].axhline(y=min_length, color=color, linestyle="--", alpha=0.5)
         elif cur.get("min_full_horizon_fraction") is not None:
-            # stance_quality/v1 states the survival requirement as a fraction
+            # hold_quality/v1 states the survival requirement as a fraction
             # of episodes rather than a mean step count, so the length panel
             # would otherwise lose its threshold line entirely. Draw the
             # equivalent step count so the plot still shows what must be met.

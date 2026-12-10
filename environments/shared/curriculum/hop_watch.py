@@ -9,7 +9,7 @@ under 0.05 from 5.35M, 0.0001 at 6M, 0.013 at 7M and at most 0.018 from 7M
 on, 2.8x under the T. rex stance's 0.05 bar), and seed 42 locked into a
 12.5 Hz two-foot micro-hop just before the bonus reached zero at 7M
 (``ent_coef_decay_timesteps``) and held exactly 0.375 at every evaluation
-from 6.5M to 11M.  Nothing in the run said so; the stance_quality/v2 report
+from 6.5M to 11M.  Nothing in the run said so; the hold_quality/v2 report
 refused the checkpoint at the end (0/40 clean), four million steps later.
 
 This callback reads the evaluation unsupported duty the plateau diagnostics

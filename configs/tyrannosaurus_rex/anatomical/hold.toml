@@ -1,8 +1,8 @@
 [stage]
-name = "stance"
+name = "hold"
 description = "Learn to stand and balance without falling"
 
-[env]                                          # recovery.toml inherits this table (`extends`), all but the keys it writes out (the foot_contact_* keys, and stance_width_settle_steps since D-D27): an edit here moves recovery's task too, and a reward-weight edit means re-measuring recovery.toml's pushed-statue collapse_peak_floor_reference (1730.6 since physics r12; 1613.2 on r11; 1609.1 from the r10 LTSB recipe, the stance-landing decision of 2026-11-06; 1429.1 on physics r10, D-D44; 1329.1 from D-D27), as its note there says
+[env]                                          # recover.toml inherits this table (`extends`), all but the keys it writes out (the foot_contact_* keys, and stance_width_settle_steps since D-D27): an edit here moves recovery's task too, and a reward-weight edit means re-measuring recover.toml's pushed-statue collapse_peak_floor_reference (1730.6 since physics r12; 1613.2 on r11; 1609.1 from the r10 LTSB recipe, the stance-landing decision of 2026-11-06; 1429.1 on physics r10, D-D44; 1329.1 from D-D27), as its note there says
 forward_vel_weight = 0.0
 backward_vel_penalty_weight = 0.0              # Redundant with drift_penalty — drift covers all horizontal directions equally
 drift_penalty_weight = 0.3                     # Penalize horizontal displacement from spawn; prevents hop-to-balance exploit
@@ -117,7 +117,7 @@ foot_flatness_weight = 0.15                    # Prices each plantar pad's tilt 
                                                # and every 2026-09 stance (20260914 seed 42, 20260920 and 20260930
                                                # seed 44) propped one splayed leg on its pad's front-inner corner:
                                                # 2.2-8.3 deg on the worse foot (episode means), which the touch
-                                               # sensors, the support terms and stance_quality/v1 all counted as
+                                               # sensors, the support terms and hold_quality/v1 all counted as
                                                # full support.
                                                #
                                                # CALIBRATED on replays of those checkpoints on the physics-r7 plant
@@ -199,7 +199,7 @@ stance_width_reference = "settled"             # Centres stance_width on the ani
 stance_width_settle_steps = 200                # Equal to [curriculum] settle_steps, the gate's settle window (a test pins
                                                # the two equal). The statue's floor force is within 5% BW of its weight
                                                # from step 44 (47 at most), so its width at 200 is its settled width.
-                                               # recovery.toml moves it to 140, before its first push.
+                                               # recover.toml moves it to 140, before its first push.
 foot_terms_min_support_force = 168.0           # N, 0.20 body weight (840.9 N when sized; 0.200 of 839.0 N since the
                                                # head_bite box left, D-D59): a foot earns its foot_flatness share, and
                                                # the pair the stance_width term, only while its substep-MIN touch carries
@@ -387,7 +387,7 @@ heading_weight = 0.0                           # 0 since policy interface r17 (d
                                                # heading-free observation cannot see and no command (command_mode
                                                # "none") states, so it would pay for an error the policy cannot
                                                # observe. Wandering stays priced by the spin and drift penalties.
-                                               # recovery.toml inherits this.
+                                               # recover.toml inherits this.
 gait_symmetry_weight = 0.0                     # Kept at 0.0: the alternation formula is fixed (base_env.py), but a
                                                # standing stage has no touchdowns to alternate, and it is unswept for the T-Rex
 height_weight = 0.6                            # Bounded target-centred height shaping; no reward for standing taller than home
@@ -429,7 +429,7 @@ stance_stagger_tolerance_m = 0.045
 # the weight is set here; the other seven band keys stay at their code defaults, as the screens trained them.
 stance_cop_band_weight = 0.30
 
-[ppo]                                   # recovery.toml inherits this and [ppo.policy_kwargs] (`extends`), all but ent_coef_decay_timesteps: an edit here moves recovery's hyperparameters too
+[ppo]                                   # recover.toml inherits this and [ppo.policy_kwargs] (`extends`), all but ent_coef_decay_timesteps: an edit here moves recovery's hyperparameters too
 learning_rate = 3e-5                    # Setting 4 sweep: 3.23e-5 — 10x lower. All successful S1→S3 runs used this. Old 3e-4 caused instability.
 learning_rate_end = 1e-5
 n_steps = 2048                          # Setting 4 sweep: smaller rollout buffer. Matches brachio Setting 4.
@@ -580,7 +580,7 @@ net_arch = [512, 256]            # Match PPO architecture (obs is 59, heading-fr
 
 [curriculum]
 gate_schema_version = 1                 # Fail-closed gate declaration; see
-gate_kind = "stance_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
+gate_kind = "hold_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
 timesteps = 11000000
 
 # ---------------------------------------------------------------------------
@@ -612,7 +612,7 @@ timesteps = 11000000
 # threshold — deliberately NOT the reward's 42 N min_support_force. Every
 # calibration point below is measured at 0.1 N.
 # ---------------------------------------------------------------------------
-# Superseded by stance_quality/v2 on 2026-10-06 (decision D-D24), kept for
+# Superseded by hold_quality/v2 on 2026-10-06 (decision D-D24), kept for
 # the record as they read: v1's certifying pair and the unscored settle prefix
 # it judged after. v2's schema rejects both duty keys; settle_steps and
 # min_full_horizon_fraction carry on below, with v2's meaning.
@@ -636,7 +636,7 @@ timesteps = 11000000
 #                                          # the horizon. Calibrate against rollout data before treating as evidence.
 
 # ---------------------------------------------------------------------------
-# stance_quality/v2: each panel episode judged on floor truth (decision D-D24,
+# hold_quality/v2: each panel episode judged on floor truth (decision D-D24,
 # adopted 2026-10-06 with physics r8; the kind itself is D-D23).
 #
 # v1 certified two panel numbers -- the full-horizon share and the upper bound
@@ -723,7 +723,7 @@ timesteps = 11000000
 # and holds at least 2 pad contacts (median 2.80). The out-of-sample blocks
 # were not re-rolled on r12.
 #
-# The six-heading certificate (stance_quality_heading/v1, decision D-D32,
+# The six-heading certificate (hold_quality_heading/v1, decision D-D32,
 # adopted 2026-10-11; docs/HEADING_INVARIANCE_DESIGN_2026_10.md). v2 judges
 # the training heading only, and the stance stage always spawns facing +x,
 # so a stance that reads its world heading passes it: 20261009_155723 (seed
@@ -1023,7 +1023,7 @@ min_avg_reward_statue_ratio = 0.60      # The same 0.60 rail against the statue 
 required_consecutive = 3                # Scheduler hysteresis ONLY. Re-running a deterministic panel is not
                                         # statistical replication (§3.4 caution 3) — the certified claim comes from
                                         # the bound above, not from repeating the same evaluation three times.
-                                        # Under the floor-truth kinds (stance_quality/v2 and, since D-D32, the
+                                        # Under the floor-truth kinds (hold_quality/v2 and, since D-D32, the
                                         # six-heading certificate) the in-training manager refuses the kind (the
                                         # certificate is the post-stage report on the handoff pair), so nothing
                                         # reads this until the in-training screen exists.
@@ -1034,7 +1034,7 @@ certification_seeds = 2                 # Publication bar, not a gate threshold 
                                         # seed 43 FAIL (run 20260815_014118) and seed 44 PASS (run 20260815_205206)
                                         # on the identical configuration, so one passing seed distinguishes "solved"
                                         # from "lucky" no better than a coin (measured on physics r7 under
-                                        # stance_quality/v1; the r8 task under v2 has no seed record yet, and the
+                                        # hold_quality/v1; the r8 task under v2 has no seed record yet, and the
                                         # third seed the gait plan's GQ-12 asks for stays the maintainer's to
                                         # schedule). Every other stage keeps the default 1.
                                         # Enters neither gate_sha256 nor hyperparameters_sha256 nor task_sha256:

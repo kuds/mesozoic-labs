@@ -5,18 +5,18 @@ Human-facing training output uses the model display names from
 display name followed by the embodiment label, such as "Tyrannosaurus rex
 (Anatomical)" or "Compsognathus longipes (Robot)" (decision D-D33). Stage
 headings use `stage_display_name()`: the historical `balance` name is shown
-as **Stance**, and the six current stance configs record `name = "stance"`.
+as **Hold**, and every hold config records `name = "hold"`.
 This applies to CLI logs, text summaries, gate and probe reports, plot
 legends, notebook tables and the public catalog.
 
-| Species ID | Embodiment | Model display name | Stance gate |
+| Species ID | Embodiment | Model display name | Hold gate |
 |---|---|---|---|
-| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) | `stance_quality_heading/v1` |
-| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) | `stance_quality_heading/v1` |
+| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) | `hold_quality_heading/v1` |
+| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) | `hold_quality_heading/v1` |
 | `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) | `reward_and_length/v1` |
 | `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) | `reward_and_length/v1` |
-| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `stance_quality_heading/v1` |
-| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `stance_quality/v1` |
+| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `hold_quality_heading/v1` |
+| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `hold_quality/v1` |
 
 Consistent presentation does not imply identical anatomy or certification
 criteria. The gate kind remains visible in each report. `stance` and `recover`
@@ -25,11 +25,11 @@ stance stage on every model, and `recover`, on the anatomical Tyrannosaurus rex
 and both Compsognathus embodiments, through stance and recovery (decision D-D35;
 before it the stance label, then `stand`, resolved through both there). The
 stance label was `stand` until decision D-D38, which refuses `stand` naming
-`stance`. Their recovery outputs are labeled **Recovery**.
+`stance`. Their recover outputs are labeled **Recover**.
 
 ## Shared replay layout
 
-Stance and recovery stages use the same replay outputs for every model.
+Hold and recover stages use the same replay outputs for every model.
 When both checkpoint pairs are present and rendering dependencies are
 available, each stage writes eight files under `replays/`:
 
@@ -118,7 +118,7 @@ They come from the floor-truth recorder
 (`environments/shared/gait/recorder.py`), attached to the replay env for
 the replay only, and are reduced by
 `environments/shared/gait/pad_telemetry.py`'s `pad_step_columns`. The CoP is
-the stance gate's measurement, normalized as `stance_quality/v2`'s
+the stance gate's measurement, normalized as `hold_quality/v2`'s
 `max_sole_cop_fore_aft` reads it. A cell is empty on a step the gate counts as
 unloaded: no floor force on the pad, or no pad contact above 0.1 N. The gate
 counts such a step as 1. So the gate's per-foot statistic over any window is
@@ -150,7 +150,7 @@ columns, named by the digit's geom less the foot label and `_geom`
 The whole-foot cells are empty on a step the limb carries nothing above
 0.1 N, so the per-foot whole-foot statistic over any window is again the
 mean of `|value|` with an empty cell read as 1, and its maximum over the
-feet is `stance_quality/v2`'s report-only `max_foot_cop_fore_aft`. The load
+feet is `hold_quality/v2`'s report-only `max_foot_cop_fore_aft`. The load
 position is empty on a step its digit carries nothing.
 
 ### Biped feet and leg joints
@@ -237,7 +237,7 @@ signed per-foot centre-of-pressure series.
 The pad and leg DC keys exist so that an asymmetric pad posture is visible
 when it forms. In the 2026-10-11 T. rex stance run, the left-right leg offset
 that put its right pad on the toe edge had formed about 11M steps before
-`stance_quality/v2` refused it at the end. Its artifacts kept only the
+`hold_quality/v2` refused it at the end. Its artifacts kept only the
 per-episode maximum over the feet.
 
 A pad value is the mean of its per-episode values over the full-horizon
@@ -446,10 +446,10 @@ was 7.33 s on main before this change and 7.58 s with it. TensorBoard
 carries the finite scalars as `diagnostics/eval_<key>`, and never the
 console.
 
-### The in-training `stance_quality/v2` screen
+### The in-training `hold_quality/v2` screen
 
-On a stage whose gate is `stance_quality/v2` or the six-heading certificate
-`stance_quality_heading/v1` (which applies v2's decision) and whose
+On a stage whose gate is `hold_quality/v2` or the six-heading certificate
+`hold_quality_heading/v1` (which applies v2's decision) and whose
 recorder runs, every evaluation is also judged by the stage's own v2 bars:
 `evaluate_stance_v2_gate(..., in_training=True)` on the evaluation's
 episodes, at yaw 0, on the evaluation env's own resets, without the
@@ -572,7 +572,7 @@ the drift that lasted (from 4,194,304) and four evaluations before
 `PostureDrift`. In these 10-episode series 0.1 is a single episode, so the
 rule fires more readily there than it will on a 40-episode panel: it
 printed on all six series, r10 seed 42 included, the one r10 seed that
-passed `stance_quality/v2` at 6M. A `PostureTrend` line says "look at this
+passed `hold_quality/v2` at 6M. A `PostureTrend` line says "look at this
 run's posture", not that the stage will fail.
 `test_curriculum_posture_watch.py::TestTheReplays` holds the series and
 pins these steps.
@@ -1177,8 +1177,8 @@ checkpoint, offline and report-only:
 ```bash
 python -m environments.shared.scripts.episode_trace_report \
     --species tyrannosaurus_rex --embodiment anatomical \
-    --model RUN/01_stance/models/stage1_2097152_steps.zip \
-    --vecnorm RUN/01_stance/models/stage1_vecnormalize_2097152_steps.pkl \
+    --model RUN/01_hold/models/stage1_2097152_steps.zip \
+    --vecnorm RUN/01_hold/models/stage1_vecnormalize_2097152_steps.pkl \
     --seed 3042 --episodes 3 --actuators tail --out-dir scratch/trace
 ```
 
@@ -1256,7 +1256,7 @@ walk stage declares one):
 ```bash
 python -m environments.shared.scripts.warm_start_noise_scan \
     --species tyrannosaurus_rex --embodiment anatomical \
-    --stage-dir RUN/01_stance --jobs 4 --out-dir scratch/noise_scan
+    --stage-dir RUN/01_hold --jobs 4 --out-dir scratch/noise_scan
 ```
 
 `--stage-dir` scans the stage's handoff pair (`select_handoff_checkpoint`),
@@ -1836,7 +1836,7 @@ terms split by outcome, the mirror-even leg DC, and, on PPO,
 |---|---|---|---|---|---|
 | Tyrannosaurus rex | yes | yes | yes | `pad`, `toe_d2`, `toe_d3`, `toe_d4`, `digits` per foot | 1 |
 | Compsognathus longipes (Anatomical) | yes | no | yes | no | 1 |
-| Compsognathus longipes (Robot) | yes | no | no (`stance_quality/v1`) | no | 1 |
+| Compsognathus longipes (Robot) | yes | no | no (`hold_quality/v1`) | no | 1 |
 | Dibothrosuchus elaphros | yes | no | no (`reward_and_length/v1`) | no | 2 |
 | Velociraptor mongoliensis | no (no box pad) | no | no (no recorder) | no | 1 |
 | Brachiosaurus altithorax | no (no box pad) | no | no | no | 2 |
@@ -1855,7 +1855,7 @@ recorded under the old IDs no longer resolve. The Drive summary formats copies
 of its dataframes: raw records and CSV exports retain their species and
 embodiment IDs and recorded stage names. Existing
 completed bundles are not rewritten; re-rendering historical reports maps
-`balance` to Stance without changing their payloads or verdicts. A stage
+`balance` to Hold (Stance before decision D-D82) without changing their payloads or verdicts. A stage
 resumed after this change records the new stage name, `stance`, in its
 rewritten `stage_config.json`.
 

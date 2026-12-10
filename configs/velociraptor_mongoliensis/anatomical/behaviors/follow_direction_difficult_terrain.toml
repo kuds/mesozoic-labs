@@ -5,7 +5,7 @@
 name = "follow_direction_difficult_terrain"
 species = "velociraptor_mongoliensis"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 3000000
 
 [commands]

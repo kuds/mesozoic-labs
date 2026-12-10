@@ -418,7 +418,7 @@ def _quiet_brace_controller(
     A checkpoint that cannot survive that reference interval is not suitable
     for a stance warm start; partial trajectories never define its brace.
     """
-    env = build_env(model_id, "stance")
+    env = build_env(model_id, "hold")
     seeds = (6042, 6043, 6044, 6045)
     # An engineering compatibility check, not a learned recovery result: the
     # stance source must inhabit the same judge that recovery will be scored by.
@@ -467,7 +467,7 @@ def _quiet_brace_controller(
             "quiet_safe_fractions_by_seed": quiet_safe_fractions,
             "quiet_safe_set": calibration.safe_set,
             "quiet_height_reference_m": calibration.height_reference_m,
-            "stance_env_kwargs": load_stage_config(model_id, "stance")["env_kwargs"],
+            "stance_env_kwargs": load_stage_config(model_id, "hold")["env_kwargs"],
         }
     finally:
         env.close()
@@ -553,7 +553,7 @@ def validate_recovery_resolution(
     stage_dir: str | Path,
     *,
     model_id: ModelId,
-    stage: int | str = "recovery",
+    stage: int | str = "recover",
     policy_zip: str | Path | None = None,
     vecnorm: str | Path | None = None,
     algorithm: str = "ppo",
@@ -583,7 +583,7 @@ def roll_policy_panel(
     vecnorm_pkl: "str | Path",
     *,
     model_id: ModelId,
-    stage: "int | str" = "recovery",
+    stage: "int | str" = "recover",
     inference: str = "auto",
     algorithm: str = "ppo",
 ):
@@ -701,7 +701,7 @@ def roll_recovery_selection(
     pairs: "Sequence[tuple[str, str | Path, str | Path]]",
     *,
     model_id: ModelId,
-    stage: "int | str" = "recovery",
+    stage: "int | str" = "recover",
     seed_start: int,
     inference: str = "auto",
     algorithm: str = "ppo",
@@ -838,7 +838,7 @@ def freeze_recovery_gate(
     stage_dir: "str | Path",
     *,
     model_id: ModelId,
-    stage: "int | str" = "recovery",
+    stage: "int | str" = "recover",
     episodes: int = MIN_EVAL_EPISODES,
     seed: int = PANEL_SEED_START,
     policy_zip: "str | Path | None" = None,
@@ -910,7 +910,7 @@ def freeze_recovery_gate(
                 inference=inference,
                 algorithm=algorithm,
                 expected_model_id=model_id if calibration else None,
-                expected_stage="stance" if calibration else None,
+                expected_stage="hold" if calibration else None,
             )
             if calibration:
                 brace_predict, brace_metadata = _quiet_brace_controller(model_id, predict, calibration=calibration)
@@ -1051,7 +1051,7 @@ def main(argv: "list[str] | None" = None) -> None:
     )
     parser.add_argument("--stage-dir", required=True, help="directory to write gate_resolution.json into")
     add_model_arguments(parser)
-    parser.add_argument("--stage", default="recovery")
+    parser.add_argument("--stage", default="recover")
     parser.add_argument("--episodes", type=int, default=MIN_EVAL_EPISODES, help="null panel size (frozen: 40)")
     parser.add_argument("--seed", type=int, default=PANEL_SEED_START, help="first panel seed (frozen: 3042)")
     parser.add_argument("--policy-zip", help="SB3 checkpoint (.zip); with --vecnorm, adds the brace null")

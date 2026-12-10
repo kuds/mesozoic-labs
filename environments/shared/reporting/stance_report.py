@@ -1,4 +1,4 @@
-"""Build, render and write the stance gate report for a checkpoint (``stance_quality/v1``, ``/v2`` and the heading certificate).
+"""Build, render and write the stance gate report for a checkpoint (``hold_quality/v1``, ``/v2`` and the heading certificate).
 
 The library half of ``environments/shared/scripts/stance_gate_report.py``:
 everything that rolls a policy on the stage's own configured environment,
@@ -9,7 +9,7 @@ built on the same rollout (the low-pass action filter, the constant-hold
 family and the root impulse) and the per-episode panel evidence.  The script
 keeps only its CLI and re-imports these names.
 
-A stage that declares ``stance_quality/v2`` (decision D-D23) is scored by
+A stage that declares ``hold_quality/v2`` (decision D-D23) is scored by
 :mod:`~environments.shared.curriculum.stance_gate_v2` instead: the same
 rollout with the floor-truth recorder (``environments.shared.gait``)
 attached, a statue panel on the same seeds when the gate's statue-relative
@@ -18,7 +18,7 @@ records what scored it, under which thresholds and measurement, for which
 handoff pair -- everything ``reporting.gates`` checks before it re-derives
 the verdict.  Probes on such a stage stay v1-shaped and unrecorded.
 
-A stage that declares ``stance_quality_heading/v1`` (decision D-D32) is
+A stage that declares ``hold_quality_heading/v1`` (decision D-D32) is
 certified by :func:`build_stance_heading_report` instead: the v2 panel and
 its statue panel rolled at each heading of the fixed whole-scene grid
 (:data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`),
@@ -241,7 +241,7 @@ def run_panel(
     Returns the panel plus the per-episode evidence it was reduced from, so a
     caller can serialize the measurements rather than only their summary.
 
-    ``floor_truth=True`` (the ``stance_quality/v2`` panel) also attaches a
+    ``floor_truth=True`` (the ``hold_quality/v2`` panel) also attaches a
     :class:`~environments.shared.gait.recorder.SubstepContactRecorder` to the
     rollout env for the whole panel -- attached after the env is built and
     detached in the same ``finally`` that closes it, so a rollout that raises
@@ -825,13 +825,13 @@ def _roll_episodes(
 
 
 #: Bumped when the JSON report's field meanings change.  This is the schema
-#: of a report that scored the ``stance_quality/v1`` criteria (every probe
+#: of a report that scored the ``hold_quality/v1`` criteria (every probe
 #: report among them); the number is the REPORT's revision, not the gate
 #: kind's.  /v4 since decision D-D33 (the report names its model by
 #: ``species`` and ``embodiment``): /v3 already named the v2 kind's report.
 REPORT_SCHEMA = "mesozoic.stance-gate-report/v4"
 
-#: A report that scored ``stance_quality/v2`` (decision D-D23) has another
+#: A report that scored ``hold_quality/v2`` (decision D-D23) has another
 #: shape (per-episode floor-truth rows, the measurement manifest, the handoff
 #: digests, the statue block) and its own revision,
 #: ``stance_gate_v2.STANCE_V2_REPORT_SCHEMA`` = ``mesozoic.stance-gate-report/v5``.
@@ -1045,7 +1045,7 @@ class SpawnYaw:
     reference there.  The probe reports both.
 
     The probe is report-only (decision D-D27).  The certificate is a
-    separate gate kind: ``stance_quality_heading/v1`` (D-D32) rolls this
+    separate gate kind: ``hold_quality_heading/v1`` (D-D32) rolls this
     same whole-scene turn over the full certification panel at every heading
     of a fixed grid (:func:`build_stance_heading_report`) and blocks handoff,
     reuse and publication on it.  A stage that declares the certificate
@@ -1208,7 +1208,7 @@ def build_stance_gate_report(
     the panel size the bound's power is specified at. ``0`` is rejected
     rather than silently treated as absent.
 
-    A stage declaring ``stance_quality/v2`` is scored under THAT kind
+    A stage declaring ``hold_quality/v2`` is scored under THAT kind
     (:func:`_stance_v2_report`): strict thresholds, the floor-truth recorder
     on the panel, a statue panel on the same seeds when a statue-relative
     criterion is declared, and a ``mesozoic.stance-gate-report/v5`` report
@@ -1220,7 +1220,7 @@ def build_stance_gate_report(
     recorder and no statue panel: a probe annotates, it never certifies,
     and its readers (the sweep and table writers) read that shape.
 
-    A stage declaring ``stance_quality_heading/v1`` (D-D32) is certified by
+    A stage declaring ``hold_quality_heading/v1`` (D-D32) is certified by
     :func:`build_stance_heading_report` alone: a non-probe call for one is a
     ``ValueError`` naming it, because one panel at the training heading is
     exactly the evidence that kind exists to refuse.  Probes on such a
@@ -1337,7 +1337,7 @@ def build_stance_gate_report(
         "gate_kind": curriculum.get("gate_kind"),
         # Which criteria THIS code scored, whatever the stage declares: the
         # report echoes the declared kind above, and a v1-scored report
-        # labelled stance_quality/v2 (a probe on a v2 stage, or a report
+        # labelled hold_quality/v2 (a probe on a v2 stage, or a report
         # from before the kind existed) must never read as a v2 verdict.
         "scored_gate_kind": STANCE_GATE_KIND,
         "policy": description,
@@ -1480,7 +1480,7 @@ def _stance_v2_report(
     plant_identity: Any,
     allow_legacy_plant: bool,
 ) -> dict[str, Any]:
-    """Roll and score the ``stance_quality/v2`` panel, and the statue panel its ratios need.
+    """Roll and score the ``hold_quality/v2`` panel, and the statue panel its ratios need.
 
     The policy panel runs through the floor-truth recorder (``run_panel(...,
     floor_truth=True)``).  When the gate declares a statue-relative
@@ -1722,8 +1722,22 @@ def _kind_note(report: dict[str, Any]) -> list[str]:
     ]
 
 
+def _refuse_renamed_kinds(report: Mapping[str, Any]) -> None:
+    """Refuse a report recorded under a gate kind renamed since (decision D-D82).
+
+    No reader accepts both names (decision D-D82 (6)): a report whose
+    ``gate_kind`` or ``scored_gate_kind`` is an old name is not rendered or
+    re-read under the new one.
+    """
+    for field_name in ("gate_kind", "scored_gate_kind"):
+        renamed = renamed_gate_kind_message(report.get(field_name))
+        if renamed is not None:
+            raise StanceGateReportError(f"stance gate report {field_name}: {renamed}")
+
+
 def render_stance_gate_report(report: dict[str, Any]) -> str:
     """Render a report dict as the human-readable text form."""
+    _refuse_renamed_kinds(report)
     if report.get("schema") == STANCE_HEADING_REPORT_SCHEMA:
         return render_stance_heading_report(report)
     if report.get("scored_gate_kind") == STANCE_GATE_V2_KIND:
@@ -1845,7 +1859,7 @@ _HOP_OR_FALL_WORDS: dict[str, str] = {
 
 
 def _render_stance_v2_report(report: dict[str, Any]) -> str:
-    """The text form of a ``stance_quality/v2`` report: the bound, then each criterion, then the episodes.
+    """The text form of a ``hold_quality/v2`` report: the bound, then each criterion, then the episodes.
 
     One line per declared criterion with its bar, the episodes it failed and
     the panel's median and worst value, so a near miss and a gross failure
@@ -2041,7 +2055,7 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     return written
 
 
-# ── the six-heading certificate (``stance_quality_heading/v1``, D-D32) ──────
+# ── the six-heading certificate (``hold_quality_heading/v1``, D-D32) ──────
 
 
 def heading_protocol_refusals(env_kwargs: Mapping[str, Any], model: Any = None) -> list[str]:
@@ -2095,7 +2109,7 @@ def roll_stance_heading_grid(
     allow_legacy_plant: bool = False,
     statue_cache: "dict[Any, Any] | None" = None,
 ) -> "tuple[dict[str, Any], StanceHeadingResult]":
-    """Roll and score the six-heading stance grid (``stance_quality_heading/v1``, D-D32): ``(report, verdict)``.
+    """Roll and score the six-heading stance grid (``hold_quality_heading/v1``, D-D32): ``(report, verdict)``.
 
     :func:`build_stance_heading_report` returns the report (the
     certificate); a handoff choice (decision D-D80) ranks the verdict object
@@ -2399,7 +2413,7 @@ def build_stance_heading_report(
     seed: int = PUBLICATION_SEED_START,
     allow_legacy_plant: bool = False,
 ) -> dict[str, Any]:
-    """Roll and score the six-heading stance certificate (``stance_quality_heading/v1``, D-D32).
+    """Roll and score the six-heading stance certificate (``hold_quality_heading/v1``, D-D32).
 
     The report of :func:`roll_stance_heading_grid`, with every statue panel
     rolled for this certificate (none shared).
@@ -2424,7 +2438,7 @@ def _heading_rows(rows: list[dict[str, Any]], yaw: float) -> list[dict[str, Any]
 
 
 def heading_zero_panel(report: Mapping[str, Any]) -> dict[str, Any]:
-    """The certificate's 0 degree cell, in the ``stance_quality/v2`` report's shape.
+    """The certificate's 0 degree cell, in the ``hold_quality/v2`` report's shape.
 
     What the stance probes annotate on a heading-kind stage (the constant
     hold reads its ``action`` DC, the impulse its ``settle_steps``) and what
@@ -3409,7 +3423,7 @@ def render_heading_probe(
             "and only a world-frame observation would differ; every model observes no world heading (the "
             "heading-free schemas), so its 'scene' rows differ from the unturned one only by rounding the closed "
             "loop amplifies. The statue is the control. "
-            "Not a gate verdict; the six-heading certificate (stance_quality_heading/v1, D-D32) is the gate, on the "
+            "Not a gate verdict; the six-heading certificate (hold_quality_heading/v1, D-D32) is the gate, on the "
             "stages that declare it."
         ),
         "rows": rows,
@@ -3580,7 +3594,7 @@ def heading_probe_warnings(payload: Any, *, threshold: float = HEADING_PROBE_WAR
 def declares_heading_probe(curriculum: Any) -> bool:
     """Whether a ``[curriculum]`` block asks for the heading probe: a stance gate kind and a non-zero offset.
 
-    Never under the six-heading certificate (``stance_quality_heading/v1``,
+    Never under the six-heading certificate (``hold_quality_heading/v1``,
     D-D32), which replaces the probe: config load refuses the key there, and
     a recorded block that carries it anyway does not make the probe due.
     """
@@ -3614,7 +3628,7 @@ def stage_heading_probe_warnings(
     failed, so the handoff says the heading went unmeasured.
 
     A stage whose recorded block declares the six-heading certificate
-    (``stance_quality_heading/v1``, D-D32) reads no probe:
+    (``hold_quality_heading/v1``, D-D32) reads no probe:
     :func:`stage_heading_certificate_warnings` stands in for it, silent
     exactly when the certificate re-derives to a pass.  The curriculum's
     handoff and reuse already refuse a failed one, but a manual load
@@ -3659,7 +3673,7 @@ def stage_heading_certificate_warnings(
 ) -> list[str]:
     """One warning unless *stage_dir*'s six-heading certificate re-derives to a pass under *curriculum*.  Never raises.
 
-    The handoff warning of a stage that declares ``stance_quality_heading/v1``
+    The handoff warning of a stage that declares ``hold_quality_heading/v1``
     (D-D32), in place of the probe's: ``stance_heading_report.json`` judged
     through ``reporting.gates._stance_heading_stage_gate`` (admission, then
     the re-derivation from every (seed, heading) row) under the block the
@@ -4113,6 +4127,7 @@ def write_stance_panel_evidence(stage_dir: "str | Path", report: dict[str, Any])
     only what was written, and the auditor's own refusal covers the absence,
     so a missing file fails the bundle rather than passing it.
     """
+    _refuse_renamed_kinds(report)
     episodes = report.get("episode_evidence")
     if not episodes:
         return None
@@ -4155,7 +4170,7 @@ def _floats_cell(values: Any) -> str:
 
 
 def _write_stance_v2_panel_evidence(stage_dir: Path, report: dict[str, Any]) -> Path:
-    """The ``stance_quality/v2`` panel CSV: every episode's floor-truth row, stamped with the panel's binding.
+    """The ``hold_quality/v2`` panel CSV: every episode's floor-truth row, stamped with the panel's binding.
 
     Columns are :data:`~environments.shared.curriculum.stance_gate_v2.STANCE_V2_PANEL_FIELDNAMES`.
     Every metric is written so ``StanceEpisodeMetrics.from_row`` reads it back

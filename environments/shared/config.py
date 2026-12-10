@@ -5,14 +5,14 @@ Each model (species, embodiment; decision D-D33) has a
 configs/<species>/<embodiment>/ directory with one TOML file per stage,
 named by its stage with no number, as the model's stage manifest
 (``stages.toml`` in the same directory) declares (tyrannosaurus_rex/anatomical:
-stance.toml, recovery.toml, locomotion.toml).
+hold.toml, recover.toml, locomote.toml).
 
 Each TOML file has up to six tables: [stage], [env], [commands], [ppo],
 [sac] and [curriculum].  A top-level ``extends`` key, before the first table
 header, inherits the listed tables from another stage of the same model, one
 level deep and never [curriculum]:
 
-    extends = { stage = "stance", tables = ["stage", "env", "ppo"] }
+    extends = { stage = "hold", tables = ["stage", "env", "ppo"] }
 
 The [commands] table makes the stage's body-relative command live (decision
 D-D60).  ``mode`` names the live command mode ("heading" or
@@ -257,7 +257,7 @@ COMMANDS_MODE_KEY = "mode"
 #: (``symmetry.mirror_env_state``) require, and which keeps the walk warm
 #: start's command-free-parent rule (it zeroes the command columns of a
 #: parent whose fingerprint has no command section).
-COMMAND_FREE_STAGE_ID = "stance"
+COMMAND_FREE_STAGE_ID = "hold"
 #: The ``[curriculum]`` keys of the forward-velocity reward ramp
 #: (``curriculum.RewardRampCallback``), refused on a live stage: under a live
 #: command the cruise ramp (``[commands] cruise_ramp_*``, decision D-D62)

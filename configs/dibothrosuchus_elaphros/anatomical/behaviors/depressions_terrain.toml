@@ -5,7 +5,7 @@
 name = "depressions_terrain"
 species = "dibothrosuchus_elaphros"
 embodiment = "anatomical"
-parent = "locomotion"
+parent = "locomote"
 timesteps = 2000000
 
 [commands]

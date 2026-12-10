@@ -49,8 +49,8 @@ floored at ``sigma_floor``, so it stays bounded as the noise shrinks), and the P
 The defaults (kappa 0.3, sigma floor 0.01, mirrored critic on) are those of the T. rex stance screen of 2026-10,
 which trained them with the lean term and the settled leg target of ``TyrannosaurusRexEnv``: three seeds to 6M
 steps gave mirror-symmetric policies (every joint group's median mirror asymmetry under 0.1 degree) that did not
-fall in the 120 final (6M) evaluation episodes and passed ``stance_quality/v2`` on two of three seeds at the panel's
-single heading (the stage's six-heading certificate, ``stance_quality_heading/v1``, was not run), but not the
+fall in the 120 final (6M) evaluation episodes and passed ``hold_quality/v2`` on two of three seeds at the panel's
+single heading (the stage's six-heading certificate, ``hold_quality_heading/v1``, was not run), but not the
 screen's pad centre-of-pressure and action-noise robustness criteria.  The T. rex stance enables it at those
 defaults since the r10 LTSB recipe (the stance-landing decision of 2026-11-06), and its recovery stage inherits it;
 no other stage does.  A stage that enables it writes all four ``[ppo]`` symmetry keys

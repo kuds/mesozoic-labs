@@ -57,7 +57,7 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 PPO settings vary by model and curriculum stage. The authoritative values are
 the `[ppo]` sections in the stage TOML files each model's `stages.toml` names,
 under `configs/<species>/<embodiment>/` and each named by its stage
-(`stance.toml` and `locomotion.toml` on every model, and `recovery.toml` for
+(`hold.toml` and `locomote.toml` on every model, and `recover.toml` for
 the T-Rex and both Compsognathus models);
 copied defaults here would quickly become stale. The main fields are
 `learning_rate`, `n_steps`, `batch_size`, `n_epochs`, `gamma`, `gae_lambda`,
@@ -75,16 +75,16 @@ beside its handoff. The nodes, by id and recipe label, are the same for PPO
 and SAC:
 
 1. **`stance`** (stance; root, historical stage 1): stand upright without falling (`forward_vel_weight=0`, high `alive_bonus`)
-2. **`locomotion`** (walk; `warm_start_from = "stance"`, historical stage 2): follow a forward command with heading hold, and stand still on the exactly zero command of about 15% of episodes (a live `[commands]` table with a stand block and a cruise ramp; the tracking term replaces the forward, heading and sideways weights; judged after training by `command_tracking/v1`, decision D-D62, whose bars are provisional: no controller has yet passed a committed walk panel, D-D62 (16); a moving command is scored on a one-stride trailing mean since D-D64)
+2. **`locomotion`** (walk; `warm_start_from = "stance"`, historical stage 2): follow a forward command keeping its heading, and stand still on the exactly zero command of about 15% of episodes (a live `[commands]` table with a stand block and a cruise ramp; the tracking term replaces the forward, heading and sideways weights; judged after training by `command_tracking/v1`, decision D-D62, whose bars are provisional: no controller has yet passed a committed walk panel, D-D62 (16); a moving command is scored on a one-stride trailing mean since D-D64)
 
 T-Rex, Compsognathus and the Compsognathus robot add a third, non-advancing
 node, **`recovery`** (recover; `warm_start_from = "stance"`): balance under
 scheduled pushes. It has no legacy number, the CLI curriculum skips it with a
 log line, and it is trained on its own with `train --stage recovery`. Each
-`recovery.toml` extends its model's `stance.toml` (a top-level
+`recover.toml` extends its model's `hold.toml` (a top-level
 `extends = { stage = "stance", tables = [...] }`): it inherits the listed
 tables, changing only the stage's name and description, the push settings
-and the entropy-decay horizon. The T-Rex `recovery.toml` is PPO-only (it
+and the entropy-decay horizon. The T-Rex `recover.toml` is PPO-only (it
 does not inherit stance's `[sac]`); both Compsognathus models inherit it.
 Every node is a deliverable: stance and walk (and recover, on the three
 models with a recovery node) are each certified and published on their own.
