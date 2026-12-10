@@ -395,14 +395,15 @@ class TestThresholdsFromConfigs:
         thresholds — gate_schema's own tests pin that it refuses to
         advance.
         """
-        from environments.shared.config import load_all_stages
+        from environments.shared.config import _CONFIGS_DIR, load_all_stages
         from environments.shared.species_names import model_ids
 
-        # Every model, both Compsognathus embodiments included: D-B14 keeps
-        # them on reward_and_length/v1, and the loop must see them so a kind
-        # drift there fails here too.
-        assert len(model_ids()) == 8
-        for model_id in model_ids():
+        registered = model_ids()
+        # A committed embodiment omitted from the registry would skip the gate checks below.
+        assert {model_id.path(_CONFIGS_DIR) / "stages.toml" for model_id in registered} == set(
+            _CONFIGS_DIR.glob("*/*/stages.toml")
+        )
+        for model_id in registered:
             stages = load_all_stages(model_id)
             chain = {stage: cfg for stage, cfg in stages.items() if isinstance(stage, int)}
             kinds = validate_gate_configs(chain)

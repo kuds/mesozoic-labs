@@ -27,11 +27,55 @@ def check_mesh_winding(model):
         )
 
 
-def inspect_scene(path, cycles=12, trace_path=None, friction=None):
-    m = mujoco.MjModel.from_xml_path(str(path))
+def visible_foot_clearance(model, poses, times):
+    """Lowest world Z of every visible foot shell and weighted limb skin on a level plane."""
+    data = mujoco.MjData(model)
+    scene = mujoco.MjvScene(model, maxgeom=model.ngeom + model.nskin + 16)
+    ground = model.geom("ground").id
+    options, camera = mujoco.MjvOption(), mujoco.MjvCamera()
+    skin_ids = {model.skin(i).name: i for i in range(model.nskin)}
+    surfaces = {}
+    skins = {}
+    for foot in FEET:
+        surfaces[foot] = [
+            (model.geom(i).name, i)
+            for i in range(model.ngeom)
+            if model.geom_group[i] == 2 and model.geom(i).name.startswith(foot + "_")
+        ]
+        skin = skin_ids.get(foot + "_hide")
+        if skin is not None:
+            start = scene.skinvertadr[skin]
+            skins[foot] = scene.skinvert.reshape(-1, 3)[start : start + scene.skinvertnum[skin], 2]
+    lowest = {}
+    for qpos, time in zip(poses, times, strict=True):
+        data.qpos[:] = qpos
+        mujoco.mj_forward(model, data)
+        if skins:
+            mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_DYNAMIC, scene)
+        for foot in FEET:
+            # The plane's support distance is the exact lowest Z even on the
+            # noncolliding convex shells. A weighted skin uses rendered vertices.
+            heights = [(mujoco.mj_geomDistance(model, data, ground, i, 5.0, None), name) for name, i in surfaces[foot]]
+            if foot in skins:
+                heights.append((float(skins[foot].min()), foot + "_hide"))
+            height, part = min(heights)
+            if foot not in lowest or height < lowest[foot]["height_m"]:
+                lowest[foot] = {"height_m": height, "surface": part, "time_s": float(time)}
+    return lowest
+
+
+def inspect_scene(path, cycles=12, trace_path=None, friction=None, *, hold_s=0.0, total_mass_kg=None):
+    spec = mujoco.MjSpec.from_file(str(path))
+    if total_mass_kg is not None:
+        if not np.isfinite(total_mass_kg) or total_mass_kg <= 0:
+            raise ValueError("Total mass must be positive and finite")
+        spec.compiler.settotalmass = total_mass_kg
+    m = spec.compile()
     check_mesh_winding(m)
     d = mujoco.MjData(m)
-    walk = ReferenceWalk(m)
+    if not np.isfinite(hold_s) or hold_s < 0 or cycles < 3:
+        raise ValueError("Use a nonnegative finite hold and at least three measured cycles")
+    walk = ReferenceWalk(m, start_time=hold_s)
     contacts = foot_contacts(m)
     touch_addr = [m.sensor(foot + "_sole_force").adr[0] for foot in FEET]
     if friction is not None:
@@ -74,7 +118,7 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None):
     mujoco.mj_resetData(m, d)
     mujoco.mj_forward(m, d)
     # Exclude starts and measure whole cycles. Also check for falls/non-foot strikes during start.
-    warmup = 0.8 + 2 * PERIOD
+    warmup = hold_s + 0.8 + 2 * PERIOD
     steps = round(CONTROL_DT / m.opt.timestep)
     dt = steps * m.opt.timestep
     axial_joints = ("neck_pitch", "occipital_pitch", "tail_1_yaw", "tail_1_pitch")
@@ -83,14 +127,39 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None):
     poses = []
     time = []
     load_trace = []
-    for _ in range(round((warmup + cycles * PERIOD) / dt)):
-        walk.update(d)
-        mujoco.mj_step(m, d, nstep=steps)
+    max_other_load = 0.0
+    ground = contacts.surfaces[0]
+    is_pad = np.zeros(m.ngeom, dtype=bool)
+    is_pad[contacts.pads] = True
+    wrench = np.empty(6)
+    floor_probes = {
+        "ribcage": [m.geom("ribcage_mass").id],
+        "tail": [m.geom(f"caudal_mass_{i}").id for i in (1, 2, 3)],
+    }
+    min_proxy_height = {name: float("inf") for name in floor_probes}
+    for step in range(round((warmup + cycles * PERIOD) / dt)):
+        if step * dt >= hold_s:
+            walk.update(d)
+        # Observe every solver step for brief non-pad floor strikes. MuJoCo's
+        # constraint forces here correspond to the substep's forward pass.
+        for _ in range(steps):
+            mujoco.mj_step(m, d)
+            a, b = d.contact.geom.T
+            nonpad = ((a == ground) & ~is_pad[b]) | ((b == ground) & ~is_pad[a])
+            other = 0.0
+            for contact_id in np.flatnonzero(nonpad):
+                mujoco.mj_contactForce(m, d, contact_id, wrench)
+                other += wrench[0]
+            max_other_load = max(max_other_load, other)
         mujoco.mj_forward(m, d)
+        for name, ids in floor_probes.items():
+            height = min(mujoco.mj_geomDistance(m, d, ground, geom, 5.0, None) for geom in ids)
+            min_proxy_height[name] = min(min_proxy_height[name], height)
         assert np.isfinite(d.qvel).all() and d.xmat[root, 8] > 0.94, "Lost upright balance"
         sample = contacts.measure(m, d)
         loads = sample.loads
-        assert sample.other_load < 1.0, "A non-pad body part is bearing weight"
+        max_other_load = max(max_other_load, sample.other_load)
+        assert max_other_load < 1.0, "A non-pad body part is bearing weight"
         np.testing.assert_allclose(d.sensordata[touch_addr], loads, rtol=1e-5, atol=1.0)
         if trace_path:
             poses.append(d.qpos.copy())
@@ -112,7 +181,15 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None):
             )
     assert not np.any(d.warning.number), "MuJoCo reported a warning"
     if trace_path:
-        np.savez_compressed(trace_path, time=time, qpos=poses, loads=load_trace, feet=FEET)
+        np.savez_compressed(
+            trace_path,
+            time=time,
+            qpos=poses,
+            loads=load_trace,
+            feet=FEET,
+            contacts=np.asarray(load_trace) > 0.01 * weight,
+            walk_start_s=hold_s,
+        )
     root_pos, rot, soles, forces, axial, gaps, slip, margin, saturation = map(np.asarray, zip(*records))
     loaded = forces > weight * 0.01
     support_count = loaded.sum(axis=1)
@@ -143,6 +220,13 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None):
     displacement = root_pos[-1] - root_pos[0]
     report = {
         "duration_s": elapsed,
+        "whole_episode_s": d.time,
+        "stand_hold_s": hold_s,
+        "whole_forward_displacement_m": float(d.xpos[root, 0] - m.qpos0[0]),
+        "max_nonpad_ground_load_N": max_other_load,
+        "minimum_collision_proxy_height_m_at_100Hz": min_proxy_height,
+        "first_eight_touchdowns": events[:8],
+        "complete_touchdowns": len(events),
         "displacement_x_m": displacement[0],
         "displacement_y_m": displacement[1],
         "forward_speed_m_s": displacement[0] / elapsed,
@@ -163,6 +247,8 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None):
         "limb_motor_saturation_fraction": saturation.mean(),
         "feet": per_foot,
     }
+    if trace_path:
+        report["lowest_visible_foot_surface"] = visible_foot_clearance(m, poses, time)
     return {
         "mujoco_version": mujoco.__version__,
         "floor_sliding_friction": m.geom_friction[contacts.surfaces[0], 0],
@@ -171,15 +257,15 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None):
     }
 
 
-def check_reference_walk(gait):
-    """Regression bounds for the twelve-stride level-floor trial."""
+def check_reference_walk(gait, cycles=12):
+    """Regression bounds for the level-floor trial."""
     assert gait["forward_speed_m_s"] > 0.23 and abs(gait["displacement_y_m"]) < 0.3
     assert gait["minimum_loaded_feet"] >= 2 and gait["three_or_four_loaded_fraction"] > 0.98
     assert gait["contact_sequence_agreement"] > 0.98
     assert gait["mean_load_weighted_pad_slip_m_s"] < 0.03
     assert gait["minimum_com_margin_m"] > -0.06 and gait["limb_motor_saturation_fraction"] < 0.07
     for foot in gait["feet"].values():
-        assert 0.65 < foot["duty_factor"] < 0.9 and 11 <= foot["complete_swings"] <= 13
+        assert 0.65 < foot["duty_factor"] < 0.9 and cycles - 1 <= foot["complete_swings"] <= cycles + 1
         assert foot["minimum_peak_swing_clearance_m"] > 0.018 and foot["threshold_dips_without_5mm_clearance"] <= 5
 
 
@@ -190,10 +276,22 @@ def main():
     parser.add_argument(
         "--friction", type=float, help="Override sliding friction on the floor and all twelve sole pads"
     )
+    parser.add_argument("--hold", type=float, default=0.0, help="Seconds of passive stance before gait startup")
+    parser.add_argument(
+        "--total-mass-kg", type=float, help="Uniformly scale body masses and inertias for a sensitivity trial"
+    )
+    parser.add_argument("--cycles", type=int, default=12, help="Full cycles to measure after the gait startup")
     args = parser.parse_args()
-    results = inspect_scene(args.model, trace_path=args.trace, friction=args.friction)
+    results = inspect_scene(
+        args.model,
+        cycles=args.cycles,
+        trace_path=args.trace,
+        friction=args.friction,
+        hold_s=args.hold,
+        total_mass_kg=args.total_mass_kg,
+    )
     print(json.dumps(results, indent=2))
-    check_reference_walk(results["walk"])
+    check_reference_walk(results["walk"], cycles=args.cycles)
 
 
 if __name__ == "__main__":

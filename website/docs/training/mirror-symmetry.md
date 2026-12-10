@@ -47,11 +47,10 @@ python -m environments.shared.symmetry --write --species tyrannosaurus_rex --emb
 python -m environments.shared.symmetry --check
 ```
 
-Today the anatomical T. rex has a committed map. Every other anatomical
-model derives one too: since decision D-D59 every observation follows the
-same heading-free layout, the bipeds' rooted at the pelvis and the
-quadrupeds' at the torso, and the mirror rules cover both. The Compsognathus
-robot fails the checks, because its model is not mirror-symmetric as built.
+The anatomical T. rex has a committed map. The full-size Triceratops uses ordinary
+PPO or SAC. Its 26 controls and physical contact surfaces mirror left to right, while
+the vertex distribution of its rendered face prevents an exact full-scene map.
+The two robot models also have physical asymmetries.
 
 ## What mirror-symmetric training does
 

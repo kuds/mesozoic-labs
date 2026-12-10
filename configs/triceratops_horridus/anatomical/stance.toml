@@ -1,0 +1,71 @@
+[stage]
+name = "stance"
+description = "Hold a level, four-footed stance for ten seconds"
+
+[env]
+drift_penalty_weight = 0.5
+smoothness_weight = 0.1
+spin_penalty_weight = 0.1
+# The reviewed adult uses a 500 Hz solver and samples its 26 torque controls at 100 Hz.
+frame_skip = 5
+timestep = 0.002
+max_episode_steps = 1000
+reset_noise_scale = 0.02
+
+[ppo]
+learning_rate = 0.0003
+learning_rate_end = 0.00003
+lr_schedule = "linear"
+n_steps = 1024
+batch_size = 256
+n_epochs = 5
+gamma = 0.99
+gae_lambda = 0.95
+clip_range = 0.2
+ent_coef = 0.0
+max_grad_norm = 1.0
+
+[ppo.policy_kwargs]
+net_arch = [256, 256]
+log_std_init = -1.6
+
+[sac]
+learning_rate = 0.0003
+batch_size = 256
+buffer_size = 300000
+learning_starts = 10000
+gamma = 0.99
+tau = 0.005
+train_freq = 4
+gradient_steps = 4
+ent_coef = "auto"
+
+[sac.policy_kwargs]
+net_arch = [256, 256]
+
+[curriculum]
+# Deliberately omit a collapse floor until adult policy training has established a learning curve.
+gate_schema_version = 1
+gate_kind = "stance_quality/v2"
+# A zero-action adult on seeds 3042–3081 reached all 40 ten-second horizons.
+# After 0.75 seconds all feet remained loaded, with zero further touchdowns.
+# The least-loaded foot carried at least 22.0% of weight; worst drift was 10.4 mm.
+# After the 0.1 s spawn grace the peak floor force was 1.123 times body weight.
+# Independent seeds 3082–3121 also passed 40/40, with a lower 95% clean bound of 0.9278.
+# Reproduce with python -m environments.shared.scripts.stance_gate_report
+# --species triceratops_horridus --embodiment anatomical --zero-action --seed 3042
+timesteps = 11000000
+min_eval_episodes = 40
+min_clean_stance_lcb = 0.80
+min_full_horizon_fraction = 0.95
+settle_steps = 75
+min_all_feet_support = 0.98
+max_touchdown_rate = 0.25
+max_actuator_saturation_fraction = 0.10
+max_settle_airborne_substeps = 0
+max_settle_peak_floor_force_bw = 1.4
+max_window_displacement_m = 0.025
+min_foot_load_share = 0.16
+max_nonfoot_load_fraction = 0.02
+min_avg_reward = 900.0 # 60% of the measured 1499.1 return, rounded to ten
+required_consecutive = 3

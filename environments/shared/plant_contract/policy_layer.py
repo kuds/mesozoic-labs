@@ -374,8 +374,9 @@ def observation_segments(model: mujoco.MjModel, env: Any, observation_schema: st
     """The observation segment table the policy payload records for *observation_schema*, in observation order.
 
     Every model is on a heading-free schema: the root label follows the
-    declared schema (:data:`~environments.shared.heading_observation.HEADING_FREE_ROOT_LABELS`)
-    and each foot channel is described by its touch sensors or, where the env
+    declared schema (:data:`~environments.shared.heading_observation.HEADING_FREE_ROOT_LABELS`).
+    For example, the adult Triceratops policy's ``torso`` channels describe the
+    MJCF free body ``trunk``. Each foot channel is described by its touch sensors or, where the env
     reads floor-contact force, its geoms (:func:`_foot_contact_segment`), so
     the widths sum to the observation width (the payload checks that).  A
     schema that is not a heading-free one is refused with

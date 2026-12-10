@@ -20,6 +20,7 @@ from environments.dibothrosuchus_elaphros.anatomical.env import DibothrosuchusEl
 from environments.shared.config import load_all_stages, load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
+from environments.triceratops_horridus.anatomical.env import TriceratopsHorridusAnatomicalEnv
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
@@ -29,6 +30,7 @@ ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
+TRICERATOPS_HORRIDUS_ANATOMICAL = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 #: Models these tables leave out on purpose (review M4): the two Compsognathus models share one reward of their own
@@ -45,6 +47,7 @@ MODEL_ENVS = [
         (TyrannosaurusRexAnatomicalEnv, TYRANNOSAURUS_REX),
         (BrachiosaurusAltithoraxAnatomicalEnv, BRACHIOSAURUS_ALTITHORAX),
         (DibothrosuchusElaphrosAnatomicalEnv, DIBOTHROSUCHUS_ELAPHROS),
+        (TriceratopsHorridusAnatomicalEnv, TRICERATOPS_HORRIDUS_ANATOMICAL),
         (TriceratopsHorridusRobotEnv, TRICERATOPS_HORRIDUS_ROBOT),
     )
 ]
@@ -65,6 +68,7 @@ SPECIES_DIMS = {
     TYRANNOSAURUS_REX: {"obs": 59, "act": 15},
     BRACHIOSAURUS_ALTITHORAX: {"obs": 81, "act": 30},
     DIBOTHROSUCHUS_ELAPHROS: {"obs": 75, "act": 27},
+    TRICERATOPS_HORRIDUS_ANATOMICAL: {"obs": 71, "act": 26},
     # The 60 cm robot (plant_versions note 25): quadrupedal-heading-free/v1 on 20 hinges, 12 servos.
     TRICERATOPS_HORRIDUS_ROBOT: {"obs": 59, "act": 12},
 }
@@ -129,6 +133,7 @@ SPECIES_REWARD_KEYS = {
         "reward_idle",
         "reward_total",
     ],
+    # Both embodiments use the same species-level reward terms.
     # The species' one chain (no course, no arrival bonus: decision D50).
     TRICERATOPS_HORRIDUS_ROBOT: [
         "reward_alive",
@@ -146,6 +151,7 @@ SPECIES_REWARD_KEYS = {
         "reward_total",
     ],
 }
+SPECIES_REWARD_KEYS[TRICERATOPS_HORRIDUS_ANATOMICAL] = SPECIES_REWARD_KEYS[TRICERATOPS_HORRIDUS_ROBOT]
 
 
 _TABLES = {
@@ -177,6 +183,7 @@ class TestGymnasiumRegistration:
             "MesozoicLabs/TyrannosaurusRex-Anatomical-v0",
             "MesozoicLabs/BrachiosaurusAltithorax-Anatomical-v0",
             "MesozoicLabs/DibothrosuchusElaphros-Anatomical-v0",
+            "MesozoicLabs/TriceratopsHorridus-Anatomical-v0",
             "MesozoicLabs/TriceratopsHorridus-Robot-v0",
         ],
     )

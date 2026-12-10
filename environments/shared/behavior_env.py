@@ -30,6 +30,7 @@ from environments.shared.terrain import (
     apply_terrain,
     build_terrain_model,
     generate_terrain,
+    terrain_floor_id,
 )
 from environments.shared.terrain_sampling import (
     TerrainSamplerConfig,
@@ -230,7 +231,7 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
                 a, b = getattr(parent, name), getattr(child, name)
                 if isinstance(a, np.ndarray) and not np.array_equal(a, b):
                     raise ValueError(f"Terrain changed animal field {name}")
-        floor = mujoco.mj_name2id(parent, mujoco.mjtObj.mjOBJ_GEOM, "floor")
+        floor = terrain_floor_id(parent)
         animal = np.arange(parent.ngeom) != floor
         for name in dir(parent):
             if name.startswith("geom_"):

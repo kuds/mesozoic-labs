@@ -88,6 +88,7 @@ from environments.shared.config import load_stage_config
 from environments.shared.curriculum.stance_heading_gate import HEADING_GRID_DEG
 from environments.shared.model_id import ModelId
 from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw
+from environments.triceratops_horridus.anatomical.env import TriceratopsHorridusAnatomicalEnv
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
@@ -104,6 +105,7 @@ HEADING_FREE_ENVS = {
     ModelId("compsognathus_longipes", "robot"): CompsognathusLongipesRobotEnv,
     ModelId("brachiosaurus_altithorax", "anatomical"): BrachiosaurusAltithoraxAnatomicalEnv,
     ModelId("dibothrosuchus_elaphros", "anatomical"): DibothrosuchusElaphrosAnatomicalEnv,
+    ModelId("triceratops_horridus", "anatomical"): TriceratopsHorridusAnatomicalEnv,
     ModelId("triceratops_horridus", "robot"): TriceratopsHorridusRobotEnv,
 }
 #: The certificate's heading grid, in degrees (``whole_scene_yaw/v1``, D-D32).

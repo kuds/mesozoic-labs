@@ -124,6 +124,7 @@ from environments.shared.task_fingerprint import (
     stage_task_fingerprint,
 )
 from environments.shared.tests import reset_golden
+from environments.triceratops_horridus.anatomical.env import TriceratopsHorridusAnatomicalEnv
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
@@ -141,6 +142,7 @@ MODEL_ENVS = [
         (DibothrosuchusElaphrosAnatomicalEnv, ModelId("dibothrosuchus_elaphros", "anatomical")),
         (CompsognathusLongipesAnatomicalEnv, COMPSOGNATHUS_LONGIPES),
         (CompsognathusLongipesRobotEnv, COMPSOGNATHUS_LONGIPES_ROBOT),
+        (TriceratopsHorridusAnatomicalEnv, ModelId("triceratops_horridus", "anatomical")),
         (TriceratopsHorridusRobotEnv, ModelId("triceratops_horridus", "robot")),
     )
 ]

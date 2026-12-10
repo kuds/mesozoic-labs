@@ -39,6 +39,7 @@ BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+TRICERATOPS_HORRIDUS_ANATOMICAL = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 
 MODEL_IDS = (
@@ -49,6 +50,7 @@ MODEL_IDS = (
     DIBOTHROSUCHUS_ELAPHROS,
     COMPSOGNATHUS_LONGIPES,
     COMPSOGNATHUS_LONGIPES_ROBOT,
+    TRICERATOPS_HORRIDUS_ANATOMICAL,
     TRICERATOPS_HORRIDUS_ROBOT,
 )
 SPEEDS = {
@@ -59,6 +61,7 @@ SPEEDS = {
     COMPSOGNATHUS_LONGIPES: 0.08,
     COMPSOGNATHUS_LONGIPES_ROBOT: 0.04,
     TYRANNOSAURUS_REX: 1.05,
+    TRICERATOPS_HORRIDUS_ANATOMICAL: 0.26,
     TRICERATOPS_HORRIDUS_ROBOT: 0.15,
 }
 RECIPES = Path(__file__).resolve().parents[3] / "configs"

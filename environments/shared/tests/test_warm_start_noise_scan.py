@@ -41,6 +41,7 @@ ALL_MODELS = (
     ModelId("brachiosaurus_altithorax", "anatomical"),
     ModelId("dibothrosuchus_elaphros", "anatomical"),
     ModelId("allosaurus_fragilis", "anatomical"),
+    ModelId("triceratops_horridus", "anatomical"),
     ModelId("triceratops_horridus", "robot"),
 )
 #: Walking pilot 3's parent: its largest learned log_std (tail_1_yaw) and its smallest (a knee).

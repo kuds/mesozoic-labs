@@ -1,30 +1,46 @@
 # Triceratops horridus
 
-The 60 cm Triceratops robot in simulation: a four-legged walking robot about 60 cm tall at the frill, 1.2 m long and
-12.75 kg, with twelve position-servo leg drives (a roll, a pitch and a knee flexion drive per leg), a passive spring
-ankle and a capsule sole on each foot, and a head and tail held by springs. It is the robot model of the species;
-there is no anatomical model of *Triceratops horridus* in the manifest (the adult reference study in
-[`examples/triceratops_horridus`](../../examples/triceratops_horridus) stays outside it). The model is the design the
-robot's build adopted (its decision D41), derived from the build's own MuJoCo model by a script, never copied
-(decisions D32, D36). The design's adoption orders nothing: see
-[`docs/hardware/README.md`](../../docs/hardware/README.md).
+Two Triceratops models train through Gymnasium. The anatomical environment uses the 5,936 kg adult from the
+[specimen and locomotion review](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md).
+Its 26 motors apply joint torques. The 12.75 kg robot stands 60 cm tall at the frill and uses twelve
+leg servos, passive ankles and rounded capsule soles. The robot model derives from the adopted hardware design.
+[Build history](../../docs/hardware/README.md)
 
 ## Models
 
-| | Robot |
-|---|---|
-| Species / embodiment | `triceratops_horridus` / `robot` |
-| Gymnasium ID | `MesozoicLabs/TriceratopsHorridus-Robot-v0` |
-| Environment | [`TriceratopsHorridusRobotEnv`](robot/env.py) |
-| MuJoCo model | [`triceratops_horridus_robot.xml`](robot/assets/triceratops_horridus_robot.xml) |
-| Stage configs | [`configs/triceratops_horridus/robot/stages.toml`](../../configs/triceratops_horridus/robot/stages.toml) |
-| Catalog entry | [Triceratops horridus (Robot)](../../docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
-| Model page | [mesozoiclabs.com/docs/models/triceratops_horridus/robot](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
+| | Anatomical | Robot |
+|---|---|---|
+| Species / embodiment | `triceratops_horridus` / `anatomical` | `triceratops_horridus` / `robot` |
+| Gymnasium ID | `MesozoicLabs/TriceratopsHorridus-Anatomical-v0` | `MesozoicLabs/TriceratopsHorridus-Robot-v0` |
+| Environment | [`TriceratopsHorridusAnatomicalEnv`](anatomical/env.py) | [`TriceratopsHorridusRobotEnv`](robot/env.py) |
+| MuJoCo model | [`triceratops_horridus_anatomical.xml`](anatomical/assets/triceratops_horridus_anatomical.xml) | [`triceratops_horridus_robot.xml`](robot/assets/triceratops_horridus_robot.xml) |
+| Stage configs | [`configs/triceratops_horridus/anatomical/stages.toml`](../../configs/triceratops_horridus/anatomical/stages.toml) | [`configs/triceratops_horridus/robot/stages.toml`](../../configs/triceratops_horridus/robot/stages.toml) |
+| Catalog entry | [Triceratops horridus (Anatomical)](../../docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) | [Triceratops horridus (Robot)](../../docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
+| Model page | [mesozoiclabs.com/docs/models/triceratops_horridus/anatomical](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) | [mesozoiclabs.com/docs/models/triceratops_horridus/robot](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
 
 Dimensions, stage budgets, gates and published results are generated in the catalog entry; this page does not repeat
 them.
 
-## The model and where it comes from
+## Adult training
+
+In the [SB3 notebook](../../notebooks/sb3_training.ipynb), choose `SPECIES = "triceratops_horridus"`,
+`EMBODIMENT = "anatomical"` and `BEHAVIOR = "stance"`. A later walk session can reuse a certified stance.
+The CLI selects the same adult explicitly.
+
+```bash
+python -m environments.shared.train --species triceratops_horridus --embodiment anatomical train --stage 1 --algorithm ppo
+```
+
+A CPU notebook check trained the adult stance with one environment and seed 42. With
+`RUN_KIND = "screen"`, the manual stance node ran 4,096 steps under PPO and 11,024 under SAC.
+Both saved policies reloaded with their matched observation normalization. On the 40-seed
+stance panel, the selected PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed
+upright for ten seconds in all 40, but moved too far to pass any. The adult also passed the
+panel with zero torque. The short runs verify the training path and measure stance only.
+
+The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
+
+## Robot derivation
 
 - **Source.** The build's model `hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml` at
   build commit f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd (option C of the build's D2, the capsule sole of D19 and the
@@ -65,7 +81,7 @@ pytest environments/triceratops_horridus/tests
 
 ## Training
 
-Every model trains from the repository root through one command:
+To train the 60 cm robot, run the following command from the repository root.
 
 ```bash
 python -m environments.shared.train --species triceratops_horridus --embodiment robot curriculum --algorithm ppo

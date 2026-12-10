@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The [SB3 training notebook](notebooks/sb3_training.ipynb) can train the full-size
+  `triceratops_horridus/anatomical` model using its 26 torque motors. The adult and 60 cm robot
+  have separate stance and walk configurations and checkpoint identities.
+
+- The [adult Triceratops review](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) compares the skull,
+  limbs and skin with identified specimens. Matched views and a continuous stand-to-walk replay accompany
+  the sustained stance, randomized starts, level walk and steering trials.
+
 - The [Dibothrosuchus review](docs/reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md) compares the model with the
   referred Yunnan skeleton, corrects the skull width, frontal ridges and cervical armor, and follows the neck and tail through
   a continuous stand-to-walk replay. Matched renders, measured foot contacts and separate speed and steering

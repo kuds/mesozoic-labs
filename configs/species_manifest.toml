@@ -384,6 +384,36 @@ definition = "The walk checkpoint clears the command_tracking/v1 gate (walk prof
 display_order = 7
 display_name = "Triceratops horridus"
 
+[species.triceratops_horridus.embodiments.anatomical]
+tagline = "Full-size three-horned herbivore"
+gait = "Quadrupedal"
+specialty = "Weight-bearing stance and commanded walking"
+env_entrypoint = "environments.triceratops_horridus.anatomical.env:TriceratopsHorridusAnatomicalEnv"
+model_path = "environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml"
+training_backends = ["stable-baselines3"]
+training_notebooks = ["sb3_training"]
+result_summary_paths = []
+
+[[species.triceratops_horridus.embodiments.anatomical.success_metrics]]
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Walk command tracking (command_tracking/v1)"
+definition = "The command_tracking/v1 gate evaluates 0.13–0.26 m/s forward cruise commands within 0.26 rad of spawn heading, and about 15% of its episodes are stand episodes (D-D62). A checkpoint must meet the configured cruise survival, heading and speed tracking, quadrupedal footfall and stand-hold bounds. Results are exported to summary.json from the admitted command_tracking_report.json."
+
+[[species.triceratops_horridus.embodiments.anatomical.deliverable_metrics]]
+deliverable = "stance"
+backends = ["stable-baselines3"]
+key = "stance_quality"
+label = "Grounded stance quality (stance_quality/v2)"
+definition = "The stance_quality/v2 gate checks the stance checkpoint for sustained floor contact and load sharing across all four limbs, drift and actuator saturation. At least 95% of the evaluation episodes must reach the 10-second horizon, alongside the configured evaluation reward floor."
+
+[[species.triceratops_horridus.embodiments.anatomical.deliverable_metrics]]
+deliverable = "walk"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Walk command tracking (command_tracking/v1)"
+definition = "The command_tracking/v1 gate evaluates 0.13–0.26 m/s forward cruise commands within 0.26 rad of spawn heading, and about 15% of its episodes are stand episodes (D-D62). A checkpoint must meet the configured cruise survival, heading and speed tracking, quadrupedal footfall and stand-hold bounds. Results are exported to summary.json from the admitted command_tracking_report.json."
+
 [species.triceratops_horridus.embodiments.robot]
 tagline = "Twelve-Servo 60 cm Quadruped Prototype"
 gait = "Quadrupedal"
