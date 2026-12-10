@@ -574,8 +574,9 @@ class TestCalibrationPins:
     episode on 3042-3057 and arm A's 2M holds (A s44, A s43) at 331 and 442;
     an archive cannot be loaded here, so a hold of the left ankle 3 deg
     toe-ward stands for them: arm A's side (its left ankle lower, its right
-    pad unloading; the hold leaves the right pad a median 0.071 of its foot's
-    load against the left's 0.281), at about arm A's largest commanded split
+    pad unloading; after step 200 the hold leaves the right pad a median 0.071
+    of its foot's load against the left's 0.281, each episode's median
+    averaged over the seeds), at about arm A's largest commanded split
     from 1M to 2M (3.30 and 2.94 deg, A s43 and A s44).  On these seeds the
     statue pays 17.9 per episode (largest 52.5) and the hold 334.0 (least
     290.9), each episode reaching the horizon.  Both ankles held 2 deg

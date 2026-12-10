@@ -706,8 +706,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         The averages carry from step to step, so they run on every step of an
         episode while either pays it, not only on the steps that charge it.  A
         stand block holds its weights at a live zero command only, written over
-        the attributes for the step (decision D-D62), so inside a stop
-        ``pad_load_weight`` reads the block's weight.  ``_pad_load_on`` holds the
+        the attributes for the step (decision D-D62), so inside a stop whose
+        block names it ``pad_load_weight`` reads the block's weight.  ``_pad_load_on`` holds the
         answer instead: fixed at construction from the ``[env]`` weight and the
         stand block's, and turned on for the env's life by a weight above 0 set
         through :meth:`set_reward_weight` (a reward ramp).  A weight written over

@@ -5,12 +5,12 @@ arm C code existed.
 
 **Status:** agreed. On 2026-12-10 the maintainer settled all fifteen decisions in part 10 as this plan recommended,
 except that calibration steps C2 and C5 run in a cloud session the maintainer authorized to load their archives (item
-15). Telemetry T1-T6 is built. T1-T4 and T6 passed the identity check, and T5, the offline fall-trace tool, its own
-test (part 7; part 8, steps 1, 3 and 4). The pad-load term is built, with T7, and off on every committed stage. With
-it off, training is unchanged and the digests hold (part 3; part 8, steps 2 and 3). No screen seed has trained. The plan's rules go into arm C's launch commits
-as a new §5 subsection, "Arm C", which fixes the base, the change and the whole screen before any seed trains (§5, For
-arm C; §6). § numbers name the sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names
-this plan's.
+15). Telemetry T1-T6 is built. T1-T4 and T6 passed the identity check, and T5, the offline fall-trace tool, its own test
+(part 7; part 8, steps 1, 3 and 4). The pad-load term is built, with T7, and off on every committed stage. With it off,
+training is unchanged and the digests hold (part 3; part 8, steps 2 and 3). No screen seed has trained. The plan's rules
+go into arm C's launch commits as a new §5 subsection, "Arm C", which fixes the base, the change and the whole screen
+before any seed trains (§5, For arm C; §6). § numbers name the sections of
+`docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names this plan's.
 
 ## 1. Status and what this plan is
 
@@ -223,7 +223,8 @@ The calibration pins hold the statue under 60 and the left-ankle hold over 250, 
 sandbox (part 10, item 15), so the left-ankle hold stands in for the A s44-like hold:
 
 - It is arm A's side: arm A's left ankle went lower and its right pad unloaded. On 3042-3049 the hold leaves the right
-  pad a median 0.071 of its foot's load after step 200, and the left 0.281. The right-ankle hold is its mirror image.
+  pad a median 0.071 of its foot's load after step 200, and the left 0.281 (each episode's median of the term's share,
+  averaged over the eight seeds). The right-ankle hold is its mirror image.
 - 3° is about arm A's largest commanded ankle split from 1M to 2M (3.30° and 2.94°, A s43 and A s44).
 
 Off, the term changes nothing:
@@ -1031,8 +1032,9 @@ Not covered:
   resume in place or without an evaluation record; and from an older checkpoint, any resume but arm A's in place and
   arm B's into a fresh directory with an evaluation record.
 
-**With step 2 (2026-12-10).** Four of the pairs were trained again with the term off, at 7771f5af's code, against the
-62397966 runs above:
+**With step 2 (2026-12-10).** Four of the pairs were trained again with the term off, against the 62397966 runs
+above. They ran from worktrees at cf89d0d6 carrying 7771f5af's changes uncommitted: all of them but its new test file,
+`test_pad_load.py`, which training does not import. So each run's `stage_config.json` records cf89d0d6. The pairs:
 
 - arm B's 8,192 and 106,496 steps;
 - arm A's 8,192;
@@ -1054,9 +1056,9 @@ at 165bad68 took 15.
 - At L_C, the same tests with arm C's task in place of 04770e4f. The walk's stand-block weight check also finds
   `pad_load_weight` different, 0.0 against 1.2, since `_is_weight` treats `*_weight` names as stand weights. This was
   checked under arm A's stance with the weight at 1.2. None of the term's other five keys differs; arm A's
-  `leg_home_pose` keys differ beside it. The check stops at its first difference in constructor order, so it reports
-  `leg_home_pose_weight` first. If the walk's stand block takes the weight, its averages run on every step of the walk
-  (part 3).
+  `leg_home_pose` keys differ beside it. The check stops at its first difference in constructor order, so until
+  `leg_home_pose_weight` matches it reports only that. If the walk's stand block takes the weight, its averages run on
+  every step of the walk (part 3).
 
 The landing PR decides whether the walk takes the stance's settings or lists the difference.
 
