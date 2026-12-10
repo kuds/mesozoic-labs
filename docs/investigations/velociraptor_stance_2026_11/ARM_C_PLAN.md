@@ -6,9 +6,10 @@ arm C code exists.
 **Status:** agreed. On 2026-12-10 the maintainer settled all fifteen decisions in part 10 as this plan recommended,
 except that calibration steps C2 and C5 run in a cloud session the maintainer authorized to load their archives (item
 15). Telemetry T1-T6 is built. T1-T4 and T6 passed the identity check, and T5, the offline fall-trace tool, its own
-test (part 7; part 8, steps 1, 3 and 4). No screen seed has trained. The plan's rules go into arm C's launch commits as a new §5 subsection, "Arm C", which fixes the base, the
-change and the whole screen before any seed trains (§5, For arm C; §6). § numbers name the sections of
-`docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names this plan's.
+test (part 7; part 8, steps 1, 3 and 4). No screen seed has trained. The plan's rules go into arm C's launch commits
+as a new §5 subsection, "Arm C", which fixes the base, the change and the whole screen before any seed trains (§5, For
+arm C; §6). § numbers name the sections of `docs/investigations/VELOCIRAPTOR_STANCE_DRIFT_2026_11.md`; "part N" names
+this plan's.
 
 ## 1. Status and what this plan is
 
@@ -655,7 +656,7 @@ What the raptor logged before step 1 (the line numbers here and in the table are
 | T7 | `term_pad_load` | `diagnostics.py`, `visualization.py` (with the term) | the term's charge per evaluation | reported (arm C) | 1 line each |
 
 **Built (part 8, step 1, 2026-12-10).** T1-T6 are in, report only, and the digests are unchanged. Step 3's identity
-check passed: seed 43 trains bit for bit as before, from scratch and across a resume (part 8). c360d451 and b0a9ee1d
+check passed: seed 43 trains bit for bit as before, from scratch and across resumes (part 8). c360d451 and b0a9ee1d
 are review fixes to T1-T3. What each item added, and where it differs from its row:
 
 - **T1** (6cfb1aee). `TouchLayout.from_morphology` takes a foot without a sole. The raptor's pad sensor is
@@ -752,7 +753,7 @@ Efforts are estimates.
 |---|---|---|
 | 1 | Telemetry T1-T6 and their tests (`test_eval_diagnostics` telemetry rows, the rollout ledger's column tests, the probe bank's tests). Built (part 7) | 2-2.5 days |
 | 2 | The pad-load term and its tests | 1.5-2 days |
-| 3 | Identity and digests (below). Passed 2026-12-10 | 0.5 day; about an hour of four-core CPU with the resume pair |
+| 3 | Identity and digests (below). Passed 2026-12-10 | 0.5 day; about 1.7 hours of four-core CPU with the resumes |
 | 4 | Commit the fall-trace tool (T5), with a test that its existing fields do not change. Built with step 1 (8f3b4590) | 0.5 day |
 | 5 | Calibration in a sandbox: C1, C3 and C4, and the statue references (no archive) | 0.5-1 day; 1-2 hours of CPU |
 | 6 | Calibration in the authorized session: C2 and C5, which load archives (part 10, item 15); then the sizing rule | about half a day |
@@ -787,33 +788,50 @@ timing, this takes about 20 minutes. Each pair must give:
 If anything differs, the item that moved it leaves the launch commits.
 
 **Result (2026-12-10): passed.** It ran at 79db695a, the last commit of step 1 that changes code; the commits after it
-change only tests, docs and the harness beside this plan. L_B″ does not exist yet, so the check is repeated there if L_B″ carries code beyond
-79db695a. The harness is in this directory:
+change only tests, docs and the harness beside this plan. L_B″ does not exist yet, so the check is repeated there if
+L_B″ carries code beyond 79db695a. The harness is in this directory:
 
 - `identity_train.py` trains seed 43 on a named checkout.
 - `identity_compare.py` compares two runs.
 
-A same-stage resume was added to the three runs above. It trains 8,192 steps with a periodic checkpoint, then, in a
-second process, resumes in place for 8,192 more. That exercises T4's resume entry and session history, and T6's probe
-resume with an unchanged bank.
+Same-stage resumes were added to the three runs above. In each, a first session trains 8,192 steps and writes a
+periodic checkpoint there, and a second process resumes from it for 8,192 more:
+
+- **in place**, arm B, with an evaluation record;
+- **into a fresh directory**, as the CLI's default resume does: arm A with an evaluation record, and arm B with none,
+  its first session having never evaluated (79db695a's branch);
+- **across the versions**: the new code resumes the old code's first arm A session into a fresh directory, so the probe
+  file it continues was written before T6 (a2652757's branch). Its reference is the old code resuming the same
+  session.
+
+Together they exercise T4's resume entry and session history, and T6's probe resume with the same bank and with a
+bank from before T6.
 
 How it ran:
 
 - **Threads.** Every process ran on one torch and OpenMP thread. The thread count changes the weights: the same seed
   on the old code at four threads gave other weights. So both sides of a pair must run at the same count.
-- **Arm A's pair** trained from worktrees carrying 40379991's `stance.toml`.
-- **Time.** The six fresh runs took 23-28 minutes at once on four cores, and the resume pair 33 minutes. Most of it is
-  the handoff choice at the end of each session.
+- **Arm A's runs** trained from worktrees carrying 40379991's `stance.toml`.
+- **Time.** On four cores, the six fresh runs took 23-28 minutes at once and the in-place resume pair 33 minutes. The
+  fresh-directory runs took 18 minutes for their first sessions and 23 for the five second sessions at once. Most of
+  it is the handoff choice at the end of each session.
 
 | Pair | Algorithm, recipe | Policy | Optimizer | VecNormalize |
 |---|---|---|---|---|
 | 8,192 steps, arm B | `MirrorKLPPO`, 08ac74b7 | 8cdf0d05 | b0975feb | bc68c8b6 |
 | 106,496 steps, arm B (13 updates) | `MirrorKLPPO`, 08ac74b7 | 46c2c571 | 278999e7 | f60a315c |
 | 8,192 steps, arm A | `PPO`, 752fd4bd | 78a41b6f | d50b0c6d | 9269add2 |
-| 8,192 + 8,192 steps resumed, arm B | `MirrorKLPPO`, 08ac74b7 | 6db7b630 | 2e2dd950 | 6d3db654 |
+| 8,192 + 8,192 steps resumed in place, arm B | `MirrorKLPPO`, 08ac74b7 | 6db7b630 | 2e2dd950 | 6d3db654 |
+| 8,192 + 8,192 steps resumed into a fresh directory, arm A | `PPO`, 752fd4bd | 85919816 | 505f7ed2 | 233a166e |
+| the same, the new code resuming the old code's first session | `PPO`, 752fd4bd | 85919816 | 505f7ed2 | 233a166e |
+| 8,192 steps without an evaluation + 8,192 resumed into a fresh directory, arm B | `MirrorKLPPO`, 08ac74b7 | 6db7b630 | 2e2dd950 | 6d3db654 |
 
-In each pair, every field the old code writes is identical apart from the wall-clock, address and provenance fields
-listed below, and the new code only adds fields:
+The fresh-directory resumes' first sessions also gave the 8,192-step digests of their arm, so neither the periodic
+checkpoint nor the evaluation moves the weights. For the same reason, arm B's two resumes end on the same digests.
+
+In each of the nine comparisons, the four pairs above it and each resume's two sessions, every field the old code
+writes is identical apart from the wall-clock, address and provenance fields listed below, and the new code only adds
+fields:
 
 - **Weights and statistics.** The final digests match. So do each saved zip's policy, optimizer and
   `pytorch_variables` members, and the VecNormalize sidecars byte for byte.
@@ -831,30 +849,42 @@ The differences that remain are ones a rerun of the same code shows. `identity_c
 - each episode's elapsed `t` in `ep_info_buffer` (its return and length are identical);
 - memory addresses in the reprs SB3 keeps beside a pickled class;
 - the zips' member write times. With the fields above, they change the zips' file hashes in `handoff_choice.json`
-  and in a resume's `stage_config.json`. Each such hash was checked to be the hash of the same zip in its own run;
+  and in a resume's `stage_config.json`. Each such hash was checked to be the hash of the same zip in its own run, or,
+  for a resume into a fresh directory, in the run it resumed from;
 - the clock fields of `progress.json`;
 - `git_commit`, `duration_seconds` and `resumed_at` in `stage_config.json`, a resume's entry included;
 - `bank_build_seconds`;
 - the UTC time in the name of an in-place resume's `diagnostics.prior_<UTC>.npz` copy (the two copies are compared);
-- the run directories' names in paths, which the comparer replaces before comparing.
+- the names of the run directories, and of the runs a fresh-directory resume resumed from, in paths. The comparer
+  replaces them before comparing.
 
 The additions are part 7's. A fresh run gains 52 fields: 15 columns of `train_episodes.csv`, 14 of
 `eval_episodes.csv`, 16 keys of `gate_progress.npz`, `bank_ankle_side`, five keys of `progress.json` and
-`run.hardware`. Ten probe arrays also gain the four new rows, so `identity_compare.py` lists 62 additions. A resume
-entry adds its own `hardware`.
+`run.hardware`. Ten probe arrays also gain the four new rows, so `identity_compare.py` lists 62 additions. A session
+that never evaluates writes no evaluation ledger or gate file, so it gains 22 fields (32 additions). An in-place
+resume's entry adds its own `hardware`.
 
 Other checks:
 
-- **Resume.** On the new code, the resume kept both probe updates and wrote a two-session `sessions` history.
+- **Resumes, on the new code.**
+  - In place, and into a fresh directory with an evaluation record, the resume kept both probe updates, and the
+    ledgers, evaluation record, diagnostics and gate file continue from the first session. It wrote a two-session
+    `sessions` history.
+  - With no evaluation record, the session history still continues from the interrupted directory's `progress.json`
+    (two sessions). The other records start again in the fresh directory, on both codes: the probe holds update
+    16,384 alone, and the ledgers this session's rows. That is 62397966's behaviour, unchanged.
+  - Across the versions, the old file's ten rows at update 8,192 are kept, NaN at the four new rows, and its session
+    joins the history with no start or device (a file from before the history).
 - **Digest snapshot.** It printed the same 753 lines, with no error, at 62397966 and at 2de686fa (task 04770e4f).
   Under arm A's `stance.toml` it printed the same 753 lines at 62397966 and at 79db695a, with arm A's critic-off
   recipe 637ec12d in place of 18fa72a2. The snapshot prints the critic-off recipes; the critic-phase recipes 08ac74b7
   and 752fd4bd are the runs' `stage_config.json` (the table).
 - **Independent checks.**
-  - A separate re-comparison, written without this harness, found no other difference on the three fresh pairs and the
-    resume pair. On the resume pair it also flags the resume's checkpoint hashes, `resumed_at`, commit, copy name and
-    `steps_per_s`, which its rules for a fresh run do not cover. Each was checked by hand: the hashes are each run's
-    own `stage1_8192_steps.zip`, the two copies are identical bit for bit, and `steps_per_s` is 8,192 over the
+  - A separate re-comparison, written without this harness, found no other difference in any of the nine. On the
+    resumes it also flags what its rules for a fresh run do not cover: the checkpoint hashes, `resumed_at`, the
+    commit, the copy's name, the parent run's name in `run.load_path` and the log, and `steps_per_s`. Each was
+    checked by hand. The hashes are the `stage1_8192_steps.zip` each side resumed from, the two copies are identical
+    bit for bit, the logs are identical once the run names are replaced, and `steps_per_s` is 8,192 over the
     session's wall clock.
   - An audit of `compare_id.py`, this harness's predecessor, on the three fresh pairs found that its blind spots hid
     nothing.
@@ -867,9 +897,7 @@ Not covered:
 - TensorBoard, the post-training panels and the hyperparameter metrics, which these runs turn off;
 - a GPU;
 - more than two evaluations in one run;
-- a resume into a fresh directory, a resume with no evaluation record (79db695a's branch), and a resume of a probe
-  file written before T6 (a2652757's branch);
-- a resume of arm A.
+- each resume variant on the other arm.
 
 **Tests that fail by design.** They are not read by training.
 
