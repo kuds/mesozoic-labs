@@ -124,18 +124,18 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
   },
   dibothrosuchus_elaphros: {
     classification: 'Early Jurassic · Crocodylomorph',
-    title: 'A high walk on four limbs',
-    anatomy: 'Long hind limbs and a slender neck give this small crocodile relative its distinctive posture. Its four feet support the body from underneath while the tail stays above the ground.',
-    alt: 'Slender, four-legged Dibothrosuchus model with an elongated snout and segmented tail',
-    detailLabel: 'Hind limbs', detail: 'Longer than forelimbs',
+    title: 'How a terrestrial crocodylomorph stood',
+    anatomy: 'The forelimb bones of the Yunnan skeleton set the scale. In the model the hip sits higher than the shoulder, and all four feet support the body with the belly and tail clear of the ground.',
+    alt: 'Slender, four-legged Dibothrosuchus model with a broad skull behind a tapering muzzle and a long tail',
+    detailLabel: 'Forearm length', detail: '97.5 mm radius',
     studies: {
       stance: {title: 'Stand tall', description: 'The foot pads hold the body above the ground as the animal maintains its erect stance.'},
       locomotion: {
         title: 'Trace a four-beat walk',
-        description: 'The left hindfoot lands first, followed by the left forefoot, right hindfoot and right forefoot. The replay shows when each foot presses on the floor. The separate training task asks for coordination in diagonal pairs.',
+        description: 'Once walking steadily, the model touches down in a repeating sequence of left hindfoot, left forefoot, right hindfoot and right forefoot. The replay shows when each foot presses on the floor. This sequence comes from the scripted controller.',
         referenceRecording: {
           path: '/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4',
-          caption: 'Scripted reference walk · Level ground · Measured foot contacts',
+          caption: 'Scripted stand to walk · Level ground · Measured foot contacts',
           controllerPath: 'environments/dibothrosuchus_elaphros/scripts/reference_walk.py',
         },
       },

@@ -22,19 +22,23 @@ them.
 
 ## Anatomical review
 
-- **Proportions.** The humerus and radius match measurements of the specimen IVPP V7907, and the skull matches a
-  published cranial length. The snout-to-tail span is close to the published whole-animal estimate; the tail is
-  reconstructed.
+- **Scale and carriage.** At the standing keyframe the hip joint sits 292 mm above the floor and the shoulder
+  joint 242 mm. The elbows point back, the hind knees point forward, and the feet stand beneath the girdles.
+  The 164 mm skull and 112.5/97.5 mm upper arm and forearm agree with IVPP V7907. The revised head is
+  98 mm wide, compared with 97 mm across the fossil quadrate condyles. The hip-to-knee
+  spacing is 119 mm. Published scaling from the skull or humerus gives a longer estimated femur (154–167 mm).
+  The 1.296 m snout-to-tail landmark span includes a reconstructed tail. Neither the joint heights nor the
+  8.63 kg simulation mass has comparable specimen support.
 - **Joints.** A free trunk carries position servos at neck pitch, neck yaw and head pitch; at each leg's hip pitch,
   hip roll, elbow or knee, wrist or ankle, and toe; and at the first three tail segments. The last tail joint is a
-  passive spring. The elbows sit behind the shoulders and the hind knees ahead of the hips, so each joint folds in its
-  anatomical direction.
+  passive spring.
 - **Feet.** Each forefoot has four compact digital rays on one toe hinge beside a small central sole, and the fossil
   hand supports the absence of a fifth digit. Each hindfoot has four supporting rays and a small, raised fifth ray,
   arranged by comparison with *Terrestrisuchus*. The sole and each digital ray are separate floor contacts, and one
   touch sensor per foot feeds the observation.
 - **Head and surface.** A tapered trunk and tail, a distinct lower jaw, lateral eyes and nares, low frontal ridges and
-  paired dorsal osteoderms give the surface recognizable landmarks. The fixed snout contact box the snap used was
+  cervical osteoderms follow the referred skeleton. The neck and tail have a continuous deforming surface.
+  Trunk depth, skin color, gloss and the rearward extent of the armor are reconstructions. The fixed snout contact box the snap used was
   removed with the prey in physics r4 (decision D-D59); the snout-tip site stays for the snout-prop termination.
 - **Known limits.** The incomplete hindlimb leaves the hindfoot's dimensions uncertain. The walk's footfall sequence,
   cadence, tail carriage and toe-off timing are assumptions; living crocodylians use several footfall patterns. The
@@ -54,6 +58,7 @@ freely moving body. Run it from the repository root:
 ```bash
 python -m environments.dibothrosuchus_elaphros.scripts.reference_walk
 python -m environments.dibothrosuchus_elaphros.scripts.reference_walk --strides 36 --seed 3 --reset-noise 0.05
+python -m environments.dibothrosuchus_elaphros.scripts.measure_anatomy
 ```
 
 By default the walk runs nine strides from a neutral start and measures the six after startup. It prints a JSON
@@ -64,8 +69,7 @@ slip, and the motion of the trunk, snout and tail tip. `--strides` sets the tota
 
 [`tests/test_reference_walk.py`](tests/test_reference_walk.py) checks the walk,
 [`tests/test_com_stance_quality.py`](tests/test_com_stance_quality.py) checks standing balance, and the
-[walking replay](../../website/static/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4) shows the default
-run with its measured contacts.
+[walking replay](../../website/static/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4) shows the transition from a sustained hold to walking in one continuous episode, with foot contacts measured from floor forces.
 
 ## Run the model
 

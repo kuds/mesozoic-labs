@@ -1,0 +1,673 @@
+{
+  "stand": {
+    "seed": 0,
+    "duration_s": 30.0,
+    "reset_noise_scale": 0.0,
+    "held_last_second": true,
+    "settled_from_s": 0.26,
+    "max_planar_drift_m": 0.0037516525970373573,
+    "final_torso_height_m": 0.3129362987890783,
+    "final_tail_tip_height_m": 0.23769978414369214,
+    "final_snout_tip_height_m": 0.30576580028082534,
+    "max_abs_pitch_roll_deg": [
+      0.09169951988345099,
+      2.4597793174411467e-15
+    ],
+    "nonleg_peak_load_n": 0.0,
+    "final_foot_forces_n": {
+      "fr": 11.146406463579506,
+      "fl": 11.146406463579515,
+      "rr": 31.183743536513322,
+      "rl": 31.183743536513322
+    }
+  },
+  "randomized_stands": [
+    {
+      "seed": 0,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.44,
+      "max_planar_drift_m": 0.005513915995504914,
+      "final_torso_height_m": 0.3129364444260338,
+      "final_tail_tip_height_m": 0.23769477699594835,
+      "final_snout_tip_height_m": 0.3057691937302679,
+      "max_abs_pitch_roll_deg": [
+        0.22246051998934688,
+        0.6887107234511081
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.145535179898923,
+        "fl": 11.142651378693298,
+        "rr": 31.180320910202045,
+        "rl": 31.191792475783096
+      }
+    },
+    {
+      "seed": 1,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.63,
+      "max_planar_drift_m": 0.01457225967173647,
+      "final_torso_height_m": 0.312937326359297,
+      "final_tail_tip_height_m": 0.23767861194783543,
+      "final_snout_tip_height_m": 0.30578081331789675,
+      "max_abs_pitch_roll_deg": [
+        0.3977311806220283,
+        0.389450489748511
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.132404749863928,
+        "fl": 11.101041006110677,
+        "rr": 31.173936196132548,
+        "rl": 31.25291801633487
+      }
+    },
+    {
+      "seed": 2,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.53,
+      "max_planar_drift_m": 0.013566878144277648,
+      "final_torso_height_m": 0.3129365613731235,
+      "final_tail_tip_height_m": 0.23767873566253817,
+      "final_snout_tip_height_m": 0.3057794990950077,
+      "max_abs_pitch_roll_deg": [
+        0.19830963576011887,
+        0.332834516286845
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.145071175524828,
+        "fl": 11.141577330067511,
+        "rr": 31.17950503096518,
+        "rl": 31.194145888345837
+      }
+    },
+    {
+      "seed": 3,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.51,
+      "max_planar_drift_m": 0.012474513928102605,
+      "final_torso_height_m": 0.3129369471471078,
+      "final_tail_tip_height_m": 0.23769693286843946,
+      "final_snout_tip_height_m": 0.3057686484172803,
+      "max_abs_pitch_roll_deg": [
+        0.3640563864110302,
+        0.38888608070821
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.119634516471683,
+        "fl": 11.139993078527514,
+        "rr": 31.225712842266695,
+        "rl": 31.17495998150556
+      }
+    },
+    {
+      "seed": 4,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.5700000000000001,
+      "max_planar_drift_m": 0.020358836070655528,
+      "final_torso_height_m": 0.3129365901057722,
+      "final_tail_tip_height_m": 0.23763683347540687,
+      "final_snout_tip_height_m": 0.30580597091528805,
+      "max_abs_pitch_roll_deg": [
+        0.4592079720196256,
+        0.20543728317482868
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.143544320187166,
+        "fl": 11.148830313818914,
+        "rr": 31.191296654445704,
+        "rl": 31.17662646213729
+      }
+    },
+    {
+      "seed": 5,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.67,
+      "max_planar_drift_m": 0.01552864784842091,
+      "final_torso_height_m": 0.31293711848921696,
+      "final_tail_tip_height_m": 0.23764285202384813,
+      "final_snout_tip_height_m": 0.3058030305780275,
+      "max_abs_pitch_roll_deg": [
+        0.39610007290661536,
+        1.0703274458735117
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.14461536260912,
+        "fl": 11.118912147919193,
+        "rr": 31.163168028209363,
+        "rl": 31.233602891832145
+      }
+    },
+    {
+      "seed": 6,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.55,
+      "max_planar_drift_m": 0.01512356827488946,
+      "final_torso_height_m": 0.31293698407468357,
+      "final_tail_tip_height_m": 0.23765797637354,
+      "final_snout_tip_height_m": 0.30579327599865613,
+      "max_abs_pitch_roll_deg": [
+        0.31816930400324234,
+        0.44803993190603086
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.125318033019013,
+        "fl": 11.141519563637313,
+        "rr": 31.21381828437286,
+        "rl": 31.17964302355721
+      }
+    },
+    {
+      "seed": 7,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.38,
+      "max_planar_drift_m": 0.003974597024247672,
+      "final_torso_height_m": 0.3129348825897292,
+      "final_tail_tip_height_m": 0.2377041102012137,
+      "final_snout_tip_height_m": 0.30576077363105353,
+      "max_abs_pitch_roll_deg": [
+        0.16044391950697792,
+        0.1903871531406242
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.174529322455891,
+        "fl": 11.161247403832393,
+        "rr": 31.144582779684338,
+        "rl": 31.17993930774127
+      }
+    },
+    {
+      "seed": 8,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.36,
+      "max_planar_drift_m": 0.0036985966264897704,
+      "final_torso_height_m": 0.31293403512665097,
+      "final_tail_tip_height_m": 0.23769967247745016,
+      "final_snout_tip_height_m": 0.3057621953961599,
+      "max_abs_pitch_roll_deg": [
+        0.15967755706945944,
+        0.18143539843863957
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.18471612275532,
+        "fl": 11.168305311416939,
+        "rr": 31.13561151145517,
+        "rl": 31.171664805395107
+      }
+    },
+    {
+      "seed": 9,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.49,
+      "max_planar_drift_m": 0.013047408963975203,
+      "final_torso_height_m": 0.3129359138902225,
+      "final_tail_tip_height_m": 0.23768120897167297,
+      "final_snout_tip_height_m": 0.305776890411376,
+      "max_abs_pitch_roll_deg": [
+        0.43527025409743664,
+        1.4932141745353034
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.172271266785936,
+        "fl": 11.13603687529005,
+        "rr": 31.129563828974046,
+        "rl": 31.222426897909976
+      }
+    },
+    {
+      "seed": 10,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.66,
+      "max_planar_drift_m": 0.016595706018658014,
+      "final_torso_height_m": 0.3129355093666389,
+      "final_tail_tip_height_m": 0.23768928444857892,
+      "final_snout_tip_height_m": 0.30577114079223966,
+      "max_abs_pitch_roll_deg": [
+        0.2929394178858358,
+        1.1684529455244097
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.187862757834402,
+        "fl": 11.133593394009344,
+        "rr": 31.101879628466218,
+        "rl": 31.236963043448622
+      }
+    },
+    {
+      "seed": 11,
+      "duration_s": 10.0,
+      "reset_noise_scale": 0.05,
+      "held_last_second": true,
+      "settled_from_s": 0.4,
+      "max_planar_drift_m": 0.005683281816060681,
+      "final_torso_height_m": 0.3129360171338044,
+      "final_tail_tip_height_m": 0.23769740431918315,
+      "final_snout_tip_height_m": 0.305766843427223,
+      "max_abs_pitch_roll_deg": [
+        0.2660190592733221,
+        0.23760809617796255
+      ],
+      "nonleg_peak_load_n": 0.0,
+      "final_foot_forces_n": {
+        "fr": 11.148820799633205,
+        "fl": 11.157839674910141,
+        "rr": 31.189053027873445,
+        "rl": 31.164586198971573
+      }
+    }
+  ],
+  "scheduled_locomotion": [
+    {
+      "controller": "fixed reference",
+      "seed": 3042,
+      "requested_speed_mps": null,
+      "command_events": [
+        {
+          "event": 0,
+          "at_s": 0.0,
+          "requested_mps": 0.7898596339157087,
+          "heading_deg": -8.265247357520508,
+          "final_actual_heading_deg": 0.04029495736514144
+        }
+      ],
+      "turn_deg": 0.0,
+      "duration_s": 10.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.024863081956654678,
+      "minimum_limb_duty_after_1s": 0.6444444444444445,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 1.4938549429352805,
+      "net_y_m": -0.019857131696306613,
+      "mean_forward_mps": 0.1495338591697126,
+      "max_requested_yaw_rate_rad_s": 0.224625363945961,
+      "final_heading_deg": 0.04029495736514144,
+      "final_heading_error_deg": 8.305542314885649,
+      "fraction_tracking": 0.0
+    },
+    {
+      "controller": "zero residual home servos",
+      "seed": 3052,
+      "requested_speed_mps": null,
+      "command_events": [
+        {
+          "event": 0,
+          "at_s": 0.0,
+          "requested_mps": 0.0,
+          "heading_deg": -0.19184860970222362,
+          "final_actual_heading_deg": 1.1541065658575531
+        }
+      ],
+      "turn_deg": 0.0,
+      "duration_s": 10.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.00168476762447705,
+      "minimum_limb_duty_after_1s": 1.0,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": -0.006079115019375717,
+      "net_y_m": -0.0015779515842808526,
+      "mean_forward_mps": -0.0006191790375648392,
+      "max_requested_yaw_rate_rad_s": 0.0,
+      "final_heading_deg": 1.1541065658575531,
+      "final_heading_error_deg": 0.0,
+      "fraction_tracking": 0.99
+    }
+  ],
+  "speed": [
+    {
+      "controller": "fixed reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.45,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.45,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": 0.04029495736514144
+        }
+      ],
+      "turn_deg": 0.0,
+      "duration_s": 10.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.024863081956654678,
+      "minimum_limb_duty_after_1s": 0.6444444444444445,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 1.4938549429352805,
+      "net_y_m": -0.019857131696306613,
+      "mean_forward_mps": 0.1495338591697126,
+      "max_requested_yaw_rate_rad_s": 0.03362300619482994,
+      "final_heading_deg": 0.04029495736514144,
+      "final_heading_error_deg": 0.04029495736514144,
+      "fraction_tracking": 0.0
+    },
+    {
+      "controller": "cadence-scaled reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.45,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.45,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": -0.022974033809935006
+        }
+      ],
+      "turn_deg": 0.0,
+      "duration_s": 10.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.4884308029717609,
+      "minimum_limb_duty_after_1s": 0.4688888888888889,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 2.792461388963534,
+      "net_y_m": 0.009102729301197997,
+      "mean_forward_mps": 0.2793657654093451,
+      "max_requested_yaw_rate_rad_s": 0.16642655432224274,
+      "final_heading_deg": -0.022974033809935006,
+      "final_heading_error_deg": 0.022974033809935006,
+      "fraction_tracking": 0.639
+    },
+    {
+      "controller": "fixed reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.9,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.9,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": 0.04029495736514144
+        }
+      ],
+      "turn_deg": 0.0,
+      "duration_s": 10.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.024863081956654678,
+      "minimum_limb_duty_after_1s": 0.6444444444444445,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 1.4938549429352805,
+      "net_y_m": -0.019857131696306613,
+      "mean_forward_mps": 0.1495338591697126,
+      "max_requested_yaw_rate_rad_s": 0.03362300619482994,
+      "final_heading_deg": 0.04029495736514144,
+      "final_heading_error_deg": 0.04029495736514144,
+      "fraction_tracking": 0.0
+    },
+    {
+      "controller": "cadence-scaled reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.9,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.9,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": -12.419671209889575
+        }
+      ],
+      "turn_deg": 0.0,
+      "duration_s": 2.52,
+      "full_horizon": false,
+      "termination": "excessive_tilt",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 2.794130706206584,
+      "minimum_limb_duty_after_1s": 0.23684210526315788,
+      "flight_fraction_after_1s": 0.29605263157894735,
+      "net_x_m": 0.024943464910378438,
+      "net_y_m": 0.20513336473662766,
+      "mean_forward_mps": -0.0071941537720899874,
+      "max_requested_yaw_rate_rad_s": 0.30000001192092896,
+      "final_heading_deg": -12.419671209889575,
+      "final_heading_error_deg": 12.419671209889575,
+      "fraction_tracking": 0.0
+    }
+  ],
+  "locomotion_heading_offsets": [
+    {
+      "controller": "fixed reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.45,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.45,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": -0.020540413968271706
+        },
+        {
+          "event": 2,
+          "at_s": 3.0,
+          "requested_mps": 0.45,
+          "heading_deg": -14.896902673401392,
+          "final_actual_heading_deg": 0.04029495736514144
+        }
+      ],
+      "turn_deg": -14.896902673401405,
+      "duration_s": 10.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.024863081956654678,
+      "minimum_limb_duty_after_1s": 0.6444444444444445,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 1.4938549429352805,
+      "net_y_m": -0.019857131696306613,
+      "mean_forward_mps": 0.1569540564461264,
+      "max_requested_yaw_rate_rad_s": 0.30000001192092896,
+      "final_heading_deg": 0.04029495736514144,
+      "final_heading_error_deg": 14.937197630766534,
+      "fraction_tracking": 0.0
+    },
+    {
+      "controller": "fixed reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.45,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.45,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": -0.020540413968271706
+        },
+        {
+          "event": 2,
+          "at_s": 3.0,
+          "requested_mps": 0.45,
+          "heading_deg": 14.896902673401392,
+          "final_actual_heading_deg": 0.04029495736514144
+        }
+      ],
+      "turn_deg": 14.896902673401405,
+      "duration_s": 10.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.024863081956654678,
+      "minimum_limb_duty_after_1s": 0.6444444444444445,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 1.4938549429352805,
+      "net_y_m": -0.019857131696306613,
+      "mean_forward_mps": 0.1569540564461264,
+      "max_requested_yaw_rate_rad_s": 0.30000001192092896,
+      "final_heading_deg": 0.04029495736514144,
+      "final_heading_error_deg": 14.856607716036251,
+      "fraction_tracking": 0.0
+    }
+  ],
+  "scheduled_follow_direction": {
+    "controller": "fixed reference",
+    "seed": 3042,
+    "requested_speed_mps": null,
+    "command_events": [
+      {
+        "event": 0,
+        "at_s": 0.0,
+        "requested_mps": 0.9,
+        "heading_deg": 0.0,
+        "final_actual_heading_deg": -0.1670465581440539
+      },
+      {
+        "event": 1,
+        "at_s": 6.42,
+        "requested_mps": 0.9,
+        "heading_deg": -18.910452933728465,
+        "final_actual_heading_deg": -0.16732542288410512
+      },
+      {
+        "event": 2,
+        "at_s": 12.93,
+        "requested_mps": 0.9,
+        "heading_deg": -2.8681765416228533,
+        "final_actual_heading_deg": 0.15410457947478343
+      },
+      {
+        "event": 3,
+        "at_s": 18.02,
+        "requested_mps": 0.9,
+        "heading_deg": -20.541433962923907,
+        "final_actual_heading_deg": 0.14234987360762816
+      },
+      {
+        "event": 4,
+        "at_s": 24.55,
+        "requested_mps": 0.9,
+        "heading_deg": -28.924308013462873,
+        "final_actual_heading_deg": -0.20580863303534144
+      }
+    ],
+    "turn_deg": 0.0,
+    "duration_s": 25.0,
+    "full_horizon": true,
+    "termination": "",
+    "episode_nonleg_peak_load_n": 0.0,
+    "episode_slip_p95_mps": 0.024042588361243337,
+    "minimum_limb_duty_after_1s": 0.6679166666666667,
+    "flight_fraction_after_1s": 0.0,
+    "net_x_m": 3.848990231392776,
+    "net_y_m": -0.007132592991241841,
+    "mean_forward_mps": 0.15406185851883453,
+    "max_requested_yaw_rate_rad_s": 0.30000001192092896,
+    "final_heading_deg": -0.20580863303534144,
+    "final_heading_error_deg": 28.718499380427534,
+    "fraction_tracking": 0.0
+  },
+  "steering": [
+    {
+      "controller": "fixed reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.9,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.9,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": -0.020540413968271706
+        },
+        {
+          "event": 2,
+          "at_s": 3.0,
+          "requested_mps": 0.9,
+          "heading_deg": -30.00000000009747,
+          "final_actual_heading_deg": -0.20580863303534144
+        }
+      ],
+      "turn_deg": -30.00000000009747,
+      "duration_s": 25.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.024042588361243337,
+      "minimum_limb_duty_after_1s": 0.6679166666666667,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 3.848990231392776,
+      "net_y_m": -0.007132592991241841,
+      "mean_forward_mps": 0.15704028483621008,
+      "max_requested_yaw_rate_rad_s": 0.30000001192092896,
+      "final_heading_deg": -0.20580863303534144,
+      "final_heading_error_deg": 29.794191367062126,
+      "fraction_tracking": 0.0
+    },
+    {
+      "controller": "fixed reference",
+      "seed": 3042,
+      "requested_speed_mps": 0.9,
+      "command_events": [
+        {
+          "event": 1,
+          "at_s": 0.0,
+          "requested_mps": 0.9,
+          "heading_deg": 0.0,
+          "final_actual_heading_deg": -0.020540413968271706
+        },
+        {
+          "event": 2,
+          "at_s": 3.0,
+          "requested_mps": 0.9,
+          "heading_deg": 30.00000000009747,
+          "final_actual_heading_deg": -0.20580863303534144
+        }
+      ],
+      "turn_deg": 30.00000000009747,
+      "duration_s": 25.0,
+      "full_horizon": true,
+      "termination": "",
+      "episode_nonleg_peak_load_n": 0.0,
+      "episode_slip_p95_mps": 0.024042588361243337,
+      "minimum_limb_duty_after_1s": 0.6679166666666667,
+      "flight_fraction_after_1s": 0.0,
+      "net_x_m": 3.848990231392776,
+      "net_y_m": -0.007132592991241841,
+      "mean_forward_mps": 0.15704028483621008,
+      "max_requested_yaw_rate_rad_s": 0.30000001192092896,
+      "final_heading_deg": -0.20580863303534144,
+      "final_heading_error_deg": 30.20580863313281,
+      "fraction_tracking": 0.0
+    }
+  ]
+}

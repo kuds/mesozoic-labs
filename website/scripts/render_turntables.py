@@ -215,7 +215,7 @@ def render(path, name):
         rgba = np.concatenate((rgb, alpha * 255), axis=2).clip(0, 255).round().astype("uint8")
         poster = Image.fromarray(rgba)
         poster.save(stage / f"{name}.webp", quality=92, method=6)
-        if name in CEPHALOPOD_VIEWS:
+        if name in CEPHALOPOD_VIEWS or name == "dibothrosuchus_elaphros-anatomical":
             # Cards also need a static image. Fit the opening view to the card independently
             # of the larger margins that keep all angles of the orbit inside its frame.
             specimen = poster.crop(poster.getchannel("A").getbbox())

@@ -296,7 +296,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         VELOCIRAPTOR_MONGOLIENSIS: 7,
         TYRANNOSAURUS_REX: 6,
         BRACHIOSAURUS_ALTITHORAX: 6,
-        DIBOTHROSUCHUS_ELAPHROS: 3,
+        DIBOTHROSUCHUS_ELAPHROS: 4,
     }
     for revisions in (expected_physics_revisions, expected_visual_revisions):
         revisions.update({COMPSOGNATHUS_LONGIPES: 4, COMPSOGNATHUS_LONGIPES_ROBOT: 2, TRICERATOPS_HORRIDUS_ROBOT: 1})

@@ -4,8 +4,7 @@ Validates the home keyframe: joint limits, mass distribution, and foot
 contacts. These catch model regressions (e.g. mass changes, keyframe edits
 that violate joint limits) before any RL training is attempted.
 
-Dibothrosuchus is a small erect-limbed quadruped whose hindlimbs are longer
-than its forelimbs.  Unlike the other species the stance geometry is baked
+The restored quadruped has longer hindlimbs than forelimbs.  Unlike the other species the stance geometry is baked
 into the body offsets rather than into joint references, so every hinge joint
 sits at 0 in the home keyframe and all four pads contact the floor at reset
 with a 0.5 mm preload.
@@ -152,38 +151,84 @@ class TestMassDistribution(MassDistributionBase):
     ]
 
     def test_rear_legs_heavier_than_front(self, env):
-        """Hindlimbs are the longer, more robust pair — the reverse of Brachiosaurus."""
+        """The reconstructed hindlimbs carry a larger share of the simulated limb mass."""
         front_names = ["fr_thigh", "fr_shin", "fr_meta", "fr_foot", "fl_thigh", "fl_shin", "fl_meta", "fl_foot"]
         rear_names = ["rr_thigh", "rr_shin", "rr_meta", "rr_foot", "rl_thigh", "rl_shin", "rl_meta", "rl_foot"]
         front_mass = body_group_mass(env.model, front_names)
         rear_mass = body_group_mass(env.model, rear_names)
         assert rear_mass > front_mass, (
             f"Rear leg mass ({rear_mass:.2f} kg) should exceed front leg mass ({front_mass:.2f} kg) — "
-            "Dibothrosuchus has characteristically longer hindlimbs."
+            "the rig assigns the larger thigh and crus to the rear."
         )
-
-    def test_paramedian_osteoderms_are_present_and_paired(self, env):
-        """The preserved anterior series includes eight pairs of paramedian osteoderms."""
-        right = [
-            name
-            for i in range(env.model.ngeom)
-            if (name := mujoco.mj_id2name(env.model, mujoco.mjtObj.mjOBJ_GEOM, i)) and name.startswith("scute_r_")
-        ]
-        left = [
-            name
-            for i in range(env.model.ngeom)
-            if (name := mujoco.mj_id2name(env.model, mujoco.mjtObj.mjOBJ_GEOM, i)) and name.startswith("scute_l_")
-        ]
-        assert len(right) == len(left) >= 8, f"Expected paired paramedian scute rows, got {right} / {left}"
-        for name in right + left:
-            gid = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_GEOM, name)
-            assert env.model.geom_contype[gid] == 0 and env.model.geom_conaffinity[gid] == 0, (
-                f"{name} must stay collision-disabled so it cannot inject self-contact into the trunk"
-            )
 
 
 class TestHomeGeometry:
     """Pin the authored stance so a keyframe edit cannot silently change it."""
+
+    def test_anterior_armor_starts_with_one_midline_plate_then_seven_pairs(self, env):
+        """Count visible connected shields on C3–D1 (IVPP V7907, Wu & Chatterjee fig. 9A)."""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+
+        model = env.model
+
+        def centers(name):
+            skin = model.skin(name).id
+            face_start, face_count = model.skin_faceadr[skin], model.skin_facenum[skin]
+            vert_start, vert_count = model.skin_vertadr[skin], model.skin_vertnum[skin]
+            faces = model.skin_face[face_start : face_start + face_count]
+            vertices = model.skin_vert[vert_start : vert_start + vert_count]
+            # Faces use local indices. Each connected component is one shield,
+            # irrespective of tessellation or order within a single skin.
+            a, b = faces.ravel(), np.roll(faces, 1, axis=1).ravel()
+            graph = coo_matrix((np.ones_like(a), (a, b)), shape=(vert_count, vert_count))
+            count, component = connected_components(graph, directed=False)
+            return np.array([vertices[component == i].mean(axis=0) for i in range(count)])
+
+        leading = centers("nuchal_scale")
+        paired = centers("cervical_scale")
+        assert len(leading) == 1 and abs(leading[0, 1]) < 1e-5
+        left = sorted(paired[paired[:, 1] > 0], key=lambda v: v[0])
+        right = sorted(paired[paired[:, 1] < 0], key=lambda v: v[0])
+        assert len(left) == len(right) == 7
+        np.testing.assert_allclose(left, np.array(right) * (1, -1, 1), atol=1e-5)
+        # All eight levels belong near the neck, ahead of the shoulder.
+        assert leading[0, 0] > left[-1][0] > left[0][0] > model.body("fr_thigh").pos[0]
+
+    def test_neck_base_dorsal_contour_has_no_sharp_corner(self, env):
+        from environments.dibothrosuchus_elaphros.scripts.render_review import neck_corner
+
+        model = env.model
+        scene = mujoco.MjvScene(model, maxgeom=2 * model.ngeom)
+        mujoco.mjv_updateScene(
+            model, env.data, mujoco.MjvOption(), None, mujoco.MjvCamera(), mujoco.mjtCatBit.mjCAT_ALL, scene
+        )
+        # The old rigid neck met the trunk with a change of tens of degrees
+        # between adjoining 10 mm chords. Use the same 140 mm shoulder
+        # window as the matched standing/stride plates, independent of light.
+        assert neck_corner(model, env.data, scene) < 8
+
+    @pytest.mark.parametrize("pitch,yaw", [(0, 0), (16, -20), (-24, 20)])
+    def test_skin_joins_across_the_occiput_when_the_neck_flexes(self, env, pitch, yaw):
+        model, data = env.model, env.data
+        data.joint("head_pitch").qpos[0] = np.deg2rad(pitch)
+        data.joint("neck_yaw").qpos[0] = np.deg2rad(yaw)
+        mujoco.mj_forward(model, data)
+        scene = mujoco.MjvScene(model, maxgeom=2 * model.ngeom)
+        mujoco.mjv_updateScene(
+            model, data, mujoco.MjvOption(), None, mujoco.MjvCamera(), mujoco.mjtCatBit.mjCAT_ALL, scene
+        )
+
+        def rim(name, at_front):
+            skin = model.skin(name).id
+            # Locate the coincident ring in the common reference frame and
+            # compare its actual skinned positions in this articulated pose.
+            count, start = model.skin_vertnum[skin], model.skin_vertadr[skin]
+            x = model.skin_vert[start : start + count, 0]
+            indices = np.flatnonzero(x == (x.max() if at_front else x.min()))
+            return scene.skinvert.reshape(-1, 3)[scene.skinvertadr[skin] + indices]
+
+        np.testing.assert_allclose(rim("axial_hide", True), rim("cranial_skin", False), atol=2e-6)
 
     def test_every_hinge_joint_is_zero_at_home(self, env):
         home = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_KEY, "home")

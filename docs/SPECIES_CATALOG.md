@@ -116,7 +116,7 @@ Gracile Erect-Limbed Crocodylomorph. **Specialty:** Erect-limbed quadrupedal wal
 | Action dimension / actuators | 27 |
 | Generalized coordinates / velocities | nq=35, nv=34 |
 | Compiled dynamic model mass | 8.6 kg |
-| Plant contract revisions | policy r11; physics r4; visual r3 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r11; physics r4; visual r4 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/dibothrosuchus_elaphros/anatomical/assets/dibothrosuchus_elaphros_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | SB3 early-advancement gate |

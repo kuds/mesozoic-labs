@@ -37,8 +37,8 @@ lateral_penalty_weight = 0.0           # Was 0.1 (the anti crab-walk term): trac
 drift_penalty_weight = 0.0             # Was 0.0 (the constructor default); the stand block pays the stance's position hold
 forward_vel_max = 2.0                  # Scales only the forward and backward terms, 0 above; kept so their
                                        # diagnostics and the behavior recipes, which inherit this [env]
-                                       # (train_behaviors.read_recipe), keep the scale they had (m/s; a 1.24 m
-                                       # animal covers ~1.6 body lengths/s at 2.0, a brisk cursorial trot).
+                                       # (train_behaviors.read_recipe), keep their scale (2.0 m/s equals 1.54
+                                       # body lengths/s for the 1.296 m model).
 # Stand-block term settings: none.  Every setting of a stand term is the stance's already (test_walk_stand_block.py
 # lists the settings that differ on purpose).
 # The episode.
@@ -81,8 +81,8 @@ tracking_weight = 2.5
 # 20; 10 per step, which failed it).  A 0.157 m/s command is under the 0.167 m/s velocity tolerance, so the statue
 # reads in tolerance there too, and only the speed ratio and the gait clause refuse it.  But the reference walks under
 # half the speed range's 0.45 m/s floor: on the committed commands its speed ratio reads 0.17-0.33 and it tracks
-# nothing (0.03-0.05 a step), and its cycle rescaled to 0.35 m/s or faster falls within 2 s, so no controller in the
-# repository walks this plant at a commanded speed.
+# poorly (0.03-0.05 a step). In the December actuator trials, rescaling the stride period for 0.45 m/s
+# produced 0.279 m/s over a 10 s trial. The 0.9 m/s request terminated at 2.52 s (seed 3042).
 # The tracking window (D-D64): at a moving command the term, the metrics and the gate read the trailing mean of the
 # last 0.80 s (80 steps of 0.01 s), so the within-stride sway above cancels over a stride; a stop is scored per step.
 # The rule on every walk: the stride at the slowest end-state command, 0.5 x cruise (0.45 m/s); the reference walks
