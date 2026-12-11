@@ -23,6 +23,7 @@ AXES = ("neck_pitch", "neck_yaw", "tail_yaw", "tail_pitch", "jaw", "left_lid", "
 # XC430, XL430 at 11.1 V, XL330 at 5 V. Instantaneous stall and no-load endpoints.
 STALL = np.array([1.7, 1.7, 1.4, 1.4, 1.7, 0.52, 0.52])
 RPM = np.array([65, 65, 57, 57, 65, 103, 103])
+NEUTRAL_DEG = np.array([-0.65, 0.0, 0.0, 1.05, -0.44, 0.0, 0.0])
 NOMINAL = Case("design")
 PURPOSEFUL = Gait(0.15, 0, 0.90, 0.74, 0.027, 0.033, 0, 0.008, 0.282, 210, kd=4.45)
 MOVES = {
@@ -144,7 +145,7 @@ class Performance:
 
     def controls(self, t, blend):
         # Small static offsets against gravity. The same offsets apply to the control trial.
-        q = np.array([-0.65, 0.0, 0.0, 1.05, -0.44, 0.0, 0.0])
+        q = NEUTRAL_DEG.copy()
         if self.animated:
             if self.name == "notice":
                 look = pulse(t, 0.45, 1.54, 3.55, 4.90)

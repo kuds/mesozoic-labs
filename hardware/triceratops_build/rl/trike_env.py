@@ -12,8 +12,9 @@ Control: 50 Hz (``frame_skip`` 20 physics steps of 1 ms). The policy outputs 12 
 drive (order: ``LEG_ACTUATORS``). They pass a first-order low-pass filter (``action_filter_hz``; part of the policy
 interface, to be run on the robot too) and are read as residual joint targets around the neutral standing pose:
 ``target = neutral + filtered_action * scale[axis]``, clipped to the actuator's ctrlrange. The neck and tail servos
-are held at their neutral target (0). The leg targets pass through a per-physics-step FIFO, so a new target reaches
-``data.ctrl`` exactly ``k`` physics steps (``k`` ms) after it was set; ``k`` is drawn per episode from
+are held at their neutral target (0) unless the optional 19-axis expression experiment is selected.
+The targets pass through a per-physics-step FIFO, so a new target reaches ``data.ctrl`` exactly ``k``
+physics steps (``k`` ms) after it was set; ``k`` is drawn per episode from
 ``delay_steps_range`` or fixed by ``delay_steps_fixed``.
 
 Everything random (domain randomisation, delay, command, reset noise, observation noise, heading drift) is drawn from
@@ -299,11 +300,18 @@ class TrikeEnvConfig:
     track_yaw_tau_s: float = 0.5  # s; the turn-rate error's averaging for r_track (about one stride of a slow trot)
     air_time_min_turn_rate: float = 0.1  # rad/s
 
+    # Opt-in 15.5 kg fore128 experiment. The policy still drives only the 12 leg servos.
+    expression_mode: str = "off"  # off (original model), neutral (matched control) or auto
+
     def replace(self, **changes: Any) -> "TrikeEnvConfig":
         return dataclasses.replace(self, **changes)
 
     def to_dict(self) -> dict:
-        return dataclasses.asdict(self)
+        record = dataclasses.asdict(self)
+        # Retain the existing run-record schema for every non-expressive preset.
+        if self.expression_mode == "off":
+            del record["expression_mode"]
+        return record
 
     @classmethod
     def from_dict(cls, d: dict) -> "TrikeEnvConfig":
@@ -436,6 +444,10 @@ def terrain_model(model_path: str, n_boxes: int, half_width: float) -> mujoco.Mj
     disk changes. The robot's bodies, joints, actuators and sensors keep their order and ids."""
     spec = mujoco.MjSpec.from_file(str(model_path))
     ref = mujoco.MjModel.from_xml_path(str(model_path))
+    return _terrain_boxes(spec, ref, n_boxes, half_width)
+
+
+def _terrain_boxes(spec: mujoco.MjSpec, ref: mujoco.MjModel, n_boxes: int, half_width: float) -> mujoco.MjModel:
     fl = ref.geom("floor").id
     for i in range(n_boxes):
         b = spec.worldbody.add_body()
@@ -581,8 +593,24 @@ class TrikeEnv(gym.Env):
             raise ValueError("terrain_prob_steps + terrain_prob_slopes must lie in [0, 1]")
         if 2 + 3 * cfg.terrain_boxes > TERRAIN_DRAWS:  # steps use 2 + 3 draws per box
             raise ValueError(f"terrain_boxes must be at most {(TERRAIN_DRAWS - 2) // 3}")
-        self.model = (terrain_model(cfg.model_path, cfg.terrain_boxes, cfg.terrain_half_width_m)
-                      if cfg.terrain_boxes > 0 else mujoco.MjModel.from_xml_path(str(cfg.model_path)))
+        self._expression = None
+        if cfg.expression_mode == "off":
+            self.model = (terrain_model(cfg.model_path, cfg.terrain_boxes, cfg.terrain_half_width_m)
+                          if cfg.terrain_boxes > 0 else mujoco.MjModel.from_xml_path(str(cfg.model_path)))
+        else:
+            if cfg.expression_mode not in ("auto", "neutral"):
+                raise ValueError("expression_mode must be off, neutral or auto")
+            if Path(cfg.model_path).resolve() != MODELS["trike60_C_closed_capsule_fore128"].resolve():
+                raise ValueError("expression_mode requires model trike60_C_closed_capsule_fore128")
+            _repository_on_path()
+            from hardware.triceratops_build.validation60.behavior import Behavior
+            from hardware.triceratops_build.validation60.expression import GAITS, NOMINAL, expressive_xml
+
+            xml = expressive_xml(NOMINAL, GAITS["stand"])
+            self.model = mujoco.MjModel.from_xml_string(xml)
+            if cfg.terrain_boxes:
+                self.model = _terrain_boxes(mujoco.MjSpec.from_string(xml), self.model, cfg.terrain_boxes,
+                                            cfg.terrain_half_width_m)
         self.data = mujoco.MjData(self.model)
         m = self.model
         # mj_setConst rewrites the qpos of the data it is given (to qpos_spring), so the whole-robot factors, applied
@@ -607,6 +635,8 @@ class TrikeEnv(gym.Env):
         # --- ids ---
         self._leg_act = np.array([m.actuator(n).id for n in LEG_ACTUATORS], dtype=np.int64)
         self._other_act = np.array([a for a in range(m.nu) if a not in set(self._leg_act.tolist())], dtype=np.int64)
+        if cfg.expression_mode != "off":
+            self._expression = Behavior(m, self._other_act, cfg.expression_mode)
         leg_jnt = m.actuator_trnid[self._leg_act, 0]
         for a, j in zip(LEG_ACTUATORS, leg_jnt):
             if m.joint(int(j)).name != a:
@@ -854,6 +884,8 @@ class TrikeEnv(gym.Env):
         mujoco.mj_forward(m, d)
 
         self._reset_episode_state(command=command, delay=delay)
+        if self._expression is not None:
+            self._expression.reset(delay)
         R = d.xmat[self._chassis].reshape(3, 3)
         self._heading = math.atan2(R[1, 0], R[0, 0])
         self._badqacc0 = int(d.warning[mujoco.mjtWarning.mjWARN_BADQACC].number)
@@ -915,6 +947,12 @@ class TrikeEnv(gym.Env):
                          "push_time_s": self._push_start * self.physics_dt if self._push_start >= 0 else None})
         return obs, info
 
+    def set_expression(self, cue: str) -> None:
+        """Request idle, curious, graze, alert, neutral or auto until the next cue or reset."""
+        if self._expression is None:
+            raise RuntimeError("set_expression needs expression_mode='auto' or 'neutral'")
+        self._expression.set_cue(cue)
+
     def step(self, action):
         cfg, m, d = self.cfg, self.model, self.data
         a = np.clip(np.asarray(action, dtype=np.float64).reshape(12), -1.0, 1.0)
@@ -937,9 +975,14 @@ class TrikeEnv(gym.Env):
         inv_c2, sat_limit, touch_adr, thr = self._inv_cont2, self._sat_limit, self._touch_adr, cfg.contact_threshold_n
         n_db, dt_phys, t_air, t_cap = self._debounce_steps, self.physics_dt, cfg.air_time_target_s, cfg.air_time_cap_s
         push = self._push_start >= 0
+        expression = self._expression
+        if expression is not None:
+            gesture = expression.command(self.dt, self.command_speed, self._cmd_exec["physical"][2])
         for _ in range(cfg.frame_skip):
             fifo.append(target)
             d.ctrl[idx] = fifo[0]
+            if expression is not None:
+                d.ctrl[self._other_act] = expression.delayed(gesture)
             if push:
                 self._apply_push()
             mujoco.mj_step(m, d)
@@ -1079,6 +1122,8 @@ class TrikeEnv(gym.Env):
         if self._ground is not None or self._push_start >= 0:
             info["ground_height"] = float(d.xpos[self._chassis, 2]) - z
             info["push_active"] = bool(self._push_start <= self._phys_step - 1 < self._push_end)  # the last step
+        if expression is not None:
+            info["expression"] = expression.cue
         return obs, reward, terminated, truncated, info
 
     # ------------------------------------------------------------------ steering
