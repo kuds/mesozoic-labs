@@ -29,7 +29,13 @@ from that layout:
 * :mod:`~environments.shared.reporting.stage_layout` — where a stage's
   generated figures and replays live, and the local-staging publish
 * :mod:`~environments.shared.reporting.stage_artifacts` — post-training
-  stage artifact generation
+  stage artifact generation, and the repair of a judged stage whose figures
+  or replays went missing (``missing_stage_media``, ``regenerate_stage_media``)
+* :mod:`~environments.shared.reporting.media_runtime` — where a stage's
+  replays render (a child process with a timeout, run by
+  :mod:`~environments.shared.reporting.replay_worker`) and the
+  ``media_status.json`` breadcrumbs the media steps leave; used through
+  ``stage_artifacts``
 * :mod:`~environments.shared.reporting.stance_report` — the
   ``hold_quality/v1`` checkpoint report and its probes, behind
   ``scripts/stance_gate_report.py``; deliberately not re-exported here
@@ -79,9 +85,12 @@ from .runs_summary import (
     write_runs_summary,
 )
 from .stage_artifacts import (
+    StageConfigMismatchError,
     build_stage_results_from_eval_data,
     evaluate_stage_checkpoints,
     generate_stage_artifacts,
+    missing_stage_media,
+    regenerate_stage_media,
 )
 from .summaries import build_result_summary, save_results_json
 from .text_summaries import write_stage_summary, write_training_summary
@@ -91,6 +100,7 @@ __all__ = [
     "OFFLINE_JUDGEMENTS_PATH",
     "OFFLINE_JUDGEMENT_COLUMNS",
     "OfflineJudgementError",
+    "StageConfigMismatchError",
     "build_result_summary",
     "build_results_csv_rows",
     "build_stage_results_from_eval_data",
@@ -102,7 +112,9 @@ __all__ = [
     "generate_stage_artifacts",
     "load_offline_judgements",
     "merge_runs_summary",
+    "missing_stage_media",
     "parse_optional_bool",
+    "regenerate_stage_media",
     "save_evaluation_episodes",
     "save_result_bundle",
     "save_results_csv",

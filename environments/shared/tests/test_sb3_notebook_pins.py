@@ -2891,9 +2891,9 @@ class TestEscapeHatch:
         manual_at = _cell_index(cells, MANUAL_CELL_MARKER)
         resume_at = _cell_index(cells, RESUME_CELL_MARKER)
         assert infra_at < resume_at < chain_at < manual_at
-        assert sum(cell.startswith("# ===== ") for cell in cells) == 5, (
-            "the five `# ===== ` cells: species selection, resume, chain loop, publish (test_publish_cell.py), "
-            "manual node"
+        assert sum(cell.startswith("# ===== ") for cell in cells) == 6, (
+            "the six `# ===== ` cells: species selection, resume, chain loop, media repair (test_repair_media_cell.py), "
+            "publish (test_publish_cell.py), manual node"
         )
         assert len([cell for cell in cells if "for NODE in CHAIN:" in cell]) == 1
         callers = [index for index, cell in enumerate(cells) if _calls(ast.parse(cell), "train_stage")]
@@ -4498,7 +4498,9 @@ def test_sb3_colab_install_runs_the_checked_out_installer_or_an_old_refs_fallbac
             ]
         assert commands == [purge, dependencies, [*pip, "--no-deps", "-e", str(tmp_path)]]
     assert invalidated, "setup must invalidate import caches after installing"
-    assert capsys.readouterr().out.rstrip().endswith("Colab setup complete (EGL rendering enabled).")
+    # The renderer is chosen (EGL on a GPU, else OSMesa) before the checkout and checked after the install, outside
+    # this block; the message claims neither (test_repair_media_cell.py runs both).
+    assert capsys.readouterr().out.rstrip().endswith("Colab setup complete.")
 
 
 def test_sb3_colab_install_checks_no_versions_itself():

@@ -21,13 +21,24 @@ import math
 import shutil
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 from ..curriculum.checkpoints import select_handoff_checkpoint
 from ..curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
 from ..model_id import ModelId
 from ..policy_loading import load_sb3_model
 from . import csv_output, stage_layout, text_summaries
+from .media_runtime import (
+    ISOLATION_PROCESS,
+    MEDIA_STATUS_FILENAME,
+    UNFINISHED_MEDIA_STATUSES,
+    MediaStatus,
+    counting_warnings,
+    describe_host,
+    read_media_status,
+    resolve_replay_settings,
+    run_replay_worker,
+)
 
 if TYPE_CHECKING:
     from ..curriculum.stance_heading_gate import StanceHeadingResult
@@ -799,6 +810,7 @@ def remove_stale_command_tracking_outputs(
     stage_config: Mapping[str, Any],
     stage_dir: "str | Path",
     figures_out: "str | Path | None" = None,
+    keep_trace: bool = False,
 ) -> None:
     """Remove the trace and command figures an earlier judgement left behind (D-D61).  Never raises.
 
@@ -811,7 +823,8 @@ def remove_stale_command_tracking_outputs(
     judgement would stand beside this judgement's verdict.
     ``generate_stage_artifacts`` calls it before its figure block, whether or
     not graphs are generated, and :func:`write_command_tracking_figures`
-    calls it before drawing.
+    calls it before drawing.  *keep_trace* leaves the trace (the figures are
+    drawn again for the same judgement: ``regenerate_stage_media``).
     """
     from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
     from ..visualization import COMMAND_GATE_PROGRESS_FIGURE, COMMAND_TRACKING_FIGURE
@@ -823,7 +836,7 @@ def remove_stale_command_tracking_outputs(
     figure_dirs = [stage_layout.figures_dir(stage_dir)]
     if figures_out is not None and Path(figures_out) != figure_dirs[0]:
         figure_dirs.append(Path(figures_out))
-    stale_paths = [stage_dir / COMMAND_TRACKING_TRACE_CSV]
+    stale_paths = [] if keep_trace else [stage_dir / COMMAND_TRACKING_TRACE_CSV]
     for directory in figure_dirs:
         stale_paths.extend((directory / COMMAND_TRACKING_FIGURE, directory / COMMAND_GATE_PROGRESS_FIGURE))
     for stale in stale_paths:
@@ -842,6 +855,7 @@ def write_command_tracking_figures(
     figures_out: "str | Path",
     report: "Mapping[str, Any] | None",
     verdict: bool | None = None,
+    keep_trace: bool = False,
 ) -> list[Path]:
     """A ``command_tracking/v1`` stage's figures (D-D61), after its verdict: the paths drawn.  Never raises.
 
@@ -871,10 +885,13 @@ def write_command_tracking_figures(
     a truncated png into the stage's ``figures/``.  Called inside
     ``generate_stage_artifacts``' figure block and by the CLI curriculum's
     post-training judge, after the verdict is formed: nothing here is read
-    by the gate.
+    by the gate.  With *keep_trace* (the same judgement's figures drawn
+    again: ``regenerate_stage_media``) a trace the stage already holds is
+    neither removed nor rolled again; the figures are drawn from it.
     """
     from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
     from ..visualization import COMMAND_GATE_PROGRESS_FIGURE, COMMAND_TRACKING_FIGURE
+    from .command_tracking_trace import COMMAND_TRACKING_TRACE_CSV
 
     curriculum = stage_config.get("curriculum_kwargs", {})
     if curriculum.get("gate_kind") != COMMAND_TRACKING_GATE_KIND:
@@ -883,7 +900,7 @@ def write_command_tracking_figures(
     figures_out = Path(figures_out)
     drawn: list[Path] = []
     remove_stale_command_tracking_outputs(
-        stage=stage, stage_config=stage_config, stage_dir=stage_dir, figures_out=figures_out
+        stage=stage, stage_config=stage_config, stage_dir=stage_dir, figures_out=figures_out, keep_trace=keep_trace
     )
     if not isinstance(report, Mapping):
         logger.warning(
@@ -892,7 +909,9 @@ def write_command_tracking_figures(
         return drawn
     handoff = report.get("handoff")
     checkpoint = handoff.get("checkpoint") if isinstance(handoff, Mapping) else None
-    if isinstance(checkpoint, str) and checkpoint.endswith(".zip"):
+    if keep_trace and (stage_dir / COMMAND_TRACKING_TRACE_CSV).is_file():
+        logger.info("Stage %s's command figures are drawn from its trace as it is", stage)
+    elif isinstance(checkpoint, str) and checkpoint.endswith(".zip"):
         try:
             from ..result_bundle.hashing import sha256_file
             from .command_tracking_trace import roll_command_trace, write_command_tracking_trace
@@ -2275,6 +2294,8 @@ def generate_stage_artifacts(
     generate_graphs: bool = True,
     allow_legacy_plant: bool = False,
     recovery_successes_by_seed: "dict[int, bool] | None" = None,
+    replay_isolation: str | None = None,
+    replay_timeout_s: float | None = None,
 ) -> dict[str, Any]:
     """Write stage summary, record replay videos, and generate training graphs.
 
@@ -2301,6 +2322,17 @@ def generate_stage_artifacts(
     the gated statistic (``models/handoff_choice.json``, made at the end of
     training or by :func:`evaluate_stage_checkpoints`), and is judged from it.
 
+    The figures publish before the replays start.  The replays record in a
+    child process (*replay_isolation* ``"process"``, the default, or
+    ``MESOZOIC_REPLAY_ISOLATION``; ``"inline"`` keeps them in this process)
+    that is killed after *replay_timeout_s* (``MESOZOIC_REPLAY_TIMEOUT_S``,
+    else :data:`~.media_runtime.DEFAULT_REPLAY_TIMEOUT_S`), so a renderer that
+    crashes or hangs costs the replays only; ``media_status.json`` records
+    each media step's start, host and outcome (:mod:`.media_runtime`).  Both
+    settings are resolved first, so a mistyped one is refused before anything
+    is judged or written.  An earlier judgement's replays are removed before
+    this judgement records its own.
+
     Also evaluates the stage's declared curriculum gate and records the
     verdict onto *stage_results* as ``gate_passed`` /
     ``publication_gate_passed`` / ``gate_failures``.  It happens here, not in
@@ -2313,6 +2345,9 @@ def generate_stage_artifacts(
     stage_dir = Path(stage_dir)
     model_dir = stage_dir / "models"
     model_id = species_cfg.model_id
+    if record_videos:
+        # Before anything is judged or written: a mistyped replay setting is refused now, not after the verdict.
+        replay_isolation, replay_timeout_s = resolve_replay_settings(replay_isolation, replay_timeout_s)
 
     if stage_results is None:
         # The summaries print episode length × sim_dt as sim time, so take the
@@ -2372,115 +2407,47 @@ def generate_stage_artifacts(
     # go first, before the staged publish and whether or not graphs are drawn:
     # publishing only copies what was staged, so it never removes a stale one.
     remove_stale_command_tracking_outputs(stage=stage, stage_config=stage_config, stage_dir=stage_dir)
+    if record_videos:
+        # The same for the replays an earlier judgement published (a re-judge, possibly on another pair): staging
+        # only copies over them, so a recording that fails would leave them beside this verdict.  Without them a
+        # failure leaves the stage visibly without replays, as media_status.json says.
+        _remove_published_replays(stage_dir, stage=stage)
 
-    # Figures and replays render into local scratch and publish to the stage
-    # directory in one pass on exit.  The plots and videos below read their
-    # inputs from `stage_dir` (evaluations.npz, diagnostics.npz, models/) and
-    # only their *outputs* are staged — see stage_layout.staged_artifacts for
-    # why writing an mp4 straight onto a Drive mount is the expensive part.
-    with stage_layout.staged_artifacts(stage_dir) as staging:
-        figures_out = stage_layout.figures_dir(staging, create=True)
-        replays_out = stage_layout.replays_dir(staging, create=True)
+    # Figures, then replays, each rendered into local scratch and published to the stage directory when its own
+    # staging block exits (stage_layout.staged_artifacts: writing an mp4 straight onto a Drive mount is the
+    # expensive part).  The plots and videos read their inputs from `stage_dir` (evaluations.npz, diagnostics.npz,
+    # models/); only their outputs are staged.  Figures first, in a block of their own: from 2026-12-05 to 12-10
+    # every run on a Colab runtime without a GPU stopped during this step with nothing published, because the
+    # figures waited in one block with the replays.  The replays render in a child process
+    # (media_runtime.run_replay_worker) that a native crash, an out-of-memory kill or a hang ends alone, and
+    # media_status.json records each step's start, host and outcome.
+    media_status = MediaStatus(stage_dir)
+    if generate_graphs:
+        _render_stage_figures(
+            model_id=model_id,
+            stage=stage,
+            stage_config=stage_config,
+            stage_dir=stage_dir,
+            algorithm=algorithm,
+            command_report=command_report,
+            verdict=stage_results.get("gate_passed") if isinstance(stage_results.get("gate_passed"), bool) else None,
+            media_status=media_status,
+        )
 
-        # ── Generate training graphs ────────────────────────────────────
-        if generate_graphs:
-            try:
-                from environments.shared.visualization import (
-                    plot_diagnostics_graphs,
-                    plot_foot_contacts,
-                    plot_stance_diagnostics,
-                    plot_training_curves,
-                )
-
-                stage_dirs = [(stage, stage_dir)]
-                stage_configs: dict[int | str, dict[str, Any]] = {stage: stage_config}
-
-                plot_training_curves(
-                    stage_dirs,
-                    stage_configs,
-                    model_id,
-                    algorithm,
-                    save_path=figures_out / "training_curves.png",
-                    show=False,
-                )
-                plot_diagnostics_graphs(
-                    stage_dirs,
-                    stage_configs,
-                    model_id,
-                    algorithm,
-                    save_dir=figures_out,
-                    show=False,
-                )
-                plot_foot_contacts(
-                    stage_dirs,
-                    stage_configs,
-                    model_id,
-                    algorithm,
-                    save_path=figures_out / "foot_contacts.png",
-                    show=False,
-                )
-                plot_stance_diagnostics(
-                    stage_dirs,
-                    stage_configs,
-                    model_id,
-                    algorithm,
-                    save_path=figures_out / "stance_diagnostics.png",
-                    show=False,
-                )
-            except ImportError:
-                logger.warning("Skipping graph generation (matplotlib not installed).")
-            except Exception:
-                logger.warning("Graph generation failed.", exc_info=True)
-            # In its own guard, after the four above: a failure costs gate_progress.png only.
-            try:
-                from environments.shared.visualization import plot_gate_progress
-
-                plot_gate_progress(
-                    stage_dir,
-                    curriculum_kwargs=stage_config.get("curriculum_kwargs", {}),
-                    model_id=model_id,
-                    save_path=figures_out / "gate_progress.png",
-                    show=False,
-                    live_command=str(stage_config.get("env_kwargs", {}).get("command_mode", "none")) != "none",
-                )
-            except ImportError:
-                logger.warning("Skipping the gate progress figure (matplotlib not installed).")
-            except Exception:
-                logger.warning("The gate progress figure failed; the other figures are unaffected.", exc_info=True)
-            # A command_tracking/v1 stage's (D-D61) trace and figures, after the gate progress figure; a no-op for
-            # every other kind, and never raises: a failure costs its own files only.
-            write_command_tracking_figures(
-                model_id=model_id,
-                stage=stage,
-                stage_config=stage_config,
-                stage_dir=stage_dir,
-                figures_out=figures_out,
-                report=command_report,
-                verdict=stage_results.get("gate_passed")
-                if isinstance(stage_results.get("gate_passed"), bool)
-                else None,
-            )
-            # In its own guard, after the gate progress figure: a failure costs the training history only.
-            try:
-                _write_training_history(stage_dir, staging)
-            except ImportError:
-                logger.warning("Skipping the training history (matplotlib not installed).")
-            except Exception:
-                logger.warning("The training history failed; the other figures are unaffected.", exc_info=True)
-
-        if record_videos:
-            stage_results = _record_stage_replays(
-                species_cfg=species_cfg,
-                stage_config=stage_config,
-                stage=stage,
-                algorithm=algorithm,
-                stage_dir=stage_dir,
-                replays_out=replays_out,
-                model_dir=model_dir,
-                seed=seed,
-                stage_results=stage_results,
-                allow_legacy_plant=allow_legacy_plant,
-            )
+    if record_videos:
+        _record_stage_replays_step(
+            species_cfg=species_cfg,
+            stage_config=stage_config,
+            stage=stage,
+            algorithm=algorithm,
+            stage_dir=stage_dir,
+            model_dir=model_dir,
+            seed=seed,
+            allow_legacy_plant=allow_legacy_plant,
+            media_status=media_status,
+            replay_isolation=replay_isolation,
+            replay_timeout_s=replay_timeout_s,
+        )
 
     # Probes run dead last, outside the staging context: they are the most
     # expensive artifact step (~300 episodes at the trex stage-1 settings) and
@@ -2504,6 +2471,519 @@ def generate_stage_artifacts(
     )
 
     return stage_results
+
+
+def _render_stage_figures(
+    *,
+    model_id: ModelId,
+    stage: "int | str",
+    stage_config: Mapping[str, Any],
+    stage_dir: Path,
+    algorithm: str,
+    command_report: "Mapping[str, Any] | None",
+    verdict: bool | None,
+    media_status: MediaStatus,
+    keep_trace: bool = False,
+) -> None:
+    """Draw the stage's figures and training history into local staging and publish them.  Never raises.
+
+    The figure half of :func:`generate_stage_artifacts`, shared with
+    :func:`regenerate_stage_media`: each group of figures in its own guard,
+    so a failure costs that group only and is logged, and the staged files
+    publish to ``figures/`` when the block exits, before any replay renders.
+    *command_report* and *verdict* are the ``command_tracking/v1`` report the
+    stage was judged on and its verdict (a no-op for every other kind);
+    *keep_trace* draws the command figures from the trace the stage holds
+    (:func:`write_command_tracking_figures`).
+    """
+    entry = media_status.start("figures")
+    failed: list[str] = []
+    with counting_warnings() as counter, stage_layout.staged_artifacts(stage_dir) as staging:
+        figures_out = stage_layout.figures_dir(staging, create=True)
+        try:
+            from environments.shared.visualization import (
+                plot_diagnostics_graphs,
+                plot_foot_contacts,
+                plot_stance_diagnostics,
+                plot_training_curves,
+            )
+
+            stage_dirs = [(stage, stage_dir)]
+            stage_configs: dict[int | str, dict[str, Any]] = {stage: dict(stage_config)}
+
+            plot_training_curves(
+                stage_dirs,
+                stage_configs,
+                model_id,
+                algorithm,
+                save_path=figures_out / "training_curves.png",
+                show=False,
+            )
+            plot_diagnostics_graphs(
+                stage_dirs,
+                stage_configs,
+                model_id,
+                algorithm,
+                save_dir=figures_out,
+                show=False,
+            )
+            plot_foot_contacts(
+                stage_dirs,
+                stage_configs,
+                model_id,
+                algorithm,
+                save_path=figures_out / "foot_contacts.png",
+                show=False,
+            )
+            plot_stance_diagnostics(
+                stage_dirs,
+                stage_configs,
+                model_id,
+                algorithm,
+                save_path=figures_out / "stance_diagnostics.png",
+                show=False,
+            )
+        except ImportError:
+            failed.append("graphs")
+            logger.warning("Skipping graph generation (matplotlib not installed).")
+        except Exception:
+            failed.append("graphs")
+            logger.warning("Graph generation failed.", exc_info=True)
+        # In its own guard, after the four above: a failure costs gate_progress.png only.
+        try:
+            from environments.shared.visualization import plot_gate_progress
+
+            plot_gate_progress(
+                stage_dir,
+                curriculum_kwargs=stage_config.get("curriculum_kwargs", {}),
+                model_id=model_id,
+                save_path=figures_out / "gate_progress.png",
+                show=False,
+                live_command=str(stage_config.get("env_kwargs", {}).get("command_mode", "none")) != "none",
+            )
+        except ImportError:
+            failed.append("gate_progress")
+            logger.warning("Skipping the gate progress figure (matplotlib not installed).")
+        except Exception:
+            failed.append("gate_progress")
+            logger.warning("The gate progress figure failed; the other figures are unaffected.", exc_info=True)
+        # A command_tracking/v1 stage's (D-D61) trace and figures, after the gate progress figure; a no-op for
+        # every other kind, and never raises: a failure costs its own files only.
+        write_command_tracking_figures(
+            model_id=model_id,
+            stage=stage,
+            stage_config=stage_config,
+            stage_dir=stage_dir,
+            figures_out=figures_out,
+            report=command_report,
+            verdict=verdict,
+            keep_trace=keep_trace,
+        )
+        # In its own guard, after the gate progress figure: a failure costs the training history only.
+        try:
+            _write_training_history(stage_dir, staging)
+        except ImportError:
+            failed.append("training_history")
+            logger.warning("Skipping the training history (matplotlib not installed).")
+        except Exception:
+            failed.append("training_history")
+            logger.warning("The training history failed; the other figures are unaffected.", exc_info=True)
+        drawn = sorted(path.relative_to(staging).as_posix() for path in figures_out.rglob("*") if path.is_file())
+    # A figure may log a warning and still draw (a ledger it reads in part): recorded, and only a group that raised
+    # fails the step.
+    warned = {"warnings": counter.count, "first_warning": counter.first} if counter.count else {}
+    media_status.finish("figures", entry, "failed" if failed else "done", failed=failed, files=drawn, **warned)
+
+
+def _replay_worker_request(
+    *,
+    species_cfg,
+    stage_config: Mapping[str, Any],
+    stage: "int | str",
+    algorithm: str,
+    stage_dir: Path,
+    model_dir: Path,
+    seed: int,
+    allow_legacy_plant: bool,
+) -> dict[str, Any] | None:
+    """The replay worker's request, or ``None`` when this species configuration cannot cross a process boundary.
+
+    The child rebuilds the configuration from the model id and the env
+    class's import path, so the class must import back as itself (a class
+    defined in a function, or a test double, does not) from a module the
+    child can import: not ``__main__``, which in the child is the worker
+    itself (a class defined in a notebook cell or a script lives there).  The
+    stage configuration must pickle, and without a reference to ``__main__``.
+    """
+    import importlib
+    import pickle
+    import pickletools
+
+    env_class = species_cfg.env_class
+    module = getattr(env_class, "__module__", None)
+    qualname = getattr(env_class, "__qualname__", None)
+    try:
+        if not isinstance(module, str) or not isinstance(qualname, str) or "<locals>" in qualname:
+            raise TypeError(f"{env_class!r} has no import path")
+        if module == "__main__":
+            raise TypeError(f"{env_class!r} is defined in __main__, which the child cannot import")
+        target: Any = importlib.import_module(module)
+        for part in qualname.split("."):
+            target = getattr(target, part)
+        if target is not env_class:
+            raise TypeError(f"{module}.{qualname} does not import back as {env_class!r}")
+        request = {
+            "model_id": (species_cfg.model_id.species, species_cfg.model_id.embodiment),
+            "env_class": (module, qualname),
+            "stage_config": dict(stage_config),
+            "stage": stage,
+            "algorithm": algorithm,
+            "stage_dir": str(stage_dir),
+            "model_dir": str(model_dir),
+            "seed": int(seed),
+            "allow_legacy_plant": bool(allow_legacy_plant),
+        }
+        # A reference to __main__ pickles here and fails to load in the child; a string "__main__" in the
+        # configuration reads the same and only costs the child (the replays record in this process).
+        if any(
+            isinstance(argument, str) and (argument == "__main__" or argument.startswith("__main__ "))
+            for _, argument, _ in pickletools.genops(pickle.dumps(request))
+        ):
+            raise TypeError("the stage configuration refers to __main__, which the child cannot import")
+    except Exception:  # noqa: BLE001 - fall back to the in-process recorder, and say so
+        logger.warning(
+            "The replays of stage %s cannot be handed to a child process; recording them in this process, where "
+            "a renderer crash would also end the caller.",
+            stage,
+            exc_info=True,
+        )
+        return None
+    return request
+
+
+def _record_stage_replays_step(
+    *,
+    species_cfg,
+    stage_config: dict[str, Any],
+    stage: "int | str",
+    algorithm: str,
+    stage_dir: Path,
+    model_dir: Path,
+    seed: int,
+    allow_legacy_plant: bool,
+    media_status: MediaStatus,
+    replay_isolation: str | None,
+    replay_timeout_s: float | None,
+) -> None:
+    """Record the stage's replays into local staging, in a child process or this one, and publish them.
+
+    The replay half of :func:`generate_stage_artifacts`, shared with
+    :func:`regenerate_stage_media`.  In the child (the default) a renderer
+    that crashes, is killed or makes no progress for the timeout ends the
+    child alone (a slow one runs to the end): the replays that finished
+    before it are published, the outcome is logged and recorded in
+    ``media_status.json``, and the caller carries on.  A replay that raised
+    (caught by the recorder) makes the step ``failed``, to record again; a
+    pair skipped for want of its statistics makes it ``warned``.
+    A plant mismatch raises :class:`~environments.shared.plant_contract.PlantCompatibilityError`
+    in either mode, after the replays that finished are published.  Any
+    other error in this process (a copy that fails, a child that cannot
+    start) is logged and recorded as a ``failed`` step: it costs the replays
+    only, as the in-process recorder's own failures always have.
+    """
+    from ..plant_contract import PlantCompatibilityError
+
+    mode, resolved_timeout = resolve_replay_settings(replay_isolation, replay_timeout_s)
+    timeout_s = resolved_timeout if resolved_timeout is not None else 0.0
+    request = None
+    if mode == ISOLATION_PROCESS:
+        request = _replay_worker_request(
+            species_cfg=species_cfg,
+            stage_config=stage_config,
+            stage=stage,
+            algorithm=algorithm,
+            stage_dir=stage_dir,
+            model_dir=model_dir,
+            seed=seed,
+            allow_legacy_plant=allow_legacy_plant,
+        )
+    isolated = request is not None
+    entry = media_status.start(
+        "replays", mode=ISOLATION_PROCESS if isolated else "inline", **({"timeout_s": timeout_s} if isolated else {})
+    )
+    # Printed, as the evaluation's lines are, so the notebook shows where and on what the replays render.
+    where = (
+        f"in a child process (stopped only if it renders nothing for {timeout_s:.0f} s)"
+        if isolated
+        else "in this process"
+    )
+    print(f"Recording stage {stage}'s replays {where}: {describe_host(entry['host'])}")
+    outcome: dict[str, Any] = {}
+    with stage_layout.staged_artifacts(stage_dir) as staging:
+        replays_out = stage_layout.replays_dir(staging, create=True)
+        try:
+            if request is not None:
+                outcome = run_replay_worker(request, replays_out=replays_out, timeout_s=timeout_s)
+            else:
+                replay_errors: list[str] = []
+                with counting_warnings() as counter:
+                    _record_stage_replays(
+                        species_cfg=species_cfg,
+                        stage_config=stage_config,
+                        stage=stage,
+                        algorithm=algorithm,
+                        stage_dir=stage_dir,
+                        replays_out=replays_out,
+                        model_dir=model_dir,
+                        seed=seed,
+                        stage_results={},
+                        allow_legacy_plant=allow_legacy_plant,
+                        on_failed=replay_errors.append,
+                    )
+                # As the child's outcome reads: a replay that raised is failed, a pair skipped is warned.
+                outcome = {
+                    "status": "failed" if replay_errors else ("warned" if counter.count else "done"),
+                    "files": sorted(path.name for path in replays_out.iterdir() if path.is_file()),
+                }
+                if replay_errors:
+                    outcome["detail"] = f"a replay raised {replay_errors[0]}"
+                if counter.count:
+                    outcome.update(warnings=counter.count, first_warning=counter.first)
+        except PlantCompatibilityError as exc:
+            files = sorted(path.name for path in replays_out.iterdir() if path.is_file())
+            media_status.finish("replays", entry, "failed", detail=f"plant incompatible: {exc}", files=files)
+            raise
+        except Exception as exc:  # noqa: BLE001 - this process's own failure costs the replays only
+            logger.warning(
+                "Recording stage %s's replays failed in this process; the figures and the verdict stand.",
+                stage,
+                exc_info=True,
+            )
+            outcome = {
+                "status": "failed",
+                "detail": f"{type(exc).__name__}: {exc}",
+                "files": sorted(path.name for path in replays_out.iterdir() if path.is_file()),
+            }
+    status = str(outcome.pop("status", "failed"))
+    media_status.finish("replays", entry, status, **outcome)
+    if status == "warned":
+        print(
+            f"Stage {stage}'s replays finished with {outcome.get('warnings')} warning(s): {outcome.get('first_warning')}"
+        )
+    elif status != "done":
+        print(
+            f"Stage {stage}'s replays did not finish ({status}: {outcome.get('detail')}); kept: "
+            f"{', '.join(outcome.get('files') or []) or 'none'}. The figures and the verdict stand, and "
+            f"{MEDIA_STATUS_FILENAME} records it. While the run's result bundle is not complete, "
+            "regenerate_stage_media (the SB3 notebook's REPAIR_MEDIA cell) records them again; a complete bundle "
+            "is immutable and keeps the replays it has."
+        )
+
+
+#: The ``media_status.json`` outcomes that leave a step's media to draw again (``warned`` finished: a pair the
+#: recorder skipped would be skipped again; a replay that raised is ``failed``).
+_UNFINISHED_MEDIA_STATUSES = UNFINISHED_MEDIA_STATUSES
+
+
+def missing_stage_media(stage_dir: "str | Path") -> tuple[str, ...]:
+    """Which of a stage's generated media it lacks: ``"figures"`` and ``"replays"``.
+
+    A step is missing when the stage directory holds none of its files, in
+    either layout (:mod:`.stage_layout`: ``figures/`` and ``replays/``, or
+    the stage root before them), so a stage that never had them reads as
+    missing them: no figure, no replay video.  It is also missing when
+    ``media_status.json`` records its last attempt as unfinished
+    (``started``, ``failed``, ``timeout`` or ``crashed``), so the replays
+    that finished before a crash, or the figure groups that drew beside one
+    that failed, do not hide what did not.
+    """
+    stage_path = Path(stage_dir)
+    record = read_media_status(stage_path)
+    steps = record.get("steps", {}) if record is not None else {}
+
+    def unfinished(step: str) -> bool:
+        entry = steps.get(step)
+        return isinstance(entry, Mapping) and entry.get("status") in _UNFINISHED_MEDIA_STATUSES
+
+    missing: list[str] = []
+    figures = stage_layout.figures_dir(stage_path)
+    has_figures = (figures.is_dir() and any(path.is_file() for path in figures.rglob("*.png"))) or any(
+        path.is_file() for path in stage_path.glob("*.png")
+    )
+    if not has_figures or unfinished("figures"):
+        missing.append("figures")
+    if not any(path.suffix == ".mp4" for path in stage_layout.iter_replay_files(stage_path)) or unfinished("replays"):
+        missing.append("replays")
+    return tuple(missing)
+
+
+def _remove_published_replays(stage_dir: Path, *, stage: "int | str") -> None:
+    """Remove the replay videos and stance CSVs the stage directory holds, in either layout.  Never raises."""
+    for stale in list(stage_layout.iter_replay_files(stage_dir)):
+        try:
+            stale.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove %s, left by an earlier judgement of stage %s", stale, stage)
+
+
+class StageConfigMismatchError(ValueError):
+    """:func:`regenerate_stage_media`'s refusal of a stage whose verdict was judged on another task or gate.
+
+    Raised before anything is written.  The stage's media can still be
+    drawn, at the commit it was trained at, which its ``stage_config.json``
+    records.  Each other refusal of the function is a plain
+    :class:`ValueError` or a subclass, with its remedy in its message (a
+    mistyped ``MESOZOIC_REPLAY_*``
+    variable is fixed where the call runs; an ``ancestors/`` record and a
+    complete run take no media at all), and a
+    :class:`~environments.shared.plant_contract.PlantCompatibilityError`,
+    raised after the figures are drawn, refuses the replays of a checkpoint
+    of another plant.
+    """
+
+
+def regenerate_stage_media(
+    species_cfg,
+    stage_config: dict[str, Any],
+    stage: "int | str",
+    algorithm: str,
+    stage_dir: "str | Path",
+    seed: int,
+    *,
+    figures: bool = True,
+    replays: bool = True,
+    allow_legacy_plant: bool = False,
+    replay_isolation: str | None = None,
+    replay_timeout_s: float | None = None,
+) -> dict[str, Any]:
+    """Draw a judged stage's figures and record its replays again, without judging it again.
+
+    For a stage whose media went missing after its verdict (a runtime lost
+    during them, as on the GPU-less Colab runtimes of 2026-12-05 to 12-10):
+    the same figure and replay steps :func:`generate_stage_artifacts` runs
+    after the gate, from what the stage directory holds.  Nothing is
+    judged or probed again; ``gate_verdict.json``, ``stage_summary.txt``,
+    the certificate and ``models/`` are not written.  A
+    ``command_tracking/v1`` stage's command figures are drawn from the
+    report its verdict was judged on (``command_tracking_report.json``) and
+    the trace the stage holds (``command_tracking_trace.csv``, kept as it
+    is; only a stage without one has its two chart episodes rolled again,
+    on the pair the report scored, as the judging step rolls them).
+
+    Refused, before anything is written, for a stage with no
+    ``gate_verdict.json`` (the chain loop's JUDGE branch judges it and draws
+    its media), for an ``ancestors/`` record (not a stage directory), for a
+    stage whose verdict was judged on another task or gate than
+    *stage_config* and this checkout's plant describe
+    (:class:`StageConfigMismatchError`: the media would show another task;
+    regenerate at the commit the stage was trained at, which its
+    ``stage_config.json`` records), and in a
+    run whose result bundle is complete, which is immutable.  A run with a
+    bundle that is not complete must be published again afterwards (the SB3
+    notebook's publish cell): the media are new files the old manifest does
+    not declare.  Returns ``media_status.json``'s record.
+    """
+    from ..file_io import read_json_object
+    from ..result_bundle import ANCESTORS_DIRNAME, read_gate_verdict, refuse_write_into_complete_run, run_directory
+
+    stage_dir = Path(stage_dir)
+    resolved = stage_dir.resolve()
+    if resolved.parent.name == ANCESTORS_DIRNAME:
+        raise ValueError(
+            f"{stage_dir} is an {ANCESTORS_DIRNAME}/ record of a node reused from another run, not a stage "
+            "directory: its media belong to the run that trained it"
+        )
+    verdict = read_gate_verdict(stage_dir)
+    if verdict is None:
+        raise ValueError(
+            f"{stage_dir} holds no gate verdict, so there is no judged stage to draw media for: the chain loop's "
+            "JUDGE branch judges a trained stage and draws its figures and replays"
+        )
+    differences = _verdict_config_differences(verdict, species_cfg.model_id, stage, stage_config)
+    if differences:
+        raise StageConfigMismatchError(
+            f"{stage_dir}'s verdict was judged on another stage than this checkout configures ("
+            + "; ".join(differences)
+            + "), so its figures and replays would show another task or gate. Nothing was written. Regenerate "
+            "them at the commit the stage was trained at, in a fresh runtime: the SB3 notebook's setup cell "
+            "(section 1) sets it as REPO_REF, and the stage's stage_config.json records it (git_commit, or the "
+            "last run.resume_sessions entry's for a resumed stage). That commit must have this function "
+            "(2026-12-10 or later): a stage trained before then whose task or gate has changed since has no commit "
+            "that both configures it and regenerates its media."
+        )
+    run_dir = run_directory(resolved) or resolved.parent
+    refuse_write_into_complete_run(run_dir, what=f"Regenerating the figures and replays of {stage_dir.name}")
+    if replays:
+        replay_isolation, replay_timeout_s = resolve_replay_settings(replay_isolation, replay_timeout_s)
+    media_status = MediaStatus(stage_dir)
+    if figures:
+        command_report = None
+        if stage_config.get("curriculum_kwargs", {}).get("gate_kind") == _command_tracking_gate_kind():
+            command_report = read_json_object(stage_dir / _command_tracking_report_json())
+        _render_stage_figures(
+            model_id=species_cfg.model_id,
+            stage=stage,
+            stage_config=stage_config,
+            stage_dir=stage_dir,
+            algorithm=algorithm,
+            command_report=command_report,
+            verdict=bool(verdict["passed"]),
+            media_status=media_status,
+            keep_trace=True,
+        )
+    if replays:
+        _record_stage_replays_step(
+            species_cfg=species_cfg,
+            stage_config=stage_config,
+            stage=stage,
+            algorithm=algorithm,
+            stage_dir=stage_dir,
+            model_dir=stage_dir / "models",
+            seed=seed,
+            allow_legacy_plant=allow_legacy_plant,
+            media_status=media_status,
+            replay_isolation=replay_isolation,
+            replay_timeout_s=replay_timeout_s,
+        )
+    return read_json_object(media_status.path) or {}
+
+
+def _verdict_config_differences(
+    verdict: Mapping[str, Any], model_id: ModelId, stage: "int | str", stage_config: Mapping[str, Any]
+) -> list[str]:
+    """How *verdict*'s task and gate digests differ from *stage_config*'s on this checkout's plant; empty when equal.
+
+    The reuse rule's comparison (rule 7: ``task_sha256`` and ``gate_sha256``),
+    for :func:`regenerate_stage_media`.  A digest the verdict does not record
+    is not compared.
+    """
+    from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
+    from ..task_fingerprint import stage_task_fingerprint
+
+    differences: list[str] = []
+    recorded_task = verdict.get("task_sha256")
+    if recorded_task is not None:
+        current_task = stage_task_fingerprint(model_id, stage, stage_config=stage_config)["task_sha256"]
+        if recorded_task != current_task:
+            differences.append(f"task_sha256 {recorded_task} judged, {current_task} configured now")
+    recorded_gate = verdict.get("gate_sha256")
+    if recorded_gate is not None:
+        current_gate = gate_config_sha256(gate_config_view(stage_config.get("curriculum_kwargs", {})))
+        if recorded_gate != current_gate:
+            differences.append(f"gate_sha256 {recorded_gate} judged, {current_gate} configured now")
+    return differences
+
+
+def _command_tracking_gate_kind() -> str:
+    from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
+
+    return COMMAND_TRACKING_GATE_KIND
+
+
+def _command_tracking_report_json() -> str:
+    from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_REPORT_JSON
+
+    return COMMAND_TRACKING_REPORT_JSON
 
 
 def _write_training_history(stage_dir: Path, staging: Path) -> Path | None:
@@ -2548,7 +3028,7 @@ def _record_stage_replays(
     *,
     species_cfg,
     stage_config: dict[str, Any],
-    stage: int,
+    stage: "int | str",
     algorithm: str,
     stage_dir: Path,
     replays_out: Path,
@@ -2556,12 +3036,24 @@ def _record_stage_replays(
     seed: int,
     stage_results: dict[str, Any],
     allow_legacy_plant: bool,
+    on_recorded: "Callable[[str], None] | None" = None,
+    on_progress: "Callable[[], None] | None" = None,
+    on_failed: "Callable[[str], None] | None" = None,
 ) -> dict[str, Any]:
     """Record the best and final replays into *replays_out*.
 
     Split out of :func:`generate_stage_artifacts` only so the staging
     context there stays readable; the behaviour is unchanged apart from
     the videos landing under ``replays/`` instead of the stage root.
+    *on_recorded*, when given, is called with each replay's label
+    (``selected``, ``final``) once the recorder has returned for it: the
+    replay worker (:mod:`.replay_worker`) lists that replay's files then, so
+    a replay cut short is never published.  *on_progress* goes to
+    ``record_stage_video`` (the worker's heartbeat).  *on_failed*, when
+    given, is called with ``"<error type>: <message>"`` when a replay raised
+    and was logged as ``Video recording failed.``: unlike a pair skipped
+    for want of its statistics, which would be skipped again, a replay that
+    raised is one to record again (the step's outcome is ``failed``).
     """
     model_id = species_cfg.model_id
 
@@ -2636,7 +3128,10 @@ def _record_stage_replays(
                 allow_legacy_plant=allow_legacy_plant,
                 camera_views=replay_camera_views,
                 collect_stance_diagnostics=replay_diagnostics,
+                on_progress=on_progress,
             )
+            if on_recorded is not None:
+                on_recorded("selected")
 
         if Path(str(final_path) + ".zip").exists() and not Path(final_vecnorm_path).is_file():
             logger.warning(
@@ -2669,10 +3164,15 @@ def _record_stage_replays(
                 allow_legacy_plant=allow_legacy_plant,
                 camera_views=replay_camera_views,
                 collect_stance_diagnostics=replay_diagnostics,
+                on_progress=on_progress,
             )
+            if on_recorded is not None:
+                on_recorded("final")
     except PlantCompatibilityError:
         raise
-    except Exception:
+    except Exception as exc:
         logger.warning("Video recording failed.", exc_info=True)
+        if on_failed is not None:
+            on_failed(f"{type(exc).__name__}: {exc}")
 
     return stage_results

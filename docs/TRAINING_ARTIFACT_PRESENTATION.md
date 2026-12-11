@@ -45,7 +45,17 @@ such as `stage1` or `recover`. The selected replay uses the same
 `select_handoff_checkpoint()` choice and matched VecNormalize statistics
 as the gate report and the next-stage handoff. The final replay uses the
 final checkpoint and its own statistics. Missing pairs and rendering
-failures are reported through the existing artifact-generation logging.
+failures are reported through the existing artifact-generation logging, and
+the stage's `media_status.json` records how the replay step ended: `warned`
+for a pair skipped for want of its matched statistics (a second attempt would
+skip it again, so nothing records it again), `failed` for a replay that
+raised, such as a renderer error, and `crashed` or `timeout` for the child
+process the replays render in (it is stopped only when it renders no frame
+and writes no file for 10 minutes, so a slow CPU runtime finishes its
+replays). The run index warns of each; for `failed`, `crashed`, `timeout` or
+a step left `started`, the SB3 notebook's `REPAIR_MEDIA` cell records them
+again while the run's result bundle is not complete (a complete bundle is
+immutable, so a run whose target passed keeps the replays it has).
 An unpaired final checkpoint is skipped, just like an unpaired selected
 checkpoint, rather than silently replayed with unnormalized observations.
 
@@ -1716,8 +1726,9 @@ after the node declares and hashes it like the other figures.
 - **Report only.** Nothing reads it back: the verdict, the stage summary,
   the evidence CSVs, the handoff and the results `generate_stage_artifacts`
   returns are the same with it, without it and when it fails, and the
-  per-actuator std reads draw from no random number stream, so the replays
-  and probes after it see the same state.
+  per-actuator std reads draw from no random number stream, so the probes
+  after it see the same state (the replays render in a child process of
+  their own by default, and each is seeded explicitly).
 - **Old runs.** A stage directory holding neither `eval_episodes.csv` nor
   `train_episodes.csv` (a run from before the ledgers) gets none, with one
   log line: every page would be empty. One ledger is enough; whatever else

@@ -24,6 +24,7 @@ whole run and stage directory)::
     ├── tensorboard/ (unchanged)
     └── stage_summary.txt  stage_config.json  plant_identity.json
         evaluations.npz  diagnostics.npz  evaluation_*.csv   (unchanged)
+        media_status.json  (the figure and replay steps' record, media_runtime.MediaStatus)
 
 ``figures/training_history/`` holds the training-history report
 (:mod:`~environments.shared.reporting.training_history`) that

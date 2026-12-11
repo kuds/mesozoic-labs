@@ -11,7 +11,7 @@ import math
 import re
 import zlib
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from .model_id import ModelId
 from .plant_contract import PlantIdentity
@@ -246,7 +246,7 @@ def record_stage_video(
     model,
     env_class: type,
     env_kwargs: dict,
-    stage: int,
+    stage: "int | str",
     stage_dir,
     *,
     model_id: ModelId | None = None,
@@ -260,6 +260,7 @@ def record_stage_video(
     allow_legacy_plant: bool = False,
     camera_views: Mapping[str, Mapping[str, float]] | None = None,
     collect_stance_diagnostics: bool = False,
+    on_progress: Callable[[], None] | None = None,
 ):
     """Record and save a video of the trained policy for a given stage.
 
@@ -295,6 +296,11 @@ def record_stage_video(
     for callers that predate the ``replays/`` subdirectory. *stage_dir* is
     still what identifies the stage in log messages, so the two are separate
     parameters rather than one overloaded path.
+
+    *on_progress*, when given, is called after each step's frames are
+    rendered and after each file is written: the replay worker's heartbeat
+    (:mod:`~environments.shared.reporting.replay_worker`), which tells a
+    slow software renderer from a hung one.  It must not raise.
 
     Requires the ``mediapy`` package (``pip install mediapy``).
     """
@@ -429,6 +435,8 @@ def record_stage_video(
                     for attr, value in original_camera.items():
                         setattr(camera, attr, value)
         episode_reward += reward
+        if on_progress is not None:
+            on_progress()
         if terminated or truncated:
             break
 
@@ -445,6 +453,8 @@ def record_stage_video(
     video_path = str(destination / f"{prefix}_{algorithm.lower()}_{stage_label(stage)}{suffix}.mp4")
     fps = 1.0 / control_dt
     mediapy.write_video(video_path, frames, fps=fps)
+    if on_progress is not None:
+        on_progress()
     video_stem = Path(video_path).with_suffix("")
     for view_name, view_frames in named_frames.items():
         if not view_frames:
@@ -452,6 +462,8 @@ def record_stage_video(
         view_path = str(video_stem.with_name(f"{video_stem.name}_{view_name}").with_suffix(".mp4"))
         mediapy.write_video(view_path, view_frames, fps=fps)
         logger.info("  Saved %s camera replay to: %s", view_name, view_path)
+        if on_progress is not None:
+            on_progress()
     if collect_stance_diagnostics:
         from .stance_diagnostics import write_stance_diagnostics_csv
 

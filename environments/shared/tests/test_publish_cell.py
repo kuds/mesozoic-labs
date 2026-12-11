@@ -655,11 +655,14 @@ class TestRefusals:
         the run."""
         from environments.shared.reporting import run_index
 
-        from .test_run_index import _committed_entry
+        from .test_run_index import _committed_entry, _stage_media
 
         monkeypatch.setattr(run_index, "_committed_plant", lambda model: _committed_entry(_plant(model).to_dict()))
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
         configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        # Hold's figures and replays, which the chain loop draws after its verdict: without them the report would send
+        # the run to the media repair cell first (run_index.stage_media_gaps).
+        _stage_media(run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1))
         # The plant the hold stage trained on, as config.save_stage_config records it: the current one here.
         (run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1) / "plant_identity.json").write_text(
             json.dumps(_plant(VELOCIRAPTOR_MONGOLIENSIS).to_dict()), encoding="utf-8"
