@@ -488,10 +488,18 @@ def audit_result_bundle(
                         # Read the way the writer reads it: an absent block
                         # declares the default bar, so the cross-checks
                         # below always run.
+                        canonical_stage_key = str(stage)
+                        if fallback_model_id is not None:
+                            try:
+                                canonical_stage_key = resolve_stage_key(fallback_model_id, canonical_stage_key).id
+                            except StageManifestError:
+                                pass
                         curriculum_block = config_value.get("curriculum", config_value.get("curriculum_kwargs", {}))
                         if isinstance(curriculum_block, Mapping):
                             try:
-                                declared_seeds[str(stage)] = declared_certification_seeds(curriculum_block, stage=stage)
+                                declared_seeds[canonical_stage_key] = declared_certification_seeds(
+                                    curriculum_block, stage=stage
+                                )
                             except GateSchemaError as exc:
                                 errors.append(str(exc))
                         # A stage recorded at a screen's commit, or that loaded, resumed or widened a
@@ -502,7 +510,7 @@ def audit_result_bundle(
                             errors.append(f"stage {stage} config: this run is never a result: {exclusion}")
                         run_block = config_value.get("run")
                         if isinstance(run_block, Mapping):
-                            recorded_hyperparameters[str(stage)] = run_block.get("hyperparameters_sha256")
+                            recorded_hyperparameters[canonical_stage_key] = run_block.get("hyperparameters_sha256")
                             stage_lineage, lineage_problems = _audit_load_lineage(
                                 run_block,
                                 stage=stage,
@@ -582,8 +590,25 @@ def audit_result_bundle(
             # ancestors map is exactly the projection of the on-disk records.
             claimed_deliverables = provenance.get("deliverables")
             if isinstance(claimed_deliverables, Mapping) and isinstance(selected_checkpoints, Mapping):
+                selected_by_canonical: dict[str, Any] = {}
+                for raw_key, value in selected_checkpoints.items():
+                    key_str = str(raw_key)
+                    if fallback_model_id is not None:
+                        try:
+                            key_str = resolve_stage_key(fallback_model_id, key_str).id
+                        except StageManifestError:
+                            pass
+                    selected_by_canonical[key_str] = value
                 for stage_key, record in claimed_deliverables.items():
+                    canonical_key = str(stage_key)
+                    if fallback_model_id is not None:
+                        try:
+                            canonical_key = resolve_stage_key(fallback_model_id, canonical_key).id
+                        except StageManifestError:
+                            pass
                     checkpoint_value = selected_checkpoints.get(stage_key)
+                    if checkpoint_value is None:
+                        checkpoint_value = selected_by_canonical.get(canonical_key)
                     if not isinstance(record, Mapping) or not isinstance(checkpoint_value, Mapping):
                         errors.append(f"deliverable {stage_key} has no selected checkpoint record")
                         continue
@@ -595,8 +620,8 @@ def audit_result_bundle(
                             )
                     # D-A21: the optional recipe digest is the stage's own
                     # record, copied — it must still read the same there.
-                    if "hyperparameters_sha256" in record and str(stage_key) in recorded_hyperparameters:
-                        recorded_digest = recorded_hyperparameters[str(stage_key)]
+                    if "hyperparameters_sha256" in record and canonical_key in recorded_hyperparameters:
+                        recorded_digest = recorded_hyperparameters[canonical_key]
                         if record["hyperparameters_sha256"] != recorded_digest:
                             errors.append(
                                 f"deliverable {stage_key} hyperparameters_sha256 "
@@ -614,20 +639,20 @@ def audit_result_bundle(
                     this_run = {"run_id": provenance.get("run_id"), "training_seed": provenance.get("training_seed")}
                     if first is None or dict(first) != this_run:
                         errors.append(f"deliverable {stage_key} replication does not list this run first")
-                    if "certification_seeds" in record and str(stage_key) in declared_seeds:
-                        declared = declared_seeds[str(stage_key)]
+                    if "certification_seeds" in record and canonical_key in declared_seeds:
+                        declared = declared_seeds[canonical_key]
                         if record["certification_seeds"] != declared:
                             errors.append(
                                 f"deliverable {stage_key} certification_seeds {record['certification_seeds']!r} "
                                 f"does not match the stage config's declared {declared!r}"
                             )
-                    if "provisional" in record and str(stage_key) in declared_seeds:
+                    if "provisional" in record and canonical_key in declared_seeds:
                         count = replication.get("count") if isinstance(replication, Mapping) else None
-                        expected = isinstance(count, int) and count < declared_seeds[str(stage_key)]
+                        expected = isinstance(count, int) and count < declared_seeds[canonical_key]
                         if record["provisional"] is not expected:
                             errors.append(
                                 f"deliverable {stage_key} provisional {record['provisional']!r} does not equal "
-                                f"replication.count {count!r} < certification_seeds {declared_seeds[str(stage_key)]!r}"
+                                f"replication.count {count!r} < certification_seeds {declared_seeds[canonical_key]!r}"
                             )
             if "ancestors" in provenance or ancestor_records:
                 claimed_ancestors = provenance.get("ancestors")

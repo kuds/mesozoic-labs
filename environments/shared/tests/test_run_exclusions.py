@@ -683,3 +683,30 @@ def test_the_stance7_digests_are_the_screens_own_records():
         digest: f"{run}/{name}" for run, record in pinned.items() for name, digest in record["checkpoints"].items()
     }
     assert all("stage1_final.zip" in record["checkpoints"] for record in pinned.values())
+
+
+def test_excluded_run_reason_checks_provenance_hashes_and_ancestors_dir(log_base):
+    """excluded_run_reason enforces all provenance exclusion rules and inspects ancestors/<stage>/."""
+    by_prov_model_hash = _run(log_base, "by_prov_hash", seed=42, commit=MAIN_COMMIT)
+    _write(
+        by_prov_model_hash / "provenance.json",
+        {"run_id": "by_prov_hash", "repository_commit": MAIN_COMMIT, "model_hash": PC_S42_HANDOFF},
+    )
+    assert "provenance.json" in (excluded_run_reason(by_prov_model_hash) or "")
+
+    by_prov_deliverable = _run(log_base, "by_prov_deliv", seed=43, commit=MAIN_COMMIT)
+    _write(
+        by_prov_deliverable / "provenance.json",
+        {
+            "run_id": "by_prov_deliv",
+            "repository_commit": MAIN_COMMIT,
+            "deliverables": {"1": {"model_hash": PC_S42_FINAL}},
+        },
+    )
+    assert "provenance.json" in (excluded_run_reason(by_prov_deliverable) or "")
+
+    by_ancestor = _run(log_base, "by_ancestor_dir", seed=44, commit=MAIN_COMMIT)
+    anc_dir = by_ancestor / "ancestors" / "hold"
+    anc_dir.mkdir(parents=True)
+    _write(anc_dir / "ancestor.json", {"run_id": "stance7_r10LTSBpc_s60", "model_hash": "sha256:" + "0" * 64})
+    assert "ancestors/hold/ancestor.json" in (excluded_run_reason(by_ancestor) or "")

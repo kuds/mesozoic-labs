@@ -30,8 +30,6 @@ from environments.shared.model_id import ModelId
 from environments.shared.species_names import add_model_id_argument, parsed_model_ids
 from environments.shared.species_registry import get_species_config
 
-warnings.filterwarnings("ignore")
-
 #: Report order: the table prints its rows in this order, not the manifest's.
 #: The panel this tool has always measured, written out as models (decision D-D33).
 MODEL_IDS: tuple[ModelId, ...] = (
@@ -60,38 +58,41 @@ def measure(env_cls: type, model_id: ModelId, noise: float, seeds: range) -> dic
         config = dict(tomllib.load(handle)["env"])
     config["reset_noise_scale"] = noise
     env = env_cls(**config)
-    neutral = np.zeros(env.action_space.shape, dtype=np.float32)
+    try:
+        neutral = np.zeros(env.action_space.shape, dtype=np.float32)
 
-    full_horizon = 0
-    standing_returns: list[float] = []
-    unsupported: list[float] = []
-    all_feet: list[float] = []
-    switches: list[float] = []
+        full_horizon = 0
+        standing_returns: list[float] = []
+        unsupported: list[float] = []
+        all_feet: list[float] = []
+        switches: list[float] = []
 
-    for seed in seeds:
-        env.reset(seed=int(seed))
-        supported_count: list[int] = []
-        steps = 0
-        episode_return = 0.0
-        info: dict[str, Any] = {}
-        for _ in range(HORIZON):
-            _, reward, terminated, truncated, info = env.step(neutral)
-            steps += 1
-            episode_return += float(reward)
-            supported_count.append(sum(1 for force in foot_forces(info) if force > CONTACT_THRESHOLD))
-            if terminated or truncated:
-                break
+        for seed in seeds:
+            env.reset(seed=int(seed))
+            supported_count: list[int] = []
+            steps = 0
+            episode_return = 0.0
+            info: dict[str, Any] = {}
+            for _ in range(HORIZON):
+                _, reward, terminated, truncated, info = env.step(neutral)
+                steps += 1
+                episode_return += float(reward)
+                supported_count.append(sum(1 for force in foot_forces(info) if force > CONTACT_THRESHOLD))
+                if terminated or truncated:
+                    break
 
-        counts = np.array(supported_count)
-        n_feet = len(foot_forces(info))
-        unsupported.append(float((counts == 0).mean()))
-        all_feet.append(float((counts == n_feet).mean()))
-        fully_supported = (counts == n_feet).astype(int)
-        switch_rate = float(np.abs(np.diff(fully_supported)).mean() / env.dt) if len(fully_supported) > 1 else 0.0
-        switches.append(switch_rate)
-        if steps >= HORIZON:
-            full_horizon += 1
-            standing_returns.append(episode_return)
+            counts = np.array(supported_count)
+            n_feet = len(foot_forces(info))
+            unsupported.append(float((counts == 0).mean()))
+            all_feet.append(float((counts == n_feet).mean()))
+            fully_supported = (counts == n_feet).astype(int)
+            switch_rate = float(np.abs(np.diff(fully_supported)).mean() / env.dt) if len(fully_supported) > 1 else 0.0
+            switches.append(switch_rate)
+            if steps >= HORIZON:
+                full_horizon += 1
+                standing_returns.append(episode_return)
+    finally:
+        env.close()
 
     return {
         "full_horizon": full_horizon / len(seeds),
@@ -104,6 +105,7 @@ def measure(env_cls: type, model_id: ModelId, noise: float, seeds: range) -> dic
 
 
 def main(argv: list[str]) -> None:
+    warnings.filterwarnings("ignore")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("noise", nargs="?", type=float, default=0.05, help="reset_noise_scale (default 0.05)")
     parser.add_argument("episodes", nargs="?", type=int, default=40, help="episodes per model (default 40)")

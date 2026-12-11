@@ -22,5 +22,14 @@ if _repo_root not in sys.path:
 
 from environments.shared.scripts.actuator_saturation_report import main
 
+_DEFAULT_MODEL_ARGS = ["--model-id", "velociraptor_mongoliensis", "anatomical"]
+
+
+def _argv_with_default_model(argv: list[str]) -> list[str]:
+    if any(arg in ("-h", "--help", "--model-id") or arg.startswith("--model-id=") for arg in argv):
+        return argv
+    return [*_DEFAULT_MODEL_ARGS, *argv]
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["--model-id", "velociraptor_mongoliensis", "anatomical"])
+    main(_argv_with_default_model(sys.argv[1:]))

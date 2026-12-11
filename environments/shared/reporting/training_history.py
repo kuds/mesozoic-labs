@@ -107,10 +107,8 @@ import html
 import io
 import logging
 import math
-import os
 import pickle
 import re
-import tempfile
 import textwrap
 import time
 import zipfile
@@ -6957,20 +6955,9 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
 
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
     """Write *data* to *path* through a temp file in its directory and ``os.replace``."""
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            mask = os.umask(0)
-            os.umask(mask)
-            os.fchmod(handle.fileno(), 0o666 & ~mask)
-        os.replace(tmp, str(path))
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    from ..file_io import atomic_write_bytes
+
+    atomic_write_bytes(path, data)
 
 
 def write_report(

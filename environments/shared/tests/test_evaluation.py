@@ -1422,3 +1422,14 @@ class TestEvaluateRefusesARetiredStageFolder:
             "unknown stage 'stance' for this model: 'stance' was renamed to 'hold' (decision D-D82); use 'hold'"
         )
         assert "unknown stage 'stnce' for this model; available: [" in self._refusal("/tmp/model.zip", stage="stnce")
+
+
+def test_log_eval_results_logs_heading_alignment_from_aggregated_key(caplog):
+    import logging
+
+    from environments.shared.evaluation import _log_eval_results
+
+    species_cfg = SimpleNamespace(height_label="Pelvis height")
+    with caplog.at_level(logging.INFO, logger="environments.shared.evaluation"):
+        _log_eval_results(species_cfg, {"mean_mean_heading_alignment": 0.912}, 3)
+    assert "Heading align:  0.912" in caplog.text

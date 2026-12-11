@@ -698,6 +698,25 @@ class TestStanceV2Reports:
         assert verdict["stage_result"]["stance_clean_lcb"] == pytest.approx(0.9278, abs=1e-4)
         assert verdict["stage_result"]["stance_statue_mean_reward"] == pytest.approx(1000.0)
 
+    def test_a_tampered_v2_summary_block_is_overwritten_by_rederived_statistics(self, tmp_path):
+        """Regression (B5): tampered summary numbers in stance_gate_report.json must be replaced by re-derived stats."""
+        stage_dir = self._stage(tmp_path, n_clean=39, defect={"settle_airborne_substeps": 4.0})
+        path = stage_dir / "stance_gate_report.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        honest_lcb = report["result"]["clean_lcb"]
+        report["result"]["clean_lcb"] = 0.9999
+        report["result"]["clean_fraction"] = 1.0
+        report["statue"]["mean_reward"] = 99999.0
+        path.write_text(json.dumps(report), encoding="utf-8")
+
+        backfill_gate_verdict(stage_dir)
+        verdict = read_gate_verdict(stage_dir)
+        assert verdict is not None and verdict["passed"] is True
+        assert verdict["stage_result"]["stance_clean_count"] == 39
+        assert verdict["stage_result"]["stance_clean_fraction"] == pytest.approx(39 / 40)
+        assert verdict["stage_result"]["stance_clean_lcb"] == pytest.approx(honest_lcb)
+        assert verdict["stage_result"]["stance_statue_mean_reward"] == pytest.approx(1000.0)
+
     def test_a_report_rolled_before_a_later_metric_keeps_its_verdict_or_is_refused_by_name(self, tmp_path):
         """Its rows lack the pad's fore-aft CoP (D-D28): the same verdict where no criterion reads it, a refusal
         -- never a FAIL, which every later --trunk-from would read as judged -- where one does."""

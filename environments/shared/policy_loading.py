@@ -704,39 +704,49 @@ def load_sb3_checkpoint(
 
     from environments.shared.plant_contract import PlantCompatibilityError
 
+    vec_env = None
+    normalizer = None
     try:
-        normalizer = load_vecnormalize(
-            vecnorm_path,
-            DummyVecEnv([env_factory]),
-            plant_identity=plant_identity,
-            allow_legacy_plant=allow_legacy_plant,
-            vec_normalize_cls=VecNormalize,
-        )
-    except PlantCompatibilityError:
-        # Statistics from another plant (another observation width, say) are a
-        # refusal, not a damaged file: never re-label it as one.
+        try:
+            vec_env = DummyVecEnv([env_factory])
+            normalizer = load_vecnormalize(
+                vecnorm_path,
+                vec_env,
+                plant_identity=plant_identity,
+                allow_legacy_plant=allow_legacy_plant,
+                vec_normalize_cls=VecNormalize,
+            )
+        except PlantCompatibilityError:
+            # Statistics from another plant (another observation width, say) are a
+            # refusal, not a damaged file: never re-label it as one.
+            raise
+        except Exception as exc:  # noqa: BLE001 - the message matters more than the type
+            # A truncated or text-mode-copied .pkl is the usual cause, and the raw
+            # UnpicklingError/KeyError gives no hint that the file rather than the
+            # code is at fault.
+            raise PolicyLoadError(
+                f"cannot read VecNormalize statistics from {vecnorm_path}: "
+                f"{type(exc).__name__}: {exc}. Re-copy the file in binary mode. "
+                "Running without --vecnorm would evaluate the policy on unnormalised "
+                "observations — a different policy — so this is fatal, not a warning."
+            ) from exc
+        normalizer.training = False
+        normalizer.norm_reward = False
+        if hold_command_identity:
+            from environments.shared.command_frame import hold_command_identity as _hold_command_identity
+
+            _hold_command_identity(normalizer.obs_rms)
+
+        if plant_identity is not None:
+            from environments.shared.plant_contract import validate_model_plant
+
+            validate_model_plant(normalizer, plant_identity, artifact=vecnorm_path, allow_legacy=allow_legacy_plant)
+    except BaseException:
+        if normalizer is not None and hasattr(normalizer, "close"):
+            normalizer.close()
+        elif vec_env is not None and hasattr(vec_env, "close"):
+            vec_env.close()
         raise
-    except Exception as exc:  # noqa: BLE001 - the message matters more than the type
-        # A truncated or text-mode-copied .pkl is the usual cause, and the raw
-        # UnpicklingError/KeyError gives no hint that the file rather than the
-        # code is at fault.
-        raise PolicyLoadError(
-            f"cannot read VecNormalize statistics from {vecnorm_path}: "
-            f"{type(exc).__name__}: {exc}. Re-copy the file in binary mode. "
-            "Running without --vecnorm would evaluate the policy on unnormalised "
-            "observations — a different policy — so this is fatal, not a warning."
-        ) from exc
-    normalizer.training = False
-    normalizer.norm_reward = False
-    if hold_command_identity:
-        from environments.shared.command_frame import hold_command_identity as _hold_command_identity
-
-        _hold_command_identity(normalizer.obs_rms)
-
-    if plant_identity is not None:
-        from environments.shared.plant_contract import validate_model_plant
-
-        validate_model_plant(normalizer, plant_identity, artifact=vecnorm_path, allow_legacy=allow_legacy_plant)
 
     return model, normalizer, vecnorm_path
 

@@ -919,6 +919,18 @@ class TestFollowProfile:
         assert result.family("follow").success_lcb == pytest.approx(0.5990, abs=5e-5)
         assert dict(result.family("follow").criterion_failures) == {key: 4}
 
+    def test_nan_course_progress_fails_min_follow_course_fraction(self):
+        """Regression (B1): ``min(1.0, math.nan)`` returns ``1.0`` in Python; NaN progress must fail closed."""
+        from environments.shared.curriculum.command_tracking_gate import classify_follow_episode
+
+        reasons = classify_follow_episode(
+            replace(_follow(), max_course_progress_m=math.nan),
+            FOLLOW,
+            require_stop=True,
+            require_turn=True,
+        )
+        assert any(reason.startswith("min_follow_course_fraction:") for reason in reasons), reasons
+
     def test_survival_is_bounded(self):
         panel = _follow_panel()
         panel[0] = replace(panel[0], full_horizon=False, fall=True, length=900)

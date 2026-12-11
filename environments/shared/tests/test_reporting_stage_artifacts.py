@@ -1284,3 +1284,74 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
         assert results["mean_success_rate"] == pytest.approx(expected)
         assert results["best_model_success_rate"] == pytest.approx(expected)
         assert "task_success" in fieldnames
+
+
+def test_record_stage_replays_handles_uppercase_sac_algorithm(tmp_path, monkeypatch):
+    """Regression (B4): ``_record_stage_replays`` must select ``sb3['SAC']`` regardless of algorithm casing."""
+    from types import SimpleNamespace
+
+    from environments.shared import evaluation, policy_loading
+    from environments.shared.reporting import stage_artifacts
+
+    stage_dir = tmp_path / "stage1"
+    (stage_dir / "models").mkdir(parents=True)
+    loaded_with: list[str] = []
+
+    class _FakeAlgo:
+        def __init__(self, name: str):
+            self.name = name
+
+        def load(self, path, **kwargs):
+            loaded_with.append(self.name)
+            return SimpleNamespace(name=self.name)
+
+    monkeypatch.setattr(policy_loading, "_ensure_sb3", lambda: {"PPO": _FakeAlgo("PPO"), "SAC": _FakeAlgo("SAC")})
+    monkeypatch.setattr(
+        stage_artifacts,
+        "select_handoff_checkpoint",
+        lambda _model_dir: (
+            "best_model",
+            str(stage_dir / "models" / "best_model"),
+            str(stage_dir / "models" / "v.pkl"),
+        ),
+    )
+    monkeypatch.setattr(evaluation, "record_stage_video", lambda *a, **k: None)
+
+    species_cfg = SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS)
+    monkeypatch.setattr(stage_artifacts, "validate_model_plant", lambda *a, **k: None, raising=False)
+    stage_artifacts._record_stage_replays(
+        species_cfg=species_cfg,
+        stage_config={"env_kwargs": {}},
+        stage=1,
+        algorithm="SAC",
+        stage_dir=stage_dir,
+        replays_out=stage_dir / "replays",
+        model_dir=stage_dir / "models",
+        seed=42,
+        stage_results={},
+        allow_legacy_plant=True,
+    )
+    assert loaded_with == ["SAC"]
+
+
+def test_admitted_stance_v2_stage_result_uses_rederived_statistics_over_tampered_result_block(tmp_path):
+    """Regression (B5): tampered summary numbers in report['result'] must not leak into stage_result."""
+    from environments.shared.reporting.stage_artifacts import admitted_stance_v2_stage_result
+
+    from .stance_v2_helpers import V2_CURRICULUM, stage_record, v2_report
+
+    stage_dir = tmp_path / "01_hold"
+    stage_record(stage_dir, V2_CURRICULUM)
+    report = v2_report(stage_dir, n_clean=39, defect={"settle_airborne_substeps": 4.0})
+    # Tamper the headline summary fields while keeping clean flags/verdict consistent with episode_evidence.
+    report["result"]["clean_lcb"] = 0.9999
+    report["result"]["clean_fraction"] = 1.0
+    report["statue"]["mean_reward"] = 99999.0
+
+    stage_result = admitted_stance_v2_stage_result(V2_CURRICULUM, report, stage=1, stage_dir=stage_dir)
+    assert stage_result
+    assert stage_result["stance_clean_count"] == 39
+    assert stage_result["stance_n_episodes"] == 40
+    assert stage_result["stance_clean_fraction"] == pytest.approx(39 / 40)
+    assert stage_result["stance_clean_lcb"] < 0.99
+    assert stage_result["stance_statue_mean_reward"] == pytest.approx(1000.0)

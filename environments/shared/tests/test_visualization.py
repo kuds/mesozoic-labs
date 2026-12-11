@@ -733,3 +733,39 @@ class TestPlotGateProgress:
             assert "result_bundle/manifest.py" in capsys.readouterr().err
         assert sorted(path.relative_to(run) for path in run.rglob("*")) == before  # nothing written into the run
         assert script.main([str(tmp_path / "missing")]) == 1
+
+    def test_plot_gate_progress_closes_figure_when_savefig_fails(self, tmp_path, monkeypatch):
+        matplotlib = pytest.importorskip("matplotlib")
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.figure import Figure
+
+        from environments.shared.visualization import plot_gate_progress
+
+        plt.close("all")
+        stage_dir = _gate_progress(tmp_path / "fail_save", every_group=False)
+        monkeypatch.setattr(Figure, "savefig", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+
+        with pytest.raises(OSError, match="disk full"):
+            plot_gate_progress(stage_dir, save_path=tmp_path / "out.png", show=True)
+        assert plt.get_fignums() == []
+
+    def test_plot_command_tracking_handles_empty_episode_rows_without_index_error(self, tmp_path, monkeypatch):
+        matplotlib = pytest.importorskip("matplotlib")
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        from environments.shared.reporting import command_tracking_trace
+        from environments.shared.visualization import plot_command_tracking
+
+        plt.close("all")
+        stage_dir = tmp_path / "02_locomote"
+        stage_dir.mkdir()
+        monkeypatch.setattr(command_tracking_trace, "read_command_tracking_trace", lambda _path: [])
+        monkeypatch.setattr(command_tracking_trace, "trace_rows_of", lambda _trace, _report: [])
+        monkeypatch.setattr(command_tracking_trace, "trace_episodes", lambda _rows: [(3042, "cruise", [])])
+
+        fig = plot_command_tracking(stage_dir, show=False)
+        assert fig is not None
+        assert "commanded n/a" in fig.axes[0].get_title()
+        assert plt.get_fignums() == []

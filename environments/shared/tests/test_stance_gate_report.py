@@ -1511,6 +1511,75 @@ class TestConstantHoldExtraction:
         plain.write_text(json.dumps(report["headings"][2]), encoding="utf-8")
         assert hold_source_report(plain) == json.loads(plain.read_text(encoding="utf-8"))
 
+    def test_hold_from_report_requires_hold_constant_and_skips_measurement_panel(self, tmp_path, monkeypatch):
+        """Regression (B15): --hold-from-report errors without --hold-constant and skips the initial measurement panel."""
+        import json
+        import sys
+
+        from environments.shared.scripts import stance_gate_report as script
+
+        source_path = tmp_path / "source.json"
+        source = _minimal_stance_report()
+        source["horizon"] = 1000
+        source["settle_steps"] = 200
+        source["action"] = {"per_actuator": [{"index": 0, "joint": "a", "dc": 0.25, "ac_rms": 0.0}]}
+        source_path.write_text(json.dumps(source), encoding="utf-8")
+
+        # Without --hold-constant, argparse rejects --hold-from-report.
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "stance_gate_report.py",
+                "--species",
+                "tyrannosaurus_rex",
+                "--embodiment",
+                "anatomical",
+                "--model",
+                "m.zip",
+                "--hold-from-report",
+                str(source_path),
+            ],
+        )
+        with pytest.raises(SystemExit):
+            script.main()
+
+        # With --hold-constant --hold-from-report, only hold_constant probe variants are rolled (no initial panel).
+        calls: list[dict[str, object]] = []
+
+        def fake_build(*args, **kwargs):
+            calls.append(kwargs)
+            assert kwargs.get("hold_constant") is not None, "must not roll an unheld measurement panel"
+            variant = kwargs["hold_constant"]
+            return _held_report(variant.label, holds=variant.holds, handoff=variant.handoff_steps)
+
+        monkeypatch.setattr(script, "build_stance_gate_report", fake_build)
+        monkeypatch.setattr(
+            script,
+            "build_stance_heading_report",
+            lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not roll a heading measurement panel")),
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "stance_gate_report.py",
+                "--species",
+                "tyrannosaurus_rex",
+                "--embodiment",
+                "anatomical",
+                "--model",
+                "m.zip",
+                "--hold-constant",
+                "--hold-from-report",
+                str(source_path),
+                "--hold-episodes",
+                "2",
+            ],
+        )
+        assert script.main() == 0
+        assert len(calls) == 5
+
 
 class TestConstantHoldVariants:
     def test_the_set_brackets_the_held_rows_with_two_controls(self):

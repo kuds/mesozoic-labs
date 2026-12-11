@@ -783,3 +783,61 @@ class TestCommandTrackingGateIsConsulted:
         legacy_loop = source.index("elif recorded_pass:")
         assert command_arm < legacy_loop
         assert "_validate_command_tracking_panel_evidence(" in source[command_arm:legacy_loop]
+
+
+class TestRecordedGateAndThresholdFailClosed:
+    """Regression (B3): evaluate_recorded_gate and reward/length threshold checks fail closed."""
+
+    @pytest.mark.parametrize("gate_kind", ["recover_quality/v1", "none/v1", "future_gate/v99"])
+    def test_evaluate_recorded_gate_returns_none_for_non_reward_or_unknown_kinds(self, gate_kind):
+        from environments.shared.reporting.gates import evaluate_recorded_gate
+
+        result = evaluate_recorded_gate(
+            {"gate_kind": gate_kind, "min_avg_reward": 1.0},
+            [{"mean_reward": 100.0, "mean_episode_length": 500.0, "n_episodes": 20}],
+        )
+        assert result is None
+
+    def test_evaluate_recorded_gate_returns_none_on_nan_threshold_or_metric(self):
+        import math
+
+        from environments.shared.reporting.gates import evaluate_recorded_gate
+
+        assert (
+            evaluate_recorded_gate(
+                {"gate_kind": "reward_and_length/v1", "min_avg_reward": math.nan},
+                [{"mean_reward": 100.0, "n_episodes": 20}],
+            )
+            is None
+        )
+        assert (
+            evaluate_recorded_gate(
+                {"gate_kind": "reward_and_length/v1", "min_avg_reward": 10.0, "required_consecutive": 1},
+                [{"mean_reward": math.nan, "n_episodes": 20}],
+            )
+            is False
+        )
+        assert (
+            evaluate_recorded_gate(
+                {
+                    "gate_kind": "reward_and_length/v1",
+                    "min_avg_reward": 10.0,
+                    "min_eval_episodes": 5,
+                    "required_consecutive": 1,
+                },
+                [{"mean_reward": 100.0, "n_episodes": 3}],
+            )
+            is False
+        )
+
+    @pytest.mark.parametrize("bad_threshold", [float("nan"), float("inf"), True])
+    def test_evaluate_stage_gate_fails_closed_on_non_finite_or_bool_thresholds(self, bad_threshold):
+        from environments.shared.reporting.gates import evaluate_stage_gate
+
+        passed, failures = evaluate_stage_gate(
+            {"min_avg_reward": bad_threshold},
+            {"best_model_reward": 1000.0, "best_model_length": 500.0},
+            stage=1,
+        )
+        assert passed is False
+        assert failures

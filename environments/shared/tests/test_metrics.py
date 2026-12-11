@@ -178,6 +178,16 @@ class TestAggregateEpisodes:
     def test_aggregate_empty(self):
         assert LocomotionMetrics.aggregate_episodes([]) == {}
 
+    def test_aggregate_includes_keys_only_present_in_later_episodes(self):
+        reports = [
+            {"total_reward": 10.0},
+            {"total_reward": 30.0, "late_metric": 4.5, "label": "ignored"},
+        ]
+        agg = LocomotionMetrics.aggregate_episodes(reports)
+        assert agg["mean_total_reward"] == pytest.approx(20.0)
+        assert agg["mean_late_metric"] == pytest.approx(4.5)
+        assert "mean_label" not in agg
+
 
 class TestSuccessRate:
     """Episode-level success semantics (success_rate is 0/1 per episode), from the model's success keys only."""

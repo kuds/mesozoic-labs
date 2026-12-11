@@ -123,108 +123,112 @@ def plot_training_curves(
     import numpy as np
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-    model_title = model_display_name(model_id)
+    try:
+        model_title = model_display_name(model_id)
 
-    for stage_num, stage_dir in stage_dirs:
-        stage_dir = Path(stage_dir)
-        eval_log = stage_dir / "evaluations.npz"
-        if not eval_log.exists():
-            logger.info("No evaluation log found for stage %s.", stage_num)
-            continue
+        for stage_num, stage_dir in stage_dirs:
+            stage_dir = Path(stage_dir)
+            eval_log = stage_dir / "evaluations.npz"
+            if not eval_log.exists():
+                logger.info("No evaluation log found for stage %s.", stage_num)
+                continue
 
-        data = np.load(eval_log)
-        timesteps = data["timesteps"]
-        results = data["results"]
-        label = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
+            with np.load(eval_log) as data:
+                timesteps = np.asarray(data["timesteps"])
+                results = np.asarray(data["results"])
+                ep_lengths = np.asarray(data["ep_lengths"]) if "ep_lengths" in data else None
+            label = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
 
-        # Reward curve
-        mean_rewards = np.mean(results, axis=1)
-        std_rewards = np.std(results, axis=1)
-        axes[0, 0].plot(timesteps, mean_rewards, label=label)
-        axes[0, 0].fill_between(
-            timesteps,
-            mean_rewards - std_rewards,
-            mean_rewards + std_rewards,
-            alpha=0.2,
-        )
-
-        # Episode length curve
-        if "ep_lengths" in data:
-            ep_lengths = data["ep_lengths"]
-            mean_lengths = np.mean(ep_lengths, axis=1)
-            std_lengths = np.std(ep_lengths, axis=1)
-            axes[0, 1].plot(timesteps, mean_lengths, label=label)
-            axes[0, 1].fill_between(
+            # Reward curve
+            mean_rewards = np.mean(results, axis=1)
+            std_rewards = np.std(results, axis=1)
+            axes[0, 0].plot(timesteps, mean_rewards, label=label)
+            axes[0, 0].fill_between(
                 timesteps,
-                mean_lengths - std_lengths,
-                mean_lengths + std_lengths,
+                mean_rewards - std_rewards,
+                mean_rewards + std_rewards,
                 alpha=0.2,
             )
 
-        # Curriculum threshold lines
-        cur = stage_configs[stage_num].get("curriculum_kwargs", {})
-        min_reward = cur.get("min_avg_reward")
-        min_length = cur.get("min_avg_episode_length")
-        color = axes[0, 0].get_lines()[-1].get_color()
-        if min_reward is not None:
-            axes[0, 0].axhline(y=min_reward, color=color, linestyle="--", alpha=0.5)
-        if min_length is not None:
-            axes[0, 1].axhline(y=min_length, color=color, linestyle="--", alpha=0.5)
-        elif cur.get("min_full_horizon_fraction") is not None:
-            # hold_quality/v1 states the survival requirement as a fraction
-            # of episodes rather than a mean step count, so the length panel
-            # would otherwise lose its threshold line entirely. Draw the
-            # equivalent step count so the plot still shows what must be met.
-            horizon = stage_configs[stage_num].get("env_kwargs", {}).get("max_episode_steps", 1000)
-            axes[0, 1].axhline(
-                y=float(cur["min_full_horizon_fraction"]) * float(horizon),
-                color=color,
-                linestyle=":",
-                alpha=0.5,
-            )
+            # Episode length curve
+            if ep_lengths is not None:
+                mean_lengths = np.mean(ep_lengths, axis=1)
+                std_lengths = np.std(ep_lengths, axis=1)
+                axes[0, 1].plot(timesteps, mean_lengths, label=label)
+                axes[0, 1].fill_between(
+                    timesteps,
+                    mean_lengths - std_lengths,
+                    mean_lengths + std_lengths,
+                    alpha=0.2,
+                )
 
-        # Tilt angle and forward velocity from diagnostics
-        diag_log = stage_dir / "diagnostics.npz"
-        if diag_log.exists():
-            diag = np.load(diag_log)
-            if "tilt_angle" in diag and "timesteps" in diag:
-                diag_ts = diag["timesteps"]
-                tilt = np.degrees(diag["tilt_angle"])
-                axes[1, 0].plot(diag_ts, _smooth(tilt), label=label, color=color)
-            if "forward_vel" in diag and "timesteps" in diag:
-                diag_ts = diag["timesteps"]
-                fwd_vel = diag["forward_vel"]
-                axes[1, 1].plot(diag_ts, _smooth(fwd_vel), label=label, color=color)
+            # Curriculum threshold lines
+            cur = stage_configs[stage_num].get("curriculum_kwargs", {})
+            min_reward = cur.get("min_avg_reward")
+            min_length = cur.get("min_avg_episode_length")
+            color = axes[0, 0].get_lines()[-1].get_color()
+            if min_reward is not None:
+                axes[0, 0].axhline(y=min_reward, color=color, linestyle="--", alpha=0.5)
+            if min_length is not None:
+                axes[0, 1].axhline(y=min_length, color=color, linestyle="--", alpha=0.5)
+            elif cur.get("min_full_horizon_fraction") is not None:
+                # hold_quality/v1 states the survival requirement as a fraction
+                # of episodes rather than a mean step count, so the length panel
+                # would otherwise lose its threshold line entirely. Draw the
+                # equivalent step count so the plot still shows what must be met.
+                horizon = stage_configs[stage_num].get("env_kwargs", {}).get("max_episode_steps", 1000)
+                axes[0, 1].axhline(
+                    y=float(cur["min_full_horizon_fraction"]) * float(horizon),
+                    color=color,
+                    linestyle=":",
+                    alpha=0.5,
+                )
 
-    axes[0, 0].set_xlabel("Timesteps")
-    axes[0, 0].set_ylabel("Mean Reward")
-    axes[0, 0].set_title(f"{model_title} {algorithm} - Eval Reward")
-    _safe_legend(axes[0, 0])
-    axes[0, 0].grid(True, alpha=0.3)
+            # Tilt angle and forward velocity from diagnostics
+            diag_log = stage_dir / "diagnostics.npz"
+            if diag_log.exists():
+                with np.load(diag_log) as diag:
+                    if "tilt_angle" in diag and "timesteps" in diag:
+                        diag_ts = np.asarray(diag["timesteps"])
+                        tilt = np.degrees(diag["tilt_angle"])
+                        axes[1, 0].plot(diag_ts, _smooth(tilt), label=label, color=color)
+                    if "forward_vel" in diag and "timesteps" in diag:
+                        diag_ts = np.asarray(diag["timesteps"])
+                        fwd_vel = np.asarray(diag["forward_vel"])
+                        axes[1, 1].plot(diag_ts, _smooth(fwd_vel), label=label, color=color)
 
-    axes[0, 1].set_xlabel("Timesteps")
-    axes[0, 1].set_ylabel("Mean Episode Length (steps)")
-    axes[0, 1].set_title(f"{model_title} {algorithm} - Episode Length")
-    _safe_legend(axes[0, 1])
-    axes[0, 1].grid(True, alpha=0.3)
+        axes[0, 0].set_xlabel("Timesteps")
+        axes[0, 0].set_ylabel("Mean Reward")
+        axes[0, 0].set_title(f"{model_title} {algorithm} - Eval Reward")
+        _safe_legend(axes[0, 0])
+        axes[0, 0].grid(True, alpha=0.3)
 
-    axes[1, 0].set_xlabel("Timesteps")
-    axes[1, 0].set_ylabel("Mean Tilt Angle (degrees)")
-    axes[1, 0].set_title(f"{model_title} {algorithm} - Tilt Angle")
-    _safe_legend(axes[1, 0])
-    axes[1, 0].grid(True, alpha=0.3)
+        axes[0, 1].set_xlabel("Timesteps")
+        axes[0, 1].set_ylabel("Mean Episode Length (steps)")
+        axes[0, 1].set_title(f"{model_title} {algorithm} - Episode Length")
+        _safe_legend(axes[0, 1])
+        axes[0, 1].grid(True, alpha=0.3)
 
-    axes[1, 1].set_xlabel("Timesteps")
-    axes[1, 1].set_ylabel("Mean Forward Velocity (m/s)")
-    axes[1, 1].set_title(f"{model_title} {algorithm} - Speed")
-    _safe_legend(axes[1, 1])
-    axes[1, 1].grid(True, alpha=0.3)
+        axes[1, 0].set_xlabel("Timesteps")
+        axes[1, 0].set_ylabel("Mean Tilt Angle (degrees)")
+        axes[1, 0].set_title(f"{model_title} {algorithm} - Tilt Angle")
+        _safe_legend(axes[1, 0])
+        axes[1, 0].grid(True, alpha=0.3)
 
-    fig.tight_layout()
+        axes[1, 1].set_xlabel("Timesteps")
+        axes[1, 1].set_ylabel("Mean Forward Velocity (m/s)")
+        axes[1, 1].set_title(f"{model_title} {algorithm} - Speed")
+        _safe_legend(axes[1, 1])
+        axes[1, 1].grid(True, alpha=0.3)
 
-    if save_path is not None:
-        fig.savefig(save_path, dpi=150, bbox_inches="tight")
-        logger.info("Training curves saved to: %s", save_path)
+        fig.tight_layout()
+
+        if save_path is not None:
+            fig.savefig(save_path, dpi=150, bbox_inches="tight")
+            logger.info("Training curves saved to: %s", save_path)
+    except BaseException:
+        plt.close(fig)
+        raise
     if not show:
         plt.close(fig)
 
@@ -372,103 +376,107 @@ def plot_diagnostics_graphs(
         [["termination", "pelvis_height"], ["rewards", "rewards"]],
         figsize=(14, 10),
     )
-    fig1.suptitle(
-        f"{model_title} {algorithm} \u2013 Locomotion Health",
-        fontsize=14,
-        fontweight="bold",
-    )
-    # Call the colormap instead of touching .colors — the stubs type
-    # plt.cm.tab10 as the base Colormap, which has no .colors attribute.
-    _reward_colors = [plt.cm.tab10(i) for i in range(plt.cm.tab10.N)]
-    _all_term_data: dict = {}
-
-    for stage_num, stage_dir in stage_dirs:
-        stage_dir = Path(stage_dir)
-        diag_log = stage_dir / "diagnostics.npz"
-        if not diag_log.exists():
-            continue
-        diag = np.load(diag_log)
-        label = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
-        ts = diag["timesteps"] if "timesteps" in diag else None
-        if ts is None or len(ts) == 0:
-            continue
-        style_idx = _stage_style_index(stage_num, model_id)
-        color = _reward_colors[style_idx % 10]
-
-        # Termination breakdown, collected per stage
-        _term_keys = termination_fraction_keys(diag.files)
-        if _term_keys:
-            _all_term_data[label] = {k[5:]: float(np.mean(diag[k])) for k in _term_keys}
-
-        # Pelvis Height
-        if "pelvis_height" in diag:
-            axes1["pelvis_height"].plot(ts, _smooth(diag["pelvis_height"]), label=label, color=color)
-
-        # Reward Decomposition — only signals with non-zero weight
-        for _ci, _rkey in enumerate(_REWARD_COMPONENTS):
-            if _rkey in diag and _signal_active(_rkey, stage_num):
-                # Only a live stage draws the tracking term, so a command-free stage's lines are unchanged.
-                _tracking = _rkey == _TRACKING_REWARD_KEY
-                _line_style: dict[str, Any] = {"linewidth": _TRACKING_REWARD_LINEWIDTH} if _tracking else {}
-                axes1["rewards"].plot(
-                    ts,
-                    _smooth(diag[_rkey]),
-                    label=f"S{stage_num} {_rkey.replace('reward_', '')}",
-                    color=_TRACKING_REWARD_COLOR if _tracking else _reward_colors[_ci % len(_reward_colors)],
-                    linestyle=["-", "--", "-."][style_idx % 3],
-                    **_line_style,
-                )
-
-    # Render termination breakdown as grouped bar chart
-    _ax_term = axes1["termination"]
-    if _all_term_data:
-        _all_reasons = sorted({r for d in _all_term_data.values() for r in d})
-        _x = np.arange(len(_all_term_data))
-        _w = 0.8 / max(len(_all_reasons), 1)
-        for _ri, _reason in enumerate(_all_reasons):
-            _vals = [_all_term_data[_lbl].get(_reason, 0.0) for _lbl in _all_term_data]
-            _offset = (_ri - len(_all_reasons) / 2 + 0.5) * _w
-            _ax_term.bar(_x + _offset, _vals, _w, label=_reason)
-        _ax_term.set_xticks(_x)
-        _ax_term.set_xticklabels(
-            list(_all_term_data.keys()),
-            rotation=15,
-            ha="right",
-            fontsize=8,
+    try:
+        fig1.suptitle(
+            f"{model_title} {algorithm} \u2013 Locomotion Health",
+            fontsize=14,
+            fontweight="bold",
         )
-        _ax_term.legend(fontsize=7, loc="upper right")
-    else:
-        _ax_term.text(
-            0.5,
-            0.5,
-            "No termination data yet",
-            transform=_ax_term.transAxes,
-            ha="center",
-            va="center",
-            fontsize=12,
-            color="gray",
-        )
-    _ax_term.set_title(f"{model_title} {algorithm} \u2013 Termination Breakdown")
-    _ax_term.set_ylabel("Mean Fraction")
-    _ax_term.grid(True, alpha=0.3)
+        # Call the colormap instead of touching .colors — the stubs type
+        # plt.cm.tab10 as the base Colormap, which has no .colors attribute.
+        _reward_colors = [plt.cm.tab10(i) for i in range(plt.cm.tab10.N)]
+        _all_term_data: dict = {}
 
-    axes1["pelvis_height"].set_xlabel("Timesteps")
-    axes1["pelvis_height"].set_ylabel("Pelvis Height (m)")
-    axes1["pelvis_height"].set_title(f"{model_title} {algorithm} \u2013 Pelvis Height")
-    _safe_legend(axes1["pelvis_height"])
-    axes1["pelvis_height"].grid(True, alpha=0.3)
+        for stage_num, stage_dir in stage_dirs:
+            stage_dir = Path(stage_dir)
+            diag_log = stage_dir / "diagnostics.npz"
+            if not diag_log.exists():
+                continue
+            with np.load(diag_log) as diag:
+                label = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
+                ts = np.asarray(diag["timesteps"]) if "timesteps" in diag else None
+                if ts is None or len(ts) == 0:
+                    continue
+                style_idx = _stage_style_index(stage_num, model_id)
+                color = _reward_colors[style_idx % 10]
 
-    axes1["rewards"].set_xlabel("Timesteps")
-    axes1["rewards"].set_ylabel("Mean Reward Component")
-    axes1["rewards"].set_title(f"{model_title} {algorithm} \u2013 Reward Decomposition")
-    _safe_legend(axes1["rewards"], fontsize=7, loc="upper left")
-    axes1["rewards"].grid(True, alpha=0.3)
+                # Termination breakdown, collected per stage
+                _term_keys = termination_fraction_keys(diag.files)
+                if _term_keys:
+                    _all_term_data[label] = {k[5:]: float(np.mean(diag[k])) for k in _term_keys}
 
-    fig1.tight_layout()
-    if save_dir is not None:
-        _p1 = Path(save_dir) / "locomotion_health.png"
-        fig1.savefig(_p1, dpi=150, bbox_inches="tight")
-        logger.info("Locomotion health graph saved to: %s", _p1)
+                # Pelvis Height
+                if "pelvis_height" in diag:
+                    axes1["pelvis_height"].plot(ts, _smooth(diag["pelvis_height"]), label=label, color=color)
+
+                # Reward Decomposition — only signals with non-zero weight
+                for _ci, _rkey in enumerate(_REWARD_COMPONENTS):
+                    if _rkey in diag and _signal_active(_rkey, stage_num):
+                        # Only a live stage draws the tracking term, so a command-free stage's lines are unchanged.
+                        _tracking = _rkey == _TRACKING_REWARD_KEY
+                        _line_style: dict[str, Any] = {"linewidth": _TRACKING_REWARD_LINEWIDTH} if _tracking else {}
+                        axes1["rewards"].plot(
+                            ts,
+                            _smooth(diag[_rkey]),
+                            label=f"S{stage_num} {_rkey.replace('reward_', '')}",
+                            color=_TRACKING_REWARD_COLOR if _tracking else _reward_colors[_ci % len(_reward_colors)],
+                            linestyle=["-", "--", "-."][style_idx % 3],
+                            **_line_style,
+                        )
+
+        # Render termination breakdown as grouped bar chart
+        _ax_term = axes1["termination"]
+        if _all_term_data:
+            _all_reasons = sorted({r for d in _all_term_data.values() for r in d})
+            _x = np.arange(len(_all_term_data))
+            _w = 0.8 / max(len(_all_reasons), 1)
+            for _ri, _reason in enumerate(_all_reasons):
+                _vals = [_all_term_data[_lbl].get(_reason, 0.0) for _lbl in _all_term_data]
+                _offset = (_ri - len(_all_reasons) / 2 + 0.5) * _w
+                _ax_term.bar(_x + _offset, _vals, _w, label=_reason)
+            _ax_term.set_xticks(_x)
+            _ax_term.set_xticklabels(
+                list(_all_term_data.keys()),
+                rotation=15,
+                ha="right",
+                fontsize=8,
+            )
+            _ax_term.legend(fontsize=7, loc="upper right")
+        else:
+            _ax_term.text(
+                0.5,
+                0.5,
+                "No termination data yet",
+                transform=_ax_term.transAxes,
+                ha="center",
+                va="center",
+                fontsize=12,
+                color="gray",
+            )
+        _ax_term.set_title(f"{model_title} {algorithm} \u2013 Termination Breakdown")
+        _ax_term.set_ylabel("Mean Fraction")
+        _ax_term.grid(True, alpha=0.3)
+
+        axes1["pelvis_height"].set_xlabel("Timesteps")
+        axes1["pelvis_height"].set_ylabel("Pelvis Height (m)")
+        axes1["pelvis_height"].set_title(f"{model_title} {algorithm} \u2013 Pelvis Height")
+        _safe_legend(axes1["pelvis_height"])
+        axes1["pelvis_height"].grid(True, alpha=0.3)
+
+        axes1["rewards"].set_xlabel("Timesteps")
+        axes1["rewards"].set_ylabel("Mean Reward Component")
+        axes1["rewards"].set_title(f"{model_title} {algorithm} \u2013 Reward Decomposition")
+        _safe_legend(axes1["rewards"], fontsize=7, loc="upper left")
+        axes1["rewards"].grid(True, alpha=0.3)
+
+        fig1.tight_layout()
+        if save_dir is not None:
+            _p1 = Path(save_dir) / "locomotion_health.png"
+            fig1.savefig(_p1, dpi=150, bbox_inches="tight")
+            logger.info("Locomotion health graph saved to: %s", _p1)
+    except BaseException:
+        plt.close(fig1)
+        raise
     if not show:
         plt.close(fig1)
 
@@ -480,82 +488,88 @@ def plot_diagnostics_graphs(
         [["distance", "distance"], ["heading", "drift"]],
         figsize=(14, 10),
     )
-    fig2.suptitle(
-        f"{model_title} {algorithm} \u2013 Behavioral Metrics",
-        fontsize=14,
-        fontweight="bold",
-    )
+    try:
+        fig2.suptitle(
+            f"{model_title} {algorithm} \u2013 Behavioral Metrics",
+            fontsize=14,
+            fontweight="bold",
+        )
 
-    for stage_num, stage_dir in stage_dirs:
-        stage_dir = Path(stage_dir)
-        diag_log = stage_dir / "diagnostics.npz"
-        if not diag_log.exists():
-            continue
-        diag = np.load(diag_log)
-        label = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
-        ts = diag["timesteps"] if "timesteps" in diag else None
-        if ts is None or len(ts) == 0:
-            continue
-        color = plt.cm.tab10(_stage_style_index(stage_num, model_id) % 10)
+        for stage_num, stage_dir in stage_dirs:
+            stage_dir = Path(stage_dir)
+            diag_log = stage_dir / "diagnostics.npz"
+            if not diag_log.exists():
+                continue
+            with np.load(diag_log) as diag:
+                label = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
+                ts = np.asarray(diag["timesteps"]) if "timesteps" in diag else None
+                if ts is None or len(ts) == 0:
+                    continue
+                color = plt.cm.tab10(_stage_style_index(stage_num, model_id) % 10)
 
-        # Heading Alignment (with std band to reveal spinning)
-        if _has_finite(diag, "heading_alignment"):
-            ha = _smooth(diag["heading_alignment"])
-            axes2["heading"].plot(ts, ha, label=label, color=color)
-            if "heading_alignment_std" in diag:
-                ha_std = _smooth(diag["heading_alignment_std"])
-                axes2["heading"].fill_between(
-                    ts,
-                    ha - ha_std,
-                    ha + ha_std,
-                    alpha=0.2,
-                    color=color,
+                # Heading Alignment (with std band to reveal spinning)
+                if _has_finite(diag, "heading_alignment"):
+                    ha = _smooth(diag["heading_alignment"])
+                    axes2["heading"].plot(ts, ha, label=label, color=color)
+                    if "heading_alignment_std" in diag:
+                        ha_std = _smooth(diag["heading_alignment_std"])
+                        axes2["heading"].fill_between(
+                            ts,
+                            ha - ha_std,
+                            ha + ha_std,
+                            alpha=0.2,
+                            color=color,
+                        )
+
+                # Distance Traveled (cumulative XY path length)
+                if _has_finite(diag, "distance_traveled"):
+                    axes2["distance"].plot(ts, _smooth(diag["distance_traveled"]), label=label, color=color)
+
+                # Drift Distance (displacement from spawn)
+                if _has_finite(diag, "drift_distance"):
+                    axes2["drift"].plot(ts, _smooth(diag["drift_distance"]), label=label, color=color)
+
+        axes2["heading"].set_xlabel("Timesteps")
+        axes2["heading"].set_ylabel("Heading Alignment (cos \u03b8)")
+        axes2["heading"].set_title(f"{model_title} {algorithm} \u2013 Heading Alignment")
+        _safe_legend(axes2["heading"])
+        axes2["heading"].grid(True, alpha=0.3)
+
+        axes2["distance"].set_xlabel("Timesteps")
+        axes2["distance"].set_ylabel("Distance Traveled (m)")
+        axes2["distance"].set_title(f"{model_title} {algorithm} \u2013 Distance Traveled (path length)")
+        _safe_legend(axes2["distance"])
+        axes2["distance"].grid(True, alpha=0.3)
+
+        axes2["drift"].set_xlabel("Timesteps")
+        axes2["drift"].set_ylabel("Drift Distance (m)")
+        axes2["drift"].set_title(f"{model_title} {algorithm} \u2013 Drift Distance (displacement from spawn)")
+        _safe_legend(axes2["drift"])
+        axes2["drift"].grid(True, alpha=0.3)
+
+        for _ax in axes2.values():
+            if not _ax.get_lines():
+                _ax.text(
+                    0.5,
+                    0.5,
+                    "No data recorded",
+                    transform=_ax.transAxes,
+                    ha="center",
+                    va="center",
+                    fontsize=12,
+                    color="gray",
                 )
 
-        # Distance Traveled (cumulative XY path length)
-        if _has_finite(diag, "distance_traveled"):
-            axes2["distance"].plot(ts, _smooth(diag["distance_traveled"]), label=label, color=color)
-
-        # Drift Distance (displacement from spawn)
-        if _has_finite(diag, "drift_distance"):
-            axes2["drift"].plot(ts, _smooth(diag["drift_distance"]), label=label, color=color)
-
-    axes2["heading"].set_xlabel("Timesteps")
-    axes2["heading"].set_ylabel("Heading Alignment (cos \u03b8)")
-    axes2["heading"].set_title(f"{model_title} {algorithm} \u2013 Heading Alignment")
-    _safe_legend(axes2["heading"])
-    axes2["heading"].grid(True, alpha=0.3)
-
-    axes2["distance"].set_xlabel("Timesteps")
-    axes2["distance"].set_ylabel("Distance Traveled (m)")
-    axes2["distance"].set_title(f"{model_title} {algorithm} \u2013 Distance Traveled (path length)")
-    _safe_legend(axes2["distance"])
-    axes2["distance"].grid(True, alpha=0.3)
-
-    axes2["drift"].set_xlabel("Timesteps")
-    axes2["drift"].set_ylabel("Drift Distance (m)")
-    axes2["drift"].set_title(f"{model_title} {algorithm} \u2013 Drift Distance (displacement from spawn)")
-    _safe_legend(axes2["drift"])
-    axes2["drift"].grid(True, alpha=0.3)
-
-    for _ax in axes2.values():
-        if not _ax.get_lines():
-            _ax.text(
-                0.5,
-                0.5,
-                "No data recorded",
-                transform=_ax.transAxes,
-                ha="center",
-                va="center",
-                fontsize=12,
-                color="gray",
-            )
-
-    fig2.tight_layout()
-    if save_dir is not None:
-        _p2 = Path(save_dir) / "behavioral_metrics.png"
-        fig2.savefig(_p2, dpi=150, bbox_inches="tight")
-        logger.info("Behavioral metrics graph saved to: %s", _p2)
+        fig2.tight_layout()
+        if save_dir is not None:
+            _p2 = Path(save_dir) / "behavioral_metrics.png"
+            fig2.savefig(_p2, dpi=150, bbox_inches="tight")
+            logger.info("Behavioral metrics graph saved to: %s", _p2)
+    except BaseException:
+        plt.close(fig2)
+        if show:
+            plt.close(fig1)
+        raise
     if not show:
         plt.close(fig2)
 
@@ -600,10 +614,10 @@ def plot_foot_contacts(
     for _, stage_dir in stage_dirs:
         diag_log = Path(stage_dir) / "diagnostics.npz"
         if diag_log.exists():
-            diag = np.load(diag_log)
-            if _has_finite(diag, "rr_foot_contact") or _has_finite(diag, "rl_foot_contact"):
-                is_quadruped = True
-                break
+            with np.load(diag_log) as diag:
+                if _has_finite(diag, "rr_foot_contact") or _has_finite(diag, "rl_foot_contact"):
+                    is_quadruped = True
+                    break
 
     if is_quadruped:
         fig, axes = plt.subplots(2, 1, figsize=(14, 10))
@@ -613,88 +627,92 @@ def plot_foot_contacts(
         fig, ax_feet = plt.subplots(1, 1, figsize=(14, 5))
         ax_diag = None
 
-    for stage_num, stage_dir in stage_dirs:
-        stage_dir = Path(stage_dir)
-        diag_log = stage_dir / "diagnostics.npz"
-        if not diag_log.exists():
-            continue
-        diag = np.load(diag_log)
-        ts = diag.get("timesteps")
-        if ts is None or len(ts) == 0:
-            continue
+    try:
+        for stage_num, stage_dir in stage_dirs:
+            stage_dir = Path(stage_dir)
+            diag_log = stage_dir / "diagnostics.npz"
+            if not diag_log.exists():
+                continue
+            with np.load(diag_log) as diag:
+                ts = np.asarray(diag["timesteps"]) if "timesteps" in diag else None
+                if ts is None or len(ts) == 0:
+                    continue
 
-        label_base = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
+                label_base = f"Stage {stage_num}: {stage_display_name(stage_num, stage_configs[stage_num]['name'])}"
 
-        has_r = _has_finite(diag, "r_foot_contact")
-        has_l = _has_finite(diag, "l_foot_contact")
-        has_rr = _has_finite(diag, "rr_foot_contact")
-        has_rl = _has_finite(diag, "rl_foot_contact")
+                has_r = _has_finite(diag, "r_foot_contact")
+                has_l = _has_finite(diag, "l_foot_contact")
+                has_rr = _has_finite(diag, "rr_foot_contact")
+                has_rl = _has_finite(diag, "rl_foot_contact")
 
-        if has_r and has_l and has_rr and has_rl:
-            # Quadrupedal: 4 individual feet
-            fr = diag["r_foot_contact"]
-            fl = diag["l_foot_contact"]
-            rr = diag["rr_foot_contact"]
-            rl = diag["rl_foot_contact"]
+                if has_r and has_l and has_rr and has_rl:
+                    # Quadrupedal: 4 individual feet
+                    fr = np.asarray(diag["r_foot_contact"])
+                    fl = np.asarray(diag["l_foot_contact"])
+                    rr = np.asarray(diag["rr_foot_contact"])
+                    rl = np.asarray(diag["rl_foot_contact"])
 
-            ax_feet.plot(ts, _smooth(fr), label=f"{label_base} \u2013 FR", color="tab:blue", alpha=0.8)
-            ax_feet.plot(ts, _smooth(fl), label=f"{label_base} \u2013 FL", color="tab:orange", alpha=0.8)
-            ax_feet.plot(ts, _smooth(rr), label=f"{label_base} \u2013 RR", color="tab:green", alpha=0.8)
-            ax_feet.plot(ts, _smooth(rl), label=f"{label_base} \u2013 RL", color="tab:red", alpha=0.8)
+                    ax_feet.plot(ts, _smooth(fr), label=f"{label_base} \u2013 FR", color="tab:blue", alpha=0.8)
+                    ax_feet.plot(ts, _smooth(fl), label=f"{label_base} \u2013 FL", color="tab:orange", alpha=0.8)
+                    ax_feet.plot(ts, _smooth(rr), label=f"{label_base} \u2013 RR", color="tab:green", alpha=0.8)
+                    ax_feet.plot(ts, _smooth(rl), label=f"{label_base} \u2013 RL", color="tab:red", alpha=0.8)
 
-            # Diagonal pair composites
-            if ax_diag is not None:
-                diag_a = np.maximum(fr, rl)  # FR + RL
-                diag_b = np.maximum(fl, rr)  # FL + RR
-                ax_diag.plot(
-                    ts,
-                    _smooth(diag_a),
-                    label=f"{label_base} \u2013 Diag A (FR+RL)",
-                    color="tab:blue",
-                    linewidth=1.5,
-                )
-                ax_diag.plot(
-                    ts,
-                    _smooth(diag_b),
-                    label=f"{label_base} \u2013 Diag B (FL+RR)",
-                    color="tab:orange",
-                    linewidth=1.5,
-                )
-        elif has_r and has_l:
-            # Bipedal: 2 feet
-            ax_feet.plot(
-                ts,
-                _smooth(diag["r_foot_contact"]),
-                label=f"{label_base} \u2013 Right",
-                color="tab:blue",
-                alpha=0.8,
-            )
-            ax_feet.plot(
-                ts,
-                _smooth(diag["l_foot_contact"]),
-                label=f"{label_base} \u2013 Left",
-                color="tab:orange",
-                alpha=0.8,
-            )
+                    # Diagonal pair composites
+                    if ax_diag is not None:
+                        diag_a = np.maximum(fr, rl)  # FR + RL
+                        diag_b = np.maximum(fl, rr)  # FL + RR
+                        ax_diag.plot(
+                            ts,
+                            _smooth(diag_a),
+                            label=f"{label_base} \u2013 Diag A (FR+RL)",
+                            color="tab:blue",
+                            linewidth=1.5,
+                        )
+                        ax_diag.plot(
+                            ts,
+                            _smooth(diag_b),
+                            label=f"{label_base} \u2013 Diag B (FL+RR)",
+                            color="tab:orange",
+                            linewidth=1.5,
+                        )
+                elif has_r and has_l:
+                    # Bipedal: 2 feet
+                    ax_feet.plot(
+                        ts,
+                        _smooth(diag["r_foot_contact"]),
+                        label=f"{label_base} \u2013 Right",
+                        color="tab:blue",
+                        alpha=0.8,
+                    )
+                    ax_feet.plot(
+                        ts,
+                        _smooth(diag["l_foot_contact"]),
+                        label=f"{label_base} \u2013 Left",
+                        color="tab:orange",
+                        alpha=0.8,
+                    )
 
-    ax_feet.set_xlabel("Timesteps")
-    ax_feet.set_ylabel("Mean Contact Force")
-    ax_feet.set_title(f"{model_title} {algorithm} \u2013 Per-Foot Contact Force")
-    _safe_legend(ax_feet, fontsize=8)
-    ax_feet.grid(True, alpha=0.3)
+        ax_feet.set_xlabel("Timesteps")
+        ax_feet.set_ylabel("Mean Contact Force")
+        ax_feet.set_title(f"{model_title} {algorithm} \u2013 Per-Foot Contact Force")
+        _safe_legend(ax_feet, fontsize=8)
+        ax_feet.grid(True, alpha=0.3)
 
-    if ax_diag is not None:
-        ax_diag.set_xlabel("Timesteps")
-        ax_diag.set_ylabel("Mean Diagonal Pair Contact")
-        ax_diag.set_title(f"{model_title} {algorithm} \u2013 Diagonal Pair Contact (walk/trot pattern)")
-        _safe_legend(ax_diag, fontsize=8)
-        ax_diag.grid(True, alpha=0.3)
+        if ax_diag is not None:
+            ax_diag.set_xlabel("Timesteps")
+            ax_diag.set_ylabel("Mean Diagonal Pair Contact")
+            ax_diag.set_title(f"{model_title} {algorithm} \u2013 Diagonal Pair Contact (walk/trot pattern)")
+            _safe_legend(ax_diag, fontsize=8)
+            ax_diag.grid(True, alpha=0.3)
 
-    fig.tight_layout()
+        fig.tight_layout()
 
-    if save_path is not None:
-        fig.savefig(save_path, dpi=150, bbox_inches="tight")
-        logger.info("Foot contact plot saved to: %s", save_path)
+        if save_path is not None:
+            fig.savefig(save_path, dpi=150, bbox_inches="tight")
+            logger.info("Foot contact plot saved to: %s", save_path)
+    except BaseException:
+        plt.close(fig)
+        raise
     if not show:
         plt.close(fig)
 
@@ -773,40 +791,47 @@ def plot_stance_diagnostics(
         return None
 
     fig, axes = plt.subplots(2, 3, figsize=(18, 10))
-    fig.suptitle(
-        f"{model_display_name(model_id)} {algorithm} – Stance Diagnostics",
-        fontsize=14,
-        fontweight="bold",
-    )
+    try:
+        fig.suptitle(
+            f"{model_display_name(model_id)} {algorithm} – Stance Diagnostics",
+            fontsize=14,
+            fontweight="bold",
+        )
 
-    for stage_num, stage_dir in stage_dirs:
-        diag_path = Path(stage_dir) / "diagnostics.npz"
-        if not diag_path.exists():
-            continue
-        with np.load(diag_path) as diag:
-            if "timesteps" not in diag or len(diag["timesteps"]) == 0:
+        stage_labels: list[str] = []
+        for stage_num, stage_dir in stage_dirs:
+            diag_path = Path(stage_dir) / "diagnostics.npz"
+            if not diag_path.exists():
                 continue
-            timesteps = diag["timesteps"]
-            stage_name = stage_display_name(stage_num, stage_configs.get(stage_num, {}).get("name"))
-            for axis, (title, keys) in zip(axes.flat, panels, strict=True):
-                for key in keys:
-                    if key not in diag:
-                        continue
-                    axis.plot(
-                        timesteps,
-                        _smooth(diag[key]),
-                        label=f"S{stage_num} {key.replace('_', ' ')}",
-                    )
-                axis.set_title(title)
-                axis.set_xlabel("Timesteps")
-                axis.grid(True, alpha=0.3)
-                _safe_legend(axis, fontsize=7)
-            fig.text(0.99, 0.01, f"S{stage_num}: {stage_name}", ha="right", fontsize=8)
+            with np.load(diag_path) as diag:
+                if "timesteps" not in diag or len(diag["timesteps"]) == 0:
+                    continue
+                timesteps = diag["timesteps"]
+                stage_name = stage_display_name(stage_num, stage_configs.get(stage_num, {}).get("name"))
+                for axis, (title, keys) in zip(axes.flat, panels, strict=True):
+                    for key in keys:
+                        if key not in diag:
+                            continue
+                        axis.plot(
+                            timesteps,
+                            _smooth(diag[key]),
+                            label=f"S{stage_num} {key.replace('_', ' ')}",
+                        )
+                    axis.set_title(title)
+                    axis.set_xlabel("Timesteps")
+                    axis.grid(True, alpha=0.3)
+                    _safe_legend(axis, fontsize=7)
+                stage_labels.append(f"S{stage_num}: {stage_name}")
+        if stage_labels:
+            fig.text(0.99, 0.01, " | ".join(stage_labels), ha="right", fontsize=8)
 
-    fig.tight_layout()
-    if save_path is not None:
-        fig.savefig(save_path, dpi=150, bbox_inches="tight")
-        logger.info("Stance diagnostics plot saved to: %s", save_path)
+        fig.tight_layout()
+        if save_path is not None:
+            fig.savefig(save_path, dpi=150, bbox_inches="tight")
+            logger.info("Stance diagnostics plot saved to: %s", save_path)
+    except BaseException:
+        plt.close(fig)
+        raise
     if not show:
         plt.close(fig)
     return fig
@@ -903,69 +928,75 @@ def plot_gate_progress(
         return float(value)
 
     figure, axes = plt.subplots(len(groups), 1, figsize=(12, 3.2 * len(groups)), sharex=True, squeeze=False)
-    title = model_display_name(model_id) if model_id is not None else Path(stage_dir).name
-    figure.suptitle(f"{title} – gate progress ({Path(stage_dir).name})", fontsize=13, fontweight="bold")
-    for axis, (name, keys) in zip(axes[:, 0], groups.items()):
-        if name == "reward":
-            axis.plot(steps, rows["mean_reward"], label="mean reward", color="C0")
-            statue = None
-            if live_command is None:
-                live_command = _records_a_live_command(stage_dir)
-            if model_id is not None and not live_command:
-                from .curriculum.baseline_watch import read_zero_action_baseline
+    try:
+        title = model_display_name(model_id) if model_id is not None else Path(stage_dir).name
+        figure.suptitle(f"{title} – gate progress ({Path(stage_dir).name})", fontsize=13, fontweight="bold")
+        for axis, (name, keys) in zip(axes[:, 0], groups.items()):
+            if name == "reward":
+                axis.plot(steps, rows["mean_reward"], label="mean reward", color="C0")
+                statue = None
+                if live_command is None:
+                    live_command = _records_a_live_command(stage_dir)
+                if model_id is not None and not live_command:
+                    from .curriculum.baseline_watch import read_zero_action_baseline
 
-                statue = read_zero_action_baseline(Path(stage_dir).parent, model_id)
-            if statue is not None:
-                axis.axhline(statue, color="0.4", linestyle=":", label=f"zero action {statue:.0f}")
-            axis.set_ylabel("reward")
-            if "full_horizon_fraction" in rows:
-                twin = axis.twinx()
-                twin.plot(steps, rows["full_horizon_fraction"], color="C1", alpha=0.7, label="full horizon")
-                twin.set_ylim(-0.05, 1.05)
-                twin.set_ylabel("full-horizon fraction")
-                _safe_legend(twin, loc="lower right", fontsize=8)
-        elif name == "cop":
-            for key in keys:
-                style = "-" if key.endswith("_sole_cop_fore_aft") else "--"
-                axis.plot(steps, rows[key], style, label=key)
-            for key, color in (("max_sole_cop_fore_aft", "C3"), ("max_foot_cop_fore_aft", "C4")):
-                limit = bar(key)
+                    statue = read_zero_action_baseline(Path(stage_dir).parent, model_id)
+                if statue is not None:
+                    axis.axhline(statue, color="0.4", linestyle=":", label=f"zero action {statue:.0f}")
+                axis.set_ylabel("reward")
+                if "full_horizon_fraction" in rows:
+                    twin = axis.twinx()
+                    twin.plot(steps, rows["full_horizon_fraction"], color="C1", alpha=0.7, label="full horizon")
+                    twin.set_ylim(-0.05, 1.05)
+                    twin.set_ylabel("full-horizon fraction")
+                    _safe_legend(twin, loc="lower right", fontsize=8)
+            elif name == "cop":
+                for key in keys:
+                    style = "-" if key.endswith("_sole_cop_fore_aft") else "--"
+                    axis.plot(steps, rows[key], style, label=key)
+                for key, color in (("max_sole_cop_fore_aft", "C3"), ("max_foot_cop_fore_aft", "C4")):
+                    limit = bar(key)
+                    if limit is not None:
+                        for sign in (1.0, -1.0):
+                            axis.axhline(
+                                sign * limit, color=color, linestyle=":", label=f"{key} bar" if sign > 0 else None
+                            )
+                axis.axhline(0.0, color="0.7", linewidth=0.8)
+                axis.set_ylabel("signed CoP (half-lengths)")
+            elif name == "over_bar":
+                for key in keys:
+                    axis.plot(steps, rows[key], label=key)
+                for level, label in _OVER_BAR_LINES:
+                    axis.axhline(level, color="0.5", linestyle="--", linewidth=0.8, label=label)
+                axis.set_ylim(-0.05, 1.05)
+                axis.set_ylabel("over-bar fraction")
+            elif name == "screen":
+                axis.plot(steps, rows["screen_v2_clean_lcb"], label="screen clean LCB (yaw 0, no statue criteria)")
+                limit = bar("min_clean_stance_lcb")
                 if limit is not None:
-                    for sign in (1.0, -1.0):
-                        axis.axhline(sign * limit, color=color, linestyle=":", label=f"{key} bar" if sign > 0 else None)
-            axis.axhline(0.0, color="0.7", linewidth=0.8)
-            axis.set_ylabel("signed CoP (half-lengths)")
-        elif name == "over_bar":
-            for key in keys:
-                axis.plot(steps, rows[key], label=key)
-            for level, label in _OVER_BAR_LINES:
-                axis.axhline(level, color="0.5", linestyle="--", linewidth=0.8, label=label)
-            axis.set_ylim(-0.05, 1.05)
-            axis.set_ylabel("over-bar fraction")
-        elif name == "screen":
-            axis.plot(steps, rows["screen_v2_clean_lcb"], label="screen clean LCB (yaw 0, no statue criteria)")
-            limit = bar("min_clean_stance_lcb")
-            if limit is not None:
-                axis.axhline(limit, color="C3", linestyle=":", label=f"min_clean_stance_lcb {limit:.2f}")
-            axis.set_ylim(-0.05, 1.05)
-            axis.set_ylabel("clean LCB")
-        elif name == "balance":
-            for key in keys:
-                axis.plot(steps, rows[key], label=key)
-            axis.axhline(0.0, color="0.5", linewidth=0.8)
-            axis.set_ylabel("m")
-        else:
-            for key in keys:
-                axis.plot(steps, rows[key], "-" if key.startswith("leg_dc_") else "--", label=key)
-            axis.axhline(0.0, color="0.7", linewidth=0.8)
-            axis.set_ylabel("degrees")
-        axis.grid(alpha=0.3)
-        _safe_legend(axis, loc="upper left", fontsize=7, ncol=2)
-    axes[-1, 0].set_xlabel("steps (millions)")
-    figure.tight_layout()
-    if save_path is not None:
-        figure.savefig(save_path, dpi=120, bbox_inches="tight")
-        logger.info("Gate progress figure saved to: %s", save_path)
+                    axis.axhline(limit, color="C3", linestyle=":", label=f"min_clean_stance_lcb {limit:.2f}")
+                axis.set_ylim(-0.05, 1.05)
+                axis.set_ylabel("clean LCB")
+            elif name == "balance":
+                for key in keys:
+                    axis.plot(steps, rows[key], label=key)
+                axis.axhline(0.0, color="0.5", linewidth=0.8)
+                axis.set_ylabel("m")
+            else:
+                for key in keys:
+                    axis.plot(steps, rows[key], "-" if key.startswith("leg_dc_") else "--", label=key)
+                axis.axhline(0.0, color="0.7", linewidth=0.8)
+                axis.set_ylabel("degrees")
+            axis.grid(alpha=0.3)
+            _safe_legend(axis, loc="upper left", fontsize=7, ncol=2)
+        axes[-1, 0].set_xlabel("steps (millions)")
+        figure.tight_layout()
+        if save_path is not None:
+            figure.savefig(save_path, dpi=120, bbox_inches="tight")
+            logger.info("Gate progress figure saved to: %s", save_path)
+    except BaseException:
+        plt.close(figure)
+        raise
     if not show:
         plt.close(figure)
     return figure
@@ -1207,169 +1238,182 @@ def plot_command_tracking(
     columns = max(1, len(episodes))
     panel_rows = 3 if episodes else 0
     figure = plt.figure(figsize=(7.0 * columns, 2.6 * panel_rows + 3.0))
-    grid = figure.add_gridspec(panel_rows + 1, columns)
-    title = model_display_name(model_id) if model_id is not None else stage_dir.name
-    figure.suptitle(f"{title} – command tracking ({stage_dir.name})", fontsize=13, fontweight="bold")
-    for index, (seed, family, rows) in enumerate(episodes):
-        times = column(rows, "time_s")
-        commanded = column(rows, "desired_speed")
-        flags = [bool(row["in_tolerance"]) for row in rows]
-        stand = family == STAND_FAMILY
-        axes = [figure.add_subplot(grid[row, index]) for row in range(3)]
-        speed_axis, yaw_axis, third_axis = axes
-        speed_tolerance = tolerance("stop_speed_tolerance" if stand else "velocity_tolerance")
-        if speed_tolerance is not None:
-            low = np.zeros_like(commanded) if stand else commanded - speed_tolerance
-            speed_axis.fill_between(
-                times, low, commanded + speed_tolerance, color="0.88", step="post", linewidth=0, label="tolerance"
-            )
-        speed_axis.plot(times, commanded, color="0.2", linestyle="--", drawstyle="steps-post", label="commanded speed")
-        speed_axis.plot(times, column(rows, "speed_along_heading_mps"), color="C0", label="achieved, along the heading")
-        speed_axis.plot(
-            times, column(rows, "actual_speed"), color="C0", linewidth=0.8, alpha=0.45, label="achieved, planar"
-        )
-        window = STAND_SETTLE_S if stand else SPEED_SETTLE_S
-        speed_axis.axvline(window, color="0.5", linestyle=":", label=f"judged from {window:g} s")
-        speed_axis.set_ylabel("speed (m/s)")
-
-        commanded_yaw = column(rows, "command_yaw_rate")
-        yaw_tolerance = tolerance("stop_yaw_rate_tolerance" if stand else "yaw_rate_tolerance")
-        if yaw_tolerance is not None:
-            centre = np.zeros_like(commanded_yaw) if stand else commanded_yaw
-            yaw_axis.fill_between(
-                times,
-                centre - yaw_tolerance,
-                centre + yaw_tolerance,
-                color="0.88",
-                step="post",
-                linewidth=0,
-                label="tolerance",
-            )
-        yaw_axis.plot(times, commanded_yaw, color="0.2", linestyle="--", drawstyle="steps-post", label="commanded")
-        yaw_axis.plot(times, column(rows, "actual_yaw_rate"), color="C1", label="achieved")
-        yaw_axis.set_ylabel("yaw rate (rad/s)")
-
-        entry = evidence.get(seed) or {}
-        record = _mapping(entry.get("record"))
-        if stand:
-            third_axis.plot(times, column(rows, "course_progress_m"), color="C4", label="distance from the spawn")
-            third_axis.set_ylabel("m")
-        else:
-            heading_tolerance = tolerance("heading_tolerance")
-            if heading_tolerance is not None:
-                bound = math.degrees(heading_tolerance)
-                third_axis.axhspan(-bound, bound, color="0.88", linewidth=0, label="tolerance")
-            third_axis.plot(times, np.degrees(column(rows, "heading_error_rad")), color="C4", label="heading error")
-            initial = record.get("initial_heading_error_rad")
-            if isinstance(initial, (int, float)) and isinstance(yaw_rate_max, (int, float)) and yaw_rate_max > 0:
-                deadline = SETTLE_BASE_S + abs(float(initial)) / float(yaw_rate_max) + float(window_s)
-                third_axis.axvline(deadline, color="0.5", linestyle=":", label=f"settle deadline {deadline:.2f} s")
-            third_axis.axhline(0.0, color="0.7", linewidth=0.8)
-            third_axis.set_ylabel("heading error (deg)")
-        third_axis.set_xlabel("time (s)")
-
-        if "success" in entry:
-            failed = sorted({str(reason).split(":", 1)[0] for reason in entry.get("reasons") or ()})
-            shown = ", ".join(failed[:4]) + (f" and {len(failed) - 4} more" if len(failed) > 4 else "")
-            verdict = "passed" if entry["success"] else f"failed: {shown}"
-        else:
-            verdict = "not in the report"
-        matches = rows[0]["record_matches_report"] if rows else False
-        provenance = "the certified episode" if matches else "re-rolled; its record is not the report's"
-        speed_axis.set_title(
-            f"{family} episode, seed {seed}, commanded {commanded[0]:.3g} m/s ({provenance})\n"
-            + textwrap.fill(verdict, width=90),
-            fontsize=9,
-        )
-        for axis in axes:
-            # Over the tolerance bands, so the steps the gate's in-tolerance test holds stay visible.
-            for number, (start, end) in enumerate(_true_runs(times, flags)):
-                axis.axvspan(start, end, color="C2", alpha=0.15, linewidth=0, label=band_label if number == 0 else None)
-            axis.grid(alpha=0.3)
-            _safe_legend(axis, loc="upper right", fontsize=7)
-
-    training = figure.add_subplot(grid[panel_rows, :])
-    if history is not None:
-        timesteps, fraction = history
-        training.plot(timesteps / 1e6, fraction, color="C0", label="in-tolerance fraction of training steps")
-        recorded = timesteps[np.isfinite(timesteps)]
-        if recorded.size:
-            # The marker says where the recorded series starts (the first rollout's step).  A PPO continuation
-            # continues diagnostics.npz from the prior session's file (DiagnosticsCallback.seed_prior_diagnostics),
-            # so a continued stage's series normally starts where the run did; one that starts after a checkpoint
-            # the stage continued from holds no row from before it (the prior file was missing or unreadable, or
-            # the resume predates the continuation), and says so.  Any other same-stage resume (a SAC load, a
-            # checkpoint without a step count) restarted the step counter and seeded nothing, wherever its
-            # series starts: the steps before its checkpoint are not in this record, which says so first.
-            first = float(recorded.min())
-            label = f"training history recorded from step {first:,.0f}"
-            resumes = _recorded_same_stage_resumes(stage_dir)
-            restarted = [name for name, steps in resumes if steps is None]
-            resumed = [steps for _, steps in resumes if steps is not None and steps < first]
-            if restarted:
-                label += (
-                    f" (a resume from {restarted[-1]} restarted the step counter: the steps before that "
-                    "checkpoint are not in this record)"
+    try:
+        grid = figure.add_gridspec(panel_rows + 1, columns)
+        title = model_display_name(model_id) if model_id is not None else stage_dir.name
+        figure.suptitle(f"{title} – command tracking ({stage_dir.name})", fontsize=13, fontweight="bold")
+        for index, (seed, family, rows) in enumerate(episodes):
+            times = column(rows, "time_s")
+            commanded = column(rows, "desired_speed")
+            flags = [bool(row["in_tolerance"]) for row in rows]
+            stand = family == STAND_FAMILY
+            axes = [figure.add_subplot(grid[row, index]) for row in range(3)]
+            speed_axis, yaw_axis, third_axis = axes
+            speed_tolerance = tolerance("stop_speed_tolerance" if stand else "velocity_tolerance")
+            if speed_tolerance is not None:
+                low = np.zeros_like(commanded) if stand else commanded - speed_tolerance
+                speed_axis.fill_between(
+                    times, low, commanded + speed_tolerance, color="0.88", step="post", linewidth=0, label="tolerance"
                 )
-            elif resumed:
-                label += (
-                    f" (after the step-{min(resumed):,} checkpoint this stage resumed from: the rows before it "
-                    "were not continued)"
+            speed_axis.plot(
+                times, commanded, color="0.2", linestyle="--", drawstyle="steps-post", label="commanded speed"
+            )
+            speed_axis.plot(
+                times, column(rows, "speed_along_heading_mps"), color="C0", label="achieved, along the heading"
+            )
+            speed_axis.plot(
+                times, column(rows, "actual_speed"), color="C0", linewidth=0.8, alpha=0.45, label="achieved, planar"
+            )
+            window = STAND_SETTLE_S if stand else SPEED_SETTLE_S
+            speed_axis.axvline(window, color="0.5", linestyle=":", label=f"judged from {window:g} s")
+            speed_axis.set_ylabel("speed (m/s)")
+
+            commanded_yaw = column(rows, "command_yaw_rate")
+            yaw_tolerance = tolerance("stop_yaw_rate_tolerance" if stand else "yaw_rate_tolerance")
+            if yaw_tolerance is not None:
+                centre = np.zeros_like(commanded_yaw) if stand else commanded_yaw
+                yaw_axis.fill_between(
+                    times,
+                    centre - yaw_tolerance,
+                    centre + yaw_tolerance,
+                    color="0.88",
+                    step="post",
+                    linewidth=0,
+                    label="tolerance",
                 )
-            training.axvline(first / 1e6, color="C0", linestyle=":", linewidth=0.9, label=label)
-        bar_key = _TRACKING_BAR_KEYS.get(str(report.get("profile") or curriculum.get("profile")))
-        bar_value = curriculum.get(bar_key) if bar_key else None
-        if isinstance(bar_value, (int, float)) and not isinstance(bar_value, bool):
-            training.axhline(
-                float(bar_value),
-                color="C3",
-                linestyle="--",
-                label=f"{bar_key} {float(bar_value):.2f} (panel, after the settle)",
+            yaw_axis.plot(times, commanded_yaw, color="0.2", linestyle="--", drawstyle="steps-post", label="commanded")
+            yaw_axis.plot(times, column(rows, "actual_yaw_rate"), color="C1", label="achieved")
+            yaw_axis.set_ylabel("yaw rate (rad/s)")
+
+            entry = evidence.get(seed) or {}
+            record = _mapping(entry.get("record"))
+            if stand:
+                third_axis.plot(times, column(rows, "course_progress_m"), color="C4", label="distance from the spawn")
+                third_axis.set_ylabel("m")
+            else:
+                heading_tolerance = tolerance("heading_tolerance")
+                if heading_tolerance is not None:
+                    bound = math.degrees(heading_tolerance)
+                    third_axis.axhspan(-bound, bound, color="0.88", linewidth=0, label="tolerance")
+                third_axis.plot(times, np.degrees(column(rows, "heading_error_rad")), color="C4", label="heading error")
+                initial = record.get("initial_heading_error_rad")
+                if isinstance(initial, (int, float)) and isinstance(yaw_rate_max, (int, float)) and yaw_rate_max > 0:
+                    deadline = SETTLE_BASE_S + abs(float(initial)) / float(yaw_rate_max) + float(window_s)
+                    third_axis.axvline(deadline, color="0.5", linestyle=":", label=f"settle deadline {deadline:.2f} s")
+                third_axis.axhline(0.0, color="0.7", linewidth=0.8)
+                third_axis.set_ylabel("heading error (deg)")
+            third_axis.set_xlabel("time (s)")
+
+            if "success" in entry:
+                failed = sorted({str(reason).split(":", 1)[0] for reason in entry.get("reasons") or ()})
+                shown = ", ".join(failed[:4]) + (f" and {len(failed) - 4} more" if len(failed) > 4 else "")
+                verdict = "passed" if entry["success"] else f"failed: {shown}"
+            else:
+                verdict = "not in the report"
+            matches = rows[0]["record_matches_report"] if rows else False
+            provenance = "the certified episode" if matches else "re-rolled; its record is not the report's"
+            commanded_label = f"{commanded[0]:.3g} m/s" if commanded.size else "n/a"
+            speed_axis.set_title(
+                f"{family} episode, seed {seed}, commanded {commanded_label} ({provenance})\n"
+                + textwrap.fill(verdict, width=90),
+                fontsize=9,
             )
-        ramp = _recorded_cruise_ramp(stage_dir)
-        title = "Tracking fraction over training (training rollouts, the env's tolerances)"
-        if ramp is not None:
-            start_fraction, ramp_timesteps = ramp
-            label = f"cruise ramp: commanded speeds {start_fraction:g} to 1 x the end state"
-            # Clipped to the history's last rollout, so a run shorter than its ramp (a quick test) keeps the axis
-            # its data spans; the label says the ramp goes on past it.
-            last = float(recorded.max()) if recorded.size else float(ramp_timesteps)
-            if ramp_timesteps > last:
-                length = f"{ramp_timesteps / 1e6:.1f}M" if ramp_timesteps >= 1_000_000 else f"{ramp_timesteps / 1e3:g}k"
-                label += f" (ramp to {length} continues past the run)"
-            training.axvspan(
-                0.0,
-                min(float(ramp_timesteps), last) / 1e6,
-                color="0.6",
-                alpha=0.15,
-                linewidth=0,
-                label=label,
+            for axis in axes:
+                # Over the tolerance bands, so the steps the gate's in-tolerance test holds stay visible.
+                for number, (start, end) in enumerate(_true_runs(times, flags)):
+                    axis.axvspan(
+                        start, end, color="C2", alpha=0.15, linewidth=0, label=band_label if number == 0 else None
+                    )
+                axis.grid(alpha=0.3)
+                _safe_legend(axis, loc="upper right", fontsize=7)
+
+        training = figure.add_subplot(grid[panel_rows, :])
+        if history is not None:
+            timesteps, fraction = history
+            training.plot(timesteps / 1e6, fraction, color="C0", label="in-tolerance fraction of training steps")
+            recorded = timesteps[np.isfinite(timesteps)]
+            if recorded.size:
+                # The marker says where the recorded series starts (the first rollout's step).  A PPO continuation
+                # continues diagnostics.npz from the prior session's file (DiagnosticsCallback.seed_prior_diagnostics),
+                # so a continued stage's series normally starts where the run did; one that starts after a checkpoint
+                # the stage continued from holds no row from before it (the prior file was missing or unreadable, or
+                # the resume predates the continuation), and says so.  Any other same-stage resume (a SAC load, a
+                # checkpoint without a step count) restarted the step counter and seeded nothing, wherever its
+                # series starts: the steps before its checkpoint are not in this record, which says so first.
+                first = float(recorded.min())
+                label = f"training history recorded from step {first:,.0f}"
+                resumes = _recorded_same_stage_resumes(stage_dir)
+                restarted = [name for name, steps in resumes if steps is None]
+                resumed = [steps for _, steps in resumes if steps is not None and steps < first]
+                if restarted:
+                    label += (
+                        f" (a resume from {restarted[-1]} restarted the step counter: the steps before that "
+                        "checkpoint are not in this record)"
+                    )
+                elif resumed:
+                    label += (
+                        f" (after the step-{min(resumed):,} checkpoint this stage resumed from: the rows before it "
+                        "were not continued)"
+                    )
+                training.axvline(first / 1e6, color="C0", linestyle=":", linewidth=0.9, label=label)
+            bar_key = _TRACKING_BAR_KEYS.get(str(report.get("profile") or curriculum.get("profile")))
+            bar_value = curriculum.get(bar_key) if bar_key else None
+            if isinstance(bar_value, (int, float)) and not isinstance(bar_value, bool):
+                training.axhline(
+                    float(bar_value),
+                    color="C3",
+                    linestyle="--",
+                    label=f"{bar_key} {float(bar_value):.2f} (panel, after the settle)",
+                )
+            ramp = _recorded_cruise_ramp(stage_dir)
+            title = "Tracking fraction over training (training rollouts, the env's tolerances)"
+            if ramp is not None:
+                start_fraction, ramp_timesteps = ramp
+                label = f"cruise ramp: commanded speeds {start_fraction:g} to 1 x the end state"
+                # Clipped to the history's last rollout, so a run shorter than its ramp (a quick test) keeps the axis
+                # its data spans; the label says the ramp goes on past it.
+                last = float(recorded.max()) if recorded.size else float(ramp_timesteps)
+                if ramp_timesteps > last:
+                    length = (
+                        f"{ramp_timesteps / 1e6:.1f}M" if ramp_timesteps >= 1_000_000 else f"{ramp_timesteps / 1e3:g}k"
+                    )
+                    label += f" (ramp to {length} continues past the run)"
+                training.axvspan(
+                    0.0,
+                    min(float(ramp_timesteps), last) / 1e6,
+                    color="0.6",
+                    alpha=0.15,
+                    linewidth=0,
+                    label=label,
+                )
+                title = (
+                    "Tracking fraction over training (training rollouts at the cruise ramp's commanded speeds, "
+                    "the env's tolerances)"
+                )
+            training.set_ylim(-0.05, 1.05)
+            training.set_xlabel("steps (millions)")
+            training.set_ylabel("in-tolerance fraction")
+            training.set_title(title, fontsize=10)
+            training.grid(alpha=0.3)
+            _safe_legend(training, loc="lower right", fontsize=8)
+        else:
+            training.axis("off")
+            training.text(
+                0.5,
+                0.5,
+                "Tracking fraction over training: not recorded (diagnostics.npz holds no tracking_in_tolerance)",
+                ha="center",
+                va="center",
+                fontsize=10,
+                color="0.3",
             )
-            title = (
-                "Tracking fraction over training (training rollouts at the cruise ramp's commanded speeds, "
-                "the env's tolerances)"
-            )
-        training.set_ylim(-0.05, 1.05)
-        training.set_xlabel("steps (millions)")
-        training.set_ylabel("in-tolerance fraction")
-        training.set_title(title, fontsize=10)
-        training.grid(alpha=0.3)
-        _safe_legend(training, loc="lower right", fontsize=8)
-    else:
-        training.axis("off")
-        training.text(
-            0.5,
-            0.5,
-            "Tracking fraction over training: not recorded (diagnostics.npz holds no tracking_in_tolerance)",
-            ha="center",
-            va="center",
-            fontsize=10,
-            color="0.3",
-        )
-    figure.tight_layout()
-    if save_path is not None:
-        figure.savefig(save_path, dpi=120, bbox_inches="tight")
-        logger.info("Command tracking figure saved to: %s", save_path)
+        figure.tight_layout()
+        if save_path is not None:
+            figure.savefig(save_path, dpi=120, bbox_inches="tight")
+            logger.info("Command tracking figure saved to: %s", save_path)
+    except BaseException:
+        plt.close(figure)
+        raise
     if not show:
         plt.close(figure)
     return figure
@@ -1473,109 +1517,115 @@ def plot_command_gate_progress(
     columns = 2
     rows = math.ceil(panels / columns)
     figure, axes = plt.subplots(rows, columns, figsize=(13, 3.8 * rows), squeeze=False)
-    title = model_display_name(model_id) if model_id is not None else stage_dir.name
-    if verdict is None:
-        stated = f"report records {'PASS' if report.get('passed') is True else 'FAIL'}"
-    else:
-        stated = "PASS" if verdict else "FAIL"
-    figure.suptitle(
-        f"{title} – {report.get('scored_gate_kind')} {profile} gate progress: {stated} ({stage_dir.name})",
-        fontsize=13,
-        fontweight="bold",
-    )
-    labels = [name if steps is None else f"{name}\n{steps:,} steps" for name, steps, _ in candidates]
-    names = [name for name, _, _ in candidates]
-    certified_x = names.index(certified) if certified in names else len(names)
-    if certified not in names:
-        labels.append(certified)
-    selection_start = choice.get("selection_seed_start")
-    for axis, (family, statistic, bar_key, label) in zip(axes.flat, statistics):
-        xs: list[int] = []
-        ys: list[float] = []
-        for x, (_name, _steps, entry) in enumerate(candidates):
-            value = _family_statistic(entry.get("families"), family, statistic)
-            if value is None:
-                axis.annotate("n/a", (x, 0.0), ha="center", fontsize=8, color="0.4")
-                continue
-            xs.append(x)
-            ys.append(value)
-            axis.plot(
-                [x],
-                [value],
-                marker="o",
-                markersize=8,
-                color="C0",
-                markerfacecolor="C0" if entry.get("passed") else "white",
-                linestyle="none",
-                label=f"selection panel (seeds from {selection_start})" if len(xs) == 1 else None,
-            )
-        if len(xs) > 1 and all(steps is not None for _, steps, _ in candidates):
-            axis.plot(xs, ys, color="C0", linewidth=1.0, alpha=0.5)
-        if statistic == "paired_delta_lcb":
-            value = result.get("paired_delta_lcb")
-            value = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    try:
+        title = model_display_name(model_id) if model_id is not None else stage_dir.name
+        if verdict is None:
+            stated = f"report records {'PASS' if report.get('passed') is True else 'FAIL'}"
         else:
-            value = _family_statistic(result.get("families"), family, statistic)
-        if value is not None:
-            axis.plot(
-                [certified_x],
-                [value],
-                marker="*",
-                markersize=14,
-                color="C3",
-                linestyle="none",
-                label=f"certified, {certified} (seeds from {report.get('seed_start')})",
-            )
-        bar = thresholds.get(bar_key)
-        if isinstance(bar, (int, float)) and not isinstance(bar, bool):
-            axis.axhline(float(bar), color="0.3", linestyle="--", linewidth=1.0, label=f"{bar_key} {float(bar):.2f}")
-        axis.set_xticks(range(len(labels)))
-        axis.set_xticklabels(labels, fontsize=8)
-        axis.set_xlim(-0.5, max(len(labels), 1) - 0.5)
-        axis.set_ylim(-1.05 if statistic == "paired_delta_lcb" else -0.05, 1.05)
-        axis.set_title(label, fontsize=10)
-        axis.grid(alpha=0.3)
-        _safe_legend(axis, loc="best", fontsize=7)
+            stated = "PASS" if verdict else "FAIL"
+        figure.suptitle(
+            f"{title} – {report.get('scored_gate_kind')} {profile} gate progress: {stated} ({stage_dir.name})",
+            fontsize=13,
+            fontweight="bold",
+        )
+        labels = [name if steps is None else f"{name}\n{steps:,} steps" for name, steps, _ in candidates]
+        names = [name for name, _, _ in candidates]
+        certified_x = names.index(certified) if certified in names else len(names)
+        if certified not in names:
+            labels.append(certified)
+        selection_start = choice.get("selection_seed_start")
+        for axis, (family, statistic, bar_key, label) in zip(axes.flat, statistics):
+            xs: list[int] = []
+            ys: list[float] = []
+            for x, (_name, _steps, entry) in enumerate(candidates):
+                value = _family_statistic(entry.get("families"), family, statistic)
+                if value is None:
+                    axis.annotate("n/a", (x, 0.0), ha="center", fontsize=8, color="0.4")
+                    continue
+                xs.append(x)
+                ys.append(value)
+                axis.plot(
+                    [x],
+                    [value],
+                    marker="o",
+                    markersize=8,
+                    color="C0",
+                    markerfacecolor="C0" if entry.get("passed") else "white",
+                    linestyle="none",
+                    label=f"selection panel (seeds from {selection_start})" if len(xs) == 1 else None,
+                )
+            if len(xs) > 1 and all(steps is not None for _, steps, _ in candidates):
+                axis.plot(xs, ys, color="C0", linewidth=1.0, alpha=0.5)
+            if statistic == "paired_delta_lcb":
+                value = result.get("paired_delta_lcb")
+                value = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+            else:
+                value = _family_statistic(result.get("families"), family, statistic)
+            if value is not None:
+                axis.plot(
+                    [certified_x],
+                    [value],
+                    marker="*",
+                    markersize=14,
+                    color="C3",
+                    linestyle="none",
+                    label=f"certified, {certified} (seeds from {report.get('seed_start')})",
+                )
+            bar = thresholds.get(bar_key)
+            if isinstance(bar, (int, float)) and not isinstance(bar, bool):
+                axis.axhline(
+                    float(bar), color="0.3", linestyle="--", linewidth=1.0, label=f"{bar_key} {float(bar):.2f}"
+                )
+            axis.set_xticks(range(len(labels)))
+            axis.set_xticklabels(labels, fontsize=8)
+            axis.set_xlim(-0.5, max(len(labels), 1) - 0.5)
+            axis.set_ylim(-1.05 if statistic == "paired_delta_lcb" else -0.05, 1.05)
+            axis.set_title(label, fontsize=10)
+            axis.grid(alpha=0.3)
+            _safe_legend(axis, loc="best", fontsize=7)
 
-    failures_axis = axes.flat[len(statistics)]
-    tallies = [
-        (f"{block.get('family')}: {criterion}", int(count), int(block.get("n_episodes") or 0))
-        for block in result.get("families") or ()
-        if isinstance(block, dict)
-        for criterion, count in sorted((block.get("criterion_failures") or {}).items())
-    ]
-    n_episodes = result.get("n_episodes")
-    if tallies:
-        positions = list(range(len(tallies)))
-        failures_axis.barh(positions, [count for _, count, _ in tallies], color="C3", alpha=0.7, height=0.6)
-        failures_axis.set_yticks(positions)
-        failures_axis.set_yticklabels([name for name, _, _ in tallies], fontsize=8)
-        failures_axis.invert_yaxis()
-        for position, (_, count, total) in zip(positions, tallies):
-            failures_axis.annotate(
-                f"{count} / {total}",
-                (count, position),
-                xytext=(4, 0),
-                textcoords="offset points",
-                va="center",
-                fontsize=8,
-            )
-        failures_axis.set_xlim(0, max(count for _, count, _ in tallies) * 1.25 + 0.5)
-        failures_axis.xaxis.set_major_locator(MaxNLocator(integer=True))
-        failures_axis.set_xlabel("episodes failing the criterion")
-        failures_axis.grid(axis="x", alpha=0.3)
-    else:
-        failures_axis.axis("off")
-        failures_axis.text(0.5, 0.5, "every episode passed every criterion", ha="center", va="center", color="0.3")
-    failures_axis.set_title(
-        f"Episodes failing each criterion (certification panel, {n_episodes} episodes)", fontsize=10
-    )
-    for axis in list(axes.flat)[panels:]:
-        axis.axis("off")
-    figure.tight_layout()
-    if save_path is not None:
-        figure.savefig(save_path, dpi=120, bbox_inches="tight")
-        logger.info("Command gate progress figure saved to: %s", save_path)
+        failures_axis = axes.flat[len(statistics)]
+        tallies = [
+            (f"{block.get('family')}: {criterion}", int(count), int(block.get("n_episodes") or 0))
+            for block in result.get("families") or ()
+            if isinstance(block, dict)
+            for criterion, count in sorted((block.get("criterion_failures") or {}).items())
+        ]
+        n_episodes = result.get("n_episodes")
+        if tallies:
+            positions = list(range(len(tallies)))
+            failures_axis.barh(positions, [count for _, count, _ in tallies], color="C3", alpha=0.7, height=0.6)
+            failures_axis.set_yticks(positions)
+            failures_axis.set_yticklabels([name for name, _, _ in tallies], fontsize=8)
+            failures_axis.invert_yaxis()
+            for position, (_, count, total) in zip(positions, tallies):
+                failures_axis.annotate(
+                    f"{count} / {total}",
+                    (count, position),
+                    xytext=(4, 0),
+                    textcoords="offset points",
+                    va="center",
+                    fontsize=8,
+                )
+            failures_axis.set_xlim(0, max(count for _, count, _ in tallies) * 1.25 + 0.5)
+            failures_axis.xaxis.set_major_locator(MaxNLocator(integer=True))
+            failures_axis.set_xlabel("episodes failing the criterion")
+            failures_axis.grid(axis="x", alpha=0.3)
+        else:
+            failures_axis.axis("off")
+            failures_axis.text(0.5, 0.5, "every episode passed every criterion", ha="center", va="center", color="0.3")
+        failures_axis.set_title(
+            f"Episodes failing each criterion (certification panel, {n_episodes} episodes)", fontsize=10
+        )
+        for axis in list(axes.flat)[panels:]:
+            axis.axis("off")
+        figure.tight_layout()
+        if save_path is not None:
+            figure.savefig(save_path, dpi=120, bbox_inches="tight")
+            logger.info("Command gate progress figure saved to: %s", save_path)
+    except BaseException:
+        plt.close(figure)
+        raise
     if not show:
         plt.close(figure)
     return figure

@@ -1015,6 +1015,18 @@ class TestGateProgressIsPersisted:
         assert list(data["unsupported_duty"]) == pytest.approx([0.42, 0.31])
         assert "duty_episodes" not in data
 
+    def test_late_appearing_key_is_padded_with_leading_nans_and_persisted(self, tmp_path):
+        cb = self._callback(tmp_path)
+        cb.num_timesteps = 50_000
+        cb._record_gate_progress(unsupported_duty=0.42)
+        cb.num_timesteps = 100_000
+        cb._record_gate_progress(unsupported_duty=0.31, screen_v2_clean_lcb=0.75)
+        with np.load(tmp_path / "gate_progress.npz") as data:
+            assert list(data["timesteps"]) == [50_000, 100_000]
+            assert "screen_v2_clean_lcb" in data
+            assert np.isnan(data["screen_v2_clean_lcb"][0])
+            assert data["screen_v2_clean_lcb"][1] == pytest.approx(0.75)
+
     def test_no_directory_still_accumulates_in_memory(self, tmp_path):
         cb = self._callback(None)
         cb.num_timesteps = 50_000

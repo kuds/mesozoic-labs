@@ -1581,7 +1581,11 @@ def classify_follow_episode(
         ),
     ]
     if thresholds.min_follow_course_fraction is not None and thresholds.follow_course_distance_m is not None:
-        progress = min(1.0, episode.max_course_progress_m / thresholds.follow_course_distance_m)
+        ratio = episode.max_course_progress_m / thresholds.follow_course_distance_m
+        # Python's min(1.0, nan) returns 1.0 because every comparison with NaN
+        # is False, which would pass any min_follow_course_fraction <= 1.0 when
+        # max_course_progress_m is unmeasured.
+        progress = min(1.0, ratio) if math.isfinite(ratio) else math.nan
         checks.append(
             ("min_follow_course_fraction", "course_fraction", progress, thresholds.min_follow_course_fraction)
         )

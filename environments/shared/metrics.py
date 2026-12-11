@@ -291,11 +291,15 @@ class LocomotionMetrics:
 
         # Separate numeric keys from non-numeric (like termination_reason)
         non_numeric_keys = {"termination_reason", "error"}
-        keys = [k for k in episode_reports[0] if k not in non_numeric_keys]
+        keys = list(dict.fromkeys(k for r in episode_reports for k in r if k not in non_numeric_keys))
         result: dict[str, Any] = {}
 
         for key in keys:
-            values = [r[key] for r in episode_reports if key in r and np.isfinite(r[key])]
+            values = [
+                r[key]
+                for r in episode_reports
+                if key in r and r[key] is not None and not isinstance(r[key], str) and np.isfinite(r[key])
+            ]
             if values:
                 result[f"mean_{key}"] = float(np.mean(values))
                 result[f"std_{key}"] = float(np.std(values))

@@ -56,6 +56,22 @@ def _git_command(repository_root: Path, *arguments: str) -> str | None:
     return result.stdout.strip()
 
 
+def _git_command_bytes(repository_root: Path, *arguments: str) -> bytes | None:
+    try:
+        result = subprocess.run(
+            ["git", *arguments],
+            cwd=repository_root,
+            capture_output=True,
+            text=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout
+
+
 def _sanitize_repository_url(remote: str | None) -> str | None:
     """Remove credentials and URL secrets before provenance is published."""
     if remote is None:
@@ -88,14 +104,15 @@ def _sanitize_repository_url(remote: str | None) -> str | None:
 def _repository_state(repository_root: Path) -> dict[str, Any]:
     commit = _git_command(repository_root, "rev-parse", "HEAD") or os.environ.get("GITHUB_SHA") or "unknown"
     status = _git_command(repository_root, "status", "--porcelain", "--untracked-files=all")
-    diff = _git_command(repository_root, "diff", "--binary", "HEAD")
-    untracked_output = _git_command(repository_root, "ls-files", "--others", "--exclude-standard", "-z")
+    diff = _git_command_bytes(repository_root, "diff", "--binary", "HEAD")
+    untracked_output = _git_command_bytes(repository_root, "ls-files", "--others", "--exclude-standard", "-z")
     remote = _git_command(repository_root, "config", "--get", "remote.origin.url")
     dirty = None if status is None else bool(status)
     patch_sha256 = None
     if dirty and diff is not None and untracked_output is not None:
         untracked: list[dict[str, str]] = []
-        for relative in sorted(path for path in untracked_output.split("\0") if path):
+        for raw_path in sorted(part for part in untracked_output.split(b"\0") if part):
+            relative = os.fsdecode(raw_path)
             candidate = (repository_root / relative).resolve()
             try:
                 candidate.relative_to(repository_root.resolve())
@@ -105,7 +122,7 @@ def _repository_state(repository_root: Path) -> dict[str, Any]:
                 untracked.append({"path": relative, "sha256": hashing.sha256_file(candidate)})
         patch_sha256 = canonical_json_sha256(
             {
-                "tracked_diff_sha256": f"sha256:{hashlib.sha256(diff.encode('utf-8')).hexdigest()}",
+                "tracked_diff_sha256": f"sha256:{hashlib.sha256(diff).hexdigest()}",
                 "untracked": untracked,
             }
         )
@@ -310,7 +327,7 @@ def initialize_result_bundle(
     current_dependency_versions = _dependency_versions()
 
     if provenance_path.exists():
-        existing = json.loads(provenance_path.read_text(encoding="utf-8"))
+        existing = load_provenance(run_path)
         expected_identity = {
             **model_id.record(),
             "algorithm": public_algorithm,

@@ -22,7 +22,6 @@ from .schedules import ENT_COEF_WARMUP_MARKER, _ConstantSchedule
 from .stance_gate import STANCE_GATE_KIND, StancePanel, stance_panel_from_episode_duties
 
 if TYPE_CHECKING:  # pragma: no cover - typing only; SB3 stays an optional runtime import
-    import torch
     from stable_baselines3 import PPO, SAC
     from stable_baselines3.common.vec_env import VecEnv
 
@@ -215,9 +214,9 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
         if not npz_path.exists():
             return None, None, 0
 
-        data = np.load(str(npz_path))
-        eval_rewards = data["results"]  # (n_evals, n_episodes)
-        eval_lengths = data["ep_lengths"]
+        with np.load(str(npz_path)) as data:
+            eval_rewards = np.asarray(data["results"])  # (n_evals, n_episodes)
+            eval_lengths = np.asarray(data["ep_lengths"])
 
         n_evals = eval_rewards.shape[0]
         if n_evals <= self._last_seen_n_evals:
@@ -489,31 +488,44 @@ class StageWarmupCallback(BaseCallback):  # type: ignore[misc]
         self._is_sac = hasattr(self.model, "log_ent_coef")
 
         if self._is_sac:
-            # SAC warmup: reduce LR and re-seed the entropy coefficient.
+            # SAC warmup: reduce LR and re-seed the entropy coefficient when
+            # auto-tuning is active (log_ent_coef is a tensor; it is None under
+            # a fixed float ent_coef).
             # Store the original lr_schedule callable (not the raw learning_rate
             # float) so we can restore it exactly after warmup.
             self._original_lr_schedule = self.model.lr_schedule
             original_lr = self._original_lr_schedule(1.0)
             warmup_lr = original_lr * self.warmup_lr_scale
             self.model.lr_schedule = _ConstantSchedule(warmup_lr)
-            # SAC's train() reads log_ent_coef (auto mode), NOT the ent_coef
-            # attribute — write the warm-up value into the learned tensor so
-            # it actually takes effect.  Auto-tuning then continues from
-            # there (at the reduced warm-up LR) and is deliberately not
-            # rolled back at the end of the warm-up: clobbering it would
-            # discard the tuning progress made during the warm-up window.
             import math as _math
 
-            # SB3 types log_ent_coef ``Tensor | None``; it is None only under a
-            # fixed ent_coef, and every committed [sac] block sets "auto".
-            cast("torch.Tensor", cast("SAC", self.model).log_ent_coef).data.fill_(_math.log(self.warmup_ent_coef))
-            logger.info(
-                "StageWarmupCallback [SAC]: warm-up active for %d timesteps (lr=%.2e → %.2e, ent_coef seeded at %.3f)",
-                self.warmup_timesteps,
-                original_lr,
-                warmup_lr,
-                self.warmup_ent_coef,
-            )
+            log_ent_coef = cast("SAC", self.model).log_ent_coef
+            if log_ent_coef is not None:
+                if self.warmup_ent_coef <= 0.0 or not _math.isfinite(self.warmup_ent_coef):
+                    raise ValueError(
+                        f"StageWarmupCallback [SAC] requires positive finite warmup_ent_coef, got {self.warmup_ent_coef!r}"
+                    )
+                # SAC's train() reads log_ent_coef (auto mode), NOT the ent_coef
+                # attribute — write the warm-up value into the learned tensor so
+                # it actually takes effect.  Auto-tuning then continues from
+                # there (at the reduced warm-up LR) and is deliberately not
+                # rolled back at the end of the warm-up: clobbering it would
+                # discard the tuning progress made during the warm-up window.
+                log_ent_coef.data.fill_(_math.log(self.warmup_ent_coef))
+                logger.info(
+                    "StageWarmupCallback [SAC]: warm-up active for %d timesteps (lr=%.2e → %.2e, ent_coef seeded at %.3f)",
+                    self.warmup_timesteps,
+                    original_lr,
+                    warmup_lr,
+                    self.warmup_ent_coef,
+                )
+            else:
+                logger.info(
+                    "StageWarmupCallback [SAC]: warm-up active for %d timesteps (lr=%.2e → %.2e; fixed ent_coef left unchanged)",
+                    self.warmup_timesteps,
+                    original_lr,
+                    warmup_lr,
+                )
         elif hasattr(self.model, "clip_range"):
             # PPO warmup: reduce clip_range and set entropy coefficient.
             # The marker tells EntCoefDecayCallback to stand aside while the

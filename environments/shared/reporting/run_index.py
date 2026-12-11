@@ -2019,7 +2019,13 @@ def _row(summary: Mapping[str, Any], model_dir: Path) -> dict[str, Any]:
 
 
 def _unreadable_row(run_dir: Path, model_dir: Path, error: Exception) -> dict[str, Any]:
-    relative = run_dir.resolve().relative_to(model_dir.resolve())
+    try:
+        relative = run_dir.resolve().relative_to(model_dir.resolve())
+    except ValueError:
+        try:
+            relative = run_dir.relative_to(model_dir)
+        except ValueError:
+            relative = Path(run_dir.name)
     return {
         "run_id": run_dir.name,
         "path": relative.as_posix(),

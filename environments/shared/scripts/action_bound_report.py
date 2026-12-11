@@ -107,50 +107,55 @@ def main(argv: list[str]) -> None:
     args = parser.parse_args(argv)
     model_id = parsed_model_id(parser, args)
 
+    from environments.shared.stance_diagnostics import policy_raw_mean
+
     env = build_env(model_id, args.stage)
     n_actuators = int(env.action_space.shape[0])
     names = actuator_names(env, n_actuators)
 
     model = None
     normalizer = None
-    if args.model:
-        try:
-            model, normalizer, _ = load_sb3_checkpoint(
-                args.model,
-                args.vecnorm,
-                lambda: build_env(model_id, args.stage),
-                allow_unnormalized=args.allow_unnormalized,
-            )
-        except PolicyLoadError as exc:
-            # The CLI boundary is where a loading failure becomes an exit status.
-            raise SystemExit(str(exc)) from exc
+    try:
+        if args.model:
+            try:
+                model, normalizer, _ = load_sb3_checkpoint(
+                    args.model,
+                    args.vecnorm,
+                    lambda: build_env(model_id, args.stage),
+                    allow_unnormalized=args.allow_unnormalized,
+                )
+            except PolicyLoadError as exc:
+                # The CLI boundary is where a loading failure becomes an exit status.
+                raise SystemExit(str(exc)) from exc
 
-    rng = np.random.default_rng(args.seed)
-    returns: list[float] = []
-    all_actions: list[np.ndarray] = []
+        rng = np.random.default_rng(args.seed)
+        returns: list[float] = []
+        all_actions: list[np.ndarray] = []
 
-    for index in range(args.episodes):
-        obs, _ = env.reset(seed=args.seed + index)
-        total = 0.0
-        while True:
-            if model is None:
-                raw_action = rng.normal(0.0, args.std, size=n_actuators)
-            else:
-                obs_input = normalizer.normalize_obs(obs) if normalizer is not None else obs
-                raw_action, _ = model.predict(obs_input, deterministic=True)
-            action = np.asarray(raw_action, dtype=np.float64).reshape(-1)
-            all_actions.append(action)
-            # SB3 clips before stepping (on_policy_algorithm.py:214-218, and
-            # policies.py:379 inside predict).  Mirror that here so the
-            # trajectory is the one training would produce, while the
-            # statistics are taken on the raw sample.
-            obs, reward, terminated, truncated, _ = env.step(np.clip(action, -1.0, 1.0))
-            total += float(reward)
-            if terminated or truncated:
-                break
-        returns.append(total)
-
-    env.close()
+        for index in range(args.episodes):
+            obs, _ = env.reset(seed=args.seed + index)
+            total = 0.0
+            while True:
+                if model is None:
+                    raw_action = rng.normal(0.0, args.std, size=n_actuators)
+                    step_action = np.clip(raw_action, -1.0, 1.0)
+                else:
+                    obs_input = normalizer.normalize_obs(obs) if normalizer is not None else obs
+                    predicted, _ = model.predict(obs_input, deterministic=True)
+                    step_action = np.asarray(predicted, dtype=np.float64).reshape(-1)
+                    raw_mean = policy_raw_mean(model, obs_input)
+                    raw_action = raw_mean if raw_mean is not None and raw_mean.shape == (n_actuators,) else step_action
+                action = np.asarray(raw_action, dtype=np.float64).reshape(-1)
+                all_actions.append(action)
+                obs, reward, terminated, truncated, _ = env.step(step_action)
+                total += float(reward)
+                if terminated or truncated:
+                    break
+            returns.append(total)
+    finally:
+        env.close()
+        if normalizer is not None and hasattr(normalizer, "close"):
+            normalizer.close()
 
     acts = np.stack(all_actions)
     flat = acts.reshape(-1)

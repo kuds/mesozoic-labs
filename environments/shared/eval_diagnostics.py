@@ -2606,13 +2606,14 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         # attribute, and appending to them would share state across every
         # instance in the process.
         self._bind_gate_progress()
+        prev_rows = len(self._gate_progress_timesteps)
         if index is None:
-            index = len(self._gate_progress_timesteps)
-        # A key first supplied after a resume reads NaN on the seeded rows: nothing measured it there.
-        seeded = self._gate_progress_seeded
+            index = prev_rows
+        # A key first supplied on a later evaluation (or after a resume) reads
+        # NaN on all preceding rows so its length stays aligned with timesteps.
         self._gate_progress_timesteps.append(int(self.num_timesteps))
         for key, value in values.items():
-            self._gate_progress.setdefault(key, [float("nan")] * seeded).append(float(value))
+            self._gate_progress.setdefault(key, [float("nan")] * prev_rows).append(float(value))
         # Per-actuator DC and AC, for (n_evals, n_actuators) matrices. Which
         # actuators carry the offset decides whether a leg-pose weight can
         # reach it at all -- `leg_home_pose` covers only the leg joints, so
@@ -2629,7 +2630,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         for key, name in self._GATE_PROGRESS_MATRICES:
             series = getattr(source, name, None) or []
             row = series[index] if 0 <= index < len(series) else None
-            matrices.setdefault(key, [[] for _ in range(seeded)]).append(list(row) if row else [])
+            matrices.setdefault(key, [[] for _ in range(prev_rows)]).append(list(row) if row else [])
         if self._gate_progress_dir is None:
             return
         try:
