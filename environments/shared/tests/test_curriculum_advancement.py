@@ -430,6 +430,46 @@ class TestStageWarmupCallbackMocked:
         cb._warmup_done = True
         assert cb._on_step() is True
 
+    def test_sac_fixed_ent_coef_with_none_log_ent_coef_does_not_crash(self):
+        cb = object.__new__(StageWarmupCallback)
+        cb.warmup_timesteps = 100
+        cb.warmup_clip_range = 0.1
+        cb.warmup_ent_coef = 0.05
+        cb.warmup_lr_scale = 0.5
+        cb._warmup_done = False
+        cb._is_sac = False
+        cb._original_lr_schedule = None
+
+        mock_model = MagicMock()
+        mock_model.lr_schedule = lambda progress: 3e-4
+        mock_model.ent_coef = 0.2
+        mock_model.log_ent_coef = None
+        cb.model = mock_model
+
+        cb._on_training_start()
+        assert cb._is_sac is True
+        assert mock_model.lr_schedule(1.0) == pytest.approx(1.5e-4)
+
+    @pytest.mark.parametrize("bad_ent", [0.0, -0.1, float("nan")])
+    def test_sac_auto_ent_coef_rejects_non_positive_or_non_finite_warmup_ent_coef(self, bad_ent):
+        torch = pytest.importorskip("torch")
+        cb = object.__new__(StageWarmupCallback)
+        cb.warmup_timesteps = 100
+        cb.warmup_clip_range = 0.1
+        cb.warmup_ent_coef = bad_ent
+        cb.warmup_lr_scale = 0.5
+        cb._warmup_done = False
+        cb._is_sac = False
+        cb._original_lr_schedule = None
+
+        mock_model = MagicMock()
+        mock_model.lr_schedule = lambda progress: 3e-4
+        mock_model.log_ent_coef = torch.tensor([-1.0])
+        cb.model = mock_model
+
+        with pytest.raises(ValueError, match="positive finite warmup_ent_coef"):
+            cb._on_training_start()
+
 
 class TestRewardRampCallbackMocked:
     """Test RewardRampCallback logic without SB3 training."""

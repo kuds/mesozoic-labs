@@ -2178,3 +2178,19 @@ def test_the_drive_summary_cell_rebuilds_every_models_reports_best_effort(tmp_pa
     robot_run = robot / "ppo" / "20261121_175147"
     assert f"run reports: 0 written, 0 unchanged, index {robot / 'reports' / 'INDEX.md'}; 1 not written:\n" in out
     assert f"    {robot_run}: ValueError: unforeseen (its previous report, if any, is kept)\n" in out
+
+
+def test_unreadable_row_handles_symlink_outside_model_dir(tmp_path):
+    """_unreadable_row must never raise ValueError when a run symlink points outside model_dir."""
+    model_dir = tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical"
+    (model_dir / "ppo").mkdir(parents=True)
+    external = tmp_path / "external_run"
+    external.mkdir()
+    link = model_dir / "ppo" / "20261201_120000"
+    link.symlink_to(external)
+
+    row = run_index._unreadable_row(link, model_dir, ValueError("broken"))
+    assert row["run_id"] == "20261201_120000"
+    assert row["tree"] == "ppo"
+    assert row["state"] == run_index.UNREADABLE
+    assert "ValueError: broken" in row["error"]

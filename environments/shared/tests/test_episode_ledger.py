@@ -104,3 +104,13 @@ def test_no_prior_file_or_an_unreadable_one_seeds_nothing(tmp_path):
     (tmp_path / "bad.csv").write_text("timesteps\nnot a number\n7\n", encoding="utf-8")
     assert ledger.seed_prior(tmp_path / "bad.csv", max_timesteps=None) == 1  # the unreadable row is dropped
     assert ledger.column("timesteps") == ["7"]
+
+
+def test_inplace_resume_truncation_marks_dirty_and_drops_nonfinite_steps(tmp_path):
+    path = tmp_path / "episodes.csv"
+    path.write_text("timesteps,episode\n100,0\nnan,1\ninf,2\n300,3\n", encoding="utf-8")
+
+    ledger = EpisodeLedger(path, fixed_columns=("timesteps", "episode"))
+    assert ledger.seed_prior(path, max_timesteps=200) == 1
+    assert ledger.write() is True
+    assert _read(path) == [{"timesteps": "100", "episode": "0"}]

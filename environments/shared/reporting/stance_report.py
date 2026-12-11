@@ -1920,9 +1920,14 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
         key = "max_hop_or_fall_episodes"
         # The hop keys the block declares: an undeclared one fails no episode.
         hop_words = [_HOP_OR_FALL_WORDS.get(hop, hop) for hop in HOP_OR_FALL_KEYS if hop in thresholds]
+        if not hop_words:
+            hop_clause = "episodes end early"
+        elif len(hop_words) == 1:
+            hop_clause = f"episodes end early or fail {hop_words[0]}"
+        else:
+            hop_clause = f"episodes end early or fail {', '.join(hop_words[:-1])} or {hop_words[-1]}"
         lines.append(
-            f"  {key:36s} <= {int(thresholds[key])} (panel rail: {result.get('hop_or_fall_episodes')} episodes end "
-            f"early or fail {', '.join(hop_words[:-1])} or {hop_words[-1]})"
+            f"  {key:36s} <= {int(thresholds[key])} (panel rail: {result.get('hop_or_fall_episodes')} {hop_clause})"
         )
     statue = report.get("statue")
     if statue:

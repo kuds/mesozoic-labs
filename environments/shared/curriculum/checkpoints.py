@@ -600,12 +600,18 @@ def seed_resume_eval_state(
     is then absent).
     """
     path = Path(prior_npz_path)
-    # diagnostics.npz is written beside evaluations.npz (both in the stage directory) on its own rollout clock, so
-    # it is seeded from the file next to the record whether or not the evaluation history below can be.
+    # diagnostics.npz and the per-callback records (train_episodes.csv,
+    # policy_probe.npz, eval_episodes.csv) live beside evaluations.npz on their
+    # own clocks, so they are seeded whether or not evaluations.npz exists yet
+    # or matches this session's n_eval_episodes.
     for callback in callbacks:
         seed_diagnostics = getattr(callback, "seed_prior_diagnostics", None)
         if callable(seed_diagnostics):
             seed_diagnostics(path.with_name("diagnostics.npz"), max_timesteps=max_timesteps)
+    for callback in callbacks:
+        seed_record = getattr(callback, "seed_prior_record", None)
+        if callable(seed_record):
+            seed_record(path.parent, max_timesteps=max_timesteps)
     if not path.exists():
         logger.warning(
             "Resume: no prior evaluation record at %s — best-model trackers and eval history "
@@ -722,12 +728,6 @@ def seed_resume_eval_state(
         seed_gate_progress = getattr(callback, "seed_prior_gate_progress", None)
         if callable(seed_gate_progress):
             gate_rows = seed_gate_progress(path.with_name("gate_progress.npz"), max_timesteps=max_timesteps)
-    # The records written beside it (the eval- and training-episode ledgers, the policy probe), each keeping its
-    # prior rows at or before the resumed step, as gate_progress.npz does.
-    for callback in callbacks:
-        seed_record = getattr(callback, "seed_prior_record", None)
-        if callable(seed_record):
-            seed_record(path.parent, max_timesteps=max_timesteps)
 
     for callback in callbacks:
         if isinstance(callback, RobustBestModelCallback):

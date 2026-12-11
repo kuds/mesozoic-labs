@@ -147,11 +147,17 @@ class EpisodeLedger:
                 step = float(row.get(step_column, ""))
             except (TypeError, ValueError):
                 continue
+            if not math.isfinite(step):
+                continue
             if max_timesteps is None or step <= max_timesteps:
                 kept.append({name: row.get(name, "") or "" for name in header})
         for name in header:
             if name not in self._columns:
                 self._columns[name] = [""] * self._rows
         self.extend(kept)
-        self._dirty = False
+        # Mark dirty only when resuming in place over the same file and rows
+        # were trimmed/dropped so write() persists the truncation even if no
+        # new episode finishes; seeding into a fresh path adds no row of this
+        # session.
+        self._dirty = self.path is not None and self.path.resolve() == path.resolve() and len(kept) != len(prior)
         return len(kept)

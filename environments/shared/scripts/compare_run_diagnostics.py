@@ -93,14 +93,19 @@ class Run:
         diag_path = stage_dir / "diagnostics.npz"
         if not diag_path.exists():
             raise SystemExit(f"{diag_path} not found")
-        self.diag = np.load(str(diag_path))
+        with np.load(str(diag_path)) as diag_npz:
+            self.diag = {k: np.array(diag_npz[k]) for k in diag_npz.files}
         self.n_act = _n_actuators(stage_dir)
         eval_path = stage_dir / "evaluations.npz"
-        self.evals = np.load(str(eval_path)) if eval_path.exists() else None
+        if eval_path.exists():
+            with np.load(str(eval_path)) as eval_npz:
+                self.evals: dict[str, np.ndarray] | None = {k: np.array(eval_npz[k]) for k in eval_npz.files}
+        else:
+            self.evals = None
 
     def signal(self, key: str, normalize: bool):
         """Window means for *key*, RMS-per-joint normalized when asked."""
-        if key not in self.diag.files:
+        if key not in self.diag:
             return None, None
         first, last = _window_means(self.diag[key])
         if normalize and first is not None and self.n_act:
@@ -111,7 +116,7 @@ class Run:
     def termination_shares(self) -> dict:
         """Mean fraction per termination reason over the last 20% of training."""
         out = {}
-        for key in self.diag.files:
+        for key in self.diag:
             if not key.startswith("term_") or key == "term_timesteps":
                 continue
             _, last = _window_means(self.diag[key])

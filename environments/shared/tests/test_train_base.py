@@ -3192,7 +3192,9 @@ class TestOneStageBody:
     def test_an_interrupt_propagates_or_is_returned_as_the_caller_asks(self, tmp_path, monkeypatch):
         with pytest.raises(KeyboardInterrupt):
             self._train(tmp_path / "notebook", monkeypatch, interrupt=True, save_on_interrupt=False)
-        assert self.record["events"] == ["learn"], "nothing saved, reported or closed"
+        assert self.record["events"] == ["learn", ("close", 1), ("close", 4)], (
+            "nothing saved or reported, and both open environments are closed on abort"
+        )
         self._train(tmp_path / "cli", monkeypatch, interrupt=True)
         assert self.record["events"] == ["learn", "final save", "report", ("close", 4), ("close", 1)]
         # The curriculum saves the interrupted node, records no verdict for it, and stops.
@@ -3833,3 +3835,136 @@ class TestCreateVecEnvMarksTrainingRollouts:
                 assert [base.training_rollouts for base in bases] == [training] * n_envs
             finally:
                 vec.close()
+
+
+class TestRecordStageResultAndCleanupRegressions:
+    """Regressions for _record_stage_result and _train_stage_body resource cleanup."""
+
+    def test_record_stage_result_handles_semantic_stage_uppercase_sac_and_empty_evals(self, tmp_path):
+        import csv
+        from types import SimpleNamespace
+
+        import numpy as np
+
+        from environments.shared.train_base import _record_stage_result
+
+        stage_dir = tmp_path / "02_recover"
+        stage_dir.mkdir()
+        np.savez(
+            stage_dir / "evaluations.npz",
+            timesteps=np.zeros((0,), dtype=np.int64),
+            results=np.zeros((0, 5), dtype=np.float64),
+            ep_lengths=np.zeros((0, 5), dtype=np.float64),
+        )
+        config = {
+            "name": "recover",
+            "sac_kwargs": {"learning_rate": 3e-4, "batch_size": 256, "gamma": 0.99},
+            "env_kwargs": {"alive_bonus": 1.0},
+        }
+        _record_stage_result(
+            VELOCIRAPTOR_MONGOLIENSIS,
+            "SAC",
+            "20261211_120000",
+            tmp_path,
+            "recover",
+            config,
+            {"gate_kind": "none/v1"},
+            SimpleNamespace(best_mean_reward=12.5),
+            stage_dir,
+            42,
+            4,
+            1000,
+            SimpleNamespace(ready_to_advance=False),
+            training_duration_seconds=5.0,
+        )
+        with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows) == 1
+        assert rows[0]["stage"] == "recover"
+        assert rows[0]["algorithm"] == "SAC"
+        assert rows[0]["sac_learning_rate"] == "0.0003"
+        assert rows[0]["best_mean_reward"] == "12.5"
+        assert rows[0]["last_mean_reward"] == ""
+
+    def test_train_stage_body_closes_envs_and_removes_scratch_dirs_on_error(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+
+        from environments.shared import train_base
+
+        created_envs: list = []
+
+        class _TrackedEnv:
+            def __init__(self) -> None:
+                self.closed = 0
+
+            def env_method(self, name: str):
+                if name == "command_manifest":
+                    return [None]
+                return []
+
+            def close(self) -> None:
+                self.closed += 1
+
+        def fake_create_vec_env(*args, **kwargs):
+            env = _TrackedEnv()
+            created_envs.append(env)
+            return env
+
+        scratch = tmp_path / "scratch_eval_dir"
+        scratch.mkdir()
+
+        def fake_build_core_callbacks(*args, scratch_dirs=None, **kwargs):
+            if scratch_dirs is not None:
+                scratch_dirs.append(scratch)
+            return [], SimpleNamespace(best_mean_reward=0.0), None
+
+        class _FailingModel:
+            policy = "MlpPolicy"
+            learning_rate = 3e-4
+            num_timesteps = 0
+
+            def learn(self, **kwargs):
+                raise RuntimeError("learn boom")
+
+        monkeypatch.setattr(train_base, "create_vec_env", fake_create_vec_env)
+        monkeypatch.setattr(train_base, "_load_vecnorm_into_envs", lambda *a, **k: None)
+        monkeypatch.setattr(train_base, "_prepare_alg_kwargs", lambda *a, **k: ({}, None, None))
+        monkeypatch.setattr(train_base, "_create_or_load_model", lambda *a, **k: _FailingModel())
+        monkeypatch.setattr(train_base, "_build_core_callbacks", fake_build_core_callbacks)
+
+        stage_dir = tmp_path / "01_hold"
+        model_dir = stage_dir / "models"
+        model_dir.mkdir(parents=True)
+        stage_configs = {1: {"name": "hold", "env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {}}}
+        species_cfg = SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object)
+
+        with pytest.raises(RuntimeError, match="learn boom"):
+            train_base._train_stage_body(
+                sb3={"CallbackList": lambda cbs: cbs},
+                species_cfg=species_cfg,
+                stage_configs=stage_configs,
+                stage=1,
+                algorithm="ppo",
+                n_envs=1,
+                seed=42,
+                total_timesteps=100,
+                eval_freq=50,
+                save_freq=50,
+                verbose=0,
+                use_subproc=False,
+                use_tensorboard=False,
+                log_path=stage_dir,
+                model_dir=model_dir,
+                plant_identity=_plant_identity(),
+                task_fingerprint={"task_sha256": "sha256:" + "0" * 64},
+                parent_id=None,
+                load_path=None,
+                task_load_mode="resume_same_stage",
+                vecnorm_load_path=None,
+                allow_fresh_vecnorm=False,
+                save_on_interrupt=False,
+                announce=False,
+            )
+        assert len(created_envs) == 2
+        assert [env.closed for env in created_envs] == [1, 1]
+        assert not scratch.exists()

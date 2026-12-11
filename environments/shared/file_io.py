@@ -20,24 +20,56 @@ import io
 import json
 import os
 import shutil
+import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+_UMASK_LOCK = threading.Lock()
 
-def _default_file_mode() -> int:
+
+def _current_umask() -> int:
+    """Return the process's current umask without racing concurrent threads.
+
+    On Linux, ``/proc/self/status`` exposes the process umask read-only
+    (``Umask:``), so callers never clear the process-global mask even briefly
+    while still reflecting runtime ``os.umask`` changes.  Elsewhere, serialize
+    the unavoidable set-and-restore with a module lock.
+    """
+    if sys.platform.startswith("linux"):
+        try:
+            with open("/proc/self/status", encoding="ascii", errors="ignore") as status:
+                for line in status:
+                    if line.startswith("Umask:"):
+                        return int(line.split(":", 1)[1].strip(), 8)
+        except (OSError, ValueError):
+            pass
+    with _UMASK_LOCK:
+        mask = os.umask(0)
+        os.umask(mask)
+    return mask
+
+
+def default_file_mode() -> int:
     """The mode a plain ``open(..., "w")`` creates a file with under the current umask.
 
     ``mkstemp`` creates its temporary 0600 regardless of the umask, so a file
     published from one with ``os.replace`` would otherwise land owner-only
     beside the 0644 files ``Path.write_text`` and ``result_bundle.hashing``
     write next to it -- a bundle whose ``summary.json`` a second account or
-    a group share cannot read.  ``os.umask`` can only read the mask by
-    setting it, hence the set-and-restore.
+    a group share cannot read.
     """
-    mask = os.umask(0)
-    os.umask(mask)
-    return 0o666 & ~mask
+    return 0o666 & ~_current_umask()
+
+
+#: Backwards-compatible private alias kept for existing callers/tests.
+_default_file_mode = default_file_mode
+
+
+def default_dir_mode() -> int:
+    """The mode a plain ``mkdir`` creates a directory with under the current umask (``mkdtemp`` makes 0700)."""
+    return 0o777 & ~_current_umask()
 
 
 def atomic_copy(src: "str | Path", dst: "str | Path", *, temp_prefix: str | None = None) -> None:
@@ -59,7 +91,33 @@ def atomic_copy(src: "str | Path", dst: "str | Path", *, temp_prefix: str | None
     os.close(fd)
     try:
         shutil.copyfile(str(src), tmp)
-        os.chmod(tmp, _default_file_mode())
+        os.chmod(tmp, default_file_mode())
+        os.replace(tmp, str(dst))
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def atomic_write_bytes(path: "str | Path", data: bytes) -> None:
+    """Write raw *data* to *path* through a hidden temp file and ``os.replace``."""
+    dst = Path(path)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{dst.name}.", suffix=".tmp", dir=str(dst.parent))
+    try:
+        try:
+            handle = os.fdopen(fd, "wb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
+            handle.write(data)
+            if hasattr(os, "fchmod"):
+                os.fchmod(handle.fileno(), default_file_mode())
+        if not hasattr(os, "fchmod"):
+            os.chmod(tmp, default_file_mode())
         os.replace(tmp, str(dst))
     except BaseException:
         try:
@@ -85,9 +143,17 @@ def atomic_write_text(path: "str | Path", text: str, *, encoding: str = "utf-8",
     dst.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{dst.name}.", suffix=".tmp", dir=str(dst.parent))
     try:
-        with os.fdopen(fd, "w", encoding=encoding, newline=newline) as handle:
+        try:
+            handle = os.fdopen(fd, "w", encoding=encoding, newline=newline)
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
             handle.write(text)
-            os.fchmod(handle.fileno(), _default_file_mode())
+            if hasattr(os, "fchmod"):
+                os.fchmod(handle.fileno(), default_file_mode())
+        if not hasattr(os, "fchmod"):
+            os.chmod(tmp, default_file_mode())
         os.replace(tmp, str(dst))
     except BaseException:
         try:

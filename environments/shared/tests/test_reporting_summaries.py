@@ -297,3 +297,66 @@ class TestTaskSuccessStageRow:
         assert not {"selected_model_success_count", "selected_model_n_episodes", "selected_model_success_lcb"} & set(
             stage
         )
+
+
+def test_write_stage_summary_handles_none_values_and_numpy_integral_timestep(tmp_path):
+    """Explicit None metric fields must not trigger TypeError formatting, and np.int64 timestamps format cleanly."""
+    import numpy as np
+
+    from environments.shared.reporting.text_summaries import write_stage_summary
+
+    summary_path = write_stage_summary(
+        tmp_path,
+        {
+            "stage": 1,
+            "name": "hold",
+            "description": "Stand upright",
+            "timesteps": 250_000,
+            "duration_seconds": 12.0,
+            "mean_reward": 12.5,
+            "std_reward": 1.0,
+            "mean_episode_length": 100.0,
+            "mean_forward_vel": 0.5,
+            "mean_distance": 5.0,
+            "best_eval_reward": 15.0,
+            "best_eval_std": 0.5,
+            "best_eval_timestep": np.int64(250_000),
+            "best_eval_length": None,
+            "best_model_reward": 14.0,
+            "best_model_length": None,
+            "best_model_forward_vel": None,
+            "best_model_distance": None,
+        },
+        ModelId("velociraptor_mongoliensis", "anatomical"),
+        "PPO",
+    )
+    text = summary_path.read_text(encoding="utf-8")
+    assert "(at 250,000 steps)" in text
+
+
+def test_render_stance_v2_report_handles_zero_and_one_hop_keys(tmp_path):
+    """_render_stance_v2_report must not IndexError when max_hop_or_fall_episodes is set with 0 or 1 hop thresholds."""
+    from environments.shared.curriculum.stance_gate_v2 import HOP_OR_FALL_KEYS
+    from environments.shared.reporting.stance_report import _render_stance_v2_report
+
+    from .stance_v2_helpers import V2_CURRICULUM, stage_record, v2_report
+
+    stage_dir = tmp_path / "01_hold"
+    stage_record(stage_dir, V2_CURRICULUM)
+    report = v2_report(stage_dir, V2_CURRICULUM)
+
+    base_thresholds = {k: v for k, v in report["thresholds"].items() if k not in HOP_OR_FALL_KEYS}
+    # 0 hop keys declared alongside max_hop_or_fall_episodes
+    r0 = {**report, "thresholds": {**base_thresholds, "max_hop_or_fall_episodes": 2}}
+    text0 = _render_stance_v2_report(r0)
+    assert "max_hop_or_fall_episodes" in text0
+    assert "episodes end early)" in text0
+
+    # 1 hop key declared alongside max_hop_or_fall_episodes
+    r1 = {
+        **report,
+        "thresholds": {**base_thresholds, "max_hop_or_fall_episodes": 2, HOP_OR_FALL_KEYS[0]: 2},
+    }
+    text1 = _render_stance_v2_report(r1)
+    assert "max_hop_or_fall_episodes" in text1
+    assert "episodes end early or fail" in text1

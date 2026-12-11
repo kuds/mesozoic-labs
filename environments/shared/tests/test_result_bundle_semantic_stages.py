@@ -302,3 +302,53 @@ def test_recovery_collected_results_row_round_trips(tmp_path: Path) -> None:
     assert [row["stage"] for row in reread] == ["1", "recover"]
     assert ModelId.from_record(reread[1]) == ModelId("tyrannosaurus_rex", "anatomical")
     assert reread[1]["schema_version"] == "5"  # re-pinned from 4 (decision D-D33)
+
+
+def test_audit_cross_checks_enforce_mixed_semantic_and_numeric_stage_keys(
+    tmp_path: Path,
+    stable_provenance: None,
+) -> None:
+    """Regression (B6): renaming deliverables['1'] to 'hold' must not bypass hyperparameters/seeds/provisional checks."""
+    from environments.shared.result_bundle import audit_result_bundle, write_artifact_manifest
+
+    run_dir = tmp_path / "mixed-keys-run"
+    stage_results, stage_configs = _complete_bundle_inputs(
+        run_dir,
+        algorithm="PPO",
+        model_id=ModelId("tyrannosaurus_rex", "anatomical"),
+        stage_refs=(1,),
+    )
+    # Record a run.hyperparameters_sha256 in stage1/stage_config.json before saving the bundle.
+    cfg_path = run_dir / "stage1" / "stage_config.json"
+    cfg_data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    cfg_data.setdefault("run", {})["hyperparameters_sha256"] = "sha256:" + "a" * 64
+    cfg_path.write_text(json.dumps(cfg_data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    paths = save_result_bundle(
+        stage_results,
+        stage_configs,
+        ModelId("tyrannosaurus_rex", "anatomical"),
+        "PPO",
+        42,
+        run_dir,
+        backend="stable-baselines3",
+        backend_version="test-backend-1.0",
+        parallel_envs=4,
+        evaluation_episodes=3,
+        evaluation_seeds=[101, 102, 103],
+        plant_identity=_plant_identity(ModelId("tyrannosaurus_rex", "anatomical")),
+        run_id="mixed-keys",
+    )
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
+    # Rewrite deliverables under semantic key "hold" while summary/selected_checkpoints keep "1", and tamper hyperparams.
+    entry = provenance["deliverables"].pop("1")
+    entry["hyperparameters_sha256"] = "sha256:" + "0" * 64
+    provenance["deliverables"]["hold"] = entry
+    provenance["primary_deliverable"] = "hold"
+    paths["provenance"].write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_artifact_manifest(run_dir, status=summary["bundle_status"])
+
+    report = audit_result_bundle(run_dir)
+    assert report["status"] == "canonical-conflict"
+    assert any("hyperparameters_sha256" in err for err in report["errors"]), report["errors"]

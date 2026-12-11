@@ -18,12 +18,13 @@ from ..constants import PUBLICATION_SEED_START
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS, COMMAND_TRACKING_PANEL_CSV
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from ..curriculum.gate_schema import retired_gate_declarations
+from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..curriculum.stance_gate import STANCE_GATE_KIND
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
-from ..stage_manifest import find_stage_dir, retired_stage_dir_note
+from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from .errors import ResultBundleError
 
 _logger = logging.getLogger(__name__)
@@ -62,6 +63,59 @@ def _optional_csv_bool(value: str | None) -> bool | None:
     if normalized in {"false", "0", "no"}:
         return False
     raise ResultBundleError(f"invalid boolean CSV value: {value!r}")
+
+
+def _require_positive_int_horizon(
+    env_kwargs: Mapping[str, Any],
+    *,
+    stage: "int | str",
+    gate_kind: str,
+) -> int:
+    """Validate that *env_kwargs* records a finite positive integral ``max_episode_steps``."""
+    horizon_value = env_kwargs.get("max_episode_steps")
+    if horizon_value is None:
+        raise ResultBundleError(
+            f"stage {stage} declares gate_kind {gate_kind!r} but its config records no "
+            "max_episode_steps, so which episodes reached the horizon cannot be determined"
+        )
+    if (
+        isinstance(horizon_value, bool)
+        or not isinstance(horizon_value, (int, float))
+        or not math.isfinite(float(horizon_value))
+        or int(horizon_value) != horizon_value
+    ):
+        raise ResultBundleError(
+            f"stage {stage} declares gate_kind {gate_kind!r} but its config records a non-integer "
+            f"max_episode_steps ({horizon_value!r})"
+        )
+    horizon = int(horizon_value)
+    if horizon < 1:
+        raise ResultBundleError(f"stage {stage} records max_episode_steps={horizon}, which no episode can reach")
+    return horizon
+
+
+def _stage_mapping_entry(
+    mapping: Mapping[str, Any] | None,
+    stage_entry: Any,
+    stage_key: str,
+    *,
+    model_id: ModelId,
+) -> Any:
+    """Look up a stage entry in a provenance mapping regardless of numeric vs semantic key spelling."""
+    if not isinstance(mapping, Mapping):
+        return None
+    if stage_key in mapping:
+        return mapping[stage_key]
+    for alias in (stage_entry.id, str(stage_entry.reference)):
+        if alias in mapping:
+            return mapping[alias]
+    for key, value in mapping.items():
+        try:
+            if resolve_stage_key(model_id, str(key)).id == stage_entry.id:
+                return value
+        except StageManifestError:
+            continue
+    return None
 
 
 def compare_summary_to_csv(
@@ -511,19 +565,7 @@ def _validate_stance_panel_evidence(
     # at step 1500 is certified as having reached the horizon. Measured on
     # this function before the guard -- 40 such episodes passed the gate.
     # "We do not know the horizon" must refuse, like every other branch here.
-    horizon_value = env_kwargs.get("max_episode_steps")
-    if horizon_value is None:
-        raise ResultBundleError(
-            f"stage {stage} declares gate_kind {STANCE_GATE_KIND!r} but its config records no "
-            "max_episode_steps, so which episodes reached the horizon cannot be determined and "
-            "the full-horizon fraction is unprovable"
-        )
-    try:
-        horizon = int(horizon_value)
-    except (TypeError, ValueError) as exc:
-        raise ResultBundleError(f"stage {stage} records a non-integer max_episode_steps ({horizon_value!r})") from exc
-    if horizon < 1:
-        raise ResultBundleError(f"stage {stage} records max_episode_steps={horizon}, which no episode can reach")
+    horizon = _require_positive_int_horizon(env_kwargs, stage=stage, gate_kind=STANCE_GATE_KIND)
 
     # `reached_horizon` is written by the panel and re-derived here from
     # `length`; they must agree. The auditor uses `length`, so a disagreeing
@@ -690,13 +732,7 @@ def _validate_stance_v2_panel_evidence(
             f"{evidence.measurement_definition_sha256}, not this checkout's {expected_definition} for {model_id} "
             "(its constants and support-registry entry); its metrics would be scored under other definitions"
         )
-    horizon_value = env_kwargs.get("max_episode_steps")
-    if horizon_value is None or isinstance(horizon_value, bool) or not isinstance(horizon_value, (int, float)):
-        raise ResultBundleError(
-            f"stage {stage} declares gate_kind {kind!r} but its config records no integer max_episode_steps "
-            f"({horizon_value!r}), so which episodes reached the horizon cannot be determined"
-        )
-    horizon = int(horizon_value)
+    horizon = _require_positive_int_horizon(env_kwargs, stage=stage, gate_kind=kind)
     for index, (episode, claimed) in enumerate(zip(evidence.episodes, evidence.reached_horizon)):
         if claimed != (episode.length >= horizon):
             raise ResultBundleError(
@@ -879,13 +915,7 @@ def _validate_stance_heading_panel_evidence(
             f"stage {stage} {kind} grid evidence was scored under gate {evidence.gate_sha256}, not the gate the "
             f"stage records ({current_gate})"
         )
-    horizon_value = env_kwargs.get("max_episode_steps")
-    if horizon_value is None or isinstance(horizon_value, bool) or not isinstance(horizon_value, (int, float)):
-        raise ResultBundleError(
-            f"stage {stage} declares gate_kind {kind!r} but its config records no integer max_episode_steps "
-            f"({horizon_value!r}), so which episodes reached the horizon cannot be determined"
-        )
-    horizon = int(horizon_value)
+    horizon = _require_positive_int_horizon(env_kwargs, stage=stage, gate_kind=kind)
     try:
         control_dt = float(env_kwargs.get("timestep", 0.002)) * int(env_kwargs.get("frame_skip", 5))
     except (TypeError, ValueError) as exc:
@@ -1063,25 +1093,20 @@ def _validate_command_tracking_panel_evidence(
             f"stage {stage} declares gate_kind {kind!r} but its config records no live command_config, so there is "
             "no command its panel could have tracked"
         )
-    horizon_value = env_kwargs.get("max_episode_steps")
-    if horizon_value is None or isinstance(horizon_value, bool) or not isinstance(horizon_value, (int, float)):
-        raise ResultBundleError(
-            f"stage {stage} declares gate_kind {kind!r} but its config records no integer max_episode_steps "
-            f"({horizon_value!r})"
-        )
+    horizon = _require_positive_int_horizon(env_kwargs, stage=stage, gate_kind=kind)
     try:
         control_dt = float(env_kwargs.get("timestep", 0.002)) * int(env_kwargs.get("frame_skip", 5))
     except (TypeError, ValueError) as exc:
         raise ResultBundleError(f"stage {stage} records an unreadable timestep or frame_skip: {exc}") from exc
     rows = [*evidence.policy, *evidence.reference]
     if (
-        evidence.horizon != int(horizon_value)
+        evidence.horizon != horizon
         or abs(evidence.control_dt - control_dt) > 1e-9
-        or any(row.horizon != int(horizon_value) or abs(row.dt - control_dt) > 1e-9 for row in rows)
+        or any(row.horizon != horizon or abs(row.dt - control_dt) > 1e-9 for row in rows)
     ):
         raise ResultBundleError(
             f"stage {stage} {kind} panel evidence was rolled at horizon {evidence.horizon} and control step "
-            f"{evidence.control_dt:g} s, but the stage ran {int(horizon_value)} steps at {control_dt:g} s"
+            f"{evidence.control_dt:g} s, but the stage ran {horizon} steps at {control_dt:g} s"
         )
     plan = plan_command_panel(thresholds, command_config, seed_start=panel_seed_start)
     if [row.seed for row in evidence.policy] != list(plan.seeds) or [row.family for row in evidence.policy] != list(
@@ -1152,6 +1177,147 @@ def _check_resolution_panel_seed(resolution_path: Path, *, stage: "int | str", p
             f"stage {stage} gate_resolution.json registers panel_seed_start {recorded!r}, not the "
             f"certification_panel seed {panel_seed_start}"
         )
+
+
+def _validate_recovery_panel_evidence(
+    stage_dir: Path,
+    curriculum: Mapping[str, Any],
+    *,
+    stage: "int | str",
+    panel_seed_start: int,
+    model_id: ModelId,
+    task_sha256: "str | None",
+    selected_reward: float,
+) -> None:
+    """Re-derive a ``recover_quality/v1`` pass from its frozen resolution and policy panel CSV."""
+    from ..curriculum.gate_resolver import (
+        GateResolutionError,
+        evaluate_recovery_gate_from_resolution,
+        require_gate_resolution,
+    )
+    from ..curriculum.gate_schema import same_threshold
+
+    kind = RECOVERY_GATE_KIND
+    resolution_path = stage_dir / "gate_resolution.json"
+    if not resolution_path.is_file():
+        raise ResultBundleError(
+            f"stage {stage} declares gate_kind {kind!r} but gate_resolution.json is missing, so its frozen null "
+            "baselines and capability spec cannot be verified"
+        )
+    if not task_sha256:
+        raise ResultBundleError(
+            f"stage {stage} records no task fingerprint, so its frozen {kind} resolution cannot be checked for "
+            "staleness"
+        )
+    try:
+        resolution = require_gate_resolution(stage_dir, current_task_sha256=task_sha256)
+    except (GateResolutionError, OSError, ValueError, KeyError, TypeError) as exc:
+        raise ResultBundleError(f"stage {stage} {kind} gate_resolution.json is invalid: {exc}") from exc
+
+    spec = resolution.get("capability_spec")
+    if not isinstance(spec, Mapping):
+        raise ResultBundleError(f"stage {stage} gate_resolution.json carries no capability_spec")
+    for key in (
+        "min_recovery_success_lcb",
+        "recovery_t_recover_steps",
+        "recovery_dwell_steps",
+        "min_paired_success_delta_lcb",
+        "min_eval_episodes",
+    ):
+        if key in curriculum and not same_threshold(curriculum[key], spec.get(key)):
+            raise ResultBundleError(
+                f"stage {stage} declares {key} = {curriculum[key]!r} but its frozen gate_resolution.json was "
+                f"resolved at {spec.get(key)!r}"
+            )
+
+    panel_path = stage_dir / "recovery_episodes_policy.csv"
+    if not panel_path.is_file():
+        raise ResultBundleError(
+            f"stage {stage} declares gate_kind {kind!r} but {panel_path.name} is missing, so its pushed-panel "
+            "recovery verdict cannot be re-derived"
+        )
+    try:
+        with panel_path.open(newline="", encoding="utf-8") as source:
+            reader = csv.DictReader(source)
+            fieldnames = set(reader.fieldnames or [])
+            rows = list(reader)
+    except OSError as exc:
+        raise ResultBundleError(f"cannot read stage {stage} {kind} panel evidence {panel_path.name}: {exc}") from exc
+    missing_columns = sorted({"panel_seed", "success"} - fieldnames)
+    if missing_columns:
+        raise ResultBundleError(
+            f"stage {stage} {kind} panel evidence {panel_path.name} is missing required columns: {missing_columns}"
+        )
+    if not rows:
+        raise ResultBundleError(f"stage {stage} {kind} panel evidence {panel_path.name} records no episodes")
+
+    successes_by_seed: dict[int, bool] = {}
+    for index, row in enumerate(rows):
+        controller_id = (row.get("controller_id") or "").strip()
+        if controller_id and controller_id != "policy":
+            raise ResultBundleError(
+                f"stage {stage} {kind} panel row {index} records controller_id={controller_id!r}, expected 'policy'"
+            )
+        raw_seed = (row.get("panel_seed") or "").strip()
+        try:
+            panel_seed = int(raw_seed)
+        except ValueError as exc:
+            raise ResultBundleError(
+                f"stage {stage} {kind} panel row {index} has non-integer panel_seed {raw_seed!r}"
+            ) from exc
+        expected_seed = panel_seed_start + index
+        if panel_seed != expected_seed:
+            raise ResultBundleError(
+                f"stage {stage} {kind} panel row {index} ran on panel_seed {panel_seed}, not the "
+                f"certification_panel seed {expected_seed}"
+            )
+        success = _optional_csv_bool(row.get("success"))
+        if success is None:
+            raise ResultBundleError(f"stage {stage} {kind} panel row {index} has empty success flag")
+        if {"full_horizon", "n_pushes", "n_recovered"} <= fieldnames:
+            full_horizon = _optional_csv_bool(row.get("full_horizon"))
+            try:
+                n_pushes = int((row.get("n_pushes") or "").strip())
+                n_recovered = int((row.get("n_recovered") or "").strip())
+            except ValueError as exc:
+                raise ResultBundleError(f"stage {stage} {kind} panel row {index} has non-integer push counts") from exc
+            if full_horizon is None or n_pushes < 0 or n_recovered < 0 or n_recovered > n_pushes:
+                raise ResultBundleError(f"stage {stage} {kind} panel row {index} has inconsistent push/horizon fields")
+            rederived_ep = bool(full_horizon and n_recovered == n_pushes)
+            if success != rederived_ep:
+                raise ResultBundleError(
+                    f"stage {stage} {kind} panel row {index} (seed {panel_seed}) records success={success} "
+                    f"but full_horizon={full_horizon} and {n_recovered}/{n_pushes} recovered re-derives {rederived_ep}"
+                )
+        successes_by_seed[panel_seed] = success
+
+    try:
+        result = evaluate_recovery_gate_from_resolution(
+            stage_dir,
+            current_task_sha256=task_sha256,
+            policy_successes_by_seed=successes_by_seed,
+            expected_model_id=model_id,
+        )
+    except (GateResolutionError, OSError, ValueError, KeyError, TypeError) as exc:
+        raise ResultBundleError(f"stage {stage} publication gate fails {kind}: {exc}") from exc
+    if not result.passed:
+        raise ResultBundleError(
+            f"stage {stage} publication gate fails {kind}, re-derived from {panel_path.name}: "
+            + "; ".join(result.failures)
+        )
+
+    min_avg_reward = curriculum.get("min_avg_reward")
+    if min_avg_reward is not None:
+        if not isinstance(min_avg_reward, (int, float)) or isinstance(min_avg_reward, bool):
+            raise ResultBundleError(f"publication gate threshold min_avg_reward for stage {stage} must be numeric")
+        threshold = float(min_avg_reward)
+        if not math.isfinite(threshold):
+            raise ResultBundleError(f"publication gate threshold min_avg_reward for stage {stage} must be finite")
+        if selected_reward < threshold:
+            raise ResultBundleError(
+                f"stage {stage} publication gate fails {kind} min_avg_reward rail: "
+                f"evidence={selected_reward:.6g} threshold={threshold:.6g}"
+            )
 
 
 def validate_evaluation_evidence(
@@ -1276,7 +1442,7 @@ def validate_evaluation_evidence(
         # provenance names the checkpoint being certified.  They must be the
         # same bytes, or the certified hash never produced the certified
         # numbers (a write landing between evaluation and bundle save).
-        certified = selected_checkpoints.get(stage_key)
+        certified = _stage_mapping_entry(selected_checkpoints, stage_entry, stage_key, model_id=summary_model_id)
         certified_hash = certified.get("model_hash") if isinstance(certified, Mapping) else None
         recorded_hash = selected_aggregates["checkpoint_sha256"]
         if recorded_hash is None:
@@ -1374,7 +1540,12 @@ def validate_evaluation_evidence(
         # provenance calls certified must have a recorded pass; a failed
         # node is bound to its evidence but never certified.
         deliverables = provenance.get("deliverables")
-        deliverable = deliverables.get(stage_key) if isinstance(deliverables, Mapping) else None
+        deliverable = _stage_mapping_entry(
+            deliverables if isinstance(deliverables, Mapping) else None,
+            stage_entry,
+            stage_key,
+            model_id=summary_model_id,
+        )
         if (
             isinstance(deliverable, Mapping)
             and deliverable.get("certified") is True
@@ -1493,6 +1664,29 @@ def validate_evaluation_evidence(
                 parent_checkpoint_sha256=(
                     run_block.get("parent_checkpoint_sha256") if isinstance(run_block, Mapping) else None
                 ),
+            )
+        elif recorded_pass and gate_kind == RECOVERY_GATE_KIND:
+            # recover_quality/v1 is re-derived from its frozen gate_resolution.json
+            # and pushed-panel policy CSV rather than falling through to the
+            # reward-and-length rail below.
+            if certification_panel_seed is None:
+                raise ResultBundleError(
+                    f"provenance seed_roles must declare certification_panel for a {RECOVERY_GATE_KIND} pass "
+                    f"(stage {stage}): the recovery panel rows are bound to that seed block"
+                )
+            _validate_recovery_panel_evidence(
+                find_stage_dir(run_path, stage),
+                curriculum,
+                stage=stage,
+                panel_seed_start=certification_panel_seed,
+                model_id=summary_model_id,
+                task_sha256=_recorded_task_sha256(config_value.get("task_fingerprint")),
+                selected_reward=float(selected_aggregates["reward"]),
+            )
+        elif recorded_pass and gate_kind not in (None, "reward_and_length/v1"):
+            raise ResultBundleError(
+                f"stage {stage} declares unrecognized gate_kind {gate_kind!r}: publication evidence validation "
+                "fails closed rather than falling back to reward-and-length thresholds"
             )
         elif recorded_pass:
             publication_thresholds = {

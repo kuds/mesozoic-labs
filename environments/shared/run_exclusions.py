@@ -427,18 +427,20 @@ def excluded_stage_records_reason(name: str, stage_config: Any, verdict: Any) ->
 def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = None) -> str | None:
     """Why the run at *run_dir* never counts, or None.
 
-    Rule (a) on its ``provenance.json``; rules (b), (c) and (d) on
-    *stage_dir* when given, else on every immediate subdirectory of
-    *run_dir* (every stage-directory layout generation is one level down).
+    Rule (a) and provenance checkpoint/deliverable/ancestor bindings on its
+    ``provenance.json``; rules (b), (c) and (d) on *stage_dir* when given,
+    else on every immediate subdirectory of *run_dir* and every copied
+    ancestor under ``ancestors/``.
     """
     from .result_bundle import DEFAULT_PROVENANCE_NAME
+    from .result_bundle.constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME
 
     path = Path(run_dir)
     provenance = _read_object(path / DEFAULT_PROVENANCE_NAME)
     if provenance is not None:
-        reason = excluded_commit_reason(provenance.get("repository_commit"))
-        if reason is not None:
-            return f"{DEFAULT_PROVENANCE_NAME}: {reason}"
+        reasons = excluded_provenance_reasons(provenance)
+        if reasons:
+            return f"{DEFAULT_PROVENANCE_NAME}: {reasons[0]}"
     if stage_dir is not None:
         return excluded_stage_reason(stage_dir)
     try:
@@ -446,6 +448,24 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
     except OSError:
         return None
     for child in children:
+        if child.name == ANCESTORS_DIRNAME:
+            try:
+                ancestor_dirs = sorted(sub for sub in child.iterdir() if sub.is_dir())
+            except OSError:
+                continue
+            for ancestor_dir in ancestor_dirs:
+                ancestor_record = _read_object(ancestor_dir / ANCESTOR_RECORD_NAME)
+                if ancestor_record is not None:
+                    for found in (
+                        excluded_checkpoint_reason(ancestor_record.get("model_hash")),
+                        excluded_run_id_reason(ancestor_record.get("run_id")),
+                    ):
+                        if found is not None:
+                            return f"{ANCESTORS_DIRNAME}/{ancestor_dir.name}/{ANCESTOR_RECORD_NAME}: {found}"
+                reason = excluded_stage_reason(ancestor_dir)
+                if reason is not None:
+                    return f"{ANCESTORS_DIRNAME}/{reason}"
+            continue
         reason = excluded_stage_reason(child)
         if reason is not None:
             return reason

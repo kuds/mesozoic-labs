@@ -245,7 +245,7 @@ def backfill_gate_verdict(
     from environments.shared.curriculum.gate_schema import gate_config_view, retired_gate_declarations
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
     from environments.shared.curriculum.stance_gate import STANCE_GATE_KIND
-    from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
+    from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND, StanceV2Result
     from environments.shared.curriculum.stance_heading_gate import (
         STANCE_HEADING_GATE_KIND,
         STANCE_HEADING_REPORT_JSON,
@@ -256,8 +256,8 @@ def backfill_gate_verdict(
     from environments.shared.reporting.gates import (
         _admit_command_tracking_report,
         _admit_stance_heading_report,
+        _admit_stance_v2_report,
         _current_task_sha256,
-        stance_v2_report_refusals,
     )
     from environments.shared.reporting.stage_artifacts import stance_heading_stage_result, stance_v2_stage_result
     from environments.shared.result_bundle import (
@@ -360,6 +360,7 @@ def backfill_gate_verdict(
             "from evidence; re-judge the node through the notebook chain, which rolls the panel"
         )
     stance_report: dict[str, Any] | None = None
+    rederived_v2: StanceV2Result | None = None
     rederived_certificate: StanceHeadingResult | None = None
     command_report: dict[str, Any] | None = None
     rederived_command: CommandTrackingResult | None = None
@@ -385,8 +386,12 @@ def backfill_gate_verdict(
         # not describe this gate, measurement, handoff or task -- or that
         # cannot be re-derived from its own rows -- is a REFUSAL naming why;
         # the judge below would otherwise write it as a FAIL verdict, which
-        # reads as "judged and failed" to every later --trunk-from.
-        refusals = stance_v2_report_refusals(curriculum, stance_report, stage=entry.reference, stage_dir=stage_path)
+        # reads as "judged and failed" to every later --trunk-from.  The
+        # re-derivation is kept: its numbers, not the report's result block,
+        # are what is copied.
+        refusals, rederived_v2 = _admit_stance_v2_report(
+            curriculum, stance_report, stage=entry.reference, stage_dir=stage_path
+        )
         if refusals:
             raise BackfillError(
                 f"{stage_path / 'stance_gate_report.json'} cannot back a {gate_kind} verdict under the {gate} "
@@ -474,7 +479,7 @@ def backfill_gate_verdict(
     )
     if gate_kind == STANCE_GATE_V2_KIND:
         # The numbers the re-derived verdict was judged on (admitted above).
-        stage_results.update(stance_v2_stage_result(stance_report))
+        stage_results.update(stance_v2_stage_result(stance_report, rederived=rederived_v2))
     elif gate_kind == STANCE_HEADING_GATE_KIND:
         stage_results.update(stance_heading_stage_result(stance_report, rederived=rederived_certificate))
     elif gate_kind == COMMAND_TRACKING_GATE_KIND:

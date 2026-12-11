@@ -302,6 +302,8 @@ def main() -> int:
         parser.error("pass --model, or --zero-action for the do-nothing reference")
     if args.hold_constant and args.filter_actions is not None:
         parser.error("--hold-constant and --filter-actions are different probes; run them separately")
+    if args.hold_from_report and not args.hold_constant:
+        parser.error("--hold-from-report requires --hold-constant (or --hold-release-ablation)")
     if args.hold_episodes < 1:
         parser.error(f"--hold-episodes must be at least 1, got {args.hold_episodes}")
     if args.impulse_episodes < 1:
@@ -353,71 +355,93 @@ def main() -> int:
     certificate = (
         stage_config["curriculum_kwargs"].get("gate_kind") == "hold_quality_heading/v1" and args.filter_actions is None
     )
-    try:
-        if certificate:
-            report = build_stance_heading_report(
-                model_id,
-                args.stage,
-                stage_config=stage_config,
-                model_path=args.model,
-                vecnorm_path=args.vecnorm,
-                zero_action=args.zero_action,
-                episodes=args.episodes,
-                seed=args.seed,
-                allow_legacy_plant=args.allow_legacy_plant,
-            )
-        else:
-            report = build_stance_gate_report(
-                model_id,
-                args.stage,
-                stage_config=stage_config,
-                model_path=args.model,
-                vecnorm_path=args.vecnorm,
-                zero_action=args.zero_action,
-                episodes=args.episodes,
-                seed=args.seed,
-                allow_legacy_plant=args.allow_legacy_plant,
-                filter_actions_hz=args.filter_actions,
-            )
-    except StanceGateReportError as exc:
-        # The CLI boundary is where a diagnosable failure becomes an exit
-        # status; inside the library it stays an ordinary exception.
-        raise SystemExit(str(exc)) from exc
-    print()
-    print(render_stance_gate_report(report))
-
-    if args.out_dir:
-        write_report = write_stance_heading_report if certificate else write_stance_gate_report
-        for path in write_report(args.out_dir, report).values():
-            print(f"written: {path}")
-    if certificate and args.seed != PUBLICATION_SEED_START:
+    report: dict[str, Any] | None = None
+    source_report: dict[str, Any] | None = None
+    if args.hold_from_report:
+        try:
+            source_report = hold_source_report(args.hold_from_report)
+        except (StanceGateReportError, OSError, ValueError) as exc:
+            raise SystemExit(f"cannot read --hold-from-report {args.hold_from_report}: {exc}") from exc
+        if not isinstance(source_report, dict):
+            raise SystemExit(f"--hold-from-report {args.hold_from_report} must contain a JSON object")
+    else:
+        try:
+            if certificate:
+                report = build_stance_heading_report(
+                    model_id,
+                    args.stage,
+                    stage_config=stage_config,
+                    model_path=args.model,
+                    vecnorm_path=args.vecnorm,
+                    zero_action=args.zero_action,
+                    episodes=args.episodes,
+                    seed=args.seed,
+                    allow_legacy_plant=args.allow_legacy_plant,
+                )
+            else:
+                report = build_stance_gate_report(
+                    model_id,
+                    args.stage,
+                    stage_config=stage_config,
+                    model_path=args.model,
+                    vecnorm_path=args.vecnorm,
+                    zero_action=args.zero_action,
+                    episodes=args.episodes,
+                    seed=args.seed,
+                    allow_legacy_plant=args.allow_legacy_plant,
+                    filter_actions_hz=args.filter_actions,
+                )
+        except StanceGateReportError as exc:
+            # The CLI boundary is where a diagnosable failure becomes an exit
+            # status; inside the library it stays an ordinary exception.
+            raise SystemExit(str(exc)) from exc
         print()
-        print(
-            f"NOTE: seeds {args.seed}-{args.seed + len(report['seeds']) - 1} are not the certification panel "
-            f"({PUBLICATION_SEED_START}-...): this grid is an audit (the fresh audit at 7042 is one), reported "
-            "beside the stage, and the judge refuses it as the gate's evidence."
-        )
+        print(render_stance_gate_report(report))
+
+        if args.out_dir:
+            write_report = write_stance_heading_report if certificate else write_stance_gate_report
+            for path in write_report(args.out_dir, report).values():
+                print(f"written: {path}")
+        if certificate and args.seed != PUBLICATION_SEED_START:
+            print()
+            print(
+                f"NOTE: seeds {args.seed}-{args.seed + len(report['seeds']) - 1} are not the certification panel "
+                f"({PUBLICATION_SEED_START}-...): this grid is an audit (the fresh audit at 7042 is one), reported "
+                "beside the stage, and the judge refuses it as the gate's evidence."
+            )
     # The probes below annotate the certificate's 0 deg cell, the v2 panel at the training heading.
-    measured = heading_zero_panel(report) if certificate else report
+    measured = (
+        source_report
+        if source_report is not None
+        else (heading_zero_panel(report) if certificate and report is not None else report)
+    )
+    probe_ref = report if report is not None else measured
+    probe_horizon = int((probe_ref or {}).get("horizon", stage_config["env_kwargs"]["max_episode_steps"]))
+    probe_settle_steps = int(
+        (probe_ref or {}).get(
+            "settle_steps",
+            stage_config["curriculum_kwargs"].get("settle_steps", 0),
+        )
+    )
 
     if args.hold_constant:
-        source_report = hold_source_report(args.hold_from_report) if args.hold_from_report else measured
+        assert measured is not None
         try:
-            hold = constant_hold_actions(source_report)
+            hold = constant_hold_actions(measured)
         except StanceGateReportError as exc:
             raise SystemExit(str(exc)) from exc
         variants = (
             constant_hold_release_variants(
                 hold,
-                source_report,
-                horizon=report["horizon"],
+                measured,
+                horizon=probe_horizon,
                 ramp_steps=args.hold_ramp_steps,
             )
             if args.hold_release_ablation
             else constant_hold_variants(
                 hold,
-                settle_steps=report["settle_steps"],
-                horizon=report["horizon"],
+                settle_steps=probe_settle_steps,
+                horizon=probe_horizon,
                 ramp_steps=args.hold_ramp_steps,
             )
         )
@@ -446,7 +470,7 @@ def main() -> int:
                 print(f"written: {path}")
 
     if args.impulse_probe:
-        step = report["settle_steps"] if args.impulse_step is None else args.impulse_step
+        step = probe_settle_steps if args.impulse_step is None else args.impulse_step
         # Its own name: `variants` above holds ConstantHold entries, and
         # reusing it for RootImpulse entries conflates the two probe types.
         impulse_sweep = impulse_variants(impulse_speeds, step=step)
@@ -514,6 +538,8 @@ def main() -> int:
             for path in written.values():
                 print(f"written: {path}")
 
+    if report is None:
+        return 0
     declared = report["thresholds"]["min_eval_episodes"]
     if args.episodes is not None and args.episodes != declared:
         print()

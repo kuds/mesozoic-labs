@@ -41,6 +41,7 @@ from .media_runtime import (
 )
 
 if TYPE_CHECKING:
+    from ..curriculum.stance_gate_v2 import StanceV2Result
     from ..curriculum.stance_heading_gate import StanceHeadingResult
 
 logger = logging.getLogger(__name__)
@@ -117,25 +118,26 @@ def build_stage_results_from_eval_data(
     best_eval_timestep: int | str = ""
 
     if eval_npz.exists():
-        eval_data = _np.load(str(eval_npz))
-        eval_rewards = eval_data["results"]
-        eval_lengths = eval_data["ep_lengths"]
-        eval_timesteps = eval_data["timesteps"]
+        with _np.load(str(eval_npz)) as eval_data:
+            eval_rewards = _np.asarray(eval_data["results"])
+            eval_lengths = _np.asarray(eval_data["ep_lengths"])
+            eval_timesteps = _np.asarray(eval_data["timesteps"])
 
-        mean_per_eval = eval_rewards.mean(axis=1)
-        best_idx = int(mean_per_eval.argmax())
+        if eval_rewards.shape[0] > 0:
+            mean_per_eval = eval_rewards.mean(axis=1)
+            best_idx = int(mean_per_eval.argmax())
 
-        best_eval_reward = round(float(mean_per_eval[best_idx]), 2)
-        best_eval_std = round(float(eval_rewards[best_idx].std()), 2)
-        best_eval_length = round(float(eval_lengths[best_idx].mean()), 1)
-        best_eval_std_length = round(float(eval_lengths[best_idx].std()), 1)
-        best_eval_timestep = int(eval_timesteps[best_idx])
+            best_eval_reward = round(float(mean_per_eval[best_idx]), 2)
+            best_eval_std = round(float(eval_rewards[best_idx].std()), 2)
+            best_eval_length = round(float(eval_lengths[best_idx].mean()), 1)
+            best_eval_std_length = round(float(eval_lengths[best_idx].std()), 1)
+            best_eval_timestep = int(eval_timesteps[best_idx])
 
-        # Use last eval as "final" metrics
-        mean_reward = float(mean_per_eval[-1])
-        std_reward = float(eval_rewards[-1].std())
-        mean_length = float(eval_lengths[-1].mean())
-        std_length = float(eval_lengths[-1].std())
+            # Use last eval as "final" metrics
+            mean_reward = float(mean_per_eval[-1])
+            std_reward = float(eval_rewards[-1].std())
+            mean_length = float(eval_lengths[-1].mean())
+            std_length = float(eval_lengths[-1].std())
 
     # ── Duration and provenance from sidecars ───────────────────────────
     metrics: dict[str, Any] = {}
@@ -1703,7 +1705,11 @@ def _warn_if_judged_under_another_gate(stage: "int | str", stage_dir: Path, curr
     )
 
 
-def stance_v2_stage_result(stance_report: "Mapping[str, Any] | None") -> dict[str, Any]:
+def stance_v2_stage_result(
+    stance_report: "Mapping[str, Any] | None",
+    *,
+    rederived: "StanceV2Result | None" = None,
+) -> dict[str, Any]:
     """The ``stage_result`` numbers a ``hold_quality/v2`` verdict was judged on, from its report.
 
     ``stance_clean_count``, ``stance_n_episodes``, ``stance_clean_fraction``
@@ -1711,13 +1717,24 @@ def stance_v2_stage_result(stance_report: "Mapping[str, Any] | None") -> dict[st
     ``stance_clean_lcb`` and ``stance_statue_mean_reward`` (``None`` when no
     statue panel was rolled), which ``gate_verdict._PERSISTED_STAGE_RESULT_KEYS``
     persists.
-    Empty for no report or one not scored as v2.  Shared by the post-stage
-    verdict here and the CLI curriculum's post-training v2 judge.
+    Empty for no report or one not scored as v2.  With *rederived* (the
+    judge's re-derivation of an admitted report), all five numbers come from
+    the re-derivation rather than the report's ``result`` block, so an edited
+    bound or reward in the report is never what a verdict records.  Shared by
+    the post-stage verdict here and the CLI curriculum's post-training v2 judge.
     """
     from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 
     if not isinstance(stance_report, Mapping) or stance_report.get("scored_gate_kind") != STANCE_GATE_V2_KIND:
         return {}
+    if rederived is not None:
+        return {
+            "stance_clean_count": rederived.n_clean,
+            "stance_n_episodes": rederived.n_episodes,
+            "stance_clean_fraction": rederived.clean_fraction,
+            "stance_clean_lcb": rederived.clean_lcb,
+            "stance_statue_mean_reward": rederived.statue_mean_reward,
+        }
     result = stance_report.get("result")
     if not isinstance(result, Mapping):
         return {}
@@ -1812,21 +1829,23 @@ def admitted_stance_v2_stage_result(
 ) -> dict[str, Any]:
     """:func:`stance_v2_stage_result` of a report the judge ADMITS, else ``{}``.
 
-    Admitted means ``reporting.gates.stance_v2_report_refusals`` finds
-    nothing: scored as v2, under this gate and measurement, for this
-    stage's handoff pair.  So a refused report's numbers never sit in a
-    verdict's ``stage_result`` beside the refusal as though they were the
-    stage's.  Never raises: a re-check that fails copies nothing.
+    Admitted means ``reporting.gates._admit_stance_v2_report`` finds nothing:
+    scored as v2, under this gate and measurement, for this stage's handoff
+    pair, and re-derived from its own rows.  The numbers copied are the
+    re-derived ones, so a refused report's or edited summary block's numbers
+    never sit in a verdict's ``stage_result``.  Never raises: a re-check that
+    fails copies nothing.
     """
     try:
-        from .gates import stance_v2_report_refusals
+        from .gates import _admit_stance_v2_report
 
-        if stance_v2_report_refusals(curriculum, stance_report, stage=stage, stage_dir=stage_dir):
+        refusals, rederived = _admit_stance_v2_report(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
+        if refusals or rederived is None:
             return {}
     except Exception:  # noqa: BLE001 - a copy of the numbers must never cost the artifacts
         logger.warning("Stage %s hold report could not be re-checked for its numbers", stage, exc_info=True)
         return {}
-    return stance_v2_stage_result(stance_report)
+    return stance_v2_stage_result(stance_report, rederived=rederived)
 
 
 def admitted_command_tracking_stage_result(
@@ -3067,7 +3086,7 @@ def _record_stage_replays(
 
         sb3 = _ensure_sb3()
         env_kwargs = stage_config["env_kwargs"].copy()
-        alg_cls = sb3["SAC"] if algorithm == "sac" else sb3["PPO"]
+        alg_cls = sb3["SAC"] if algorithm.lower() == "sac" else sb3["PPO"]
         plant_identity = current_plant_identity(model_id)
 
         final_path = model_dir / f"{stage_label(stage)}_final"

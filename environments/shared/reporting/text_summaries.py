@@ -122,19 +122,28 @@ def write_stage_summary(
         f"Avg ep length:  {mean_len:.1f} +/- {std_len:.1f} steps ({avg_duration_s:.2f}s sim time)",
         f"Avg fwd vel:    {_forward_velocity(results_dict)}",
     ]
+    import numbers
+
+    def _present(value: Any) -> bool:
+        return value is not None and value != ""
+
     best_r = results_dict.get("best_eval_reward", "")
-    if best_r != "":
+    if _present(best_r):
         best_s = results_dict.get("best_eval_std", "")
         best_ts = results_dict.get("best_eval_timestep", "")
         best_len = results_dict.get("best_eval_length", "")
         best_len_s = results_dict.get("best_eval_std_length", "")
-        ts_label = f"  (at {best_ts:,} steps)" if isinstance(best_ts, int) else ""
+        ts_label = (
+            f"  (at {int(best_ts):,} steps)"
+            if isinstance(best_ts, numbers.Integral) and not isinstance(best_ts, bool)
+            else ""
+        )
         lines.append(f"Best eval:      {best_r} +/- {best_s}{ts_label}")
-        if best_len != "":
+        if _present(best_len):
             best_dur_s = best_len * sim_dt
             lines.append(f"Best ep length: {best_len} +/- {best_len_s} steps ({best_dur_s:.2f}s sim time)")
     bm_r = results_dict.get("best_model_reward", "")
-    if bm_r != "":
+    if _present(bm_r):
         bm_s = results_dict.get("best_model_std_reward", "")
         bm_len = results_dict.get("best_model_length", "")
         bm_len_s = results_dict.get("best_model_std_length", "")
@@ -146,12 +155,12 @@ def write_stage_summary(
         lines.append(f"Best Model Evaluation{panel}")
         lines.append("-" * 40)
         lines.append(f"  Reward:       {bm_r} +/- {bm_s}")
-        if bm_len != "":
+        if _present(bm_len):
             bm_dur_s = bm_len * sim_dt
             lines.append(f"  Ep length:    {bm_len} +/- {bm_len_s} steps ({bm_dur_s:.2f}s sim time)")
-        if bm_vel != "":
+        if _present(bm_vel):
             lines.append(f"  Fwd vel:      {bm_vel} +/- {bm_vel_s} m/s")
-        if bm_sr != "":
+        if _present(bm_sr):
             lines.append(f"  Success rate: {bm_sr:.0%}")
     _model_path = results_dict.get("model_path", "")
     if _model_path:

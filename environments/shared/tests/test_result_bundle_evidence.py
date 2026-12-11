@@ -1777,3 +1777,205 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(tmp_path: Path, sta
     stage_results, stage_configs = _complete_bundle_inputs(tmp_path / "written", algorithm="PPO")
     (tmp_path / "written" / "01_stance").mkdir()
     assert _save_bundle(tmp_path / "written", stage_results, stage_configs)["summary"].is_file()
+
+
+def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = "sha256:" + "b2" * 32) -> dict[str, Any]:
+    from environments.shared.curriculum.gate_resolver import build_gate_resolution, write_gate_resolution
+    from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND, RecoveryGateThresholds
+    from environments.shared.recovery_evaluation import (
+        CALIBRATED_POSTURE_ONLY,
+        EpisodeRecord,
+        RecoveryPanelEvidence,
+    )
+
+    config_path = run_dir / f"stage{stage}" / "stage_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    curriculum: dict[str, Any] = {
+        "gate_schema_version": 1,
+        "gate_kind": RECOVERY_GATE_KIND,
+        "min_recovery_success_lcb": 0.30,
+        "recovery_t_recover_steps": 100,
+        "recovery_dwell_steps": 50,
+        "min_paired_success_delta_lcb": 0.20,
+        "min_eval_episodes": 40,
+    }
+    config["curriculum_kwargs"] = curriculum
+    config["task_fingerprint"] = {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": task_sha256}
+    config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    thresholds = RecoveryGateThresholds(
+        min_recovery_success_lcb=0.30,
+        t_recover_steps=100,
+        dwell_steps=50,
+        min_eval_episodes=40,
+        min_paired_success_delta_lcb=0.20,
+    )
+    null_episodes = tuple(
+        EpisodeRecord(
+            controller_id="zero_action",
+            episode=i + 1,
+            panel_seed=3042 + i,
+            length=360,
+            full_horizon=False,
+            n_pushes=4,
+            n_recovered=0,
+            success=False,
+            reward=500.0,
+        )
+        for i in range(40)
+    )
+    resolution = build_gate_resolution(
+        task_fingerprint={
+            "task_sha256": task_sha256,
+            "species": "tyrannosaurus_rex",
+            "embodiment": "anatomical",
+        },
+        thresholds=thresholds,
+        null_evidence={
+            "zero_action": RecoveryPanelEvidence(
+                controller_id="zero_action",
+                episodes=null_episodes,
+                shoves=(),
+                safe_set=dict(CALIBRATED_POSTURE_ONLY),
+            )
+        },
+        panel_seed_start=3042,
+    )
+    write_gate_resolution(run_dir / f"stage{stage}", resolution)
+    return curriculum
+
+
+def _write_recovery_panel_csv(run_dir: Path, *, successes: list[bool], stage: int = 1) -> Path:
+    path = run_dir / f"stage{stage}" / "recovery_episodes_policy.csv"
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "controller_id",
+                "episode",
+                "panel_seed",
+                "length",
+                "full_horizon",
+                "n_pushes",
+                "n_recovered",
+                "success",
+            ],
+        )
+        writer.writeheader()
+        for idx, ok in enumerate(successes):
+            writer.writerow(
+                {
+                    "controller_id": "policy",
+                    "episode": idx + 1,
+                    "panel_seed": 3042 + idx,
+                    "length": 1000 if ok else 300,
+                    "full_horizon": ok,
+                    "n_pushes": 4,
+                    "n_recovered": 4 if ok else 1,
+                    "success": ok,
+                }
+            )
+    return path
+
+
+def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
+    tmp_path: Path,
+    stable_provenance: None,
+) -> None:
+    """Regression (B2): recover_quality/v1 must validate gate_resolution.json + recovery_episodes_policy.csv."""
+    trex = ModelId("tyrannosaurus_rex", "anatomical")
+    run_dir = tmp_path / "run"
+    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", model_id=trex)
+    _make_recovery_gated(run_dir)
+
+    def _save() -> Any:
+        return save_result_bundle(
+            stage_results,
+            stage_configs,
+            trex,
+            "PPO",
+            42,
+            run_dir,
+            backend="stable-baselines3",
+            backend_version="2.7.0",
+            parallel_envs=4,
+            evaluation_episodes=3,
+            evaluation_seeds=[101, 102, 103],
+            plant_identity=_plant_identity(trex),
+        )
+
+    # Without recovery_episodes_policy.csv, publication must fail closed (never fall back to reward-and-length).
+    with pytest.raises(ResultBundleError, match=r"recovery_episodes_policy\.csv is missing"):
+        _save()
+
+    # With a failing recovery panel (only 2/40 recovered), publication must fail closed.
+    _write_recovery_panel_csv(run_dir, successes=[True] * 2 + [False] * 38)
+    with pytest.raises(ResultBundleError, match=r"publication gate fails recover_quality/v1"):
+        _save()
+
+    # With a passing panel (25/40 recovered vs 0/40 null), publication succeeds and requires certification_panel role.
+    _write_recovery_panel_csv(run_dir, successes=[True] * 25 + [False] * 15)
+    paths = _save()
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
+    validate_evaluation_evidence(run_dir, summary, provenance)
+
+    del provenance["seed_roles"]["certification_panel"]
+    with pytest.raises(ResultBundleError, match=r"certification_panel"):
+        validate_evaluation_evidence(run_dir, summary, provenance)
+
+
+def test_unknown_gate_kind_with_recorded_pass_fails_closed(
+    tmp_path: Path,
+    stable_provenance: None,
+) -> None:
+    """Regression (B2): an unknown gate_kind must not fall back to the legacy reward-and-length loop."""
+    run_dir = tmp_path / "run"
+    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    config_path = run_dir / "stage1" / "stage_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["curriculum_kwargs"] = {"gate_kind": "future_gate/v99", "min_avg_reward": 1.0}
+    config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    with pytest.raises(ResultBundleError, match=r"unrecognized gate_kind 'future_gate/v99'"):
+        _save_bundle(run_dir, stage_results, stage_configs)
+
+
+@pytest.mark.parametrize("bad_horizon", [True, 0, -5, 100.5, "1000"])
+def test_malformed_max_episode_steps_refuses_stance_panel(
+    tmp_path: Path,
+    stable_provenance: None,
+    bad_horizon: Any,
+) -> None:
+    run_dir = tmp_path / "run"
+    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    _make_stance_gated(run_dir)
+    config_path = run_dir / "stage1" / "stage_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["env_kwargs"]["max_episode_steps"] = bad_horizon
+    config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _write_stance_panel(run_dir, _stance_panel_rows(duty=0.0))
+
+    with pytest.raises(ResultBundleError, match=r"max_episode_steps"):
+        _save_bundle(run_dir, stage_results, stage_configs)
+
+
+def test_validate_evaluation_evidence_resolves_semantic_and_numeric_stage_key_aliases(
+    tmp_path: Path,
+    stable_provenance: None,
+) -> None:
+    """Regression (B6): mixed 'hold' vs '1' keys in selected_checkpoints/deliverables must still enforce hash checks."""
+    run_dir = tmp_path / "run"
+    paths, _, _ = _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
+
+    # Rename stage "1" to its semantic alias "hold" in selected_checkpoints and deliverables.
+    provenance["selected_checkpoints"]["hold"] = provenance["selected_checkpoints"].pop("1")
+    provenance["deliverables"]["hold"] = provenance["deliverables"].pop("1")
+    validate_evaluation_evidence(run_dir, summary, provenance)
+
+    # Tampering the aliased deliverable hash must still be caught.
+    provenance["selected_checkpoints"]["hold"]["model_hash"] = "sha256:" + "0" * 64
+    with pytest.raises(ResultBundleError, match=r"not the certified selected checkpoint"):
+        validate_evaluation_evidence(run_dir, summary, provenance)

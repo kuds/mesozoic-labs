@@ -325,126 +325,118 @@ def record_stage_video(
             allow_legacy=allow_legacy_plant,
         )
     render_env = env_class(render_mode="rgb_array", **env_kwargs)
-    if plant_identity is not None:
-        try:
+    vec_normalize = None
+    try:
+        if plant_identity is not None:
             validate_environment_plant(
                 render_env,
                 plant_identity,
                 artifact=f"{subject} stage {stage} video environment",
             )
-        except Exception:
-            render_env.close()
-            raise
 
-    vec_normalize = None
-    if vecnorm_path and Path(vecnorm_path).exists():
-        dummy_env = sb3["DummyVecEnv"]([lambda: env_class(**env_kwargs)])
-        try:
-            vec_normalize = load_vecnormalize(
-                vecnorm_path,
-                dummy_env,
-                plant_identity=plant_identity,
-                allow_legacy_plant=allow_legacy_plant,
-                vec_normalize_cls=sb3["VecNormalize"],
-            )
-        except Exception:
-            dummy_env.close()
-            render_env.close()
-            raise
-        if plant_identity is not None:
+        if vecnorm_path and Path(vecnorm_path).exists():
+            dummy_env = sb3["DummyVecEnv"]([lambda: env_class(**env_kwargs)])
             try:
+                vec_normalize = load_vecnormalize(
+                    vecnorm_path,
+                    dummy_env,
+                    plant_identity=plant_identity,
+                    allow_legacy_plant=allow_legacy_plant,
+                    vec_normalize_cls=sb3["VecNormalize"],
+                )
+            except BaseException:
+                dummy_env.close()
+                raise
+            if plant_identity is not None:
                 validate_model_plant(
                     vec_normalize,
                     plant_identity,
                     artifact=vecnorm_path,
                     allow_legacy=allow_legacy_plant,
                 )
-            except Exception:
-                vec_normalize.close()
-                render_env.close()
-                raise
-        vec_normalize.training = False
-        vec_normalize.norm_reward = False
+            vec_normalize.training = False
+            vec_normalize.norm_reward = False
 
-    obs, _ = render_env.reset(seed=replay_seed(seed, stage))
-    control_dt = float(render_env.dt)
-    frames = []
-    named_frames: dict[str, list[Any]] = {name: [] for name in (camera_views or {})}
-    stance_rows: list[dict[str, float]] = []
-    episode_reward = 0.0
-    # The pad columns of the stance CSV come from the floor-truth recorder, on
-    # this replay env only and only when the CSV is written.
-    pad_capture = (
-        _attach_pad_recorder(render_env, model_id) if collect_stance_diagnostics and model_id is not None else None
-    )
-    terminated = truncated = False
-    # The command columns of the stance CSV: read-only, and the raw mean is a second forward pass of the
-    # observation predict was given, which draws nothing, so the replay and its video are unchanged.
-    command_layout = None
-    if collect_stance_diagnostics:
-        from .stance_diagnostics import actuator_layout
-
-        command_layout = actuator_layout(render_env)
-
-    for step_index in range(max_steps):
-        if vec_normalize is not None:
-            obs_input = vec_normalize.normalize_obs(obs)
-        else:
-            obs_input = obs
-        action, _ = model.predict(obs_input, deterministic=True)
-        raw_mean = None
-        if command_layout is not None:
-            from .stance_diagnostics import policy_raw_mean
-
-            raw_mean = policy_raw_mean(model, obs_input)
-        obs, reward, terminated, truncated, info = render_env.step(action)
-        if pad_capture is not None:
-            pad_capture = _close_pad_step(pad_capture, action, reward)
-        frames.append(render_env.render())
+        obs, _ = render_env.reset(seed=replay_seed(seed, stage))
+        control_dt = float(render_env.dt)
+        frames = []
+        named_frames: dict[str, list[Any]] = {name: [] for name in (camera_views or {})}
+        stance_rows: list[dict[str, float]] = []
+        episode_reward = 0.0
+        # The pad columns of the stance CSV come from the floor-truth recorder, on
+        # this replay env only and only when the CSV is written.
+        pad_capture = (
+            _attach_pad_recorder(render_env, model_id) if collect_stance_diagnostics and model_id is not None else None
+        )
+        terminated = truncated = False
+        # The command columns of the stance CSV: read-only, and the raw mean is a second forward pass of the
+        # observation predict was given, which draws nothing, so the replay and its video are unchanged.
+        command_layout = None
         if collect_stance_diagnostics:
-            from .stance_diagnostics import capture_stance_snapshot
+            from .stance_diagnostics import actuator_layout
 
-            row = capture_stance_snapshot(render_env, info, step_index + 1, model_id=model_id)
-            row.update(
-                time_s=(step_index + 1) * control_dt,
-                reward=float(reward),
-                terminated=float(terminated),
-                truncated=float(truncated),
-            )
-            if command_layout is not None:
-                from .stance_diagnostics import policy_command_columns
+            command_layout = actuator_layout(render_env)
 
-                row.update(policy_command_columns(command_layout, render_env.unwrapped.data, action, raw_mean))
-            stance_rows.append(row)
-        if camera_views:
-            camera = getattr(render_env, "_camera", None)
-            if camera is None:
-                logger.warning("Skipping named camera views: environment did not expose an RGB camera.")
-                camera_views = None
+        for step_index in range(max_steps):
+            if vec_normalize is not None:
+                obs_input = vec_normalize.normalize_obs(obs)
             else:
-                original_camera = {name: getattr(camera, name) for name in ("azimuth", "elevation", "distance")}
-                try:
-                    for view_name, preset in camera_views.items():
+                obs_input = obs
+            action, _ = model.predict(obs_input, deterministic=True)
+            raw_mean = None
+            if command_layout is not None:
+                from .stance_diagnostics import policy_raw_mean
+
+                raw_mean = policy_raw_mean(model, obs_input)
+            obs, reward, terminated, truncated, info = render_env.step(action)
+            if pad_capture is not None:
+                pad_capture = _close_pad_step(pad_capture, action, reward)
+            frames.append(render_env.render())
+            if collect_stance_diagnostics:
+                from .stance_diagnostics import capture_stance_snapshot
+
+                row = capture_stance_snapshot(render_env, info, step_index + 1, model_id=model_id)
+                row.update(
+                    time_s=(step_index + 1) * control_dt,
+                    reward=float(reward),
+                    terminated=float(terminated),
+                    truncated=float(truncated),
+                )
+                if command_layout is not None:
+                    from .stance_diagnostics import policy_command_columns
+
+                    row.update(policy_command_columns(command_layout, render_env.unwrapped.data, action, raw_mean))
+                stance_rows.append(row)
+            if camera_views:
+                camera = getattr(render_env, "_camera", None)
+                if camera is None:
+                    logger.warning("Skipping named camera views: environment did not expose an RGB camera.")
+                    camera_views = None
+                else:
+                    original_camera = {name: getattr(camera, name) for name in ("azimuth", "elevation", "distance")}
+                    try:
+                        for view_name, preset in camera_views.items():
+                            for attr, value in original_camera.items():
+                                setattr(camera, attr, value)
+                            for attr in ("azimuth", "elevation", "distance"):
+                                if attr in preset:
+                                    setattr(camera, attr, float(preset[attr]))
+                            named_frames[view_name].append(render_env.render())
+                    finally:
                         for attr, value in original_camera.items():
                             setattr(camera, attr, value)
-                        for attr in ("azimuth", "elevation", "distance"):
-                            if attr in preset:
-                                setattr(camera, attr, float(preset[attr]))
-                        named_frames[view_name].append(render_env.render())
-                finally:
-                    for attr, value in original_camera.items():
-                        setattr(camera, attr, value)
-        episode_reward += reward
-        if on_progress is not None:
-            on_progress()
-        if terminated or truncated:
-            break
+            episode_reward += reward
+            if on_progress is not None:
+                on_progress()
+            if terminated or truncated:
+                break
 
-    if pad_capture is not None:
-        _merge_pad_columns(pad_capture, stance_rows, terminated=bool(terminated), truncated=bool(truncated))
-    render_env.close()
-    if vec_normalize is not None:
-        vec_normalize.close()
+        if pad_capture is not None:
+            _merge_pad_columns(pad_capture, stance_rows, terminated=bool(terminated), truncated=bool(truncated))
+    finally:
+        render_env.close()
+        if vec_normalize is not None:
+            vec_normalize.close()
 
     suffix = f"_{label}" if label else ""
     destination = Path(output_dir) if output_dir is not None else Path(stage_dir)
@@ -819,38 +811,39 @@ def evaluate(
     episode_reports = []
     eval_dt = _env_dt(vec_env)
 
-    for ep in range(n_episodes):
-        obs = vec_env.reset()
-        metrics = LocomotionMetrics(dt=eval_dt, success_keys=tuple(species_cfg.success_keys))
-        total_reward = 0.0
-        step = 0
+    try:
+        for ep in range(n_episodes):
+            obs = vec_env.reset()
+            metrics = LocomotionMetrics(dt=eval_dt, success_keys=tuple(species_cfg.success_keys))
+            total_reward = 0.0
+            step = 0
 
-        while True:
-            action, _ = model.predict(obs, deterministic=True)
-            obs, rewards, dones, infos = vec_env.step(action)
-            step_reward = float(rewards[0])
-            total_reward += step_reward
-            step += 1
-            metrics.record_step(infos[0], step_reward)
+            while True:
+                action, _ = model.predict(obs, deterministic=True)
+                obs, rewards, dones, infos = vec_env.step(action)
+                step_reward = float(rewards[0])
+                total_reward += step_reward
+                step += 1
+                metrics.record_step(infos[0], step_reward)
 
-            if dones[0]:
-                break
+                if dones[0]:
+                    break
 
-        report = metrics.compute()
-        episode_reports.append(report)
+            report = metrics.compute()
+            episode_reports.append(report)
 
-        term_reason = report.get("termination_reason", "truncated")
-        logger.info(
-            "  Episode %d: reward=%.2f, length=%d, fwd_vel=%.3f m/s, tilt=%.2f rad, ended=%s",
-            ep + 1,
-            total_reward,
-            step,
-            report.get("mean_forward_velocity", 0.0),
-            report.get("mean_tilt_angle", 0.0),
-            term_reason,
-        )
-
-    vec_env.close()
+            term_reason = report.get("termination_reason", "truncated")
+            logger.info(
+                "  Episode %d: reward=%.2f, length=%d, fwd_vel=%.3f m/s, tilt=%.2f rad, ended=%s",
+                ep + 1,
+                total_reward,
+                step,
+                report.get("mean_forward_velocity", 0.0),
+                report.get("mean_tilt_angle", 0.0),
+                term_reason,
+            )
+    finally:
+        vec_env.close()
 
     agg = LocomotionMetrics.aggregate_episodes(episode_reports)
     _log_eval_results(species_cfg, agg, n_episodes)
@@ -912,8 +905,8 @@ def _log_eval_results(
     )
     logger.info("  Max tilt:      %.3f rad", agg.get("mean_max_tilt_angle", 0))
 
-    if "mean_heading_alignment" in agg:
-        logger.info("  Heading align:  %.3f", agg.get("mean_heading_alignment", 0))
+    if "mean_mean_heading_alignment" in agg:
+        logger.info("  Heading align:  %.3f", agg.get("mean_mean_heading_alignment", 0))
     # Only a model that declares success keys records a success rate (its
     # SUCCESS_KEYS; LocomotionMetrics measures them), so a model without one
     # prints no line rather than a 0.0%.

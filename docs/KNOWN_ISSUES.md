@@ -1351,16 +1351,6 @@ robustness, **LOW** = cosmetic / QoL.
   `reward_action_smoothness` from *inside* the env, so it is computed on the
   **post-clip** action. Reading the group as one space is an easy and
   consequential mistake.
-  *Update (2026-11-26):* the offline `scripts/action_bound_report.py --model`
-  makes the mistake the other way: it steps `model.predict(obs_input,
-  deterministic=True)` (:140), which SB3 has already clipped to the box
-  (`policies.py:379`, as above), and prints it under "Raw (pre-clip) action
-  statistics" (:165), so its |a| > 1, abs max and E[a²] lines read in bound
-  for every policy, however far the policy's mean sits outside the box. Only
-  its untrained-Gaussian mode (no `--model`) sees pre-clip values. Fix: take
-  the pre-clip lines from the policy's distribution mean and keep `predict()`
-  for the trajectory. (2026-11 notebook review:
-  fu-offline-analysis-tools-species-coverage-action-bound-model-mode-measures-clipped-actions)
 
   **What is real.** PPO stores the raw action and its `log_prob`, while the
   environment responds to the clipped one. With 68% of components saturated,

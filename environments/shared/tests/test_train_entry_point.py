@@ -208,3 +208,57 @@ class TestModuleExecution:
         assert result.returncode == 2
         assert "--species" in result.stderr
         assert "--embodiment" in result.stderr
+
+
+class TestCliOverridesAndEnvCountDefaults:
+    """Regressions for cli.py --override parsing and --n-envs algorithm defaults."""
+
+    def test_apply_overrides_rejects_entry_without_equals(self):
+        from environments.shared.cli import _apply_overrides
+
+        stage_configs = {1: {"env_kwargs": {"alive_bonus": 1.0}, "ppo_kwargs": {}, "curriculum_kwargs": {}}}
+        with pytest.raises(ValueError, match="must use KEY=VALUE syntax"):
+            _apply_overrides(stage_configs, ["env.alive_bonus"])
+
+    def test_repeated_override_flags_accumulate_and_sac_preserves_explicit_n_envs(self, monkeypatch):
+        from environments.shared import cli, train_base
+        from environments.shared.species_registry import get_species_config
+
+        captured: dict = {}
+
+        def fake_train(species_cfg, stage_configs, **kwargs):
+            captured["kwargs"] = kwargs
+            captured["stage_configs"] = stage_configs
+
+        monkeypatch.setattr(train_base, "train", fake_train)
+        species_cfg = get_species_config(VELOCIRAPTOR_MONGOLIENSIS)
+
+        # Explicit --algorithm sac --n-envs 4 must preserve 4, and repeated --override flags must both apply.
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "train.py",
+                "train",
+                "--stage",
+                "1",
+                "--algorithm",
+                "sac",
+                "--n-envs",
+                "4",
+                "--override",
+                "env.alive_bonus=2.5",
+                "--override",
+                "sac.learning_rate=0.0005",
+            ],
+        )
+        cli.main(species_cfg)
+        assert captured["kwargs"]["n_envs"] == 4
+        assert captured["stage_configs"][1]["env_kwargs"]["alive_bonus"] == pytest.approx(2.5)
+        assert captured["stage_configs"][1]["sac_kwargs"]["learning_rate"] == pytest.approx(0.0005)
+
+        # Omitting --n-envs with --algorithm sac defaults to 8.
+        captured.clear()
+        monkeypatch.setattr(sys, "argv", ["train.py", "train", "--stage", "1", "--algorithm", "sac"])
+        cli.main(species_cfg)
+        assert captured["kwargs"]["n_envs"] == 8
