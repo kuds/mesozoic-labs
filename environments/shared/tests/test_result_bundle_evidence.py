@@ -1883,16 +1883,16 @@ def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
     stable_provenance: None,
 ) -> None:
     """Regression (B2): recover_quality/v1 must validate gate_resolution.json + recovery_episodes_policy.csv."""
-    trex = ModelId("tyrannosaurus_rex", "anatomical")
+    tyrannosaurus = ModelId("tyrannosaurus_rex", "anatomical")
     run_dir = tmp_path / "run"
-    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", model_id=trex)
+    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", model_id=tyrannosaurus)
     _make_recovery_gated(run_dir)
 
     def _save() -> Any:
         return save_result_bundle(
             stage_results,
             stage_configs,
-            trex,
+            tyrannosaurus,
             "PPO",
             42,
             run_dir,
@@ -1901,7 +1901,7 @@ def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
             parallel_envs=4,
             evaluation_episodes=3,
             evaluation_seeds=[101, 102, 103],
-            plant_identity=_plant_identity(trex),
+            plant_identity=_plant_identity(tyrannosaurus),
         )
 
     # Without recovery_episodes_policy.csv, publication must fail closed (never fall back to reward-and-length).

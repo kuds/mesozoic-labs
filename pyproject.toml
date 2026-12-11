@@ -186,7 +186,6 @@ omit = [
     "environments/shared/scripts/stance_duty_validation.py",
     "environments/shared/scripts/foot_sensor_report.py",
     "environments/shared/scripts/actuator_saturation_report.py",
-    "environments/velociraptor_mongoliensis/scripts/actuator_saturation_report.py",
 ]
 
 [tool.coverage.report]
