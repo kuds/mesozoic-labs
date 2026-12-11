@@ -12,6 +12,16 @@ measured.** Simulation results are labelled as simulation; targets and estimates
 - **The T. rex** is paused and preserved, and stays the flagship for end 2027 / early 2028. This folder does not touch
   its files; where a choice here affects hardware the two robots share, the file says so.
 
+## 11 December 2026 simulation review
+
+The [motion, packaging and motor review](validation60/README.md) adds two build candidates, calibration and steering
+trials, and an independent standing check on [PR #728](https://github.com/kuds/mesozoic-labs/pull/728).
+The 15.5 kg candidate holds, walks and turns on a flat floor in simulation. Running exceeds drive limits in sensitivity
+tests. Review the [proposed layout](validation60/plan.png) and [bench requirements](validation60/DRIVES.md) before
+ordering. The [short running demonstration](validation60/BURST.md) covers 61 additional burst trials.
+The [expressive motion study](validation60/EXPRESSION.md) adds an animated head and tail, a slower turn and a
+0.168 m/s four-beat walk. The adopted 128 mm model and the training configuration remain unchanged.
+
 ## Where things are
 
 | File | What it is |

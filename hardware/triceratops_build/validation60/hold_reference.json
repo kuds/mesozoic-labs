@@ -1,0 +1,17 @@
+{
+  "heading_deg": 0,
+  "first_seed": 3042,
+  "reference": "zero-action",
+  "episodes": 40,
+  "n_clean": 40,
+  "passed_one_heading": true,
+  "clean_lcb": 0.9278424754944773,
+  "mean_reward": 1499.988715292146,
+  "max_settle_peak_floor_force_bw": 1.0675828546449606,
+  "max_window_displacement_mm": 0.19601849517027936,
+  "min_foot_load_share": 0.21528337577330506,
+  "max_episode_yaw_change_deg": 0.5944828170206664,
+  "min_all_feet_support": 1.0,
+  "max_touchdown_rate": 0.0,
+  "failures": []
+}

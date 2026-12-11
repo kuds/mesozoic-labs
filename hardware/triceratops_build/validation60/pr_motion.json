@@ -1,0 +1,95 @@
+{
+  "seed": 3042,
+  "results": {
+    "stand": {
+      "speed_mps": 8.909747428768077e-09,
+      "yaw_rad_s": -6.29162414002183e-09,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 1.8587235197349225e-07
+    },
+    "walk": {
+      "speed_mps": 0.09386168239681755,
+      "yaw_rad_s": -0.0006750770113577927,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 1.308332214026643
+    },
+    "brisk": {
+      "speed_mps": 0.23863162620151443,
+      "yaw_rad_s": -0.0026917724671294816,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 3.329514748406002
+    },
+    "left": {
+      "speed_mps": 0.0018277491964974653,
+      "yaw_rad_s": 0.19071338220385373,
+      "any_action_clipped_fraction": 0.44285714285714284,
+      "displacement_m": 0.029546831351927583
+    },
+    "right": {
+      "speed_mps": 0.001551174311026525,
+      "yaw_rad_s": -0.19166972865963314,
+      "any_action_clipped_fraction": 0.44285714285714284,
+      "displacement_m": 0.05721636323694635
+    },
+    "arc_left": {
+      "speed_mps": 0.07336388029142092,
+      "yaw_rad_s": 0.15465096190235417,
+      "any_action_clipped_fraction": 0.18571428571428572,
+      "displacement_m": 0.7966455985691933
+    },
+    "arc_right": {
+      "speed_mps": 0.07325462217906153,
+      "yaw_rad_s": -0.15539245768775495,
+      "any_action_clipped_fraction": 0.18571428571428572,
+      "displacement_m": 0.8702537098466954
+    },
+    "trot": {
+      "speed_mps": 0.24317410883832843,
+      "yaw_rad_s": -0.0009146581057245923,
+      "any_action_clipped_fraction": 0.2,
+      "displacement_m": 3.4000538988403677
+    },
+    "fast": {
+      "speed_mps": 0.43463803871011364,
+      "yaw_rad_s": -0.010712044625701236,
+      "any_action_clipped_fraction": 0.4185714285714286,
+      "displacement_m": 6.072851626353102
+    },
+    "run": {
+      "speed_mps": 0.34106880542132534,
+      "yaw_rad_s": -0.05261376446683529,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 4.664815588133583
+    },
+    "small_left": {
+      "speed_mps": 0.0018338553180837125,
+      "yaw_rad_s": 0.14007234173512761,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 0.05903284802864286
+    },
+    "small_right": {
+      "speed_mps": 0.0018712089122753515,
+      "yaw_rad_s": -0.13989923433690474,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 0.06602243215134528
+    },
+    "small_arc_left": {
+      "speed_mps": 0.07182353445813605,
+      "yaw_rad_s": 0.14193695327669203,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 0.8280963794182403
+    },
+    "small_arc_right": {
+      "speed_mps": 0.07167214198153152,
+      "yaw_rad_s": -0.14268185842508022,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 0.8610621579645611
+    },
+    "centered_trot": {
+      "speed_mps": 0.251392720536667,
+      "yaw_rad_s": -0.0019452951817913536,
+      "any_action_clipped_fraction": 0.0,
+      "displacement_m": 3.51427555995977
+    }
+  }
+}
