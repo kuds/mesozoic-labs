@@ -6,6 +6,8 @@ It does not stand up from the ground or recover from a fall.
 
 ![Simulated hold during the first 10 N push, showing all four foot loads, tilt and drift](hold.png)
 
+See the [initial PPO study](HOLD_TRAINING.md) for matched trials of trained corrections and the powered baseline.
+
 ## Run from the repository root
 
 Use Python 3.12, NumPy, MuJoCo 3.10.0 and Gymnasium. The [build environment](../rl/requirements-colab.txt)

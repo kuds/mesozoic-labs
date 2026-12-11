@@ -8,6 +8,7 @@ points. Colab itself is untested; the first Colab run is a one-hour pipeline tes
 For a stationary simulation with the revised 15.5 kg fore128 candidate, run the
 [basic hold](../validation60/HOLD.md) first. It needs no checkpoint. The separate
 [gesture experiment](../validation60/IDLE.md) uses the same model with optional head and tail movement.
+For the optional stationary reward and actor penalties, see [initial hold training](../validation60/HOLD_TRAINING.md).
 Existing runs keep their original model and settings.
 
 ## Files
