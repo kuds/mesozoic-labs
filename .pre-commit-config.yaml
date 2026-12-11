@@ -13,29 +13,29 @@ exclude: '^(environments/[^/]+/([^/]+/)?(assets|references|data)/|configs/(plant
 repos:
   # ruff and mypy use the versions the CI lint job pins
   # (.github/workflows/python-ci.yml; test_ci_tool_pins.py checks they agree).
-  # The ruff hooks cover environments/ only, as CI does: this ruff also
-  # formats notebooks and the Python blocks in Markdown files, and outside
-  # environments/ CI checks neither.
+  # Scope mirrors CI: ruff-check covers environments/, examples/,
+  # website/scripts/, and notebooks/ (.py and .ipynb); ruff-format and mypy
+  # cover the Python sources (leaving notebook JSON formatting to Jupyter).
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.9
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         args: [--fix]
-        files: ^(environments/|notebooks/colab_install\.py$)
+        files: ^(environments/|examples/|website/scripts/|notebooks/(colab_install\.py|[^/]+\.ipynb)$)
       - id: ruff-format
-        files: ^(environments/|notebooks/colab_install\.py$)
+        files: ^(environments/|examples/|website/scripts/|notebooks/colab_install\.py$)
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.3.1
+    rev: v2.4.1
     hooks:
       - id: mypy
         additional_dependencies: [gymnasium, numpy, packaging]
         args: [--ignore-missing-imports]
         pass_filenames: false
-        entry: mypy environments/ notebooks/colab_install.py
+        entry: mypy environments/ examples/ website/scripts/ notebooks/colab_install.py
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer

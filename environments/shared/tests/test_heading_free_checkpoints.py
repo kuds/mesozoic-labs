@@ -38,21 +38,21 @@ import pytest
 
 pytest.importorskip("stable_baselines3")
 
-import gymnasium as gym  # noqa: E402
-from stable_baselines3 import PPO  # noqa: E402
-from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize  # noqa: E402
+import gymnasium as gym
+from stable_baselines3 import PPO
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
-from environments.shared.config import load_stage_config  # noqa: E402
-from environments.shared.model_id import ModelId  # noqa: E402
-from environments.shared.plant_contract import (  # noqa: E402
+from environments.shared.config import load_stage_config
+from environments.shared.model_id import ModelId
+from environments.shared.plant_contract import (
     PlantCompatibilityError,
     PlantIdentity,
     attach_plant_identity,
     current_plant_identity,
 )
-from environments.shared.species_registry import get_species_config  # noqa: E402
+from environments.shared.species_registry import get_species_config
 
-from .ancestors_helpers import STANCE_CURRICULUM, STANCE_TASK, build_trunk_run  # noqa: E402
+from .ancestors_helpers import STANCE_CURRICULUM, STANCE_TASK, build_trunk_run
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")

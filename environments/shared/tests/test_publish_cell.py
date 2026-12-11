@@ -752,7 +752,9 @@ class TestRefusals:
         before = _files(run_dir)
         with pytest.raises(RuntimeError, match="records no stage_result to re-enter the bundle with") as refused:
             _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "hold", configs))
-        assert "run scripts/backfill_gate_verdict.py --force on that directory" in str(refused.value)
+        assert "run environments/shared/scripts/backfill_gate_verdict.py --force on that directory" in str(
+            refused.value
+        )
         assert _files(run_dir) == before
 
     def test_a_checkpoint_recorded_under_another_root_that_no_longer_matches_is_refused(self, tmp_path):

@@ -103,6 +103,7 @@ export function Turntable({image, alt, motion: {enabled, setEnabled}, className,
   }
 
   function turnTo(fraction: number) {
+    if (!Number.isFinite(fraction)) return;
     angle.current = ((fraction % 1) + 1) % 1;
     pendingAngle.current = angle.current;
     setActivated(true);
@@ -136,7 +137,7 @@ export function Turntable({image, alt, motion: {enabled, setEnabled}, className,
       drag.direction = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
       suppressClick.current = true;
     }
-    if (drag.direction === 'horizontal') turnTo(drag.startAngle - dx / drag.width);
+    if (drag.direction === 'horizontal' && drag.width > 0) turnTo(drag.startAngle - dx / drag.width);
   }
 
   function endPointer(event: React.PointerEvent<HTMLDivElement>) {

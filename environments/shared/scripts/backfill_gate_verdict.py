@@ -574,7 +574,7 @@ def _current_curriculum_block(model_id: ModelId, stage_ref: "int | str") -> Mapp
 
     try:
         configs = load_all_stages(model_id)
-    except Exception as exc:  # noqa: BLE001 - any loader failure is "no current gate", never a default
+    except Exception as exc:
         raise BackfillError(f"the current {model_id} stage configs cannot be loaded: {exc}") from exc
     current = configs.get(stage_ref)
     if not isinstance(current, Mapping):

@@ -37,6 +37,7 @@ on:
       # pins the TSX adapter and gate formatter against the Python renderer
       # as source text, so a TSX-only PR must run those pins (WS4, D-A10).
       - "website/src/**"
+      - "website/scripts/**"
       - "website/static/videos/**"
       - "website/static/img/posters/**"
       - "pyproject.toml"
@@ -85,10 +86,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -97,16 +98,16 @@ jobs:
       # (test_ci_tool_pins.py checks all three), so a tool release cannot turn
       # an unrelated pull request red, and pre-commit formats as CI checks.
       - name: Install tools
-        run: pip install "ruff==0.16.9" "mypy==2.3.1" gymnasium numpy packaging -c constraints.txt
+        run: pip install "ruff==0.17.7" "mypy==2.4.1" gymnasium numpy packaging -c constraints.txt
 
       - name: Ruff lint
-        run: ruff check environments/ notebooks/colab_install.py
+        run: ruff check environments/ examples/ website/scripts/ notebooks/
 
       - name: Ruff format check
-        run: ruff format --check environments/ notebooks/colab_install.py
+        run: ruff format --check environments/ examples/ website/scripts/ notebooks/colab_install.py
 
       - name: mypy
-        run: mypy environments/ notebooks/colab_install.py --ignore-missing-imports
+        run: mypy environments/ examples/ website/scripts/ notebooks/colab_install.py --ignore-missing-imports
 
       - name: Validate notebooks (parse every code cell)
         # notebooks/** triggers this workflow but nothing parsed them: a
@@ -123,12 +124,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -229,10 +230,10 @@ jobs:
         shell: bash
         run: git config --global core.autocrlf true
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -273,7 +274,7 @@ jobs:
     steps:
       # The cone the notebooks' setup cell checks out (plus the root files), so a
       # dependency on anything outside it fails here as it would on Colab.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             environments
@@ -282,7 +283,7 @@ jobs:
             results
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -354,13 +355,13 @@ jobs:
               environments/allosaurus_fragilis/tests/
               environments/triceratops_horridus/tests/
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install OSMesa
         run: sudo apt-get update && sudo apt-get install -y libosmesa6-dev
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -393,13 +394,13 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install OSMesa
         run: sudo apt-get update && sudo apt-get install -y libosmesa6-dev
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -429,8 +430,8 @@ jobs:
       # docs/CLEANUP_PLAN_2026_09.md; decision D-D18).
       - name: mypy with SB3 and torch types
         run: |
-          python -m pip install "mypy==2.3.1"
-          mypy environments/ --ignore-missing-imports
+          python -m pip install "mypy==2.4.1"
+          mypy environments/ examples/ website/scripts/ notebooks/colab_install.py --ignore-missing-imports
 
       # Consolidation PR-3: this job ran 52 minutes on the #544 merge (notebook
       # smoke 6, behaviors 14, integration 31; 69 at #541) because #540/#541
@@ -583,10 +584,10 @@ jobs:
       - test
       - test-sb3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -594,7 +595,7 @@ jobs:
         run: pip install coverage
 
       - name: Download coverage data from every test job
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: coverage-*
           merge-multiple: true

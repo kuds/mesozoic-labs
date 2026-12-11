@@ -237,8 +237,9 @@ def render(path, name):
         # Keep the silhouette of the charcoal chassis visible on a dark panel.
         np.maximum(model.mat_rgba[:, :3], 0.17, out=model.mat_rgba[:, :3])
         np.maximum(model.geom_rgba[:, :3], 0.17, out=model.geom_rgba[:, :3])
-    # Encode into temporary files so an interrupted render preserves the published assets.
-    with TemporaryDirectory(dir=OUTPUT) as temp:
+    # Stage outside the static tree so an interrupted render or concurrent site build
+    # preserves published assets and cannot expose intermediate files.
+    with TemporaryDirectory(dir=ROOT / "website") as temp:
         stage = Path(temp)
         view = CEPHALOPOD_VIEWS.get(name, (102, -11))
         # Match the sRGB light and dark specimen panels in the site stylesheet.

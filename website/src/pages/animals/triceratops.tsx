@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
 import SharePreview from '@site/src/components/SharePreview';
 import {AnimalHeader} from '@site/src/components/AnimalPage/AnimalHeader';
@@ -28,7 +29,7 @@ export default function TriceratopsPage() {
           source={anatomicalStudy}
           sourceLabel="Anatomy and walking tests"
         />
-        <p><a href="/docs/models/triceratops_horridus/anatomical">Train the adult anatomical model</a></p>
+        <p><Link to="/docs/models/triceratops_horridus/anatomical">Train the adult anatomical model</Link></p>
         <TriceratopsScale />
         <RobotVersions speciesName="Triceratops" speciesPath="/animals/triceratops" versions={triceratopsVersions} />
       </main>

@@ -249,3 +249,50 @@ test('SPA page_view waits for the new title and needs consent', () => {
   loadGtag(first).default.onRouteDidUpdate({location: {pathname: '/', search: '', hash: ''}, previousLocation: null});
   assert.equal(first.frames.length, 0);
 });
+
+test('re-granting after reset clears ga-disable before pushing consent update', () => {
+  const page = browser({stored: 'granted'});
+  page.consent.resetConsent();
+  assert.equal(page.window[`ga-disable-${ID}`], true);
+
+  let disableFlagAtUpdate = null;
+  const origPush = page.window.dataLayer.push.bind(page.window.dataLayer);
+  page.window.dataLayer.push = (...args) => {
+    disableFlagAtUpdate = page.window[`ga-disable-${ID}`];
+    return origPush(...args);
+  };
+
+  page.consent.acceptAnalytics();
+  assert.equal(disableFlagAtUpdate, false, 'ga-disable must be cleared before gtag consent update runs');
+  assert.equal(page.window[`ga-disable-${ID}`], false);
+  assert.equal(page.scripts.length, 1);
+  assert.deepEqual(page.commands().at(-1), ['consent', 'update', {analytics_storage: 'granted'}]);
+});
+
+test('rapid SPA navigations drop superseded page_view callbacks', () => {
+  const page = browser({stored: 'granted'});
+  const gtag = load('clientModules/gtag.ts', page.context, {'@site/src/components/CookieConsent/consent': page.consent});
+  const before = page.commands().length;
+
+  page.window.requestAnimationFrame(() => {
+    page.window.document.title = 'Animals';
+  });
+  gtag.default.onRouteDidUpdate({
+    location: {pathname: '/animals', search: '', hash: ''},
+    previousLocation: {pathname: '/', search: '', hash: ''},
+  });
+
+  page.window.requestAnimationFrame(() => {
+    page.window.document.title = 'Triceratops';
+  });
+  gtag.default.onRouteDidUpdate({
+    location: {pathname: '/animals/triceratops', search: '', hash: ''},
+    previousLocation: {pathname: '/animals', search: '', hash: ''},
+  });
+
+  page.tick();
+  assert.deepEqual(page.commands().slice(before), [
+    ['set', 'page_path', '/animals/triceratops'],
+    ['event', 'page_view', {page_title: 'Triceratops'}],
+  ]);
+});

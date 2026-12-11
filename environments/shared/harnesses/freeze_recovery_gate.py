@@ -295,7 +295,7 @@ def policy_controller(
             from environments.shared.policy_loading import load_sb3_model
 
             model = load_sb3_model(str(policy_zip), algorithm=algorithm, device="cpu")
-        except Exception as exc:  # noqa: BLE001 — any failure means "use the other path"
+        except Exception as exc:
             if inference == "sb3" or algorithm == "sac":
                 raise
             logger.warning("PPO.load failed (%s); falling back to the NumPy forward pass", exc)
@@ -790,7 +790,7 @@ def roll_recovery_selection(
                     episodes=episodes,
                     seed=seeds[0],
                 ).successes_by_seed()
-            except Exception as exc:  # noqa: BLE001 - one candidate that cannot be rolled ranks last, and says why
+            except Exception as exc:
                 logger.warning("Recover selection panel of %s could not be rolled", name, exc_info=True)
                 policies[name] = exc
     finally:

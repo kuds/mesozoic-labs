@@ -428,7 +428,7 @@ def actuator_layout(env: Any) -> ActuatorLayout | None:
     """*env*'s :class:`ActuatorLayout`, or ``None`` (with a warning) when its model cannot be read."""
     try:
         return ActuatorLayout.from_model(env.unwrapped.model)
-    except Exception:  # noqa: BLE001 - the command columns are a convenience, not the replay
+    except Exception:
         logger.warning("Stance CSV command columns skipped: the replay env's actuators cannot be read.", exc_info=True)
         return None
 
@@ -462,7 +462,7 @@ def policy_raw_mean(model: Any, observation: Any) -> np.ndarray | None:
             tensor, _vectorized = policy.obs_to_tensor(observation)
             mean = policy.get_distribution(tensor).mode()
         values = np.asarray(mean.cpu().numpy(), dtype=np.float64).reshape(-1)
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink a replay
+    except Exception:
         logger.warning("Stance CSV raw-mean columns skipped: the policy's forward pass failed.", exc_info=True)
         return None
     finally:

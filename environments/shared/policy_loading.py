@@ -720,7 +720,7 @@ def load_sb3_checkpoint(
             # Statistics from another plant (another observation width, say) are a
             # refusal, not a damaged file: never re-label it as one.
             raise
-        except Exception as exc:  # noqa: BLE001 - the message matters more than the type
+        except Exception as exc:
             # A truncated or text-mode-copied .pkl is the usual cause, and the raw
             # UnpicklingError/KeyError gives no hint that the file rather than the
             # code is at fault.

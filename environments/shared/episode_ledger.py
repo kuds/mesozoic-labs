@@ -112,7 +112,7 @@ class EpisodeLedger:
             from .file_io import atomic_write_csv
 
             atomic_write_csv(self.path, list(self._columns), self.rows())
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             if not self._warned:
                 self._warned = True
                 logger.warning("Could not write %s; the run continues without it.", self.path, exc_info=True)
@@ -138,7 +138,7 @@ class EpisodeLedger:
                 reader = csv.DictReader(handle)
                 header = list(reader.fieldnames or [])
                 prior = list(reader)
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             logger.warning("Resume: could not read %s; it starts with this session's episodes.", path, exc_info=True)
             return 0
         kept = []

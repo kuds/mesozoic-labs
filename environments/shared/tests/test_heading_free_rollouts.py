@@ -58,14 +58,14 @@ import pytest
 
 pytest.importorskip("stable_baselines3")
 
-from stable_baselines3 import PPO  # noqa: E402
-from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize  # noqa: E402
+from stable_baselines3 import PPO
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
-from environments.shared.config import load_stage_config  # noqa: E402
+from environments.shared.config import load_stage_config
 from environments.shared.model_id import ModelId
-from environments.shared.reporting.stance_report import SpawnYaw, run_panel  # noqa: E402
+from environments.shared.reporting.stance_report import SpawnYaw, run_panel
 
-from .heading_free_helpers import (  # noqa: E402
+from .heading_free_helpers import (
     CLOSED_LOOP_OBSERVATION_ATOL,
     CLOSED_LOOP_OBSERVATION_ULPS,
     CLOSED_LOOP_REWARD_ATOL,

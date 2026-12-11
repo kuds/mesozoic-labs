@@ -40,18 +40,18 @@ from typing import Any
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
-from stable_baselines3 import PPO  # noqa: E402
-from stable_baselines3.common.evaluation import evaluate_policy  # noqa: E402
-from stable_baselines3.common.logger import configure  # noqa: E402
-from stable_baselines3.common.vec_env import sync_envs_normalization  # noqa: E402
+import numpy as np
+import torch
+from stable_baselines3 import PPO
+from stable_baselines3.common.evaluation import evaluate_policy
+from stable_baselines3.common.logger import configure
+from stable_baselines3.common.vec_env import sync_envs_normalization
 
-from environments.shared.config import load_stage_config  # noqa: E402
-from environments.shared.model_id import ModelId  # noqa: E402
-from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT  # noqa: E402
-from environments.shared.species_registry import get_species_config  # noqa: E402
-from environments.shared.train_base import (  # noqa: E402
+from environments.shared.config import load_stage_config
+from environments.shared.model_id import ModelId
+from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
+from environments.shared.species_registry import get_species_config
+from environments.shared.train_base import (
     _maybe_ent_coef_decay_callback,
     _prepare_alg_kwargs,
     create_vec_env,

@@ -242,7 +242,7 @@ class TestFindCertifiedAncestor:
             _find(tmp_path)
         message = str(excinfo.value)
         assert "generate_stage_artifacts" in message
-        assert "scripts/backfill_gate_verdict.py --force [--gate current]" in message
+        assert "environments/shared/scripts/backfill_gate_verdict.py --force [--gate current]" in message
 
     def test_refuses_when_no_current_gate_configuration_is_given(self, tmp_path):
         build_trunk_run(tmp_path)

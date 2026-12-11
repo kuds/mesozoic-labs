@@ -914,9 +914,6 @@ export function headlineFor(result: PublishedResult): {label: string; value: str
   return {label, value: `${formatHeadlineValue(metric)}${provisional}`};
 }
 
-export const PROJECT_CAPABILITIES = catalog.project_capabilities;
-export const PUBLIC_NOTEBOOKS = catalog.notebooks;
-export const PLANT_MANIFEST = catalog.plant_manifest;
 /** Every model of the catalog, in manifest order (species display order, then embodiment). */
 export const ALL_MODELS: Species[] = catalog.models.map(adaptSpecies);
 
@@ -926,10 +923,3 @@ export function requireModel(species: string, embodiment: string): Species {
   if (!model) throw new Error(`Generated catalog is missing model: ${species}/${embodiment}`);
   return model;
 }
-
-/** Sum of current actuator/action dimensions across implemented models. */
-export const TOTAL_ACTUATORS = ALL_MODELS.reduce((total, model) => total + model.actionDim, 0);
-
-/** Total environment steps across every published historical run. */
-export const TOTAL_TRAINED_STEPS = ALL_MODELS.flatMap((model) => model.historicalResults)
-  .reduce((total, result) => total + result.totalTimesteps, 0);

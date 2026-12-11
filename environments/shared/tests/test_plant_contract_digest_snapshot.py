@@ -176,7 +176,7 @@ def test_the_harness_refuses_a_success_probe_element_the_class_cannot_use() -> N
         REWARD_PROBE = (0.1, "root_displacement", "COURSE_LENGTH_M")
         SUCCESS_KEYS = ()
 
-        class action_space:  # noqa: N801 - a stand-in for the Gymnasium space attribute
+        class action_space:
             shape = (3,)
 
     with pytest.raises(ValueError, match="exactly when the class declares SUCCESS_KEYS"):
@@ -190,7 +190,7 @@ def test_the_harness_refuses_an_effector_kind_other_than_root_displacement() -> 
         REWARD_PROBE = (0.1, "body", "pelvis")
         SUCCESS_KEYS = ("course_complete",)
 
-        class action_space:  # noqa: N801 - a stand-in for the Gymnasium space attribute
+        class action_space:
             shape = (3,)
 
     with pytest.raises(ValueError, match=r"kind one of \('root_displacement',\)"):

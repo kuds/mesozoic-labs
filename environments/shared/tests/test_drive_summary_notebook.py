@@ -99,7 +99,23 @@ def test_the_install_cell_asks_for_the_package_before_it_puts_the_checkout_on_th
     monkeypatch.setattr(sys, "path", list(sys.path))
     source = code_cell(DRIVE_SUMMARY_PATH, '"-m", "pip", "install", "-q", "-e"')
     exec(compile(source, "drive_summary_install", "exec"), {"IN_COLAB": True, "repo_root": repo_root})
-    assert installs == ([] if installed else [[sys.executable, "-m", "pip", "install", "-q", "-e", str(repo_root)]])
+    assert installs == (
+        []
+        if installed
+        else [
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "-e",
+                str(repo_root),
+                "-c",
+                str(repo_root / "constraints.txt"),
+            ]
+        ]
+    )
     assert sys.path[0] == str(repo_root)
     assert "sys.path" not in code_cell(DRIVE_SUMMARY_PATH, "REPO_REF =")
 
@@ -578,3 +594,77 @@ def test_the_export_cell_saves_the_table_with_the_offline_judgements(
         assert list(offline["checkpoint_step"]) == ["6291456"] * 2 and list(offline["binding_bar"]) == ["", ""]
     else:
         assert "judged_on" not in table and "verdict" not in table
+
+
+def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees(tmp_path, monkeypatch):
+    pytest.importorskip("pandas")
+    monkeypatch.setattr(
+        subprocess, "check_call", lambda command, **kwargs: (_ for _ in ()).throw(AssertionError(command))
+    )
+
+    logs = tmp_path / "logs"
+    model_dir = ModelId("velociraptor_mongoliensis", "anatomical").path(logs)
+    # A run stopped right after initialize_result_bundle (provenance.json only, no stage dir yet).
+    prov_only = model_dir / "ppo" / "20261201_000000"
+    initialize_result_bundle(
+        prov_only,
+        model_id=ModelId("velociraptor_mongoliensis", "anatomical"),
+        algorithm="PPO",
+        backend="stable-baselines3",
+        seed=42,
+        evaluation_seeds=[101, 102],
+        parallel_envs=4,
+        hardware="test-cpu",
+        plant_identity=_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
+        run_id="velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-prov-only",
+    )
+    # Non-run trees that run_index.discover_runs skips: hidden dirs and zero_action_baselines.
+    _legacy_run(model_dir / ".hidden" / "ppo_20260101_000000")
+    _legacy_run(model_dir / "zero_action_baselines" / "ppo_20260101_000000")
+    _legacy_sweep(model_dir / "sweeps" / "stage1_ppo_20260315_101500")
+
+    sources = code_cell_sources(DRIVE_SUMMARY_PATH)
+    indexes = [cell_index(sources, marker) for marker in READER_CELL_MARKERS]
+    namespace = {"LOGS_DIR": logs, "Path": Path, "display": lambda value: None}
+    for index in indexes:
+        exec(compile(sources[index], f"drive_summary_{index}", "exec"), namespace)
+
+    discovered_runs, discovered_sweeps = namespace["discover_runs"](model_dir)
+    assert discovered_runs == [prov_only]
+    assert len(discovered_sweeps) == 1
+    assert len(namespace["BUNDLE_AUDITS"]) == 1
+    assert len(namespace["QUARANTINED_RUNS"]) == 1
+
+    # Re-running the discovery and normalization cells must not accumulate stale audits or double-prefix sweeps/.
+    for index in indexes[-2:]:
+        exec(compile(sources[index], f"drive_summary_rerun_{index}", "exec"), namespace)
+    assert len(namespace["BUNDLE_AUDITS"]) == 1
+    assert len(namespace["QUARANTINED_RUNS"]) == 1
+    sweep_paths = set(namespace["df"].loc[namespace["df"]["source"] == "sweep", "run_dir"])
+    assert sweep_paths == {"sweeps/stage1_ppo_20260315_101500"}
+
+
+def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):
+    pd = pytest.importorskip("pandas")
+    rows = [
+        {
+            **ModelId("tyrannosaurus_rex", "anatomical").record(),
+            "source": "training",
+            "run_dir": "ppo/20261201_000000",
+            "algorithm": "PPO",
+            "library_version": "0.4.0",
+            "run_date": "2026-12-01",
+            "stage": stage,
+            "stage_name": name,
+            "stage_passed": True,
+            "best_mean_reward": reward,
+        }
+        for stage, name, reward in ((1, "hold", 100.0), ("recover", "recover", 50.0))
+    ]
+    displayed = []
+    namespace = {"df": pd.DataFrame(rows), "LOGS_DIR": tmp_path, "display": displayed.append}
+    exec(compile(code_cell(DRIVE_SUMMARY_PATH, "import pandas as pd"), "summary_imports", "exec"), namespace)
+    exec(compile(code_cell(DRIVE_SUMMARY_PATH, "Training runs pivot"), "pivot", "exec"), namespace)
+    columns = set(displayed[0].columns)
+    assert {"stage1 (Hold)", "s1_reward", "recover (Recover)", "recover_reward"} <= columns
+    assert "stagerecover (Recover)" not in columns and "srecover_reward" not in columns

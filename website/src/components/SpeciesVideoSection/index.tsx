@@ -1,4 +1,5 @@
 import React from 'react';
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import { backendLabel, posterFor, type SpeciesStage } from '@site/src/data/species';
 import styles from './styles.module.css';
 
@@ -8,6 +9,9 @@ interface SpeciesVideoSectionProps {
 }
 
 function VideoCard({ species, stage }: { species: string; stage: SpeciesStage }) {
+  const videoSrc = useBaseUrl(stage.video?.path ?? '');
+  const videoPoster = useBaseUrl(stage.video ? posterFor(stage.video.path) : '');
+
   return (
     <div className={styles.card}>
       <div className={styles.cardBorder} aria-hidden="true" />
@@ -30,10 +34,10 @@ function VideoCard({ species, stage }: { species: string; stage: SpeciesStage })
       )}
       {stage.video && (
         <video
-          src={stage.video.path}
+          src={videoSrc}
           controls
           preload="none"
-          poster={posterFor(stage.video.path)}
+          poster={videoPoster}
           className={styles.videoPlayer}
           aria-label={`${species} stage ${stage.label}: ${stage.title}`}
         />

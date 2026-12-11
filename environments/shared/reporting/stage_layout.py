@@ -183,7 +183,7 @@ def staged_artifacts(stage_dir: "str | Path", *, enabled: bool = True) -> Iterat
                     total_bytes / 1e6,
                     destination,
                 )
-        except Exception:  # noqa: BLE001 - publication must not sink the run
+        except Exception:
             logger.warning("Publishing staged artifacts to %s failed", destination, exc_info=True)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
@@ -215,7 +215,7 @@ def publish_tree(source: "str | Path", destination: "str | Path") -> tuple[int, 
         try:
             size = path.stat().st_size
             atomic_copy(path, destination_path / relative)
-        except Exception:  # noqa: BLE001 - one artifact must not sink the rest
+        except Exception:
             logger.warning("Could not publish staged artifact %s", relative, exc_info=True)
             continue
         published += 1

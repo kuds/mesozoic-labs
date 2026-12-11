@@ -696,7 +696,7 @@ def _load_widened_archive(
         data, params, pytorch_variables = load_from_zip_file(
             artifact, device="cpu", custom_objects=dict(custom_objects) if custom_objects else None
         )
-    except Exception as exc:  # noqa: BLE001 - any serializer failure is a refusal, never a partial write
+    except Exception as exc:
         raise WidenError(f"cannot read {artifact} through the SB3 serializer: {type(exc).__name__}: {exc}") from exc
     if not isinstance(data, dict) or not params:
         raise WidenError(f"{artifact} holds no SB3 data / params members")
@@ -815,7 +815,7 @@ def _widen_sidecar(
     try:
         with open(parent_pkl, "rb") as handle:
             vecnorm = pickle.load(handle)
-    except Exception as exc:  # noqa: BLE001 - the message matters more than the type
+    except Exception as exc:
         raise WidenError(f"cannot read VecNormalize statistics from {parent_pkl}: {type(exc).__name__}: {exc}") from exc
     if not isinstance(vecnorm, VecNormalize):
         raise WidenError(f"{parent_pkl} does not hold a VecNormalize wrapper ({type(vecnorm).__name__})")
@@ -1418,7 +1418,7 @@ def widen_checkpoint(
     except WidenError:
         _remove_partial_output(target, created_ancestors)
         raise
-    except Exception as exc:  # noqa: BLE001 - every failure after the first write removes the partial directory
+    except Exception as exc:
         _remove_partial_output(target, created_ancestors)
         raise WidenError(f"widening {parent.model_zip} failed: {type(exc).__name__}: {exc}") from exc
 

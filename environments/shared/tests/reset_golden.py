@@ -130,13 +130,21 @@ from typing import Any, Sequence
 
 import numpy as np
 
+from environments.shared.harnesses.reset_record import (
+    QUANTIZATION_DECIMALS,
+)
+from environments.shared.harnesses.reset_record import (
+    quantize as _quantize,
+)
+from environments.shared.harnesses.reset_record import (
+    reset_record as _reset_record,
+)
 from environments.shared.model_id import ModelId
 
 FIXTURE_SCHEMA = "mesozoic.phase-c-reset-golden/v2"
 #: The one schema ``--migrate-identity`` migrates from (decision D-D33).
 _PRE_D_D33_FIXTURE_SCHEMA = "mesozoic.phase-c-reset-golden/v1"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "phase_c_reset_golden.json"
-QUANTIZATION_DECIMALS = 6
 
 #: The capture specification: (model, stage, seeds, steps).  T-Rex hold
 #: seeds are the certified run's training seed and the first/second/last
@@ -149,31 +157,6 @@ DEFAULT_SPEC: tuple[tuple[ModelId, str, tuple[int, ...], int], ...] = (
     (ModelId("compsognathus_longipes", "anatomical"), "recover", (1042, 7042), 20),
     (ModelId("compsognathus_longipes", "robot"), "recover", (1042,), 20),
 )
-
-
-def _quantize(values: Any) -> list[float]:
-    """Round to :data:`QUANTIZATION_DECIMALS` as plain floats (JSON-portable)."""
-    return [float(value) for value in np.round(np.asarray(values, dtype=np.float64), QUANTIZATION_DECIMALS).ravel()]
-
-
-def _quantize_rows(values: Any) -> list[list[float]]:
-    array = np.asarray(values, dtype=np.float64)
-    return [_quantize(row) for row in array.reshape(array.shape[0], -1)]
-
-
-def _reset_record(env: Any) -> dict[str, Any]:
-    """The exact-contract view of the state ``reset()`` just produced."""
-    record: dict[str, Any] = {
-        "qpos": _quantize(env.data.qpos),
-        "qvel": _quantize(env.data.qvel),
-    }
-    starts = getattr(env, "_push_schedule_starts", None)
-    if starts is not None:
-        record["push_schedule_starts"] = [int(value) for value in np.asarray(starts).ravel()]
-        record["push_schedule_directions"] = _quantize_rows(env._push_schedule_directions)
-    # PCG64 state: plain ints and strings, JSON-portable, position-exact.
-    record["rng_state"] = env.np_random.bit_generator.state
-    return record
 
 
 def _nested_set(records: dict[str, Any], model_id: ModelId, stage: str, value: Any) -> None:

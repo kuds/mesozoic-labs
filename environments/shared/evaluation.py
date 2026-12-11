@@ -70,11 +70,6 @@ def stance_camera_views(model_id: ModelId) -> dict[str, dict[str, float]]:
 # Keep the historical T. rex framing and the public preset name compatible.
 TYRANNOSAURUS_REX_STAGE1_CAMERA_VIEWS = stance_camera_views(ModelId("tyrannosaurus_rex", "anatomical"))
 
-try:
-    import numpy as _np
-except ImportError:
-    _np = None  # type: ignore[assignment]
-
 
 def eval_policy(
     model,
@@ -492,7 +487,7 @@ def _attach_pad_recorder(env: Any, model_id: ModelId) -> "tuple[Any, Any] | None
         if not layout.feet:
             return None
         return SubstepContactRecorder(env, morphology).attach(), layout
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink a replay
+    except Exception:
         logger.warning("Stance CSV pad columns skipped: the %s replay env cannot be recorded.", model_id, exc_info=True)
         return None
 
@@ -503,7 +498,7 @@ def _close_pad_step(pad_capture: "tuple[Any, Any]", action: Any, reward: Any) ->
     try:
         recorder.end_step(action, float(reward))
         return pad_capture
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink a replay
+    except Exception:
         logger.warning("Stance CSV pad columns skipped: the replay could not be recorded.", exc_info=True)
         try:
             recorder.detach()
@@ -533,12 +528,12 @@ def _merge_pad_columns(
                 value = float(values[step])
                 if math.isfinite(value):
                     row[name] = value
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink a replay
+    except Exception:
         logger.warning("Stance CSV pad columns skipped: the replay could not be reduced.", exc_info=True)
     finally:
         try:
             recorder.detach()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("Could not detach the replay's floor-truth recorder.", exc_info=True)
 
 

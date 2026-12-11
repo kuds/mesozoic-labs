@@ -115,7 +115,7 @@ def get_library_version() -> str:
         from importlib.metadata import version
 
         return version(DISTRIBUTION_NAME)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return "unknown"
 
 
@@ -141,7 +141,7 @@ def get_git_commit() -> str:
         )
         if result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip()
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
     return os.environ.get("GITHUB_SHA", "unknown")
 
@@ -170,7 +170,7 @@ def _detect_gpu_info() -> dict[str, Any]:
                 "gpu_memory_gb": round(props.total_memory / 1e9, 1),
                 "cuda_version": torch.version.cuda or "",
             }
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
 
     # Fallback: query nvidia-smi directly (works without torch).
@@ -210,7 +210,7 @@ def _detect_gpu_info_nvidia_smi() -> dict[str, Any]:
             "gpu_memory_gb": round(float(memory_mb) / 1024, 1),
             "driver_version": driver_version,
         }
-    except Exception:
+    except Exception:  # noqa: BLE001
         return {}
 
 

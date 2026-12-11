@@ -276,7 +276,7 @@ class MediaStatus:
                 record = {"schema": MEDIA_STATUS_SCHEMA, "steps": {}}
             record["steps"][step] = dict(entry)
             atomic_write_json(self.path, record, indent=2, sort_keys=False, allow_nan=False, default=str)
-        except Exception:  # noqa: BLE001 - a breadcrumb must never sink the media step it describes
+        except Exception:
             logger.warning("Could not write %s for the %s step", self.path, step, exc_info=True)
 
     def start(self, step: str, **details: Any) -> dict[str, Any]:

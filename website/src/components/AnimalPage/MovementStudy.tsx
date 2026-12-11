@@ -1,4 +1,5 @@
 import React, {useId, useState} from 'react';
+import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import styles from './movement.module.css';
 
@@ -58,7 +59,7 @@ export default function MovementStudy({label, title, description, href, linkLabe
       <h3>{title}</h3>
       <p>{description}</p>
       {video && <StudyRecording key={video.src} recording={video} />}
-      <a href={href}>{linkLabel}</a>
+      <Link to={href}>{linkLabel}</Link>
     </article>
   );
 }

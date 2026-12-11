@@ -3503,13 +3503,10 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   vector drawing: it is a 1000×1000 SVG wrapping one base64 PNG (500×500,
   28,552 bytes, with a 418-byte XMP text chunk) and has no paths and no
   SVG editor metadata, so SVGO or path simplification, the remedy
-  [WEBSITE_PLAN.md](WEBSITE_PLAN.md) proposed, would not shrink it; the
-  navbar's dark-mode `logo-dark.svg` (25,294 bytes) is built the same way
-  (`website/docusaurus.config.ts:108-112`), its PNG (18,720 bytes) without
-  the text chunk. Fix: recompress both PNGs, dropping `logo.svg`'s XMP chunk,
-  or redraw the logo as a vector. (measured 2026-09-30, each file 1 byte
-  longer since its final newline was added on 2026-10-12; moved from
-  WEBSITE_PLAN.md's "Optimize Logo SVG")
+  [WEBSITE_PLAN.md](WEBSITE_PLAN.md) proposed, would not shrink it. Fix:
+  recompress the PNG, dropping `logo.svg`'s XMP chunk, or redraw the logo as a
+  vector. (measured 2026-09-30, 1 byte longer since its final newline was added
+  on 2026-10-12; moved from WEBSITE_PLAN.md's "Optimize Logo SVG")
 - **LOW** — **the T. rex hold's four probe reports have no reader
   documentation, and their TOML derivations are stale (read from the code
   2026-11-26).** `configs/tyrannosaurus_rex/anatomical/hold.toml`, the only

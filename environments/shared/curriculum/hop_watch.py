@@ -161,7 +161,7 @@ class HopRegimeWatchCallback(BaseCallback):  # type: ignore[misc]
             from ..file_io import atomic_write_text
 
             atomic_write_text(self.stage_dir / HOP_WATCH_FILENAME, json.dumps(payload, indent=2, sort_keys=True))
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+        except Exception:
             logger.warning("Could not write %s", self.stage_dir / HOP_WATCH_FILENAME, exc_info=True)
 
 

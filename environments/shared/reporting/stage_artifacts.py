@@ -351,7 +351,7 @@ def _write_stance_gate_report(
                 report["metrics"]["bilateral_support_duty"],
                 written["stance_gate_report_txt"],
             )
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+    except Exception:
         logger.warning("Hold gate report failed for stage %s", stage, exc_info=True)
         report = None
     # Beside the report, after its attempt returned, whatever it returned: never read by the gate.
@@ -538,7 +538,7 @@ def _write_handoff_sidecar(
             shown(block["selection_rule"]),
             shown(block["selection_score"], ".1f"),
         )
-    except Exception:  # noqa: BLE001 - a sidecar must never cost the certificate or the run
+    except Exception:
         logger.warning("Could not write %s; the certificate is unaffected.", HANDOFF_SIDECAR_FILENAME, exc_info=True)
 
 
@@ -594,7 +594,7 @@ def _write_stance_heading_certificate(
             written["stance_heading_report_txt"],
         )
         return report
-    except Exception:  # noqa: BLE001 - the certificate must not sink the run; its absence fails the gate
+    except Exception:
         logger.warning(
             "Six-heading hold certificate failed for stage %s; the stage fails its gate (no yaw-zero fallback)",
             stage,
@@ -693,7 +693,7 @@ def _write_command_tracking_report(
             "PASS" if report["passed"] else "FAIL",
             written["command_tracking_report_txt"],
         )
-    except Exception:  # noqa: BLE001 - the report must not sink the run; its absence fails the gate
+    except Exception:
         logger.warning("Command-tracking report failed for stage %s; the stage fails its gate", stage, exc_info=True)
         report = None
     _write_handoff_sidecar(stage_dir, selected_name, f"{selected_path}.zip", stage_config)
@@ -743,7 +743,7 @@ def _ensure_command_handoff_choice(
         return choose_command_handoff(
             model_id, stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem
         )
-    except Exception:  # noqa: BLE001 - a failed choice is refused by the judge, never a crash after training
+    except Exception:
         logger.warning("Stage %s's handoff could not be chosen by the gated statistic", stage, exc_info=True)
         return None
 
@@ -801,7 +801,7 @@ def ensure_handoff_choice(
         return choose_handoff(
             model_id, stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem, algorithm=algorithm
         )
-    except Exception:  # noqa: BLE001 - a failed choice is refused by the judge, never a crash after training
+    except Exception:
         logger.warning("Stage %s's handoff could not be chosen by the gated statistic", stage, exc_info=True)
         return None
 
@@ -942,7 +942,7 @@ def write_command_tracking_figures(
                     vecnorm_path=str(vecnorm_path),
                 )
                 logger.info("Command-tracking trace: %s", write_command_tracking_trace(stage_dir, rows))
-        except Exception:  # noqa: BLE001 - the trace costs its own file and figure, never the verdict
+        except Exception:
             logger.warning(
                 "The command-tracking trace failed for stage %s; the verdict is unaffected", stage, exc_info=True
             )
@@ -977,7 +977,7 @@ def write_command_tracking_figures(
                 drawn.append(save_path)
         except ImportError:
             logger.warning("Skipping %s (matplotlib not installed).", name)
-        except Exception:  # noqa: BLE001 - one figure costs that file only
+        except Exception:
             logger.warning(
                 "The %s figure failed for stage %s; the other figures are unaffected.", name, stage, exc_info=True
             )
@@ -1028,7 +1028,7 @@ def _run_stance_probes(
             from environments.shared.reporting.stance_report import heading_zero_panel
 
             report = heading_zero_panel(report)
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+        except Exception:
             logger.warning("Hold probes skipped for stage %s: no 0 deg cell to annotate", stage, exc_info=True)
             return
     declared_episodes = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE))
@@ -1116,7 +1116,7 @@ def _run_stance_probes(
     for label, run_probe in probe_calls:
         try:
             run_probe()
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+        except Exception:
             logger.warning("Hold probe (%s) failed for stage %s", label, stage, exc_info=True)
 
 
@@ -1298,7 +1298,7 @@ def _write_filtered_action_probe(
                 probe["metrics"]["full_horizon_fraction"],
                 probe["metrics"]["reward_mean"],
             )
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+    except Exception:
         logger.warning("Filtered action probe failed for stage %s", stage, exc_info=True)
     # Written even if a later cutoff raised: a partial curve is still a curve,
     # and discarding the cutoffs that succeeded would lose the measurement to
@@ -1309,7 +1309,7 @@ def _write_filtered_action_probe(
 
             written = write_action_filter_sweep(stage_dir, entries, probe_episodes=probe_episodes)
             logger.info("Filtered action probe sweep -> %s", written["action_filter_sweep_txt"])
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+        except Exception:
             logger.warning("Could not write the filtered action probe sweep", exc_info=True)
 
 
@@ -1379,7 +1379,7 @@ def _write_constant_hold_probe(
                 probe["metrics"]["full_horizon_fraction"],
                 probe["metrics"]["reward_mean"],
             )
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+    except Exception:
         logger.warning("Constant-hold probe failed for stage %s", stage, exc_info=True)
     # Written even if a later variant raised, for the same reason the filter
     # sweep is: the variants that succeeded are still a measurement, and the
@@ -1390,7 +1390,7 @@ def _write_constant_hold_probe(
 
             written = write_constant_hold_probe(stage_dir, entries, probe_episodes=probe_episodes)
             logger.info("Constant-hold probe -> %s", written["constant_hold_probe_txt"])
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+        except Exception:
             logger.warning("Could not write the constant-hold probe", exc_info=True)
 
 
@@ -1446,7 +1446,7 @@ def _write_constant_hold_ablation(
                 probe["metrics"]["episode_length_mean"],
                 probe["metrics"]["full_horizon_fraction"],
             )
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+    except Exception:
         logger.warning("Release ablation failed for stage %s", stage, exc_info=True)
     if entries:
         try:
@@ -1454,7 +1454,7 @@ def _write_constant_hold_ablation(
 
             written = write_constant_hold_ablation(stage_dir, entries, probe_episodes=_ABLATION_EPISODES)
             logger.info("Release ablation -> %s", written["constant_hold_ablation_txt"])
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+        except Exception:
             logger.warning("Could not write the release ablation", exc_info=True)
 
 
@@ -1527,7 +1527,7 @@ def _write_impulse_probe(
             written["impulse_probe_txt"],
             envelopes,
         )
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+    except Exception:
         logger.warning("Impulse recovery probe failed for stage %s", stage, exc_info=True)
 
 
@@ -1596,7 +1596,7 @@ def _write_heading_probe(
         # row under v2's 0.95 rail. Read back from the file the handoff will read.
         for message in stage_heading_probe_warnings(stage_dir, declared=False):
             logger.warning("Stage %s heading probe: %s", stage, message)
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink the run
+    except Exception:
         logger.warning("Heading probe failed for stage %s", stage, exc_info=True)
 
 
@@ -1814,7 +1814,7 @@ def admitted_stance_heading_stage_result(
         refusals, rederived = _admit_stance_heading_report(curriculum, report, stage=stage, stage_dir=stage_dir)
         if refusals or rederived is None:
             return {}
-    except Exception:  # noqa: BLE001 - a copy of the numbers must never cost the artifacts
+    except Exception:
         logger.warning("Stage %s heading certificate could not be re-checked for its numbers", stage, exc_info=True)
         return {}
     return stance_heading_stage_result(report, rederived=rederived)
@@ -1842,7 +1842,7 @@ def admitted_stance_v2_stage_result(
         refusals, rederived = _admit_stance_v2_report(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
         if refusals or rederived is None:
             return {}
-    except Exception:  # noqa: BLE001 - a copy of the numbers must never cost the artifacts
+    except Exception:
         logger.warning("Stage %s hold report could not be re-checked for its numbers", stage, exc_info=True)
         return {}
     return stance_v2_stage_result(stance_report, rederived=rederived)
@@ -1869,7 +1869,7 @@ def admitted_command_tracking_stage_result(
         refusals, rederived = _admit_command_tracking_report(curriculum, report, stage=stage, stage_dir=stage_dir)
         if refusals or rederived is None:
             return {}
-    except Exception:  # noqa: BLE001 - a copy of the numbers must never cost the artifacts
+    except Exception:
         logger.warning("Stage %s command-tracking report could not be re-checked for its numbers", stage, exc_info=True)
         return {}
     return command_tracking_stage_result(report, rederived=rederived)
@@ -1925,7 +1925,7 @@ def _apply_stage_gate(
             # that binds it to the chosen handoff pair.
             command_tracking_report=command_tracking_report,
         )
-    except Exception as exc:  # noqa: BLE001 - the docstring's promise, kept
+    except Exception as exc:
         # "Never raises" has to be enforced, not asserted. `evaluate_stage_gate`
         # coerces config values (`float(min_avg_reward)`) and iterates a
         # report's `failures`, so a malformed TOML value or a hand-edited
@@ -1981,7 +1981,7 @@ def _apply_stage_gate(
     if stage_dir is not None:
         try:
             _warn_if_judged_under_another_gate(stage, Path(stage_dir), curriculum)
-        except Exception:  # noqa: BLE001 - a diagnostic must never cost the artifacts
+        except Exception:
             logger.warning("Stage %s: could not compare the judged gate with the recorded one", stage, exc_info=True)
         try:
             _write_stage_gate_verdict(
@@ -1993,7 +1993,7 @@ def _apply_stage_gate(
                 failures=failures,
                 stage_results=stage_results,
             )
-        except Exception:  # noqa: BLE001 - the verdict file must never cost the artifacts
+        except Exception:
             logger.warning("Stage %s gate verdict could not be written to %s", stage, stage_dir, exc_info=True)
 
 
@@ -2669,7 +2669,7 @@ def _replay_worker_request(
             for _, argument, _ in pickletools.genops(pickle.dumps(request))
         ):
             raise TypeError("the stage configuration refers to __main__, which the child cannot import")
-    except Exception:  # noqa: BLE001 - fall back to the in-process recorder, and say so
+    except Exception:
         logger.warning(
             "The replays of stage %s cannot be handed to a child process; recording them in this process, where "
             "a renderer crash would also end the caller.",
@@ -2772,7 +2772,7 @@ def _record_stage_replays_step(
             files = sorted(path.name for path in replays_out.iterdir() if path.is_file())
             media_status.finish("replays", entry, "failed", detail=f"plant incompatible: {exc}", files=files)
             raise
-        except Exception as exc:  # noqa: BLE001 - this process's own failure costs the replays only
+        except Exception as exc:
             logger.warning(
                 "Recording stage %s's replays failed in this process; the figures and the verdict stand.",
                 stage,

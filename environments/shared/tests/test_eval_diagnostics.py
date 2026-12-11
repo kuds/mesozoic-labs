@@ -1318,7 +1318,7 @@ class TestPadTelemetryReachesGateProgress:
         pads,
         leg_dc=None,
         keys=PAD_KEYS[:1],
-        pairs=(eval_diagnostics_module.SagittalLegPair("leg_dc_l_minus_r_ankle_deg", 1, 0, 1.0, 1.0),),
+        pairs=None,
         curriculum_kwargs=None,
     ):
         callback, eval_callback = _plateau_callback({"min_avg_reward": 0.0, **(curriculum_kwargs or {})}, stage=1)
@@ -1327,7 +1327,11 @@ class TestPadTelemetryReachesGateProgress:
         eval_callback.evaluations_foot_pad = [pads]
         eval_callback.evaluations_leg_dc = [{} if leg_dc is None else leg_dc]
         eval_callback.foot_pad_keys = keys
-        eval_callback.leg_dc_pairs = pairs
+        eval_callback.leg_dc_pairs = (
+            (eval_diagnostics_module.SagittalLegPair("leg_dc_l_minus_r_ankle_deg", 1, 0, 1.0, 1.0),)
+            if pairs is None
+            else pairs
+        )
         return callback
 
     def test_a_pad_value_is_the_mean_over_full_horizon_episodes_and_the_leg_dc_is_the_captured_one(self, tmp_path):
@@ -2003,7 +2007,7 @@ class TestTerminationCauses:
         callback.verbose = 0
 
         def evaluate():
-            for index, (done, info) in enumerate(
+            for _index, (done, info) in enumerate(
                 [
                     (False, {}),
                     (True, {"TimeLimit.truncated": False, "termination_reason": "nosedive"}),
