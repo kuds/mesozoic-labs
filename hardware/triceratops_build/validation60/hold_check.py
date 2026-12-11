@@ -32,11 +32,11 @@ def recovery(states, dt):
     return max(delays)
 
 
-def trial(seed=600, force=0, seconds=30, on_step=None):
+def trial(seed=600, force=0, seconds=30, on_step=None, *, policy=None):
     """Seed 600 uses nominal dynamics. Other seeds include reset and plant variation."""
     if seconds < (10 if force else 1):
         raise ValueError("Use at least 10 seconds for pushes or 1 second for a quiet hold")
-    env = hold_env(seconds, randomized=seed != 600)
+    env = hold_env(seconds, randomized=seed != 600, residuals=policy is not None)
     dt = env.physics_dt
     n = round(0.5 / dt)
     history, ready = [], None
@@ -48,7 +48,8 @@ def trial(seed=600, force=0, seconds=30, on_step=None):
         history.append(np.concatenate((sample(e), np.linalg.norm(rates, axis=1))))
 
     try:
-        env.reset(seed=seed)
+        obs, _ = env.reset(seed=seed)
+        touchdowns = 0
         hold = BasicHold(env)
         hold.enter()
         env.substep_hook = capture
@@ -58,7 +59,14 @@ def trial(seed=600, force=0, seconds=30, on_step=None):
                     env.data.xfrc_applied[env._chassis, :2] = pulses[tick]
                 elif tick - width in pulses:
                     env.data.xfrc_applied[env._chassis, :2] = 0
-            _, _, terminated, truncated, info = hold.step()
+            action = None
+            if policy is not None:
+                action = np.asarray(policy(obs), dtype=np.float64)
+                if action.shape != (12,) or not np.isfinite(action).all():
+                    raise ValueError("Hold policy must return a finite action of shape (12,)")
+            obs, _, terminated, truncated, info = hold.step(action)
+            if tick >= round(0.5 / env.dt):
+                touchdowns += info["touchdowns"]
             if ready is None and hold.settled:
                 ready = info["time_s"]
             if on_step is not None:
@@ -81,6 +89,8 @@ def trial(seed=600, force=0, seconds=30, on_step=None):
             recovery_s=recovery(states, dt) if force else None,
         )
         row.update(stability(env, states[:, :-2]))
+        if policy is not None:
+            row["touchdowns"] = touchdowns
         if "min_feet" in row:
             row["min_feet"] = int(row["min_feet"])
         row["passed"] = bool(

@@ -25,6 +25,11 @@ values is refused unless ``--allow-changes`` is given, and then the changes are 
 policy's shape (``--net``, ``--log-std-init``) never changes within a run. Changing ``--total-steps`` moves the
 learning-rate schedule (it is linear in steps / total): extend a finished run under a new run folder instead.
 
+Stationary experiments may use ``--home-pull-coef`` or ``--gain-penalty-coef`` with command_zero_prob=1.0 and
+command_mode="none". Both default to zero (stock PPO). Use ``--eval-commands 0`` for stationary evaluations.
+Resume with the same coefficients, even with ``--allow-changes``. The independent gain probes restart from the
+session seed plus 7,340,033. The model still uses the standard PPO evaluation path.
+
 Stopping: SIGINT or SIGTERM ends training; the first one saves a final pair (written under temporary names, then
 renamed) and the session's status, with both signals ignored while it saves; the exit code is then 130. The
 SubprocVecEnv workers ignore SIGINT (a terminal's Ctrl-C reaches the whole process group); the main process closes
@@ -47,12 +52,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import signal
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 os.environ.setdefault("MUJOCO_GL", "disable")  # no rendering here; avoids a GL backend loading next to torch
@@ -119,6 +126,10 @@ def parse_args(argv=None) -> argparse.Namespace:
                     help="initial log std of the action noise (-1.6: std 0.2; with -1.0, std 0.37, a 300k-step probe "
                          "moved only through its noise; README)")
     ap.add_argument("--net", default="256,256", help="hidden sizes of the policy and value MLPs")
+    ap.add_argument("--home-pull-coef", type=float, default=0.0,
+                    help="stationary PPO only: weight on squared mean leg commands (0: off)")
+    ap.add_argument("--gain-penalty-coef", type=float, default=0.0,
+                    help="stationary PPO only: weight on sensitivity to normalized observations (0: off)")
     # schedules and evaluation
     ap.add_argument("--penalty-ramp-steps", type=int, default=2_000_000,
                     help="env steps over which the energy and slip penalties ramp up to full weight (0: full at once)")
@@ -258,11 +269,20 @@ def eval_commands(text: str) -> list[float]:
     return [float(x) for x in str(text).split(",") if x.strip()]
 
 
+HOLD_KEYS = ("home_pull_coef", "gain_penalty_coef")
+
+
+def hold_coefficients(args) -> dict:
+    values = {k: getattr(args, k) for k in HOLD_KEYS}
+    return values if any(values.values()) else {}
+
+
 def run_settings(args, cfg) -> dict:
     """What a run keeps across its sessions (JSON-shaped, so a recorded copy compares equal)."""
     return json.loads(json.dumps({
         "model": Path(cfg.model_path).name, "env_config": comparable_config(cfg.to_dict()), "n_envs": args.n_envs,
         "seed": args.seed, "total_steps": args.total_steps, "checkpoint_every": args.checkpoint_every,
+        **hold_coefficients(args),
         "n_steps": args.n_steps, "batch_size": min(args.batch_size, args.n_steps * args.n_envs),
         "n_epochs": args.n_epochs, "lr_start": args.lr_start, "lr_end": args.lr_end, "gamma": args.gamma,
         "gae_lambda": args.gae_lambda, "clip_range": args.clip_range, "ent_coef": args.ent_coef,
@@ -277,8 +297,8 @@ def run_settings(args, cfg) -> dict:
 
 
 def rough(cfg) -> bool:
-    """Whether the env config turns on any of the terrain-scaled features (terrain, pushes, low friction)."""
-    return cfg.terrain_boxes > 0 or cfg.push_prob > 0 or cfg.friction_low_hard is not None
+    """Whether the env config uses the terrain ramp (including staged holds without pushes)."""
+    return cfg.terrain_boxes > 0 or cfg.push_prob > 0 or cfg.friction_low_hard is not None or cfg.hold_curriculum
 
 
 def flat_eval_config(cfg):
@@ -666,6 +686,14 @@ def main(argv=None) -> int:
     if record_problem:
         say(f"WARNING: {record_problem}; its settings cannot be checked")
     cfg = env_config(args)
+    hold = hold_coefficients(args)
+    if hold:
+        if not all(math.isfinite(x) and x >= 0 for x in hold.values()):
+            say("REFUSED: hold coefficients must be finite and non-negative. Nothing was changed.")
+            return 2
+        if cfg.command_mode != "none" or cfg.command_zero_prob != 1.0:
+            say("REFUSED: PPO hold penalties require command_zero_prob=1.0 and command_mode='none'.")
+            return 2
     settings = run_settings(args, cfg)
     recorded = record.get("settings")
     changes = settings_diff(recorded, settings) if recorded else {}
@@ -683,6 +711,18 @@ def main(argv=None) -> int:
         if not args.allow_changes:
             say(f"REFUSED: these settings differ from the run's (run_record.json): {listed}. Use the run's own "
                 "values, a new run folder, or --allow-changes (logged). Nothing was changed.")
+            return 2
+    if pair is not None:
+        # The record can be missing or refer to a newer, broken pair. Verify the
+        # checkpoint itself before changing files or returning "already complete".
+        try:
+            with zipfile.ZipFile(pair[1]) as archive:
+                saved = json.loads(archive.read("data")).get("hold_loss", {})
+        except (OSError, ValueError, zipfile.BadZipFile, KeyError, AttributeError) as exc:
+            say(f"REFUSED: cannot check hold settings in {pair[1].name}: {exc}")
+            return 2
+        if not isinstance(saved, dict) or {k: saved[k] for k in HOLD_KEYS if k in saved} != hold:
+            say("REFUSED: hold penalties differ from the checkpoint. Start a separate run for each comparison.")
             return 2
     if not scan.candidates and record.get("sessions"):  # a step-0 start of a run that has sessions already
         try:
@@ -761,14 +801,22 @@ def main(argv=None) -> int:
         model.set_random_seed(session_seed)  # PPO.load re-seeds the envs with the run's first seed; draw anew
         say(f"Resuming {out} from {zip_path.name} ({model.num_timesteps} of {args.total_steps} steps).")
 
+    if hold:
+        from hold_ppo import enable_hold_loss
+
+        enable_hold_loss(model, hold, session_seed)
+        say(f"Stationary PPO leg penalties: {model.hold_loss}")
     in_use = actual_ppo(model)
+    if hold:
+        in_use.update(model.hold_loss)
     differs = [k for k in PPO_SETTINGS if not math_close(in_use[k], settings[k])]
     if differs:  # cannot happen unless an archive was edited: say so rather than record the wrong values
         say(f"WARNING: the model uses other PPO settings than recorded: "
             f"{', '.join(f'{k} {in_use[k]!r} (recorded {settings[k]!r})' for k in differs)}")
     session = {
         "started_utc": utc(), "status": "running", "argv": sys.argv[1:] if argv is None else [str(a) for a in argv],
-        "args": vars(args), "settings": settings, "ppo_in_use": in_use, "changed_settings": changes or None,
+        "args": {k: v for k, v in vars(args).items() if hold or k not in HOLD_KEYS},
+        "settings": settings, "ppo_in_use": in_use, "changed_settings": changes or None,
         "versions": versions(), "git": git_state(), "cpu_count": cpu,
         "started_from": pair[1].name if pair is not None else "step 0", "steps_start": int(model.num_timesteps),
         "session_seed": session_seed, "quarantined": quarantine, "notes": notes or None,

@@ -20,7 +20,7 @@ SECONDS, FORCE, BAND = 12, 10, 68
 DIRECTIONS = {(1, 0): "Forward", (-1, 0): "Backward", (0, 1): "Left", (0, -1): "Right"}
 
 
-def poses(model):
+def poses(model, policy=None):
     trace = []
     origin = None
 
@@ -40,14 +40,30 @@ def poses(model):
             (d.qpos.copy(), t, info["hold_settled"], info["tilt_deg"], drift, d.sensordata[env._touch_adr], active)
         )
 
-    result = trial(seed=600, force=FORCE, seconds=SECONDS, on_step=capture)
+    result = trial(seed=600, force=FORCE, seconds=SECONDS, on_step=capture, policy=policy)
     if not result["passed"] or len(trace) != SECONDS * FPS * 2:
         raise RuntimeError(result)
+    if policy is not None:
+        print(result, flush=True)
     # Each video frame represents two control steps. Sample at its midpoint.
     return trace[::2]
 
 
-def annotate(frame, t, quiet, tilt, drift, loads, active):
+def ppo_poses(model, run_dir):
+    """Load a trusted checkpoint and frozen observation statistics as in hold_eval."""
+    from hardware.triceratops_build.rl.hold import hold_env
+
+    from .hold_eval import load_policy
+
+    env = hold_env(SECONDS, residuals=True)
+    try:
+        policy, steps = load_policy(run_dir, env)
+        return poses(model, policy), steps
+    finally:
+        env.close()
+
+
+def annotate(frame, t, quiet, tilt, drift, loads, active, steps=None):
     im = Image.new("RGB", (W, H), "#193d39")
     im.paste(Image.fromarray(frame), (0, BAND))
     pen = ImageDraw.Draw(im)
@@ -56,7 +72,9 @@ def annotate(frame, t, quiet, tilt, drift, loads, active):
         font = ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", size)
         pen.text((x, y), string, font=font, anchor=anchor, fill=color)
 
-    text(24, 22, "Neutral hold", 21, True)
+    text(24, 22, "Neutral hold" if steps is None else "PPO hold", 21, True)
+    if steps is not None:
+        text(147, 23, f"{steps:,} steps", 14, color="#abe1bd")
     text(24, 47, "60 cm   /   Real-time simulation", 14)
     text(300, 22, f"{t:.2f} s", 18, True)
     text(300, 47, "Quiet" if quiet else "Settling", color="#abe1bd" if quiet else "#ffcb84")
@@ -84,9 +102,9 @@ def annotate(frame, t, quiet, tilt, drift, loads, active):
     return im
 
 
-def render(out):
+def render(out, run_dir=None):
     model = costume()
-    trace = poses(model)
+    trace, steps = (poses(model), None) if run_dir is None else ppo_poses(model, run_dir)
     data = mj.MjData(model)
     options = mj.MjvOption()
     options.geomgroup[5] = 0
@@ -107,7 +125,7 @@ def render(out):
             data.qpos[:] = qpos
             mj.mj_forward(model, data)
             renderer.update_scene(data, camera=cam, scene_option=options)
-            encoder.stdin.write(annotate(renderer.render(), *readings).tobytes())
+            encoder.stdin.write(annotate(renderer.render(), *readings, steps=steps).tobytes())
     if encoder.returncode:
         raise RuntimeError("Could not encode hold replay")
 
@@ -115,4 +133,6 @@ def render(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    render(parser.parse_args().out)
+    parser.add_argument("--run-dir", type=Path, help="Use a trusted local neutral PPO run instead of zero actions")
+    args = parser.parse_args()
+    render(args.out, args.run_dir)

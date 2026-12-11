@@ -50,9 +50,11 @@ AXES = ("roll", "pitch", "flexion")
 LEG_ACTUATORS = tuple(f"{c}_{a}" for c in CORNERS for a in AXES)
 DEMO_TARGET_SPEED_MPS = 0.25
 
+HOLD_WEIGHTS = ("w_hold_support", "w_hold_drift", "w_hold_spin", "w_hold_torque")
 REWARD_TERMS = ("r_track", "r_track_linear", "r_alive", "r_upright", "r_height", "r_lateral", "r_yaw_rate",
                 "r_heading", "r_energy", "r_action_rate", "r_slip", "r_diagonal", "r_heat", "r_saturation",
                 "r_air_time", "r_lateral_drift", "r_heat_peak")
+HOLD_TERMS = ("r_hold_support", "r_hold_drift", "r_hold_spin", "r_hold_torque")
 STEERING_TERMS = ()  # terms only a steering command_mode adds (none since the review of 23 Nov: r_track tracks both)
 REWARD_BONUSES = ("r_track", "r_alive")  # >= 0; r_diagonal and r_air_time may take either sign; every other is <= 0
 # Two schedules (train.py sets both in every env before each rollout):
@@ -303,6 +305,13 @@ class TrikeEnvConfig:
     # Opt-in 15.5 kg fore128 experiment. The policy still drives only the 12 leg servos.
     expression_mode: str = "off"  # off (original model), neutral (matched control) or auto
 
+    # Opt-in hold stage. Use the existing terrain ramp for nominal -> randomized -> pushed starts.
+    hold_curriculum: bool = False
+    w_hold_support: float = 0.0  # squared fractional deficit of the weakest foot below 10% of body weight
+    w_hold_drift: float = 0.0  # horizontal drift over 1 mm, scaled by 3 mm
+    w_hold_spin: float = 0.0  # squared chassis angular speed (rad/s)^2
+    w_hold_torque: float = 0.0  # mean squared torque fraction until the normal heat penalty takes over
+
     def replace(self, **changes: Any) -> "TrikeEnvConfig":
         return dataclasses.replace(self, **changes)
 
@@ -311,6 +320,9 @@ class TrikeEnvConfig:
         # Retain the existing run-record schema for every non-expressive preset.
         if self.expression_mode == "off":
             del record["expression_mode"]
+        for key in (*HOLD_WEIGHTS, "hold_curriculum"):
+            if not record[key]:
+                del record[key]
         return record
 
     @classmethod
@@ -490,8 +502,9 @@ def reward_terms(cfg: TrikeEnvConfig, *, v_fwd: float, v_cmd: float, v_lat: floa
                  saturated_fraction: float = 0.0, air_time_gain: float = 0.0,
                  air_time_shortfall: float = 0.0, v_lat_slow: float = 0.0,
                  yaw_rate_cmd: float | None = None, yaw_err_slow: float | None = None,
-                 heat_peak_excess: float = 0.0) -> dict[str, float]:
-    """One control step's reward terms (``REWARD_TERMS``), a pure function of the measured quantities.
+                 heat_peak_excess: float = 0.0, hold_load_share: float | None = None,
+                 hold_drift_m: float = 0.0, hold_spin_sq: float = 0.0) -> dict[str, float]:
+    """One step's ``REWARD_TERMS`` plus ``HOLD_TERMS`` when the hold experiment is enabled.
 
     ``penalty_scale`` (0-1) multiplies the energy and slip penalties (``RAMPED_TERMS``); ``late_scale`` (0-1) the heat
     and saturation penalties (``LATE_TERMS``) and the negative part of the air-time term. train.py ramps both, the
@@ -507,6 +520,8 @@ def reward_terms(cfg: TrikeEnvConfig, *, v_fwd: float, v_cmd: float, v_lat: floa
     ``r_track`` becomes the shared contract's Gaussian on the forward speed error and the turn-rate error together
     (``yaw_err_slow``, the error low-passed with ``track_yaw_tau_s``; the per-step error if None), ``r_yaw_rate``
     penalises the per-step turn-rate error, ``r_heading`` is 0, and stepping counts while turning too."""
+    # None during settling, translation or turns. A zero share means lost support.
+    hold = hold_load_share is not None and v_cmd == 0 and not yaw_rate_cmd
     err = v_fwd - v_cmd
     a, ap = np.asarray(action, dtype=np.float64), np.asarray(prev_action, dtype=np.float64)
     terms = {
@@ -530,6 +545,13 @@ def reward_terms(cfg: TrikeEnvConfig, *, v_fwd: float, v_cmd: float, v_lat: floa
         "r_lateral_drift": -cfg.w_lateral_drift * v_lat_slow ** 2,
         "r_heat_peak": -cfg.w_heat_peak * late_scale * heat_peak_excess,
     }
+    if cfg.hold_curriculum or any(getattr(cfg, k) for k in HOLD_WEIGHTS):
+        terms.update({
+            "r_hold_support": -cfg.w_hold_support * max(0.0, 1.0 - hold_load_share / 0.10) ** 2 if hold else 0.0,
+            "r_hold_drift": -cfg.w_hold_drift * min(1.0, max(0.0, (hold_drift_m - 0.001) / 0.003)) ** 2 if hold else 0.0,
+            "r_hold_spin": -cfg.w_hold_spin * hold_spin_sq if hold else 0.0,
+            "r_hold_torque": -cfg.w_hold_torque * (1.0 - late_scale) * heat_index if hold else 0.0,
+        })
     if yaw_rate_cmd is not None:
         from environments.shared.direction_commands import gaussian_tracking_reward
 
@@ -560,6 +582,10 @@ class TrikeEnv(gym.Env):
         self.cfg = cfg
         if cfg.command_mode not in ("none", "heading", "heading_and_speed"):
             raise ValueError(f"command_mode must be none, heading or heading_and_speed, got {cfg.command_mode!r}")
+        weights = [getattr(cfg, k) for k in HOLD_WEIGHTS]
+        if not all(math.isfinite(w) and w >= 0 for w in weights):
+            raise ValueError("Hold weights must be finite and nonnegative")
+        self._hold_rewards = any(weights)
         if (cfg.w_heat_peak < 0 or not 0.0 < cfg.heat_peak_margin <= 2.0 or cfg.heat_peak_tau_s <= 0
                 or cfg.heat_peak_start_s < 0):
             raise ValueError("w_heat_peak must be >= 0, heat_peak_margin in (0, 2], heat_peak_tau_s > 0 and "
@@ -764,6 +790,8 @@ class TrikeEnv(gym.Env):
                           "desired_heading": 0.0, "desired_speed": 0.0, "event_id": 0}
         self.delay_steps = int(delay)
         self._step_count = 0
+        self._hold_steps = 0
+        self._hold_xy = None
         self._prev_action = np.zeros(12)
         self._action_filtered = np.zeros(12)
         self._heading = 0.0
@@ -852,7 +880,9 @@ class TrikeEnv(gym.Env):
 
         # 1. physics factors: drawn every reset (fixed draw count keeps the stream aligned), applied if enabled
         drawn = self._draw_factors(rng)
-        self.factors = drawn if cfg.domain_randomization else {}
+        nominal_start = cfg.hold_curriculum and self.terrain_scale == 0
+        randomize = cfg.domain_randomization and not nominal_start
+        self.factors = drawn if randomize else {}
         self._apply_factors(self.factors)
         self._sat_limit = cfg.saturation_frac * m.actuator_forcerange[self._leg_act, 1]  # this episode's limits
 
@@ -872,9 +902,11 @@ class TrikeEnv(gym.Env):
 
         # 4. state: home keyframe, leg joint noise, root placed so the lowest sole corner sits at the clearance
         mujoco.mj_resetDataKeyframe(m, d, self._key)
-        d.qpos[self._leg_qadr] += rng.uniform(-cfg.reset_joint_noise, cfg.reset_joint_noise, size=12)
+        perturbation = rng.uniform(-cfg.reset_joint_noise, cfg.reset_joint_noise, size=12)
+        if not nominal_start:
+            d.qpos[self._leg_qadr] += perturbation
         mujoco.mj_kinematics(m, d)
-        d.qpos[2] += cfg.reset_sole_clearance - self._lowest_sole_z()
+        d.qpos[2] += (0.0 if nominal_start else cfg.reset_sole_clearance) - self._lowest_sole_z()
         # 5. terrain (only when configured: TERRAIN_DRAWS uniforms, after every older draw), laid ahead of the chassis
         if cfg.terrain_boxes > 0:
             self._place_terrain(rng.random(TERRAIN_DRAWS))
@@ -892,8 +924,9 @@ class TrikeEnv(gym.Env):
         # 6. push (only when configured: 4 uniforms, after the terrain's)
         if cfg.push_prob > 0:
             on, when, size, side = rng.random(4)
-            if on < cfg.push_prob:
-                self._push_dv = (1.0 if side < 0.5 else -1.0) * size * cfg.push_dv_max_mps * self.terrain_scale
+            scale = max(0.0, 2 * self.terrain_scale - 1) if cfg.hold_curriculum else self.terrain_scale
+            if on < cfg.push_prob and (not cfg.hold_curriculum or scale > 0):
+                self._push_dv = (1.0 if side < 0.5 else -1.0) * size * cfg.push_dv_max_mps * scale
                 self._push_start = int(round((cfg.push_window_s[0] + when * (cfg.push_window_s[1] -
                                                                            cfg.push_window_s[0])) / self.physics_dt))
                 self._push_end = self._push_start + max(1, int(round(cfg.push_duration_s / self.physics_dt)))
@@ -919,7 +952,7 @@ class TrikeEnv(gym.Env):
         # state placed in step 4 is kept) and the derived quantities of the state recomputed
         if cfg.mass_scale_whole_range is not None or cfg.payload_kg_range is not None:
             u_whole, u_pay = rng.random(2)
-            if cfg.domain_randomization:
+            if randomize:
                 lo, hi = cfg.mass_scale_whole_range or (1.0, 1.0)
                 whole = lo + (hi - lo) * float(u_whole)
                 lo, hi = cfg.payload_kg_range or (0.0, 0.0)
@@ -975,6 +1008,19 @@ class TrikeEnv(gym.Env):
         inv_c2, sat_limit, touch_adr, thr = self._inv_cont2, self._sat_limit, self._touch_adr, cfg.contact_threshold_n
         n_db, dt_phys, t_air, t_cap = self._debounce_steps, self.physics_dt, cfg.air_time_target_s, cfg.air_time_cap_s
         push = self._push_start >= 0
+        # Score only sustained stops. Anchoring afresh after each stop avoids charging distance walked.
+        hold_load = None
+        if self._hold_rewards:
+            if self.command_speed or (self._steer and (self._cmd_exec["desired_speed"] or
+                                                       np.any(self._cmd_exec["physical"]))):
+                self._hold_steps = 0
+                self._hold_xy = None
+            else:
+                if self._hold_steps * self.dt >= 0.5:
+                    if self._hold_xy is None:
+                        self._hold_xy = xy0
+                    hold_load = np.zeros(4)
+                self._hold_steps += 1
         expression = self._expression
         if expression is not None:
             gesture = expression.command(self.dt, self.command_speed, self._cmd_exec["physical"][2])
@@ -995,7 +1041,10 @@ class TrikeEnv(gym.Env):
                 heat_vec += tau * tau * inv_c2
             saturated += int(np.count_nonzero(np.abs(tau) >= sat_limit))
             # debounced contact: a touchdown ends a lift; a break shorter than the debounce time stays in the stance
-            raw = d.sensordata[touch_adr] > thr
+            foot_load = d.sensordata[touch_adr]
+            if hold_load is not None:
+                hold_load += foot_load
+            raw = foot_load > thr
             prev = self._unloaded
             down_now = raw & self._lifted
             if down_now.any():
@@ -1055,6 +1104,13 @@ class TrikeEnv(gym.Env):
                     vel6[3:] += np.cross(vel6[:3], d.contact.pos[:d.ncon][hit].mean(axis=0) - d.geom_xpos[g])
             slip += float(vel6[3] ** 2 + vel6[4] ** 2)
 
+        # Reward-only physics. These values never enter the policy observation.
+        share, drift, spin_sq = None, 0.0, 0.0
+        if hold_load is not None:
+            weight = float(m.body_mass.sum() * -m.opt.gravity[2])
+            share = float(hold_load.min()) / (cfg.frame_skip * weight)
+            drift = float(np.linalg.norm(xy1 - self._hold_xy))
+            spin_sq = float(d.qvel[3:6] @ d.qvel[3:6])
         executed = self._cmd_exec  # the command this step ran under (steering modes)
         v_cmd_executed = self.command_speed
         terms = reward_terms(cfg, v_fwd=v_fwd, v_cmd=self.command_speed, v_lat=v_lat, yaw_rate=yaw_rate,
@@ -1064,6 +1120,7 @@ class TrikeEnv(gym.Env):
                              heat_index=heat_index, saturated_fraction=saturated_fraction, air_time_gain=air_gain,
                              air_time_shortfall=air_short, v_lat_slow=self._v_lat_slow,
                              heat_peak_excess=heat_peak_excess,
+                             hold_load_share=share, hold_drift_m=drift, hold_spin_sq=spin_sq,
                              yaw_rate_cmd=float(self._cmd_exec["physical"][2]) if self._steer else None,
                              yaw_err_slow=self._yaw_err_slow if self._steer else None)
 

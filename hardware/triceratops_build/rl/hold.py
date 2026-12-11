@@ -8,17 +8,20 @@ import numpy as np
 from .trike_env import MODELS, TrikeEnv, TrikeEnvConfig
 
 
-def hold_env(seconds=30.0, *, randomized=False):
+def hold_env(seconds=30.0, *, randomized=False, residuals=False):
     """Use the same mass, stance gains and accessory trim as the optional gesture trials."""
     cfg = TrikeEnvConfig(
         model_path=str(MODELS["trike60_C_closed_capsule_fore128"]),
         expression_mode="neutral",
         command_zero_prob=1.0,
+        push_prob=0.0,  # only the evaluator applies external forces
         episode_seconds=seconds,
         obs_ankle_angles=False,
         obs_privileged_lin_vel=False,
         obs_foot_loads=False,
     )
+    if residuals:
+        cfg = cfg.replace(action_scale_roll=0.03, action_scale_pitch=0.06, action_scale_flexion=0.06)
     if not randomized:
         cfg = cfg.replace(
             domain_randomization=False,
@@ -69,13 +72,13 @@ class BasicHold:
         x, y, z = np.mean(self._window, axis=0)
         return degrees(atan2(np.hypot(x, y), -z)) < 2.0
 
-    def step(self):
-        """Advance one 50 Hz control tick, returning the usual Gymnasium tuple."""
+    def step(self, action=None):
+        """Advance one 50 Hz control tick with zero residuals unless supplied."""
         if not self.active:
             raise RuntimeError("Start a fresh hold with enter()")
         if self.env.command_speed != 0:
             raise ValueError("Hold requires a stationary episode")
-        obs, reward, terminated, truncated, info = self.env.step(self._action)
+        obs, reward, terminated, truncated, info = self.env.step(self._action if action is None else action)
         self.active = not (terminated or truncated)
         self.settled = not terminated and self._quiet(obs)
         info["hold_settled"] = self.settled
