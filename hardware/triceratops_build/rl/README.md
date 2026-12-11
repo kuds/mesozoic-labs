@@ -5,6 +5,11 @@ stable-baselines3 PPO. **Status: built and tested locally on short runs only. No
 nothing here shows that the robot walks.** The reward weights, action scales and filter are untuned starting
 points. Colab itself is untested; the first Colab run is a one-hour pipeline test (decision D16), not training.
 
+For a stationary simulation with the revised 15.5 kg fore128 candidate, run the
+[basic hold](../validation60/HOLD.md) first. It needs no checkpoint. The separate
+[gesture experiment](../validation60/IDLE.md) uses the same model with optional head and tail movement.
+Existing runs keep their original model and settings.
+
 ## Files
 
 | File | What it is |

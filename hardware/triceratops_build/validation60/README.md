@@ -8,6 +8,10 @@ then a slow walk and gentle turns. Test the brisk walk and trot under restraint 
 loads. **Keep running disabled on hardware.** There is too little torque margin and too much uncertainty about
 landing loads, motor inertia and cooling.
 
+Start with the [basic powered hold](HOLD.md). It parks all seven expressive joints and tests the
+same stance under quiet conditions and short pushes. The [optional gesture trial](IDLE.md) compares
+head and tail movement with that neutral baseline before adding gestures to a walking policy.
+
 The [expressive motion study](EXPRESSION.md) adds scripted head, jaw, eyelid and tail motion, a gentler arc
 and a 0.168 m/s four-beat walk. It also evaluates [camera placement](VISIBILITY.md) and finish mass.
 
@@ -71,8 +75,8 @@ chassis origin, 288.6 mm above the floor. The front pair bore 53.3% and the ligh
 ±0.5° flexion calibration error reduced the lightest share to 17.5%, versus under 0.4% in the original stiff
 model. A matched original layout with softer controls reached 17.3%. Lower hold stiffness is important.
 With leg torque removed, the chassis dropped **90.7 mm** in two seconds even with simulated damping and
-joint stops. See the [20 standing checks](support.csv). Rising from the floor, self-righting and recovery from
-external pushes remain untested.
+joint stops. See the [20 standing checks](support.csv). The [hold trials](HOLD.md) add short chassis pushes.
+Rising from the floor and self-righting remain untested.
 
 **Walking.** All 19 nominal brisk strides kept at least three feet above 5 N during the steady interval. The left
 hind knee reached its 18.9 N·m joint clamp 1.31 s into startup. Peak sole load reached 412 N across the full

@@ -4,6 +4,10 @@ The working folder for the four-legged Triceratops demo robot, started 18 Nov 20
 then a walking controller in simulation, then a one-foreleg bench plan. **Nothing here is built, bought, quoted or
 measured.** Simulation results are labelled as simulation; targets and estimates are labelled as such.
 
+For the 60 cm candidate, start with the [powered hold](validation60/HOLD.md) and the
+[build and motion review](validation60/README.md). These experiments keep the registered models intact.
+The [optional gesture trial](validation60/IDLE.md) uses the same standing controller.
+
 - **The robot (targets), decided 18 Nov 2026:** 60 cm to the top of the frill, 1.2 m long, about 12 kg, the T. rex's
   drive types (10 × X4 + 2 × X6) on a 48 V (12S) bus, walking at about 0.25-0.27 m/s (0.6 mph), with a full
   expressive head and tail; budget $20k landed, all-in (decisions D2, D12-D14; `budget/SIZE_BUDGET_OPTIONS.md`). The
