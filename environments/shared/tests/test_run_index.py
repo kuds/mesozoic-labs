@@ -530,6 +530,14 @@ def test_a_run_holding_only_retired_stage_folders_is_still_a_run(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------- states
+def _stage_media(stage_dir: Path) -> None:
+    """One figure and one replay video in *stage_dir*, as the notebook's judgement draws them."""
+    from environments.shared.reporting import stage_layout
+
+    (stage_layout.figures_dir(stage_dir, create=True) / "training_curves.png").write_bytes(b"png")
+    (stage_layout.replays_dir(stage_dir, create=True) / "x_selected.mp4").write_bytes(b"mp4")
+
+
 def _state_run(state: str, logs: Path) -> tuple[Path, str]:
     """A run in *state*, and the layout it is in."""
     model_id = COMPSOGNATHUS_LONGIPES_ROBOT if state in ("complete", "empty") else BRACHIOSAURUS_ALTITHORAX
@@ -562,10 +570,11 @@ def _state_run(state: str, logs: Path) -> tuple[Path, str]:
         (run_dir / "artifact_manifest.json").write_text("{not json", encoding="utf-8")
         return run_dir, "NN_<stage_id>"
     if state == "judged_no_bundle":
-        # The stage<N>/ layout of 2026-08.
+        # The stage<N>/ layout of 2026-08, with the figure and replay its judgement drew (run_index.stage_media_gaps).
         run_dir = _run(logs, model_id)
         _provenance(run_dir, model_id)
         _verdict(run_dir / "stage1", model_id, 1, passed=True)
+        _stage_media(run_dir / "stage1")
         return run_dir, "stage<N>"
     if state == "post_training_cut":
         run_dir = _run(logs, model_id)

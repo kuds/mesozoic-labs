@@ -371,6 +371,38 @@ def _forward_worker_log(text: str, *, failed: bool) -> list[str]:
     return lines
 
 
+#: How long a stalled worker gets to write its stack (replay_worker._guard_child registers SIGUSR1) before the kill.
+_STACK_DUMP_WAIT_S = 2.0
+
+
+def _dump_worker_stack(child: "subprocess.Popen[Any]", *, posix: bool) -> None:
+    """Ask a worker taken for hung to write its Python stack into its log, then give it a moment; POSIX only."""
+    if not posix or not hasattr(signal, "SIGUSR1"):
+        return
+    try:
+        os.kill(child.pid, signal.SIGUSR1)
+    except OSError:
+        return
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        child.wait(timeout=_STACK_DUMP_WAIT_S)
+
+
+def _log_tail(lines: list[str]) -> list[str]:
+    """The worker log's last lines to print, from the start of its last stack dump when it holds one."""
+    headers = [index for index, line in enumerate(lines) if "(most recent call first)" in line]
+    start = len(lines) - _LOG_TAIL_LINES
+    if headers:
+        first = headers[-1]
+        while first > 0 and (
+            "(most recent call first)" in lines[first - 1]
+            or lines[first - 1].startswith("  File ")
+            or lines[first - 1].strip() == "<no Python frame>"
+        ):
+            first -= 1
+        start = min(start, first)
+    return lines[max(0, start) :]
+
+
 def _kill_worker(child: "subprocess.Popen[Any]", *, posix: bool) -> None:
     """Kill the worker's whole session: mediapy's ffmpeg encoder is the worker's own child."""
     if posix:
@@ -488,6 +520,7 @@ def run_replay_worker(request: Mapping[str, Any], *, replays_out: "str | Path", 
         ):
             try:
                 if _watch_worker(child, heartbeat_path, timeout_s=timeout_s) == "stalled":
+                    _dump_worker_stack(child, posix=posix)
                     _kill_worker(child, posix=posix)
                     child.wait()
                     outcome["status"] = "timeout"
@@ -548,7 +581,7 @@ def run_replay_worker(request: Mapping[str, Any], *, replays_out: "str | Path", 
         failed = outcome["status"] not in ("done", "warned")
         lines = _forward_worker_log(log_text, failed=failed)
         if failed:
-            tail = "\n".join(lines[-_LOG_TAIL_LINES:]) or "(the worker wrote nothing)"
+            tail = "\n".join(_log_tail(lines)) or "(the worker wrote nothing)"
             logger.warning(
                 "The replay worker for %s did not finish (%s): %s. Replays kept: %s. Last worker output:\n%s",
                 request.get("stage_dir"),

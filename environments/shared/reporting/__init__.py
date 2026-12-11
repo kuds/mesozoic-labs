@@ -85,6 +85,7 @@ from .runs_summary import (
     write_runs_summary,
 )
 from .stage_artifacts import (
+    StageConfigMismatchError,
     build_stage_results_from_eval_data,
     evaluate_stage_checkpoints,
     generate_stage_artifacts,
@@ -99,6 +100,7 @@ __all__ = [
     "OFFLINE_JUDGEMENTS_PATH",
     "OFFLINE_JUDGEMENT_COLUMNS",
     "OfflineJudgementError",
+    "StageConfigMismatchError",
     "build_result_summary",
     "build_results_csv_rows",
     "build_stage_results_from_eval_data",

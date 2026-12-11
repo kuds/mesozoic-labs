@@ -321,8 +321,86 @@ class TestRepair:
         assert "not regenerated" not in printed
         assert "Regenerated the media of hold. Publish the run now: set PUBLISH_RUN = True" in printed
 
+    @pytest.mark.parametrize("outcome", ["crashed", "timeout"])
+    def test_media_that_did_not_finish_again_are_not_sent_to_the_publish_cell(
+        self, tmp_path, monkeypatch, capsys, outcome
+    ):
+        """Publishing a run whose target passed seals it complete: never advised while its replays are missing."""
+        from environments.shared import reporting
+
+        calls: list[dict[str, Any]] = []
+
+        def regenerate(species_cfg, stage_config, stage, algorithm, stage_dir, seed, **kwargs):
+            calls.append(kwargs)
+            status = media_runtime.MediaStatus(stage_dir)
+            status.finish("replays", status.start("replays", mode="process"), outcome, detail="the renderer died")
+            return media_runtime.read_media_status(stage_dir)
+
+        monkeypatch.setattr(reporting, "regenerate_stage_media", regenerate)
+        run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        hold = run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1)
+        (stage_layout.figures_dir(hold, create=True) / "training_curves.png").write_bytes(b"png")
+        exec(compile(_repair_cell(), "sb3_repair", "exec"), _repair_namespace(run_dir, "hold", configs))
+        printed = capsys.readouterr().out
+        assert [(call["figures"], call["replays"]) for call in calls] == [(False, True)]
+        assert f"WARNING: hold: the replays step ended {outcome}: the renderer died" in printed
+        assert (
+            "WARNING: the replays of hold did not finish again (above). When the renderer stalled, crashed or raised, "
+            "run this cell again on a runtime whose setup render check passes"
+        ) in printed
+        assert "Publish the run only once the media above are drawn, or to give them up for good" in printed
+        assert "Publish the run now" not in printed and "Regenerated" not in printed
+        assert "matplotlib" not in printed
+
+    def test_figures_that_fail_again_are_not_sent_to_another_runtime(self, tmp_path, monkeypatch, capsys):
+        """The figures are drawn with matplotlib: a figure group that raises raises on any runtime, so the cell names
+        no runtime switch for it, and leaves publishing (which gives the figures up) to the user."""
+        from environments.shared import reporting
+
+        def regenerate(species_cfg, stage_config, stage, algorithm, stage_dir, seed, **kwargs):
+            status = media_runtime.MediaStatus(stage_dir)
+            status.finish("figures", status.start("figures"), "failed", failed=["gate_progress"])
+            return media_runtime.read_media_status(stage_dir)
+
+        monkeypatch.setattr(reporting, "regenerate_stage_media", regenerate)
+        run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        hold = run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1)
+        (stage_layout.replays_dir(hold, create=True) / "x_selected.mp4").write_bytes(b"mp4")
+        exec(compile(_repair_cell(), "sb3_repair", "exec"), _repair_namespace(run_dir, "hold", configs))
+        printed = capsys.readouterr().out
+        assert "WARNING: hold: the figures step ended failed: gate_progress" in printed
+        assert (
+            "WARNING: figures of hold failed again (the traceback is above). Figures are drawn with matplotlib, not "
+            "the renderer, so this cell fails the same way on any runtime until that cause is fixed."
+        ) in printed
+        assert "Publish the run only once the media above are drawn, or to give them up for good" in printed
+        assert "render check" not in printed and "GPU" not in printed
+        assert "Publish the run now" not in printed and "Regenerated" not in printed
+
+    def test_replays_and_figures_that_both_fail_again_each_get_their_remedy(self, tmp_path, monkeypatch, capsys):
+        from environments.shared import reporting
+
+        def regenerate(species_cfg, stage_config, stage, algorithm, stage_dir, seed, **kwargs):
+            status = media_runtime.MediaStatus(stage_dir)
+            status.finish("figures", status.start("figures"), "failed", failed=["gate_progress"])
+            status.finish("replays", status.start("replays", mode="process"), "timeout", detail="no frame rendered")
+            return media_runtime.read_media_status(stage_dir)
+
+        monkeypatch.setattr(reporting, "regenerate_stage_media", regenerate)
+        run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        exec(compile(_repair_cell(), "sb3_repair", "exec"), _repair_namespace(run_dir, "hold", configs))
+        printed = capsys.readouterr().out
+        assert "WARNING: the replays of hold did not finish again (above)." in printed
+        assert "WARNING: figures of hold failed again (the traceback is above)." in printed
+        assert printed.count("Publish the run only once the media above are drawn") == 1
+        assert "Publish the run now" not in printed
+
     def test_a_node_judged_on_another_task_is_said_and_the_rest_go_on(self, tmp_path, monkeypatch, capsys):
         from environments.shared import reporting
+        from environments.shared.reporting import StageConfigMismatchError
 
         calls = _stub_regenerate(monkeypatch)
         stub = reporting.regenerate_stage_media
@@ -331,7 +409,7 @@ class TestRepair:
 
         def regenerate(species_cfg, stage_config, stage, *args, **kwargs):
             if stage == 1:
-                raise ValueError("its verdict was judged on another stage than this checkout configures")
+                raise StageConfigMismatchError("its verdict was judged on another stage than this checkout configures")
             return stub(species_cfg, stage_config, stage, *args, **kwargs)
 
         monkeypatch.setattr(reporting, "regenerate_stage_media", regenerate)
@@ -339,7 +417,89 @@ class TestRepair:
         printed = capsys.readouterr().out
         assert [call["stage"] for call in calls] == [2]
         assert "WARNING: hold: not regenerated: its verdict was judged on another stage" in printed
-        assert "Regenerated the media of locomote." in printed
+        # Hold's media can still be drawn at its training commit: publishing now would give them up, so it is not
+        # advised.
+        assert (
+            "WARNING: hold was not regenerated (above): draw its media first at the commit its stage was trained at."
+        ) in printed
+        assert (
+            "Regenerated the media of locomote. Publish the run only once the media above are drawn, or to give them "
+            "up for good"
+        ) in printed
+        assert "Publish the run now" not in printed and "render check" not in printed
+
+    def test_a_refusal_for_another_cause_is_fixed_here_not_at_the_training_commit(self, tmp_path, monkeypatch, capsys):
+        """Only a verdict judged on another task or gate is drawn at the stage's training commit; any other refusal (a
+        mistyped replay variable, here) names a cause this session fixes."""
+        from environments.shared import reporting
+
+        def regenerate(*args, **kwargs):
+            # regenerate_stage_media reads the replay settings before it writes anything, as here.
+            media_runtime.resolve_replay_settings(None, None)
+            raise AssertionError("a mistyped MESOZOIC_REPLAY_TIMEOUT_S is refused")
+
+        monkeypatch.setattr(reporting, "regenerate_stage_media", regenerate)
+        monkeypatch.setenv("MESOZOIC_REPLAY_ISOLATION", "process")
+        monkeypatch.setenv("MESOZOIC_REPLAY_TIMEOUT_S", "10m")
+        run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        exec(compile(_repair_cell(), "sb3_repair", "exec"), _repair_namespace(run_dir, "hold", configs))
+        printed = capsys.readouterr().out
+        assert "WARNING: hold: not regenerated: MESOZOIC_REPLAY_TIMEOUT_S" in printed
+        assert (
+            "WARNING: hold was not regenerated (above): fix the cause its warning names, then run this cell again."
+        ) in printed
+        assert "Publish the run only once the media above are drawn" in printed
+        assert "trained at" not in printed and "Publish the run now" not in printed
+
+    def test_the_cell_runs_on_the_library_of_2026_12_10_which_had_no_mismatch_error(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The cell's advice can name a stage's training commit as REPO_REF; the first library with this cell raised
+        every refusal as a plain ValueError, which the cell then says as one to fix here."""
+        from environments.shared import reporting
+
+        monkeypatch.delattr(reporting, "StageConfigMismatchError")
+
+        def regenerate(*args, **kwargs):
+            raise ValueError("its verdict was judged on another stage than this checkout configures")
+
+        monkeypatch.setattr(reporting, "regenerate_stage_media", regenerate)
+        run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        exec(compile(_repair_cell(), "sb3_repair", "exec"), _repair_namespace(run_dir, "hold", configs))
+        printed = capsys.readouterr().out
+        assert "WARNING: hold: not regenerated: its verdict was judged on another stage" in printed
+        assert "fix the cause its warning names, then run this cell again" in printed
+        assert "Publish the run now" not in printed
+
+    def test_figures_that_fail_before_the_replays_are_refused_for_another_plant_are_not_published_as_drawn(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A plant refusal leaves the replays to no one, but figures that failed are still the figures' to fix."""
+        from environments.shared import reporting
+        from environments.shared.plant_contract import PlantCompatibilityError
+
+        def regenerate(species_cfg, stage_config, stage, algorithm, stage_dir, seed, **kwargs):
+            status = media_runtime.MediaStatus(stage_dir)
+            status.finish("figures", status.start("figures"), "failed", failed=["graphs"])
+            status.finish("replays", status.start("replays"), "failed", detail="plant incompatible: another plant")
+            raise PlantCompatibilityError("the checkpoint was created for another plant of the model")
+
+        monkeypatch.setattr(reporting, "regenerate_stage_media", regenerate)
+        run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        namespace = _repair_namespace(run_dir, "hold", configs)
+        exec(compile(_repair_cell(), "sb3_repair", "exec"), namespace)
+        printed = capsys.readouterr().out
+        assert "WARNING: hold: replays refused: the checkpoint was created for another plant" in printed
+        assert "WARNING: hold: the figures step ended failed: graphs" in printed
+        assert "WARNING: figures of hold failed again (the traceback is above)." in printed
+        # The replays' own record line is not repeated beside the refusal, and no runtime is advised for them.
+        assert "the replays step ended failed" not in printed and "render check" not in printed
+        assert "Publish the run only once the media above are drawn" in printed
+        assert "Publish the run now" not in printed and "Regenerated" not in printed
+        assert namespace["shown"] == []
 
     def test_a_run_published_under_another_target_is_refused_before_anything_is_written(self, tmp_path, monkeypatch):
         calls = _stub_regenerate(monkeypatch)
@@ -379,6 +539,11 @@ def _render_check() -> ast.Module:
         if isinstance(node, ast.If) and ast.unparse(node.test) == "IN_COLAB and 'MUJOCO_GL' in os.environ"
     ]
     return ast.fix_missing_locations(ast.Module(body=[check], type_ignores=[]))
+
+
+def _choice_namespace(*, imported: tuple[str, ...] = ()) -> dict[str, Any]:
+    """The renderer choice's globals: a ``sys`` whose modules are *imported* only (this test process imports MuJoCo)."""
+    return {"os": os, "sys": types.SimpleNamespace(executable=sys.executable, modules=dict.fromkeys(imported))}
 
 
 def _check_namespace(*, has_gpu: bool = False, imported: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -461,7 +626,7 @@ class TestSetupRenderer:
 
     def test_a_gpu_runtime_renders_with_egl(self, runtime, capsys):
         runtime["gpu"] = "GPU 0: NVIDIA L4 (UUID: GPU-0)\n"
-        namespace = {"os": os}
+        namespace = _choice_namespace()
         exec(compile(_renderer_choice(), "sb3_setup", "exec"), namespace)
         assert namespace["HAS_GPU"] is True
         assert os.environ["MUJOCO_GL"] == "egl" and "PYOPENGL_PLATFORM" not in os.environ
@@ -471,7 +636,7 @@ class TestSetupRenderer:
     @pytest.mark.parametrize("installed", [False, True], ids=["osmesa_missing", "osmesa_installed"])
     def test_a_runtime_without_a_gpu_renders_with_osmesa_and_says_so(self, runtime, capsys, installed):
         runtime["osmesa"] = "libOSMesa.so.8" if installed else None
-        namespace = {"os": os}
+        namespace = _choice_namespace()
         exec(compile(_renderer_choice(), "sb3_setup", "exec"), namespace)
         assert namespace["HAS_GPU"] is False
         assert os.environ["MUJOCO_GL"] == "osmesa" and os.environ["PYOPENGL_PLATFORM"] == "osmesa"
@@ -487,7 +652,7 @@ class TestSetupRenderer:
         # mujoco does not import with MUJOCO_GL=osmesa and no library (PyOpenGL logs the failed load and returns
         # None); EGL imports, and may render through Mesa.
         runtime["apt_installs"] = False
-        namespace = {"os": os}
+        namespace = _choice_namespace()
         exec(compile(_renderer_choice(), "sb3_setup", "exec"), namespace)
         assert namespace["HAS_GPU"] is False
         assert os.environ["MUJOCO_GL"] == "egl" and "PYOPENGL_PLATFORM" not in os.environ
@@ -496,16 +661,41 @@ class TestSetupRenderer:
 
     def test_an_nvidia_smi_that_lists_no_gpu_is_no_gpu(self, runtime):
         runtime["gpu"] = "No devices were found\n"
-        namespace = {"os": os}
+        namespace = _choice_namespace()
         exec(compile(_renderer_choice(), "sb3_setup", "exec"), namespace)
         assert namespace["HAS_GPU"] is False and os.environ["MUJOCO_GL"] == "osmesa"
 
     def test_an_nvidia_smi_that_fails_is_no_gpu_whatever_it_prints(self, runtime):
         # A driver that cannot reach its GPU exits non-zero; its output can still name the GPU.
         runtime["gpu"], runtime["gpu_rc"] = "GPU 0: NVIDIA L4 (UUID: GPU-0)\nUnable to determine the device handle\n", 9
-        namespace = {"os": os}
+        namespace = _choice_namespace()
         exec(compile(_renderer_choice(), "sb3_setup", "exec"), namespace)
         assert namespace["HAS_GPU"] is False and os.environ["MUJOCO_GL"] == "osmesa"
+
+    def test_a_gpu_runtime_drops_an_osmesa_platform_left_from_before(self, runtime, monkeypatch):
+        # EGL with PYOPENGL_PLATFORM=osmesa imports MuJoCo without its Renderer.
+        monkeypatch.setenv("PYOPENGL_PLATFORM", "osmesa")
+        runtime["gpu"] = "GPU 0: NVIDIA L4 (UUID: GPU-0)\n"
+        exec(compile(_renderer_choice(), "sb3_setup", "exec"), _choice_namespace())
+        assert os.environ["MUJOCO_GL"] == "egl" and "PYOPENGL_PLATFORM" not in os.environ
+
+    @pytest.mark.parametrize("gpu", ["GPU 0: NVIDIA L4 (UUID: GPU-0)\n", None], ids=["gpu", "no_gpu"])
+    def test_a_rerun_after_mujoco_is_imported_keeps_the_renderer_the_session_chose(
+        self, runtime, monkeypatch, capsys, gpu
+    ):
+        # The render check switched this session to OSMesa (EGL did not render) and MuJoCo was imported since: the
+        # replays' children must keep rendering as this process does.
+        monkeypatch.setenv("MUJOCO_GL", "osmesa")
+        monkeypatch.setenv("PYOPENGL_PLATFORM", "osmesa")
+        runtime["gpu"] = gpu
+        namespace = _choice_namespace(imported=("mujoco",))
+        exec(compile(_renderer_choice(), "sb3_setup", "exec"), namespace)
+        assert namespace["HAS_GPU"] is (gpu is not None)
+        assert os.environ["MUJOCO_GL"] == "osmesa" and os.environ["PYOPENGL_PLATFORM"] == "osmesa"
+        assert not [command for command in runtime["commands"] if command[0] == "apt-get"]
+        printed = capsys.readouterr().out
+        assert "MuJoCo is already imported in this session with MUJOCO_GL=osmesa; keeping it" in printed
+        assert "WARNING" not in printed
 
     @pytest.mark.parametrize(
         ("returncode", "stderr", "expected"),
@@ -603,6 +793,48 @@ class TestSetupRenderer:
         monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: pytest.fail("ran the render check locally"))
         exec(compile(_render_check(), "sb3_setup_check", "exec"), {"os": os, "sys": sys, "IN_COLAB": False})
         assert capsys.readouterr().out == ""
+
+    def test_the_probe_prints_a_render_error_on_one_line(self, tmp_path):
+        # PyOpenGL's EGLError spans several lines; the cell reads the probe's last stderr line.
+        fake = tmp_path / "fake_mujoco"
+        (fake / "mujoco").mkdir(parents=True)
+        (fake / "mujoco" / "__init__.py").write_text(
+            "class _Model:\n"
+            "    pass\n"
+            "class MjModel:\n"
+            "    @staticmethod\n"
+            "    def from_xml_string(xml):\n"
+            "        return _Model()\n"
+            "def MjData(model):\n"
+            "    return None\n"
+            "def mj_forward(model, data):\n"
+            "    pass\n"
+            "class EGLError(Exception):\n"
+            "    pass\n"
+            "class _Context:\n"
+            "    def __del__(self):\n"
+            "        print('AttributeError: a destructor speaking last', file=__import__('sys').stderr)\n"
+            "def Renderer(model, width, height):\n"
+            "    context = _Context()\n"
+            "    raise EGLError(\"EGLError(\\n\\terr = EGL_BAD_ACCESS,\\n\\tbaseOperation = 'eglMakeCurrent'\\n)\")\n",
+            encoding="utf-8",
+        )
+        namespace: dict[str, Any] = {}
+        (check,) = _render_check().body
+        assert isinstance(check, ast.If)
+        probe = next(node for node in check.body if isinstance(node, ast.Assign))
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[probe], type_ignores=[])), "probe", "exec"), namespace)
+        result = subprocess.run(
+            [sys.executable, "-c", namespace["_RENDER_PROBE"]],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+            env={**os.environ, "PYTHONPATH": str(fake)},
+        )
+        assert result.returncode == 1 and result.stdout.strip() == "mujoco imported"
+        last = result.stderr.strip().splitlines()[-1]
+        assert last == "EGLError: EGLError( err = EGL_BAD_ACCESS, baseOperation = 'eglMakeCurrent' )", result.stderr
 
     @pytest.mark.skipif(not os.environ.get("MUJOCO_GL"), reason="renders only where a headless backend is set up")
     def test_the_render_check_renders_here(self):

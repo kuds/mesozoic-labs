@@ -42,7 +42,13 @@ import pytest
 
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantCompatibilityError
-from environments.shared.reporting import media_runtime, missing_stage_media, regenerate_stage_media, stage_layout
+from environments.shared.reporting import (
+    StageConfigMismatchError,
+    media_runtime,
+    missing_stage_media,
+    regenerate_stage_media,
+    stage_layout,
+)
 from environments.shared.reporting.media_runtime import (
     MEDIA_STATUS_FILENAME,
     MEDIA_STATUS_SCHEMA,
@@ -97,6 +103,12 @@ FAKE_WORKER = textwrap.dedent(
 
 
     def main():
+        # As the real worker's guard does: a stack dump on the parent's SIGUSR1 before it kills a hung child.
+        import faulthandler
+        import signal
+
+        if hasattr(signal, "SIGUSR1"):
+            faulthandler.register(signal.SIGUSR1, all_threads=True)
         request = pickle.loads(Path(sys.argv[1]).read_bytes())
         out = Path(request["output_dir"])
         mode = os.environ.get("FAKE_REPLAY_WORKER_MODE", "done")
@@ -302,6 +314,26 @@ class TestReplayWorker:
         while _alive(pid) and time.monotonic() < deadline:
             time.sleep(0.1)
         assert not _alive(pid), "the encoder a hung worker started is killed with it (its process group)"
+
+    @pytest.mark.skipif(not hasattr(signal, "SIGUSR1"), reason="the stack is asked for with SIGUSR1 (POSIX)")
+    def test_a_hung_child_is_asked_for_its_stack_before_the_kill(self, tmp_path, fake_worker, caplog, monkeypatch):
+        fake_worker("stall")
+        monkeypatch.setenv("FAKE_REPLAY_WORKER_BEATS", "1")
+        out = tmp_path / "replays"
+        out.mkdir()
+        with caplog.at_level(logging.WARNING, logger=media_runtime.__name__):
+            outcome = run_replay_worker(_request(tmp_path / "stage"), replays_out=out, timeout_s=1.5)
+        assert outcome["status"] == "timeout" and outcome["signal"] == "SIGKILL"
+        (warning,) = [record.getMessage() for record in caplog.records if "did not finish" in record.getMessage()]
+        assert "(most recent call first)" in warning and 'File "' in warning, "where it hung, in the printed log"
+
+    def test_the_printed_log_keeps_a_whole_stack_dump(self):
+        lines = [f"INFO worker: line {index}" for index in range(100)]
+        dump = ["Thread 0x0001 (most recent call first):"] + [f'  File "m.py", line {i} in f{i}' for i in range(60)]
+        dump += ["Current thread 0x0002 (most recent call first):", '  File "w.py", line 1 in main']
+        tail = media_runtime._log_tail(lines + dump)
+        assert tail[-len(dump) :] == dump and len(tail) >= len(dump), "the whole dump, from its first thread"
+        assert media_runtime._log_tail(lines) == lines[-media_runtime._LOG_TAIL_LINES :]
 
     def test_a_slow_child_that_keeps_rendering_is_never_stopped(self, tmp_path, fake_worker):
         """Software rendering of a heavy model takes hours: only a child without progress is taken for hung."""
@@ -924,6 +956,33 @@ class TestWorkerGuards:
         # faulthandler's dump of where it hung, into the log the parent keeps.
         assert "Timeout (0:00:01.500000)!" in child.stderr and "_hang" in child.stderr
 
+    @pytest.mark.skipif(not hasattr(signal, "SIGUSR1"), reason="the stack is asked for with SIGUSR1 (POSIX)")
+    def test_a_worker_taken_for_hung_writes_where_it_hung_before_the_kill(self, tmp_path, hanging):
+        request = self._request_file(tmp_path, parent_pid=os.getpid(), timeout_s=600.0)
+        log_path = tmp_path / "worker.log"
+        with (
+            log_path.open("w") as log,
+            subprocess.Popen(
+                [sys.executable, "-m", "hanging_replay_worker", str(request)],
+                env=hanging["env"],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            ) as child,
+        ):
+            try:
+                deadline = time.monotonic() + 120
+                while not hanging["pid_file"].exists() and time.monotonic() < deadline:
+                    assert child.poll() is None, log_path.read_text()
+                    time.sleep(0.1)
+                media_runtime._dump_worker_stack(child, posix=True)
+                assert child.poll() is None, "asked for its stack, it lives on until the kill"
+            finally:
+                media_runtime._kill_worker(child, posix=True)
+                child.wait()
+        text = log_path.read_text()
+        assert "(most recent call first)" in text and "in _hang" in text, text
+
     @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the parent-death signal is Linux's prctl")
     def test_a_worker_dies_with_its_parent(self, tmp_path, hanging):
         """A notebook kernel restarted (or killed) mid-replay: its worker, in a session of its own, dies with it."""
@@ -1077,10 +1136,12 @@ class TestRegenerateStageMedia:
         assert verdict is not None and verdict["task_sha256"] == task
         media_status = (stage_dir / MEDIA_STATUS_FILENAME).read_bytes()
         edited = {**STAGE_CONFIG, "env_kwargs": {"sim_dt": 0.02}}
-        with pytest.raises(ValueError, match=r"judged on another stage than this checkout configures \(task_sha256"):
+        with pytest.raises(
+            StageConfigMismatchError, match=r"judged on another stage than this checkout configures \(task_sha256"
+        ):
             regenerate_stage_media(_mock_species(), edited, 1, "ppo", stage_dir, 42, replay_isolation="inline")
         regated = {**STAGE_CONFIG, "curriculum_kwargs": {"gate_kind": "reward_and_length/v1", "min_avg_reward": 5}}
-        with pytest.raises(ValueError, match="gate_sha256"):
+        with pytest.raises(StageConfigMismatchError, match="gate_sha256"):
             regenerate_stage_media(_mock_species(), regated, 1, "ppo", stage_dir, 42, replay_isolation="inline")
         assert (stage_dir / MEDIA_STATUS_FILENAME).read_bytes() == media_status
 
@@ -1165,6 +1226,107 @@ def test_the_run_index_warns_of_a_media_step_that_did_not_finish(tmp_path, monke
     assert next_line.startswith("Next: the SB3 notebook's publish cell")
     status.finish("replays", {"status": "started"}, "done")
     assert not [line for line in run_index.build_run_index(run_dir)["warnings"] if MEDIA_STATUS_FILENAME in line]
+
+
+def _current_fixture_plant(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fake plant the test runs record is each model's current one (as in test_run_index): no run is stranded."""
+    from environments.shared.reporting import run_index
+
+    from .result_bundle_helpers import _plant_identity
+    from .test_run_index import _committed_entry
+
+    monkeypatch.setattr(
+        run_index,
+        "_committed_plant",
+        lambda model_id: None if model_id is None else _committed_entry(_plant_identity(model_id)),
+    )
+
+
+def test_a_notebook_judged_stage_without_media_or_record_is_sent_to_the_repair_first(tmp_path, monkeypatch):
+    """A stage the notebook judged that holds neither its media nor a media_status.json (judged before the record
+    existed, or cut off between its verdict and its figures) is unfinished: the repair cell redraws it."""
+    from environments.shared.reporting import run_index, stage_layout
+
+    from .test_run_index import _state_run
+
+    _current_fixture_plant(monkeypatch)
+    run_dir, _ = _state_run("judged_no_bundle", tmp_path / "logs")
+    stage_dir = run_dir / "stage1"
+    for path in [*stage_layout.figures_dir(stage_dir).iterdir(), *stage_layout.replays_dir(stage_dir).iterdir()]:
+        path.unlink()
+    index = run_index.build_run_index(run_dir)
+    assert index["summary"]["unfinished_media"] == ["stage1"]
+    (warning,) = [line for line in index["warnings"] if line.startswith("stage1/:")]
+    assert "holds no figures and no replays and no media_status.json" in warning and "REPAIR_MEDIA" in warning
+    (next_line,) = [line for line in run_index.render_run_report(run_dir).splitlines() if line.startswith("Next:")]
+    assert next_line.startswith(
+        "Next: first the SB3 notebook's media repair cell (`REPAIR_MEDIA = True`) for `stage1/`"
+    )
+    # A stage the command-line curriculum judged draws no replays: nothing is said of it.
+    assert run_index.stage_media_gaps(stage_dir, "train_base.train_curriculum/x") == []
+
+
+@pytest.mark.parametrize("closed", ["stranded", "reentry_refused"])
+def test_a_run_no_session_re_enters_is_not_sent_to_the_repair(tmp_path, monkeypatch, closed):
+    from environments.shared.reporting import run_index
+
+    from .test_run_index import BRACHIOSAURUS_ALTITHORAX, _reappear, _state_run, _strand
+
+    _current_fixture_plant(monkeypatch)
+    run_dir, _ = _state_run("judged_no_bundle", tmp_path / "logs")
+    status = MediaStatus(run_dir / "stage1")
+    status.finish("figures", status.start("figures"), "done")
+    status.finish("replays", status.start("replays"), "crashed", detail="the worker died of SIGSEGV")
+    if closed == "stranded":
+        _strand(run_dir, BRACHIOSAURUS_ALTITHORAX)
+    else:
+        _reappear(run_dir)
+    index = run_index.build_run_index(run_dir)
+    assert index["summary"][closed] is not None
+    (warning,) = [line for line in index["warnings"] if MEDIA_STATUS_FILENAME in line]
+    assert "the replays step ended crashed" in warning and run_index.CLOSED_RUN_MEDIA_NOTE in warning
+    assert "REPAIR_MEDIA" not in warning
+    assert not [line for line in run_index.render_run_report(run_dir).splitlines() if line.startswith("Next:")]
+
+
+@pytest.mark.usefixtures("stable_provenance")
+def test_a_run_whose_manifest_cannot_be_read_restores_it_before_any_repair(tmp_path, monkeypatch):
+    from environments.shared.reporting import run_index
+
+    from .test_run_index import _state_run
+
+    _current_fixture_plant(monkeypatch)
+    run_dir, _ = _state_run("bundle_unreadable", tmp_path / "logs")
+    stage_dir = run_dir / "01_hold"
+    status = MediaStatus(stage_dir)
+    status.finish("figures", status.start("figures"), "done")
+    status.finish("replays", status.start("replays"), "timeout", detail="no frame rendered for 600 s")
+    index = run_index.build_run_index(run_dir)
+    assert index["summary"]["state"] == run_index.BUNDLE_UNREADABLE
+    (warning,) = [line for line in index["warnings"] if MEDIA_STATUS_FILENAME in line]
+    assert run_index.UNREADABLE_BUNDLE_MEDIA_NOTE in warning and "REPAIR_MEDIA" not in warning
+
+
+def test_a_stage_an_ancestor_record_stands_for_is_not_sent_to_the_repair(tmp_path, monkeypatch):
+    """The run's own stage directory beside an ancestors/ record is not published, and the repair cell skips it."""
+    from environments.shared.reporting import run_index
+
+    from .result_bundle_helpers import _write_ancestor_record
+    from .test_run_index import BRACHIOSAURUS_ALTITHORAX, _state_run
+
+    _current_fixture_plant(monkeypatch)
+    run_dir, _ = _state_run("judged_no_bundle", tmp_path / "logs")
+    status = MediaStatus(run_dir / "stage1")
+    status.finish("figures", status.start("figures"), "done")
+    status.start("replays", mode="process", timeout_s=600.0)
+    _write_ancestor_record(run_dir, 1, model_id=BRACHIOSAURUS_ALTITHORAX)
+    index = run_index.build_run_index(run_dir)
+    assert [node.get("own_dir") for node in index["summary"]["nodes"]] == ["stage1"]
+    assert index["summary"]["unfinished_media"] == []
+    (warning,) = [line for line in index["warnings"] if MEDIA_STATUS_FILENAME in line]
+    assert run_index.NOT_PUBLISHED_MEDIA_NOTE in warning and "REPAIR_MEDIA" not in warning
+    page = run_index.render_run_report(run_dir)
+    assert "media repair cell (`REPAIR_MEDIA = True`)" not in page
 
 
 @pytest.mark.usefixtures("stable_provenance")

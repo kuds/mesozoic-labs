@@ -30,9 +30,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   however it is named. The cell scans first and then says, without raising,
   that a complete run cannot take the media, so a Run all that left it on
   still reaches section 9's flush; it refuses a run published under another
-  target. The new files are not in the run's bundle until it is written
-  again, so the cell ends by saying to run the publish cell (`PUBLISH_RUN =
-  True`) and then section 9's cell. A run whose target passes while its
+  target, and writes nothing into a run the publish cell would refuse for a
+  verdict it would leave out (a node off the chain, or below the failed one).
+  The new files are not in the run's bundle until it is written again, so
+  the cell ends by saying to run the publish cell (`PUBLISH_RUN = True`) and
+  then section 9's cell; or the chain loop, when a node of the chain is
+  trained and not judged (the publish cell refuses that run). When the media
+  it drew again did not finish again, or a node was refused for another task
+  or gate, it advises publishing only once they are drawn, or to give them
+  up for good, since a run whose target passed is sealed complete when it is
+  published. Replays that stalled, crashed or raised are sent to a runtime
+  whose render check passes. Figures that raised are not, because they are
+  drawn with matplotlib and fail the same way on any runtime. Only the
+  task-or-gate refusal (`StageConfigMismatchError`, a `ValueError`) is sent
+  to the stage's training commit; any other refusal, such as a mistyped
+  `MESOZOIC_REPLAY_TIMEOUT_S`, is fixed in the same session. A node
+  whose checkpoint is of another plant keeps the figures it drew, and the
+  cell says its replays were refused. A run whose target passes while its
   replays fail is sealed complete by the chain loop, so this cannot add them
   there (KNOWN_ISSUES). The function's companion `missing_stage_media` reads
   either stage layout. `test_repair_media_cell.py` runs the cell, then the
@@ -8211,7 +8225,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   child dies with its caller (Linux's parent-death signal), ends itself a
   minute after its last heartbeat's timeout, is the one an out-of-memory kill
   picks, and dumps its Python stack into its log (`worker.log`, printed when
-  the step does not finish) on a native crash or its own deadline. The replays that finished are published;
+  the step does not finish) on a native crash, on its own deadline, and when
+  the caller takes it for hung (SIGUSR1, just before the kill), so a hang
+  says where it hung. The replays that finished are published;
   one cut short never is. A plant mismatch still raises, after the finished
   replays are kept; any other failure in the calling process (a copy, a child
   that cannot start) costs the replays only, as the in-process recorder's
@@ -8229,9 +8245,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exit code. The replays
   step also prints where and on what it renders, and how it ended when it did
   not finish cleanly. The run index gives the file a role (`media_status`)
-  and warns of a step that did not finish; its page's Next line for a judged
-  run without a bundle then names the media repair cell before the publish
-  cell, since a run sealed complete can no longer take its media. In Colab the setup cell no longer
+  and warns of a step that did not finish, and of a stage the notebook
+  judged that holds neither the file nor its figures or replays (judged
+  before the record existed, or cut off before its first media step); its
+  page's Next line for a judged run without a bundle then names the media
+  repair cell before the publish cell, since a run sealed complete can no
+  longer take its media. A run no session re-enters (stranded, or re-entry
+  refused), one whose manifest cannot be read, and a stage directory an
+  `ancestors/` record stands for are not sent to the repair cell. In Colab the setup cell no longer
   sets EGL and writes NVIDIA's vendor file on every runtime: it chooses EGL
   when `nvidia-smi -L` succeeds and lists a GPU, and OSMesa otherwise
   (installing `libosmesa6` when it is missing, and keeping EGL, with which
@@ -8244,8 +8265,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that says a run whose target passes is then sealed complete without its
   replays, and what to do (a new runtime on a GPU runtime, a GPU runtime
   otherwise); when MuJoCo does not even import, it stops. The check prints
-  the render error itself, not the error a half-built context's destructor
-  prints after it. Its last install line no longer claims "EGL rendering
+  the render error itself, on one line, not the error a half-built context's
+  destructor prints after it. A rerun once MuJoCo is imported keeps the
+  renderer the session chose, since the replays' child processes must render
+  as the session does. Its last install line no longer claims "EGL rendering
   enabled". This partly closes two KNOWN_ISSUES entries (the operational
   artifacts entry under Training / RL and the renderer entry under
   Infrastructure), which are updated. The ordering pins in

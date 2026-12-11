@@ -124,11 +124,17 @@ layout, the generation of its stage directories: `NN_<stage_id>` (from
   normalization that a verdict or an ancestor record names and that no longer
   exist (an ancestor's are also looked for in the trunk run beside the run,
   as the reuse rule looks); a figure or replay step that a stage's
-  `media_status.json` shows did not finish cleanly, with the SB3 notebook's
+  `media_status.json` shows did not finish cleanly, or a stage
+  `generate_stage_artifacts` judged that holds neither that file nor its
+  figures or replays (`run_index.stage_media_gaps`), with the SB3 notebook's
   media repair cell (`REPAIR_MEDIA`) that draws them again while the bundle is
-  not complete (before the publish cell), or, in a complete run, that the run
-  keeps the media it has; and a record that cannot be read, with the step
-  that repairs it.
+  not complete (before the publish cell; the page's Next line names it
+  first), or, in a complete run, that the run keeps the media it has; in a
+  run no notebook session re-enters (stranded, or re-entry refused), that
+  nothing draws them into it again; while `artifact_manifest.json` cannot be
+  read, that it is restored first; and for a stage directory an `ancestors/`
+  record stands for, that it is not published and the repair leaves it alone;
+  and a record that cannot be read, with the step that repairs it.
 - **A stranded run** is one whose recorded plant (its `provenance.json`'s,
   else a `plant_identity.json`) is not the model's current plant, as the
   committed `configs/plant_manifest.generated.json` gives it
@@ -335,7 +341,7 @@ and `hop_watch.json`, a sidecar here, as `ledger`, since training writes it.
 | Ledgers | `evaluations.npz` (SB3's `EvalCallback`), `diagnostics.npz` (`diagnostics.py`; a resume copies the earlier file aside first as `diagnostics.prior_<UTC>.npz`, never deleted), `gate_progress.npz` and `eval_episodes.csv` (`eval_diagnostics.py`), `train_episodes.csv` (`rollout_ledger.py`), `policy_probe.npz` (`policy_probe.py`, PPO), `metrics.json` (`train_base.py`, the post-training panels) | Training | Checkpoint selection (`curriculum/checkpoints.py`); the figures; the training history; `stage_artifacts.build_stage_results_from_eval_data`; the Drive summary's older-run reader (`evaluations.npz`) |
 | Progress | `progress.json` | `curriculum/progress_report.py`, during training | The training history (its checkpoint record and last step); people, mid-run |
 | Summary | `stage_summary.txt` | `reporting.text_summaries.write_stage_summary`, after the verdict | The Drive summary's older-run reader |
-| Media record | `media_status.json` (`media_status/v1`): each media step's start (the renderer, whether a GPU is visible, the CPUs and the memory), then its outcome: `done`, `warned` (the replays finished but skipped a pair that has no matched observation statistics, which a second attempt would skip again), `failed` (a figure that could not be drawn, or a replay that raised, such as a renderer error), `timeout` (the replay child rendered no frame and wrote no file for its timeout) or `crashed`, with the child's exit code, the time it ran and the replays it kept. A step left at `started` is one the process did not survive. Each step keeps its last attempt | `reporting.media_runtime.MediaStatus`, from the figure and replay steps of `generate_stage_artifacts` and `stage_artifacts.regenerate_stage_media`; written straight to the stage directory, not staged, so it outlives a process lost during a step | The run index, which warns of a step that did not finish cleanly (`media_runtime.unfinished_media_steps`); the SB3 notebook's media repair cell, which prints it |
+| Media record | `media_status.json` (`media_status/v1`): each media step's start (the renderer, whether a GPU is visible, the CPUs and the memory), then its outcome: `done`, `warned` (the replays finished but skipped a pair that has no matched observation statistics, which a second attempt would skip again), `failed` (a figure that could not be drawn, or a replay that raised, such as a renderer error), `timeout` (the replay child rendered no frame and wrote no file for its timeout) or `crashed`, with the child's exit code, the time it ran and the replays it kept. A step left at `started` is one the process did not survive. Each step keeps its last attempt | `reporting.media_runtime.MediaStatus`, from the figure and replay steps of `generate_stage_artifacts` and `stage_artifacts.regenerate_stage_media`; written straight to the stage directory, not staged, so it outlives a process lost during a step | The run index, which warns of a step that did not finish cleanly (`run_index.stage_media_gaps`, which also flags a stage the notebook judged that holds neither this file nor its media); the SB3 notebook's media repair cell, which prints it |
 | Probes | `stance_gate_probe_filtered`, `_constant`, `_release`, `_impulse` and `stance_heading_probe`, each `.txt` and `.json`, for each `stance_probe_*` key the stage declares | `generate_stage_artifacts`, last of all (`_run_stance_probes`) | Report only: the heading-probe handoff warning reads `stance_heading_probe.json`, and the run's report warns of a declared probe that is missing on a stage whose verdict `generate_stage_artifacts` wrote (the command-line curriculum's judge rolls none) |
 | Sidecars | `handoff_in_training.json`; `hop_watch.json` (only when the hop watch trips); `widen_report.json` (a widened root) | `handoff_in_training.json`: the certificate writers, beside the certificate (`stage_artifacts._write_handoff_sidecar`), so `generate_stage_artifacts` and the CLI `curriculum`'s post-training judge (a `hold_quality/v2` or `hold_quality_heading/v1` hold stage, and the locomote stage); `curriculum/hop_watch.py`, during training; `widen_checkpoint.py` | Read by people |
 | Trace | `command_tracking_trace.csv`: the step rows of the locomote stage's chart episodes, rolled again after the verdict | `stage_artifacts.write_command_tracking_figures` (`reporting/command_tracking_trace.py`), from `generate_stage_artifacts` and the CLI `curriculum`'s post-training judge, which first removes the trace and figures an earlier judgement left (Retention, below) | `visualization.plot_command_tracking`; report only: nothing judges, binds or publishes it |
@@ -361,9 +367,11 @@ frame and writes no file for 10 minutes (`MESOZOIC_REPLAY_TIMEOUT_S`, at most
 a week). A heavy model on a runtime without a GPU can take hours over its
 replays (the robot Compsognathus's hold and recover replays render at about
 4 s a step on a CPU), and a total limit would have cut them short. The child
-dies with its caller (Linux's parent-death signal) and ends itself a minute
-after its last heartbeat's timeout, so a restarted kernel leaves no renderer
-behind. A
+dies with its caller (Linux's parent-death signal, so on Linux a restarted
+kernel leaves no renderer behind) and ends itself a minute after its last
+heartbeat's timeout. Before it kills a child it takes for hung, the caller
+asks it for its Python stack (SIGUSR1), which lands in the worker's log and
+in the warning that prints its tail. A
 re-judge removes the replays an earlier judgement published before it records
 its own. Before 2026-12-10 the figures and replays were published together,
 and every SB3 notebook run on a Colab runtime without a GPU between

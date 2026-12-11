@@ -2826,6 +2826,22 @@ def _remove_published_replays(stage_dir: Path, *, stage: "int | str") -> None:
             logger.warning("Could not remove %s, left by an earlier judgement of stage %s", stale, stage)
 
 
+class StageConfigMismatchError(ValueError):
+    """:func:`regenerate_stage_media`'s refusal of a stage whose verdict was judged on another task or gate.
+
+    Raised before anything is written.  The stage's media can still be
+    drawn, at the commit it was trained at, which its ``stage_config.json``
+    records.  Each other refusal of the function is a plain
+    :class:`ValueError` or a subclass, with its remedy in its message (a
+    mistyped ``MESOZOIC_REPLAY_*``
+    variable is fixed where the call runs; an ``ancestors/`` record and a
+    complete run take no media at all), and a
+    :class:`~environments.shared.plant_contract.PlantCompatibilityError`,
+    raised after the figures are drawn, refuses the replays of a checkpoint
+    of another plant.
+    """
+
+
 def regenerate_stage_media(
     species_cfg,
     stage_config: dict[str, Any],
@@ -2858,9 +2874,10 @@ def regenerate_stage_media(
     ``gate_verdict.json`` (the chain loop's JUDGE branch judges it and draws
     its media), for an ``ancestors/`` record (not a stage directory), for a
     stage whose verdict was judged on another task or gate than
-    *stage_config* and this checkout's plant describe (the media would show
-    another task: regenerate at the commit the stage was trained at, which
-    its ``stage_config.json`` records), and in a
+    *stage_config* and this checkout's plant describe
+    (:class:`StageConfigMismatchError`: the media would show another task;
+    regenerate at the commit the stage was trained at, which its
+    ``stage_config.json`` records), and in a
     run whose result bundle is complete, which is immutable.  A run with a
     bundle that is not complete must be published again afterwards (the SB3
     notebook's publish cell): the media are new files the old manifest does
@@ -2884,7 +2901,7 @@ def regenerate_stage_media(
         )
     differences = _verdict_config_differences(verdict, species_cfg.model_id, stage, stage_config)
     if differences:
-        raise ValueError(
+        raise StageConfigMismatchError(
             f"{stage_dir}'s verdict was judged on another stage than this checkout configures ("
             + "; ".join(differences)
             + "), so its figures and replays would show another task or gate. Nothing was written. Regenerate "

@@ -878,8 +878,9 @@ robustness, **LOW** = cosmetic / QoL.
   replays), so a crash, kill or hang there costs the replays alone. Each media step records its start (the renderer, whether a
   GPU is visible, the CPUs, the memory) and its outcome in the stage's
   `media_status.json` (`reporting/media_runtime.py`). The run index warns of
-  a step that did not finish cleanly, and its page's Next line for a judged
-  run without a bundle names the repair cell before the publish cell. `stage_artifacts.regenerate_stage_media`,
+  a step that did not finish cleanly, and of a stage the notebook judged
+  that holds neither that file nor its media, and its page's Next line for a
+  judged run without a bundle names the repair cell before the publish cell. `stage_artifacts.regenerate_stage_media`,
   run by the SB3 notebook's opt-in `REPAIR_MEDIA` cell, draws a judged node's
   missing figures and replays again without judging it, and the publish cell
   then declares them. Still open: a run whose target passes while its replays

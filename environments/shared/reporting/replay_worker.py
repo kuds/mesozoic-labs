@@ -33,7 +33,8 @@ Linux it asks to be killed when its parent dies (and exits at once if the
 parent is already gone) and makes itself the one an out-of-memory kill
 picks; it ends itself a minute past the request's timeout without progress
 if nobody has killed it by then (every heartbeat moves that deadline on);
-and a native crash or that deadline dumps the Python stack into the log the
+and a native crash, that deadline, or the parent's SIGUSR1 before it kills a
+child it takes for hung (POSIX) dumps the Python stack into the log the
 parent keeps.
 """
 
@@ -137,6 +138,10 @@ def _guard_child(request: dict[str, Any]) -> None:
     # child its parent never killed (the parent gone, off Linux) ends itself once it has made no progress for the
     # timeout and a margin.
     faulthandler.enable()
+    # A child its parent takes for hung is asked for its stack before it is killed
+    # (media_runtime._dump_worker_stack), so a hang leaves where it hung in the log too.
+    if hasattr(signal, "SIGUSR1"):
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
     _arm_self_deadline(request)
 
 
