@@ -41,12 +41,12 @@ The certificate **passes** when both hold:
   hop-or-fall rail, none of which a grouped count implies;
 * a seed is **clean** only when its episode is clean at every heading, and
   :func:`~.recovery_gate.binomial_lcb` of ``k`` clean seed groups of ``n``
-  clears ``min_clean_stance_lcb`` at ``n >= min_eval_episodes``.
+  clears ``min_clean_hold_lcb`` at ``n >= min_eval_episodes``.
 
 The threshold keys are v2's own (:data:`STANCE_HEADING_THRESHOLD_KEYS`), so
 two of them carry two meanings, deliberately: ``min_eval_episodes`` is the
 number of seeds per heading AND the number of seed groups, and
-``min_clean_stance_lcb`` is each heading's v2 bar AND the grouped bar.  At
+``min_clean_hold_lcb`` is each heading's v2 bar AND the grouped bar.  At
 40 seeds and 0.80, 37/40 clean groups pass (LCB 0.8174) and 36/40 fail
 (0.7856).
 
@@ -66,7 +66,7 @@ the statue, and the grid must be complete and unique
 (:func:`grid_refusals`): a missing heading or a duplicated pair fails the
 certificate, and a failed rollout can never fall back to the yaw-zero
 result.  :data:`STANCE_HEADING_PANEL_FIELDNAMES` is the per-row CSV
-(``stance_heading_panel_selected.csv``) publication re-derives from; it is
+(``hold_heading_panel_selected.csv``) publication re-derives from; it is
 a superset of v2's columns, so each reader refuses the other's file
 (:func:`read_stance_heading_panel` on the missing ``role`` / ``yaw_deg``
 columns, ``stance_gate_v2.read_stance_v2_panel`` on their presence).
@@ -109,8 +109,9 @@ from .stance_gate_v2 import (
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.  Not
 #: ``hold_quality/v3``: the v2 kind wrote reports with schema
-#: ``mesozoic.stance-gate-report/v3`` (``/v5`` since decision D-D33), and a v3
-#: kind would invite reading a v3 report as a v3 certificate.
+#: ``mesozoic.stance-gate-report/v3`` (``/v5`` since decision D-D33,
+#: ``mesozoic.hold-gate-report/v6`` since D-D82), and a v3 kind would invite
+#: reading a v3 report as a v3 certificate.
 STANCE_HEADING_GATE_KIND = "hold_quality_heading/v1"
 
 #: The protocol the grid is rolled under: the whole scene (the animal and the
@@ -123,14 +124,16 @@ HEADING_PROTOCOL = "whole_scene_yaw/v1"
 #: The certificate's report schema (``reporting.stance_report``), defined here
 #: beside the panel CSV contract so the judge, publication and the backfill
 #: tool check it without importing the report module.  v2 (decision D-D33):
-#: the certificate names its model by ``species`` and ``embodiment``.
-STANCE_HEADING_REPORT_SCHEMA = "mesozoic.stance-heading-report/v2"
+#: the certificate names its model by ``species`` and ``embodiment``; v3 since
+#: decision D-D82 renamed the family ``mesozoic.hold-heading-report`` in its
+#: third change.
+STANCE_HEADING_REPORT_SCHEMA = "mesozoic.hold-heading-report/v3"
 
 #: The files a heading-kind stage writes in place of v2's
-#: ``stance_gate_report.{txt,json}`` and ``stance_panel_selected.csv``.
-STANCE_HEADING_REPORT_JSON = "stance_heading_report.json"
-STANCE_HEADING_REPORT_TXT = "stance_heading_report.txt"
-STANCE_HEADING_PANEL_CSV = "stance_heading_panel_selected.csv"
+#: ``hold_gate_report.{txt,json}`` and ``hold_panel_selected.csv``.
+STANCE_HEADING_REPORT_JSON = "hold_heading_report.json"
+STANCE_HEADING_REPORT_TXT = "hold_heading_report.txt"
+STANCE_HEADING_PANEL_CSV = "hold_heading_panel_selected.csv"
 
 #: The fixed heading grid, degrees, canonical and in order (the design's
 #: grid; the maintainer kept all six on 2026-10-11).
@@ -402,9 +405,9 @@ def evaluate_stance_heading_gate(
             f"n_seeds {n} < min_eval_episodes {thresholds.min_eval_episodes} (the grouped bound's power is "
             "specified at this many seed groups)"
         )
-    if not math.isfinite(lcb) or lcb < thresholds.min_clean_stance_lcb:
+    if not math.isfinite(lcb) or lcb < thresholds.min_clean_hold_lcb:
         grouped.append(
-            f"clean_seed_lcb {lcb:.4f} < {thresholds.min_clean_stance_lcb:.4f} ({k}/{n} seeds clean at every "
+            f"clean_seed_lcb {lcb:.4f} < {thresholds.min_clean_hold_lcb:.4f} ({k}/{n} seeds clean at every "
             f"heading of {', '.join(f'{yaw:+g}' for yaw in headings)})"
         )
     pooled = sum(1 for value in clean.values() if value)
@@ -479,7 +482,7 @@ def handoff_selection_key(result: StanceHeadingResult) -> tuple[float, ...]:
     )
 
 
-# ── the per-episode grid evidence (``stance_heading_panel_selected.csv``) ──
+# ── the per-episode grid evidence (``hold_heading_panel_selected.csv``) ──
 
 #: The two roles a row plays: the scored policy, or the zero-action statue
 #: rolled at the same (seed, heading) as its reference.
@@ -503,7 +506,7 @@ STANCE_HEADING_PANEL_STAMP_COLUMNS: tuple[str, ...] = (
     "policy_deterministic",
 )
 
-#: Column order of ``stance_heading_panel_selected.csv``: the row's role and
+#: Column order of ``hold_heading_panel_selected.csv``: the row's role and
 #: heading, then every v2 panel column (each episode's floor-truth metrics,
 #: its classification -- blank on a statue row, which is a reference -- and
 #: the stamps), then the certificate's own stamps.  The statue columns stamp
@@ -614,7 +617,7 @@ def _statue_stamp(rows: Sequence[Mapping[str, str]], *, path: Path, heading: flo
 
 
 def read_stance_heading_panel(csv_path: "str | Path") -> StanceHeadingPanelEvidence:
-    """Read a ``stance_heading_panel_selected.csv`` back into certificate inputs.
+    """Read a ``hold_heading_panel_selected.csv`` back into certificate inputs.
 
     Strict, like :func:`~.stance_gate_v2.read_stance_v2_panel`, because
     publication re-derives the certificate from what this returns: a file

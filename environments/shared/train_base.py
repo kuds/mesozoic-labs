@@ -2441,7 +2441,10 @@ def train(
     (:func:`_refuse_non_continuation_resume`), and any resume whose
     ``hyperparameters_sha256`` or non-empty ``label`` differs from the one
     the directory's ``stage_config.json`` records
-    (:func:`~environments.shared.config.refuse_resume_recipe_change`).  A
+    (:func:`~environments.shared.config.refuse_resume_recipe_change`), and
+    any resume of a stage directory written before decision D-D82 renamed
+    the hold report files and ``[curriculum]`` keys (its third change, R3;
+    ``result_bundle.renamed_stage_notes``).  A
     checkpoint whose recorded task fingerprint differs is refused before
     anything is written as well, and so, with ``ValueError``, is a
     same-stage resume of a stage whose in-training evaluation is reseeded
@@ -2482,6 +2485,7 @@ def train(
     _validate_post_eval_episodes(post_eval_episodes)
 
     from .config import (
+        ResumeRefusedError,
         read_recorded_stage_config,
         read_stage_duration,
         record_resume_session,
@@ -2617,6 +2621,19 @@ def train(
         task_load_mode=task_load_mode if load_path else None,
         label=label,
     )
+    # A stage directory written before decision D-D82 renamed the hold reports and keys (its third change, R3)
+    # is not continued: its old-named reports and recorded keys are read by nothing (D-D82 as amended
+    # 2026-12-10 (R3) (vi)).
+    if load_path and task_load_mode == "resume_same_stage":
+        from .result_bundle import renamed_stage_notes
+
+        renamed = renamed_stage_notes(log_path)
+        if renamed:
+            raise ResumeRefusedError(
+                f"{log_path} was written before decision D-D82 renamed the hold report files and [curriculum] "
+                "keys (its third change, R3): " + "; ".join(renamed) + ". A resume would continue a stage whose "
+                "records no reader accepts: start a new run (a fresh RUN_ID) and train the node there."
+            )
     # A reseeded stage's resume (a live locomote stage, a floor-truth hold, a frozen-null recover stage) keeps the
     # run's seed, which fixes its evaluation panel (decisions D-D62 (20), D-D80); read before the re-save below
     # rewrites the record's run.seed.
@@ -3092,12 +3109,12 @@ CURRICULUM_MANAGER_JUDGED_BY = "train_base.train_curriculum/CurriculumManager"
 #: the floor-truth hold report rolled on the node's handoff pair at the
 #: certification panel seeds -- the same report and judge
 #: ``generate_stage_artifacts`` uses, reached from the CLI.
-STANCE_V2_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_gate_report"
+STANCE_V2_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/hold_gate_report"
 
 #: The same for a ``hold_quality_heading/v1`` node (decision D-D32): the
 #: post-training judgement of the six-heading certificate rolled on the
 #: node's handoff pair, through the same report writer and judge.
-STANCE_HEADING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/stance_heading_report"
+STANCE_HEADING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/hold_heading_report"
 
 
 def _post_training_stance_verdict(
@@ -4168,7 +4185,7 @@ def _record_stage_result(
         judged = stance_result or {}
         result_row.update(
             {
-                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_stance_lcb", ""),
+                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_hold_lcb", ""),
                 "stance_eval_episodes": cur_kwargs.get("min_eval_episodes", ""),
                 "stance_clean_count": judged.get("stance_clean_count", ""),
                 "stance_clean_lcb": judged.get("stance_clean_lcb", ""),
@@ -4180,7 +4197,7 @@ def _record_stage_result(
         judged = stance_result or {}
         result_row.update(
             {
-                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_stance_lcb", ""),
+                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_hold_lcb", ""),
                 "stance_eval_episodes": cur_kwargs.get("min_eval_episodes", ""),
                 "stance_heading_clean_seeds": judged.get("stance_heading_clean_seeds", ""),
                 "stance_heading_clean_seed_lcb": judged.get("stance_heading_clean_seed_lcb", ""),

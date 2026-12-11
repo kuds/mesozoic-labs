@@ -437,7 +437,7 @@ class TestThresholdsFromConfigs:
     def test_no_committed_stage_declares_a_retired_kind_or_key(self):
         """task_success/v1 and min_success_rate left with every hunt (decision D-D59), and no stage names them;
         nor any renamed kind or key (decision D-D82): its second change renamed the four stance and recovery kinds,
-        and no key is renamed before its third."""
+        and its third the seven [curriculum] keys that name the hold behavior, values unchanged."""
         from environments.shared.config import load_all_stages
         from environments.shared.curriculum.gate_schema import (
             GATE_KINDS,
@@ -451,7 +451,7 @@ class TestThresholdsFromConfigs:
 
         assert set(RETIRED_GATE_KINDS) == {"task_success/v1"}
         assert set(RETIRED_CURRICULUM_KEYS) == {"min_success_rate", "min_success_lcb", "task_success_panel_episodes"}
-        # D-D82's second change renamed the four stance and recovery kinds, its third renames the keys that name a
+        # D-D82's second change renamed the four stance and recovery kinds, its third the keys that name the hold
         # behavior; gate_schema's import check keeps a renamed name unregistered and its replacement registered.
         assert RENAMED_GATE_KINDS == {
             "stance_quality/v1": ("hold_quality/v1", "D-D82"),
@@ -459,7 +459,15 @@ class TestThresholdsFromConfigs:
             "stance_quality_heading/v1": ("hold_quality_heading/v1", "D-D82"),
             "recovery_quality/v1": ("recover_quality/v1", "D-D82"),
         }
-        assert RENAMED_CURRICULUM_KEYS == {}
+        assert RENAMED_CURRICULUM_KEYS == {
+            "min_clean_stance_lcb": ("min_clean_hold_lcb", "D-D82"),
+            "stance_report_episodes": ("hold_report_episodes", "D-D82"),
+            "stance_probe_filter_hz": ("hold_probe_filter_hz", "D-D82"),
+            "stance_probe_hold_constant": ("hold_probe_hold_constant", "D-D82"),
+            "stance_probe_release_ablation": ("hold_probe_release_ablation", "D-D82"),
+            "stance_probe_impulse_speeds": ("hold_probe_impulse_speeds", "D-D82"),
+            "stance_probe_spawn_yaw_deg": ("hold_probe_spawn_yaw_deg", "D-D82"),
+        }
         assert not set(RENAMED_GATE_KINDS) & set(GATE_KINDS)
         assert {replacement for replacement, _ in RENAMED_GATE_KINDS.values()} <= set(GATE_KINDS)
         # A retired name is no longer registered, so nothing can declare it as live.

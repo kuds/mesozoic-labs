@@ -65,6 +65,27 @@ tree before the rename (`git show d847cc7:<path>`). Section 3's steps of
 2026-11-27, all still to be carried out (the maintainer, 2026-12-10), use
 the new names, and its note of this date names the digests that moved.*
 
+*2026-12-10 (decision D-D82, the rename's third change): the hold reports
+and their keys took the hold name. The reports are `hold_gate_report.*`,
+`hold_heading_report.*`, `hold_panel_selected.csv`,
+`hold_heading_panel_selected.csv`, `hold_gate_probe_*` and
+`hold_heading_probe.*`, with the schema ids `mesozoic.hold-gate-report/v7`
+(v1 and every probe), `/v6` (v2), `mesozoic.hold-heading-report/v3` and
+`mesozoic.hold-heading-probe/v2`; the `[curriculum]` keys are
+`min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*` (were
+`min_clean_stance_lcb`, `stance_report_episodes` and `stance_probe_*`),
+values unchanged; the old names are refused with a pointer to the new ones.
+Start a new run (`RUN_ID = ""`): a run started after the second change
+(2026-12-10 17:19 UTC) and before this one holds its hold reports under the
+old names and records the old keys, so it does not resume, re-enter or serve
+as `TRUNK_FROM` (the notebook names each old file and key). Nothing on Drive
+is migrated or renamed. No session started after the second change was still
+running when this change was made (the maintainer, <answer date>). Where
+sections 2 and 3 and the dated notes name `stance_gate_report.*`,
+`stance_heading_report.*`, `stance_gate_probe_*` or the old keys, they give
+them as they were then. The T. rex hold gate digest moved to `b46ecaa1`
+(section 3's notes on decision D-D82's third change).*
+
 The gait audit of 2026-09-28
 ([investigations/GAIT_AUDIT_2026_09.md](investigations/GAIT_AUDIT_2026_09.md))
 replayed every certified node on Drive: three of the five certified walkers
@@ -603,8 +624,13 @@ out, so they use the new names (a fresh hold under the gate its `hold.toml`
 declares) and the digests of today; the note above keeps the names of its
 date (section 1's note of this date, and the note after D-D38's below).*
 
+*2026-12-10 (decision D-D82's third change): `min_clean_stance_lcb` is
+`min_clean_hold_lcb`, its value unchanged, so the T. rex hold gate is
+`b46ecaa1` (was `0c960901`); the steps below use it. Its task `2624c86a` and
+recipe `c64211e8` are unchanged.*
+
 1. **T. rex** (physics r12, policy interface r17; `hold_quality_heading/v1`,
-   `certification_seeds = 2`; hold task `2624c86a`, gate `0c960901`, recipe
+   `certification_seeds = 2`; hold task `2624c86a`, gate `b46ecaa1`, recipe
    `c64211e8` with `CRITIC_PHASE = True`).
    1. The hold certification on physics r12: two fresh runs in the
       certification tree, one Colab L4 session each, for 11M steps (D-D70;
@@ -1472,6 +1498,19 @@ Compsognathus recovery calibrations, restamped, not re-measured
 No hold or locomote task digest, no hyperparameter digest and no plant
 digest moved; the steps of the 2026-11-27 note above use the new digests.*
 
+*Note 2026-12-10 (decision D-D82's third change): the digests that moved
+with the key rename (`configs/digest_snapshot.generated.txt` against its
+copy at `f35389a`): the gate digests of the five hold stages declaring
+`min_clean_hold_lcb` (was `min_clean_stance_lcb`): the T. rex `0c960901` →
+`b46ecaa1`, Compsognathus anatomical `a6f38946` → `dc3acaf4`, Triceratops
+anatomical `73eef1ea` → `f5c1d56f`, Triceratops robot `7a128e9f` →
+`54b2e377` and Velociraptor `091a95c2` → `d42e5d56`; and the
+`stage_config_view` digests (PPO and SAC) of those five and of the two hold
+stages declaring the heading probe (`hold_probe_spawn_yaw_deg`), the
+Allosaurus and the Compsognathus robot, 14 in all. No task, recipe,
+hyperparameter, calibration or plant digest moved; the Allosaurus and
+Compsognathus robot gates did not, since the probe key is not a threshold.*
+
 Notes:
 
 - **The runtime image moved (by 2026-09-14).** Colab's L4 image went from Python
@@ -1800,7 +1839,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
     mean?
 11. **A hold probe's warning (the six models whose hold stage declares no
     filter probe: every model but the T. rex).** Every hold stage that
-    does not declare `stance_probe_filter_hz` logs "stance_probe_filter_hz
+    does not declare `hold_probe_filter_hz` logs "hold_probe_filter_hz
     entry is not a number: None; ignoring it" at its end
     (`environments/shared/reporting/stage_artifacts.py`). Removing it
     changes training's log output: may a later change do so?
@@ -1934,8 +1973,9 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
 
 ### First steps in a new session
 
-1. Start a new run with the new names (section 1's note of 2026-12-10): a run
-   from before decision D-D82 is not resumed, re-entered or reused as a trunk.
+1. Start a new run with the new names (section 1's notes on decision D-D82's
+   second and third changes): a run from before decision D-D82's second or
+   third change is not resumed, re-entered or reused as a trunk.
 2. Read this file; then [CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md)
    if touching code, [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §4–§6
    for the design and decision ids, and the Phase C entry of
@@ -2006,7 +2046,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
   the `full-ci` label (PR-3); if a PR run drops the union coverage gate below
   70, the measured number and a proposed floor are reported rather than the
   floor lowered; the session results (`gate_verdict.json`, `widen_report.json`,
-  `stance_gate_report.json`) are read from Drive through the maintainer's Drive
+  `hold_gate_report.json`) are read from Drive through the maintainer's Drive
   connector when a session ends.
 - Never write an AI model or vendor name into repository files; cite PR numbers,
   branch names or "the maintainer".

@@ -76,7 +76,7 @@ class StageThreshold:
     # Carried so the threshold states the gate the schema validated; the
     # manager itself refuses the kind (_stance_v2_gate_refuses), and the
     # six-heading certificate (D-D32), which reads the same keys, too.
-    min_clean_stance_lcb: float = np.inf
+    min_clean_hold_lcb: float = np.inf
     min_all_feet_support: float | None = None
     max_touchdown_rate: float | None = None
     max_window_displacement_m: float | None = None
@@ -716,7 +716,7 @@ def thresholds_from_configs(
 #: (``settle_steps``, ``min_eval_episodes``, ``min_avg_reward``,
 #: ``min_full_horizon_fraction``, ``required_consecutive``).
 _STANCE_V2_COPIED_KEYS: tuple[str, ...] = (
-    "min_clean_stance_lcb",
+    "min_clean_hold_lcb",
     "min_all_feet_support",
     "max_touchdown_rate",
     "max_window_displacement_m",

@@ -50,7 +50,7 @@ def test_the_judge_certifies_a_valid_certificate_by_re_deriving_it(tmp_path, mon
     assert report["passed"] is True
     assert judge(report, tmp_path) == (True, [])
     assert stance_heading_report_refusals(HEADING_CURRICULUM, report, stage=1, stage_dir=tmp_path) == []
-    # Through JSON, as the judge reads it from stance_heading_report.json.
+    # Through JSON, as the judge reads it from hold_heading_report.json.
     assert judge(json.loads(json.dumps(report)), tmp_path) == (True, [])
 
     def consulted(*args: Any, **kwargs: Any) -> Any:
@@ -64,7 +64,7 @@ def test_the_judge_certifies_a_valid_certificate_by_re_deriving_it(tmp_path, mon
 def test_no_certificate_is_refused_and_never_falls_back_to_yaw_zero(tmp_path):
     passed, failures = judge(None, tmp_path)
     assert passed is False
-    assert "no six-heading certificate (stance_heading_report.json) was produced" in failures[0]
+    assert "no six-heading certificate (hold_heading_report.json) was produced" in failures[0]
     assert "never falls back to the yaw-zero hold_quality/v2 panel" in failures[0]
     # A v2 PASS on the same handoff pair and task -- the yaw-zero panel -- is not the certificate.
     v2_pass = v2_report(tmp_path, V2_CURRICULUM)
@@ -80,7 +80,7 @@ def test_a_heading_probe_record_is_refused_as_report_only(tmp_path):
     from .test_stance_heading_probe import STANDS, _sweeps
 
     _, probe = render_heading_probe(*_sweeps(STANDS), probe_episodes=8)
-    refused(probe, tmp_path, "is the report-only heading probe (mesozoic.stance-heading-probe/v1)")
+    refused(probe, tmp_path, "is the report-only heading probe (mesozoic.hold-heading-probe/v2)")
 
 
 def _heading(report: dict[str, Any], yaw: float) -> dict[str, Any]:
@@ -164,7 +164,7 @@ def test_altered_thresholds_are_refused(tmp_path):
     assert any("scored under other thresholds" in failure and "min_all_feet_support" in failure for failure in failures)
     assert any("records gate_sha256" in failure for failure in failures)
     # The grouped bar is the same key: a certificate scored at 0.80 does not certify a 0.85 gate.
-    refused(report, tmp_path, "min_clean_stance_lcb: judged at 0.8, configured 0.85", min_clean_stance_lcb=0.85)
+    refused(report, tmp_path, "min_clean_hold_lcb: judged at 0.8, configured 0.85", min_clean_hold_lcb=0.85)
 
 
 def test_another_measurement_version_is_refused(tmp_path):

@@ -870,7 +870,7 @@ def plot_gate_progress(
     3. each rail's over-bar fraction, with PostureDrift's 0.5 and
        PostureTrend's 0.1 dashed;
     4. the in-training v2 screen's ``screen_v2_clean_lcb`` against the
-       stage's ``min_clean_stance_lcb``;
+       stage's ``min_clean_hold_lcb``;
     5. ``com_fore_aft_mean_m`` and ``xcom_toe_margin_min_m``, with 0;
     6. the leg DC, left-minus-right and mirror-even, commanded
        (``leg_dc_``, solid) and achieved (``leg_q_``, dashed).
@@ -944,9 +944,9 @@ def plot_gate_progress(
             axis.set_ylabel("over-bar fraction")
         elif name == "screen":
             axis.plot(steps, rows["screen_v2_clean_lcb"], label="screen clean LCB (yaw 0, no statue criteria)")
-            limit = bar("min_clean_stance_lcb")
+            limit = bar("min_clean_hold_lcb")
             if limit is not None:
-                axis.axhline(limit, color="C3", linestyle=":", label=f"min_clean_stance_lcb {limit:.2f}")
+                axis.axhline(limit, color="C3", linestyle=":", label=f"min_clean_hold_lcb {limit:.2f}")
             axis.set_ylim(-0.05, 1.05)
             axis.set_ylabel("clean LCB")
         elif name == "balance":

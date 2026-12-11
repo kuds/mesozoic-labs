@@ -3192,6 +3192,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, and its `zero_action_baseline.py` entry is deleted.
 
 ### Migration
+- **Runs started after R2 and before R3 do not resume, re-enter or serve as a trunk; start a new run** (decision
+  D-D82, its third change, R3).
+  - Their hold reports (`stance_gate_report.*`, `stance_heading_report.*`, the `stance_…panel_selected.csv`
+    panels, `stance_gate_probe_*`, `stance_heading_probe.*`) and the keys their `stage_config.json` records
+    (`min_clean_stance_lcb`, `stance_report_episodes`, `stance_probe_*`) are named in the refusal; nothing on Drive is
+    migrated.
+  - In a stage TOML, write `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`; the old keys are refused
+    at load naming the new ones.
+  - Digest lines moved: 5 gate (the hold stages declaring `min_clean_hold_lcb`) and 14 `stage_config_view`. No task,
+    recipe, hyperparameter, calibration or plant digest moved.
 - **Runs from before the rename do not resume, re-enter or serve as a trunk; start a new run** (decision D-D82).
   - Their folders (`01_stance`, `02_recovery`, `03_locomotion`, `ancestors/stance`) do not resolve; they are
     explained, not read. Nothing on Drive is migrated.
@@ -3860,6 +3870,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **The hold reports and their keys are named for the hold (decision D-D82, PR R3 of four): schema ids, stage files
+  and `[curriculum]` keys.**
+  - **Schema ids.** The number continues past every number the family used (D-D33's rule):
+    `mesozoic.stance-gate-report/v4` → `mesozoic.hold-gate-report/v7` (the `hold_quality/v1` report and every probe
+    report), `/v5` → `mesozoic.hold-gate-report/v6` (`hold_quality/v2`), `mesozoic.stance-heading-report/v2` →
+    `mesozoic.hold-heading-report/v3`, `mesozoic.stance-heading-probe/v1` → `mesozoic.hold-heading-probe/v2`.
+  - **Files.** `hold_gate_report.{json,txt}`, `hold_panel_selected.csv`, `hold_heading_report.{json,txt}`,
+    `hold_heading_panel_selected.csv`, `hold_gate_probe_{filtered,constant,release,impulse}.{txt,json}` and
+    `hold_heading_probe.{txt,json}` (were `stance_…`); the post-training judge's `judged_by` ends in
+    `/hold_gate_report` or `/hold_heading_report`.
+  - **Keys.** `min_clean_hold_lcb`, `hold_report_episodes`, `hold_probe_filter_hz`, `hold_probe_hold_constant`,
+    `hold_probe_release_ablation`, `hold_probe_impulse_speeds` and `hold_probe_spawn_yaw_deg` (were
+    `min_clean_stance_lcb`, `stance_report_episodes` and `stance_probe_…`); values unchanged. The fields
+    `StageThreshold.min_clean_stance_lcb` and `StanceV2Thresholds.min_clean_stance_lcb` follow the key (a named
+    exception; the classes keep their names until R4).
+  - **Old names.** Three tables in `curriculum/gate_schema.py` (`RENAMED_CURRICULUM_KEYS`, `RENAMED_REPORT_SCHEMAS`,
+    `RENAMED_ARTIFACT_NAMES`) refuse each old key, id and file naming its replacement, never aliased. The
+    `hold_quality/v1` judge, the report renderer, the panel writer and `--hold-from-report` refuse a report under an
+    old id; any other id is read as before. A changed-gate line names a renamed key as a rename, and reuse refuses a
+    candidate recorded under one before comparing gates. The run index lists an old file under the new role
+    `renamed` and says why once per stage.
+  - **Kept.** The recovery calibration ids and file (the measured event), the probe payload schemas, the K3 judge
+    ids, `stance_diagnostics.png`, `*_stance.csv`, the posture-sense `[env]` keys, and the `stage_result` and CSV
+    field names of other records (listed in D-D82's amendment for a later decision). `collected_results.csv`'s
+    `curriculum_<key>` columns follow the renamed keys; a run from before R3 keeps its `curriculum_min_clean_stance_lcb`,
+    `curriculum_stance_report_episodes` and `curriculum_stance_probe_*` columns, shown as recorded and never merged
+    into the new ones.
+  - **Regenerated.** The digest snapshot (5 gate and 14 `stage_config_view` lines) and the species catalog.
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
   and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**
   - **What changes together.** The recipe labels, the stage ids, the config files (`hold.toml`, `recover.toml`,

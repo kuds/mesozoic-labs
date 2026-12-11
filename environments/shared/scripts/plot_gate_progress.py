@@ -3,7 +3,10 @@
 ``generate_stage_artifacts`` draws the same figure into ``figures/gate_progress.png`` when the stage ends
 (:func:`environments.shared.visualization.plot_gate_progress`).  This draws it from a stage directory at
 any point: the declared bars come from its ``stage_config.json`` (``config.read_recorded_stage_config``,
-the shared lenient reader), the model from the same record.
+the shared lenient reader), the model from the same record.  A ``[curriculum]`` key that decision D-D82
+renamed (its third change, R3) is named on stderr: the record is read by the new names only, so where the
+figure draws a bar from the key's replacement (:data:`FIGURE_BAR_KEYS`), that bar is not drawn and the note
+says so.
 
 The figure goes to the current directory by default (``gate_progress_<stage dir name>.png``), never into
 the run: a result bundle's manifest hashes every file under the run directory
@@ -29,6 +32,11 @@ if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.model_id import ModelId  # noqa: E402
+
+#: The ``[curriculum]`` keys whose values the figure (:func:`environments.shared.visualization.plot_gate_progress`)
+#: draws as bars: a renamed key's note says its bar is not drawn only when its replacement is one of these
+#: (test_behavior_rename_r3 pins the set to the figure).
+FIGURE_BAR_KEYS = frozenset({"max_sole_cop_fore_aft", "max_foot_cop_fore_aft", "min_clean_hold_lcb"})
 
 
 def run_directory(stage_dir: Path) -> Path | None:
@@ -59,9 +67,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
     from environments.shared.config import read_recorded_stage_config  # through file_io.read_json_object
+    from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, renamed_curriculum_key_message
 
     record = read_recorded_stage_config(stage_dir) or {}
     curriculum = record.get("curriculum")
+    if isinstance(curriculum, dict):
+        # The figure is report-only, so a key decision D-D82 renamed (its third change, R3) is explained, not refused,
+        # once; the note adds the bar only for a key whose replacement the figure draws as one.
+        for key in sorted(set(curriculum) & set(RENAMED_CURRICULUM_KEYS)):
+            note = f"{stage_dir / 'stage_config.json'}: {renamed_curriculum_key_message(key)}"
+            if RENAMED_CURRICULUM_KEYS[key][0] in FIGURE_BAR_KEYS:
+                note += "; its bar is drawn from the new key only, which this record does not set"
+            print(note, file=sys.stderr)
     model_id = None
     if isinstance(record.get("species"), str) and isinstance(record.get("embodiment"), str):
         model_id = ModelId(record["species"], record["embodiment"])

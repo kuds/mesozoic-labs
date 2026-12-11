@@ -160,7 +160,7 @@ class TestTrainingPipelineHook:
             model_dir=tmp_path / "models",
         )
         assert not called
-        assert not (tmp_path / "stance_gate_report.json").exists()
+        assert not (tmp_path / "hold_gate_report.json").exists()
 
     def test_missing_checkpoint_is_logged_not_raised(self, tmp_path, caplog):
         from environments.shared.reporting import stage_artifacts
@@ -174,7 +174,7 @@ class TestTrainingPipelineHook:
                 model_dir=tmp_path / "models",
             )
         assert "no checkpoint" in caplog.text
-        assert not (tmp_path / "stance_gate_report.json").exists()
+        assert not (tmp_path / "hold_gate_report.json").exists()
 
     def test_a_failing_report_does_not_propagate(self, tmp_path, monkeypatch, caplog):
         """A diagnostic must never sink a completed training run."""
@@ -231,7 +231,7 @@ class TestTrainingPipelineHook:
 
         assert called == []
         assert "matched _vecnorm.pkl" in caplog.text
-        assert not (tmp_path / "stance_gate_report.json").exists()
+        assert not (tmp_path / "hold_gate_report.json").exists()
 
     def test_falls_back_when_only_best_model_is_complete(self, tmp_path, monkeypatch):
         """A robust checkpoint without its statistics is skipped, not paired."""
@@ -327,10 +327,10 @@ class TestTrainingPipelineHook:
 
         import json as _json
 
-        text = (tmp_path / "stance_gate_report.txt").read_text()
+        text = (tmp_path / "hold_gate_report.txt").read_text()
         assert "GATE: FAIL" in text
         assert "bilateral support" in text
-        payload = _json.loads((tmp_path / "stance_gate_report.json").read_text())
+        payload = _json.loads((tmp_path / "hold_gate_report.json").read_text())
         assert payload["metrics"]["mean_unsupported_duty"] == pytest.approx(0.1877)
 
 
@@ -393,7 +393,7 @@ class TestJsonIsParseable:
         import json
 
         stance_report.write_stance_gate_report(tmp_path, self._report())
-        text = (tmp_path / "stance_gate_report.json").read_text()
+        text = (tmp_path / "hold_gate_report.json").read_text()
 
         assert "NaN" not in text
         assert "Infinity" not in text
@@ -408,7 +408,7 @@ class TestJsonIsParseable:
 
     def test_the_text_form_still_shows_the_sentinel(self, tmp_path):
         stance_report.write_stance_gate_report(tmp_path, self._report())
-        text = (tmp_path / "stance_gate_report.txt").read_text()
+        text = (tmp_path / "hold_gate_report.txt").read_text()
         assert "inf" in text
 
     def test_finite_values_are_untouched(self, tmp_path):
@@ -418,7 +418,7 @@ class TestJsonIsParseable:
             tmp_path,
             self._report(mean_unsupported_duty=0.0187, unsupported_duty_ucb=0.0191),
         )
-        payload = json.loads((tmp_path / "stance_gate_report.json").read_text())
+        payload = json.loads((tmp_path / "hold_gate_report.json").read_text())
         assert payload["metrics"]["mean_unsupported_duty"] == 0.0187
         assert payload["metrics"]["unsupported_duty_ucb"] == 0.0191
 
@@ -630,7 +630,7 @@ class TestBuildReportArguments:
 
 
 class TestStanceReportEpisodesKnob:
-    """`stance_report_episodes` gives the artifact path a cost control.
+    """`hold_report_episodes` gives the artifact path a cost control.
 
     The report costs a 40-episode rollout per stage, which a smoke or debug
     run need not pay.
@@ -676,13 +676,13 @@ class TestStanceReportEpisodesKnob:
         assert seen["episodes"] == 40
 
     def test_zero_skips_the_report_entirely(self, tmp_path, monkeypatch):
-        seen = self._invoke(tmp_path, monkeypatch, self._stage_config(stance_report_episodes=0))
+        seen = self._invoke(tmp_path, monkeypatch, self._stage_config(hold_report_episodes=0))
         assert seen == {}, "no rollout should be attempted"
-        assert not (tmp_path / "stance_gate_report.json").exists()
+        assert not (tmp_path / "hold_gate_report.json").exists()
 
     def test_an_override_is_honoured_and_warned_about(self, tmp_path, monkeypatch, caplog):
         with caplog.at_level("WARNING"):
-            seen = self._invoke(tmp_path, monkeypatch, self._stage_config(stance_report_episodes=8))
+            seen = self._invoke(tmp_path, monkeypatch, self._stage_config(hold_report_episodes=8))
         assert seen["episodes"] == 8
         # The bound's power is specified at min_eval_episodes; a smaller panel
         # does not certify what the gate claims, and the log has to say so.
@@ -691,7 +691,7 @@ class TestStanceReportEpisodesKnob:
     def test_the_schema_accepts_the_key(self):
         from environments.shared.curriculum.gate_schema import validate_gate_config
 
-        assert validate_gate_config(1, self._stage_config(stance_report_episodes=8)["curriculum_kwargs"])
+        assert validate_gate_config(1, self._stage_config(hold_report_episodes=8)["curriculum_kwargs"])
 
 
 class TestPlantValidation:
@@ -777,7 +777,7 @@ class TestPlantValidation:
         import json
 
         stance_report.write_stance_gate_report(tmp_path, report)
-        payload = json.loads((tmp_path / "stance_gate_report.json").read_text())
+        payload = json.loads((tmp_path / "hold_gate_report.json").read_text())
         assert payload["checkpoint_plant_validated"] is False
 
 
@@ -835,8 +835,9 @@ class TestCheckpointPlantProvenance:
 
     def test_zero_action_records_none_because_there_is_no_checkpoint(self, monkeypatch):
         report = self._report(monkeypatch, zero_action=True)
-        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump is /v4.
-        assert report["schema"] == "mesozoic.stance-gate-report/v4"
+        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump was /v4; /v7 since
+        # decision D-D82 renamed the family (R3), past every number the family used.
+        assert report["schema"] == "mesozoic.hold-gate-report/v7"
         assert report["checkpoint_plant_validated"] is None
 
     def test_zero_action_with_allow_legacy_still_records_none(self, monkeypatch):
@@ -912,7 +913,7 @@ class TestStancePanelEvidenceFile:
             tmp_path,
             self._report([self._episode(0, length=1000, reward=2295.5, duty=0.212)]),
         )
-        assert written["stance_panel_csv"] == tmp_path / "stance_panel_selected.csv"
+        assert written["stance_panel_csv"] == tmp_path / "hold_panel_selected.csv"
         assert written["stance_panel_csv"].is_file()
 
     def test_an_unmeasurable_duty_is_blank_rather_than_zero(self, tmp_path):
@@ -961,7 +962,7 @@ class TestStancePanelEvidenceFile:
         report.pop("episode_evidence")
         written = write_stance_gate_report(tmp_path, report)
         assert "stance_panel_csv" not in written
-        assert not (tmp_path / "stance_panel_selected.csv").exists()
+        assert not (tmp_path / "hold_panel_selected.csv").exists()
 
 
 def _minimal_stance_report() -> dict:
@@ -1065,7 +1066,7 @@ class TestTheProbeCannotBeMistakenForTheVerdict:
     """A filtered rollout scored a policy that was never actually run.
 
     Two ways it could corrupt the record: overwriting the real report, or
-    supplying `stance_panel_selected.csv`, which is the per-episode evidence
+    supplying `hold_panel_selected.csv`, which is the per-episode evidence
     `result_bundle.evidence` certifies a hold-gated stage from. Both are
     made structurally impossible rather than left to the caller.
     """
@@ -1074,9 +1075,9 @@ class TestTheProbeCannotBeMistakenForTheVerdict:
         report = _minimal_stance_report()
         report["filter_actions_hz"] = 5.0
         written = write_stance_gate_report(tmp_path, report)
-        assert (tmp_path / "stance_gate_probe_filtered.txt").exists()
-        assert (tmp_path / "stance_gate_probe_filtered.json").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert (tmp_path / "hold_gate_probe_filtered.txt").exists()
+        assert (tmp_path / "hold_gate_probe_filtered.json").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
         assert "stance_panel_csv" not in written
 
     def test_a_probe_never_writes_the_certification_evidence(self, tmp_path):
@@ -1094,7 +1095,7 @@ class TestTheProbeCannotBeMistakenForTheVerdict:
             }
         ]
         write_stance_gate_report(tmp_path, real)
-        before = (tmp_path / "stance_panel_selected.csv").read_text()
+        before = (tmp_path / "hold_panel_selected.csv").read_text()
 
         probe = dict(real)
         probe["filter_actions_hz"] = 5.0
@@ -1103,12 +1104,12 @@ class TestTheProbeCannotBeMistakenForTheVerdict:
 
         # The real panel must be untouched: a filtered panel here would
         # certify a policy that was never run.
-        assert (tmp_path / "stance_panel_selected.csv").read_text() == before
+        assert (tmp_path / "hold_panel_selected.csv").read_text() == before
 
     def test_the_real_report_is_unaffected(self, tmp_path):
         written = write_stance_gate_report(tmp_path, _minimal_stance_report())
-        assert (tmp_path / "stance_gate_report.txt").exists()
-        assert not (tmp_path / "stance_gate_probe_filtered.txt").exists()
+        assert (tmp_path / "hold_gate_report.txt").exists()
+        assert not (tmp_path / "hold_gate_probe_filtered.txt").exists()
         # No episode_evidence in this fixture, so no panel CSV either; the
         # evidence path is covered by the test above.
         assert "stance_panel_csv" not in written
@@ -1164,15 +1165,15 @@ class TestTheProbeIsWiredIntoTrainingArtifacts:
             reports.append(r)
         written = write_action_filter_sweep(tmp_path, reports, probe_episodes=10)
         assert set(written) == {"action_filter_sweep_txt", "action_filter_sweep_json"}
-        text = (tmp_path / "stance_gate_probe_filtered.txt").read_text()
+        text = (tmp_path / "hold_gate_probe_filtered.txt").read_text()
         # Sorted by cutoff so the curve reads in order, whatever order they ran.
         assert text.index("5 Hz") < text.index("10 Hz") < text.index("20 Hz")
         assert "MODIFIED policy" in text
-        assert not (tmp_path / "stance_panel_selected.csv").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert not (tmp_path / "hold_panel_selected.csv").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
         import json
 
-        payload = json.loads((tmp_path / "stance_gate_probe_filtered.json").read_text())
+        payload = json.loads((tmp_path / "hold_gate_probe_filtered.json").read_text())
         assert [row["filter_actions_hz"] for row in payload["sweep"]] == [5.0, 10.0, 20.0]
         assert payload["episodes_per_cutoff"] == 10
 
@@ -1194,7 +1195,7 @@ class TestTheProbeIsWiredIntoTrainingArtifacts:
         stage_artifacts._write_filtered_action_probe(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config={"curriculum_kwargs": {"stance_probe_filter_hz": [5.0, 10.0, 20.0]}},
+            stage_config={"curriculum_kwargs": {"hold_probe_filter_hz": [5.0, 10.0, 20.0]}},
             stage_dir=tmp_path,
             model_path="m.zip",
             vecnorm_path="v.pkl",
@@ -1202,7 +1203,7 @@ class TestTheProbeIsWiredIntoTrainingArtifacts:
         )
         import json
 
-        payload = json.loads((tmp_path / "stance_gate_probe_filtered.json").read_text())
+        payload = json.loads((tmp_path / "hold_gate_probe_filtered.json").read_text())
         assert [row["filter_actions_hz"] for row in payload["sweep"]] == [5.0]
 
     def test_the_probe_rolls_fewer_episodes_than_the_gate(self, tmp_path, monkeypatch):
@@ -1221,7 +1222,7 @@ class TestTheProbeIsWiredIntoTrainingArtifacts:
         stage_artifacts._write_filtered_action_probe(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config={"curriculum_kwargs": {"stance_probe_filter_hz": [5.0]}},
+            stage_config={"curriculum_kwargs": {"hold_probe_filter_hz": [5.0]}},
             stage_dir=tmp_path,
             model_path="m.zip",
             vecnorm_path="v.pkl",
@@ -1244,15 +1245,15 @@ class TestTheProbeIsWiredIntoTrainingArtifacts:
         stage_artifacts._write_filtered_action_probe(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config={"curriculum_kwargs": {"stance_probe_filter_hz": 5.0}},
+            stage_config={"curriculum_kwargs": {"hold_probe_filter_hz": 5.0}},
             stage_dir=tmp_path,
             model_path="m.zip",
             vecnorm_path="v.pkl",
             episodes=40,
         )
         assert seen["filter_actions_hz"] == 5.0
-        assert (tmp_path / "stance_gate_probe_filtered.txt").exists()
-        assert not (tmp_path / "stance_panel_selected.csv").exists()
+        assert (tmp_path / "hold_gate_probe_filtered.txt").exists()
+        assert not (tmp_path / "hold_panel_selected.csv").exists()
 
     def test_a_failing_probe_does_not_sink_the_run(self, tmp_path, monkeypatch, caplog):
         from environments.shared.reporting import stage_artifacts
@@ -1266,7 +1267,7 @@ class TestTheProbeIsWiredIntoTrainingArtifacts:
             stage_artifacts._write_filtered_action_probe(
                 model_id=TYRANNOSAURUS_REX,
                 stage=1,
-                stage_config={"curriculum_kwargs": {"stance_probe_filter_hz": 5.0}},
+                stage_config={"curriculum_kwargs": {"hold_probe_filter_hz": 5.0}},
                 stage_dir=tmp_path,
                 model_path="m.zip",
                 vecnorm_path="v.pkl",
@@ -1280,7 +1281,7 @@ class TestTheProbeIsWiredIntoTrainingArtifacts:
         from environments.shared.curriculum.gate_schema import validate_gate_config
 
         curriculum = load_stage_config(TYRANNOSAURUS_REX, 1)["curriculum_kwargs"]
-        assert curriculum["stance_probe_filter_hz"] == [1.0, 2.5, 5.0, 8.0, 10.0]
+        assert curriculum["hold_probe_filter_hz"] == [1.0, 2.5, 5.0, 8.0, 10.0]
         validate_gate_config(1, curriculum)
 
 
@@ -1500,14 +1501,14 @@ class TestConstantHoldExtraction:
         for heading in report["headings"]:
             dc = 0.1 if heading["yaw_deg"] == 0.0 else 0.9
             heading["action"] = {"per_actuator": [{"index": 0, "joint": "a", "dc": dc, "ac_rms": 0.0}]}
-        path = tmp_path / "stance_heading_report.json"
+        path = tmp_path / "hold_heading_report.json"
         path.write_text(json.dumps(report), encoding="utf-8")
         with pytest.raises(StanceGateReportError, match="no per-actuator action statistics"):
             constant_hold_actions(json.loads(path.read_text(encoding="utf-8")))
         source = hold_source_report(path)
         assert source["heading_cell_deg"] == 0.0 and constant_hold_actions(source) == pytest.approx((0.1,))
-        # A stance_gate_report.json is read as it is.
-        plain = tmp_path / "stance_gate_report.json"
+        # A hold_gate_report.json is read as it is.
+        plain = tmp_path / "hold_gate_report.json"
         plain.write_text(json.dumps(report["headings"][2]), encoding="utf-8")
         assert hold_source_report(plain) == json.loads(plain.read_text(encoding="utf-8"))
 
@@ -1537,8 +1538,8 @@ class TestConstantHoldProbeCannotBeMistakenForTheVerdict:
     def test_it_writes_its_own_filenames(self, tmp_path):
         report = _held_report("hold_after_settle")
         written = write_stance_gate_report(tmp_path, report)
-        assert (tmp_path / "stance_gate_probe_constant.txt").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert (tmp_path / "hold_gate_probe_constant.txt").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
         assert "stance_panel_csv" not in written
 
     def test_even_the_unmodified_control_is_marked_a_probe(self, tmp_path):
@@ -1549,8 +1550,8 @@ class TestConstantHoldProbeCannotBeMistakenForTheVerdict:
         """
         report = _held_report("policy (control)", holds=False, handoff=1000)
         write_stance_gate_report(tmp_path, report)
-        assert (tmp_path / "stance_gate_probe_constant.txt").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert (tmp_path / "hold_gate_probe_constant.txt").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
 
     def test_the_banner_precedes_the_verdict(self):
         from environments.shared.reporting.stance_report import render_stance_gate_report
@@ -1571,7 +1572,7 @@ class TestConstantHoldProbeCannotBeMistakenForTheVerdict:
         from environments.shared.reporting.stance_report import _PROBE_MARKERS
 
         assert len(set(_PROBE_MARKERS.values())) == len(_PROBE_MARKERS)
-        assert "stance_gate_report" not in set(_PROBE_MARKERS.values())
+        assert "hold_gate_report" not in set(_PROBE_MARKERS.values())
 
     def test_an_ordinary_report_is_still_not_a_probe(self):
         from environments.shared.reporting.stance_report import probe_stem
@@ -1601,13 +1602,13 @@ class TestConstantHoldProbeTable:
         from environments.shared.reporting.stance_report import write_constant_hold_probe
 
         write_constant_hold_probe(tmp_path, self._standard(0.0), probe_episodes=10)
-        assert "REQUIRES" in (tmp_path / "stance_gate_probe_constant.txt").read_text()
+        assert "REQUIRES" in (tmp_path / "hold_gate_probe_constant.txt").read_text()
 
     def test_all_held_rows_standing_reads_as_an_optimisation_failure(self, tmp_path):
         from environments.shared.reporting.stance_report import write_constant_hold_probe
 
         write_constant_hold_probe(tmp_path, self._standard(1.0), probe_episodes=10)
-        text = (tmp_path / "stance_gate_probe_constant.txt").read_text()
+        text = (tmp_path / "hold_gate_probe_constant.txt").read_text()
         assert "does NOT" in text and "optimisation" in text
         assert "MODIFIED policy" in text
 
@@ -1615,7 +1616,7 @@ class TestConstantHoldProbeTable:
         from environments.shared.reporting.stance_report import write_constant_hold_probe
 
         write_constant_hold_probe(tmp_path, self._standard(0.0), probe_episodes=10)
-        text = (tmp_path / "stance_gate_probe_constant.txt").read_text()
+        text = (tmp_path / "hold_gate_probe_constant.txt").read_text()
         assert "REQUIRES" in text
         assert "penalising" in text, "the conclusion must warn against the obvious wrong fix"
 
@@ -1625,7 +1626,7 @@ class TestConstantHoldProbeTable:
         reports = self._standard(1.0)
         reports[1]["metrics"] = dict(reports[1]["metrics"], full_horizon_fraction=0.0, episode_length_mean=231.0)
         write_constant_hold_probe(tmp_path, reports, probe_episodes=10)
-        text = (tmp_path / "stance_gate_probe_constant.txt").read_text()
+        text = (tmp_path / "hold_gate_probe_constant.txt").read_text()
         assert "Mixed" in text
         assert "step transient" in text, "the ramped variant is what tells the two apart"
 
@@ -1634,8 +1635,8 @@ class TestConstantHoldProbeTable:
 
         written = write_constant_hold_probe(tmp_path, self._standard(1.0), probe_episodes=10)
         assert set(written) == {"constant_hold_probe_txt", "constant_hold_probe_json"}
-        assert not (tmp_path / "stance_panel_selected.csv").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert not (tmp_path / "hold_panel_selected.csv").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
 
     def test_the_json_carries_the_held_vector_not_the_controls_zeros(self, tmp_path):
         import json
@@ -1643,7 +1644,7 @@ class TestConstantHoldProbeTable:
         from environments.shared.reporting.stance_report import write_constant_hold_probe
 
         write_constant_hold_probe(tmp_path, self._standard(1.0), probe_episodes=10)
-        payload = json.loads((tmp_path / "stance_gate_probe_constant.json").read_text())
+        payload = json.loads((tmp_path / "hold_gate_probe_constant.json").read_text())
         assert payload["hold_actions"] == [0.5, -0.25]
         assert payload["episodes_per_variant"] == 10
         assert [row["label"] for row in payload["variants"]][0] == "policy (control)"
@@ -1679,20 +1680,20 @@ class TestTheConstantHoldProbeIsWiredIntoTrainingArtifacts:
         stage_artifacts._write_constant_hold_probe(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config={"curriculum_kwargs": {"stance_probe_hold_constant": True}},
+            stage_config={"curriculum_kwargs": {"hold_probe_hold_constant": True}},
             stage_dir=tmp_path,
             model_path="m.zip",
             vecnorm_path="v.pkl",
             episodes=40,
             measured=_minimal_stance_report(),
         )
-        assert not (tmp_path / "stance_gate_probe_constant.txt").exists()
+        assert not (tmp_path / "hold_gate_probe_constant.txt").exists()
 
     def test_the_config_key_is_reachable_from_a_toml(self):
         """Unregistered keys are rejected fail-closed, which makes them unreachable."""
         from environments.shared.curriculum.gate_schema import _DIAGNOSTIC_KEYS
 
-        assert "stance_probe_hold_constant" in _DIAGNOSTIC_KEYS
+        assert "hold_probe_hold_constant" in _DIAGNOSTIC_KEYS
 
 
 def _report_with_actuators(entries):
@@ -1986,7 +1987,7 @@ class TestAblationVerdicts:
         assert payload["verdicts"][0]["verdict"] == "CAUSE — necessary and sufficient"
         assert "not applicable" not in text
 
-    #: 20261006_185704 (T. rex stage 1), its stance_gate_probe_release.txt on
+    #: 20261006_185704 (T. rex stage 1), its hold_gate_probe_release.txt on
     #: Drive: (variant, released, ep length, full-horizon share, reward), over
     #: the pipeline's 8 episodes. The full pose survives 3 of 8 episodes, and
     #: knees_ankles alone carries the fall -- releasing them rescues 8/8 and
@@ -2373,12 +2374,12 @@ class TestAblationVerdicts:
         reports = [_ablation_row("policy (control)", 1.0, holds=False), _ablation_row("hold_all", 0.0)]
         written = write_constant_hold_ablation(tmp_path, reports, probe_episodes=8)
         assert set(written) == {"constant_hold_ablation_txt", "constant_hold_ablation_json"}
-        assert (tmp_path / "stance_gate_probe_release.txt").exists()
-        assert not (tmp_path / "stance_panel_selected.csv").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert (tmp_path / "hold_gate_probe_release.txt").exists()
+        assert not (tmp_path / "hold_panel_selected.csv").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
         # The other two probes' artifacts must not be collided with either.
-        assert not (tmp_path / "stance_gate_probe_constant.txt").exists()
-        assert not (tmp_path / "stance_gate_probe_filtered.txt").exists()
+        assert not (tmp_path / "hold_gate_probe_constant.txt").exists()
+        assert not (tmp_path / "hold_gate_probe_filtered.txt").exists()
 
     def test_nothing_necessary_but_something_sufficient_reads_as_over_determined(self):
         """Measured on the T-Rex checkpoint: toes break it alone, yet removing
@@ -2793,8 +2794,8 @@ class TestImpulseProbeIsNotAVerdict:
     def test_it_writes_its_own_filenames(self, tmp_path):
         report = _impulse_report(1.0, "lateral +y", length=400.0, full=0.0)
         written = write_stance_gate_report(tmp_path, report)
-        assert (tmp_path / "stance_gate_probe_impulse.txt").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert (tmp_path / "hold_gate_probe_impulse.txt").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
         assert "stance_panel_csv" not in written
 
     def test_the_banner_says_the_TASK_was_modified_not_the_policy(self):
@@ -2888,8 +2889,8 @@ class TestImpulseRecoveryReading:
         )
         written = write_impulse_probe(tmp_path, policy, statue, probe_episodes=8)
         assert set(written) == {"impulse_probe_txt", "impulse_probe_json"}
-        assert not (tmp_path / "stance_panel_selected.csv").exists()
-        assert not (tmp_path / "stance_gate_report.txt").exists()
+        assert not (tmp_path / "hold_panel_selected.csv").exists()
+        assert not (tmp_path / "hold_gate_report.txt").exists()
 
     def test_an_asymmetric_envelope_is_named_and_the_weak_side_governs(self):
         """Measured on the T-Rex: full recovery at 0.5 m/s one way, none the other.
@@ -3083,10 +3084,10 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
             "write_heading_probe",
             lambda stage_dir, policy, statue, *, probe_episodes: (
                 written.append((stage_dir, policy, statue, probe_episodes))
-                or {"heading_probe_txt": stage_dir / "stance_heading_probe.txt"}
+                or {"heading_probe_txt": stage_dir / "hold_heading_probe.txt"}
             ),
         )
-        stage_config = {"curriculum_kwargs": {"stance_probe_spawn_yaw_deg": [90.0, "north", 0.0, math.nan, -45.0]}}
+        stage_config = {"curriculum_kwargs": {"hold_probe_spawn_yaw_deg": [90.0, "north", 0.0, math.nan, -45.0]}}
 
         self._artifacts()._write_heading_probe(
             model_id=TYRANNOSAURUS_REX,
@@ -3120,7 +3121,7 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
         from environments.shared.reporting import stance_report
 
         monkeypatch.setattr(stance_report, "build_stance_gate_report", lambda *a, **k: pytest.fail("rolled a panel"))
-        curriculum = {} if offsets is None else {"stance_probe_spawn_yaw_deg": offsets}
+        curriculum = {} if offsets is None else {"hold_probe_spawn_yaw_deg": offsets}
         self._artifacts()._write_heading_probe(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
@@ -3129,7 +3130,7 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
             model_path="m.zip",
             vecnorm_path="m.pkl",
         )
-        assert not (tmp_path / "stance_heading_probe.txt").exists()
+        assert not (tmp_path / "hold_heading_probe.txt").exists()
 
     def _write_heading_probe_scoring(self, tmp_path, monkeypatch, caplog, policy_scene_fraction):
         """Run the helper with every panel stubbed: the statue stands everywhere, the policy everywhere
@@ -3158,7 +3159,7 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
             self._artifacts()._write_heading_probe(
                 model_id=TYRANNOSAURUS_REX,
                 stage=1,
-                stage_config={"curriculum_kwargs": {"stance_probe_spawn_yaw_deg": [-90.0, 90.0]}},
+                stage_config={"curriculum_kwargs": {"hold_probe_spawn_yaw_deg": [-90.0, 90.0]}},
                 stage_dir=tmp_path,
                 model_path="models/robust_best_model.zip",
                 vecnorm_path="models/robust_best_model_vecnorm.pkl",
@@ -3174,12 +3175,12 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
         assert record.message.startswith("Stage 1 heading probe: the policy's full-horizon fraction is below 0.95")
         assert "on 2 of 2 whole-scene rows (-90 deg 0.88 (statue 1.00); +90 deg 0.88 (statue 1.00)" in record.message
         assert "Heading probe failed" not in caplog.text
-        assert "HANDOFF WARNING" in (tmp_path / "stance_heading_probe.txt").read_text(encoding="utf-8")
+        assert "HANDOFF WARNING" in (tmp_path / "hold_heading_probe.txt").read_text(encoding="utf-8")
 
     def test_a_passing_heading_probe_logs_no_warning(self, tmp_path, monkeypatch, caplog):
         self._write_heading_probe_scoring(tmp_path, monkeypatch, caplog, 1.0)
 
-        assert (tmp_path / "stance_heading_probe.json").is_file()
+        assert (tmp_path / "hold_heading_probe.json").is_file()
         assert not [r for r in caplog.records if r.levelname == "WARNING"]
 
     def test_the_verdict_is_recorded_before_any_probe_runs(self):
@@ -3208,10 +3209,10 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
         from environments.shared.curriculum.gate_schema import _DIAGNOSTIC_KEYS
 
         for key in (
-            "stance_probe_filter_hz",
-            "stance_probe_hold_constant",
-            "stance_probe_release_ablation",
-            "stance_probe_impulse_speeds",
+            "hold_probe_filter_hz",
+            "hold_probe_hold_constant",
+            "hold_probe_release_ablation",
+            "hold_probe_impulse_speeds",
         ):
             assert key in _DIAGNOSTIC_KEYS
 
@@ -3220,10 +3221,10 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
         from environments.shared.config import load_stage_config
 
         curriculum = load_stage_config(TYRANNOSAURUS_REX, 1)["curriculum_kwargs"]
-        assert curriculum.get("stance_probe_filter_hz")
-        assert curriculum.get("stance_probe_hold_constant") is True
-        assert curriculum.get("stance_probe_release_ablation") is True
-        assert curriculum.get("stance_probe_impulse_speeds")
+        assert curriculum.get("hold_probe_filter_hz")
+        assert curriculum.get("hold_probe_hold_constant") is True
+        assert curriculum.get("hold_probe_release_ablation") is True
+        assert curriculum.get("hold_probe_impulse_speeds")
 
     def test_the_ablation_is_skipped_when_unconfigured(self, tmp_path, monkeypatch):
         called = False
@@ -3274,7 +3275,7 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
         self._artifacts()._write_impulse_probe(
             model_id=TYRANNOSAURUS_REX,
             stage=1,
-            stage_config={"curriculum_kwargs": {"stance_probe_impulse_speeds": ["x", -1.0, 0.0]}},
+            stage_config={"curriculum_kwargs": {"hold_probe_impulse_speeds": ["x", -1.0, 0.0]}},
             stage_dir=tmp_path,
             model_path="m.zip",
             vecnorm_path="v.pkl",
@@ -3293,8 +3294,8 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
                 stage=1,
                 stage_config={
                     "curriculum_kwargs": {
-                        "stance_probe_release_ablation": True,
-                        "stance_probe_impulse_speeds": [1.0],
+                        "hold_probe_release_ablation": True,
+                        "hold_probe_impulse_speeds": [1.0],
                     }
                 },
                 stage_dir=tmp_path,
@@ -3638,7 +3639,7 @@ class TestTheHandoffSidecar:
         _checkpoint_zip(stage_dir / "models" / "robust_best_model.zip")
         (stage_dir / "models" / "robust_best_model_vecnorm.pkl").write_bytes(b"stats")
         _evaluations(stage_dir)
-        outputs = ("stance_gate_report.json", "stance_gate_report.txt", "gate_verdict.json")
+        outputs = ("hold_gate_report.json", "hold_gate_report.txt", "gate_verdict.json")
         real_write = file_io.atomic_write_json
 
         def refuse_the_sidecar(path, value, **kwargs):

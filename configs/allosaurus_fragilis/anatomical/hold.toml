@@ -30,4 +30,4 @@ settle_steps = 200
 min_eval_episodes = 40
 required_consecutive = 3
 # Deliberately omit a collapse floor until learned-controller runs establish a baseline.
-stance_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0, 90.0]
+hold_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0, 90.0]

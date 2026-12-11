@@ -66,7 +66,7 @@ CURRICULUM: dict[str, Any] = {
     "gate_schema_version": 1,
     "gate_kind": STANCE_HEADING_GATE_KIND,
     "min_eval_episodes": SEEDS,
-    "min_clean_stance_lcb": 0.2,
+    "min_clean_hold_lcb": 0.2,
     "settle_steps": 50,
     "min_all_feet_support": 0.98,
     "max_touchdown_rate": 0.25,
@@ -291,11 +291,11 @@ def test_the_written_report_round_trips_every_metric_exactly(statue_as_policy, t
     stage_dir, report = statue_as_policy
     written = stance_report.write_stance_heading_report(tmp_path, report)
     assert {path.name for path in written.values()} == {
-        "stance_heading_report.txt",
-        "stance_heading_report.json",
-        "stance_heading_panel_selected.csv",
+        "hold_heading_report.txt",
+        "hold_heading_report.json",
+        "hold_heading_panel_selected.csv",
     }
-    assert not (tmp_path / "stance_gate_report.json").exists() and not (tmp_path / "stance_panel_selected.csv").exists()
+    assert not (tmp_path / "hold_gate_report.json").exists() and not (tmp_path / "hold_panel_selected.csv").exists()
     text = written["stance_heading_report_txt"].read_text(encoding="utf-8")
     assert (
         "seeds clean at every heading" in text and "NOT the statistic" in text and text.rstrip().endswith("GATE: PASS")
@@ -339,8 +339,8 @@ def test_a_rollout_that_raises_at_one_heading_writes_no_certificate_and_the_stag
             model_id=MODEL_ID, stage=1, stage_config=config, stage_dir=tmp_path, model_dir=tmp_path / "models"
         )
     assert report is None and "no yaw-zero fallback" in caplog.text
-    assert not any(tmp_path.glob("stance_heading_*")) and not any(tmp_path.glob("stance_gate_report*"))
-    assert not (tmp_path / "stance_panel_selected.csv").exists()
+    assert not any(tmp_path.glob("hold_heading_*")) and not any(tmp_path.glob("hold_gate_report*"))
+    assert not (tmp_path / "hold_panel_selected.csv").exists()
     passed, failures = evaluate_stage_gate(
         config["curriculum_kwargs"], {"best_model_reward": 1e9}, stage=1, stance_report=report, stage_dir=tmp_path
     )

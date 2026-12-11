@@ -22,6 +22,16 @@ later changes of D-D82 rename them; the `walk` and `follow` profiles of
 `command_tracking/v1`, stance in the gait and posture senses and recovery as
 the measured event keep theirs.
 
+*Note 2026-12-10 (decision D-D82, its third change):* the hold reports are
+`hold_gate_report.*`, `hold_panel_selected.csv`, `hold_heading_report.*`,
+`hold_heading_panel_selected.csv`, `hold_gate_probe_*` and
+`hold_heading_probe.*` (schema ids `mesozoic.hold-gate-report/v7` and `/v6`,
+`mesozoic.hold-heading-report/v3`, `mesozoic.hold-heading-probe/v2`), and
+the `[curriculum]` keys `min_clean_hold_lcb`, `hold_report_episodes` and
+`hold_probe_*`. An open finding names today's files and keys by these names;
+its dated evidence keeps the names of its date. Code identifiers keep theirs
+until the last change of D-D82.
+
 **Review history:**
 
 | Review | Scope | Outcome |
@@ -985,7 +995,7 @@ robustness, **LOW** = cosmetic / QoL.
   `min_avg_reward` rail moved 1940.0 → 2100.0 on 2026-08-10, the day
   `20260810_145546` ran); `--gate current` re-aggregates a
   `reward_and_length/v1` directory's evidence rows under the checkout's block,
-  but a `hold_quality/v1` verdict is read off `stance_gate_report.json`,
+  but a `hold_quality/v1` verdict is read off `hold_gate_report.json`,
   which certifies only the thresholds it scored, so the tool refuses a report
   scored under an old rail under either `--gate` (a pass at 1950 under the
   1940 rail must never be minted as a pass under 2100) and a hold directory
@@ -995,7 +1005,7 @@ robustness, **LOW** = cosmetic / QoL.
   with the `certification_panel` seed role, and pre-D-A22 siblings join a
   deliverable's replication count only after re-backfill** (decisions
   D-B16/D-B17, Phase B WS-B4; plan §4.5). The publication audit binds
-  `stance_panel_selected.csv` row `i` to `seed_roles.certification_panel + i`
+  `hold_panel_selected.csv` row `i` to `seed_roles.certification_panel + i`
   and a recover `gate_resolution.json`'s `decision_procedure.panel_seed_start`
   to the role, and REFUSES a recorded `hold_quality/v1` pass whose
   provenance declares no such role. No committed bundle is affected, but
@@ -2174,7 +2184,7 @@ robustness, **LOW** = cosmetic / QoL.
   trained r2 hold has been rolled turned. No other species' trained hold
   has been probed. On the hold stages without the certificate (the velociraptor
   and the compsognathus robot) the probe stays report only, and its text
-  (`stance_heading_probe.txt`, from `reporting/stance_report.py`) now names
+  (`hold_heading_probe.txt`, from `reporting/stance_report.py`) now names
   the certificate as the gate where it is declared. By the maintainer's decision of
   2026-10-11 the handoff tooling warns, without blocking, when a whole-scene
   row's full-horizon fraction is below 0.95, the v2 per-panel rail: a
@@ -2697,12 +2707,12 @@ robustness, **LOW** = cosmetic / QoL.
   (2026-11 notebook review: stage-number-wording, and the legend half of
   figure-labels-units)
 - **LOW** — **every hold report but the T. rex's logs a spurious
-  `stance_probe_filter_hz` warning (read from the code 2026-11-26).** The
+  `hold_probe_filter_hz` warning (read from the code 2026-11-26).** The
   filtered-action probe passes
-  `curriculum_kwargs.get("stance_probe_filter_hz")` to `_probe_cutoffs`
+  `curriculum_kwargs.get("hold_probe_filter_hz")` to `_probe_cutoffs`
   (`environments/shared/reporting/stage_artifacts.py:1097`), which wraps a
   missing key's `None` in a list, fails `float(None)` and logs
-  "stance_probe_filter_hz entry is not a number: None; ignoring it" at WARNING
+  "hold_probe_filter_hz entry is not a number: None; ignoring it" at WARNING
   (:1050-1057) before it returns no cutoff. The probe is skipped, as it should
   be, under a warning that reads as a config error. Only the T. rex hold
   sets the key (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172`), so
@@ -3474,11 +3484,11 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   documentation, and their TOML derivations are stale (read from the code
   2026-11-26).** `configs/tyrannosaurus_rex/anatomical/hold.toml`, the only
   stage that declares them, turns on all four report-only probes the stage
-  artifacts roll after the gate report (`stance_probe_filter_hz`, :1172;
-  `stance_probe_hold_constant`, :1215; `stance_probe_release_ablation`, :1244;
-  `stance_probe_impulse_speeds`, :1262): about 350 episodes by the TOML's own
+  artifacts roll after the gate report (`hold_probe_filter_hz`, :1172;
+  `hold_probe_hold_constant`, :1215; `hold_probe_release_ablation`, :1244;
+  `hold_probe_impulse_speeds`, :1262): about 350 episodes by the TOML's own
   counts, in every session, `QUICK_TEST` included (the quick-test entry under
-  Notebooks). Their `stance_gate_probe_*` reports are named in no artifact doc
+  Notebooks). Their `hold_gate_probe_*` reports are named in no artifact doc
   (`docs/TRAINING_ARTIFACT_PRESENTATION.md` and `website/docs/` do not mention
   them; only `docs/investigations/stance_2026_10/` does) and get no notebook
   readout. Their comments describe older plants: the release ablation counts
@@ -3555,7 +3565,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   report and the locomote stage's command report (:241, :295, :336, :677), so those two
   hold stages and every recover stage get none; `stance_diagnostics.png` (:2291-2296)
   and the filtered, constant-hold, release and impulse probe reports
-  (`stance_gate_probe_*`) come only on the T. rex hold, the one model the
+  (`hold_gate_probe_*`) come only on the T. rex hold, the one model the
   figure draws (`visualization.py:33-35`) and the one hold TOML that enables
   those probes (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172-1262`);
   the per-frame `_stance.csv` and the extra camera views come only on hold

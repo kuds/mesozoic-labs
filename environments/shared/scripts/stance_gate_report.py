@@ -39,8 +39,8 @@ Usage::
 A stage that declares ``hold_quality_heading/v1`` (decision D-D32) is
 scored by its six-heading certificate (``build_stance_heading_report``: the
 v2 panel and its statue at each whole-scene turn of -90, -45, 0, 45, 90 and
-180 degrees), and ``--out-dir`` writes ``stance_heading_report.{txt,json}``
-and ``stance_heading_panel_selected.csv``; the hold-constant and impulse
+180 degrees), and ``--out-dir`` writes ``hold_heading_report.{txt,json}``
+and ``hold_heading_panel_selected.csv``; the hold-constant and impulse
 probes then annotate its 0 degree cell.  ``--seed 7042`` rolls the fresh
 audit grid (seeds 7042-7081), which the judge refuses as evidence for the
 gate -- it is the separately reported audit, a recorded manual step::
@@ -56,7 +56,7 @@ gate -- it is the separately reported audit, a recorded manual step::
 directory of ``--model`` or ``--vecnorm``, is refused before anything is
 loaded or rolled (``result_bundle.refuse_output_inside_run``, shared with
 ``episode_trace_report.py``).  A run's result bundle hashes every file under
-it, and the stage's ``stance_gate_report.json`` is its gate evidence, which a
+it, and the stage's ``hold_gate_report.json`` is its gate evidence, which a
 fresh-seed audit written there would replace.
 
 Thresholds come from the stage TOML, so the report re-anchors automatically
@@ -80,6 +80,7 @@ if _repo_root not in sys.path:
 
 from environments.shared.config import load_stage_config  # noqa: E402
 from environments.shared.constants import PUBLICATION_SEED_START  # noqa: E402
+from environments.shared.curriculum.gate_schema import renamed_report_schema_message  # noqa: E402
 from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_REPORT_SCHEMA  # noqa: E402
 from environments.shared.reporting.stance_report import (  # noqa: E402
     _IMPULSE_SPEEDS,
@@ -160,14 +161,21 @@ __all__ = [
 def hold_source_report(path: "str | Path") -> dict[str, Any]:
     """The report ``--hold-from-report`` takes the constant from: the file at *path*, as the hold reads it.
 
-    A ``stance_gate_report.json`` is itself; a six-heading certificate
-    (``stance_heading_report.json``, the only hold report a stage that
+    A ``hold_gate_report.json`` is itself; a six-heading certificate
+    (``hold_heading_report.json``, the only hold report a stage that
     declares ``hold_quality_heading/v1`` writes) keeps its action
     statistics per heading, so it is read as its 0 deg cell
-    (:func:`heading_zero_panel`), the panel at the training heading.
+    (:func:`heading_zero_panel`), the panel at the training heading.  A
+    report under a renamed schema id (``gate_schema.RENAMED_REPORT_SCHEMAS``,
+    decision D-D82) is refused naming the new one
+    (:class:`StanceGateReportError`); any other file is returned as it is.
     """
     report: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
-    if isinstance(report, dict) and report.get("schema") == STANCE_HEADING_REPORT_SCHEMA:
+    schema = report.get("schema") if isinstance(report, dict) else None
+    renamed = renamed_report_schema_message(schema)
+    if renamed is not None:
+        raise StanceGateReportError(f"{path}: {renamed}")
+    if schema == STANCE_HEADING_REPORT_SCHEMA:
         return heading_zero_panel(report)
     return report
 
@@ -199,7 +207,7 @@ def main() -> int:
     parser.add_argument("--config", help="Explicit stage TOML path")
     parser.add_argument(
         "--out-dir",
-        help="Also write stance_gate_report.{txt,json} (stance_heading_report.{txt,json} and the grid CSV for a "
+        help="Also write hold_gate_report.{txt,json} (hold_heading_report.{txt,json} and the grid CSV for a "
         "stage that declares the six-heading certificate) to this directory, which may not lie inside a run "
         "directory or the checkpoint's stage directory",
     )
@@ -223,8 +231,8 @@ def main() -> int:
     parser.add_argument(
         "--hold-from-report",
         metavar="JSON",
-        help="Take the constant from an existing stance_gate_report.json (or, on a stage that declares the "
-        "six-heading certificate, stance_heading_report.json, whose 0 deg cell is read) instead of measuring it. "
+        help="Take the constant from an existing hold_gate_report.json (or, on a stage that declares the "
+        "six-heading certificate, hold_heading_report.json, whose 0 deg cell is read) instead of measuring it. "
         "Skips the measurement panel when you already have one for this checkpoint.",
     )
     parser.add_argument(
@@ -401,8 +409,8 @@ def main() -> int:
     measured = heading_zero_panel(report) if certificate else report
 
     if args.hold_constant:
-        source_report = hold_source_report(args.hold_from_report) if args.hold_from_report else measured
         try:
+            source_report = hold_source_report(args.hold_from_report) if args.hold_from_report else measured
             hold = constant_hold_actions(source_report)
         except StanceGateReportError as exc:
             raise SystemExit(str(exc)) from exc

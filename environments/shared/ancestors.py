@@ -76,7 +76,11 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    must agree with itself — ``gate_sha256`` is the digest of ``gate`` —
    which the reader enforces, so a verdict edited after judging is refused
    by rule 2.  Checked here, after the task and before the chain, because
-   it is cheaper than hashing the handoff pair and validating the plant;
+   it is cheaper than hashing the handoff pair and validating the plant.
+   Before it, a candidate whose recorded ``stage_config.json`` sets a key
+   decision D-D82 renamed, or whose directory holds a hold report under its
+   old name, is refused naming the new names: retrain it (no re-judge reads
+   the old files);
 4. the chain: a non-root node's candidate must record, in its
    ``stage_config.json`` run block, an ``initialize_next_stage`` load whose
    ``parent_checkpoint_sha256`` equals the digest of the checkpoint the
@@ -93,7 +97,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    digests, so a checkpoint rewritten after judging is refused;
 8. the evidence, for a node whose CURRENT gate is the six-heading hold
    certificate (``hold_quality_heading/v1``, decision D-D32): the stage
-   directory's ``stance_heading_report.json`` must be admitted by the
+   directory's ``hold_heading_report.json`` must be admitted by the
    judge's own checks (``reporting.gates.stance_heading_report_refusals``:
    bound to this gate, protocol, grid, certification seeds, measurement,
    task and the handoff pair selected now) and its verdict, RE-DERIVED from
@@ -490,8 +494,15 @@ def _find_certified_ancestor(
     via: tuple[Path, ...],
 ) -> CertifiedAncestor:
     """:func:`find_certified_ancestor` with the followed path carried through the recursion."""
+    from .config import read_recorded_stage_config
     from .curriculum.checkpoints import select_handoff_checkpoint
-    from .curriculum.gate_schema import gate_config_differences, gate_config_sha256, gate_config_view
+    from .curriculum.gate_schema import (
+        RENAMED_ARTIFACT_NAMES,
+        gate_config_differences,
+        gate_config_sha256,
+        gate_config_view,
+        renamed_record_notes,
+    )
     from .plant_contract import MODEL_IDENTITY_ATTRIBUTE, PlantCompatibilityError, validate_recorded_identity
     from .reporting.gates import _current_task_sha256
     from .result_bundle import (
@@ -592,6 +603,23 @@ def _find_certified_ancestor(
         raise AncestorReuseError(
             f"{stage_dir} records task {own_task} in its own stage_config.json / task_fingerprint.json, "
             f"which disagrees with the current task {current_task_sha256}"
+        )
+
+    # (7a) Decision D-D82's third change: a candidate whose recorded stage_config.json sets a renamed
+    # [curriculum] key, or whose directory holds a hold report, panel or probe under its old name, was judged on
+    # records no reader accepts.  Re-judging cannot repair it (the report is read by its new name), so the
+    # remedy is to retrain the node.  Before the gate digest, whose differences would read as an edited gate.
+    record = read_recorded_stage_config(stage_dir) or {}
+    block = record.get("curriculum", record.get("curriculum_kwargs"))
+    renamed = renamed_record_notes(
+        [name for name in RENAMED_ARTIFACT_NAMES if (stage_dir / name).is_file()],
+        block if isinstance(block, Mapping) else None,
+    )
+    if renamed:
+        raise AncestorReuseError(
+            f"{stage_dir} was written before decision D-D82 renamed the hold report files and [curriculum] keys "
+            "(its third change, R3): " + "; ".join(renamed) + "; a run from before the rename cannot be a trunk: "
+            f"retrain {entry.id!r} in a new run"
         )
 
     # (7) The gate: the verdict was judged under the gate configuration the
@@ -700,7 +728,7 @@ def _check_heading_certificate(
     """Reuse rule 8: a heading-certificate node is reused only on a certificate that re-derives to a pass.
 
     A no-op for any other current gate kind.  Reads
-    ``<stage_dir>/stance_heading_report.json`` and judges it through
+    ``<stage_dir>/hold_heading_report.json`` and judges it through
     ``reporting.gates._stance_heading_stage_gate`` -- the judge's admission
     (``stance_heading_report_refusals``) and its re-derivation from every
     (seed, heading) row -- so a passed verdict is never the evidence.

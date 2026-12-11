@@ -425,7 +425,7 @@ no `gate_sha256` and is refused by rule 7. `--gate recorded` (the default) judge
 the checkout's block for the stage and digests that one, the re-judge path
 after a threshold edit for a `reward_and_length/v1` directory, whose episode
 rows are re-aggregated under the new floors. A `hold_quality/v1` verdict is
-read off `stance_gate_report.json` and re-derives nothing, so the tool refuses
+read off `hold_gate_report.json` and re-derives nothing, so the tool refuses
 a report whose recorded `thresholds` are not the ones being judged under
 (under either `--gate`): a hold directory whose rail moved is re-judged
 through the notebook's JUDGE branch, which measures a fresh panel. The tool

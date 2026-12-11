@@ -479,7 +479,7 @@ def _tyrannosaurus_rex_configs() -> dict:
     configs[1]["ppo_kwargs"]["critic_phase"] = True
     # One seed per heading for the hold stage's end-of-training handoff choice (decision D-D80): a diagnostic key, in no
     # gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
-    configs[1]["curriculum_kwargs"]["stance_report_episodes"] = 1
+    configs[1]["curriculum_kwargs"]["hold_report_episodes"] = 1
     return configs
 
 

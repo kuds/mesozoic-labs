@@ -48,7 +48,7 @@ _PROBE_EPISODES = 10
 #: a fall or a full horizon rather than a shift in a mean.
 _ABLATION_EPISODES = 8
 _IMPULSE_EPISODES = 8
-#: Episodes per row in the heading probe (``stance_probe_spawn_yaw_deg``): a
+#: Episodes per row in the heading probe (``hold_probe_spawn_yaw_deg``): a
 #: fall or a full horizon again, over 1 + 2 x offsets rows, policy and statue.
 _HEADING_EPISODES = 8
 #: Episodes in each of :func:`evaluate_stage_checkpoints`' two panels, the
@@ -230,7 +230,7 @@ def _write_stance_gate_report(
     ``stage_summary.txt`` in the run directory -- which is on Drive, so the
     verdict survives a lost runtime.
 
-    ``stance_report_episodes`` in ``[curriculum]`` overrides the panel size;
+    ``hold_report_episodes`` in ``[curriculum]`` overrides the panel size;
     ``0`` skips the report entirely. It exists because "a few minutes" is per
     stage, which a smoke or debug run need not pay (the tuning sweeps,
     retired by D-D17, paid it once per trial). Overriding
@@ -251,11 +251,11 @@ def _write_stance_gate_report(
         return None
 
     declared_episodes = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE))
-    report_episodes = curriculum.get("stance_report_episodes")
+    report_episodes = curriculum.get("hold_report_episodes")
     report_episodes = declared_episodes if report_episodes is None else int(report_episodes)
     if report_episodes < 1:
         logger.info(
-            "Hold gate report skipped for stage %s: stance_report_episodes = %d",
+            "Hold gate report skipped for stage %s: hold_report_episodes = %d",
             stage,
             report_episodes,
         )
@@ -543,12 +543,12 @@ def _write_stance_heading_certificate(
     """Roll the six-heading certificate on the selected handoff pair (D-D32), into the run dir.
 
     :func:`_write_stance_gate_report`'s twin for ``hold_quality_heading/v1``,
-    with its handoff selection, its ``stance_report_episodes`` override (the
+    with its handoff selection, its ``hold_report_episodes`` override (the
     seeds per heading) and its non-fatal contract: an exception -- a lost
     runtime partway through the grid, a rollout that raised at one heading --
     is logged and gives ``None``, which :func:`_apply_stage_gate` fails
-    closed.  Never a fallback to the 0 degree cell: no ``stance_gate_report.*``
-    or ``stance_panel_selected.csv`` is written for such a stage, so nothing
+    closed.  Never a fallback to the 0 degree cell: no ``hold_gate_report.*``
+    or ``hold_panel_selected.csv`` is written for such a stage, so nothing
     the judge or publication reads can stand in for the grid.
 
     About 13 minutes on the T. rex (r9) and 21-22 on the anatomical
@@ -1011,7 +1011,7 @@ def _run_stance_probes(
             logger.warning("Hold probes skipped for stage %s: no 0 deg cell to annotate", stage, exc_info=True)
             return
     declared_episodes = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE))
-    report_episodes = curriculum.get("stance_report_episodes")
+    report_episodes = curriculum.get("hold_report_episodes")
     report_episodes = declared_episodes if report_episodes is None else int(report_episodes)
 
     # The same selector the report itself used; re-resolved here so the probes
@@ -1100,7 +1100,7 @@ def _run_stance_probes(
 
 
 def _probe_cutoffs(raw: Any, *, warn: bool = True) -> list[float]:
-    """Normalise ``stance_probe_filter_hz`` to a sorted list of cutoffs.
+    """Normalise ``hold_probe_filter_hz`` to a sorted list of cutoffs.
 
     Accepts a single number or a list, because the useful reading is a curve
     rather than a point. A single cutoff answers a yes/no that is already
@@ -1121,7 +1121,7 @@ def _probe_cutoffs(raw: Any, *, warn: bool = True) -> list[float]:
             number = float(value)
         except (TypeError, ValueError):
             if warn:
-                logger.warning("stance_probe_filter_hz entry is not a number: %r; ignoring it", value)
+                logger.warning("hold_probe_filter_hz entry is not a number: %r; ignoring it", value)
             continue
         if number > 0:
             cutoffs.append(number)
@@ -1129,7 +1129,7 @@ def _probe_cutoffs(raw: Any, *, warn: bool = True) -> list[float]:
 
 
 def _probe_speeds(raw: Any, *, warn: bool = True) -> list[float]:
-    """The positive shove speeds ``stance_probe_impulse_speeds`` names, in its order; empty when unset.
+    """The positive shove speeds ``hold_probe_impulse_speeds`` names, in its order; empty when unset.
 
     :func:`_write_impulse_probe`'s switch, shared with :func:`declared_stance_probes`.
     """
@@ -1142,7 +1142,7 @@ def _probe_speeds(raw: Any, *, warn: bool = True) -> list[float]:
             number = float(value)
         except (TypeError, ValueError):
             if warn:
-                logger.warning("stance_probe_impulse_speeds entry is not a number: %r; ignoring it", value)
+                logger.warning("hold_probe_impulse_speeds entry is not a number: %r; ignoring it", value)
             continue
         if number > 0:
             speeds.append(number)
@@ -1150,7 +1150,7 @@ def _probe_speeds(raw: Any, *, warn: bool = True) -> list[float]:
 
 
 def _probe_offsets(raw: Any, *, warn: bool = True) -> list[float]:
-    """The finite, non-zero spawn turns ``stance_probe_spawn_yaw_deg`` names, in its order; empty when unset.
+    """The finite, non-zero spawn turns ``hold_probe_spawn_yaw_deg`` names, in its order; empty when unset.
 
     :func:`_write_heading_probe`'s switch; ``stance_report.declares_heading_probe``
     (:func:`declared_stance_probes`) reads the same values.  *warn* ``False``
@@ -1165,7 +1165,7 @@ def _probe_offsets(raw: Any, *, warn: bool = True) -> list[float]:
             number = float(value)
         except (TypeError, ValueError):
             if warn:
-                logger.warning("stance_probe_spawn_yaw_deg entry is not a number: %r; ignoring it", value)
+                logger.warning("hold_probe_spawn_yaw_deg entry is not a number: %r; ignoring it", value)
             continue
         if math.isfinite(number) and number != 0.0:
             offsets.append(number)
@@ -1179,12 +1179,12 @@ STANCE_PROBE_LABELS = ("filtered action", "constant hold", "release ablation", "
 def declared_stance_probes(curriculum: Mapping[str, Any]) -> tuple[str, ...]:
     """The probes :func:`_run_stance_probes` rolls on a stage whose ``[curriculum]`` block is *curriculum*.
 
-    By their :data:`STANCE_PROBE_LABELS`, in that order: ``stance_probe_filter_hz``
-    names a positive cutoff (:func:`_probe_cutoffs`), ``stance_probe_hold_constant``
-    and ``stance_probe_release_ablation`` are set, ``stance_probe_impulse_speeds``
+    By their :data:`STANCE_PROBE_LABELS`, in that order: ``hold_probe_filter_hz``
+    names a positive cutoff (:func:`_probe_cutoffs`), ``hold_probe_hold_constant``
+    and ``hold_probe_release_ablation`` are set, ``hold_probe_impulse_speeds``
     names a positive speed (:func:`_probe_speeds`), and the heading probe is due
     (``stance_report.declares_heading_probe``: a finite non-zero
-    ``stance_probe_spawn_yaw_deg``, never under the six-heading certificate, whose
+    ``hold_probe_spawn_yaw_deg``, never under the six-heading certificate, whose
     gate judged every heading).  Empty for a stage whose gate is no hold kind
     (``gate_schema.STANCE_GATE_KINDS``): it rolls no certification report, so
     nothing is probed.  :func:`_run_stance_probes` calls every writer and each
@@ -1204,10 +1204,10 @@ def declared_stance_probes(curriculum: Mapping[str, Any]) -> tuple[str, ...]:
     if curriculum.get("gate_kind") not in STANCE_GATE_KINDS:
         return ()
     switches = {
-        "filtered action": bool(_probe_cutoffs(curriculum.get("stance_probe_filter_hz"), warn=False)),
-        "constant hold": bool(curriculum.get("stance_probe_hold_constant")),
-        "release ablation": bool(curriculum.get("stance_probe_release_ablation")),
-        "impulse": bool(_probe_speeds(curriculum.get("stance_probe_impulse_speeds"), warn=False)),
+        "filtered action": bool(_probe_cutoffs(curriculum.get("hold_probe_filter_hz"), warn=False)),
+        "constant hold": bool(curriculum.get("hold_probe_hold_constant")),
+        "release ablation": bool(curriculum.get("hold_probe_release_ablation")),
+        "impulse": bool(_probe_speeds(curriculum.get("hold_probe_impulse_speeds"), warn=False)),
         "heading": declares_heading_probe(curriculum),
     }
     return tuple(label for label in STANCE_PROBE_LABELS if switches[label])
@@ -1237,17 +1237,17 @@ def _write_filtered_action_probe(
     T-Rex stage-1 baseline, and a policy reaching the horizon there would be
     one that could survive a real actuator's bandwidth limit.
 
-    Off unless ``stance_probe_filter_hz`` is set. Each cutoff costs a panel,
+    Off unless ``hold_probe_filter_hz`` is set. Each cutoff costs a panel,
     so the probe deliberately rolls far fewer episodes than the gate report:
     it certifies nothing, and the effect it measures is enormous (96 steps
     against 1000), so it does not need the sample size the bound's power is
     specified at.
 
-    Writes ``stance_gate_probe_filtered.{txt,json}`` and deliberately NOT
-    ``stance_panel_selected.csv``; the probe scored a modified policy and must
+    Writes ``hold_gate_probe_filtered.{txt,json}`` and deliberately NOT
+    ``hold_panel_selected.csv``; the probe scored a modified policy and must
     never supply the evidence a bundle is certified from.
     """
-    cutoffs = _probe_cutoffs(stage_config.get("curriculum_kwargs", {}).get("stance_probe_filter_hz"))
+    cutoffs = _probe_cutoffs(stage_config.get("curriculum_kwargs", {}).get("hold_probe_filter_hz"))
     if not cutoffs:
         return
     probe_episodes = max(1, min(episodes, _PROBE_EPISODES))
@@ -1314,15 +1314,15 @@ def _write_constant_hold_probe(
     suppress, while a pose that falls means the tremor is the only thing
     holding the animal up and penalising it harder would be actively wrong.
 
-    Off unless ``stance_probe_hold_constant`` is set. Reuses the gate report's
+    Off unless ``hold_probe_hold_constant`` is set. Reuses the gate report's
     already-measured per-actuator DC rather than rolling a measurement panel of
     its own, so the whole probe costs the variant panels and nothing else.
 
-    Writes ``stance_gate_probe_constant.{txt,json}`` and deliberately NOT
-    ``stance_panel_selected.csv``.
+    Writes ``hold_gate_probe_constant.{txt,json}`` and deliberately NOT
+    ``hold_panel_selected.csv``.
     """
     curriculum = stage_config.get("curriculum_kwargs", {})
-    if not curriculum.get("stance_probe_hold_constant"):
+    if not curriculum.get("hold_probe_hold_constant"):
         return
     probe_episodes = max(1, min(episodes, _PROBE_EPISODES))
     entries: list[dict[str, Any]] = []
@@ -1392,12 +1392,12 @@ def _write_constant_hold_ablation(
     that is not hypothetical: the tail is the most extreme thing in the DC
     table and is provably inert, while the toes carry the whole effect.
 
-    Off unless ``stance_probe_release_ablation`` is set. Costs 2 panels per
+    Off unless ``hold_probe_release_ablation`` is set. Costs 2 panels per
     actuator group plus 3 fixed rows -- 13 on the T-Rex -- so it is the most
     expensive of the three probes and is opt-in per stage.
     """
     curriculum = stage_config.get("curriculum_kwargs", {})
-    if not curriculum.get("stance_probe_release_ablation"):
+    if not curriculum.get("hold_probe_release_ablation"):
         return
     entries: list[dict[str, Any]] = []
     try:
@@ -1461,12 +1461,12 @@ def _write_impulse_probe(
     attributable to control. Reporting the policy's numbers alone would credit
     the plant's own stability to the policy.
 
-    Off unless ``stance_probe_impulse_speeds`` is set. Costs 2 panels per
+    Off unless ``hold_probe_impulse_speeds`` is set. Costs 2 panels per
     (speed, direction) plus the two zero controls -- 14 on the default sweep --
     because the statue side doubles it.
     """
     curriculum = stage_config.get("curriculum_kwargs", {})
-    speeds = _probe_speeds(curriculum.get("stance_probe_impulse_speeds"))
+    speeds = _probe_speeds(curriculum.get("hold_probe_impulse_speeds"))
     if not speeds:
         return
     try:
@@ -1519,7 +1519,7 @@ def _write_heading_probe(
     model_path: str,
     vecnorm_path: str | None,
 ) -> None:
-    """Re-roll the policy and the statue from spawns turned about vertical; write stance_heading_probe.{txt,json}.
+    """Re-roll the policy and the statue from spawns turned about vertical; write hold_heading_probe.{txt,json}.
 
     Report only (decision D-D27).  The hold stage always spawns facing +x,
     so nothing in the v2 gate can see a hold that reads its world heading;
@@ -1532,11 +1532,11 @@ def _write_heading_probe(
     (D-D32) never rolls it: :func:`_run_stance_probes` skips it there, and
     config load refuses the key beside that kind.
 
-    Off unless ``stance_probe_spawn_yaw_deg`` is set.  Costs 2 x (1 + 2 x
+    Off unless ``hold_probe_spawn_yaw_deg`` is set.  Costs 2 x (1 + 2 x
     offsets) panels of ``_HEADING_EPISODES``.
     """
     curriculum = stage_config.get("curriculum_kwargs", {})
-    offsets = _probe_offsets(curriculum.get("stance_probe_spawn_yaw_deg"))
+    offsets = _probe_offsets(curriculum.get("hold_probe_spawn_yaw_deg"))
     if not offsets:
         return
     try:
@@ -1663,9 +1663,16 @@ def _warn_if_judged_under_another_gate(stage: "int | str", stage_dir: Path, curr
     a threshold, re-judge, never retrain), so this is a WARNING and never a
     refusal: the verdict records the gate it is judged under (D-A22) and
     reuse rule 7 compares against that, not against the recorded block.
-    Names the thresholds that differ, so the log says what changed.
+    Names the thresholds that differ, so the log says what changed; a
+    threshold recorded under a key decision D-D82 renamed is named as that
+    rename (``gate_config_differences``), not as a threshold judged at None.
     """
-    from ..curriculum.gate_schema import gate_config_differences, gate_config_sha256, gate_config_view
+    from ..curriculum.gate_schema import (
+        RENAMED_CURRICULUM_KEYS,
+        gate_config_differences,
+        gate_config_sha256,
+        gate_config_view,
+    )
 
     recorded = _recorded_curriculum_block(stage_dir)
     if recorded is None:
@@ -1674,7 +1681,15 @@ def _warn_if_judged_under_another_gate(stage: "int | str", stage_dir: Path, curr
     current_view = gate_config_view(curriculum)
     if gate_config_sha256(recorded_view) == gate_config_sha256(current_view):
         return
-    differences = gate_config_differences(recorded_view["thresholds"], current_view)
+    # A threshold recorded under a key decision D-D82 renamed (its third change, R3) drops out of the recorded view,
+    # so it is passed beside it, for gate_config_differences to name the rename.  Only a key whose replacement is a
+    # threshold of the current view: the renamed probe keys are no part of the gate.
+    renamed = {
+        key: recorded[key]
+        for key, (replacement, _decision) in RENAMED_CURRICULUM_KEYS.items()
+        if key in recorded and replacement in current_view["thresholds"]
+    }
+    differences = gate_config_differences({**recorded_view["thresholds"], **renamed}, current_view)
     logger.warning(
         "Stage %s is judged under a gate configuration that differs from the block its stage_config.json "
         "recorded (%s): the verdict certifies the gate it is judged under (decision D-A22), not the one the "
@@ -2239,7 +2254,7 @@ def evaluate_stage_checkpoints(
     # knew nothing about `gate_kind`, so when Tyrannosaurus rex stage 1 moved
     # to hold_quality/v1 it quietly degraded to a reward comparison, which
     # the zero-action statue clears by 68% (run 20260802_203215 advanced to
-    # stage 2 beside a stance_gate_report.txt reading GATE: FAIL).
+    # stage 2 beside a hold_gate_report.txt reading GATE: FAIL).
 
     # Update stage_results with model paths and best-model eval
     stage_results.update(

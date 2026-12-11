@@ -244,7 +244,7 @@ BAR_KEYS: tuple[str, ...] = (
     "max_sole_tilt_deg",
     "max_sole_corner_lift_m",
     "max_actuator_saturation_fraction",
-    "min_clean_stance_lcb",
+    "min_clean_hold_lcb",
 )
 #: The fore-aft CoP band's reward settings (``reward_weights``), recorded when present.
 BAND_PREFIX = "stance_cop_band_"
@@ -1865,6 +1865,16 @@ def load_run_history(
     written = progress.get("written_at")
     run.progress_written_at = written if isinstance(written, str) else None
     run.bars = _bars(record)
+    from ..curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, renamed_curriculum_key_message
+
+    # A [curriculum] key decision D-D82 renamed (its third change, R3) is never read as its replacement, so its bar
+    # is absent, and the page says why (the block read as _bars reads it).
+    recorded_curriculum = record.get("curriculum")
+    recorded_keys = set(recorded_curriculum) if isinstance(recorded_curriculum, Mapping) else set()
+    run.absent += [
+        f"stage_config.json: {renamed_curriculum_key_message(key)}"
+        for key in sorted(recorded_keys & set(RENAMED_CURRICULUM_KEYS))
+    ]
     run.band = _band(record)
     run.head_target = _head_target(record)
     stage_name = record.get("name")

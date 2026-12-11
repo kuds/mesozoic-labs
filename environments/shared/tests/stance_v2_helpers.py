@@ -53,7 +53,7 @@ V2_CURRICULUM: dict[str, Any] = {
     "gate_schema_version": GATE_SCHEMA_VERSION,
     "gate_kind": STANCE_GATE_V2_KIND,
     "min_eval_episodes": 40,
-    "min_clean_stance_lcb": 0.80,
+    "min_clean_hold_lcb": 0.80,
     "settle_steps": 200,
     "min_all_feet_support": 0.98,
     "max_touchdown_rate": 0.25,

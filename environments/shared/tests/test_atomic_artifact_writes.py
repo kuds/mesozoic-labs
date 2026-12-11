@@ -89,9 +89,9 @@ def reclaim_at(monkeypatch):
 
 
 PROBE_WRITERS = {
-    "write_impulse_probe": ("render_impulse_probe", "stance_gate_probe_impulse"),
-    "write_constant_hold_ablation": ("render_constant_hold_ablation", "stance_gate_probe_release"),
-    "write_constant_hold_probe": ("render_constant_hold_probe", "stance_gate_probe_constant"),
+    "write_impulse_probe": ("render_impulse_probe", "hold_gate_probe_impulse"),
+    "write_constant_hold_ablation": ("render_constant_hold_ablation", "hold_gate_probe_release"),
+    "write_constant_hold_probe": ("render_constant_hold_probe", "hold_gate_probe_constant"),
 }
 PROBE_PAYLOAD = {"schema": "probe/v1", "zeta": [1.0, float("nan")], "alpha": {"b": 2, "a": "lean — none"}}
 
@@ -167,9 +167,7 @@ class TestPublishedAtomically:
         assert target.read_text(encoding="utf-8") == "old"
         assert _left_behind(tmp_path, {"metrics.json", "models"}) == []
 
-    @pytest.mark.parametrize(
-        "target", ["stance_gate_report.txt", "stance_gate_report.json", "stance_panel_selected.csv"]
-    )
+    @pytest.mark.parametrize("target", ["hold_gate_report.txt", "hold_gate_report.json", "hold_panel_selected.csv"])
     def test_stance_report_text_json_and_panel(self, tmp_path, monkeypatch, reclaim_at, target):
         monkeypatch.setattr(stance_report, "render_stance_gate_report", lambda report: "report text")
         _write_old(tmp_path / target)
@@ -177,13 +175,13 @@ class TestPublishedAtomically:
         with pytest.raises(OSError, match="reclaimed"):
             stance_report.write_stance_gate_report(tmp_path, {"episode_evidence": [PANEL_EPISODE]})
         assert (tmp_path / target).read_text(encoding="utf-8") == "old"
-        published = {"stance_gate_report.txt", "stance_gate_report.json", "stance_panel_selected.csv"}
+        published = {"hold_gate_report.txt", "hold_gate_report.json", "hold_panel_selected.csv"}
         assert _left_behind(tmp_path, published) == []
 
     @pytest.mark.parametrize("suffix", [".txt", ".json"])
     @pytest.mark.parametrize("writer", [*PROBE_WRITERS, "write_action_filter_sweep"])
     def test_stance_probes(self, tmp_path, monkeypatch, reclaim_at, writer, suffix):
-        stem = "stance_gate_probe_filtered" if writer == "write_action_filter_sweep" else PROBE_WRITERS[writer][1]
+        stem = "hold_gate_probe_filtered" if writer == "write_action_filter_sweep" else PROBE_WRITERS[writer][1]
         _write_old(tmp_path / f"{stem}{suffix}")
         reclaim_at(f"{stem}{suffix}")
         with pytest.raises(OSError, match="reclaimed"):
@@ -287,13 +285,13 @@ class TestBytesUnchanged:
     def test_stance_report_json_is_sorted_and_the_text_is_utf8(self, tmp_path, monkeypatch):
         monkeypatch.setattr(stance_report, "render_stance_gate_report", lambda report: "panel — ok")
         stance_report.write_stance_gate_report(tmp_path, {"episode_evidence": [PANEL_EPISODE], "b": 1, "a": 2})
-        text = (tmp_path / "stance_gate_report.json").read_text(encoding="utf-8")
+        text = (tmp_path / "hold_gate_report.json").read_text(encoding="utf-8")
         assert text == json.dumps(json.loads(text), indent=2, sort_keys=True, allow_nan=False) + "\n"
-        assert (tmp_path / "stance_gate_report.txt").read_bytes() == "panel — ok\n".encode("utf-8")
+        assert (tmp_path / "hold_gate_report.txt").read_bytes() == "panel — ok\n".encode("utf-8")
 
     def test_evidence_csvs_keep_the_excel_dialect(self, tmp_path):
         stance_report.write_stance_panel_evidence(tmp_path, {"episode_evidence": [PANEL_EPISODE]})
-        raw = (tmp_path / "stance_panel_selected.csv").read_bytes()
+        raw = (tmp_path / "hold_panel_selected.csv").read_bytes()
         header, rows = raw.decode("utf-8").split("\r\n", 1)
         reparsed = list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline="")))
         rendered = io.StringIO(newline="")
@@ -326,8 +324,8 @@ class TestBytesUnchanged:
 
     def test_the_filter_sweep_keeps_its_text_and_sorted_strict_json(self, tmp_path):
         stance_report.write_action_filter_sweep(tmp_path, _filter_sweep_reports(), probe_episodes=4)
-        text = (tmp_path / "stance_gate_probe_filtered.txt").read_text(encoding="utf-8")
+        text = (tmp_path / "hold_gate_probe_filtered.txt").read_text(encoding="utf-8")
         assert text.endswith(".\n") and not text.endswith("\n\n")
-        raw = (tmp_path / "stance_gate_probe_filtered.json").read_text(encoding="utf-8")
+        raw = (tmp_path / "hold_gate_probe_filtered.json").read_text(encoding="utf-8")
         assert raw == json.dumps(json.loads(raw), indent=2, sort_keys=True, allow_nan=False) + "\n"
         assert "\\u2014" in raw and "NaN" not in raw

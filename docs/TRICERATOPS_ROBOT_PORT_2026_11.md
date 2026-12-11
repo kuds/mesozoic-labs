@@ -27,6 +27,14 @@ number. A pass is claimed only where a tool's output showed it.
 the names of its date; the old names are refused naming the new ones, and results saved under them do not resolve.
 §11's follow-ups use the new names.
 
+*Note 2026-12-10 (decision D-D82, its third change):* the hold reports and their keys took the hold name. The report
+schema ids are `mesozoic.hold-gate-report/v7` (`hold_quality/v1` and every probe) and `/v6` (`hold_quality/v2`),
+`mesozoic.hold-heading-report/v3` and `mesozoic.hold-heading-probe/v2`; the files `hold_gate_report.*`,
+`hold_panel_selected.csv`, `hold_heading_report.*`, `hold_heading_panel_selected.csv`, `hold_gate_probe_*` and
+`hold_heading_probe.*`; the `[curriculum]` keys `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`, values
+unchanged. Where this record names the old ones it records the names of its date; the old names are refused naming the
+new ones.
+
 ## 1. Summary
 
 - The 60 cm Triceratops robot becomes main-pipeline model `triceratops_horridus/robot`: the eighth model, seventh

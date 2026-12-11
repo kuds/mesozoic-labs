@@ -17,7 +17,7 @@ from typing import Any, Mapping, Sequence
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS, COMMAND_TRACKING_PANEL_CSV
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-from ..curriculum.gate_schema import retired_gate_declarations
+from ..curriculum.gate_schema import former_artifact_name, renamed_artifact_name_message, retired_gate_declarations
 from ..curriculum.stance_gate import STANCE_GATE_KIND
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
@@ -426,6 +426,20 @@ def _compare_evaluation_aggregates(
             )
 
 
+def _former_panel_note(panel_path: Path) -> str:
+    """A missing panel's note when the panel is there under the name decision D-D82 renamed, else ``""``.
+
+    ``" (<old> is there: <one-hop text>)"`` (``gate_schema.former_artifact_name``,
+    ``renamed_artifact_name_message``), set before the closing period of an
+    "is missing" refusal's first sentence: the old file is never read as the
+    new one, and a bare "is missing" beside it would be untrue.
+    """
+    old = former_artifact_name(panel_path.name)
+    if old is None or not (panel_path.parent / old).is_file():
+        return ""
+    return f" ({old} is there: {renamed_artifact_name_message(old)})"
+
+
 def _validate_stance_panel_evidence(
     panel_path: Path,
     curriculum: Mapping[str, Any],
@@ -437,7 +451,7 @@ def _validate_stance_panel_evidence(
     """Re-derive the hold verdict from the panel's per-episode measurements.
 
     Deliberately recomputes rather than reading the verdict recorded in
-    ``stance_gate_report.json``.  The whole point of an evidence file is that
+    ``hold_gate_report.json``.  The whole point of an evidence file is that
     the published claim is reproducible from the episodes behind it; trusting
     a stored ``passed`` would certify the summary rather than the measurement,
     and a summary is exactly what cannot be re-checked.
@@ -460,9 +474,10 @@ def _validate_stance_panel_evidence(
     )
 
     if not panel_path.is_file():
+        renamed = _former_panel_note(panel_path)
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {STANCE_GATE_KIND!r} but {panel_path.name} is "
-            "missing, so its duty criteria are unproven. Certifying on min_avg_reward alone "
+            f"missing, so its duty criteria are unproven{renamed}. Certifying on min_avg_reward alone "
             "would pass a zero-action statue, which is what this gate kind exists to reject."
         )
 
@@ -581,7 +596,7 @@ def _validate_stance_v2_panel_evidence(
 
     The v2 twin of :func:`_validate_stance_panel_evidence`, and stricter on
     the binding: the published claim must be reproducible from
-    ``stance_panel_selected.csv`` alone, and those rows must be shown to
+    ``hold_panel_selected.csv`` alone, and those rows must be shown to
     describe the published policy.  Refused:
 
     * an absent file, a v1 panel file (it lacks the v2 columns), or any row
@@ -628,10 +643,11 @@ def _validate_stance_v2_panel_evidence(
 
     kind = STANCE_GATE_V2_KIND
     if not panel_path.is_file():
+        renamed = _former_panel_note(panel_path)
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but {panel_path.name} is missing, so no episode's "
-            "floor-truth classification can be re-derived. Certifying on min_avg_reward alone would pass a "
-            "zero-action statue, which is what this gate kind exists to reject."
+            f"floor-truth classification can be re-derived{renamed}. Certifying on min_avg_reward alone would "
+            "pass a zero-action statue, which is what this gate kind exists to reject."
         )
     try:
         evidence = read_stance_v2_panel(panel_path)
@@ -768,7 +784,7 @@ def _validate_stance_heading_panel_evidence(
     """Re-derive a six-heading certificate's pass (``hold_quality_heading/v1``, D-D32) from its grid CSV alone.
 
     The certificate twin of :func:`_validate_stance_v2_panel_evidence`: the
-    published claim must be reproducible from ``stance_heading_panel_selected.csv``
+    published claim must be reproducible from ``hold_heading_panel_selected.csv``
     -- never the report's recorded ``passed`` -- and those rows must describe
     the published policy on the registered seeds at every heading.  Refused:
 
@@ -810,10 +826,11 @@ def _validate_stance_heading_panel_evidence(
 
     kind = STANCE_HEADING_GATE_KIND
     if not panel_path.is_file():
+        renamed = _former_panel_note(panel_path)
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but {panel_path.name} is missing, so no heading's "
-            "floor-truth classification can be re-derived. A yaw-zero panel or min_avg_reward cannot stand in for "
-            "the grid."
+            f"floor-truth classification can be re-derived{renamed}. A yaw-zero panel or min_avg_reward cannot "
+            "stand in for the grid."
         )
     try:
         evidence = read_stance_heading_panel(panel_path)
@@ -1413,7 +1430,7 @@ def validate_evaluation_evidence(
                     f"(stage {stage}): the hold panel rows are bound to that seed block"
                 )
             _validate_stance_panel_evidence(
-                find_stage_dir(run_path, stage) / "stance_panel_selected.csv",
+                find_stage_dir(run_path, stage) / "hold_panel_selected.csv",
                 curriculum,
                 # `save_stage_config` names the env block `reward_weights`;
                 # `env_kwargs` is the in-memory name the same dict carries.
@@ -1435,7 +1452,7 @@ def validate_evaluation_evidence(
                 )
             recorded_task = config_value.get("task_fingerprint")
             _validate_stance_v2_panel_evidence(
-                find_stage_dir(run_path, stage) / "stance_panel_selected.csv",
+                find_stage_dir(run_path, stage) / "hold_panel_selected.csv",
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
                 stage=stage,

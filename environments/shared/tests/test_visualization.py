@@ -679,7 +679,7 @@ class TestPlotGateProgress:
         out = tmp_path / "figure.png"
         figure = plot_gate_progress(
             stage_dir,
-            curriculum_kwargs={"max_sole_cop_fore_aft": 0.8, "min_clean_stance_lcb": 0.8},
+            curriculum_kwargs={"max_sole_cop_fore_aft": 0.8, "min_clean_hold_lcb": 0.8},
             model_id=ModelId("tyrannosaurus_rex", "anatomical"),
             save_path=out,
         )

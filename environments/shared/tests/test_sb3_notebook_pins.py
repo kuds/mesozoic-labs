@@ -1251,8 +1251,10 @@ class TestAutoTrunk:
     def test_the_resolve_cell_ends_with_the_complete_run_refusal_then_the_trunk_record(self):
         """The guard on a bound ``RUN_DIR`` is last, once ``TRUNK_DIR`` is final. It refuses a run written before
         decision D-D82 renamed its stage ids (``refuse_pre_rename_run``, executed:
-        test_the_resolve_cell_refuses_a_pre_rename_run_before_anything_is_written), then a session that would
-        write into a complete run, then records the trunk this session resolved in ``RUN_DIR/trunk_run.json``
+        test_the_resolve_cell_refuses_a_pre_rename_run_before_anything_is_written), then a run written before
+        decision D-D82 renamed its hold reports and keys (``refuse_pre_report_rename_run``, R3; executed:
+        test_behavior_rename_r3.py), and only then a session that would write into a complete run, then records
+        the trunk this session resolved in ``RUN_DIR/trunk_run.json``
         (cleanup ROW-4/6, decision 4 (a); executed: TestTrunkRecord), so a refused session writes nothing, and section
         3's markdown says so. D-C13's widened-root refusal left it with ROW-4/6's decision 6 (b): the chain loop
         judges a widened root before it consults any trunk (executed: TestJudgeFirst). The function stays exported
@@ -1276,16 +1278,20 @@ class TestAutoTrunk:
             ("trunk_dir", "TRUNK_DIR"),
         ):
             assert _keyword_source(src, complete, keyword) == value, keyword
-        imported, pre_rename, refused, recorded = guard.body
+        imported, pre_rename, pre_report_rename, refused, recorded = guard.body
         assert isinstance(imported, ast.ImportFrom) and [alias.name for alias in imported.names] == [
             "record_trunk_run",
             "refuse_complete_run_session",
             "refuse_pre_rename_run",
+            "refuse_pre_report_rename_run",
         ]
         assert isinstance(pre_rename, ast.Expr) and pre_rename.value is _call(guard, "refuse_pre_rename_run")
         assert ast.unparse(pre_rename) == "refuse_pre_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)", (
             "the pre-rename refusal (decision D-D82) comes first, before refuse_complete_run_session"
         )
+        assert isinstance(pre_report_rename, ast.Expr) and ast.unparse(pre_report_rename) == (
+            "refuse_pre_report_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)"
+        ), "the pre-report-rename refusal (decision D-D82, R3) comes second, before refuse_complete_run_session"
         assert isinstance(refused, ast.Expr) and refused.value is complete, "then the complete-run refusal"
         assert isinstance(recorded, ast.Expr) and ast.unparse(recorded) == (
             "print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))"

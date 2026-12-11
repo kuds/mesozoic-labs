@@ -138,10 +138,10 @@ nodes (`task_success/v1`, `min_success_rate` and the rest; decision D-D59)
 or a gate kind decision D-D82 renamed (`stance_quality/v1` and the rest,
 naming the new kind),
 re-derives a `hold_quality/v2` verdict only
-from a `stance_gate_report.json` the judge admits for the stage's gate,
+from a `hold_gate_report.json` the judge admits for the stage's gate,
 measurement definition, handoff pair and recorded task and can re-derive
 from its own rows (decision D-D23), re-derives a `hold_quality_heading/v1`
-verdict only from a `stance_heading_report.json` the judge admits the same
+verdict only from a `hold_heading_report.json` the judge admits the same
 way and for its protocol, six-heading grid and certification seeds (decision
 D-D32; a directory holding only a v2 report is refused), re-derives a
 `command_tracking/v1` verdict only from a `command_tracking_report.json` the
@@ -317,7 +317,7 @@ validator treats disagreements as conflicts.
 - repository URL, exact commit, dirty state, and patch hash when dirty;
 - training and evaluation seed roles, and the `certification_panel` role
   (decision D-B17): the start seed of the registered 40-seed panel block
-  (`constants.PUBLICATION_SEED_START`, 3042) that `stance_panel_selected.csv`
+  (`constants.PUBLICATION_SEED_START`, 3042) that `hold_panel_selected.csv`
   rows and a recover stage's frozen `gate_resolution.json` are bound to at
   publication — row `i` must carry `panel_seed == role + i`, and the
   resolution's `decision_procedure.panel_seed_start` must equal the role; a
@@ -335,7 +335,7 @@ validator treats disagreements as conflicts.
   `stance_quality_heading/v1`, `recovery_quality/v1`) is refused naming the new
   kind, not re-derived.  A recorded
   `hold_quality_heading/v1` PASS (decision D-D32) is re-derived from
-  `stance_heading_panel_selected.csv` alone under the same bindings plus the
+  `hold_heading_panel_selected.csv` alone under the same bindings plus the
   gate digest of the block the stage records: its seed block must start at
   the role, and its policy rows (and, where a statue-relative criterion is
   declared, its statue rows) must be the complete, unique grid of those seeds

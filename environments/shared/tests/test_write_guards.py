@@ -403,7 +403,7 @@ class TestReportOutputStaysOutsideRuns:
 
 class TestStanceGateReportOutDir:
     """``stance_gate_report.py --out-dir`` inside a run is refused before anything is loaded or rolled: the
-    fresh-seed audit's ``stance_gate_report.json`` written into the stage directory replaced the stage's own gate
+    fresh-seed audit's ``hold_gate_report.json`` written into the stage directory replaced the stage's own gate
     evidence, and any file added to a published run stops its manifest verifying (NEXT_STEPS §3)."""
 
     class Loaded(RuntimeError):

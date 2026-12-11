@@ -22,6 +22,15 @@ measured; links in dated records to renamed files resolve at `d847cc7`, the tree
 `7074709`, and there are seven of them, not five ([README.md](README.md#conventions)). §4.1's and §6's instructions
 still to be carried out use the new names.
 
+*Note 2026-12-10 (decision D-D82, its third change):* the hold reports and their keys took the hold name. The report
+schema ids are `mesozoic.hold-gate-report/v7` (`hold_quality/v1` and every probe) and `/v6` (`hold_quality/v2`),
+`mesozoic.hold-heading-report/v3` and `mesozoic.hold-heading-probe/v2`; the files `hold_gate_report.*`,
+`hold_panel_selected.csv`, `hold_heading_report.*`, `hold_heading_panel_selected.csv`, `hold_gate_probe_*` and
+`hold_heading_probe.*`; the `[curriculum]` keys `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`, values
+unchanged. Where this record names the old ones it records the names of its date; the old names are refused naming the
+new ones. D-D82's amendment of this date records what R3 renamed and measured, and cites
+`curriculum/gate_schema.py:581-587` at `f35389a` for §3.1's `:494-498`.
+
 ## 1. The question and the answer
 
 The marine examples (`examples/nanaimoteuthis_haggarti`, the fin-swimming coleoid, and `examples/keuppia_levante`,

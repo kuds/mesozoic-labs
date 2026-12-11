@@ -735,7 +735,7 @@ timesteps = 11000000
 # the same task at each) and passes only when every heading passes the v2
 # decision below against the statue rolled at that heading, AND the bound on
 # seeds clean at EVERY heading clears the bar. So min_eval_episodes and
-# min_clean_stance_lcb each say two things: the seeds per heading and the
+# min_clean_hold_lcb each say two things: the seeds per heading and the
 # seed groups, each heading's v2 bar and the grouped bar. The bars and rails
 # are v2's, unchanged, applied at every heading (the full-horizon and
 # hop-or-fall rails included). On r9 every heading is physically identical
@@ -744,13 +744,13 @@ timesteps = 11000000
 # 0.887, a PASS; on r10 clean on 40/40 at every heading, grouped bound 0.928,
 # its rewards equal across headings to 4.2e-11. The certificate costs 6 policy and 6 statue panels (about
 # 13 min on one CPU) where v2 cost 2, and replaces the report-only heading
-# probe (stance_probe_spawn_yaw_deg, removed below).
+# probe (hold_probe_spawn_yaw_deg, removed below).
 # ---------------------------------------------------------------------------
 min_eval_episodes = 40                   # The panel the bound is specified at (seeds 3042-3081, D-B17); n_eval_episodes
                                          # must match. At n = 40 the bound is 0.928 at 40 clean, 0.887 at 39, 0.851
                                          # at 38, 0.817 at 37 and 0.786 at 36. Under the certificate: the seeds rolled
                                          # at each heading, and so the seed groups the grouped bound counts.
-min_clean_stance_lcb = 0.80              # Admits 37/40 and refuses 36/40 (the gait plan's GQ-7 (a), GQ-12's 0.80). A
+min_clean_hold_lcb = 0.80              # Admits 37/40 and refuses 36/40 (the gait plan's GQ-7 (a), GQ-12's 0.80). A
                                          # policy clean on 99% of its episodes fails 0.1% of panels at this bar.
                                          # Under the certificate: each heading's bar AND the grouped one, on seeds
                                          # clean at all six headings (37 of 40 such seeds pass, 36 fail).
@@ -1166,12 +1166,12 @@ hop_watch_after_timesteps = 7000000      # = ent_coef_decay_timesteps in [ppo], 
                                          # seed 44's last evaluation above the bar (5.30M) by 0.7M.
 hop_watch_stop = true                    # Stop rather than warn: a seed still hopping when its entropy has run out
                                          # did not escape on r8. Restart it on a new seed; a stop certifies nothing.
-# stance_probe_spawn_yaw_deg (the report-only heading probe, D-D27) is not declared: the six-heading
+# hold_probe_spawn_yaw_deg (the report-only heading probe, D-D27) is not declared: the six-heading
 # certificate above rolls every seed at every heading, and the probe's whole-scene rows were replays of its
 # first 8 seeds at four of them. Config load refuses the key beside the certificate (D-D32).
-stance_probe_filter_hz = [1.0, 2.5, 5.0, 8.0, 10.0]  # After the gate report, re-score the SAME checkpoint with its actions
+hold_probe_filter_hz = [1.0, 2.5, 5.0, 8.0, 10.0]  # After the gate report, re-score the SAME checkpoint with its actions
                                          # low-passed at EACH of these cutoffs and write
-                                         # stance_gate_probe_filtered.{txt,json} as one curve. Unset to skip.
+                                         # hold_gate_probe_filtered.{txt,json} as one curve. Unset to skip.
                                          #
                                          # Re-derived 2026-08-15 for the r11 plant, which low-passes every
                                          # command at 10 Hz INSIDE the plant (policy interface r11, #503). The
@@ -1205,16 +1205,16 @@ stance_probe_filter_hz = [1.0, 2.5, 5.0, 8.0, 10.0]  # After the gate report, re
                                          # power is specified at. Five points, same cost as the old sweep.
                                          #
                                          # The probe scores a MODIFIED policy: its own filenames, never
-                                         # stance_panel_selected.csv, and its verdict is not a gate result.
+                                         # hold_panel_selected.csv, and its verdict is not a gate result.
                                          #
                                          # Unchanged under the floor-truth kinds: every probe here re-scores the
                                          # selected checkpoint into the v1-shaped report it always wrote, with no
                                          # floor-truth recorder and no statue panel, beside the six-heading
                                          # certificate (whose 0 deg cell's per-actuator DC and settle_steps the
                                          # hold, release and impulse probes read).
-stance_probe_hold_constant = true        # After the gate report, re-score the SAME checkpoint with its commanded
+hold_probe_hold_constant = true        # After the gate report, re-score the SAME checkpoint with its commanded
                                          # action FROZEN to the constant it averages, and write
-                                         # stance_gate_probe_constant.{txt,json}. Unset to skip.
+                                         # hold_gate_probe_constant.{txt,json}. Unset to skip.
                                          #
                                          # The question the filter probe cannot answer. A low-passed policy still
                                          # responds to what it sees, just slowly, so a fall under the filter proves
@@ -1240,9 +1240,9 @@ stance_probe_hold_constant = true        # After the gate report, re-score the S
                                          # Costs no measurement panel -- it reuses the gate report's per-actuator
                                          # DC -- and rolls 10 episodes per variant for the same reason the filter
                                          # sweep does. Scores a MODIFIED policy: own filenames, never
-                                         # stance_panel_selected.csv, verdict is not a gate result.
-stance_probe_release_ablation = true     # Ablate the held pose one actuator group at a time and write
-                                         # stance_gate_probe_release.{txt,json}. Answers WHICH joints make the
+                                         # hold_panel_selected.csv, verdict is not a gate result.
+hold_probe_release_ablation = true     # Ablate the held pose one actuator group at a time and write
+                                         # hold_gate_probe_release.{txt,json}. Answers WHICH joints make the
                                          # pose unholdable, where the hold probe only answers whether it is.
                                          #
                                          # Each group is tested twice: released (is it NECESSARY -- does removing
@@ -1259,9 +1259,9 @@ stance_probe_release_ablation = true     # Ablate the held pose one actuator gro
                                          # current r7 plant (saturated, tail, head_neck, hip_rolls, knees_ankles,
                                          # left_leg, right_leg; toes skips empty). The most expensive of the four
                                          # probes, which is why it is per-stage opt-in rather than on by default.
-stance_probe_impulse_speeds = [0.5, 1.0, 2.0]  # Shove the animal mid-episode at each of these speeds (m/s of root
+hold_probe_impulse_speeds = [0.5, 1.0, 2.0]  # Shove the animal mid-episode at each of these speeds (m/s of root
                                          # velocity), in BOTH lateral directions, and write
-                                         # stance_gate_probe_impulse.{txt,json}. Unset to skip.
+                                         # hold_gate_probe_impulse.{txt,json}. Unset to skip.
                                          #
                                          # The only measurement in the pipeline that tracks BALANCE rather than
                                          # NOT FALLING OVER. This stage declares no in-episode disturbance, so
