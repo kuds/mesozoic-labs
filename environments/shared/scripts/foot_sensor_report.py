@@ -52,8 +52,6 @@ _FOOT_SENSOR_ATTRS = (
 
 def _foot_sensor_sum(env) -> float | None:
     """Sum the species' foot touch sensors, including any digit sensors."""
-    import mujoco  # noqa: F401  (imported for parity with the env module)
-
     if hasattr(env, "_foot_contact_forces"):
         forces = env._foot_contact_forces()
         # The base class now defines this method for every species, returning

@@ -606,7 +606,7 @@ def choose_command_handoff(
             entry.update(
                 passed=report["passed"], key=list(key), families=result["families"], failures=report["failures"]
             )
-        except Exception as exc:  # noqa: BLE001 - one candidate that cannot be rolled ranks last, and says why
+        except Exception as exc:
             logger.warning("Handoff choice for stage %s: candidate %s could not be scored", stage, name, exc_info=True)
             key = (-math.inf,)
             entry.update(passed=False, key=None, error=f"{type(exc).__name__}: {exc}")

@@ -69,6 +69,7 @@ website/.cache-loader/
 
 # Coverage
 .coverage
+.coverage.*
 htmlcov/
 
 # MuJoCo

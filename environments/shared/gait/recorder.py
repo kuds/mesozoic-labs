@@ -500,7 +500,7 @@ class SubstepContactRecorder:
             self._forward_axis = np.array([foot.sole_forward_axis for foot in feet], dtype=np.int64)
             self._forward_sign = np.array([foot.sole_forward_sign for foot in feet], dtype=np.float64)
             self._nonleg_foot = len(feet)
-        except Exception as exc:  # noqa: BLE001 - reported as the recorder's own refusal
+        except Exception as exc:
             raise RecorderError(f"the balance capture cannot be set up for this model: {exc!r}") from exc
 
     # ------------------------------------------------------------------ attachment

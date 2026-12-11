@@ -283,7 +283,7 @@ def audit_result_bundle(
             from ..stage_manifest import load_stage_manifest
 
             ordered_stage_refs = [entry.reference for entry in load_stage_manifest(fallback_model_id).advancing_stages]
-        except Exception:
+        except Exception:  # noqa: BLE001
             # An unreadable manifest is reported by the summary / provenance
             # validation; the literal pair keeps the audit going.
             pass

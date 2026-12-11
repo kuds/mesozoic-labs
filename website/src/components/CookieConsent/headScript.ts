@@ -45,8 +45,9 @@ export function consentHeadScript(measurementId: string): string {
     `var mz=window.mzAnalytics={id:${JSON.stringify(measurementId)},loaded:false,granted:false,` +
     'grant:function(){' +
     'mz.granted=true;' +
+    "if(mz.loaded){window['ga-disable-'+mz.id]=false;}" +
     "gtag('consent','update',{analytics_storage:'granted'});" +
-    "if(mz.loaded){window['ga-disable-'+mz.id]=false;return;}" +
+    'if(mz.loaded){return;}' +
     'mz.loaded=true;' +
     "gtag('js',new Date());" +
     "gtag('config',mz.id,{anonymize_ip:true});" +

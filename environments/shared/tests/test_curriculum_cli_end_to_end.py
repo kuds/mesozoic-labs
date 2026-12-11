@@ -49,14 +49,14 @@ import pytest
 pytest.importorskip("torch")
 pytest.importorskip("stable_baselines3")
 
-from environments.shared.cli import _apply_overrides  # noqa: E402
-from environments.shared.config import load_all_stages  # noqa: E402
-from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view  # noqa: E402
-from environments.shared.model_id import ModelId  # noqa: E402
-from environments.shared.reporting import CSV_METRIC_COLUMNS  # noqa: E402
-from environments.shared.result_bundle import sha256_file  # noqa: E402
-from environments.shared.stage_manifest import load_stage_manifest, stage_dirname, stage_label  # noqa: E402
-from environments.shared.train_base import (  # noqa: E402
+from environments.shared.cli import _apply_overrides
+from environments.shared.config import load_all_stages
+from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
+from environments.shared.model_id import ModelId
+from environments.shared.reporting import CSV_METRIC_COLUMNS
+from environments.shared.result_bundle import sha256_file
+from environments.shared.stage_manifest import load_stage_manifest, stage_dirname, stage_label
+from environments.shared.train_base import (
     COMMAND_TRACKING_POST_TRAINING_JUDGED_BY,
     CURRICULUM_MANAGER_JUDGED_BY,
 )

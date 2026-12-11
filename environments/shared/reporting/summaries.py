@@ -28,7 +28,7 @@ def _backend_version(algorithm: str) -> "str | None":
         from importlib.metadata import version
 
         return version(package)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 

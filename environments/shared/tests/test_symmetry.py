@@ -1041,7 +1041,7 @@ def test_the_gait_reward_is_not_mirror_equivariant():
         env_a.gait_symmetry_weight = env_b.gait_symmetry_weight = 1.0
         rng = np.random.default_rng(3044)
         x = np.zeros(env_a.action_space.shape)
-        for step in range(30):
+        for step in range(30):  # noqa: B007
             x += -0.1 * x + 0.12 * rng.normal(size=x.shape)
             action = np.clip(0.3 * x / 0.27, -1.0, 1.0)
             obs_a, reward_a, _, _, info_a = env_a.step(action)

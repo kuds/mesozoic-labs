@@ -85,7 +85,7 @@ from .policy_loading import load_sb3_model
 from .species_names import model_display_name
 from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
 from .symmetry import SymmetryConfig, pop_symmetry_config
-from .tb_sync import (  # noqa: F401  (used internally; test_train_base also imports them from here)
+from .tb_sync import (
     _is_gcs_path,
     _make_local_tb_dir,
     _mirror_remote_run_dirs,
@@ -1884,7 +1884,7 @@ class _StageResources:
         for env in reversed(self.envs):
             try:
                 env.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.debug("Failed closing env during stage cleanup", exc_info=True)
 
     def remove_scratch_dirs(self) -> None:
@@ -2396,7 +2396,7 @@ def _flush_report_records(callbacks: "list[Any]") -> None:
                 "the final checkpoint pair is saved."
             )
             return
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             logger.warning("A report record could not be rewritten after the interrupt.", exc_info=True)
 
 
@@ -2415,7 +2415,7 @@ def _warn_on_heading_probe_handoff(parent_stage_dir: "str | Path", *, stage: "in
         from .reporting.stance_report import stage_heading_probe_warnings
 
         messages = stage_heading_probe_warnings(parent_stage_dir)
-    except Exception:  # noqa: BLE001 - a warning must never stop a handoff
+    except Exception:
         logger.warning("Stage %s: the heading probe of %s could not be checked", stage, parent_stage_dir, exc_info=True)
         return
     for message in messages:
@@ -3210,7 +3210,7 @@ def _post_training_stance_verdict(
     )
     try:
         passed, failures = evaluate_stage_gate(curriculum, {}, stage=stage, stance_report=report, stage_dir=stage_dir)
-    except Exception as exc:  # noqa: BLE001 - a verdict that cannot be formed is a FAIL, never a crash mid-curriculum
+    except Exception as exc:
         logger.warning("Stage %s %s verdict could not be formed", stage, kind, exc_info=True)
         passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
     admitted = (
@@ -3276,7 +3276,7 @@ def _post_training_command_verdict(
         passed, failures = evaluate_stage_gate(
             curriculum, {}, stage=stage, stage_dir=stage_dir, command_tracking_report=report
         )
-    except Exception as exc:  # noqa: BLE001 - a verdict that cannot be formed is a FAIL, never a crash mid-curriculum
+    except Exception as exc:
         logger.warning("Stage %s %s verdict could not be formed", stage, COMMAND_TRACKING_GATE_KIND, exc_info=True)
         passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
     stage_result: dict[str, Any] = {
@@ -3308,7 +3308,7 @@ def _post_training_command_verdict(
                 report=report,
                 verdict=passed,
             )
-    except Exception:  # noqa: BLE001 - staging that cannot be set up costs the figures, never the verdict
+    except Exception:
         logger.warning("Stage %s's command figures could not be staged", stage, exc_info=True)
     return passed, failures, stage_result
 
@@ -4062,7 +4062,7 @@ def train_curriculum(
                         gate_config=gate_config_view(cur_kwargs),
                         stage_result=verdict_stage_result,
                     )
-                except Exception:  # noqa: BLE001 - the verdict file must never sink the run
+                except Exception:
                     logger.warning("Stage %s gate verdict could not be recorded", stage, exc_info=True)
             # Only a node that passed feeds anything forward (the 2026-08-23
             # lineage rule): a failed node's children find no parent and stop.

@@ -316,13 +316,6 @@ def _write_model_index(model: Path, summaries: "dict[str, dict] | None" = None) 
     return written
 
 
-def write_model_index(model_dir: "str | Path") -> Written:
-    """Rebuild ``<model_dir>/reports/INDEX.md`` and ``index.json`` from the model's runs, each atomically."""
-    model = Path(model_dir).resolve()
-    _refuse(None, model)
-    return _write_model_index(model)
-
-
 def write_run_report(
     run_dir: "str | Path", *, model_dir: "str | Path | None" = None, rebuild_index: bool = True
 ) -> Written:

@@ -358,7 +358,7 @@ class DiagnosticsCallback(_BaseCallback):
                 series = self._history_terminations.setdefault(reason, [0.0] * (n_term_points - 1))
                 series.append(frac)
             # Reasons absent from THIS rollout get an explicit 0.0
-            for reason, series in self._history_terminations.items():
+            for _reason, series in self._history_terminations.items():
                 if len(series) < n_term_points:
                     series.append(0.0)
             if self.record_rollout_counts:
@@ -551,7 +551,7 @@ class DiagnosticsCallback(_BaseCallback):
             with _np.load(source, allow_pickle=False) as data:
                 arrays = {key: _np.asarray(data[key]) for key in data.files}
             state = self._prior_diagnostics_state(arrays, max_timesteps)
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             logger.warning(
                 "Resume: could not read %s; the rollout diagnostics start with this session's rows.",
                 source,
@@ -666,7 +666,7 @@ class DiagnosticsCallback(_BaseCallback):
                 aside = self._log_dir / f"diagnostics.prior_{stamp}.npz"
                 try:
                     atomic_copy(target, aside)
-                except Exception:  # noqa: BLE001 - a report must not sink a run
+                except Exception:
                     logger.warning(
                         "Could not copy %s aside to %s; it is not rewritten until the copy succeeds.",
                         target,

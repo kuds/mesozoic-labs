@@ -230,7 +230,7 @@ class _Snapshot:
         """Return ``func(*args, **kwargs)``, or print an ERROR line and return None."""
         try:
             return func(*args, **kwargs)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             # The repo path is replaced so that the same failure on two
             # checkouts prints the same line.
             message = str(exc).replace(str(self.repo), "<repo>")
@@ -617,7 +617,7 @@ def _capture(env: Any, parts: list[_Part]) -> list[tuple[str, Any, list[Any]]]:
     import mujoco
     import numpy as np
 
-    from environments.shared.tests.reset_golden import _reset_record
+    from .reset_record import reset_record
 
     zero, captured = np.zeros(env.action_space.shape, dtype=np.float32), []
     for part, setup, actions in parts:
@@ -629,7 +629,7 @@ def _capture(env: Any, parts: list[_Part]) -> list[tuple[str, Any, list[Any]]]:
             mujoco.mj_forward(env.model, env.data)
         # The reset record rounds the state; "state" keeps it raw for --exact, and the golden leaves it out.
         state = [env.data.qpos.copy(), env.data.qvel.copy()]
-        record, rows = {**_reset_record(env), "info": info, "obs": obs, "state": state}, []
+        record, rows = {**reset_record(env), "info": info, "obs": obs, "state": state}, []
         if actions is None:  # a state probe: score the posed state as step() would, without a physics step
             env._invalidate_substep_aggregates()
             if setup.get("nonfinite"):

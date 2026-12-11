@@ -2278,7 +2278,7 @@ def roll_stance_heading_grid(
                 statue_result = result if zero_action else statue_panel(yaw)
         except StanceGateReportError:
             raise
-        except Exception as exc:  # noqa: BLE001 - re-raised as the report's own error, naming the heading
+        except Exception as exc:
             raise StanceGateReportError(
                 f"the heading certificate's rollout at {yaw:+g} deg raised {type(exc).__name__}: {exc}; no "
                 "certificate was produced, and a heading that was not measured is never filled from another"

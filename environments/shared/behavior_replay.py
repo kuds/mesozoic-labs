@@ -486,7 +486,7 @@ class BehaviorReplayRecorder(gym.Wrapper):
         if self._writer is not None:
             try:
                 self._writer.close()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 # Abort never publishes the partial encoder output; preserve
                 # the inference/render/export error that triggered cleanup.
                 pass

@@ -212,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     except PlantCompatibilityError as exc:
         finish("plant_incompatible", str(exc))
         return 0
-    except BaseException as exc:  # noqa: BLE001 - report it to the parent, which logs it
+    except BaseException as exc:
         logging.getLogger(__name__).error("The replay worker failed", exc_info=True)
         finish("error", f"{type(exc).__name__}: {exc}")
         return 1

@@ -459,12 +459,12 @@ def checkpoint_pair_problem(zip_path: Path, vecnorm_path: Path) -> str | None:
             raise zipfile.BadZipFile(
                 f"outer archive lacks SB3 members (truncated checkpoint; found {sorted(names)[:5]})"
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return f"bad/truncated checkpoint zip {zip_path.name} ({exc})"
     try:
         with open(vecnorm_path, "rb") as handle:
             pickle.load(handle)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return f"VecNormalize sidecar {vecnorm_path.name} does not unpickle ({exc})"
     return None
 

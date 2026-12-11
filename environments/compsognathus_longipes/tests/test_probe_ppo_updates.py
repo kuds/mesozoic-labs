@@ -12,8 +12,8 @@ import pytest
 
 pytest.importorskip("stable_baselines3")
 
-from environments.compsognathus_longipes.scripts import probe_ppo_updates  # noqa: E402
-from environments.shared.paths import REPOSITORY_ROOT  # noqa: E402
+from environments.compsognathus_longipes.scripts import probe_ppo_updates
+from environments.shared.paths import REPOSITORY_ROOT
 
 #: The ``[env]`` lines every Compsognathus hold file carried before ``3d3ba61`` (as at ``6c9982d``).
 PRE_D_D59_ENV_LINES = (

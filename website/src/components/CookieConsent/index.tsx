@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Link from '@docusaurus/Link';
 import styles from './styles.module.css';
 import {
   acceptAnalytics,
@@ -50,7 +51,7 @@ export default function CookieConsent(): React.JSX.Element | null {
           <h3 className={styles.title}>Cookie Preferences</h3>
           <p className={styles.description}>
             May we use analytics cookies to learn how people use the site?{' '}
-            <a href="/docs/privacy" className={styles.link}>Privacy policy</a>
+            <Link to="/docs/privacy" className={styles.link}>Privacy policy</Link>
           </p>
         </div>
 

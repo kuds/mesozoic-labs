@@ -78,10 +78,10 @@ _repo_root = str(Path(__file__).resolve().parents[3])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from environments.shared.config import load_stage_config  # noqa: E402
-from environments.shared.constants import PUBLICATION_SEED_START  # noqa: E402
-from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_REPORT_SCHEMA  # noqa: E402
-from environments.shared.reporting.stance_report import (  # noqa: E402
+from environments.shared.config import load_stage_config
+from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_REPORT_SCHEMA
+from environments.shared.reporting.stance_report import (
     _IMPULSE_SPEEDS,
     REPORT_SCHEMA,
     STANCE_PANEL_FIELDNAMES,
@@ -115,7 +115,7 @@ from environments.shared.reporting.stance_report import (  # noqa: E402
     write_stance_heading_report,
     write_stance_panel_evidence,
 )
-from environments.shared.species_names import add_model_arguments, parsed_model_id  # noqa: E402
+from environments.shared.species_names import add_model_arguments, parsed_model_id
 
 #: The implementation lives in :mod:`environments.shared.reporting.stance_report`
 #: (library code, so the artifact path can call it without importing a

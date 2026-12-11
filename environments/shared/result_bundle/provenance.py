@@ -142,7 +142,7 @@ def _gpu_driver_version() -> str | None:
     """The GPU driver version ``nvidia-smi`` reports for the first GPU, or ``None`` (no tool, no GPU, any failure)."""
     try:
         result = subprocess.run(list(_NVIDIA_SMI_DRIVER_QUERY), capture_output=True, text=True, timeout=10, check=False)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     if result.returncode != 0:
         return None
@@ -166,18 +166,18 @@ def _accelerator_versions() -> dict[str, str | None]:
         if importlib.util.find_spec("torch") is None:
             return versions
         import torch
-    except Exception:
+    except Exception:  # noqa: BLE001
         return versions
     try:
         cuda = torch.version.cuda
         versions["cuda_runtime"] = str(cuda) if cuda else None
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
     try:
         if torch.backends.cudnn.is_available():
             cudnn = torch.backends.cudnn.version()
             versions["cudnn"] = str(cudnn) if cudnn else None
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
     return versions
 
@@ -201,7 +201,7 @@ def _dependency_versions() -> dict[str, str | None]:
             installed[label] = version(package)
         except PackageNotFoundError:
             installed[label] = None
-        except Exception:
+        except Exception:  # noqa: BLE001
             installed[label] = None
     installed.update(_accelerator_versions())
     return installed

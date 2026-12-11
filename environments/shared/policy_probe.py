@@ -833,7 +833,7 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
                     else:
                         updates[key] = np.full((count, nu), np.nan, dtype=np.float32)
                 bank = {key: np.asarray(data[key]) for key in _BANK_KEYS}
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             logger.warning("Resume: could not read %s; it starts with this session's updates.", path, exc_info=True)
             return 0
         self._prior_rows = [{key: values[index] for key, values in updates.items()} for index in range(int(keep.sum()))]

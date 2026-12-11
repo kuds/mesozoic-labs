@@ -409,7 +409,7 @@ def _verify_fixed_tendons(
     )
 
 
-def derive_model_mirror(  # noqa: C901 - one derivation, object kind by object kind
+def derive_model_mirror(
     model: mujoco.MjModel,
     *,
     prefix_rules: Sequence[tuple[str, str]] = DEFAULT_PREFIX_RULES,

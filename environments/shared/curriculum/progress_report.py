@@ -369,7 +369,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             from ..file_io import atomic_write_json
 
             atomic_write_json(self.path, self.record(status), allow_nan=False)
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             if not self.__dict__.get("_warned_unwritable", False):
                 self._warned_unwritable = True
                 logger.warning("Could not write %s", self.path, exc_info=True)

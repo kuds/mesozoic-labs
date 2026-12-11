@@ -991,7 +991,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
             setup = self._foot_setup
             rails = self.__dict__.setdefault("_rail_layouts", [])
-            for index, (env, model, morphology, layout) in enumerate(setup):
+            for index, (env, model, morphology, _layout) in enumerate(setup):
                 if env.model is not model:
                     # An env that swapped its model (a terrain rebuild) gets a fresh description.
                     morphology = Morphology.from_env(env, model_id)
@@ -1020,7 +1020,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if recorder is not None:
             try:
                 recorder.detach()
-            except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            except Exception:
                 logger.warning(
                     "Pad telemetry: could not detach the recorder from eval env %d.", env_index, exc_info=True
                 )
@@ -1109,7 +1109,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             from .gait.pad_telemetry import episode_rail_telemetry
 
             return episode_rail_telemetry(trace, rails[env_index], settle_steps=self.settle_steps)
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+        except Exception:
             if not self.__dict__.get("_warned_rail_capture", False):
                 self._warned_rail_capture = True
                 logger.warning(
@@ -1334,7 +1334,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 values = leg_dc_degrees(setup[0][0], pairs, series[-1])
                 if extended:
                     values.update(leg_dc_mean_degrees(setup[0][0], pairs, series[-1]))
-            except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            except Exception:
                 if not self.__dict__.get("_warned_leg_dc", False):
                     self._warned_leg_dc = True
                     logger.warning(
@@ -1518,7 +1518,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 )
             arrays[EVALUATION_COMMAND_FAMILIES_KEY] = families
             np.savez(path, **arrays)
-        except Exception:  # noqa: BLE001 - a record's extra key must not sink a run
+        except Exception:
             logger.warning("Could not record the evaluations' command families in %s", path, exc_info=True)
 
     def seed_prior_record(self, directory: "str | Path", *, max_timesteps: int | None = None) -> int:
@@ -2655,7 +2655,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
                 if len(series) == n:
                     payload[key] = np.array(series)
             atomic_savez(Path(self._gate_progress_dir) / "gate_progress.npz", **payload)
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+        except Exception:
             # Once. An unwritable directory fails identically on all ~200
             # evaluations of a 10M run, and 200 stack traces would bury the
             # warnings this run is actually meant to surface.
@@ -2688,7 +2688,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             with np.load(path) as data:
                 timesteps = [int(value) for value in data["timesteps"]]
                 columns = {key: np.asarray(data[key], dtype=float) for key in data.files if key != "timesteps"}
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+        except Exception:
             logger.warning(
                 "Resume: could not read %s; gate_progress.npz starts with this session's evaluations.",
                 path,

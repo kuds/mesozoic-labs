@@ -49,6 +49,7 @@ train = [
 viz = [
     "mediapy>=1.1.0",
     "matplotlib>=3.7.0",
+    "pillow>=10.0",
     "imageio-ffmpeg>=0.5.0",
     # compsognathus_longipes/scripts/view_model.py --video (imageio.v2 needs 2.16; 2.16.0 was yanked).
     "imageio>=2.16.1",
@@ -66,8 +67,8 @@ test = [
 dev = [
     "mesozoic-labs[test]",
     # The versions CI and .pre-commit-config.yaml pin (test_ci_tool_pins.py).
-    "mypy==2.3.1",
-    "ruff==0.16.9",
+    "mypy==2.4.1",
+    "ruff==0.17.7",
     "pre-commit>=3.0",
 ]
 all = [
@@ -108,6 +109,8 @@ testpaths = [
 norecursedirs = [
     "scripts",
     "assets",
+    "docs",
+    "examples",
     "notebooks",
     "website",
     ".git",
@@ -132,8 +135,11 @@ line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
-ignore = ["E501"]
+select = ["E", "F", "W", "I", "B", "BLE", "RUF100"]
+# E501: formatter handles wrapping; B905: strict= on existing zips;
+# B009/B010: dynamic SB3/env attributes kept typed via getattr/setattr;
+# B023: immediately-called helper closures inside geometry/audit loops.
+ignore = ["E501", "B905", "B009", "B010", "B023"]
 
 [tool.ruff.lint.per-file-ignores]
 "environments/*/scripts/*.py" = ["E402"]

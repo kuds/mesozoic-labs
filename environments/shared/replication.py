@@ -195,8 +195,9 @@ def discover_replicates(
             _skip(
                 sibling,
                 "its verdict records no gate_sha256 (judged before decision D-A22); re-judge it with "
-                "scripts/backfill_gate_verdict.py --force before it can count as a replicate (decision D-B6); "
-                "the tool refuses a sibling whose result bundle is complete, so such a sibling never counts",
+                "environments/shared/scripts/backfill_gate_verdict.py --force before it can count as a replicate "
+                "(decision D-B6); the tool refuses a sibling whose result bundle is complete, so such a sibling never "
+                "counts",
             )
             continue
         if recorded_gate != gate_sha256:

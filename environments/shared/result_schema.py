@@ -460,7 +460,7 @@ def primary_deliverable_key(
                 return key
     for key, _ in reversed(entries):
         if certified[key]:
-            return key
+            return str(key)
     return None
 
 
@@ -792,17 +792,9 @@ def validate_provenance(
                 "start a new run from a committed revision"
             )
         repository_patch_sha256 = provenance["repository_patch_sha256"]
-        if repository_dirty and repository_patch_sha256 is None:
-            raise ResultSchemaError(
-                f"provenance.repository_patch_sha256 in {result_path} is required for a dirty repository"
-            )
-        if not repository_dirty and repository_patch_sha256 is not None:
+        if repository_patch_sha256 is not None:
             raise ResultSchemaError(
                 f"provenance.repository_patch_sha256 in {result_path} must be null for a clean repository"
-            )
-        if repository_patch_sha256 is not None and not record_fields.is_sha256_digest(repository_patch_sha256):
-            raise ResultSchemaError(
-                f"provenance.repository_patch_sha256 in {result_path} must be null or sha256:<64 lowercase hex>"
             )
 
         captured_at = _require_nonempty_string(

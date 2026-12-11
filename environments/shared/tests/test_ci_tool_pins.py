@@ -115,20 +115,29 @@ def test_pre_commit_hooks_run_the_ci_versions() -> None:
 
 
 def test_pre_commit_ruff_hooks_cover_only_what_ci_checks() -> None:
-    # CI runs `ruff check` and `ruff format --check` on environments/ and the Colab
-    # installer notebooks/colab_install.py.
-    # The pinned ruff also formats notebooks and Markdown code blocks, so an
-    # unscoped hook would rewrite files CI never looks at.
-    assert "ruff check environments/ notebooks/colab_install.py" in ci_text()
-    assert "ruff format --check environments/ notebooks/colab_install.py" in ci_text()
+    # CI runs `ruff check` on environments/, examples/, website/scripts/, and
+    # notebooks/ (including .ipynb), and `ruff format --check` and `mypy` on
+    # those Python sources (leaving notebook JSON formatting to Jupyter).
+    assert "ruff check environments/ examples/ website/scripts/ notebooks/" in ci_text()
+    assert "ruff format --check environments/ examples/ website/scripts/ notebooks/colab_install.py" in ci_text()
+    assert (
+        "mypy environments/ examples/ website/scripts/ notebooks/colab_install.py --ignore-missing-imports" in ci_text()
+    )
     block = _pre_commit_block("ruff")
     hooks = re.findall(r"^\s*- id:\s*(\S+)", block, flags=re.MULTILINE)
-    scoped = re.findall(
-        r"^\s*files:\s*\^\(environments/\|notebooks/colab_install\\\.py\$\)\s*$", block, flags=re.MULTILINE
-    )
-    assert hooks and len(scoped) == len(hooks), (
-        rf"each ruff hook ({hooks}) needs `files: ^(environments/|notebooks/colab_install\.py$)`"
-    )
+    assert hooks == ["ruff-check", "ruff-format"], hooks
+    assert re.search(
+        r"^\s*files:\s*\^\(environments/\|examples/\|website/scripts/\|notebooks/\(colab_install\\\.py\|\[\^/\]\+\\\.ipynb\)\$\)\s*$",
+        block,
+        flags=re.MULTILINE,
+    ), f"ruff-check hook must mirror CI's ruff check scope:\n{block}"
+    assert re.search(
+        r"^\s*files:\s*\^\(environments/\|examples/\|website/scripts/\|notebooks/colab_install\\\.py\$\)\s*$",
+        block,
+        flags=re.MULTILINE,
+    ), f"ruff-format hook must mirror CI's ruff format scope:\n{block}"
+    mypy_block = _pre_commit_block("mypy")
+    assert "entry: mypy environments/ examples/ website/scripts/ notebooks/colab_install.py" in mypy_block, mypy_block
 
 
 def test_dev_extra_pins_the_ci_versions() -> None:

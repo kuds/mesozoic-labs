@@ -28,9 +28,9 @@ from .episode_trace_helpers import (
 pytest.importorskip("mujoco")
 pytest.importorskip("stable_baselines3")
 
-from environments.shared.gait.constants import SATURATION_ABS  # noqa: E402
-from environments.shared.reporting import episode_trace  # noqa: E402
-from environments.shared.reporting.episode_trace import (  # noqa: E402
+from environments.shared.gait.constants import SATURATION_ABS
+from environments.shared.reporting import episode_trace
+from environments.shared.reporting.episode_trace import (
     TRACE_SCHEMA,
     TRACE_SUMMARY_JSON,
     ActuatorHold,

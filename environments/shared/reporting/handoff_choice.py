@@ -188,7 +188,7 @@ def _rank(
         else:
             try:
                 fields, key = score(name, stem, vecnorm)
-            except Exception as exc:  # noqa: BLE001 - one candidate that cannot be scored ranks last, and says why
+            except Exception as exc:
                 logger.warning(
                     "Handoff choice for stage %s: candidate %s could not be scored", stage, name, exc_info=True
                 )

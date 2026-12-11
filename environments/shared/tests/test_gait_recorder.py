@@ -333,7 +333,7 @@ def test_the_context_manager_detaches_when_the_rollout_raises(envs):
     with pytest.raises(ZeroDivisionError):
         with SubstepContactRecorder(env, Morphology.from_env(env, COMPSOGNATHUS_LONGIPES)):
             env.reset(seed=1)
-            1 / 0
+            raise ZeroDivisionError("boom")
     assert "_substep_probe_hook" not in vars(env)
 
 

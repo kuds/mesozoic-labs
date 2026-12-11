@@ -603,6 +603,9 @@ def _rows(
     return rows
 
 
+_DEFAULT_GAIT = object()
+
+
 def _reduce(
     rows,
     events,
@@ -611,9 +614,10 @@ def _reduce(
     seed: int = 3042,
     measurement=WALK_MEASUREMENT,
     initial_heading=0.0,
-    gait_metrics=dict(WALKING_GAIT),
+    gait_metrics=_DEFAULT_GAIT,
 ):
     """The reduction with a walking gait by default, so a clause under test is the one that decides."""
+    resolved_gait = dict(WALKING_GAIT) if gait_metrics is _DEFAULT_GAIT else gait_metrics
     return reduce_command_episode(
         rows,
         episode=0,
@@ -623,7 +627,7 @@ def _reduce(
         planned_events=events,
         initial_heading=initial_heading,
         measurement=measurement,
-        gait_metrics=gait_metrics,
+        gait_metrics=resolved_gait,
     )
 
 

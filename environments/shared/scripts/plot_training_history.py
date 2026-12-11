@@ -55,7 +55,7 @@ _repo_root = str(Path(__file__).resolve().parents[3])
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from environments.shared.scripts.plot_gate_progress import run_directory  # noqa: E402
+from environments.shared.scripts.plot_gate_progress import run_directory
 
 
 def protected_directories(stage_dir: Path) -> list[Path]:

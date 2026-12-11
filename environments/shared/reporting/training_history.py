@@ -2549,7 +2549,7 @@ def _gait_lines(block: dict[str, Any], run: RunHistory) -> list[str]:
             f"context: left minus right mean angle from home, deg (+ = left above right): {', '.join(parts)}; no "
             f"bar{survivors}"
         )
-    for key, entry in metrics.items():
+    for _key, entry in metrics.items():
         if entry.get("kind") != "ratio":
             continue
         right_col, left_col = entry["columns"]
