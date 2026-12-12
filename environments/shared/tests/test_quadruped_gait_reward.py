@@ -48,18 +48,18 @@ def test_stationary_cruise_preserves_touchdown_history_without_rewarding_it(mode
         assert positive_history
 
 
-BRACHIOSAURUS = ModelId("brachiosaurus_altithorax", "anatomical")
-DIBOTHROSUCHUS = ModelId("dibothrosuchus_elaphros", "anatomical")
+BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
+DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 
 
 @pytest.mark.parametrize(
     ("model_id", "seed", "family", "ratio", "low", "high"),
     [
-        (BRACHIOSAURUS, 3042, "cruise", 1.0, 0.0, 41.0),
-        (BRACHIOSAURUS, 3052, "stand", 1.0, 4095.0, 4195.0),
-        (DIBOTHROSUCHUS, 3042, "cruise", 0.5, 151.0, 166.0),
-        (DIBOTHROSUCHUS, 3043, "cruise", 1.0, 151.0, 166.0),
-        (DIBOTHROSUCHUS, 3052, "stand", 1.0, 4960.0, 4990.0),
+        (BRACHIOSAURUS_ALTITHORAX, 3042, "cruise", 1.0, 0.0, 41.0),
+        (BRACHIOSAURUS_ALTITHORAX, 3052, "stand", 1.0, 4095.0, 4195.0),
+        (DIBOTHROSUCHUS_ELAPHROS, 3042, "cruise", 0.5, 151.0, 166.0),
+        (DIBOTHROSUCHUS_ELAPHROS, 3043, "cruise", 1.0, 151.0, 166.0),
+        (DIBOTHROSUCHUS_ELAPHROS, 3052, "stand", 1.0, 4960.0, 4990.0),
     ],
 )
 def test_different_touchdown_histories_earn_no_bonus_over_a_full_episode(model_id, seed, family, ratio, low, high):
@@ -82,7 +82,7 @@ def test_different_touchdown_histories_earn_no_bonus_over_a_full_episode(model_i
         assert low <= math.fsum(rewards) <= high
 
 
-@pytest.mark.parametrize("model_id", [BRACHIOSAURUS, DIBOTHROSUCHUS], ids=str)
+@pytest.mark.parametrize("model_id", [BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS], ids=str)
 def test_custom_gait_weight_still_reproduces_the_historical_bonus(model_id):
     """The legacy override changes only the reward on a matched zero-action cruise."""
     weight = GAIT_SYMMETRY_WEIGHT_AT_CAPTURE[model_id.species, model_id.embodiment]
