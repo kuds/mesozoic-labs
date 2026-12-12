@@ -689,15 +689,15 @@ date (section 1's note of this date, and the note after D-D38's below).*
       tool rolls it as the locomote stage's training starts: the locomote stage's `[commands]` at
       the cruise ramp's start (its `cruise_speed` and `speed_range` at
       `cruise_ramp_start_fraction`, 0.25), each episode's command the one the
-      locomote stage's own command stream draws for its reset seed (a stand on seeds
-      3052, 3060 and 3074 of the default 3042–3081), and the parent prepared
+      locomote stage's own command stream draws for its reset seed (ten stands on
+      the default panel of 40 calibration seeds), and the parent prepared
       as the locomote stage's warm start prepares it (its critic-phase inputs dropped,
       since the locomote stage declares no `[ppo] critic_phase`, and its command
       columns zeroed and proven blind); it counts the stands per command
       family. The default grid has two passes (7 values in steps of 0.25,
       from 0.5 below the parent's largest learned `log_std`, rounded to
       0.125, to 1.0 above it, then one value 0.125 above the largest that
-      stood every episode), each value on seeds 3042–3081 in three noise
+      stood every episode), each value on seeds 12042–12081 in three noise
       streams to the locomote stage's 1000-step episode; the tool's docstring gives its
       cost, about 26 minutes of one CPU where it was measured, and a Colab
       CPU's rate is not measured. Walking pilot 3's −2.0 was measured on a

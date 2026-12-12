@@ -727,3 +727,50 @@ class TestRolloutCounts:
                 assert sorted(termination_fraction_keys(data.files)) == ["term_fallen", "term_skull_low"]
             shares.append(Run(name, directory).termination_shares())
         assert shares[0] == shares[1] == {"fallen": pytest.approx(0.25), "skull_low": pytest.approx(0.75)}
+
+
+def test_mixed_rollout_prices_inactive_rewards_at_zero_and_keeps_sensor_means(callback, tmp_path):
+    stand = {
+        "forward_vel": 0.0,
+        "pelvis_height": 0.55,
+        "reward_total": 4.75,
+        "reward_alive": 1.75,
+        "reward_neck_home_pose": 0.25,
+        "reward_tail_home_pose": 0.25,
+        "reward_tracking": 2.5,
+    }
+    cruise = {"forward_vel": 0.2, "reward_total": 1.0, "reward_alive": 0.5, "reward_tracking": 0.5}
+    fall = {**cruise, "reward_total": -149.0, "termination_reason": "nosedive", "is_success": False}
+    for infos in ([stand, cruise], [cruise, fall]):
+        callback.locals = {"infos": infos}
+        callback._on_step()
+    callback._on_rollout_end()
+    assert "reward_termination" not in fall
+    assert "reward_tail_home_pose" not in cruise
+    logger = dict(call.args[:2] for call in callback.logger.record.call_args_list)
+    assert logger["diagnostics/reward_neck_home_pose"] == 0.25 / 4
+    assert logger["diagnostics/reward_termination"] == -150.0 / 4
+    assert logger["diagnostics/pelvis_height"] == 0.55
+    # No stops in a later rollout. All command rewards must still add up.
+    callback.locals = {"infos": [cruise]}
+    callback._on_step()
+    callback._on_rollout_end()
+    callback._on_training_end()
+    with np.load(tmp_path / "diagnostics.npz") as data:
+        assert data["reward_tail_home_pose"].tolist() == [0.25 / 4, 0.0]
+        assert data["reward_termination"].tolist() == [-37.5, 0.0]
+        assert np.isnan(data["pelvis_height"][1])
+        assert np.isnan(data["reward_foot_flatness"]).all()
+        terms = [data[k] for k in data if k.startswith("reward_") and k != "reward_total"]
+        assert np.nansum(terms, axis=0) == pytest.approx(data["reward_total"])
+
+
+def test_terminal_residual_excludes_unplotted_rewards_and_successes(callback):
+    callback.locals = {
+        "infos": [
+            {"reward_total": -45, "reward_unplotted": 5, "termination_reason": "nosedive"},
+            {"reward_total": 100, "termination_reason": "course_complete", "is_success": True},
+        ]
+    }
+    callback._on_step()
+    assert callback._step_infos["reward_termination"] == [-50, 0]

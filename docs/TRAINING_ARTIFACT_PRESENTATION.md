@@ -221,6 +221,27 @@ for the line it prints, the latest row's signed per-foot centre of
 pressure. The posture-trend advisory reads the same fractions and the
 signed per-foot centre-of-pressure series.
 
+On live command stages, `cruise_episodes` and `stand_episodes` count the
+actual episode families. Each family also gets `mean_reward`,
+`full_horizon_fraction` and `tracking_fraction` with the same prefix.
+The tracking fraction averages each episode's fraction of steps in
+tolerance, including starts and falls. Certification has its own settling
+and gait rules. A family absent from the panel has no measured rates.
+
+Three advisory flags (`cruise_mean_reward_drop`,
+`cruise_full_horizon_fraction_drop`, `cruise_tracking_fraction_drop`)
+track sustained declines independently. Each compares the latest
+`collapse_patience` evaluations to the best earlier median over
+`collapse_smoothing_window` evaluations after warmup. Every recent
+value must fall below `(1 - collapse_drop_fraction) × peak`, the peak
+must be positive and the total evaluation count must reach
+`collapse_min_evals`. An absent measurement breaks the streak.
+The first alert in a streak appears in the training log and
+`progress.json` warnings. Read current values and flags under
+`evaluation.cruise` and `evaluation.stand` in that file or as
+`diagnostics/eval_<key>` in TensorBoard. The pooled automatic stopping
+rule and checkpoint rankings remain unchanged.
+
 | Keys | Meaning |
 |---|---|
 | `timesteps` | The training step of each evaluation |
@@ -959,6 +980,16 @@ those episodes count as falls in the ledger's summaries (`rollout_balance/falls`
 means) and in `rollout_falls` below; the ledger's `cause` column and
 `rollout_term_count_<reason>` name them.
 
+Each rollout reward contribution in `diagnostics.npz` and TensorBoard uses
+the full step count. For example, a neck reward of 0.25 paid on 15% of steps
+contributes 0.0375 per step. A term absent for an entire rollout after it
+was active contributes zero. Never-observed terms remain NaN, and sensor
+means use only observations. On an unsuccessful termination,
+`reward_termination` records the residual between the raw environment
+reward and all reported components, normally the fall penalty. This is
+an accounting change. The learner receives the same rewards. A resumed
+run retains older rows with their original averaging convention.
+
 `diagnostics.npz` gains the counts behind its termination fractions:
 `rollout_episodes` (episodes that ended in each rollout) and
 `rollout_falls` (those that terminated, success terminations included
@@ -1308,8 +1339,11 @@ multiple of 0.125, from 0.5 below it to 1.0 above it in steps of 0.25, then
 one value 0.125 above the largest first-pass value at which every episode
 stood (none when no value or the largest value stood every episode). A
 `--log-std` grid is rolled as given. Every noisy setting rolls seeds
-3042-3081 in three noise streams to the locomote stage's episode length (`--seeds`,
-`--streams`, `--horizon`). Actions are `clip(mean + std z)` from the
+12042-12081 in three noise streams to the locomote stage's episode length (`--seeds`,
+`--streams`, `--horizon`). This keeps calibration separate from handoff
+selection and certification. Use `--seed 3042` only to reproduce an older
+scan, since those resets overlap the certification panel.
+Actions are `clip(mean + std z)` from the
 policy's own distribution, with `z` from
 `numpy.random.default_rng(SeedSequence([seed, 20261126, stream]))`, the same
 draws for every setting.
@@ -1338,8 +1372,8 @@ stand"), with the next value up and how it stood.
 `below_first_failure_log_std` is the largest value with every smaller grid
 value standing too; it differs only when a smaller value fell
 (`failing_below`). The printed recommendation line states those
-measurements, the two reference rows and, for a shortened panel, how it was
-shortened, and nothing else. The JSON also records the inputs and their
+measurements, the two reference rows and any change to the default panel.
+The JSON also records the inputs and their
 sha256 (checked unchanged after the scan), the parent's per-actuator
 `log_std`, the policy's classes, the warm start's commands (`command`: the
 mode, the ramp step and fraction, the commanded speeds, the stop probability

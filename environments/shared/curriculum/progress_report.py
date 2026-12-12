@@ -517,6 +517,15 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         latest = self._evaluation_at(index)
         if row and int(row.get("timesteps", -1)) == latest["timesteps"]:
             latest["full_horizon_fraction"] = _number(row.get("full_horizon_fraction"))
+            # Current values and firing alerts stay visible even after older
+            # warnings fall out of the progress report's short history.
+            for family in ("cruise", "stand"):
+                if f"{family}_episodes" in row:
+                    latest[family] = {
+                        key.removeprefix(f"{family}_"): _number(value)
+                        for key, value in row.items()
+                        if key.startswith(f"{family}_")
+                    }
             causes = termination_counts(row)
             if causes:
                 latest["termination_causes"] = causes

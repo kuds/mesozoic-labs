@@ -253,6 +253,7 @@ _REWARD_KEY_TO_CONFIG_WEIGHTS: dict[str, tuple[str, ...]] = {
     "reward_backward": ("backward_vel_penalty_weight",),
     "reward_drift": ("drift_penalty_weight",),
     "reward_alive": ("alive_bonus",),
+    "reward_termination": ("fall_penalty",),
     "reward_energy": ("energy_penalty_weight",),
     "reward_tail": ("tail_stability_weight",),
     "reward_gait": ("gait_symmetry_weight", "gait_stability_weight"),
@@ -382,9 +383,9 @@ def plot_diagnostics_graphs(
             fontsize=14,
             fontweight="bold",
         )
-        # Call the colormap instead of touching .colors — the stubs type
-        # plt.cm.tab10 as the base Colormap, which has no .colors attribute.
-        _reward_colors = [plt.cm.tab10(i) for i in range(plt.cm.tab10.N)]
+        # Use the same palette for reward contributions and the per-stage traces.
+        palette = plt.get_cmap("tab10")
+        _reward_colors = [palette(i) for i in range(palette.N)]
         _all_term_data: dict = {}
 
         for stage_num, stage_dir in stage_dirs:
@@ -505,7 +506,7 @@ def plot_diagnostics_graphs(
                 ts = np.asarray(diag["timesteps"]) if "timesteps" in diag else None
                 if ts is None or len(ts) == 0:
                     continue
-                color = plt.cm.tab10(_stage_style_index(stage_num, model_id) % 10)
+                color = palette(_stage_style_index(stage_num, model_id) % 10)
 
                 # Heading Alignment (with std band to reveal spinning)
                 if _has_finite(diag, "heading_alignment"):
