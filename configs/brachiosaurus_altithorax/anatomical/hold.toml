@@ -63,9 +63,35 @@ gradient_steps = 4               # Match train_freq to maintain update-to-data r
 net_arch = [512, 256]            # Match PPO architecture
 
 [curriculum]
-gate_schema_version = 1                 # Fail-closed gate declaration; see
-gate_kind = "reward_and_length/v1"      # environments/shared/curriculum/gate_schema.py
+gate_schema_version = 1
+gate_kind = "hold_quality_heading/v1"   # Six whole-scene headings per reset seed (D-D74).
 timesteps = 11000000
+
+# Use the Triceratops robot's hold criteria with a separate check on registered foot support.
+# Zero action on physics r7, seeds 3042–3081 at all six headings, calibrates force, drift and load.
+min_eval_episodes = 40                  # Seeds per heading.
+min_clean_stance_lcb = 0.80             # At least 37/40 seeds clean at all six headings.
+min_full_horizon_fraction = 0.95        # Fraction reaching 1000 steps at each heading.
+settle_steps = 100                      # At 100 Hz, check settling on steps 10–99 and hold on 100–999.
+min_all_feet_support = 0.98             # Fraction of hold steps with all four legs loaded.
+# Leg load can come from a shin. Each foot has one registered sole, so its mean coverage
+# over the window must reach 98%. The lowest statue coverage was 1.000.
+min_support_geom_coverage = 0.98
+# Ellipsoids have a single tangent contact. The stance audit (§5.1) checks tilt
+# relative to the authored pose. The largest calibration reading was 3.784 degrees.
+max_sole_tilt_excess_deg = 10.0
+max_touchdown_rate = 0.25               # Debounced touchdowns per foot per second.
+max_actuator_saturation_fraction = 0.10
+max_settle_airborne_substeps = 0
+# Apply the robot's margins to this model's worst values over the 240 calibration episodes.
+max_settle_peak_floor_force_bw = 1.16   # 1.15 × 1.003661 body weights, rounded up to 0.01.
+max_window_displacement_m = 0.111       # 4 × 0.0276744 m net horizontal root displacement, rounded up to 1 mm.
+min_foot_load_share = 0.12              # 0.8 × 0.154902 on the lightest leg, rounded down to 0.01.
+max_foot_contact_fraction = 0.02        # Interleg contact, including foreleg against hindleg.
+max_phantom_support_fraction = 0.05     # Touch sensor active while the leg is unloaded.
+max_nonfoot_load_fraction = 0.02        # Fraction of floor load carried outside the legs.
+max_episode_yaw_change_deg = 25.0
+
 # Physics r7 / policy interface r12, MuJoCo 3.10.0. zero_action_baseline --stage 1
 # --episodes 40 --seed 3042 at noise 0.05 gives 1749.61 +/- 0.15, all 40 full horizon.
 # The independent 80 seeds 3082–3161 also reach the full horizon (1749.61 +/- 0.15).
@@ -73,8 +99,7 @@ timesteps = 11000000
 # bit-identical, and no hold-stage term read the food.
 min_avg_reward = 1050.0                 # 0.60 x standing return, rounded to the nearest 10 (PLANT_VALIDATION §12).
 collapse_peak_floor = 1310.0            # 0.75 x standing return, rounded to the nearest 10.
-min_avg_episode_length = 950            # Encodes §12's full-horizon >= 95%; the repaired statue measures 100%.
-required_consecutive = 3
+required_consecutive = 3                # Unused for promotion here. Only the post-stage six-heading report can certify the hold.
 collapse_min_evals = 10                 # Backstop early-stop (EvalCollapseEarlyStopCallback): wait ~1M steps (10 evals x 100k) before it can fire.
 collapse_patience = 10                  # Require 10 consecutive raw per-eval mean drops (~1M steps at 100k; a count, kept at the 100k cadence: D-D79) so transition turbulence won't abort the stage.
 collapse_drop_fraction = 0.5            # Only raw means >50% below the robust rolling-median peak count. Stage-1 balance learning has a long

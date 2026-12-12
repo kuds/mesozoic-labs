@@ -131,6 +131,12 @@ code, and the model declares no success key. The prey sphere, its observation ch
 `snout_snap` the snap used went with it in policy interface r11 (physics r4), so the scene holds only the animal and
 the floor. Under the hold stage the forward and heading terms measure along the heading the animal spawns with.
 
+**The hold stage tests support at six headings.** Each leg must carry at least 9% of the measured
+leg load over the scored window. The box soles are checked for corner lift and pressure near the edge.
+Each heading needs 38 of 40 complete episodes. At least 37 of the same 40 seeds must be clean
+at every heading. See the [calibration and controls](../../docs/investigations/QUADRUPED_HOLD_2026_12.md)
+before using a hold checkpoint for locomotion.
+
 **The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
 draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.45-0.9 m/s along a heading
 up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks

@@ -559,6 +559,10 @@ class TestPublicationKeys:
                 seen.add(kind)
         assert validate_gate_config(1, {**_PILOT, "certification_seeds": 3}, advancement_enabled=False) == "none/v1"
         seen.add("none/v1")
+        # No committed stage uses the legacy reward gate after the last two quadruped holds moved to D-D74.
+        reward = {**_GATE, "min_avg_reward": 100.0, "certification_seeds": 3}
+        assert validate_gate_config(1, reward) == "reward_and_length/v1"
+        seen.add("reward_and_length/v1")
         synthetic = {
             kind: {
                 "gate_schema_version": GATE_SCHEMA_VERSION,

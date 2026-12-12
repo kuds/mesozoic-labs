@@ -836,20 +836,19 @@ date (section 1's note of this date, and the note after D-D38's below).*
    scan before each embodiment's first locomote run, on that embodiment's own
    parent, since a value measured on one plant does not carry to the other
    (section 7's eighth question).
-4. **Brachiosaurus** (physics r7, policy interface r12;
-   `reward_and_length/v1`), **Dibothrosuchus** (physics r4, policy interface
-   r11; `reward_and_length/v1`) and **Allosaurus** (physics r2, policy
-   interface r2; `hold_quality/v1`). None of the three has a hold
-   session until its D-D74 gate revision, `hold_quality_heading/v1` with
-   bars measured on its own statue panel, is on `main`: no config has
-   changed for D-D74 yet, and #703 kept each on its gate kind (it
-   re-measured the Dibothrosuchus's rail, 1560 → 1500). Since #703 none of
-   these models observes the world heading. Then a fresh hold of 11M
-   steps and the locomote stage, with the noise scan before each first locomote run. The
-   Allosaurus locomote episode is 3000 steps, so its default scan costs about three
-   times the T. rex's (section 7's ninth question). The gait plan's
-   advice to pause the Brachiosaurus until its task revision `gait-r1`
-   (session 5's row, GQ-3, open) stands.
+4. **Brachiosaurus** (physics r7, policy interface r12) and
+   **Dibothrosuchus** (physics r4, policy interface r11) now declare
+   `hold_quality_heading/v1` under D-D74. Once merged, use the new gate
+   for the next 11M-step hold. The [calibration and controls](investigations/QUADRUPED_HOLD_2026_12.md)
+   test the gate. A trained checkpoint still has to qualify. Check the
+   per-leg loads and the six-heading report before using a hold for
+   locomotion. Run the usual noise scan first. The earlier Brachiosaurus
+   training pause pending `gait-r1` (session 5, GQ-3) still applies.
+
+   **Allosaurus** (physics r2, policy interface r2) still declares
+   `hold_quality/v1`. Measure its own six-heading thresholds before its
+   next hold run under D-D74. Its 3000-step locomote episodes make the
+   default noise scan about three times as expensive as the T. rex's.
 5. **Triceratops robot** (`triceratops_horridus/robot`, physics r1, policy
    interface r1; `hold_quality_heading/v1`), the 60 cm robot the build
    adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).

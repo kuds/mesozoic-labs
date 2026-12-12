@@ -1146,9 +1146,16 @@ def test_the_post_training_judged_stances_and_the_recoveries_are_reseeded_too():
                 with pytest.raises(ValueError, match="pass the run's seed"):
                     in_training_evaluation_seed(config, None)
             seen.add(f"{kind}:{expected is not None}")
-    # Every reseeded kind and both kept kinds are among the committed stages.
-    assert {"hold_quality_heading/v1:True", "recover_quality/v1:True", "command_tracking/v1:True"} <= seen
-    assert {"hold_quality/v1:False", "reward_and_length/v1:False"} <= seen
+    assert {
+        "hold_quality_heading/v1:True",
+        "hold_quality/v2:True",
+        "recover_quality/v1:True",
+        "command_tracking/v1:True",
+    } <= seen
+    assert "hold_quality/v1:False" in seen
+    # No committed stage still uses the reward gate. Its evaluations still draw continuously.
+    legacy = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": "reward_and_length/v1", "min_avg_reward": 100.0}}
+    assert in_training_evaluation_seed(legacy, 7) is None
 
 
 def test_a_reseeded_callback_refuses_a_seed_other_than_its_plans():

@@ -3255,6 +3255,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, and its `zero_action_baseline.py` entry is deleted.
 
 ### Migration
+
+- Brachiosaurus and Dibothrosuchus holds now require a six-heading
+  certificate for the selected checkpoint and normalization file.
+  Old reward and length verdicts retain their historical meaning. To
+  qualify a compatible checkpoint under the new gate, run a fresh
+  evaluation and keep the heading report and panel. The task,
+  policy interface and training budget are unchanged.
+
 - The Brachiosaurus and Dibothrosuchus locomote stages and their 11
   direction and terrain recipes per model have new task fingerprints.
   Train those tasks afresh. Existing hold tasks, plant identities and
@@ -8229,6 +8237,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- Brachiosaurus and Dibothrosuchus could qualify for locomotion with
+  every hold ending 50 steps early or a leg carrying almost no load.
+  Both now check completed episodes, per-leg support and foot geometry
+  at six headings. See the [calibration and controls](docs/investigations/QUADRUPED_HOLD_2026_12.md).
+
 - Brachiosaurus and Dibothrosuchus no longer earn a walking bonus from
   standing still after the first diagonal contacts. Their walking recipes
   set `gait_symmetry_weight` to zero and retain `alternation_ratio` for

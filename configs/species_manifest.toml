@@ -205,9 +205,9 @@ definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk 
 [[species.brachiosaurus_altithorax.embodiments.anatomical.deliverable_metrics]]
 deliverable = "hold"
 backends = ["stable-baselines3"]
-key = "hold_reward_rail"
-label = "Reward-gated hold (reward_and_length/v1)"
-definition = "The hold checkpoint clears the reward_and_length/v1 gate: mean evaluation reward at or above the statue-derived collapse rail and a near-full-horizon mean episode length over the required consecutive evaluations. The zero-action statue clears this gate, so the hold deliverable is labelled by its gate kind here rather than claimed as certified hold quality; hold_quality/v1 waits on shin instrumentation (a kneeling pose currently reads identically to airborne) (plan §4.8)."
+key = "hold_quality"
+label = "Hold quality at six headings (hold_quality_heading/v1)"
+definition = "The hold_quality_heading/v1 gate tests the selected checkpoint on the same 40 seeds with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees. The hold_quality/v2 decision at each heading requires at least 38 episodes to reach the full horizon. Clean episodes require sustained contact on all four legs, at least 12% of the load on each leg, support on the registered foot surfaces, and limited drift, turning, impact and actuator saturation. At least 37 seeds must be clean at every heading to clear the one-sided 95% lower bound of 0.80. The mean reward remains a separate minimum. The thresholds are provisional (D-D74)."
 
 [[species.brachiosaurus_altithorax.embodiments.anatomical.deliverable_metrics]]
 deliverable = "locomote"
@@ -257,9 +257,9 @@ definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk 
 [[species.dibothrosuchus_elaphros.embodiments.anatomical.deliverable_metrics]]
 deliverable = "hold"
 backends = ["stable-baselines3"]
-key = "hold_reward_rail"
-label = "Reward-gated hold (reward_and_length/v1)"
-definition = "The hold checkpoint clears the reward_and_length/v1 gate: mean evaluation reward at or above the statue-derived collapse rail and a near-full-horizon mean episode length over the required consecutive evaluations. The zero-action statue clears this gate, so the hold deliverable is labelled by its gate kind here rather than claimed as certified hold quality; hold_quality/v1 waits on a hold-quality and perturbation preflight this plant has not had (plan §4.8)."
+key = "hold_quality"
+label = "Hold quality at six headings (hold_quality_heading/v1)"
+definition = "The hold_quality_heading/v1 gate tests the selected checkpoint on the same 40 seeds with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees. The hold_quality/v2 decision at each heading requires at least 38 episodes to reach the full horizon. Clean episodes require sustained contact on all four legs, at least 9% of the load on each leg, support on the registered foot surfaces, and limited drift, turning, impact and actuator saturation. At least 37 seeds must be clean at every heading to clear the one-sided 95% lower bound of 0.80. The mean reward remains a separate minimum. The thresholds are provisional (D-D74)."
 
 [[species.dibothrosuchus_elaphros.embodiments.anatomical.deliverable_metrics]]
 deliverable = "locomote"
