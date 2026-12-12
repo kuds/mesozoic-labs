@@ -1,0 +1,11 @@
+{
+  "expression_mode": "auto",
+  "command_zero_prob": 1.0,
+  "episode_seconds": 16.0,
+  "obs_ankle_angles": false,
+  "obs_privileged_lin_vel": false,
+  "obs_foot_loads": false,
+  "action_scale_roll": 0.03,
+  "action_scale_pitch": 0.06,
+  "action_scale_flexion": 0.06
+}

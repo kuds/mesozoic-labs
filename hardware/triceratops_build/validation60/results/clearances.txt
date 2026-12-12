@@ -1,0 +1,141 @@
+adopted
+Mass 12.750593 kg, COM [ 24.26  -0.59 285.95] mm
+Tail pitch gravity load 0.210 N m
+10 of 12 drive housings penetrated
+   -8.19 mm  left_fore_x4_roll_stator / 6061_left_rail
+   -1.10 mm  left_fore_x4_roll_stator / shoulder_crossmember
+   -4.50 mm  left_fore_x4_roll_stator / left_fore_drop_bracket
+  -38.43 mm  left_fore_x4_roll_stator / left_fore_shoulder_yoke
+   -8.19 mm  right_fore_x4_roll_stator / 6061_right_rail
+   -1.10 mm  right_fore_x4_roll_stator / shoulder_crossmember
+   -4.50 mm  right_fore_x4_roll_stator / right_fore_drop_bracket
+  -38.43 mm  right_fore_x4_roll_stator / right_fore_shoulder_yoke
+  -23.10 mm  left_hind_x4_roll_stator / 6061_left_rail
+  -41.10 mm  left_hind_x4_roll_stator / pelvic_crossmember
+   -3.45 mm  left_hind_x4_roll_stator / tail_shell_and_flex_core
+  -38.43 mm  left_hind_x4_roll_stator / left_hind_shoulder_yoke
+  -23.10 mm  right_hind_x4_roll_stator / 6061_right_rail
+  -41.10 mm  right_hind_x4_roll_stator / pelvic_crossmember
+   -3.45 mm  right_hind_x4_roll_stator / tail_shell_and_flex_core
+  -38.43 mm  right_hind_x4_roll_stator / right_hind_shoulder_yoke
+   -1.10 mm  left_fore_x4_pitch_stator / shoulder_crossmember
+  -38.17 mm  left_fore_x4_pitch_stator / left_fore_shoulder_yoke
+  -38.39 mm  left_fore_x4_pitch_stator / left_fore_upper_strut
+   -1.10 mm  right_fore_x4_pitch_stator / shoulder_crossmember
+  -38.01 mm  right_fore_x4_pitch_stator / right_fore_shoulder_yoke
+  -38.39 mm  right_fore_x4_pitch_stator / right_fore_upper_strut
+  -40.10 mm  left_hind_x4_pitch_stator / pelvic_crossmember
+  -38.17 mm  left_hind_x4_pitch_stator / left_hind_shoulder_yoke
+  -38.39 mm  left_hind_x4_pitch_stator / left_hind_upper_strut
+  -38.70 mm  left_hind_x4_flexion_stator / left_hind_upper_strut
+  -40.09 mm  right_hind_x4_pitch_stator / pelvic_crossmember
+  -38.01 mm  right_hind_x4_pitch_stator / right_hind_shoulder_yoke
+  -38.39 mm  right_hind_x4_pitch_stator / right_hind_upper_strut
+  -38.70 mm  right_hind_x4_flexion_stator / right_hind_upper_strut
+    1.00 mm  gtech_6s_3300_1 / gtech_6s_3300_2
+   -0.00 mm  gtech_6s_3300_1 / removable_service_tray
+    0.50 mm  nvme_and_vibration_tray / pilz_relay_contactor_watchdog_radio_rx
+    1.00 mm  teensy41_can_carriers_x2 / pilz_relay_contactor_watchdog_radio_rx
+    1.00 mm  trunk_imu / drive_bay_blowers_and_ducts
+    6.00 mm  drive-to-drive minimum, left_fore_x4_roll_stator / left_fore_x4_pitch_stator
+    8.45 mm  battery-to-drive minimum, gtech_6s_3300_1 / left_hind_x4_roll_stator
+  Grid minimum within a leg 6.00 mm, pack-to-drive 8.45 mm
+repacked
+Mass 13.452593 kg, COM [ 20.87  -0.   286.44] mm
+Tail pitch gravity load 0.150 N m
+0 of 12 drive housings penetrated
+   10.00 mm  gtech_6s_3300_1 / gtech_6s_3300_2
+    3.50 mm  gtech_6s_3300_1 / removable_service_tray
+   48.99 mm  nvme_and_vibration_tray / pilz_relay_contactor_watchdog_radio_rx
+   21.50 mm  teensy41_can_carriers_x2 / pilz_relay_contactor_watchdog_radio_rx
+  164.61 mm  trunk_imu / drive_bay_blowers_and_ducts
+   14.00 mm  drive-to-drive minimum, left_fore_x4_roll_stator / left_fore_x4_pitch_stator
+   44.72 mm  battery-to-drive minimum, gtech_6s_3300_1 / left_hind_x4_pitch_stator
+  Grid minimum within a leg 14.00 mm, pack-to-drive 36.20 mm
+  Penetrations below -0.1 mm including new mounts, excluding declared joints and cover or sole proxies
+  -13.60 mm  pelvic_crossmember / left_hind_boom at []
+  -13.60 mm  pelvic_crossmember / right_hind_boom at []
+   -6.00 mm  left_fore_drop_bracket / left_fore_boom at []
+   -6.00 mm  right_fore_drop_bracket / right_fore_boom at []
+   -4.50 mm  left_fore_boom / left_fore_plate at []
+   -4.50 mm  left_hind_boom / left_hind_plate at []
+   -4.50 mm  right_fore_boom / right_fore_plate at []
+   -4.50 mm  right_hind_boom / right_hind_plate at []
+  -10.00 mm  left_fore_elbow_axle / left_fore_output_crank at [0.0, 0.0, 0.0]
+  -10.00 mm  right_fore_elbow_axle / right_fore_output_crank at [0.0, 0.0, 0.0]
+  -11.20 mm  left_hind_upper_strut / left_hind_hub at [0.0, 0.0, 0.0]
+  -10.00 mm  left_hind_elbow_axle / left_hind_output_crank at [0.0, 0.0, 0.0]
+  -11.20 mm  right_hind_upper_strut / right_hind_hub at [0.0, 0.0, 0.0]
+  -10.00 mm  right_hind_elbow_axle / right_hind_output_crank at [0.0, 0.0, 0.0]
+probe_hind
+Mass 13.452593 kg, COM [ 20.87  -0.   286.44] mm
+Tail pitch gravity load 0.150 N m
+2 of 12 drive housings penetrated
+   -4.44 mm  left_hind_x4_pitch_stator / pelvic_crossmember
+   -3.25 mm  left_hind_x4_pitch_stator / left_hind_shoulder_yoke
+   -3.25 mm  left_hind_x4_pitch_stator / left_hind_hub
+   -4.44 mm  right_hind_x4_pitch_stator / pelvic_crossmember
+   -3.25 mm  right_hind_x4_pitch_stator / right_hind_shoulder_yoke
+   -3.25 mm  right_hind_x4_pitch_stator / right_hind_hub
+   10.00 mm  gtech_6s_3300_1 / gtech_6s_3300_2
+    3.50 mm  gtech_6s_3300_1 / removable_service_tray
+   48.99 mm  nvme_and_vibration_tray / pilz_relay_contactor_watchdog_radio_rx
+   21.50 mm  teensy41_can_carriers_x2 / pilz_relay_contactor_watchdog_radio_rx
+  164.61 mm  trunk_imu / drive_bay_blowers_and_ducts
+    1.50 mm  drive-to-drive minimum, left_hind_x4_roll_stator / left_hind_x4_pitch_stator
+   31.94 mm  battery-to-drive minimum, gtech_6s_3300_1 / left_hind_x4_pitch_stator
+  Grid minimum within a leg 1.50 mm, pack-to-drive 31.92 mm
+probe_all
+Mass 13.452593 kg, COM [ 20.87  -0.   286.44] mm
+Tail pitch gravity load 0.150 N m
+4 of 12 drive housings penetrated
+   -8.77 mm  left_fore_x4_pitch_stator / PA11_rib_4_10
+   -3.25 mm  left_fore_x4_pitch_stator / left_fore_shoulder_yoke
+   -8.77 mm  right_fore_x4_pitch_stator / PA11_rib_4_1
+   -3.25 mm  right_fore_x4_pitch_stator / right_fore_shoulder_yoke
+   -4.44 mm  left_hind_x4_pitch_stator / pelvic_crossmember
+   -3.25 mm  left_hind_x4_pitch_stator / left_hind_shoulder_yoke
+   -3.25 mm  left_hind_x4_pitch_stator / left_hind_hub
+   -4.44 mm  right_hind_x4_pitch_stator / pelvic_crossmember
+   -3.25 mm  right_hind_x4_pitch_stator / right_hind_shoulder_yoke
+   -3.25 mm  right_hind_x4_pitch_stator / right_hind_hub
+   10.00 mm  gtech_6s_3300_1 / gtech_6s_3300_2
+    3.50 mm  gtech_6s_3300_1 / removable_service_tray
+   48.99 mm  nvme_and_vibration_tray / pilz_relay_contactor_watchdog_radio_rx
+   21.50 mm  teensy41_can_carriers_x2 / pilz_relay_contactor_watchdog_radio_rx
+  164.61 mm  trunk_imu / drive_bay_blowers_and_ducts
+    1.50 mm  drive-to-drive minimum, left_fore_x4_roll_stator / left_fore_x4_pitch_stator
+   31.94 mm  battery-to-drive minimum, gtech_6s_3300_1 / left_hind_x4_pitch_stator
+  Grid minimum within a leg 1.50 mm, pack-to-drive 31.92 mm
+upgraded
+Mass 15.292593 kg, COM [ -9.39  -0.   286.35] mm
+Tail pitch gravity load 0.150 N m
+0 of 12 drive housings penetrated
+   10.00 mm  gtech_6s_3300_1 / gtech_6s_3300_2
+    3.50 mm  gtech_6s_3300_1 / removable_service_tray
+   48.99 mm  nvme_and_vibration_tray / pilz_relay_contactor_watchdog_radio_rx
+   21.50 mm  teensy41_can_carriers_x2 / pilz_relay_contactor_watchdog_radio_rx
+  164.61 mm  trunk_imu / drive_bay_blowers_and_ducts
+    3.50 mm  drive-to-drive minimum, left_hind_x4_roll_stator / left_hind_x4_pitch_stator
+   30.74 mm  battery-to-drive minimum, gtech_6s_3300_1 / left_hind_x4_pitch_stator
+  Grid minimum within a leg 3.50 mm, pack-to-drive 30.64 mm
+  Penetrations below -0.1 mm including new mounts, excluding declared joints and cover or sole proxies
+  -12.00 mm  pelvic_crossmember / left_hind_boom at []
+  -12.00 mm  pelvic_crossmember / right_hind_boom at []
+   -6.00 mm  left_fore_drop_bracket / left_fore_boom at []
+   -6.00 mm  right_fore_drop_bracket / right_fore_boom at []
+   -4.50 mm  left_fore_boom / left_fore_plate at []
+   -4.50 mm  left_hind_boom / left_hind_plate at []
+   -4.50 mm  right_fore_boom / right_fore_plate at []
+   -4.50 mm  right_hind_boom / right_hind_plate at []
+  -10.00 mm  left_fore_elbow_axle / left_fore_output_crank at [0.0, 0.0, 0.0]
+  -10.00 mm  right_fore_elbow_axle / right_fore_output_crank at [0.0, 0.0, 0.0]
+  -11.20 mm  left_hind_upper_strut / left_hind_hub at [0.0, 0.0, 0.0]
+  -10.00 mm  left_hind_elbow_axle / left_hind_output_crank at [0.0, 0.0, 0.0]
+  -11.20 mm  right_hind_upper_strut / right_hind_hub at [0.0, 0.0, 0.0]
+  -10.00 mm  right_hind_elbow_axle / right_hind_output_crank at [0.0, 0.0, 0.0]
+Max-size pack clearance at neutral 2.25 mm to hall_and_tap_harness
+Max-size pack clearance at neutral 2.50 mm to removable_service_tray
+Max-size pack clearance at neutral 5.23 mm to tray_stay_-0.255_1
+Max-size pack clearance at neutral 8.00 mm to gtech_6s_3300_2
+Relay-only probe clearance at neutral 6.00 mm to removable_service_tray

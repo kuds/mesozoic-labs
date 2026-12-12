@@ -1,0 +1,20 @@
+{
+  "expression_mode": "neutral",
+  "command_zero_prob": 1.0,
+  "episode_seconds": 8.0,
+  "obs_ankle_angles": false,
+  "obs_privileged_lin_vel": false,
+  "obs_foot_loads": false,
+  "action_scale_roll": 0.03,
+  "action_scale_pitch": 0.06,
+  "action_scale_flexion": 0.06,
+  "hold_curriculum": true,
+  "push_prob": 0.7,
+  "push_dv_max_mps": 0.125,
+  "push_window_s": [2.0, 6.0],
+  "push_duration_s": 0.1,
+  "w_hold_support": 0.10,
+  "w_hold_drift": 0.05,
+  "w_hold_spin": 0.20,
+  "w_hold_torque": 0.02
+}

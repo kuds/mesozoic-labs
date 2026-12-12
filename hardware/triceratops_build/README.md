@@ -4,6 +4,10 @@ The working folder for the four-legged Triceratops demo robot, started 18 Nov 20
 then a walking controller in simulation, then a one-foreleg bench plan. **Nothing here is built, bought, quoted or
 measured.** Simulation results are labelled as simulation; targets and estimates are labelled as such.
 
+For the 60 cm candidate, start with the [powered hold](validation60/HOLD.md) and the
+[build and motion review](validation60/README.md). These experiments keep the registered models intact.
+The [optional gesture trial](validation60/IDLE.md) uses the same standing controller.
+
 - **The robot (targets), decided 18 Nov 2026:** 60 cm to the top of the frill, 1.2 m long, about 12 kg, the T. rex's
   drive types (10 × X4 + 2 × X6) on a 48 V (12S) bus, walking at about 0.25-0.27 m/s (0.6 mph), with a full
   expressive head and tail; budget $20k landed, all-in (decisions D2, D12-D14; `budget/SIZE_BUDGET_OPTIONS.md`). The
@@ -11,6 +15,16 @@ measured.** Simulation results are labelled as simulation; targets and estimates
 - **Demo dates (the owner's):** simulation renders by 8 Dec 2026; public demos in Q3 2027.
 - **The T. rex** is paused and preserved, and stays the flagship for end 2027 / early 2028. This folder does not touch
   its files; where a choice here affects hardware the two robots share, the file says so.
+
+## 11 December 2026 simulation review
+
+The [motion, packaging and motor review](validation60/README.md) adds two build candidates, calibration and steering
+trials, and an independent standing check on [PR #728](https://github.com/kuds/mesozoic-labs/pull/728).
+The 15.5 kg candidate holds, walks and turns on a flat floor in simulation. Running exceeds drive limits in sensitivity
+tests. Review the [proposed layout](validation60/plan.png) and [bench requirements](validation60/DRIVES.md) before
+ordering. The [short running demonstration](validation60/BURST.md) covers 61 additional burst trials.
+The [expressive motion study](validation60/EXPRESSION.md) adds an animated head and tail, a slower turn and a
+0.168 m/s four-beat walk. The adopted 128 mm model and the training configuration remain unchanged.
 
 ## Where things are
 

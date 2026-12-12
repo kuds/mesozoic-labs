@@ -1,0 +1,5 @@
+arm,train_seed,steps,episodes,time_limits,home_coef,gain_coef,push_prob,push_dv_max_mps,support_rollouts,r_hold_drift,r_hold_spin,r_hold_support,r_hold_torque,policy_sha256
+original,71,32768,80,80,0,0,1.0,0.26,0,0.0,0.0,0.0,0.0,17723406c41cecb0b1c2f154f65914c63bcbd084e8314a62f070984ddf3ae748
+support,71,32768,80,80,0,0,1.0,0.26,4,0.0,0.0,-1.3779043235926572e-06,0.0,bab13a4d118486543facef60482a1a245c7de12a9d8d769104fa22631cb548cc
+original,72,32768,80,80,0,0,1.0,0.26,0,0.0,0.0,0.0,0.0,dd6f7440ae1876f354e9bb8cbc3d30be53b04ac1e2fb1510821afcc1b2439771
+support,72,32768,80,80,0,0,1.0,0.26,4,0.0,0.0,-1.9886472193157673e-06,0.0,6986251a84515c13da1a2b4d6eccf2b39af4356bb637f981c5fa0eae1d5792be
