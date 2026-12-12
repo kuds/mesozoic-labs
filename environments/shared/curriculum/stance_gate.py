@@ -359,12 +359,12 @@ def evaluate_stance_gate(
     """
     failures: list[str] = []
 
-    # NaN fails every comparison below, so an unchecked NaN passes the entire
-    # gate. Measured on this implementation: a NaN ``mean_reward`` cleared the
-    # rail, and a NaN duty cleared both duty criteria. Reject non-finite
-    # values up front. The legitimate "unmeasurable" sentinel is ``+inf``,
-    # which fails the ceilings the ordinary way.
+    # NaN defeats comparisons in either direction. Infinity can also clear
+    # a floor (+inf reward) or a ceiling (-inf duty). Keep the explicit
+    # no-survivor failure below for the unmeasurable-duty sentinel.
     for name, value in (
+        ("n_episodes", panel.n_episodes),
+        ("n_duty_episodes", panel.n_duty_episodes),
         ("full_horizon_fraction", panel.full_horizon_fraction),
         ("mean_unsupported_duty", panel.mean_unsupported_duty),
         ("unsupported_duty_ucb", panel.unsupported_duty_ucb),
@@ -372,6 +372,12 @@ def evaluate_stance_gate(
     ):
         if math.isnan(value):
             failures.append(f"{name} is NaN, so the gate cannot be evaluated")
+        elif not math.isfinite(value) and not (
+            panel.n_duty_episodes == 0
+            and name in ("mean_unsupported_duty", "unsupported_duty_ucb")
+            and value == math.inf
+        ):
+            failures.append(f"{name} is non-finite ({value})")
     if failures:
         return False, failures
 
@@ -401,7 +407,7 @@ def evaluate_stance_gate(
 
     if panel.n_duty_episodes == 0:
         failures.append("no full-horizon episode supplied a measurable unsupported duty")
-    elif not 0.0 <= panel.mean_unsupported_duty <= 1.0 and math.isfinite(panel.mean_unsupported_duty):
+    elif not 0.0 <= panel.mean_unsupported_duty <= 1.0:
         # Outside [0, 1] is not a stricter or looser policy, it is a broken
         # measurement -- and a negative one sails under every ceiling.
         failures.append(f"mean_unsupported_duty {panel.mean_unsupported_duty:.4f} is outside [0, 1]")

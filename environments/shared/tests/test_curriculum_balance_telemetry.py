@@ -377,7 +377,8 @@ def test_the_plain_run_writes_the_bases_artifacts(trained):
     assert not (plain / "policy_probe.npz").exists()
     gate = _keys(plain / "gate_progress.npz")
     diagnostics = _keys(plain / "diagnostics.npz")
-    assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS
+    # Raw terminal residuals now accompany the historically logged totals in both runs.
+    assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS | {"term_termination"}
     assert {key for key in diagnostics if not key.startswith("term_") or key == "term_timesteps"} == (
         BASE_DIAGNOSTICS_KEYS
     )

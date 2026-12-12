@@ -27,6 +27,7 @@ from .curriculum.command_evaluation import (
 )
 from .curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from .curriculum.stance_gate import required_duty_episodes
+from .diagnostics import with_terminal_reward
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
 from .stance_diagnostics import derive_stance_info
@@ -1367,7 +1368,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         env_index = int(locals_.get("i", 0))
         self._capture_pad(locals_, env_index, bool(locals_["done"]))
         terms: dict[str, float] = {}  # this step's finite reward terms, for the full-horizon/fall split
-        for key, value in info.items():
+        for key, value in with_terminal_reward(info).items():
             if not key.startswith("reward_"):
                 continue
             try:

@@ -3283,3 +3283,33 @@ def test_no_cruise_warning_from_warmup_or_missing_evaluations():
     assert cruise_drop_peak(steps, [1, 1, 0.2, 0.2, 0.2, 0.2], settings) is None
     assert cruise_drop_peak(steps, [1, 1, 1, 1, math.nan, 0.1], settings) is None
     assert cruise_drop_peak(steps, [1, 1, 1, 1, 0.2, 0.1], settings) == 1
+
+
+def test_interleaved_fall_and_timeout_reconcile_with_evaluation_and_split_totals():
+    callback = _bare_stage_aware_callback()
+    callback.horizon = 2
+    callback._reset_forward_velocity_capture()
+    stand = {"reward_alive": 1.0, "reward_tracking": 2.5, "reward_total": 3.5}
+    fall = {
+        "reward_alive": 1.0,
+        "reward_tracking": 0.5,
+        "reward_total": -48.5,
+        "termination_reason": "fallen",
+        "is_success": False,
+    }
+    for i, done, info in (
+        (0, False, stand),
+        (1, True, fall),
+        (0, True, {**stand, "TimeLimit.truncated": True, "is_success": False}),
+    ):
+        callback._log_success_callback({"i": i, "done": done, "info": info}, {})
+    callback._publish_action_statistics()
+    callback._publish_reward_terms_split()
+    (split,) = callback.evaluations_reward_terms_split
+    (terms,) = callback.evaluations_reward_terms
+    assert split["full_horizon"]["reward_termination"] == 0.0
+    assert split["fall"]["reward_termination"] == -50.0
+    assert terms["reward_termination"] == -25.0
+    assert terms["reward_total"] == (7.0 - 48.5) / 2
+    for row in (terms, *split.values()):
+        assert sum(v for k, v in row.items() if k != "reward_total") == row["reward_total"]

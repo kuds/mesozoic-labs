@@ -105,6 +105,21 @@ class TestEvalPolicy:
 
         assert successes[0] == 1.0
 
+    def test_course_crossing_does_not_mask_a_later_fall(self):
+        model = MagicMock()
+        model.predict.return_value = (np.array([0.0]), None)
+        env = MagicMock()
+        env.step.side_effect = [
+            (None, [1.0], [False], [{"course_complete": 1.0}]),
+            (None, [-49.0], [True], [{"course_complete": 0.0, "is_success": False, "termination_reason": "fallen"}]),
+            (None, [1.0], [False], [{"course_complete": 1.0}]),
+            (None, [1.0], [True], [{"course_complete": 0.0, "is_success": True, "TimeLimit.truncated": True}]),
+        ]
+        rewards, lengths, _, successes, _ = eval_policy(model, env, ["course_complete"], n_episodes=2)
+        assert rewards == [-48.0, 2.0]
+        assert lengths == [2, 2]
+        assert successes == [0.0, 1.0]
+
     def test_no_success_keys_record_no_success_flags(self):
         """A model that declares no success keys records no flag, so no success rate (never a zero)."""
         env = self._make_mock_env(2, steps_per_ep=3)

@@ -108,6 +108,7 @@ from ..curriculum.stance_heading_gate import (
     heading_grid_cell,
     validate_heading_grid,
 )
+from ..diagnostics import with_terminal_reward
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
 from ..gait.stance_metrics import (
     STANCE_METRIC_FIELDS,
@@ -787,7 +788,7 @@ def _roll_episodes(
                     applied_ctrl = None
                 _accumulate_action(action_stats, action, applied_ctrl)
             total += float(reward)
-            for key, value in info.items():
+            for key, value in with_terminal_reward(info).items():
                 if key.startswith("reward_") and key != "reward_total":
                     components[key] = components.get(key, 0.0) + float(value)
             stance = derive_stance_info(info)
@@ -1647,7 +1648,7 @@ _PROBE_MARKERS: dict[str, str] = {
 }
 
 
-def probe_stem(report: dict[str, Any]) -> str | None:
+def probe_stem(report: Mapping[str, Any]) -> str | None:
     """The filename stem a probe report writes under, or ``None`` if it is a verdict."""
     for key, stem in _PROBE_MARKERS.items():
         if report.get(key) is not None:
@@ -1767,8 +1768,8 @@ def render_stance_gate_report(report: dict[str, Any]) -> str:
         f"unsupported_duty_ucb   {metrics['unsupported_duty_ucb']:9.4f}   "
         f"(<= {thresholds['max_unsupported_duty_ucb']:.4f})",
         f"duty episodes          {metrics['n_duty_episodes']:9d}   (full-horizon episodes only)",
-        f"  bilateral support    {metrics['bilateral_support_duty']:9.4f}   (statue 0.998, not gated)",
-        f"  single support       {metrics['single_support_duty']:9.4f}   (statue 0.002, not gated)",
+        f"  bilateral support    {metrics['bilateral_support_duty']:9.4f}   (touch sensors, diagnostic only)",
+        f"  single support       {metrics['single_support_duty']:9.4f}   (touch sensors, diagnostic only)",
         f"terminations           {report['terminations']}",
     ]
     components = report["reward_components"]
