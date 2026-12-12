@@ -2377,8 +2377,8 @@ class TestTheInTrainingScreen:
             (ModelId("triceratops_horridus", "robot"), True),
             (ModelId("compsognathus_longipes", "anatomical"), True),  # hold_quality_heading/v1
             (ModelId("compsognathus_longipes", "robot"), False),  # hold_quality/v1
-            (ModelId("dibothrosuchus_elaphros", "anatomical"), False),  # reward_and_length/v1
-            (BRACHIOSAURUS_ALTITHORAX, False),  # reward_and_length/v1
+            (ModelId("dibothrosuchus_elaphros", "anatomical"), True),  # hold_quality_heading/v1
+            (BRACHIOSAURUS_ALTITHORAX, True),  # hold_quality_heading/v1
         ],
         ids=str,
     )

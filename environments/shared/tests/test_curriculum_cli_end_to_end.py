@@ -12,18 +12,15 @@ subprocess with tiny budgets and 32-step episodes, and ``--override`` opens
 the hold stage's gate so that it advances on its first evaluation.  They check
 the run's on-disk contract, not learning.
 
-The ladder is the Dibothrosuchus's: its hold stage gates on
-``reward_and_length/v1``, which stage-scoped ``--override`` keys open
-(``hold.curriculum.*``; velociraptor's was, until its hold moved to
-``hold_quality/v2`` with physics r3, decision D-D25: the overrides that open
-a reward gate are keys v2 refuses), and its locomote stage tracks a live command on
-``command_tracking/v1`` (decision D-D62; its snap hunt left with decision
-D-D59), which refuses those keys and is judged once, after the stage, on its
-command panel: a 64-step policy on 32-step episodes settles no heading, so
-the locomote stage's verdict is a recorded FAIL, the run's target, and the run still
-completes.  No gate is opened for it: no bar of the kind can be.  Compsognathus's hold
-node, gated by ``hold_quality/v1``, is run on its own (``--target hold``)
-and judged at the overridden 32-step horizon (cleanup CU-10a):
+The Compsognathus robot's hold stage uses ``hold_quality/v1``, which the
+curriculum judges in training. Dibothrosuchus now uses a post-training
+six-heading certificate. The robot's locomote stage tracks a live command on
+``command_tracking/v1`` (decision D-D62) and is judged after the stage on
+its command panel. A 64-step policy on 32-step episodes settles no heading,
+so the target's verdict is a recorded FAIL and the run still completes.
+
+The hold node also runs on its own (``--target hold``) to check that it is
+judged at the overridden 32-step horizon (cleanup CU-10a).
 ``train_curriculum`` hands ``CurriculumCallback`` the horizon of the
 overridden stage config.  Until CU-10a the callback took it from the stage
 TOML that ``CurriculumManager`` re-reads (1,000 steps), so no 32-step episode
@@ -62,7 +59,7 @@ from environments.shared.train_base import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-MODEL_ID = ModelId("dibothrosuchus_elaphros", "anatomical")
+MODEL_ID = ModelId("compsognathus_longipes", "robot")
 SCRIPT = REPO_ROOT / "environments" / "shared" / "train.py"
 LABEL = "cli-e2e"
 
@@ -79,21 +76,9 @@ RUN_SHAPE = (
     "ppo.batch_size=32",
     "ppo.n_epochs=1",
 )
-# The hold stage's reward_and_length/v1 criteria opened: no panel reward is below
-# the rail, and no episode is too short.  Stage-scoped: the locomote stage's
-# command_tracking/v1 refuses them at load (decision D-D62).
-OPEN_GATES = (
-    "hold.curriculum.min_avg_reward=-1000000000",
-    "hold.curriculum.min_avg_episode_length=0",
-)
-# The compsognathus robot's hold node under hold_quality/v1 at the 32-step
-# horizon (cleanup CU-10a). Only what is sized to the TOML's 1,000-step episode
-# is overridden: the settling window (the TOML's 20%, 200 steps, becomes 6) and
-# the reward rail (a 1,000-step return). The duty ceilings, the full-horizon
-# fraction and the 40-episode panel keep the TOML's values. The robot, not the
-# anatomical species, since the latter's hold moved to hold_quality/v2
-# (decision D-D26); the robot trains through the unified entry point.
-STANCE_MODEL_ID = ModelId("compsognathus_longipes", "robot")
+# Scale hold's settling window to the shorter episode and open its reward
+# rail. Keep the TOML's duty ceilings, full-horizon fraction and 40-episode
+# panel. Stage-scoped because command_tracking/v1 refuses these keys.
 STANCE_AT_32_STEPS = (
     "hold.curriculum.settle_steps=6",
     "hold.curriculum.min_avg_reward=-1000000000",
@@ -108,9 +93,7 @@ FLAGS = ("--n-envs", "1", "--seed", "0", "--eval-freq", "64", "--save-freq", "64
 _GOOGLE_CLOUD_IMPORT = re.compile(r"^import time:.*\|\s+google\.cloud(\.|\s*$)")
 
 
-def _run_cli(
-    output_dir: Path, *extra: str, overrides: tuple[str, ...] = RUN_SHAPE + OPEN_GATES, model_id: ModelId = MODEL_ID
-):
+def _run_cli(output_dir: Path, *extra: str, overrides: tuple[str, ...] = RUN_SHAPE + STANCE_AT_32_STEPS):
     """Run ``train.py --species <s> --embodiment <e> curriculum`` as a user would, and return the finished process."""
     env = dict(os.environ)
     # One thread per process: the SB3 job runs one pytest process on a
@@ -122,9 +105,9 @@ def _run_cli(
         "importtime",
         str(SCRIPT),
         "--species",
-        model_id.species,
+        MODEL_ID.species,
         "--embodiment",
-        model_id.embodiment,
+        MODEL_ID.embodiment,
         "curriculum",
         *FLAGS,
         "--label",
@@ -153,10 +136,10 @@ def _assert_no_cloud_imports(result: subprocess.CompletedProcess) -> None:
     assert not [line for line in lines if _GOOGLE_CLOUD_IMPORT.search(line)]
 
 
-def _expected_configs(*overrides: str, model_id: ModelId = MODEL_ID) -> dict:
+def _expected_configs(*overrides: str) -> dict:
     """The stage configs the run judged under: the TOMLs with the same overrides applied."""
-    configs = load_all_stages(model_id)
-    _apply_overrides(configs, list(overrides), model_id)
+    configs = load_all_stages(MODEL_ID)
+    _apply_overrides(configs, list(overrides), MODEL_ID)
     return configs
 
 
@@ -204,7 +187,7 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
     manifest = load_stage_manifest(MODEL_ID)
     chain = [entry for entry in manifest.stages if entry in manifest.advancing_stages]
     assert [entry.reference for entry in chain] == [1, 2]
-    configs = _expected_configs(*RUN_SHAPE, *OPEN_GATES)
+    configs = _expected_configs(*RUN_SHAPE, *STANCE_AT_32_STEPS)
 
     # The run directory: one stage directory per advancing node, the run's
     # plant identity and the stage CSV; nothing reused, nothing else written.
@@ -252,7 +235,7 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
         if entry.id == "hold":
             assert verdict["passed"] is True and verdict["failures"] == []
             assert verdict["judged_by"] == CURRICULUM_MANAGER_JUDGED_BY
-            assert verdict["gate_kind"] == "reward_and_length/v1"
+            assert verdict["gate_kind"] == "hold_quality/v1"
             assert verdict["gate"]["thresholds"]["min_avg_reward"] == -1_000_000_000
         else:
             assert verdict["passed"] is False and verdict["failures"]
@@ -365,7 +348,7 @@ def test_a_cli_run_serves_as_the_next_runs_trunk(ladder):
 
 def test_a_failed_gate_stops_the_cli_curriculum_after_recording_it(tmp_path):
     run_dir = tmp_path / "stopped"
-    closed_stance = RUN_SHAPE + OPEN_GATES + ("hold.curriculum.min_avg_reward=1000000000",)
+    closed_stance = RUN_SHAPE + STANCE_AT_32_STEPS + ("hold.curriculum.min_avg_reward=1000000000",)
     result = _run_cli(run_dir, overrides=closed_stance)
     # The run itself succeeds: the failure is recorded, not raised.
     _assert_succeeded(result)
@@ -388,23 +371,23 @@ def test_the_cli_curriculum_judges_a_stance_gate_at_the_overridden_horizon(tmp_p
     Its 40 evaluation episodes end at 32 steps, short of the TOML's horizon; the
     callback must count them as full-horizon for any of them to supply a duty.
     """
-    toml = load_all_stages(STANCE_MODEL_ID)[1]
+    toml = load_all_stages(MODEL_ID)[1]
     assert toml["curriculum_kwargs"]["gate_kind"] == "hold_quality/v1"
     assert toml["env_kwargs"]["max_episode_steps"] > 32  # the override shortens the TOML's horizon
 
     run_dir = tmp_path / "hold"
-    result = _run_cli(run_dir, "--target", "hold", overrides=RUN_SHAPE + STANCE_AT_32_STEPS, model_id=STANCE_MODEL_ID)
+    result = _run_cli(run_dir, "--target", "hold")
     _assert_succeeded(result)
     _assert_no_cloud_imports(result)
     assert "Curriculum training complete!" in result.stderr
 
-    stance_dir = run_dir / stage_dirname(STANCE_MODEL_ID, 1)
+    stance_dir = run_dir / stage_dirname(MODEL_ID, 1)
     assert {path.name for path in run_dir.iterdir()} == {
         stance_dir.name,
         "plant_identity.json",
         "curriculum_results.csv",
     }
-    configs = _expected_configs(*RUN_SHAPE, *STANCE_AT_32_STEPS, model_id=STANCE_MODEL_ID)
+    configs = _expected_configs(*RUN_SHAPE, *STANCE_AT_32_STEPS)
     assert configs[1]["env_kwargs"]["max_episode_steps"] == 32
     cur_kwargs = configs[1]["curriculum_kwargs"]
 
@@ -413,7 +396,7 @@ def test_the_cli_curriculum_judges_a_stance_gate_at_the_overridden_horizon(tmp_p
     # the diagnosis when the gate does not pass.
     evaluations = [line for line in result.stderr.splitlines() if "Stage 1 eval:" in line]
     assert verdict["passed"] is True and verdict["failures"] == [], evaluations
-    assert ModelId.from_record(verdict) == STANCE_MODEL_ID
+    assert ModelId.from_record(verdict) == MODEL_ID
     assert verdict["stage"] == 1 and verdict["stage_id"] == "hold"
     assert verdict["judged_by"] == CURRICULUM_MANAGER_JUDGED_BY
     assert verdict["gate_kind"] == "hold_quality/v1"

@@ -141,6 +141,12 @@ target and its observation channels went with it in policy interface r12 (physic
 animal and the floor. Under the hold stage the forward and heading terms measure along the heading the animal spawns
 with. The head-tip site and its position sensor stay.
 
+**The hold stage tests support at six headings.** Each leg must carry at least 12% of the measured
+leg load over the scored window. The ellipsoid soles are checked for excess tilt.
+Each heading needs 38 of 40 complete episodes. At least 37 of the same 40 seeds must be clean
+at every heading. See the [calibration and controls](../../docs/investigations/QUADRUPED_HOLD_2026_12.md)
+before using a hold checkpoint for locomotion.
+
 **The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
 draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.375-0.75 m/s along a heading
 up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks

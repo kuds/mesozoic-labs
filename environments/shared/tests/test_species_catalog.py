@@ -76,6 +76,19 @@ MODEL_IDS = (
     TRICERATOPS_HORRIDUS_ROBOT,
 )
 
+# D-D74 moves the last reward-and-length holds to the six-heading certificate.
+HOLD_GATE_BY_MODEL = {
+    VELOCIRAPTOR_MONGOLIENSIS: "hold_quality_heading/v1",
+    TYRANNOSAURUS_REX: "hold_quality_heading/v1",
+    BRACHIOSAURUS_ALTITHORAX: "hold_quality_heading/v1",
+    DIBOTHROSUCHUS_ELAPHROS: "hold_quality_heading/v1",
+    COMPSOGNATHUS_LONGIPES: "hold_quality_heading/v1",
+    COMPSOGNATHUS_LONGIPES_ROBOT: "hold_quality/v1",
+    ALLOSAURUS_FRAGILIS: "hold_quality/v1",
+    TRICERATOPS_HORRIDUS: "hold_quality/v2",
+    TRICERATOPS_HORRIDUS_ROBOT: "hold_quality_heading/v1",
+}
+
 
 def _models(catalog: dict[str, Any]) -> dict[ModelId, dict[str, Any]]:
     """The catalog's model rows keyed by model (decision D-D33: a row names its species and embodiment)."""
@@ -430,8 +443,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
     # the life-size physics r5 with the neck home pose beside the tail, impact and
     # airborne terms; 3091.3 on r4 with the 2026-11-06 terms, 2843.0 on r4
     # before them, 2842.8 on r3 with its stance-quality terms, 1745.8 on the r2 plant),
-    # brachiosaurus 1739.1 (on
-    # the plant repaired by plant_versions notes 7-8; 1749.6 on physics r6, 1738.4 on r5),
+    # brachiosaurus 1749.6 (physics r7 and r6, 1738.4 on r5),
     # dibothrosuchus 2499.2 (physics r4, the target-free plant, whose hold
     # stage pays no heading term; 2598.3 on r3, 2598.5 on physics r2); the elliptic
     # cone of note 17 moves none of the three rails.
@@ -441,8 +453,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
     # while paying zero energy and smoothness cost -- so a threshold above it
     # is unreachable and one below it is clearable by a statue. The rail's
     # only job is to reject a policy that has discarded most of the available
-    # return; what separates competent from passive is the episode-level
-    # stance_success gate, which is not built yet.
+    # return. The hold gates judge contact quality separately.
     #
     # 0.60 rather than section 12's 0.89: the measured collapse bottomed at
     # 0.27 x statue, so 0.60 clears it by better than 2x, while 0.89 sat within
@@ -472,51 +483,28 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         TRICERATOPS_HORRIDUS_ROBOT: 900.0,
     }
 
-    # T-Rex 1a moved to hold_quality/v1 and then, with physics r8, to
-    # hold_quality/v2 (D-D24; its six-heading certificate since D-D32 reads
-    # the same block), and velociraptor 1a from reward_and_length/v1
-    # to hold_quality/v2 with physics r3 (D-D25); neither kind consumes
-    # min_avg_episode_length: min_full_horizon_fraction states section 12's
-    # >= 95% requirement directly instead of encoding it as a step count. Their
-    # min_avg_reward stays, demoted to a rail. The other two species are still
-    # on reward_and_length/v1 pending their own hold calibration.
-    stage_one_length = {
-        TYRANNOSAURUS_REX: None,
-        VELOCIRAPTOR_MONGOLIENSIS: None,
-        BRACHIOSAURUS_ALTITHORAX: 950,
-        DIBOTHROSUCHUS_ELAPHROS: 950,
-        TRICERATOPS_HORRIDUS: None,
-        TRICERATOPS_HORRIDUS_ROBOT: None,
-    }
-    # The hold bound's power is specified at n=40; the other species keep
-    # the historical default.
-    stage_one_eval_episodes = {
-        TYRANNOSAURUS_REX: 40,
-        VELOCIRAPTOR_MONGOLIENSIS: 40,
-        BRACHIOSAURUS_ALTITHORAX: 10,
-        DIBOTHROSUCHUS_ELAPHROS: 10,
-        TRICERATOPS_HORRIDUS: 40,
-        TRICERATOPS_HORRIDUS_ROBOT: 40,
-    }
-    # Reward-and-length hold stages have no contact quality criteria.
+    # D-D74 retired the last reward-and-length holds. Every hold now
+    # measures the fraction of full episodes on a 40-episode panel.
+    # Recover stages have no hold criteria.
     stance_null: dict[str, float | None] = {
         "min_full_horizon_fraction": None,
         "max_unsupported_duty": None,
         "max_unsupported_duty_ucb": None,
     }
-    # T-Rex 1a's hold_quality/v2 block (configs/tyrannosaurus_rex/anatomical/hold.toml, D-D24),
-    # judged at six headings under hold_quality_heading/v1 since D-D32:
-    # v1's duty pair exports null, and the v2 keys are exported beside the
-    # shared ones on this stage alone, each declared value or null.
-    tyrannosaurus_rex_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
+    # Floor-truth holds export the same keys at one or six headings,
+    # including nulls for any optional criteria the model does not use.
+    common_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
         "min_clean_stance_lcb": 0.80,
-        "settle_steps": 200,
         "min_all_feet_support": 0.98,
         "max_touchdown_rate": 0.25,
-        "max_window_displacement_m": 0.10,
-        "min_foot_load_share": 0.40,
         "max_actuator_saturation_fraction": 0.10,
         "max_settle_airborne_substeps": 0,
+    }
+    # T-Rex 1a's hold_quality/v2 block (D-D24), judged at six headings since D-D32.
+    tyrannosaurus_rex_stance_v2 = common_stance_v2 | {
+        "settle_steps": 200,
+        "max_window_displacement_m": 0.10,
+        "min_foot_load_share": 0.40,
         "max_window_airborne_substeps": 0,
         "max_settle_peak_floor_force_bw": 1.5,
         "min_foot_load_share_windowed": 0.35,
@@ -543,15 +531,10 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
     # command jitter stays clean; on the life-size plant of physics r5 the
     # settle peak no longer does (kept and flagged in hold.toml). Every bar
     # was kept on r5's six-heading statue panels (720/720 episodes clean).
-    velociraptor_mongoliensis_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
-        "min_clean_stance_lcb": 0.80,
+    velociraptor_mongoliensis_stance_v2 = common_stance_v2 | {
         "settle_steps": 100,
-        "min_all_feet_support": 0.98,
-        "max_touchdown_rate": 0.25,
         "max_window_displacement_m": 0.10,
         "min_foot_load_share": 0.40,
-        "max_actuator_saturation_fraction": 0.10,
-        "max_settle_airborne_substeps": 0,
         "max_settle_peak_floor_force_bw": 2.0,
         "min_support_geom_duty": 0.50,
         "min_support_geom_coverage": 0.80,
@@ -568,61 +551,50 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "max_hop_or_fall_episodes": 1,
     }
     # The adult's hold stage uses its own ten-second, four-foot calibration.
-    triceratops_horridus_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
-        "min_clean_stance_lcb": 0.80,
+    triceratops_horridus_stance_v2 = common_stance_v2 | {
         "settle_steps": 75,
-        "min_all_feet_support": 0.98,
-        "max_touchdown_rate": 0.25,
-        "max_actuator_saturation_fraction": 0.10,
-        "max_settle_airborne_substeps": 0,
         "max_settle_peak_floor_force_bw": 1.4,
         "max_window_displacement_m": 0.025,
         "min_foot_load_share": 0.16,
         "max_nonfoot_load_fraction": 0.02,
     }
-    # The Triceratops robot's six-heading certificate (configs/triceratops_horridus/robot/hold.toml, decision D52):
-    # the five bars copied from the biped certificates, the five measured on its own statue panel, the four optional
-    # guards the owner added at the D54 review at the T-Rex's values (D60) and no statue-relative rail.
-    triceratops_horridus_robot_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
-        "min_clean_stance_lcb": 0.80,
-        "settle_steps": 24,
-        "min_all_feet_support": 0.98,
-        "max_touchdown_rate": 0.25,
-        "max_window_displacement_m": 0.0008,
-        "min_foot_load_share": 0.17,
-        "max_actuator_saturation_fraction": 0.10,
-        "max_settle_airborne_substeps": 0,
-        "max_settle_peak_floor_force_bw": 1.23,
+    # The three four-foot certificates share the Triceratops robot's D60 guards.
+    # D-D74 adds coverage of the support geoms for the two anatomical models.
+    quadruped_heading = common_stance_v2 | {
         "max_foot_contact_fraction": 0.02,
         "max_phantom_support_fraction": 0.05,
         "max_nonfoot_load_fraction": 0.02,
         "max_episode_yaw_change_deg": 25.0,
     }
-    stage_one_stance: dict[ModelId, dict[str, float | None]] = {
-        TYRANNOSAURUS_REX: {
-            "min_full_horizon_fraction": 0.95,
-            "max_unsupported_duty": None,
-            "max_unsupported_duty_ucb": None,
-            **tyrannosaurus_rex_stance_v2,
+    stage_one_stance = {
+        TYRANNOSAURUS_REX: tyrannosaurus_rex_stance_v2,
+        VELOCIRAPTOR_MONGOLIENSIS: velociraptor_mongoliensis_stance_v2,
+        TRICERATOPS_HORRIDUS: triceratops_horridus_stance_v2,
+        TRICERATOPS_HORRIDUS_ROBOT: quadruped_heading
+        | {
+            "settle_steps": 24,
+            "max_window_displacement_m": 0.0008,
+            "min_foot_load_share": 0.17,
+            "max_settle_peak_floor_force_bw": 1.23,
         },
-        VELOCIRAPTOR_MONGOLIENSIS: {
-            "min_full_horizon_fraction": 0.95,
-            "max_unsupported_duty": None,
-            "max_unsupported_duty_ucb": None,
-            **velociraptor_mongoliensis_stance_v2,
+        BRACHIOSAURUS_ALTITHORAX: quadruped_heading
+        | {
+            "settle_steps": 100,
+            "max_window_displacement_m": 0.111,
+            "min_foot_load_share": 0.12,
+            "max_settle_peak_floor_force_bw": 1.16,
+            "min_support_geom_coverage": 0.98,
+            "max_sole_tilt_excess_deg": 10.0,
         },
-        BRACHIOSAURUS_ALTITHORAX: stance_null,
-        DIBOTHROSUCHUS_ELAPHROS: stance_null,
-        TRICERATOPS_HORRIDUS: {
-            **stance_null,
-            **triceratops_horridus_stance_v2,
-            "min_full_horizon_fraction": 0.95,
-        },
-        TRICERATOPS_HORRIDUS_ROBOT: {
-            "min_full_horizon_fraction": 0.95,
-            "max_unsupported_duty": None,
-            "max_unsupported_duty_ucb": None,
-            **triceratops_horridus_robot_stance_v2,
+        DIBOTHROSUCHUS_ELAPHROS: quadruped_heading
+        | {
+            "settle_steps": 100,
+            "max_window_displacement_m": 0.010,
+            "min_foot_load_share": 0.09,
+            "max_settle_peak_floor_force_bw": 1.29,
+            "min_support_geom_coverage": 0.196,
+            "max_sole_corner_lift_m": 0.005,
+            "max_sole_cop_fore_aft": 0.75,
         },
     }
 
@@ -633,15 +605,6 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "min_paired_success_delta_lcb": None,
         "recovery_t_recover_steps": None,
         "recovery_dwell_steps": None,
-    }
-    stage_one_gate_kind = {
-        # The six-heading certificate since D-D32 (v2's block judged at six whole-scene headings).
-        TYRANNOSAURUS_REX: "hold_quality_heading/v1",
-        VELOCIRAPTOR_MONGOLIENSIS: "hold_quality_heading/v1",
-        BRACHIOSAURUS_ALTITHORAX: "reward_and_length/v1",
-        DIBOTHROSUCHUS_ELAPHROS: "reward_and_length/v1",
-        TRICERATOPS_HORRIDUS: "hold_quality/v2",
-        TRICERATOPS_HORRIDUS_ROBOT: "hold_quality_heading/v1",
     }
 
     for model_id, entry in models.items():
@@ -716,16 +679,19 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         assert sorted(number for number in gates_by_number if number is not None) == [1, 2]
         stage_one, stage_two = (gates_by_number[number] for number in (1, 2))
         assert stage_one == {
-            "gate_kind": stage_one_gate_kind[model_id],
+            "gate_kind": HOLD_GATE_BY_MODEL[model_id],
             "pending_gate_kind": None,
             "min_avg_reward": stage_one_min_avg_reward[model_id],
-            "min_avg_episode_length": stage_one_length[model_id],
+            "min_avg_episode_length": None,
+            "min_full_horizon_fraction": 0.95,
+            "max_unsupported_duty": None,
+            "max_unsupported_duty_ucb": None,
             "min_avg_forward_velocity": None,
-            "min_eval_episodes": stage_one_eval_episodes[model_id],
+            "min_eval_episodes": 40,
             "required_consecutive": 3,
             **stage_one_stance[model_id],
             **recovery_null,
-        }
+        }, model_id
         # Stage 2 is the live locomote stage of decision D-D62 on command_tracking/v1's walk profile: its hold and
         # recover fields export as nulls, and the reward_and_length/v1 floors it no longer declares as nulls too.
         quadruped = model_id in {
@@ -1225,19 +1191,35 @@ def test_current_gate_kinds_follow_the_manifest() -> None:
         assert current_gate_kinds(model_id)["locomote"] == "command_tracking/v1", model_id
 
 
-def test_published_verdicts_carry_gate_provenance(tmp_path: Path, monkeypatch: Any) -> None:
-    """A historical row's verdicts name the gate they passed (none recorded: a retired reward gate)."""
+@pytest.mark.parametrize(
+    ("model_id", "recorded_gate"),
+    [
+        (TYRANNOSAURUS_REX, None),
+        (BRACHIOSAURUS_ALTITHORAX, "reward_and_length/v1"),
+        (DIBOTHROSUCHUS_ELAPHROS, "reward_and_length/v1"),
+    ],
+)
+def test_published_verdicts_carry_gate_provenance(
+    tmp_path: Path, monkeypatch: Any, model_id: ModelId, recorded_gate: str | None
+) -> None:
+    """A historical reward-gate pass cannot count as a six-heading certificate."""
     catalog = build_catalog()
-    result = _build_result_from(tmp_path, monkeypatch, _tyrannosaurus_rex_historical_summary())
+    summary = _published_summary()
+    summary.update(model_id.record())
+    summary["provenance"].update(model_id.record())
+    if recorded_gate is not None:
+        summary["stages"]["1"]["gate_kind"] = recorded_gate
+    result = _build_result_from(tmp_path, monkeypatch, summary)
     stance = next(stage for stage in result["stages"] if stage["id"] == "hold")
     assert stance["stage_passed"] is True
-    assert stance["gate_kind"] is None
+    assert stance["gate_kind"] == recorded_gate
     assert stance["current_gate_kind"] == "hold_quality_heading/v1"
     assert stance["gate_retired"] is True
 
-    _models(catalog)[TYRANNOSAURUS_REX]["historical_results"] = [result]
+    _models(catalog)[model_id]["historical_results"] = [result]
     rendered = render_readme_results(catalog)
-    assert "| 1 — Hold | 1964.43 | 0.11 m/s | — | 6M | passed retired gate (reward gate) |" in rendered
+    gate_label = recorded_gate or "reward gate"
+    assert f"| 1 — Hold | 1964.43 | 0.11 m/s | — | 6M | passed retired gate ({gate_label}) |" in rendered
     assert "| Yes |" not in rendered
 
 
@@ -1427,7 +1409,9 @@ def _build_result_from(tmp_path: Path, monkeypatch: Any, summary: dict[str, Any]
     summary_path = tmp_path / "summary.json"
     summary_path.write_text(json.dumps(summary), encoding="utf-8")
     monkeypatch.setattr(species_catalog, "_repo_path", lambda relative_path, *, field: summary_path)
-    return _build_result(TYRANNOSAURUS_REX, "results/tyrannosaurus_rex/anatomical/ppo/summary.json")
+    model_id = ModelId.from_record(summary)
+    relative = model_id.path(Path("results")) / "ppo" / "summary.json"
+    return _build_result(model_id, relative.as_posix())
 
 
 def test_v4_partial_summary_publishes_certified_deliverables(tmp_path: Path, monkeypatch: Any) -> None:
@@ -1905,41 +1889,24 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
         _build_deliverable_metrics(VELOCIRAPTOR_MONGOLIENSIS, [_metric("recover")], {"stable-baselines3"})
 
 
-def test_deliverable_metrics_for_reward_gated_stance_say_so() -> None:
-    """Reward-cleared hold is labelled by gate kind, never claimed as hold quality (plan §4.8)."""
+def test_hold_deliverable_metrics_name_the_current_quality_gate() -> None:
+    """The published hold criteria follow the model's current gate."""
     models = _models(build_catalog())
 
-    def stance_definition(model_id: ModelId) -> str:
-        return next(
-            str(metric["definition"])
-            for metric in models[model_id]["deliverable_metrics"]
+    for model_id, model in models.items():
+        kind = HOLD_GATE_BY_MODEL[model_id]
+        assert current_gate_kinds(model_id)["hold"] == kind, model_id
+        hold = next(
+            metric
+            for metric in model["deliverable_metrics"]
             if metric["stage_id"] == "hold" and "stable-baselines3" in metric["backends"]
         )
-
-    for model_id in (BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS):
-        definition = stance_definition(model_id)
-        assert "reward_and_length/v1" in definition, model_id
-        assert "statue" in definition, model_id
-        assert "certified hold quality" in definition, model_id
-    # A hold-quality hold stage names the kind its stage declares today: trex moved to
-    # hold_quality/v2 with physics r8 (D-D24), velociraptor from the reward gate
-    # with physics r3 (D-D25) and the anatomical compsognathus with physics r2
-    # (D-D26); trex and the anatomical compsognathus to the six-heading
-    # certificate (D-D32), and velociraptor with the decision of 2026-11-06, whose definition names
-    # the v2 decision it applies at each heading; the compsognathus robot keeps v1.
-    expected = {
-        TYRANNOSAURUS_REX: "hold_quality_heading/v1",
-        VELOCIRAPTOR_MONGOLIENSIS: "hold_quality_heading/v1",
-        COMPSOGNATHUS_LONGIPES: "hold_quality_heading/v1",
-        COMPSOGNATHUS_LONGIPES_ROBOT: "hold_quality/v1",
-        TRICERATOPS_HORRIDUS: "hold_quality/v2",
-        # The robot adopted the six-heading certificate in decision D52.
-        TRICERATOPS_HORRIDUS_ROBOT: "hold_quality_heading/v1",
-    }
-    for model_id, kind in expected.items():
-        assert current_gate_kinds(model_id)["hold"] == kind, model_id
-        definition = stance_definition(model_id)
-        assert kind in definition, model_id
+        assert hold["key"] == "hold_quality" and kind in hold["label"], model_id
+        definition = hold["definition"]
+        assert "reward_and_length/v1" not in definition, model_id
+        # Allosaurus names the gate in the label alone and describes the duty bound in plain language.
+        if model_id != ALLOSAURUS_FRAGILIS:
+            assert kind in definition, model_id
         if kind == "hold_quality_heading/v1":
             assert "hold_quality/v2 decision" in definition and "hold_quality/v1" not in definition, model_id
             assert "-90, -45, 0, 45, 90 and 180 degrees" in definition, model_id
@@ -2048,13 +2015,12 @@ def test_readme_species_table_renders_recipe_edges() -> None:
     )
     assert "- **recovery (" not in rendered and "- **stand (" not in rendered
     assert "- **stance (" not in rendered and "- **walk (" not in rendered
-    assert "- **hold (1 — Hold) · Stable-Baselines3 — Reward-gated hold (reward_and_length/v1):**" in rendered
-    # The velociraptor hold stage certifies under the floor-truth gate since physics r3 (D-D25), judged at six
-    # headings since its heading-free observation (2026-11-06), as the trex and anatomical compsognathus hold
-    # stages are.
-    assert (
+    assert "Reward-gated hold" not in rendered
+    heading_label = (
         "- **hold (1 — Hold) · Stable-Baselines3 — Hold quality at six headings (hold_quality_heading/v1):**"
-        in rendered
+    )
+    assert rendered.count(heading_label) == sum(
+        kind == "hold_quality_heading/v1" for kind in HOLD_GATE_BY_MODEL.values()
     )
     assert "Hold quality (hold_quality/v2)" not in rendered
 
