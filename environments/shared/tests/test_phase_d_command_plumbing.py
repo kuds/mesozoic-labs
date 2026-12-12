@@ -526,12 +526,11 @@ def test_the_golden_was_captured_before_the_move():
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
-def test_the_replay_holds_only_the_walk_stand_term_settings_at_their_capture_values(model_id):
-    """The keys the replay builds as at the capture (``WALK_STAND_SETTINGS_SINCE_CAPTURE``) are exactly the locomote
-    stage's ``[env]`` settings decision D-D62 copied from the hold stage for its stand block (each line cites
-    ``# hold.toml:N``), and each reaches a pilot through ``read_recipe``.  Their terms are at weight 0 in the locomote
-    stage's ``[env]`` (test_walk_stand_block.py), so a pilot pays nothing for them; every other inherited key is as
-    captured, which the replay's task digest proves."""
+def test_the_replay_restores_only_inherited_pilot_settings(model_id):
+    """D-D62 copied the stand settings cited with ``# hold.toml:N`` into the locomote stage's ``[env]``.
+    Replay also restores the former gait weights for the two quadruped pilots. The task digests above
+    check the effective settings against the original capture.
+    """
     from environments.shared.train_behaviors import read_recipe
 
     path = model_id.path(REPOSITORY_ROOT / "configs") / "locomote.toml"
@@ -541,11 +540,14 @@ def test_the_replay_holds_only_the_walk_stand_term_settings_at_their_capture_val
             table = line.strip()
         elif table == "[env]" and re.match(r"^\w+\s*=[^#]*#\s*hold\.toml:\d+", line):
             cited.add(line.split("=", 1)[0].strip())
-    restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get((model_id.species, model_id.embodiment), ())
+    model = (model_id.species, model_id.embodiment)
+    restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ())
     assert set(restored) == cited and len(restored) == len(cited)
     recipe = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / "follow_direction.toml"
-    _, _, _, env_kwargs = read_recipe(recipe, model_id)
-    assert cited <= set(env_kwargs)
+    parsed, _, _, env_kwargs = read_recipe(recipe, model_id)
+    if model in pilot_rollout_golden.GAIT_SYMMETRY_WEIGHT_AT_CAPTURE:
+        cited.add("gait_symmetry_weight")
+    assert cited <= set(env_kwargs) - set(parsed.get("env", {}))
 
 
 @pytest.mark.parametrize(

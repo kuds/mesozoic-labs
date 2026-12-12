@@ -86,7 +86,6 @@ robustness, **LOW** = cosmetic / QoL.
       home-width gait's lateral sway. The window only partly relieves it:
       the robot's home-width gait fits on 14% of plausible strides (D-D64
       (7)).
-    - `gait_symmetry` pays a quadruped statue its whole weight.
     - The brachiosaurus reference walk's hind-pair alternation reads 0.786
       on its worst episodes, against the 0.75 bar.
     - A flightless quadruped bound whose feet swing their lead clears every
@@ -96,15 +95,12 @@ robustness, **LOW** = cosmetic / QoL.
       sway. A stop-and-go whose cycle divides the window earns full
       tracking, and only the report-only `longest_stop_s` sees it, as a
       panel maximum (per episode its values overlap). Whether it becomes a
-      bar is decided after the pilot (D-D65 (2)). A quadruped start
-      sprint is charged little tracking under the expanding window and the
-      +W allowance, and out-earns the steady reference by 0.4-2.1% a step,
-      through `gait_symmetry`. Whether such a start overshoot should be
-      charged is decided after the pilot (D-D66 (4)). The follow profile's
-      mid-episode command changes are unmeasured.
+      bar is decided after the pilot (D-D65 (2)). The previous quadruped reward paid
+      a start sprint through `gait_symmetry`. That bonus is now disabled.
+      The window still tolerates a brief initial overshoot. The follow
+      profile's mid-episode command changes are unmeasured.
 
-    No weight, sigma or bar was changed for them; the bars are to be frozen
-    from a pilot. The in-training evaluation keeps the declared end-state
+    The bars remain provisional until a pilot. The in-training evaluation keeps the declared end-state
     commands during the cruise ramp (D-D63 (3)). Candidates are ranked on
     the task that is certified, and the handoff is still chosen afterwards
     on the selection panel.
@@ -1185,6 +1181,17 @@ robustness, **LOW** = cosmetic / QoL.
   after the pilot, once learned walks show how high they score. Still open:
   the brachiosaurus and dibothrosuchus stance floors (1310, 1870) stay
   absolute.
+  **2026-12-12 update.** Removing the diagonal bonus changed the reward
+  scale for these two walks. The revised Brachiosaurus and Dibothrosuchus
+  floors are 1328.76 and 1682.16. The historical estimates above apply
+  to the previous rewards. Both reference walks clear the new floors
+  when commanded at their own speed. Both fall below the floors on
+  average under the configured command distribution, so a slow walker
+  can still collapse without triggering an early stop. From a matched walk
+  back to standing at the measured family means, ten evaluations below
+  half the peak now stop a run with up to ten stand commands out of 30 for
+  Brachiosaurus and up to nine for Dibothrosuchus. The default evaluation
+  seed gives four stands for each, so both would stop in that case.
 - **LOW** — **an early stop by the collapse backstop is invisible in the run
   records (verified 2026-09-23).** Run `20260923_020654` stopped both nodes
   at 1,450,000 steps; `stage_config.json` keeps the budget in `run.timesteps`
@@ -1235,37 +1242,14 @@ robustness, **LOW** = cosmetic / QoL.
   brachiosaurus-stance-reward-ceiling-no-headroom,
   compsognathus-baseline-warning-on-statue-optimal-stance,
   allosaurus-statue-baselines-vacuous-for-torque-plant)
-- **MEDIUM** — **the quadruped gait-symmetry reward pays a motionless
-  statue its full weight on every step (verified 2026-09-23).**
-  `BaseDinoEnv._compute_quadruped_gait_symmetry` (`base_env.py`) scores the
-  alternation ratio of a touchdown history that never decays: a statue logs
-  one touchdown per diagonal pair at reset, the ratio is 1.0 from then on,
-  and `weight x 1.0` is paid every step. On the locomote stages it is
-  most of a typical do-nothing episode: dibothrosuchus 1994.0 of 2244.2
-  (`gait_symmetry_weight` 2.0 x 997 steps, 89 percent), brachiosaurus
-  2200.0 of 2244.0 (2.2 x 1000, 98 percent), measured with
-  `zero_action_baseline.py --model-id <species> <embodiment> --stage 2`. Standing still is therefore a
-  strong local optimum of the locomote stage, and dibothrosuchus run
-  `20260923_020654` judged a stand-still locomotion checkpoint
-  (2249.86, 0.0012 m/s; gate FAIL on the forward rail). In two of 40
-  dibothrosuchus statue episodes (seeds 3045, 3056) one diagonal pair touches
-  down twice while the statue settles after reset (by step 3-4), the history
-  freezes at AAB / BBA, the ratio is 0.5 for the whole episode and it scores
-  about 1248. The biped `_compute_gait_symmetry` shares the
-  history-ratio shape (not measured here). A reward change moves the
-  task fingerprint, so it belongs with the planned plant and reward work on
-  these species, not with a backstop setting.
-  **Update (2026-09-28, gait audit):** the biped `_compute_gait_symmetry` has
-  been measured: a synchronous two-foot landing appends `"R"` then `"L"`
-  (`base_env.py:768-771`), so a bounce scores 1.000, as do a true alternating
-  walk and the statue ([STAGE1_SPLIT_PLAN.md](STAGE1_SPLIT_PLAN.md) §6
-  item 7). Its weight is 0.0 in every biped stage, so only its
-  `alternation_ratio` diagnostic misleads. The quadruped version likewise pays
-  a pronk, bound or pace in full, since a simultaneous landing appends both
-  pairs (:868-871; [gait audit](investigations/GAIT_AUDIT_2026_09.md) §3). The
-  gait plan keeps the code byte-identical and sets the weight to 0 in the
-  quadruped `gait-r1` revisions ([gait plan](GAIT_QUALITY_PLAN_2026_09.md)
-  §5.3, PR-G7); this entry stays while any TOML uses the term.
+- **LOW** — **The touchdown alternation diagnostic can stay high while stationary.**
+  The biped and quadruped helpers order simultaneous contacts and retain
+  their history until later contacts replace it. A single landing can
+  leave `alternation_ratio` at 1 for the entire episode. The shipped walking
+  and behavior recipes give this reading zero reward weight. Historical
+  configurations that set a positive weight can still pay it on every step.
+  Use the command panel's floor contacts and displacement to assess walking.
+  See the [gait audit](investigations/GAIT_AUDIT_2026_09.md) §3.
 
 - **LOW** — **contact-switch rate conflates bilateral↔single with
   bilateral↔airborne.** The PR #479 plant repair moved T-Rex's raw switch count

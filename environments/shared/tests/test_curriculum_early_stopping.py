@@ -862,14 +862,11 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
     Brachiosaurus has the same two shapes and no current-plant series, so
     only its configuration is pinned.
 
-    Since decision D-D65 (1) the live-command locomote stage's floor on both
-    quadrupeds is the relative pair above a stander's evaluation mix
-    (dibothrosuchus 1.31 x 2286.0 = 2994.7), above that run's whole locomote
-    series (its standing plateau peaks at 2246.9), so on the committed
-    locomote config the series never arms the backstop, with the warm-up or
-    without it; the forward locomote stage's absolute floor of 100, under
-    which it stopped at 1.45M, is pinned here by an explicit override.  The
-    hold node keeps its absolute floor and its warm-up.
+    A live-command walk arms the backstop above the expected return for
+    standing still (D-D65). The historical trace includes a gait reward for
+    standing, so replay it against its original floor or the D-D65 floor
+    from before that bonus was removed. Exercise today's floor with returns
+    measured on today's reward scale.
     """
 
     # The REAL per-evaluation mean rewards of run 20260923_020654, read from
@@ -963,16 +960,13 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         assert stopped_at == 1_450_000
         assert cb._peak_score == pytest.approx(2246.9)
 
-    def test_the_committed_locomotion_floor_never_arms_on_the_real_run(self):
-        """Decision D-D65 (1): the locomote stage's floor (1.31 x 2286.0 = 2994.7) stands above the run's standing
-        plateau (2246.9), so on the committed config the series never arms, with the committed warm-up or without
-        it."""
-        settings = self._settings(DIBOTHROSUCHUS_ELAPHROS, 2)
-        assert settings["peak_floor"] == pytest.approx(1.31 * 2286.0)
+    def test_pre_revision_floor_never_arms_on_the_historical_standing_plateau(self):
+        """Before the reward revision, D-D65 put the floor above the whole historical series."""
+        settings = self._settings(DIBOTHROSUCHUS_ELAPHROS, 2, peak_floor=1.31 * 2286.0)
         assert max(self.LOCOMOTION_20260923) < settings["peak_floor"]
         for warmup in (0.0, settings["peak_warmup_timesteps"]):
             stopped_at, cb = self._drive(self.LOCOMOTION_20260923, {**settings, "peak_warmup_timesteps": warmup})
-            assert stopped_at is None and not cb._peak_score >= settings["peak_floor"]
+            assert stopped_at is None and cb._peak_score < settings["peak_floor"]
 
     @pytest.mark.parametrize(("stage", "trace_name"), [(1, "STANCE_20260923"), (2, "LOCOMOTION_20260923")])
     def test_the_committed_warmup_lets_the_real_run_continue(self, stage, trace_name):
@@ -1004,16 +998,6 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         committed = self._settings(DIBOTHROSUCHUS_ELAPHROS, 2, peak_warmup_timesteps=1_000_000)
         _, cb = self._drive(self.LOCOMOTION_20260923, committed)
         assert cb._peak_score < 200.0 < committed["peak_floor"]
-
-    def test_a_genuine_collapse_after_the_locomotion_warmup_still_stops(self):
-        """The warm-up delays the peak; it must not disarm the backstop.  The walking level is the matched reference
-        walk's expected evaluation, 0.85 x 4594.1 + 0.15 x 4977.4 = 4651.6, above the floor (decision D-D65 (1))."""
-        settings = self._settings(DIBOTHROSUCHUS_ELAPHROS, 2)
-        # 50,000-step spacing: a 1.2M-step collapse, longer than the patience (10 evaluations, 1M steps at 100k).
-        trace = [2245.0] * 66 + [4651.6] * 10 + [300.0] * 24
-        stopped_at, cb = self._drive(trace, settings)
-        assert stopped_at is not None
-        assert cb._peak_score == pytest.approx(4651.6) and cb._peak_score >= settings["peak_floor"]
 
     @pytest.mark.parametrize(
         "model_id", [DIBOTHROSUCHUS_ELAPHROS, BRACHIOSAURUS_ALTITHORAX], ids=lambda m: f"{m.species}-{m.embodiment}"

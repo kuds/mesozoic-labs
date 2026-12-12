@@ -137,14 +137,13 @@ up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes,
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the
 commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the locomote
 stage sets to 0, and the terms that read a forward direction measure along the commanded heading. On a zero command a
-stand block (`[commands.stand_weights]`, 11 weights) pays the hold stage's reward weights, so zero means stand still,
+stand block (`[commands.stand_weights]`, 10 weights) pays the hold stage's reward weights, so zero means stand still,
 not march in place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M
 training steps. The standing-idle penalty is not paid on a zero command. After training the locomote stage is judged
 on its `command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold and the
 quadruped gait clause (pair alternation, limb duty, the flight cap) and the lead-swap bar. The bars are provisional,
 and no controller has yet passed the committed panel; no controller in the repository walks inside the commanded speed
-range (the reference walk reaches 0.16 m/s), and the gait-symmetry term pays a standing statue its whole weight
-(decision D-D62 (16)). The tracking term and the gate score a moving command on the trailing mean of the last 0.80 s,
+range (the reference walk reaches 0.16 m/s). The tracking term and the gate score a moving command on the trailing mean of the last 0.80 s,
 one stride of the reference walk (`[commands] tracking_window_s`, decision D-D64); at its own 0.157 m/s the reference
 walk passes the whole locomote gate (tracking quality 0.999, 0.72 a step on its own). That command lies inside the
 0.167 m/s velocity tolerance, where even the statue reads in tolerance (and settles), so the panel demonstrates the
@@ -165,8 +164,9 @@ The main reward groups:
 - **Progress:** forward velocity and heading along the spawn heading (the commanded heading on the locomote stage),
   with penalties on backward, sideways and drifting motion, spin, speed above a threshold and standing idle; the
   locomote stage sets the forward, heading and sideways weights to 0.
-- **Gait quality:** penalties on trunk and tail-tip angular velocity and on jerky actions, and a reward for
-  alternating diagonal foot pairs (front right with rear left, front left with rear right).
+- **Gait quality** includes penalties on trunk and tail-tip angular velocity and on jerky actions.
+  The diagonal touchdown history can stay high while standing. It remains available for diagnostics
+  with `gait_symmetry_weight = 0.0`. The command panel checks actual footfalls on the floor.
 - **Effort:** an energy penalty on actuator use.
 
 The weights are the `DibothrosuchusElaphrosEnv` constructor defaults in `base_env.py`, where several terms are off,
