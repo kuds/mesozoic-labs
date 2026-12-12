@@ -40,7 +40,7 @@ def walk(t: float, forward: float, yaw_rate: float) -> np.ndarray:
     yaw = max(-0.13, min(0.13, yaw_rate))
     phase = t / PERIOD
     duty = 0.79
-    sway = 0.034 * cos(2 * pi * (phase - 0.125)) + 0.005 * cos(6 * pi * phase + 0.55)
+    sway = 0.034 * cos(2 * pi * (phase - 0.125))
     out: list[float] = []
     for i, mid in enumerate((0.25, 0.75, 0.0, 0.5)):
         fore, side = i < 2, 1 if i % 2 == 0 else -1
@@ -57,11 +57,17 @@ def walk(t: float, forward: float, yaw_rate: float) -> np.ndarray:
             x += s * speed
         lift = 0.027 * sin(pi * swing) ** 2
         out.extend(_leg(fore, x - x0, side * (y + sway) - 0.076, (0.240 if fore else 0.280) - lift))
-    return np.asarray(out) * _smooth(t)
+    # The repacked robot counters the extra forefoot lift during hind swing
+    # with roll alone. Adding this shift before IK also changes pitch and flexion.
+    q = np.asarray(out)
+    q[::3] += 0.005 * cos(6 * pi * phase + 0.55) / np.array([0.242, -0.242, 0.282, -0.282])
+    return q * _smooth(t)
 
 
-def guided_action(action: np.ndarray, t: float, forward: float, yaw_rate: float, drive: float) -> np.ndarray:
-    """Return a normalized target for the existing low-pass filter and servo delay."""
+def guided_control(
+    action: np.ndarray, t: float, forward: float, yaw_rate: float, drive: float
+) -> tuple[np.ndarray, float]:
+    """Return the normalized servo target and the fraction of a full stride."""
     residual = np.clip(action, -1.0, 1.0)
     # The four pitch outputs decompose into one common drive and three
     # independent trims. Zero drive has no gait, even on a cruise request.
@@ -71,7 +77,12 @@ def guided_action(action: np.ndarray, t: float, forward: float, yaw_rate: float,
         residual[1::3] -= common
         residual = np.clip(residual, -1.0, 1.0)
     if forward <= 0 or not drive:
-        return np.asarray(residual * STAND_LIMIT / REACH)
+        return np.asarray(residual * STAND_LIMIT / REACH), 0.0
     stride = min(1.0, max(0.0, common / drive))
     target = (stride * walk(t, forward, yaw_rate) + residual * WALK_LIMIT) / REACH
-    return np.asarray(np.clip(target, -1.0, 1.0))
+    return np.asarray(np.clip(target, -1.0, 1.0)), stride
+
+
+def guided_action(action: np.ndarray, t: float, forward: float, yaw_rate: float, drive: float) -> np.ndarray:
+    """Return just the target for callers inspecting the reference trajectory."""
+    return guided_control(action, t, forward, yaw_rate, drive)[0]

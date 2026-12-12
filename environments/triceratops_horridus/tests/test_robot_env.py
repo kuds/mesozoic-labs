@@ -69,6 +69,9 @@ def test_the_asset_names_its_source_by_commit_and_has_no_mocap_body(model):
         derive.SOURCE_COMMIT,
         derive.SOURCE_BLOB,
         derive.SOURCE_SHA256,
+        derive.BUILD_GENERATOR,
+        derive.BUILD_CALL,
+        derive.BUILD_SHA256,
         "chassis -> torso",
     ):
         assert value in header
@@ -79,20 +82,61 @@ def test_the_asset_names_its_source_by_commit_and_has_no_mocap_body(model):
     assert model.jnt_type[0] == mujoco.mjtJoint.mjJNT_FREE and model.jnt_bodyid[0] == model.body("torso").id
     assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "chassis") == -1
     assert model.key(0).name == "home"
-    assert float(model.body_subtreemass[model.body("torso").id]) == pytest.approx(12.750593)
+    assert float(model.body_subtreemass[model.body("torso").id]) == pytest.approx(15.5)
+
+
+def test_repacked_trunk_keeps_the_packs_low_and_the_mass_allowance_out_of_contact(model):
+    """Pin the side-by-side packs beneath the computer. The mass allowance must never support the robot."""
+    torso = model.body("torso").id
+    for name, position in (
+        ("left_gtech_6s_3300", [-0.133, 0.026, -0.059]),
+        ("right_gtech_6s_3300", [-0.133, -0.026, -0.059]),
+        ("jetson_orin_nano_super_kit", [-0.130, 0.0, 0.0]),
+        ("orion_jr2", [0.040, 0.0, 0.037]),
+        ("build_allowance", [0.0, 0.0, 0.0]),
+    ):
+        geom = model.geom(name)
+        assert model.geom_bodyid[geom.id] == torso
+        np.testing.assert_allclose(geom.pos, position)
+    allowance = model.geom("build_allowance").id
+    assert model.geom_contype[allowance] == model.geom_conaffinity[allowance] == 0
+    assert model.body_mass[torso] == pytest.approx(8.697971)
+    np.testing.assert_allclose(model.body_ipos[torso], [-0.003338, 0.0, -0.012085], atol=1e-6)
+
+
+def test_face_is_parked_at_neutral_and_retains_the_skull_mass(model):
+    skull = model.body("head_yaw").id
+    assert model.body_subtreemass[skull] == pytest.approx(0.535085)
+    for name, mass, pitch_deg in (("jaw", 0.028, -0.44), ("left_lid", 0.0015, 0.0), ("right_lid", 0.0015, 0.0)):
+        body = model.body(name).id
+        assert model.body_parentid[body] == skull and model.body_jntnum[body] == 0
+        assert model.body_mass[body] == pytest.approx(mass)
+        half = math.radians(pitch_deg) / 2
+        np.testing.assert_allclose(model.body_quat[body], [math.cos(half), 0.0, math.sin(half), 0.0])
 
 
 def test_the_leg_drives_reach_the_build_targets_and_the_head_and_tail_are_springs(model):
     assert tuple(model.actuator(index).name for index in range(model.nu)) == LEG_DRIVES
+    # Nominal stand gains, before episode randomisation and the moving-command gain schedule.
+    np.testing.assert_array_equal(model.actuator_gainprm[:, 0], 150.0)
+    np.testing.assert_array_equal(model.actuator_biasprm[:, 1], -150.0)
+    np.testing.assert_array_equal(model.actuator_biasprm[:, 2], -5.0)
+    assert model.actuator_forcelimited.all()
+    limits = np.array([21.0, 21.0, 37.8] * 2 + [21.0, 21.0, 18.9] * 2)
+    np.testing.assert_allclose(model.actuator_forcerange, np.column_stack((-limits, limits)))
     for index, name in enumerate(LEG_DRIVES):
         np.testing.assert_array_equal(model.actuator_ctrlrange[index], [-REACH[index], REACH[index]])
         assert model.actuator_trnid[index, 0] == model.joint(name).id
-    # Each held servo is its joint's spring: kp folded into the stiffness about the held target 0, kv into damping.
+        dof = model.jnt_dofadr[model.joint(name).id]
+        fore_flexion = name in ("fl_flexion", "fr_flexion")
+        assert model.dof_armature[dof] == pytest.approx(0.0253936 if fore_flexion else 0.03888)
+        assert model.dof_frictionloss[dof] == pytest.approx(0.6)
+    # The held neck and tail servos contribute their neutral torques as well as their stiffness and damping.
     for joint, stiffness, springref_deg, damping in (
-        ("neck_pitch", 8.4, -1.471904762, 0.34),
+        ("neck_pitch", 8.4, -2.090952381, 0.34),
         ("neck_yaw", 6.0, 0.0, 0.24),
         ("tail_yaw", 5.0, 0.0, 0.19),
-        ("tail_pitch", 8.0, 0.0, 0.24),
+        ("tail_pitch", 8.0, 1.05, 0.24),
     ):
         index = model.joint(joint).id
         assert model.jnt_stiffness[index] == pytest.approx(stiffness)
@@ -111,7 +155,7 @@ def test_the_home_keyframe_is_the_settled_release_of_qpos0():
     key.attrib.pop("qpos")
     resettled = np.array([float(value) for value in derive.settle(ET.tostring(root, encoding="unicode")).split()])
     np.testing.assert_allclose(resettled, committed, atol=1e-6)
-    assert committed[2] == pytest.approx(0.319100188, abs=1e-9)
+    assert committed[2] == pytest.approx(0.317763040, abs=1e-9)
     assert committed[0] == committed[1] == 0.0
 
 
@@ -130,6 +174,12 @@ def test_the_provenance_record_matches_the_asset_and_the_script():
         derive.SOURCE_SHA256,
     )
     assert "branch" not in source
+    assert source["generated_input"] == {
+        "generator": derive.BUILD_GENERATOR,
+        "call": derive.BUILD_CALL,
+        "sha256": derive.BUILD_SHA256,
+    }
+    assert source["generated_input"]["sha256"] != source["sha256"]
     assert record["renames"] == {
         "root_body": {"chassis": "torso"},
         "leg_prefixes": derive.LEG_PREFIXES,
@@ -320,7 +370,7 @@ def test_the_walks_command_scaling_window_and_stand_block():
 
 def test_the_window_comments_leg_length_is_the_derived_assets():
     """The gait module's leg length (the spawn root's height above the mean of the spawn foot sites), the mean of
-    seeds 3042-3044 on the locomote stage, matches the L its window comment states (0.2949 m) within 1 mm."""
+    seeds 3042-3044 on the locomote stage, matches the L its window comment states (0.2935 m) within 1 mm."""
     text = (CONFIGS / "locomote.toml").read_text(encoding="utf-8")
     stated = float(re.search(r"L = (0\.\d+) m", text).group(1))  # type: ignore[union-attr]
     env = _stage("locomote")
@@ -407,13 +457,13 @@ STANCE_BARS = {
     "max_phantom_support_fraction": 0.05,
     "max_nonfoot_load_fraction": 0.02,
     "max_episode_yaw_change_deg": 25.0,
-    "collapse_peak_floor_reference": 1500.0,
+    "collapse_peak_floor_reference": 1499.8,
     "collapse_peak_floor_fraction": 0.45,
     "collapse_peak_warmup_timesteps": 1_000_000,
     "collapse_min_evals": 10,
     "collapse_patience": 10,
     "collapse_drop_fraction": 0.5,
-    "statue_constants_physics_revision": 1,
+    "statue_constants_physics_revision": 2,
 }
 
 
@@ -457,7 +507,7 @@ def test_the_stance_report_and_the_command_panel_weigh_the_nominal_plant(monkeyp
     from environments.shared.gait import morphology as gait_morphology
     from environments.shared.reporting import stance_report
 
-    nominal = 12.750593 * 9.81
+    nominal = 15.5 * 9.81
     weights: list[float] = []
     original = gait_morphology.Morphology.from_env.__func__  # type: ignore[attr-defined]
 

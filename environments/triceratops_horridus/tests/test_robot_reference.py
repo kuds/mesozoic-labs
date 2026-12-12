@@ -134,3 +134,48 @@ def test_standing_bounds_and_direct_defaults_and_recipes():
 def test_drive_requires_live_commands_and_valid_scale(stage, drive):
     with pytest.raises(ValueError, match="reference_drive"):
         Robot(**{**settings(stage), "reference_drive": drive})
+
+
+def test_quarter_stride_matches_the_repacked_build_on_a_turn():
+    # validation60.locomote.reference(1.375, 0.1125, -0.08, refined=True) at 2ef9868a.
+    # A nonzero turn at left fore swing distinguishes roll-only compensation
+    # from moving the whole foot laterally before inverse kinematics.
+    expected = [
+        [0.121371769846, 0.134783313738, 0.224275156063],
+        [-0.111997225812, 0.049261834233, 0.095088544466],
+        [0.112355472508, -0.104161454322, -0.056165523418],
+        [-0.074192887790, 0.067814705959, 0.052147948764],
+    ]
+    np.testing.assert_allclose(walk(1.375, 0.1125, -0.08).reshape(4, 3), expected, atol=1e-11, rtol=0)
+
+
+def test_cruise_stiffness_preserves_each_draw_and_resets_without_compounding(monkeypatch):
+    from environments.triceratops_horridus.base_env import TriceratopsHorridusEnv
+
+    step = TriceratopsHorridusEnv._step_body
+    scales = iter([1.0, 1.45, 1.90, 1.90, 1.0, 1.90])
+
+    def observe_step(env, action):
+        scale = next(scales)
+        np.testing.assert_allclose(env.model.actuator_gainprm[:, 0], gain[:, 0] * scale)
+        np.testing.assert_allclose(env.model.actuator_biasprm[:, 1], bias[:, 1] * scale)
+        np.testing.assert_array_equal(env.model.actuator_biasprm[:, 2], bias[:, 2])
+        np.testing.assert_array_equal(env.model.actuator_forcerange, limits)
+        return step(env, action)
+
+    monkeypatch.setattr(TriceratopsHorridusEnv, "_step_body", observe_step)
+    with Robot(**settings("locomote")) as env:
+        for seed, drives in [(3042, [0, 0.25, 0.50, 1.0, 0.5]), (3043, [0.5])]:
+            env.reset(seed=seed)
+            env.set_direction(0, 0.1)
+            gain = env.model.actuator_gainprm.copy()
+            bias = env.model.actuator_biasprm.copy()
+            limits = env.model.actuator_forcerange.copy()
+            assert np.all((gain[:, 0] >= 135) & (gain[:, 0] <= 165))
+            for index, drive in enumerate(drives):
+                if index == 4:
+                    env.set_direction(0, 0)
+                env.step(PITCH * drive)
+                np.testing.assert_array_equal(env.model.actuator_gainprm, gain)
+                np.testing.assert_array_equal(env.model.actuator_biasprm, bias)
+    assert next(scales, None) is None

@@ -23,8 +23,8 @@ and safety design not yet ready to order.
 
 On 27 Nov 2026 the 60 cm design was adopted for building (the build's decision D41): option C of its D2 (ten X4 and two
 X6 drives on 12S, its D4), the capsule sole of D19 and the 128 mm upper foreleg of D25, the model
-`sim/generated/trike60_C_closed_capsule_fore128.xml` at build commit f6deec9f, 12.751 kg. Derived from that file by a
-script, it is now the robot model `triceratops_horridus/robot` in simulation. Adopting it orders nothing: the
+`sim/generated/trike60_C_closed_capsule_fore128.xml` at build commit f6deec9f, 12.751 kg. That file supplied the first revision of
+`triceratops_horridus/robot` in simulation. Adopting it orders nothing: the
 21 Nov 2026 finding that it is not ready to order stands, the one-foreleg bench test comes before any order, and the
 compute (the build's D3) and the rest of the chassis (its D5) stay open.
 
@@ -40,6 +40,11 @@ adopted drives are enough to trot, so the review puts a drive bench and the leg 
 statements above: the adopted model weighs 12.751 kg, not about 12 kg; the build's own cost tables land at
 $20.8k–$23.6k, and the review's estimate is about $24k for the same scope and $26k through a first demo; and "its trot
 passed every rule at 10 ms" describes a superseded model, not the adopted one.
+
+The [current training model](../../environments/triceratops_horridus/README.md#robot-derivation) uses
+the 15.5 kg simulation from [PR #733](https://github.com/kuds/mesozoic-labs/pull/733). It includes
+the repacked batteries and electronics, neutral facial masses and an estimated 2.047 kg trunk allowance.
+This revision still needs physical measurements, including continuous drive torque and rotor inertia.
 
 The T. rex study paused the same day with a 75 cm body as its lead size: a biped must balance at every moment, and its
 simulated controllers mostly fell under motor delay. The T. rex is kept as a later target, with a planning milestone of

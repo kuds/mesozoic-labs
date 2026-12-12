@@ -1,8 +1,8 @@
 # Triceratops robot · hold and locomote pilots
 
-Use the [shared notebook setup](https://github.com/kuds/mesozoic-labs/blob/codex/triceratops-robot-sb3/environments/triceratops_horridus/README.md#train-the-60-cm-robot-in-colab) to train the registered
-12.75 kg robot. The [hardware study](https://github.com/kuds/mesozoic-labs/pull/733) uses a different
-15.5 kg model. Its checkpoints have incompatible observations.
+Follow the [notebook setup](README.md#train-the-60-cm-robot-in-colab) to train the 15.5 kg revision 2
+robot. This port of [the hardware study](https://github.com/kuds/mesozoic-labs/pull/733) keeps the 59-input,
+12-action interface. Begin with a new hold. Save its normalization statistics and policy together.
 
 ## What PPO controls
 
@@ -19,7 +19,59 @@ uses the normal command distribution with cruise speeds between 0.075 and 0.15 m
 heading offset of up to 0.26 rad. The live controller corrects deviations. Command changes,
 expressive cues and following a sequence of directions are outside this experiment.
 
-## Results from the registered gates
+## Revision 2 at 15.5 kg
+
+[Measurements, gate identifiers and checkpoint hashes](data/robot_ppo_pilot_r2.json)
+
+Each PPO seed trained for 8,192 hold steps, then 16,384 locomote steps from its own hold checkpoint and
+normalization statistics. The walkers trained while hold scoring continued. These short CPU pilots use
+the notebook trainer and the registered gates. They do not establish the success rate of full Colab
+runs or certify a checkpoint for reuse in the notebook.
+
+### Hold
+
+| PPO seed | Clean seeds | Clean episodes | 95% lower bound | Worst displacement | Lowest foot share | Gate |
+|---|---:|---:|---:|---:|---:|---|
+| 42 | 38/40 | 228/240 | 0.851 | 1.158 mm | 16.87% | Pass |
+| 43 | 38/40 | 228/240 | 0.851 | 1.161 mm | 16.88% | Pass |
+
+The same 40 randomized resets are scored at six headings. A seed has to pass at every heading.
+The 0.80 lower bound requires 37 clean seeds. The displacement cap remains 0.8 mm and the minimum
+foot share remains 17%. At 0° the separate zero-action baseline stood for all 40 episodes. It passed
+38, missed the displacement cap once and the foot share once. Its mean reward was 1499.819.
+The training collapse detector uses 1499.8. The minimum reward for passing stays at 900.
+
+### Locomote
+
+| Controller | Selection cruises | Final cruises | Final stands | Speed error | Gate |
+|---|---:|---:|---:|---:|---|
+| Fixed guide | — | 17/20 | 5/5 | 1.70 mm/s | Pass |
+| PPO 42 | 17/20 | 18/20 | 5/5 | 1.53 mm/s | Pass |
+| PPO 43 | 18/20 | 17/20 | 5/5 | 1.75 mm/s | Pass |
+
+Selection starts at reset seed 2042 and the final panel at 3042. Speed error is the mean absolute
+difference between requested and measured speed along the heading across all 20 final cruises.
+Zero action failed all 20 cruise requests. The fixed guide alone passes the gate, so these tests
+show how well the combined controller walks. They offer little evidence of a learned improvement.
+
+Both policies tracked every cruise after settling with no measured flight. The five misses were
+all front-foot alternation scores below 0.75 at 0.133–0.142 m/s. Both missed resets 3049 and 3050.
+Seed 43 also missed 3059. Its 17 successes are the minimum needed to pass the cruise gate.
+At transfer, all 12 episodes of a small exploration scan on seed 42 reached 20 s. The scan used
+reset seeds 3042, 3043 and 3052 with mean actions, inherited noise and log standard deviations −1.6 and −1.0.
+
+### Drive limits
+
+A deterministic replay sampled all twelve leg torques every millisecond against each episode's
+randomized limits. At least one drive reached its limit in 8 of 20 cruises per policy. Seed 42 spent
+384 of 400,000 physics steps at a limit and seed 43 spent 471. The highest single-drive RMS torque
+over any 20 s cruise was 5.60 N·m. All five gait misses included brief saturation, as did eleven
+successful cruises. The data cannot establish causation, continuous thermal capacity or hardware safety.
+
+## Earlier 12.75 kg robot (revision 1)
+
+The results below came from [#734](https://github.com/kuds/mesozoic-labs/pull/734).
+Use commit `64e46dac` to reproduce these runs.
 
 [Measurements and checkpoint hashes](data/robot_ppo_pilot.json)
 
@@ -48,7 +100,7 @@ measured flight. All 40 cruises had a fore and hind pair alternation score of 1.
 was about 16 mm/s. Speed error compares mean velocity along the requested heading to requested speed.
 These tests support assisted walking. The guide accounts for most of the performance.
 
-### Additional checks
+### Additional checks on revision 1
 
 * A separate seed 42 hold trained for 98,304 steps produced 40/40 clean trials on seeds 4042–4081 at
   0°. This is a single-heading diagnostic.
@@ -68,7 +120,7 @@ binding against each selected checkpoint. These are local experiments without pu
 certificates. The normal notebook selects among candidate checkpoints and requires a certified parent.
 
 The standard 11-million-step hold and 10-million-step locomote budgets are unchanged. Even the longer
-pilots finish inside the 100,000-step warm-up of locomote. The 2-million-step speed ramp starts at
+revision 1 pilots finish inside the 100,000-step warm-up of locomote. The 2-million-step speed ramp starts at
 25% of the target range in training. Evaluation uses the full range. Full-length training, Colab
 runtime and actual hardware performance remain unverified.
 

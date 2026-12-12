@@ -72,14 +72,9 @@ yaw_rate_max = 0.3
 tracking_weight = 2.5
 # The tracking window (D-D64): at a moving command the term, the metrics and the gate read the trailing mean of the
 # last 1.10 s (55 steps of 0.02 s), so a gait's within-stride sway cancels over a stride; a stop is scored per step.
-# The rule on every locomote stage: the stride at the slowest end-state command, 0.5 x cruise (0.075 m/s).  No reference
-# walk runs on this plant, so the stride is the T. rex reference's dimensionless one (T sqrt(g/L) = 3.40
-# at Froude 0.0445) scaled to this model's Froude number as T sqrt(g/L) ~ Fr^-0.2 (D-D64 (3), written for the bipeds):
-# L = 0.2949 m (the gait module's leg length, the mean of seeds 3042-3044 on this stage), Fr = 0.075^2 / (9.81 x 0.2949)
-# = 1.94e-3.  The same scaling from the two quadruped reference walks gives 0.99 s (the Brachiosaurus) and 1.04 s (the
-# Dibothrosuchus), and from the adult Triceratops reference walk outside the manifest (examples/triceratops_horridus)
-# 1.11 s.
-tracking_window_s = 1.10               # D-D64: 3.40 x (1.94e-3/0.0445)^-0.2 x sqrt(0.2949/9.81) = 1.103 s
+# The guided walk takes 1.10 s per stride at all speeds, including 0.075 m/s.
+# L = 0.2935 m (the gait module's leg length, mean of seeds 3042-3044 on physics r2).
+tracking_window_s = 1.10
 # The cruise ramp (D-D62 (5)): training commands start at 0.25 x these speeds and reach them at 2M steps; the
 # evaluation env and the gate panels run the end state.  2M of the 10M budget (20%).
 cruise_ramp_start_fraction = 0.25
@@ -152,8 +147,8 @@ max_stand_falls = 0                     # The locomote design (D-D61): a stand e
 # PROVISIONAL (D40, D52), main's shared constants.
 gait_limbs = 4
 max_flight_fraction = 0.05              # A quadruped's flight cap is one of its required floors whatever its Froude
-                                        # number: 0.15^2 / (9.81 x 0.2949) = 0.0078 at the cruise (0.0019 at the
-                                        # range's 0.075 m/s floor), with L = 0.2949 m the gait module's leg length.
+                                        # number: 0.15^2 / (9.81 x 0.2935) = 0.0078 at the cruise (0.0020 at the
+                                        # range's 0.075 m/s floor), with L = 0.2935 m the gait module's leg length.
 min_limb_duty = 0.20
 min_pair_alternation_index = 0.75
 min_lead_swaps_per_stride = 1.0         # Optional on a quadruped (D-D61), declared on every quadruped locomote stage

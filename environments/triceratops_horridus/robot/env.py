@@ -3,7 +3,7 @@
 The build's 128 mm-foreleg model (``assets/triceratops_horridus_robot.xml``, derived by
 ``../scripts/derive_robot_model.py``; provenance in ``../data/robot_model_provenance.json``) on the species base
 :class:`~environments.triceratops_horridus.base_env.TriceratopsHorridusEnv`: 12 position-servo leg drives (kp
-598.5 N m/rad) at a 1 ms physics step and 50 Hz control, the head and tail held by springs, four passive spring
+150 N m/rad at rest, 285 at full stride) at a 1 ms physics step and 50 Hz control, the head and tail held by springs, four passive spring
 ankles and four capsule soles.  ``environments/__init__.py`` registers it with Gymnasium from the species manifest.
 """
 
@@ -42,13 +42,30 @@ class TriceratopsHorridusRobotEnv(TriceratopsHorridusEnv):
 
     def _step_body(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
         """Combine the task guide and policy before filtering, delay and reward measurement."""
-        if self.build_reference or self.reference_drive:
-            from .reference import guided_action
+        if not (self.build_reference or self.reference_drive):
+            return super()._step_body(action)
+        from .reference import guided_control
 
-            command = self._command_state
-            forward, _, yaw = command.physical if command is not None else (0.0, 0.0, 0.0)
-            action = guided_action(action, self._step_count * self.dt, forward, yaw, self.reference_drive)
-        return super()._step_body(action)
+        command = self._command_state
+        forward, _, yaw = command.physical if command is not None else (0.0, 0.0, 0.0)
+        target, stride = guided_control(action, self._step_count * self.dt, forward, yaw, self.reference_drive)
+        if not stride:
+            return super()._step_body(target)
+
+        # Interpolate to the build's cruise Kp as the policy engages the stride.
+        # Scale both sides of the position servo, preserving the episode's gain
+        # tolerances, damping and force caps. Restore the exact draws even on error.
+        gain = self.model.actuator_gainprm[:, 0]
+        bias = self.model.actuator_biasprm[:, 1]
+        initial_gain, initial_bias = gain.copy(), bias.copy()
+        scale = 1.0 + stride * (285.0 / 150.0 - 1.0)
+        try:
+            gain *= scale
+            bias *= scale
+            return super()._step_body(target)
+        finally:
+            gain[:] = initial_gain
+            bias[:] = initial_bias
 
     @staticmethod
     def initial_action_bias(env_kwargs: dict) -> np.ndarray | None:

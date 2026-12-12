@@ -18,7 +18,7 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
   (``fixtures/none_stage_rollout_golden_added.json``) on the same rules, the
   coverage reading the union of all fixtures; it is captured on the tree of the
   change that last moved one of its stages on purpose (first the change that
-  added the model, then its revised reward and bounded hold corrections), so it names that change's parent commit and the files the
+  added the model, then revised its hold controller and hardware layout), so it names the parent commit and files the
   change adds or modifies. The adult Triceratops has its own fixture from its committed training plant.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
@@ -58,9 +58,9 @@ CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
 PROBE = (ModelId("allosaurus_fragilis", "anatomical"), "hold")
 #: The commit of decision D-D61 the fixture was captured on.
 SOURCE_COMMIT = "857b6dd"
-#: The registered robot's bounded hold uses the existing powered home pose.
+#: The registered robot now holds the 15.5 kg build at its new powered home pose.
 #: The recorded diff identifies the source changes relative to main.
-ADDED_SOURCE_COMMIT = "d3ff4fb"
+ADDED_SOURCE_COMMIT = "64e46da"
 #: The construction path a rollout takes, unpatched (each tampered rollout below patches ``config.build_env`` anew).
 BUILD_ENV = config.build_env
 
@@ -127,34 +127,31 @@ def _assert_fixture_layout(fixture: dict[str, Any], specs: tuple[tuple[ModelId, 
     assert fixture["spec"] == [{**model_id.record(), "stage": stage} for model_id, stage in specs]
 
 
-#: Files recorded by the capture tool on the tree introducing the bounded robot hold.
+#: Files recorded by the capture tool on the tree introducing the 15.5 kg robot.
 ADDED_SOURCE_MODIFIED_FILES: list[str] = [
     "configs/digest_snapshot.generated.txt",
-    "configs/triceratops_horridus/robot/behaviors/bumps_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/combined_mixed_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/combined_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/depressions_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/difficult_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/follow_direction.toml",
-    "configs/triceratops_horridus/robot/behaviors/follow_direction_difficult_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/follow_direction_speed.toml",
-    "configs/triceratops_horridus/robot/behaviors/mixed_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/sloped_terrain.toml",
-    "configs/triceratops_horridus/robot/behaviors/terrain_contact.toml",
+    "configs/plant_manifest.generated.json",
+    "configs/plant_versions.toml",
     "configs/triceratops_horridus/robot/hold.toml",
     "configs/triceratops_horridus/robot/locomote.toml",
-    "environments/shared/scripts/warm_start_noise_scan.py",
+    "docs/SPECIES_CATALOG.md",
+    "docs/hardware/README.md",
+    "environments/shared/data/plant_manifest.generated.json",
     "environments/shared/tests/none_stage_rollout_golden.py",
+    "environments/shared/tests/test_gait_morphology.py",
+    "environments/shared/tests/test_mjcf_assets.py",
     "environments/shared/tests/test_none_stage_rollout_golden.py",
-    "environments/shared/tests/test_warm_start_noise_scan.py",
-    "environments/shared/train_base.py",
+    "environments/shared/tests/test_species_catalog.py",
     "environments/triceratops_horridus/README.md",
-    "environments/triceratops_horridus/base_env.py",
+    "environments/triceratops_horridus/ROBOT_PILOT.md",
+    "environments/triceratops_horridus/data/robot_model_provenance.json",
+    "environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml",
     "environments/triceratops_horridus/robot/env.py",
     "environments/triceratops_horridus/robot/reference.py",
-    "environments/triceratops_horridus/scripts/hold_pilot.py",
-    "environments/triceratops_horridus/scripts/locomote_pilot.py",
+    "environments/triceratops_horridus/scripts/derive_robot_model.py",
+    "environments/triceratops_horridus/tests/test_robot_env.py",
     "environments/triceratops_horridus/tests/test_robot_reference.py",
+    "website/src/data/species.generated.json",
 ]
 
 

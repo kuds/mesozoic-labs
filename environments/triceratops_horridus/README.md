@@ -2,7 +2,7 @@
 
 Two Triceratops models train through Gymnasium. The anatomical environment uses the 5,936 kg adult from the
 [specimen and locomotion review](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md).
-Its 26 motors apply joint torques. The 12.75 kg robot stands 60 cm tall at the frill and uses twelve
+Its 26 motors apply joint torques. The 15.5 kg robot stands 60 cm tall at the frill and uses twelve
 leg servos, passive ankles and rounded capsule soles. The robot model derives from the adopted hardware design.
 [Build history](../../docs/hardware/README.md)
 
@@ -42,26 +42,39 @@ The published adult replay and measurements come from the [scripted reference co
 
 ## Robot derivation
 
-- **Source.** The build's model `hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml` at
-  build commit f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd (option C of the build's D2, the capsule sole of D19 and the
-  128 mm upper foreleg of D25). [`scripts/derive_robot_model.py`](scripts/derive_robot_model.py) refuses any other
-  file (by sha256) and writes the asset and [`data/robot_model_provenance.json`](data/robot_model_provenance.json):
+The 15.5 kg simulation uses the [repacked fore128 design](https://github.com/kuds/mesozoic-labs/pull/733).
+Both battery packs sit 59 mm below the torso origin, under the computer. The IMU sits on the midline.
+The trunk includes 2.047 kg of estimated build mass, distributed over a box that cannot contact the floor.
+This allowance and the motor inertias still need measurements on the real assembly.
 
-  ```bash
-  git show f6deec9f9be1566e2c5de8e0932bc4d9d99ea2fd:hardware/triceratops_build/sim/generated/trike60_C_closed_capsule_fore128.xml > /tmp/fore128.xml
-  python -m environments.triceratops_horridus.scripts.derive_robot_model --source /tmp/fore128.xml --check
-  ```
+The build generates this version at runtime. To reproduce it, first work in a separate checkout of
+`2ef9868ab952935c36499d0f967bd3e542924b4a` with NumPy and MuJoCo 3.10.0 installed.
 
-  `--check` reproduces the committed asset byte for byte on MuJoCo 3.10.0.
-- **Edits.** The leg prefixes become `fl_`, `fr_`, `rl_`, `rr_`, the free root body `chassis` becomes `torso` (the
-  quadrupedal observation's root), the four head and tail servos fold into their joint springs (so the action space is
-  the 12 leg drives), the leg control ranges become the build environment's reach (roll 0.15 rad, pitch and flexion
-  0.40 rad about neutral) and the one keyframe, `home`, is the model settled at zero control, facing world +x.
-  Nothing else changes;
-  [`configs/plant_versions.toml`](../../configs/plant_versions.toml) note 25 lists every edit.
-- **Physics.** A 1 ms implicitfast step with 50 Hz control (20 physics steps per action), servos at kp 598.5 N m/rad
-  behind the build's 4 Hz first-order action filter. The plant is not mirror-symmetric (its IMU and a parts reserve
-  sit off the midline), so it has no mirror map.
+```bash
+python - <<'PYTHON'
+from pathlib import Path
+from hardware.triceratops_build.validation60.expression import GAITS, NOMINAL, expressive_xml
+
+Path("/tmp/fore128-r2.xml").write_bytes(expressive_xml(NOMINAL, GAITS["stand"]).encode())
+PYTHON
+```
+
+Then run this command in the training checkout.
+
+```bash
+python -m environments.triceratops_horridus.scripts.derive_robot_model --source /tmp/fore128-r2.xml --check
+```
+
+The [generator](scripts/derive_robot_model.py) verifies the input hash and reproduces the asset and
+[provenance](data/robot_model_provenance.json). It renames the torso and legs for the shared schema,
+retains the jaw and eyelid masses at neutral, and folds the neck and tail servos into springs and dampers.
+The springs reproduce servo torque only below saturation. Active gestures are outside these two stages.
+The powered home pose settles for 3 s at zero command. Control runs at 50 Hz with 1 ms physics steps,
+a 4 Hz filter and the same ±0.15 rad roll and ±0.40 rad pitch and flexion ranges.
+
+The leg position gain starts at 150 N·m/rad. During a guided cruise it increases linearly with stride
+amplitude to 285 N·m/rad, preserving the sampled gain tolerances and torque limits. Damping stays at
+5 N·m·s/rad. A 5 mm lateral correction acts through the roll joints after inverse kinematics.
 
 ## Run the model
 
@@ -86,10 +99,12 @@ pytest environments/triceratops_horridus/tests
 See [the local hold and locomote trials](ROBOT_PILOT.md) for the measured results and limits.
 
 Open the [SB3 training notebook](../../notebooks/sb3_training.ipynb). In section 1 set
-`REPO_REF = "codex/triceratops-robot-sb3"` **before running setup**. Save the printed commit ID and use
+`REPO_REF = "codex/triceratops-60cm-plant-v2"` **before running setup**. Save the printed commit ID and use
 it as `REPO_REF` in the later sessions so the controller, task settings and gate checks stay consistent.
-Locally the notebook uses the checkout. The registered 12.75 kg fore128 model uses 59 observations and
-12 leg actions. Its policy relies on simulator measurements unavailable on the physical robot.
+Locally the notebook uses the checkout. The registered 15.5 kg fore128 model uses 59 observations and
+12 leg actions. **Start a new hold on physics revision 2.** Checkpoints and normalization statistics from
+the 12.75 kg revision or the hardware study are incompatible. The policy uses simulation measurements
+unavailable on the physical robot.
 
 **1. Certify the hold.** Start a fresh runtime. Edit these fields in section 2 and leave the other defaults.
 
@@ -194,44 +209,17 @@ The CLI uses the same [stage definitions](../../configs/triceratops_horridus/rob
   limit (x0.85-1.0) randomisation in every environment, with a whole-robot mass factor (x0.9-1.1) and a 0-1 kg
   payload in training only; and per-segment sensor noise on every step observation, in training and evaluation. The
   ground is flat (the build's D28).
-- **The hold gate.** The hold is judged by main's six-heading certificate, `hold_quality_heading/v1`, the kind
-  decision D52 takes when a four-foot check passes. The check ran on the statue (zero action) with the feature block
-  on, at all six headings, on the 40 seeds from 3042 and the 80 from 3082: every required v2 statistic was finite on
-  four feet (the sole measures and the foot centre-of-pressure reach are undefined on a capsule sole, and none is
-  declared), each seed drew the same plant at every heading, and the statue was clean on every episode (40 of 40 seeds
-  clean at every heading, 80 of 80 out of sample), clearing D40's reward rail (900, against its 1500) and full-horizon
-  rail (95%, against its 100%). Five bars are copied from the three biped certificates and five measured on this
-  statue; [`hold.toml`](../../configs/triceratops_horridus/robot/hold.toml) gives each with the statue's value.
-  Every bar is provisional (D40). The owner reviewed them, with the statue's values, before the first hold run (D54),
-  approved those twelve (the ten bars and the two rails) as written and added four optional guards at the T. rex's
-  values (D60): one leg touching another on at most 2% of the window's substeps, touch reading a load the floor does not
-  carry on at most 5% of its steps, at most 2% of its floor load on parts that are not a leg, and a heading change of at
-  most 25 degrees over the episode. The statue reads 0, 0, 0 and 0.59 degrees on them, 0.66 out of sample (simulation,
-  zero action, worst heading: `stance_gate_report.py --zero-action` at the six headings, seeds 3042-3081 and 3082-3161,
-  28 Nov 2026, re-run at the final bars on 29 Nov 2026; design record §8, "Built in commit 5"). The four are set above
-  the statue's values; no scripted cheat stance has been tried on four feet, so they are not shown to refuse one. No
-  statue-relative reward rail is added (D60). The first hold run is judged on these bars, fixed before it, and is
-  published as the notebook's chain publishes it. A run that fails its provisional bars can be re-judged under revised
-  bars without training again (D54); whether it is, is part of D40's revision. A certified one keeps its verdict, and a
-  revision trains it again. The window drift bar of 0.8 mm, which D60 calls the tightest, is kept; if a hold that
-  looks sound fails on it, it is revised after that run (D60).
-- **The second hold round (the build's D67, 3 Dec 2026).** The first round (seeds 42 and 43 at `main` 3b6b4576)
-  failed its certificate on both seeds: the judged policies stepped in place (the build's F32). The hold stage now
-  weights command jitter and body rotation more heavily, `smoothness_weight` 1.0 and `spin_penalty_weight` 0.2 (0.02
-  each before), with nothing else in its task or training recipe changed, and it keeps every 100,000-step checkpoint
-  (`checkpoint_archive_every_timesteps = 100000`), not only the newest five. It is judged on D60's sixteen bars,
-  unchanged. The statue reads 1499.99 under the new weights (1500.00 before; `zero_action_baseline.py --stage 1
-  --episodes 40 --seed 3042`), so the 900 rail and the 1500.0 collapse reference stand. The locomote stage's stand
-  block pays the two new weights on a zero command, as D-D62's rule has it; its cruise steps keep 0.02. A hold trained
-  before the change has another task fingerprint and is not resumed under it, nor re-judged under it: a re-judgment of
-  the first round's runs under revised bars (D54) runs on a checkout of 3b6b4576 with those bars, never on a later
-  `main`.
-- **The locomote gate.** The locomote stage is judged by main's shared `command_tracking/v1` walk profile with the
-  quadruped gait clause and the lead-swap bar (D52). Its thresholds are provisional. Check the run's
-  `gate_verdict.json` for its result. D40's walking reward of 2000 and episode of 550 steps are reported separately. The original
-  zero-action baseline without a gait reference scored 1689.2 +/- 656.4 per 1000-step episode on the 40
-  locomote seeds from 3042. It reached the horizon every time (D-D62 (12)). Its 20 certification cruises
-  averaged 1503.3 and its 5 stands averaged 3994.7. Its cruise speed ratio of zero failed the cruise gate.
+- **Hold.** The six-heading gate (`hold_quality_heading/v1`) requires at least 37 of 40 reset seeds
+  to pass at all six headings. Its sixteen criteria include a 0.8 mm limit on window displacement, 17%
+  minimum foot load share and 98% four-foot support. The original thresholds and their revision 1
+  measurements are documented in [hold.toml](../../configs/triceratops_horridus/robot/hold.toml).
+  Revision 2 retains those limits. A new 40-episode zero-action measurement supplies the collapse
+  detector's reward reference of 1499.8. The hold reward floor remains 900.
+- **Locomote.** The shared `command_tracking/v1` walk gate checks tracking, survival and quadruped
+  footfall quality across 20 cruises and five whole-episode stands. A policy that holds still on a
+  cruise fails the speed check. See [the pilots](ROBOT_PILOT.md) for the revision-specific results.
+- **Runtime estimates.** The historical training times below were measured on revision 1. Allow for
+  changes in rollout speed and checkpoint evaluation on the heavier robot.
 - **Training speed and environments (D55, D61).** Keep the notebook's `N_ENVS = 4`, which steps every environment in one
   process. An 11M-step hold run then projects to about 16-24 h on Colab, plus about 0.8 h for the certificate and the
   bundle (the T. rex's figure) and, before them, about 0.75-1.7 h for the handoff choice (decision D-D80, an estimate,
@@ -283,10 +271,10 @@ The hold stage holds the home pose for 20 s. **The locomote stage follows a live
 episode draws one request at reset and holds it for the whole 20 s episode, a forward cruise at 0.075-0.15 m/s along a
 heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command,
 which asks the robot to stand still. 0.15 m/s is the fastest command and `speed_scale` 0.225 caps every request (D51):
-the build's policies ran their worst drive at 0.70-0.83 of its rating at 0.15 m/s, against 0.83-0.95 at 0.25 m/s, and
+the earlier build's policies ran their worst drive at 0.70-0.83 of its rating at 0.15 m/s, against 0.83-0.95 at 0.25 m/s, and
 main's reward has no heat cost. So the pipeline does not train the adopted design's 0.25 m/s walk. A Gaussian term
 pays tracking the commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.10 s at a moving
-command (the stride of the bipeds' Froude rule at this robot's leg length, D-D64); it subsumes the forward, heading,
+command (one full stride of the guided gait); it subsumes the forward, heading,
 sideways and drift terms, which the locomote stage sets to 0. On a zero command a stand block pays the hold stage's
 position hold (drift 0.5) and, since the second hold round (D67), its smoothness and spin weights (1.0 and 0.2,
 against the cruise steps' 0.02).
@@ -344,6 +332,6 @@ training (the trainer marks its environment).
 ## Further reading
 
 - The port's design record: [`docs/TRICERATOPS_ROBOT_PORT_2026_11.md`](../../docs/TRICERATOPS_ROBOT_PORT_2026_11.md).
-- The build: `hardware/triceratops_build/` on the robot's build branch, cited by commit (f6deec9f for the model;
+- The build: `hardware/triceratops_build/` on the robot's build branch, cited by commit (2ef9868a for the model;
   8198001c for its training environment, `rl/trike_env.py` and `rl/train.py`).
 - [`docs/hardware/README.md`](../../docs/hardware/README.md): the hardware designs and what adopting this one means.
