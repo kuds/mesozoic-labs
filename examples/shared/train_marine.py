@@ -3,10 +3,12 @@
 import argparse
 import json
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 
 from examples.keuppia_levante.training import TendonReachEnv
+from examples.nanaimoteuthis_haggarti.motion import save_trace
 from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
 from examples.shared.marine_task import MarinePilotEnv
 
@@ -56,12 +58,49 @@ def evaluate(env: MarinePilotEnv, act: Callable[[np.ndarray], np.ndarray]) -> li
     return rows
 
 
+def motion_writer(directory: Path, phase: str, seed: int, *, plot_failures: bool = False) -> Callable[[dict], None]:
+    """Save failed training episodes and every evaluation, numbered in the order of the report."""
+    episode = 0
+
+    def write(trace: dict) -> None:
+        nonlocal episode
+        episode += 1
+        if phase == "training" and trace["passed"]:
+            return
+        trace.update(phase=phase, episode=episode, training_seed=seed)
+        path = directory / phase / f"{episode:04d}.json"
+        save_trace(trace, path)
+        if plot_failures and not trace["passed"]:
+            from examples.nanaimoteuthis_haggarti.motion_plot import plot_motion
+
+            plot_motion([trace], path.with_suffix(".png"))
+
+    return write
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=sorted(TASKS))
     parser.add_argument("--timesteps", type=int, default=16_384)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--motion-dir", type=Path, help="Save swimmer training failures and all evaluation traces")
+    parser.add_argument("--plot-failures", action="store_true", help="Also draw a PNG per failed swimmer episode")
     args = parser.parse_args()
+    if args.plot_failures and not args.motion_dir:
+        parser.error("--plot-failures requires --motion-dir")
+    if args.motion_dir and TASKS[args.task] is not FinHeadingEnv:
+        parser.error("--motion-dir is available for nanaimoteuthis_haggarti only")
+
+    if args.motion_dir:
+        args.motion_dir.mkdir(parents=True, exist_ok=True)
+        if any((args.motion_dir / phase).exists() for phase in ("training", "policy", "scripted")):
+            parser.error("Choose a fresh --motion-dir to keep episodes from different runs separate")
+
+    def make_env(phase: str) -> MarinePilotEnv:
+        if args.motion_dir:
+            writer = motion_writer(args.motion_dir, phase, args.seed, plot_failures=args.plot_failures)
+            return FinHeadingEnv(on_episode=writer)
+        return TASKS[args.task]()
 
     import torch
     from stable_baselines3 import PPO
@@ -70,9 +109,10 @@ def main() -> None:
     # whatever its core count.
     torch.set_num_threads(1)
 
-    model = PPO("MlpPolicy", TASKS[args.task](), device="cpu", seed=args.seed, verbose=0)
+    model = PPO("MlpPolicy", make_env("training"), device="cpu", seed=args.seed, verbose=0)
     model.learn(args.timesteps)
-    env = TASKS[args.task]()
+    env = make_env("policy")
+    scripted = make_env("scripted") if args.motion_dir else env
     report = {
         "task": args.task,
         # PPO finishes its last rollout, so it can train past the request (to a multiple of n_steps).
@@ -80,7 +120,7 @@ def main() -> None:
         "requested_timesteps": args.timesteps,
         "seed": args.seed,
         "policy": evaluate(env, lambda obs: model.predict(obs, deterministic=True)[0]),
-        "scripted": evaluate(env, lambda obs: env.scripted_action()),
+        "scripted": evaluate(scripted, lambda obs: scripted.scripted_action()),
     }
     for name in ("policy", "scripted"):
         report[f"{name}_successes"] = sum(row["is_success"] for row in report[name])

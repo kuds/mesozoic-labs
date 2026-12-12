@@ -135,3 +135,58 @@ MUJOCO_GL=egl python -m examples.nanaimoteuthis_haggarti.render --trajectory /tm
 To inspect individual joints and surfaces, open `examples/nanaimoteuthis_haggarti/model.xml`
 in the MuJoCo viewer. The [shared measurements](../shared/README.md) can be reused for another
 swimmer with a different body or stroke program.
+
+### Diagnose motion and replay a failure
+
+Run these commands from a checkout. The [hold and cruise study](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md)
+has a small replay panel with a passing control and three timestep-sensitive cases. Each run uses
+the same starting state and controller at 4 ms and 1 ms. The controller reacts to each trajectory
+independently. Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs
+fixed, [replay each recorded fin target](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#separate-feedback-from-the-timestep)
+at both timesteps with feedback disabled.
+
+```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python docs/investigations/swimmer_hydrodynamics_2026_12/recheck.py \
+    --case hold:9001 --case hold:9004 --case hold:8006 --case cruise:8005 \
+    --workers 3 --trace-dir /tmp/swimmer-panel --plot
+```
+
+The heading pilot also supports recording. With the project's `train` extra installed, choose a
+fresh output directory. Failed training episodes go under `training/`. Every evaluation goes under
+`policy/` or `scripted/`, numbered from 0001 in report order. The usual final JSON report stays
+on stdout. Add `--plot-failures` to draw a PNG for each miss. Omit both flags to disable recording.
+
+```bash
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --seed 0 \
+    --motion-dir /tmp/swimmer-pilot --plot-failures > /tmp/swimmer-report.json
+python -m examples.nanaimoteuthis_haggarti.replay_heading /tmp/swimmer-pilot/policy/0001.json \
+    --output /tmp/heading-comparison
+```
+
+The second command needs only the simulator and Matplotlib. It replays the recorded start, goal,
+disturbance and **same steering actions** at both timesteps, then writes two JSON traces and a
+comparison plot. This isolates the response to a fixed action sequence. It cannot predict which
+actions a policy would have chosen at the finer timestep. If the original simulation stopped early
+and the failure does not recur, the replay reports that the actions ran out.
+
+#### Reading a trace
+
+- Each `swimmer-motion/v1` file holds the timestep, command, joint names, torque limits, actions,
+  samples and first occurrence of each failure. The panel records the seed and controller. The
+  pilot records the actual reset options, including the signed disturbance, and the training seed
+  when collected by the training command.
+- `samples[0]` is the initial pose. Its force, commanded angle and interval speed fields are zero
+  placeholders. Action *k* starts at sample *k* and ends at *k* + 1. Hold and cruise set targets
+  from the starting stroke phase every 0.1 s. The pilot updates targets at every physics step
+  within a 0.2 s steering interval. The closing row records the last target and torque applied,
+  the resulting angles and the phase at that boundary.
+- Forward and leftward displacement use the initial bearing. Vertical change is positive upward.
+  Speed is forward displacement over one decision interval. Heading is absolute. Tilt uses the
+  mantle's up axis, so opposite signs of roll and pitch cannot cancel.
+- Arrays follow `joints` order. `left_minus_right_rad` compares the actual flap and pitch angles.
+  Peak absolute torque and the fraction at either torque limit include **every** physics step of
+  the interval. The heatmaps average the study's ten decisions per second for readability.
+- A dotted red line marks the first failure. The cruise speed test uses the whole 10–40 s window.
+  The pilot judges heading error and yaw rate over its final second. A physics fault preserves
+  the valid history and records the offending step separately, including MuJoCo warning names.

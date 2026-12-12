@@ -1,0 +1,164 @@
+"""Swimmer traces must be passive, decision-aligned and reproducible without a trained policy."""
+
+import json
+
+import mujoco
+import numpy as np
+import pytest
+
+from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.nanaimoteuthis_haggarti.replay_heading import replay_heading
+from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
+from examples.shared.train_marine import motion_writer
+
+
+def test_records_transient_limits_on_both_sides_between_decisions():
+    model = load_swimmer()
+    data = mujoco.MjData(model)
+    trace = MotionTrace(data, "hold", 0.1)
+    assert trace.report["joints"] == ["left_flap", "left_pitch", "right_flap", "right_pitch"]
+    for step in range(50):
+        data.time += model.opt.timestep
+        data.actuator_force[:] = [1800 if step < 2 else 0, -1800 if step == 1 else 0, 42, -123]
+        trace.after_step(data)
+    first, second = trace.samples[1:]
+    assert first["time_s"] == 0.1
+    assert first["saturation_fraction"] == [2 / 25, 1 / 25, 0, 0]
+    assert first["any_limit_fraction"] == 2 / 25
+    assert first["peak_abs_torque_Nm"] == [1800, 1800, 42, 123]
+    assert first["torque_Nm"] == [0, 0, 42, -123]
+    assert second["any_limit_fraction"] == 0
+    assert second["peak_abs_torque_Nm"] == [0, 0, 42, 123]
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [("clock", "physics_time"), ("pose", "nonfinite_state"), ("force", "nonfinite_actuation")],
+)
+def test_invalid_step_preserves_finite_prefix(tmp_path, fault, reason):
+    model = load_swimmer()
+    data = mujoco.MjData(model)
+    trace = MotionTrace(data, "hold", 0.1)
+    data.time = 0.004
+    if fault == "clock":
+        data.time = 0.0
+    elif fault == "pose":
+        data.qpos[1] = np.nan
+    else:
+        data.actuator_force[2] = np.inf
+    trace.after_step(data)
+    assert trace.failures == [{"time_s": 0.004, "reason": reason}]
+    assert len(trace.samples) == 1
+    save_trace(trace.report, tmp_path / "fault.json")
+
+
+def test_pilot_trace_does_not_change_transition_and_names_the_warning(tmp_path):
+    recorded = FinHeadingEnv(on_episode=motion_writer(tmp_path, "training", 17))
+    plain = FinHeadingEnv()
+    for env in (recorded, plain):
+        env.reset(seed=17)
+    for action in ([0.4], [-0.8]):
+        obs, *rest = recorded.step(action)
+        baseline, *expected = plain.step(action)
+        np.testing.assert_array_equal(obs, baseline)
+        assert rest == expected
+        np.testing.assert_array_equal(recorded.data.qpos, plain.data.qpos)
+        np.testing.assert_array_equal(recorded.data.sensordata, plain.data.sensordata)
+    recorded.data.warning.number[0] = 1
+    _, _, terminated, _, info = recorded.step([0])
+    assert terminated and info["physics_failure"]
+    trace = json.loads((tmp_path / "training/0001.json").read_text())
+    assert len(trace["samples"]) == 3 and not trace["passed"]
+    assert trace["failures"] == [{"time_s": 0.404, "reason": "physics_warning", "warnings": ["mjWARN_INERTIA"]}]
+    assert trace["actions"] == [[0.4], [-0.8], [0.0]]
+    assert trace["samples"][-1]["forward_m"] == pytest.approx(info["forward_m"])
+    assert trace["samples"][-1]["heading_deg"] == pytest.approx(info["heading_deg"])
+    recorded.on_episode = None
+    recorded.reset(seed=17)
+    assert recorded.motion is None
+
+
+def test_heading_replay_pins_random_disturbance_and_restores_all_samples(tmp_path):
+    env = FinHeadingEnv(on_episode=motion_writer(tmp_path, "policy", 8))
+    env.reset(seed=8, options={"target_heading_deg": 4, "start_heading_deg": -4})
+    for _ in range(env.max_steps):
+        env.step([0.0])
+    trace = json.loads((tmp_path / "policy/0001.json").read_text())
+    assert len(trace["samples"]) == 61
+    assert trace["failures"][0] == {"reason": "heading_error", "time_s": 12}
+    assert trace["reset_options"]["yaw_torque_N_m"] != 0
+    replay = replay_heading(trace, 0.004)
+    assert replay["samples"] == trace["samples"] and replay["failures"] == trace["failures"]
+    del trace["reset_options"]["torque_onset_s"]
+    with pytest.raises(ValueError, match="reset options"):
+        replay_heading(trace, 0.004)
+
+
+def test_writer_separates_failed_training_from_successful_evaluations(tmp_path):
+    training = motion_writer(tmp_path, "training", 0)
+    training({"passed": True})
+    training({"passed": False})
+    motion_writer(tmp_path, "scripted", 0)({"passed": True})
+    assert not (tmp_path / "training/0001.json").exists()
+    assert (tmp_path / "training/0002.json").exists()
+    assert (tmp_path / "scripted/0001.json").exists()
+
+
+def test_controller_adapter_tracks_the_frozen_judge_at_both_timesteps(monkeypatch):
+    # The study imports its adjacent modules by name. Isolate its search path from other tests.
+    import sys
+
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck, replay_targets
+
+    for dt in recheck.TIMESTEPS:
+        swimmer = recheck.Swimmer(dt, "hold", 9004)
+        key = ("operational", recheck.NET_WEIGHT_FRACTION, dt)
+        monkeypatch.setitem(recheck.harness._P, key, swimmer)
+        ctl = recheck.STUDY / "controllers" / (recheck.CONTROLLERS["hold"] + ".json")
+        row = recheck.harness.episode(*key[:2], str(ctl), 9004, T=0.3, dt=dt, keep=True)
+        recorded = recheck.diagnose(swimmer.motion, recheck.CONTROLLERS["hold"], row["trace"]["acts"])
+        fixed = replay_targets.replay(recorded, dt)
+        assert fixed["samples"] == recorded["samples"]
+        assert len(recorded["samples"]) == 4 and len(recorded["actions"]) == 3
+        assert recorded["actions"] == row["trace"]["acts"]
+        for key_name, metric in [
+            ("along", "forward_m"),
+            ("tilt", "tilt_deg"),
+            ("dz", "vertical_m"),
+            ("drift", "drift_m"),
+        ]:
+            np.testing.assert_allclose([s[metric] for s in recorded["samples"]], row["trace"][key_name], atol=1e-12)
+        assert np.mean([s["any_limit_fraction"] for s in recorded["samples"][1:]]) == pytest.approx(row["sat_share"])
+
+
+def test_first_crossings_and_cruise_window_are_task_specific():
+    from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck
+
+    model = load_swimmer()
+    for task in ("hold", "cruise"):
+        trace = MotionTrace(mujoco.MjData(model), task, 0.1)
+        for t, vertical, tilt, drift in [(1, 0.5, 15, 5), (2, -0.51, 14, 5.1), (3, -0.6, 16, 5.2)]:
+            trace.samples.append(dict(time_s=t, vertical_m=vertical, tilt_deg=tilt, drift_m=drift))
+        report = recheck.diagnose(trace, "test", [], target_speed=0.27, cruise_mean=0.29)
+        failures = [(event["reason"], event["time_s"]) for event in report["failures"]]
+        if task == "hold":
+            assert failures == [("depth", 2), ("drift", 2), ("tilt", 3)]
+        else:
+            assert failures == [("depth", 2), ("tilt", 3), ("overspeed", 40)]
+            assert report["speed_error_m_s"] == pytest.approx(0.02)
+
+
+def test_replay_refuses_to_overwrite_an_existing_comparison(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from examples.nanaimoteuthis_haggarti.replay_heading import main
+
+    source = tmp_path / "heading-4ms.json"
+    source.write_text("{}")
+    monkeypatch.setattr(sys, "argv", ["replay_heading", str(source), "--output", str(tmp_path)])
+    with pytest.raises(SystemExit, match="2"):
+        main()
+    assert "fresh --output" in capsys.readouterr().err
+    assert source.read_text() == "{}"

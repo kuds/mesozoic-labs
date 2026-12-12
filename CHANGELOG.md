@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
+  with first failure times and per-fin torque limits. The heading pilot can save failed
+  training episodes and every evaluation, then replay the steering commands without a
+  policy checkpoint. See the [swimmer diagnostics guide](examples/nanaimoteuthis_haggarti/README.md#diagnose-motion-and-replay-a-failure).
+
 - **Water inertia for the fin swimmer.** The scripted trials and steering pilot now
   include the water accelerating with each segment. A mantle IMU, a neutral control,
   a sinking check and 1 ms replays test the new dynamics. The pilot now draws starts
