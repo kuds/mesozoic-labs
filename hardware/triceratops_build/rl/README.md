@@ -1,9 +1,9 @@
 # Triceratops 60 cm: reinforcement-learning setup (simulation only)
 
 The training setup for a walking policy of the 60 cm, four-legged Triceratops demo robot, in MuJoCo, with
-stable-baselines3 PPO. **Status: built and tested locally on short runs only. No policy has been trained to walk;
-nothing here shows that the robot walks.** The reward weights, action scales and filter are untuned starting
-points. Colab itself is untested; the first Colab run is a one-hour pipeline test (decision D16), not training.
+stable-baselines3 PPO. The [revised 60 cm walking pilot](../validation60/LOCOMOTE.md) compares direct PPO
+with corrections to a gait guide. The guided policies walk on level ground in simulation. The direct
+policies barely move. The original Colab build workflow below remains unverified.
 
 For a stationary simulation with the revised 15.5 kg fore128 candidate, run the
 [basic hold](../validation60/HOLD.md) first. It needs no checkpoint. The separate

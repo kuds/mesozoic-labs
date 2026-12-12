@@ -85,5 +85,5 @@ of the [assumed continuous allowance](DRIVES.md). The nominal start peaked at 43
 is reported separately from steady support. Physical testing needs supported load transfer, measured
 pad compliance, actuator temperatures and a power-loss test. Simulation cannot verify these.
 
-The next comparison is a slow start, several four-beat strides and a return to this hold in one episode.
-Keep the head parked until that transition is repeatable, then compare each gesture on the same starts.
+The [locomote pilot](LOCOMOTE.md) follows the hold with one walking request per episode.
+The head and tail remain parked.

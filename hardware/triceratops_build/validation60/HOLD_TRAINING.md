@@ -103,8 +103,8 @@ penalty in four of its 32 rollouts. The [evaluation](results/hold_stress_trainin
 All 16 runs together used 524,288 simulated environment steps. These are short training comparisons.
 The support term is useful for flagging sustained unloading, as checked with a deliberately biased
 stance in [the tests](../rl/tests/test_hold_reward.py). This experiment provides little evidence that
-it improves a stance already maintaining four-foot support. Test a continuous start, walk and stop
-against the powered hold before adding expressive motion to locomotion.
+it improves a stance already maintaining four-foot support. The [locomote pilot](LOCOMOTE.md) uses the two
+combined-cost checkpoints as parents for fixed-request walking.
 
 ## Reproduction
 

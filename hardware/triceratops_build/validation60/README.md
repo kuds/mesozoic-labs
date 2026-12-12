@@ -9,7 +9,8 @@ loads. **Keep running disabled on hardware.** There is too little torque margin 
 landing loads, motor inertia and cooling.
 
 Start with the [basic powered hold](HOLD.md). It parks all seven expressive joints and tests the
-same stance under quiet conditions and short pushes. The [optional gesture trial](IDLE.md) compares
+same stance under quiet conditions and short pushes. The [walking pilot](LOCOMOTE.md) compares direct PPO
+with corrections to a four-beat gait. The [optional gesture trial](IDLE.md) compares
 head and tail movement with that neutral baseline before adding gestures to a walking policy.
 
 The [expressive motion study](EXPRESSION.md) adds scripted head, jaw, eyelid and tail motion, a gentler arc
