@@ -663,6 +663,8 @@ def _spec(parent: TinyParent, model_id: ModelId, *, horizon: int, seeds=(3042,),
         "model_path": str(parent.model),
         "vecnorm_path": str(parent.vecnorm),
         "walk_stage": "locomote",
+        "parent_id": "hold",
+        "env_kwargs": config["env_kwargs"],
         "reward_weights": scan.warm_start_reward_weights(config, parent_id="hold", load_path=str(parent.model)),
         "horizon": horizon,
         "seeds": tuple(seeds),
@@ -790,6 +792,7 @@ def test_the_warm_start_policy_is_the_parents_on_zero_commands_and_blind_to_the_
     context = scan.open_context(_spec(tyrannosaurus_rex_parent, TYRANNOSAURUS_REX, horizon=4))
     try:
         preparation = context.preparation
+        assert "initial_action_bias" not in preparation
         zeroed = ["mlp_extractor.policy_net.0.weight", "mlp_extractor.value_net.0.weight"]
         assert preparation["dropped_critic_phase"] is None and preparation["zeroed_command_parameters"] == zeroed
         assert preparation["command_blind_probe"]["max_action_delta"] <= 1e-6
@@ -811,6 +814,51 @@ def test_the_warm_start_policy_is_the_parents_on_zero_commands_and_blind_to_the_
         assert not np.allclose(scan.action_mean_and_std(parent.model, live)[0], prepared_live, atol=1e-6)
     finally:
         context.close()
+
+
+def test_triceratops_scan_and_training_apply_the_same_pitch_bias_once(tmp_path):
+    from environments.shared.config import load_stage_config
+    from environments.shared.train_base import initialize_ppo_action_bias
+
+    robot = ModelId("triceratops_horridus", "robot")
+    parent = tiny_parent(tmp_path / "hold", robot)
+    checkpoint_hash = _sha256(parent.model)
+    context = scan.open_context(_spec(parent, robot, horizon=2))
+    try:
+        offsets = np.tile([0.0, 0.5, 0.0], 4)
+        assert context.preparation["initial_action_bias"] == offsets.tolist()
+        assert "PPO output bias" in scan.preparation_text(context.preparation)
+        assert context.preparation["command_blind_probe"]["max_action_delta"] <= 1e-6
+        model = context.policy.model
+        head = model.policy.action_net.bias
+        # The tiny parent's head starts at zero. The scan adds exactly one offset.
+        np.testing.assert_array_equal(head.detach().cpu().numpy(), offsets)
+        np.testing.assert_array_equal(scan.policy_log_std(model).detach().cpu().numpy(), parent.log_std)
+        env_class = type(context.env.unwrapped)
+        kwargs = load_stage_config(robot, "locomote")["env_kwargs"]
+
+        def initialize(mode, path, algo="ppo", config=kwargs):
+            return initialize_ppo_action_bias(
+                model, env_class, config, algorithm=algo, task_load_mode=mode, parent_id="hold", load_path=path
+            )
+
+        assert initialize("resume_same_stage", "stage2_4096_steps.zip") is None
+        assert initialize("initialize_next_stage", str(parent.model), "sac") is None
+        assert initialize("resume_same_stage", None, config=load_stage_config(robot, "hold")["env_kwargs"]) is None
+        with pytest.raises(ValueError, match="one finite offset per action"):
+            initialize("initialize_next_stage", str(parent.model), config={"reference_drive": np.nan})
+        np.testing.assert_array_equal(head.detach().cpu().numpy(), offsets)
+        # Start with a nonzero head and check the fresh-policy path preserves it.
+        import torch
+
+        with torch.no_grad():
+            head.fill_(-0.125)
+        assert initialize("resume_same_stage", None) == offsets.tolist()
+        assert model.policy.action_net.bias is head
+        np.testing.assert_array_equal(head.detach().cpu().numpy(), offsets - 0.125)
+    finally:
+        context.close()
+    assert _sha256(parent.model) == checkpoint_hash
 
 
 def test_the_walk_env_draws_each_seeds_command_at_the_cruise_ramps_start(tyrannosaurus_rex_parent):

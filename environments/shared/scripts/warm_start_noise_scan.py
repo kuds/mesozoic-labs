@@ -96,12 +96,12 @@ Protocol:
   (``policy_loading.assert_command_blind``).  The hold saw only zero
   commands, so its untrained weights on the command inputs would otherwise
   turn the locomote stage's commands into noise of their own, and the scan would
-  measure a policy the locomote stage never starts from.  Once prepared, the actions
-  do not depend on the command, nor do the locomote stage's physics and terminations:
-  the stand block swaps reward weights only, and a live allosaurus's course
-  completes without ending its episode.  So the stand counts depend on the
-  noise and the reset seeds alone; the command moves the return and the
-  slide's reference direction.
+  measure a policy the locomote stage never starts from. The scan then applies
+  the same optional PPO output bias as training and records its offsets in
+  ``warm_start_policy.initial_action_bias``. The Triceratops robot uses the
+  common pitch output to set stride amplitude. Its reference controller also
+  reads the command, so cruise and stop requests can yield different motion
+  even while the actor is blind to the command.
 * **Noise settings.**  Two reference settings come first.  ``mean`` sends
   the policy's mean action with no noise (pilot 3's deterministic parent):
   it rolls the seeds once, since the noise streams do not apply.  ``own``
@@ -671,7 +671,7 @@ class FrozenStatistics:
 def prepare_warm_start_policy(
     policy: Any, *, command_mode: str, walk_critic_phase: bool, vecnorm_path: str
 ) -> dict[str, Any]:
-    """Make the loaded parent the locomote stage's starting policy, in memory, as ``train_base`` makes it; the record.
+    """Prepare the parent's critic and command inputs before any optional PPO output bias.
 
     *policy* is the loaded ``TracePolicy``, *command_mode* the locomote stage's,
     *walk_critic_phase* its ``[ppo] critic_phase``.  In
@@ -883,6 +883,8 @@ class ScanSpec:
     model_path: str
     vecnorm_path: str
     walk_stage: "int | str"
+    parent_id: str
+    env_kwargs: Mapping[str, Any]
     reward_weights: Mapping[str, float]
     horizon: int
     seeds: tuple[int, ...]
@@ -908,6 +910,7 @@ def open_context(spec: ScanSpec) -> ScanContext:
         validate_environment_plant,
     )
     from environments.shared.reporting.episode_trace import EpisodeTraceError, load_trace_policy
+    from environments.shared.train_base import initialize_ppo_action_bias
 
     def walk_env() -> Any:
         return build_env(spec.model_id, spec.walk_stage)
@@ -942,6 +945,20 @@ def open_context(spec: ScanSpec) -> ScanContext:
             walk_critic_phase=spec.walk_critic_phase,
             vecnorm_path=spec.vecnorm_path,
         )
+        try:
+            offsets = initialize_ppo_action_bias(
+                policy.model,
+                type(base),
+                spec.env_kwargs,
+                algorithm="ppo",
+                task_load_mode="initialize_next_stage",
+                parent_id=spec.parent_id,
+                load_path=spec.model_path,
+            )
+        except ValueError as exc:
+            raise NoiseScanError(str(exc)) from exc
+        if offsets is not None:
+            preparation["initial_action_bias"] = offsets
         for name, value in spec.reward_weights.items():
             base.set_reward_weight(name, value)
         if spec.command_config is not None:
@@ -1307,6 +1324,8 @@ def preparation_text(preparation: Mapping[str, Any]) -> str:
             f"the command columns of {', '.join(zeroed)} zeroed, proven unchanged on zero commands and blind to live "
             f"ones (largest action change {probe['max_action_delta']:.1e})"
         )
+    if "initial_action_bias" in preparation:
+        parts.append(f"PPO output bias added after command preparation {preparation['initial_action_bias']}")
     return "; ".join(parts) or "the parent's, unchanged"
 
 
@@ -1595,6 +1614,8 @@ def _scan(
         model_path=str(model_path),
         vecnorm_path=str(vecnorm_path),
         walk_stage=walk.reference,
+        parent_id=parent.id,
+        env_kwargs=env_kwargs,
         reward_weights=warm_start_reward_weights(config, parent_id=parent.id, load_path=str(model_path)),
         horizon=horizon,
         seeds=seeds,

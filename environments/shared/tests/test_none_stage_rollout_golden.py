@@ -18,8 +18,7 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
   (``fixtures/none_stage_rollout_golden_added.json``) on the same rules, the
   coverage reading the union of all fixtures; it is captured on the tree of the
   change that last moved one of its stages on purpose (first the change that
-  added the model; since the build's decision D67, the robot hold stage's
-  reward weights), so it names that change's parent commit and the files the
+  added the model, then its revised reward and bounded hold corrections), so it names that change's parent commit and the files the
   change adds or modifies. The adult Triceratops has its own fixture from its committed training plant.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
@@ -59,11 +58,9 @@ CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
 PROBE = (ModelId("allosaurus_fragilis", "anatomical"), "hold")
 #: The commit of decision D-D61 the fixture was captured on.
 SOURCE_COMMIT = "857b6dd"
-#: The commit the second fixture was captured on: the parent of the change that moves the Triceratops robot hold
-#: stage's smoothness and spin weights on purpose (its build's decision D67, 3 Dec 2026), main 3b6b457, with that
-#: change's files in place.  It was first captured on ccaaf83, the parent of the change that adds the robot (the port
-#: branch's record of section 8, after its merge of main a232da31).
-ADDED_SOURCE_COMMIT = "3b6b457"
+#: The registered robot's bounded hold uses the existing powered home pose.
+#: The recorded diff identifies the source changes relative to main.
+ADDED_SOURCE_COMMIT = "d3ff4fb"
 #: The construction path a rollout takes, unpatched (each tampered rollout below patches ``config.build_env`` anew).
 BUILD_ENV = config.build_env
 
@@ -130,38 +127,47 @@ def _assert_fixture_layout(fixture: dict[str, Any], specs: tuple[tuple[ModelId, 
     assert fixture["spec"] == [{**model_id.record(), "stage": stage} for model_id, stage in specs]
 
 
-#: The files the change that moves the robot hold stage's weights (D67) modified when the second fixture was
-#: captured, as the capture recorded them (``git diff --name-only HEAD``), the fixture excepted.  A record diffed
-#: against git history, so its stage configs keep the names they had then (decision D-D82 renamed
-#: ``stance.toml`` and ``locomotion.toml`` to ``hold.toml`` and ``locomote.toml`` later).
+#: Files recorded by the capture tool on the tree introducing the bounded robot hold.
 ADDED_SOURCE_MODIFIED_FILES: list[str] = [
-    "CHANGELOG.md",
     "configs/digest_snapshot.generated.txt",
-    "configs/triceratops_horridus/robot/locomotion.toml",
-    "configs/triceratops_horridus/robot/stance.toml",
-    "docs/NEXT_STEPS.md",
-    "docs/ROADMAP.md",
-    "docs/TRICERATOPS_ROBOT_PORT_2026_11.md",
+    "configs/triceratops_horridus/robot/behaviors/bumps_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/combined_mixed_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/combined_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/depressions_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/difficult_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/follow_direction.toml",
+    "configs/triceratops_horridus/robot/behaviors/follow_direction_difficult_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/follow_direction_speed.toml",
+    "configs/triceratops_horridus/robot/behaviors/mixed_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/sloped_terrain.toml",
+    "configs/triceratops_horridus/robot/behaviors/terrain_contact.toml",
+    "configs/triceratops_horridus/robot/hold.toml",
+    "configs/triceratops_horridus/robot/locomote.toml",
+    "environments/shared/scripts/warm_start_noise_scan.py",
     "environments/shared/tests/none_stage_rollout_golden.py",
-    "environments/shared/tests/test_curriculum_checkpoint_archive.py",
     "environments/shared/tests/test_none_stage_rollout_golden.py",
+    "environments/shared/tests/test_warm_start_noise_scan.py",
+    "environments/shared/train_base.py",
     "environments/triceratops_horridus/README.md",
-    "environments/triceratops_horridus/tests/test_robot_env.py",
-    "website/docs/models/triceratops_horridus/robot.mdx",
-    "website/src/data/triceratops.ts",
+    "environments/triceratops_horridus/base_env.py",
+    "environments/triceratops_horridus/robot/env.py",
+    "environments/triceratops_horridus/robot/reference.py",
+    "environments/triceratops_horridus/scripts/hold_pilot.py",
+    "environments/triceratops_horridus/scripts/locomote_pilot.py",
+    "environments/triceratops_horridus/tests/test_robot_reference.py",
 ]
 
 
 def test_the_added_golden_was_captured_on_the_tree_that_last_moved_its_models():
     """The second fixture names the parent of the change that last moved its capture on purpose (the robot hold
-    stage's weights, D67; the change that added the robot before it) and that change's files, among them the stage
+    stage's bounded corrections, previously its weights) and that change's files, among them the stage
     config the move is in; a later fix to anything the capture reads is recaptured on the same rule."""
     _assert_fixture_layout(ADDED, golden.ADDED_CAPTURE_SPECS)
     assert ADDED["source_commit"] == ADDED_SOURCE_COMMIT
     assert ADDED["source_modified_files"] == ADDED_SOURCE_MODIFIED_FILES
     # The first fixture is untouched, and the second is not in its own list (it is written after the capture).
     assert golden.FIXTURE_PATH.relative_to(REPOSITORY_ROOT).as_posix() not in ADDED["source_modified_files"]
-    assert "configs/triceratops_horridus/robot/stance.toml" in ADDED["source_modified_files"]
+    assert "configs/triceratops_horridus/robot/hold.toml" in ADDED["source_modified_files"]
     assert golden.ADDED_FIXTURE_PATH.relative_to(REPOSITORY_ROOT).as_posix() not in ADDED["source_modified_files"]
     for model_id, stage in golden.ADDED_CAPTURE_SPECS:
         stored = _stored(model_id, stage)

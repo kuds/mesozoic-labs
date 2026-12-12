@@ -81,20 +81,99 @@ pytest environments/triceratops_horridus/tests
 
 ## Training
 
-To train the 60 cm robot, run the following command from the repository root.
+### Train the 60 cm robot in Colab
+
+Open the [SB3 training notebook](../../notebooks/sb3_training.ipynb). In section 1 set
+`REPO_REF = "codex/triceratops-robot-sb3"` **before running setup**. Save the printed commit ID and use
+it as `REPO_REF` in the later sessions so the controller, task settings and gate checks stay consistent.
+Locally the notebook uses the checkout. The registered 12.75 kg fore128 model uses 59 observations and
+12 leg actions. Its policy relies on simulator measurements unavailable on the physical robot.
+
+**1. Certify the hold.** Start a fresh runtime. Edit these fields in section 2 and leave the other defaults.
+
+```python
+SPECIES = "triceratops_horridus"
+EMBODIMENT = "robot"
+ALGORITHM = "ppo"
+BEHAVIOR = "hold"
+N_ENVS = 4
+SEED = 42
+RUN_KIND = "certify"
+QUICK_TEST = False
+USE_GOOGLE_DRIVE = True
+RUN_ID = ""
+TRUNK_FROM = ""
+```
+
+Run the remaining cells in order. Section 3 should print `TriceratopsHorridusRobotEnv` and chain `hold`.
+Record the new run ID from the Drive directory. Section 4 checks the zero-action baseline. Section 6
+trains for up to 11 million steps and judges the selected checkpoint on six headings. Check for
+`hold: gate PASSED` and `Result bundle verified: complete`. Keep the full run directory, including
+`01_hold/gate_verdict.json`, the selected model and its matching normalization statistics.
+Only a certified run can supply the parent. Quick tests and screens stay in separate run trees.
+
+**2. Check exploration noise.** Before the first locomote run, use a separate CPU runtime. Run section 1
+with the saved commit, then run this cell with the hold run ID. The scan writes a report outside the
+certified run and leaves the training settings unchanged.
+
+```python
+import subprocess
+import sys
+from pathlib import Path
+from google.colab import drive
+
+drive.mount("/content/drive")
+hold_id = "REPLACE_WITH_HOLD_RUN_ID"
+root = Path("/content/drive/MyDrive/mesozoic-labs/logs/triceratops_horridus/robot")
+subprocess.run([
+    sys.executable, "-m", "environments.shared.scripts.warm_start_noise_scan",
+    "--species", "triceratops_horridus", "--embodiment", "robot",
+    "--stage-dir", root / "ppo" / hold_id / "01_hold",
+    "--out-dir", root / "reports" / "ppo" / f"{hold_id}.probes" / "noise_scan",
+], cwd=repo_root, check=True)
+```
+
+Read `warm_start_noise_scan.txt` for falls under the parent's learned noise and the largest tested
+`log_std` at which every episode reached its horizon. The scan measures survival as the speed ramp starts.
+The JSON report records the four +0.50 pitch offsets in `warm_start_policy.initial_action_bias`.
+
+**3. Certify locomote.** In a fresh training runtime use the same commit and settings, changing
+`BEHAVIOR = "locomote"` and `TRUNK_FROM = "REPLACE_WITH_HOLD_RUN_ID"`. Leave `RUN_ID = ""` for a new run.
+Check for `hold -> locomote` and `Reusing certified hold` from the intended run. The 10-million-step stage
+tracks cruise and stop commands. Check `02_locomote/gate_verdict.json` for a passed `command_tracking/v1`
+gate and verify the complete bundle. A failed gate stops the chain.
+
+If Colab interrupts training, reopen the same commit and settings with that run's `RUN_ID`. In section 5
+set `RESUME_STAGE` to the interrupted node (`"hold"` or `"locomote"`) and continue through section 6.
+
+### Optional exploratory runs with the pilot budgets
+
+To reproduce the short **training budgets** with normal checkpoint selection and gates, use the sessions
+above with fresh run IDs, `N_ENVS = 4`, `QUICK_TEST = False` and `RUN_LABEL = "fore128-pilot-8192-16384"`.
+Insert this cell immediately after section 3 in both training sessions. Rerun it each time section 3 runs.
+
+```python
+assert (SPECIES, EMBODIMENT, ALGORITHM) == ("triceratops_horridus", "robot", "ppo")
+STAGE_CONFIGS[1]["curriculum_kwargs"]["timesteps"] = 8_192
+STAGE_CONFIGS[2]["curriculum_kwargs"]["timesteps"] = 16_384
+```
+
+These budgets give two and four PPO rollouts respectively. Both finish before the first periodic backup.
+Locomote stays in the 100,000-step warm-up and reaches only 25.375% of the final commanded speeds. Selection and
+certification still test the full 0.075–0.15 m/s cruise range. The pilot scripts score final checkpoints.
+The notebook can select another checkpoint in `models/handoff_choice.json`, so results can differ.
+Use the short hold's exact run ID as `TRUNK_FROM` only if it passes. A passing short run enters the
+certification tree. Keep its label visible and use an explicit full-length parent for full-length runs.
+
+### Train from the repository root
 
 ```bash
 python -m environments.shared.train --species triceratops_horridus --embodiment robot curriculum --algorithm ppo
 ```
 
-It trains the hold stage, then the locomote stage, warm-started from the hold, each with the budget of its stage
-config (11M steps of hold, the rule for every hold stage; 10M of locomote). In
-[`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "triceratops_horridus"` and
-`EMBODIMENT = "robot"`. The notebook trains one behavior a session (decision D-D79): train the hold in a session of
-its own (`BEHAVIOR = "hold"`, the default), then the locomote stage in a later session (`BEHAVIOR = "locomote"`) from
-the certified hold, with `TRUNK_FROM` naming the run that certified it; a locomote session with no certified hold to
-reuse stops before it writes anything. Like the Compsognathus robot's, the policies read simulator state the robot's
-sensors do not give (below), so they cannot run on the robot as they are.
+The CLI uses the same [stage definitions](../../configs/triceratops_horridus/robot/stages.toml).
+
+### Robot training details
 
 - **The features.** Both stages turn on the shared opt-in features (decisions D32, D33, D37, D38), as the build
   trains its robot: a servo delay of 0-20 ms drawn per training episode and a fixed 10 ms in every other environment;
@@ -135,14 +214,11 @@ sensors do not give (below), so they cannot run on the robot as they are.
   the first round's runs under revised bars (D54) runs on a checkout of 3b6b4576 with those bars, never on a later
   `main`.
 - **The locomote gate.** The locomote stage is judged by main's shared `command_tracking/v1` walk profile with the
-  quadruped gait clause and the lead-swap bar (D52). Its bars are main's provisional constants, to be frozen from
-  main's first locomote pilot; no controller has passed a committed locomote panel, and nothing here calls them
-  attainable. D40's walking reward of 2000 and episode of 550 steps have no key on this gate and are reported only:
-  the zero-action statue on the locomote stage's 40 seeds from 3042 reads 1689.2 +/- 656.4 a 1000-step episode, every
-  episode to the horizon (D-D62 (12)); on the locomote stage's certification plan its 20 cruise episodes read 1503.3
-  and its 5 stand episodes 3994.7, and its cruise speed ratio is 0, so it fails the cruise family as every model's
-  statue does. Before the first locomote session, run the warm-start noise scan on the certified hold (D-D72), then
-  train the locomote stage in its own session from that hold.
+  quadruped gait clause and the lead-swap bar (D52). Its thresholds are provisional. Check the run's
+  `gate_verdict.json` for its result. D40's walking reward of 2000 and episode of 550 steps are reported separately. The original
+  zero-action baseline without a gait reference scored 1689.2 +/- 656.4 per 1000-step episode on the 40
+  locomote seeds from 3042. It reached the horizon every time (D-D62 (12)). Its 20 certification cruises
+  averaged 1503.3 and its 5 stands averaged 3994.7. Its cruise speed ratio of zero failed the cruise gate.
 - **Training speed and environments (D55, D61).** Keep the notebook's `N_ENVS = 4`, which steps every environment in one
   process. An 11M-step hold run then projects to about 16-24 h on Colab, plus about 0.8 h for the certificate and the
   bundle (the T. rex's figure) and, before them, about 0.75-1.7 h for the handoff choice (decision D-D80, an estimate,
@@ -210,8 +286,21 @@ load per foot and the command. No channel reads the world heading. **Fifteen of 
 robot**: the 11 the build's D46 leaves out (the body velocity (3), the four foot loads and the four passive ankle
 angles) and the four ankle speeds main's schema adds, which the build never observed. They stay in main's fixed schema,
 a recorded simulation-only deviation from the build that no owner decision covers, the implementer's choice (design
-record §8.4); an own-sensors schema is a follow-up. Actions are offsets from the `home` controls: zero holds the standing pose, and each unit reaches the
-build's reach about neutral.
+record §8.4); an own-sensors schema is a follow-up.
+
+**Zero action holds the powered home pose in both stages, even on a cruise request.**
+The [hold configuration](../../configs/triceratops_horridus/robot/hold.toml) enables `build_reference`
+and limits each correction to ±0.002 rad. The [locomote configuration](../../configs/triceratops_horridus/robot/locomote.toml)
+sets `reference_drive = 0.50`. On a cruise, the [leg controller](robot/reference.py) divides the mean of the
+four clipped pitch outputs by 0.50 and clamps the result to [0, 1]. This scales a scripted walking pattern
+based on elapsed time and commanded speed and yaw rate. The remaining pitch differences and the roll and
+flexion outputs trim the targets by up to ±0.020 rad for pitch and flexion and ±0.008 rad for roll.
+Stop commands suppress the stride and limit the trims to ±0.002 rad.
+
+PPO adds 0.50 to each pitch output bias once on entry to locomote. This starts the actor near full stride
+while preserving the hold's learned corrections. A resume keeps the saved bias. The combined targets pass
+through the filter and servo delay. For replay, load the stage configuration and matched checkpoint pair.
+A bare `TriceratopsHorridusRobotEnv()` leaves both settings off.
 
 The main reward groups: an alive bonus and a fall penalty; posture (tilt) and a torso-height term around the standing
 height; the position hold (the hold stage and the stand block); spin, energy and smoothness penalties; and, on the
@@ -233,6 +322,7 @@ training (the trainer marks its environment).
 |---|---|
 | [`base_env.py`](base_env.py) | `TriceratopsHorridusEnv`, the species base: task, observation, action mapping, rewards and termination |
 | [`robot/env.py`](robot/env.py) | `TriceratopsHorridusRobotEnv`, the registered model: its action filter and foot registry |
+| [`robot/reference.py`](robot/reference.py) | Home and walking targets for the robot stages, with bounded policy corrections |
 | [`robot/assets/`](robot/assets/) | The derived MJCF model |
 | [`data/robot_model_provenance.json`](data/robot_model_provenance.json) | The asset's source, by commit and sha256, and every rename |
 | [`scripts/`](scripts/) | The derivation (`derive_robot_model.py`) and the viewer (`view_model.py`), each run as a module |

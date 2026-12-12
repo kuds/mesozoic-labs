@@ -12,6 +12,9 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 # arrival bonus (D50): nothing ends an episode but a fall.
 
 [env]
+# The mean pitch channel controls stride amplitude. At the stage boundary
+# initialize the PPO pitch-head bias to the unit-stride setting.
+reference_drive = 0.50
 # Kept terms: alive, posture, height, energy, smoothness and spin (alive 1.0, posture 1.0, height 0.5 and energy 0.01
 # are the constructor defaults); gait symmetry 0, as in the hold.  Smoothness and spin keep the first hold round's
 # 0.02 on a cruise step; the hold's second round (its build's decision D67, 3 Dec 2026) prices them at 1.0 and 0.2,

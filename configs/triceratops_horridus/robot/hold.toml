@@ -5,6 +5,9 @@ name = "hold"
 description = "Stand on four feet at the home pose"
 
 [env]
+# Bound leg corrections around the powered home pose on the fore128 robot.
+# Locomote uses the same neutral reference for stationary requests.
+build_reference = true
 # The reward: the constructor defaults (alive 1.0, posture 1.0, height 0.5 within 0.03 m, energy 0.01, fall -50),
 # plus the position hold, the smoothness and the spin terms.  Heading 0: a command-free heading-free hold observes no
 # heading error (D-D60 (1), D-D59).

@@ -373,6 +373,48 @@ def _load_crosses_edge(task_load_mode: str, parent_id: str | None, load_path: st
     return task_load_mode == "initialize_next_stage" and parent_id is not None and bool(load_path)
 
 
+def initialize_ppo_action_bias(
+    model: Any,
+    env_class: type,
+    env_kwargs: Mapping[str, Any],
+    *,
+    algorithm: str,
+    task_load_mode: str,
+    parent_id: str | None,
+    load_path: str | None,
+) -> list[float] | None:
+    """Add a task's optional output bias once, on a fresh policy or a transition from its parent.
+
+    Apply after command preparation. A continuation already carries the bias in its learned weights.
+    The noise scan uses the same initialization on its in-memory copy and records the increment.
+    """
+    if algorithm != "ppo" or (load_path and not _load_crosses_edge(task_load_mode, parent_id, load_path)):
+        return None
+    initializer = getattr(env_class, "initial_action_bias", None)
+    if initializer is None:
+        return None
+    bias = initializer(dict(env_kwargs))
+    if bias is None:
+        return None
+
+    import torch
+    from stable_baselines3 import PPO
+
+    if not isinstance(model, PPO):
+        raise ValueError("The initial action bias requires PPO")
+    head = getattr(getattr(model.policy, "action_net", None), "bias", None)
+    if not isinstance(head, torch.nn.Parameter) or head.ndim != 1 or head.shape != model.action_space.shape:
+        raise ValueError("The PPO actor needs one output bias per action")
+    increment = head.new_tensor(bias)
+    if increment.shape != head.shape or not torch.isfinite(increment).all():
+        raise ValueError("The initial action bias needs one finite offset per action")
+    with torch.no_grad():
+        head.add_(increment)
+    offsets = [float(x) for x in increment.cpu().tolist()]
+    logger.info("Initialized PPO action bias with offsets %s", offsets)
+    return offsets
+
+
 def _critic_phase_drop_record(
     stage_config: dict[str, Any],
     *,
@@ -2120,6 +2162,16 @@ def _train_stage_body(
     )
     if warm_start_log_std is not None:
         _apply_warm_start_log_std(model, warm_start_log_std)
+
+    initialize_ppo_action_bias(
+        model,
+        species_cfg.env_class,
+        config["env_kwargs"],
+        algorithm=algorithm,
+        task_load_mode=task_load_mode,
+        parent_id=parent_id,
+        load_path=load_path,
+    )
 
     if announce:
         logger.info("Model architecture:")
