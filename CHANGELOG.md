@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Water inertia for the fin swimmer.** The scripted trials and steering pilot now
+  include the water accelerating with each segment. A mantle IMU, a neutral control,
+  a sinking check and 1 ms replays test the new dynamics. The pilot now draws starts
+  and targets within ±4° and applies yaw disturbances up to ±200 N·m. Previous pilot
+  scores used different dynamics and targets. See the
+  [swimmer guide](examples/nanaimoteuthis_haggarti/README.md) and
+  [hold and cruise measurements](docs/investigations/swimmer_hydrodynamics_2026_12/README.md).
+
 - **The SB3 notebook can draw a judged node's missing figures and replays
   again.** A new opt-in cell before the publish cell (`REPAIR_MEDIA = True`;
   the maintainer's decision of 2026-12-10) walks the chain as the publish

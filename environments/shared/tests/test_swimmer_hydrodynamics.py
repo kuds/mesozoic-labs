@@ -1,0 +1,174 @@
+"""Independent checks of the force balance in the swimmer's added-mass step."""
+
+import mujoco
+import numpy as np
+import pytest
+
+from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+
+
+@pytest.mark.parametrize("integrator", ["Euler", "implicitfast"])
+def test_spinning_sphere_accelerates_with_half_the_displaced_water_mass(integrator):
+    # A sphere in ideal flow has no added rotational inertia. Its spin must not
+    # deflect translation, even though MuJoCo's velocity-only term does so.
+    # Rotate its axes so MuJoCo keeps the swimmer's full inertia layout instead
+    # of specializing this one body to a diagonal mass matrix.
+    model = mujoco.MjModel.from_xml_string(
+        f"""<mujoco>
+        <option density="1025" viscosity="0" gravity="0 0 0" integrator="{integrator}"/>
+        <worldbody><body><freejoint/>
+          <geom type="ellipsoid" size=".2 .2 .2" euler="10 20 30" mass="10"
+                fluidshape="ellipsoid" fluidcoef="0 0 0 0 0"/>
+        </body></worldbody></mujoco>"""
+    )
+    data = mujoco.MjData(model)
+    data.qfrc_applied[:3] = (4.0, 3.0, -5.0)
+    data.xfrc_applied[1, :3] = (1.0, -2.0, 3.0)
+    applied = data.qfrc_applied.copy()
+    external = data.xfrc_applied.copy()
+    water_mass = 1025 * 4 * np.pi * 0.2**3 / 3
+    expected = (applied[:3] + external[1, :3]) / (10 + water_mass / 2)
+    solver = AddedMass(model)
+    # At rest there is no velocity derivative for implicitfast to integrate.
+    solver.step(data)
+    np.testing.assert_allclose(data.qvel[:3] / model.opt.timestep, expected, rtol=2e-6)
+    data.qvel[:] = (0.5, 0.3, -0.2, -2.0, 0.0, 3.0)
+    for _ in range(3):
+        solver.step(data)
+        # MuJoCo evaluates the ellipsoid's virtual mass by numerical quadrature.
+        np.testing.assert_allclose(data.qacc[:3], expected, rtol=2e-6)
+        np.testing.assert_allclose(data.qacc[3:], 0.0, atol=1e-12)
+        np.testing.assert_array_equal(data.qfrc_applied, applied)
+        np.testing.assert_array_equal(data.xfrc_applied, external)
+
+
+def test_turning_off_water_after_loading_restores_native_step():
+    model = load_swimmer()
+    solver = AddedMass(model)
+    model.opt.density = model.opt.viscosity = 0
+    native, test = mujoco.MjData(model), mujoco.MjData(model)
+    native.ctrl[:] = test.ctrl[:] = (0.2, -0.1, -0.2, 0.1)
+    for _ in range(10):
+        solver.step(test)
+        mujoco.mj_step(model, native)
+    np.testing.assert_array_equal(test.qpos, native.qpos)
+    np.testing.assert_array_equal(test.qvel, native.qvel)
+
+
+def test_rejects_rk4_before_advancing_the_swimmer():
+    model = load_swimmer()
+    model.opt.integrator = mujoco.mjtIntegrator.mjINT_RK4
+    data = mujoco.MjData(model)
+    with pytest.raises(ValueError, match="implicitfast or Euler"):
+        AddedMass(model).step(data)
+    assert data.time == 0
+
+
+def _local_velocities(model, initial, acceleration, dt):
+    """Sample the moving geom frames along a path with the given instantaneous acceleration."""
+    probe = mujoco.MjData(model)
+    probe.qpos[:] = initial.qpos
+    mujoco.mj_integratePos(model, probe.qpos, initial.qvel, dt)
+    probe.qvel[:] = initial.qvel + dt * acceleration
+    mujoco.mj_forward(model, probe)
+    result = np.empty((model.ngeom, 6))
+    for geom in range(model.ngeom):
+        mujoco.mj_objectVelocity(model, probe, mujoco.mjtObj.mjOBJ_GEOM, geom, result[geom], 1)
+    return result
+
+
+def test_acceleration_reaction_balances_every_swimmer_dof():
+    # Use the engine's local velocity and force APIs to check moving arms and
+    # off-centre fins independently of the solver's sparse projection and bias.
+    model = load_swimmer()
+    initial = mujoco.MjData(model)
+    rng = np.random.default_rng(42)
+    initial.qvel[:] = rng.uniform(-0.4, 0.4, model.nv)
+    mujoco.mj_integratePos(model, initial.qpos, initial.qvel, 0.2)
+    initial.ctrl[:] = (0.1, -0.1, -0.05, 0.15)
+    mujoco.mj_forward(model, initial)
+    assert initial.nefc == 0
+    data = mujoco.MjData(model)
+    data.qpos[:] = initial.qpos
+    data.qvel[:] = initial.qvel
+    data.ctrl[:] = initial.ctrl
+    AddedMass(model).step(data)
+
+    dt = 1e-6
+    plus = _local_velocities(model, initial, data.qacc, dt)
+    minus = _local_velocities(model, initial, data.qacc, -dt)
+    acceleration = (plus - minus) / (2 * dt)
+    reaction = np.zeros(model.nv)
+    for geom in np.flatnonzero(model.geom_fluid[:, 0]):
+        fluid = model.geom_fluid[geom]
+        rotation = initial.geom_xmat[geom].reshape(3, 3)
+        scale = -model.opt.density * fluid[0]
+        force = rotation @ (scale * fluid[6:9] * acceleration[geom, 3:])
+        torque = rotation @ (scale * fluid[9:12] * acceleration[geom, :3])
+        mujoco.mj_applyFT(model, initial, force, torque, initial.geom_xpos[geom], model.geom_bodyid[geom], reaction)
+    inertia = np.empty(model.nv)
+    mujoco.mj_mulM(model, initial, inertia, data.qacc)
+    np.testing.assert_allclose(inertia, initial.qfrc_smooth + reaction, rtol=1e-8, atol=1e-6)
+
+
+def test_fin_coefficients_servo_gains_and_torque_limits():
+    model = load_swimmer()
+    for side in ("left", "right"):
+        blade = model.geom(f"{side}_blade").id
+        np.testing.assert_allclose(model.geom_fluid[blade, :6], [1, 0.5, 0.25, 0.5, 1, 0])
+        for hinge, kp, kv in (("flap", 26800, 1133), ("pitch", 5560, 262)):
+            actuator = model.actuator(f"{side}_{hinge}_target")
+            assert actuator.gainprm[0] == kp
+            np.testing.assert_allclose(actuator.biasprm[:3], [0, -kp, -kv])
+            assert actuator.forcelimited
+            np.testing.assert_allclose(actuator.forcerange, [-1800, 1800])
+
+
+def test_rolled_swimmer_has_negative_buoyancy_but_no_righting_moment_about_its_com():
+    model = load_swimmer()
+    np.testing.assert_allclose(model.body_gravcomp[1:], 0.9995, rtol=0, atol=1e-12)
+    data = mujoco.MjData(model)
+    half_angle = np.deg2rad(10) / 2
+    data.qpos[3:7] = (np.cos(half_angle), np.sin(half_angle), 0, 0)
+    AddedMass(model).step(data)
+    # The free joint expresses force in world axes and torque in mantle axes.
+    # The residual weight has a nonzero lever arm about the root, but none
+    # about the subtree centre of mass. Use the step's pre-integration frame.
+    mantle = data.body("mantle")
+    force = data.qfrc_smooth[:3]
+    torque = mantle.xmat.reshape(3, 3) @ data.qfrc_smooth[3:6]
+    offset = mantle.subtree_com - mantle.xpos
+    np.testing.assert_allclose(force, [0, 0, -0.0005 * 9.81 * mujoco.mj_getTotalmass(model)], atol=1e-9)
+    np.testing.assert_allclose(torque - np.cross(offset, force), 0, atol=1e-9)
+
+
+def test_home_and_mantle_imu_use_water_acceleration_at_decision_boundaries():
+    from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
+
+    env = FinHeadingEnv()
+    model, data = env.model, env.data
+    assert model.nkey == 1
+    np.testing.assert_array_equal(model.key("home").qpos, model.qpos0)
+    np.testing.assert_array_equal(model.key("home").ctrl, np.zeros(model.nu))
+    env.reset(options={"start_heading_deg": 0.0, "yaw_torque_N_m": 0.0})
+    assert data.time == 0
+    # Starting from rest, ~2.9 t of water in heave reduces the initial sink
+    # acceleration from the dry 0.004905 m/s² to about 0.002696 m/s².
+    assert data.qacc[2] == pytest.approx(-0.002696, abs=1e-6)
+    np.testing.assert_allclose(data.sensor("mantle_accel").data, data.qacc[:3] - model.opt.gravity, atol=1e-10)
+    env.step(np.array([0.5]))
+    assert data.time == pytest.approx(env.decision_dt)
+    np.testing.assert_allclose(data.sensor("mantle_gyro").data, data.qvel[3:6], atol=1e-10)
+    np.testing.assert_allclose(data.sensor("mantle_orientation").data, data.qpos[3:7], atol=1e-10)
+    orientation = data.body("mantle").xmat.reshape(3, 3)
+    specific_force = orientation.T @ (data.qacc[:3] - model.opt.gravity)
+    np.testing.assert_allclose(data.sensor("mantle_accel").data, specific_force, atol=1e-10)
+    expected = data.sensordata.copy()
+    acceleration = data.qacc.copy()
+    applied = data.qfrc_applied.copy()
+    # mj_step2 reports the pre-integration acceleration. It must agree with
+    # the refresh at that same state, including after the fins have started.
+    AddedMass(model).step(data)
+    np.testing.assert_allclose(data.qacc, acceleration, atol=1e-10)
+    np.testing.assert_allclose(data.sensordata, expected, atol=1e-10)
+    np.testing.assert_array_equal(data.qfrc_applied, applied)

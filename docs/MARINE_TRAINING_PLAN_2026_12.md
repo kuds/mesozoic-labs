@@ -1,6 +1,6 @@
 # Marine training in the SB3 notebook — plan
 
-**Date**: 2026-12-07; decisions 43–56 added 2026-12-08. **Status**: adopted; nothing in it is built yet. **Baselined
+**Date**: 2026-12-07; decisions 43–56 added 2026-12-08. **Status**: adopted, implementation in progress. **Baselined
 on**: `main` @ 7074709. **Decisions**: D-D81 (this plan) and D-D82 (the behaviour rename, §3), in
 [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §6.2; §2 lists the maintainer's answers they record.
 **Companions**: `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md` (the marine physics review; its item ids S1–S11,
@@ -21,6 +21,12 @@ the new ones, and results saved under them do not resolve. D-D82's amendment of 
 measured; links in dated records to renamed files resolve at `d847cc7`, the tree R2 was applied to, not at
 `7074709`, and there are seven of them, not five ([README.md](README.md#conventions)). §4.1's and §6's instructions
 still to be carried out use the new names.
+
+*Physics update, 2026-12-12.* The standalone swimmer and steering pilot now use the added-mass
+solver, revised fin coefficients, scaled servos and fixed net weight in §5. The
+[recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) repeats the hold and cruise
+measurements with the operating model at both timesteps. The registration, notebook and
+certification work in §8 remains separate. The original measurements below describe the baseline.
 
 ## 1. The question and the answer
 

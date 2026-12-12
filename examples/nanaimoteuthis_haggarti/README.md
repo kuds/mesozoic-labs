@@ -21,25 +21,24 @@ so sideways translation can be distinguished from a change of orientation.
 
 | Script | Forward (m) | Lateral (m) | Yaw (degrees) | Peak vertical excursion (m) |
 | --- | ---: | ---: | ---: | ---: |
-| Fins held neutral | 0.000 | 0.000 | 0.00 | 0.000 |
-| Straight | 2.406 | 0.000 | 0.00 | 0.097 |
-| Left | 1.797 | +0.983 | +20.53 | 0.091 |
-| Right | 1.797 | −0.983 | −20.53 | 0.091 |
+| Fins held neutral | 0.000 | 0.000 | 0.00 | 0.166 |
+| Straight | 2.117 | 0.000 | 0.00 | 0.095 |
+| Left | 1.790 | +0.323 | +9.90 | 0.102 |
+| Right | 1.790 | −0.323 | −9.90 | 0.102 |
 
-The straight trial averaged 0.201 m/s over 12 s. Both turns continued through the second half
-(another 11.14° of yaw). A fifth trial repeats the straight commands with fluid density and
-viscosity set to zero. Its maximum center-of-mass displacement is 0.64 mm at a 4 ms timestep
-and 0.32 mm at 2 ms. The fins are the only actuators. The model receives no external steering
-or thrust command, the visual seabed has no collision response, and all five trials recorded
-zero contacts. With a 2 ms timestep the straight trial travels 2.399 m and the turns reach
-±20.52°. [Machine-readable checks and input hashes](validation.json)
+The straight trial averaged 0.176 m/s including startup. Each turn continued through the second
+half (another 4.66°). Repeating at 1 ms instead of 4 ms gave 2.115 m straight and ±9.92° of yaw.
+With the fins still, the animal sinks 0.166 m. Two extra trials cancel the net weight to check
+for spurious propulsion. With still fins it stays at rest. With straight strokes and fluid forces
+disabled the center of mass moves at most 0.54 mm (0.14 mm at 1 ms). All six trials had zero
+contacts. [Machine-readable checks and input hashes](validation.json)
 
-The scripted benchmark requires more than 0.8 m of straight progress, positive second-half
-progress, less than 0.4 m of cross-track and vertical excursion, and less than 10° of heading
-error throughout. Each turn must advance over 0.8 m, shift over 0.16 m toward the intended side,
-and turn more than 15° with continued yaw in that direction over the second half. Both controls
-must stay within 1 mm of their original center of mass. These thresholds distinguish propulsion
-and steering from drifting or turning in place. They are engineering tests for this design.
+The benchmark requires 1.9–2.3 m straight travel with positive second-half progress, less than
+0.4 m of cross-track and vertical excursion and less than 10° of heading error. Each turn must
+advance over 1.5 m, shift over 0.25 m toward the intended side and turn 8–12° with continued
+yaw in the second half. The upper bound catches the excessive turn with the water inertia
+missing. The swimmer must sink 0.13–0.20 m at rest and each neutral control must stay within
+1 mm of its starting center of mass.
 
 ## Body and water assumptions
 
@@ -50,26 +49,24 @@ model mass are reconstruction parameters. [Ikegami et al., 2026](https://doi.org
 
 - The mantle has a free joint. Each fin has flap and pitch actuators. Eight tapered arms have
   four sections each. The first is fixed to the mantle, splayed 15° or 35°, and springs at three
-  two-axis bending joints hold the rest of the arm in a crown. The strokes bend those joints at
-  most about 12°. The action order, limits and gains are defined in [model.xml](model.xml).
-- The [water preset](../shared/still_seawater.xml) represents a fully submerged animal in uniform
-  seawater. Each moving link has neutral gravity compensation at its center of mass, so the body
-  has no righting moment: a roll or pitch offset persists, and over 60 s of straight strokes the
-  trim drifts about 2° nose-down and the body sinks about 0.4 m. The
-  [MuJoCo ellipsoid model](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
-  supplies approximate hydrodynamic forces on the mantle, head, fins and arm proxies, all with
-  MuJoCo's default coefficients. The model does not resolve wakes or arm-to-arm flow. It has no
-  jet or active depth controller. [training.py](training.py) adds a heading-control task with an
-  unseen mid-episode yaw push.
-- Speeds and turn rates are properties of this fluid model. Its fins act as poor wings, with lift
-  at most about equal to drag, so the stroke runs at a Strouhal number near 2.6, against about
-  0.2–0.4 for living cruisers. The splayed arms supply about two thirds of the drag. MuJoCo 3.10
-  also applies only the velocity-dependent half of potential-flow added mass: the engine disables
-  the acceleration reaction, so each link accelerates with its dry inertia. That half supplies
-  about a third of the fins' thrust and of the scripted turn's yaw moment. Each fin's omitted
-  broadside added mass is about 400 kg, against 80 kg dry. Adding the acceleration term
-  consistently shortens the straight trial to about 2.2 m and the turns to about ±13°.
+  two-axis bending joints hold the rest of the arm in a crown. The XML defines the hinge limits
+  and the neutral reference for historical experiments. [physics.py](physics.py) sets the
+  operating fin coefficients, servo gains and net weight.
+- The [water preset](../shared/still_seawater.xml) assumes uniform still seawater. The load is
+  0.05% of weight in air (13.9 N downward), chosen from simulated lift capacity. Fossils do
+  not constrain this value. Buoyancy acts at each link's center of mass. With no passive
+  righting torque the animal must actively correct roll and pitch.
+- MuJoCo 3.10's [ellipsoid fluid model](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
+  supplies drag, lift and the velocity terms of added mass. At each step the solver projects
+  the acceleration reaction from each moving ellipsoid into the joints, including the bias
+  from changing frames, then refactors the inertia matrix. The swimmer's physical mass, gravity
+  and center of mass are unchanged. The solver targets this fully submerged model and its
+  pinned engine version. Wakes, free surfaces and interactions between arms remain unresolved.
   [Physics review](../../docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)
+- [training.py](training.py) steers the fixed forward stroke through an unseen yaw push. Its
+  zero steering command swims straight. For station keeping, the four-amplitude study instead
+  sets all four amplitudes to zero for its inactive control. See the
+  [hold and cruise recheck](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md).
 - The ordinary flapping gait is inspired by observations of living finned octopuses. These runs
   demonstrate motion in this simulator; the animal's actual stroke and speed are unknown.
   [In situ observations of cirrates](https://doi.org/10.1007/s002270050152)
@@ -96,13 +93,35 @@ python -m pip install -e '.[test,viz]'
 python -m examples.nanaimoteuthis_haggarti.build_surfaces
 ```
 
+### Use the hydrodynamics in a controller
+
+Use the same model and solver for integration and for reading acceleration at a decision boundary.
+Plain XML loading and native MuJoCo stepping alone omit the water acceleration reaction. The
+`home` keyframe and the mantle gyro, accelerometer and orientation support reset and diagnostics.
+
+```python
+import mujoco
+from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.strokes import set_fin_controls
+
+model = load_swimmer()
+data = mujoco.MjData(model)
+solver = AddedMass(model)
+mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+for _ in range(round(2 / model.opt.timestep)):
+    set_fin_controls(model, data, "straight")
+    solver.step(data)
+solver.forward(data)
+print(data.sensor("mantle_accel").data)
+```
+
 ### Run the swim trials
 
 From the repository root with the project installed, run:
 
 ```bash
 python -m examples.nanaimoteuthis_haggarti.validate --output /tmp/swim.json --trajectory /tmp/swim.npz
-python -m examples.nanaimoteuthis_haggarti.validate --timestep-factor 0.5 --output /tmp/swim-half.json
+python -m examples.nanaimoteuthis_haggarti.validate --timestep-factor 0.25 --output /tmp/swim-1ms.json
 ```
 
 The first command saves the time series of poses for all four in-water trials. Both commands
