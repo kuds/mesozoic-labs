@@ -99,3 +99,50 @@ python -m pytest -q environments/shared/tests/test_swimmer_hydrodynamics.py \
   environments/shared/tests/test_open_water_reference.py environments/shared/tests/test_marine_training.py \
   environments/shared/tests/test_cephalopod_surfaces.py docs/investigations/swimmer_hold_2026_12/test_added_mass.py
 ```
+
+### Trace a specific start
+
+The [diagnostics command and trace fields](../../../examples/nanaimoteuthis_haggarti/README.md#diagnose-motion-and-replay-a-failure)
+cover both the controller panel and the heading pilot. Repeat `--case` to select starts. Without it
+the same 56 cases run in their original order. With `--trace-dir` the output rows also list the first
+time each criterion failed. The recorder measures the integrated pose in separate MuJoCo data and
+checks its verdict against the frozen judge. The original scores and pass criteria are unchanged.
+
+| Case | 4 ms | 1 ms |
+| --- | --- | --- |
+| Hold 9001 | Pass | Pass |
+| Hold 9004 | Drift first exceeded 5 m at 106.0 s | Pass |
+| Hold 8006 | Pass | Tilt first exceeded 15° at 21.7 s |
+| Cruise 8005 | 0.252 m/s, below the band | 0.291 m/s, above the band |
+
+Hold 9004 at 4 ms ended 7.33 m forward and 3.19 m left of the start while staying within both
+trim limits. In cruise 8005 the speed errors have opposite signs. Inspect the paired traces before
+changing the speed target or torque limit. These measurements identify the missed condition and
+when it occurred. They do not isolate a cause.
+
+### Separate feedback from the timestep
+
+[Replay the saved targets](replay_targets.py) to see how the solver responds to the same commands.
+For a complete hold or cruise trace, this restores the original start and applies each recorded
+four-angle target for 0.1 s. The controller cannot change its response during this replay. Use a
+fresh output directory per sequence. After running the diagnostics command above, run the following
+from the repository root with Matplotlib installed.
+
+```bash
+D=docs/investigations/swimmer_hydrodynamics_2026_12
+for ms in 4 1; do
+    PYTHONPATH=. OPENBLAS_NUM_THREADS=1 python "$D/replay_targets.py" \
+        "/tmp/swimmer-panel/cruise-8005-${ms}ms.json" "/tmp/fixed-from-${ms}ms"
+done
+```
+
+| Cruise 8005 target sequence | 4 ms replay | 1 ms replay |
+| --- | --- | --- |
+| Recorded at 4 ms | 0.2516 m/s | 0.2529 m/s |
+| Recorded at 1 ms | 0.2894 m/s | 0.2914 m/s |
+
+For this start the mean speed changed by at most 0.0021 m/s across a row, compared with
+0.0399 m/s when feedback could change the targets. Both replays of the first sequence fell below
+the speed band and both replays of the second went above it. This makes the controller's response
+to small state differences worth investigating. It does not establish the origin of those differences
+or predict what happens at other starts.
