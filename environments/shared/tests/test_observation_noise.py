@@ -329,8 +329,9 @@ def test_the_base_env_takes_both_keys_after_the_randomisation_keys_off_by_defaul
     parameters = list(inspect.signature(BaseDinoEnv.__init__).parameters.values())
     names = [parameter.name for parameter in parameters]
     start = names.index("command_config") + 1 + 2 + 6
-    assert names[start:] == list(OBSERVATION_NOISE_ENV_KEYS)
-    assert [parameter.default for parameter in parameters[start:]] == [None, False]
+    noise = parameters[start : start + len(OBSERVATION_NOISE_ENV_KEYS)]
+    assert [parameter.name for parameter in noise] == list(OBSERVATION_NOISE_ENV_KEYS)
+    assert [parameter.default for parameter in noise] == [None, False]
     assert BaseDinoEnv._observation_noise is None and BaseDinoEnv._observation_noise_active is None
 
 

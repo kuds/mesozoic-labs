@@ -19,12 +19,23 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from .curriculum.command_evaluation import (
+    COMMAND_EVALUATION_FAMILIES,
     EVALUATION_COMMAND_FAMILIES_KEY,
     CommandEvaluationPlan,
+    CruiseScreen,
+    family_statistics,
     info_command_family,
+)
+from .curriculum.command_tracking_gate import (
+    COMMAND_TRACKING_GATE_KIND,
+    CRUISE_FAMILY,
+    WALK_PROFILE,
+    WalkThresholds,
+    thresholds_from_curriculum,
 )
 from .curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from .curriculum.stance_gate import required_duty_episodes
+from .diagnostics import with_terminal_reward
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
 from .stance_diagnostics import derive_stance_info
@@ -492,6 +503,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     _balance_disabled = False
     #: A live-command stage's evaluation plan (``None``: a command-free stage, no families recorded).
     command_evaluation: "CommandEvaluationPlan | None" = None
+    cruise_screen: CruiseScreen | None = None
     #: The seed a command-free stage's evaluation env is reseeded with before every evaluation (D-D80; ``None``:
     #: not reseeded, each evaluation draws on from the last).  Ignored under a plan, which carries its own seed.
     evaluation_seed: "int | None" = None
@@ -541,6 +553,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         self.evaluations_command_families: list[list[str]] = []
         self._current_eval_command_families: list[str] = []
         self._episode_command_families: dict[int, str] = {}
+        self.evaluations_tracking_fractions: list[list[float]] = []
+        self.evaluations_cruise: list[dict[str, float]] = []
+        self._current_eval_tracking_fractions: list[float] = []
+        self._episode_tracking_hits: dict[int, float] = {}
         self.settle_steps = int(settle_steps)
         self.model_id = model_id
         self.horizon = int(horizon)
@@ -1362,7 +1378,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         env_index = int(locals_.get("i", 0))
         self._capture_pad(locals_, env_index, bool(locals_["done"]))
         terms: dict[str, float] = {}  # this step's finite reward terms, for the full-horizon/fall split
-        for key, value in info.items():
+        for key, value in with_terminal_reward(info).items():
             if not key.startswith("reward_"):
                 continue
             try:
@@ -1384,9 +1400,15 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         # it -- and settling is the capability stage 1a exists to certify.
         step_index = self._episode_steps.get(env_index, 0)
         self._episode_steps[env_index] = step_index + 1
-        if self.command_evaluation is not None and step_index == 0:
-            # The first step's command is the reset's draw, which fixes a walk-profile episode's family.
-            self._episode_command_families[env_index] = info_command_family(info)
+        if self.command_evaluation is not None:
+            if step_index == 0:
+                # A walk-profile episode keeps the command drawn at reset.
+                self._episode_command_families[env_index] = info_command_family(info)
+                self._episode_tracking_hits[env_index] = 0.0
+            # Report the whole episode. A missing flag makes the fraction unknown.
+            self._episode_tracking_hits[env_index] += float(info.get("tracking_in_tolerance", math.nan))
+            if self.cruise_screen is not None and self._episode_command_families[env_index] == CRUISE_FAMILY:
+                self.cruise_screen.step(env_index, step_index + 1, info, bool(locals_["done"]))
         self._capture_action(locals_, env_index, after_settle=step_index >= self.settle_steps)
         if step_index >= self.settle_steps:
             stance = derive_stance_info(info)
@@ -1416,6 +1438,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self.__dict__.setdefault("_current_eval_termination_causes", []).append(self.termination_cause(info))
             if self.command_evaluation is not None:
                 self._current_eval_command_families.append(self._episode_command_families.pop(env_index))
+                self._current_eval_tracking_fractions.append(
+                    self._episode_tracking_hits.pop(env_index) / (step_index + 1)
+                )
             self._reward_term_episodes += 1
             self._prev_action.pop(env_index, None)
             self._prev_prev_action.pop(env_index, None)
@@ -1492,6 +1517,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 # curriculum.seed_resume_eval_state then puts the record's own families in their place when the
                 # record carries them.
                 self.evaluations_command_families.append(list(self.command_evaluation.families))
+                self.evaluations_tracking_fractions.append([])
+                if self.cruise_screen is not None:
+                    self.evaluations_cruise.append({})
 
     def _persist_command_families(self) -> None:
         """Add each evaluation's command families to the ``evaluations.npz`` SB3 has just written (a live stage).
@@ -1580,6 +1608,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self.eval_env.seed(plan.seed)
                 self._episode_command_families.clear()
                 self._current_eval_command_families = []
+                self._episode_tracking_hits.clear()
+                self._current_eval_tracking_fractions = []
+                if self.cruise_screen is not None:
+                    self.cruise_screen.reset()
             elif self.evaluation_seed is not None:
                 # The same for a reseeded command-free stage (D-D80): this evaluation rolls the same spawns, push
                 # schedules and opt-in plant draws as every other evaluation of the run (an opt-in observation
@@ -1605,6 +1637,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             if plan is not None:
                 families = list(self._current_eval_command_families)
                 self.evaluations_command_families.append(families)
+                self.evaluations_tracking_fractions.append(self._current_eval_tracking_fractions)
                 if families != list(plan.families):
                     logger.warning(
                         "Evaluation at step %d rolled command families %s, not the plan's %s (seed %d)",
@@ -1614,6 +1647,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                         plan.seed,
                     )
                 self._persist_command_families()
+                if self.cruise_screen is not None:
+                    self.evaluations_cruise.append(self.cruise_screen.metrics())
             self._publish_action_statistics()
             self._publish_pad_telemetry()
             self._publish_leg_dc()
@@ -2447,8 +2482,14 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         for key, value in terminations.items():
             if math.isfinite(value):
                 self.logger.record(f"terminations/eval_{key[len(TERMINATION_KEY_PREFIX) :]}", value)
+        command = self._command_family_scalars(index)
+        command.update(self._eval_series("evaluations_cruise", index) or {})
+        for key, value in command.items():
+            if math.isfinite(value):
+                self.logger.record(f"diagnostics/eval_{key}", value, exclude=("stdout", "log"))
         self._record_gate_progress(
             index,
+            **command,
             full_horizon_fraction=panel.full_horizon_fraction,
             duty_episodes=panel.n_duty_episodes,
             unsupported_duty=panel.mean_unsupported_duty if panel.n_duty_episodes else float("nan"),
@@ -2513,6 +2554,55 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         else:
             out["action_freq_hz"] = float("nan")
         return out
+
+    def _command_family_scalars(self, index: int) -> dict[str, float]:
+        """Report deterministic command performance by family in gate_progress and TensorBoard.
+
+        Each episode has equal weight regardless of its length. These raw
+        tracking rates include starts and falls, unlike the post-settle gate.
+        Use the actually rolled labels, including on a reseeded evaluation.
+        """
+        if not isinstance(getattr(self.eval_callback, "command_evaluation", None), CommandEvaluationPlan):
+            return {}
+        from .curriculum.early_stopping import collapse_settings_from_config, cruise_drop_peak
+
+        labels = self._series("evaluations_command_families", index)
+        returns = self._series("evaluations_results", index)
+        lengths = self._series("evaluations_length", index)
+        tracking = self._series("evaluations_tracking_fractions", index)
+        if returns is None or lengths is None:
+            return {}
+        labels = list(labels) if labels is not None else []
+        valid = len(labels) == len(returns) and all(f in COMMAND_EVALUATION_FAMILIES for f in labels)
+        if not valid:
+            labels = []
+        rows = {f"{f}_episodes": float(labels.count(f)) if valid else math.nan for f in COMMAND_EVALUATION_FAMILIES}
+        settings = collapse_settings_from_config(self.curriculum_kwargs)
+        previous = self.gate_progress_row()
+        for metric, values in (
+            ("mean_reward", returns),
+            ("full_horizon_fraction", np.asarray(lengths) >= self.horizon),
+            ("tracking_fraction", tracking),
+        ):
+            stats = family_statistics(values, labels) if values is not None and len(values) == len(labels) else {}
+            for family in COMMAND_EVALUATION_FAMILIES:
+                rows[f"{family}_{metric}"] = stats[family][1] if family in stats else math.nan
+            key = f"cruise_{metric}"
+            steps, history = self.gate_progress_series(key)
+            peak = cruise_drop_peak([*steps, int(self.num_timesteps)], [*history, rows[key]], settings)
+            alert = f"{key}_drop"
+            rows[alert] = float(peak is not None)
+            if peak is not None and previous.get(alert) != 1.0:
+                message = (
+                    f"Cruise {metric} fell from a median peak of {peak:.4g} to {rows[key]:.4g} "
+                    f"and stayed below {1 - settings['drop_fraction']:.0%} of peak for "
+                    f"{settings['patience']} evaluations. This alert is advisory."
+                )
+                logger.warning("%s", message)
+                self.__dict__.setdefault("progress_warnings", []).append(
+                    {"timesteps": int(self.num_timesteps), "source": alert, "message": message}
+                )
+        return rows
 
     def _reward_term_scalars(self, index: int) -> dict[str, float]:
         """Per-episode mean of each reward term, flattened into the npz."""
@@ -2714,6 +2804,46 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         self._gate_progress_seeded = keep
         return keep
 
+    def _warn_cruise(self) -> None:
+        """Warn on each downward crossing, or once after a window that starts below a bar.
+
+        Use the recorded deterministic panel, including a resume's prior rows.
+        Neither this warning nor its optimistic tracking bound can advance or stop training.
+        """
+        row = self.gate_progress_row()
+        minimum = self.curriculum_kwargs["min_cruise_episodes"]
+        if not row.get("cruise_episodes", 0) >= minimum:
+            return
+        for key, setting in (
+            ("cruise_survival_lcb", "min_cruise_survival_lcb"),
+            ("cruise_tracking_lcb", "min_cruise_success_lcb"),
+        ):
+            threshold = self.curriculum_kwargs[setting]
+            value = row[key]
+            if not value < threshold:
+                continue
+            _, history = self.gate_progress_series(key)
+            crossed = len(history) >= 2 and history[-2] >= threshold
+            # Resumes backfill pre-screen evaluations with NaN. Warn once
+            # at the first complete window of consecutive measurements.
+            window = self.plateau_window
+            started_low = (
+                len(history) >= window
+                and (len(history) == window or not math.isfinite(history[-window - 1]))
+                and all(math.isfinite(v) and v < threshold for v in history[-window:])
+            )
+            if not (crossed or started_low):
+                continue
+            message = (
+                f"Stage {self.stage} at {self.num_timesteps} steps: {key} {value:.3f} below "
+                f"{setting} {threshold:g} over {int(row['cruise_episodes'])} cruise episodes. "
+                "Tracking alone bounds possible success. This is an in-training advisory. Training continues."
+            )
+            logger.warning("%s", message)
+            self.__dict__.setdefault("progress_warnings", []).append(
+                {"timesteps": int(self.num_timesteps), "source": key, "message": message}
+            )
+
     def _process_evaluation(self, index: int) -> None:
         panel = self._stance_panel(index)
         # Record BEFORE the no-metrics early-out below: a stage whose gate
@@ -2724,6 +2854,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         # the stage needs.  Gating the recording on the plateau metrics made
         # every recover run train dark (gap review EE1).
         self._record_stance_scalars(index, panel)
+        if panel is not None and self._eval_series("evaluations_cruise", index):
+            self._warn_cruise()
 
         metrics = self._metrics_for_evaluation(index, panel)
         if not metrics:
@@ -2888,6 +3020,14 @@ def build_stage_evaluation_callbacks(
         ledger_dir=gate_progress_dir,
         **eval_callback_kwargs,
     )
+    if (
+        eval_callback.command_evaluation is not None
+        and curriculum_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND
+        and curriculum_kwargs.get("profile") == WALK_PROFILE
+    ):
+        thresholds = thresholds_from_curriculum(curriculum_kwargs)
+        assert isinstance(thresholds, WalkThresholds)
+        eval_callback.cruise_screen = CruiseScreen(env_kwargs["command_config"], thresholds, control_dt, horizon)
     plateau_callback = StageGatePlateauCallback(
         eval_callback,
         stage=stage,

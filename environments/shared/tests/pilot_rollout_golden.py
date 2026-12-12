@@ -261,7 +261,11 @@ def digest(value: Any) -> str:
 #: pin on the pipeline's code: its task digest comparison proves that no other inherited key moved
 #: (``test_phase_d_command_plumbing.py`` checks the keys are exactly the cited ones).
 WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
-    ("velociraptor_mongoliensis", "anatomical"): ("foot_contact_saturation_force", "leg_home_pose_tolerance"),
+    ("velociraptor_mongoliensis", "anatomical"): (
+        "foot_contact_saturation_force",
+        "leg_home_pose_tolerance",
+        "floor_impact_settle_threshold_bw",
+    ),
     ("tyrannosaurus_rex", "anatomical"): (
         "foot_contact_saturation_force",
         "foot_load_balance_min_support_force",

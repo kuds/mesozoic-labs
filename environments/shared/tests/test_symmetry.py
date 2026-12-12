@@ -19,9 +19,11 @@ from environments.dibothrosuchus_elaphros.anatomical.env import DibothrosuchusEl
 from environments.shared import symmetry as SY
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.command_frame import COMMAND_COMPONENTS
-from environments.shared.config import load_stage_config
+from environments.shared.config import build_env, load_stage_config
+from environments.shared.heading_observation import BIPEDAL_HEADING_FREE_SCHEMA
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
+from environments.shared.plant_contract.versions import load_plant_versions
 from environments.shared.species_names import model_ids
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
@@ -458,10 +460,49 @@ def test_the_floor_contact_foot_channels_swap_sides_on_a_synthetic_biped():
     assert both_loaded >= 100 and uneven >= 250  # the swap is visible: the feet carry different loads
 
 
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        mid
+        for mid, plant in load_plant_versions()[1].items()
+        if plant.observation_schema == BIPEDAL_HEADING_FREE_SCHEMA and mid not in NOT_MIRRORED
+    ],
+    ids=str,
+)
+@pytest.mark.parametrize("mode", ["hold", "stand", "turn"])
+def test_mirrored_residuals_and_commands_on_noisy_resets(model_id, mode):
+    stage = "hold" if mode == "hold" else "locomote"
+    with build_env(model_id, stage) as a, build_env(model_id, stage) as b:
+        mapping = SY.build_env_mirror(a, BIPEDAL_HEADING_FREE_SCHEMA)
+        a.reset(seed=41032)
+        b.reset(seed=41032)
+        if mode == "hold":
+            SY.mirror_env_state(a, b, mapping)
+        else:
+            # Live controllers have separate schedules. Start equal and
+            # opposite requests on empty windows, never mirror one mid-event.
+            SY.mirror_physics_state(mapping.model, a.model, a.data, b.data)
+            mujoco.mj_forward(b.model, b.data)
+            cfg = load_stage_config(model_id, stage)["env_kwargs"]["command_config"]
+            speed = cfg.cruise_speed * 0.5 if mode == "turn" else 0.0
+            target = a._heading() + cfg.initial_heading_offset_max
+            a.set_direction(target, speed)
+            b.set_direction(-target, speed)
+        rng = np.random.default_rng(120)
+        for _ in range(30):
+            action = rng.uniform(-0.012, 0.012, a.model.nu)
+            obs, reward, *flags, info = a.step(action)
+            mirrored, other_reward, *other_flags, other = b.step(mapping.action.apply(action))
+            np.testing.assert_allclose(mirrored, mapping.obs.apply(obs), atol=2e-6, rtol=1e-6)
+            assert other_reward == pytest.approx(reward, abs=1e-8)
+            assert flags == other_flags == [False, False]
+            assert info["l_foot_contact"] == pytest.approx(other["r_foot_contact"], abs=1e-5)
+
+
 # ---------------------------------------------------------------------------------------------------- the T. rex map
 def test_the_committed_maps_are_current():
     # The CI form of `python -m environments.shared.symmetry --check`.
-    assert SY.committed_mirror_maps() == [TYRANNOSAURUS_REX]
+    assert SY.committed_mirror_maps() == [TYRANNOSAURUS_REX, ModelId("allosaurus_fragilis", "anatomical")]
     assert SY.stale_mirror_maps() == []
     assert SY.main(["--check"]) == 0
 

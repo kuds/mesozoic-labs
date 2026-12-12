@@ -3214,3 +3214,180 @@ class TestTheBodyColumnsOnARealEvaluation:
         assert not any(_gate_progress_groups(columns).values())
         assert training_history.foot_labels(columns) == [] and training_history.lr_columns(columns) == {}
         assert training_history.hip_roll_labels(columns) == []
+
+
+def test_tracking_follows_each_env_and_includes_the_terminal_step():
+    from environments.shared.curriculum.command_evaluation import CommandEvaluationPlan
+
+    callback = _bare_stage_aware_callback()
+    callback.command_evaluation = CommandEvaluationPlan(seed=42, families=("stand", "cruise"), stop_probability=0.15)
+    callback._episode_command_families = {}
+    callback._current_eval_command_families = []
+    callback._episode_tracking_hits = {}
+    callback._current_eval_tracking_fractions = []
+    for index, done, in_tolerance in ((0, False, False), (1, True, True), (0, True, True)):
+        info = {"desired_speed": 0.0 if index == 1 else 2.1, "tracking_in_tolerance": in_tolerance}
+        callback._log_success_callback({"i": index, "info": info, "done": done}, {})
+    assert callback._current_eval_command_families == ["stand", "cruise"]
+    assert callback._current_eval_tracking_fractions == [1.0, 0.5]
+
+
+def test_cruise_regression_warns_even_when_standing_keeps_the_pooled_mean_high(tmp_path):
+    from environments.shared.curriculum.command_evaluation import CommandEvaluationPlan
+
+    callback, source = _plateau_callback(
+        {
+            "collapse_peak_warmup_timesteps": 2_300_000,
+            "collapse_min_evals": 10,
+            "collapse_smoothing_window": 5,
+            "collapse_drop_fraction": 0.5,
+            "collapse_patience": 10,
+        },
+        stage="locomote",
+    )
+    callback._gate_progress_dir = tmp_path
+    labels = ["stand"] * 4 + ["cruise"] * 26
+    # The recorded episode order matters. A plan is only a prediction.
+    source.command_evaluation = CommandEvaluationPlan(seed=42, families=tuple(reversed(labels)), stop_probability=0.15)
+    source.evaluations_command_families = []
+    source.evaluations_tracking_fractions = []
+    for index in range(32):
+        callback.num_timesteps = 2_400_000 + index * 100_000
+        good = index < 12
+        source.evaluations_results.append([5709.2] * 4 + [1700.0 if good else 499.76] * 26)
+        source.evaluations_length.append([1000] * 30)
+        source.evaluations_command_families.append(labels)
+        source.evaluations_tracking_fractions.append([1.0] * 4 + [0.8 if good else 0.1] * 26)
+        source.evaluations_unsupported_duties.append([0.0] * 30)
+        assert callback._on_step()
+        if index < 21:
+            assert not getattr(callback, "progress_warnings", [])
+    assert np.mean(source.evaluations_results[-1]) > 0.5 * np.mean(source.evaluations_results[0])
+    assert [(w["source"], w["timesteps"]) for w in callback.progress_warnings] == [
+        ("cruise_mean_reward_drop", 4_500_000),
+        ("cruise_tracking_fraction_drop", 4_500_000),
+    ]
+    with np.load(tmp_path / "gate_progress.npz") as data:
+        assert data["stand_episodes"].tolist() == [4.0] * 32
+        assert data["stand_mean_reward"] == pytest.approx([5709.2] * 32)
+        assert data["cruise_mean_reward"] == pytest.approx([1700.0] * 12 + [499.76] * 20)
+        assert data["cruise_tracking_fraction_drop"].tolist() == [0.0] * 21 + [1.0] * 11
+        assert data["cruise_full_horizon_fraction_drop"].tolist() == [0.0] * 32
+
+
+def test_no_cruise_warning_from_warmup_or_missing_evaluations():
+    from environments.shared.curriculum.early_stopping import cruise_drop_peak
+
+    settings = {"smoothing_window": 2, "patience": 2, "min_evals": 4, "peak_warmup_timesteps": 3, "drop_fraction": 0.5}
+    steps = [1, 2, 3, 4, 5, 6]
+    assert cruise_drop_peak(steps, [1, 1, 0.2, 0.2, 0.2, 0.2], settings) is None
+    assert cruise_drop_peak(steps, [1, 1, 1, 1, math.nan, 0.1], settings) is None
+    assert cruise_drop_peak(steps, [1, 1, 1, 1, 0.2, 0.1], settings) == 1
+
+
+def test_interleaved_fall_and_timeout_reconcile_with_evaluation_and_split_totals():
+    callback = _bare_stage_aware_callback()
+    callback.horizon = 2
+    callback._reset_forward_velocity_capture()
+    stand = {"reward_alive": 1.0, "reward_tracking": 2.5, "reward_total": 3.5}
+    fall = {
+        "reward_alive": 1.0,
+        "reward_tracking": 0.5,
+        "reward_total": -48.5,
+        "termination_reason": "fallen",
+        "is_success": False,
+    }
+    for i, done, info in (
+        (0, False, stand),
+        (1, True, fall),
+        (0, True, {**stand, "TimeLimit.truncated": True, "is_success": False}),
+    ):
+        callback._log_success_callback({"i": i, "done": done, "info": info}, {})
+    callback._publish_action_statistics()
+    callback._publish_reward_terms_split()
+    (split,) = callback.evaluations_reward_terms_split
+    (terms,) = callback.evaluations_reward_terms
+    assert split["full_horizon"]["reward_termination"] == 0.0
+    assert split["fall"]["reward_termination"] == -50.0
+    assert terms["reward_termination"] == -25.0
+    assert terms["reward_total"] == (7.0 - 48.5) / 2
+    for row in (terms, *split.values()):
+        assert sum(v for k, v in row.items() if k != "reward_total") == row["reward_total"]
+
+
+def test_cruise_tracking_and_survival_regressions_warn_independently_of_the_stands():
+    """Two independent failures while 4 stands, lengths and the entire reward series stay unchanged."""
+    from environments.shared.config import load_stage_config
+    from environments.shared.curriculum.command_evaluation import CruiseScreen
+    from environments.shared.curriculum.command_tracking_gate import WalkThresholds, thresholds_from_curriculum
+    from environments.shared.curriculum.recovery_gate import binomial_lcb
+
+    stage = load_stage_config(TYRANNOSAURUS_REX, "locomote")
+    settings = stage["curriculum_kwargs"]
+    thresholds = thresholds_from_curriculum(settings)
+    assert isinstance(thresholds, WalkThresholds)
+    screen = CruiseScreen(stage["env_kwargs"]["command_config"], thresholds, 0.01, 1000)
+    callback, source = _plateau_callback(settings, stage="locomote")
+    source.evaluations_cruise = []
+    row = {
+        "desired_speed": 0.635,
+        "actual_speed": 0.635,
+        "actual_yaw_rate": 0.0,
+        "desired_heading": 0.0,
+        "actual_heading": 0.0,
+        "tracking_error_v": 0.0,
+        "tracking_error_yaw": 0.0,
+        "tracking_error_heading": 0.0,
+        "tracking_error_requested_speed": 0.0,
+    }
+
+    def run(tracked, survived):
+        screen.reset()
+        # Only the first and last sample are needed. The first is inside the tracking allowance.
+        for i in range(26):
+            screen.step(0, 1, row, False)
+            last = {**row, "tracking_error_v": float(i >= tracked), "TimeLimit.truncated": i < survived}
+            screen.step(0, 1000, last, True)
+        source.evaluations_cruise.append(screen.metrics())
+        source.evaluations_results.append([6800.0] * 4 + [2200.0] * 26)
+        source.evaluations_length.append([1000] * 30)
+        source.evaluations_unsupported_duties.append([0.0] * 30)
+        callback.num_timesteps += 100_000
+        assert callback._on_step()
+        return [w["source"] for w in getattr(callback, "progress_warnings", [])]
+
+    assert run(26, 26) == []
+    assert run(10, 26) == ["cruise_tracking_lcb"]
+    assert run(10, 26) == ["cruise_tracking_lcb"]  # no duplicate
+    assert run(26, 20) == ["cruise_tracking_lcb", "cruise_survival_lcb"]
+    assert callback.gate_progress_row()["cruise_survival_lcb"] == pytest.approx(binomial_lcb(20, 26))
+    assert callback.gate_progress_row()["cruise_tracking_fraction_after_settle"] == 1
+    assert run(10, 26)[-1] == "cruise_tracking_lcb"  # rearmed
+    assert "diagnostics/eval_gate_met" not in [call.args[0] for call in callback.logger.record.call_args_list]
+
+    # A panel already struggling at the first evaluation has no downward
+    # crossing. Give it one plateau window before warning, then stay quiet.
+    callback, source = _plateau_callback(settings, stage="locomote", plateau_window=3)
+    source.evaluations_cruise = []
+    assert run(10, 20) == []
+    assert run(10, 20) == []
+    assert run(10, 20) == ["cruise_survival_lcb", "cruise_tracking_lcb"]
+    assert run(10, 20) == ["cruise_survival_lcb", "cruise_tracking_lcb"]
+
+
+def test_cruise_startup_warning_counts_only_measured_evaluations_after_a_resume(tmp_path):
+    from environments.shared.config import load_stage_config
+
+    settings = load_stage_config(TYRANNOSAURUS_REX, "locomote")["curriculum_kwargs"]
+    callback, _ = _plateau_callback(settings, stage="locomote", plateau_window=3)
+    prior = tmp_path / "gate_progress.npz"
+    np.savez(prior, timesteps=[25_000, 50_000, 75_000, 100_000], mean_reward=[2500.0] * 4)
+    assert callback.seed_prior_gate_progress(prior) == 4
+    for i in range(1, 5):
+        callback.num_timesteps += 25_000
+        callback._record_gate_progress(cruise_episodes=26, cruise_survival_lcb=0.95, cruise_tracking_lcb=0.1)
+        callback._warn_cruise()
+        warnings = getattr(callback, "progress_warnings", [])
+        assert [w["source"] for w in warnings] == ([] if i < 3 else ["cruise_tracking_lcb"])
+    _, history = callback.gate_progress_series("cruise_tracking_lcb")
+    assert np.isnan(history[:4]).all() and history[4:] == [0.1] * 4

@@ -46,6 +46,25 @@ def _safe_mean(vals: list) -> float:
     return float("nan")
 
 
+def with_terminal_reward(info: dict[str, Any]) -> dict[str, Any]:
+    """Include the fall penalty in the raw component ledger without changing step info.
+
+    BaseDinoEnv adds this amount after the species' reward. Use the raw
+    total (before VecNormalize or timeout bootstrapping) and every component,
+    even ones the charts don't display. A timeout alone costs nothing.
+    """
+    if "reward_total" not in info or "reward_termination" in info:
+        return info
+    if "termination_reason" not in info and "is_success" not in info:
+        return info
+    penalty = 0.0
+    if "termination_reason" in info and not info.get("is_success") and not info.get("TimeLimit.truncated"):
+        penalty = float(info["reward_total"]) - math.fsum(
+            float(value) for key, value in info.items() if key.startswith("reward_") and key != "reward_total"
+        )
+    return {**info, "reward_termination": penalty}
+
+
 def _global_grad_norm(parameters) -> float | None:
     """Global L2 norm over the ``.grad`` tensors of *parameters*.
 
@@ -72,7 +91,11 @@ class DiagnosticsCallback(_BaseCallback):
     """Logs per-component reward breakdowns and training diagnostics to TensorBoard.
 
     Tracked metrics (under ``diagnostics/`` in TensorBoard):
-      - Per-component rewards: reward_forward, reward_alive, reward_energy, etc.
+      - Per-step reward contributions: reward_forward, reward_alive, reward_energy, etc.
+        A component that switches off for some commands contributes zero
+        for those steps. Sensor means still use only measured samples.
+        reward_termination is the residual on an unsuccessful terminal step
+        after subtracting every reward term from the environment's raw total.
       - Environment state: forward_vel, pelvis_height, tilt_angle
       - Observation statistics: mean, std, max absolute value (PPO)
       - Action statistics: mean, std, abs_max, and saturation fraction
@@ -173,6 +196,7 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_stance_cop_band",
         "reward_support_geom_coverage",  # Compsognathus hold shaping
         "reward_home_pose",  # Compsognathus
+        "reward_termination",
         "reward_total",
         # Not reward_tracking, the live command's tracking term (decision D-D60): it is one of the
         # COMMAND_TRACKING_KEYS below, recorded only by a run whose env emits it, so a command-free stage's
@@ -244,6 +268,7 @@ class DiagnosticsCallback(_BaseCallback):
         self.action_saturation_threshold = action_saturation_threshold
         self._log_dir = Path(log_dir) if log_dir is not None else None
         self._step_infos = {k: [] for k in self.REWARD_KEYS + self.INFO_KEYS}
+        self._rollout_samples = 0
         self._step_actions: list = []
         self._rollout_terminations: Counter = Counter()
         self._history_timesteps: list[int] = []
@@ -283,7 +308,10 @@ class DiagnosticsCallback(_BaseCallback):
 
     def _on_step(self) -> bool:
         for info in self.locals.get("infos", []):
-            stance_info = dict(info)
+            self._rollout_samples += 1
+            stance_info = dict(with_terminal_reward(info))
+            if "reward_total" in info:
+                stance_info.setdefault("reward_termination", 0.0)
             if has_stance_diagnostics(info):
                 for key, value in derive_stance_info(info).items():
                     stance_info.setdefault(key, value)
@@ -308,25 +336,45 @@ class DiagnosticsCallback(_BaseCallback):
         return True
 
     def _on_rollout_end(self) -> None:
+        # Log and save the same per-step contributions. In a stand/cruise
+        # mixture an optional term can be present for only a few env steps.
+        # A previously active term also contributes zero on an all-cruise
+        # rollout. A component never seen in this stage stays unmeasured.
+        means = {}
         for key, values in self._step_infos.items():
-            if values:
-                self.logger.record(f"diagnostics/{key}", _sanitize(float(_np.mean(values))))
+            history = self._history_rewards.get(key)
+            if (
+                history is not None
+                and key != "reward_total"
+                and self._rollout_samples
+                and (values or (history and math.isfinite(history[-1])))
+            ):
+                means[key] = float(_np.sum(values)) / self._rollout_samples
+            else:
+                means[key] = _safe_mean(values)
+            if values or math.isfinite(means[key]):
+                self.logger.record(f"diagnostics/{key}", _sanitize(means[key]))
         for key, values in self._step_command.items():
+            # Unlike a tracking error, the reward is an additive contribution
+            # and has the same denominator as the raw total.
+            means[key] = (
+                float(_np.sum(values)) / self._rollout_samples
+                if key == "reward_tracking" and values and self._rollout_samples
+                else _safe_mean(values)
+            )
             if values:
                 self._command_tracking_seen = True
-                self.logger.record(f"diagnostics/{key}", _sanitize(float(_np.mean(values))))
+                self.logger.record(f"diagnostics/{key}", _sanitize(means[key]))
 
         has_info = any(self._step_infos[k] for k in self.INFO_KEYS)
         if has_info:
             self._history_timesteps.append(self.num_timesteps)
             for key in self.INFO_KEYS:
-                vals = self._step_infos[key]
-                self._history[key].append(_safe_mean(vals))
+                self._history[key].append(means[key])
             for key in self.REWARD_KEYS:
-                vals = self._step_infos[key]
-                self._history_rewards[key].append(_safe_mean(vals))
+                self._history_rewards[key].append(means[key])
             for key in self.COMMAND_TRACKING_KEYS:
-                self._history_command[key].append(_safe_mean(self._step_command[key]))
+                self._history_command[key].append(means[key])
             # Track heading alignment std to distinguish spinning from stable heading
             heading_vals = self._step_infos.get("heading_alignment", [])
             self._history_heading_std.append(float(_np.std(heading_vals)) if len(heading_vals) > 1 else float("nan"))
@@ -336,6 +384,7 @@ class DiagnosticsCallback(_BaseCallback):
                 self._history_rollout_falls.append(int(sum(self._rollout_terminations.values())))
 
         self._step_infos = {k: [] for k in self.REWARD_KEYS + self.INFO_KEYS}
+        self._rollout_samples = 0
         self._step_command = {k: [] for k in self.COMMAND_TRACKING_KEYS}
         if self.record_rollout_counts and getattr(self, "logger", None) is not None:
             # TensorBoard only: SB3's logger prints every recorded key at each dump.

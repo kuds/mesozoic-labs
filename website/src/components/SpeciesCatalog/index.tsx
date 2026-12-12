@@ -88,6 +88,17 @@ function formatCommandTrackingGate(gate: AdvancementGate): string {
       `a cruise episode succeeds when it reaches the horizon, settles its initial heading within 1 s + |error| / yaw_rate_max + the stage's tracking window ([commands] tracking_window_s, decision D-D64) and holds it 1 s, stays in tolerance on ≥ ${formatPercent(bar(command.minCruiseTrackingFraction, 'min_cruise_tracking_fraction'))} of its steps after the settle (its velocity and yaw-rate errors read on that window's means), makes ≥ ${bar(command.minCruiseSpeedRatio, 'min_cruise_speed_ratio').toLocaleString()} × the commanded speed along the heading after 2 s and passes the gait clause`,
       `stand episodes (an exactly zero command) over ≥ ${bar(command.minStandEpisodes, 'min_stand_episodes').toLocaleString()}: ≥ ${formatPercent(bar(command.minStandSuccessFraction, 'min_stand_success_fraction'))} hold the stop (it settles, and holds on ≥ ${formatPercent(bar(command.minStandHoldFraction, 'min_stand_hold_fraction'))} of the steps after 1 s) and ≤ ${bar(command.maxStandFalls, 'max_stand_falls').toLocaleString()} fall`,
     ];
+    if (command.maxStandDisplacementM !== null) {
+      criteria.push(`stand displacement after 1 s ≤ ${command.maxStandDisplacementM.toLocaleString()} m`);
+    }
+    if (command.minStandAllLimbSupportFraction !== null) {
+      criteria.push(
+        `all feet supporting after 1 s on ≥ ${formatPercent(command.minStandAllLimbSupportFraction)} of stand steps`,
+      );
+    }
+    if (command.maxStandTouchdownRate !== null) {
+      criteria.push(`stand touchdowns after 1 s ≤ ${command.maxStandTouchdownRate.toLocaleString()} per foot per second`);
+    }
   }
   const bars = command.gaitCriteria.map(
     ({key, bar: value}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${value.toLocaleString()}`,

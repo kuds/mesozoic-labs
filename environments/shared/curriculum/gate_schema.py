@@ -678,6 +678,24 @@ def _describe(stage: int | str) -> str:
     return f"stage {stage}"
 
 
+def positive_gate_count(value: Any) -> int | None:
+    """Read an integral count consistently from a recipe, an evaluation or a saved report."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value < 1 or (isinstance(value, float) and not value.is_integer()):
+        return None
+    return int(value)
+
+
+def validate_advancement_counts(stage: int | str, thresholds: Mapping[str, Any]) -> None:
+    """A failed evaluation resets its streak to zero, so a zero requirement would advance even on failure."""
+    for key in ("required_consecutive", "min_eval_episodes"):
+        if key in thresholds and positive_gate_count(thresholds[key]) is None:
+            raise GateSchemaError(
+                f"{_describe(stage)}: {key} must be a whole number of at least 1, got {thresholds[key]!r}"
+            )
+
+
 def declared_certification_seeds(curriculum: Mapping[str, Any], *, stage: int | str = "?") -> int:
     """The ``certification_seeds`` a ``[curriculum]`` block declares, default 1 (decision D-B9).
 
@@ -839,6 +857,8 @@ def validate_gate_config(
             "open on the SB3 path (StageThreshold defaults to min_avg_reward = "
             '-inf); declare gate_kind = "none/v1" for a non-advancing pilot instead.'
         )
+
+    validate_advancement_counts(stage, curriculum_kwargs)
 
     if declared_kind in FLOOR_TRUTH_STANCE_GATE_KINDS:
         # A fraction bar outside its range, or a window hop bar below its floor, is a typo, not a strict gate:

@@ -314,7 +314,8 @@ The string key `profile` selects the rules:
   requested heading after 2 s, and passes the gait clause below. A stand
   episode succeeds when it reaches the horizon, settles its stop and holds
   the stop criterion (speed and yaw rate within the stop tolerances) for
-  `min_stand_hold_fraction` of its steps after 1 s. A family with fewer
+  `min_stand_hold_fraction` of its steps after 1 s. It must also clear
+  each optional stand criterion the stage declares. A family with fewer
   episodes than its minimum fails the gate, and so does an episode whose
   command changes mid-episode.
 - **`follow`**, the follow nodes': the behavior certificate's statistics
@@ -345,6 +346,9 @@ under a provisional bar is judged again, not retrained, when the bar moves.
 | `min_stand_hold_fraction` | 0.60 | A stand episode's in-tolerance (stop criterion) fraction after 1 s; at 0.60 a stand may move for 40% of those steps, so the pilot is to freeze it near 1 |
 | `min_stand_success_fraction` | 0.60 | Fraction of stand episodes that succeed |
 | `max_stand_falls` | 0 | Stand episodes that may end before the horizon |
+| `max_stand_displacement_m` | Optional | Net horizontal displacement of the root from 1 s to the end of the stand, in metres |
+| `min_stand_all_limb_support_fraction` | Optional | Fraction of steps after 1 s with all feet supported by the floor |
+| `max_stand_touchdown_rate` | Optional | Debounced touchdowns per limb per second after 1 s |
 
 | Follow key | Starting value | Meaning |
 |---|---|---|
@@ -365,8 +369,7 @@ The **gait clause** is required in both profiles, so an episode that tracks
 the command is also judged on its footfalls, not on the pelvis alone. The
 panel records every episode's floor contacts, and from 1 s on reduces them
 to alternation, simultaneous touchdowns, hop flight, lead swaps, limb duty
-and foot-on-foot and phantom support (stand episodes are not judged on
-gait). A lead swap counts only once the feet's fore-aft offset has passed
+and foot-on-foot and phantom support. A lead swap counts only once the feet's fore-aft offset has passed
 3% of the leg length, so a two-footed hop with its feet side by side reads
 no lead swaps even when its feet land more than 20 ms apart (which reads as
 alternating footfalls). `gait_limbs` names the animal and the bars it must
@@ -400,9 +403,9 @@ optional `min_lead_swaps_per_stride`, which every quadruped locomote stage decla
 refuses it only while each pair's feet stay side by side within the 3%
 band; a bound whose pair feet swing their lead past the band reads about
 two lead swaps a stride and clears every quadruped bar, that one included,
-so the bar narrows the gap and does not close it. The stand family's gait is
-not judged, so stepping in place within the stop tolerances passes it; the
-stand episodes' recorded alternation and touchdown rate show it. Each
+so the bar narrows the gap and does not close it. Stand episodes use only
+their own criteria. Without the optional support and touchdown checks,
+stepping in place can satisfy the stop tolerances. Each
 episode record carries the left/right phase (about 0.5 on a walk, near 0 or
 1 on a hop) and the stance-foot slip speed for review, and a report-only
 `longest_stop_s`, the longest stretch after 2 s at under a quarter of the

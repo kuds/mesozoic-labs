@@ -136,14 +136,16 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: (switch, off value, the kwargs the switch makes inert).  Off, they change
     #: no reward, info key, trajectory or reset draw, so a stage that leaves
     #: them off keeps its task_sha256 (task_fingerprint.inert_opt_in_env_kwargs,
-    #: the T-Rex's lateral-lean pattern).  The hold stage turns all four on:
-    #: the first three by the maintainer's decision of 2026-11-06, the neck
-    #: home pose with the life-size plant (physics r5, the maintainer's
-    #: decision of 2026-11-08); the locomote stage and the behaviors leave all four
-    #: off.
+    #: the T-Rex's lateral-lean pattern). Hold and Locomote's stand block
+    #: enable the posture and contact terms. The settle override is inert if either the impact
+    #: weight is off or its own threshold is unset. This also preserves the
+    #: historical single-threshold task when replaying an older config.
+    _SETTLE_IMPACT_SETTINGS = ("floor_impact_settle_threshold_bw", "floor_impact_settle_steps")
     OPT_IN_TASK_KWARGS = (
+        ("tracking_progress_fraction", 0.0, ("tracking_progress_fraction",)),
         ("tail_home_pose_weight", 0.0, ("tail_home_pose_weight", "tail_home_pose_tolerance")),
-        ("floor_impact_weight", 0.0, ("floor_impact_weight", "floor_impact_threshold_bw")),
+        ("floor_impact_weight", 0.0, ("floor_impact_weight", "floor_impact_threshold_bw", *_SETTLE_IMPACT_SETTINGS)),
+        ("floor_impact_settle_threshold_bw", None, _SETTLE_IMPACT_SETTINGS),
         ("airborne_substep_weight", 0.0, ("airborne_substep_weight",)),
         ("neck_home_pose_weight", 0.0, ("neck_home_pose_weight", "neck_home_pose_tolerance")),
     )
@@ -260,6 +262,11 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         perturbation_direction: str = "uniform_horizontal",
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
+        # An optional lower threshold between the reset transient and the
+        # end of settling. The default leaves the single threshold intact.
+        floor_impact_settle_threshold_bw: float | None = None,
+        floor_impact_settle_steps: int = 100,
+        tracking_progress_fraction: float = 0.0,
     ):
         model_path = str(self.MODEL_PATH)
 
@@ -293,6 +300,12 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         self.neck_home_pose_tolerance = neck_home_pose_tolerance
         self.floor_impact_weight = floor_impact_weight
         self.floor_impact_threshold_bw = floor_impact_threshold_bw
+        if floor_impact_settle_threshold_bw is not None:
+            floor_impact_settle_threshold_bw = self._reward_scalar(
+                floor_impact_settle_threshold_bw, "floor_impact_settle_threshold_bw"
+            )
+        self.floor_impact_settle_threshold_bw = floor_impact_settle_threshold_bw
+        self.floor_impact_settle_steps = floor_impact_settle_steps
         self.airborne_substep_weight = airborne_substep_weight
 
         if not 0.0 <= self.tail_home_pose_weight < np.inf:
@@ -307,6 +320,17 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             raise ValueError("floor_impact_weight must be finite and non-negative")
         if not 0.0 < self.floor_impact_threshold_bw < np.inf:
             raise ValueError("floor_impact_threshold_bw must be a positive, finite multiple of body weight")
+        if (
+            floor_impact_settle_threshold_bw is not None
+            and not 0.0 < floor_impact_settle_threshold_bw <= floor_impact_threshold_bw
+        ):
+            raise ValueError("floor_impact_settle_threshold_bw must be positive and at most floor_impact_threshold_bw")
+        if (
+            isinstance(floor_impact_settle_steps, bool)
+            or not isinstance(floor_impact_settle_steps, int)
+            or floor_impact_settle_steps <= 0
+        ):
+            raise ValueError("floor_impact_settle_steps must be a positive integer")
         if not 0.0 <= self.airborne_substep_weight < np.inf:
             raise ValueError("airborne_substep_weight must be finite and non-negative")
         if self.foot_contact_saturation_force <= 0.0:
@@ -372,6 +396,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             perturbation_direction=perturbation_direction,
             command_mode=command_mode,
             command_config=command_config,
+            tracking_progress_fraction=tracking_progress_fraction,
         )
 
         # Leg-pose target for the leg_home_pose term: the named home keyframe,
@@ -413,6 +438,11 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # what the statue holds so the statue keeps full quality.
         self._neck_home_qpos_indices = self._joint_qpos_indices(self._NECK_HOME_JOINTS)
         self._neck_home_qpos = np.asarray(self._NECK_SETTLED_QPOS, dtype=np.float64)
+        # Match gait.stance_metrics.spawn_grace_steps without importing the
+        # evaluation package into the environment. The gate test pins parity.
+        self._impact_grace_steps = max(1, round(0.10 / self.dt))
+        if floor_impact_settle_threshold_bw is not None and floor_impact_settle_steps <= self._impact_grace_steps:
+            raise ValueError("floor_impact_settle_steps must extend past the 0.10 s reset grace")
         # The animal's weight in N, for the floor-impact term: the pelvis
         # subtree is the whole animal, so this is the 15.0 kg x 9.81 =
         # 147.15 N (physics r5; r4 13.5 kg, 132.4 N) the floor-truth library
@@ -790,7 +820,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # IS the floor force under that foot, and nothing but the feet touches
         # the floor while the animal stands, so the summed touch is the
         # animal's floor force.  The impact term prices the step's PEAK above
-        # floor_impact_threshold_bw body weights, the excess capped at
+        # its active threshold in body weights, the excess capped at
         # _FLOOR_IMPACT_EXCESS_CAP_BW; the airborne term the share of the
         # step's substeps on which every foot is unloaded.  Both run over the
         # whole episode, settle included, where the support terms' step-level
@@ -803,9 +833,15 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             foot_force_block = self._substep_foot_force_block()
             if self.floor_impact_weight > 0.0:
                 peak_foot_force_bw = float(foot_force_block.sum(axis=1).max()) / self._body_weight_n
-                impact_excess = min(
-                    max(0.0, peak_foot_force_bw - self.floor_impact_threshold_bw), self._FLOOR_IMPACT_EXCESS_CAP_BW
-                )
+                # The base step increments the count before scoring. The gate
+                # measures zero-based steps [spawn_grace, settle_steps).
+                threshold = self.floor_impact_threshold_bw
+                if (
+                    self.floor_impact_settle_threshold_bw is not None
+                    and self._impact_grace_steps < self._step_count <= self.floor_impact_settle_steps
+                ):
+                    threshold = self.floor_impact_settle_threshold_bw
+                impact_excess = min(max(0.0, peak_foot_force_bw - threshold), self._FLOOR_IMPACT_EXCESS_CAP_BW)
                 reward_floor_impact = -self.floor_impact_weight * impact_excess
                 info["peak_foot_force_bw"] = peak_foot_force_bw
                 info["reward_floor_impact"] = reward_floor_impact

@@ -149,13 +149,13 @@ floor_impact_threshold_bw = 3.0                # r5 (the life-size plant): the s
                                                # (10000-12999, steps 0-29; 2 over 2.5, none over 2.75); after step 10
                                                # it stays under 1.18. So r4's 2.5 would charge the statue, and 3.0
                                                # (the env default; 17% over the 3000-seed worst) keeps it at 0. The
-                                               # noisy start's floor force rings far higher than r4's: the sigma-0.10
-                                               # start crosses 3.0 on 285 of 39047 steps (every episode, worst 4.86 BW,
-                                               # 0.001/step), sigma 0.07 on 26 of 40 episodes (worst 4.46). r4 (2.5):
-                                               # the statue's largest peak on 120 seeds was 2.02 BW and the sigma-0.07
-                                               # start reached 2.75 on 1 of 120 episodes. The Compsognathus's 2.5; the
-                                               # T-Rex's 1.4 sits under its own statue's settle bar, which on this
-                                               # plant the reset pop already crosses.
+                                               # old single threshold, however, missed settling impacts of 2-3 BW.
+floor_impact_settle_threshold_bw = 2.0         # Match max_settle_peak_floor_force_bw for steps 10-99.
+floor_impact_settle_steps = 100                # Match settle_steps. Keep the 3 BW threshold during the 0.10 s
+                                               # reset transient and from step 100 onward. The same linear slope
+                                               # and cap apply in both windows. At 2.2 BW during settling, the
+                                               # charge is 0.10. The reward reads summed foot touch. Certification
+                                               # independently checks actual floor contacts on every substep.
 neck_home_pose_weight = 0.25                   # The neck and head carriage term of the life-size plant (physics r5, the
                                                # maintainer's decision of 2026-11-08), the tail term's shape and size:
                                                # neck_pitch, neck_yaw and head_pitch around the statue's settled carriage
@@ -375,8 +375,8 @@ timesteps = 11000000
 # 0.05, every failure max_settle_peak_floor_force_bw (settle peak median 2.11,
 # worst 2.59 BW; r3 1.89): the life-size foot's floor force rings under
 # command noise (the noisy start crosses 3 BW; floor_impact_threshold_bw), so
-# a hold that jitters like that is refused on a peak its reward, priced
-# from 3.0 BW, does not shape. The foot bars stay mid-gap (duty 0.621 and
+# a hold that jittered like that could be refused for a peak below its
+# old 3.0 BW reward threshold. The foot bars stay mid-gap (duty 0.621 and
 # coverage 0.873 at 0.05). Kept at 2.0 by the maintainer's decision of
 # 2026-11-09, as a settle-window chatter screen: it admits white command noise
 # up to sigma 0.02-0.03 (0/40 and 1/40 over), more than T. rex holds that

@@ -221,8 +221,43 @@ for the line it prints, the latest row's signed per-foot centre of
 pressure. The posture-trend advisory reads the same fractions and the
 signed per-foot centre-of-pressure series.
 
+On live command stages, `cruise_episodes` and `stand_episodes` count the
+actual episode families. Each family also gets `mean_reward`,
+`full_horizon_fraction` and `tracking_fraction` with the same prefix.
+The tracking fraction averages each episode's fraction of steps in
+tolerance, including starts and falls. Certification has its own settling
+and gait rules. A family absent from the panel has no measured rates.
+
+Three advisory flags (`cruise_mean_reward_drop`,
+`cruise_full_horizon_fraction_drop`, `cruise_tracking_fraction_drop`)
+track sustained declines independently. Each compares the latest
+`collapse_patience` evaluations to the best earlier median over
+`collapse_smoothing_window` evaluations after warmup. Every recent
+value must fall below `(1 - collapse_drop_fraction) × peak`, the peak
+must be positive and the total evaluation count must reach
+`collapse_min_evals`. An absent measurement breaks the streak.
+The first alert in a streak appears in the training log and
+`progress.json` warnings. Read current values and flags under
+`evaluation.cruise` and `evaluation.stand` in that file or as
+`diagnostics/eval_<key>` in TensorBoard. The pooled automatic stopping
+rule and checkpoint rankings remain unchanged.
+
+On the walk profile, the deterministic cruise episodes also have their own
+screen. It reuses the gate's post-settle timing and tolerances. A tracking
+LCB below `min_cruise_success_lcb` rules out enough complete successes on
+these episodes even before checking gait, acquisition and speed ratio.
+Once there are at least `min_cruise_episodes`, the callback warns on a
+downward crossing of that bar or `min_cruise_survival_lcb`, and once for
+a series that starts below a bar for the first measured plateau window
+(default five evaluations). Earlier unmeasured rows on resume do not
+count. The warnings go to `progress.json`. The screen never stops training
+or certifies the policy.
+
 | Keys | Meaning |
 |---|---|
+| `cruise_episodes`, `cruise_survivors`, `cruise_survival_lcb` | Cruise trials, time-limit finishes and the one-sided 95% lower bound on their fraction |
+| `cruise_tracking_measured`, `cruise_tracking_fraction_after_settle` | Episodes with post-settle samples and the mean of those episodes' fractions in tolerance |
+| `cruise_tracking_lcb` | One-sided 95% lower bound on the proportion meeting `min_cruise_tracking_fraction` among all cruise trials. Early falls with no samples count against it |
 | `timesteps` | The training step of each evaluation |
 | `full_horizon_fraction`, `duty_episodes`, `unsupported_duty`, `unsupported_duty_ucb`, `bilateral_support_duty`, `mean_reward` | The hold panel's gate quantities, as `curriculum/stance_gate.py` reduces them |
 | `action_dc_rms`, `action_ac_rms`, `action_delta`, `action_jerk`, `action_freq_hz`; `action_dc_per_actuator`, `action_ac_rms_per_actuator` | The deterministic action's static offset from the home control and its tremor, over the post-settle window, as scalars and as (evaluations, actuators) matrices |
@@ -949,15 +984,28 @@ rollout, over the episodes that ended in it: `rollout_balance/episodes`,
 `falls`, `com_fore_aft_mean_m`, `com_fore_aft_last_falls_m` and
 `force_limited_fraction_falls`.
 
-A fall here is any episode that did not reach the time limit (`cause` not
-`truncated`). On a hold stage no termination is a success. On a task stage
-the env also terminates on success (the Allosaurus locomote stage's `course_complete`;
-before decision D-D59 removed the hunt stages, also `bite_success`,
-`strike_success`, `food_reached`, `target_reached` and `snap_success`), and
-those episodes count as falls in the ledger's summaries (`rollout_balance/falls`,
-`training_rollouts.falls`, `fall_fraction`, `falls_total` and the `_falls`
-means) and in `rollout_falls` below; the ledger's `cause` column and
-`rollout_term_count_<reason>` name them.
+The rollout balance ledger counts every termination before timeout as a
+fall. Read its `cause` column or `rollout_term_count_<reason>` to distinguish
+early successes in historical runs. With live Allosaurus commands,
+`course_complete` marks the first supported crossing and the episode
+continues. A subsequent fall cancels episode success. The event count
+still records the crossing. Use the command panel to assess cruise tracking,
+since a correctly paced slow cruise can finish short of the course line.
+
+Each rollout reward contribution in `diagnostics.npz` and TensorBoard uses
+the full step count. For example, a neck reward of 0.25 paid on 15% of steps
+contributes 0.0375 per step. A term absent for an entire rollout after it
+was active contributes zero. Never-observed terms remain NaN, and sensor
+means use only observations. On an unsuccessful termination,
+`reward_termination` records the residual between the raw environment
+reward and all reported components, normally the fall penalty. This is
+an accounting change. The learner receives the same rewards. A resumed
+run retains older rows with their original averaging convention.
+
+Reward charts use the stage's declared weights, including stop overrides.
+When a weight is implicit, a finite nonzero recording makes the component
+visible. For example, Allosaurus pays a fixed posture reward and inherits
+its Hold alive bonus from the environment constructor.
 
 `diagnostics.npz` gains the counts behind its termination fractions:
 `rollout_episodes` (episodes that ended in each rollout) and
@@ -1308,8 +1356,11 @@ multiple of 0.125, from 0.5 below it to 1.0 above it in steps of 0.25, then
 one value 0.125 above the largest first-pass value at which every episode
 stood (none when no value or the largest value stood every episode). A
 `--log-std` grid is rolled as given. Every noisy setting rolls seeds
-3042-3081 in three noise streams to the locomote stage's episode length (`--seeds`,
-`--streams`, `--horizon`). Actions are `clip(mean + std z)` from the
+12042-12081 in three noise streams to the locomote stage's episode length (`--seeds`,
+`--streams`, `--horizon`). This keeps calibration separate from handoff
+selection and certification. Use `--seed 3042` only to reproduce an older
+scan, since those resets overlap the certification panel.
+Actions are `clip(mean + std z)` from the
 policy's own distribution, with `z` from
 `numpy.random.default_rng(SeedSequence([seed, 20261126, stream]))`, the same
 draws for every setting.
@@ -1338,8 +1389,8 @@ stand"), with the next value up and how it stood.
 `below_first_failure_log_std` is the largest value with every smaller grid
 value standing too; it differs only when a smaller value fell
 (`failing_below`). The printed recommendation line states those
-measurements, the two reference rows and, for a shortened panel, how it was
-shortened, and nothing else. The JSON also records the inputs and their
+measurements, the two reference rows and any change to the default panel.
+The JSON also records the inputs and their
 sha256 (checked unchanged after the scan), the parent's per-actuator
 `log_std`, the policy's classes, the warm start's commands (`command`: the
 mode, the ramp step and fraction, the commanded speeds, the stop probability

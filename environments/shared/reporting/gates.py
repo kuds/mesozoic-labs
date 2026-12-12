@@ -90,6 +90,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import STAGE_CONFIG_FILENAME
+from ..curriculum.gate_schema import positive_gate_count
 from ..curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from ..file_io import read_json_object
 
@@ -114,6 +115,10 @@ def evaluate_recorded_gate(
     D-D59) is always ``None``: no reader evaluates the criterion it was
     judged on, and judging it on the thresholds it has left would prove a
     pass of a gate nobody declared.
+
+    A ``hold_quality/v1`` evaluation must record how many full-horizon
+    episodes supplied the duty bound. The total episode count includes
+    falls and episodes with no measurable duty.
 
     A ``hold_quality/v2`` history is read from each evaluation's
     ``stance_clean_count`` / ``n_stance_samples`` through the exact binomial
@@ -143,20 +148,20 @@ def evaluate_recorded_gate(
     if retired_gate_declarations(curriculum):
         return None
     gate_kind = curriculum.get("gate_kind")
+    if gate_kind == STANCE_GATE_KIND:
+        return _recorded_stance_gate(curriculum, evaluations)
     if gate_kind == STANCE_GATE_V2_KIND:
         return _recorded_stance_v2_gate(curriculum, evaluations)
     if gate_kind in {STANCE_HEADING_GATE_KIND, COMMAND_TRACKING_GATE_KIND, RECOVERY_GATE_KIND, "none/v1"}:
         return None
-    if gate_kind is not None and gate_kind not in ("reward_and_length/v1", STANCE_GATE_KIND):
+    if gate_kind is not None and gate_kind != "reward_and_length/v1":
         return None
     criteria: list[tuple[str, float]] = []
     ceilings: list[tuple[str, float]] = []
     for cfg_key, metric_key in (
         ("min_avg_reward", "mean_reward"),
         ("min_avg_episode_length", "mean_episode_length"),
-        # hold_quality/v1. Without these a hold-gated stage would be reported
-        # as gated on its reward RAIL alone -- which is the claim that gate exists
-        # to refute, since the statue clears the rail by 68%.
+        # Older histories without a declared gate kind can carry duty criteria.
         ("min_full_horizon_fraction", "full_horizon_fraction"),
     ):
         if curriculum.get(cfg_key) is not None:
@@ -220,6 +225,63 @@ def evaluate_recorded_gate(
         if consecutive >= required_consecutive:
             return True
 
+    return None if incomplete else False
+
+
+def _recorded_stance_gate(curriculum: Mapping[str, Any], evaluations: list[dict[str, Any]]) -> bool | None:
+    """Replay the in-training screen on the manager's recorded panel summaries."""
+    from dataclasses import fields
+
+    from environments.shared.curriculum.gate_schema import finite_gate_metric
+    from environments.shared.curriculum.stance_gate import StanceGateThresholds, StancePanel, evaluate_stance_gate
+
+    if not evaluations:
+        return None
+    for field in fields(StanceGateThresholds):
+        if field.name in curriculum:
+            value = curriculum[field.name]
+            if isinstance(value, bool) or finite_gate_metric(value) is None:
+                return None
+    for key in ("min_eval_episodes", "required_consecutive"):
+        if key in curriculum and positive_gate_count(curriculum[key]) is None:
+            return None
+    # Replay the manager's defaults for stages that predate an explicit
+    # evaluation count. The post-training report has its own panel size.
+    try:
+        thresholds = StanceGateThresholds.from_curriculum(
+            {"min_eval_episodes": DEFAULT_MIN_EVAL_EPISODES, **curriculum}
+        )
+    except (KeyError, ValueError, TypeError):
+        return None
+
+    consecutive = 0
+    incomplete = False
+    for evaluation in evaluations:
+        values = [evaluation.get(field.name) for field in fields(StancePanel)]
+        if any(value is None for value in values):
+            incomplete = True
+            consecutive = 0
+            continue
+        if any(isinstance(value, bool) or finite_gate_metric(value) is None for value in values):
+            consecutive = 0
+            continue
+        n = positive_gate_count(evaluation["n_episodes"])
+        measured = positive_gate_count(evaluation["n_duty_episodes"])
+        if n is None or measured is None or measured > n:
+            consecutive = 0
+            continue
+        panel = StancePanel(
+            n_episodes=n,
+            n_duty_episodes=measured,
+            mean_reward=float(evaluation["mean_reward"]),
+            full_horizon_fraction=float(evaluation["full_horizon_fraction"]),
+            mean_unsupported_duty=float(evaluation["mean_unsupported_duty"]),
+            unsupported_duty_ucb=float(evaluation["unsupported_duty_ucb"]),
+        )
+        passed, _ = evaluate_stance_gate(panel, thresholds)
+        consecutive = consecutive + 1 if passed else 0
+        if consecutive >= thresholds.required_consecutive:
+            return True
     return None if incomplete else False
 
 
@@ -301,19 +363,6 @@ def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
     return None
 
 
-def _positive_int_horizon(value: Any) -> int | None:
-    """Return a finite positive integral step count from *value*, or ``None``."""
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(float(value))
-        or int(value) != value
-        or int(value) < 1
-    ):
-        return None
-    return int(value)
-
-
 def _renamed_scored_kind(scored: object, declared: str) -> "str | None":
     """The renamed-kind refusal when *scored* is a gate kind renamed to *declared*, else None.
 
@@ -340,13 +389,15 @@ def _stance_stage_gate(
     reward rail; re-implementing any of them here would recreate exactly the
     divergence this module was written to end.
     """
+    from environments.shared.reporting.stance_report import probe_stem
+
     if stance_report is None:
         return False, [
             f"stage {stage} declares {gate_kind} but no hold panel was measured, so its "
-            "duty criteria are unproven. The gate does not fall back to the reward rail: "
-            "the zero-action statue clears that rail by 68%, which is what this gate kind "
-            "exists to reject."
+            "duty criteria are unproven. Reward alone cannot establish support."
         ]
+    if probe := probe_stem(stance_report):
+        return False, [f"stage {stage} hold report is a probe ({probe}), which never certifies"]
     reported_kind = stance_report.get("gate_kind")
     if reported_kind != gate_kind:
         renamed = _renamed_scored_kind(reported_kind, gate_kind)
@@ -358,6 +409,10 @@ def _stance_stage_gate(
             f"stage {stage} declares {gate_kind} but the hold report scored "
             f"{reported_kind!r}; a verdict for a different gate cannot certify this one"
         ]
+    # Older reports carry just the declared kind. A report that identifies
+    # the scorer separately must agree with the gate it claims to certify.
+    if stance_report.get("scored_gate_kind", gate_kind) != gate_kind:
+        return False, [f"stage {stage} hold report was scored by a different gate"]
     passed = stance_report.get("passed")
     if not isinstance(passed, bool):
         return False, [
@@ -749,7 +804,7 @@ def _stance_report_stage_refusals(
             refusals.append(f"{missing}, so the horizon and control step the stage ran are unknown")
         else:
             value = env.get("max_episode_steps")
-            horizon_val = _positive_int_horizon(value)
+            horizon_val = positive_gate_count(value)
             if horizon_val is None:
                 refusals.append(
                     f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r}), so "
@@ -1608,7 +1663,7 @@ def _command_report_stage_refusals(
         refusals.append(f"{missing}, so the horizon, control step and command the stage ran are unknown")
     else:
         value = env.get("max_episode_steps")
-        horizon_val = _positive_int_horizon(value)
+        horizon_val = positive_gate_count(value)
         if horizon_val is None:
             refusals.append(f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r})")
         else:

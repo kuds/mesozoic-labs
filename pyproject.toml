@@ -23,7 +23,8 @@ classifiers = [
 
 dependencies = [
     "mujoco==3.10.0",
-    "gymnasium>=0.29.0",
+    # The live command stream derives each episode's schedule from Env.np_random_seed.
+    "gymnasium>=1.0.0",
     "numpy>=1.24.0",
 ]
 

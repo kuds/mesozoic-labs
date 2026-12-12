@@ -381,6 +381,23 @@ class TestFailsClosedOnBrokenInput:
                 horizon=HORIZON,
             )
 
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("mean_reward", math.inf),
+            ("full_horizon_fraction", math.inf),
+            ("mean_unsupported_duty", -math.inf),
+            ("unsupported_duty_ucb", -math.inf),
+            ("n_episodes", math.inf),
+            ("n_duty_episodes", math.inf),
+        ],
+    )
+    def test_infinity_cannot_clear_a_floor_or_ceiling(self, field, value):
+        panel = replace(_panel(0.01, 3000.0), **{field: value})
+        passed, failures = evaluate_stance_gate(panel, TYRANNOSAURUS_REX_1A)
+        assert not passed
+        assert any(field in failure for failure in failures)
+
     def test_short_duty_sample_cannot_certify_a_full_panel(self):
         # Reports 40 episodes but only 5 supplied a duty: the bound would rest
         # on 5 while the panel-size check passed on the 40.
@@ -422,6 +439,33 @@ class TestFailsClosedOnBrokenInput:
 
 class TestManagerReachesThePanelVerdict:
     """The SB3 manager must reach the hold gate's verdict from the same panel."""
+
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"n_duty_episodes": 38.5},
+            {"n_duty_episodes": 41},
+            {"n_duty_episodes": math.inf},
+            {"full_horizon_fraction": True},
+            {"mean_unsupported_duty": False},
+            {"full_horizon_fraction": 1.2},
+            {"full_horizon_fraction": 0.95, "n_duty_episodes": 39},
+            {"unsupported_duty_ucb": 0.005},
+        ],
+    )
+    def test_inconsistent_panels_fail_in_training_and_on_replay(self, changes):
+        from environments.shared.curriculum.manager import CurriculumManager
+        from environments.shared.reporting.gates import evaluate_recorded_gate
+
+        model = ModelId("allosaurus_fragilis", "anatomical")
+        cfg = load_all_stages(model)[1]["curriculum_kwargs"]
+        thresholds = replace(StanceGateThresholds.from_curriculum(cfg), required_consecutive=1)
+        settings = dict(vars(thresholds), gate_kind=STANCE_GATE_KIND)
+        manager = CurriculumManager(model, stage_thresholds={1: settings})
+        panel = replace(_panel(0.01, 2000.0), **changes)
+        assert not evaluate_stance_gate(panel, thresholds)[0]
+        assert not manager.should_advance([2000.0] * 40, [HORIZON] * 40, stance_panel=panel)
+        assert evaluate_recorded_gate(settings, manager.summary()["eval_history"][1]) is False
 
     @pytest.mark.parametrize(
         "duty,reward,expected",
@@ -472,3 +516,7 @@ class TestManagerFailsClosedWithoutAPanel:
             },
         )
         assert manager.should_advance([3271.8] * 40, [1000.0] * 40) is False
+        # A larger panel's duties cannot certify this evaluation either.
+        other = _panel(0.0, 3271.8, n=41)
+        assert not manager.should_advance([3271.8] * 40, [1000.0] * 40, stance_panel=other)
+        assert "n_duty_episodes" not in manager.summary()["eval_history"][1][-1]

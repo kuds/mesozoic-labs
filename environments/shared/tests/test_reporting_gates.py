@@ -82,6 +82,16 @@ class TestStanceQualityRecordedGate:
         legacy = [{"mean_reward": 3271.8, "n_episodes": 40}] * 2
         assert evaluate_recorded_gate(self.CURRICULUM, legacy) is None
 
+    def test_v1_requires_enough_duty_measurements_in_each_consecutive_panel(self):
+        curriculum = dict(self.CURRICULUM, gate_kind="hold_quality/v1", required_consecutive=3)
+        complete = dict(self._eval(0.02, horizon=0.95), n_duty_episodes=38)
+        assert evaluate_recorded_gate(curriculum, [complete] * 3) is True
+        assert evaluate_recorded_gate(curriculum, [complete, self._eval(0.0), complete]) is None
+        for n in (5, 37, 38.5, 41, float("nan")):
+            short = dict(complete, n_duty_episodes=n)
+            assert evaluate_recorded_gate(curriculum, [complete, short, complete, complete]) is False
+            assert evaluate_recorded_gate(curriculum, [short, complete, complete, complete]) is True
+
 
 class TestEvaluateStageGate:
     """The advancement decision, which used to live in each trainer.
@@ -153,6 +163,16 @@ class TestEvaluateStageGate:
         assert passed is True
         assert failures == []
 
+    @pytest.mark.parametrize("marker", ["spawn_yaw", "hold_constant", "filter_actions_hz", "impulse"])
+    def test_a_v1_probe_cannot_supply_the_verdict(self, marker):
+        report = {**self._report(True), marker: 0.0}
+        passed, failures = evaluate_stage_gate(
+            self.STANCE_CURRICULUM, self.STANCE_RESULTS, stage=1, stance_report=report
+        )
+        assert not passed and "probe" in failures[0]
+        report[marker] = None
+        assert evaluate_stage_gate(self.STANCE_CURRICULUM, {}, stage=1, stance_report=report) == (True, [])
+
     def test_stance_stage_rejects_a_verdict_for_a_different_gate(self):
         passed, failures = evaluate_stage_gate(
             self.STANCE_CURRICULUM,
@@ -162,6 +182,10 @@ class TestEvaluateStageGate:
         )
         assert passed is False
         assert any("different gate" in failure for failure in failures)
+
+    def test_v1_rejects_a_report_scored_under_a_different_kind(self):
+        report = dict(self._report(True), scored_gate_kind="hold_quality/v2")
+        assert not evaluate_stage_gate(self.STANCE_CURRICULUM, {}, stage=1, stance_report=report)[0]
 
     def test_a_report_scored_under_a_renamed_kind_names_the_new_one(self, tmp_path):
         # Decision D-D82 (5) and (6): a hold report scored before its kind was renamed carries the old name and is

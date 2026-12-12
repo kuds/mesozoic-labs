@@ -133,8 +133,9 @@ up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes,
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the
 commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the locomote
 stage sets to 0, and the terms that read a forward direction measure along the commanded heading. On a zero command a
-stand block (`[commands.stand_weights]`, 17 weights) pays the hold stage's reward weights, so zero means stand still,
-not march in place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M
+stand block (`[commands.stand_weights]`, 17 weights) pays the hold stage's reward weights. A successful stand must
+also travel at most 0.10 m net, support itself on both feet for at least 98% of steps and average at most 0.25
+touchdowns per foot per second after the first second. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M
 training steps. After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's
 survival and success bounds, the stand family's hold and the biped gait clause, with no flight cap since its cruise
 reaches Froude 0.82. The bars are provisional, and no controller has yet passed the committed panel (decision D-D62
@@ -169,6 +170,42 @@ table of each stage TOML in
 [`configs/velociraptor_mongoliensis/anatomical/`](../../configs/velociraptor_mongoliensis/anatomical/). An episode
 ends on a fall or launch, excessive tilt or a nosedive, the head tip or skull dropping too low, or the trunk, skull or
 distal tail touching the floor. The thresholds are in `base_env.py`.
+
+### Testing changes to Hold and Locomote
+
+See the [three-species comparison](../../docs/reviews/THEROPOD_HOLD_LOCOMOTE.md) for stop thresholds,
+tracking windows and checkpoint compatibility across the anatomical models.
+
+Hold and zero-command Locomote lower the impact threshold from 3 to 2 body weights during the settling
+window (steps 10 through 99 at 100 Hz). This preserves the reset grace period and the 0.5-point cap. The reward
+uses summed foot touch. Certification checks ground contact independently. The new task identities require fresh
+runs for comparisons. Preserve old checkpoints with the configuration and normalizer that produced them.
+
+Run the transition diagnostic with a scripted control or a trusted policy and its adjacent VecNormalize sidecar.
+It requests walking at 0 s, stopping at 3.5 s and resuming at 6.5 s in the same episode. The report includes
+unreached phases after a fall. The official panel still issues one request per episode.
+
+```bash
+python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --mode switch --speed 0.2625 --seeds 16042 16043 16044
+python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --checkpoint path/to/stage2_final.zip --speed 1.05
+```
+
+For a paired PPO experiment, use fresh output paths. Each invocation trains a 4,096-step Hold parent and
+loads that parent into both 16,384-step Locomote trials. Both final policies are evaluated using the baseline
+reward at the start and end of the speed ramp. The same stands repeat across speed bands. Count them once.
+These small panels and short runs measure initial learning only. They skip parent certification.
+
+```bash
+python -m environments.velociraptor_mongoliensis.scripts.compare_progress --seed 61 --output /tmp/raptor-61
+python -m environments.velociraptor_mongoliensis.scripts.compare_progress --seed 62 --output /tmp/raptor-62
+```
+
+The experimental arm sets `[env] tracking_progress_fraction = 0.10` in memory. On a moving request of speed
+`u`, it replaces 10% of the Gaussian bonus with `0.25 × max(0, 1 − |v − u| / u)`, where `v` is mean speed along
+the requested heading over the last 0.70 s of this event. This keeps the maximum at 2.5 and leaves the stop
+reward and tracking metrics unchanged. The default fraction is zero. Compare speed, support, foot slip,
+alternation, flight, survival and the transition report before adopting a change. A higher return by itself
+does not establish that the animal walks.
 
 ## Files
 

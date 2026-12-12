@@ -236,6 +236,40 @@ def test_a_shortened_panel_is_named_in_the_line():
     assert note in scan.recommendation_line(every, walk_config="c", protocol=note)
 
 
+def test_default_scan_cli_uses_calibration_seeds_and_can_replay_the_historical_panel():
+    parser = scan._parser()
+    argv = [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", "01_hold"]
+    assert scan._seeds(parser, parser.parse_args(argv)) == scan.DEFAULT_SEEDS == tuple(range(12042, 12082))
+    replay = parser.parse_args([*argv, "--seed", "3042"])
+    seeds = scan._seeds(parser, replay)
+    assert seeds == tuple(range(3042, 3082))
+    note = scan._protocol_note(seeds=seeds, streams=3, horizon=1000, episode_steps=1000)
+    assert note == "the full panel with custom reset seeds 3042-3081"
+    extended = scan._protocol_note(seeds=seeds, streams=4, horizon=1000, episode_steps=1000)
+    assert extended and "a custom panel" in extended and "3042-3081" in extended
+
+
+@pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
+def test_default_noise_scan_is_independent_of_selection_and_certification(model_id):
+    from environments.shared.command_tracking_panel import plan_command_panel, reset_command_family
+    from environments.shared.config import load_stage_config
+    from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
+    from environments.shared.curriculum.command_tracking_gate import thresholds_from_curriculum
+
+    config = load_stage_config(model_id, "locomote")
+    command = config["env_kwargs"]["command_config"]
+    thresholds = thresholds_from_curriculum(config["curriculum_kwargs"])
+    calibration = set(scan.DEFAULT_SEEDS)
+    reserved = calibration.copy()
+    for start in (HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START, 7042):
+        # Hold uses contiguous seeds. Locomote can scan past the block to fill both command families.
+        draws = set(range(start, start + 40))
+        draws.update(plan_command_panel(thresholds, command, seed_start=start).seeds)
+        assert reserved.isdisjoint(draws)
+        reserved.update(draws)
+    assert {reset_command_family(command, seed) for seed in calibration} == {"stand", "cruise"}
+
+
 def test_seeds_print_as_a_range_only_when_consecutive():
     assert scan.seeds_text(range(3042, 3082)) == "3042-3081"
     assert scan.seeds_text([3042, 3050]) == "3042, 3050"

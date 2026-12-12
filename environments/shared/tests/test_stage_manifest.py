@@ -1218,6 +1218,12 @@ _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
         (f"environments/{species}/scripts/audit_motion.py", "walk"): "the reference controller's walking mode"
         for species in ("allosaurus_fragilis", "tyrannosaurus_rex", "velociraptor_mongoliensis")
     },
+    ("environments/allosaurus_fragilis/scripts/audit_hold.py", "walk"): (
+        "the reference controller's walking mode for the Hold audit's --controller option"
+    ),
+    ("environments/shared/scripts/walk_stop_walk.py", "walk"): (
+        "the first phase of the continuous transition probe, alongside stop and restart"
+    ),
     ("environments/dibothrosuchus_elaphros/scripts/review_trials.py", "stand"): (
         "the neutral standing trial's key in the committed record data/review_trials.json, not the retired label"
     ),
@@ -1285,12 +1291,16 @@ class TestRetiredNamesAreNamedNowhere:
 
     def test_no_library_string_constant_names_a_retired_name(self):
         names = _retired_names()
-        hits = [
+        uses = [
             (path, line, value)
             for path, line, value in _library_string_constants(REPO_ROOT / "environments")
-            if value in names and (path, value) not in _OTHER_SENSE_CONSTANTS
+            if value in names
         ]
-        assert hits == []
+        unexpected = [(path, line, value) for path, line, value in uses if (path, value) not in _OTHER_SENSE_CONSTANTS]
+        assert unexpected == []
+        # A moved label must not leave a retired name permitted at its old location.
+        stale = _OTHER_SENSE_CONSTANTS.keys() - {(path, value) for path, _, value in uses}
+        assert not stale, f"Remove unused retired-name exceptions: {sorted(stale)}"
 
     def test_the_library_scan_skips_docstrings_and_the_tables_only(self, tmp_path):
         package = tmp_path / "environments" / "probe"

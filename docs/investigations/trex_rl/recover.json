@@ -1,0 +1,385 @@
+{
+ "controller": "statue/on/provisional",
+ "push_force_n": 159.69521505142748,
+ "interval_s": 2.0,
+ "jitter_s": 0.5,
+ "safe_set": {
+  "height_error_max_m": 0.1,
+  "tilt_max_rad": 0.35,
+  "planar_speed_max_mps": 0.3,
+  "min_foot_force_n": 0.1
+ },
+ "height_reference": null,
+ "successes": 0,
+ "episodes": 40,
+ "success_lcb95": 0.0,
+ "success_ucb95": 0.07215752450551459,
+ "full_horizon": 0,
+ "shoves_judged": 80,
+ "shoves_recovered": 51,
+ "mean_length": 500.25,
+ "mean_reward": 1730.6329905776297,
+ "std_reward": 666.9102137288546,
+ "per_episode": [
+  {
+   "seed": 3042,
+   "length": 377,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1343.3265191152025
+  },
+  {
+   "seed": 3043,
+   "length": 471,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1593.7585142440175
+  },
+  {
+   "seed": 3044,
+   "length": 857,
+   "full_horizon": false,
+   "n_pushes": 4,
+   "n_recovered": 3,
+   "success": false,
+   "reward": 2699.659400743208
+  },
+  {
+   "seed": 3045,
+   "length": 283,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 0,
+   "success": false,
+   "reward": 987.6115235019693
+  },
+  {
+   "seed": 3046,
+   "length": 493,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1670.2507529697607
+  },
+  {
+   "seed": 3047,
+   "length": 503,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1668.3017994959105
+  },
+  {
+   "seed": 3048,
+   "length": 334,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1140.8810258097628
+  },
+  {
+   "seed": 3049,
+   "length": 974,
+   "full_horizon": false,
+   "n_pushes": 4,
+   "n_recovered": 3,
+   "success": false,
+   "reward": 3618.719171785206
+  },
+  {
+   "seed": 3050,
+   "length": 789,
+   "full_horizon": false,
+   "n_pushes": 4,
+   "n_recovered": 3,
+   "success": false,
+   "reward": 2947.409572349598
+  },
+  {
+   "seed": 3051,
+   "length": 521,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1866.1388641951607
+  },
+  {
+   "seed": 3052,
+   "length": 348,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 0,
+   "success": false,
+   "reward": 1268.227373222611
+  },
+  {
+   "seed": 3053,
+   "length": 339,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1178.7992047049672
+  },
+  {
+   "seed": 3054,
+   "length": 792,
+   "full_horizon": false,
+   "n_pushes": 4,
+   "n_recovered": 3,
+   "success": false,
+   "reward": 2841.9160573381237
+  },
+  {
+   "seed": 3055,
+   "length": 343,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1093.5683594391965
+  },
+  {
+   "seed": 3056,
+   "length": 326,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1138.604190124231
+  },
+  {
+   "seed": 3057,
+   "length": 341,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1173.4275251070926
+  },
+  {
+   "seed": 3058,
+   "length": 532,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1910.03813678008
+  },
+  {
+   "seed": 3059,
+   "length": 455,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1484.7617349145164
+  },
+  {
+   "seed": 3060,
+   "length": 567,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 2030.5318549196313
+  },
+  {
+   "seed": 3061,
+   "length": 675,
+   "full_horizon": false,
+   "n_pushes": 3,
+   "n_recovered": 2,
+   "success": false,
+   "reward": 2258.7298287592175
+  },
+  {
+   "seed": 3062,
+   "length": 308,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1046.9174555302736
+  },
+  {
+   "seed": 3063,
+   "length": 419,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1306.6585822486543
+  },
+  {
+   "seed": 3064,
+   "length": 339,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1145.0476087676896
+  },
+  {
+   "seed": 3065,
+   "length": 293,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 0,
+   "success": false,
+   "reward": 1029.3867340952575
+  },
+  {
+   "seed": 3066,
+   "length": 556,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 2094.468027977684
+  },
+  {
+   "seed": 3067,
+   "length": 651,
+   "full_horizon": false,
+   "n_pushes": 3,
+   "n_recovered": 2,
+   "success": false,
+   "reward": 2222.550889094713
+  },
+  {
+   "seed": 3068,
+   "length": 650,
+   "full_horizon": false,
+   "n_pushes": 3,
+   "n_recovered": 2,
+   "success": false,
+   "reward": 2284.5688529939007
+  },
+  {
+   "seed": 3069,
+   "length": 370,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1282.2977466325563
+  },
+  {
+   "seed": 3070,
+   "length": 542,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 2038.833050457501
+  },
+  {
+   "seed": 3071,
+   "length": 375,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1241.4584815653034
+  },
+  {
+   "seed": 3072,
+   "length": 360,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1113.8578406586037
+  },
+  {
+   "seed": 3073,
+   "length": 819,
+   "full_horizon": false,
+   "n_pushes": 3,
+   "n_recovered": 3,
+   "success": false,
+   "reward": 2858.7864864945705
+  },
+  {
+   "seed": 3074,
+   "length": 406,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1077.7355090527906
+  },
+  {
+   "seed": 3075,
+   "length": 553,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 2,
+   "success": false,
+   "reward": 1998.8941057120135
+  },
+  {
+   "seed": 3076,
+   "length": 340,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 0,
+   "success": false,
+   "reward": 1250.0368151712503
+  },
+  {
+   "seed": 3077,
+   "length": 776,
+   "full_horizon": false,
+   "n_pushes": 4,
+   "n_recovered": 2,
+   "success": false,
+   "reward": 2339.373714294656
+  },
+  {
+   "seed": 3078,
+   "length": 535,
+   "full_horizon": false,
+   "n_pushes": 2,
+   "n_recovered": 1,
+   "success": false,
+   "reward": 1859.0231490023573
+  },
+  {
+   "seed": 3079,
+   "length": 752,
+   "full_horizon": false,
+   "n_pushes": 3,
+   "n_recovered": 3,
+   "success": false,
+   "reward": 2847.688135552818
+  },
+  {
+   "seed": 3080,
+   "length": 309,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 0,
+   "success": false,
+   "reward": 1070.3582354382597
+  },
+  {
+   "seed": 3081,
+   "length": 337,
+   "full_horizon": false,
+   "n_pushes": 1,
+   "n_recovered": 0,
+   "success": false,
+   "reward": 1202.7167928448662
+  }
+ ]
+}

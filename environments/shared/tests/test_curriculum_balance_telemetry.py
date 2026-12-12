@@ -210,6 +210,7 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
 
     monkeypatch.setattr(train_base, "_report_hpt_metrics", lambda *a, **k: None)
     monkeypatch.setattr(train_base, "_eval_episodes_for_stage", lambda config: EPISODES)
+    # Exclude the newer terminal residual from both sides of this historical record comparison.
     # The three hold-option reward keys joined DiagnosticsCallback.REWARD_KEYS with the LTSB recipe (the
     # stance-landing decision of 2026-11-06); the hold trained here pays none of them (above), so neither run records
     # them, as before they were listed.  The same holds for the velociraptor's neck term, which no T. rex env emits.
@@ -219,7 +220,7 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
         [
             key
             for key in DiagnosticsCallback.REWARD_KEYS
-            if key not in LTSB_REWARD_KEYS and key != NECK_HOME_POSE_REWARD_KEY
+            if key not in LTSB_REWARD_KEYS and key not in (NECK_HOME_POSE_REWARD_KEY, "reward_termination")
         ],
     )
     if not additions:
@@ -376,7 +377,8 @@ def test_the_plain_run_writes_the_bases_artifacts(trained):
     assert not (plain / "policy_probe.npz").exists()
     gate = _keys(plain / "gate_progress.npz")
     diagnostics = _keys(plain / "diagnostics.npz")
-    assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS
+    # Raw terminal residuals now accompany the historically logged totals in both runs.
+    assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS | {"term_termination"}
     assert {key for key in diagnostics if not key.startswith("term_") or key == "term_timesteps"} == (
         BASE_DIAGNOSTICS_KEYS
     )

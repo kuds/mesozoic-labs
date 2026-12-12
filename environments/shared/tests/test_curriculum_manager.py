@@ -103,6 +103,30 @@ class TestCurriculumManager:
     def test_should_not_advance_without_data(self, manager):
         assert not manager.should_advance()
 
+    @pytest.mark.parametrize("key", ["required_consecutive", "min_eval_episodes"])
+    @pytest.mark.parametrize("value", [0, -1, 1.5, True, float("inf")])
+    def test_invalid_evaluation_counts_cannot_bypass_a_failed_gate(self, key, value):
+        thresholds = {key: value, "min_avg_reward": 100.0}
+        with pytest.raises(GateSchemaError, match=key):
+            validate_gate_config(1, {**_GATE, **thresholds})
+        with pytest.raises(GateSchemaError, match=key):
+            CurriculumManager(ModelId("allosaurus_fragilis", "anatomical"), stage_thresholds={1: thresholds})
+
+    def test_consecutive_passes_count_evaluations_once(self, manager):
+        lengths = [100.0] * 3
+        good = [15.0] * 3
+        assert not manager.should_advance(good, lengths)
+        assert not manager.should_advance()
+        assert manager.summary()["consecutive_passes"][1] == 1
+        # A failure between queries still breaks the streak.
+        manager.record_eval([5.0] * 3, lengths)
+        manager.record_eval(good, lengths)
+        assert not manager.should_advance()
+        manager.record_eval(good, lengths)
+        assert manager.should_advance()
+        assert manager.should_advance()
+        assert manager.summary()["consecutive_passes"][1] == 2
+
     def test_should_not_advance_below_threshold(self, manager):
         # Reward below threshold
         rewards = [5.0, 5.0, 5.0]

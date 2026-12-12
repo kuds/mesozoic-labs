@@ -646,12 +646,12 @@ def create_vec_env(
 ):
     """Create vectorized environment with observation/reward normalization.
 
-    ``norm_reward`` is forced off for off-policy SAC: its replay buffer stores
-    rewards at write-time, but VecNormalize's running return statistics keep
-    drifting during training, so old buffer samples end up with an
-    inconsistent reward scale relative to new samples — which also destabilises
-    SAC's auto entropy coefficient. PPO (on-policy) is unaffected and keeps
-    reward normalization on.
+    SAC uses raw rewards throughout training. SB3 stores the original
+    rewards in its replay buffer and applies VecNormalize when sampling
+    a batch. Keeping ``norm_reward`` off prevents changes in the running
+    return statistics from rescaling the same transition across updates.
+    PPO keeps reward normalization on for its on-policy rollouts. Both
+    algorithms evaluate on raw returns.
 
     ``gamma`` is forwarded to ``VecNormalize`` so its discounted-return
     statistics match the algorithm's discount factor; otherwise it silently

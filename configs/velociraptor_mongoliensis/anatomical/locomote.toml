@@ -37,6 +37,7 @@ forward_vel_max = 2.6                  # Scales only the forward and backward te
 # they set is at weight 0 above, so no cruise-step reward reads them (test_walk_stand_block.py checks both).
 foot_contact_saturation_force = 55.0   # hold.toml:82 (bilateral support; default 50.0)
 leg_home_pose_tolerance = 0.2          # hold.toml:95 (leg home pose; default 0.35)
+floor_impact_settle_threshold_bw = 2.0 # hold.toml:153 (steps 10-99, default duration 100 control steps)
 # The episode.
 max_episode_steps = 1000
 reset_noise_scale = 0.05               # Was omitted, so SB3 silently fell back to the class default 0.01
@@ -132,10 +133,10 @@ batch_size = 256
 gamma = 0.99                     # Keep at 0.99, not 0.995 — off-policy replay staleness amplifies bootstrapping error at high gamma
 tau = 0.005
 ent_coef = "auto"                # Auto-entropy naturally decreases exploration as locomotion is learned
-buffer_size = 1_000_000          # Larger buffer retains Stage 1 balance transitions, reducing catastrophic forgetting
+buffer_size = 1_000_000          # New buffer for Locomote. SAC checkpoints carry no Hold replay transitions.
 learning_starts = 10_000
-train_freq = 16                  # Collect 16 env steps before training — amortises gradient cost over more env steps
-gradient_steps = 8               # 2:1 data-to-update ratio — more gradient updates per env batch smooths learning curves
+train_freq = 16                  # Collect 16 vector steps (16 × n_envs transitions) per update block.
+gradient_steps = 8
 
 [sac.policy_kwargs]
 net_arch = [512, 256]
@@ -159,6 +160,10 @@ min_cruise_speed_ratio = 0.50           # minimum_course_fraction = 0.50, as spe
 min_stand_hold_fraction = 0.60          # minimum_tracking_fraction = 0.60, the stop criterion at a zero command
 min_stand_success_fraction = 0.60       # minimum_stop_settle_fraction = 0.60
 max_stand_falls = 0                     # The locomote design (D-D61): a stand episode does not fall
+# Match Hold's limits over seconds 1–10. A slow walk can meet the stop tolerances while travelling 0.7 m.
+max_stand_displacement_m = 0.10
+min_stand_all_limb_support_fraction = 0.98
+max_stand_touchdown_rate = 0.25         # touchdowns per foot per second
 # The biped gait clause: PROVISIONAL_BIPED_GAIT_THRESHOLDS (GAIT_QUALITY_PLAN_2026_09.md §4.3 A, GQ-8 (a)),
 # PROVISIONAL, each with the per-episode ranges it separates on the 2026-09-28 replays.
 gait_limbs = 2

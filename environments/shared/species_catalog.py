@@ -1600,6 +1600,15 @@ def _format_command_tracking_gate(gate: dict[str, Any]) -> str:
             f"{_format_percent(gate['min_stand_hold_fraction'])} of the steps after 1 s) and ≤ "
             f"{gate['max_stand_falls']:g} fall",
         ]
+        if gate.get("max_stand_displacement_m") is not None:
+            criteria.append(f"stand displacement after 1 s ≤ {gate['max_stand_displacement_m']:g} m")
+        if gate.get("min_stand_all_limb_support_fraction") is not None:
+            criteria.append(
+                f"all feet supporting after 1 s on ≥ {_format_percent(gate['min_stand_all_limb_support_fraction'])} "
+                "of stand steps"
+            )
+        if gate.get("max_stand_touchdown_rate") is not None:
+            criteria.append(f"stand touchdowns after 1 s ≤ {gate['max_stand_touchdown_rate']:g} per foot per second")
     bars = [
         f"{key} {'≥' if direction == 'min' else '≤'} {gate[key]:g}"
         for key, _, direction in GAIT_CRITERIA

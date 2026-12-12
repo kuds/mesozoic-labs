@@ -10,6 +10,7 @@ import numpy as np
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.heading_observation import heading_free_root_segments
+from environments.shared.reward_functions import reward_bilateral_support
 from environments.shared.stance_diagnostics import derive_stance_info
 
 
@@ -42,6 +43,11 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
     #: within the tolerance of it.
     COURSE_LENGTH_M = 8.0
     COURSE_TOLERANCE_M = 0.35
+    # The default reproduces the original task including its fingerprint.
+    OPT_IN_TASK_KWARGS = (
+        ("tracking_progress_fraction", 0.0, ("tracking_progress_fraction",)),
+        ("support_conditioned_alive_fraction", 0.0, ("support_conditioned_alive_fraction",)),
+    )
     supported_training_backends = ("stable-baselines3",)
     action_mapping = "home-keyframe-residual/v1"
     _camera_distance = 10.2
@@ -64,6 +70,8 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         reset_noise_scale: float = 0.005,
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
+        tracking_progress_fraction: float = 0.0,
+        support_conditioned_alive_fraction: float = 0.0,
     ):
         # Gymnasium consumes max_episode_steps for its TimeLimit wrapper.
         # Keep the native walking horizon long enough to reach the course end:
@@ -71,6 +79,12 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         # forward-velocity term, which tracking subsumes; decision D-D62).
         if max_episode_steps is None:
             max_episode_steps = 3000 if forward_vel_weight > 0 or command_mode != "none" else 1000
+        fraction = self._reward_scalar(support_conditioned_alive_fraction, "support_conditioned_alive_fraction")
+        if not 0.0 <= fraction <= 1.0:
+            raise ValueError("support_conditioned_alive_fraction must be in [0, 1]")
+        if fraction and (command_mode != "none" or forward_vel_weight):
+            raise ValueError("Condition alive only in Hold or via commands.stand_weights for a live stop")
+        self.support_conditioned_alive_fraction = fraction
         self.drift_penalty_weight = drift_penalty_weight
         self._live_course_complete = False
         super().__init__(
@@ -87,6 +101,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             reset_noise_scale=reset_noise_scale,
             command_mode=command_mode,
             command_config=command_config,
+            tracking_progress_fraction=tracking_progress_fraction,
         )
         self.metadata = {**self.metadata, "render_fps": round(1 / self.dt)}
 
@@ -164,6 +179,13 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             "reward_drift": -self.drift_penalty_weight * drift,
             "reward_energy": -self.energy_penalty_weight * float(np.mean(np.square(action))),
         }
+        fraction = self.support_conditioned_alive_fraction
+        if fraction:
+            # Half the reference stance load per foot. Allow a 3:1 split
+            # at rest before reducing the bilateral share of the alive bonus.
+            saturation = 0.25 * self.body_mass * abs(float(self.model.opt.gravity[2]))
+            _, quality = reward_bilateral_support(np.array([right, left]), saturation, 1.0)
+            components["reward_alive"] *= 1.0 - fraction * (1.0 - float(quality))
         reward = float(sum(components.values()))
         info = {
             **components,

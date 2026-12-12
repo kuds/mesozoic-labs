@@ -951,6 +951,30 @@ def test_a_transition_may_turn_the_opt_in_stance_options_on_and_off(learned_beha
     _validate_behavior_transition(on, off)
 
 
+@pytest.mark.parametrize("species", ["allosaurus_fragilis", "tyrannosaurus_rex", "velociraptor_mongoliensis"])
+def test_reward_experiments_change_task_identity_but_allow_behavior_adaptation(species):
+    """Check the reward switches against the actual recipe environments, including the settle duration default."""
+    from environments.shared.behavior_checkpoint import _validate_behavior_transition
+    from environments.shared.behavior_env import get_behavior_env_class
+
+    env_class = get_behavior_env_class(ModelId(species, "anatomical"))
+    options = {"tracking_progress_fraction": 0.1}
+    if species == "velociraptor_mongoliensis":
+        options.update(floor_impact_weight=0.5, floor_impact_settle_threshold_bw=2.0)
+    with env_class() as baseline, env_class(**options) as experiment:
+        assert baseline.tracking_progress_fraction == 0.0
+        assert experiment.tracking_progress_fraction == 0.1
+        off, on = baseline.task_fingerprint, experiment.task_fingerprint
+        assert off["task_sha256"] != on["task_sha256"]
+        assert "tracking_progress_fraction" not in off["env"]
+        assert on["env"]["tracking_progress_fraction"] == 0.1
+        if species == "velociraptor_mongoliensis":
+            assert on["env"]["floor_impact_settle_threshold_bw"] == 2.0
+            assert on["env"]["floor_impact_settle_steps"] == experiment.floor_impact_settle_steps
+        _validate_behavior_transition(off, on)
+        _validate_behavior_transition(on, off)
+
+
 @pytest.mark.parametrize("schema", ["mesozoic.trex-command-terrain/v1", "mesozoic.command-terrain/v1"])
 def test_retired_identity_schemas_cannot_start_a_transition(learned_behavior, schema):
     """Consolidation PR-7 deleted the trex emitter and PR-9 the shared one; D-D9 keeps those bundles

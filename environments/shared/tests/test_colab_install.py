@@ -28,7 +28,7 @@ SCRIPT = REPOSITORY_ROOT / "notebooks" / "colab_install.py"
 #: The installed project's requirement strings, in importlib.metadata.requires' form.
 PROJECT_REQUIRES = [
     "mujoco==3.10.0",
-    "gymnasium>=0.29.0",
+    "gymnasium>=1.0.0",
     "numpy>=1.24.0",
     'torch>=2.6; extra == "train"',
     'stable-baselines3>=2.9.0; extra == "train"',

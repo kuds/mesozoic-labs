@@ -330,6 +330,8 @@ class TestTrainingPipelineHook:
         text = (tmp_path / "stance_gate_report.txt").read_text()
         assert "GATE: FAIL" in text
         assert "bilateral support" in text
+        assert "statue 0.998" not in text and "statue 0.002" not in text
+        assert text.count("touch sensors, diagnostic only") == 2
         payload = _json.loads((tmp_path / "stance_gate_report.json").read_text())
         assert payload["metrics"]["mean_unsupported_duty"] == pytest.approx(0.1877)
 

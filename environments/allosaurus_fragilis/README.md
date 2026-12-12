@@ -114,20 +114,26 @@ Species notes:
 
 ## Task and rewards
 
+The [Hold and Locomote review](../../docs/reviews/ALLOSAURUS_HOLD_LOCOMOTE.md) reports matched
+simulator trials, training checks and the remaining limits of Hold. A walking controller can
+clear one Hold panel. Locomote now checks displacement, support on both feet and landing rate
+on zero commands. The bilateral alive term, directional progress and mirror PPO trials remain
+opt-in. The committed defaults use the rewards below.
+
 The hold stage holds an upright posture on the feet. The locomote stage follows a live command (decision D-D62); the
 hold stage runs none. Each locomote episode draws one request at reset and holds it for the whole 30 s
 episode: a forward cruise at 0.175-0.35 m/s along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in
 about 15% of episodes, an exactly zero command, which asks the animal to stand still. A Gaussian term pays tracking
 the commanded velocity and yaw rate (weight 2.5) and replaces the forward term, which the locomote stage sets to 0;
 on a zero command a stand block pays the hold stage's drift hold.
-The commanded speeds ramp from 0.25 of their end values to the
-full range over the first 2M training steps. A cruise episode has an 8 m course along its commanded heading at reset:
-the environment reports `course_complete` on the step the pelvis has advanced 7.65 m along it (the course length less
-a 0.35 m tolerance) while at least one foot bears weight, and `success` from then on. It is an event, not a
-termination, and no gate criterion; a stand episode has no course. After training the locomote stage is judged on its
-`command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold and the biped
-gait clause with its flight cap. The bars are provisional, and no controller has yet passed the committed panel
-(decision D-D62 (16)). The reference walk sways within its stride, so the tracking term and the gate score a moving
+The commanded speeds ramp from 25% to the full range over the first 2M training steps. A cruise has an 8 m
+course along its initial commanded heading. The environment reports `course_complete` once, when the pelvis
+advances 7.65 m (the course length less a 0.35 m tolerance) while at least one foot bears weight. The episode
+continues and a later fall vetoes episode success. Crossing has no gate weight. A stand has no course.
+
+The post-training `command_tracking/v1` panel checks cruise survival and success bounds, stand duration,
+displacement, bilateral support and touchdown rate, and the biped gait clause with its flight cap.
+The bars are provisional. No controller has yet passed the committed panel (decision D-D62 (16)). The reference walk sways within its stride, so the tracking term and the gate score a moving
 command on the trailing mean of the last 1.31 s, the stride at half the cruise speed (`[commands] tracking_window_s`,
 decision D-D64). At a command it matches (0.345 m/s) the reference walk then reads tracking quality 0.80 (0.14 a step
 on its own), clears the in-tolerance fraction and the speed ratio, and fails `heading_settle` on 20 of 20, on its
@@ -170,7 +176,7 @@ or, under command_mode "none", a completed course. The thresholds are in `base_e
 | [`anatomical/assets/`](anatomical/assets/) | The MJCF model and its skin texture |
 | [`data/`](data/) | The reference trials' measured data and the review's figures |
 | [`scripts/`](scripts/) | The reference walk and motion audit (`reference_walk.py`, `audit_motion.py`) and the builder of the MJCF and its skin (`build_anatomy.py`, with `surface.py`) |
-| [`tests/`](tests/) | Anatomy, environment and reference-walk tests |
+| [`tests/`](tests/) | Anatomy, environment, reward, gait and training diagnostics tests |
 
 ## Further reading
 

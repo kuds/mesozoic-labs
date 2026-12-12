@@ -195,6 +195,14 @@ def test_constraints_pin_what_ci_and_colab_share_and_agree_with_the_code() -> No
         assert all(specifier.contains(version) for specifier in ranges), (name, version, ranges)
 
 
+def test_base_install_requires_gymnasiums_live_command_seed_api() -> None:
+    # BaseDinoEnv._command_rng reads Env.np_random_seed even without the optional training dependencies.
+    with PYPROJECT.open("rb") as handle:
+        requirements = [Requirement(text) for text in tomllib.load(handle)["project"]["dependencies"]]
+    (gymnasium,) = [req for req in requirements if req.name == "gymnasium"]
+    assert "0.29.1" not in gymnasium.specifier
+
+
 def test_every_ci_install_of_the_project_takes_the_constraints() -> None:
     installs = [line.strip() for line in ci_code().splitlines() if "pip install" in line and re.search(r"\s-e\s", line)]
     # plant-contract, plant-identity (windows), the test matrix and test-sb3.
