@@ -72,7 +72,11 @@ import mujoco
 import numpy as np
 
 from environments.shared.base_env import BaseDinoEnv
-from environments.shared.direction_commands import DirectionCommandConfig
+from environments.shared.direction_commands import (
+    TRACKING_WINDOW_CHANNELS,
+    DirectionCommandConfig,
+    DirectionCommandState,
+)
 from environments.shared.heading_observation import body_to_world, heading_free_root_segments, world_to_heading
 from environments.shared.reward_functions import (
     reward_action_saturation as _reward_action_saturation_pure,
@@ -104,6 +108,20 @@ from environments.shared.reward_functions import (
 from environments.shared.reward_functions import (
     reward_target_centered_height as _reward_target_centered_height_pure,
 )
+
+
+def progress_quality(velocity_error: float, yaw_rate_error: float, command_speed: float, yaw_sigma: float) -> float:
+    """Fraction of the planar error from rest closed, discounted for failing to turn.
+
+    The error is the norm of the *vector* residual against (command_speed, 0).
+    Backward and purely sideways motion earn nothing. Overshoot loses credit
+    as fast as undershoot. Twice the yaw sigma spans this animal's commanded
+    turn range, retaining a speed signal while it acquires the heading.
+    """
+    if command_speed <= 0.0:
+        return 0.0
+    yaw = yaw_rate_error / (2 * yaw_sigma)
+    return max(0.0, 1.0 - velocity_error / command_speed) * math.exp(-yaw * yaw)
 
 
 class TyrannosaurusRexEnv(BaseDinoEnv):
@@ -201,6 +219,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     #: them off keeps its task_sha256; on, every listed kwarg is hashed
     #: (task_fingerprint.inert_opt_in_env_kwargs).
     OPT_IN_TASK_KWARGS = (
+        ("tracking_progress_fraction", 0.0, ("tracking_progress_fraction",)),
         ("lateral_lean_weight", 0.0, ("lateral_lean_weight", "lateral_lean_tolerance_m")),
         ("leg_home_pose_reference", "keyframe", ("leg_home_pose_reference",)),
         # The standing foot stagger penalty (8h in _compute_reward).
@@ -360,6 +379,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         perturbation_direction: str = "uniform_horizontal",
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
+        tracking_progress_fraction: float = 0.0,
     ):
         model_path = str(self.MODEL_PATH)
 
@@ -580,6 +600,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             perturbation_direction=perturbation_direction,
             command_mode=command_mode,
             command_config=command_config,
+            tracking_progress_fraction=tracking_progress_fraction,
         )
         # Build the CoP band's reader now, so a model it cannot describe fails
         # here, whether [env] or a live stage's stand block pays the band.
@@ -1014,6 +1035,15 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         ).astype(np.float32)
 
         return obs
+
+    def _progress_quality(
+        self, state: DirectionCommandState, metrics: dict[str, Any], means: np.ndarray | None
+    ) -> float:
+        """Use the planar error and emitted request over the same stride, including turn slowdown."""
+        speed = state.physical[0] if means is None else means[TRACKING_WINDOW_CHANNELS.index("command_v_x")]
+        return progress_quality(
+            metrics["tracking_error_v"], metrics["tracking_error_yaw"], float(speed), self.tracking_yaw_rate_sigma
+        )
 
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         """Compute reward and breakdown for logging."""

@@ -50,7 +50,11 @@ EDITED_SINCE_MEASUREMENT = {
     # golden replays, every digest is unchanged, the --exact capture is byte-identical, and reset() is untouched.
     # 2026-12-10: decision D-D82 (R2) reworded comments and docstrings (the hold, recover and locomote stages); the
     # executable tokens are identical (tokenize compare, comments and docstrings masked).
-    "environments/shared/base_env.py": "c261ebef4f8ac139acc8a167cb8e4a40c2b2538e0a4097d49d54a79dbf2c9801",
+    # PR #737 adds opt-in progress scoring for moving commands. The T. rex review extracts its quality
+    # calculation for species that use a different velocity metric. Neither Compsognathus recover stage
+    # enables commands or progress. Both return before this calculation, reset and push draws are unchanged,
+    # and the committed recovery profiles still reassemble byte for byte.
+    "environments/shared/base_env.py": "2b733a6d564de72b084afd7b1509a7b9473383415aa121a6dc3f8058eef5d8fc",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",
