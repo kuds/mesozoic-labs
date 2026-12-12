@@ -127,8 +127,8 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         COMPSOGNATHUS_LONGIPES: (51, 14, 24, 23, 14, 1.0),
         COMPSOGNATHUS_LONGIPES_ROBOT: (41, 12, 19, 18, 12, 1.5856),
         TRICERATOPS_HORRIDUS: (71, 26, 33, 32, 26, 5936.0),
-        # The 60 cm Triceratops robot (plant_versions note 25): 20 hinges, 12 servos, four foot channels.
-        TRICERATOPS_HORRIDUS_ROBOT: (59, 12, 27, 26, 12, 12.750593),
+        # The 60 cm robot keeps the fixed facial masses outside the observed hinges and leg actions.
+        TRICERATOPS_HORRIDUS_ROBOT: (59, 12, 27, 26, 12, 15.5),
     }
 
     assert [stage["timesteps"] for stage in models[VELOCIRAPTOR_MONGOLIENSIS]["stages"]] == [
@@ -278,6 +278,8 @@ def test_catalog_publishes_layered_plant_contract() -> None:
     # The target-free revision (the prey, food and course targets out of every
     # scene, the hunt-only claw collision, bite box and snap box out of the
     # bodies, every observation heading-free) bumped all three on all seven.
+    # The 60 cm Triceratops has revised mass and hardware placement. The fixed jaw and lids
+    # change the policy's body inventory while preserving the observation and action widths.
     expected_policy_revisions = {
         ALLOSAURUS_FRAGILIS: 2,
         VELOCIRAPTOR_MONGOLIENSIS: 15,
@@ -287,7 +289,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         COMPSOGNATHUS_LONGIPES: 7,
         COMPSOGNATHUS_LONGIPES_ROBOT: 4,
         TRICERATOPS_HORRIDUS: 1,
-        TRICERATOPS_HORRIDUS_ROBOT: 1,
+        TRICERATOPS_HORRIDUS_ROBOT: 2,
     }
     expected_physics_revisions = {
         ALLOSAURUS_FRAGILIS: 2,
@@ -309,7 +311,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
                 COMPSOGNATHUS_LONGIPES: 4,
                 COMPSOGNATHUS_LONGIPES_ROBOT: 2,
                 TRICERATOPS_HORRIDUS: 1,
-                TRICERATOPS_HORRIDUS_ROBOT: 1,
+                TRICERATOPS_HORRIDUS_ROBOT: 2,
             }
         )
     # Every table pins every model (review M4): a new model fails here, naming the table.

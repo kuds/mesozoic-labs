@@ -264,8 +264,8 @@ Twelve-Servo 60 cm Quadruped Prototype. **Specialty:** Servo-driven quadrupedal 
 | Observation dimension | 59 |
 | Action dimension / actuators | 12 |
 | Generalized coordinates / velocities | nq=27, nv=26 |
-| Compiled dynamic model mass | 12.8 kg |
-| Plant contract revisions | policy r1; physics r1; visual r1 ([details](PLANT_CONTRACT.md)) |
+| Compiled dynamic model mass | 15.5 kg |
+| Plant contract revisions | policy r2; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | SB3 early-advancement gate |

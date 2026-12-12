@@ -1,8 +1,8 @@
 # Triceratops robot · hold and locomote pilots
 
-Use the [shared notebook setup](https://github.com/kuds/mesozoic-labs/blob/codex/triceratops-robot-sb3/environments/triceratops_horridus/README.md#train-the-60-cm-robot-in-colab) to train the registered
-12.75 kg robot. The [hardware study](https://github.com/kuds/mesozoic-labs/pull/733) uses a different
-15.5 kg model. Its checkpoints have incompatible observations.
+Follow the [notebook setup](README.md#train-the-60-cm-robot-in-colab) to train the 15.5 kg revision 2
+robot. This port of [the hardware study](https://github.com/kuds/mesozoic-labs/pull/733) keeps the 59-input,
+12-action interface. Begin with a new hold. Save its normalization statistics and policy together.
 
 ## What PPO controls
 
@@ -19,7 +19,10 @@ uses the normal command distribution with cruise speeds between 0.075 and 0.15 m
 heading offset of up to 0.26 rad. The live controller corrects deviations. Command changes,
 expressive cues and following a sequence of directions are outside this experiment.
 
-## Results from the registered gates
+## Earlier 12.75 kg robot (revision 1)
+
+The results below came from [#734](https://github.com/kuds/mesozoic-labs/pull/734).
+Use commit `64e46dac` to reproduce these runs.
 
 [Measurements and checkpoint hashes](data/robot_ppo_pilot.json)
 
@@ -48,7 +51,7 @@ measured flight. All 40 cruises had a fore and hind pair alternation score of 1.
 was about 16 mm/s. Speed error compares mean velocity along the requested heading to requested speed.
 These tests support assisted walking. The guide accounts for most of the performance.
 
-### Additional checks
+### Additional checks on revision 1
 
 * A separate seed 42 hold trained for 98,304 steps produced 40/40 clean trials on seeds 4042–4081 at
   0°. This is a single-heading diagnostic.
@@ -68,7 +71,7 @@ binding against each selected checkpoint. These are local experiments without pu
 certificates. The normal notebook selects among candidate checkpoints and requires a certified parent.
 
 The standard 11-million-step hold and 10-million-step locomote budgets are unchanged. Even the longer
-pilots finish inside the 100,000-step warm-up of locomote. The 2-million-step speed ramp starts at
+revision 1 pilots finish inside the 100,000-step warm-up of locomote. The 2-million-step speed ramp starts at
 25% of the target range in training. Evaluation uses the full range. Full-length training, Colab
 runtime and actual hardware performance remain unverified.
 
