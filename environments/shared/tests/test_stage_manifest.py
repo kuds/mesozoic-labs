@@ -1199,6 +1199,7 @@ _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
         (path, "stand"): "the walk profile's stand command family (decision D-D62), not the retired label"
         for path in (
             "environments/shared/curriculum/command_tracking_gate.py",
+            "environments/shared/curriculum/progress_report.py",
             "environments/shared/train_base.py",
             "environments/shared/visualization.py",
         )
@@ -1223,6 +1224,9 @@ _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
     ),
     ("environments/tyrannosaurus_rex/scripts/replay_walk.py", "locomotion"): (
         "the stage id a recorded r10 Pilot4 gate_verdict.json carries, read at LAST_RUNNABLE_COMMIT (a dated record)"
+    ),
+    ("environments/velociraptor_mongoliensis/scripts/walk_stop_walk.py", "walk"): (
+        "the first phase of the walk, stop and restart diagnostic within a single Locomote episode"
     ),
     ("environments/shared/harnesses/digest_snapshot.py", "recovery"): (
         "the section label of the recovery_calibration.json lines (the file family, not the stage id)"
