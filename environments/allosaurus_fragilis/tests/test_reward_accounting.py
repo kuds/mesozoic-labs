@@ -86,8 +86,9 @@ def test_opt_in_bilateral_hold_prices_the_weaker_foot_and_preserves_the_ceiling(
     assert altered["task_sha256"] != base["task_sha256"]
     with pytest.raises(ValueError, match="stand_weights"):
         build_env(MODEL, "locomote", support_conditioned_alive_fraction=1.0)
-    with pytest.raises(ValueError, match="support_conditioned"):
-        build_env(MODEL, "hold", support_conditioned_alive_fraction=float("nan"))
+    for invalid in (float("nan"), np.array([0.5]), np.bool_(True)):
+        with pytest.raises(ValueError, match="support_conditioned"):
+            build_env(MODEL, "hold", support_conditioned_alive_fraction=invalid)
     with build_env(MODEL, "hold", support_conditioned_alive_fraction=1.0) as env:
         env.reset(seed=17)
         bw = env.body_mass * abs(env.model.opt.gravity[2])

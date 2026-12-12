@@ -79,8 +79,8 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         # forward-velocity term, which tracking subsumes; decision D-D62).
         if max_episode_steps is None:
             max_episode_steps = 3000 if forward_vel_weight > 0 or command_mode != "none" else 1000
-        fraction = support_conditioned_alive_fraction
-        if isinstance(fraction, bool) or not 0.0 <= fraction <= 1.0:
+        fraction = self._reward_scalar(support_conditioned_alive_fraction, "support_conditioned_alive_fraction")
+        if not 0.0 <= fraction <= 1.0:
             raise ValueError("support_conditioned_alive_fraction must be in [0, 1]")
         if fraction and (command_mode != "none" or forward_vel_weight):
             raise ValueError("Condition alive only in Hold or via commands.stand_weights for a live stop")

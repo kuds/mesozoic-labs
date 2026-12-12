@@ -173,6 +173,9 @@ distal tail touching the floor. The thresholds are in `base_env.py`.
 
 ### Testing changes to Hold and Locomote
 
+See the [three-species comparison](../../docs/reviews/THEROPOD_HOLD_LOCOMOTE.md) for stop thresholds,
+tracking windows and checkpoint compatibility across the anatomical models.
+
 Hold and zero-command Locomote lower the impact threshold from 3 to 2 body weights during the settling
 window (steps 10 through 99 at 100 Hz). This preserves the reset grace period and the 0.5-point cap. The reward
 uses summed foot touch. Certification checks ground contact independently. The new task identities require fresh

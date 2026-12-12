@@ -226,7 +226,7 @@ To repeat, use the seed-42 Hold smoke run's models directory. The scan needs
 a fresh output path. This uses the final pair regardless of the selection result.
 
 ```bash
-M="${RUNS:-/workspace/trex-pr-runs}/hold/models"
+M="${RUNS:?Set RUNS to the output directory from train.sh}/hold/models"
 for seed in 15042 12042; do
     python -m environments.shared.scripts.warm_start_noise_scan \
         --species tyrannosaurus_rex --embodiment anatomical \

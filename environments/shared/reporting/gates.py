@@ -90,6 +90,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import STAGE_CONFIG_FILENAME
+from ..curriculum.gate_schema import positive_gate_count
 from ..curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from ..file_io import read_json_object
 
@@ -242,7 +243,7 @@ def _recorded_stance_gate(curriculum: Mapping[str, Any], evaluations: list[dict[
             if isinstance(value, bool) or finite_gate_metric(value) is None:
                 return None
     for key in ("min_eval_episodes", "required_consecutive"):
-        if key in curriculum and _positive_count(curriculum[key]) is None:
+        if key in curriculum and positive_gate_count(curriculum[key]) is None:
             return None
     # Replay the manager's defaults for stages that predate an explicit
     # evaluation count. The post-training report has its own panel size.
@@ -264,8 +265,8 @@ def _recorded_stance_gate(curriculum: Mapping[str, Any], evaluations: list[dict[
         if any(isinstance(value, bool) or finite_gate_metric(value) is None for value in values):
             consecutive = 0
             continue
-        n = _positive_count(evaluation["n_episodes"])
-        measured = _positive_count(evaluation["n_duty_episodes"])
+        n = positive_gate_count(evaluation["n_episodes"])
+        measured = positive_gate_count(evaluation["n_duty_episodes"])
         if n is None or measured is None or measured > n:
             consecutive = 0
             continue
@@ -360,19 +361,6 @@ def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
         if number is not None:
             return number
     return None
-
-
-def _positive_count(value: Any) -> int | None:
-    """Return a finite positive integral count from *value*, or ``None``."""
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(float(value))
-        or int(value) != value
-        or int(value) < 1
-    ):
-        return None
-    return int(value)
 
 
 def _renamed_scored_kind(scored: object, declared: str) -> "str | None":
@@ -816,7 +804,7 @@ def _stance_report_stage_refusals(
             refusals.append(f"{missing}, so the horizon and control step the stage ran are unknown")
         else:
             value = env.get("max_episode_steps")
-            horizon_val = _positive_count(value)
+            horizon_val = positive_gate_count(value)
             if horizon_val is None:
                 refusals.append(
                     f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r}), so "
@@ -1675,7 +1663,7 @@ def _command_report_stage_refusals(
         refusals.append(f"{missing}, so the horizon, control step and command the stage ran are unknown")
     else:
         value = env.get("max_episode_steps")
-        horizon_val = _positive_count(value)
+        horizon_val = positive_gate_count(value)
         if horizon_val is None:
             refusals.append(f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r})")
         else:

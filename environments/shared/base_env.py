@@ -310,6 +310,13 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     _camera_elevation: float = -20
     _camera_track_body: str | None = None  # Body name to track, or None for fixed
 
+    @staticmethod
+    def _reward_scalar(value: float, name: str) -> float:
+        """Reject arrays before a one-element weight can turn the step reward into an array."""
+        if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+            raise ValueError(f"{name} must be a real numeric scalar")
+        return float(value)
+
     def __init__(
         self,
         model_path: str,
@@ -344,7 +351,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     ):
         super().__init__()
 
-        if isinstance(tracking_progress_fraction, bool) or not 0.0 <= tracking_progress_fraction < 1.0:
+        tracking_progress_fraction = self._reward_scalar(tracking_progress_fraction, "tracking_progress_fraction")
+        if not 0.0 <= tracking_progress_fraction < 1.0:
             raise ValueError("tracking_progress_fraction must be in [0, 1) to retain yaw and velocity tracking")
         if tracking_progress_fraction and command_config is None:
             raise ValueError("tracking_progress_fraction requires live direction commands")
@@ -562,12 +570,10 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if command_config is not None and command_config.stand_weights:
             self._stand_weights = self._check_stand_weights(command_config.stand_weight_map())
 
-    #: The stand block may name a constructor parameter that is a reward
-    #: weight: one named ``*_weight``, the alive bonus, or the alive bonus's
-    #: support-conditioned fraction.  Every
-    #: one is read inside step(), where the block holds; a parameter read at
-    #: construction or at reset (the reset noise, the push schedule, a
-    #: horizon) could not be swapped per step.
+    #: The stand block can swap reward parameters read inside step(), including
+    #: ``*_weight``, the alive bonus and its support-conditioned fraction.
+    #: Parameters read at construction or reset, such as reset noise, push
+    #: schedules and episode horizons, cannot be swapped per step.
     _STAND_WEIGHT_NAMES = frozenset({"alive_bonus", "support_conditioned_alive_fraction"})
 
     def _check_stand_weights(self, weights: dict[str, float]) -> dict[str, float]:
@@ -1595,6 +1601,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         (:func:`~environments.shared.direction_commands.tracking_metrics`, the
         command state's ``as_info`` and ``heading_error_rad``) are kept for the
         step's info, and the dwell grows by ``dt`` while in tolerance.
+
+        On moving requests a positive ``tracking_progress_fraction`` reserves
+        that share of the tracking weight for :meth:`_progress_quality`.
+        The budget stays fixed and the metrics and dwell keep their original
+        definitions. Stops always use the full Gaussian reward.
 
         With a tracking window (``tracking_window_s > 0``, decision D-D64)
         every step's sample enters the window (a stop's too; it is emptied

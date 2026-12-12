@@ -54,7 +54,9 @@ EDITED_SINCE_MEASUREMENT = {
     # calculation for species that use a different velocity metric. Neither Compsognathus recover stage
     # enables commands or progress. Both return before this calculation, reset and push draws are unchanged,
     # and the committed recovery profiles still reassemble byte for byte.
-    "environments/shared/base_env.py": "2b733a6d564de72b084afd7b1509a7b9473383415aa121a6dc3f8058eef5d8fc",
+    # The shared validator now rejects array-valued reward settings. Both measured
+    # models still receive the scalar default 0.0 for the optional progress fraction.
+    "environments/shared/base_env.py": "1f5b855451694bd6ad7c735f879bfd5372b737dfa9fdd1a28a516cc1b3dd7d59",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",

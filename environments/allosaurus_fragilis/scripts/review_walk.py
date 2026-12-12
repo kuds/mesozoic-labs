@@ -21,7 +21,7 @@ from environments.shared import species_registry
 from environments.shared.command_tracking_panel import roll_command_panel, zero_action_predict
 from environments.shared.config import load_stage_config
 from environments.shared.curriculum.command_tracking_gate import (
-    DWELL_S,
+    CRUISE_FAMILY,
     SETTLE_BASE_S,
     STAND_CRITERIA,
     evaluate_command_tracking_gate,
@@ -32,6 +32,7 @@ from environments.shared.curriculum.command_tracking_gate import (
 from environments.shared.direction_commands import tracking_window_steps
 from environments.shared.file_io import atomic_write_json
 from environments.shared.model_id import ModelId
+from environments.shared.scripts.walk_stop_walk import first_dwell_step
 
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
 CASES = ("configured", "matched", "zero")
@@ -111,7 +112,6 @@ def _startup(episode, rows):
     vx = series["actual_v_x"]
     n = tracking_window_steps(measurement.tracking_window_s, dt)
     stride = round(PERIOD / dt)
-    dwell = round(DWELL_S / dt)
     flags = np.array([sample_in_tolerance(row, measurement) for row in rows])
     count = np.arange(1, len(t) + 1)
     total = np.r_[0, np.cumsum(vx)]
@@ -125,14 +125,14 @@ def _startup(episode, rows):
     # A centred one-stride mean is for attribution only. It uses future
     # samples and must never be passed to the online reward or the gate.
     centred = (total[stride:] - total[:-stride]) / stride
-    runs = np.r_[0, np.cumsum(flags)]
+    acquired = first_dwell_step(flags, dt)
     timing = {
         "seed": episode.seed,
         "deadline_s": deadline,
         "centred_stride_in_band_s": first(np.abs(centred - episode.desired_speed) <= tolerance, (stride - 1) * dt / 2),
         "trailing_forward_in_band_s": first(np.abs(series["trailing_v_x"] - episode.desired_speed) <= tolerance),
         "first_good_sample_s": first(flags),
-        "first_dwell_start_s": first(runs[dwell:] - runs[:-dwell] == dwell, -dt),
+        "first_dwell_start_s": float(t[acquired] - dt) if acquired is not None else None,
         "peak_heading_error_rad": float(np.max(np.abs(series["heading_error_rad"]))),
         "peak_yaw_rate_error_rad_s": float(np.max(series["tracking_error_yaw"])),
         "velocity_error_at_deadline_mps": next(
@@ -177,7 +177,7 @@ def _write(output, stage, case, panel, *, compare_original_stand=False):
         "plan": panel.plan.as_dict(),
         "gate": result.as_dict(),
         "reasons": result.episode_reasons,
-        "summary": summarize_command_panel(panel.episodes),
+        "summary": summarize_command_panel(panel.episodes, thresholds=thresholds),
         "episodes": [episode.as_dict() for episode in panel.episodes],
         "course_events_s": [[r["time_s"] for r in rows if r["course_complete"]] for rows in panel.steps],
     }
@@ -190,7 +190,7 @@ def _write(output, stage, case, panel, *, compare_original_stand=False):
     if case == "matched":
         startup = []
         for episode, rows in zip(panel.episodes, panel.steps, strict=True):
-            if episode.family == "cruise":
+            if episode.family == CRUISE_FAMILY:
                 timing, series = _startup(episode, rows)
                 if not startup:
                     with (output / "startup.csv").open("w", newline="") as file:

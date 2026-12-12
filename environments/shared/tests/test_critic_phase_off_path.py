@@ -48,10 +48,19 @@ STOCK = {
 #: the seed its evaluations restart from as ``run.evaluation_seed`` (2026-11-28, D-D80 (3)), and the six-heading
 #: hold stage hands on the pair its certificate's statistic chose (``models/handoff_choice.json``, D-D80 (1); the
 #: scenarios evaluate nothing, so the final pair is the only candidate and is chosen without a selection grid).
+#: The T. rex Hold gate now records its post-settle airborne limit on both a fresh run (S1) and a resume (S3).
 ADDED_SINCE_GOLDEN: dict[str, dict[str, list[str]]] = {
-    "S1": {"run_keys": ["eval_freq", "evaluation_seed"], "model_files": ["handoff_choice.json"]},
+    "S1": {
+        "run_keys": ["eval_freq", "evaluation_seed"],
+        "model_files": ["handoff_choice.json"],
+        "curriculum_keys": ["max_window_airborne_substeps"],
+    },
     "S2": {"run_keys": ["eval_freq", "evaluation_seed"]},
-    "S3": {"run_keys": ["eval_freq", "evaluation_seed", "resume_sessions"], "model_files": ["handoff_choice.json"]},
+    "S3": {
+        "run_keys": ["eval_freq", "evaluation_seed", "resume_sessions"],
+        "model_files": ["handoff_choice.json"],
+        "curriculum_keys": ["max_window_airborne_substeps"],
+    },
 }
 
 

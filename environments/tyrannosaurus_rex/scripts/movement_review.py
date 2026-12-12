@@ -18,7 +18,6 @@ import numpy as np
 
 from environments.shared.config import build_env
 from environments.shared.curriculum.command_tracking_gate import (
-    DWELL_S,
     SPEED_SETTLE_S,
     STAND_SETTLE_S,
     speed_along_heading,
@@ -226,8 +225,7 @@ def summarize(trace, scores, speed, *, start=0.0, end=None, settle=None):
         settle = SPEED_SETTLE_S if speed else STAND_SETTLE_S
     late = lo + round(settle / dt)
     base, trial, tracking, along, flags = scores.T
-    dwell = round(DWELL_S / dt)
-    acquired = np.flatnonzero(np.convolve(flags[lo:hi], np.ones(dwell), "valid") == dwell) if hi - lo >= dwell else []
+    acquired = walk_stop_walk.first_dwell_step(flags[lo:hi], dt)
     result = dict(
         steps=hi - lo,
         fall=trace.termination_reason if hi == trace.length and trace.terminated else "",
@@ -235,7 +233,8 @@ def summarize(trace, scores, speed, *, start=0.0, end=None, settle=None):
         return_trial=trial[lo:hi].sum(),
         initial_base=base[lo : min(late, hi)].mean() if lo < min(late, hi) else None,
         initial_trial=trial[lo : min(late, hi)].mean() if lo < min(late, hi) else None,
-        acquire_s=(acquired[0] + 1) * dt if len(acquired) else None,
+        # This CSV records the first sample's end. The shared JSON records its start.
+        acquire_s=(acquired + 1) * dt if acquired is not None else None,
     )
     if late >= hi:
         return {

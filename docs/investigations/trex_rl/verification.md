@@ -2,42 +2,27 @@
 
 ## Scope
 
-The workspace had no Mesozoic Labs checkout. The starting tree was a clean
-clone of [kuds/mesozoic-labs](https://github.com/kuds/mesozoic-labs) main,
-`64e46dacae8177a3cf6a50976501a3d6cfef1b2b`. The target
-`tyrannosaurus_rex/anatomical` is the model path. There were no pending
-edits, local run directories or usable trained T. rex model/normalizer pairs.
-The five tracked SB3 ZIPs in `environments/shared/tests/fixtures` are
-serialization and critic-phase fixtures without this plant identity.
-Existing results were left in place. All new runs were local, under a
-separate directory, without publication.
-
-The Velociraptor changes were absent from the working tree and main.
-The [separate RL branch](https://github.com/kuds/mesozoic-labs/commit/b8622e20ab5bb0f5b81fda48b3f415c2e9201140)
-starts at the same base. The patch reuses its Gymnasium 1.0 minimum for
-`Env.np_random_seed` (`780b17b5`), shared accounting, cruise warnings and
-scan separation (`aecdc656`), and optional stop criteria (`baedeb65`).
-It follows the matched-parent, common scoring and continuous transition
-method of `b8622e20`. Earlier references on main include the plant review
-`6fb44ea1`, the stance change `17b9b5a1`, statue measurements `08c04ddd`
-and `425863d8`, reference walk `185b2f59` and tracking window `9784a481`.
+The original T. rex experiments began on Mesozoic Labs
+[`64e46da`](https://github.com/kuds/mesozoic-labs/commit/64e46dacae8177a3cf6a50976501a3d6cfef1b2b).
+The checkout had no compatible T. rex policy and normalization pair. The tracked
+SB3 ZIPs are serialization and critic-phase fixtures. All new runs were local.
+See [training](training.md) for commands and checkpoint identities.
 
 ## Comparison with the two earlier reviews
 
-The PR is stacked on [Allosaurus #737](https://github.com/kuds/mesozoic-labs/pull/737)
-at `7a9223c0`, which includes [Velociraptor #736](https://github.com/kuds/mesozoic-labs/pull/736)
-through `b8622e20`. This keeps the earlier species changes out of the T. rex diff.
-We reused #737's command restoration, terminal accounting, transition harness
-and progress mixing. T. rex overrides only the quality calculation. The shared
-default keeps its original signed velocity history for the other animals.
-We reran all five live-command jobs with the restored inputs and kept the
-two original command-free Hold parents and the Recover child.
+[Velociraptor #736](https://github.com/kuds/mesozoic-labs/pull/736) introduced
+the optional stop criteria, separated the noise scan seeds from certification
+and split cruise and stand reporting. [Allosaurus #737](https://github.com/kuds/mesozoic-labs/pull/737)
+added input restoration for live commands, terminal reward accounting and shared
+transition diagnostics. [T. rex #738](https://github.com/kuds/mesozoic-labs/pull/738)
+used that work at `7a9223c0` as its comparison base. The changes merged into #736
+through #737. The digest differences below describe the T. rex changes relative
+to that comparison base.
 
-The original #736 CI failed the retired-stage-name test. Its follow-up
-`45e0e61d` allows a stand telemetry label and the original walk phase.
-In #737 the phase moved into the shared script. This branch uses registered
-families for telemetry, preserves the diagnostic labels and adds the Allosaurus
-policy probes and T. rex accounting test to the SB3 job.
+All five live-command jobs were repeated with the restored inputs. The two
+command-free Hold parents and the Recover child kept their original results.
+The shared transition probe owns the phase names and the dashboard uses the
+command families defined by the gate.
 
 T. rex has a 200-step settle,
 a much lower existing impact threshold, a 1.04 s reference stride and a
@@ -149,8 +134,8 @@ The saved historical gate replay matched the original main sources.
 Six models had no distinct stand term settings to exercise. The groups
 overlap. Ruff, formatting, mypy (645 files), notebook parsing, website
 type checking, 43 website tests, the build and three postbuild tests passed.
-The PR workflows in this checkout target `main`. A stacked PR against
-the Allosaurus branch needs local checks until it targets `main`.
+The combined PR runs the repository workflows against `main`. The focused
+checks below exercise the interfaces shared by the three species.
 
 ```bash
 pytest -o addopts= --tb=short -q -ra \

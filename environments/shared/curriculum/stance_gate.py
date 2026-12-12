@@ -370,7 +370,9 @@ def evaluate_stance_gate(
         ("unsupported_duty_ucb", panel.unsupported_duty_ucb),
         ("mean_reward", panel.mean_reward),
     ):
-        if math.isnan(value):
+        if isinstance(value, bool):
+            failures.append(f"{name} is a boolean instead of a measurement")
+        elif math.isnan(value):
             failures.append(f"{name} is NaN, so the gate cannot be evaluated")
         elif not math.isfinite(value) and not (
             panel.n_duty_episodes == 0
@@ -380,6 +382,16 @@ def evaluate_stance_gate(
             failures.append(f"{name} is non-finite ({value})")
     if failures:
         return False, failures
+
+    for name, count in (("n_episodes", panel.n_episodes), ("n_duty_episodes", panel.n_duty_episodes)):
+        if count < 0 or count != int(count):
+            failures.append(f"{name} {count} is not a nonnegative whole number")
+    if not 0.0 <= panel.full_horizon_fraction <= 1.0:
+        failures.append(f"full_horizon_fraction {panel.full_horizon_fraction} is outside [0, 1]")
+    elif panel.n_episodes > 0 and panel.n_duty_episodes / panel.n_episodes > panel.full_horizon_fraction:
+        failures.append(f"n_duty_episodes {panel.n_duty_episodes} exceeds the number of full-horizon episodes")
+    if panel.unsupported_duty_ucb < panel.mean_unsupported_duty:
+        failures.append("unsupported_duty_ucb is below mean_unsupported_duty")
 
     if panel.n_episodes < thresholds.min_eval_episodes:
         failures.append(

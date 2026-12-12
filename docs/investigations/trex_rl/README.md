@@ -4,6 +4,9 @@
 All four short PPO Locomote runs stood through the fresh moving commands. None learned to walk.
 No checkpoint in this investigation is certified.
 
+The [three-species comparison](../../reviews/THEROPOD_HOLD_LOCOMOTE.md) summarizes the shared
+pipeline and the different support, tracking and impact criteria.
+
 ## Findings in priority order
 
 1. **The stop gate accepted repeated stepping.** On eight fresh starts, [creeping, marching and intermittent lifts](stands.md)

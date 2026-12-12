@@ -984,15 +984,13 @@ rollout, over the episodes that ended in it: `rollout_balance/episodes`,
 `falls`, `com_fore_aft_mean_m`, `com_fore_aft_last_falls_m` and
 `force_limited_fraction_falls`.
 
-A fall here is any episode that did not reach the time limit (`cause` not
-`truncated`). On a hold stage no termination is a success. On a task stage
-the env also terminates on success (the Allosaurus locomote stage's `course_complete`;
-before decision D-D59 removed the hunt stages, also `bite_success`,
-`strike_success`, `food_reached`, `target_reached` and `snap_success`), and
-those episodes count as falls in the ledger's summaries (`rollout_balance/falls`,
-`training_rollouts.falls`, `fall_fraction`, `falls_total` and the `_falls`
-means) and in `rollout_falls` below; the ledger's `cause` column and
-`rollout_term_count_<reason>` name them.
+The rollout balance ledger counts every termination before timeout as a
+fall. Read its `cause` column or `rollout_term_count_<reason>` to distinguish
+early successes in historical runs. With live Allosaurus commands,
+`course_complete` marks the first supported crossing and the episode
+continues. A subsequent fall cancels episode success. The event count
+still records the crossing. Use the command panel to assess cruise tracking,
+since a correctly paced slow cruise can finish short of the course line.
 
 Each rollout reward contribution in `diagnostics.npz` and TensorBoard uses
 the full step count. For example, a neck reward of 0.25 paid on 15% of steps
@@ -1003,6 +1001,11 @@ means use only observations. On an unsuccessful termination,
 reward and all reported components, normally the fall penalty. This is
 an accounting change. The learner receives the same rewards. A resumed
 run retains older rows with their original averaging convention.
+
+Reward charts use the stage's declared weights, including stop overrides.
+When a weight is implicit, a finite nonzero recording makes the component
+visible. For example, Allosaurus pays a fixed posture reward and inherits
+its Hold alive bonus from the environment constructor.
 
 `diagnostics.npz` gains the counts behind its termination fractions:
 `rollout_episodes` (episodes that ended in each rollout) and
