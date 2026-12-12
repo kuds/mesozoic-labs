@@ -1,8 +1,8 @@
 """The opt-in actuation delay: ``environments/shared/actuation_delay.py`` and its FIFO in ``BaseDinoEnv.step``.
 
-Design record ``docs/TRICERATOPS_ROBOT_PORT_2026_11.md`` §5.  No committed model
-lists the delay keys, so the delay itself runs on a test-only subclass of the
-Compsognathus robot (2 ms physics, ``frame_skip`` 10) that opts in
+Design record ``docs/TRICERATOPS_ROBOT_PORT_2026_11.md`` §5.  The delay runs on
+the Triceratops robot and a test-only subclass of the Compsognathus robot
+(2 ms physics, ``frame_skip`` 10) that opts in
 (``actuation_delay_helpers.py``).  Numpy and MuJoCo only: no SB3 (the trainers'
 marking is tested in ``test_train_base.py`` and ``test_behavior_checkpoint.py``).
 """
@@ -43,6 +43,7 @@ from environments.shared.task_fingerprint import (
     stage_task_fingerprint,
     validate_recorded_task,
 )
+from environments.triceratops_horridus.robot.reference import REACH, STAND_LIMIT
 
 from . import actuation_delay_helpers
 from .actuation_delay_helpers import DELAYED_ENV_CLASSES, DelayedCompsognathusLongipesRobotEnv
@@ -335,15 +336,18 @@ def test_each_target_reaches_the_plant_exactly_k_physics_steps_later(stance_kwar
         env.close()
 
 
+@pytest.mark.parametrize("build_reference", [False, True], ids=["direct", "guided"])
 @pytest.mark.parametrize("k", [0, 1, 3, 10, 25])
-def test_each_target_reaches_the_triceratops_robot_exactly_k_physics_steps_later(k):
-    """The same on the model that opts in (design record §8.9): the 60 cm Triceratops robot at 1 ms physics and
-    ``frame_skip`` 20, on its committed hold stage with every other feature on, delayed by k whole 1 ms steps.  Its
-    target is the shared 4 Hz filter's output (seeded from the first action), scaled; k = 25 is longer than a control
-    step, and 0-20 is the training range of D33."""
+def test_each_target_reaches_the_triceratops_robot_exactly_k_physics_steps_later(k, build_reference):
+    """Check the hold stage with both direct commands and bounded stance corrections.
+
+    The guide bounds each correction before the 4 Hz filter, scaling and delay. At 1 ms per physics
+    step, k = 25 exceeds a control step and 0-20 is the training range of D33.
+    """
     model_id = ModelId("triceratops_horridus", "robot")
     kwargs = {
         **load_stage_config(model_id, "hold")["env_kwargs"],
+        "build_reference": build_reference,
         "actuation_delay_range_s": (k * 0.001, k * 0.001),
         "actuation_delay_eval_s": None,
     }
@@ -363,7 +367,8 @@ def test_each_target_reaches_the_triceratops_robot_exactly_k_physics_steps_later
         state = None
         for _ in range(20):
             action = rng.uniform(-0.2, 0.2, size=env.action_space.shape[0])
-            state = action if state is None else state + env._action_filter_alpha * (action - state)
+            command = action * STAND_LIMIT / REACH if build_reference else action
+            state = command if state is None else state + env._action_filter_alpha * (command - state)
             target = np.asarray(env._scale_action(state), dtype=np.float64)
             targets.append(target)
             *_, info = env.step(action)

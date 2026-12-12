@@ -92,12 +92,8 @@ EXPECTED_LAYOUTS = {
 }
 #: The wild-action scale that ends an episode early, so the terminal state is exercised: N(0, 0.8) clipped
 #: unless listed.  The sauropod's four-legged base stands N(0, 0.8) for the whole 1000-step horizon (seeds 3042
-#: and 3043); N(0, 5) clipped, nearly bang-bang, fells it at step 723 of seed 3042.  The Triceratops robot's
-#: kp-598.5 servos behind its 4 Hz filter stand seed 3042 to the horizon at every scale from 0.8 to 3.75 (steps of
-#: 0.25) on its hold stage's delay and per-episode plant, the env this module builds; N(0, 4) tilts it past 35
-#: degrees at step 727.  The outcome is seed-specific and not monotonic in the scale (N(0, 4.25), 4.5 and 4.75 and
-#: every scale tried from 5.25 to 20 stand seed 3042; N(0, 5) ends it at step 724), so the entry pins seed 3042's, and
-#: a plant or feature change can make it stand.
+#: and 3043); N(0, 5) clipped, nearly bang-bang, fells it at step 723 of seed 3042. Keep the robot's historical
+#: N(0, 4) stress input even though hold now bounds its corrections at 2 mrad.
 WILD_ACTION_SCALES: dict[type, float] = {BrachiosaurusAltithoraxAnatomicalEnv: 5.0, TriceratopsHorridusRobotEnv: 4.0}
 #: Whole-scene turns for the pointwise test, across the yaw wrap.
 TURNS_DEG = (-179.9, -90.0, -45.0, 17.0, 90.0, 180.0, 359.0)
@@ -284,8 +280,9 @@ def test_reset_step_terminal_observations_are_finite(animal):
         steps += 1
         assert obs.shape == env.observation_space.shape and obs.dtype == np.float32
         assert np.all(np.isfinite(obs)), f"{model_id} step {steps}"
-    if model_id == ModelId("triceratops_horridus", "anatomical"):
-        # Its broad stance and passive stiffness withstand this seed's entire wild-action episode.
+    if model_id.species == "triceratops_horridus":
+        # Both the broad adult and the robot on bounded hold corrections survive this seed.
+        # Roll each onto its side to exercise a true terminal observation as well as a timeout.
         assert truncated and not terminated and steps == env.max_episode_steps
         env.reset(seed=3042)
         env.data.qpos[3:7] = [math.cos(math.pi / 4), math.sin(math.pi / 4), 0.0, 0.0]

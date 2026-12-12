@@ -605,16 +605,29 @@ def test_a_none_stage_scores_no_tracking(model_id):
         env.close()
 
 
+def _direct_actions(model_id: ModelId, stage: str) -> dict[str, float]:
+    """The tracking comparison needs identical motor targets on both sides. A command-dependent
+    stride guide requires a live command and would change the trajectory and the species reward."""
+    if "reference_drive" in load_stage_config(model_id, stage)["env_kwargs"]:
+        return {"reference_drive": 0.0}
+    return {}
+
+
 def _none_twin(model_id: ModelId, stage: str = "locomote") -> BaseDinoEnv:
-    """*stage*'s committed env under command_mode "none": the locomote stage's [env] without its live command (D-D62),
-    the "none" twin a live env is compared with."""
-    env: BaseDinoEnv = build_env(model_id, stage, command_mode="none", command_config=None)
+    """The direct-action twin of the live env with the command disabled (D-D62)."""
+    env: BaseDinoEnv = build_env(
+        model_id, stage, command_mode="none", command_config=None, **_direct_actions(model_id, stage)
+    )
     return env
 
 
 def _live_env(model_id: ModelId, stage: str = "locomote", **config: Any) -> BaseDinoEnv:
     env: BaseDinoEnv = build_env(
-        model_id, stage, command_mode="heading_and_speed", command_config=DirectionCommandConfig(**config)
+        model_id,
+        stage,
+        command_mode="heading_and_speed",
+        command_config=DirectionCommandConfig(**config),
+        **_direct_actions(model_id, stage),
     )
     return env
 
