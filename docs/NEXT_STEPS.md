@@ -1901,13 +1901,13 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
   (session 3, `20260922_125248`, 2026-09-22) is the first data since: PASS
   under `reward_and_length/v1` with a thin length margin (section 2). The
   Commit B validation itself is still unrecorded.
-- Dibothrosuchus and brachiosaurus walkers (2026-09-23): the locomotion reward
-  pays a motionless statue about 2200, mostly gait symmetry (KNOWN_ISSUES), and
-  the first dibothrosuchus locomotion node settled on standing before the
-  backstop cut it. Whether a gait emerges within the 12M / 16M budgets is open;
-  the session 4 re-run answers it for dibothrosuchus, and the reward fix belongs
-  with the planned plant and reward work on both species. At 4.3M the re-run
-  moves by a three-legged skid that its gate would pass (section 3, session 4).
+- **Dibothrosuchus and Brachiosaurus walks.** On 2026-12-12 the two
+  locomote configurations stopped paying the persistent diagonal touchdown
+  history. Both walks and their direction and terrain tasks have new task
+  fingerprints. Use fresh training for those tasks. Inspect actual footfalls
+  and command tracking, including the three-legged skid seen in the old
+  Dibothrosuchus re-run (section 3, session 4). Whether a gait emerges
+  within the 12M and 16M step budgets remains open.
 - A gait gate without reward changes (2026-09-28): today's rewards pay the
   hoppers (T-Rex's walk reward pays forward speed and an unconditional alive
   bonus while airborne, and nothing pays alternation; the audit's §5), so the

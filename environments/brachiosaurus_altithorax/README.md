@@ -45,8 +45,8 @@ The catalog lists the compiled model specifications, stage budgets, gates and pu
 - **Skin.** The scale texture draws on the rounded to polygonal scales preserved in other sauropods, including
   *Haestasaurus*. The body-wide distribution of scales, shading and skin coloration are artistic choices.
   [Pittman et al. (2022)](https://doi.org/10.1038/s42003-022-03062-z)
-- **Known limits.** The reference walk covers one slow speed on flat ground. A policy that stands still can earn a
-  high locomotion reward, so reward alone does not show walking. The published training results come from earlier
+- **Known limits.** The reference walk covers one slow speed on flat ground. The command panel checks
+  motion and footfalls separately from the training return. Published training results come from earlier
   versions of the model.
 
 The full review, with measurements, sources, standing balance, the walking trials and browsing, is
@@ -147,13 +147,13 @@ up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes,
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the
 commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the locomote
 stage sets to 0, and the terms that read a forward direction measure along the commanded heading. On a zero command a
-stand block (`[commands.stand_weights]`, 10 weights) pays the hold stage's reward weights, so zero means stand still,
+stand block (`[commands.stand_weights]`, 9 weights) pays the hold stage's reward weights, so zero means stand still,
 not march in place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M
 training steps. The standing-idle penalty is not paid on a zero command. After training the locomote stage is judged
 on its `command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold and the
 quadruped gait clause (pair alternation, limb duty, the flight cap) and the lead-swap bar. The bars are provisional,
-and no controller has yet passed the committed panel; the gait-symmetry term pays a standing statue its whole weight,
-and the reference walk's hind-pair alternation is close to its bar (decision D-D62 (16)). The tracking term and the
+and no controller has yet passed the committed panel. The reference walk's hind-pair alternation is close to
+its bar (decision D-D62 (16)). The tracking term and the
 gate score a moving command on the trailing mean of the last 1.40 s, one stride of the reference walk (`[commands]
 tracking_window_s`, decision D-D64): at a command it matches the reference walk reads tracking quality 0.98 (0.34 a
 step on its own) and is in tolerance on every step after the settle.
@@ -172,8 +172,9 @@ The main reward groups:
 - **Progress:** forward velocity and heading along the spawn heading (the commanded heading on the locomote stage),
   with penalties on backward, sideways and drifting motion, spin, speed above a threshold and standing idle; the
   locomote stage sets the forward, heading and sideways weights to 0.
-- **Gait quality:** penalties on torso and tail-tip angular velocity and on jerky actions, and a reward for
-  alternating diagonal foot pairs.
+- **Gait quality** includes penalties on torso and tail-tip angular velocity and on jerky actions.
+  The diagonal touchdown history can stay high while standing. It remains available for diagnostics
+  with `gait_symmetry_weight = 0.0`. The command panel checks actual footfalls on the floor.
 - **Effort:** an energy penalty on actuator use.
 
 The weights are the `BrachiosaurusAltithoraxEnv` constructor defaults in `base_env.py`, where most terms are off,
@@ -198,7 +199,7 @@ tail touches the floor. The thresholds are in `base_env.py`.
 - [Anatomical review](../../docs/reviews/BRACHIOSAURUS_ANATOMICAL_REFERENCE.md): proportions, feet, standing balance,
   the reference walk's measurements, browsing and limits.
 - [Gait audit, 2026-09](../../docs/investigations/GAIT_AUDIT_2026_09.md): replays of the July walker, a neck-pumping
-  bound on an earlier plant, and why the locomotion reward pays a standing statue.
+  bound on an earlier plant, and why the earlier locomotion reward paid a standing statue.
 - [Stance-hack audit, 2026-10](../../docs/investigations/STANCE_HACK_AUDIT_2026_10.md), §3.6: the zero-action statue on
   an earlier plant.
 - [Training review](../../docs/investigations/TRAINING_REVIEW.md): the first Brachiosaurus runs (February–March 2026),

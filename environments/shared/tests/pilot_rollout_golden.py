@@ -257,9 +257,7 @@ def digest(value: Any) -> str:
 #: locomote.toml.  ``read_recipe`` builds a recipe on the locomote stage's ``[env]``, so the pilots of these models
 #: inherit them; each term is at weight 0 in the locomote stage's ``[env]`` and the recipe env runs no stand block,
 #: so they move no pilot reward or trajectory, only the pilot's task digest and those terms' diagnostic info keys.
-#: The replay builds each pilot with them as at the capture (absent, so at the constructor default), which keeps it a
-#: pin on the pipeline's code: its task digest comparison proves that no other inherited key moved
-#: (``test_phase_d_command_plumbing.py`` checks the keys are exactly the cited ones).
+#: Replay omits these settings to use the constructor defaults in effect at capture.
 WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
     ("velociraptor_mongoliensis", "anatomical"): (
         "foot_contact_saturation_force",
@@ -283,10 +281,18 @@ WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
 }
 
 
+#: The two quadruped pilots inherited a paid diagonal alternation term at commit 769a657.
+#: Restore those weights only for the historical rollout and its task fingerprint.
+GAIT_SYMMETRY_WEIGHT_AT_CAPTURE: dict[tuple[str, str], float] = {
+    ("brachiosaurus_altithorax", "anatomical"): 2.2,
+    ("dibothrosuchus_elaphros", "anatomical"): 2.0,
+}
+
+
 def build_pilot_env(species: str, embodiment: str, recipe: str, run_seed: int) -> Any:
-    """The env ``train_behaviors.main`` builds, unwrapped: ``read_recipe`` then ``create_behavior_env``, on the
-    locomote stage's ``[env]`` of the capture (:data:`WALK_STAND_SETTINGS_SINCE_CAPTURE` left out unless the recipe
-    states them).
+    """Rebuild the unwrapped pilot with the locomote settings it inherited at capture.
+
+    Restore the stand-term settings and gait weight only where the recipe inherits them.
 
     Training wraps it in ``Monitor(EpisodeManifestRecorder(...))``; neither wrapper changes a reward, a
     flag or an observation, and ``Monitor`` adds a wall-clock ``episode`` entry to the last step's info.
@@ -298,9 +304,13 @@ def build_pilot_env(species: str, embodiment: str, recipe: str, run_seed: int) -
     model_id = ModelId(species, embodiment)
     path = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / f"{recipe}.toml"
     parsed, commands, terrain, env_kwargs = read_recipe(path, model_id)
-    for key in WALK_STAND_SETTINGS_SINCE_CAPTURE.get((species, embodiment), ()):
-        if key not in parsed.get("env", {}):
+    model = (species, embodiment)
+    explicit = parsed.get("env", {})
+    for key in WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ()):
+        if key not in explicit:
             env_kwargs.pop(key, None)
+    if model in GAIT_SYMMETRY_WEIGHT_AT_CAPTURE and "gait_symmetry_weight" not in explicit:
+        env_kwargs["gait_symmetry_weight"] = GAIT_SYMMETRY_WEIGHT_AT_CAPTURE[model]
     return create_behavior_env(model_id, commands=commands, terrain=terrain, run_seed=run_seed, **env_kwargs)
 
 

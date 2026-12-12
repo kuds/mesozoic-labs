@@ -1032,15 +1032,16 @@ per-model values, with the zero-action statue on the committed walk (seeds
 |---|---|---|---|---|---|---|---|---|---|
 | velociraptor | 2.1, [1.05, 2.1] | 2.6 / 2.6 / 0.6 | 10 s | 0.82 (0.546 m) | biped, no flight cap | 17 | 2.3M, 2.4 x 891.3 = 2139.1 | 499.8 / 5709.2 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | T. rex | 1.05, [0.525, 1.05] | 1.5 / 1.0 / 0.6 | 10 s | 0.12 (0.917 m) | biped, flight cap 0.05 | 26 | 2.3M, 2.16 x 1248.7 = 2697.2 (since D-D64; was 0.45 x 1248.9 = 562.0) | 800.1 / 6791.4 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
-| brachiosaurus | 0.75, [0.375, 0.75] | 1.0 / 1.0 / 0.6 | 10 s | 0.05 (1.163 m) | quadruped, lead swaps 1.0 | 10 | 3.0M, 1.20 x 2359.7 = 2831.6 (since D-D65; was absolute 100) | 2214.8 / 4149.8 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 4/5 held |
-| dibothrosuchus | 0.9, [0.45, 0.9] | 1.25 / 1.25 / 0.6 | 10 s | 0.27 (0.308 m) | quadruped, lead swaps 1.0 | 11 | 2.8M, 1.31 x 2286.0 = 2994.7 (since D-D65; was absolute 100) | 2067.6 / 4977.4 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
+| brachiosaurus | 0.75, [0.375, 0.75] | 1.0 / 1.0 / 0.6 | 10 s | 0.05 (1.163 m) | quadruped, lead swaps 1.0 | 9 | 3.0M, 4.04 x 328.9 = 1328.8 | 19.3 / 4149.8 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 4/5 held |
+| dibothrosuchus | 0.9, [0.45, 0.9] | 1.25 / 1.25 / 0.6 | 10 s | 0.27 (0.308 m) | quadruped, lead swaps 1.0 | 10 | 2.8M, 3.26 x 516.0 = 1682.2 | 154.0 / 4977.4 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | Compsognathus | 0.08, [0.04, 0.08] | 0.12 / 0.12 / 0.6 | 20 s | 0.003 (0.240 m) | biped, flight cap 0.05 | 16 | none | 1302.5 / 7058.6 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | the robot | 0.04, [0.02, 0.04] | 0.06 / 0.06 / 0.6 | 20 s | 0.0008 (0.214 m) | biped, flight cap 0.05 | 6 | none | 1302.2 / 5476.7 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | Allosaurus | 0.35, [0.175, 0.35] | 0.5 / 0.5 / 0.6 | 30 s | 0.007 (1.900 m) | biped, flight cap 0.05 | 1 (drift) | none | 108.0 / 263.8 (it falls) | FAIL: cruise 0/20 survive; stand 5 falls |
 
-The statue's cruise episodes earn the walk's kept terms (alive, posture,
-height, and on the quadrupeds the gait-symmetry term, which pays a statue its
-whole weight) and almost no tracking; its stand episodes earn the stand
+The Brachiosaurus and Dibothrosuchus rows reflect the 2026-12-12 removal
+of the diagonal bonus. Their direction and terrain recipes inherit the same
+zero weight. The statue's cruise episodes earn the walk's remaining terms
+(alive, posture and height) and almost no tracking. Its stand episodes earn the stand
 block, about the stance statue's reward (within 0.05% on the small bipeds and
 the dibothrosuchus, 0.4% on the T. rex, 2.6% on the brachiosaurus, whose
 walk keeps its own `natural_pitch`), plus the tracking of a held stop. No in-training rail
@@ -1061,11 +1062,13 @@ floor moved under D-D62 (15), and every statue still FAILS the walk gate
 with the same counts. D-D64 resolves D-D62 (16) (a); its (5) gives the
 reference walks under matched commands.
 
-*Since D-D65 (2026-11-26):* the brachiosaurus and dibothrosuchus floors
-moved under D-D62 (15), read on the matched basis on every model: the
-reference walk under a command matched to its own speed is expected to
-evaluate at 3965 and 4652, above the standers' 10-stand 2859.8 and 3037.6.
-The statue columns are unchanged.
+*D-D65 calibration.* Evaluate the reference walk under a command matched to
+its own speed. With the diagonal bonus removed on 2026-12-12, the expected
+returns are 2562.2 for Brachiosaurus and 3095.9 for Dibothrosuchus. Both
+exceed the returns of stationary policies with ten stands in 30 episodes
+(1396.17 and 1761.84). With the configured speeds and headings, the same
+unsteered controllers average 1078.27 and 1092.36 including stands, below
+the new floors.
 
 **Zero-interface pilot (optional, before Phase C).** A
 `heading_follow_pilot.toml` that mirrors locomotion's `[env]` and spawns the

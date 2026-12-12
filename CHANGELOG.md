@@ -3247,6 +3247,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, and its `zero_action_baseline.py` entry is deleted.
 
 ### Migration
+- The Brachiosaurus and Dibothrosuchus locomote stages and their 11
+  direction and terrain recipes per model have new task fingerprints.
+  Train those tasks afresh. Existing hold tasks, plant identities and
+  policy interfaces are unchanged. Compare historical walking returns
+  only with runs using the same reward weights. For historical replay
+  use the original locomote config, including the zero gait weight in
+  `[commands.stand_weights]`. Restoring just the cruise weight would
+  also award the bonus on stops.
+
 - **Runs from before the rename do not resume, re-enter or serve as a trunk; start a new run** (decision D-D82).
   - Their folders (`01_stance`, `02_recovery`, `03_locomotion`, `ancestors/stance`) do not resolve; they are
     explained, not read. Nothing on Drive is migrated.
@@ -8212,6 +8221,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+- Brachiosaurus and Dibothrosuchus no longer earn a walking bonus from
+  standing still after the first diagonal contacts. Their walking recipes
+  set `gait_symmetry_weight` to zero and retain `alternation_ratio` for
+  diagnostics. Both early-stopping floors were recalibrated on 40 seeded
+  episodes. The command-tracking criteria and stand rewards are unchanged.
+
 - **A renderer that fails costs a node's replays, never its figures, and
   says how it failed** (no digest moves). From 2026-12-05 to 2026-12-10 all
   eight SB3 notebook runs on Colab runtimes without a GPU stopped right after

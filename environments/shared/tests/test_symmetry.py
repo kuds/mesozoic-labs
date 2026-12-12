@@ -991,24 +991,18 @@ def _smooth_steps(env, n: int, seed: int, amplitude: float = 0.3) -> np.random.G
 
 
 @pytest.mark.parametrize(
-    ("env_class", "model_id", "schema", "overrides"),
+    ("env_class", "model_id", "schema"),
     [
-        # The committed quadruped locomote stage pays the diagonal alternation (gait_symmetry_weight 2.0).
-        (DibothrosuchusElaphrosAnatomicalEnv, DIBOTHROSUCHUS_ELAPHROS, SY.QUADRUPEDAL_HEADING_FREE_SCHEMA, {}),
-        # Every biped stage sets the weight 0; the same order dependence refuses a positive one.
-        (
-            VelociraptorMongoliensisAnatomicalEnv,
-            VELOCIRAPTOR_MONGOLIENSIS,
-            SY.BIPEDAL_HEADING_FREE_SCHEMA,
-            {"gait_symmetry_weight": 1.0},
-        ),
+        (DibothrosuchusElaphrosAnatomicalEnv, DIBOTHROSUCHUS_ELAPHROS, SY.QUADRUPEDAL_HEADING_FREE_SCHEMA),
+        (VelociraptorMongoliensisAnatomicalEnv, VELOCIRAPTOR_MONGOLIENSIS, SY.BIPEDAL_HEADING_FREE_SCHEMA),
     ],
     ids=["quadruped", "biped"],
 )
-def test_a_positive_gait_weight_is_refused(env_class, model_id, schema, overrides):
+def test_a_positive_gait_weight_is_refused(env_class, model_id, schema):
     """The gait reward appends simultaneous touchdowns in a fixed order in an episode and in its mirror alike, so it
     is not mirror-equivariant: mid-episode, with a touchdown history, and at reset, with an empty one."""
-    env = env_class(**_locomotion_kwargs(model_id, **overrides))
+    # A custom positive weight still activates the legacy reward.
+    env = env_class(**_locomotion_kwargs(model_id, gait_symmetry_weight=1.0))
     try:
         assert env.gait_symmetry_weight > 0.0
         em = SY.build_env_mirror(env, schema)
@@ -1032,7 +1026,7 @@ def test_with_the_gait_weight_0_a_quadruped_mirrors_mid_episode():
     """With the gait term off the diagonal history relabels A <-> B (and the diagonal contact flags swap), and the
     mirrored episode is the source's mirror image: its observation exactly at the mirror and over the next steps,
     its reward to 1e-9 (measured 0.0 and 1.6e-15)."""
-    kwargs = _locomotion_kwargs(DIBOTHROSUCHUS_ELAPHROS, gait_symmetry_weight=0.0)
+    kwargs = _locomotion_kwargs(DIBOTHROSUCHUS_ELAPHROS)
     env_a, env_b = DibothrosuchusElaphrosAnatomicalEnv(**kwargs), DibothrosuchusElaphrosAnatomicalEnv(**kwargs)
     try:
         em = SY.build_env_mirror(env_a, SY.QUADRUPEDAL_HEADING_FREE_SCHEMA)
@@ -1072,7 +1066,7 @@ def test_the_gait_reward_is_not_mirror_equivariant():
     """Why a positive gait weight is refused (pinned so that a fix of the append order shows up here): mirrored at
     a seeded reset with the weight 0 and then switched to 1.0 on both, the dibothrosuchus histories [A] and [B] both
     gain A, B on one step and the rewards part by 0.5 while the observations stay mirror images."""
-    kwargs = _locomotion_kwargs(DIBOTHROSUCHUS_ELAPHROS, gait_symmetry_weight=0.0)
+    kwargs = _locomotion_kwargs(DIBOTHROSUCHUS_ELAPHROS)
     env_a, env_b = DibothrosuchusElaphrosAnatomicalEnv(**kwargs), DibothrosuchusElaphrosAnatomicalEnv(**kwargs)
     try:
         em = SY.build_env_mirror(env_a, SY.QUADRUPEDAL_HEADING_FREE_SCHEMA)
