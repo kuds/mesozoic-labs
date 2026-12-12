@@ -30,10 +30,6 @@ logger = logging.getLogger(__name__)
 # reference is a legacy number (1-3) or a semantic stage id ("recover").
 StageDirs = Sequence[tuple[int | str, str | Path]]
 
-#: The one model whose Stage-1 stance figure is drawn (:func:`plot_stance_diagnostics`);
-#: keyed by model since decision D-D33 (it was keyed to the retired T-Rex species ID).
-STANCE_DIAGNOSTICS_MODEL_ID = ModelId("tyrannosaurus_rex", "anatomical")
-
 
 def _stage_style_index(stage_ref: "int | str", model_id: ModelId | None = None) -> int:
     """Stable small int for a stage reference, driving color/linestyle picks.
@@ -735,70 +731,45 @@ def plot_stance_diagnostics(
     save_path: "str | Path | None" = None,
     show: bool = True,
 ) -> "Any":
-    """Plot reporting-only Stage-1 stance measurements.
-
-    Returns ``None`` for every model but :data:`STANCE_DIAGNOSTICS_MODEL_ID`
-    and when no stance fields have been recorded, so older runs and other
-    models retain their existing artifact set.
-    """
+    """Plot the stance signals a run actually recorded, including all four quadruped feet."""
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from environments.shared.stance_diagnostics import STANCE_INFO_KEYS
-
-    if model_id != STANCE_DIAGNOSTICS_MODEL_ID:
-        return None
-
-    panels: tuple[tuple[str, tuple[str, ...]], ...] = (
+    feet = ("r", "l", "fr", "fl", "rr", "rl")
+    candidates = (
         (
-            "Foot support duty",
-            (
-                "r_foot_contact_duty",
-                "l_foot_contact_duty",
-                "bilateral_support_duty",
-                "single_support_duty",
-                "unsupported_duty",
-            ),
+            "Touch support by side",
+            ("bilateral_support_duty", "single_support_duty", "unsupported_duty", "all_feet_support_duty"),
         ),
-        (
-            "Foot load distribution",
-            (
-                "r_foot_load_share",
-                "l_foot_load_share",
-                "foot_load_balance",
-                "foot_load_imbalance",
-            ),
-        ),
+        ("Touch duty per foot", tuple(f"{foot}_foot_contact_duty" for foot in feet)),
+        ("Touch load share per foot", tuple(f"{foot}_foot_load_share" for foot in feet)),
+        ("Left/right load", ("foot_load_balance", "foot_load_imbalance")),
+        ("Touchdown alternation", ("alternation_ratio",)),
         ("Leg home pose", ("leg_home_pose_error",)),
-        (
-            "Head / neck posture",
-            ("head_tip_z", "head_pelvis_rel_z", "neck_posture_error"),
-        ),
-        (
-            "Pelvis pose",
-            ("pelvis_height", "tilt_angle", "height_error"),
-        ),
-        (
-            "Drift / yaw",
-            ("drift_distance", "pelvis_yaw_vel", "pelvis_angular_vel"),
-        ),
+        ("Head / neck posture", ("head_tip_z", "head_pelvis_rel_z", "neck_posture_error")),
+        ("Root pose", ("pelvis_height", "tilt_angle", "height_error")),
+        ("Drift / yaw", ("drift_distance", "pelvis_yaw_vel", "pelvis_angular_vel")),
     )
-
-    available = False
+    available: set[str] = set()
     for _, stage_dir in stage_dirs:
         diag_path = Path(stage_dir) / "diagnostics.npz"
         if diag_path.exists():
             with np.load(diag_path) as diag:
-                if any(
-                    key in diag and np.asarray(diag[key]).size > 0 and np.isfinite(diag[key]).any()
-                    for key in STANCE_INFO_KEYS
-                ):
-                    available = True
-                    break
-    if not available:
+                if "timesteps" in diag and diag["timesteps"].size:
+                    available.update(key for _, keys in candidates for key in keys if _has_finite(diag, key))
+    # Older files with only generic pose, drift or a front pair have no reliable stance series.
+    if not any(
+        key.endswith(("_support_duty", "_foot_contact_duty", "_foot_load_share")) or key == "unsupported_duty"
+        for key in available
+    ):
         return None
 
-    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
+    panels = [(title, keys) for title, keys in candidates if available.intersection(keys)]
+    columns = min(3, len(panels))
+    rows = math.ceil(len(panels) / columns)
+    fig, axes = plt.subplots(rows, columns, figsize=(6 * columns, 5 * rows), squeeze=False)
+    for axis in axes.flat[len(panels) :]:
+        axis.set_visible(False)
     try:
         fig.suptitle(
             f"{model_display_name(model_id)} {algorithm} – Stance Diagnostics",
@@ -816,9 +787,9 @@ def plot_stance_diagnostics(
                     continue
                 timesteps = diag["timesteps"]
                 stage_name = stage_display_name(stage_num, stage_configs.get(stage_num, {}).get("name"))
-                for axis, (title, keys) in zip(axes.flat, panels, strict=True):
+                for axis, (title, keys) in zip(axes.flat[: len(panels)], panels, strict=True):
                     for key in keys:
-                        if key not in diag:
+                        if not _has_finite(diag, key):
                             continue
                         axis.plot(
                             timesteps,

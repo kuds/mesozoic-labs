@@ -12,6 +12,7 @@ import pytest
 from environments.shared.evaluation import eval_policy, eval_policy_quality, evaluate, record_stage_video
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantCompatibilityError, attach_plant_identity
+from environments.shared.species_names import model_ids
 
 from .reporting_helpers import make_plant_identity as _plant_identity
 
@@ -203,6 +204,25 @@ class TestEvalPolicyQuality:
         assert "eval_mean_bilateral_support_duty" not in result
         assert "eval_mean_r_foot_load_share" not in result
 
+    def test_quadruped_alternation_and_load_imbalance_are_distinct(self):
+        env = MagicMock()
+        info = {
+            "alternation_ratio": 0.75,
+            "r_foot_contact": 10.0,
+            "l_foot_contact": 20.0,
+            "rr_foot_contact": 50.0,
+            "rl_foot_contact": 20.0,
+        }
+        env.step.return_value = (None, [1.0], [True], [info])
+        model = MagicMock()
+        model.predict.return_value = (None, None)
+
+        result = eval_policy_quality(model, env, n_episodes=1)
+
+        assert result["eval_mean_alternation_ratio"] == 0.75
+        assert result["eval_mean_foot_load_imbalance"] == 0.20
+        assert result["eval_mean_rr_foot_load_share"] == 0.50
+
 
 class TestReplaySeed:
     """The replay-env seed must work for integer AND semantic stage refs."""
@@ -365,7 +385,7 @@ class TestRecordStageVideo:
 
 
 class TestStanceCsvPadColumns:
-    """The replay's per-frame stance CSV carries each box pad's signed fore-aft CoP and digit share."""
+    """Every limb has floor readings. Box soles also have pad measurements."""
 
     @staticmethod
     def _replay(tmp_path, model_id, steps):
@@ -376,6 +396,9 @@ class TestStanceCsvPadColumns:
 
         os.environ.setdefault("OMP_NUM_THREADS", "1")
         from environments.shared.config import load_stage_config
+        from environments.shared.evaluation import replay_seed
+        from environments.shared.gait.morphology import Morphology
+        from environments.shared.gait.recorder import SubstepContactRecorder
         from environments.shared.species_registry import env_class
 
         class Unrendered(env_class(model_id)):  # type: ignore[misc,valid-type]
@@ -383,9 +406,16 @@ class TestStanceCsvPadColumns:
                 return np.zeros((4, 4, 3), dtype=np.uint8)
 
         env_kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
-        probe = Unrendered(**env_kwargs)
-        nu = probe.action_space.shape[0]
-        probe.close()
+        # Record the same actions independently for comparison with the CSV.
+        with Unrendered(**env_kwargs) as probe:
+            nu = probe.action_space.shape[0]
+            morphology = Morphology.from_env(probe, model_id)
+            with SubstepContactRecorder(probe, morphology) as recorder:
+                probe.reset(seed=replay_seed(42, 1))
+                for _ in range(steps):
+                    probe.step(np.zeros(nu, dtype=np.float32))
+                    recorder.end_step()
+                trace = recorder.end_episode(truncated=True)
         model = MagicMock()
         model.predict.side_effect = lambda obs, deterministic=True: (np.zeros(nu, dtype=np.float32), None)
         import builtins
@@ -412,6 +442,7 @@ class TestStanceCsvPadColumns:
                 stage=1,
                 stage_dir=str(tmp_path),
                 model_id=model_id,
+                plant_identity=_plant_identity(species=model_id.species, embodiment=model_id.embodiment),
                 label="selected",
                 max_steps=steps,
                 collect_stance_diagnostics=True,
@@ -419,16 +450,43 @@ class TestStanceCsvPadColumns:
         (path,) = tmp_path.glob("*_selected_stance.csv")
         with path.open(newline="") as handle:
             rows = list(csv.DictReader(handle))
-        return rows, Unrendered, env_kwargs
+        return rows, trace, morphology
+
+    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    def test_floor_columns_match_every_step_and_limb(self, tmp_path, model_id):
+        from environments.shared.gait.events import down_mask
+
+        rows, trace, _ = self._replay(tmp_path, model_id, 12)
+        assert len(rows) == trace.length == 12
+        for suffix, values in (("floor_force_n", trace.leg_floor_mean), ("floor_down", down_mask(trace.leg_down_frac))):
+            names = [f"{label}_{suffix}" for label in trace.labels]
+            assert {key for key in rows[0] if key.endswith(f"_{suffix}")} == set(names)
+            np.testing.assert_array_equal([[float(row[key]) for key in names] for row in rows], values)
+
+    def test_unmeasured_floor_readings_are_blank_and_measured_zeroes_are_kept(self):
+        from environments.shared.evaluation import _merge_pad_columns
+        from environments.shared.gait.pad_telemetry import PadLayout
+
+        recorder = MagicMock()
+        recorder.end_episode.return_value = SimpleNamespace(
+            labels=("r", "l"),
+            length=2,
+            leg_floor_mean=np.array([[np.nan, 0.0], [4.0, np.inf]]),
+            leg_down_frac=np.array([[np.nan, 0.0], [0.5, np.inf]]),
+        )
+        rows = [{}, {}]
+        _merge_pad_columns((recorder, PadLayout(feet=())), rows, terminated=False, truncated=True)
+        assert rows == [
+            {"l_floor_force_n": 0.0, "l_floor_down": 0.0},
+            {"r_floor_force_n": 4.0, "r_floor_down": 1.0},
+        ]
+        recorder.detach.assert_called_once()
 
     def test_the_tyrannosaurus_rex_csv_has_each_pads_columns_and_they_are_the_recorders(self, tmp_path):
-        from environments.shared.evaluation import replay_seed
-        from environments.shared.gait.morphology import Morphology
         from environments.shared.gait.pad_telemetry import PadLayout, pad_step_columns
-        from environments.shared.gait.recorder import SubstepContactRecorder
 
         steps = 60
-        rows, env_class, env_kwargs = self._replay(tmp_path, TYRANNOSAURUS_REX, steps)
+        rows, trace, morphology = self._replay(tmp_path, TYRANNOSAURUS_REX, steps)
         assert len(rows) == steps
         whole_foot = ("foot_cop_fore_aft", "toe_margin_nm", "heel_margin_nm")
         digits = tuple(f"toe_{digit}_{field}" for digit in ("d2", "d3", "d4") for field in ("load_share", "load_pos"))
@@ -438,18 +496,6 @@ class TestStanceCsvPadColumns:
         # Every column of the layout (a value missing from a step is left out of its row, as the CSV does; a
         # digit that carries nothing in these 60 steps has no load position on any of them).
         assert {name for name in names if not name.endswith("_load_pos")} <= {name for row in rows for name in row}
-        # The same episode, recorded on its own: the CSV holds the recorder's per-step values, step for step.
-        env = env_class(**env_kwargs)
-        try:
-            morphology = Morphology.from_env(env, TYRANNOSAURUS_REX)
-            with SubstepContactRecorder(env, morphology) as recorder:
-                env.reset(seed=replay_seed(42, 1))
-                for _ in range(steps):
-                    env.step(np.zeros(env.action_space.shape, dtype=np.float32))
-                    recorder.end_step()
-                trace = recorder.end_episode(truncated=True)
-        finally:
-            env.close()
         expected = pad_step_columns(trace, PadLayout.from_morphology(morphology))
         assert set(expected) == set(names)
         for step, row in enumerate(rows):
@@ -464,7 +510,7 @@ class TestStanceCsvPadColumns:
         assert all(float(row["l_toe_margin_nm"]) > 0 and float(row["l_heel_margin_nm"]) > 0 for row in rows[20:])
 
     def test_a_model_without_a_box_sole_gets_no_pad_column(self, tmp_path):
-        rows, _env_class, _env_kwargs = self._replay(tmp_path, VELOCIRAPTOR_MONGOLIENSIS, 10)
+        rows, _, _ = self._replay(tmp_path, VELOCIRAPTOR_MONGOLIENSIS, 10)
         assert len(rows) == 10
         pad_column = re.compile(
             r"^[a-z]+_(sole_cop_fore_aft|digit_share|foot_cop_fore_aft|toe_margin_nm|heel_margin_nm|"

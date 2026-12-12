@@ -272,7 +272,9 @@ def record_stage_video(
     actuator's command, the policy's raw Gaussian mean before the action clip
     and the driven joint's position (``<actuator>_command``, ``_raw_mean``,
     ``_joint_pos``, :func:`~environments.shared.stance_diagnostics.policy_command_columns`);
-    with a *model_id* whose feet have a box sole it also carries, per such foot,
+    with a *model_id* it also carries each limb's mean normal force against
+    the floor in newtons (``<label>_floor_force_n``) and the stance gate's
+    binary down state (``<label>_floor_down``). Each box sole additionally has
     the step's signed fore-aft pad centre of pressure and the digits' share
     of the foot's load (``<label>_sole_cop_fore_aft``, ``<label>_digit_share``,
     :func:`~environments.shared.gait.pad_telemetry.pad_step_columns`); on a
@@ -361,7 +363,7 @@ def record_stage_video(
         named_frames: dict[str, list[Any]] = {name: [] for name in (camera_views or {})}
         stance_rows: list[dict[str, float]] = []
         episode_reward = 0.0
-        # The pad columns of the stance CSV come from the floor-truth recorder, on
+        # The floor and pad columns of the stance CSV come from the floor-truth recorder, on
         # this replay env only and only when the CSV is written.
         pad_capture = (
             _attach_pad_recorder(render_env, model_id) if collect_stance_diagnostics and model_id is not None else None
@@ -474,11 +476,11 @@ def record_stage_video(
 
 
 def _attach_pad_recorder(env: Any, model_id: ModelId) -> "tuple[Any, Any] | None":
-    """``(recorder, layout)`` for the stance CSV's pad columns, or ``None`` when *model_id* has no box sole.
+    """Attach the stance CSV's floor recorder, even when the pad layout is empty.
 
     The floor-truth recorder (``gait.recorder``) reads the physics and never
     writes it, so the replay is the one an unrecorded replay shows.  A model
-    the morphology cannot describe costs the pad columns, never the replay.
+    the morphology cannot describe costs the floor and pad columns, never the replay.
     """
     try:
         from .gait.morphology import Morphology
@@ -487,22 +489,22 @@ def _attach_pad_recorder(env: Any, model_id: ModelId) -> "tuple[Any, Any] | None
 
         morphology = Morphology.from_env(env, model_id)
         layout = PadLayout.from_morphology(morphology)
-        if not layout.feet:
-            return None
         return SubstepContactRecorder(env, morphology).attach(), layout
     except Exception:
-        logger.warning("Stance CSV pad columns skipped: the %s replay env cannot be recorded.", model_id, exc_info=True)
+        logger.warning(
+            "Stance CSV floor and pad columns skipped: the %s replay env cannot be recorded.", model_id, exc_info=True
+        )
         return None
 
 
 def _close_pad_step(pad_capture: "tuple[Any, Any]", action: Any, reward: Any) -> "tuple[Any, Any] | None":
-    """Close the replay step on the recorder; on a failure take it off the env and drop the pad columns."""
+    """Close the step or detach the recorder and drop the floor and pad columns on failure."""
     recorder = pad_capture[0]
     try:
         recorder.end_step(action, float(reward))
         return pad_capture
     except Exception:
-        logger.warning("Stance CSV pad columns skipped: the replay could not be recorded.", exc_info=True)
+        logger.warning("Stance CSV floor and pad columns skipped: the replay could not be recorded.", exc_info=True)
         try:
             recorder.detach()
         except Exception:  # noqa: BLE001
@@ -513,17 +515,25 @@ def _close_pad_step(pad_capture: "tuple[Any, Any]", action: Any, reward: Any) ->
 def _merge_pad_columns(
     pad_capture: "tuple[Any, Any]", rows: list[dict[str, float]], *, terminated: bool, truncated: bool
 ) -> None:
-    """Add each step's pad columns (``gait.pad_telemetry.pad_step_columns``) to its stance row, then detach.
+    """Add each step's floor and applicable pad columns to its stance row, then detach.
 
     A value that is not finite (an unloaded pad, a limb carrying nothing) is
     left out of its row, as every unavailable measurement in the CSV is.
     """
+    import numpy as np
+
+    from .gait.events import down_mask
     from .gait.pad_telemetry import pad_step_columns
 
     recorder, layout = pad_capture
     try:
         trace = recorder.end_episode(terminated=terminated, truncated=truncated)
         columns = pad_step_columns(trace, layout)
+        # Keep a missing reading distinct from a measured step with the foot up.
+        down = np.where(np.isfinite(trace.leg_down_frac), down_mask(trace.leg_down_frac), np.nan)
+        for index, label in enumerate(trace.labels):
+            columns[f"{label}_floor_force_n"] = trace.leg_floor_mean[:, index]
+            columns[f"{label}_floor_down"] = down[:, index]
         if rows and trace.length != len(rows):
             raise ValueError(f"{trace.length} recorded steps for {len(rows)} stance rows")
         for step, row in enumerate(rows):
@@ -532,7 +542,7 @@ def _merge_pad_columns(
                 if math.isfinite(value):
                     row[name] = value
     except Exception:
-        logger.warning("Stance CSV pad columns skipped: the replay could not be reduced.", exc_info=True)
+        logger.warning("Stance CSV floor and pad columns skipped: the replay could not be reduced.", exc_info=True)
     finally:
         try:
             recorder.detach()

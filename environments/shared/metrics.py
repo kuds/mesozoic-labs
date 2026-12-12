@@ -23,12 +23,8 @@ from typing import Any
 
 import numpy as np
 
-from environments.shared.diagnostics import with_terminal_reward
-from environments.shared.stance_diagnostics import (
-    STANCE_INFO_KEYS,
-    derive_stance_info,
-    has_stance_diagnostics,
-)
+from environments.shared.diagnostics import with_stance_diagnostics, with_terminal_reward
+from environments.shared.stance_diagnostics import STANCE_INFO_KEYS
 
 
 def env_dt(env: Any, default: float = 0.01) -> float:
@@ -71,7 +67,6 @@ class LocomotionMetrics:
     _rewards: list[float] = field(default_factory=list)
     _heading_alignments: list[float] = field(default_factory=list)
     _success_events: list[float] = field(default_factory=list)
-    _contact_asymmetries: list[float] = field(default_factory=list)
     _pelvis_angular_velocities: list[float] = field(default_factory=list)
     _pelvis_yaw_velocities: list[float] = field(default_factory=list)
     _distances_traveled: list[float] = field(default_factory=list)
@@ -96,7 +91,6 @@ class LocomotionMetrics:
         self._rewards.clear()
         self._heading_alignments.clear()
         self._success_events.clear()
-        self._contact_asymmetries.clear()
         self._pelvis_angular_velocities.clear()
         self._pelvis_yaw_velocities.clear()
         self._distances_traveled.clear()
@@ -119,7 +113,7 @@ class LocomotionMetrics:
                   reference (optional)
                 - the :attr:`success_keys`: the success event, set on the
                   step it happens (read only when the model declares any)
-                - ``contact_asymmetry``: left/right contact imbalance (optional)
+                - ``alternation_ratio``: touchdown alternation (legacy ``contact_asymmetry``)
             reward: Total reward for this step.
         """
         self._forward_velocities.append(info.get("forward_vel", 0.0))
@@ -141,9 +135,6 @@ class LocomotionMetrics:
                 self._terminal_success = bool(info["is_success"])
             self._success_events.append(1.0 if any(info.get(key) for key in self.success_keys) else 0.0)
 
-        if "contact_asymmetry" in info:
-            self._contact_asymmetries.append(float(info["contact_asymmetry"]))
-
         if "pelvis_angular_vel" in info:
             self._pelvis_angular_velocities.append(float(info["pelvis_angular_vel"]))
 
@@ -159,10 +150,7 @@ class LocomotionMetrics:
             if key.startswith("reward_"):
                 self._reward_components.setdefault(key, []).append(float(value))
 
-        stance_info = dict(info)
-        if has_stance_diagnostics(info):
-            for key, value in derive_stance_info(info).items():
-                stance_info.setdefault(key, value)
+        stance_info = with_stance_diagnostics(info)
         for key in STANCE_INFO_KEYS:
             if key in stance_info:
                 self._stance_metrics.setdefault(key, []).append(float(stance_info[key]))
@@ -235,10 +223,6 @@ class LocomotionMetrics:
             result["success_rate"] = float(any(self._success_events) and self._terminal_success is not False)
             result["total_successes"] = float(np.sum(self._success_events))
 
-        # --- Contact asymmetry ---
-        if self._contact_asymmetries:
-            result["mean_contact_asymmetry"] = float(np.mean(self._contact_asymmetries))
-
         # --- Pelvis angular velocity (spinning detection) ---
         if self._pelvis_angular_velocities:
             angvel = np.array(self._pelvis_angular_velocities)
@@ -267,6 +251,10 @@ class LocomotionMetrics:
             if values:
                 result[f"mean_{key}"] = float(np.mean(values))
                 result[f"std_{key}"] = float(np.std(values))
+
+        if "mean_alternation_ratio" in result:
+            # Historical name for alternation, independent of foot_load_imbalance.
+            result["mean_contact_asymmetry"] = result["mean_alternation_ratio"]
 
         # --- Termination reason ---
         if self._termination_reason is not None:

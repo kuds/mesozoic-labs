@@ -17,6 +17,9 @@ legends, notebook tables and the public catalog.
 | `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) | `reward_and_length/v1` |
 | `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `hold_quality_heading/v1` |
 | `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `hold_quality/v1` |
+| `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) | `hold_quality/v1` |
+| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) | `hold_quality/v2` |
+| `triceratops_horridus` | `robot` | Triceratops horridus (Robot) | `hold_quality_heading/v1` |
 
 Consistent presentation does not imply identical anatomy or certification
 criteria. The gate kind remains visible in each report. `hold` and `recover`
@@ -65,26 +68,49 @@ angles and preserve each species' tracking body and default camera distance.
 Tyrannosaurus rex keeps its historical 3.4 m side/front framing;
 Brachiosaurus uses a 9 m front view to include its tall neck.
 
-Playback uses `fps = 1 / env.dt`. The four 0.01 s models produce 100 fps
-videos; both Compsognathus embodiments use 0.02 s steps and 50 fps. A recording
+Playback uses `fps = 1 / env.dt`. Models with a 0.01 s step produce 100 fps
+videos. Both Compsognathus embodiments and the Triceratops robot use
+0.02 s steps and 50 fps. A recording
 lasting 10 s in simulation lasts 10 s on playback. Historical videos used
 50 fps universally, making 0.01 s recordings play at half speed.
 
 Each stance CSV has one row per frame, with `step`, elapsed `time_s`,
 `reward`, `terminated`, `truncated`, and common `root_*` position/orientation
-columns. It also preserves measured scalar environment info. The four bipeds
-add the historical T. rex joint, foot, head, and tail diagnostics, measured
-at each species' own foot sites and leg joints (below). Unavailable
-measurements stay absent. In particular, the two front-foot contacts of a
-quadruped are not converted into a fabricated whole-animal support verdict.
+columns. It also preserves measured scalar environment info. The five biped models
+also have joint and foot geometry, with head and tail fields where available.
 
-On Brachiosaurus and Dibothrosuchus, the raw `r_foot_contact` and
-`l_foot_contact` columns are the **front**-right and front-left touch
-forces: their envs report the `fr` and `fl` feet under these biped names,
-beside `rr_foot_contact` and `rl_foot_contact` for the hind feet. The names
-are kept because the diagnostics callback, episode metrics and plots read
-them. Quadruped CSVs have no support, foot-position, or leg-home columns;
-the Dibothrosuchus CSV has the pad columns below.
+### Touch, floor load and gait
+
+The raw `r_foot_contact` and `l_foot_contact` channels on quadrupeds are
+the front feet. Their hind feet use `rr_foot_contact` and `rl_foot_contact`.
+Derived per-foot columns use `fr`, `fl`, `rr`, `rl` on four legs and `r`, `l`
+on two. Missing hind channels in a partial four-foot sample leave its
+derived support measurements unavailable.
+
+- **Touch** uses the environment's contact readings. `bilateral_support_duty`
+  means at least one foot on each side is loaded. `single_support_duty`
+  means just one side, and `unsupported_duty` means neither side.
+  `all_feet_support_duty` distinguishes four loaded feet from bilateral
+  support on a quadruped. Each `<label>_foot_contact_duty` is a contact flag,
+  and `<label>_foot_load_share` is the foot's share of the summed touch readings.
+  `foot_load_imbalance` measures left/right imbalance. The derived convention
+  assigns maximum imbalance to unsupported steps. Rollout and replay fields
+  preserve explicit environment values, including Allosaurus' 4% body-weight
+  threshold. The legacy hold panel measures touch at 0.1 N.
+- **Floor** measures actual ground reaction. The replay CSV records each
+  limb's mean normal force in newtons over the step's physics substeps
+  (`<label>_floor_force_n`) and the stance reducer's down flag
+  (`<label>_floor_down`). Missing readings are blank. A foot touching another
+  foot can register touch without supporting any weight on the ground.
+- **Gait** uses `alternation_ratio` for the environment's touchdown history
+  where available. `contact_asymmetry` is a historical alias. The history
+  can persist while standing still. Use the command panel for walking quality.
+
+Rollout means appear in `diagnostics.npz` and TensorBoard's `diagnostics/`.
+The post-training quality summary uses `eval_mean_<key>` and
+`eval_std_<key>` across episode means. The stance figure draws available
+measurements for either body plan. Read older quadruped touch summaries
+with care. They could treat the front pair as the entire animal.
 
 ### Command columns
 
@@ -116,8 +142,8 @@ the stance CSV's `step` k against the trace CSV's `step` k - 1.
 
 ### Pad columns
 
-Every model whose `FOOT_SUPPORT` sole is a box adds two columns per such
-foot, named by the floor-truth recorder's foot label (`r`/`l`, and
+Every model whose `FOOT_SUPPORT` sole is a box adds a pad column per such
+foot and a digit column where applicable. Both use the recorder’s foot label (`r`/`l`, and
 `fr`/`fl`/`rr`/`rl` on the Dibothrosuchus):
 
 | Column | Meaning |
@@ -135,13 +161,12 @@ unloaded: no floor force on the pad, or no pad contact above 0.1 N. The gate
 counts such a step as 1. So the gate's per-foot statistic over any window is
 the mean of `|value|`, with an empty cell read as 1. The digit share is empty
 on a step the limb carries nothing. The column is absent, not empty, on a
-foot that declares no digits (the Compsognathus robot's sole and every
-Dibothrosuchus foot).
+foot that declares no digits, such as the Compsognathus robot's sole.
 
 The pad columns cover the four box-soled models: Tyrannosaurus rex, both
-Compsognathus embodiments and Dibothrosuchus. The Velociraptor's capsule feet
-and the Brachiosaurus's ellipsoids have no box pad, so their CSVs have no pad
-column, just as their gates have no fore-aft CoP.
+Compsognathus embodiments and Dibothrosuchus. Velociraptor, Brachiosaurus,
+Allosaurus and both Triceratops models record the same generic floor columns
+as the box-soled models. They have no pad columns.
 
 A pad foot whose `FOOT_SUPPORT` entry declares its ankle and a support span
 (`ankle`, `heel_line`, `toe_line`; only the Tyrannosaurus rex, whose span is
@@ -169,6 +194,7 @@ position is empty on a step its digit carries nothing.
 | Model | Foot site (`r_`/`l_` columns) | Leg joints |
 |---|---|---|
 | Velociraptor mongoliensis (Anatomical), Tyrannosaurus rex (Anatomical) | `r_foot`, `l_foot` | `r_*`, `l_*` |
+| Allosaurus fragilis (Anatomical) | `r_foot`, `l_foot` | `r_*`, `l_*` |
 | Compsognathus longipes (Anatomical) | `r_foot_touch_volume`, `l_foot_touch_volume` | `r_*`, `l_*` |
 | Compsognathus longipes (Robot) | `right_foot_touch_volume`, `left_foot_touch_volume` | `right_*`, `left_*` |
 
@@ -188,17 +214,16 @@ The sole sites are not used: T. rex and Velociraptor have none, so the same
 columns would name different points on different species, and neither the
 gate nor any reward reads them.
 
-On every biped, `stance_width` is the world-frame lateral offset `|Δy|` of
-the two foot sites, as on T. rex before. T. rex and the anatomical
-Compsognathus also report an env `stance_width`: the planar distance between
-the same two sites, which their stance-width rewards read and which the
-floor-truth gate's stance width (`max_settle_stance_width_change_m`)
-measures on every species whose gate bounds it (T. rex, Velociraptor and the
-anatomical Compsognathus). The CSV column replaces it, and
-`hypot(stance_width, foot_fore_aft_offset)` recovers it exactly. The env's
-`stance_width_target`, `stance_width_error` and `stance_width_quality`
-columns stay in that planar distance, so compare them with the hypot, not
-with the CSV's `stance_width`. Leg home
+On every biped, `stance_width` is the planar distance between the foot
+sites, the quantity the stance-width rewards use. `stance_lateral_width`
+is their absolute separation across the pelvis heading. The signed
+right-minus-left projection along that heading is `foot_fore_aft_offset`,
+with magnitude `foot_fore_aft_separation`. Site coordinates remain in the
+world frame. Historical CSVs without `stance_lateral_width` used world
+`|Δy|` for width and `Δx` for stagger. Recover their planar width with
+`hypot(stance_width, foot_fore_aft_offset)`.
+
+Leg home
 errors compare each side's hip pitch, hip roll, knee, and ankle with the
 `home` keyframe, with per-leg and per-joint means; the robot's hip yaw and
 ankle roll are not included. The robot's env has no leg-home-pose reward
@@ -297,22 +322,24 @@ not the gate's verdict. The gate judges its own certification panel, counts
 a fallen episode as failed whatever its pad reads, and decides on its bound
 of clean episodes. An episode measured on no foot is left out of both keys.
 
-The pad values use the floor-truth recorder
-(`environments/shared/gait/recorder.py`), reduced by
-`environments/shared/gait/pad_telemetry.py`. The recorder is attached to the
-evaluation env for the evaluation only and never to the training envs. It
-reads the physics without writing it, so the evaluation itself is unchanged.
-It adds about a third to each evaluation's simulation time on the four
-box-soled models (+34 % measured on the T. rex); the other two attach no
-recorder. The pad keys follow one rule, the same as the replay CSV's pad
-columns:
+By default every registered model uses the floor-truth recorder
+(`environments/shared/gait/recorder.py`) during in-process evaluations.
+It reads simulation state and detaches after evaluation. Training workers
+continue to use the lighter training ledger. Recording takes extra time
+(an earlier measurement on T. rex was +34% of evaluation simulation time).
+With `report_extensions` disabled the original pad-only recording path
+remains available.
+
+`environments/shared/gait/pad_telemetry.py` supplies the same pad fields
+as the replay CSV.
 
 - A field exists for a foot only if the foot has what the field measures.
   The CoP keys exist for every foot whose `FOOT_SUPPORT` sole is a box: the
   Tyrannosaurus rex, both Compsognathus embodiments and the Dibothrosuchus.
-- The digit share exists only on a box-soled foot with digits: the Tyrannosaurus
-  rex and the anatomical Compsognathus.
-- The Velociraptor and the Brachiosaurus have no pad key: they have no box pad.
+- The digit share exists on the box soles with digits, those of
+  Tyrannosaurus rex, anatomical Compsognathus and Dibothrosuchus.
+- Velociraptor, Allosaurus, Brachiosaurus and both Triceratops embodiments
+  have no box soles. Their generic floor measurements are described below.
 - The `max_sole_cop_fore_aft_*` keys follow the pad keys, and the bar
   fraction exists only where the stage declares the bar.
 - The whole-foot keys, and `max_foot_cop_fore_aft_mean`, exist only on a foot
@@ -347,7 +374,7 @@ symmetric 0.03 rad hip pitch offset read -0.036 or +0.61 action units,
 depending on its direction.
 
 Positive is a rotation about the leftward axis by the right-hand rule. On the
-T. rex, the Velociraptor, the anatomical Compsognathus and both quadrupeds,
+T. rex, Velociraptor, anatomical Compsognathus, Brachiosaurus and Dibothrosuchus,
 that is each joint's own positive direction. On the Compsognathus robot it is
 the negative direction of every leg joint except the right hip pitch. The
 2026-10-11 T. rex run's mean action reads -3.2° at the ankle and -2.1° at
@@ -357,18 +384,15 @@ Under the anatomical Compsognathus's softcubic leg map, this is the target of
 the mean action rather than the mean target. The two differ by the map's
 curvature times the tremor's variance. A pair is read only when both joints
 are unit-gear hinge position servos, so that a control value is an angle, and
-when both axes lie within about 45° of the leftward axis. Every model's hip
-pitch, knee and ankle pass, so the keys exist on all six. Each side's joints
-use the prefix of its `FOOT_SUPPORT` foot site (`r_knee`, or `right_knee` on
-the Compsognathus robot).
+when both axes lie within about 45° of the leftward axis. Six models supply
+these pairs. Allosaurus and both Triceratops embodiments lack matching
+sagittal servo pairs under this rule.
+Each side's joints use the prefix of its `FOOT_SUPPORT` foot site
+(`r_knee`, or `right_knee` on the Compsognathus robot).
 
-The roll-rail keys follow the pad keys' rule: they exist on the box-soled
-feet only, so they add no recorder to any model. The Brachiosaurus's
-ellipsoid soles have a tilt the gate would read, which includes the pitch
-the feet are authored at (16 to 19°), and no corners; recording it would
-attach the recorder to every Brachiosaurus evaluation (45% more evaluation
-time, measured) for a bar no Brachiosaurus stage declares, so it is left
-out. A roll-rail key is NaN where no full-horizon episode measured it; the
+Roll-rail keys apply only to box soles. Brachiosaurus's ellipsoid soles
+have a measurable tilt that includes their authored pitch of 16 to 19°,
+but lack box corners. A roll-rail key is NaN where no full-horizon episode measured it; the
 corner lift also when a sole had no finite corner reading in the window. An
 episode whose roll rails cannot be reduced reads NaN on them alone (logged
 once); its pad and whole-foot values stand.
@@ -391,12 +415,11 @@ of the same keys as `diagnostics/eval_<key>`, and the termination counts as
 The pad and whole-foot centres of pressure say where each foot carries its
 load. They cannot say how close the animal stands to falling over its toes,
 or how it holds a lean: the T. rex hold runs that nosedived reached the
-toe line with every foot rail still inside its bar. So on a model whose
-recorder runs (the box-soled models), each evaluation episode is also
-reduced to whole-body balance and force numbers. For the evaluation only,
-the recorder is built with its balance capture on. At the last physics
-substep of every control step, and once at the episode's first substep, it
-copies the whole animal's centre of mass (`subtree_com` of the free root),
+toe line with every foot rail still inside its bar.
+
+All nine models record whole-body balance, floor load and duty by default
+during evaluation. At the last physics substep of every control step, and
+once at the episode's first substep, the recorder copies the whole animal's centre of mass (`subtree_com` of the free root),
 the applied actuator forces, the torque at each declared ankle
 (`qfrc_actuator + qfrc_passive`), and each floor contact's frame, tangential
 constraint forces and sliding friction. It reads the physics and writes
@@ -422,14 +445,18 @@ full-horizon episodes, of the per-episode value, except where noted.
 | `actuator_force_frac_max` | The highest, over the force-limited actuators, of the window mean of `\|F\| / limit` (the upper limit for a positive force, the lower one negated for a negative force) |
 | `actuator_force_limited_fraction` | The window fraction of steps on which some force-limited actuator is at 0.99 of its limit or more |
 | `actuator_force_frac_per_actuator` | An (evaluations, actuators) matrix: each actuator's window mean of `\|F\| / limit`, averaged over the evaluation's episodes that have a window, fallen ones included, as the action DC is; NaN for an actuator without a force limit |
+| `<label>_floor_load_share` | The limb's summed normal load against the floor divided by the total for all limbs over the window. Each control step contributes its mean over physics substeps. Undefined if the total load is zero. |
+| `<label>_floor_duty` | Fraction of control steps with this limb down. The shared `gait.events.down_mask` counts a step when the limb's normal load exceeds 0.1 N on at least half the physics substeps. A measured airborne window has duty 0. |
+| `floor_load_imbalance` | Absolute difference between left and right load shares. For four feet this compares `fl + rl` with `fr + rr`. Undefined with no load. Inspect individual feet too, since diagonal support can give equal left and right totals. |
 | `shear_over_normal`, `<label>_shear_over_normal` | The floor's forward force over its normal force, each summed over the loaded window steps, for the whole animal and per limb (+ the floor pushes the animal forward) |
 | `<label>_cone_use_mean`, `<label>_cone_use_max` | Per limb: the horizontal floor force over `mu F_z`, with `mu` the limb's load-weighted sliding friction, the fraction of the friction cone used; mean and maximum over the loaded window steps |
 | `<label>_ankle_moment_arm_m` | Per foot with a declared ankle (the T. rex): the ankle torque about the leftward axis over the normal force on the limb, each summed over the loaded window steps (m, + ahead of the ankle). It estimates the whole-foot centre of pressure's lever about the ankle from the joint side; it also carries the shear times the ankle's height and the foot's own weight |
 
-The positions are those of the control step's last physics substep, one
-physics step (2 ms on the T. rex) before the control boundary, as for every
-other recorder field. The CoM's height is measured from the z = 0 plane:
-the hold stages' floors are flat.
+Foot labels are `r` and `l` on bipeds and `fr`, `fl`, `rr`, `rl` on quadrupeds.
+Load shares and duty use all substeps. Positions and the vector forces
+used for shear are sampled on the last physics substep of each control
+step, one physics step (2 ms on T. rex) before the control boundary.
+CoM height is relative to the flat floor at z = 0 during Hold.
 
 Two limits of the Hof keys (`hof_*`):
 
@@ -455,26 +482,16 @@ Two limits of the Hof keys (`hof_*`):
   -0.0001: on a quiet `frame_skip`-10 stance the `hof_*` window means are
   mostly the sampling phase of that substep, not the body's balance.
 
-The force keys decode the elliptic friction cone, which every model uses;
-under a pyramidal cone every force key but the two actuator ones would
-read NaN.
+The models use the elliptic friction cone. A pyramidal cone still
+supplies actuator forces, limb load shares and duty. Shear, friction-cone
+use and ankle moment arms then read NaN.
 
-The keys follow the pad keys' rule: a key exists only where the model has
-what it measures, so no model attaches a recorder it did not attach
-before.
-
-- `com_fore_aft_mean_m`, `root_pitch_mean_deg`, `xcom_fore_aft_max_m`, the
-  Hof terms, the achieved leg offsets and the force keys but the ankle's:
-  the four box-soled models (the Tyrannosaurus rex, both Compsognathus
-  embodiments and the Dibothrosuchus).
-- The toe and heel margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`,
-  `fall_xcom_toe_lead_s` and the ankle moment arm need a declared support
-  span and ankle, and the tip margin needs hinged digits: the
-  Tyrannosaurus rex only.
-- The Velociraptor and the Brachiosaurus have none of them: no box pad, no
-  recorder.
-- `leg_dc_<left>_<right>_mean_<joint>_deg` follows the left-minus-right leg
-  DC keys: every model.
+All models report the generic CoM, root pitch, XcoM, Hof and force
+measurements. Achieved joint offsets follow the same servo pairs as
+commanded leg DC. Only T. rex declares an ankle and support span for
+the toe and heel margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`,
+`fall_xcom_toe_lead_s` and the ankle moment arm. The digit-tip margin
+requires hinged digits.
 
 NaN in a key that exists means it was not measured at that evaluation: no
 full-horizon episode (no episode with a window, for the matrix), an empty
@@ -494,20 +511,15 @@ console.
 
 ### The in-training `hold_quality/v2` screen
 
-On a stage whose gate is `hold_quality/v2` or the six-heading certificate
-`hold_quality_heading/v1` (which applies v2's decision) and whose
-recorder runs, every evaluation is also judged by the stage's own v2 bars:
-`evaluate_stance_v2_gate(..., in_training=True)` on the evaluation's
-episodes, at yaw 0, on the evaluation env's own resets, without the
-statue-relative criteria (on the T. rex, `min_avg_reward_statue_ratio`; on
-the anatomical Compsognathus, that and `min_foot_load_share_statue_ratio`).
-Today that is the T. rex and the anatomical Compsognathus hold stages. The
-Velociraptor's hold stage (the six-heading certificate since 2026-11-06) has no
-box pad and no recorder, so it has no screen. The screen shows during training whether an
-evaluation's episodes clear the stage's clean-episode bound at yaw 0. It is
-never a verdict: the certificate applies the full decision at six headings
-on its own seeded panel after the stage, and no gate, verdict or checkpoint
-selection reads these keys.
+The evaluation callback runs `evaluate_stance_v2_gate(..., in_training=True)`
+at yaw 0 on the evaluation environment's resets for stages that declare
+`hold_quality/v2` or `hold_quality_heading/v1`. These are currently the
+Hold stages of T. rex, Velociraptor, anatomical Compsognathus and both
+Triceratops embodiments. The screen omits the statue-relative criteria
+(`min_avg_reward_statue_ratio` and `min_foot_load_share_statue_ratio`
+where declared). It reports progress only. The post-stage judge applies
+the full criteria on its separate panel, at six headings where required.
+Neither checkpoint selection nor certification reads the screen values.
 
 | Keys | Meaning |
 |---|---|
@@ -759,17 +771,20 @@ evaluation could not align with its episodes reads empty.
 | `max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m` | The episode's maxima over the feet, the per-episode numbers the gate's rails read |
 | The balance and force keys | The episode's own values of the keys in the balance table above, with `xcom_toe_lead_s` in place of its fall mean (NaN on an episode that did not fall) |
 | `head_tip_height_mean_m`, `head_tip_height_min_m` | Where the recorder runs, last: the head tip's height over the post-settle window, its mean and minimum (m above the floor plane `z = 0`; a heightfield's local height is not subtracted). The model's `head_tip` site, else `snout_tip`, read at each control step's boundary substep, as the recorder reads the feet and the root: bit for bit the env's own `info["head_tip_z"]` on flat ground, one physics step before forward kinematics at the control boundary would read it (on stance3's walking parent, at most 3.8e-5 m per episode in the mean and 2.9e-4 m in the minimum on physics r9, 4.7e-6 m and 6.3e-5 m on r10; measured). In this file only |
-| `neck_pitch_mean_deg`, `head_pitch_mean_deg` | Where the recorder runs: the window mean of the neck's pitch (the sum over its pitch hinges, `neck_pitch` or `neck_<n>_pitch`) and of the `head_pitch` hinge, each from its home keyframe angle and signed about the animal's leftward axis, so + pitches the head down (nose down), in degrees, at the control boundary. Every model's hinges have home 0 and point left today, so these are the joints' own angles. In this file only |
-| `<label>_hip_roll_mean_deg`, `<label>_hip_roll_max_abs_deg` | Where the recorder runs, per foot: the window mean of its leg's hip roll hinge (`<prefix>_hip_roll`, the prefix of the foot's reference site) from its home angle, signed so + is abduction (the foot away from the midline) on either side, so a mirror-symmetric posture reads the same on both legs; and the window maximum of its absolute angle from home, unsigned. Degrees. In this file only |
+| `neck_pitch_mean_deg`, `head_pitch_mean_deg` | Where the recorder runs: the window mean of the neck's pitch (the sum over its pitch hinges, `neck_pitch` or `neck_<n>_pitch`) and of the `head_pitch` or `occipital_pitch` hinge, each from its home keyframe angle and signed about the animal's leftward axis, so + pitches the head down (nose down), in degrees, at the control boundary. In this file only |
+| `<label>_hip_roll_mean_deg`, `<label>_hip_roll_max_abs_deg` | Where the recorder runs, per foot: the window mean of its hip roll or abduction hinge from its home angle, signed so + is abduction (the foot away from the midline) on either side, so a mirror-symmetric posture reads the same on both legs; and the window maximum of its absolute angle from home, unsigned. Degrees. In this file only |
 | The body columns | Where the recorder runs, last: the commands, tail and body posture, energy, drift and slip, and the four `MjData` extras of "The body columns" below. In this file only |
 
 The per-digit load fields and the whole-foot CoP spread and frequency stay
-in `gate_progress.npz` only. On the T. rex a row has 76 columns and about
+in `gate_progress.npz` only. Before the floor duty and load columns were added,
+a T. rex row had 76 columns and about
 1.24 KB before the body columns (measured; the five saturating-actuator
 columns add 13 bytes to a row that names no actuator and up to about 50 to
 one that does, and the eight head posture and hip roll columns 148 to 157
 bytes, measured on physics r10 rows of the walking parent and the statue);
-the 118 body columns bring it to 194 columns and about 3 KB (below).
+the 118 body columns brought it to 194 columns and about 3 KB (below).
+The two added columns per foot and one for imbalance increase this by
+five columns on bipeds and nine on quadrupeds.
 
 The saturating-actuator columns name what `max_actuator_saturation_fraction`
 only flags: `gait.stance_metrics.saturated_actuator` reads the trace the
@@ -803,22 +818,15 @@ leg without a hip roll hinge. Where the recorder runs:
 | Compsognathus longipes (Anatomical) | `head_tip` | `neck_pitch` | `nan` (the head turns on the neck alone) | `r`, `l` |
 | Compsognathus longipes (Robot) | `head_tip` | `nan` (no neck hinge) | `nan` | `r`, `l` (`right_hip_roll`, `left_hip_roll`) |
 | Dibothrosuchus elaphros | `snout_tip` | `neck_pitch` | `head_pitch` | `fr`, `fl`, `rr`, `rl` |
+| Velociraptor mongoliensis | `head_tip` | `neck_pitch` | `head_pitch` | `r`, `l` |
+| Brachiosaurus altithorax | `head_tip` | `neck_1_pitch` through `neck_4_pitch` | `head_pitch` | `fr`, `fl`, `rr`, `rl` |
+| Allosaurus fragilis | `head_tip` | `nan` | `nan` | `r`, `l` |
+| Triceratops horridus (Anatomical) | `nan` | `neck_pitch` | `occipital_pitch` | Fore shoulder and hind hip abduction on both sides |
+| Triceratops horridus (Robot) | `nan` | `neck_pitch` | `nan` | `nan` |
 
-The Velociraptor mongoliensis (Anatomical) (no head-tip site, no neck
-hinge; hip rolls on both legs) and the Brachiosaurus altithorax
-(Anatomical) (`head_tip`, `neck_1_pitch` to `neck_4_pitch`,
-`head_pitch`, four hip rolls) have no box pad, so their evaluations run no
-recorder and their ledgers hold none of the recorder's columns, these
-included. The maintainer's decision of 2026-10-25 17:42 UTC keeps that gap rather
-than attach a recorder for the posture columns alone, and the callback
-names none of them there either: `StageAwareEvalCallback.posture_columns`
-is empty on a model whose evaluation runs no recorder, as on one it cannot
-describe. Like the saturating-actuator columns, these are not
-`StanceEpisodeMetrics` fields, panel columns, balance keys or gate keys,
-never reach `gate_progress.npz` or `progress.json`, and no name begins with
-`max_`, `min_` or `leg_q_` or ends in a per-foot rail suffix. They are
-appended after every other column, so a ledger written before them keeps
-each column where it was, and a resumed run's earlier rows read empty.
+These posture columns appear only in the episode ledger. Like the
+saturating-actuator columns, they are independent of the gate criteria.
+On a resumed run, earlier rows without these measurements read empty.
 
 ### The body columns: commands, tail and body posture, energy, drift and slip, and four `MjData` extras
 
@@ -874,8 +882,9 @@ On the T. rex (names below are the T. rex's; 118 columns):
 | `tail_base_*`, `neck_base_*`: `force_down_mean_n`, `pitch_moment_mean_nm`, `pitch_moment_std_nm`, `roll_moment_mean_nm`, `yaw_moment_mean_nm` | (c, d) The wrench the tail (the neck with the head) exerts on its parent body, from `cfrc_int` moved to the base joint's anchor (`tail_1_pitch`, `neck_pitch`): the load it hangs on the parent (+ down), and its moments in the heading frame, + pitching the parent nose up, + rolling it left side up, + turning it left |
 | `head_angular_rate_rms_dps`, `head_pitch_rate_rms_dps`, `head_roll_rate_rms_dps`, `head_yaw_rate_rms_dps` | (a) The RMS of the head body's angular velocity (the head-tip site's body, `cvel`'s rotation, world frame) and of its components about the heading frame's axes, deg/s: head stabilisation beside the head posture columns |
 
-Where the recorder runs, what each model reads (measured from the MJCF on
-2026-10-25):
+The current Hold models have the following actuator groups and body
+measurements. The final column lists values unavailable from each model's
+layout. A short episode may also end before the measurement window starts.
 
 | Model | Groups (legs/tail/neck_head) | Tail hinges | Stops | Bases | Head body | Reads `nan` |
 |---|---|---|---|---|---|---|
@@ -883,9 +892,11 @@ Where the recorder runs, what each model reads (measured from the MJCF on
 | Compsognathus longipes (Anatomical) | 10 / 2 / 2 | 5 | 15 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins (no foot declares a support span) |
 | Compsognathus longipes (Robot) | 12 / 0 / 0 | 0 | 12 | none | `fixed_head` | the tail and neck_head groups, the chord, the margins, both bases (no tail or neck joint) |
 | Dibothrosuchus elaphros | 20 / 4 / 3 | 5 | 25 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins |
-
-The Velociraptor and the Brachiosaurus run no recorder, so they have no
-body columns either (the documented gap, as for the posture columns).
+| Velociraptor mongoliensis | 8 / 4 / 3 (+2 other) | 4 | 12 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins |
+| Brachiosaurus altithorax | 20 / 4 / 6 | 5 | 25 | `tail_1_pitch`, `neck_1_pitch` | `head` | the eight margins |
+| Allosaurus fragilis | 10 / 0 / 0 | 0 | 10 | `tail_base_yaw` | `head` | leg torque fraction, tail and neck_head groups, chord, margins, neck base |
+| Triceratops horridus (Anatomical) | 16 / 6 / 4 | 0 | 22 | `tail_1_yaw`, `neck_yaw` | none | torque fractions, tail hinge angles, chord, margins, slip and head rates |
+| Triceratops horridus (Robot) | 12 / 0 / 0 | 0 | 16 | `tail_yaw`, `neck_pitch` | none | tail and neck_head groups, chord, margins and head rates |
 
 Validated against independent calculations on the r10 statue (zero
 command, and the K3 joint-space noise with `sigma_s70_s80.json`'s seed-70
@@ -1145,7 +1156,7 @@ space reads NaN, with one warning, and a pass that fails costs the row's
 | `bank_raw_obs` | (B, observations) | The bank's observations, before normalization |
 | `bank_labels`, `bank_seeds`, `bank_steps`, `bank_ankle_offset`, `bank_com_fore_aft_m` | (B,) | The bank: each state's label, reset seed, step, lean, and its CoM ahead of the feet (m) |
 | `bank_horizon`, `bank_build_seconds` | () | The bank env's horizon and the build's wall time |
-| `ankle_actuators`, `ankle_signs` | (P, 2) | Each ankle pair's left and right actuators and leftward-axis signs: one pair on a biped, two on the Dibothrosuchus and the Brachiosaurus |
+| `ankle_actuators`, `ankle_signs` | (P, 2) | Each ankle pair's left and right actuators and leftward-axis signs: see the probe ankle pairs in “Which model records what” |
 
 The per-update arrays are float32, but the step counts and `rollout_rows`
 (int64) and `obs_rms_count` (float64): about 2.4 KB per update on the
@@ -1457,7 +1468,7 @@ every key and type the file had before is kept.
 | `evaluation` | The latest evaluation: `timesteps`, `episodes`, `mean_reward`, `std_reward`, `mean_episode_length`, `falls` (episodes shorter than the horizon), `full_horizon_fraction` and `termination_causes` (each cause's count, causes no episode ended by left out); `null` before the first. Where the screen runs, `screen_v2`: `clean`, `episodes`, `clean_lcb`, `bar` (the stage's `min_clean_stance_lcb`), `yaw0_bars_met` (never a verdict), `hop_or_fall` and `hop_or_fall_bar` where the stage declares that bar, `failing` (each criterion some episode failed, with its count) and `skipped` (the statue-relative criteria the screen leaves out) |
 | `posture` | Per rail the model measures (`max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m`): `bar` (the stage's, `null` when it declares none), `mean` (the `_mean` key), `over_bar_fraction` (with a bar only) and `per_foot`. Per foot, the CoP rails give `gate` (the per-foot statistic's mean) with the signed CoP and the digit share or the moment margins where the foot has them; the roll rails a number. Then `leg_dc_deg`, the commanded leg DC per joint pair, left minus right (`l_minus_r_ankle`) and mirror-even (`l_r_mean_ankle`), and, where the recorder runs, `leg_q_deg`, the achieved joint offsets in the same form. `{}` before the first evaluation |
 | `balance` | Where the recorder runs: the latest row's balance keys (`com_fore_aft_mean_m`, `root_pitch_mean_deg`, `xcom_fore_aft_max_m`, the Hof terms, and on the T. rex the XcoM margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`, `fall_xcom_toe_lead_s` and `xcom_tip_margin_min_m`) |
-| `forces` | Where the recorder runs: `actuator_force_frac_max`, `actuator_force_limited_fraction`, `shear_over_normal`, and `per_foot` with `shear_over_normal`, `cone_use_mean`, `cone_use_max` and, on a declared ankle, `ankle_moment_arm_m` |
+| `forces` | Where the recorder runs: `actuator_force_frac_max`, `actuator_force_limited_fraction`, `shear_over_normal`, `floor_load_imbalance`, and `per_foot` with `floor_load_share`, `floor_duty`, `shear_over_normal`, `cone_use_mean`, `cone_use_max` and, on a declared ankle, `ankle_moment_arm_m` |
 | `policy` | PPO stages: the policy probe's latest row, its `policy_probe/*` scalars (without the prefix) and `update_timesteps` |
 | `training_rollouts` | The training episodes that ended in the last 262,144 steps (`window_timesteps`): `episodes`, `falls` (episodes that did not reach the time limit, a task stage's success terminations included), `fall_fraction`, `com_fore_aft_mean_m` over them, `com_fore_aft_last_falls_m` and `force_limited_fraction_falls` over the falls, and per foot with touch shares `touch_shares` (`pad`, each digit, `digits`; each a mean of the episodes' shares); then this session's `episodes_total` and `falls_total` |
 | `history` | The last 5 evaluations, oldest first: the `evaluation` fields but the causes and the screen, with each rail's `_mean` and `_over_bar_fraction`, and the screen's `screen_v2_clean_count` and `screen_v2_clean_lcb`, where recorded |
@@ -1495,10 +1506,10 @@ reads the files and writes nothing else (`reporting/training_history.py`).
 | Whole-foot CoP | Per foot, the signed `<label>_foot_cop_fore_aft` with the reward band's edges; the full-horizon episodes with either foot's window mean outside the band; the report-only `max_foot_cop_fore_aft` |
 | Pad CoP and the pad rail | Per foot, the signed `<label>_sole_cop_fore_aft` with the pad band's edges; the rail's own `max_sole_cop_fore_aft` (mean and worst episode) against its bar; the full-horizon episodes over that bar; those outside the pad band |
 | Digits and margins | Per foot, `<label>_digit_share` and `<label>_toe_margin_nm` |
-| Balance | `xcom_toe_margin_min_m`, `xcom_heel_margin_min_m`, `com_fore_aft_mean_m`, `root_pitch_mean_deg` |
+| Balance | `xcom_toe_margin_min_m`, `xcom_heel_margin_min_m`, `com_fore_aft_mean_m`, `root_pitch_mean_deg`, `<label>_floor_load_share`, `<label>_floor_duty`, `floor_load_imbalance` |
 | Sole roll | `max_sole_tilt_deg` and `max_sole_corner_lift_m` against their bars, and the full-horizon episodes over each |
 | Floor forces | Per foot, `<label>_shear_over_normal` and `<label>_cone_use_mean` |
-| Asymmetry | `leg_q_<left>_minus_<right>_<joint>_deg` for hip pitch, knee and ankle, and the hip roll's left minus right: per episode, the left leg's `<left>_hip_roll_mean_deg` minus the right leg's (both + abduction, so a mirror-symmetric posture reads 0; the first foot pair on a quadruped) |
+| Asymmetry | `leg_q_<left>_minus_<right>_<joint>_deg` for hip pitch, knee and ankle, plus left minus right hip roll (both positive in abduction). Quadrupeds have separate front and rear panels. A mirror-symmetric posture reads 0. |
 | Policy std | `exp(log_std)` per actuator at the checkpoint zips in `models/` (`robust_best`, `best`, final, and at most 12 periodic ones evenly spaced), with the number read of those chosen |
 | Head posture | `head_tip_height_mean_m` (mean), `head_tip_height_min_m` (mean and the lowest episode), `neck_pitch_mean_deg` and `head_pitch_mean_deg` (+ nose down), with the `head_clearance` reward's target height where the stage records one (`reward_weights.head_clearance_target`), dotted. Report only: no gate reads them |
 | Hip roll | Per foot, `<label>_hip_roll_mean_deg` (+ abduction) and `<label>_hip_roll_max_abs_deg` (mean and the worst episode). Report only |
@@ -1609,10 +1620,9 @@ reduce the ledger's report-only posture columns ("Evaluation episodes",
 above) like any other column, over the evaluation's full-horizon episodes,
 with the head's values and the left-minus-right hip roll in the checkpoint
 table (`head tip m`, `head tip lowest m`, `neck pitch`,
-`head pitch`, `L-R hip roll`). A ledger written before the columns, or a
-model whose evaluation runs no recorder, draws them as labelled absent
-series, says so in the captions and lists the columns in the JSON's
-`absent`; a comparison draws the runs that have them. A column the model
+`head pitch`, `L-R hip roll`). For older ledgers without these columns, the captions and
+the JSON's `absent` list the missing series. A comparison draws the runs
+that have them. A column the model
 has no site or hinge for reads nan on every episode: its panel says so
 ("nan on every episode (column): the model has no such site or hinge"),
 the captions name it and `absent` lists it, rather than an empty panel
@@ -1659,10 +1669,9 @@ drawn.
 
 Pages 13 to 19 come after the hip roll page, so every earlier page keeps its
 name; they draw the body columns ("The body columns", above) and the judge
-files' K3 (page 17), report only. A ledger written before the body
-columns, or a model whose evaluation runs no recorder, draws them as
-labelled absent panels and says so in the captions and the JSON's
-`absent`; a column the model has no part for (no tail, no neck) reads nan on
+files' K3 (page 17), report only. Older ledgers without body columns
+show labelled absent panels. The captions and JSON's `absent` list the
+missing measurements. A column for a missing part (no tail, no neck) reads nan on
 every episode and its panel says "the model has no such part". The rail and
 parked counts are never smoothed and are drawn like the saturation page's
 flagged actuators (stacked per evaluation on one run's page, an episode
@@ -1888,21 +1897,24 @@ so there the cadence sets the resolution. `progress.json`'s
 
 ## Which model records what
 
-Every model whose stage is trained by `train()` or the command-line
-curriculum records `train_episodes.csv` (its outcome, posture and
-limited-force columns), the rollout counts and `reward_action_jerk` in
-`diagnostics.npz`, `eval_episodes.csv` (its outcome columns), the reward
-terms split by outcome, the mirror-even leg DC, and, on PPO,
-`policy_probe.npz`. The rest follows each model's feet:
+The standard training callbacks record `train_episodes.csv`, rollout
+diagnostics, `eval_episodes.csv`, reward terms split by outcome and,
+on PPO, `policy_probe.npz`. In-process evaluations with the default
+report extensions collect generic balance and force keys for every model.
+The Hold screen follows the configured gate. The probe and leg DC columns
+require a matching pair of sagittal position servos.
 
-| Model | Balance and force keys | Span, tip and ankle keys | In-training screen | Touch shares | Probe ankle pairs |
+| Model | Box pad keys | Span, tip and ankle keys | In-training Hold screen | Training touch shares | Probe ankle pairs |
 |---|---|---|---|---|---|
 | Tyrannosaurus rex | yes | yes | yes | `pad`, `toe_d2`, `toe_d3`, `toe_d4`, `digits` per foot | 1 |
 | Compsognathus longipes (Anatomical) | yes | no | yes | no | 1 |
-| Compsognathus longipes (Robot) | yes | no | no (`hold_quality/v1`) | no | 1 |
-| Dibothrosuchus elaphros | yes | no | no (`reward_and_length/v1`) | no | 2 |
-| Velociraptor mongoliensis | no (no box pad) | no | no (no recorder) | no | 1 |
-| Brachiosaurus altithorax | no (no box pad) | no | no | no | 2 |
+| Compsognathus longipes (Robot) | yes | no | no | no | 1 |
+| Dibothrosuchus elaphros | yes | no | no | no | 2 |
+| Velociraptor mongoliensis | no | no | yes | no | 1 |
+| Brachiosaurus altithorax | no | no | no | no | 2 |
+| Allosaurus fragilis | no | no | no | no | 0 |
+| Triceratops horridus (Anatomical) | no | no | yes | no | 0 |
+| Triceratops horridus (Robot) | no | no | yes | no | 0 |
 
 Behaviour stages trained by `train_behaviors.py` build their own callbacks
 and get none of these, nor `progress.json`.
@@ -1929,8 +1941,8 @@ policy interfaces, task and gate digests, hyperparameters, behavior recipes,
 and reward captures. No physics or policy-interface revision is required.
 
 Regression coverage checks the display names through the
-summary writers and notebook displays/exports; all six
-hold replay producers plus the three recover nodes; snapshot collection
+summary writers and notebook displays/exports, the hold and recover
+replay producers, and snapshot collection
 without changing simulation state or fabricating quadruped support; on each
 biped, the stance width, foot position, pelvis-over-support and leg
 home-error columns at its own foot sites and leg joints; and, on T. rex, that
