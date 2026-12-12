@@ -325,13 +325,14 @@ def test_the_validated_noise_keeps_every_segment_in_order_with_its_std(stance_kw
 
 # ---------------------------------------------------------------------------------------------------- off by default
 def test_the_base_env_takes_both_keys_after_the_randomisation_keys_off_by_default():
-    """The two keys follow the delay's two and the randomisation's six, which follow command_config."""
+    """Noise follows delay and randomisation. Later opt-ins can follow noise."""
     parameters = list(inspect.signature(BaseDinoEnv.__init__).parameters.values())
     names = [parameter.name for parameter in parameters]
-    start = names.index("command_config") + 1 + 2 + 6
+    start = names.index("command_config") + 1 + len(ACTUATION_DELAY_ENV_KEYS) + len(EPISODE_PHYSICS_ENV_KEYS)
     noise = parameters[start : start + len(OBSERVATION_NOISE_ENV_KEYS)]
     assert [parameter.name for parameter in noise] == list(OBSERVATION_NOISE_ENV_KEYS)
-    assert [parameter.default for parameter in noise] == [None, False]
+    assert noise[0].default is None
+    assert noise[1].default is False
     assert BaseDinoEnv._observation_noise is None and BaseDinoEnv._observation_noise_active is None
 
 
