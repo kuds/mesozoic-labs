@@ -158,10 +158,10 @@ def _train(tmp_path: Path, configs: dict, key: Any, algorithm: str, *, steps: in
 # ---------------------------------------------------------------------------
 
 
-def test_the_callback_holds_the_slice_at_training_start_and_after_every_step():
-    """A callback after it sees the training statistics at identity on every step, and so does the eval env; the
-    other dims and the count keep updating."""
-    from stable_baselines3 import PPO
+@pytest.mark.parametrize("algorithm", ["ppo", "sac"])
+def test_the_callback_holds_the_slice_at_training_start_and_after_every_step(algorithm):
+    """Check the actual inputs SB3 will use at reset and after each update, including automatic resets."""
+    from stable_baselines3 import PPO, SAC
     from stable_baselines3.common.callbacks import BaseCallback
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
@@ -173,16 +173,27 @@ def test_the_callback_holds_the_slice_at_training_start_and_after_every_step():
     seen: list[float] = []
 
     class Observe(BaseCallback):
+        def check_observation(self, obs) -> None:
+            raw = train_env.get_original_obs()
+            assert isinstance(raw, np.ndarray)
+            np.testing.assert_array_equal(obs[..., -COMMAND_WIDTH:], raw[..., -COMMAND_WIDTH:])
+            np.testing.assert_array_equal(obs, train_env.normalize_obs(raw))
+
         def _on_training_start(self) -> None:
+            self.check_observation(self.model._last_obs)
             seen.append(command_identity_gap(train_env.obs_rms))
             seen.append(command_identity_gap(eval_env.obs_rms))
 
         def _on_step(self) -> bool:
+            self.check_observation(self.locals["new_obs"])
             seen.append(command_identity_gap(train_env.obs_rms))
             return True
 
     try:
-        model = PPO("MlpPolicy", train_env, n_steps=16, batch_size=16, n_epochs=1, seed=0, device="cpu")
+        if algorithm == "ppo":
+            model = PPO("MlpPolicy", train_env, n_steps=16, batch_size=16, n_epochs=1, seed=0, device="cpu")
+        else:
+            model = SAC("MlpPolicy", train_env, buffer_size=100, seed=0, device="cpu")
         model.learn(48, callback=[CommandIdentityCallback(eval_env=eval_env), Observe()])
         assert len(seen) == 2 + 48 and set(seen) == {0.0}
         assert command_identity_gap(train_env.obs_rms) == 0.0
