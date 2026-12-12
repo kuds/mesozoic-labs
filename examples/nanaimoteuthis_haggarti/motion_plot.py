@@ -19,6 +19,10 @@ def plot_motion(traces: list[dict], path: Path) -> None:
     seed = traces[0]["seed"]
     fig = Figure(figsize=(7.1 * len(traces), 11), layout="constrained")
     label = {"hold": "Hold", "cruise": "Cruise", "heading": "Heading control"}[task]
+    if task == "hold":
+        controller = traces[0].get("controller")
+        if controller in ("policy", "zero"):
+            label += "   ·   PPO policy" if controller == "policy" else "   ·   Neutral fins"
     if seed is not None:
         label += f"   ·   Seed {seed}"
     if "source_timestep_s" in traces[0]:

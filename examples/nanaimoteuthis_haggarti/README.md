@@ -190,3 +190,73 @@ and the failure does not recur, the replay reports that the actions ran out.
 - A dotted red line marks the first failure. The cruise speed test uses the whole 10–40 s window.
   The pilot judges heading error and yaw rate over its final second. A physics fault preserves
   the valid history and records the offending step separately, including MuJoCo warning names.
+
+### Train the swimmer to hold station
+
+[FinHoldEnv](hold.py) is a standalone Gymnasium screen for the first stage of the
+[marine training plan](../../docs/MARINE_TRAINING_PLAN_2026_12.md#47-hold-hold_trimv1-and-the-swimmers-weight-in-water).
+The [PPO runner](train_hold.py) uses the same added-mass solver as the scripted studies. It runs
+from a checkout with the project's `train` extra installed. Shared curriculum registration,
+notebook integration and certification are separate work.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python -m examples.nanaimoteuthis_haggarti.train_hold \
+    --output /tmp/hold-first --timesteps 4096 --seed 42 --workers 2 --eval-seeds 9001 8006
+```
+
+The first run is a small training and evaluation check. PPO updates every 512 decisions and
+rounds requests up to a full rollout. The training timestep is 4 ms. Evaluation reloads the
+saved checkpoint, applies deterministic actions and compares it against neutral fins on the
+same starts at 4 ms and 1 ms. Each simulation feeds its own observations back into the policy.
+`--workers` parallelizes evaluation starts only. Choose a fresh output directory for each run.
+
+Use only a trusted Hold checkpoint. To evaluate it on the full panel without further training,
+run the following command.
+
+```bash
+python -m examples.nanaimoteuthis_haggarti.train_hold \
+    --checkpoint /tmp/hold-first/hold.zip --timesteps 0 --output /tmp/hold-panel --workers 3 \
+    --eval-seeds 9001 9002 9003 9004 9005 9006 9007 9008 8001 8002 8003 8004 8005 8006
+```
+
+To continue training, supply the checkpoint and a positive number of additional decisions.
+The saved weights, optimizer and step count carry over. The environment resets and sampling
+restarts from the supplied seed. Pick a new seed to draw different starts.
+
+```bash
+python -m examples.nanaimoteuthis_haggarti.train_hold \
+    --checkpoint /tmp/hold-first/hold.zip --timesteps 8192 --seed 43 --output /tmp/hold-next
+```
+
+#### The task
+
+The zero command means stay near the spawn position for 120 seconds. Every 0.1 s the policy sets
+four signed amplitudes in [−1, 1], in left flap, left pitch, right flap, right pitch order. The
+two-second stroke maps them to hinge targets with scales of 0.95 sin(phase) for flap and
+−0.8375 cos(phase) for pitch. Each target lasts one decision. Zero leaves the fins neutral and
+the slightly heavy swimmer sinks. Zero steering in the older heading pilot drives a forward stroke.
+
+The 124 observation values are 52 hinge angles, 52 hinge rates, projected gravity, mantle gyro,
+linear velocity and acceleration in the current heading frame, stroke sine and cosine, vertical
+offset, horizontal offset in the current heading frame, and a final three-value zero command.
+The two seed groups match the frozen judge's starts. Seeds 8001–8999 draw larger initial
+perturbations. Automatic resets draw a new seed that is recorded for replay.
+
+Every sample must stay within 0.5 m vertically and 5 m horizontally of the initial whole-body
+center of mass, with mantle tilt at most 15°. A miss remains a failure after recovery. Exceeding
+2 m vertically or 60° of tilt ends the episode early, as does a physics fault. The provisional
+reward weights depth, tilt and drift by 0.45, 0.30 and 0.15. Each contribution halves at half
+the respective limit. Being within all three limits adds 0.10. A fall costs 5 and a physics
+fault returns −10. The success criteria use the entire trajectory regardless of reward.
+
+#### Reading the result
+
+- `hold.zip` contains the PPO checkpoint. `training.json` gives the decision counts and
+  `episodes.monitor.csv` records completed training episodes. `training/` contains failed
+  training traces. An unfinished final rollout episode has no verdict.
+- `screen.json` reports each evaluation and counts the starts held at each timestep and the
+  same starts held at **both**. A small screen cannot certify the policy.
+- `evaluation/` contains both timestep traces and a paired plot for each controller and start.
+  Use [fixed-target replay](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#separate-feedback-from-the-timestep)
+  for complete 1,201-sample traces. Early terminations retain only the available history.

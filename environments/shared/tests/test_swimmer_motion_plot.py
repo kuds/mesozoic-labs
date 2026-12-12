@@ -27,6 +27,8 @@ def test_motion_plot(tmp_path, task):
     ]
     if task == "cruise":
         trace["source_timestep_s"] = 0.004
+    if task == "hold":
+        trace["controller"] = "zero"
     traces = [trace]
     if task != "heading":
         # A physics failure can stop the second run before its first decision.
@@ -44,3 +46,5 @@ def test_motion_plot(tmp_path, task):
         assert ("mean 0.270" if task == "cruise" else "limit 5 m") in svg
         if task == "cruise":
             assert "Fixed fin targets from 4 ms" in svg
+        if task == "hold":
+            assert "Neutral fins" in svg

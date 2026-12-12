@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Hold training for the fin swimmer.** The standalone Gymnasium environment uses four
+  fin amplitudes to keep station for 120 seconds. The PPO runner saves checkpoints,
+  traces failed episodes and compares the policy with neutral fins on the same starts
+  at 4 ms and 1 ms. See [training and evaluation](examples/nanaimoteuthis_haggarti/README.md#train-the-swimmer-to-hold-station).
+
 - **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
   with first failure times and per-fin torque limits. The heading pilot can save failed
   training episodes and every evaluation, then replay the steering commands without a

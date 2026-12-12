@@ -16,6 +16,19 @@ def save_trace(report: dict, path: Path) -> None:
     path.write_text(json.dumps(report, allow_nan=False) + "\n", encoding="utf-8")
 
 
+def physics_fault(data: mujoco.MjData, expected: float) -> str | None:
+    """Use the same physical validity checks with and without a motion recorder."""
+    if data.warning.number.any():
+        return "physics_warning"
+    if not np.isfinite(data.time) or abs(data.time - expected) > 1e-8:
+        return "physics_time"
+    if not (np.isfinite(data.qpos).all() and np.isfinite(data.qvel).all()):
+        return "nonfinite_state"
+    if not (np.isfinite(data.actuator_force).all() and np.isfinite(data.ctrl).all()):
+        return "nonfinite_actuation"
+    return None
+
+
 class MotionTrace:
     """One episode. Each noninitial row closes an interval and summarizes all its physics steps.
 
@@ -76,22 +89,18 @@ class MotionTrace:
             return
         self.steps += 1
         expected = self.steps * self.dt
-        if data.warning.number.any():
-            warnings = [mujoco.mjtWarning(int(i)).name for i in np.flatnonzero(data.warning.number)]
-            self.fail("physics_warning", expected, warnings=warnings)
-        elif not np.isfinite(data.time) or abs(data.time - expected) > 1e-8:
-            self.fail("physics_time", expected)
-        elif not (np.isfinite(data.qpos).all() and np.isfinite(data.qvel).all()):
-            self.fail("nonfinite_state", expected)
-        elif not (np.isfinite(data.actuator_force).all() and np.isfinite(data.ctrl).all()):
-            self.fail("nonfinite_actuation", expected)
-        else:
-            self.forces[(self.steps - 1) % self.nsub] = data.actuator_force
-            if self.steps % self.nsub == 0:
-                self._sample(data)
+        reason = physics_fault(data, expected)
+        if reason:
+            details = {}
+            if reason == "physics_warning":
+                details["warnings"] = [mujoco.mjtWarning(int(i)).name for i in np.flatnonzero(data.warning.number)]
+            self.fail(reason, expected, **details)
+            # Keep the last valid pose even if MuJoCo resets the clock on the next step.
+            self.invalid = True
             return
-        # Preserve the last valid sample even if MuJoCo resets the clock on the next step.
-        self.invalid = True
+        self.forces[(self.steps - 1) % self.nsub] = data.actuator_force
+        if self.steps % self.nsub == 0:
+            self._sample(data)
 
     def _sample(self, data: mujoco.MjData) -> None:
         model = data.model
