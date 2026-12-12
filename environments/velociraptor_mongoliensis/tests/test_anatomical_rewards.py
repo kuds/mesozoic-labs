@@ -640,6 +640,13 @@ class TestPortedStanceTerms:
             ({"tail_home_pose_tolerance": 0.0}, "tail_home_pose_tolerance"),
             ({"floor_impact_weight": float("inf")}, "floor_impact_weight"),
             ({"floor_impact_threshold_bw": 0.0}, "floor_impact_threshold_bw"),
+            ({"floor_impact_settle_threshold_bw": float("nan")}, "floor_impact_settle_threshold_bw"),
+            ({"floor_impact_settle_threshold_bw": 3.5}, "floor_impact_settle_threshold_bw"),
+            ({"floor_impact_settle_threshold_bw": 0.0}, "floor_impact_settle_threshold_bw"),
+            ({"floor_impact_settle_steps": 1.5}, "floor_impact_settle_steps"),
+            ({"floor_impact_settle_steps": False}, "floor_impact_settle_steps"),
+            ({"floor_impact_settle_steps": 0}, "floor_impact_settle_steps"),
+            ({"floor_impact_settle_threshold_bw": 2.0, "floor_impact_settle_steps": 10}, "floor_impact_settle_steps"),
             ({"airborne_substep_weight": -1.0}, "airborne_substep_weight"),
             ({"neck_home_pose_weight": -0.1}, "neck_home_pose_weight"),
             ({"neck_home_pose_weight": float("nan")}, "neck_home_pose_weight"),
@@ -656,7 +663,12 @@ class TestPortedStanceTerms:
         from environments.shared.task_fingerprint import stage_task_fingerprint
 
         model_id = ModelId("velociraptor_mongoliensis", "anatomical")
-        names = {name for _, _, kwargs in VelociraptorMongoliensisAnatomicalEnv.OPT_IN_TASK_KWARGS for name in kwargs}
+        names = {
+            name
+            for switch, _, kwargs in VelociraptorMongoliensisAnatomicalEnv.OPT_IN_TASK_KWARGS
+            if switch != "tracking_progress_fraction"
+            for name in kwargs
+        }
         assert names == {
             "tail_home_pose_weight",
             "tail_home_pose_tolerance",
@@ -664,10 +676,12 @@ class TestPortedStanceTerms:
             "neck_home_pose_tolerance",
             "floor_impact_weight",
             "floor_impact_threshold_bw",
+            "floor_impact_settle_threshold_bw",
+            "floor_impact_settle_steps",
             "airborne_substep_weight",
         }
         assert names <= set(stage_task_fingerprint(model_id, "hold")["env"])
-        # The locomote stage pays them only through its stand block (decision D-D62): its [env] leaves each switch at
+        # The locomote stage pays them only through its stand block (decision D-D62): its [env] leaves each weight at
         # 0, and the block turns them on, so every kwarg they list is hashed there too.  A stage that left them off
         # would hash none (test_walk_command_mechanism.py covers the rule).
         walk = stage_task_fingerprint(model_id, "locomote")
@@ -675,6 +689,94 @@ class TestPortedStanceTerms:
         assert {name: walk["env"][name] for name in names if name.endswith("_weight")} == dict.fromkeys(
             ("tail_home_pose_weight", "neck_home_pose_weight", "floor_impact_weight", "airborne_substep_weight"), 0.0
         )
+
+
+class TestSettlingImpacts:
+    """The production Hold and stop settings follow the gate's exact settling window."""
+
+    @pytest.mark.parametrize("stage", ["hold", "locomote"])
+    def test_impact_threshold_follows_gate_after_reset_grace(self, stage, monkeypatch):
+        from environments.shared.config import build_env, load_stage_config
+        from environments.shared.gait.stance_metrics import spawn_grace_steps
+        from environments.shared.model_id import ModelId
+
+        model_id = ModelId("velociraptor_mongoliensis", "anatomical")
+        gate = load_stage_config(model_id, "hold")["curriculum_kwargs"]
+        env = build_env(model_id, stage)
+        try:
+            env.reset(seed=9042)
+            if stage == "locomote":
+                env.set_direction(env._heading(), 0.0)
+            grace, end = spawn_grace_steps(env.dt), gate["settle_steps"]
+            assert (grace, end) == (10, 100)
+            assert env.floor_impact_settle_steps == end
+            assert env.floor_impact_settle_threshold_bw == gate["max_settle_peak_floor_force_bw"] == 2.0
+            action = np.zeros(env.action_space.shape, dtype=np.float32)
+            # Hold physics fixed and isolate the load read by the reward.
+            block = np.full((env.frame_skip, 2), env._body_weight_n * 2.2 / 2)
+            monkeypatch.setattr(env, "_substep_foot_force_block", lambda: block)
+            for i in range(end + 1):
+                _, reward, terminated, truncated, info = env.step(action)
+                assert not terminated and not truncated and reward == info["reward_total"]
+                assert info["reward_floor_impact"] == pytest.approx(-0.10 if grace <= i < end else 0.0)
+            env.reset(seed=9042)
+            if stage == "locomote":
+                env.set_direction(env._heading(), 0.0)
+            assert env.step(action)[4]["reward_floor_impact"] == 0.0
+            block.fill(6.0 * env._body_weight_n)
+            for _ in range(grace):
+                assert env.step(action)[4]["reward_floor_impact"] == -0.5
+        finally:
+            env.close()
+
+    @pytest.mark.parametrize("stage,speed", [("hold", None), ("locomote", 0.0), ("locomote", 1.05)])
+    def test_only_settling_on_standing_steps_changes(self, stage, speed):
+        from environments.shared.config import build_env
+        from environments.shared.model_id import ModelId
+
+        model_id = ModelId("velociraptor_mongoliensis", "anatomical")
+        current = build_env(model_id, stage)
+        original = build_env(model_id, stage, floor_impact_settle_threshold_bw=None)
+        try:
+            for env in (current, original):
+                env.reset(seed=9042)
+                if speed is not None:
+                    env.set_direction(env._heading(), speed)
+            rng = np.random.default_rng(52600 + 9042)
+            cost = 0.0
+            for i in range(120):
+                action = rng.normal(0, 0.05, current.action_space.shape).astype(np.float32)
+                obs, reward, term, trunc, info = current.step(action)
+                old_obs, old_reward, old_term, old_trunc, old = original.step(action)
+                assert np.array_equal(obs, old_obs)
+                assert (term, trunc) == (old_term, old_trunc) == (False, False)
+                if speed == 1.05 or not 10 <= i < 100:
+                    assert reward == old_reward
+                    if speed == 1.05:
+                        assert "reward_floor_impact" not in info
+                else:
+                    assert old["reward_floor_impact"] == 0.0
+                    assert reward == pytest.approx(old_reward + info["reward_floor_impact"])
+                    cost -= info["reward_floor_impact"]
+            assert (cost > 0.0) == (speed in (None, 0.0))
+        finally:
+            current.close()
+            original.close()
+
+    def test_settle_settings_are_inert_without_an_active_impact_weight(self):
+        from environments.shared.config import load_stage_config
+        from environments.shared.model_id import ModelId
+        from environments.shared.task_fingerprint import stage_task_fingerprint
+
+        model_id = ModelId("velociraptor_mongoliensis", "anatomical")
+        kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
+
+        def task(**overrides):
+            return stage_task_fingerprint(model_id, "hold", env_kwargs=kwargs | overrides)["task_sha256"]
+
+        assert task() != task(floor_impact_settle_steps=50)
+        assert task() != task(floor_impact_settle_threshold_bw=None)
+        assert task(floor_impact_weight=0.0) == task(floor_impact_weight=0.0, floor_impact_settle_steps=50)
 
 
 class TestNeckHomePose:

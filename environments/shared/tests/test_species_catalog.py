@@ -727,9 +727,14 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
             TRICERATOPS_HORRIDUS,
             TRICERATOPS_HORRIDUS_ROBOT,
         }
-        assert stage_two == _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS), (
-            model_id
-        )
+        expected_walk = _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS)
+        if model_id == VELOCIRAPTOR_MONGOLIENSIS:
+            expected_walk.update(
+                max_stand_displacement_m=0.10,
+                min_stand_all_limb_support_fraction=0.98,
+                max_stand_touchdown_rate=0.25,
+            )
+        assert stage_two == expected_walk, model_id
 
     # The recover stage exports its frozen recover_quality/v1 gate (P5,
     # 2026-08-28): the certifying criteria the resolution was frozen at, no
@@ -2548,6 +2553,9 @@ def test_website_gate_formatter_mirrors_python() -> None:
         " hold the stop (it settles, and holds on ≥ ",
         " of the steps after 1 s) and ≤ ",
         " fall",
+        "stand displacement after 1 s ≤ ",
+        "all feet supporting after 1 s on ≥ ",
+        "stand touchdowns after 1 s ≤ ",
         # The follow profile.
         "command-following episodes success LCB95 ≥ ",
         " episodes of ≥ ",

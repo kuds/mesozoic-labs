@@ -114,6 +114,9 @@ export interface CommandTrackingGate {
   minStandHoldFraction: number | null;
   minStandSuccessFraction: number | null;
   maxStandFalls: number | null;
+  maxStandDisplacementM: number | null;
+  minStandAllLimbSupportFraction: number | null;
+  maxStandTouchdownRate: number | null;
   minFollowEpisodes: number | null;
   minFollowCommandEpisodes: number | null;
   minFollowHorizonS: number | null;
@@ -422,6 +425,9 @@ interface RawStage {
     min_stand_hold_fraction?: number | null;
     min_stand_success_fraction?: number | null;
     max_stand_falls?: number | null;
+    max_stand_displacement_m?: number | null;
+    min_stand_all_limb_support_fraction?: number | null;
+    max_stand_touchdown_rate?: number | null;
     min_follow_episodes?: number | null;
     min_follow_command_episodes?: number | null;
     min_follow_horizon_s?: number | null;
@@ -667,6 +673,9 @@ function adaptCommandTrackingGate(gate: RawStage['advancement_gate']): CommandTr
     minStandHoldFraction: gate.min_stand_hold_fraction ?? null,
     minStandSuccessFraction: gate.min_stand_success_fraction ?? null,
     maxStandFalls: gate.max_stand_falls ?? null,
+    maxStandDisplacementM: gate.max_stand_displacement_m ?? null,
+    minStandAllLimbSupportFraction: gate.min_stand_all_limb_support_fraction ?? null,
+    maxStandTouchdownRate: gate.max_stand_touchdown_rate ?? null,
     minFollowEpisodes: gate.min_follow_episodes ?? null,
     minFollowCommandEpisodes: gate.min_follow_command_episodes ?? null,
     minFollowHorizonS: gate.min_follow_horizon_s ?? null,

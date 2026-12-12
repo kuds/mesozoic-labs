@@ -55,7 +55,10 @@ error) and its in-tolerance fraction over the steps after ``STAND_SETTLE_S``
 reaches ``min_stand_hold_fraction``.  At a zero command the env's
 in-tolerance test is exactly the stop criterion: speed at most the stop-speed
 tolerance and ``|yaw rate|`` at most the stop yaw-rate tolerance
-(``direction_commands.tracking_metrics``).  The stand family passes when at
+(``direction_commands.tracking_metrics``). Any declared stand limits on net
+displacement, support by all feet and touchdowns per foot per second must
+also hold over the gait window starting at 1 s. Missing measurements fail
+the corresponding limit. The stand family passes when at
 most ``max_stand_falls`` of its episodes end before the horizon and the
 fraction of successful episodes reaches ``min_stand_success_fraction`` (the
 certificate judges its stop commands on a fraction, not a bound).
@@ -163,10 +166,10 @@ speed under a skidding one).
 
 The other separators are optional on either animal.  An episode measured on
 another number of limbs fails ``gait_limbs``, and a panel holding one is
-refused.  The stand family's gait is not judged, so stepping in place within
-the stop tolerances (the stop criterion reads the pelvis only) passes it;
-every stand record carries its gait metrics, and the stand family's recorded
-alternation and ``touchdown_rate`` are the report-only signal.  The
+refused. Stand episodes have separate optional criteria
+(:data:`STAND_CRITERIA`) because even a slow walk or march in place can
+meet the pelvis tolerances. A stationary animal needs no alternating
+footfalls. Stages without stand limits retain their pelvis-only test. The
 starting bars are PROVISIONAL (:data:`PROVISIONAL_BIPED_GAIT_THRESHOLDS`,
 :data:`PROVISIONAL_QUADRUPED_GAIT_THRESHOLDS`), copied from the plan's §4.3.
 
@@ -308,6 +311,14 @@ GAIT_CRITERIA: tuple[tuple[str, str, str], ...] = (
     ("max_flight_fraction", "flight_fraction", "max"),
     ("min_limb_duty", "min_limb_duty", "min"),
 )
+#: Optional limits on the stand family alone, measured over the same window
+#: as cruise gait. A stationary animal may have no touchdowns or strides.
+STAND_CRITERIA: tuple[tuple[str, str, str], ...] = (
+    ("max_stand_displacement_m", "window_displacement_m", "max"),
+    ("min_stand_all_limb_support_fraction", "all_limb_support_fraction", "min"),
+    ("max_stand_touchdown_rate", "touchdown_rate", "max"),
+)
+WALK_OPTIONAL_KEYS = frozenset(key for key, _, _ in STAND_CRITERIA)
 GAIT_CRITERION_KEYS: frozenset[str] = frozenset(key for key, _, _ in GAIT_CRITERIA)
 #: The gait clause's required selector: the number of limbs the clause judges,
 #: 2 (a biped's clause) or 4 (a quadruped's).  It picks the required bars, and
@@ -355,7 +366,7 @@ GAIT_ALLOWED_KEYS: dict[int, frozenset[str]] = {
 }
 if any(not GAIT_REQUIRED_KEYS[limbs] <= GAIT_ALLOWED_KEYS[limbs] for limbs in GAIT_REQUIRED_KEYS):
     raise RuntimeError("every required gait bar must be an allowed one")
-if not {metric for _, metric, _ in GAIT_CRITERIA} <= set(LOCOMOTION_METRIC_FIELDS) or (
+if not {metric for _, metric, _ in GAIT_CRITERIA + STAND_CRITERIA} <= set(LOCOMOTION_METRIC_FIELDS) or (
     GAIT_LIMBS_METRIC not in LOCOMOTION_METRIC_FIELDS
 ):
     raise RuntimeError("every gait criterion must read a LocomotionEpisodeMetrics field")
@@ -366,7 +377,7 @@ if not {metric for _, metric, _ in GAIT_CRITERIA} <= set(LOCOMOTION_METRIC_FIELD
 #: verdict does not read it).
 SHARED_OPTIONAL_KEYS: frozenset[str] = frozenset({key for key, _ in TOLERANCE_OVERRIDE_KEYS} | {"required_consecutive"})
 
-#: The walk profile's bars; all required.
+#: The walk profile's required bars.
 WALK_REQUIRED_KEYS: frozenset[str] = frozenset(
     {
         "min_cruise_episodes",
@@ -405,7 +416,7 @@ FOLLOW_OPTIONAL_KEYS: frozenset[str] = frozenset(
 
 #: Every threshold key each profile consumes.
 WALK_THRESHOLD_KEYS: frozenset[str] = frozenset(
-    {PROFILE_KEY} | WALK_REQUIRED_KEYS | SHARED_OPTIONAL_KEYS | GAIT_THRESHOLD_KEYS
+    {PROFILE_KEY} | WALK_REQUIRED_KEYS | WALK_OPTIONAL_KEYS | SHARED_OPTIONAL_KEYS | GAIT_THRESHOLD_KEYS
 )
 FOLLOW_THRESHOLD_KEYS: frozenset[str] = frozenset(
     {PROFILE_KEY} | FOLLOW_REQUIRED_KEYS | FOLLOW_OPTIONAL_KEYS | SHARED_OPTIONAL_KEYS | GAIT_THRESHOLD_KEYS
@@ -427,6 +438,7 @@ COMMAND_TRACKING_REQUIRED_KEYS: frozenset[str] = frozenset({PROFILE_KEY})
 #: ``positive`` is above 0; ``difference`` lies strictly inside (-1, 1)
 #: (a mean difference of two success indicators); ``ceiling`` lies in [0, 1)
 #: (a gait fraction's cap: 0 allows none, and 1 admits every episode);
+#: ``nonnegative`` permits a strict zero displacement or touchdown cap.
 #: ``limbs`` is 2 or 4.
 _COUNT_MINIMUMS: dict[str, int] = {
     "min_cruise_episodes": 1,
@@ -444,6 +456,7 @@ _FRACTION_KEYS: frozenset[str] = frozenset(
         "min_cruise_tracking_fraction",
         "min_stand_hold_fraction",
         "min_stand_success_fraction",
+        "min_stand_all_limb_support_fraction",
         "min_follow_tracking_fraction",
         "min_follow_event_settle_fraction",
         "min_follow_stop_settle_fraction",
@@ -459,6 +472,7 @@ _POSITIVE_KEYS: frozenset[str] = frozenset(
     {"min_follow_horizon_s", "follow_course_distance_m", "min_lead_swaps_per_stride"}
     | {key for key, _ in TOLERANCE_OVERRIDE_KEYS}
 )
+_NONNEGATIVE_KEYS = frozenset({"max_stand_displacement_m", "max_stand_touchdown_rate"})
 _DIFFERENCE_KEYS: frozenset[str] = frozenset({"min_follow_reference_delta_lcb"})
 _CEILING_KEYS: frozenset[str] = frozenset(
     {
@@ -473,7 +487,16 @@ _LIMB_KEYS: frozenset[str] = frozenset({GAIT_LIMBS_KEY})
 
 # Every numeric key has exactly one rule; a key added to a profile without one
 # would be read by nothing.  A raise, not an assert: `python -O` strips asserts.
-_RULES = (_BOUND_KEYS, _FRACTION_KEYS, _RATIO_KEYS, _POSITIVE_KEYS, _DIFFERENCE_KEYS, _CEILING_KEYS, _LIMB_KEYS)
+_RULES = (
+    _BOUND_KEYS,
+    _FRACTION_KEYS,
+    _RATIO_KEYS,
+    _POSITIVE_KEYS,
+    _NONNEGATIVE_KEYS,
+    _DIFFERENCE_KEYS,
+    _CEILING_KEYS,
+    _LIMB_KEYS,
+)
 _RULED = [*_COUNT_MINIMUMS, *(key for rule in _RULES for key in rule)]
 if len(_RULED) != len(set(_RULED)) or set(_RULED) != set(COMMAND_TRACKING_THRESHOLD_KEYS - {PROFILE_KEY}):
     raise RuntimeError("every command_tracking/v1 numeric threshold key needs exactly one validation rule")
@@ -630,6 +653,8 @@ def _validated(key: str, value: Any) -> float | int:
         )
     if key in _POSITIVE_KEYS and not number > 0.0:
         raise ValueError(f"{COMMAND_TRACKING_GATE_KIND} threshold {key} must be positive, not {value!r}")
+    if key in _NONNEGATIVE_KEYS and number < 0.0:
+        raise ValueError(f"{COMMAND_TRACKING_GATE_KIND} threshold {key} must be nonnegative, not {value!r}")
     if key in _DIFFERENCE_KEYS and not -1.0 < number < 1.0:
         raise ValueError(
             f"{COMMAND_TRACKING_GATE_KIND} threshold {key} must lie strictly between -1 and 1, not {value!r}: it "
@@ -719,10 +744,11 @@ def _shared_values(curriculum: Mapping[str, Any]) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class WalkThresholds:
-    """The walk profile's bars, as a stage's ``[curriculum]`` declares them (every bar required).
+    """The walk profile's bars, as a stage's ``[curriculum]`` declares them.
 
-    ``gait`` is the gait clause (:class:`GaitClause`, required: its bars
-    judge the cruise family); ``tolerance_overrides`` holds the declared
+    ``gait`` is the required cruise gait clause (:class:`GaitClause`).
+    Stand limits on floor metrics are optional and default to ``None``.
+    ``tolerance_overrides`` holds the declared
     ``gate_*_tolerance`` keys as ``(tracking_metrics keyword, value)`` pairs
     in their table's order; ``required_consecutive`` is ``None`` when
     undeclared.
@@ -740,6 +766,9 @@ class WalkThresholds:
     gait: GaitClause
     tolerance_overrides: tuple[tuple[str, float], ...] = ()
     required_consecutive: int | None = None
+    max_stand_displacement_m: float | None = None
+    min_stand_all_limb_support_fraction: float | None = None
+    max_stand_touchdown_rate: float | None = None
 
     profile: ClassVar[str] = WALK_PROFILE
     required_keys: ClassVar[frozenset[str]] = WALK_REQUIRED_KEYS
@@ -865,10 +894,11 @@ def thresholds_from_curriculum(curriculum: Mapping[str, Any]) -> CommandTracking
     if missing:
         raise ValueError(f"{COMMAND_TRACKING_GATE_KIND} profile {profile!r} is missing required threshold(s) {missing}")
     values: dict[str, Any] = {key: _validated(key, curriculum[key]) for key in sorted(cls.required_keys)}
+    optional = FOLLOW_OPTIONAL_KEYS if cls is FollowThresholds else WALK_OPTIONAL_KEYS
+    for key in sorted(optional):
+        if key in curriculum:
+            values[key] = _validated(key, curriculum[key])
     if cls is FollowThresholds:
-        for key in sorted(FOLLOW_OPTIONAL_KEYS):
-            if key in curriculum:
-                values[key] = _validated(key, curriculum[key])
         if ("min_follow_course_fraction" in values) != ("follow_course_distance_m" in values):
             raise ValueError(
                 f"{COMMAND_TRACKING_GATE_KIND} declares min_follow_course_fraction and follow_course_distance_m "
@@ -1486,9 +1516,9 @@ def gait_failures(episode: CommandTrackingEpisode, clause: GaitClause) -> list[s
 def _gait_limb_failures(episodes: Sequence[CommandTrackingEpisode], clause: GaitClause) -> list[str]:
     """The panel-level refusal of episodes measured on another number of limbs than the gait clause judges.
 
-    Every episode is checked, the stand family's too (whose gait the walk
-    profile does not judge): a panel measured on another animal than the
-    stage's clause describes answers another question.  An episode with no
+    Every episode is checked, including stand trials without optional
+    limits. A panel measured on another animal than the stage's clause
+    describes answers another question. An episode with no
     gait metrics is not refused here; its gait bars fail it per episode.
     """
     other = [
@@ -1551,6 +1581,13 @@ def classify_stand_episode(episode: CommandTrackingEpisode, thresholds: WalkThre
     )
     if failure is not None:
         reasons.append(failure)
+    metrics = dict(episode.gait_metrics)
+    for key, metric, direction in STAND_CRITERIA:
+        bar = getattr(thresholds, key)
+        if bar is not None:
+            failure = _bar_failure(key, metric, direction, metrics.get(metric, math.nan), bar)
+            if failure is not None:
+                reasons.append(failure)
     return tuple(reasons)
 
 

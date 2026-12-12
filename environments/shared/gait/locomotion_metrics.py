@@ -76,9 +76,11 @@ are found on the whole episode and counted in the window.
   sensors read above the contact threshold while the floor says the limb is
   up, the stance metrics' definition over this window.
 
-Report-only (no threshold key reads them): ``all_limb_support_fraction``
-(the slide's signature: every limb down), ``touchdown_rate`` (touchdowns
-per limb per second), ``stride_frequency_hz``, ``window_displacement_m`` and
+The walk profile can also check ``all_limb_support_fraction`` (every limb
+down), ``touchdown_rate`` (touchdowns per limb per second) and
+``window_displacement_m`` (net horizontal displacement) on stand episodes.
+
+Report-only metrics include ``stride_frequency_hz``,
 ``displacement_speed_mps``, ``leg_length_m``, ``lead_amplitude_m`` (half the
 5th-to-95th percentile range of the fore-aft offset over the window, the
 probe's ``lead_amplitude_m``; the LOWER of the two pairs' on a quadruped),

@@ -17,8 +17,8 @@ Per stage (:data:`CAPTURE_SPECS`), per seed in :data:`SEEDS` and per action
 kind in :data:`ACTION_KINDS` (``zero``: the zero action; ``random``: a fixed
 uniform sequence in +-:data:`ACTION_AMPLITUDE`, drawn as float32 from
 ``default_rng([ACTION_SEED, seed])``), one rollout of :data:`STEPS` steps on
-an env built fresh by ``config.build_env`` (the committed ``[env]`` kwargs and
-``[commands]`` table, as ``train_base.make_env`` passes them): a seeded
+an env built fresh by ``config.build_env`` (the committed stage with
+``CAPTURE_OVERRIDES`` restoring settings changed since the capture): a seeded
 ``reset(seed=seed)``, then every step, with an unseeded ``reset()`` after each
 episode that terminates or truncates before the last step, as a training
 worker's vector env resets.  Each step's record is the reward, both flags, the
@@ -135,6 +135,14 @@ PORTABLE_PREFIX: tuple[str, ...] = ("reward", "terminated", "truncated", "info_k
 #: The record components ``component_sha256`` digests separately.
 COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset")
 
+#: Keep the D-D61 evidence frozen. The Velociraptor Hold later opted in to
+#: a lower impact threshold during settling. Reproduce the original single
+#: threshold for both the rollout and its task digest. The species reward
+#: tests compare the current recipe against this historical one directly.
+CAPTURE_OVERRIDES = {
+    (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"): {"floor_impact_settle_threshold_bw": None},
+}
+
 #: Every command-free stage of the manifest: each model's hold stage, and its recover stage where one is declared.
 CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
     (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"),
@@ -216,7 +224,7 @@ def rollout(model_id: ModelId, stage: str, seed: int, kind: str) -> dict[str, An
     """One rollout's record (see the module docstring), and the first step's info keys under ``info_keys``."""
     from environments.shared.config import build_env
 
-    env = build_env(model_id, stage)
+    env = build_env(model_id, stage, **CAPTURE_OVERRIDES.get((model_id, stage), {}))
     try:
         actions = _actions(kind, seed, tuple(env.action_space.shape))
         components = {name: hashlib.sha256() for name in COMPONENTS}
@@ -276,8 +284,10 @@ def capture(model_id: ModelId, stage: str) -> dict[str, Any]:
 
     Returned in its JSON form (lists, never tuples), so it compares equal to the fixture's.
     """
+    from environments.shared.config import load_stage_config
     from environments.shared.task_fingerprint import stage_task_fingerprint
 
+    kwargs = load_stage_config(model_id, stage)["env_kwargs"] | CAPTURE_OVERRIDES.get((model_id, stage), {})
     rollouts: dict[str, dict[str, Any]] = {}
     info_keys: list[str] | None = None
     command_modes = set()
@@ -294,7 +304,7 @@ def capture(model_id: ModelId, stage: str) -> dict[str, Any]:
         **model_id.record(),
         "stage": stage,
         "command_mode": command_mode,
-        "task_sha256": stage_task_fingerprint(model_id, stage)["task_sha256"],
+        "task_sha256": stage_task_fingerprint(model_id, stage, env_kwargs=kwargs)["task_sha256"],
         "info_keys": info_keys,
         "rollouts": rollouts,
     }

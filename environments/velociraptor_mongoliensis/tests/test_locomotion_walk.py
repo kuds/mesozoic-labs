@@ -184,3 +184,24 @@ def test_the_statue_fails_the_walk_gate():
             )
         else:
             assert episode.seed == 3052 and _reasons(result, index) == set()
+
+
+@pytest.mark.parametrize("stride", [0.060, 0.0], ids=["slow_walk", "march_in_place"])
+def test_stepping_within_the_stop_tolerances_fails_the_stand_limits(stride):
+    """Pelvis speed alone would permit the slow walk and the march in place."""
+
+    def slow_walk(env, *, stand):
+        if not stand:
+            return _statue(env, stand=False)
+        walker = ReferenceWalk(env)
+        walker.stride = stride
+        return lambda: walker.action(env.data, env.dt)
+
+    rollout, result, thresholds = _roll(_walk(), cruise=1, stand=1, controller=slow_walk)
+    index, episode = next((i, e) for i, e in enumerate(rollout.episodes) if e.family == "stand")
+    assert episode.seed == 3052 and episode.survived and episode.first_event_settled
+    assert episode.stand_hold_fraction >= thresholds.min_stand_hold_fraction
+    expected = {"min_stand_all_limb_support_fraction", "max_stand_touchdown_rate"}
+    if stride > 0:
+        expected.add("max_stand_displacement_m")
+    assert _reasons(result, index) == expected
