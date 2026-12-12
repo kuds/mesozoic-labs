@@ -125,12 +125,23 @@ from google.colab import drive
 drive.mount("/content/drive")
 hold_id = "REPLACE_WITH_HOLD_RUN_ID"
 root = Path("/content/drive/MyDrive/mesozoic-labs/logs/triceratops_horridus/robot")
-subprocess.run([
-    sys.executable, "-m", "environments.shared.scripts.warm_start_noise_scan",
-    "--species", "triceratops_horridus", "--embodiment", "robot",
-    "--stage-dir", root / "ppo" / hold_id / "01_hold",
-    "--out-dir", root / "reports" / "ppo" / f"{hold_id}.probes" / "noise_scan",
-], cwd=repo_root, check=True)
+subprocess.run(
+    [
+        sys.executable,
+        "-m",
+        "environments.shared.scripts.warm_start_noise_scan",
+        "--species",
+        "triceratops_horridus",
+        "--embodiment",
+        "robot",
+        "--stage-dir",
+        root / "ppo" / hold_id / "01_hold",
+        "--out-dir",
+        root / "reports" / "ppo" / f"{hold_id}.probes" / "noise_scan",
+    ],
+    cwd=repo_root,
+    check=True,
+)
 ```
 
 Read `warm_start_noise_scan.txt` for falls under the parent's learned noise and the largest tested
