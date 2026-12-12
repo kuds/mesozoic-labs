@@ -18,8 +18,7 @@ from environments.shared.command_tracking_panel import roll_command_panel
 from environments.shared.config import build_env, load_all_stages
 from environments.shared.curriculum.command_tracking_gate import (
     WalkThresholds,
-    classify_cruise_episode,
-    classify_stand_episode,
+    evaluate_command_tracking_gate,
     thresholds_from_curriculum,
 )
 from environments.shared.model_id import ModelId
@@ -27,6 +26,7 @@ from environments.shared.plant_contract import current_plant_identity
 from environments.shared.policy_loading import load_sb3_checkpoint
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest
+from environments.shared.task_fingerprint import stage_task_fingerprint, validate_model_task
 from environments.shared.train_base import train
 
 MODEL = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -34,11 +34,20 @@ EVAL_SEED = 18042
 VARIANTS = {"baseline": 0.0, "progress": 0.10}
 
 
-def _score(checkpoint: Path, config: dict[str, Any]) -> list[dict[str, Any]]:
+def _score(checkpoint: Path, config: dict[str, Any], *, fraction: float) -> list[dict[str, Any]]:
+    identity = current_plant_identity(MODEL)
     policy, stats, _ = load_sb3_checkpoint(
-        str(checkpoint), None, lambda: build_env(MODEL, "locomote"), plant_identity=current_plant_identity(MODEL)
+        str(checkpoint), None, lambda: build_env(MODEL, "locomote"), plant_identity=identity
     )
     try:
+        # Verify the training task before scoring both arms on the unmodified reward.
+        training_task = stage_task_fingerprint(
+            MODEL,
+            "locomote",
+            env_kwargs={**config["env_kwargs"], "tracking_progress_fraction": fraction},
+            plant_identity=identity,
+        )
+        validate_model_task(policy, training_task, mode="resume_same_stage")
         thresholds = thresholds_from_curriculum(config["curriculum_kwargs"])
         assert isinstance(thresholds, WalkThresholds)
         thresholds = replace(thresholds, min_cruise_episodes=4, min_stand_episodes=2)
@@ -53,12 +62,10 @@ def _score(checkpoint: Path, config: dict[str, Any]) -> list[dict[str, Any]]:
                 seed_start=EVAL_SEED,
                 thresholds=thresholds,
             )
-            for ep in panel.episodes:
-                failures = (
-                    classify_cruise_episode(ep, thresholds)
-                    if ep.family == "cruise"
-                    else classify_stand_episode(ep, thresholds)
-                )
+            result = evaluate_command_tracking_gate(
+                panel.episodes, thresholds, command_config=stage["env_kwargs"]["command_config"]
+            )
+            for ep, failures in zip(panel.episodes, result.episode_reasons, strict=True):
                 rows.append({"band": band, "failures": list(failures), **ep.as_dict()})
         return rows
     finally:
@@ -108,7 +115,7 @@ def run(output: Path, seed: int, *, hold_steps: int = 4096, walk_steps: int = 16
             **options,
         )
         (final,) = (directory / "models").glob("*_final.zip")
-        rows = _score(final, configs[walk])
+        rows = _score(final, configs[walk], fraction=fraction)
         result = dict(seed=seed, variant=label, fraction=fraction, episodes=rows)
         (directory / "comparison.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
 

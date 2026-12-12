@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import ExitStack
 from typing import Any
 
@@ -31,6 +31,20 @@ def phase_schedule(stop_s: float, restart_s: float) -> tuple[tuple[str, float], 
     return tuple(zip(PHASE_NAMES, (0.0, stop_s, restart_s), strict=True))
 
 
+def first_dwell_step(flags: Iterable[bool], dt: float) -> int | None:
+    """First step of a full uninterrupted dwell in one event, including late acquisitions.
+
+    Count elapsed time as in summarize_episode. A partial dwell rounded to the
+    nearest step must not count. Each report timestamps the step at its start or end.
+    """
+    run = 0
+    for index, in_tolerance in enumerate(flags):
+        run = run + 1 if in_tolerance else 0
+        if run * dt + 1e-9 >= DWELL_S:
+            return index + 1 - run
+    return None
+
+
 def _segments(trace: EpisodeTrace, rows: list[dict], summary: dict, bars: dict) -> list[dict]:
     """Count landings on the continuous trace. Measure steady motion after 1 s per request."""
     dt = trace.dt
@@ -44,6 +58,7 @@ def _segments(trace: EpisodeTrace, rows: list[dict], summary: dict, bars: dict) 
         start = begin + round(SETTLE_BASE_S / dt)
         end = begin + event["observed_steps"]
         target = event["desired_speed"]
+        first = first_dwell_step((row["tracking_in_tolerance"] for row in rows[begin:end]), dt)
         segment = dict(
             phase=name,
             start_s=event["start_time_s"],
@@ -53,19 +68,12 @@ def _segments(trace: EpisodeTrace, rows: list[dict], summary: dict, bars: dict) 
             pelvis_tracking_status=event["status"],
             pelvis_tracking_acquired_s=event["acquisition_time_s"],
             allowance_s=event["settling_allowance_s"],
-            first_dwell_start_s=None,
+            first_dwell_start_s=first * dt if first is not None else None,
             response_observed=False,
         )
         segments.append(segment)
         if begin < end:
             segment["displacement_m"] = float(np.linalg.norm(positions[end] - positions[begin]))
-        # Also report late acquisition independently of the event deadline.
-        run = 0
-        for index in range(begin, end):
-            run = run + 1 if rows[index]["tracking_in_tolerance"] else 0
-            if run * dt + 1e-9 >= DWELL_S:
-                segment["first_dwell_start_s"] = (index + 1 - run - begin) * dt
-                break
         if end <= start:
             continue
         duration = (end - start) * dt

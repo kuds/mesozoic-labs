@@ -180,6 +180,31 @@ class TestPlotDiagnosticsGraphs:
         # The hunt's prey-distance and strike-success row left with the hunt (decision D-D59)
         assert len(fig2.axes) == 3
 
+    @pytest.mark.parametrize("stage", ["hold", "locomote"])
+    def test_reward_decomposition_includes_implicit_allosaurus_terms(self, tmp_path, stage):
+        """Allosaurus has a fixed posture term and uses constructor defaults for several Hold weights."""
+        matplotlib.use("Agg")
+
+        from environments.shared.config import load_stage_config
+        from environments.shared.visualization import plot_diagnostics_graphs
+
+        model = ModelId("allosaurus_fragilis", "anatomical")
+        config = load_stage_config(model, stage)
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[1000, 2000],
+            reward_alive=[0.95, 0.98],
+            reward_posture=[0.79, 0.88],
+            reward_energy=[-0.01, -0.02],
+            reward_termination=[0.0, -0.05],
+            reward_drift=[-0.10, -0.03],
+            reward_neck_home_pose=[np.nan, np.nan],
+            reward_tail=[0.0, 0.0],
+        )
+        health, _ = plot_diagnostics_graphs([(stage, tmp_path)], {stage: config}, model, "ppo", show=False)
+        labels = {line.get_label() for line in _panels(health)["Reward Decomposition"].get_lines()}
+        assert labels == {f"S{stage} {term}" for term in ("alive", "posture", "energy", "termination", "drift")}
+
     def test_the_reward_decomposition_shows_a_live_stages_stand_block_terms(self, tmp_path):
         """A term the locomote stage's ``[env]`` leaves at 0 is paid on its stand episodes when the stand block names
         its weight (decision D-D62), so the decomposition draws it; a term neither pays stays hidden."""

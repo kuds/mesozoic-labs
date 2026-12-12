@@ -7,7 +7,16 @@ import numpy as np
 import pytest
 
 from environments.shared.command_frame import command_slice
+from environments.shared.scripts.walk_stop_walk import first_dwell_step
 from environments.velociraptor_mongoliensis.scripts import walk_stop_walk as probe
+
+
+def test_first_dwell_requires_a_full_continuous_second():
+    assert first_dwell_step([], 0.01) is None
+    assert first_dwell_step([True] * 100, 0.01) == 0
+    assert first_dwell_step([True] * 99 + [False] + [True] * 100, 0.01) == 100
+    # With non-integral samples per second, rounding down would accept a short dwell.
+    assert first_dwell_step([True] * 3, 0.30) is None
 
 
 @pytest.mark.parametrize(

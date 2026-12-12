@@ -350,23 +350,27 @@ def plot_diagnostics_graphs(
     # diagnostics.npz holds no reward_tracking series.
     _REWARD_COMPONENTS = [k for k in DiagnosticsCallback.REWARD_KEYS if k != "reward_total"] + [_TRACKING_REWARD_KEY]
 
-    def _signal_active(reward_key: str, stage_num: "int | str") -> bool:
-        """Return True if *reward_key* has a non-zero weight in this stage's config.
+    def _signal_active(reward_key: str, stage_num: "int | str", values: np.ndarray) -> bool:
+        """Show configured terms and recorded contributions from implicit weights.
 
         A live stage's stand block counts (decision D-D62): a term its ``[env]``
         leaves at 0 is paid on the stand episodes when the block names its weight.
         The tracking term is active on a live stage whose command config's
         ``tracking_weight`` is above 0.
         """
+        finite = np.isfinite(values)
+        if not finite.any():
+            return False
         env_kw = stage_configs.get(stage_num, {}).get("env_kwargs", {})
         if reward_key == _TRACKING_REWARD_KEY:
             live = str(env_kw.get("command_mode", "none")) != "none"
             return live and _tracking_weight(env_kw.get("command_config")) > 0.0
         weight_keys = _REWARD_KEY_TO_CONFIG_WEIGHTS.get(reward_key, ())
-        if not weight_keys:
-            # Unknown reward key — show it to be safe.
-            return True
         stand = stand_weights_of(env_kw.get("command_config"))
+        if not any(wk in env_kw or wk in stand for wk in weight_keys):
+            # A missing weight can mean a constructor default or a fixed
+            # contribution, such as Allosaurus posture. Trust the recording.
+            return bool(np.any(values[finite] != 0))
         return any(abs(env_kw.get(wk, 0.0)) > 0 or abs(stand.get(wk, 0.0)) > 0 for wk in weight_keys)
 
     # -----------------------------------------------------------
@@ -410,15 +414,18 @@ def plot_diagnostics_graphs(
                 if "pelvis_height" in diag:
                     axes1["pelvis_height"].plot(ts, _smooth(diag["pelvis_height"]), label=label, color=color)
 
-                # Reward Decomposition — only signals with non-zero weight
+                # Reward Decomposition
                 for _ci, _rkey in enumerate(_REWARD_COMPONENTS):
-                    if _rkey in diag and _signal_active(_rkey, stage_num):
+                    if _rkey not in diag:
+                        continue
+                    series = diag[_rkey]
+                    if _signal_active(_rkey, stage_num, series):
                         # Only a live stage draws the tracking term, so a command-free stage's lines are unchanged.
                         _tracking = _rkey == _TRACKING_REWARD_KEY
                         _line_style: dict[str, Any] = {"linewidth": _TRACKING_REWARD_LINEWIDTH} if _tracking else {}
                         axes1["rewards"].plot(
                             ts,
-                            _smooth(diag[_rkey]),
+                            _smooth(series),
                             label=f"S{stage_num} {_rkey.replace('reward_', '')}",
                             color=_TRACKING_REWARD_COLOR if _tracking else _reward_colors[_ci % len(_reward_colors)],
                             linestyle=["-", "--", "-."][style_idx % 3],

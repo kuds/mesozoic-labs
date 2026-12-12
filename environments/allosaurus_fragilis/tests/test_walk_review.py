@@ -31,6 +31,11 @@ def test_report_compares_stand_rules_without_replacing_the_active_verdict(tmp_pa
     # The zero control falls before floor metrics can be measured.
     assert active["families"][1]["criterion_failures"]["max_stand_displacement_m"] == 1
     assert "max_stand_displacement_m" not in original["families"][1]["criterion_failures"]
+    # The summary must use the same stop measurements as the active verdict.
+    families = report["summary"]["families"]
+    for metric in ("window_displacement_m", "all_limb_support_fraction", "touchdown_rate"):
+        assert families["stand"]["gait"][metric] == {"mean": None, "unmeasured": 1}
+        assert metric not in families["cruise"]["gait"]
 
 
 def test_late_acquisition_despite_correct_heading():
