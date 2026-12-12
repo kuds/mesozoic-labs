@@ -1488,6 +1488,13 @@ def _horizon_failure(episode: CommandTrackingEpisode) -> str | None:
     return f"{HORIZON_REASON}: length {episode.length} < {episode.horizon} or a fall ({ending})"
 
 
+def _limb_failures(metrics: Mapping[str, float], clause: GaitClause) -> list[str]:
+    limbs = metrics.get(GAIT_LIMBS_METRIC, math.nan)
+    if math.isfinite(limbs) and limbs == clause.limbs:
+        return []
+    return [f"{GAIT_LIMBS_KEY}: the episode was measured on {limbs!r} limbs and the gait clause judges {clause.limbs}"]
+
+
 def gait_failures(episode: CommandTrackingEpisode, clause: GaitClause) -> list[str]:
     """Every reason *episode* fails the gait clause, each ``"<key>: ..."``; empty when it holds.
 
@@ -1499,12 +1506,7 @@ def gait_failures(episode: CommandTrackingEpisode, clause: GaitClause) -> list[s
     """
     metrics = dict(episode.gait_metrics)
     spec = {key: (metric, direction) for key, metric, direction in GAIT_CRITERIA}
-    reasons: list[str] = []
-    limbs = metrics.get(GAIT_LIMBS_METRIC, math.nan)
-    if not (math.isfinite(limbs) and limbs == clause.limbs):
-        reasons.append(
-            f"{GAIT_LIMBS_KEY}: the episode was measured on {limbs!r} limbs and the gait clause judges {clause.limbs}"
-        )
+    reasons = _limb_failures(metrics, clause)
     for key, bar in clause.bars:
         metric, direction = spec[key]
         failure = _bar_failure(key, metric, direction, float(metrics.get(metric, math.nan)), float(bar))
@@ -1581,13 +1583,21 @@ def classify_stand_episode(episode: CommandTrackingEpisode, thresholds: WalkThre
     )
     if failure is not None:
         reasons.append(failure)
+    if all(getattr(thresholds, key) is None for key in WALK_OPTIONAL_KEYS):
+        return tuple(reasons)
     metrics = dict(episode.gait_metrics)
+    reasons.extend(_limb_failures(metrics, thresholds.gait))
     for key, metric, direction in STAND_CRITERIA:
         bar = getattr(thresholds, key)
-        if bar is not None:
-            failure = _bar_failure(key, metric, direction, metrics.get(metric, math.nan), bar)
-            if failure is not None:
-                reasons.append(failure)
+        if bar is None:
+            continue
+        value = metrics.get(metric, math.nan)
+        if value < 0.0 or (metric == "all_limb_support_fraction" and value > 1.0):
+            reasons.append(f"{key}: invalid {metric} {value!r}")
+            continue
+        failure = _bar_failure(key, metric, direction, value, bar)
+        if failure is not None:
+            reasons.append(failure)
     return tuple(reasons)
 
 
@@ -2168,7 +2178,9 @@ def evaluate_command_tracking_gate(
 # ── the descriptive panel summary ────────────────────────────────────────────
 
 
-def summarize_command_panel(episodes: Iterable[CommandTrackingEpisode]) -> dict[str, Any]:
+def summarize_command_panel(
+    episodes: Iterable[CommandTrackingEpisode], *, thresholds: CommandTrackingThresholds | None = None
+) -> dict[str, Any]:
     """A descriptive summary of a panel, per family and overall: no verdict.
 
     Counts, survivors, falls with their termination reasons, and the means
@@ -2176,11 +2188,12 @@ def summarize_command_panel(episodes: Iterable[CommandTrackingEpisode]) -> dict[
     each gait criterion's metric over the episodes that measured them (an
     episode's NaN is left out here, and counted as ``unmeasured``; the gate
     itself fails it), and the report-only longest stop's mean and max over
-    the cruise episodes (decision D-D64).
+    the cruise episodes (decision D-D64). With walk thresholds the stand
+    family also reports each declared stand criterion's metric.
     """
     rows = list(episodes)
 
-    def block(selected: list[CommandTrackingEpisode]) -> dict[str, Any]:
+    def block(selected: list[CommandTrackingEpisode], family: str | None = None) -> dict[str, Any]:
         def mean_of(values: Iterable[float]) -> dict[str, Any]:
             listed = list(values)
             finite = [value for value in listed if math.isfinite(value)]
@@ -2194,6 +2207,9 @@ def summarize_command_panel(episodes: Iterable[CommandTrackingEpisode]) -> dict[
             finite = [value for value in listed if math.isfinite(value)]
             return {**mean_of(listed), "max": _json_number(max(finite)) if finite else None}
 
+        criteria = GAIT_CRITERIA
+        if family == STAND_FAMILY and isinstance(thresholds, WalkThresholds):
+            criteria += tuple(item for item in STAND_CRITERIA if getattr(thresholds, item[0]) is not None)
         reasons: dict[str, int] = {}
         for episode in selected:
             if not episode.survived:
@@ -2218,12 +2234,12 @@ def summarize_command_panel(episodes: Iterable[CommandTrackingEpisode]) -> dict[
             # The gait clause's metrics, by criterion metric: an episode without gait metrics counts as unmeasured.
             "gait": {
                 metric: mean_of(float(dict(episode.gait_metrics).get(metric, math.nan)) for episode in selected)
-                for metric in dict.fromkeys(metric for _, metric, _ in GAIT_CRITERIA)
+                for metric in dict.fromkeys(metric for _, metric, _ in criteria)
             },
         }
 
     return {
         "protocol": COMMAND_PANEL_PROTOCOL,
         "all": block(rows),
-        "families": {family: block([episode for episode in rows if episode.family == family]) for family in FAMILIES},
+        "families": {family: block([e for e in rows if e.family == family], family) for family in FAMILIES},
     }

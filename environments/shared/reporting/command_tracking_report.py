@@ -348,7 +348,7 @@ def assemble_command_tracking_report(
         "passed": result.passed,
         "failures": list(result.failures),
         "result": result.as_dict(),
-        "summary": summarize_command_panel(episodes),
+        "summary": summarize_command_panel(episodes, thresholds=thresholds),
         "thresholds": view["thresholds"],
         "gate_sha256": gate_config_sha256(view),
         "handoff": dict(handoff),
