@@ -226,12 +226,15 @@ class TestProbeTable:
     def test_the_heading_free_stances_declare_the_certificate_and_no_probe(self):
         """The maintainer's approval of 2026-10-11 (D-D32): T. rex and the anatomical compsognathus; the velociraptor
         with its heading-free observation since 2026-11-06; the Triceratops robot, the first quadruped on it, since
-        its four-foot check passed (docs/TRICERATOPS_ROBOT_PORT_2026_11.md, D52)."""
+        its four-foot check passed (docs/TRICERATOPS_ROBOT_PORT_2026_11.md, D52), then Brachiosaurus and
+        Dibothrosuchus (D-D74)."""
         assert _CERTIFIED == {
             ModelId("tyrannosaurus_rex", "anatomical"),
             ModelId("compsognathus_longipes", "anatomical"),
             ModelId("velociraptor_mongoliensis", "anatomical"),
             ModelId("triceratops_horridus", "robot"),
+            ModelId("brachiosaurus_altithorax", "anatomical"),
+            ModelId("dibothrosuchus_elaphros", "anatomical"),
         }
         for model_id in sorted(_CERTIFIED):
             curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
@@ -245,12 +248,10 @@ class TestProbeTable:
     )
     def test_no_quadruped_stance_declares_the_probe(self, model_id):
         # Hold quality on the adult certifies the submitted yaw, without claiming invariant floor contact at
-        # other headings. The other quadrupeds here use a reward-and-length gate.
+        # other headings.
         curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
-        expected_gate = (
-            "hold_quality/v2" if model_id == ModelId("triceratops_horridus", "anatomical") else "reward_and_length/v1"
-        )
-        assert curriculum["gate_kind"] == expected_gate
+        assert model_id == ModelId("triceratops_horridus", "anatomical")
+        assert curriculum["gate_kind"] == "hold_quality/v2"
         assert "stance_probe_spawn_yaw_deg" not in curriculum
         assert not declares_heading_probe(curriculum)
 
@@ -409,12 +410,8 @@ class TestHandoffWarning:
         assert "is missing although the stage declares the heading probe; heading robustness is unmeasured" in message
         # The remedy rolls it into a scratch directory: --out-dir also writes a gate report, never into the stage.
         assert "--out-dir <a scratch directory>" in message and f"--out-dir {tmp_path}" not in message
-        # Undeclared by the caller, the stage's recorded config decides: the compsognathus robot's hold stage declares
-        # the probe, so a hold stage the command-line curriculum trained (it rolls none) warns; the brachiosaurus hold
-        # stage does not, nor does a robot hold stage recorded before its config declared the probe (2026-10-11),
-        # whatever the checkout's config now says.  The trex hold stage's certificate replaced it (D-D32), as the
-        # velociraptor's did (2026-11-06): with no certificate on disk it warns the certificate missing instead,
-        # whatever *declared* says.
+        # The recorded config decides. The Compsognathus robot declares the probe, T. rex and Brachiosaurus
+        # declare the certificate. Earlier records that declared neither stay silent under today's checkout.
         tyrannosaurus_rex, compsognathus_longipes_robot, brachiosaurus_altithorax = (
             tmp_path / "tyrannosaurus_rex",
             tmp_path / "compsognathus_longipes_robot",
@@ -434,13 +431,17 @@ class TestHandoffWarning:
             "PPO",
             model_id=ModelId("compsognathus_longipes", "robot"),
         )
-        save_stage_config(
-            brachiosaurus_altithorax,
-            1,
-            load_stage_config(ModelId("brachiosaurus_altithorax", "anatomical"), "hold"),
-            "PPO",
-            model_id=ModelId("brachiosaurus_altithorax", "anatomical"),
-        )
+        model_id = ModelId("brachiosaurus_altithorax", "anatomical")
+        hold = load_stage_config(model_id, "hold")
+        save_stage_config(brachiosaurus_altithorax, 1, hold, "PPO", model_id=model_id)
+        legacy_hold_dir = tmp_path / "legacy_hold_dir"
+        legacy = {
+            "gate_schema_version": 1,
+            "gate_kind": "reward_and_length/v1",
+            "min_avg_reward": 1050.0,
+            "min_avg_episode_length": 950,
+        }
+        save_stage_config(legacy_hold_dir, 1, {**hold, "curriculum_kwargs": legacy}, "PPO", model_id=model_id)
         old_compsognathus_longipes_robot, before = (
             tmp_path / "old_compsognathus_longipes_robot",
             load_stage_config(ModelId("compsognathus_longipes", "robot"), "hold"),
@@ -449,13 +450,15 @@ class TestHandoffWarning:
         save_stage_config(
             old_compsognathus_longipes_robot, 1, before, "PPO", model_id=ModelId("compsognathus_longipes", "robot")
         )
-        (message,) = stage_heading_probe_warnings(tyrannosaurus_rex)
-        assert (
-            "stance_heading_report.json is missing although the stage declares the six-heading certificate" in message
-        )
-        assert stage_heading_probe_warnings(tyrannosaurus_rex, declared=False) == [message]
+        for certified in (tyrannosaurus_rex, brachiosaurus_altithorax):
+            (message,) = stage_heading_probe_warnings(certified)
+            assert (
+                "stance_heading_report.json is missing although the stage declares the six-heading certificate"
+                in message
+            )
+            assert stage_heading_probe_warnings(certified, declared=False) == [message]
         assert len(stage_heading_probe_warnings(compsognathus_longipes_robot)) == 1
-        assert stage_heading_probe_warnings(brachiosaurus_altithorax) == []
+        assert stage_heading_probe_warnings(legacy_hold_dir) == []
         assert stage_heading_probe_warnings(old_compsognathus_longipes_robot) == []
         assert stage_heading_probe_warnings(compsognathus_longipes_robot, declared=False) == []
 
