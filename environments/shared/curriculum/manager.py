@@ -16,7 +16,13 @@ from environments.shared.config import load_all_stages
 
 from ..model_id import ModelId
 from .command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-from .gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, retired_gate_declarations, validate_gate_config
+from .gate_schema import (
+    FLOOR_TRUTH_STANCE_GATE_KINDS,
+    positive_gate_count,
+    retired_gate_declarations,
+    validate_advancement_counts,
+    validate_gate_config,
+)
 from .recovery_gate import RECOVERY_GATE_KIND
 from .stance_gate import (
     STANCE_GATE_KIND,
@@ -189,6 +195,8 @@ class CurriculumManager:
         self._thresholds: dict[int, StageThreshold] = {}
         for stage in range(1, total_stages + 1):
             if stage_thresholds and stage in stage_thresholds:
+                # Programmatic overrides can bypass the stage config loader.
+                validate_advancement_counts(stage, stage_thresholds[stage])
                 self._thresholds[stage] = StageThreshold(**stage_thresholds[stage])
             else:
                 self._thresholds[stage] = StageThreshold()
@@ -259,6 +267,9 @@ class CurriculumManager:
         }
         if forward_velocities is not None:
             summary["mean_forward_vel"] = float(np.mean(forward_velocities))
+        if stance_panel is not None and not (stance_panel.n_episodes == len(rewards) == len(episode_lengths)):
+            logger.warning("Stage %d hold panel and evaluation counts disagree, discarding panel", self._current_stage)
+            stance_panel = None
         if stance_panel is not None:
             # The bound is stored as a scalar rather than the raw duties: it is
             # a pure function of them, and the history is serialized into run
@@ -575,11 +586,16 @@ class CurriculumManager:
             )
             return False
 
+        n = positive_gate_count(latest.get("n_episodes"))
+        measured = positive_gate_count(latest.get("n_duty_episodes"))
+        if n is None or measured is None:
+            logger.info("Stage %d hold gate requires valid episode and duty counts", self._current_stage)
+            return False
         panel = StancePanel(
-            n_episodes=int(latest["n_episodes"]),
+            n_episodes=n,
             full_horizon_fraction=latest["full_horizon_fraction"],
             mean_reward=latest["mean_reward"],
-            n_duty_episodes=int(latest["n_duty_episodes"]),
+            n_duty_episodes=measured,
             mean_unsupported_duty=latest["mean_unsupported_duty"],
             unsupported_duty_ucb=latest["unsupported_duty_ucb"],
         )

@@ -441,6 +441,33 @@ class TestManagerReachesThePanelVerdict:
     """The SB3 manager must reach the hold gate's verdict from the same panel."""
 
     @pytest.mark.parametrize(
+        "changes",
+        [
+            {"n_duty_episodes": 38.5},
+            {"n_duty_episodes": 41},
+            {"n_duty_episodes": math.inf},
+            {"full_horizon_fraction": True},
+            {"mean_unsupported_duty": False},
+            {"full_horizon_fraction": 1.2},
+            {"full_horizon_fraction": 0.95, "n_duty_episodes": 39},
+            {"unsupported_duty_ucb": 0.005},
+        ],
+    )
+    def test_inconsistent_panels_fail_in_training_and_on_replay(self, changes):
+        from environments.shared.curriculum.manager import CurriculumManager
+        from environments.shared.reporting.gates import evaluate_recorded_gate
+
+        model = ModelId("allosaurus_fragilis", "anatomical")
+        cfg = load_all_stages(model)[1]["curriculum_kwargs"]
+        thresholds = replace(StanceGateThresholds.from_curriculum(cfg), required_consecutive=1)
+        settings = dict(vars(thresholds), gate_kind=STANCE_GATE_KIND)
+        manager = CurriculumManager(model, stage_thresholds={1: settings})
+        panel = replace(_panel(0.01, 2000.0), **changes)
+        assert not evaluate_stance_gate(panel, thresholds)[0]
+        assert not manager.should_advance([2000.0] * 40, [HORIZON] * 40, stance_panel=panel)
+        assert evaluate_recorded_gate(settings, manager.summary()["eval_history"][1]) is False
+
+    @pytest.mark.parametrize(
         "duty,reward,expected",
         [(0.000, 3271.8, True), (0.319, 2133.4, False), (0.005, 3100.0, True)],
     )
@@ -489,3 +516,7 @@ class TestManagerFailsClosedWithoutAPanel:
             },
         )
         assert manager.should_advance([3271.8] * 40, [1000.0] * 40) is False
+        # A larger panel's duties cannot certify this evaluation either.
+        other = _panel(0.0, 3271.8, n=41)
+        assert not manager.should_advance([3271.8] * 40, [1000.0] * 40, stance_panel=other)
+        assert "n_duty_episodes" not in manager.summary()["eval_history"][1][-1]
