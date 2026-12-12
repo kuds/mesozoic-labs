@@ -79,10 +79,40 @@ gradient_steps = 8                # 2:1 data-to-update ratio
 net_arch = [512, 256]             # Match PPO architecture (obs is 75: heading-free since policy interface r11, the Phase C command segment last)
 
 [curriculum]
-gate_schema_version = 1                 # Fail-closed gate declaration; see
-gate_kind = "reward_and_length/v1"      # environments/shared/curriculum/gate_schema.py
+gate_schema_version = 1
+gate_kind = "hold_quality_heading/v1"   # Six whole-scene headings per reset seed (D-D74).
 timesteps = 11000000
-min_avg_reward = 1500.0                 # Collapse RAIL, not the gate (PLANT_VALIDATION §9/§12): 0.60 x the statue's
+
+# Use the Triceratops robot's hold criteria with a separate check on registered foot support.
+# Zero action on physics r4, seeds 3042–3081 at all six headings, calibrates force, drift and load.
+min_eval_episodes = 40                  # Seeds per heading.
+min_clean_stance_lcb = 0.80             # At least 37/40 seeds clean at all six headings.
+min_full_horizon_fraction = 0.95        # Fraction reaching 1000 steps at each heading.
+settle_steps = 100                      # At 100 Hz, check settling on steps 10–99 and hold on 100–999.
+min_all_feet_support = 0.98             # Fraction of hold steps with all four legs loaded.
+# Leg load can come from a shin. Across the five registered support geoms per foot,
+# require a mean of at least 0.98 loaded geoms per foot over the window (0.98 / 5).
+# Individual toes can lift. The lowest statue coverage was 0.3031.
+min_support_geom_coverage = 0.196
+# Box pads allow both corner height and fore-aft pressure measurements.
+# The stance audit (§5.1) permits 5 mm corner lift. The calibration maximum was 0.62 mm.
+max_sole_corner_lift_m = 0.005
+# Worst mean absolute centre of pressure in pad half-lengths (D-D28).
+# Allow 15% above 0.650605, rounded up to the next 0.01.
+max_sole_cop_fore_aft = 0.75
+max_touchdown_rate = 0.25               # Debounced touchdowns per foot per second.
+max_actuator_saturation_fraction = 0.10
+max_settle_airborne_substeps = 0
+# Apply the robot's margins to this model's worst values over the 240 calibration episodes.
+max_settle_peak_floor_force_bw = 1.29   # 1.15 × 1.121411 body weights, rounded up to 0.01.
+max_window_displacement_m = 0.010       # 4 × 0.00249538 m net horizontal root displacement, rounded up to 1 mm.
+min_foot_load_share = 0.09              # 0.8 × 0.124233 on the lightest leg, rounded down to 0.01.
+max_foot_contact_fraction = 0.02        # Interleg contact, including foreleg against hindleg.
+max_phantom_support_fraction = 0.05     # Touch sensor active while the leg is unloaded.
+max_nonfoot_load_fraction = 0.02        # Fraction of floor load carried outside the legs.
+max_episode_yaw_change_deg = 25.0
+
+min_avg_reward = 1500.0                 # Reward floor (PLANT_VALIDATION §9/§12) at 0.60 x the statue's
                                         # standing reward at noise 0.05 (2499.2 +/- 0.2, 40 episodes). Only
                                         # rejects a policy that discarded most of the available return; 0.60
                                         # rather than §12's 0.89 for the reason derived in the trex config. The
@@ -102,8 +132,7 @@ collapse_peak_floor = 1870.0            # 0.75 x the statue's standing reward at
                                         # below a plausible active-policy peak. Absolute pending §14 item 3. On
                                         # physics r2 0.75 x 2598.5 = 1948.9 still rounded to 1950; on physics r4
                                         # (heading_weight 0) 0.75 x 2499.2 = 1874.4 rounds to 1870.
-min_avg_episode_length = 950            # Encodes §12's full-horizon >= 95%; the statue measures 100% at 0.05.
-required_consecutive = 3
+required_consecutive = 3                # Unused for promotion here. Only the post-stage six-heading report can certify the hold.
 collapse_min_evals = 10                 # Backstop early-stop (EvalCollapseEarlyStopCallback): wait ~1M steps (10 evals x 100k) before it can fire.
 collapse_patience = 10                  # Require 10 consecutive raw per-eval mean drops (~1M steps at 100k; a count, kept at the 100k cadence: D-D79) so transition turbulence won't abort the stage.
 collapse_drop_fraction = 0.5            # Only raw means >50% below the robust rolling-median peak count.
