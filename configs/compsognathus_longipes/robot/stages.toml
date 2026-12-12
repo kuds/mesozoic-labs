@@ -21,7 +21,7 @@ id = "hold"
 config = "hold.toml"
 legacy_number = 1
 recipe = "hold"
-deliverable = true               # hold_quality/v1
+deliverable = true               # hold_quality_heading/v1
 
 [[stages]]                       # balance under pushes
 id = "recover"

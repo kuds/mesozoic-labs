@@ -289,6 +289,43 @@ def test_a_stance_gated_stage_is_judged_by_the_stance_gate_on_the_statue(tmp_pat
     assert "FAILS — a statue clears this gate" not in out
 
 
+def test_a_falling_zero_action_baseline_does_not_diagnose_a_bad_gate(tmp_path, capsys):
+    """Allosaurus needs active control. A preflight records the failed 0° cell without claiming certification."""
+    from environments.shared.scripts.zero_action_baseline import preflight
+
+    model_id = ModelId("allosaurus_fragilis", "anatomical")
+    preflight([model_id], stage=1, episodes=1, seed=3042, model_id=model_id, log_base=tmp_path, run_dir=None)
+    output = capsys.readouterr().out
+    record = json.loads(next(tmp_path.rglob("*.json")).read_text())
+    row = record["results"][model_id.species][model_id.embodiment]
+    assert row["n_standing"] == 0 and row["reward_mean_standing"] is None
+    assert row["stance_gate"]["headings_deg"] == [0.0] and not row["stance_gate"]["passed"]
+    assert row["stance_gate"]["failures"] and row["verdict"].startswith("NO STANDING BASELINE")
+    assert "0° hold check" in output and "active balance controller" in output
+    assert "CHECK GATE" not in output and "must PASS" not in output
+
+
+@pytest.mark.parametrize("passed", [True, False])
+def test_a_single_heading_preflight_reports_its_scope(monkeypatch, capsys, passed):
+    model_id = ModelId("compsognathus_longipes", "robot")
+    baseline = _stub_stage(monkeypatch, {model_id: [1000]}, {model_id: 1800})
+    monkeypatch.setattr(
+        baseline,
+        "load_stage_config",
+        lambda *args: {"curriculum_kwargs": {"gate_kind": "hold_quality_heading/v1"}, "env_kwargs": {}},
+    )
+    monkeypatch.setattr(
+        baseline,
+        "statue_stance_verdict",
+        lambda *args, **kw: {"gate_kind": "hold_quality_heading/v1", "passed": passed, "failures": []},
+    )
+    baseline.preflight([model_id], stage=1, episodes=1, seed=3042, model_id=model_id, log_base=None, run_dir=None)
+    output = capsys.readouterr().out
+    outcome = "passed" if passed else "failed"
+    assert f"Zero action {outcome} the 0° hold check" in output
+    assert "Certification requires all six headings" in output
+
+
 def test_a_heading_certificate_stage_is_preflighted_at_its_zero_heading_cell_only(monkeypatch):
     """Decision 5 of 2026-10-11 (D-D32): the notebook preflight judges the statue at 0 deg -- the same block scored
     by the v2 code the certificate applies at each heading -- and the full six-heading grid runs at certification.

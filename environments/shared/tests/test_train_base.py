@@ -957,8 +957,7 @@ class TestPrepareAlgKwargsWarnsOnAnEmptyTable:
 
 #: A velociraptor hold block as recorded before the maintainer's decision of 2026-11-06, under the kind's D-D82 name:
 #: ``hold_quality/v2`` with the report-only heading probe declared (the maintainer's decision of 2026-10-11), the
-#: shape the probe-warning tests need now that no committed biped hold but the compsognathus robot's declares the
-#: probe.
+#: shape the probe-warning tests need now that D-D74 has replaced all biped yaw probes with certificates.
 _PRE_2026_11_06_PROBED_STANCE = {
     "curriculum_kwargs": {"gate_kind": "hold_quality/v2", "stance_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]}
 }

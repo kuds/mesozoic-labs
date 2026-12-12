@@ -1523,16 +1523,8 @@ class TestRecoveryStageConfig:
         curriculum = load_stage_config(model_id, "recover")["curriculum_kwargs"]
         assert _ordered(curriculum) == _ordered(_raw_stage_toml(model_id, "recover")["curriculum"])
         assert curriculum["gate_kind"] == "recover_quality/v1"
-        # The hold's [curriculum] is its own too: the trex's moved to
-        # stance_quality/v2 with physics r8 (D-D24) and the anatomical
-        # compsognathus's with physics r2 (D-D26), and both to the six-heading
-        # certificate stance_quality_heading/v1 (D-D32), names of their dates
-        # (hold_quality/v2 and hold_quality_heading/v1 since D-D82), while each
-        # recover stage, which extends the hold's [env], keeps its frozen
-        # recover_quality/v1 (recovery_quality/v1 before D-D82).
-        certified = model_id in (TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES)
-        stance_kind = "hold_quality_heading/v1" if certified else "hold_quality/v1"
-        assert load_stage_config(model_id, "hold")["curriculum_kwargs"]["gate_kind"] == stance_kind
+        # All three recovery stages inherit hold's environment, never its six-heading certificate.
+        assert load_stage_config(model_id, "hold")["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1"
 
     def test_gate_declares_the_frozen_recovery_kind(self):
         import tomllib

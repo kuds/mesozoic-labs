@@ -505,6 +505,26 @@ class TestStanceReports:
         assert verdict["gate"]["thresholds"]["min_avg_reward"] == 1940.0
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(STANCE_CURRICULUM_AT_1940))
 
+    @pytest.mark.parametrize(
+        "model_id",
+        (ModelId("allosaurus_fragilis", "anatomical"), ModelId("compsognathus_longipes", "robot")),
+        ids=str,
+    )
+    def test_a_recorded_touch_pass_cannot_replace_a_six_heading_certificate(self, tmp_path, model_id):
+        from .stance_v1_helpers import legacy_hold_curriculum
+
+        legacy = legacy_hold_curriculum(model_id)
+        stage_dir = _stage_dir(tmp_path, model_id=model_id, curriculum=legacy, evidence=False)
+        report = {**_stance_report(legacy), **model_id.record()}
+        (stage_dir / "stance_gate_report.json").write_text(json.dumps(report), encoding="utf-8")
+        backfill_gate_verdict(stage_dir, gate="recorded")
+        recorded = read_gate_verdict(stage_dir)
+        assert recorded["passed"] is True and recorded["gate_kind"] == "hold_quality/v1"
+
+        with pytest.raises(BackfillError, match=r"stance_heading_report\.json is missing"):
+            backfill_gate_verdict(stage_dir, gate="current", force=True)
+        assert read_gate_verdict(stage_dir) == recorded
+
     def test_the_certified_run_s_own_record_is_refused_by_the_kind_rename(self, tmp_path):
         """The run recorded ``stance_quality/v1`` in ``01_stance``; decision D-D82 renamed the kind to
         ``hold_quality/v1`` and no reader accepts both names, so that record is refused naming the rename,

@@ -54,16 +54,29 @@ test('a species label shown on a robot page drops its reference recording of the
   assert.deepEqual({...studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'robot', 'locomote')}, {title: walk.title, description: walk.description});
 });
 
-test('the Compsognathus robot stance describes its soles and its current check, not the anatomical feet', () => {
-  // The robot stands on one box sole per foot; its toe geoms are visual only, and its hold gate is
-  // hold_quality/v1 on touch-sensor support, due to be replaced before its next hold run.
+test('the Allosaurus and Compsognathus robot labels describe the floor load check at six headings', () => {
+  for (const [species, embodiment] of [['allosaurus_fragilis', 'anatomical'], ['compsognathus_longipes', 'robot']]) {
+    const {description} = studyLabel(INTERPRETATIONS[species], embodiment, 'hold');
+    const model = modelOf(species, embodiment);
+    const gate = model.stages.find((stage) => stage.id === 'hold').advancement_gate;
+    const {definition} = model.deliverable_metrics.find((metric) => metric.stage_id === 'hold');
+    assert.equal(gate.gate_kind, 'hold_quality_heading/v1');
+    assert.ok(gate.min_all_feet_support > 0);
+    assert.ok(definition.includes(`at least ${100 * gate.min_foot_load_share}%`));
+    assert.ok(definition.includes(`at least ${100 * gate.min_foot_load_share_windowed}% in every one-second block`));
+    assert.equal(gate.max_unsupported_duty, null);
+    assert.match(description, /six headings/);
+    assert.match(description, /load .*both (feet|soles)/);
+    assert.doesNotMatch(description, /due to be replaced|older check/);
+  }
+});
+
+test('the Compsognathus robot stands on two soles with cosmetic toes', () => {
   const {title, description} = COMPSOGNATHUS.robot.studies.hold;
   assert.match(title + ' ' + description, /sole/);
   assert.doesNotMatch(description, /\bpads?\b|toes share/i);
   assert.match(description, /toes are surface detail and carry no weight/);
-  assert.match(description, /touch sensor/);
-  assert.match(description, /older check, due to be replaced by a stricter one/);
-  assert.equal(modelOf('compsognathus_longipes', 'robot').stages[0].advancement_gate.gate_kind, 'hold_quality/v1');
+  assert.match(description, /floor/);
   assert.doesNotMatch(COMPSOGNATHUS.robot.studies.locomote.description, /hind/);
   // The robot has legs and no forelimbs: its page's support line says two legs, not two hind limbs.
   assert.match(PAGE, /model\.embodiment === 'robot' \? 'Two legs' : 'Two hind limbs'/);

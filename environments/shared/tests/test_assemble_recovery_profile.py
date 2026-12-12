@@ -88,7 +88,9 @@ EDITED_SINCE_MEASUREMENT = {
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are
     # identical, so the measured task is unchanged.  Comments reworded.
     "configs/compsognathus_longipes/anatomical/hold.toml": "9c4da34d71082cd0f2608383bdfb6afe62c4fc7a0ca74648f551cb0ea56ac74a",
-    "configs/compsognathus_longipes/robot/hold.toml": "aa6f444350fdc5e5ea2c7f11036a1dc96c7fcbba8308f768738e812713e5e81b",
+    # D-D74 changes the robot's [curriculum] to a six-heading hold certificate. Recovery calibration uses
+    # only the unchanged [env] section. Both committed profiles still reassemble byte for byte.
+    "configs/compsognathus_longipes/robot/hold.toml": "c917cdb535896ff2937f4d2a42e7bd4f9b553cc10afa847f684eadcc45162c7c",
 }
 #: Recorded sources decision D-D82 (R2) moved, from the path the measurement hashed to the path the same file has
 #: now (pinned in EDITED_SINCE_MEASUREMENT under its new path).

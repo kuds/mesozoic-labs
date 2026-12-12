@@ -1,4 +1,4 @@
-"""Score the do-nothing policy on a stage, as the floor every run must clear.
+"""Measure zero action on a stage as a reference for training and evaluation.
 
 Residual actions are centred on each model's home keyframe, so ``action = 0``
 commands exactly the nominal stance.  On a passively stable plant that is a
@@ -9,9 +9,9 @@ PPO steps produced something worse than ``np.zeros(21)`` and nothing in the
 pipeline noticed, because no run was ever compared against this floor.
 
 Run it before and after any plant or task change: the baseline re-anchors
-automatically, so it stays a valid comparison across model revisions.  A
-trained stage-1 policy that does not beat it on all three of reward,
-mean-minus-std, and full-horizon share has not learned to balance.
+automatically. A passive controller may already stand for a full episode,
+or it may fall before the hold window opens. The stage's configured
+criteria determine whether a trained checkpoint qualifies.
 
 It is also how the stage-1 reset noise gets calibrated.  Too little and the
 plant survives on its own, leaving nothing for a policy to earn (T-Rex at
@@ -212,15 +212,9 @@ def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool)
 def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, episodes: int, seed: int) -> dict:
     """The hold gate's verdict on the statue, for a stage that declares a hold kind.
 
-    A hold gate is the opposite of a reward gate here: the statue is the
-    quality ceiling a hold policy must MATCH, not a floor to beat
-    (``curriculum/stance_gate.py``), so the check is that the statue PASSES
-    the gate as configured -- the acceptance check every hold TOML needs,
-    and for ``hold_quality/v2`` the >= 37/40-clean check on its declared
-    bars.  The verdict is ``reporting.stance_report.build_stance_gate_report``
-    with ``zero_action=True`` on the same seeds, so it is the one the
-    pipeline would reach: the floor-truth panel for v2, the touch-duty panel
-    for v1.
+    Use the same seeds and the stage's own contact criteria. When zero
+    action falls before the scored window (as on Allosaurus), keep the
+    diagnostic failures and check feasibility with an active controller.
 
     A stage that declares the six-heading certificate (``hold_quality_heading/v1``,
     D-D32) is judged at its 0 degree cell only -- v2's decision on the statue
@@ -295,15 +289,19 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
         if stage_cfg["curriculum_kwargs"].get("gate_kind") in STANCE_GATE_KINDS:
             stance_gate = statue_stance_verdict(name, stage, stage_cfg, episodes=episodes, seed=seed)
 
-        # A gate only means something if it sits above the floor a statue reaches.
         if stance_gate is not None:
-            # ...except a hold gate, which the statue must PASS: it is the
-            # quality ceiling, and a gate that refuses it is miscalibrated.
-            verdict = (
-                "OK — the statue passes the hold gate"
-                if stance_gate["passed"]
-                else "CHECK GATE — the hold gate refuses the statue"
-            )
+            # A passive fall gives no standing reference. Keep the underlying decision and reasons.
+            if result["n_standing"] == 0:
+                verdict = "NO STANDING BASELINE — zero action never finished. Test an active balance controller."
+            elif stance_gate["gate_kind"] == STANCE_HEADING_GATE_KIND:
+                outcome = "passed" if stance_gate["passed"] else "failed"
+                verdict = f"Zero action {outcome} the 0° hold check. Certification requires all six headings."
+            else:
+                verdict = (
+                    "OK — the statue passes the hold gate"
+                    if stance_gate["passed"]
+                    else "CHECK GATE — the hold gate refuses the statue"
+                )
         elif gate is None:
             verdict = "NO GATE"
         elif gate <= result["reward_mean"]:
@@ -354,17 +352,17 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
         (name, r["stance_gate"]) for name, r in results.items() if r.get("stance_gate", {}).get("passed") is False
     ]
     for name, stance_gate in refused:
-        lines += ["", f"{model_display_name(name)}: the {stance_gate['gate_kind']} gate refuses the statue:"]
+        check = "0° hold check" if stance_gate["gate_kind"] == STANCE_HEADING_GATE_KIND else stance_gate["gate_kind"]
+        lines.extend(["", f"{model_display_name(name)} failed the {check} under zero action."])
         lines += [f"  - {failure}" for failure in stance_gate["failures"]]
-    lines += [
-        "",
-        "A trained stage-1 policy must beat 'reward', 'mean-std' AND 'full-hz' to have",
-        "learned to balance at all, and 'standing' to have learned more than 'do not fall'.",
-    ]
     if any("stance_gate" in r for r in results.values()):
-        lines.append(
-            "A hold-gated stage is the exception: the statue is its quality ceiling and must PASS the hold gate."
-        )
+        lines.extend(["", "For hold stages, compare floor support and completion against the stage criteria."])
+    else:
+        lines += [
+            "",
+            "A trained stage-1 policy must beat 'reward', 'mean-std' AND 'full-hz' to have",
+            "learned to balance at all, and 'standing' to have learned more than 'do not fall'.",
+        ]
     report_text = "\n".join(lines)
     print(report_text)
 

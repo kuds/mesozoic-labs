@@ -1,4 +1,4 @@
-"""Allosaurus Hold diagnostics and the active hold_quality/v1 criteria."""
+"""Allosaurus hold diagnostics and the migration from touch duty to measured floor loads."""
 
 import mujoco
 import numpy as np
@@ -15,6 +15,7 @@ from environments.shared.curriculum.stance_gate import (
     stance_panel_from_episode_duties,
 )
 from environments.shared.stance_diagnostics import derive_stance_info
+from environments.shared.tests.stance_v1_helpers import legacy_hold_curriculum
 
 
 def test_touch_counts_the_pad_and_all_three_digits_on_each_grouped_mtp():
@@ -35,7 +36,7 @@ def test_touch_counts_the_pad_and_all_three_digits_on_each_grouped_mtp():
             assert touch == pytest.approx(loads[geoms].sum(), abs=1e-8)
 
 
-def test_reward_and_gate_use_distinct_contact_thresholds(monkeypatch):
+def test_reward_and_legacy_touch_diagnostic_use_distinct_contact_thresholds(monkeypatch):
     with build_env(MODEL, "hold") as env:
         env.reset(seed=64000)
         threshold = 0.04 * env.body_mass * abs(env.model.opt.gravity[2])
@@ -63,12 +64,16 @@ def test_unilateral_support_can_sustain_both_positive_terms():
     assert steady["v1_unsupported"] == 0
 
 
-def test_hold_advancement_uses_the_active_panel_requirements_and_counts_fresh_evaluations():
+def test_touch_only_panels_advance_the_legacy_hold_but_cannot_certify_the_current_one():
     hold = load_stage_config(MODEL, "hold")
-    curriculum = hold["curriculum_kwargs"]
-    assert curriculum["gate_kind"] == "hold_quality/v1"
+    current = CurriculumManager(MODEL, thresholds_from_configs({1: hold}))
+    assert current.current_threshold.gate_kind == "hold_quality_heading/v1"
+    assert current.current_threshold.min_avg_reward == 1200
+    assert "stance_probe_spawn_yaw_deg" not in hold["curriculum_kwargs"]
+    curriculum = legacy_hold_curriculum(MODEL)
     assert "stance_probe_spawn_yaw_deg" not in gate_config_view(curriculum)["thresholds"]
-    manager = CurriculumManager(MODEL, thresholds_from_configs({1: hold}))
+    legacy = {**hold, "curriculum_kwargs": curriculum}
+    manager = CurriculumManager(MODEL, thresholds_from_configs({1: legacy}))
     gate = manager.current_threshold.stance_thresholds()
     assert gate == StanceGateThresholds(
         min_full_horizon_fraction=0.95,
@@ -102,6 +107,7 @@ def test_hold_advancement_uses_the_active_panel_requirements_and_counts_fresh_ev
     for expected in (False, False, True):
         assert manager.should_advance([1200.0] * 40, [1000.0] * 40, stance_panel=score()) is expected
         assert manager.should_advance() is expected
+        assert not current.should_advance([1200.0] * 40, [1000.0] * 40, stance_panel=score())
 
 
 @pytest.mark.parametrize("controller", ["balance", "walk"])

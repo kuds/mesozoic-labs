@@ -1049,10 +1049,10 @@ class SpawnYaw:
     separate gate kind: ``hold_quality_heading/v1`` (D-D32) rolls this
     same whole-scene turn over the full certification panel at every heading
     of a fixed grid (:func:`build_stance_heading_report`) and blocks handoff,
-    reuse and publication on it.  A stage that declares the certificate
-    does not roll this probe (config load refuses the key there); on a
-    stage without it (the compsognathus robot; the velociraptor until 2026-11-06)
-    the probe stays report-only, with the handoff warning of 2026-10-11.
+    reuse and publication on it. Config validation rejects a probe alongside
+    the certificate. D-D74 replaced the last two probes on Allosaurus and
+    the Compsognathus robot. Historical probe records still use the
+    report-only handoff warning of 2026-10-11.
     """
 
     yaw_deg: float

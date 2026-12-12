@@ -52,7 +52,7 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
     alt: 'Allosaurus with a crest ahead of each eye, bent hind limbs and a tapered tail held above the floor',
     detailLabel: 'Weight-bearing toes', detail: 'Three on each foot',
     studies: {
-      hold: {title: 'Share the load', description: 'The standing trial measures how much weight each foot carries and how far the center of mass lies inside the ground contacts.'},
+      hold: {title: 'Share the load', description: 'A foot can touch the ground while carrying almost no weight. The standing test measures the load on both feet at six headings.'},
       locomote: {
         title: 'Follow a footfall',
         description: 'Watch one foot swing while the other supports the body. The force readings come from contact with the simulated floor.',
@@ -153,7 +153,7 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
       alt: 'Compsognathus robot model with a fixed head and tail and a pair of articulated legs',
       detailLabel: 'Head and tail', detail: 'Fixed to the chassis',
       studies: {
-        hold: {title: 'Stand on two flat soles', description: 'Each foot rests on one flat sole. The toes are surface detail and carry no weight. The current check asks the robot to last almost every trial without falling, while a touch sensor under at least one foot reports contact nearly all the time. It is an older check, due to be replaced by a stricter one before the robot next trains to stand.'},
+        hold: {title: 'Stand on two flat soles', description: 'Each foot rests on a flat sole. The toes are surface detail and carry no weight. The standing test measures the floor load on both soles at six headings.'},
         locomote: {title: 'Walk upright', description: 'Each trial gives the robot one command for its two feet: walk forward at the commanded speed, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as any other part of the robot touches the floor.'},
       },
     },

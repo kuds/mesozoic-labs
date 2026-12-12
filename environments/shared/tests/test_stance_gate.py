@@ -38,6 +38,8 @@ from environments.shared.curriculum.stance_gate import (
 )
 from environments.shared.model_id import ModelId
 
+from .stance_v1_helpers import legacy_hold_curriculum
+
 HORIZON = 1000
 SETTLE = 200
 
@@ -120,72 +122,34 @@ class TestDiscrimination:
         assert any("full_horizon_fraction" in f for f in failures)
 
 
-#: The Compsognathus hold stage that keeps hold_quality/v1: the robot's.  The anatomical hold stage moved to
-#: hold_quality/v2 with its physics r2 (decision D-D26) and to the six-heading certificate
-#: hold_quality_heading/v1 with D-D32; test_compsognathus_longipes_stance_gate_config.py pins it.
-V1_COMPSOGNATHUS_LONGIPES = [ModelId("compsognathus_longipes", "robot")]
+COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+ROBOT_V1 = StanceGateThresholds.from_curriculum(legacy_hold_curriculum(COMPSOGNATHUS_LONGIPES_ROBOT))
 
 
-@pytest.mark.parametrize("model_id", V1_COMPSOGNATHUS_LONGIPES, ids=lambda m: f"{m.species}-{m.embodiment}")
 @pytest.mark.parametrize("reward, expected_pass", [(1500.0, False), (1799.0, False), (1800.0, True)])
-def test_compsognathus_longipes_configured_reward_rail(model_id, reward, expected_pass):
-    """Good support cannot bypass the configured 60% standing reward floor."""
-    config = load_all_stages(model_id)[1]
-    thresholds = StanceGateThresholds.from_curriculum(config["curriculum_kwargs"])
-    horizon = config["env_kwargs"]["max_episode_steps"]
+def test_recorded_robot_reward_rail(reward, expected_pass):
+    """Good support cannot bypass the recorded 60% standing reward floor."""
     panel = stance_panel_from_episode_duties(
-        episode_lengths=[horizon] * 40,
+        episode_lengths=[HORIZON] * 40,
         episode_duties=[0.005] * 40,
         episode_rewards=[reward] * 40,
-        horizon=horizon,
+        horizon=HORIZON,
     )
-    passed, failures = evaluate_stance_gate(panel, thresholds)
+    passed, failures = evaluate_stance_gate(panel, ROBOT_V1)
     assert passed is expected_pass, failures
     if not expected_pass:
         assert len(failures) == 1
         assert "mean_reward" in failures[0] and "(rail)" in failures[0]
 
 
-#: The trex hold stage's hold_quality/v1 block as it stood until trex physics r8 moved the stage to
-#: hold_quality/v2 (decision D-D24): the source of truth the compsognathus pair's v1 blocks copied
-#: (the anatomical hold stage left v1 too, with D-D26; the robot's block still copies it).
-TYRANNOSAURUS_REX_STANCE_V1_CURRICULUM = {
-    "gate_schema_version": 1,
-    "gate_kind": "hold_quality/v1",
-    "min_full_horizon_fraction": 0.95,
-    "max_unsupported_duty": 0.02,
-    "max_unsupported_duty_ucb": 0.02,
-    "settle_steps": 200,
-    "min_eval_episodes": 40,
-    "min_avg_reward": 2100.0,
-    "required_consecutive": 3,
-}
+def test_robot_keeps_its_reward_floor_on_the_six_heading_gate():
+    """The historical touch gate copied T. rex's criteria except for the robot's own reward floor."""
+    assert ROBOT_V1 == replace(TYRANNOSAURUS_REX_1A, min_avg_reward=1800.0)
+    current = load_all_stages(COMPSOGNATHUS_LONGIPES_ROBOT)[1]["curriculum_kwargs"]
+    assert current["gate_kind"] == "hold_quality_heading/v1"
+    assert current["min_avg_reward"] == ROBOT_V1.min_avg_reward
 
 
-@pytest.mark.parametrize("model_id", V1_COMPSOGNATHUS_LONGIPES, ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_compsognathus_longipes_mechanical_gate_matches_tyrannosaurus_rex(model_id):
-    """T-Rex's last v1 block is the source of truth; only the species reward rail differs.
-
-    The trex hold stage itself left v1 with physics r8 and the anatomical compsognathus hold stage with its
-    physics r2 (both declare the six-heading certificate since D-D32); the robot keeps v1 until its own
-    adoption of hold_quality/v2, so it is held to the block it copied, not to trex's current one.
-    """
-    assert (
-        load_all_stages(ModelId("tyrannosaurus_rex", "anatomical"))[1]["curriculum_kwargs"]["gate_kind"]
-        == "hold_quality_heading/v1"
-    )
-    assert (
-        load_all_stages(ModelId("compsognathus_longipes", "anatomical"))[1]["curriculum_kwargs"]["gate_kind"]
-        == "hold_quality_heading/v1"
-    )
-    config = load_all_stages(model_id)[1]
-    assert config["curriculum_kwargs"]["gate_kind"] == TYRANNOSAURUS_REX_STANCE_V1_CURRICULUM["gate_kind"]
-    assert StanceGateThresholds.from_curriculum(config["curriculum_kwargs"]) == replace(
-        StanceGateThresholds.from_curriculum(TYRANNOSAURUS_REX_STANCE_V1_CURRICULUM), min_avg_reward=1800.0
-    )
-
-
-@pytest.mark.parametrize("model_id", V1_COMPSOGNATHUS_LONGIPES, ids=lambda m: f"{m.species}-{m.embodiment}")
 @pytest.mark.parametrize(
     "n_full, duties, failed_criterion",
     [
@@ -197,42 +161,35 @@ def test_compsognathus_longipes_mechanical_gate_matches_tyrannosaurus_rex(model_
         pytest.param(20, [0.0] * 20, "n_episodes", id="old-panel-size-rejected"),
     ],
 )
-def test_compsognathus_longipes_configured_mechanical_gate(model_id, n_full, duties, failed_criterion):
-    """High reward cannot bypass the adopted T-Rex mechanical criteria."""
-    config = load_all_stages(model_id)[1]
-    thresholds = StanceGateThresholds.from_curriculum(config["curriculum_kwargs"])
-    horizon = config["env_kwargs"]["max_episode_steps"]
+def test_recorded_robot_mechanical_gate(n_full, duties, failed_criterion):
+    """High reward cannot bypass the recorded survival and touch-duty criteria."""
     panel = stance_panel_from_episode_duties(
-        episode_lengths=[horizon] * n_full + [horizon - 1] * (len(duties) - n_full),
+        episode_lengths=[HORIZON] * n_full + [HORIZON - 1] * (len(duties) - n_full),
         episode_duties=duties,
         episode_rewards=[3000.0] * len(duties),
-        horizon=horizon,
+        horizon=HORIZON,
     )
-    passed, failures = evaluate_stance_gate(panel, thresholds)
+    passed, failures = evaluate_stance_gate(panel, ROBOT_V1)
     assert passed is (failed_criterion is None), failures
     if failed_criterion is not None:
         assert any(failure.startswith(failed_criterion + " ") for failure in failures)
     if failed_criterion == "unsupported_duty_ucb":
-        assert panel.mean_unsupported_duty < thresholds.max_unsupported_duty
+        assert panel.mean_unsupported_duty < ROBOT_V1.max_unsupported_duty
         assert len(failures) == 1
 
 
-@pytest.mark.parametrize("model_id", V1_COMPSOGNATHUS_LONGIPES, ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_compsognathus_longipes_configured_settling_window(model_id):
-    config = load_all_stages(model_id)[1]
-    thresholds = StanceGateThresholds.from_curriculum(config["curriculum_kwargs"])
-    horizon = config["env_kwargs"]["max_episode_steps"]
+def test_recorded_robot_settling_window():
     # Reset corrections throughout the first 20% must not count as stance duty.
-    flags = np.zeros(horizon)
-    flags[: horizon // 5] = 1.0
+    flags = np.zeros(HORIZON)
+    flags[: HORIZON // 5] = 1.0
     panel = stance_panel_from_episode_duties(
-        episode_lengths=[horizon] * 40,
-        episode_duties=[_duty(flags, thresholds.settle_steps)] * 40,
+        episode_lengths=[HORIZON] * 40,
+        episode_duties=[_duty(flags, ROBOT_V1.settle_steps)] * 40,
         episode_rewards=[3000.0] * 40,
-        horizon=horizon,
+        horizon=HORIZON,
     )
     assert panel.mean_unsupported_duty == 0.0
-    passed, failures = evaluate_stance_gate(panel, thresholds)
+    passed, failures = evaluate_stance_gate(panel, ROBOT_V1)
     assert passed, failures
 
 
@@ -458,7 +415,7 @@ class TestManagerReachesThePanelVerdict:
         from environments.shared.reporting.gates import evaluate_recorded_gate
 
         model = ModelId("allosaurus_fragilis", "anatomical")
-        cfg = load_all_stages(model)[1]["curriculum_kwargs"]
+        cfg = legacy_hold_curriculum(model)
         thresholds = replace(StanceGateThresholds.from_curriculum(cfg), required_consecutive=1)
         settings = dict(vars(thresholds), gate_kind=STANCE_GATE_KIND)
         manager = CurriculumManager(model, stage_thresholds={1: settings})

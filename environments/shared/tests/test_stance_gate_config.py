@@ -261,7 +261,7 @@ def test_the_statue_and_a_flat_forward_loaded_pad_clear_the_cop_bar(curriculum, 
 
 
 def test_fore_aft_cop_is_declared_only_on_calibrated_box_pads():
-    """The three holds with a measured centre-of-pressure limit use separate plant-specific bounds."""
+    """Each calibrated box sole has a fore-aft centre-of-pressure limit."""
     from environments.shared.curriculum.gate_schema import gate_config_view
     from environments.shared.species_names import model_ids
     from environments.shared.stage_manifest import load_stage_manifest
@@ -276,4 +276,5 @@ def test_fore_aft_cop_is_declared_only_on_calibrated_box_pads():
         (ModelId("tyrannosaurus_rex", "anatomical"), "hold"),
         (ModelId("dibothrosuchus_elaphros", "anatomical"), "hold"),
         (ModelId("compsognathus_longipes", "anatomical"), "hold"),
+        (ModelId("compsognathus_longipes", "robot"), "hold"),
     ]

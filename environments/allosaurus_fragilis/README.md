@@ -115,8 +115,13 @@ Species notes:
 ## Task and rewards
 
 The [Hold and Locomote review](../../docs/reviews/ALLOSAURUS_HOLD_LOCOMOTE.md) reports matched
-simulator trials, training checks and the remaining limits of Hold. A walking controller can
-clear one Hold panel. Locomote now checks displacement, support on both feet and landing rate
+simulator trials with the former touch-based check. Hold now checks ground forces under both feet at
+[six headings](../../docs/investigations/BIPED_HOLD_2026_12.md). Zero action falls before the
+scored window. To check the active reference, run
+`python -m environments.allosaurus_fragilis.scripts.audit_hold --controller balance --seed 3042`.
+Compare `--controller uneven` for a weight shift that keeps both feet down. Both are diagnostics.
+
+Locomote checks displacement, support on both feet and landing rate
 on zero commands. The bilateral alive term, directional progress and mirror PPO trials remain
 opt-in. The committed defaults use the rewards below.
 
