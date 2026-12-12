@@ -11,9 +11,9 @@
 
 ## Provenance and scope
 
-The workspace started empty. The clean public checkout of `kuds/mesozoic-labs` had main at `64e46dacae8177a3cf6a50976501a3d6cfef1b2b`. This patch starts at **`b8622e20ab5bb0f5b81fda48b3f415c2e9201140`**, the tip of `codex/velociraptor-hold-locomote-rl`, on the local branch `allosaurus-hold-locomote`. The four additional commits raise the Gymnasium floor, fix telemetry and seed separation, supply optional stand and progress criteria and provide matched diagnostics. The starting Allosaurus files agree with main. The older anatomical reviews also illustrate why recalibration follows changes in scale. No compatible Allosaurus checkpoint with a normalizer was in the checkout. Existing evidence and reference controllers were left intact.
+The Allosaurus experiments used [`b8622e2`](https://github.com/kuds/mesozoic-labs/commit/b8622e20ab5bb0f5b81fda48b3f415c2e9201140) as the baseline. It included the initial Velociraptor changes to telemetry, calibration seeds and stand criteria. Allosaurus still matched main at `64e46da`. No compatible Allosaurus checkpoint with a normalizer was available. The [three-species comparison](THEROPOD_HOLD_LOCOMOTE.md) describes the final shared implementation.
 
-The anatomical XML, physics, policy interface and visuals remain at revision 2. Python 3.12.14, MuJoCo 3.10.0, NumPy 2.3.5, Gymnasium 1.3.0, SB3 2.9.0 and CPU PyTorch 2.15.0 were used. The accompanying local evidence directory contains raw logs, scripts, checkpoint pairs and focused reproduction notes by topic. Paths below are relative to that directory.
+The anatomical XML, physics, policy interface and visuals remain at revision 2. Python 3.12.14, MuJoCo 3.10.0, NumPy 2.3.5, Gymnasium 1.3.0, SB3 2.9.0 and CPU PyTorch 2.15.0 were used. Raw run paths below identify the original local experiment outputs. This repository includes the measurement summaries and [reproduction commands](#reproduce-and-decide). Checkpoints and the local evidence directory are separate.
 
 | Identity | Before | Active default |
 |---|---|---|
@@ -225,7 +225,7 @@ Mirror training tied paired log standard deviations exactly. Lower-noise policie
 
 ## Reproduce and decide
 
-From a checkout with the train, test and visualization extras installed under `constraints.txt`, use fresh destinations. The evidence README gives additional commands for paired training, the historical export and the exact checks.
+From a checkout with the train, test and visualization extras installed under `constraints.txt`, use fresh destinations. The commands below regenerate the diagnostic panels and the Hold comparison.
 
 ```bash
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
