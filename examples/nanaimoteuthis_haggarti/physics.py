@@ -63,7 +63,7 @@ class AddedMass:
         # all 36 Jacobians can be evaluated in one batch, without dense nv x nv work.
         chains = []
         for body in bodies:
-            chain = []
+            chain: list[int] = []
             while body:
                 start = model.body_dofadr[body]
                 chain.extend(range(start, start + model.body_dofnum[body]))
@@ -84,9 +84,9 @@ class AddedMass:
         csr[rows, cols] = np.arange(model.nC)
         self.legacy_order = np.lexsort((-cols, rows))
         valid = self.active[:, :, None] & self.active[:, None, :]
-        g, i, j = np.nonzero(np.tril(valid))
-        self.entries = (g, i, j)
-        self.slots = csr[self.dofs[g, i], self.dofs[g, j]]
+        geom_indices, i, j = np.nonzero(np.tril(valid))
+        self.entries = (geom_indices, i, j)
+        self.slots = csr[self.dofs[geom_indices, i], self.dofs[geom_indices, j]]
         if (self.slots < 0).any() or model.nM != model.nC:
             raise ValueError("Unsupported MuJoCo inertia layout for the swimmer")
 

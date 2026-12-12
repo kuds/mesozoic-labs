@@ -18,7 +18,7 @@
   },
   "medium_sha256": "e46bc82071a6c6ca8816c69cd599ed4db1e5e38c0bdd1130977550301eeb9f1f",
   "stroke_program_sha256": "c7f0c816dde09065754019f79c2cd4770e1bbdbd73a049aa59baa6d6844c2cfa",
-  "physics_sha256": "f3a6ac61acecfe8d92beb9522dbde7be0b45fe00b11bc99e6b20b1bb521653b3",
+  "physics_sha256": "e660328e31ad484346ac3bb4dae3f785d2957fa9db2426d0e85e650f559adadb",
   "net_weight_fraction": 0.0005,
   "medium": {
     "density_kg_m3": 1025.0,
