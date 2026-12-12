@@ -83,6 +83,8 @@ pytest environments/triceratops_horridus/tests
 
 ### Train the 60 cm robot in Colab
 
+See [the local hold and locomote trials](ROBOT_PILOT.md) for the measured results and limits.
+
 Open the [SB3 training notebook](../../notebooks/sb3_training.ipynb). In section 1 set
 `REPO_REF = "codex/triceratops-robot-sb3"` **before running setup**. Save the printed commit ID and use
 it as `REPO_REF` in the later sessions so the controller, task settings and gate checks stay consistent.
