@@ -651,7 +651,11 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
             assert stance["min_eval_episodes"] == 40
             # The live locomote stage of decision D-D62: command_tracking/v1's walk profile and the biped clause
             # with its cap.
-            assert walk == _command_walk_gate(biped=True, flight_cap=True)
+            assert walk == _command_walk_gate(biped=True, flight_cap=True) | {
+                "max_stand_displacement_m": 0.08,
+                "min_stand_all_limb_support_fraction": 0.97,
+                "max_stand_touchdown_rate": 0.07,
+            }
             assert stance["min_avg_forward_velocity"] is None
             continue
         if model_id.species == "compsognathus_longipes":
