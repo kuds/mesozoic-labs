@@ -962,6 +962,8 @@ def test_reward_experiments_change_task_identity_but_allow_behavior_adaptation(s
     if species == "velociraptor_mongoliensis":
         options.update(floor_impact_weight=0.5, floor_impact_settle_threshold_bw=2.0)
     with env_class() as baseline, env_class(**options) as experiment:
+        assert baseline.tracking_progress_fraction == 0.0
+        assert experiment.tracking_progress_fraction == 0.1
         off, on = baseline.task_fingerprint, experiment.task_fingerprint
         assert off["task_sha256"] != on["task_sha256"]
         assert "tracking_progress_fraction" not in off["env"]
