@@ -129,6 +129,46 @@ Run [the training script](training.md) separately to recreate the short
 policies. Its output directory must be new. The section-specific commands
 also regenerate the raw scripted challenges without requiring training.
 
+## Local results on the PR branch
+
+The exact comparison against `7a9223c0` matched all **40,034 lines** byte
+for byte. Both files hashed to
+`640ae705c7bcb345e0caa1b9cb295d0f334d9c1866d2dd71bf883b3c147b52b6`.
+This compares the default recipes. The different hash from the original
+review reflects the change in base. The 842-line generated snapshot,
+plant contract, species catalog and recovery profile checks passed.
+The saved historical gate replay matched the original main sources.
+
+| Local group, in command order | Result |
+|---|---|
+| T. rex, shared gates, accounting, evaluations and related species | 773 passed, 6 skipped |
+| Records, mirror KL, checkpoint loading, charts, progress and snapshot | 251 passed |
+| Stage names, CI pins and earlier species probes | 216 passed |
+| Live command identity, including pending PPO and SAC inputs | 28 passed |
+
+Six models had no distinct stand term settings to exercise. The groups
+overlap. Ruff, formatting, mypy (645 files), notebook parsing, website
+type checking, 43 website tests, the build and three postbuild tests passed.
+The PR workflows in this checkout target `main`. A stacked PR against
+the Allosaurus branch needs local checks until it targets `main`.
+
+```bash
+pytest -o addopts= --tb=short -q -ra \
+  environments/tyrannosaurus_rex/tests/test_{training_diagnostics,tracking_progress,stand_challenge,hold_review,movement_review,locomotion_walk}.py \
+  environments/velociraptor_mongoliensis/tests/test_{progress_reward,walk_stop_walk}.py \
+  environments/allosaurus_fragilis/tests/test_{command_incentives,reward_accounting,stand_review,walk_review}.py \
+  environments/shared/tests/test_{assemble_recovery_profile,command_tracking_gate,species_catalog,warm_start_noise_scan,eval_diagnostics,evaluation,walk_stand_block,stance_gate_v2_report}.py \
+  environments/shared/tests/test_command_tracking_wiring.py::TestEvidence
+pytest -o addopts= --tb=short -q -ra \
+  environments/shared/tests/test_{landing_records,training_artifact_names,mirror_kl_ppo,policy_loading,command_tracking_charts,curriculum_progress_report,plant_contract_digest_snapshot}.py
+pytest -o addopts= --tb=short -q -ra \
+  environments/shared/tests/{test_stage_manifest,test_ci_tool_pins}.py \
+  environments/allosaurus_fragilis/tests/{test_policy_probes,test_command_incentives,test_stand_review,test_hold_review}.py \
+  environments/velociraptor_mongoliensis/tests/test_walk_stop_walk.py
+pytest -o addopts= --tb=short -q -ra \
+  environments/shared/tests/test_phase_d_identity_slice.py
+```
+
 ## Original review against main
 
 Before integration with #737 the combined T. rex, task, training, command, Recover and mirror run
