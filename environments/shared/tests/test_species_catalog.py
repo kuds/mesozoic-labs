@@ -515,6 +515,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "min_foot_load_share": 0.40,
         "max_actuator_saturation_fraction": 0.10,
         "max_settle_airborne_substeps": 0,
+        "max_window_airborne_substeps": 0,
         "max_settle_peak_floor_force_bw": 1.5,
         "min_foot_load_share_windowed": 0.35,
         "max_foot_contact_fraction": 0.02,
@@ -651,7 +652,11 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
             assert stance["min_eval_episodes"] == 40
             # The live locomote stage of decision D-D62: command_tracking/v1's walk profile and the biped clause
             # with its cap.
-            assert walk == _command_walk_gate(biped=True, flight_cap=True)
+            assert walk == _command_walk_gate(biped=True, flight_cap=True) | {
+                "max_stand_displacement_m": 0.08,
+                "min_stand_all_limb_support_fraction": 0.97,
+                "max_stand_touchdown_rate": 0.07,
+            }
             assert stance["min_avg_forward_velocity"] is None
             continue
         if model_id.species == "compsognathus_longipes":
@@ -728,11 +733,11 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
             TRICERATOPS_HORRIDUS_ROBOT,
         }
         expected_walk = _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS)
-        if model_id == VELOCIRAPTOR_MONGOLIENSIS:
+        if model_id in (VELOCIRAPTOR_MONGOLIENSIS, TYRANNOSAURUS_REX):
             expected_walk.update(
                 max_stand_displacement_m=0.10,
                 min_stand_all_limb_support_fraction=0.98,
-                max_stand_touchdown_rate=0.25,
+                max_stand_touchdown_rate=0.125 if model_id == TYRANNOSAURUS_REX else 0.25,
             )
         assert stage_two == expected_walk, model_id
 

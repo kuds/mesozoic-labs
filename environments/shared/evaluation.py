@@ -85,7 +85,8 @@ def eval_policy(
     * **rewards** -- total reward per episode
     * **lengths** -- step count per episode
     * **fwd_vels** -- mean forward velocity per episode
-    * **successes** -- 1.0 if any *success_keys* triggered, else 0.0; an
+    * **successes** -- 1.0 if any *success_keys* triggered and the final
+      step did not mark the episode unsuccessful, otherwise 0.0. An
       empty list when *success_keys* is empty (a model with no success event,
       whose species declares ``SUCCESS_KEYS = ()``), so the panel records no
       success rate rather than a zero no episode could have beaten
@@ -122,7 +123,9 @@ def eval_policy(
         lengths.append(float(ep_len))
         fwd_vels.append(float(_np.mean(ep_fwd)) if ep_fwd else 0.0)
         if success_keys:
-            successes.append(ep_success)
+            # A live course crossing does not end the episode. The final
+            # step can still report a fall after the crossing.
+            successes.append(ep_success if infos[0].get("is_success", True) else 0.0)
         distances.append(ep_distance)
 
     return rewards, lengths, fwd_vels, successes, distances

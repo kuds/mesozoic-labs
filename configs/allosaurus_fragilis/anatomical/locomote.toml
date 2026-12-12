@@ -14,8 +14,8 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 # parent.  The [ppo] and [sac] tables are the hold's as the locomote stage inherited them.
 
 [env]
-# Kept terms: alive, posture, nosedive, energy, smoothness, tail and the gait terms, at the forward locomote weights.
-# This model's reward has alive and energy among them; both stay at the constructor defaults the stage ran with.
+# Alive and posture each pay up to one on a supported step. Energy charges
+# mean squared residual. The gait criteria are evaluated separately.
 alive_bonus = 1.0
 energy_penalty_weight = 0.03
 fall_penalty = -50.0
@@ -103,6 +103,15 @@ min_cruise_speed_ratio = 0.50           # minimum_course_fraction = 0.50, as spe
 min_stand_hold_fraction = 0.60          # minimum_tracking_fraction = 0.60, the stop criterion at a zero command
 min_stand_success_fraction = 0.60       # minimum_stop_settle_fraction = 0.60
 max_stand_falls = 0                     # The locomote design (D-D61): a stand episode does not fall
+# Stand floor metrics over seconds 1–30. The rear pad has an 82 mm fore-aft
+# radius. Allow up to four touchdowns across both feet and up to 0.87 s
+# without bilateral support. In review_stand.py calibration, a correction
+# used two touchdowns at 99.1% bilateral support. A slow shuffle advanced
+# 0.123–0.126 m, intermittent lifts used six touchdowns and marching had
+# 95.3% bilateral support. All passed the pelvis-only checks.
+max_stand_displacement_m = 0.08
+min_stand_all_limb_support_fraction = 0.97
+max_stand_touchdown_rate = 0.07         # per foot per second
 # The biped gait clause: PROVISIONAL_BIPED_GAIT_THRESHOLDS (GAIT_QUALITY_PLAN_2026_09.md §4.3 A, GQ-8 (a)),
 # PROVISIONAL, each with the per-episode ranges it separates on the 2026-09-28 replays.
 gait_limbs = 2

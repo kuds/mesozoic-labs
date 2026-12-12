@@ -233,7 +233,7 @@ class CurriculumManager:
         forward_velocities: list[float] | None = None,
         stance_panel: StancePanel | None = None,
     ) -> dict[str, float]:
-        """Record evaluation results for the current stage.
+        """Record one evaluation for the current stage and update its pass streak.
 
         Args:
             rewards: List of episode total rewards from evaluation.
@@ -290,6 +290,7 @@ class CurriculumManager:
             stance_str,
             summary["n_episodes"],
         )
+        self._update_pass_streak(summary)
         return summary
 
     def should_advance(
@@ -302,7 +303,8 @@ class CurriculumManager:
         """Check whether performance thresholds are met for advancement.
 
         If ``rewards`` and ``episode_lengths`` are provided they are
-        recorded first via :meth:`record_eval`.
+        recorded first via :meth:`record_eval`. Querying with no new
+        evaluation leaves the streak unchanged.
 
         Args:
             rewards: Per-episode total rewards.
@@ -329,14 +331,15 @@ class CurriculumManager:
         if rewards is not None and episode_lengths is not None:
             self.record_eval(rewards, episode_lengths, forward_velocities, stance_panel)
 
-        threshold = self._thresholds[self._current_stage]
-        history = self._eval_history[self._current_stage]
+        stage = self._current_stage
+        return (
+            bool(self._eval_history[stage])
+            and self._consecutive_passes[stage] >= self.current_threshold.required_consecutive
+        )
 
-        if not history:
-            return False
-
-        latest = history[-1]
-
+    def _update_pass_streak(self, latest: dict[str, float]) -> None:
+        """Count every recorded panel exactly once, including an intervening failure."""
+        threshold = self.current_threshold
         if threshold.gate_kind == "none/v1":
             # A declared non-advancing pilot. Previously this stage produced no
             # threshold entry at all and fell through to StageThreshold's
@@ -396,16 +399,12 @@ class CurriculumManager:
         else:
             self._consecutive_passes[self._current_stage] = 0
 
-        met = self._consecutive_passes[self._current_stage] >= threshold.required_consecutive
-
-        if met:
+        if self._consecutive_passes[self._current_stage] >= threshold.required_consecutive:
             logger.info(
                 "Stage %d thresholds met (%d consecutive passes). Ready to advance.",
                 self._current_stage,
                 threshold.required_consecutive,
             )
-
-        return met
 
     def _reward_and_length_gate_passes(self, latest: dict[str, float], threshold: StageThreshold) -> bool:
         """Evaluate ``reward_and_length/v1`` against one evaluation."""

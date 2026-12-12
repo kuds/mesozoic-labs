@@ -1,0 +1,407 @@
+{
+  "hold": {
+    "stage": "hold",
+    "algorithm": "PPO",
+    "seed": 42,
+    "steps": 16384,
+    "cumulative_updates": 80,
+    "recipe": "sha256:054ab48303167eda1bd66c8894a64ef516bedd041a9e12f57dbd20e75c026b9c",
+    "parent": null,
+    "task": "sha256:2624c86a9a0b9be7352a6170b5fa438b426842fcf2abe7f75436de78c71aac7f",
+    "checkpoint": "sha256:4c3da8fc7bcddc94cd12209a17b41faece81dde0fec2b83c0d681ac464b5370b",
+    "normalization": "sha256:b5e1c6aa0d0474ea6fb526ec5b868990c3efee5d2b8bfc916415eef26355b932",
+    "mirror": {
+      "schema": "mesozoic.mirror-kl/v1",
+      "method": "mirror_kl",
+      "species": "tyrannosaurus_rex",
+      "embodiment": "anatomical",
+      "mirror_map_sha256": "sha256:015ca98e72c7e61b1de490bedc4309e10643e30295a72b665b690388177da0a3",
+      "kappa": 0.3,
+      "sigma_floor": 0.01,
+      "mirror_critic": true
+    },
+    "neutralized": [],
+    "entropy": 0.004988297142857143,
+    "ramp": null
+  },
+  "hold_sac": {
+    "stage": "hold",
+    "algorithm": "SAC",
+    "seed": 42,
+    "steps": 12288,
+    "cumulative_updates": 1144,
+    "recipe": "sha256:c6eb8d73dfdde463350306ba49070b031cbe327407cfdaf6aee270eb52d8fd26",
+    "parent": null,
+    "task": "sha256:2624c86a9a0b9be7352a6170b5fa438b426842fcf2abe7f75436de78c71aac7f",
+    "checkpoint": "sha256:cbd13d467a014d24d2d98805c7af915aaa69384127d6b3d596378974a08b8e53",
+    "normalization": "sha256:0899e4bf575479291472977cb8b9c0dd94adc1bd9ad8834bf49ecc2dabe1667b",
+    "mirror": null,
+    "neutralized": [],
+    "entropy": "auto",
+    "ramp": null,
+    "handoff": {
+      "gate": "sha256:0c9609011bdb53b755275795bac0df1e1f884fcda064522e3b77befa39544e01",
+      "selected": "stage1_final",
+      "final_passed": null,
+      "families": null
+    }
+  },
+  "locomote_sac": {
+    "stage": "locomote",
+    "algorithm": "SAC",
+    "seed": 42,
+    "steps": 10240,
+    "cumulative_updates": 1264,
+    "recipe": "sha256:02e78fc9e0e5686bf689ea202fd6050722987cda43e3177cc1df60f94d620bcc",
+    "parent": "sha256:cbd13d467a014d24d2d98805c7af915aaa69384127d6b3d596378974a08b8e53",
+    "task": "sha256:d2f09a531010031e3a86ad4ebb31240545965527a91672b036b768ba0724b0f3",
+    "checkpoint": "sha256:a09273af8120a52f825333189125904d7ea4764d4d508c9e89c7199c56054527",
+    "normalization": "sha256:630ef902a57a7efae1497bbc0392d225ffadae8ff983618d2d7f92a0a739329e",
+    "mirror": null,
+    "neutralized": [
+      "actor.latent_pi.0.weight",
+      "critic.qf0.0.weight",
+      "critic.qf1.0.weight",
+      "critic_target.qf0.0.weight",
+      "critic_target.qf1.0.weight"
+    ],
+    "entropy": "auto",
+    "ramp": {
+      "schema": "mesozoic.cruise-ramp/v1",
+      "start_fraction": 0.25,
+      "timesteps": 2000000,
+      "update_steps": 10000,
+      "steps_before_session": 0,
+      "session_start_num_timesteps": 0
+    },
+    "handoff": {
+      "gate": "sha256:8f2c056f955efa7fd4d7edf5171934fe01ff12b2deec62f9565f7b6575872901",
+      "selected": "stage2_final",
+      "final_passed": false,
+      "families": [
+        {
+          "family": "cruise",
+          "n_episodes": 20,
+          "n_survived": 0,
+          "n_success": 0,
+          "success_fraction": 0.0,
+          "survival_lcb": 0.0,
+          "success_lcb": 0.0,
+          "criterion_failures": {
+            "horizon": 20,
+            "heading_settle": 20,
+            "min_cruise_tracking_fraction": 20,
+            "min_cruise_speed_ratio": 20,
+            "min_alternation_index": 20,
+            "max_simultaneous_fraction": 20,
+            "max_hop_flight_fraction": 19,
+            "min_lead_swaps_per_stride": 20,
+            "max_foot_contact_fraction": 19,
+            "max_phantom_support_fraction": 19,
+            "max_flight_fraction": 20
+          },
+          "command_exposure": {}
+        },
+        {
+          "family": "stand",
+          "n_episodes": 5,
+          "n_survived": 0,
+          "n_success": 0,
+          "success_fraction": 0.0,
+          "survival_lcb": null,
+          "success_lcb": null,
+          "criterion_failures": {
+            "horizon": 5,
+            "stop_settle": 5,
+            "min_stand_hold_fraction": 5,
+            "max_stand_displacement_m": 5,
+            "min_stand_all_limb_support_fraction": 5,
+            "max_stand_touchdown_rate": 5
+          },
+          "command_exposure": {}
+        }
+      ]
+    }
+  },
+  "recover_ppo": {
+    "stage": "recover",
+    "algorithm": "PPO",
+    "seed": 42,
+    "steps": 4096,
+    "cumulative_updates": 100,
+    "recipe": "sha256:de9c9af0411e29a3a00e01f7fe096b1a2d0d12b2e64bbcbbbafe57c4c4e7eb65",
+    "parent": "sha256:4c3da8fc7bcddc94cd12209a17b41faece81dde0fec2b83c0d681ac464b5370b",
+    "task": "sha256:353fc9e0b8cdc8472a0d78c60c023a49195950ffd951734d8061cc5680248cb4",
+    "checkpoint": "sha256:64ba84f738fabe43c190fec502cb89c3fa553539decdd9cf979a0b12fa389ca7",
+    "normalization": "sha256:f8cea16e253c1c84c07ce91742853537117562db26229312e9113d0b52188bb7",
+    "mirror": {
+      "schema": "mesozoic.mirror-kl/v1",
+      "method": "mirror_kl",
+      "species": "tyrannosaurus_rex",
+      "embodiment": "anatomical",
+      "mirror_map_sha256": "sha256:015ca98e72c7e61b1de490bedc4309e10643e30295a72b665b690388177da0a3",
+      "kappa": 0.3,
+      "sigma_floor": 0.01,
+      "mirror_critic": true
+    },
+    "neutralized": [],
+    "entropy": 0.02,
+    "ramp": null
+  },
+  "stock_42": {
+    "stage": "locomote",
+    "algorithm": "PPO",
+    "seed": 42,
+    "steps": 8192,
+    "cumulative_updates": 100,
+    "recipe": "sha256:1703f55481fc4a88d2b89ceb5aa693a881d54ff990b0d94c9b4240993bc33e38",
+    "parent": "sha256:4c3da8fc7bcddc94cd12209a17b41faece81dde0fec2b83c0d681ac464b5370b",
+    "task": "sha256:d2f09a531010031e3a86ad4ebb31240545965527a91672b036b768ba0724b0f3",
+    "checkpoint": "sha256:3a7a20d46e7ffba82c45d3906a6569efc36ef57ea6ce8b2179a1166ed66cf81c",
+    "normalization": "sha256:1d9df4f44bdeb9e7eb1454f3bca240e42926833efbf4796d9bb32af64eac3bd4",
+    "mirror": null,
+    "neutralized": [
+      "mlp_extractor.policy_net.0.weight",
+      "mlp_extractor.value_net.0.weight"
+    ],
+    "entropy": 0.02,
+    "ramp": {
+      "schema": "mesozoic.cruise-ramp/v1",
+      "start_fraction": 0.25,
+      "timesteps": 2000000,
+      "update_steps": 10000,
+      "steps_before_session": 0,
+      "session_start_num_timesteps": 0
+    },
+    "handoff": {
+      "gate": "sha256:8f2c056f955efa7fd4d7edf5171934fe01ff12b2deec62f9565f7b6575872901",
+      "selected": "stage2_final",
+      "final_passed": false,
+      "families": [
+        {
+          "family": "cruise",
+          "n_episodes": 20,
+          "n_survived": 20,
+          "n_success": 0,
+          "success_fraction": 0.0,
+          "survival_lcb": 0.8608916593317345,
+          "success_lcb": 0.0,
+          "criterion_failures": {
+            "heading_settle": 20,
+            "min_cruise_tracking_fraction": 20,
+            "min_cruise_speed_ratio": 20,
+            "min_alternation_index": 20,
+            "max_simultaneous_fraction": 20,
+            "min_lead_swaps_per_stride": 20
+          },
+          "command_exposure": {}
+        },
+        {
+          "family": "stand",
+          "n_episodes": 5,
+          "n_survived": 5,
+          "n_success": 4,
+          "success_fraction": 0.8,
+          "survival_lcb": null,
+          "success_lcb": null,
+          "criterion_failures": {
+            "stop_settle": 1
+          },
+          "command_exposure": {}
+        }
+      ]
+    }
+  },
+  "stock_44": {
+    "stage": "locomote",
+    "algorithm": "PPO",
+    "seed": 44,
+    "steps": 8192,
+    "cumulative_updates": 100,
+    "recipe": "sha256:1703f55481fc4a88d2b89ceb5aa693a881d54ff990b0d94c9b4240993bc33e38",
+    "parent": "sha256:4c3da8fc7bcddc94cd12209a17b41faece81dde0fec2b83c0d681ac464b5370b",
+    "task": "sha256:d2f09a531010031e3a86ad4ebb31240545965527a91672b036b768ba0724b0f3",
+    "checkpoint": "sha256:7be9ae576e90b0e2f7d866c7fded10023c5416d7235ff292ec13617b8981720e",
+    "normalization": "sha256:2bf2816e62fc5cc71a46c52ce31e9ba1a03b81d8950609b136f3118cf4e92ee6",
+    "mirror": null,
+    "neutralized": [
+      "mlp_extractor.policy_net.0.weight",
+      "mlp_extractor.value_net.0.weight"
+    ],
+    "entropy": 0.02,
+    "ramp": {
+      "schema": "mesozoic.cruise-ramp/v1",
+      "start_fraction": 0.25,
+      "timesteps": 2000000,
+      "update_steps": 10000,
+      "steps_before_session": 0,
+      "session_start_num_timesteps": 0
+    },
+    "handoff": {
+      "gate": "sha256:8f2c056f955efa7fd4d7edf5171934fe01ff12b2deec62f9565f7b6575872901",
+      "selected": "stage2_final",
+      "final_passed": false,
+      "families": [
+        {
+          "family": "cruise",
+          "n_episodes": 20,
+          "n_survived": 20,
+          "n_success": 0,
+          "success_fraction": 0.0,
+          "survival_lcb": 0.8608916593317345,
+          "success_lcb": 0.0,
+          "criterion_failures": {
+            "heading_settle": 20,
+            "min_cruise_tracking_fraction": 20,
+            "min_cruise_speed_ratio": 20,
+            "min_alternation_index": 20,
+            "max_simultaneous_fraction": 20,
+            "min_lead_swaps_per_stride": 20
+          },
+          "command_exposure": {}
+        },
+        {
+          "family": "stand",
+          "n_episodes": 5,
+          "n_survived": 5,
+          "n_success": 4,
+          "success_fraction": 0.8,
+          "survival_lcb": null,
+          "success_lcb": null,
+          "criterion_failures": {
+            "stop_settle": 1
+          },
+          "command_exposure": {}
+        }
+      ]
+    }
+  },
+  "trial_42": {
+    "stage": "locomote",
+    "algorithm": "PPO",
+    "seed": 42,
+    "steps": 8192,
+    "cumulative_updates": 100,
+    "recipe": "sha256:1703f55481fc4a88d2b89ceb5aa693a881d54ff990b0d94c9b4240993bc33e38",
+    "parent": "sha256:4c3da8fc7bcddc94cd12209a17b41faece81dde0fec2b83c0d681ac464b5370b",
+    "task": "sha256:5372ec65879c961d05c9f6b62817bae37759e73559ca9f51f51e15328d33e760",
+    "checkpoint": "sha256:168c66e260d5ffd70dbe5f3ecdf802887f14089b37aa3e454d18b72f5251cf45",
+    "normalization": "sha256:70618f681b62e8d681c813c4d3e42d1b4a4623a59e7225043f223b766901b0cd",
+    "mirror": null,
+    "neutralized": [
+      "mlp_extractor.policy_net.0.weight",
+      "mlp_extractor.value_net.0.weight"
+    ],
+    "entropy": 0.02,
+    "ramp": {
+      "schema": "mesozoic.cruise-ramp/v1",
+      "start_fraction": 0.25,
+      "timesteps": 2000000,
+      "update_steps": 10000,
+      "steps_before_session": 0,
+      "session_start_num_timesteps": 0
+    },
+    "handoff": {
+      "gate": "sha256:8f2c056f955efa7fd4d7edf5171934fe01ff12b2deec62f9565f7b6575872901",
+      "selected": "stage2_final",
+      "final_passed": false,
+      "families": [
+        {
+          "family": "cruise",
+          "n_episodes": 20,
+          "n_survived": 20,
+          "n_success": 0,
+          "success_fraction": 0.0,
+          "survival_lcb": 0.8608916593317345,
+          "success_lcb": 0.0,
+          "criterion_failures": {
+            "heading_settle": 20,
+            "min_cruise_tracking_fraction": 20,
+            "min_cruise_speed_ratio": 20,
+            "min_alternation_index": 20,
+            "max_simultaneous_fraction": 20,
+            "min_lead_swaps_per_stride": 20
+          },
+          "command_exposure": {}
+        },
+        {
+          "family": "stand",
+          "n_episodes": 5,
+          "n_survived": 5,
+          "n_success": 4,
+          "success_fraction": 0.8,
+          "survival_lcb": null,
+          "success_lcb": null,
+          "criterion_failures": {
+            "stop_settle": 1
+          },
+          "command_exposure": {}
+        }
+      ]
+    }
+  },
+  "trial_44": {
+    "stage": "locomote",
+    "algorithm": "PPO",
+    "seed": 44,
+    "steps": 8192,
+    "cumulative_updates": 100,
+    "recipe": "sha256:1703f55481fc4a88d2b89ceb5aa693a881d54ff990b0d94c9b4240993bc33e38",
+    "parent": "sha256:4c3da8fc7bcddc94cd12209a17b41faece81dde0fec2b83c0d681ac464b5370b",
+    "task": "sha256:5372ec65879c961d05c9f6b62817bae37759e73559ca9f51f51e15328d33e760",
+    "checkpoint": "sha256:67a744fc035b6d545c782e24595fb3894dde2a811916527bd7b851372aee953c",
+    "normalization": "sha256:b914ac10796d2287582d224ca5448245cc8256f27c46effda6a997f56a651184",
+    "mirror": null,
+    "neutralized": [
+      "mlp_extractor.policy_net.0.weight",
+      "mlp_extractor.value_net.0.weight"
+    ],
+    "entropy": 0.02,
+    "ramp": {
+      "schema": "mesozoic.cruise-ramp/v1",
+      "start_fraction": 0.25,
+      "timesteps": 2000000,
+      "update_steps": 10000,
+      "steps_before_session": 0,
+      "session_start_num_timesteps": 0
+    },
+    "handoff": {
+      "gate": "sha256:8f2c056f955efa7fd4d7edf5171934fe01ff12b2deec62f9565f7b6575872901",
+      "selected": "stage2_final",
+      "final_passed": false,
+      "families": [
+        {
+          "family": "cruise",
+          "n_episodes": 20,
+          "n_survived": 20,
+          "n_success": 0,
+          "success_fraction": 0.0,
+          "survival_lcb": 0.8608916593317345,
+          "success_lcb": 0.0,
+          "criterion_failures": {
+            "heading_settle": 20,
+            "min_cruise_tracking_fraction": 20,
+            "min_cruise_speed_ratio": 20,
+            "min_alternation_index": 20,
+            "max_simultaneous_fraction": 20,
+            "min_lead_swaps_per_stride": 20
+          },
+          "command_exposure": {}
+        },
+        {
+          "family": "stand",
+          "n_episodes": 5,
+          "n_survived": 5,
+          "n_success": 4,
+          "success_fraction": 0.8,
+          "survival_lcb": null,
+          "success_lcb": null,
+          "criterion_failures": {
+            "stop_settle": 1
+          },
+          "command_exposure": {}
+        }
+      ]
+    }
+  }
+}

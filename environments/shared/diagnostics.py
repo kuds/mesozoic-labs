@@ -46,6 +46,25 @@ def _safe_mean(vals: list) -> float:
     return float("nan")
 
 
+def with_terminal_reward(info: dict[str, Any]) -> dict[str, Any]:
+    """Include the fall penalty in the raw component ledger without changing step info.
+
+    BaseDinoEnv adds this amount after the species' reward. Use the raw
+    total (before VecNormalize or timeout bootstrapping) and every component,
+    even ones the charts don't display. A timeout alone costs nothing.
+    """
+    if "reward_total" not in info or "reward_termination" in info:
+        return info
+    if "termination_reason" not in info and "is_success" not in info:
+        return info
+    penalty = 0.0
+    if "termination_reason" in info and not info.get("is_success") and not info.get("TimeLimit.truncated"):
+        penalty = float(info["reward_total"]) - math.fsum(
+            float(value) for key, value in info.items() if key.startswith("reward_") and key != "reward_total"
+        )
+    return {**info, "reward_termination": penalty}
+
+
 def _global_grad_norm(parameters) -> float | None:
     """Global L2 norm over the ``.grad`` tensors of *parameters*.
 
@@ -290,19 +309,9 @@ class DiagnosticsCallback(_BaseCallback):
     def _on_step(self) -> bool:
         for info in self.locals.get("infos", []):
             self._rollout_samples += 1
-            stance_info = dict(info)
-            if "reward_total" in info and "reward_termination" not in info:
-                # BaseDinoEnv applies the fall penalty after the reward terms. Read
-                # the raw scalar here, before VecNormalize and time-limit boosts.
-                # Include even uncharted terms. Leave the environment info intact.
-                penalty = 0.0
-                if "termination_reason" in info and not info.get("is_success"):
-                    penalty = float(info["reward_total"]) - math.fsum(
-                        float(value)
-                        for key, value in info.items()
-                        if key.startswith("reward_") and key != "reward_total"
-                    )
-                stance_info["reward_termination"] = penalty
+            stance_info = dict(with_terminal_reward(info))
+            if "reward_total" in info:
+                stance_info.setdefault("reward_termination", 0.0)
             if has_stance_diagnostics(info):
                 for key, value in derive_stance_info(info).items():
                     stance_info.setdefault(key, value)
@@ -346,9 +355,16 @@ class DiagnosticsCallback(_BaseCallback):
             if values or math.isfinite(means[key]):
                 self.logger.record(f"diagnostics/{key}", _sanitize(means[key]))
         for key, values in self._step_command.items():
+            # Unlike a tracking error, the reward is an additive contribution
+            # and has the same denominator as the raw total.
+            means[key] = (
+                float(_np.sum(values)) / self._rollout_samples
+                if key == "reward_tracking" and values and self._rollout_samples
+                else _safe_mean(values)
+            )
             if values:
                 self._command_tracking_seen = True
-                self.logger.record(f"diagnostics/{key}", _sanitize(float(_np.mean(values))))
+                self.logger.record(f"diagnostics/{key}", _sanitize(means[key]))
 
         has_info = any(self._step_infos[k] for k in self.INFO_KEYS)
         if has_info:
@@ -358,7 +374,7 @@ class DiagnosticsCallback(_BaseCallback):
             for key in self.REWARD_KEYS:
                 self._history_rewards[key].append(means[key])
             for key in self.COMMAND_TRACKING_KEYS:
-                self._history_command[key].append(_safe_mean(self._step_command[key]))
+                self._history_command[key].append(means[key])
             # Track heading alignment std to distinguish spinning from stable heading
             heading_vals = self._step_infos.get("heading_alignment", [])
             self._history_heading_std.append(float(_np.std(heading_vals)) if len(heading_vals) > 1 else float("nan"))

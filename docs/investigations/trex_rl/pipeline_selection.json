@@ -1,0 +1,135 @@
+{
+  "purpose": "Shortened diagnostic selection only, 2/40 seeds per heading",
+  "choice": {
+    "schema": "mesozoic.handoff-choice/v1",
+    "species": "tyrannosaurus_rex",
+    "embodiment": "anatomical",
+    "stage": 1,
+    "gate_kind": "hold_quality_heading/v1",
+    "gate_sha256": "sha256:1a2fa8caeda68e50693e56da71f4971e9c832ac0d7cd9eb695e57c4183a373b6",
+    "rule": "passed, then the LCB95 of seeds clean at every heading, then the headings whose hold_quality/v2 decision passes, then the smallest per-heading clean LCB95 (larger first); ties keep the candidate order",
+    "selection_seed_start": 2042,
+    "plan": {
+      "seeds": [
+        2042,
+        2043
+      ],
+      "episodes": 2,
+      "heading_grid_deg": [
+        -90.0,
+        -45.0,
+        0.0,
+        45.0,
+        90.0,
+        180.0
+      ],
+      "protocol": "whole_scene_yaw/v1"
+    },
+    "task_sha256": "sha256:2624c86a9a0b9be7352a6170b5fa438b426842fcf2abe7f75436de78c71aac7f",
+    "selected": "robust_best_model",
+    "checkpoint_sha256": "sha256:4f24a2e2612e38d1736dbf55e987e6edd8ee00591776b958eb92411d1230119f",
+    "normalization_sha256": "sha256:b5e1c6aa0d0474ea6fb526ec5b868990c3efee5d2b8bfc916415eef26355b932",
+    "candidates": [
+      {
+        "name": "robust_best_model",
+        "checkpoint": "robust_best_model.zip",
+        "checkpoint_sha256": "sha256:4f24a2e2612e38d1736dbf55e987e6edd8ee00591776b958eb92411d1230119f",
+        "normalization_sha256": "sha256:b5e1c6aa0d0474ea6fb526ec5b868990c3efee5d2b8bfc916415eef26355b932",
+        "passed": false,
+        "key": [
+          0.0,
+          0.22360679774997852,
+          0.0,
+          0.22360679774997852
+        ],
+        "n_seeds": 2,
+        "n_clean_seeds": 2,
+        "clean_seed_lcb": 0.22360679774997852,
+        "headings_passed": [],
+        "failures": [
+          "n_seeds 2 < min_eval_episodes 40 (the grouped bound's power is specified at this many seed groups)",
+          "clean_seed_lcb 0.2236 < 0.8000 (2/2 seeds clean at every heading of -90, -45, +0, +45, +90, +180)",
+          "heading -90: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading -90: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading -45: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading -45: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +0: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +0: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +45: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +45: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +90: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +90: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +180: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +180: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)"
+        ]
+      },
+      {
+        "name": "best_model",
+        "checkpoint": "best_model.zip",
+        "checkpoint_sha256": "sha256:4f24a2e2612e38d1736dbf55e987e6edd8ee00591776b958eb92411d1230119f",
+        "normalization_sha256": "sha256:b5e1c6aa0d0474ea6fb526ec5b868990c3efee5d2b8bfc916415eef26355b932",
+        "passed": false,
+        "key": [
+          0.0,
+          0.22360679774997852,
+          0.0,
+          0.22360679774997852
+        ],
+        "n_seeds": 2,
+        "n_clean_seeds": 2,
+        "clean_seed_lcb": 0.22360679774997852,
+        "headings_passed": [],
+        "failures": [
+          "n_seeds 2 < min_eval_episodes 40 (the grouped bound's power is specified at this many seed groups)",
+          "clean_seed_lcb 0.2236 < 0.8000 (2/2 seeds clean at every heading of -90, -45, +0, +45, +90, +180)",
+          "heading -90: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading -90: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading -45: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading -45: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +0: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +0: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +45: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +45: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +90: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +90: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)",
+          "heading +180: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +180: clean_stance_lcb 0.2236 < 0.8000 (2/2 episodes clean)"
+        ],
+        "same_pair_as": "robust_best_model"
+      },
+      {
+        "name": "stage1_final",
+        "checkpoint": "stage1_final.zip",
+        "checkpoint_sha256": "sha256:4c3da8fc7bcddc94cd12209a17b41faece81dde0fec2b83c0d681ac464b5370b",
+        "normalization_sha256": "sha256:b5e1c6aa0d0474ea6fb526ec5b868990c3efee5d2b8bfc916415eef26355b932",
+        "passed": false,
+        "key": [
+          0.0,
+          0.0253205655191036,
+          0.0,
+          0.0253205655191036
+        ],
+        "n_seeds": 2,
+        "n_clean_seeds": 1,
+        "clean_seed_lcb": 0.0253205655191036,
+        "headings_passed": [],
+        "failures": [
+          "n_seeds 2 < min_eval_episodes 40 (the grouped bound's power is specified at this many seed groups)",
+          "clean_seed_lcb 0.0253 < 0.8000 (1/2 seeds clean at every heading of -90, -45, +0, +45, +90, +180)",
+          "heading -90: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading -90: clean_stance_lcb 0.0253 < 0.8000 (1/2 episodes clean)",
+          "heading -45: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading -45: clean_stance_lcb 0.0253 < 0.8000 (1/2 episodes clean)",
+          "heading +0: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +0: clean_stance_lcb 0.0253 < 0.8000 (1/2 episodes clean)",
+          "heading +45: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +45: clean_stance_lcb 0.0253 < 0.8000 (1/2 episodes clean)",
+          "heading +90: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +90: clean_stance_lcb 0.0253 < 0.8000 (1/2 episodes clean)",
+          "heading +180: n_episodes 2 < min_eval_episodes 40 (the bound's power is specified at this panel size)",
+          "heading +180: clean_stance_lcb 0.0253 < 0.8000 (1/2 episodes clean)"
+        ]
+      }
+    ]
+  }
+}

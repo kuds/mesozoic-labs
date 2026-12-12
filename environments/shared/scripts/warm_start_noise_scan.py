@@ -1200,10 +1200,12 @@ def _protocol_note(*, seeds: Sequence[int], streams: int, horizon: int, episode_
         if tuple(seeds) == DEFAULT_SEEDS:
             return None
         return f"the full panel with custom reset seeds {seeds_text(seeds)}"
+    shortened = len(seeds) < DEFAULT_EPISODES or streams < DEFAULT_STREAMS or horizon < episode_steps
+    panel = "a shortened panel" if shortened else "a custom panel"
     return (
-        f"a shortened panel: {len(seeds)} seed{'s' if len(seeds) != 1 else ''} x {streams} "
-        f"stream{'s' if streams != 1 else ''} to {horizon} of the locomote stage's {episode_steps} steps, not seeds "
-        f"{DEFAULT_SEEDS[0]}-{DEFAULT_SEEDS[-1]} x {DEFAULT_STREAMS} streams to the full episode"
+        f"{panel}: {len(seeds)} seed{'s' if len(seeds) != 1 else ''} x {streams} "
+        f"stream{'s' if streams != 1 else ''} to {horizon} of the locomote stage's {episode_steps} steps "
+        f"(seeds {seeds_text(seeds)}, default {seeds_text(DEFAULT_SEEDS)} x {DEFAULT_STREAMS} streams to the full episode)"
     )
 
 

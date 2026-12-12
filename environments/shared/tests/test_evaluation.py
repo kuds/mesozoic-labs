@@ -105,6 +105,21 @@ class TestEvalPolicy:
 
         assert successes[0] == 1.0
 
+    def test_course_crossing_does_not_mask_a_later_fall(self):
+        model = MagicMock()
+        model.predict.return_value = (np.array([0.0]), None)
+        env = MagicMock()
+        env.step.side_effect = [
+            (None, [1.0], [False], [{"course_complete": 1.0}]),
+            (None, [-49.0], [True], [{"course_complete": 0.0, "is_success": False, "termination_reason": "fallen"}]),
+            (None, [1.0], [False], [{"course_complete": 1.0}]),
+            (None, [1.0], [True], [{"course_complete": 0.0, "is_success": True, "TimeLimit.truncated": True}]),
+        ]
+        rewards, lengths, _, successes, _ = eval_policy(model, env, ["course_complete"], n_episodes=2)
+        assert rewards == [-48.0, 2.0]
+        assert lengths == [2, 2]
+        assert successes == [0.0, 1.0]
+
     def test_no_success_keys_record_no_success_flags(self):
         """A model that declares no success keys records no flag, so no success rate (never a zero)."""
         env = self._make_mock_env(2, steps_per_ep=3)
@@ -1433,3 +1448,19 @@ def test_log_eval_results_logs_heading_alignment_from_aggregated_key(caplog):
     with caplog.at_level(logging.INFO, logger="environments.shared.evaluation"):
         _log_eval_results(species_cfg, {"mean_mean_heading_alignment": 0.912}, 3)
     assert "Heading align:  0.912" in caplog.text
+
+
+def test_quality_panel_keeps_tracking_and_conditional_terms_additive():
+    """One quiet stand and one failed cruise. Both episodes count for every component."""
+    env = MagicMock()
+    env.step.side_effect = [
+        (None, [3.0], [True], [{"reward_total": 3.0, "reward_tracking": 2.0, "reward_lateral_lean": 1.0}]),
+        (None, [-149.0], [True], [{"reward_total": -149.0, "reward_tracking": 1.0, "termination_reason": "fallen"}]),
+    ]
+    model = MagicMock()
+    model.predict.return_value = (None, None)
+    metrics = eval_policy_quality(model, env, n_episodes=2)
+    assert metrics["eval_reward_tracking"] == 1.5
+    assert metrics["eval_reward_lateral_lean"] == 0.5
+    assert metrics["eval_reward_termination"] == -75.0
+    assert metrics["eval_reward_total"] == metrics["eval_mean_total_reward"] == -73.0

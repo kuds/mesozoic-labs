@@ -381,6 +381,23 @@ class TestFailsClosedOnBrokenInput:
                 horizon=HORIZON,
             )
 
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("mean_reward", math.inf),
+            ("full_horizon_fraction", math.inf),
+            ("mean_unsupported_duty", -math.inf),
+            ("unsupported_duty_ucb", -math.inf),
+            ("n_episodes", math.inf),
+            ("n_duty_episodes", math.inf),
+        ],
+    )
+    def test_infinity_cannot_clear_a_floor_or_ceiling(self, field, value):
+        panel = replace(_panel(0.01, 3000.0), **{field: value})
+        passed, failures = evaluate_stance_gate(panel, TYRANNOSAURUS_REX_1A)
+        assert not passed
+        assert any(field in failure for failure in failures)
+
     def test_short_duty_sample_cannot_certify_a_full_panel(self):
         # Reports 40 episodes but only 5 supplied a duty: the bound would rest
         # on 5 while the panel-size check passed on the 40.

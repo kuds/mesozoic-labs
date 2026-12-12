@@ -75,8 +75,6 @@ Reward components:
 
 from __future__ import annotations
 
-import math
-from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -270,11 +268,6 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         floor_impact_settle_steps: int = 100,
         tracking_progress_fraction: float = 0.0,
     ):
-        if isinstance(tracking_progress_fraction, bool) or not 0.0 <= tracking_progress_fraction < 1.0:
-            raise ValueError("tracking_progress_fraction must be in [0, 1) to retain yaw and velocity tracking")
-        if tracking_progress_fraction and command_config is None:
-            raise ValueError("tracking_progress_fraction requires live direction commands")
-        self.tracking_progress_fraction = tracking_progress_fraction
         model_path = str(self.MODEL_PATH)
 
         # Raptor-specific reward weights
@@ -399,12 +392,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             perturbation_direction=perturbation_direction,
             command_mode=command_mode,
             command_config=command_config,
+            tracking_progress_fraction=tracking_progress_fraction,
         )
-
-        self._progress_speeds: deque[float] = deque(
-            maxlen=self._tracking_window.size if self._tracking_window is not None else 1
-        )
-        self._progress_event: int | None = None
 
         # Leg-pose target for the leg_home_pose term: the named home keyframe,
         # which is the standing equilibrium since physics revision 3 (springs
@@ -670,31 +659,6 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         ).astype(np.float32)
 
         return obs
-
-    def _reward_with_command_tracking(self, action: np.ndarray) -> tuple[float, dict[str, Any]]:
-        """Optionally reserve part of the cruise tracking budget for progress along the requested heading.
-
-        The ordinary tracking metrics, dwell, stop reward and gate remain unchanged. Use a separate
-        history for velocity projected onto the requested world heading. A new event cannot
-        inherit progress earned under the last request, even when it points in the opposite direction.
-        """
-        reward, info = super()._reward_with_command_tracking(action)
-        state = self._command_state
-        fraction = self.tracking_progress_fraction
-        if not fraction or state is None or state.desired_speed == 0.0:
-            return reward, info
-        if state.event_id != self._progress_event:
-            self._progress_speeds.clear()
-            self._progress_event = state.event_id
-        direction = (math.cos(state.desired_heading), math.sin(state.desired_heading))
-        self._progress_speeds.append(float(np.dot(self.data.qvel[:2], direction)))
-        speed = sum(self._progress_speeds) / len(self._progress_speeds)
-        quality = max(0.0, 1.0 - abs(speed - state.desired_speed) / state.desired_speed)
-        delta = fraction * (self.tracking_weight * quality - info["reward_tracking"])
-        info["tracking_progress_quality"] = quality
-        info["reward_tracking"] += delta
-        info["reward_total"] = reward + delta
-        return reward + delta, info
 
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         """Compute reward and breakdown for logging."""
@@ -997,7 +961,6 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # The smoothness and jerk terms read no lag on an episode's first step.
         self._prev_action = None
         self._prev_prev_action = None
-        self._progress_event = None
 
         # Reset gait symmetry tracking
         self._reset_gait_state()

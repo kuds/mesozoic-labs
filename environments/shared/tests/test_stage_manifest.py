@@ -1219,6 +1219,12 @@ _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
         (f"environments/{species}/scripts/audit_motion.py", "walk"): "the reference controller's walking mode"
         for species in ("allosaurus_fragilis", "tyrannosaurus_rex", "velociraptor_mongoliensis")
     },
+    ("environments/allosaurus_fragilis/scripts/audit_hold.py", "walk"): (
+        "the reference controller's walking mode for the Hold audit's --controller option"
+    ),
+    ("environments/shared/scripts/walk_stop_walk.py", "walk"): (
+        "the first phase of the continuous transition probe, alongside stop and restart"
+    ),
     ("environments/dibothrosuchus_elaphros/scripts/review_trials.py", "stand"): (
         "the neutral standing trial's key in the committed record data/review_trials.json, not the retired label"
     ),
