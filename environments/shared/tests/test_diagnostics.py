@@ -112,7 +112,7 @@ class TestOnStep:
 
         assert callback._step_infos["foot_load_imbalance"] == [0.125]
 
-    def test_does_not_derive_biped_stance_metrics_for_quadruped_contacts(self, callback):
+    def test_reports_all_four_contacts_in_tensorboard_and_archive(self, callback, tmp_path):
         callback.locals = {
             "infos": [
                 {
@@ -120,6 +120,7 @@ class TestOnStep:
                     "l_foot_contact": 25.0,
                     "rr_foot_contact": 50.0,
                     "rl_foot_contact": 50.0,
+                    "alternation_ratio": 0.8,
                 }
             ]
         }
@@ -127,9 +128,19 @@ class TestOnStep:
 
         assert callback._step_infos["r_foot_contact"] == [75.0]
         assert callback._step_infos["rr_foot_contact"] == [50.0]
-        assert callback._step_infos["bilateral_support_duty"] == []
         assert callback._step_infos["r_foot_load_share"] == []
-        assert callback._step_infos["foot_load_imbalance"] == []
+        callback._on_rollout_end()
+        with np.load(tmp_path / "diagnostics.npz") as archive:
+            for key, value in {
+                "bilateral_support_duty": 1.0,
+                "all_feet_support_duty": 1.0,
+                "fr_foot_load_share": 0.375,
+                "rr_foot_load_share": 0.25,
+                "foot_load_imbalance": 0.25,
+                "alternation_ratio": 0.8,
+            }.items():
+                callback.logger.record.assert_any_call(f"diagnostics/{key}", value)
+                assert archive[key].tolist() == [value]
 
     def test_collects_termination_reasons(self, callback):
         callback.locals = {"infos": [{"termination_reason": "fallen"}, {"termination_reason": "fallen"}]}

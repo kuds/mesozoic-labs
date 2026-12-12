@@ -58,6 +58,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .constants import CONTACT_THRESHOLD_N
+from .events import down_mask
+from .stance_track import LEFT_LABELS
 
 if TYPE_CHECKING:
     from .morphology import Morphology
@@ -65,7 +67,7 @@ if TYPE_CHECKING:
 
 NAN = float("nan")
 
-#: The balance keys every box-soled model records.
+#: The balance keys every model records.
 GENERIC_BALANCE_KEYS: tuple[str, ...] = (
     "com_fore_aft_mean_m",
     "root_pitch_mean_deg",
@@ -96,9 +98,20 @@ BALANCE_SCALAR_KEYS: tuple[str, ...] = (
     *TIP_BALANCE_KEYS,
 )
 #: The whole-animal force keys.
-FORCE_KEYS: tuple[str, ...] = ("actuator_force_frac_max", "actuator_force_limited_fraction", "shear_over_normal")
+FORCE_KEYS: tuple[str, ...] = (
+    "actuator_force_frac_max",
+    "actuator_force_limited_fraction",
+    "shear_over_normal",
+    "floor_load_imbalance",
+)
 #: The per-foot force fields, as suffixes of ``<label>_`` (the moment arm on a declared ankle only).
-FOOT_FORCE_FIELDS: tuple[str, ...] = ("shear_over_normal", "cone_use_mean", "cone_use_max")
+FOOT_FORCE_FIELDS: tuple[str, ...] = (
+    "shear_over_normal",
+    "cone_use_mean",
+    "cone_use_max",
+    "floor_load_share",
+    "floor_duty",
+)
 ANKLE_FORCE_FIELD = "ankle_moment_arm_m"
 #: The prefix of the achieved leg-offset keys (``leg_q_<l>_minus_<r>_<joint>_deg``, ``leg_q_<l>_<r>_mean_<joint>_deg``).
 LEG_Q_PREFIX = "leg_q_"
@@ -201,8 +214,6 @@ class BalanceLayout:
     mass_kg: float
     #: ``|model.opt.gravity[2]|``.
     gravity: float
-    #: Per foot: whether its registered sole is a box (the pad feet: the recorder runs on such a model).
-    box_soled: tuple[bool, ...]
     #: Per foot: whether it declares an ankle and a support span (``FOOT_SUPPORT``).
     spanned: tuple[bool, ...]
     #: The hinged digits' count (``Morphology.support_geom_mtp``).
@@ -236,7 +247,6 @@ class BalanceLayout:
                 raise ValueError(f"_reset_keyframe_id {keyframe} is not one of the model's {model.nkey} keyframes")
             mujoco.mj_resetDataKeyframe(model, scratch, keyframe)
         mujoco.mj_kinematics(model, scratch)
-        box = int(mujoco.mjtGeom.mjGEOM_BOX)
         feet = morphology.feet
         root_left = np.array(scratch.xmat[morphology.root_body].reshape(3, 3)[:, 1], dtype=np.float64)
         root_left[2] = 0.0
@@ -272,7 +282,6 @@ class BalanceLayout:
             labels=tuple(foot.label for foot in feet),
             mass_kg=float(morphology.body_weight_n) / abs(float(model.opt.gravity[2])),
             gravity=abs(float(model.opt.gravity[2])),
-            box_soled=tuple(foot.sole_geom >= 0 and foot.sole_type == box for foot in feet),
             spanned=tuple(
                 foot.ankle_joint >= 0 and math.isfinite(foot.heel_line_m) and math.isfinite(foot.toe_line_m)
                 for foot in feet
@@ -285,8 +294,8 @@ class BalanceLayout:
         )
 
     def is_empty(self) -> bool:
-        """No foot has a box sole: the model attaches no recorder, so nothing is recorded."""
-        return not any(self.box_soled)
+        """Only a model without feet lacks generic balance and force measurements."""
+        return not self.labels
 
     def balance_keys(self) -> tuple[str, ...]:
         """The balance keys this model has (:data:`GENERIC_BALANCE_KEYS`, the leg offsets, span and tip keys)."""
@@ -553,6 +562,11 @@ def episode_force_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, set
       ``actuator_force_limited_fraction`` -- the window fraction of steps on
       which some limited actuator is at :data:`FORCE_LIMIT_FRACTION` of its
       limit or more;
+    * each limb's share of summed floor load and fraction of steps down,
+      using the same substep readings and down mask as the stance gate.
+      ``floor_load_imbalance`` is the absolute difference between summed
+      left and right shares. With no load the shares and imbalance are
+      undefined, while a measured duty of zero remains zero.
     * per foot, over the window steps whose floor force on the limb is above
       ``CONTACT_THRESHOLD_N``: ``<label>_shear_over_normal``, the summed
       forward floor force over the summed normal force (+ the floor pushes
@@ -568,8 +582,8 @@ def episode_force_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, set
       carries the floor's shear times the ankle's height and the foot's own
       weight.
 
-    Under a pyramidal cone the floor forces are NaN, and so is every key
-    but the actuator ones.
+    A pyramidal cone still supplies the limb loads and duty. Shear, cone
+    use and ankle moments require the vector floor forces and remain NaN.
     """
     settle = _check_settle(settle_steps)
     out = {key: NAN for key in layout.force_keys()}
@@ -584,6 +598,22 @@ def episode_force_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, set
     )
     if not _has_balance_fields(trace):
         return out
+    # All substeps contribute to the load shares. The boundary force used
+    # for shear below can miss a short contact within a control step.
+    loads = trace.leg_floor_mean[window]
+    total = float(loads.sum())
+    if math.isfinite(total) and total > 0.0:
+        shares = loads.sum(axis=0) / total
+        left = np.array([label in LEFT_LABELS for label in layout.labels])
+        out["floor_load_imbalance"] = float(abs(shares[left].sum() - shares[~left].sum()))
+        for label, share in zip(layout.labels, shares, strict=True):
+            out[f"{label}_floor_load_share"] = float(share)
+    fractions = trace.leg_down_frac[window]
+    duties = down_mask(fractions).mean(axis=0)
+    for index, label in enumerate(layout.labels):
+        if np.isfinite(fractions[:, index]).all():
+            out[f"{label}_floor_duty"] = float(duties[index])
+
     forward, _pitch = heading_frames(trace.root_quat)
     forces = np.asarray(trace.floor_force, dtype=np.float64)[window]  # (W,F+1,3)
     heading = forward[window]

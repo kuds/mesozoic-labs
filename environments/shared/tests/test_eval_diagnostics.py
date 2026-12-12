@@ -17,6 +17,7 @@ from environments.shared.eval_diagnostics import (
     StageGatePlateauCallback,
 )
 from environments.shared.model_id import ModelId
+from environments.shared.species_names import model_ids
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -1626,6 +1627,7 @@ class TestSagittalLegDc:
 #: Every manifest model: its pad feet's whole-foot fields (a declared support span) and digit fields -- the digits'
 #: key names and whether each is hinged (FOOT_SUPPORT and the MTP rule).
 REAL_FOOT_FIELDS = {
+    ModelId("allosaurus_fragilis", "anatomical"): (False, ()),
     ModelId("tyrannosaurus_rex", "anatomical"): (True, (("toe_d2", True), ("toe_d3", True), ("toe_d4", True))),
     ModelId("compsognathus_longipes", "anatomical"): (
         False,
@@ -1644,6 +1646,7 @@ REAL_FOOT_FIELDS = {
 #: Every manifest model: its box-soled feet, whether they have digits, and its sagittal leg DC pairs (FOOT_SUPPORT
 #: and the actuated joints).
 REAL_TELEMETRY = {
+    ModelId("allosaurus_fragilis", "anatomical"): ((), False, ()),
     ModelId("tyrannosaurus_rex", "anatomical"): (("r", "l"), True, (("l", "r"),)),
     ModelId("compsognathus_longipes", "anatomical"): (("r", "l"), True, (("l", "r"),)),
     ModelId("compsognathus_longipes", "robot"): (("r", "l"), False, (("l", "r"),)),
@@ -1659,11 +1662,9 @@ REAL_TELEMETRY = {
 REAL_RAIL_FEET = {model_id: feet for model_id, (feet, _digits, _pairs) in REAL_TELEMETRY.items()}
 
 
-def _balance_keys(model_id) -> tuple[str, ...]:
-    """The model's balance and force keys (gait.balance_telemetry): only where the recorder runs (box soles)."""
-    pad_feet, _digits, pairs = REAL_TELEMETRY[model_id]
-    if not pad_feet:
-        return ()
+def _balance_keys(model_id, labels) -> tuple[str, ...]:
+    """Expected balance and force keys for all limbs, including non-box feet."""
+    _pad_feet, _digits, pairs = REAL_TELEMETRY[model_id]
     tyrannosaurus = model_id == TYRANNOSAURUS_REX
     keys = [
         "com_fore_aft_mean_m",
@@ -1686,9 +1687,10 @@ def _balance_keys(model_id) -> tuple[str, ...]:
             "xcom_toe_lead_s",
             "xcom_tip_margin_min_m",
         ]
-    keys += ["actuator_force_frac_max", "actuator_force_limited_fraction", "shear_over_normal"]
-    for foot in pad_feet:
+    keys += ["actuator_force_frac_max", "actuator_force_limited_fraction", "shear_over_normal", "floor_load_imbalance"]
+    for foot in labels:
         keys += [f"{foot}_shear_over_normal", f"{foot}_cone_use_mean", f"{foot}_cone_use_max"]
+        keys += [f"{foot}_floor_load_share", f"{foot}_floor_duty"]
         keys += [f"{foot}_ankle_moment_arm_m"] if tyrannosaurus else []
     return tuple(keys)
 
@@ -1710,7 +1712,7 @@ def _real_evaluation(
 
     Seeded: an unseeded reset draws a new spawn on every run, and some spawns fall before the settle window ends
     (the T. rex statue on reset seed 4 at step 178; the held left ankle on seeds 4 and 9), which leaves no
-    post-settle step to measure.  Every posture these tests hold stands to the horizon from seed 0.
+    post-settle step to measure.  Allosaurus falls even at seed 0. The other statues stand through these short panels.
     """
     pytest.importorskip("stable_baselines3")
     pytest.importorskip("mujoco")
@@ -1784,7 +1786,7 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
     from environments.shared.gait.pad_telemetry import FOOT_COP_EPISODE_FIELDS, PAD_EPISODE_FIELDS
     from environments.shared.gait.stance_metrics import episode_stance_metrics
 
-    assert set(REAL_FOOT_FIELDS) == set(REAL_TELEMETRY) == set(REAL_RAIL_FEET)
+    assert set(REAL_FOOT_FIELDS) == set(REAL_TELEMETRY) == set(REAL_RAIL_FEET) == set(model_ids())
     pad_feet, has_digits, pairs = REAL_TELEMETRY[model_id]
     rail_keys = _rail_keys(model_id)
     whole_foot, digits = REAL_FOOT_FIELDS[model_id]
@@ -1804,13 +1806,15 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
     mean_keys = tuple(
         f"leg_dc_{left}_{right}_mean_{joint}_deg" for left, right in pairs for joint in ("hip_pitch", "knee", "ankle")
     )
-    balance_keys = _balance_keys(model_id)
+    assert len(traces) == 2
+    labels = traces[0].labels
+    balance_keys = _balance_keys(model_id, labels)
     assert callback.foot_pad_keys == pad_keys
     assert callback.foot_rail_keys == rail_keys
     assert callback.balance_keys == balance_keys
     assert tuple(pair.key for pair in callback.leg_dc_pairs) == leg_keys
     assert not hook_left
-    feet = tuple(f"{foot}_" for foot in pad_feet)
+    feet = tuple(f"{foot}_" for foot in labels)
     # The per-foot force keys start with a foot label too; none ends in a rail suffix (gait.balance_telemetry).
     per_foot_balance = {key for key in balance_keys if key.startswith(feet)}
     assert {key for key in data.files if key.startswith(feet)} == set(pad_keys) | set(rail_keys) | per_foot_balance
@@ -1823,10 +1827,18 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
         for foot in pad_feet:
             shares = [episodes[f"{foot}_{name}_load_share"] for name, _hinged in digits]
             np.testing.assert_allclose(np.sum(shares, axis=0), episodes[f"{foot}_digit_share"])
-    assert len(traces) == (2 if pad_feet else 0)  # a pad-less model attaches no recorder at all
-    gates = [episode_stance_metrics(trace, settle_steps=settle).max_sole_cop_fore_aft for trace in traces]
+    metrics = [episode_stance_metrics(trace, settle_steps=settle) for trace in traces]
+    gates = [entry.max_sole_cop_fore_aft for entry in metrics]
     for number, gate in enumerate(gates):
-        assert max(episodes[f"{foot}_sole_cop_fore_aft_gate"][number] for foot in pad_feet) == gate
+        if pad_feet:
+            assert max(episodes[f"{foot}_sole_cop_fore_aft_gate"][number] for foot in pad_feet) == gate
+        else:
+            assert math.isnan(gate)
+        np.testing.assert_allclose(
+            [episodes[f"{foot}_floor_load_share"][number] for foot in labels],
+            metrics[number].foot_load_share,
+            equal_nan=True,
+        )
     # A standing statue measures every field its model has.
     assert all(math.isfinite(data[key][0]) for key in pad_keys + rail_keys)
     bar = load_stage_config(model_id, "hold")["curriculum_kwargs"].get("max_sole_cop_fore_aft")
@@ -2095,21 +2107,34 @@ def test_the_plateau_warning_is_recorded_for_the_progress_report(caplog):
 def test_a_real_evaluation_records_each_models_roll_rails_and_termination_causes(model_id, tmp_path, monkeypatch):
     """Every model: each episode's worse sole is the gate's own ``max_sole_tilt_deg`` / ``max_sole_corner_lift_m``,
     the npz holds their means (and the over-bar fractions where the stage declares the bars), and the panel's
-    episodes, all cut by the time limit here, count as truncated in the npz and TensorBoard."""
+    episode outcomes agree between the callback, npz and TensorBoard."""
     from environments.shared.config import load_stage_config
     from environments.shared.gait.stance_metrics import episode_stance_metrics
 
     callback, data, traces, settle, _hook = _real_evaluation(model_id, tmp_path, monkeypatch)
-    assert callback.evaluations_termination_causes == [["truncated", "truncated"]]
-    assert data["termination_truncated"].tolist() == [2.0]
-    assert [key for key in data.files if key.startswith("termination_")] == ["termination_truncated"]
+    # The Allosaurus zero-action controller falls before the settle window ends.
+    cause = "fallen" if model_id == ModelId("allosaurus_fragilis", "anatomical") else "truncated"
+    assert callback.evaluations_termination_causes == [[cause, cause]]
+    assert data[f"termination_{cause}"].tolist() == [2.0]
+    assert [key for key in data.files if key.startswith("termination_")] == [f"termination_{cause}"]
     recorded = [call.args for call in callback.logger.record.call_args_list]
-    assert ("terminations/eval_truncated", 2.0) in recorded
+    assert (f"terminations/eval_{cause}", 2.0) in recorded
+    for key in (
+        "floor_load_imbalance",
+        *(f"{foot}_floor_duty" for foot in traces[0].labels),
+        *(f"{foot}_floor_load_share" for foot in traces[0].labels),
+    ):
+        tag = f"diagnostics/eval_{key}"
+        if cause == "truncated":
+            assert math.isfinite(data[key][0])
+            assert (tag, data[key][0]) in recorded
+        else:
+            assert math.isnan(data[key][0]) and not any(name == tag for name, _ in recorded)
     rail_keys = _rail_keys(model_id)
     curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
     rail_panel = {key for key in data.files if key.startswith(("max_sole_tilt_deg_", "max_sole_corner_lift_m_"))}
     if not rail_keys:
-        assert rail_panel == set() and traces == []
+        assert rail_panel == set() and len(traces) == 2
         return
     (episodes,) = callback.evaluations_foot_pad
     for field, metric in (("sole_tilt_deg", "max_sole_tilt_deg"), ("sole_corner_lift_m", "max_sole_corner_lift_m")):
@@ -2346,6 +2371,10 @@ class TestTheInTrainingScreen:
         ("model_id", "screened"),
         [
             (TYRANNOSAURUS_REX, True),  # hold_quality_heading/v1
+            (VELOCIRAPTOR_MONGOLIENSIS, True),
+            (ModelId("allosaurus_fragilis", "anatomical"), False),
+            (ModelId("triceratops_horridus", "anatomical"), True),
+            (ModelId("triceratops_horridus", "robot"), True),
             (ModelId("compsognathus_longipes", "anatomical"), True),  # hold_quality_heading/v1
             (ModelId("compsognathus_longipes", "robot"), False),  # hold_quality/v1
             (ModelId("dibothrosuchus_elaphros", "anatomical"), False),  # reward_and_length/v1
@@ -2866,60 +2895,40 @@ class TestTheExtensionsOnARealEvaluation:
                 assert row["neck_pitch_mean_deg"] == plain["neck_pitch_mean_deg"] != "nan"
                 assert all(row[column] == "nan" != plain[column] for column in chord)
 
-    def test_a_padless_model_has_no_force_matrix_and_no_balance_key(self, tmp_path, monkeypatch):
-        callback, data, _traces, _settle, _hook = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch)
-        assert callback.balance_keys == () and callback.evaluations_actuator_force_frac == [[]]
-        assert "actuator_force_frac_per_actuator" not in data.files
-        assert not any(key.startswith("screen_v2_") for key in data.files)  # no recorder, no screen
-        # No recorder, so no trace to read a posture from: the ledger holds the outcome columns only, and the
-        # callback names no posture column (the next test).
-        assert callback.posture_columns == () and not (
-            (tmp_path / "eval_episodes.csv").read_text().splitlines()[0].count("hip")
-        )
-
-    @pytest.mark.parametrize("model_id", [VELOCIRAPTOR_MONGOLIENSIS, BRACHIOSAURUS_ALTITHORAX], ids=str)
-    def test_a_model_whose_evaluation_runs_no_recorder_names_no_posture_column(
-        self, tmp_path, monkeypatch, caplog, model_id
-    ):
+    @pytest.mark.parametrize("model_id", [mid for mid in model_ids() if not REAL_RAIL_FEET[mid]], ids=str)
+    def test_generic_telemetry_without_box_soles(self, tmp_path, monkeypatch, model_id):
         import csv
 
-        from environments.shared.eval_diagnostics import EVAL_LEDGER_FIXED_COLUMNS
-        from environments.shared.gait.morphology import Morphology
-        from environments.shared.gait.posture_telemetry import PostureLayout
-        from environments.shared.gait.recorder import SubstepContactRecorder
-        from environments.shared.species_registry import env_class
+        callback, data, traces, settle, hook_left = _real_evaluation(model_id, tmp_path, monkeypatch)
+        assert not hook_left and not callback.foot_pad_keys and not callback.foot_rail_keys
+        with (tmp_path / "eval_episodes.csv").open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows) == len(traces) == 2
+        assert callback.body_columns and callback.posture_columns
+        assert set(callback.balance_keys + callback.body_columns + callback.posture_columns) <= rows[0].keys()
+        assert data["actuator_force_frac_per_actuator"].shape == (1, traces[0].action.shape[1])
+        assert ("screen_v2_episodes" in data.files) == (callback.screen_thresholds is not None)
+        if callback.screen_thresholds is not None:
+            assert data["screen_v2_episodes"][0] == len(traces)
+            assert all(row["screen_v2_clean"] in ("0", "1") for row in rows)
+        for row, trace in zip(rows, traces, strict=True):
+            # The Allosaurus statue falls before settling. A missing window stays unmeasured.
+            for key in (
+                "com_fore_aft_mean_m",
+                "floor_load_imbalance",
+                *(f"{foot}_floor_duty" for foot in trace.labels),
+            ):
+                assert math.isfinite(float(row[key])) == (trace.length > settle), key
+                assert key in data.files
 
-        # The body has a head or hip roll to describe: on its own, its layout names columns (8 and 12) ...
-        env = env_class(model_id)()
-        try:
-            described = PostureLayout.from_env(env, Morphology.from_env(env.unwrapped, model_id)).columns()
-        finally:
-            env.close()
-        assert any(column.endswith("_hip_roll_mean_deg") for column in described)
-        attached = []
-        attach = SubstepContactRecorder.attach
-        monkeypatch.setattr(SubstepContactRecorder, "attach", lambda self: attached.append(self) or attach(self))
-        with caplog.at_level(logging.WARNING, logger="environments.shared.eval_diagnostics"):
-            callback, data, traces, _settle, hook_left = _real_evaluation(
-                model_id, tmp_path, monkeypatch, evaluations=2
-            )
-        with open(tmp_path / "eval_episodes.csv", newline="") as handle:
-            reader = csv.DictReader(handle)
-            header, rows = list(reader.fieldnames or []), list(reader)
-        # ... but no box-soled foot means no foot key, no recorder and no trace (the maintainer's decision of
-        # 2026-10-25 17:42 UTC: the documented gap), so the callback names, keeps, writes and publishes none of
-        # them, over both evaluations, and warns of nothing (the gap is not a failure).
-        assert callback._foot_keys() == () and attached == [] and traces == [] and not hook_left
-        assert callback.posture_columns == () and callback.__dict__.get("_posture_layouts") == []
-        assert callback._episode_posture(None, 0) == {}
-        # Nor any body column (the same gap: commands, posture, energy, drift and slip need a recorded trace).
-        assert callback.body_columns == () and callback.__dict__.get("_body_layouts") == []
-        assert callback._episode_body(None, 0) == {}
-        assert header == list(EVAL_LEDGER_FIXED_COLUMNS) and len(rows) == 4
-        assert not set(described) & (set(header) | set(data.files))
-        parts = ("head_tip", "neck_pitch", "head_pitch", "hip_roll")
-        assert not any(part in key for key in (*header, *data.files) for part in parts)
-        assert "Posture telemetry" not in caplog.text
+    def test_without_extensions_a_padless_model_keeps_the_legacy_path(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(StageAwareEvalCallback, "report_extensions", False)
+        callback, data, traces, _settle, hook_left = _real_evaluation(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch)
+        assert not traces and not hook_left
+        assert not callback._foot_keys() and not callback.body_columns and not callback.posture_columns
+        assert not (tmp_path / "eval_episodes.csv").exists()
+        assert "actuator_force_frac_per_actuator" not in data.files
+        assert not any(key.startswith("screen_v2_") for key in data.files)
 
 
 class TestTheBalanceKeysReachGateProgress:
@@ -2960,7 +2969,8 @@ class TestTheBalanceKeysReachGateProgress:
         first, second = callback.evaluations_actuator_force_frac
         assert first[:2] == pytest.approx([0.2, 0.3]) and math.isnan(first[2])
         assert len(second) == 3 and all(math.isnan(value) for value in second)
-        callback.foot_pad_keys = ()  # a model whose recorder does not run
+        callback.foot_pad_keys = ()
+        callback.balance_keys = ()  # no generic or pad-specific measurements
         callback._publish_actuator_force_frac()
         assert callback.evaluations_actuator_force_frac[-1] == []
 

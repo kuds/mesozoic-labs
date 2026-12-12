@@ -1773,18 +1773,13 @@ robustness, **LOW** = cosmetic / QoL.
   actuator parked negative, and seed 60's final stands with its head tip at
   1.12 m; no gate reads head posture, so check a stance's head by hand before
   using it still (§27 of the stance record).
-  *Update (2026-11-26):* the two reward-rail hold stages roll no hold report, so
-  no report screens their per-foot load: the brachiosaurus' evaluations run no
-  recorder, and the per-foot columns of the dibothrosuchus' evaluation ledger
-  and replay `_stance.csv` reach no summary or verdict. The dibothrosuchus r3
-  quick-test handoff stood on three legs in its replay (2026-11-22), and no
-  summary said so (its checkpoint is stranded by plant note 24). Until they
-  adopt v2 (GQ-10; the six-heading certificate since D-D74, the next
-  update), give the reward-rail hold stages a report-only per-foot
-  floor-load screen (each foot's share of the window's floor load, and the
-  share of steps with a foot unloaded), which needs the four-foot
-  `derive_stance_info` of the forefeet entry below (PR-G2). (2026-11 notebook
-  review: dibothrosuchus-three-legged-stance-certified-unflagged-r3)
+  The Dibothrosuchus r3 quick-test handoff stood on three legs in its replay
+  (2026-11-22), and no summary said so. Its checkpoint is stranded by plant
+  note 24. Both reward-rail models now report per-foot floor load and duty
+  in detailed evaluation logs and training history. Inspect these readings
+  until hold certification tests each limb. The reward and length decision
+  still permits an unloaded foot.
+  (2026-11 notebook review, dibothrosuchus-three-legged-stance-certified-unflagged-r3)
   *Update (2026-11-27):* D-D74 (the maintainer's decision of 2026-11-26)
   changes the plan above in its target and sets its timing: each model still
   on v1 or a reward rail adopts `hold_quality_heading/v1`, the six-heading
@@ -2029,17 +2024,6 @@ robustness, **LOW** = cosmetic / QoL.
   non-terminating geom is the metatarsus shaft, 14.4 mm clear (then the claw
   19.5 mm and the shank 109 mm), and the height floor of 0.33 m allows a
   root drop of 0.219 m.
-
-- **LOW** — **the shared stance diagnostic reads only the forefeet on
-  quadrupeds (read from the code 2026-09-28).** `derive_stance_info`
-  (`stance_diagnostics.py:77`) takes `r_foot_contact` and `l_foot_contact`,
-  which the brachiosaurus and dibothrosuchus envs set to their front feet
-  (`brachiosaurus_altithorax/base_env.py:417-418`, `dibothrosuchus_elaphros/base_env.py:456-457`), so its
-  unsupported duty and balance ignore the hind feet, which carry 79% of the
-  certified dibothrosuchus stance's floor load
-  ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §3). No quadruped gate
-  reads it today. Plan: a four-foot `derive_stance_info`
-  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G2).
 
 <!-- The items below come from the 2026-08-28 RL pipeline gap review
      (reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md, whose appendix B records
@@ -2872,8 +2856,8 @@ robustness, **LOW** = cosmetic / QoL.
   line beside the touch one. (2026-11 notebook review:
   allosaurus-v1-report-hardcoded-statue-duty,
   compsognathus-v1-report-touch-bilateral-and-hardcoded-statue)
-- **LOW** — **the training-history report draws T. rex's actuator list,
-  exploration reference and first leg pair on every model (read from the code
+- **LOW** — **the training-history report draws T. rex's actuator list
+  and exploration reference on every model (read from the code
   2026-11-26).** In `reporting/training_history.py`, `KEY_ACTUATORS =
   ("hip_pitch", "hip_roll", "knee", "ankle", "tail_3")` (:257) chooses the
   `10_policy_std` page's first panel and the checkpoint table's std columns
@@ -2882,28 +2866,15 @@ robustness, **LOW** = cosmetic / QoL.
   neither model has a `tail_3`. The exploration page draws
   `EXPLORATION_REFERENCE_STD` 0.08 (:352), labelled "stance3 line-2 floor 0.08
   (not applied)", on every model and node (:5664-5676); stance3 is a T. rex
-  hold design, and the label does not say so. `lr_columns` keeps the first
-  left-minus-right column per joint and the first hip-roll pair (:513-523), so
-  on the dibothrosuchus, whose ledger lists the `fl_minus_fr` offsets before
-  `rl_minus_rr`, the `09_asymmetry` page plots only the front pair, with no
-  pair named in its titles (:3417-3436; the caption names "the first foot pair
-  on a quadruped" for hip roll alone), while the rear pair carries about 73%
-  of standing load (the review's measurement). Fix: derive the key actuators
-  per model from its leg actuators, plot every left/right pair (or the
-  load-bearing one) and name it, and draw the exploration reference only where
+  hold design, and the label does not say so. Fix: derive the key actuators
+  per model from its leg actuators and draw the exploration reference only where
   it was set, labelled as the T. rex's. (2026-11 notebook review:
   compsognathus-history-key-actuators-miss-toe,
-  cmp-exploration-page-trex-reference-everywhere,
-  dibothrosuchus-asymmetry-page-forelimbs-only)
-- **LOW** — **the Allosaurus runs no evaluation recorder, has no leg pairs or
-  spin keys, and its policy probe records nothing and logs a traceback on
-  every PPO node (read from the code and a state-bank build 2026-11-26).** Its
-  pads are ellipsoids
-  (`environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml:211,241`),
-  so, like the velociraptor and the brachiosaurus, it has no box sole and its
-  evaluations run no floor-truth recorder; its training-history report is then
-  mostly placeholder pages (about 14 of 20 in the review's quick-test run,
-  2026-11-22). `sagittal_leg_dc_pairs` finds no pair on it (its leg joints are
+  cmp-exploration-page-trex-reference-everywhere)
+- **LOW** — **the Allosaurus lacks leg DC and spin keys, and
+  its policy probe records nothing and logs a traceback on every PPO node
+  (read from the code and a state-bank build 2026-11-26).**
+  `sagittal_leg_dc_pairs` finds no pair on it (its leg joints are
   torque motors, and the function keeps only joints driven by a unit-gear
   hinge position servo, `eval_diagnostics.py:131-160`, :180-183), so it has no
   leg-DC columns, and its info
@@ -2923,14 +2894,12 @@ robustness, **LOW** = cosmetic / QoL.
   and not the per-update std per actuator, normalizer drift or rollout clip
   share either, which read only the parameters and the rollout buffer, so the
   training-history pages that read it are empty on every Allosaurus node.
-  Nothing names the gap: the artifact guide's recorder table leaves the
-  Allosaurus out (the artifact-guide entry under Configs, docs & website).
   Fix: write the probe's bank-free columns without a bank, and when the statue
   falls build the bank from a reference stand or the policy's own rollouts, or
   skip it with one warning line; add the Allosaurus' leg pairs and spin keys;
-  name it in the guide with the pages it cannot fill (or attach a recorder).
+  name it in the guide with the pages it cannot fill.
   (2026-11 notebook review: training-history-pages-not-model-or-role-aware,
-  telemetry-ledger-box-sole-only, policy-probe-never-builds-allosaurus)
+  policy-probe-never-builds-allosaurus)
 - **LOW** — **`provenance.json` gives every evaluation role 30 episodes,
   whatever ran, and a hold's checkpoint-selection evaluations are unpaired
   (read from the code 2026-11-26).** `initialize_result_bundle` writes one
@@ -3583,19 +3552,17 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   fu-sac-artifact-path-sac-update-to-data-ratio-misstated,
   fu-sac-artifact-path-sac-recipe-provenance-stale, and the `[sac]` half of
   brachiosaurus-stale-recipe-comments)
-- **LOW** — **the artifact guide has no table of which artifacts a node gets,
-  leaves out the Allosaurus, and misdescribes the velociraptor's head and the
-  dibothrosuchus' feet (read from the code 2026-11-26).** What a stage
+- **LOW** — **the artifact guide has no table of which artifacts a node gets
+  (read from the code 2026-11-26).** What a stage
   directory holds depends on its gate kind, role and model: the hold report
   and the heading probe or six-heading certificate come only with a hold
   gate kind (`STANCE_GATE_KINDS`, `reporting/stage_artifacts.py:238-241`), so
   the two quadrupeds' reward-rail hold stages get neither;
   `handoff_in_training.json` is written only beside a hold gate kind's
   report and the locomote stage's command report (:241, :295, :336, :677), so those two
-  hold stages and every recover stage get none; `stance_diagnostics.png` (:2291-2296)
-  and the filtered, constant-hold, release and impulse probe reports
-  (`stance_gate_probe_*`) come only on the T. rex hold, the one model the
-  figure draws (`visualization.py:33-35`) and the one hold TOML that enables
+  hold stages and every recover stage get none. The filtered, constant-hold,
+  release and impulse probe reports (`stance_gate_probe_*`) come only on
+  the T. rex hold, the one hold TOML that enables
   those probes (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172-1262`);
   the per-frame `_stance.csv` and the extra camera views come only on hold
   and recover (:2451-2452); the locomote stage gets the command report, its panel CSV,
@@ -3604,45 +3571,11 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   a statue that stands past step 199, so it is empty under SAC and on every
   Allosaurus node.
   [TRAINING_ARTIFACT_PRESENTATION.md](TRAINING_ARTIFACT_PRESENTATION.md)
-  documents each file but has no table of node against file, and:
-  - it names the Allosaurus once, in the rollout-balance paragraph (:939-947),
-    which still says its locomote stage ends on `course_complete`: under the committed
-    live command it does not
-    (`environments/allosaurus_fragilis/base_env.py:191-192,219-235`), and the
-    `DiagnosticsCallback` docstring repeats it
-    (`environments/shared/diagnostics.py:97-100`). Its model lists stop at
-    six: the sagittal-pair keys "exist on all six" (:315-316), though the
-    Allosaurus' torque motors are not the "unit-gear hinge position servos"
-    that sentence requires (:313-314); the recorder table and the paragraph
-    after it (:755-771) cover the other six models; and the probe paragraph
-    says a scalar reads NaN when none of its rows remain (:994-1000), not that
-    the whole file stays empty, as it does on the Allosaurus (the Allosaurus
-    entry under Infrastructure);
-  - the paragraph after the recorder table (:762-766) says the velociraptor
-    has "no head-tip site, no neck hinge"; since physics r5 its MJCF has a
-    `head_tip` site
-    (`environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml:181`)
-    and `neck_pitch` and `neck_yaw` hinges (:164-165), so its posture columns
-    are missing only because it has no box pad and so runs no recorder, the
-    gap D-D46 kept, and a recorder would now fill them;
-  - the pad paragraphs say no dibothrosuchus foot declares digits (:126-129)
-    and that the digit share exists only on the T. rex and the anatomical
-    Compsognathus (:268-269), but the dibothrosuchus' `FOOT_SUPPORT` lists
-    four digit pads per foot beside the sole
-    (`environments/dibothrosuchus_elaphros/anatomical/env.py:24-28`), so every
-    foot records `<label>_digit_share`;
-  - the stage-end report is "the nineteen pages" (:1678), and
-    `training_history.page_names()` lists 20.
-
-  Fix: a table of expected artifacts by gate kind, model and role, with the
-  Allosaurus where its set differs (the per-node `artifact_status.json` of the
-  artifacts entry under Training / RL is the same list checked in code);
-  correct the passages above and the docstring; and put the velociraptor's
-  recorder gap back to the maintainer now that its stated reason has gone.
-  (2026-11 notebook review: artifact-coverage-matrix-uneven,
-  allosaurus-missing-from-artifact-docs,
-  velociraptor-recorder-gap-premise-stale,
-  dibothrosuchus-artifact-doc-digit-share-stale)
+  documents the files individually. Add a table of expected artifacts by
+  gate kind, model and role. Identify empty probe files separately from
+  missing files. The proposed per-node `artifact_status.json` under
+  Training / RL could check the same list in code.
+  (2026-11 notebook review, artifact-coverage-matrix-uneven)
 - **LOW** — **`results/README.md` and the Drive summary's strict-promotion
   cell describe publication differently from the code (read from the code
   2026-11-26).** The README says the exporter writes one `summary.json` "after

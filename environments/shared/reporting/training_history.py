@@ -18,13 +18,15 @@ the training step, for one run or overlaid for several:
   ``max_sole_corner_lift_m``) and, per rail the stage declares a bar for, the
   count and fraction of full-horizon episodes over it
   (``<rail>_over_bar``, ``<rail>_over_bar_fraction``);
+- each foot's floor load share and duty, and the absolute difference
+  between the left and right sides' total shares;
 - per foot, the signed whole-foot and pad (sole) centres of pressure
   fore-aft, the digit share, the toe moment margin, the shear and the
   friction-cone use, and the count of full-horizon episodes with either
   foot's window-mean CoP outside the reward band's edges;
 - the whole-body balance (``com_fore_aft_mean_m``, ``root_pitch_mean_deg``,
   the XcoM's toe and heel margin minima) and ``actuator_force_frac_max``;
-- the achieved left-minus-right hip pitch, knee and ankle offsets
+- each leg pair's achieved left-minus-right hip pitch, knee and ankle offsets
   (``leg_q_<left>_minus_<right>_<joint>_deg``) and the hip roll's, each
   episode's left leg's ``<left>_hip_roll_mean_deg`` minus its right's
   (both + abduction, so a mirror-symmetric posture reads 0);
@@ -188,8 +190,11 @@ ROLLOUT_SHARE_LEVEL = 0.01
 #: At most this many (actuator, bound) series are named per panel, the highest peak first.
 ROLLOUT_NAMED_SERIES = 6
 
+#: Floor contact is available independently of the pad and centre-of-pressure columns.
+FLOOR_SUFFIXES: tuple[str, ...] = ("floor_load_share", "floor_duty")
 #: Per-foot columns of ``eval_episodes.csv`` (``<foot>_<suffix>``) reduced per evaluation.
 FOOT_SUFFIXES: tuple[str, ...] = (
+    *FLOOR_SUFFIXES,
     "foot_cop_fore_aft",
     "sole_cop_fore_aft",
     "digit_share",
@@ -210,6 +215,7 @@ RAIL_COLUMNS: tuple[str, ...] = (
 #: Whole-body columns reduced per evaluation.
 BODY_COLUMNS: tuple[str, ...] = (
     *RAIL_COLUMNS,
+    "floor_load_imbalance",
     "com_fore_aft_mean_m",
     "root_pitch_mean_deg",
     "xcom_toe_margin_min_m",
@@ -224,7 +230,7 @@ LR_JOINTS: tuple[str, ...] = ("hip_pitch", "knee", "ankle")
 _LR_COLUMN = re.compile(
     r"^leg_q_(?P<left>[A-Za-z0-9]+)_minus_(?P<right>[A-Za-z0-9]+)_(?P<joint>hip_pitch|knee|ankle)_deg$"
 )
-_FOOT_COLUMN = re.compile(r"^(?P<foot>[A-Za-z0-9]+)_(?:foot|sole)_cop_fore_aft$")
+_FOOT_COLUMN = re.compile(r"^(?P<foot>[A-Za-z0-9]+)_(?:(?:foot|sole)_cop_fore_aft|floor_load_share|floor_duty)$")
 #: The head posture columns reduced per evaluation (``gait.posture_telemetry``: ledger-only, written last).
 POSTURE_COLUMNS: tuple[str, ...] = HEAD_POSTURE_COLUMNS
 #: A foot's hip roll columns: ``<foot>_<field>`` for each of these.
@@ -259,8 +265,7 @@ NOT_RECORDED: tuple[str, ...] = (
     "head_tip_height_mean_m, head_tip_height_min_m, neck_pitch_mean_deg, head_pitch_mean_deg) only in ledgers "
     "written since those columns were added; an older run's are absent series. The left-minus-right hip roll is "
     "each episode's left leg's mean minus its right leg's, both + abduction. A model without a head-tip site or a "
-    "neck or head pitch hinge reads nan there, and a model without a box-soled foot records none (its evaluation "
-    "runs no recorder). No gate reads them.",
+    "neck or head pitch hinge reads nan there. No gate reads them.",
     "The evaluation episodes are the deterministic policy's, at yaw 0 on the evaluation env's own resets. The "
     "judge's perturbation panels (its joint-noise falls, K3) and its verdicts are not in these files: the outcomes "
     "page draws K3's inputs only from the judge files a caller names (--judged; the stance3, stance4, stance5 and "
@@ -476,24 +481,20 @@ def _stats(values: Sequence[float]) -> dict[str, float]:
     }
 
 
+def _ordered_feet(header: Sequence[str], pattern: re.Pattern[str]) -> list[str]:
+    """Use the same right-left and front-rear order even if a ledger reorders the columns."""
+    feet = {match["foot"] for column in header if (match := pattern.match(column))} - {"max", "min"}
+    return [foot for foot in _SIDE_NAMES if foot in feet] + sorted(feet.difference(_SIDE_NAMES))
+
+
 def foot_labels(header: Sequence[str]) -> list[str]:
-    """The foot labels the header measures a centre of pressure for, in header order (``["r", "l"]`` on the T. rex)."""
-    feet: list[str] = []
-    for column in header:
-        match = _FOOT_COLUMN.match(column)
-        if match is not None and match.group("foot") != "max" and match.group("foot") not in feet:
-            feet.append(match.group("foot"))
-    return feet
+    """Feet with a centre of pressure or floor readings."""
+    return _ordered_feet(header, _FOOT_COLUMN)
 
 
 def hip_roll_labels(header: Sequence[str]) -> list[str]:
-    """The foot labels the header records a hip roll for (``<foot>_hip_roll_mean_deg``), in header order."""
-    feet: list[str] = []
-    for column in header:
-        match = _HIP_ROLL_COLUMN.match(column)
-        if match is not None and match.group("foot") not in feet:
-            feet.append(match.group("foot"))
-    return feet
+    """The foot labels the header records a hip roll for (``<foot>_hip_roll_mean_deg``)."""
+    return _ordered_feet(header, _HIP_ROLL_COLUMN)
 
 
 def hip_roll_pairs(labels: Sequence[str]) -> list[tuple[str, str]]:
@@ -508,17 +509,36 @@ def hip_roll_lr_column(left: str, right: str) -> str:
     return f"hip_roll_{left}_minus_{right}_deg"
 
 
+def _lr_prefix(left: str, right: str) -> str:
+    """Preserve a biped's bare joint keys. Each other pair names both sides even in a partial ledger."""
+    return "" if (left, right) == ("l", "r") else f"{left}_minus_{right}_"
+
+
+def _lr_prefixes(keys: Iterable[str]) -> list[str]:
+    """Distinct pair prefixes in display order, with one set of empty panels for a ledger without offsets."""
+    return sorted({key.removesuffix(joint) for key in keys for joint in LR_PAGE_JOINTS if key.endswith(joint)}) or [""]
+
+
+def _lr_label(prefix: str) -> str:
+    return {"fl_minus_fr_": "Front ", "rl_minus_rr_": "Rear "}.get(prefix, prefix.replace("_", " "))
+
+
 def lr_columns(header: Sequence[str]) -> dict[str, str]:
-    """``{joint: column}`` of the left-minus-right offsets the header holds, hip roll's derived (the first pair)."""
+    """All left-minus-right offsets in pair and joint order, including each pair's derived hip roll."""
     found: dict[str, str] = {}
     for column in header:
         match = _LR_COLUMN.match(column)
-        if match is not None and match.group("joint") not in found:
-            found[match.group("joint")] = column
-    pairs = hip_roll_pairs(hip_roll_labels(header))
-    if pairs:
-        found["hip_roll"] = hip_roll_lr_column(*pairs[0])
-    return {joint: found[joint] for joint in LR_PAGE_JOINTS if joint in found}
+        if match is not None:
+            prefix = _lr_prefix(match["left"], match["right"])
+            found[prefix + match["joint"]] = column
+    for left, right in hip_roll_pairs(hip_roll_labels(header)):
+        found[_lr_prefix(left, right) + "hip_roll"] = hip_roll_lr_column(left, right)
+    return {
+        prefix + joint: found[prefix + joint]
+        for prefix in _lr_prefixes(found)
+        for joint in LR_PAGE_JOINTS
+        if prefix + joint in found
+    }
 
 
 def reduced_columns(header: Sequence[str]) -> list[str]:
@@ -530,7 +550,7 @@ def reduced_columns(header: Sequence[str]) -> list[str]:
     present = set(header)
     columns = [f"{foot}_{suffix}" for foot in foot_labels(header) for suffix in FOOT_SUFFIXES]
     columns += list(BODY_COLUMNS) + list(SATURATION_COLUMNS)
-    columns += [column for joint, column in lr_columns(header).items() if joint != "hip_roll"]
+    columns += [column for column in lr_columns(header).values() if _LR_COLUMN.match(column)]
     columns += list(POSTURE_COLUMNS)
     columns += [f"{foot}_{suffix}" for foot in hip_roll_labels(header) for suffix in HIP_ROLL_SUFFIXES]
     columns += [column for column in body_columns(header) if column not in columns]
@@ -1796,7 +1816,10 @@ def set_band_edges(run: RunHistory, edges: Mapping[str, float], source: str) -> 
     run.band_edges = {name: float(value) for name, value in edges.items() if math.isfinite(value)}
     run.band_edges_source = source if run.band_edges else None
     if run.band_edges and run.fh_rows:
-        run.evaluations.update(band_counts(run.fh_rows, run.feet, run.band_edges))
+        counts = band_counts(run.fh_rows, run.feet, run.band_edges)
+        for key, suffix, *_ in BAND_COUNTS:
+            if key in counts and any(run.column(f"{foot}_{suffix}") is not None for foot in run.feet):
+                run.evaluations[key] = counts[key]
 
 
 def reference_band(runs: Sequence[RunHistory]) -> dict[str, float] | None:
@@ -1897,15 +1920,17 @@ def load_run_history(
             for column in expected_columns(run.feet or run.hip_roll_feet or ["r", "l"])
             if column not in header
         ]
-        run.absent += [
-            f"{EVAL_EPISODES_FILENAME}: left-minus-right {joint} (leg_q_*_minus_*_{joint}_deg)"
-            for joint in LR_JOINTS
-            if joint not in run.lr
-        ]
-        if "hip_roll" not in run.lr:
-            run.absent.append(
-                f"{EVAL_EPISODES_FILENAME}: left-minus-right hip roll (no <left>/<right>_hip_roll_mean_deg)"
-            )
+        for prefix in _lr_prefixes(run.lr):
+            run.absent += [
+                f"{EVAL_EPISODES_FILENAME}: {_lr_label(prefix)}left-minus-right {joint} (leg_q_*_minus_*_{joint}_deg)"
+                for joint in LR_JOINTS
+                if prefix + joint not in run.lr
+            ]
+            if prefix + "hip_roll" not in run.lr:
+                run.absent.append(
+                    f"{EVAL_EPISODES_FILENAME}: {_lr_label(prefix)}left-minus-right hip roll "
+                    "(no <left>/<right>_hip_roll_mean_deg)"
+                )
         run.absent += [
             f"{EVAL_EPISODES_FILENAME}: column {column} is nan on every episode ({POSTURE_UNMEASURED_REASON})"
             for column in run.posture_unmeasured
@@ -2220,7 +2245,7 @@ def gait_ledger_specs(header: Sequence[str]) -> tuple[list[dict[str, Any]], dict
 
     for column in (GAIT_YAW_COLUMN, GAIT_LATERAL_COLUMN):
         add(column, "signed", [column], *GAIT_SIGNED_COLUMNS[column])
-    offsets = [column for column in header if _LR_COLUMN.match(column)]
+    offsets = [column for column in lr_columns(header).values() if _LR_COLUMN.match(column)]
     for column in offsets:
         add(column, "signed", [column], "deg", "+ = the left joint's mean angle from home above the right's")
     if not offsets:
@@ -2871,7 +2896,9 @@ def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any
         if named is not None:
             row["flagged_actuators"] = named[index]
         for column in [
-            f"{foot}_{suffix}" for foot in run.feet for suffix in ("foot_cop_fore_aft", "sole_cop_fore_aft")
+            f"{foot}_{suffix}"
+            for foot in run.feet
+            for suffix in ("foot_cop_fore_aft", "sole_cop_fore_aft", *FLOOR_SUFFIXES)
         ]:
             values = run.column(column)
             if values is not None:
@@ -2886,17 +2913,17 @@ def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any
                 values = run.column(column, stat)
                 if values is not None:
                     row[f"{column}{suffix}"] = values[index]
-        for column in ("actuator_force_frac_max", "com_fore_aft_mean_m", *POSTURE_COLUMNS):
+        for column in ("actuator_force_frac_max", "com_fore_aft_mean_m", "floor_load_imbalance", *POSTURE_COLUMNS):
             values = run.column(column)
             if values is not None:
                 row[column] = values[index]
         lowest = run.column("head_tip_height_min_m", "min")
         if lowest is not None:
             row["head_tip_height_min_m_worst"] = lowest[index]
-        for joint, column in run.lr.items():
+        for key, column in run.lr.items():
             values = run.column(column)
             if values is not None:
-                row[f"l_minus_r_{joint}_deg"] = values[index]
+                row[f"l_minus_r_{key}_deg" if key in LR_PAGE_JOINTS else f"{key}_deg"] = values[index]
         judged = k3_point(run, step)
         if judged is not None:
             row["judge_joint_falls"] = judged["joint_falls"]
@@ -3000,6 +3027,8 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "evaluation's episodes; clean and saturated over the episodes the screen judged",
             "columns": "each per-episode column's mean, std (ddof 0), min, max and n over the evaluation's "
             "full-horizon episodes",
+            "floor_support": "Each foot's share of post-settle floor load and fraction of steps down. "
+            "Imbalance is the absolute difference between the left and right sides' total load shares.",
             "over_bar": "<rail>_over_bar: the evaluation's full-horizon episodes whose own <rail> value (the episode's "
             "maximum over the feet; for the CoP rails the window mean of |CoP| with an unloaded step counted as 1) "
             "exceeds the stage's declared bar; <rail>_over_bar_fraction: that count over the full-horizon episodes "
@@ -3091,7 +3120,7 @@ class Quantity:
     """One quantity drawn against the step.
 
     ``kind``: ``column`` (a reduced column, ``{foot}`` for each foot: the
-    feet with a centre of pressure, or with a hip roll for a hip roll key),
+    feet with a centre of pressure or floor readings, or with a hip roll for a hip roll key),
     ``series`` (a continuous evaluation series), ``count`` (a per-evaluation
     count: a line on one run's page, a strip per run on a comparison, never
     smoothed), ``training`` (the training-fall fraction per window, likewise),
@@ -3346,7 +3375,9 @@ PAGES: tuple[PageSpec, ...] = (
         "Whole-body balance",
         "XcoM margins: how far the extrapolated centre of mass is inside the declared toe and heel lines (m, + "
         "inside), each episode's window minimum. CoM: the centre of mass ahead of the feet's reference point. "
-        "Pitch: the root's forward axis above horizontal.",
+        "Pitch: the root's forward axis above horizontal. Floor load is each foot's share of the total load "
+        "after settling. Duty is the fraction of steps that foot was down. Imbalance is the absolute difference "
+        "between the total shares on the left and right.",
         (
             Quantity(
                 "xcom_toe_margin_min_m",
@@ -3362,6 +3393,9 @@ PAGES: tuple[PageSpec, ...] = (
             ),
             Quantity("com_fore_aft_mean_m", f"CoM ahead of the feet, window mean; {_FH}", "m (+ forward)"),
             Quantity("root_pitch_mean_deg", f"Root pitch, window mean; {_FH}", "degrees (+ nose up)"),
+            Quantity("{foot}_floor_load_share", f"Floor load share per foot, {_FH}", "fraction", per_foot=True),
+            Quantity("{foot}_floor_duty", f"Floor contact duty per foot, {_FH}", "fraction", per_foot=True),
+            Quantity("floor_load_imbalance", f"Left-right floor load imbalance, {_FH}", "fraction"),
         ),
     ),
     PageSpec(
@@ -3419,7 +3453,8 @@ PAGES: tuple[PageSpec, ...] = (
         "leftward axis (leg_q_<left>_minus_<right>_<joint>_deg); a mirror-symmetric posture reads 0. Hip roll: each "
         "episode's left leg's <left>_hip_roll_mean_deg minus its right leg's, both signed + abduction (the foot away "
         "from the midline), so a mirror-symmetric posture reads 0 too and + means the left leg is the more abducted "
-        "(a lean to the right, say); the first foot pair on a quadruped. Hip roll is recorded only in ledgers "
+        "(for example, a lean to the right). Quadrupeds have separate front and rear panels. "
+        "Hip roll is recorded only in ledgers "
         "written since its columns were added{posture_note}.",
         tuple(
             Quantity(
@@ -3855,7 +3890,7 @@ def _smooth(values: np.ndarray, window: int) -> np.ndarray:
 
 
 def _quantity_feet(run: RunHistory, quantity: Quantity) -> list[str]:
-    """The feet a per-foot quantity is drawn for: those with a hip roll for a hip roll key, else a CoP."""
+    """Feet with hip roll for hip roll keys, otherwise feet with floor or centre-of-pressure readings."""
     return run.hip_roll_feet if "hip_roll" in quantity.key else run.feet
 
 
@@ -5176,7 +5211,12 @@ def _panels(spec: PageSpec, context: _Context) -> list[_Panel]:
             title += f" [one cell per evaluation with {which}, coloured by the actuator most of them name]"
         elif strip:
             title += " [one cell per evaluation, never smoothed]"
-        if quantity.members and context.comparison:
+        if quantity.key.startswith("lr:"):
+            for prefix in _lr_prefixes(key for run in context.runs for key in run.lr):
+                paired = replace(quantity, key=f"lr:{prefix}{quantity.key[3:]}")
+                pair_title = _lr_label(prefix) + title[0].lower() + title[1:] if prefix else title
+                panels.append(_Panel(paired, None, pair_title, quantity.unit, height))
+        elif quantity.members and context.comparison:
             columns: list[str | None] = [*member_columns(context.runs, quantity)] or [None]
             panels += [
                 _Panel(
@@ -5254,7 +5294,7 @@ def _page_figure(spec: PageSpec, context: _Context, *, title: str, dpi: int, wid
                 else f"{POLICY_PROBE_FILENAME} {quantity.key}_*"
                 if quantity.kind == "rollout"
                 else "the left and right <foot>_hip_roll_mean_deg"
-                if quantity.key == "lr:hip_roll"
+                if quantity.key.startswith("lr:") and quantity.key.endswith("hip_roll")
                 else panel.member or quantity.key.replace("{foot}", panel.foot or "<foot>")
             )
             _absent(
@@ -6857,10 +6897,20 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         ]
         cols += [("flagged_actuators", "flagged by actuator", 1.0)] if "flagged_actuators" in present else []
         cols += [(key, header, scale) for key, header, scale in _TABLE_VALUES if key in present]
-        cols += [(f"{f}_foot_cop_fore_aft", f"foot CoP {f}", 1.0) for f in feet]
-        cols += [(f"{f}_sole_cop_fore_aft", f"pad CoP {f}", 1.0) for f in feet]
-        cols += [(f"l_minus_r_{j}_deg", f"L-R {j.replace('_', ' ')}", 1.0) for j in LR_PAGE_JOINTS if j != "hip_roll"]
-        cols += [("l_minus_r_hip_roll_deg", "L-R hip roll", 1.0)] if "l_minus_r_hip_roll_deg" in present else []
+        for suffix, label in (
+            ("foot_cop_fore_aft", "foot CoP"),
+            ("sole_cop_fore_aft", "pad CoP"),
+            ("floor_load_share", "load share"),
+            ("floor_duty", "floor duty"),
+        ):
+            cols += [(f"{f}_{suffix}", f"{label} {f}", 1.0) for f in feet if f"{f}_{suffix}" in present]
+        if "floor_load_imbalance" in present:
+            cols.append(("floor_load_imbalance", "load imbalance", 1.0))
+        for prefix in _lr_prefixes(run.get("left_minus_right_columns") or {}):
+            for joint in LR_PAGE_JOINTS:
+                field = f"{prefix or 'l_minus_r_'}{joint}_deg"
+                if field in present:
+                    cols.append((field, f"{_lr_label(prefix)}L-R {joint.replace('_', ' ')}", 1.0))
         cols += [("actuator_force_frac_max", "force frac", 1.0)]
         cols += [(key, header, 1.0) for key, header in _POSTURE_HEADERS if key in present]
         cols += [(key, header, 1.0) for key, header in _JUDGE_HEADERS if key in present]

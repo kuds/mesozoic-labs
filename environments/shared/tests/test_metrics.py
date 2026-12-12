@@ -146,7 +146,7 @@ class TestLocomotionMetrics:
 
         assert metrics._stance_metrics == {}
 
-    def test_quadruped_contacts_do_not_create_biped_stance_metrics(self, metrics):
+    def test_quadruped_loads_include_both_hind_feet(self, metrics):
         metrics.record_step(
             {
                 "r_foot_contact": 75.0,
@@ -157,9 +157,24 @@ class TestLocomotionMetrics:
         )
         result = metrics.compute()
 
-        assert "mean_bilateral_support_duty" not in result
+        assert result["mean_bilateral_support_duty"] == 1.0
+        assert result["mean_all_feet_support_duty"] == 1.0
         assert "mean_r_foot_load_share" not in result
-        assert "mean_foot_load_imbalance" not in result
+        assert result["mean_fr_foot_load_share"] == 0.375
+        assert result["mean_rr_foot_load_share"] == 0.25
+        assert result["mean_foot_load_imbalance"] == 0.25
+
+    def test_alternation_and_load_imbalance_are_independent(self, metrics):
+        legacy = {"contact_asymmetry": 0.5, "foot_load_imbalance": 0.1}
+        metrics.record_step(legacy)
+        metrics.record_step({"alternation_ratio": 1.0, "foot_load_imbalance": 0.3})
+        result = metrics.compute()
+        assert result["mean_alternation_ratio"] == result["mean_contact_asymmetry"] == 0.75
+        assert result["mean_foot_load_imbalance"] == pytest.approx(0.2)
+        assert "alternation_ratio" not in legacy
+        metrics.reset()
+        metrics.record_step({})
+        assert "mean_alternation_ratio" not in metrics.compute()
 
 
 class TestAggregateEpisodes:

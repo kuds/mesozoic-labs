@@ -19,9 +19,19 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from environments.shared.heading_observation import body_to_world, world_to_heading
 from environments.shared.model_id import ModelId
 
 logger = logging.getLogger(__name__)
+
+# Quadrupeds use the historical r/l channels for the forefeet. Qualify
+# every derived per-foot field with its full limb label.
+_QUADRUPED_CONTACTS = {
+    "fr": "r_foot_contact",
+    "fl": "l_foot_contact",
+    "rr": "rr_foot_contact",
+    "rl": "rl_foot_contact",
+}
 
 # Raw environment measurements and reporting-only values derived from them.
 # Reward-shaped qualities deliberately live outside this module.
@@ -41,6 +51,10 @@ STANCE_INFO_KEYS: tuple[str, ...] = (
     "head_pelvis_rel_z",
     "neck_posture_error",
     "height_error",
+    "alternation_ratio",
+    "all_feet_support_duty",
+    *(f"{limb}_foot_contact_duty" for limb in _QUADRUPED_CONTACTS),
+    *(f"{limb}_foot_load_share" for limb in _QUADRUPED_CONTACTS),
 )
 
 # Keys only a biped's reward info carries, which distinguish its foot
@@ -76,8 +90,14 @@ _LEG_JOINTS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _has_rear_contact_channels(info: Mapping[str, Any]) -> bool:
+    return "rr_foot_contact" in info or "rl_foot_contact" in info
+
+
 def has_stance_diagnostics(info: Mapping[str, Any]) -> bool:
-    """Return whether *info* carries explicit biped stance instrumentation."""
+    """Identify four-foot measurements or a biped's explicit stance instrumentation."""
+    if _has_rear_contact_channels(info):
+        return all(key in info for key in _QUADRUPED_CONTACTS.values())
     return any(key in info for key in STANCE_MARKER_KEYS)
 
 
@@ -88,47 +108,62 @@ def derive_stance_info(info: Mapping[str, Any], contact_threshold: float = 0.1) 
     the training callback or episode metrics produces conventional duty
     fractions. Existing environment-provided values remain authoritative when
     callers merge the result with ``setdefault``.
-    """
-    if "r_foot_contact" not in info or "l_foot_contact" not in info:
-        return {}
 
-    right_force = max(float(info["r_foot_contact"]), 0.0)
-    left_force = max(float(info["l_foot_contact"]), 0.0)
-    right_supported = right_force > contact_threshold
-    left_supported = left_force > contact_threshold
+    Bilateral and single support count loaded sides. On four legs, either
+    foot can support its side. Threshold each foot separately, and use the
+    total force on each side for imbalance. Incomplete four-foot readings
+    have no derived fields. These are touch diagnostics, separate from the
+    floor-contact measurements used for certification.
+    """
+    forces: dict[str, float] = {}
+    if _has_rear_contact_channels(info):
+        for limb, key in _QUADRUPED_CONTACTS.items():
+            force = _scalar(info.get(key))
+            if force is None:
+                return {}
+            forces[limb] = max(force, 0.0)
+        right_force = forces["fr"] + forces["rr"]
+        left_force = forces["fl"] + forces["rl"]
+        right_supported = max(forces["fr"], forces["rr"]) > contact_threshold
+        left_supported = max(forces["fl"], forces["rl"]) > contact_threshold
+    else:
+        if "r_foot_contact" not in info or "l_foot_contact" not in info:
+            return {}
+        right_force = max(float(info["r_foot_contact"]), 0.0)
+        left_force = max(float(info["l_foot_contact"]), 0.0)
+        right_supported = right_force > contact_threshold
+        left_supported = left_force > contact_threshold
     total_force = right_force + left_force
 
-    if right_supported or left_supported:
-        right_share = right_force / total_force if total_force > 1e-8 else 0.0
-        left_share = left_force / total_force if total_force > 1e-8 else 0.0
-        imbalance = abs(right_force - left_force) / total_force if total_force > 1e-8 else 1.0
-        balance = 1.0 - imbalance
+    # Unsupported feet score zero balance even when their residual loads
+    # happen to match (PLANT_VALIDATION §11.1).
+    measured_load = (right_supported or left_supported) and total_force > 1e-8
+    imbalance = abs(right_force - left_force) / total_force if measured_load else 1.0
+    # Retain the order of the biped fields returned in environment info.
+    if forces:
+        duties = {f"{limb}_foot_contact_duty": float(force > contact_threshold) for limb, force in forces.items()}
+        duties["all_feet_support_duty"] = float(min(forces.values()) > contact_threshold)
+        shares = {
+            f"{limb}_foot_load_share": force / total_force if measured_load else 0.0 for limb, force in forces.items()
+        }
     else:
-        # UNSUPPORTED is maximally imbalanced, not perfectly balanced.  The
-        # previous `total_force > 1e-8` branch reported imbalance 0.0 for a
-        # truly airborne pair -- i.e. PERFECT balance for an animal in the air
-        # -- and, because two touch readings essentially never sum to exactly
-        # zero, the else-branch never fired anyway (PLANT_VALIDATION §11.1).
-        # Keying on the same `> contact_threshold` test the duty metrics use
-        # makes the diagnostic agree with them: a foot at 0.001 N is now
-        # unsupported here exactly as it is in *_contact_duty, instead of
-        # counting as supported in one metric and not the other.
-        right_share = 0.0
-        left_share = 0.0
-        imbalance = 1.0
-        balance = 0.0
-
+        duties = {
+            "r_foot_contact_duty": float(right_supported),
+            "l_foot_contact_duty": float(left_supported),
+        }
+        shares = {
+            "r_foot_load_share": right_force / total_force if measured_load else 0.0,
+            "l_foot_load_share": left_force / total_force if measured_load else 0.0,
+        }
     return {
-        "r_foot_contact_duty": float(right_supported),
-        "l_foot_contact_duty": float(left_supported),
+        **duties,
         "bilateral_support_duty": float(right_supported and left_supported),
         "single_support_duty": float(right_supported != left_supported),
         "unsupported_duty": float(not right_supported and not left_supported),
-        "r_foot_load_share": float(right_share),
-        "l_foot_load_share": float(left_share),
+        **shares,
         "foot_load_imbalance": float(imbalance),
         "foot_load_asymmetry": float(imbalance),
-        "foot_load_balance": float(balance),
+        "foot_load_balance": float(1.0 - imbalance),
     }
 
 
@@ -299,11 +334,15 @@ def _capture_biped_snapshot(
     if "r" in foot_positions and "l" in foot_positions:
         right_foot = foot_positions["r"]
         left_foot = foot_positions["l"]
-        fore_aft_offset = float(right_foot[0] - left_foot[0])
+        offset = right_foot - left_foot
         support_midpoint = (right_foot + left_foot) / 2.0
-        row["stance_width"] = abs(float(right_foot[1] - left_foot[1]))
-        row["foot_fore_aft_offset"] = fore_aft_offset
-        row["foot_fore_aft_separation"] = abs(fore_aft_offset)
+        row["stance_width"] = float(np.linalg.norm(offset[:2]))
+        if pelvis_pose is not None:
+            heading = world_to_heading(body_to_world(pelvis_pose[1]))
+            forward, lateral, _ = heading @ offset
+            row["stance_lateral_width"] = abs(float(lateral))
+            row["foot_fore_aft_offset"] = float(forward)
+            row["foot_fore_aft_separation"] = abs(float(forward))
         row["support_midpoint_x"], row["support_midpoint_y"], row["support_midpoint_z"] = (
             float(value) for value in support_midpoint
         )
@@ -350,15 +389,20 @@ def capture_stance_snapshot(
     stay absent; in particular, a quadruped's front-foot pair is not treated as
     its complete support. Instrumented bipeds get the historical T. rex
     columns, without changing their simulation state, measured at *model_id*'s
-    own foot sites and leg joints (:func:`_biped_side_names`). The derived
-    ``stance_width`` (``|dy|`` of the foot sites) replaces an env's own.
+    own foot sites and leg joints (:func:`_biped_side_names`). The planar
+    ``stance_width`` includes both lateral separation and fore-aft stagger.
+    The components use the pelvis heading frame. Site coordinates stay
+    in the world frame.
     """
     row: dict[str, float] = {"step": float(step)}
     for key, value in info.items():
         scalar = _scalar(value)
         if scalar is not None:
             row[key] = scalar
-    if has_stance_diagnostics(info):
+    if _has_rear_contact_channels(info):
+        for key, value in derive_stance_info(info).items():
+            row.setdefault(key, value)
+    elif has_stance_diagnostics(info):
         row.update(_capture_biped_snapshot(env, info, step, _biped_side_names(model_id)))
 
     root_id = getattr(env, "_root_body_id", None)

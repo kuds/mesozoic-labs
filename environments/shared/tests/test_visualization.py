@@ -598,6 +598,7 @@ class TestPlotStanceDiagnostics:
             bilateral_support_duty=np.array([0.5, 0.9]),
             single_support_duty=np.array([0.5, 0.1]),
             foot_load_imbalance=np.array([0.3, 0.1]),
+            r_foot_load_share=np.array([0.65, 0.55]),
             head_tip_z=np.array([0.6, 0.7]),
             pelvis_height=np.array([0.8, 0.9]),
             drift_distance=np.array([0.2, 0.1]),
@@ -642,7 +643,30 @@ class TestPlotStanceDiagnostics:
         assert result is None
         assert not (tmp_path / "stance_diagnostics.png").exists()
 
-    def test_returns_none_for_other_species_even_with_support_fields(self, tmp_path):
+    def test_four_foot_stance_ignores_unavailable_biped_fields(self, tmp_path):
+        from environments.shared.visualization import plot_stance_diagnostics
+
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[10, 20],
+            **{f"{foot}_foot_load_share": [0.25, 0.25] for foot in ("fr", "fl", "rr", "rl")},
+            r_foot_load_share=[np.nan, np.nan],
+            alternation_ratio=[0.8, 1.0],
+            foot_load_imbalance=[0.1, 0.0],
+        )
+        fig = plot_stance_diagnostics(
+            [(1, tmp_path)],
+            {1: {"name": "Hold"}},
+            model_id=ModelId("brachiosaurus_altithorax", "anatomical"),
+            algorithm="ppo",
+            show=False,
+        )
+        panels = _panels(fig)
+        assert len(panels["Touch load share per foot"].lines) == 4
+        assert _drawn(panels["Left/right load"])
+        assert _drawn(panels["Touchdown alternation"])
+
+    def test_returns_none_for_legacy_front_pair_without_per_foot_support(self, tmp_path):
         matplotlib.use("Agg")
 
         from environments.shared.visualization import plot_stance_diagnostics
@@ -650,8 +674,8 @@ class TestPlotStanceDiagnostics:
         np.savez(
             str(tmp_path / "diagnostics.npz"),
             timesteps=np.array([50000, 100000]),
-            bilateral_support_duty=np.array([0.5, 0.9]),
-            foot_load_imbalance=np.array([0.3, 0.1]),
+            r_foot_contact=np.array([1.0, 1.0]),
+            l_foot_contact=np.array([2.0, 2.0]),
         )
         result = plot_stance_diagnostics(
             [(1, tmp_path)],
