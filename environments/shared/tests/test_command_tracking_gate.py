@@ -766,7 +766,9 @@ class TestStandCriteria:
         assert view["thresholds"] == thresholds.declared()
         assert gate_config_sha256(view) != gate_config_sha256(gate_config_view(_block(WALK_BLOCK)))
         assert classify_stand_episode(_stand(gait_metrics=tuple(self.boundary.items())), thresholds) == ()
-        for value in (outside, math.nan, math.inf, None):
+        assert classify_cruise_episode(_cruise(), thresholds) == ()
+        invalid = 1.01 if metric == "all_limb_support_fraction" else -0.01
+        for value in (outside, invalid, math.nan, math.inf, None):
             gait = dict(self.boundary)
             if value is None:
                 del gait[metric]
@@ -783,6 +785,8 @@ class TestStandCriteria:
         [
             ("max_stand_displacement_m", -0.01),
             ("max_stand_touchdown_rate", -1),
+            ("max_stand_touchdown_rate", False),
+            ("max_stand_displacement_m", math.inf),
             ("min_stand_all_limb_support_fraction", 0),
             ("min_stand_all_limb_support_fraction", 1.01),
         ],
@@ -806,6 +810,14 @@ class TestStandCriteria:
             "min_stand_all_limb_support_fraction": 3,
             "max_stand_touchdown_rate": 3,
         }
+
+    def test_zero_touchdown_cap_needs_valid_limb_measurement(self):
+        thresholds = _walk_thresholds({**WALK_BLOCK, "max_stand_touchdown_rate": 0.0})
+        gait = (("touchdown_rate", 0.0),)
+        assert classify_stand_episode(_stand(gait_metrics=(*gait, ("limbs", 2.0))), thresholds) == ()
+        for malformed in (gait, (*gait, ("limbs", 4.0))):
+            reasons = classify_stand_episode(_stand(gait_metrics=malformed), thresholds)
+            assert [reason_key(reason) for reason in reasons] == ["gait_limbs"]
 
 
 class TestWalkProfile:

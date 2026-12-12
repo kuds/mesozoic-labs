@@ -23,6 +23,12 @@ from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
 
 Predict = Callable[[np.ndarray], np.ndarray]
+PHASE_NAMES = ("walk", "stop", "restart")
+
+
+def phase_schedule(stop_s: float, restart_s: float) -> tuple[tuple[str, float], ...]:
+    """Use the report's phase names for the requests at each species' transition times."""
+    return tuple(zip(PHASE_NAMES, (0.0, stop_s, restart_s), strict=True))
 
 
 def _segments(trace: EpisodeTrace, rows: list[dict], summary: dict, bars: dict) -> list[dict]:
@@ -33,7 +39,7 @@ def _segments(trace: EpisodeTrace, rows: list[dict], summary: dict, bars: dict) 
     landings = [events.rising_edges(events.debounce(foot, debounce)) for foot in down.T]
     positions = np.vstack([trace.spawn_root_pos[:2], trace.root_pos[:, :2]])
     segments = []
-    for name, event in zip(("walk", "stop", "restart"), summary["events"], strict=True):
+    for name, event in zip(PHASE_NAMES, summary["events"], strict=True):
         begin = round(event["start_time_s"] / dt)
         start = begin + round(SETTLE_BASE_S / dt)
         end = begin + event["observed_steps"]

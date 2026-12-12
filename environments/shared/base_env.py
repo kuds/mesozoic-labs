@@ -1569,6 +1569,19 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             obs = self._noisy_observation(obs)
         return obs
 
+    def _progress_quality(
+        self, state: DirectionCommandState, metrics: dict[str, Any], means: np.ndarray | None
+    ) -> float:
+        """Optional moving credit. Species may specialize the error while sharing the tracking budget."""
+        assert self._progress_speeds is not None
+        # Average signed velocity *before* scoring. A sideways sway or
+        # back-and-forth motion should earn no net progress. Unlike the
+        # tracking window this history starts afresh on every event.
+        direction = (math.cos(state.desired_heading), math.sin(state.desired_heading))
+        self._progress_speeds.append(float(np.dot(self.data.qvel[:2], direction)))
+        speed = sum(self._progress_speeds) / len(self._progress_speeds)
+        return max(0.0, 1.0 - abs(speed - state.desired_speed) / state.desired_speed)
+
     def _reward_with_command_tracking(self, action: np.ndarray) -> tuple[float, dict[str, Any]]:
         """The species reward and, while a command is live, its tracking term, metrics and dwell.
 
@@ -1623,6 +1636,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             state, self.data.qvel[:2], yaw_rate, current_heading=heading, **self.tracking_tolerances
         )
         command_info = state.as_info()
+        means = None
         if self._tracking_window is not None:
             means = self._tracking_window.push(tracking_window_sample({**command_info, **metrics}))
             metrics = windowed_tracking_metrics(metrics, means, **self.tracking_tolerances)
@@ -1639,13 +1653,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         reward += self.tracking_weight * tracking
         info["reward_tracking"] = self.tracking_weight * tracking
         if self._progress_speeds is not None and state.desired_speed > 0.0:
-            # Average signed velocity *before* scoring. A sideways sway or
-            # back-and-forth motion should earn no net progress. Unlike the
-            # tracking window this history starts afresh on every event.
-            direction = (math.cos(state.desired_heading), math.sin(state.desired_heading))
-            self._progress_speeds.append(float(np.dot(self.data.qvel[:2], direction)))
-            speed = sum(self._progress_speeds) / len(self._progress_speeds)
-            quality = max(0.0, 1.0 - abs(speed - state.desired_speed) / state.desired_speed)
+            quality = self._progress_quality(state, metrics, means)
             delta = self.tracking_progress_fraction * (self.tracking_weight * quality - info["reward_tracking"])
             info["tracking_progress_quality"] = quality
             info["reward_tracking"] += delta

@@ -47,6 +47,7 @@ import numpy as np
 
 from ..model_id import ModelId
 from . import sb3_compat
+from .command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 from .sb3_compat import BaseCallback
 
 logger = logging.getLogger(__name__)
@@ -519,7 +520,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             latest["full_horizon_fraction"] = _number(row.get("full_horizon_fraction"))
             # Current values and firing alerts stay visible even after older
             # warnings fall out of the progress report's short history.
-            for family in ("cruise", "stand"):
+            for family in (CRUISE_FAMILY, STAND_FAMILY):
                 if f"{family}_episodes" in row:
                     latest[family] = {
                         key.removeprefix(f"{family}_"): _number(value)
@@ -546,6 +547,10 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
                 "full_horizon_fraction",
                 *(f"{rail}_{stat}" for rail, _f, _x in _POSTURE_RAILS for stat in ("mean", "over_bar_fraction")),
                 *_SCREEN_HISTORY_KEYS,
+                "cruise_tracking_fraction",
+                "cruise_tracking_fraction_after_settle",
+                "cruise_tracking_lcb",
+                "cruise_survival_lcb",
             )
             if key in latest_row
         ]

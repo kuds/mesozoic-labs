@@ -18,7 +18,7 @@ from environments.shared.policy_loading import load_sb3_checkpoint
 from environments.shared.scripts import walk_stop_walk as diagnostic
 
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
-PHASES = (("walk", 0.0), ("stop", 6.15), ("restart", 10.15))
+PHASES = diagnostic.phase_schedule(stop_s=6.15, restart_s=10.15)
 
 
 def _controller(env, walking):

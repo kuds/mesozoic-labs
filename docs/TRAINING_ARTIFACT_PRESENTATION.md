@@ -242,8 +242,22 @@ The first alert in a streak appears in the training log and
 `diagnostics/eval_<key>` in TensorBoard. The pooled automatic stopping
 rule and checkpoint rankings remain unchanged.
 
+On the walk profile, the deterministic cruise episodes also have their own
+screen. It reuses the gate's post-settle timing and tolerances. A tracking
+LCB below `min_cruise_success_lcb` rules out enough complete successes on
+these episodes even before checking gait, acquisition and speed ratio.
+Once there are at least `min_cruise_episodes`, the callback warns on a
+downward crossing of that bar or `min_cruise_survival_lcb`, and once for
+a series that starts below a bar for the first measured plateau window
+(default five evaluations). Earlier unmeasured rows on resume do not
+count. The warnings go to `progress.json`. The screen never stops training
+or certifies the policy.
+
 | Keys | Meaning |
 |---|---|
+| `cruise_episodes`, `cruise_survivors`, `cruise_survival_lcb` | Cruise trials, time-limit finishes and the one-sided 95% lower bound on their fraction |
+| `cruise_tracking_measured`, `cruise_tracking_fraction_after_settle` | Episodes with post-settle samples and the mean of those episodes' fractions in tolerance |
+| `cruise_tracking_lcb` | One-sided 95% lower bound on the proportion meeting `min_cruise_tracking_fraction` among all cruise trials. Early falls with no samples count against it |
 | `timesteps` | The training step of each evaluation |
 | `full_horizon_fraction`, `duty_episodes`, `unsupported_duty`, `unsupported_duty_ucb`, `bilateral_support_duty`, `mean_reward` | The hold panel's gate quantities, as `curriculum/stance_gate.py` reduces them |
 | `action_dc_rms`, `action_ac_rms`, `action_delta`, `action_jerk`, `action_freq_hz`; `action_dc_per_actuator`, `action_ac_rms_per_actuator` | The deterministic action's static offset from the home control and its tremor, over the post-settle window, as scalars and as (evaluations, actuators) matrices |

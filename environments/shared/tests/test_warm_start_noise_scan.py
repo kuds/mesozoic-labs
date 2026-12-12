@@ -245,6 +245,8 @@ def test_default_scan_cli_uses_calibration_seeds_and_can_replay_the_historical_p
     assert seeds == tuple(range(3042, 3082))
     note = scan._protocol_note(seeds=seeds, streams=3, horizon=1000, episode_steps=1000)
     assert note == "the full panel with custom reset seeds 3042-3081"
+    extended = scan._protocol_note(seeds=seeds, streams=4, horizon=1000, episode_steps=1000)
+    assert extended and "a custom panel" in extended and "3042-3081" in extended
 
 
 @pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
@@ -258,10 +260,13 @@ def test_default_noise_scan_is_independent_of_selection_and_certification(model_
     command = config["env_kwargs"]["command_config"]
     thresholds = thresholds_from_curriculum(config["curriculum_kwargs"])
     calibration = set(scan.DEFAULT_SEEDS)
+    reserved = calibration.copy()
     for start in (HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START, 7042):
         # Hold uses contiguous seeds. Locomote can scan past the block to fill both command families.
-        assert calibration.isdisjoint(range(start, start + 40))
-        assert calibration.isdisjoint(plan_command_panel(thresholds, command, seed_start=start).seeds)
+        draws = set(range(start, start + 40))
+        draws.update(plan_command_panel(thresholds, command, seed_start=start).seeds)
+        assert reserved.isdisjoint(draws)
+        reserved.update(draws)
     assert {reset_command_family(command, seed) for seed in calibration} == {"stand", "cruise"}
 
 

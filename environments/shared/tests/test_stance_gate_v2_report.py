@@ -525,10 +525,10 @@ class TestThePadCentreOfPressure:
         # The whole foot is measured on every episode and reported, never gated: no stage declares its key.
         assert all(math.isfinite(row["max_foot_cop_fore_aft"]) for row in report["episode_evidence"])
         assert "foot CoP fore-aft (|.| / half-span)" in text
-        # The T. rex declares the hop-or-fall rail without the window pair: the rail's line names the hop keys it
-        # declares, and the pair is a report-only reading.
-        assert "episodes end early or fail support, touchdowns, drift or saturation)" in text
-        assert "window peak floor force (BW)" in text
+        # The T. rex counts post-settle flight toward the rail. The window peak remains report-only.
+        assert "episodes end early or fail support, touchdowns, drift, saturation or window airborne substeps)" in text
+        assert "max_window_airborne_substeps" in text
+        assert "window peak floor force (BW)" in text and "max_window_peak_floor_force_bw" not in text
         # The judge re-derives the FAIL from the rows: the bound fails, nothing is refused.
         passed, reasons = evaluate_stage_gate(
             curriculum, {}, stage=1, stance_report=_written(tmp_path), stage_dir=tmp_path

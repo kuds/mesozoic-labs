@@ -1723,7 +1723,9 @@ robustness, **LOW** = cosmetic / QoL.
   declared on the compsognathus hold, refuse all 410 such square-wave hops
   measured, so that gap is narrowed there, not closed: a softer two-foot
   bounce, a one-foot flutter and a fast weight shuttle still certify (the next
-  entry; the T-Rex and velociraptor blocks do not declare the pair). The other
+  entry). The [T. rex Hold tests](investigations/trex_rl/hold.md) now catch post-settle flight
+  with the airborne criterion alone. A supported step can land above the settle peak limit.
+  Velociraptor declares neither window criterion. The other
   four hold stages still certify under v1 (the Compsognathus robot, and the
   Allosaurus, added 2026-11-21, whose statue falls in every episode) or their
   reward rail (the dibothrosuchus and the brachiosaurus,

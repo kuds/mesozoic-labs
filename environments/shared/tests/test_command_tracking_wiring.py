@@ -1023,6 +1023,46 @@ class TestEvidence:
         (stage_dir / COMMAND_TRACKING_REPORT_JSON).unlink()
         self._validate(stage_dir)
 
+    def test_old_stands_replay_under_their_recorded_gate_and_new_bars_recheck_the_same_rows(self, tmp_path):
+        strict = {
+            **WALK_CURRICULUM,
+            "max_stand_displacement_m": 0.05,
+            "min_stand_all_limb_support_fraction": 0.9,
+            "max_stand_touchdown_rate": 0.2,
+        }
+        metrics = (
+            ("limbs", 2.0),
+            ("window_displacement_m", 0.08),
+            ("all_limb_support_fraction", 0.7),
+            ("touchdown_rate", 0.5),
+        )
+        panel = [replace(e, gait_metrics=metrics) if e.family == STAND_FAMILY else e for e in _panel()]
+        old = _stage_dir(tmp_path / "old")
+        _choose(old)
+        report = _report(old, panel)
+        assert _judge(old, report) == (True, [])
+        write_command_tracking_report(old, report)
+        self._validate(old)
+        with pytest.raises(ResultBundleError, match="scored under gate"):
+            self._validate(old, curriculum=strict)
+
+        new = _stage_dir(tmp_path / "new", strict)
+        _choose(new, curriculum=strict)
+        replay = read_command_tracking_panel(old / COMMAND_TRACKING_PANEL_CSV)
+        judged = _report(new, list(replay.policy), curriculum=strict)
+        assert judged["measurement"] == report["measurement"]
+        assert judged["gate_sha256"] != report["gate_sha256"]
+        assert not judged["passed"] and not _judge(new, judged, strict)[0]
+        families = {entry["family"]: entry for entry in judged["result"]["families"]}
+        assert families[CRUISE_FAMILY]["n_success"] == 4
+        assert families[STAND_FAMILY]["criterion_failures"] == {key: 2 for key in strict.keys() - WALK_CURRICULUM}
+        for metric, value in metrics[1:]:
+            assert metric not in report["summary"]["families"][STAND_FAMILY]["gait"]
+            assert judged["summary"]["families"][STAND_FAMILY]["gait"][metric] == {"mean": value, "unmeasured": 0}
+        write_command_tracking_report(new, judged)
+        with pytest.raises(ResultBundleError, match="publication gate fails command_tracking/v1"):
+            self._validate(new, curriculum=strict)
+
     @pytest.mark.parametrize(
         ("overrides", "message"),
         [
