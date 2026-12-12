@@ -18,7 +18,7 @@ MODEL = ModelId("velociraptor_mongoliensis", "anatomical")
 FRACTION = 0.1
 
 
-@pytest.mark.parametrize("value", [-0.05, True, 1.0, 1.1, math.inf, math.nan])
+@pytest.mark.parametrize("value", [-0.05, True, 1.0, 1.1, math.inf, math.nan, np.array([0.1]), "0.1"])
 def test_progress_leaves_a_positive_budget_for_tracking(value):
     with pytest.raises(ValueError, match="tracking_progress_fraction"):
         build_env(MODEL, "locomote", tracking_progress_fraction=value)

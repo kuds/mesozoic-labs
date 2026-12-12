@@ -641,6 +641,7 @@ class TestPortedStanceTerms:
             ({"floor_impact_weight": float("inf")}, "floor_impact_weight"),
             ({"floor_impact_threshold_bw": 0.0}, "floor_impact_threshold_bw"),
             ({"floor_impact_settle_threshold_bw": float("nan")}, "floor_impact_settle_threshold_bw"),
+            ({"floor_impact_settle_threshold_bw": np.array([2.0])}, "floor_impact_settle_threshold_bw"),
             ({"floor_impact_settle_threshold_bw": 3.5}, "floor_impact_settle_threshold_bw"),
             ({"floor_impact_settle_threshold_bw": 0.0}, "floor_impact_settle_threshold_bw"),
             ({"floor_impact_settle_steps": 1.5}, "floor_impact_settle_steps"),

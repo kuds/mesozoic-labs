@@ -300,6 +300,10 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         self.neck_home_pose_tolerance = neck_home_pose_tolerance
         self.floor_impact_weight = floor_impact_weight
         self.floor_impact_threshold_bw = floor_impact_threshold_bw
+        if floor_impact_settle_threshold_bw is not None:
+            floor_impact_settle_threshold_bw = self._reward_scalar(
+                floor_impact_settle_threshold_bw, "floor_impact_settle_threshold_bw"
+            )
         self.floor_impact_settle_threshold_bw = floor_impact_settle_threshold_bw
         self.floor_impact_settle_steps = floor_impact_settle_steps
         self.airborne_substep_weight = airborne_substep_weight
@@ -316,9 +320,9 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             raise ValueError("floor_impact_weight must be finite and non-negative")
         if not 0.0 < self.floor_impact_threshold_bw < np.inf:
             raise ValueError("floor_impact_threshold_bw must be a positive, finite multiple of body weight")
-        if floor_impact_settle_threshold_bw is not None and (
-            isinstance(floor_impact_settle_threshold_bw, bool)
-            or not 0.0 < floor_impact_settle_threshold_bw <= floor_impact_threshold_bw
+        if (
+            floor_impact_settle_threshold_bw is not None
+            and not 0.0 < floor_impact_settle_threshold_bw <= floor_impact_threshold_bw
         ):
             raise ValueError("floor_impact_settle_threshold_bw must be positive and at most floor_impact_threshold_bw")
         if (
