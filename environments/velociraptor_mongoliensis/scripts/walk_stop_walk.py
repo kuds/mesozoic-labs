@@ -29,7 +29,7 @@ from environments.shared.scripts import walk_stop_walk as diagnostic
 from environments.velociraptor_mongoliensis.scripts.reference_walk import ReferenceWalk
 
 MODEL = ModelId("velociraptor_mongoliensis", "anatomical")
-PHASES = (("walk", 0.0), ("stop", 3.5), ("restart", 6.5))
+PHASES = diagnostic.phase_schedule(stop_s=3.5, restart_s=6.5)
 Predict = diagnostic.Predict
 
 

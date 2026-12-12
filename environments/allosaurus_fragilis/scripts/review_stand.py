@@ -18,6 +18,8 @@ from environments.allosaurus_fragilis.scripts.review_walk import MODEL, original
 from environments.shared.command_tracking_panel import CommandPanelPlan, reset_command_family
 from environments.shared.config import load_stage_config
 from environments.shared.curriculum.command_tracking_gate import (
+    STAND_FAMILY,
+    WALK_PROFILE,
     classify_stand_episode,
     thresholds_from_curriculum,
 )
@@ -83,7 +85,7 @@ class FootShifts(ReferenceWalk):
 
 def stand_seeds(command, start, size):
     """Take the first natural stand draws in this split, without changing the command stream."""
-    draws = (seed for seed in range(start, start + 1000) if reset_command_family(command, seed) == "stand")
+    draws = (seed for seed in range(start, start + 1000) if reset_command_family(command, seed) == STAND_FAMILY)
     seeds = tuple(islice(draws, size))
     if len(seeds) < size:
         raise ValueError("insufficient natural stand draws in this split")
@@ -91,7 +93,7 @@ def stand_seeds(command, start, size):
 
 
 def probe(stage, seed, case):
-    plan = CommandPanelPlan("walk", seed, (seed,), ("stand",), 1)
+    plan = CommandPanelPlan(WALK_PROFILE, seed, (seed,), (STAND_FAMILY,), 1)
 
     def controller(env):
         if case == "push":
@@ -104,7 +106,7 @@ def probe(stage, seed, case):
 
 def score(episode, thresholds):
     """Isolate the optional stand limits by judging the same trajectory twice."""
-    if episode.family != "stand":
+    if episode.family != STAND_FAMILY:
         raise ValueError("a stand episode is required")
     original = original_stand_thresholds(thresholds)
     return {
