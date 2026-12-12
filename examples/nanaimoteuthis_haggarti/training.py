@@ -8,70 +8,52 @@ import numpy as np
 
 from examples.shared.marine_task import MarinePilotEnv
 
+from .physics import AddedMass, load_swimmer
 from .strokes import STROKE_PERIOD, set_fin_controls
-from .validate import MODEL_PATH
 
 
 class FinHeadingEnv(MarinePilotEnv):
     """Swim forward from a random bearing and hold a small target bearing in still water against an unseen push.
 
-    Each episode starts at rest on a bearing drawn within ±8 degrees, and the target bearing, also within
-    ±8 degrees, is in the same fixed frame, so the turn of up to 16 degrees shows only in the observed
-    heading error. Still water has no preferred direction, so commands that ignore that error make the
-    same turn from every start; they hold the goal only from starts within the 1 degree tolerance of the
-    one they were timed for, at most an eighth of the range.
+    Both the start and target headings are drawn within ±4 degrees. The policy sees their difference.
+    In still water, a fixed sequence of commands makes the same turn from every start. With a tolerance
+    of 0.5 degrees such a sequence can cover at most one eighth of the range for a given target and push.
 
-    Partway through the episode a yaw couple about the vertical acts on the mantle for one second: up to
-    450 N m either way, starting between 4 and 8.5 s, both drawn at reset. It stands for an assumed brief
-    sideways load, such as an eddy or a bump against the arm crown (about 110-150 N acting 3-4 m behind
-    the centre of mass), and is about 1.3 times the fins' full steering moment (a constant couple of about
-    350 N m turns the gliding animal as fast as a full action, about 1.8 degrees/s). Uncorrected, it shifts
-    the bearing by 5.2-6.6 degrees per 1000 N m s, up to about 3 degrees, after a peak up to about 25% larger.
-    The observation does not include it, so commands fixed at reset to reach the goal undisturbed, even
-    ones chosen for the first error, miss the 1 degree tolerance whenever the couple shifts the bearing by
-    more than that; commands aimed off the goal hold only the couples whose shift brings them back within
-    it. When the couple lands during a hold or a small turn, the scripted feedback controller is back within
-    0.25 degrees of its undisturbed course within about 2.1-2.4 s of the onset; one that lands during a large
-    turn, with the fins already at full action, keeps it off that course for up to about 7 s, and it still
-    holds the goal. One
-    more reading after the couple is enough, though: a policy that reads the heading and yaw rate once
-    more at about 8.6 to 9 s, infers the couple and then plays commands simulated from that estimate held
-    nearly every episode tested, so the task needs feedback after the push, not continuous feedback.
+    A hidden yaw couple acts on the mantle for one second, starting between 4 and 8.5 s. Its peak
+    magnitude of 200 N m shifts the final-second mean heading of a straight stroke by about 1.2 degrees
+    at the latest onset. The evaluator pairs opposite pushes, so a controller must respond after onset
+    to succeed on both. The push ends before scoring begins, so this tests a response to a disturbance
+    without requiring continuous feedback.
 
-    The action shrinks the inside fin's pitch command, as the scripted turns do. About a third of that yaw
-    authority comes from MuJoCo's velocity-dependent added-mass force on the fins; the engine omits the
-    matching acceleration term. Holding a full action for 12 s turns this model about 20 degrees, and about
-    13 degrees once the omitted term is added. The scripted controller can turn about 19 degrees and stop
-    within the episode, so the largest turn against the strongest couple, about 19 degrees in all, sits
-    near the edge of reach.
+    The action reduces the inside fin's pitch amplitude during a prescribed forward stroke. Zero
+    action swims straight. Full steering turns about 9.9 degrees in 12 s with added mass. The largest
+    turn, 8 degrees against a push, leaves little time to stop before scoring.
     """
 
     goal_key = "target_heading_deg"
-    goal_limit = 8.0
+    goal_limit = 4.0
     start_key = "start_heading_deg"
-    start_limit = 8.0
+    start_limit = 4.0
     # Success: mean |error| and mean |yaw rate| over the final second, at least 1 m forward along the
     # starting bearing and at most 0.4 m of depth change.
-    hold_tolerance_deg = 1.0
-    still_deg_s = 0.5
-    # The yaw couple's signed size and onset, drawn after the goal and the start. It lasts one second, so the
-    # latest ends 1.5 s before the scored final second.
-    disturbance_options = (("yaw_torque_N_m", -450.0, 450.0), ("torque_onset_s", 4.0, 8.5))
+    hold_tolerance_deg = 0.5
+    still_deg_s = 0.3
+    disturbance_options = (("yaw_torque_N_m", -200.0, 200.0), ("torque_onset_s", 4.0, 8.5))
     torque_duration_s = 1.0
-    # The evaluator runs every goal and start under the strongest couple each way, both at the latest onset.
-    # Under the same actions the two leave the final-second bearing about 5.5 degrees apart, more than twice
-    # the tolerance, and nothing observed before 8.5 s tells them apart, so a policy that reads nothing after
-    # 8.5 s (in particular, one that ignores observations after reset) holds at most one of each pair: half
-    # the evaluation.
+    # Both signs of the strongest couple at the latest onset, ending 1.5 s before the scored second.
     evaluation_disturbances = (
-        {"yaw_torque_N_m": 450.0, "torque_onset_s": 8.5},
-        {"yaw_torque_N_m": -450.0, "torque_onset_s": 8.5},
+        {"yaw_torque_N_m": 200.0, "torque_onset_s": 8.5},
+        {"yaw_torque_N_m": -200.0, "torque_onset_s": 8.5},
     )
 
     def __init__(self):
-        super().__init__(mujoco.MjModel.from_xml_path(str(MODEL_PATH)), obs_size=9, decision_dt=0.20, duration=12.0)
+        super().__init__(load_swimmer(), obs_size=9, decision_dt=0.20, duration=12.0)
+        self._stepper = AddedMass(self.model)
         self._mantle = self.data.body("mantle")
         self.recent_rates: deque[float] = deque(maxlen=self.recent_errors.maxlen)
+
+    def _forward(self):
+        self._stepper.forward(self.data)
 
     def _heading(self):
         forward = self._mantle.xmat.reshape(3, 3)[:, 0]
@@ -83,7 +65,7 @@ class FinHeadingEnv(MarinePilotEnv):
         bearing = radians(self.start)
         turn = np.array([cos(bearing / 2), 0, 0, sin(bearing / 2)])
         mujoco.mju_mulQuat(self.data.qpos[3:7], turn, self.data.qpos[3:7].copy())
-        mujoco.mj_forward(self.model, self.data)
+        self._forward()
         self.origin = self._mantle.subtree_com.copy()
         self.start_axes = np.array([[cos(bearing), sin(bearing)], [-sin(bearing), cos(bearing)]])
         self.previous_forward = 0.0
@@ -114,7 +96,7 @@ class FinHeadingEnv(MarinePilotEnv):
             # The couple acts about the world vertical, on the mantle's centre of mass, only within its window.
             pushing = first <= round(self.data.time / timestep) < last
             self._mantle.xfrc_applied[5] = torque if pushing else 0.0
-            mujoco.mj_step(self.model, self.data)
+            self._stepper.step(self.data)
 
     def _measure(self):
         forward, lateral, vertical = self._displacement()
@@ -174,9 +156,6 @@ class FinHeadingEnv(MarinePilotEnv):
         )
 
     def scripted_action(self):
-        # These gains hold the 16 degree turn against the strongest couple, at any onset, within about 0.1
-        # degrees and turning under 0.3 deg/s. error / 2 - rate / 4 released the turn about 3 degrees early and
-        # closed the rest slowly: it ended that turn still turning 0.5 deg/s, and error / 6 - rate / 10 was
-        # 1.4 degrees short of a plain 16 degree turn.
-        a = 3 * self.last_info["error_deg"] - 0.75 * self.last_info["yaw_rate_deg_s"]
+        # The rate term releases the inside fin before the turn overshoots the target.
+        a = 4 * self.last_info["error_deg"] - 0.8 * self.last_info["yaw_rate_deg_s"]
         return np.array([np.clip(a, -1, 1)], dtype=np.float32)

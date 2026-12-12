@@ -48,10 +48,13 @@ def sample_swimmer(
     control: Callable[[mujoco.MjModel, mujoco.MjData], None],
     seconds: float,
     sample_hz: float = 25.0,
+    *,
+    step: Callable[[mujoco.MjData], None] | None = None,
 ) -> SwimTrace:
     """Start from qpos0 and zero velocity. Local +X is the swimmer's heading.
 
-    Controls set actuators before each physics step. The trace includes both endpoints
+    Pass a bound step function for a custom integrator such as the fin swimmer's
+    added-mass solve. Controls set actuators before each physics step. The trace includes both endpoints
     and uses post-step kinematics. Check for any contacts at physics frequency.
     """
     dt = model.opt.timestep
@@ -63,17 +66,20 @@ def sample_swimmer(
     data = mujoco.MjData(model)
     times, poses, centers, headings = [], [], [], []
     max_contacts = 0
-    for step in range(steps + 1):
-        if step % stride == 0 or step == steps:
+    for tick in range(steps + 1):
+        if tick % stride == 0 or tick == steps:
             mujoco.mj_forward(model, data)
             times.append(data.time)
             poses.append(data.qpos.copy())
             centers.append(data.subtree_com[body].copy())
             headings.append(data.xmat[body].reshape(3, 3)[:, 0].copy())
         max_contacts = max(max_contacts, data.ncon)
-        if step < steps:
+        if tick < steps:
             control(model, data)
-            mujoco.mj_step(model, data)
+            if step is None:
+                mujoco.mj_step(model, data)
+            else:
+                step(data)
     if np.any(data.warning.number) or not np.isclose(data.time, steps * dt) or not np.isfinite(poses).all():
         raise RuntimeError("Invalid or unstable swimmer rollout")
     return SwimTrace(np.array(times), np.array(poses), np.array(centers), np.array(headings), max_contacts)

@@ -3,7 +3,8 @@
 import mujoco
 import numpy as np
 
-from examples.nanaimoteuthis_haggarti.validate import MODEL_PATH, MODES, run_validation
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.nanaimoteuthis_haggarti.validate import MODES, run_validation
 from examples.shared.open_water import SwimTrace
 
 
@@ -22,7 +23,7 @@ def test_metrics_respect_starting_heading_and_the_yaw_wrap():
 
 
 def test_swimmer_uses_only_internal_fin_actuators_and_still_water():
-    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+    model = load_swimmer()
     assert model.joint("root").type == mujoco.mjtJoint.mjJNT_FREE
     assert model.opt.density == 1025 and model.opt.viscosity > 0
     np.testing.assert_array_equal(model.opt.wind, [0, 0, 0])
@@ -48,15 +49,24 @@ def test_open_water_propulsion_and_mirrored_turns(tmp_path):
         for name in MODES:
             assert len(trace[name]) == len(trace["time"])
             np.testing.assert_array_equal(trace[name][0], trace["locked"][0])
+    # The operative swimmer should sink without a stroke. Both neutral controls
+    # separately exclude unintended motion from numerical drift or dry actuation.
+    metrics = result["metrics"]
+    assert -0.18 < metrics["locked"]["vertical_m"] < -0.15
+    assert metrics["neutral_locked"]["max_com_displacement_m"] < 1e-9
+    assert metrics["fluid_off"]["max_com_displacement_m"] < 0.001
+    assert 2.10 < metrics["straight"]["forward_m"] < 2.13
     left = result["metrics"]["left"]
     right = result["metrics"]["right"]
-    np.testing.assert_allclose(left["yaw_deg"], -right["yaw_deg"], rtol=0.05, atol=1)
+    assert 9.7 < left["yaw_deg"] < 10.1
+    np.testing.assert_allclose(left["yaw_deg"], -right["yaw_deg"], atol=1e-6)
+    np.testing.assert_allclose(left["lateral_m"], -right["lateral_m"], atol=1e-6)
 
 
-def test_fluid_forces_omit_the_added_mass_acceleration_term():
-    # The README and aquatic guide state that MuJoCo 3.10 applies only the velocity-dependent half of
-    # potential-flow added mass. If an engine upgrade adds the acceleration reaction, re-baseline the swim.
-    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+def test_native_fluid_forces_still_omit_the_added_mass_acceleration_term():
+    # Guard against double-counting if a MuJoCo upgrade adds the acceleration
+    # reaction that physics.AddedMass supplies for the swimmer.
+    model = load_swimmer()
     blade = model.geom("left_blade").id
     # Lamb's added mass for broadside motion of the 0.92 x 1.24 m fin is about five times its own mass.
     heave_added_mass = model.opt.density * model.geom_fluid[blade, 8]

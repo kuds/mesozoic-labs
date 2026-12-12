@@ -1,0 +1,161 @@
+"""Water inertia and hydrostatics for the fully submerged swimmer (MuJoCo 3.10).
+
+The ellipsoid model supplies drag, lift and the velocity-dependent added-mass terms.
+It omits the reaction to acceleration. In each geom's rotating frame that reaction
+is -Lambda * d(J qvel)/dt. Projecting back to the joints gives
+
+    (M + sum J.T Lambda J) qacc = f_mujoco - sum J.T Lambda Jdot qvel.
+
+Both terms matter even in still water. Adding real mass would also change gravity,
+buoyancy and the measured centre of mass. See docs/investigations/swimmer_hold_2026_12
+for the derivation, independent checks and the original experimental implementation.
+"""
+
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+MODEL_PATH = Path(__file__).with_name("model.xml")
+NET_WEIGHT_FRACTION = 0.0005
+FIN_COEFFICIENTS = (0.5, 0.25, 0.5, 1.0, 0.0)
+# Scale the position servos by the increase in hinge inertia in water.
+GAINS = {"flap": (26800.0, 1133.0), "pitch": (5560.0, 262.0)}
+
+
+def load_swimmer() -> mujoco.MjModel:
+    """Apply the operating parameters to the neutral reference used by the archived experiments."""
+    # Add the single home pose after XML expansion. A key in the source XML
+    # is duplicated by MuJoCo's <replicate> for the arm crown.
+    spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
+    spec.add_key(name="home")
+    model = spec.compile()
+    # Coincident centres of buoyancy and mass on each link. No passive righting torque.
+    model.body_gravcomp[1:] = 1 - NET_WEIGHT_FRACTION
+    for side in ("left", "right"):
+        model.geom_fluid[model.geom(f"{side}_blade").id, 1:6] = FIN_COEFFICIENTS
+        for axis, (kp, kv) in GAINS.items():
+            actuator = model.actuator(f"{side}_{axis}_target")
+            actuator.gainprm[0] = kp
+            actuator.biasprm[1:3] = -kp, -kv
+    return model
+
+
+class AddedMass:
+    """Split-step integrator for the swimmer's ellipsoids in uniform still water.
+
+    Construct once after setting the geometry and fluid coefficients. Only topology
+    and geometry constants are cached. Pose, velocity and water density are read
+    every step, so resets, replay and dry controls need no history.
+    """
+
+    def __init__(self, model: mujoco.MjModel):
+        self.model = model
+        fluid = model.geom_fluid
+        self.geoms = np.flatnonzero((fluid[:, 0] > 0) & (model.body_mass[model.geom_bodyid] > 0))
+        bodies = model.geom_bodyid[self.geoms]
+        self.roots = model.body_rootid[bodies]
+        # MuJoCo spatial vectors are angular first. geom_fluid stores mass before inertia.
+        params = fluid[self.geoms]
+        self.weights = params[:, :1] * np.hstack((params[:, 9:12], params[:, 6:9]))
+
+        # Each geom moves only with its ancestor DOFs. Pad those short lists so
+        # all 36 Jacobians can be evaluated in one batch, without dense nv x nv work.
+        chains = []
+        for body in bodies:
+            chain: list[int] = []
+            while body:
+                start = model.body_dofadr[body]
+                chain.extend(range(start, start + model.body_dofnum[body]))
+                body = model.body_parentid[body]
+            chains.append(sorted(chain))
+        width = max(map(len, chains), default=0)
+        self.dofs = np.zeros((len(chains), width), dtype=int)
+        self.active = np.zeros_like(self.dofs, dtype=bool)
+        for g, chain in enumerate(chains):
+            self.dofs[g, : len(chain)] = chain
+            self.active[g, : len(chain)] = True
+
+        # MuJoCo 3.10 maintains CSR M and legacy qM in different orders. Each
+        # chain contributes to their lower triangles, including off-diagonal coupling.
+        rows = np.repeat(np.arange(model.nv), model.M_rownnz)
+        cols = model.M_colind
+        csr = np.full((model.nv, model.nv), -1, dtype=int)
+        csr[rows, cols] = np.arange(model.nC)
+        self.legacy_order = np.lexsort((-cols, rows))
+        valid = self.active[:, :, None] & self.active[:, None, :]
+        geom_indices, i, j = np.nonzero(np.tril(valid))
+        self.entries = (geom_indices, i, j)
+        self.slots = csr[self.dofs[geom_indices, i], self.dofs[geom_indices, j]]
+        if (self.slots < 0).any() or model.nM != model.nC:
+            raise ValueError("Unsupported MuJoCo inertia layout for the swimmer")
+
+    def _inertia_and_bias(self, data: mujoco.MjData) -> tuple[np.ndarray, np.ndarray]:
+        # cdof and cdof_dot use world axes about the root's subtree COM.
+        # Shift the twist to the geom centre and rotate into local axes.
+        rotation = data.geom_xmat[self.geoms].reshape(-1, 3, 3).transpose(0, 2, 1)
+        r = data.geom_xpos[self.geoms] - data.subtree_com[self.roots]
+        skew = np.zeros_like(rotation)
+        skew[:, 0, 1], skew[:, 0, 2] = -r[:, 2], r[:, 1]
+        skew[:, 1, 0], skew[:, 1, 2] = r[:, 2], -r[:, 0]
+        skew[:, 2, 0], skew[:, 2, 1] = -r[:, 1], r[:, 0]
+        transform = np.zeros((len(r), 6, 6))
+        transform[:, :3, :3] = transform[:, 3:, 3:] = rotation
+        transform[:, 3:, :3] = -(rotation @ skew)
+        transform *= np.sqrt(self.model.opt.density * self.weights)[:, :, None]
+        jac = transform @ data.cdof[self.dofs].transpose(0, 2, 1)
+        jac *= self.active[:, None, :]
+        transpose = jac.transpose(0, 2, 1)
+        blocks = transpose @ jac
+        added = np.bincount(self.slots, weights=blocks[self.entries], minlength=self.model.nC)
+
+        velocity = data.qvel[self.dofs] * self.active
+        spatial_bias = velocity[:, None, :] @ data.cdof_dot[self.dofs]
+        local_bias = transform @ spatial_bias.transpose(0, 2, 1)
+        projected = transpose @ local_bias
+        bias = np.bincount(self.dofs.ravel(), weights=projected.ravel(), minlength=self.model.nv)
+        return added, bias
+
+    def step(self, data: mujoco.MjData) -> None:
+        """Advance one physics timestep, preserving the caller's external forces."""
+        self._solve(data, advance=True)
+
+    def forward(self, data: mujoco.MjData) -> None:
+        """Refresh the current pose, wet accelerations and IMU without integrating."""
+        self._solve(data, advance=False)
+
+    def _solve(self, data: mujoco.MjData, *, advance: bool) -> None:
+        model = self.model
+        if data.model is not model:
+            raise ValueError("AddedMass must use data from its own model")
+        if not model.opt.density or not self.slots.size:
+            if advance:
+                mujoco.mj_step(model, data)
+            else:
+                mujoco.mj_forward(model, data)
+            return
+        if model.opt.integrator not in (mujoco.mjtIntegrator.mjINT_IMPLICITFAST, mujoco.mjtIntegrator.mjINT_EULER):
+            raise ValueError("Added mass requires implicitfast or Euler split stepping")
+        mujoco.mj_step1(model, data)
+        added, bias = self._inertia_and_bias(data)
+        data.M[:] += added
+        data.qM[:] += added[self.legacy_order]
+        mujoco.mj_factorM(model, data)
+        applied = data.qfrc_applied.copy()
+        try:
+            data.qfrc_applied[:] -= bias
+            if advance:
+                mujoco.mj_step2(model, data)
+            else:
+                # mj_forward would rebuild the dry inertia. Finish only the
+                # acceleration stage, without a second control callback.
+                mujoco.mj_fwdActuation(model, data)
+                mujoco.mj_fwdAcceleration(model, data)
+                mujoco.mj_fwdConstraint(model, data)
+                # Refresh spatial acceleration before reading the IMU. The
+                # previous substep may have left a cached post-constraint result.
+                mujoco.mj_rnePostConstraint(model, data)
+                mujoco.mj_sensorAcc(model, data)
+                mujoco.mj_checkAcc(model, data)
+        finally:
+            data.qfrc_applied[:] = applied

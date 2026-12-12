@@ -3407,29 +3407,30 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
-The swimmer and tabletop references keep MuJoCo defaults and simplifications where the review measured a
-fidelity cost. Each reference-model item moves published trial numbers and replays, so each needs a
-regenerated `validation.json`, README table, aquatic guide and GIF. The last item concerns the training tasks.
+The [swimmer solver](../examples/nanaimoteuthis_haggarti/physics.py) now supplies the acceleration
+reaction omitted by MuJoCo 3.10, including the moving-frame bias. It uses the revised fin
+coefficients, scaled servo gains and 0.05% net weight. Native XML stepping still lacks those
+changes. The native-force regression test guards against double counting on an engine upgrade.
+The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the revised model.
+(2026-12 cephalopod physics review S1–S5 and S7)
 
-- **HIGH** — **MuJoCo 3.10 applies only the velocity-dependent half of added mass.** The swimmer's fins
-  get 34% of their thrust, and the scripted turn 39% of its yaw moment, from that half, whose complete form
-  averages near zero. Added consistently, the omitted inertia shortens the straight trial to about 2.21 m
-  and the turns to about ±13.3°, which fails the validator's 15° check. Fix, if adopted: a density-scaled
-  helper (real isotropic water mass plus an explicit anisotropic correction), servo gains scaled by the
-  hinge-inertia ratio, and re-baselined thresholds, including `FinHeadingEnv`'s ±8° goal and start bounds
-  and its ±450 N·m yaw couple, whose largest turn (16°, about 19° against the strongest couple) it would put
-  out of reach. Never add it as joint armature. The README and guide
-  state the limitation, and `test_open_water_reference.py` fails if MuJoCo adds the term. (2026-12
-  cephalopod physics review: S1-S5)
-- **MEDIUM** — **the swimmer's fluid coefficients are uncalibrated defaults.** The fins' best lift-to-drag
-  ratio is 0.99 (Strouhal 2.6, Froude efficiency 2.8%). Fin angular drag 1.5 dissipates most of the
-  2.7 kW put into the water, and the splayed arm crown supplies two thirds of the drag through the blunt term. Fix: fin
-  `fluidcoef=".5 .25 .5 1 0"` (45% less power, +2% speed, turns ±19.3°) before any stroke tuning, then
-  arm blunt coefficients scaled by their projected-area ratios. (2026-12 cephalopod physics review: S6,
-  S7, S10)
-- **MEDIUM** — **the swimmer has no righting moment.** Over 60 s of straight strokes the trim drifts −1.9°
-  and the body sinks 0.40 m. A buoyancy couple equivalent to a 5 cm offset, an assumed value, rights it with
-  less than 1% change to the 12 s trials. (2026-12 cephalopod physics review: S11)
+- **HIGH** — **controller results can depend on timestep.** At 4 ms the study's four-amplitude
+  hold controller drifted 8.00 m on seed 9004, versus 1.54 m at 1 ms. Both runs stayed within
+  the depth and tilt limits and produced no warnings. The solver rebuilds the projected inertia
+  and bias every step. Implicitfast still uses MuJoCo's native force derivatives. Re-run the
+  same seeds at 1 ms and require both timesteps to pass before certifying any trained policy.
+- **MEDIUM** — **the swimmer's coefficients and weight remain assumptions.** The S7 fin
+  coefficients reduce angular drag and remove the Magnus term. The arm crown still uses the
+  original drag coefficients. Its projected area, wake interactions and the animal's density
+  are uncertain. The 0.05% deficit (13.9 N) is half the 0.1% deficit held by a specially tuned
+  full-state controller. That factor of two describes lift capacity, without guaranteeing any
+  particular controller will hold. (2026-12 cephalopod physics review S6, S7 and S10)
+- **MEDIUM** — **the swimmer has no passive righting moment.** The available buoyancy offset
+  for a chambered *Nautilus* does not transfer to a gelatinous finned octopus. Buoyancy
+  acts at each link's center of mass until there is evidence for a different lever arm.
+  The [source review](MARINE_TRAINING_PLAN_2026_12.md#5-physics-and-packaging-before-the-swimmer-is-registered-or-certified)
+  explains this choice. A 10° roll regression checks torque about the whole animal's center
+  of mass. (2026-12 cephalopod physics review S11)
 - **HIGH** — **the tabletop reference creeps and its passive arms interpenetrate.** Default soft
   friction lets a loaded contact slide at a speed that rises with its load (about 0.3–1 mm/s across the task's
   tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the
@@ -3446,19 +3447,11 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   re-baselining with it, and the scripted controller's line-length estimate of the arm's rest needs
   refitting. (2026-12 cephalopod physics review: K5)
 - **LOW** — **the marine training tasks need feedback after their disturbance, not continuous feedback.**
-  Each episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop), and
-  partway through an unseen disturbance moves the animal: a one-second yaw couple of up to ±450 N·m starting
-  between 4 and 8.5 s on the swimmer, and a knock to a new random place between 0.8 and 1.3 s on the
-  tabletop. A move fixed at reset, even one chosen for the first error, now fails most episodes: replaying
-  the scripted controller's undisturbed commands for the same first error held 36–39% of random swimmer
-  episodes and 18–21% of tabletop ones, and 0 of 60 and 23 of 120 evaluation episodes. One more reading after
-  the disturbance is enough, though. A swimmer policy that read the heading and yaw rate again at 9 s,
-  inferred the couple and played commands simulated from that estimate held 40 of 40 random episodes, and 39 of
-  40 reading at 8.6 s. A tabletop policy that did nothing until 1.4 s, read the error once and then played the scripted
-  controller's simulated commands held 1,400 of 1,400 and all 120 evaluation episodes. Any disturbance that
-  ends before the scored final second leaves this open, since one reading after it tells a policy what
-  continuous feedback would. The swimmer's couple is also capped by its reach, so the best fixed schedule per
-  move still holds about 40% of episodes (the tabletop's about 20%, at most 20% in expectation). Fix, if continuous feedback matters: a
+  Each episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop).
+  A one-second yaw couple of up to ±200 N·m begins between 4 and 8.5 s on the swimmer. A knock
+  changes the tabletop placement between 0.8 and 1.3 s. A policy can observe the change and then
+  follow a precomputed sequence. The [original study](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)
+  measured this effect with the previous swimmer. One way to require continuous feedback is a
   disturbance that keeps acting through the scored second, such as a fluctuating current, with the hold
   criterion and the scripted controllers re-measured against it. Pushes on the tabletop arm alone do not
   work, because an open-loop hold at the edge of the friction band absorbs pushes toward rest. (2026-12

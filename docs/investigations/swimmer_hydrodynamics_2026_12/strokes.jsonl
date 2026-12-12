@@ -1,0 +1,12 @@
+{"stroke": "rest", "dt": 0.004, "speed_10_40_m_s": 0.0012675475026565168, "yaw_deg_s": 2.2671193921278077e-15, "worst_dz": 1.3291402846760139, "worst_tilt": 5.890939397281784, "trim_exit_s": 22.0}
+{"stroke": "slow", "dt": 0.004, "speed_10_40_m_s": 0.13696516264417427, "yaw_deg_s": -7.95830488537217e-17, "worst_dz": 0.3993820939868721, "worst_tilt": 3.6668839763879255, "trim_exit_s": null}
+{"stroke": "normal", "dt": 0.004, "speed_10_40_m_s": 0.23276321595134425, "yaw_deg_s": 3.9122186783912736e-17, "worst_dz": 0.47008250362500165, "worst_tilt": 4.436276839925621, "trim_exit_s": null}
+{"stroke": "full", "dt": 0.004, "speed_10_40_m_s": 0.28883727304211515, "yaw_deg_s": -1.6292691907522966e-16, "worst_dz": 0.5970591879834126, "worst_tilt": 5.061448774617972, "trim_exit_s": 34.6}
+{"stroke": "reverse", "dt": 0.004, "speed_10_40_m_s": -0.30239239210096724, "yaw_deg_s": 1.0896966453917446e-16, "worst_dz": 0.10351156600826467, "worst_tilt": 2.4374117304064566, "trim_exit_s": null}
+{"stroke": "counter", "dt": 0.004, "speed_10_40_m_s": -0.0804552809267725, "yaw_deg_s": 5.049904562076104, "worst_dz": 0.22441757316131997, "worst_tilt": 2.6312998896091617, "trim_exit_s": null}
+{"stroke": "rest", "dt": 0.001, "speed_10_40_m_s": 0.0012672175149854193, "yaw_deg_s": 6.376360242294121e-16, "worst_dz": 1.329098320870337, "worst_tilt": 5.890544343362086, "trim_exit_s": 22.0}
+{"stroke": "slow", "dt": 0.001, "speed_10_40_m_s": 0.1364921190022203, "yaw_deg_s": -1.1498592615426765e-17, "worst_dz": 0.40029793440151035, "worst_tilt": 3.6678983368153206, "trim_exit_s": null}
+{"stroke": "normal", "dt": 0.001, "speed_10_40_m_s": 0.232787184174427, "yaw_deg_s": 8.020013644970226e-16, "worst_dz": 0.4754769842575355, "worst_tilt": 4.464967529270085, "trim_exit_s": null}
+{"stroke": "full", "dt": 0.001, "speed_10_40_m_s": 0.28943841499851586, "yaw_deg_s": 1.9974268840891568e-16, "worst_dz": 0.6041528576019651, "worst_tilt": 5.085455689185713, "trim_exit_s": 34.5}
+{"stroke": "reverse", "dt": 0.001, "speed_10_40_m_s": -0.3030641777472607, "yaw_deg_s": -1.5902858439427404e-16, "worst_dz": 0.10099700232112402, "worst_tilt": 2.4524372357062845, "trim_exit_s": null}
+{"stroke": "counter", "dt": 0.001, "speed_10_40_m_s": -0.08078023692015511, "yaw_deg_s": 5.057696853473989, "worst_dz": 0.2240969966464571, "worst_tilt": 2.651884450981928, "trim_exit_s": null}

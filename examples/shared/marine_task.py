@@ -81,6 +81,10 @@ class MarinePilotEnv(gym.Env):
         self._active = True
         return self.last_obs.copy(), {**self.last_info, "physics_failure": False, "is_success": False}
 
+    def _forward(self):
+        """Refresh measurements after integration using the task's dynamics."""
+        mujoco.mj_forward(self.model, self.data)
+
     def step(self, action):
         if not self._active:
             raise gym.error.ResetNeeded("Call reset() before starting a new episode")
@@ -91,7 +95,7 @@ class MarinePilotEnv(gym.Env):
         self.steps += 1
         expected_time = self.data.time + self.decision_dt
         self._advance()
-        mujoco.mj_forward(self.model, self.data)
+        self._forward()
         failed = bool(
             self.data.warning.number.any()
             or abs(self.data.time - expected_time) > 1e-8

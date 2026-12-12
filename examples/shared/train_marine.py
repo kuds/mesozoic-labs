@@ -19,7 +19,7 @@ GOAL_FRACTIONS = (1 / 3, 2 / 3, 0.9)
 # A task that perturbs its start runs each goal from five pinned starts, these fractions of its start bound.
 # Without a disturbance that overrides the start, a command schedule that ignores the observed error makes the
 # same move from every start, so under any one disturbance it holds a goal only from starts within twice the
-# hold tolerance of each other: 2 degrees on the swimmer, 10 mm on the tabletop. These starts lie 3.6 degrees
+# hold tolerance of each other: 1 degree on the swimmer, 10 mm on the tabletop. These starts lie 1.8 degrees
 # and 11.25 mm apart, so on the swimmer such a schedule passes at most one start per goal under each evaluation
 # couple (the two couples shift the bearing differently, so it can pass a different start under each: at most
 # 12 of 60). On the tabletop a knock moves the animal to a new place partway through, which overrides the

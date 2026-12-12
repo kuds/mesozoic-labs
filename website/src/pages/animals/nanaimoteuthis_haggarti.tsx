@@ -71,9 +71,10 @@ export default function NanaimoteuthisPage() {
             </tbody>
           </table>
           <ScriptedReplay src={replay} label="Watch the four fin trials" width={736} height={413}
-            alt="Four synchronized swim trials and a map show straight progress, mirrored turns and a stationary control."
+            alt="Four synchronized swim trials and a map show straight progress, mirrored turns and a trial with the fins held still."
             caption="The cameras follow each animal. The fixed map shows its center of mass as a dot and its heading as a short line." />
-          <p>The simulation approximates fluid forces on each moving segment and assumes neutral buoyancy.
+          <p>The swimmer accelerates some of the surrounding water with each stroke. Buoyancy offsets
+            99.95% of its weight, so with still fins it sinks about 17 cm in 12 seconds.
             The measured speeds describe the scripted fin strokes under those conditions.</p>
           <Link to="/docs/aquatic-models">Reproduce the trial and explore the marine models</Link>
         </section>
