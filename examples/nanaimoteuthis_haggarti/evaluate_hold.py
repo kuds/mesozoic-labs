@@ -12,7 +12,7 @@ from .motion_plot import plot_motion
 Predict = Callable[[np.ndarray], np.ndarray]
 
 
-def evaluate_pair(kind: str, predict: Predict | None, seed: int, output: Path) -> dict:
+def evaluate_pair(kind: str, predict: Predict | None, seed: int, output: Path, *, record_forces: bool = False) -> dict:
     """Run one start independently at each timestep. A worker can return this small result to the parent."""
     if kind not in ("policy", "zero") or (kind == "policy" and predict is None):
         raise ValueError("Expected a policy predictor or the zero-action baseline")
@@ -23,20 +23,24 @@ def evaluate_pair(kind: str, predict: Predict | None, seed: int, output: Path) -
     pair: dict = {"kind": kind, "seed": seed}
     traces: list[dict] = []
     for ms in (4, 1):
-        with FinHoldEnv(timestep_s=ms / 1000, on_episode=traces.append) as env:
+        with FinHoldEnv(timestep_s=ms / 1000, on_episode=traces.append, record_forces=record_forces) as env:
             obs, _ = env.reset(seed=seed)
             total = 0.0
+            terms: dict[str, float] = {}
             for _ in range(env.max_steps):
                 # Always use the observation from this simulation, including on the finer timestep.
                 action = predict(obs) if kind == "policy" and predict is not None else np.zeros(4, dtype=np.float32)
                 obs, reward, terminated, truncated, info = env.step(action)
                 total += reward
+                for key, value in info["reward_terms"].items():
+                    terms[key] = terms.get(key, 0.0) + value
                 if terminated or truncated:
                     break
             else:
                 raise RuntimeError("Hold reached its horizon without ending the episode")
             pair[f"{ms}ms"] = {
-                **info,
+                **{k: v for k, v in info.items() if k != "reward_terms"},
+                "reward_totals": terms,
                 "return": float(total),
                 "decisions": env.steps,
                 "terminated": terminated,
@@ -68,9 +72,13 @@ def summarize_pairs(pairs: list[dict]) -> dict:
     return report
 
 
-def evaluate_hold(predict: Predict, seeds: list[int], output: Path) -> dict:
+def evaluate_hold(predict: Predict, seeds: list[int], output: Path, *, record_forces: bool = False) -> dict:
     """Evaluate a deterministic predictor against the zero-action floor without modifying the policy."""
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("Provide at least one start and use each seed once")
-    pairs = [evaluate_pair(kind, predict, seed, output) for seed in seeds for kind in ("policy", "zero")]
+    pairs = [
+        evaluate_pair(kind, predict, seed, output, record_forces=record_forces)
+        for seed in seeds
+        for kind in ("policy", "zero")
+    ]
     return summarize_pairs(pairs)

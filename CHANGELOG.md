@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Swimmer training reports.** Hold now saves intermediate PPO checkpoints, tracks
+  learning and fin use, and compares the same starts at two physics timesteps.
+  Hold, cruise and steering traces support optional whole-body water force and
+  actuator work measurements. Early Hold and cruise exits can be replayed through
+  the last complete decision. See [swimmer reports](examples/nanaimoteuthis_haggarti/README.md#swimmer-reports).
+
 - **Hold training for the fin swimmer.** The standalone Gymnasium environment uses four
   fin amplitudes to keep station for 120 seconds. The PPO runner saves checkpoints,
   traces failed episodes and compares the policy with neutral fins on the same starts

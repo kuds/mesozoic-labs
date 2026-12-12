@@ -1,19 +1,19 @@
 """Opt-in, decision-aligned swimmer measurements. Observe each applied force before any forward refresh."""
 
-import json
 from math import atan2, cos, degrees, pi, sin
 from pathlib import Path
 
 import mujoco
 import numpy as np
 
-from .physics import NET_WEIGHT_FRACTION
+from environments.shared.file_io import atomic_write_json
+
+from .physics import NET_WEIGHT_FRACTION, AddedMass
 from .strokes import STROKE_PERIOD
 
 
 def save_trace(report: dict, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, allow_nan=False) + "\n", encoding="utf-8")
+    atomic_write_json(path, report, indent=None, allow_nan=False)
 
 
 def physics_fault(data: mujoco.MjData, expected: float) -> str | None:
@@ -45,6 +45,7 @@ class MotionTrace:
         seed: int | None = None,
         target_speed_m_s: float | None = None,
         target_heading_deg: float | None = None,
+        record_forces: bool = False,
     ):
         model = data.model
         self.dt = float(model.opt.timestep)
@@ -76,6 +77,18 @@ class MotionTrace:
             "failures": self.failures,
             "samples": self.samples,
         }
+        self.water = None
+        if record_forces:
+            # Accumulate a complete decision interval, excluding the initial pose.
+            self.water = np.empty((self.nsub, 6))
+            g = -float(model.opt.gravity[2])
+            self.report["forces"] = {
+                "weight_N": g * mujoco.mj_getTotalmass(model),
+                "buoyancy_N": g * float(model.body_mass @ model.body_gravcomp),
+                "frame": "forward along initial bearing, vertical up",
+                "water": "mean whole-body qfrc_fluid plus acceleration reaction, excluding buoyancy",
+                "work": "sum of actuator force times velocity times dt at the start of each physics step",
+            }
         self._sample(data)
 
     def fail(self, reason: str, time_s: float, **details) -> None:
@@ -83,7 +96,7 @@ class MotionTrace:
         if not any(event["reason"] == reason for event in self.failures):
             self.failures.append({"reason": reason, "time_s": time_s, **details})
 
-    def after_step(self, data: mujoco.MjData) -> None:
+    def after_step(self, data: mujoco.MjData, solver: AddedMass | None = None) -> None:
         """Call once immediately after each AddedMass.step, never after a forward pass."""
         if self.invalid:
             return
@@ -98,9 +111,36 @@ class MotionTrace:
             # Keep the last valid pose even if MuJoCo resets the clock on the next step.
             self.invalid = True
             return
-        self.forces[(self.steps - 1) % self.nsub] = data.actuator_force
+        idx = (self.steps - 1) % self.nsub
+        self.forces[idx] = data.actuator_force
+        if self.water is not None:
+            if solver is None:
+                raise ValueError("Recording water forces requires the solver that just stepped")
+            # These all belong to the same force evaluation. The integrated
+            # qvel would mix two states, especially with implicitfast damping.
+            reaction = solver.acceleration_reaction(data)
+            water = data.qfrc_fluid[:3] + reaction
+            power = data.actuator_force * data.actuator_velocity
+            self.water[idx] = (
+                self.axes[0] @ water[:2],
+                water[2],
+                self.axes[0] @ reaction[:2],
+                reaction[2],
+                self.dt * power.sum(),
+                self.dt * np.maximum(power, 0.0).sum(),
+            )
         if self.steps % self.nsub == 0:
             self._sample(data)
+            if self.water is not None:
+                forward, vertical, reaction_x, reaction_z = self.water[:, :4].mean(axis=0)
+                self.samples[-1].update(
+                    water_forward_N=float(forward),
+                    water_vertical_N=float(vertical),
+                    acceleration_reaction_forward_N=float(reaction_x),
+                    acceleration_reaction_vertical_N=float(reaction_z),
+                    actuator_work_J=float(self.water[:, 4].sum()),
+                    positive_actuator_work_J=float(self.water[:, 5].sum()),
+                )
 
     def _sample(self, data: mujoco.MjData) -> None:
         model = data.model

@@ -68,3 +68,99 @@ def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monk
         with FinHoldEnv(timestep_s=ms / 1000) as env:
             obs, _ = env.reset(seed=9001)
             assert policy.predict(obs, deterministic=True)[0].tolist() == trace["actions"][0]
+
+
+def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeypatch, capsys):
+    import csv
+
+    import stable_baselines3 as sb3
+
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot, train_hold
+    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+
+    class TinyRollout(sb3.PPO):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("_init_setup_model", True):
+                kwargs.update(n_steps=8, batch_size=4, n_epochs=1)
+            super().__init__(*args, **kwargs)
+
+    # Keep real updates, checkpointing, optimizer state and reporting. Limit physics to short prefixes.
+    original = FinHoldEnv.step
+
+    def short(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original(env, action)
+
+    monkeypatch.setattr(sb3, "PPO", TinyRollout)
+    monkeypatch.setattr(FinHoldEnv, "step", short)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+    first = tmp_path / "first"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "train_hold",
+            "--timesteps",
+            "16",
+            "--checkpoint-every",
+            "8",
+            "--output",
+            str(first),
+            "--eval-seeds",
+            "9001",
+            "--record-forces",
+        ],
+    )
+    train_hold.main()
+    final = json.loads(capsys.readouterr().out)
+    progress = json.loads((first / "progress.json").read_text())
+    settings = json.loads((first / "settings.json").read_text())
+    assert settings["ppo"]["n_steps"] == 8 and settings["seed"] == 42
+    assert settings["decision_s"] == 0.1 and settings["timestep_s"] == 0.004
+    assert progress["state"] == "complete" and progress["total_decisions"] == 16
+    assert progress["completed_episodes"] == 8 and progress["selected"] is None
+    assert final["total_decisions"] == 16 and final["record_forces"]
+    for filename, n in [
+        ("training.csv", 8),
+        ("learning.csv", 2),
+        ("reports/checkpoints.csv", 2),
+        ("reports/episodes.csv", 16),
+        ("reports/strokes.csv", 8),
+        ("reports/pairs.csv", 4),
+    ]:
+        with (first / filename).open() as f:
+            assert len(list(csv.DictReader(f))) == n
+    middle = first / "checkpoints/hold-8"
+    assert json.loads((middle / "screen.json").read_text())["total_decisions"] == 8
+    assert (first / "reports/summary.md").read_text().startswith("# Swimmer")
+    with (first / "reports/episodes.csv").open() as handle:
+        row = next(r for r in csv.DictReader(handle) if r["phase"] == "policy")
+    assert row["positive_actuator_work_J"] and row["physics_failure"] == "True"
+    assert float(row["return"]) == pytest.approx(sum(float(v) for k, v in row.items() if k.startswith("reward_")))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "train_hold",
+            "--timesteps",
+            "0",
+            "--checkpoint",
+            str(middle),
+            "--output",
+            str(tmp_path / "rescreen"),
+            "--eval-seeds",
+            "9001",
+        ],
+    )
+    train_hold.main()
+    assert json.loads(capsys.readouterr().out)["total_decisions"] == 8
+    # A fresh run can resume a periodic archive, with a distinct evaluation-only path above.
+    resumed = tmp_path / "resume"
+    resumed.mkdir()
+    train_hold.train(resumed, 8, 43, middle.with_suffix(".zip"))
+    metadata = json.loads((resumed / "settings.json").read_text())
+    assert metadata["parent_checkpoint_sha256"] == json.loads((middle / "screen.json").read_text())["checkpoint_sha256"]
+    assert metadata["initial_decisions"] == 8
+    assert json.loads((resumed / "training.json").read_text())["total_decisions"] == 16

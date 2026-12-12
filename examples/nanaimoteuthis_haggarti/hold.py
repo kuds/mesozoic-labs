@@ -61,12 +61,21 @@ class FinHoldEnv(gym.Env):
     decision_dt = DECISION_S
     max_steps = 1200
 
-    def __init__(self, *, timestep_s: float = 0.004, on_episode: Callable[[dict], None] | None = None):
+    def __init__(
+        self,
+        *,
+        timestep_s: float = 0.004,
+        on_episode: Callable[[dict], None] | None = None,
+        record_forces: bool = False,
+    ):
         if timestep_s not in (0.004, 0.001):
             raise ValueError("Use the 4 ms operating timestep or the 1 ms reference")
+        if record_forces and on_episode is None:
+            raise ValueError("Force recording requires an episode recorder")
+        self.record_forces = record_forces
         self.model = load_swimmer()
         self.model.opt.timestep = timestep_s
-        self.solver = AddedMass(self.model)
+        self.solver = AddedMass(self.model, record_forces=record_forces)
         self.substeps = round(DECISION_S / timestep_s)
         self.data = mujoco.MjData(self.model)
         self.mantle = self.data.body("mantle")
@@ -90,7 +99,14 @@ class FinHoldEnv(gym.Env):
         self.steps = 0
         self.motion = None
         if self.on_episode is not None:
-            self.motion = MotionTrace(self.data, "hold", DECISION_S, seed=self.seed_used, target_speed_m_s=0.0)
+            self.motion = MotionTrace(
+                self.data,
+                "hold",
+                DECISION_S,
+                seed=self.seed_used,
+                target_speed_m_s=0.0,
+                record_forces=self.record_forces,
+            )
             self.motion.report.update(controller="hold policy", actions=[])
         self.first_failure: str | None = None
         self.first_failure_s: float | None = None
@@ -162,7 +178,7 @@ class FinHoldEnv(gym.Env):
             self.solver.step(self.data)
             expected = (self.steps * self.substeps + i + 1) * dt
             if self.motion is not None:
-                self.motion.after_step(self.data)
+                self.motion.after_step(self.data, self.solver)
                 if self.motion.invalid:
                     return self.motion.failures[-1]["reason"], expected
             else:
@@ -195,7 +211,8 @@ class FinHoldEnv(gym.Env):
                 first_failure=self.first_failure,
                 first_failure_s=self.first_failure_s,
             )
-            reward, terminated = -10.0, True
+            terms = dict(depth=0.0, tilt=0.0, drift=0.0, within_limits=0.0, termination=-10.0)
+            terminated = True
         else:
             self.last_obs = obs
             info = self._measure()
@@ -203,13 +220,16 @@ class FinHoldEnv(gym.Env):
             z, tilt, drift = abs(info["vertical_m"]), info["tilt_deg"], info["drift_m"]
             terminated = z > 2 or tilt > 60
             # Each term falls to half its maximum at half of the corresponding hold limit.
-            reward = (
-                0.45 / (1 + (2 * z / DEPTH_M) ** 2)
-                + 0.30 / (1 + (2 * tilt / TILT_DEG) ** 2)
-                + 0.15 / (1 + (2 * drift / DRIFT_M) ** 2)
-                + 0.1 * info["within_limits"]
-                - 5.0 * terminated
+            terms = dict(
+                depth=0.45 / (1 + (2 * z / DEPTH_M) ** 2),
+                tilt=0.30 / (1 + (2 * tilt / TILT_DEG) ** 2),
+                drift=0.15 / (1 + (2 * drift / DRIFT_M) ** 2),
+                within_limits=0.1 * info["within_limits"],
+                termination=-5.0 * terminated,
             )
+        # Keep the original order of floating-point additions, including on Python 3.12+.
+        reward = terms["depth"] + terms["tilt"] + terms["drift"] + terms["within_limits"] + terms["termination"]
+        info["reward_terms"] = terms
         truncated = not terminated and self.steps == self.max_steps
         self._active = not (terminated or truncated)
         if not self._active and self.motion is not None and self.on_episode is not None:

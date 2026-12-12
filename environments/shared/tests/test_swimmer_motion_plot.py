@@ -29,6 +29,8 @@ def test_motion_plot(tmp_path, task):
         trace["source_timestep_s"] = 0.004
     if task == "hold":
         trace["controller"] = "zero"
+        trace["partial"] = True
+        trace["passed"] = False
     traces = [trace]
     if task != "heading":
         # A physics failure can stop the second run before its first decision.
@@ -38,7 +40,11 @@ def test_motion_plot(tmp_path, task):
     with matplotlib.rc_context({"svg.fonttype": "none"}):
         plot_motion(traces, path)
     svg = path.read_text(encoding="utf-8")
-    assert "Passed" in svg and "Right pitch" in svg
+    assert "Right pitch" in svg
+    if task == "hold":
+        assert "Partial" in svg and "Passed" not in svg
+    else:
+        assert "Passed" in svg
     if task == "heading":
         assert "mean |error| 0.300" in svg
     else:
@@ -48,3 +54,20 @@ def test_motion_plot(tmp_path, task):
             assert "Fixed fin targets from 4 ms" in svg
         if task == "hold":
             assert "Neutral fins" in svg
+
+
+def test_force_plot_includes_short_last_stroke(tmp_path):
+    matplotlib = pytest.importorskip("matplotlib")
+    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+
+    traces = []
+    with FinHoldEnv(on_episode=traces.append, record_forces=True) as env:
+        env.reset(seed=9001)
+        env.step([0.1, 0.0, 0.5, 0.0])
+        env.data.warning.number[0] = 1
+        env.step([0.0] * 4)
+    path = tmp_path / "forces.svg"
+    with matplotlib.rc_context({"svg.fonttype": "none"}):
+        plot_motion(traces, path)
+    svg = path.read_text()
+    assert "excess weight 13.94 N" in svg and "Positive actuator power (W)" in svg

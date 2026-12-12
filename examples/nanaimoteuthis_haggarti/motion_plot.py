@@ -17,7 +17,8 @@ def plot_motion(traces: list[dict], path: Path) -> None:
 
     task = traces[0]["task"]
     seed = traces[0]["seed"]
-    fig = Figure(figsize=(7.1 * len(traces), 11), layout="constrained")
+    forces = all("forces" in trace for trace in traces)
+    fig = Figure(figsize=(7.1 * len(traces), 16 if forces else 11), layout="constrained")
     label = {"hold": "Hold", "cruise": "Cruise", "heading": "Heading control"}[task]
     if task == "hold":
         controller = traces[0].get("controller")
@@ -26,9 +27,10 @@ def plot_motion(traces: list[dict], path: Path) -> None:
     if seed is not None:
         label += f"   ·   Seed {seed}"
     if "source_timestep_s" in traces[0]:
-        label += f"   ·   Fixed fin targets from {1000 * traces[0]['source_timestep_s']:g} ms"
+        inputs = "steering actions" if task == "heading" else "fin targets"
+        label += f"   ·   Fixed {inputs} from {1000 * traces[0]['source_timestep_s']:g} ms"
     fig.suptitle(label, fontsize=17, weight="bold", color=_INK)
-    grid = fig.subplots(6, len(traces), sharex=True, sharey="row", squeeze=False)
+    grid = fig.subplots(9 if forces else 6, len(traces), sharex=True, sharey="row", squeeze=False)
     for trace, axes in zip(traces, grid.T):
         samples = trace["samples"]
 
@@ -37,7 +39,10 @@ def plot_motion(traces: list[dict], path: Path) -> None:
 
         t = values("time_s")
         first = min(trace["failures"], key=lambda item: item["time_s"], default=None)
-        status = "Passed" if not first else f"{first['reason'].replace('_', ' ')} at {first['time_s']:g} s"
+        status = "Partial" if trace.get("partial") else "Passed"
+        if first:
+            prefix = "Partial   ·   " if trace.get("partial") else ""
+            status = f"{prefix}{first['reason'].replace('_', ' ')} at {first['time_s']:g} s"
         heading = f"{1000 * trace['timestep_s']:g} ms   ·   {status}"
         axes[0].annotate(
             heading,
@@ -48,7 +53,7 @@ def plot_motion(traces: list[dict], path: Path) -> None:
             ha="center",
             fontsize=13,
             weight="bold",
-            color=_FAILURE if first else _TRACE,
+            color=_FAILURE if first else (_LIMIT if trace.get("partial") else _TRACE),
         )
 
         def panel(ax, title, series, *limits):
@@ -134,6 +139,23 @@ def plot_motion(traces: list[dict], path: Path) -> None:
             ax.set_title(title, loc="left", fontsize=10, color=_INK)
             ax.set_yticks(np.arange(4) + 0.5, _HINGES)
             ax.set_ylim(4, 0)
+        if forces:
+            from .motion_metrics import stroke_rows
+
+            strokes = stroke_rows(trace)
+            load = trace["forces"]["weight_N"] - trace["forces"]["buoyancy_N"]
+            for ax, key, title, reference in (
+                (axes[6], "water_vertical_N", f"Upward water force (N)   ·   excess weight {load:.2f} N", load),
+                (axes[7], "water_forward_N", "Water force along the initial heading (N)", 0),
+                (axes[8], "positive_actuator_power_W", "Positive actuator power (W)", 0),
+            ):
+                ax.set_title(f"{title}   ·   stroke means", loc="left", fontsize=10, color=_INK)
+                if strokes:
+                    ax.stairs(
+                        [s[key] for s in strokes], [0, *(s["end_s"] for s in strokes)], color=_TRACE, baseline=None
+                    )
+                ax.axhline(reference, color=_LIMIT, ls="--", lw=1)
+                ax.grid(color="#dae4eb", lw=0.6)
         for ax in axes:
             if first:
                 ax.axvline(first["time_s"], color=_FAILURE, ls=":", lw=1.7, zorder=4)

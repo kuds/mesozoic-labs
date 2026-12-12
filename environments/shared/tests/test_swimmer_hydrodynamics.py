@@ -92,7 +92,8 @@ def test_acceleration_reaction_balances_every_swimmer_dof():
     data.qpos[:] = initial.qpos
     data.qvel[:] = initial.qvel
     data.ctrl[:] = initial.ctrl
-    AddedMass(model).step(data)
+    solver = AddedMass(model, record_forces=True)
+    solver.step(data)
 
     dt = 1e-6
     plus = _local_velocities(model, initial, data.qacc, dt)
@@ -109,6 +110,7 @@ def test_acceleration_reaction_balances_every_swimmer_dof():
     inertia = np.empty(model.nv)
     mujoco.mj_mulM(model, initial, inertia, data.qacc)
     np.testing.assert_allclose(inertia, initial.qfrc_smooth + reaction, rtol=1e-8, atol=1e-6)
+    np.testing.assert_allclose(solver.acceleration_reaction(data), reaction[:3], rtol=1e-8, atol=1e-6)
 
 
 def test_fin_coefficients_servo_gains_and_torque_limits():

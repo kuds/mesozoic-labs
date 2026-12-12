@@ -85,21 +85,26 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--motion-dir", type=Path, help="Save swimmer training failures and all evaluation traces")
     parser.add_argument("--plot-failures", action="store_true", help="Also draw a PNG per failed swimmer episode")
+    parser.add_argument(
+        "--record-forces", action="store_true", help="Include water forces and actuator work in swimmer evaluations"
+    )
     args = parser.parse_args()
     if args.plot_failures and not args.motion_dir:
         parser.error("--plot-failures requires --motion-dir")
+    if args.record_forces and not args.motion_dir:
+        parser.error("--record-forces requires --motion-dir")
     if args.motion_dir and TASKS[args.task] is not FinHeadingEnv:
         parser.error("--motion-dir is available for nanaimoteuthis_haggarti only")
 
     if args.motion_dir:
         args.motion_dir.mkdir(parents=True, exist_ok=True)
-        if any((args.motion_dir / phase).exists() for phase in ("training", "policy", "scripted")):
+        if any((args.motion_dir / phase).exists() for phase in ("training", "policy", "scripted", "reports")):
             parser.error("Choose a fresh --motion-dir to keep episodes from different runs separate")
 
     def make_env(phase: str) -> MarinePilotEnv:
         if args.motion_dir:
             writer = motion_writer(args.motion_dir, phase, args.seed, plot_failures=args.plot_failures)
-            return FinHeadingEnv(on_episode=writer)
+            return FinHeadingEnv(on_episode=writer, record_forces=args.record_forces and phase != "training")
         return TASKS[args.task]()
 
     import torch
@@ -124,6 +129,15 @@ def main() -> None:
     }
     for name in ("policy", "scripted"):
         report[f"{name}_successes"] = sum(row["is_success"] for row in report[name])
+    if args.motion_dir:
+        from examples.nanaimoteuthis_haggarti.report import build_report
+
+        roots = [
+            args.motion_dir / phase
+            for phase in ("training", "policy", "scripted")
+            if (args.motion_dir / phase).exists()
+        ]
+        build_report(roots, args.motion_dir / "reports", plot=False)
     print(json.dumps(report, indent=2))
 
 

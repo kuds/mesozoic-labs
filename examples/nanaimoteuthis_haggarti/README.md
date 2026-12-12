@@ -259,4 +259,102 @@ fault returns −10. The success criteria use the entire trajectory regardless o
   same starts held at **both**. A small screen cannot certify the policy.
 - `evaluation/` contains both timestep traces and a paired plot for each controller and start.
   Use [fixed-target replay](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#separate-feedback-from-the-timestep)
-  for complete 1,201-sample traces. Early terminations retain only the available history.
+  for complete traces and for early terminations with at least one completed decision.
+  A partial replay cannot pass.
+
+### Swimmer reports
+
+The Hold command above writes a `reports/` directory automatically. For a longer
+session the following example evaluates the same two starts every 16,384 decisions.
+Each evaluation runs the saved policy and neutral fins at both timesteps.
+
+```bash
+python -m examples.nanaimoteuthis_haggarti.train_hold \
+    --output /tmp/hold-study --timesteps 65536 --seed 42 --workers 2 \
+    --checkpoint-every 16384 --eval-seeds 9001 8006 --record-forces
+```
+
+By default the runner saves and evaluates every 65,536 **additional** decisions.
+Use `--checkpoint-every 0` for a final screen only. Each scheduled save follows the
+first completed PPO update at or beyond that point. If it coincides with the final
+update, only the final model is saved. Intermediate archives are named
+`checkpoints/hold-<total decisions>.zip` and their screens live in the matching
+directory without the extension. Each screen records the archive's SHA-256.
+To resume after interruption, use the latest complete archive with `--checkpoint`,
+a fresh output directory and an additional training budget. Checkpoint evaluation
+preserves the trainer's random generators.
+
+| File | How to use it |
+| --- | --- |
+| `settings.json` | Check the starting step, seed, parent checkpoint hash, PPO settings, timesteps and package versions, even before the first evaluation. |
+| `progress.json` | Inspect the latest update, current state, decision counts, training throughput and latest archive. Throughput excludes checkpoint evaluation. |
+| `learning.csv` | Compare reward components, exploration by joint, PPO clipping, approximate KL divergence, explained variance and losses across updates. Saved on the first update, each checkpoint and training end. |
+| `training.csv` | Inspect each completed exploratory episode, including successful episodes without a raw trace. Pair its episode number with the corresponding Monitor row for return and length. |
+| `reports/report.png`, `reports/learning.png` | Compare checkpoints, fin loading and PPO updates. Refreshed at intermediate and final screens. The learning plot requires PPO update records. |
+| `reports/checkpoints.csv` | Compare policy pass counts and time to first violation on matched starts. Refreshed after every screen. |
+| `reports/summary.md`, `reports/summary.json` | Read the final results by task, phase and timestep, including first failures and the leading checkpoint for further testing. |
+| `reports/episodes.csv` | Compare recorded episodes, failure and re-entry times, signed offsets, peak excursions, fin tracking and any force data. Evaluation reward columns sum each contribution across decisions. |
+| `reports/strokes.csv` | Inspect each two-second stroke in evaluation or standalone traces. Displacements are signed changes during the stroke. A final fragment has `complete_stroke=False`. |
+| `reports/pairs.csv` | Compare unique 4 ms and 1 ms pairs side by side. The pilot pairs by recorded start, goal and disturbance. Incomplete or ambiguous pairings remain in the episode table. |
+
+**Selection.** Each start contributes one pass only if the policy holds for 120 seconds
+at both timesteps. Among checkpoints without policy physics faults, rank by paired
+passes, then worst hold time, then mean hold time. For each start use the earlier
+first violation across timesteps, or 120 seconds if both pass. Exact ties favor the
+earlier checkpoint. A leading checkpoint can have zero passes. Selection is for
+continued testing only. Use separate unseen starts for any later certification.
+
+**Diagnosing a miss.** Compare training and deterministic play separately. In
+`learning.csv`, `action_clip_fraction` counts samples outside the action space and
+`clip_fraction` measures PPO's probability ratio clipping. In the episode report,
+`action_bound_fraction` counts applied commands at a bound and
+`any_limit_fraction` counts physics steps when a servo reached its torque limit.
+Check both flaps and both pitch joints. A high limit fraction alone does not
+establish why a trial failed. The recorded successful scripted Hold also uses
+large torques. Compare signed drift and depth in the strokes preceding the miss.
+
+#### Rebuild reports from saved traces
+
+These commands read JSON and CSV data without loading a policy. Use a fresh report
+directory. Add `--no-plot` to omit training charts. Combine Hold sessions only on
+distinct decision counts with identical evaluation seeds. A training directory
+with only `learning.csv` can already produce the update chart. Older runs may have
+only the failed training traces and no PPO history. The report leaves unmeasured
+quantities blank.
+
+```bash
+python -m examples.nanaimoteuthis_haggarti.report /tmp/hold-first /tmp/hold-next \
+    --output /tmp/hold-comparison
+python -m examples.nanaimoteuthis_haggarti.report /tmp/swimmer-panel \
+    --output /tmp/scripted-comparison
+```
+
+The heading pilot writes reports when `--motion-dir` is supplied. The report
+command also accepts individual trace files and recorded replay directories.
+Cruise reports signed speed error over seconds 10–40, and counts complete strokes
+within ±5% of the command. Heading reports angular error, absolute yaw rate and
+time in tolerance. Settling is the start of the final uninterrupted in-band run,
+with at least one full stroke for cruise or one second for heading. These
+diagnostics leave the original trial criteria unchanged. Cruise and steering are
+separate tasks pending the shared Locomote stage.
+
+#### Water forces and actuator work
+
+Add `--record-forces` to the Hold or heading command for evaluation only, to the
+scripted panel with `--trace-dir`, or to either replay tool. Training rollouts
+skip this measurement. For old traces, replay the recorded inputs to collect the
+forces. The heatmaps and actuator limits alone cannot recover them.
+
+- `water_vertical_N` is positive upward and `water_forward_N` is positive along
+  the initial bearing. They include MuJoCo's fluid force and the accelerating
+  water's reaction across the **whole swimmer**. The separate reaction columns
+  are already included. Individual fin lift, thrust and drag are unresolved.
+- Weight and buoyancy are positive magnitudes. `net_vertical_N` adds buoyancy
+  and subtracts weight from the vertical water force. These are means of the
+  forces evaluated before each integration step. Implicit damping can make them
+  differ from a force estimated by finite differences of saved velocities.
+- Work is the sum of actuator torque times angular speed times timestep. Positive
+  work counts only positive contributions from each actuator at each step. Power
+  divides positive work by the measured duration. Complete forward cruise trials
+  also give joules per meter of net forward travel. These describe mechanical
+  work at the joints and exclude metabolic and electrical losses.
