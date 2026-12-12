@@ -12,6 +12,9 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 # arrival bonus (D50): nothing ends an episode but a fall.
 
 [env]
+# The mean pitch channel controls stride amplitude. At the stage boundary
+# initialize the PPO pitch-head bias to the unit-stride setting.
+reference_drive = 0.50
 # Kept terms: alive, posture, height, energy, smoothness and spin (alive 1.0, posture 1.0, height 0.5 and energy 0.01
 # are the constructor defaults); gait symmetry 0, as in the hold.  Smoothness and spin keep the first hold round's
 # 0.02 on a cruise step; the hold's second round (its build's decision D67, 3 Dec 2026) prices them at 1.0 and 0.2,
@@ -86,9 +89,9 @@ cruise_ramp_timesteps = 2000000
 # The stand block (D-D62 (2)): paid in place of the [env] weights on every step under an exactly zero command.  Each
 # is the hold's weight, from the hold.toml line named, wherever it differs from the [env] above (a weight both share
 # is paid anyway); test_walk_stand_block.py pins each one.  Every other hold weight is the locomote stage's already.
-drift_penalty_weight = 0.5             # hold.toml:11
-smoothness_weight = 1.0                # hold.toml:17 (D67)
-spin_penalty_weight = 0.2              # hold.toml:18 (D67)
+drift_penalty_weight = 0.5             # hold.toml:14
+smoothness_weight = 1.0                # hold.toml:20 (D67)
+spin_penalty_weight = 0.2              # hold.toml:21 (D67)
 
 [ppo]
 # The hold's PPO, the build's (rl/train.py:108-121, :731-737 at 8198001c), with SB3's default Tanh activation, a

@@ -50,6 +50,7 @@ mixed = 0
 terrain_contact = 0
 
 [env]
+reference_drive = 0.0  # Keep the original direct actions on this separate task.
 max_episode_steps = 1250 # 25 seconds at this model's 0.02 s control step
 course_distance = 3.0 # Radial progress diagnostic, not a success gate; below cruise x 25 s = 3.75 m
 

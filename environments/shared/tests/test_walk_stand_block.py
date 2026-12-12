@@ -121,7 +121,16 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
         "max_episode_steps": "the locomote stage's horizon, 30 s, which the eight-metre course needs"
     },
     TRICERATOPS_HORRIDUS_ANATOMICAL: {},
-    TRICERATOPS_HORRIDUS_ROBOT: {},
+    TRICERATOPS_HORRIDUS_ROBOT: {
+        "build_reference": (
+            "enables bounded corrections around home for the command-free hold. The locomote stage enables "
+            "the same correction limits through reference_drive on a zero command"
+        ),
+        "reference_drive": (
+            "requires a live command. On a zero command the common pitch produces no stride and only the "
+            "differential pitch trims reach the hold guide"
+        ),
+    },
 }
 
 #: A locomote.toml line that cites the hold.toml line it copies: ``key = value  # hold.toml:N ...``.

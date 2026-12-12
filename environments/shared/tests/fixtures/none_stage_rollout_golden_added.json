@@ -1,14 +1,14 @@
 {
  "schema": "mesozoic.none-stage-rollout-golden/v1",
- "source_commit": "3b6b457",
- "source_modified_files": ["CHANGELOG.md", "configs/digest_snapshot.generated.txt", "configs/triceratops_horridus/robot/locomotion.toml", "configs/triceratops_horridus/robot/stance.toml", "docs/NEXT_STEPS.md", "docs/ROADMAP.md", "docs/TRICERATOPS_ROBOT_PORT_2026_11.md", "environments/shared/tests/none_stage_rollout_golden.py", "environments/shared/tests/test_curriculum_checkpoint_archive.py", "environments/shared/tests/test_none_stage_rollout_golden.py", "environments/triceratops_horridus/README.md", "environments/triceratops_horridus/tests/test_robot_env.py", "website/docs/models/triceratops_horridus/robot.mdx", "website/src/data/triceratops.ts"],
+ "source_commit": "d3ff4fb",
+ "source_modified_files": ["configs/digest_snapshot.generated.txt", "configs/triceratops_horridus/robot/behaviors/bumps_terrain.toml", "configs/triceratops_horridus/robot/behaviors/combined_mixed_terrain.toml", "configs/triceratops_horridus/robot/behaviors/combined_terrain.toml", "configs/triceratops_horridus/robot/behaviors/depressions_terrain.toml", "configs/triceratops_horridus/robot/behaviors/difficult_terrain.toml", "configs/triceratops_horridus/robot/behaviors/follow_direction.toml", "configs/triceratops_horridus/robot/behaviors/follow_direction_difficult_terrain.toml", "configs/triceratops_horridus/robot/behaviors/follow_direction_speed.toml", "configs/triceratops_horridus/robot/behaviors/mixed_terrain.toml", "configs/triceratops_horridus/robot/behaviors/sloped_terrain.toml", "configs/triceratops_horridus/robot/behaviors/terrain_contact.toml", "configs/triceratops_horridus/robot/hold.toml", "configs/triceratops_horridus/robot/locomote.toml", "environments/shared/scripts/warm_start_noise_scan.py", "environments/shared/tests/none_stage_rollout_golden.py", "environments/shared/tests/test_none_stage_rollout_golden.py", "environments/shared/tests/test_warm_start_noise_scan.py", "environments/shared/train_base.py", "environments/triceratops_horridus/README.md", "environments/triceratops_horridus/base_env.py", "environments/triceratops_horridus/robot/env.py", "environments/triceratops_horridus/robot/reference.py", "environments/triceratops_horridus/scripts/hold_pilot.py", "environments/triceratops_horridus/scripts/locomote_pilot.py", "environments/triceratops_horridus/tests/test_robot_reference.py"],
  "numerics_environment": {
-  "python": "CPython 3.13",
-  "libc": "glibc 2.39",
+  "python": "CPython 3.12",
+  "libc": "glibc 2.41",
   "machine": "x86_64",
   "mujoco": "3.10.0",
   "numpy": "2.5.5",
-  "numpy_cpu_features": ["AVX", "AVX2", "AVX512BF16", "AVX512BITALG", "AVX512BW", "AVX512CD", "AVX512DQ", "AVX512F", "AVX512FP16", "AVX512IFMA", "AVX512VBMI", "AVX512VBMI2", "AVX512VL", "AVX512VNNI", "AVX512VPOPCNTDQ", "AVX512_CLX", "AVX512_CNL", "AVX512_ICL", "AVX512_SKX", "AVX512_SPR", "BMI", "BMI2", "CX16", "F16C", "FMA3", "GFNI", "LAHF", "LZCNT", "MMX", "MOVBE", "POPCNT", "SSE", "SSE2", "SSE3", "SSE41", "SSE42", "SSSE3", "VAES", "VPCLMULQDQ", "X86_V2", "X86_V3", "X86_V4"]
+  "numpy_cpu_features": ["AVX", "AVX2", "AVX512BF16", "AVX512BITALG", "AVX512BW", "AVX512CD", "AVX512DQ", "AVX512F", "AVX512IFMA", "AVX512VBMI", "AVX512VBMI2", "AVX512VL", "AVX512VNNI", "AVX512VPOPCNTDQ", "AVX512_CLX", "AVX512_CNL", "AVX512_ICL", "AVX512_SKX", "BMI", "BMI2", "CX16", "F16C", "FMA3", "GFNI", "LAHF", "LZCNT", "MMX", "MOVBE", "POPCNT", "SSE", "SSE2", "SSE3", "SSE41", "SSE42", "SSSE3", "VAES", "VPCLMULQDQ", "X86_V2", "X86_V3", "X86_V4"]
  },
  "seeds": [42, 3042, 3043],
  "steps": 300,
@@ -34,7 +34,7 @@
      "embodiment": "robot",
      "stage": "hold",
      "command_mode": "none",
-     "task_sha256": "sha256:1a48efc96c67402c8907c568a9670e6493b410053777118f1975aea37eda37f1",
+     "task_sha256": "sha256:d605faea15be454e81cf9d5147b994682cc01a7093246973e6481df4618822c8",
      "info_keys": ["reward_alive", "forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "tilt_angle", "reward_posture", "pelvis_height", "height_error", "reward_height", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "reward_energy", "action_delta", "reward_smoothness", "r_foot_contact", "l_foot_contact", "rr_foot_contact", "rl_foot_contact", "alternation_ratio", "contact_asymmetry", "reward_gait_symmetry", "reward_total", "torso_height", "step", "distance_traveled", "actuation_delay_steps", "actuation_delay_s"],
      "rollouts": {
       "zero": {
@@ -118,15 +118,15 @@
        "42": {
         "seed": 42,
         "action": "random",
-        "rollout_sha256": "5a90b369783e576fd673cd659d493f4cf47ac594a25fcd5c75069ac272214c80",
+        "rollout_sha256": "910f6a533a3d1e91696680bcb2a6c7c0897b5aac13c95262b9fc6983436a5cec",
         "component_sha256": {
-         "reward": "d999366e149e3d3f34feba9f01258b914e00b43e23c33b59b64d5d823f8096e4",
+         "reward": "98d3da98f9ac407d9dd73650d252e10fb6e9c1b06ec122c926498c6b8c0a965e",
          "flags": "bafb77b46c20fec298188f12a5c84a1f19ee44da930e9b19d849e4eeb00564fc",
-         "info": "d3091371c62e8fbe1987e05450ab354889b2d6f8f3444c6866925d27867737c5",
-         "observation": "799d74a5efff101d3487ea504930fa24a3552896a70ea9fd8eb9b14d4f861323",
+         "info": "6e0c9b6d7b0cc5cf5220e462342daa05844fc28e6489bcc804bb906880d8e95b",
+         "observation": "cfc5bab33ab50b84d813facde7ae60263098bae8ac7c6a9bcb2ac0de564cf099",
          "reset": "46053956b25b1281cf2d1282cb2a0a5665f9019f79922956094f78833bac6c03"
         },
-        "block_sha256": ["4653b94ac1154a74", "a6eacbada47fc535", "753c47b5bdcb55d8", "bbe44b713e15c8d5", "458f5141f37b7f0b", "52e97085146600fe", "1986a9c0f27c9a9b", "ac07f3a6ef95b5de", "e46efd010545f252", "116ac98e380abc17", "4c274b215a4ffaed", "58c110d9922fcaf4"],
+        "block_sha256": ["d997305398abf07b", "4c1a06d8141719e0", "c533d52b16d3a82a", "baeae96d85627023", "ede19bf01cb25dee", "4043fd2193e4ed54", "3722e7ace2d0c19b", "b268c31b249a85fa", "68ce9ae804cb5046", "f7e21e7e3fc8a004", "35ee83455430e061", "ef78f101c68b80bd"],
         "episodes": [
          {
           "start_step": 0,
@@ -134,24 +134,24 @@
           "ended_by": "running"
          }
         ],
-        "reward_sum": 437.9120640619077,
+        "reward_sum": 449.96661589039104,
         "portable": [
-         [1.4782998720916813, false, false, "64840bd5c4b33891", 1.0, 0.03699511434072018, 0.0, 0.0, -0.0, 0.00031087147051418317, -1.2080133897456331e-08, 0.9999998853271624, 0.0, 0.002575048955013701, -0.0, 0.005529239569143019, -8.189330418855859e-05, 0.3195478371392562, 0.0004476491392562121, 0.49988868475299203, 0.9521123104284106, -0.16347844765777558, 1.0442349327279647, -0.020884698654559296, -0.0006222086224289908, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.4782998720916813, 0.3195478371392562, 1, 0.0003479554209558412, 10, 0.01],
-         [1.4698448599039062, false, false, "64840bd5c4b33891", 1.0, 0.08292364991686992, 0.0, 0.0, -0.0, 0.001814932241970105, -4.1174738036782897e-07, 0.9999601911483085, 0.0, 0.06816842911278366, -0.0, 0.02625975178778972, -0.0018471357463317772, 0.3216344539419473, 0.002534265941947278, 0.4964446431038299, 0.9127617281557979, -0.595635494517067, 0.8991308045293052, -0.017982616090586104, -0.00030934746847313216, 0.3100930630633146, -0.006460272147152387, 0.0, 37.57638128867896, 64.76641131206557, 0.0, 0.0, 0.0, 0.0, 1.4698448599039062, 0.3216344539419473, 2, 0.001963793827609958, 10, 0.01]
+         [1.494861594825852, false, false, "64840bd5c4b33891", 1.0, -0.01872935768670064, -0.0, 0.01872935768670064, -0.0, 5.451369262834252e-05, -3.7146783549717575e-10, 0.9999997124929624, 0.0, 0.021612114016495113, -0.0, 0.0012409385575432243, -4.1249447622755174e-06, 0.3198573188222002, 0.0007571308222001916, 0.4996816308009238, 0.21066187024155528, 0.05690469284183662, 0.24079409648000435, -0.004815881929600087, -2.87292416258031e-08, 0.0, 0.0, 15.37268966208478, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.494861594825852, 0.3198573188222002, 1, 7.802167613051448e-05, 10, 0.01],
+         [1.4974925428725816, false, false, "64840bd5c4b33891", 1.0, -0.013648464180449587, -0.0, 0.013648464180449587, -0.0, 0.0007280980430344968, -6.6265845033833e-08, 0.9999981782318569, 0.0, 0.019548828158051926, -0.0, 0.002418357689797966, -1.5666019098322776e-05, 0.3191884556809061, 8.82676809060845e-05, 0.49999567158346164, 0.1250732518811874, 0.03140019150755359, 0.12434646160081475, -0.002486929232016295, -8.197024073544435e-09, 2.2031851016687204e-05, -4.589968961809834e-07, 21.763295242485103, 33.05547979714238, 0.0, 23.830727038064705, 1.0, 1.0, 0.0, 1.4974925428725816, 0.3191884556809061, 2, 0.0007627500864935249, 10, 0.01]
         ]
        },
        "3042": {
         "seed": 3042,
         "action": "random",
-        "rollout_sha256": "1446e2ff8491d4a2a0baa5e972830e76bd86d6617c828b7a2b079618d414dbfc",
+        "rollout_sha256": "93afffc799c50f563e250f79df7d21ca9948bdb6dbb2b7a733e6f6a1ba1dedce",
         "component_sha256": {
-         "reward": "c53f379bc2ca333eacb4f0bade860654da88d54f1d3f2679a58f12f8f9747dbb",
+         "reward": "f7ac5ab1fc62ff3adab8a745eca8dcdec3640cf743b3f404349767886c7c6f19",
          "flags": "bafb77b46c20fec298188f12a5c84a1f19ee44da930e9b19d849e4eeb00564fc",
-         "info": "d43f8c2527da7563a431376eb77cc8d3802d2292b897257ff00dedde7dd2e6d0",
-         "observation": "20bf8ddfb0484bd3ebc55fc8ab1f75b5068db9e10b1715fd600011076b2f623c",
+         "info": "c17d78f9bdfdaf34a8738dde6d9795567ac61de8fd7f2a6e7253c65c58eb2909",
+         "observation": "ae6e7eb684bd33bebedee0f28e609cb6095d8b34eda15e8cc2423fed10c3c4ca",
          "reset": "e4f10d2cd166007e040b3689de0bfe41d0c8efb81dd25125c919dcf87a92ca72"
         },
-        "block_sha256": ["8275770645f13150", "76348397d2c6d849", "d6f3371e035173c9", "4afc829c459583e8", "04cd70ec6153935f", "859381fa04482a09", "df7ee72ea9491e04", "f2c00dfae322d01e", "df1a2716fbf096ec", "f10c3c39b43ee0f0", "c5df94bc499e311e", "ce83e77a702fa771"],
+        "block_sha256": ["b1426f0c2b6208c5", "03c4c8e62a54c82c", "a69efeda25838e81", "b250dcf65ad5f25d", "ddbab91d40e16e50", "35bd885d92e5666c", "7a6de83b2a923d10", "a9331ab3c3f27761", "81fda04f17b852e2", "e75edb0304382394", "fac3d3f77980200a", "a372b5f7c3240ad5"],
         "episodes": [
          {
           "start_step": 0,
@@ -159,24 +159,24 @@
           "ended_by": "running"
          }
         ],
-        "reward_sum": 439.63245733760465,
+        "reward_sum": 449.9595609185723,
         "portable": [
-         [1.481941829511039, false, false, "64840bd5c4b33891", 1.0, 0.15423255729710972, 0.0, 0.0, -0.0, 0.0007070213118321091, -6.248489192309956e-08, 0.9999999686297197, 0.0, 0.006684042541366261, -0.0, 0.007708852399334034, -0.00015918313010711453, 0.319561422758817, 0.0004612347588169863, 0.49988182646566226, 0.7243620407764231, 0.0383983054636698, 0.837990930430394, -0.01675981860860788, -0.001020932731016414, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.481941829511039, 0.319561422758817, 1, 0.0008607191073393732, 10, 0.01],
-         [1.4832593870266353, false, false, "64840bd5c4b33891", 1.0, 0.057807839783220544, 0.0, 0.0, -0.0, 0.003640095213917728, -1.6562866457983439e-06, 0.9999989837033296, 0.0, 0.005623547979734059, -0.0, 0.028672940069399397, -0.0022022267491605607, 0.31744869045674806, 0.0016514975432519452, 0.49848704691326406, 0.36556154465252416, -0.181115243104693, 0.37110230926204163, -0.007422046185240833, -0.0004969683819979789, 0.24502858961201518, -0.005104762283583649, 0.0, 0.0, 0.0, 1.6579651917951819, 0.0, 0.0, 0.0, 1.4832593870266353, 0.31744869045674806, 2, 0.003696763274017313, 10, 0.01]
+         [1.4937594837358144, false, false, "64840bd5c4b33891", 1.0, -0.023128323744439162, -0.0, 0.023128323744439162, -0.0, 0.0002398068098907656, -7.188413258748225e-09, 0.999999803965026, 0.0, 0.012358134276386197, -0.0, 0.0033487373253009113, -3.0038603973158497e-05, 0.32032402939056426, 0.001223841390564251, 0.49916858770849293, 0.24529357528376863, 0.0706843195245592, 0.26894973997046073, -0.005378994799409215, -6.338088309226288e-08, 0.0, 0.0, 12.00234557714939, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.4937594837358144, 0.32032402939056426, 1, 0.0002568254088871415, 10, 0.01],
+         [1.4950119825628296, false, false, "64840bd5c4b33891", 1.0, 0.01108604712686195, 0.0, 0.0, -0.0, 0.0009342221301353433, -1.090963735543273e-07, 0.9999987210408801, 0.0, 0.07655274300917272, -0.0, 0.0030791796115370667, -2.5397304411232056e-05, 0.31908164037014275, 1.854762985725733e-05, 0.4999998088808291, 0.24332844468021683, 0.01818131389836687, 0.24809438456076383, -0.004961887691215277, -3.193923439219253e-08, 1.9213764719437538e-05, -4.0028676498828205e-07, 63.12889869310894, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.4950119825628296, 0.31908164037014275, 2, 0.0012415374006047686, 10, 0.01]
         ]
        },
        "3043": {
         "seed": 3043,
         "action": "random",
-        "rollout_sha256": "118b5e2170d81dbfbb9dccb0f4c674b71fc2ebc3def1e807d8a86c6f7e9b8150",
+        "rollout_sha256": "99316da1e34cd24d4c82eb3c4028825e7cd5f00dc3feaa7ea706b8896287cfd4",
         "component_sha256": {
-         "reward": "003afcbe35eb51a178fab47bd2ca6759b3798e855aad3604ed16f15969a4b8b9",
+         "reward": "4b20f53735ede8926a29c6d04f2cffc697119a7062251b53d6651d42a0040e7b",
          "flags": "bafb77b46c20fec298188f12a5c84a1f19ee44da930e9b19d849e4eeb00564fc",
-         "info": "ae40e136d0c3ceb84036190854a83c4f39c58f22d729140756253ebe9994620e",
-         "observation": "ec601accfc186726483bfb56580199735a2378ac0822bd46c81b4d1f536cc3df",
+         "info": "3951d64eeaa9bbe2c0bd94ad09fd82c1ffe2f71c1dd483c9c71bf173bf8168d7",
+         "observation": "7fd64a2168719d9f0bd93e1e7dcd1becca7a756ee42f254607e2d567c09a870a",
          "reset": "bf620e73bd4b7a2f348b034cd92c91e6c86a93b57c46e38f9d8a19bc142e7fbd"
         },
-        "block_sha256": ["309020c99da5dcc5", "9f29fd4622992b4d", "278e92129b2d0878", "7d86e5fce5710100", "390bbfb4305a1e26", "fa55e30cbe43c417", "c985c91df3bb4dbb", "044a72e575306bf3", "3f3418bba71ff071", "06425a605cbb040e", "cf9acfe8ef46be19", "20d5b4144dcf2558"],
+        "block_sha256": ["fe346df69dd72645", "8e41fd6e6e7739dd", "eaa2b5cd67f08cb5", "b9a26211f413fbb3", "7fa0979755fa6d9a", "a0e0f553c8abdf9f", "6aecfd0f183fe004", "3e3bed565b39343e", "210d9cbf573d6250", "b109dea4f6804c6b", "d8166b4d9927e114", "b26df6f612c723ce"],
         "episodes": [
          {
           "start_step": 0,
@@ -184,10 +184,10 @@
           "ended_by": "running"
          }
         ],
-        "reward_sum": 439.1816575301816,
+        "reward_sum": 449.9639019198274,
         "portable": [
-         [1.481998485199891, false, false, "64840bd5c4b33891", 1.0, -0.0514657384724096, -0.0, 0.0514657384724096, -0.0, 0.0005547614431666316, -3.847003235304048e-08, 0.9999975903436285, 0.0, 0.010979416637220398, -0.0, 0.0038150543431795985, -3.8986929857719003e-05, 0.3197521931604053, 0.0006520051604053112, 0.4997638831413982, 0.7788176592749593, 0.3617639465494863, 0.8528938481476709, -0.017057876962953418, -0.0006684955786636167, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.481998485199891, 0.3197521931604053, 1, 0.0006073749245565514, 10, 0.01],
-         [1.4756605056490557, false, false, "64840bd5c4b33891", 1.0, 0.026097698162487644, 0.0, 0.0, -0.0, 0.0008185837280723608, -8.375991498310558e-08, 0.9999469006938645, 0.0, 0.027045382357550378, -0.0, 0.02356763340979532, -0.0014878170382552835, 0.3189453873367891, 0.0001548006632108856, 0.4999866872631596, 0.9357014860056739, 0.31258585728907734, 0.8812080115358043, -0.017624160230716085, -0.0003591276172484653, 0.2330396624625014, -0.00485499296796878, 55.84885164919251, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.4756605056490557, 0.3189453873367891, 2, 0.0009143592407070055, 10, 0.01]
+         [1.4954711940508933, false, false, "64840bd5c4b33891", 1.0, -0.0512328697554392, -0.0, 0.0512328697554392, -0.0, 0.0004854202766963376, -2.9454105628493617e-08, 0.9999999738383593, 0.0, 0.025074725617666316, -0.0, 0.0021088576246790515, -1.1912751977967945e-05, 0.3197779193086908, 0.0006777313086908099, 0.4997448874785561, 0.19256648213154093, -0.02892313517650505, 0.21308523256521142, -0.004261704651304228, -4.6570274874532574e-08, 0.0, 0.0, 0.0, 47.947616169691095, 0.0, 0.0, 0.0, 0.0, 0.0, 1.4954711940508933, 0.3197779193086908, 1, 0.0005408586936430624, 10, 0.01],
+         [1.497157797225519, false, false, "64840bd5c4b33891", 1.0, -0.03902294195428888, -0.0, 0.03902294195428888, -0.0, 0.0019202841495898997, -4.6093640189577553e-07, 0.9999999216508093, 0.0, 0.05777200660144031, -0.0, 0.0031228660321567766, -2.612307439120384e-05, 0.3189264505013084, 0.00017373749869159516, 0.4999832309931772, 0.13984767211815058, 0.017631508253357464, 0.13992738644826283, -0.002798547728965257, -2.6909326163450205e-08, 1.3205691548982873e-05, -2.751185739371432e-07, 0.0, 35.07814980412071, 0.0, 21.132526342593245, 1.0, 1.0, 0.0, 1.497157797225519, 0.3189264505013084, 2, 0.0020396214495387874, 10, 0.01]
         ]
        }
       }

@@ -57,6 +57,8 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
     #: out of the task fingerprint while off (task_fingerprint.inert_opt_in_env_kwargs), so turning them on is the
     #: stage's choice and a stage that leaves them off hashes as before.
     OPT_IN_TASK_KWARGS = (
+        ("build_reference", False, ("build_reference",)),
+        ("reference_drive", 0.0, ("reference_drive",)),
         ("actuation_delay_range_s", None, ACTUATION_DELAY_ENV_KEYS),
         *((name, None, (name,)) for name in EPISODE_PHYSICS_ENV_KEYS),
         ("observation_noise_std", None, OBSERVATION_NOISE_ENV_KEYS),
@@ -109,8 +111,16 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
         randomize_payload_kg: tuple[float, float] | None = None,
         observation_noise_std: Mapping[str, float] | None = None,
         observation_noise_eval: bool = False,
+        build_reference: bool = False,
+        reference_drive: float = 0.0,
     ):
         # Every weight the stand block may swap is a constructor parameter held under its own name and read in step().
+        if (build_reference or reference_drive) and self.embodiment != "robot":
+            raise ValueError("build_reference requires the 60 cm robot")
+        if not 0 <= reference_drive <= 1 or (reference_drive and command_mode == "none"):
+            raise ValueError("reference_drive needs a live command and a drive setting in (0, 1]")
+        self.reference_drive = reference_drive
+        self.build_reference = build_reference
         self.backward_vel_penalty_weight = backward_vel_penalty_weight
         self.forward_vel_max = forward_vel_max
         self.posture_weight = posture_weight

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from environments.shared.model_id import ModelId
 from environments.shared.paths import ENVIRONMENTS_ROOT
 from environments.triceratops_horridus.base_env import TriceratopsHorridusEnv
@@ -37,3 +39,20 @@ class TriceratopsHorridusRobotEnv(TriceratopsHorridusEnv):
     #: The digest snapshot's reward probe: the roll's action-noise amplitude, and no success-probe effector, as the
     #: species declares no SUCCESS_KEYS (decision D50).
     REWARD_PROBE = (0.2,)
+
+    def _step_body(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
+        """Combine the task guide and policy before filtering, delay and reward measurement."""
+        if self.build_reference or self.reference_drive:
+            from .reference import guided_action
+
+            command = self._command_state
+            forward, _, yaw = command.physical if command is not None else (0.0, 0.0, 0.0)
+            action = guided_action(action, self._step_count * self.dt, forward, yaw, self.reference_drive)
+        return super()._step_body(action)
+
+    @staticmethod
+    def initial_action_bias(env_kwargs: dict) -> np.ndarray | None:
+        """Initialize a new guided policy at one stride. Reuse the hold network and its differential corrections."""
+        if drive := env_kwargs.get("reference_drive"):
+            return np.tile([0.0, drive, 0.0], 4)
+        return None

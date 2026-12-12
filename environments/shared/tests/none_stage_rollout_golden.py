@@ -75,8 +75,7 @@ second fixture (``fixtures/none_stage_rollout_golden_added.json``,
 was: recapturing the first would lose its point as a pin taken before the
 live locomote stage.  The second is captured on the tree of the change that last
 moved one of its stages on purpose (first the change that adds the model;
-since the Triceratops build's decision D67, the robot hold stage's reward
-weights), which cannot name its own commit: its ``source_commit`` is that
+most recently the bounded corrections around the robot's home pose), which cannot name its own commit: its ``source_commit`` is that
 change's parent and its ``source_modified_files`` the files the change adds
 or modifies at capture (each new file at least intent-to-added, ``git add
 -N``, since untracked files are not listed), the fixture itself excepted::
