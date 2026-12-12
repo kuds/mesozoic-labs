@@ -39,16 +39,15 @@ from environments.shared.gait.morphology import Morphology
 from environments.shared.gait.recorder import EpisodeTrace, SubstepContactRecorder
 from environments.shared.heading_observation import body_to_world, world_to_heading
 from environments.shared.model_id import ModelId
+from environments.shared.species_names import model_ids
 from environments.shared.species_registry import get_species_config
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
-VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
-BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 
-#: The models whose feet have a box sole: the ones the evaluation attaches the recorder to.
+#: The original box-soled statues with a known 200–300 step weight-bearing baseline.
 BOX_SOLED = (TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT, DIBOTHROSUCHUS_ELAPHROS)
 #: The fields the balance capture adds to the trace.
 BALANCE_FIELDS = (
@@ -354,18 +353,13 @@ def test_the_window_means_and_the_actuator_fractions_read_the_trace(statue_episo
 # ── which keys exist ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    "model_id",
-    (*BOX_SOLED, VELOCIRAPTOR_MONGOLIENSIS, BRACHIOSAURUS_ALTITHORAX),
-    ids=str,
-)
+@pytest.mark.parametrize("model_id", model_ids(), ids=str)
 def test_each_key_exists_only_where_the_model_has_what_it_measures(envs, model_id):
     env = envs(model_id)
     morphology, layout = _layout(env, model_id)
     keys = layout.episode_keys()
-    if model_id in (VELOCIRAPTOR_MONGOLIENSIS, BRACHIOSAURUS_ALTITHORAX):
-        assert layout.is_empty() and keys == ()  # no box sole: no recorder, no field
-        return
+    assert not layout.is_empty()
+    assert "floor_load_imbalance" in keys
     assert set(GENERIC_BALANCE_KEYS) <= set(keys)
     tyrannosaurus = model_id == TYRANNOSAURUS_REX
     assert set(SPAN_BALANCE_KEYS) <= set(keys) if tyrannosaurus else not set(SPAN_BALANCE_KEYS) & set(keys)
@@ -373,6 +367,7 @@ def test_each_key_exists_only_where_the_model_has_what_it_measures(envs, model_i
     ankle_keys = {key for key in keys if key.endswith("_ankle_moment_arm_m")}
     assert ankle_keys == ({"r_ankle_moment_arm_m", "l_ankle_moment_arm_m"} if tyrannosaurus else set())
     for label in layout.labels:
+        assert {f"{label}_floor_load_share", f"{label}_floor_duty"} <= set(keys)
         assert {f"{label}_shear_over_normal", f"{label}_cone_use_mean", f"{label}_cone_use_max"} <= set(keys)
     pairs = sagittal_leg_dc_pairs(env, morphology)
     assert [pair.difference_key for pair in layout.leg_pairs] == [
@@ -411,8 +406,32 @@ def test_a_pyramidal_cone_leaves_the_forces_unmeasured_and_the_kinematics_measur
     assert all(math.isfinite(balance[key]) for key in measured)
     assert all(math.isfinite(balance[pair.difference_key]) for pair in layout.leg_pairs) and layout.leg_pairs
     assert all(math.isnan(balance[key]) for key in balance if key.startswith("hof_"))
-    assert all(math.isnan(value) for key, value in forces.items() if not key.startswith("actuator_force_"))
+    for key, value in forces.items():
+        if "floor_" in key:
+            assert math.isfinite(value)
+        elif not key.startswith("actuator_force_"):
+            assert math.isnan(value)
     assert math.isfinite(forces["actuator_force_frac_max"])
+
+
+def test_floor_measurements_use_both_pairs_and_ignore_the_settle_window(envs):
+    model_id = ModelId("brachiosaurus_altithorax", "anatomical")
+    env = envs(model_id)
+    morphology, layout = _layout(env, model_id)
+    trace, _ = _episode(env, model_id, steps=3, morphology=morphology)
+    assert layout.labels == ("fr", "fl", "rr", "rl")
+    loads = np.array([[10, 10, 10, 10], [0, 0, 1, 3], [0, 0, 0, 1]], dtype=float)
+    hind_only = replace(trace, leg_floor_mean=loads, leg_down_frac=(loads > 0).astype(float))
+    forces = episode_force_telemetry(hind_only, layout, settle_steps=1)
+    assert [forces[f"{foot}_floor_duty"] for foot in layout.labels] == [0.0, 0.0, 0.5, 1.0]
+    assert [forces[f"{foot}_floor_load_share"] for foot in layout.labels] == pytest.approx([0, 0, 0.2, 0.8])
+    assert forces["floor_load_imbalance"] == pytest.approx(0.6)
+
+    airborne = replace(trace, leg_floor_mean=np.zeros_like(loads), leg_down_frac=np.zeros_like(loads))
+    forces = episode_force_telemetry(airborne, layout, settle_steps=1)
+    assert all(forces[f"{foot}_floor_duty"] == 0 for foot in layout.labels)
+    assert all(math.isnan(forces[f"{foot}_floor_load_share"]) for foot in layout.labels)
+    assert math.isnan(forces["floor_load_imbalance"])
 
 
 def test_the_mirror_even_key_of_a_leg_dc_key():

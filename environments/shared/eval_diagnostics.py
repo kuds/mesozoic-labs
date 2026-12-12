@@ -379,8 +379,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     (:func:`~environments.shared.gait.pad_telemetry.episode_rail_telemetry`:
     its window-mean tilt and corner lift, whose maxima over the feet are the
     gate's ``max_sole_tilt_deg`` and ``max_sole_corner_lift_m``), kept with
-    the pad values (:attr:`foot_rail_keys`): the pad feet, so no model
-    records them without a recorder it already attaches.
+    the pad values (:attr:`foot_rail_keys`). With the report extensions
+    enabled, the same recorder supplies balance, floor load and duty on
+    every model, including those without a box sole.
 
     Every evaluation episode's **termination cause** is kept too
     (:attr:`evaluations_termination_causes`): the env's
@@ -482,12 +483,12 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     control_dt = 0.01
     screen_thresholds: Any = None
     #: The balance and force keys of the model's episodes (:meth:`~environments.shared.gait.balance_telemetry.
-    #: BalanceLayout.episode_keys`), resolved with the pad keys; empty for a model with no box sole.
+    #: BalanceLayout.episode_keys`), resolved for every model with a supported morphology.
     balance_keys: tuple[str, ...] = ()
     #: The head posture and hip roll columns of the model's episodes
     #: (:meth:`~environments.shared.gait.posture_telemetry.PostureLayout.columns`), resolved with the pad keys under
     #: :attr:`report_extensions`; ledger-only, and empty when the model cannot be described or its evaluation runs no
-    #: recorder (no box sole).
+    #: recorder.
     posture_columns: tuple[str, ...] = ()
     #: The body columns of the model's episodes (:meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`),
     #: resolved with the posture columns under :attr:`report_extensions`; ledger-only, after the posture columns, and
@@ -580,10 +581,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 None if ledger_dir is None else Path(ledger_dir) / EVAL_LEDGER_FILENAME,
                 fixed_columns=EVAL_LEDGER_FIXED_COLUMNS,
             )
-        # Per evaluation, the pad telemetry's per-episode values by key
-        # (`foot_pad_keys`, then the roll rails' `foot_rail_keys`),
-        # positionally aligned with `evaluations_length` like the duties; `{}`
-        # for a model with no box sole.
+        # Each evaluation's pad, rail and generic balance measurements
+        # aligned with `evaluations_length`, one value per episode.
         self.evaluations_foot_pad: list[dict[str, list[float]]] = []
         # Per evaluation, each episode's termination cause, aligned with `evaluations_length`.
         self.evaluations_termination_causes: list[list[str]] = []
@@ -851,9 +850,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     def _resolve_posture(self, setup: "list[tuple[Any, Any, Any, Any]]") -> None:
         """Each sub-env's ``PostureLayout`` and the run's :attr:`posture_columns` (empty when it cannot be described).
 
-        Also empty, with no layout, on a model whose evaluation runs no recorder (no box-soled foot, so no foot key:
-        the Velociraptor and the Brachiosaurus): no trace is closed there to reduce (:meth:`_capture_pad`), so the
-        callback names no column its ledger would never write (the maintainer's decision of 2026-10-25 17:42 UTC).
+        Posture needs a recorded trace, regardless of the shape of the feet.
         """
         if not self._foot_keys():
             self._posture_layouts = []
@@ -898,8 +895,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     def _resolve_body(self, setup: "list[tuple[Any, Any, Any, Any]]") -> None:
         """Each sub-env's ``BodyLayout`` and the run's :attr:`body_columns` (empty when it cannot be described).
 
-        Empty, with no layout, where the posture columns are (a model whose evaluation runs no recorder: the
-        Velociraptor and the Brachiosaurus).  ``root_pitch_mean_deg`` joins them only when the balance group lacks it.
+        Requires a trace. ``root_pitch_mean_deg`` joins them only when the balance group lacks it.
         """
         if not self._foot_keys():
             self._body_layouts = []
@@ -990,7 +986,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         return tuple(self.foot_pad_keys or ()) + tuple(self.foot_rail_keys or ()) + balance
 
     def _begin_pad_capture(self) -> None:
-        """Attach a recorder to each evaluation sub-env, for this evaluation only (a no-op without pad feet)."""
+        """Attach a recorder for this evaluation if the model has generic or pad-specific measurements."""
         self._resolve_foot_telemetry()
         keys = self._foot_keys()
         self._current_eval_foot_pad = {key: [] for key in keys}
@@ -1689,7 +1685,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     def _force_frac_width(self) -> int | None:
         """The force matrix's row width (the model's ``nu``) where the recorder runs; ``None`` elsewhere."""
         setup = self.__dict__.get("_foot_setup") or []
-        nu = getattr(setup[0][1], "nu", None) if self.foot_pad_keys and setup else None
+        nu = getattr(setup[0][1], "nu", None) if self._foot_keys() and setup else None
         return None if nu is None else int(nu)
 
     def _publish_actuator_force_frac(self) -> None:
@@ -2257,8 +2253,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         """This evaluation's in-training v2 screen as ``gate_progress.npz`` scalars (:func:`screen_scalar_keys`).
 
         Only where the screen runs: the capture callback's extensions are on,
-        the stage declares ``hold_quality/v2``'s keys and the recorder runs
-        (a model with pad keys).  The key set is fixed by the declaration;
+        the stage declares ``hold_quality/v2``'s keys and the recorder runs.
+        The key set is fixed by the declaration;
         every key is NaN on an evaluation the screen did not judge (a failed
         capture, an episode without metrics), and a criterion the screen
         skips (``skipped_criteria``: the statue-relative ones) has a NaN
@@ -2266,7 +2262,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         """
         source = getattr(self, "eval_callback", None)
         thresholds = getattr(source, "screen_thresholds", None)
-        if thresholds is None or not self._extensions() or not tuple(getattr(source, "foot_pad_keys", ()) or ()):
+        records = getattr(source, "balance_keys", ()) or getattr(source, "foot_pad_keys", ())
+        if thresholds is None or not self._extensions() or not records:
             return {}
         out = dict.fromkeys(screen_scalar_keys(thresholds), float("nan"))
         entry = self._eval_series("evaluations_screen_v2", index)

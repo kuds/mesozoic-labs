@@ -65,6 +65,22 @@ def with_terminal_reward(info: dict[str, Any]) -> dict[str, Any]:
     return {**info, "reward_termination": penalty}
 
 
+def with_stance_diagnostics(info: dict[str, Any]) -> dict[str, Any]:
+    """Use the same step metrics in rollout logs and post-training summaries.
+
+    Keep reward-side readings authoritative. Older environments called the
+    touchdown alternation ratio contact_asymmetry, unrelated to load imbalance.
+    Never write derived measurements into the environment's info dict.
+    """
+    values = dict(info)
+    if "contact_asymmetry" in info:
+        values.setdefault("alternation_ratio", info["contact_asymmetry"])
+    if has_stance_diagnostics(info):
+        for key, value in derive_stance_info(info).items():
+            values.setdefault(key, value)
+    return values
+
+
 def _global_grad_norm(parameters) -> float | None:
     """Global L2 norm over the ``.grad`` tensors of *parameters*.
 
@@ -119,8 +135,8 @@ class DiagnosticsCallback(_BaseCallback):
     The counts behind the fractions are saved too, report-only:
     ``rollout_episodes`` (episodes that ended in the rollout) and
     ``rollout_falls`` (those that terminated, the sum of the per-reason
-    counts: a success termination, such as the Allosaurus'
-    ``course_complete``, counts too), aligned with ``timesteps``; and ``rollout_term_count_<reason>``,
+    counts, including success terminations such as ``course_complete`` in
+    historical Allosaurus runs), aligned with ``timesteps``, and ``rollout_term_count_<reason>``,
     aligned with ``term_timesteps`` like the ``term_<reason>`` fractions and
     back-filled with 0 the same way.  A fraction alone cannot say whether a
     rollout ended two episodes or forty.  The counts are deliberately not
@@ -309,12 +325,9 @@ class DiagnosticsCallback(_BaseCallback):
     def _on_step(self) -> bool:
         for info in self.locals.get("infos", []):
             self._rollout_samples += 1
-            stance_info = dict(with_terminal_reward(info))
+            stance_info = with_stance_diagnostics(with_terminal_reward(info))
             if "reward_total" in info:
                 stance_info.setdefault("reward_termination", 0.0)
-            if has_stance_diagnostics(info):
-                for key, value in derive_stance_info(info).items():
-                    stance_info.setdefault(key, value)
             for key in self.REWARD_KEYS + self.INFO_KEYS:
                 if key in stance_info:
                     self._step_infos[key].append(float(stance_info[key]))

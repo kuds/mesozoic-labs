@@ -17,6 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [swimmer guide](examples/nanaimoteuthis_haggarti/README.md) and
   [hold and cruise measurements](docs/investigations/swimmer_hydrodynamics_2026_12/README.md).
 
+- **Balance diagnostics across all nine training models.** Evaluation logs now
+  include per-foot ground load and duty regardless of sole shape. Replay CSVs
+  include floor force and contact state. Quadruped touch summaries include
+  the hind feet, and training history separates front and rear asymmetry.
+  Stance plots use the recorded signals for each model. The touchdown metric
+  is `alternation_ratio`, with `contact_asymmetry` retained for old readers.
+- **Replay geometry correction.** New biped CSVs report planar `stance_width`
+  and heading-relative `stance_lateral_width` and fore-aft offset.
+  See [the artifact guide](docs/TRAINING_ARTIFACT_PRESENTATION.md#biped-feet-and-leg-joints)
+  for interpreting older CSVs.
+
 - **The SB3 notebook can draw a judged node's missing figures and replays
   again.** A new opt-in cell before the publish cell (`REPAIR_MEDIA = True`;
   the maintainer's decision of 2026-12-10) walks the chain as the publish

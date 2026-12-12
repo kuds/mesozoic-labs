@@ -850,10 +850,9 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     def _stance_width(self, data: mujoco.MjData) -> float:
         """Planar (x-y) distance between the two foot sites, free of heading.
 
-        Not the lateral separation alone: a fore-aft stagger adds to it, so
-        the width term prices a staggered stance as a width error too.
-        ``stance_diagnostics`` records a different quantity under the same
-        name, the world-frame lateral offset ``|dy|`` of the foot sites.
+        Fore-aft stagger contributes to the width error. Replay CSVs report
+        the same distance as ``stance_width`` and the heading-relative lateral
+        separation alone as ``stance_lateral_width``.
         """
         foot_offset = data.site_xpos[self.r_foot_site_id, :2] - data.site_xpos[self.l_foot_site_id, :2]
         return float(np.linalg.norm(foot_offset))

@@ -902,9 +902,69 @@ class TestHeadPostureAndHipRoll:
         assert th.hip_roll_pairs(["r", "l"]) == [("l", "r")] and th.hip_roll_pairs(["l"]) == []
         header = [f"{foot}_hip_roll_mean_deg" for foot in ("fr", "fl", "rr", "rl")]
         assert th.hip_roll_labels(header) == ["fr", "fl", "rr", "rl"]
-        assert th.lr_columns(header) == {"hip_roll": "hip_roll_fl_minus_fr_deg"}
+        assert th.lr_columns(header) == {
+            "fl_minus_fr_hip_roll": "hip_roll_fl_minus_fr_deg",
+            "rl_minus_rr_hip_roll": "hip_roll_rl_minus_rr_deg",
+        }
         # No posture column reads as a foot's centre of pressure or a left-right offset of the ledger.
         assert th.foot_labels(POSTURE) == [] and set(th.lr_columns(POSTURE)) == {"hip_roll"}
+
+    def test_quadruped_pairs_and_floor_readings_without_pad_columns(self, tmp_path):
+        row = {
+            "timesteps": STEP,
+            "full_horizon": 1,
+            "fr_hip_roll_mean_deg": 1,
+            "fl_hip_roll_mean_deg": 5,
+            "rr_hip_roll_mean_deg": 6,
+            "rl_hip_roll_mean_deg": 2,
+            "floor_load_imbalance": 0.2,
+        }
+        expected = {}
+        for pair, sign in (("fl_minus_fr", 1), ("rl_minus_rr", -1)):
+            for i, joint in enumerate(th.LR_JOINTS, 1):
+                row[f"leg_q_{pair}_{joint}_deg"] = sign * i
+                expected[f"{pair}_{joint}_deg"] = sign * i
+            expected[f"{pair}_hip_roll_deg"] = sign * 4
+        for foot, load in zip(("fr", "fl", "rr", "rl"), (0.1, 0.25, 0.3, 0.35), strict=True):
+            row[f"{foot}_floor_load_share"] = load
+            row[f"{foot}_floor_duty"] = 0.0 if foot == "rr" else 1.0
+
+        runs = []
+        for name, columns in (("normal", list(row)), ("reversed", list(reversed(row)))):
+            stage = tmp_path / name
+            _write_csv(stage / th.EVAL_EPISODES_FILENAME, [row], columns)
+            run = th.load_run_history(stage, read_std=False)
+            runs.append(run)
+            assert run.feet == run.hip_roll_feet == ["fr", "fl", "rr", "rl"]
+            assert not any("left-minus-right" in msg for msg in run.absent)
+            th.set_band_edges(run, {"lower": -0.5, "upper": 0.5}, "reference")
+            assert run.series("foot_cop_outside_band") is None
+            document = th.summary([run], title="test", marks=[STEP], smooth=1)
+            record = document["runs"][0]
+            assert list(record["left_minus_right_columns"]) == [key.removesuffix("_deg") for key in expected]
+            checkpoint = record["checkpoint_table"][0]
+            for key, value in expected.items():
+                source = record["left_minus_right_columns"][key.removesuffix("_deg")]
+                assert record["evaluations"]["columns"][source]["mean"] == [value]
+                assert checkpoint[key] == value
+            for key, value in row.items():
+                if "_floor_" in key or key == "floor_load_imbalance":
+                    assert checkpoint[key] == value
+            html = th.render_html(document, [])
+            assert "Front L-R hip pitch" in html and "Rear L-R hip roll" in html
+            assert "load share fl" in html and "floor duty rr" in html and "load imbalance" in html
+            assert "pad CoP fr" not in html
+
+        pages = {page.name: page for page in th.PAGES}
+        for group in (runs[:1], runs):
+            context = th._make_context(group, marks=[], smooth=1)
+            figure = th._page_figure(pages["09_asymmetry"], context, title="test", dpi=30, width=12.0)
+            assert len(figure.axes) == 8
+            for axis, value in zip(figure.axes, (1, -1, 2, -2, 3, -3, 4, -4), strict=True):
+                assert axis.get_title(loc="left").startswith("Front " if value > 0 else "Rear ")
+                assert axis.lines[0].get_ydata()[0] == value
+        balance = th._page_figure(pages["06_balance"], context, title="test", dpi=30, width=12.0)
+        assert len([axis for axis in balance.axes if axis.lines]) == 9  # four loads, four duties and imbalance
 
     def test_the_pages_draw_them_with_the_reward_target_and_zero_lines(self, tmp_path):
         run = th.load_run_history(_posture_stage(tmp_path), read_std=False)
