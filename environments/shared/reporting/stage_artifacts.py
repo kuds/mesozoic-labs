@@ -615,7 +615,7 @@ def _command_reference_pair(stage_dir: Path, curriculum: Mapping[str, Any]) -> "
     panel certifies nothing.
     """
     from ..config import read_recorded_stage_config
-    from ..result_bundle.hashing import sha256_file
+    from ..result_bundle import sha256_file
 
     if curriculum.get("min_follow_reference_delta_lcb") is None:
         return None
@@ -915,7 +915,7 @@ def write_command_tracking_figures(
         logger.info("Stage %s's command figures are drawn from its trace as it is", stage)
     elif isinstance(checkpoint, str) and checkpoint.endswith(".zip"):
         try:
-            from ..result_bundle.hashing import sha256_file
+            from ..result_bundle import sha256_file
             from .command_tracking_trace import roll_command_trace, write_command_tracking_trace
 
             assert isinstance(handoff, Mapping)

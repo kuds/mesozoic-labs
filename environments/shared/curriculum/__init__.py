@@ -59,36 +59,8 @@ non-SB3 training loop can drive the curriculum without importing SB3 at all:
 
 from __future__ import annotations
 
-from . import sb3_compat
-from .advancement import CurriculumCallback, RewardRampCallback, StageWarmupCallback
-from .baseline_watch import (
-    BaselineProgressCallback,
-    build_baseline_progress_callback,
-    read_zero_action_baseline,
-)
-from .checkpoints import (
-    CHECKPOINT_ARCHIVE_KEY,
-    DEFAULT_MAX_CHECKPOINTS,
-    CheckpointRetentionCallback,
-    PublishCheckpointPairCallback,
-    PublishEvalArtifactsCallback,
-    RobustBestModelCallback,
-    SaveVecNormalizeCallback,
-    checkpoint_archive_every,
-    checkpoint_pair_problem,
-    load_vecnorm_stats,
-    newest_intact_periodic_pair,
-    prune_periodic_checkpoints,
-    publish_staged_pair,
-    seed_resume_eval_state,
-    select_handoff_checkpoint,
-)
-from .command_identity import CommandIdentityCallback, hold_vec_normalize_command_identity
-from .cruise_ramp import CruiseRampCallback, CruiseRampError
-from .early_stopping import (
-    EvalCollapseEarlyStopCallback,
-    build_eval_collapse_early_stop_callback,
-)
+from typing import TYPE_CHECKING
+
 from .gate_schema import (
     DEFAULT_CERTIFICATION_SEEDS,
     FROZEN_NULL_GATE_KINDS,
@@ -102,22 +74,108 @@ from .gate_schema import (
     validate_gate_config,
     validate_gate_configs,
 )
-from .hop_watch import HopRegimeWatchCallback, build_hop_watch_callback
 from .manager import CurriculumManager, StageThreshold, thresholds_from_configs
-from .posture_watch import (
-    PostureDriftWatchCallback,
-    PostureTrendWatchCallback,
-    build_posture_drift_watch_callback,
-    build_posture_trend_watch_callback,
-)
-from .progress_report import TrainingProgressCallback, build_training_progress_callback
-from .schedules import (
-    CosineSchedule,
-    EntCoefDecayCallback,
-    LinearSchedule,
-    _ConstantSchedule,
-    schedule_members_from_hyperparameters,
-)
+
+# These modules load the optional training stack. Keep the public names
+# visible to type checkers, and resolve them only on first use at runtime.
+if TYPE_CHECKING:
+    from . import sb3_compat
+    from .advancement import CurriculumCallback, RewardRampCallback, StageWarmupCallback
+    from .baseline_watch import (
+        BaselineProgressCallback,
+        build_baseline_progress_callback,
+        read_zero_action_baseline,
+    )
+    from .checkpoints import (
+        CHECKPOINT_ARCHIVE_KEY,
+        DEFAULT_MAX_CHECKPOINTS,
+        CheckpointRetentionCallback,
+        PublishCheckpointPairCallback,
+        PublishEvalArtifactsCallback,
+        RobustBestModelCallback,
+        SaveVecNormalizeCallback,
+        checkpoint_archive_every,
+        checkpoint_pair_problem,
+        load_vecnorm_stats,
+        newest_intact_periodic_pair,
+        prune_periodic_checkpoints,
+        publish_staged_pair,
+        seed_resume_eval_state,
+        select_handoff_checkpoint,
+    )
+    from .command_identity import CommandIdentityCallback, hold_vec_normalize_command_identity
+    from .cruise_ramp import CruiseRampCallback, CruiseRampError
+    from .early_stopping import (
+        EvalCollapseEarlyStopCallback,
+        build_eval_collapse_early_stop_callback,
+    )
+    from .hop_watch import HopRegimeWatchCallback, build_hop_watch_callback
+    from .posture_watch import (
+        PostureDriftWatchCallback,
+        PostureTrendWatchCallback,
+        build_posture_drift_watch_callback,
+        build_posture_trend_watch_callback,
+    )
+    from .progress_report import TrainingProgressCallback, build_training_progress_callback
+    from .schedules import (
+        CosineSchedule,
+        EntCoefDecayCallback,
+        LinearSchedule,
+        _ConstantSchedule,
+        schedule_members_from_hyperparameters,
+    )
+else:
+    from typing import Any
+
+    from .._lazy_exports import resolve_export
+
+    _DEFERRED: dict[str, tuple[str, ...]] = {
+        "sb3_compat": (),
+        "advancement": ("CurriculumCallback", "RewardRampCallback", "StageWarmupCallback"),
+        "baseline_watch": ("BaselineProgressCallback", "build_baseline_progress_callback", "read_zero_action_baseline"),
+        "checkpoints": (
+            "CHECKPOINT_ARCHIVE_KEY",
+            "DEFAULT_MAX_CHECKPOINTS",
+            "CheckpointRetentionCallback",
+            "PublishCheckpointPairCallback",
+            "PublishEvalArtifactsCallback",
+            "RobustBestModelCallback",
+            "SaveVecNormalizeCallback",
+            "checkpoint_archive_every",
+            "checkpoint_pair_problem",
+            "load_vecnorm_stats",
+            "newest_intact_periodic_pair",
+            "prune_periodic_checkpoints",
+            "publish_staged_pair",
+            "seed_resume_eval_state",
+            "select_handoff_checkpoint",
+        ),
+        "command_identity": ("CommandIdentityCallback", "hold_vec_normalize_command_identity"),
+        "cruise_ramp": ("CruiseRampCallback", "CruiseRampError"),
+        "early_stopping": ("EvalCollapseEarlyStopCallback", "build_eval_collapse_early_stop_callback"),
+        "hop_watch": ("HopRegimeWatchCallback", "build_hop_watch_callback"),
+        "posture_watch": (
+            "PostureDriftWatchCallback",
+            "PostureTrendWatchCallback",
+            "build_posture_drift_watch_callback",
+            "build_posture_trend_watch_callback",
+        ),
+        "progress_report": ("TrainingProgressCallback", "build_training_progress_callback"),
+        "schedules": (
+            "CosineSchedule",
+            "EntCoefDecayCallback",
+            "LinearSchedule",
+            "_ConstantSchedule",
+            "schedule_members_from_hyperparameters",
+        ),
+    }
+
+    def __getattr__(name: str) -> Any:
+        return resolve_export(globals(), _DEFERRED, name)
+
+    def __dir__() -> list[str]:
+        return sorted(set(globals()).union(_DEFERRED, __all__))
+
 
 __all__ = [
     "DEFAULT_CERTIFICATION_SEEDS",

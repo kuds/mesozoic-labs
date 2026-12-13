@@ -16,13 +16,14 @@ maintainability:
   and plateau diagnostics
 - :mod:`~environments.shared.evaluation` -- ``eval_policy`` and the other
   policy-evaluation and replay-recording helpers
+- :mod:`~environments.shared.species_config` -- ``SpeciesConfig``
 - :mod:`~environments.shared.cli` -- ``main``, ``_apply_overrides``,
   ``_cast_value``
 - :mod:`~environments.shared.tb_sync` -- ``_is_gcs_path``,
   ``_make_local_tb_dir``, ``_sync_tb_to_gcs``
 
 Only a few names are still re-exported here for backward compatibility --
-``main``, ``_apply_overrides``, ``_cast_value``, ``eval_policy``,
+``SpeciesConfig``, ``main``, ``_apply_overrides``, ``_cast_value``, ``eval_policy``,
 ``_select_handoff_checkpoint`` (now
 :func:`~environments.shared.curriculum.checkpoints.select_handoff_checkpoint`),
 ``_ensure_sb3``, ``_resolve_vecnorm_sidecar`` and ``_PERIODIC_CHECKPOINT_RE``
@@ -82,6 +83,7 @@ from .plant_contract import (
     validate_recorded_identity,
 )
 from .policy_loading import load_sb3_model
+from .species_config import SpeciesConfig as SpeciesConfig
 from .species_names import model_display_name
 from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
 from .symmetry import SymmetryConfig, pop_symmetry_config
@@ -93,39 +95,6 @@ from .tb_sync import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Suppress noisy tensorboardX NaN/Inf warnings (handled by _sanitize in diagnostics.py)
-logging.getLogger("tensorboardX").setLevel(logging.ERROR)
-
-
-@dataclasses.dataclass
-class SpeciesConfig:
-    """The per-model parameters the trainers read.
-
-    Built for each manifest model by
-    :func:`environments.shared.species_registry.get_species_config`
-    (decision D-D33).
-    """
-
-    model_id: ModelId
-    """The model, used for config lookup and directory names
-    (``configs/<species>/<embodiment>/``, ``logs/<species>/<embodiment>/``)."""
-
-    env_class: type
-    """The Gymnasium environment class (e.g. ``VelociraptorMongoliensisAnatomicalEnv``)."""
-
-    stage_descriptions: str
-    """Short stage legend for ``--stage`` argparse help
-    (e.g. ``"1=hold, 2=locomote"``)."""
-
-    height_label: str
-    """Label used in evaluation log output (``"Pelvis height"`` or ``"Torso height"``)."""
-
-    success_keys: list
-    """Info-dict keys that signal a successful episode (``["course_complete"]``
-    on the Allosaurus); empty for a model with no success event, whose
-    evaluations then record no success rate rather than a zero."""
-
 
 # ── Utility helpers ──────────────────────────────────────────────────────
 
@@ -2357,8 +2326,14 @@ def _train_stage_body(
         logger.info("-" * 60)
 
     interrupted = False
+    # Diagnostics already sanitize non-finite values. Quiet tensorboardX
+    # warnings during learning and restore the caller's level even on failure.
+    tb_logger = logging.getLogger("tensorboardX")
+    previous_level = tb_logger.level
     learn_start = time.monotonic()
     try:
+        if tb_logger.getEffectiveLevel() < logging.ERROR:
+            tb_logger.setLevel(logging.ERROR)
         model.learn(
             total_timesteps=total_timesteps,
             callback=callback_list,
@@ -2375,6 +2350,8 @@ def _train_stage_body(
             raise
         logger.warning("Training interrupted by user.")
         interrupted = True
+    finally:
+        tb_logger.setLevel(previous_level)
     learn_seconds = time.monotonic() - learn_start
 
     # Actual CUMULATIVE steps trained — differs from the target when a

@@ -613,7 +613,7 @@ def build_env(model_id: ModelId, stage: "int | str", **env_overrides: Any) -> An
     that need a deliberately different plant state -- the foot-sensor
     cross-check zeroes ``reset_noise_scale`` so the plant settles
     deterministically.  The registry import is deferred because
-    ``species_registry`` imports ``train_base``, which imports this module.
+    ``species_registry`` reads stage configurations through this module.
 
     The built environment's compiled physics is compared with the current
     plant (``validate_compiled_plant``): the per-process identity cache does
@@ -989,7 +989,7 @@ def hyperparameters_sha256(stage_config: dict[str, Any], algorithm: str) -> str:
     thresholds and everything else in the config leave it unchanged: the
     task fingerprint owns the task, this owns how it was trained.
     """
-    from .result_bundle.hashing import canonical_json_sha256
+    from .result_bundle import canonical_json_sha256
 
     view = _hyperparameter_view(
         algorithm,

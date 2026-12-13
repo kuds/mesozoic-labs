@@ -1499,7 +1499,7 @@ def _stance_v2_report(
     reasons.
     """
     from ..gait.constants import measurement_sha256
-    from ..result_bundle.hashing import sha256_file
+    from ..result_bundle import sha256_file
     from ..task_fingerprint import stage_task_fingerprint
 
     # Derived before anything is rolled, exactly as training derives it: a
@@ -2129,7 +2129,7 @@ def roll_stance_heading_grid(
     from ..curriculum.stance_gate_v2 import StanceV2Result
     from ..gait.constants import measurement_sha256
     from ..plant_contract import current_plant_identity
-    from ..result_bundle.hashing import sha256_file
+    from ..result_bundle import sha256_file
     from ..task_fingerprint import stage_task_fingerprint
 
     curriculum = stage_config["curriculum_kwargs"]

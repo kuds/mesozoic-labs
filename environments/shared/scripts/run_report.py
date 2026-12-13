@@ -110,8 +110,7 @@ from typing import Sequence
 from environments.shared.file_io import atomic_write_text, default_dir_mode
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index
-from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
-from environments.shared.result_bundle.constants import ANCESTORS_DIRNAME
+from environments.shared.result_bundle import ANCESTORS_DIRNAME, ResultBundleError, refuse_output_inside_run
 
 _NOTHING_WRITTEN = "Nothing has been written."
 _PASS_MODEL = "pass --model-dir LOG_BASE/<species>/<embodiment>"

@@ -245,6 +245,6 @@ def measurement_sha256(manifest: dict[str, Any]) -> str:
     imports ``curriculum`` at its top, and the v2 gate in ``curriculum``
     imports this package, so a module-level import here would be a cycle.
     """
-    from ..result_bundle.hashing import canonical_json_sha256
+    from ..result_bundle import canonical_json_sha256
 
     return canonical_json_sha256(manifest)

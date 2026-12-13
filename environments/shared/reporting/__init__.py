@@ -67,6 +67,8 @@ from that layout:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from . import stage_layout
 from .bundles import save_result_bundle
 from .csv_output import (
@@ -78,8 +80,6 @@ from .csv_output import (
 )
 from .formatting import format_duration, format_duration_hms, parse_optional_bool
 from .gates import evaluate_recorded_gate, evaluate_stage_gate
-from .handoff_choice import stance_certificate_episodes
-from .hold_requirements import render_hold_requirements
 from .runs_summary import (
     OFFLINE_JUDGEMENT_COLUMNS,
     OFFLINE_JUDGEMENTS_PATH,
@@ -89,17 +89,48 @@ from .runs_summary import (
     source_counts,
     write_runs_summary,
 )
-from .stage_artifacts import (
-    StageConfigMismatchError,
-    build_stage_results_from_eval_data,
-    evaluate_stage_checkpoints,
-    generate_stage_artifacts,
-    missing_stage_media,
-    regenerate_stage_media,
-)
-from .stage_diagnostics import print_stage_diagnostics
 from .summaries import build_result_summary, save_results_json
 from .text_summaries import write_stage_summary, write_training_summary
+
+# These modules load the optional training stack. Keep the public names
+# visible to type checkers, and resolve them only on first use at runtime.
+if TYPE_CHECKING:
+    from .handoff_choice import stance_certificate_episodes
+    from .hold_requirements import render_hold_requirements
+    from .stage_artifacts import (
+        StageConfigMismatchError,
+        build_stage_results_from_eval_data,
+        evaluate_stage_checkpoints,
+        generate_stage_artifacts,
+        missing_stage_media,
+        regenerate_stage_media,
+    )
+    from .stage_diagnostics import print_stage_diagnostics
+else:
+    from typing import Any
+
+    from .._lazy_exports import resolve_export
+
+    _DEFERRED: dict[str, tuple[str, ...]] = {
+        "handoff_choice": ("stance_certificate_episodes",),
+        "hold_requirements": ("render_hold_requirements",),
+        "stage_artifacts": (
+            "StageConfigMismatchError",
+            "build_stage_results_from_eval_data",
+            "evaluate_stage_checkpoints",
+            "generate_stage_artifacts",
+            "missing_stage_media",
+            "regenerate_stage_media",
+        ),
+        "stage_diagnostics": ("print_stage_diagnostics",),
+    }
+
+    def __getattr__(name: str) -> Any:
+        return resolve_export(globals(), _DEFERRED, name)
+
+    def __dir__() -> list[str]:
+        return sorted(set(globals()).union(_DEFERRED, __all__))
+
 
 __all__ = [
     "CSV_METRIC_COLUMNS",

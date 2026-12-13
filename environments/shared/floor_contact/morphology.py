@@ -169,9 +169,8 @@ def support_entry(model_id: ModelId) -> FootRegistryEntry | None:
 
     Read off the class the manifest names (``species_registry.env_class``),
     so no model instance is built; a class without ``FOOT_SUPPORT`` gets the
-    generic rule.  The import loads ``species_registry`` and, through it,
-    ``train_base`` and the curriculum (which builds on ``gait``); an env that
-    knows its own class passes :func:`entry_from_support` of its
+    generic rule. An env that already knows its own class bypasses the
+    registry and passes :func:`entry_from_support` of its
     ``FOOT_SUPPORT`` to :meth:`Morphology.from_env` instead, as the T. rex's
     CoP band does.
     """

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..model_id import ModelId
-from ..result_bundle.constants import DEFAULT_PROVENANCE_NAME
+from ..result_bundle import DEFAULT_PROVENANCE_NAME
 from ..stage_manifest import find_stage_dir, retired_stage_dir_note
 from . import csv_output, summaries
 from .formatting import parse_optional_bool

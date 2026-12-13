@@ -432,8 +432,7 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
     else on every immediate subdirectory of *run_dir* and every copied
     ancestor under ``ancestors/``.
     """
-    from .result_bundle import DEFAULT_PROVENANCE_NAME
-    from .result_bundle.constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME
+    from .result_bundle import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME
 
     path = Path(run_dir)
     provenance = _read_object(path / DEFAULT_PROVENANCE_NAME)

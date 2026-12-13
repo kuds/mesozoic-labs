@@ -427,7 +427,7 @@ def _stage_config_view_sha256(
     change to what a stage records shows here.
     """
     from environments.shared.config import save_stage_config
-    from environments.shared.result_bundle.hashing import canonical_json_sha256
+    from environments.shared.result_bundle import canonical_json_sha256
     from environments.shared.species_registry import get_species_config
 
     env_class = get_species_config(model_id).env_class

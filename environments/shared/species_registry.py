@@ -24,9 +24,9 @@ import importlib
 
 from environments.shared.config import load_stage_config
 from environments.shared.model_id import ModelId
+from environments.shared.species_config import SpeciesConfig
 from environments.shared.species_names import model_entry
 from environments.shared.stage_manifest import load_stage_manifest
-from environments.shared.train_base import SpeciesConfig
 
 
 def env_class(model_id: ModelId) -> type:
