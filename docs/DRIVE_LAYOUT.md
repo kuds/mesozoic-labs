@@ -259,7 +259,7 @@ trained in the run and as reused (`reporting/bundles.py`, `result_schema.py`).
 
 | Item | Writer | Readers |
 |---|---|---|
-| `provenance.json` | The storage cell when the run opens (`result_bundle.initialize_result_bundle`); a later session is checked against it and recorded in its `sessions` record; the bundle writer adds the finalization fields (`reporting.bundles.save_result_bundle`, `result_bundle.update_provenance`) | The storage cell (a pinned `TRUNK_FROM` must name the same model, algorithm and backend); trunk selection; the publish cell (the recorded `target_deliverable`); the audit (`result_bundle/audit.py`); the Drive summary; the run index (`reports/`), which also compares its `plant_identity` with the current plant; the report tools, which take the nearest directory holding it as the run and refuse an output there (`result_bundle.run_directory` and `refuse_output_inside_run`, or `plot_gate_progress.run_directory`) |
+| `provenance.json` | The storage cell when the run opens (`result_bundle.initialize_result_bundle`); a later session is checked against it and recorded in its `sessions` record; the bundle writer adds the finalization fields (`reporting.bundles.save_result_bundle`, `result_bundle.update_provenance`) | The storage cell (a pinned `TRUNK_FROM` must name the same model, algorithm and backend); trunk selection; the publish cell (the recorded `target_deliverable`); the audit (`result_bundle/audit.py`); the Drive summary; the run index (`reports/`), which also compares its `plant_identity` with the current plant; the report tools, which take the nearest directory holding it as the run and refuse an output there (`result_bundle.run_directory` and `refuse_output_inside_run`) |
 | `plant_identity.json` | The bundle writer, at every save | The audit (it must match `provenance.json`); the reuse rule, for a stage directory without its own (`ancestors.py`); the run index, for a run whose `provenance.json` records no plant |
 | `trunk_run.json` | The resolve cell (`result_bundle.trunk_record.record_trunk_run`): the `TRUNK_FROM` value that reproduces the trunk; never written into a `complete` run, and fixed once the run holds an `ancestors/` record | The resolve cell (it warns of another trunk); the RESUME cell (`result_bundle.reentry.refuse_trunk_other_than_recorded`); the run index (`reports/`) |
 | `zero_action_baseline.json` | The zero-action cell: a copy of the trained model's record, rewritten only when the baseline changed apart from its time, and never written into a `complete` run | `curriculum/baseline_watch.py` (the training-time warning), `progress.json`'s `zero_action_reward` (`curriculum/progress_report.py`) and the statue line of `figures/gate_progress.png` (`visualization.plot_gate_progress`) |
@@ -453,14 +453,13 @@ Screens and pilots trained before 2026-11-24 sit in `<algo>/`:
   empty. Nothing refuses a path under `logs/`; the operator guide's example
   is `MyDrive/mesozoic-labs/behavior_pilots/<name>/`
   ([TRAIN_DIRECTION_AND_TERRAIN.md](TRAIN_DIRECTION_AND_TERRAIN.md)).
-- **Scratch.** The report tools write to the `--out-dir` or `--out` they are
-  given and refuse one inside a run: `stance_gate_report.py`,
-  `episode_trace_report.py`, `warm_start_noise_scan.py` and
-  `harnesses/recovery_offdist_panel.py` through
-  `result_bundle.refuse_output_inside_run`, and `plot_gate_progress.py` and
-  `plot_training_history.py` through their own check
-  (`plot_gate_progress.run_directory`). Their examples write under a
-  `scratch/` directory or `/tmp/`; no code names a scratch tree on Drive.
+- **Scratch.** Choose an `--out-dir` or `--out` outside every run.
+  The tools `stance_gate_report.py`,
+  `episode_trace_report.py`, `warm_start_noise_scan.py`,
+  `harnesses/recovery_offdist_panel.py`, `plot_gate_progress.py` and
+  `plot_training_history.py` all use `result_bundle.refuse_output_inside_run`.
+  Their examples write under `scratch/` or `/tmp/`. No code names a scratch
+  tree on Drive.
 - **The command line.** `python -m environments.shared.train ... train` writes
   one stage directory: its `--output-dir` (or `--log-dir`), by default
   `logs/<species>/<embodiment>/<NN_stage_id>_<timestamp>/` in the checkout.
@@ -538,8 +537,11 @@ two command figures (`figures/command_tracking.png` and
 are drawn, and from `stage_artifacts.write_command_tracking_figures` before
 it draws), so a locomote stage re-judged with graphs off holds none of the three until
 it is judged again with them on. Otherwise a writer only replaces the files
-it writes and removes what it left behind itself: the `.tmp` leftovers of an
-interrupted JSON write, which the bundle writer clears before it hashes
-(`result_bundle/manifest.py`), the temporaries a TensorBoard copy stranded
+it writes and removes what it left behind itself. The bundle writer
+(`result_bundle/manifest.py`) still clears legacy `.<name>.json.tmp` files.
+Current writers give each temporary a unique name. Finish writing before
+publishing a bundle. If publication reports an unfinished write, wait for
+the writer and retry. Remove a stranded temporary only after confirming
+the writer has stopped. Other cleanup covers temporaries a TensorBoard copy stranded
 in `tensorboard/` (`tb_sync.py`), and the partial output of a widening that
 failed (`widen_checkpoint.py`).

@@ -1,4 +1,4 @@
-"""Atomic file-write helpers for training artifacts.
+"""Streaming file hashes and atomic file-write helpers for training artifacts.
 
 Training artifacts frequently live on FUSE-mounted remote storage
 (Google Drive on Colab, or a ``/gcs/`` FUSE mount). An in-place streaming write
@@ -16,6 +16,7 @@ they write: a record that is missing, unreadable or not an object reads as
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import os
@@ -27,6 +28,17 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 _UMASK_LOCK = threading.Lock()
+
+
+def sha256_hex(path: str | Path) -> str:
+    """Hash file bytes without loading an entire checkpoint or video into memory."""
+    with Path(path).open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def sha256_file(path: str | Path) -> str:
+    """Return the portable digest stored in result bundles and checkpoint records."""
+    return "sha256:" + sha256_hex(path)
 
 
 def _current_umask() -> int:
@@ -79,8 +91,8 @@ def atomic_copy(src: "str | Path", dst: "str | Path", *, temp_prefix: str | None
     moved into place with ``os.replace`` so readers (and a runtime
     teardown) only ever see either the old complete file or the new one.
     The temp file is named ``<temp_prefix><random>.tmp``; *temp_prefix*
-    defaults to ``.<dst name>.``.  It should start with a dot, the shape the
-    result-bundle manifest discards if a crash strands one.  The TensorBoard
+    defaults to ``.<dst name>.``.  It should start with a dot, so an unfinished
+    copy prevents bundle finalization.  The TensorBoard
     sync passes one without ``tfevents``, which TensorBoard would read as an
     event file (:mod:`~environments.shared.tb_sync`).
     """
@@ -141,8 +153,8 @@ def atomic_write_text(path: "str | Path", text: str, *, encoding: str = "utf-8",
     on a FUSE mount otherwise wedges every later reader with a decode error.
     *newline* is ``open``'s: ``""`` writes line endings untranslated (the
     ``csv`` module's ``\\r\\n``).  The temp file's name starts with a dot and
-    ends in ``.tmp``, the shape the result-bundle manifest discards if a
-    crash strands one.
+    ends in ``.tmp``, so unfinished writes can be detected before
+    the bundle is finalized.
     """
     dst = Path(path)
     dst.parent.mkdir(parents=True, exist_ok=True)

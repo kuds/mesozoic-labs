@@ -9,6 +9,7 @@ artifact: the next bundle write declares and hashes it.  No SB3, torch or IPytho
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -366,11 +367,8 @@ class TestDeterminism:
         assert path.read_bytes() == first and path.stat().st_mtime_ns == stamp
 
 
-def test_an_interrupted_write_keeps_the_old_record_and_the_next_bundle_write_drops_its_temporary(
-    tmp_path, stable_provenance, monkeypatch
-):
-    """hashing._write_json writes ``.trunk_run.json.tmp`` and renames it: a crash before the rename leaves the old
-    file whole, and build_artifact_manifest discards the stranded temporary before hashing."""
+def test_an_interrupted_write_keeps_the_old_record_and_cleans_its_temporary(tmp_path, stable_provenance, monkeypatch):
+    """A failed rename preserves the previous record and cleans up the failed write."""
     log_dir = _log_dir(tmp_path)
     run_dir = _run_dir(tmp_path)
     initialize_result_bundle(
@@ -378,22 +376,21 @@ def test_an_interrupted_write_keeps_the_old_record_and_the_next_bundle_write_dro
     )
     record_trunk_run(run_dir, trunk_dir=log_dir / "A", log_dir=log_dir)
     old = (run_dir / TRUNK_RECORD_NAME).read_bytes()
-    temporary = run_dir / f".{TRUNK_RECORD_NAME}.tmp"
-    original_replace = Path.replace
+    original_replace = os.replace
 
-    def reclaimed(self, target):
-        if Path(self) == temporary:
+    def reclaimed(source, target):
+        if Path(target) == run_dir / TRUNK_RECORD_NAME:
             raise OSError("runtime reclaimed")
-        return original_replace(self, target)
+        return original_replace(source, target)
 
     with monkeypatch.context() as patched:
-        patched.setattr(Path, "replace", reclaimed)
+        patched.setattr(os, "replace", reclaimed)
         with pytest.raises(OSError, match="runtime reclaimed"):
             record_trunk_run(run_dir, trunk_dir=log_dir / "B", log_dir=log_dir)
-    assert temporary.is_file() and (run_dir / TRUNK_RECORD_NAME).read_bytes() == old
+    assert not list(run_dir.glob(".*.tmp"))
+    assert (run_dir / TRUNK_RECORD_NAME).read_bytes() == old
     assert read_trunk_record(run_dir) == "A"
     manifest = build_artifact_manifest(run_dir, status="partial")
-    assert not temporary.exists()
     assert TRUNK_RECORD_NAME in {entry["path"] for entry in manifest["files"]}
     assert not any(entry["path"].endswith(".tmp") for entry in manifest["files"])
 
