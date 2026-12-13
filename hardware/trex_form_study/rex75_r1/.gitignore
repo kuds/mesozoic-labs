@@ -1,0 +1,9 @@
+# Expanded snapshots, regenerated gait data and local replay output.
+/input/
+/rex75.step
+/rex75.xml
+/viewer.html
+/repeat_r1/
+!/examples/refined_*_10s-11s.npz
+/example_*.json
+/example_*.csv

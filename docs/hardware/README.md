@@ -59,7 +59,7 @@ cited that advice; the Triceratops replaces the July pick with a larger quadrupe
 | [*Keuppia levante* tabletop arm](../../examples/keuppia_levante/README.md) | 8 arms, 3 tendons in one active arm | 31.6 cm from mantle back to forward arm tip | fixed-base simulation with a measured pull and release | 5 Dec 2026 |
 | Triceratops, 60 cm | 4 legs | 60 cm frill, 1.2 m long | adopted design; robot model in simulation | 27 Nov 2026 |
 | Triceratops, 75 cm (20 kg and 15 kg lists) | 4 legs | 75 cm frill, 1.5 m long | not adopted | 18 Nov 2026 |
-| T. rex, 75 cm Hybrid body | 2 legs | 75 cm crown | lead size; study paused | 18 Nov 2026 |
+| [T. rex, 75 cm Hybrid body](../../hardware/trex_form_study/rex75_r1/README.md) | 2 legs | 75 cm crown | experimental R1 simulation and mechanical checks | 13 Dec 2026 |
 | T. rex, 60 cm Tapered body | 2 legs | 60 cm crown | study paused | 18 Nov 2026 |
 | T. rex, October concepts | 2 legs | 27 cm to 1 m tall | pull requests, all four closed unmerged | 23 Nov 2026 |
 | Compsognathus revision B | 2 legs | 35 cm tall, 47 cm long | robot model; stands in simulation | Sep 2026 |

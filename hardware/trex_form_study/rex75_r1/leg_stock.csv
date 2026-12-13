@@ -1,0 +1,73 @@
+name,shape,dimensions_mm,mass_g
+hw_left_pitch_spacer,cylinder,25 1,1.325
+hw_left_yaw_anchor,box,38 57.75 4,23.701
+hw_left_yaw_adapter,cylinder,32 8,17.372
+hw_left_femur_cap,box,32 79 4,27.302
+hw_left_femur_rear,box,42 4 106.649743041,48.376
+hw_left_femur_outer,box,30 4 50.6497430406,16.411
+hw_left_femur_tie,cylinder,10 71,15.056
+hw_left_knee_case_seat,cylinder,39 2,6.451
+hw_left_knee_output,cylinder,32 9.25,20.086
+hw_left_knee_idler,cylinder,24 3.25,3.97
+hw_left_ankle_extension_a,cylinder,18 15.5,10.65
+hw_left_ankle_crank_a,box,12 3 67,6.512
+hw_left_ankle_horn_a,box,20 3 56,9.072
+hw_left_ankle_base_a,box,14 24 14,12.701
+hw_left_ankle_rod_a,"rod, centres",6 233.088988778,18.493
+hw_left_ankle_extension_b,cylinder,18 15.5,10.65
+hw_left_ankle_crank_b,box,12 3 67,6.512
+hw_left_ankle_horn_b,box,20 3 56,9.072
+hw_left_ankle_base_b,box,14 24 14,12.701
+hw_left_ankle_rod_b,"rod, centres",6 177.829539195,14.109
+hw_left_metatarsus_plate0,box,24 3 93.0867768669,18.096
+hw_left_metatarsus_plate1,box,24 3 93.0867768669,18.096
+hw_left_tibia_pos,box,24 4.5 219.886592343,64.119
+hw_left_knee_lug_pos,box,8 4.5 38,3.694
+hw_left_knee_lug2_pos,box,8 4.5 38,3.694
+hw_left_hock_tie_pos,cylinder,12 30.85,9.42
+hw_left_tibia_neg,box,24 4.5 219.886592343,64.119
+hw_left_knee_lug_neg,box,8 4.5 38,3.694
+hw_left_knee_lug2_neg,box,8 4.5 38,3.694
+hw_left_hock_tie_neg,cylinder,12 30.85,9.42
+hw_left_tibia_tie,cylinder,12 85.5,26.109
+hw_left_ankle_ear_a,box,44 4.5 32,17.107
+hw_left_ankle_seat_a,cylinder,28 9.25,15.378
+hw_left_ankle_ear_b,box,44 4.5 32,17.107
+hw_left_ankle_seat_b,cylinder,28 9.25,15.378
+hw_right_pitch_spacer,cylinder,25 1,1.325
+hw_right_yaw_anchor,box,38 57.75 4,23.701
+hw_right_yaw_adapter,cylinder,32 8,17.372
+hw_right_femur_cap,box,32 79 4,27.302
+hw_right_femur_rear,box,42 4 106.649743041,48.376
+hw_right_femur_outer,box,30 4 50.6497430406,16.411
+hw_right_femur_tie,cylinder,10 71,15.056
+hw_right_knee_case_seat,cylinder,39 2,6.451
+hw_right_knee_output,cylinder,32 9.25,20.086
+hw_right_knee_idler,cylinder,24 3.25,3.97
+hw_right_ankle_extension_a,cylinder,18 15.5,10.65
+hw_right_ankle_crank_a,box,12 3 67,6.512
+hw_right_ankle_horn_a,box,20 3 56,9.072
+hw_right_ankle_base_a,box,14 24 14,12.701
+hw_right_ankle_rod_a,"rod, centres",6 233.088988778,18.493
+hw_right_ankle_extension_b,cylinder,18 15.5,10.65
+hw_right_ankle_crank_b,box,12 3 67,6.512
+hw_right_ankle_horn_b,box,20 3 56,9.072
+hw_right_ankle_base_b,box,14 24 14,12.701
+hw_right_ankle_rod_b,"rod, centres",6 177.829539195,14.109
+hw_right_metatarsus_plate0,box,24 3 93.0867768669,18.096
+hw_right_metatarsus_plate1,box,24 3 93.0867768669,18.096
+hw_right_tibia_pos,box,24 4.5 219.886592343,64.119
+hw_right_knee_lug_pos,box,8 4.5 38,3.694
+hw_right_knee_lug2_pos,box,8 4.5 38,3.694
+hw_right_hock_tie_pos,cylinder,12 30.85,9.42
+hw_right_tibia_neg,box,24 4.5 219.886592343,64.119
+hw_right_knee_lug_neg,box,8 4.5 38,3.694
+hw_right_knee_lug2_neg,box,8 4.5 38,3.694
+hw_right_hock_tie_neg,cylinder,12 30.85,9.42
+hw_right_tibia_tie,cylinder,12 85.5,26.109
+hw_right_ankle_ear_a,box,44 4.5 32,17.107
+hw_right_ankle_seat_a,cylinder,28 9.25,15.378
+hw_right_ankle_ear_b,box,44 4.5 32,17.107
+hw_right_ankle_seat_b,cylinder,28 9.25,15.378
+hw_trunk_hip_roll_support_left,box,42 70 3,23.814
+hw_trunk_hip_roll_support_right,box,42 70 3,23.814

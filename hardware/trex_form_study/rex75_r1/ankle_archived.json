@@ -1,0 +1,1270 @@
+{
+  "selected": "flat",
+  "per_leg": [
+    {
+      "run": "original_brisk_N_4_42_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3681829268020076,
+        -0.13453247450733505
+      ],
+      "max_pitch_roll_rad": [
+        0.24645734529869417,
+        0.12897461723417247
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 10299,
+        "failed": 3146,
+        "max_rod_mismatch_mm": 5.773220838394252,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.3395257607078
+      },
+      "flat": {
+        "samples": 10299,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -25.300149815965778,
+          -18.252228558887936
+        ],
+        "max_angle_deg": [
+          12.179521121850366,
+          16.616361351170394
+        ],
+        "max_angle_error_deg": 1.2140213083361515,
+        "min_motor_lever_mm": 48.38981800282823,
+        "max_speed_rad_s": 4.603641577445305,
+        "ideal_speed_rad_s": 4.536862333386897,
+        "max_absolute_J_error": 0.13590654650021317,
+        "worst_torque_multiplier": 1.116228794647242,
+        "max_condition": 1.1381230689078825,
+        "min_pin_height_mm": 37.60898078130206
+      }
+    },
+    {
+      "run": "original_brisk_N_4_42_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3641598249705187,
+        -0.16918373007780044
+      ],
+      "max_pitch_roll_rad": [
+        0.24236559011021916,
+        0.09286682615349794
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 10299,
+        "failed": 2319,
+        "max_rod_mismatch_mm": 6.867533697341202,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.3575589397085
+      },
+      "flat": {
+        "samples": 10299,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -19.042564665373778,
+          -24.035924499149544
+        ],
+        "max_angle_deg": [
+          15.583729496999782,
+          11.457757331112278
+        ],
+        "max_angle_error_deg": 1.212587664425942,
+        "min_motor_lever_mm": 50.5519492351166,
+        "max_speed_rad_s": 4.382093932697728,
+        "ideal_speed_rad_s": 4.5277129987505695,
+        "max_absolute_J_error": 0.12855076089160777,
+        "worst_torque_multiplier": 1.1142721633632393,
+        "max_condition": 1.1283258282040336,
+        "min_pin_height_mm": 37.624247717193334
+      }
+    },
+    {
+      "run": "original_brisk_N_4_43_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.36742302447383174,
+        -0.1346925272316676
+      ],
+      "max_pitch_roll_rad": [
+        0.24658559384903336,
+        0.12899127747077785
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 10299,
+        "failed": 3124,
+        "max_rod_mismatch_mm": 5.785882051011583,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.38576589412148
+      },
+      "flat": {
+        "samples": 10299,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -25.271445771171393,
+          -18.190615816246734
+        ],
+        "max_angle_deg": [
+          12.162773399178636,
+          16.644250583820206
+        ],
+        "max_angle_error_deg": 1.2096724096490805,
+        "min_motor_lever_mm": 48.37737201197645,
+        "max_speed_rad_s": 4.499243636039374,
+        "ideal_speed_rad_s": 4.433451519669996,
+        "max_absolute_J_error": 0.1359588471502221,
+        "worst_torque_multiplier": 1.1162740414002095,
+        "max_condition": 1.1381813170323343,
+        "min_pin_height_mm": 37.607565538352375
+      }
+    },
+    {
+      "run": "original_brisk_N_4_43_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.363901226363615,
+        -0.16856174810243016
+      ],
+      "max_pitch_roll_rad": [
+        0.2419203664917708,
+        0.09290009622717092
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 10299,
+        "failed": 2370,
+        "max_rod_mismatch_mm": 6.864064332066221,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.41078491324022
+      },
+      "flat": {
+        "samples": 10299,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -19.014962923427007,
+          -24.022403155193825
+        ],
+        "max_angle_deg": [
+          15.574386358382634,
+          11.44875442807263
+        ],
+        "max_angle_error_deg": 1.2090852058094723,
+        "min_motor_lever_mm": 50.55608002607356,
+        "max_speed_rad_s": 4.312018500779683,
+        "ideal_speed_rad_s": 4.4298965046363366,
+        "max_absolute_J_error": 0.12836972547455083,
+        "worst_torque_multiplier": 1.1140636285119025,
+        "max_condition": 1.128179624016251,
+        "min_pin_height_mm": 37.6529045443492
+      }
+    },
+    {
+      "run": "original_brisk_X4high_4_42_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.36677060647849297,
+        -0.13528302727857766
+      ],
+      "max_pitch_roll_rad": [
+        0.2561069820550522,
+        0.12901176773139753
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 5700,
+        "failed": 1730,
+        "max_rod_mismatch_mm": 6.461115070944658,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 40.54556128443633
+      },
+      "flat": {
+        "samples": 5700,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -25.389962950775793,
+          -17.98369742611907
+        ],
+        "max_angle_deg": [
+          14.736535095889653,
+          17.003987455145023
+        ],
+        "max_angle_error_deg": 1.2997308691710834,
+        "min_motor_lever_mm": 48.19327136081732,
+        "max_speed_rad_s": 4.712156669178118,
+        "ideal_speed_rad_s": 4.83385156149892,
+        "max_absolute_J_error": 0.14026187779126054,
+        "worst_torque_multiplier": 1.1213684837599012,
+        "max_condition": 1.1420705792643693,
+        "min_pin_height_mm": 34.433494825945104
+      }
+    },
+    {
+      "run": "original_brisk_X4high_4_42_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3631358705580676,
+        -0.1688895493676818
+      ],
+      "max_pitch_roll_rad": [
+        0.25450693088766224,
+        0.0940203420902604
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 5700,
+        "failed": 1110,
+        "max_rod_mismatch_mm": 7.126081475032407,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 39.81208348144054
+      },
+      "flat": {
+        "samples": 5700,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -23.887715252917708,
+          -24.49917116765286
+        ],
+        "max_angle_deg": [
+          16.078106243181544,
+          12.414032959375687
+        ],
+        "max_angle_error_deg": 1.3025813917090574,
+        "min_motor_lever_mm": 50.00395714536376,
+        "max_speed_rad_s": 4.353392253860996,
+        "ideal_speed_rad_s": 4.6912730661894555,
+        "max_absolute_J_error": 0.13414990551507577,
+        "worst_torque_multiplier": 1.1202090822751662,
+        "max_condition": 1.1341890092233047,
+        "min_pin_height_mm": 32.45332658631105
+      }
+    },
+    {
+      "run": "original_brisk_X4high_4_43_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3704681757377315,
+        -0.13535242820328178
+      ],
+      "max_pitch_roll_rad": [
+        0.2564549048935378,
+        0.12663449331932122
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 6264,
+        "failed": 1800,
+        "max_rod_mismatch_mm": 6.074507621470104,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 40.88825278871797
+      },
+      "flat": {
+        "samples": 6264,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -25.629439343318072,
+          -18.21898115302617
+        ],
+        "max_angle_deg": [
+          13.968455184935776,
+          17.040041774817094
+        ],
+        "max_angle_error_deg": 1.2691029673961562,
+        "min_motor_lever_mm": 48.1756754324043,
+        "max_speed_rad_s": 4.591719038868007,
+        "ideal_speed_rad_s": 4.727463910602647,
+        "max_absolute_J_error": 0.14042474821436812,
+        "worst_torque_multiplier": 1.1210507938017862,
+        "max_condition": 1.142226768988306,
+        "min_pin_height_mm": 35.13301010071649
+      }
+    },
+    {
+      "run": "original_brisk_X4high_4_43_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.368083661728077,
+        -0.1685546807455865
+      ],
+      "max_pitch_roll_rad": [
+        0.2550791339736132,
+        0.09425178795696965
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 6264,
+        "failed": 1265,
+        "max_rod_mismatch_mm": 7.163445164195366,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 38.95320345222561
+      },
+      "flat": {
+        "samples": 6264,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -24.431175924652344,
+          -24.48743495431505
+        ],
+        "max_angle_deg": [
+          16.151962209989147,
+          13.018865379170826
+        ],
+        "max_angle_error_deg": 1.3069600496669698,
+        "min_motor_lever_mm": 49.753821929900234,
+        "max_speed_rad_s": 4.349662087913764,
+        "ideal_speed_rad_s": 4.687534783266296,
+        "max_absolute_J_error": 0.13440435994078204,
+        "worst_torque_multiplier": 1.1204858749497102,
+        "max_condition": 1.1347063263099875,
+        "min_pin_height_mm": 32.59183835446975
+      }
+    },
+    {
+      "run": "original_nominal_N_4_42_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3320988012868067,
+        -0.13777890851169738
+      ],
+      "max_pitch_roll_rad": [
+        0.24645734529869417,
+        0.13015090808541824
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 2482,
+        "max_rod_mismatch_mm": 5.773220838394252,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.29179613409696
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -27.147778390144467,
+          -15.681529736859277
+        ],
+        "max_angle_deg": [
+          10.456378808501606,
+          16.616361351170394
+        ],
+        "max_angle_error_deg": 1.308258098861263,
+        "min_motor_lever_mm": 48.38981800282823,
+        "max_speed_rad_s": 3.516130138087721,
+        "ideal_speed_rad_s": 3.4856562831942233,
+        "max_absolute_J_error": 0.13590654650021317,
+        "worst_torque_multiplier": 1.116228794647242,
+        "max_condition": 1.1381230689078825,
+        "min_pin_height_mm": 37.43018276169643
+      }
+    },
+    {
+      "run": "original_nominal_N_4_42_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.32373749706549504,
+        -0.1771109173040848
+      ],
+      "max_pitch_roll_rad": [
+        0.23616672117485624,
+        0.0929095028791644
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 1931,
+        "max_rod_mismatch_mm": 6.873166548141256,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.3575589397085
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -16.22621562311941,
+          -23.33265624790002
+        ],
+        "max_angle_deg": [
+          15.59610382124168,
+          10.527067103809767
+        ],
+        "max_angle_error_deg": 1.1700108668252656,
+        "min_motor_lever_mm": 50.91662994895239,
+        "max_speed_rad_s": 3.5701490013595736,
+        "ideal_speed_rad_s": 3.483198658074997,
+        "max_absolute_J_error": 0.12452993215974706,
+        "worst_torque_multiplier": 1.1105375053928428,
+        "max_condition": 1.1237543994173218,
+        "min_pin_height_mm": 37.624247717193334
+      }
+    },
+    {
+      "run": "original_nominal_N_4_43_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.33191389005207655,
+        -0.13832756275427696
+      ],
+      "max_pitch_roll_rad": [
+        0.24658559384903336,
+        0.12948026613633762
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 2476,
+        "max_rod_mismatch_mm": 5.785882051011583,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.32678433915507
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -27.15889182446488,
+          -15.638654024709732
+        ],
+        "max_angle_deg": [
+          10.440784634799423,
+          16.644250583820206
+        ],
+        "max_angle_error_deg": 1.3094024948134555,
+        "min_motor_lever_mm": 48.37737201197645,
+        "max_speed_rad_s": 3.78276890817153,
+        "ideal_speed_rad_s": 3.5966539053366287,
+        "max_absolute_J_error": 0.1359588471502221,
+        "worst_torque_multiplier": 1.1162740414002095,
+        "max_condition": 1.1381813170323343,
+        "min_pin_height_mm": 37.49105097753671
+      }
+    },
+    {
+      "run": "original_nominal_N_4_43_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3232812803394448,
+        -0.17595139167245
+      ],
+      "max_pitch_roll_rad": [
+        0.23740985910093246,
+        0.09292623220403899
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 1918,
+        "max_rod_mismatch_mm": 6.920678224170388,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.429121228947686
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -16.193462071175492,
+          -23.309319793107562
+        ],
+        "max_angle_deg": [
+          15.668120361564108,
+          10.481424940373003
+        ],
+        "max_angle_error_deg": 1.1789950049067468,
+        "min_motor_lever_mm": 50.93202727471026,
+        "max_speed_rad_s": 3.517980297672335,
+        "ideal_speed_rad_s": 3.431779079602123,
+        "max_absolute_J_error": 0.12481244503024702,
+        "worst_torque_multiplier": 1.1109819807745018,
+        "max_condition": 1.1239599987570106,
+        "min_pin_height_mm": 37.68453900920504
+      }
+    },
+    {
+      "run": "original_nominal_X4high_4_42_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3392808087063678,
+        -0.1387332647798065
+      ],
+      "max_pitch_roll_rad": [
+        0.2561069820550522,
+        0.12856312440869502
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 2567,
+        "max_rod_mismatch_mm": 5.953199355566397,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.77283574686805
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -27.74206102536602,
+          -15.728933645005736
+        ],
+        "max_angle_deg": [
+          11.015325914236271,
+          17.003987455145023
+        ],
+        "max_angle_error_deg": 1.3710360729969586,
+        "min_motor_lever_mm": 48.19327136081732,
+        "max_speed_rad_s": 3.6578388685750696,
+        "ideal_speed_rad_s": 3.594098998721821,
+        "max_absolute_J_error": 0.14026187779126054,
+        "worst_torque_multiplier": 1.120908326075741,
+        "max_condition": 1.1420705792643693,
+        "min_pin_height_mm": 37.77393209106009
+      }
+    },
+    {
+      "run": "original_nominal_X4high_4_42_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.3292724237977404,
+        -0.17517996531847982
+      ],
+      "max_pitch_roll_rad": [
+        0.25063317421548503,
+        0.09402161948696877
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 2026,
+        "max_rod_mismatch_mm": 7.1846142759243605,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.836343517894335
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -16.359095779483752,
+          -23.782285268679484
+        ],
+        "max_angle_deg": [
+          16.17232089276385,
+          11.158458509653979
+        ],
+        "max_angle_error_deg": 1.2753732861097837,
+        "min_motor_lever_mm": 50.655787012268604,
+        "max_speed_rad_s": 3.514446795430448,
+        "ideal_speed_rad_s": 3.6215384919107487,
+        "max_absolute_J_error": 0.13018238947942273,
+        "worst_torque_multiplier": 1.1171631658336805,
+        "max_condition": 1.1294924627998393,
+        "min_pin_height_mm": 37.874924421068556
+      }
+    },
+    {
+      "run": "original_nominal_X4high_4_43_3042",
+      "side": "left",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.33947442830717695,
+        -0.13911271016307947
+      ],
+      "max_pitch_roll_rad": [
+        0.2564549048935378,
+        0.12737969692291584
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 2510,
+        "max_rod_mismatch_mm": 5.96971190511448,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.708116905290204
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -27.784993404124062,
+          -15.78116747651112
+        ],
+        "max_angle_deg": [
+          11.00457969443959,
+          17.040041774817094
+        ],
+        "max_angle_error_deg": 1.3755095125810324,
+        "min_motor_lever_mm": 48.1756754324043,
+        "max_speed_rad_s": 3.58611888812721,
+        "ideal_speed_rad_s": 3.5350569826080642,
+        "max_absolute_J_error": 0.14042474821436812,
+        "worst_torque_multiplier": 1.1210507938017862,
+        "max_condition": 1.142226768988306,
+        "min_pin_height_mm": 37.53867652000025
+      }
+    },
+    {
+      "run": "original_nominal_X4high_4_43_3042",
+      "side": "right",
+      "trace_model_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+      "min_pitch_roll_rad": [
+        -0.32892127015102096,
+        -0.17375517229972628
+      ],
+      "max_pitch_roll_rad": [
+        0.2506727276351585,
+        0.09416684771610298
+      ],
+      "outside_proposed_box": 0,
+      "original": {
+        "samples": 9194,
+        "failed": 1995,
+        "max_rod_mismatch_mm": 7.207812849148553,
+        "length_mm": [
+          253.9472312166447,
+          192.7786001524547
+        ],
+        "home_J": [
+          [
+            -4.158762303710079,
+            -3.7264019282955596
+          ],
+          [
+            -2.9994354135609327,
+            2.8447997129340656
+          ]
+        ],
+        "min_pin_height_mm": 41.678219726904686
+      },
+      "flat": {
+        "samples": 9194,
+        "failed": 0,
+        "max_rod_mismatch_mm": 0,
+        "length_mm": [
+          233.08896775870795,
+          177.82955590947194
+        ],
+        "home_J": [
+          [
+            0.9981938084431143,
+            1.018181818181818
+          ],
+          [
+            0.9524731100706196,
+            -1.0181818181818183
+          ]
+        ],
+        "min_angle_deg": [
+          -16.33894393901224,
+          -23.778066731573016
+        ],
+        "max_angle_deg": [
+          16.219502032923128,
+          11.127972104990647
+        ],
+        "max_angle_error_deg": 1.2756693351817794,
+        "min_motor_lever_mm": 50.667886101153485,
+        "max_speed_rad_s": 3.456043294670863,
+        "ideal_speed_rad_s": 3.561054059646034,
+        "max_absolute_J_error": 0.13010052166420805,
+        "worst_torque_multiplier": 1.1171230648446167,
+        "max_condition": 1.1293857814186805,
+        "min_pin_height_mm": 37.530487333251656
+      }
+    }
+  ],
+  "method": "Both rods must close on the branch containing neutral. Box sweep is +/-0.8 pitch, +/-0.4 roll in 0.01 rad steps. Jacobian rows A/B and columns pitch/roll. Speed by 2-ms first differences for 500 Hz logs.",
+  "interpretation": "Worst torque multiplier is the largest singular value of inv(J.T) times the original tendon map transpose. This bounds two-motor torque vector norm for identical joint torque in the ideal lossless linkage.",
+  "limits": "Offline inverse kinematics of replay poses. The original layout is an inference from static capsule endpoints. No rod collisions, bearing limits, elasticity, cable routing, friction, anchor support or closed-loop dynamics tested here. Height is pin center above z=0, excluding ball radius.",
+  "grid": {
+    "original": {
+      "parameters_mm": {
+        "crank": [
+          11.2673,
+          21.1907
+        ],
+        "foot": [
+          -30.1112,
+          17.565
+        ],
+        "upper_y": 37.5,
+        "lower_y": 30.0
+      },
+      "abs_pitch_rad": 0.8,
+      "abs_roll_rad": 0.4,
+      "step_rad": 0.01,
+      "poses": 13041,
+      "infeasible": 7304,
+      "min_reach_margin_mm": -23.268608121309825,
+      "max_valid_crank_deg": 100.68407468231537,
+      "neutral_J": [
+        [
+          -4.158762303710079,
+          -3.7264019282955596
+        ],
+        [
+          -2.9994354135609327,
+          2.8447997129340656
+        ]
+      ],
+      "lengths_mm": [
+        253.9472312166447,
+        192.7786001524547
+      ],
+      "max_deficit_mm": 23.268608121309825,
+      "min_valid_lever_mm": 0.1842674948644505,
+      "max_valid_condition": 120.64312734188714,
+      "centered_difference_max_error": 2.780584651418394e-09
+    },
+    "flat": {
+      "parameters_mm": {
+        "crank": [
+          -55.0,
+          0.0
+        ],
+        "foot": [
+          -55.0,
+          14.0
+        ],
+        "upper_y": 56.0,
+        "lower_y": 56.0
+      },
+      "abs_pitch_rad": 0.8,
+      "abs_roll_rad": 0.4,
+      "step_rad": 0.01,
+      "poses": 13041,
+      "infeasible": 207,
+      "min_reach_margin_mm": -6.221336642267374,
+      "max_valid_crank_deg": 89.24373181153871,
+      "neutral_J": [
+        [
+          0.9981938084431143,
+          1.018181818181818
+        ],
+        [
+          0.9524731100706196,
+          -1.0181818181818183
+        ]
+      ],
+      "lengths_mm": [
+        233.08896775870795,
+        177.82955590947194
+      ],
+      "max_deficit_mm": 6.221336642267374,
+      "min_valid_lever_mm": 0.4776560234485091,
+      "max_valid_condition": 76.55339047179756,
+      "centered_difference_max_error": 1.1291630741538938e-08
+    },
+    "biased": {
+      "parameters_mm": {
+        "crank": [
+          -58.0,
+          5.0
+        ],
+        "foot": [
+          -55.0,
+          14.0
+        ],
+        "upper_y": 56.0,
+        "lower_y": 56.0
+      },
+      "abs_pitch_rad": 0.8,
+      "abs_roll_rad": 0.4,
+      "step_rad": 0.01,
+      "poses": 13041,
+      "infeasible": 0,
+      "min_reach_margin_mm": 1.8148059109952328,
+      "max_valid_crank_deg": 75.39873618735197,
+      "neutral_J": [
+        [
+          0.9451502200822555,
+          0.9671469988397926
+        ],
+        [
+          0.9160860740118156,
+          -0.9823014884109713
+        ]
+      ],
+      "lengths_mm": [
+        238.1285814236082,
+        183.30649457932472
+      ],
+      "max_deficit_mm": 0.0,
+      "min_valid_lever_mm": 11.97406101167821,
+      "max_valid_condition": 3.004965768864495,
+      "centered_difference_max_error": 1.2050513920058847e-09
+    }
+  },
+  "proposed_box": {
+    "parameters_mm": {
+      "crank": [
+        -55.0,
+        0.0
+      ],
+      "foot": [
+        -55.0,
+        14.0
+      ],
+      "upper_y": 56.0,
+      "lower_y": 56.0
+    },
+    "abs_pitch_rad": 0.5,
+    "abs_roll_rad": 0.25,
+    "step_rad": 0.005,
+    "poses": 20301,
+    "infeasible": 0,
+    "min_reach_margin_mm": 10.458901281237786,
+    "max_valid_crank_deg": 47.92020862654087,
+    "neutral_J": [
+      [
+        0.9981938084431143,
+        1.018181818181818
+      ],
+      [
+        0.9524731100706196,
+        -1.0181818181818183
+      ]
+    ],
+    "lengths_mm": [
+      233.08896775870795,
+      177.82955590947194
+    ],
+    "max_deficit_mm": 0.0,
+    "min_valid_lever_mm": 33.63376044870273,
+    "max_valid_condition": 1.3999812271775378,
+    "centered_difference_max_error": 1.0037486397607154e-09
+  }
+}

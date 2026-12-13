@@ -1,0 +1,11 @@
+{
+  "original": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+  "tune.json": "d451e7c580396a2644f4270f148b7120892e60f93e034c9245a286218702ba62",
+  "archived.json": "2bc06ad1dd9b67985678fbd363c1b6cf0c7dc2964a4ce6fb9e9c7407b81982b7",
+  "refs/nominal.npz": "b767df97e07f979977f3cac1390281c44380df66fee628db484bf3f30edaec75",
+  "refs/brisk.npz": "3abc622edac546ae1393d42c66a283cd09a81468926770973efaecdbaaa8f2e0",
+  "transitions/start.npz": "11c76d011399ff44293057352f4cfaaae37746b7c9744d0ba9df7799e58375c3",
+  "transitions/stop.npz": "63a770357b628fc6a2057245bfeed46509d89ddaa0ec23af781d0e3d1740f9be",
+  "transitions/nominal_to_brisk.npz": "99d54b46e6fd88ede1bf5d51512debf4abc19953b63dc09c4464e7bbeb6a94a8",
+  "refined": "0d45c631579452d01078382b14cdf28a77706d58674a755dc5ab62688eaf203b"
+}

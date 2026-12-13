@@ -1,0 +1,131 @@
+{
+  "original_sha256": "0517e4d3c00899bc49a044b0d89902c2b78b63dcf206e9ded8e0b9396e881c7c",
+  "xml_sha256": "0d45c631579452d01078382b14cdf28a77706d58674a755dc5ab62688eaf203b",
+  "mass_before_kg": 14.854912,
+  "mass_kg": 15.339761712930551,
+  "integration_reserve_change_kg": 0.029090982775833087,
+  "hips": {
+    "delta_kg": -0.18555025294946392,
+    "by_part_delta_kg": {
+      "left_roll": -0.0259367552776405,
+      "pelvis_left": -0.06683837119709146,
+      "left_thigh": 0.0,
+      "right_roll": -0.0259367552776405,
+      "pelvis_right": -0.06683837119709146,
+      "right_thigh": 0.0
+    },
+    "material": "6061-T6, 2700 kg/m^3. Gross volumes, before bores, fillets and attachment hardware.",
+    "dimensions_mm": {
+      "roll_face": [
+        5,
+        42,
+        38
+      ],
+      "web": [
+        5,
+        35.4331,
+        25
+      ],
+      "pitch_backplate": [
+        50,
+        4,
+        46
+      ],
+      "central_gap_remaining": 6,
+      "pelvis_window": [
+        30,
+        72
+      ],
+      "window_bridges": [
+        54,
+        3,
+        8
+      ]
+    },
+    "mass_method": "Removed original ledger masses and box inertias. Added solid plates with parallel-axis shifts and recomputed roll, thigh and trunk COM and full inertia.",
+    "load_path": "Inward X4 output to integral web through pelvis slot to X6 rear plate, thigh bracket on outboard X6 face.",
+    "caveats": "Nominal interface planes only. Verify flange orientation, bolt circles, tool access, case support, cabling, bearing moments and fatigue in CAD and on a bench.",
+    "undrawn_mount_allowance_kg": 0.06505418121330735,
+    "support_and_mounts_kg": 0.11268218121330698,
+    "cassette_translation_mm": [
+      -4,
+      0,
+      0
+    ]
+  },
+  "legs": {
+    "left": {
+      "thigh_delta_kg": 0.025025959400733155,
+      "pins": {
+        "a": {
+          "upper_mm": [
+            -117.34349322976679,
+            56.0,
+            -32.048878931781765
+          ],
+          "lower_mm": [
+            -115.68960000000001,
+            56.0,
+            -265.132
+          ],
+          "rod_mm": 233.08898877835728
+        },
+        "b": {
+          "upper_mm": [
+            -148.32861637363558,
+            -56.0,
+            -90.32342006047095
+          ],
+          "lower_mm": [
+            -115.68960000000001,
+            -56.0,
+            -265.132
+          ],
+          "rod_mm": 177.82953919502006
+        }
+      },
+      "foot_delta_kg": 0.04354560000000007,
+      "femur_delta_kg": 0.06171240192426697,
+      "shank_delta_kg": 0.13402943962043756,
+      "motor_translation_mm": 61.65007082201931,
+      "motor_mass_kg": 0.36
+    },
+    "right": {
+      "thigh_delta_kg": 0.025025959400733155,
+      "pins": {
+        "a": {
+          "upper_mm": [
+            -117.34349322976679,
+            56.0,
+            -32.048878931781765
+          ],
+          "lower_mm": [
+            -115.68960000000001,
+            56.0,
+            -265.132
+          ],
+          "rod_mm": 233.08898877835728
+        },
+        "b": {
+          "upper_mm": [
+            -148.32861637363558,
+            -56.0,
+            -90.32342006047095
+          ],
+          "lower_mm": [
+            -115.68960000000001,
+            -56.0,
+            -265.132
+          ],
+          "rod_mm": 177.82953919502006
+        }
+      },
+      "foot_delta_kg": 0.04354560000000007,
+      "femur_delta_kg": 0.06171240192426697,
+      "shank_delta_kg": 0.13402943962043756,
+      "motor_translation_mm": 61.65007082201931,
+      "motor_mass_kg": 0.36
+    }
+  },
+  "stock_density_kg_m3": 2700.0
+}

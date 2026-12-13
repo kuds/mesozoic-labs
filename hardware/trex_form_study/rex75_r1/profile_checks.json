@@ -1,0 +1,2069 @@
+{
+  "xml_sha256": "0d45c631579452d01078382b14cdf28a77706d58674a755dc5ab62688eaf203b",
+  "method": "Home and knee sweep in radians with both knees at the same angle, other joints home. Traces use time in seconds. Dynamic rods and cranks repositioned from ankle.solve on both legs. Positive gaps indicate separation, capped at 15 mm. For boxes use separating axes, for round shapes use exact projections on sampled axes and MuJoCo distance for unresolved pairs. Gaps are conservative screens, not machining tolerances.",
+  "scope": "Knee checks thigh and femur vs shank excluding driven and idler mating planes. Ankle checks U-joint vs shank and horn/base vs shank and U-joint. Linkage checks rotating crank and rods vs shank excluding crank shaft joint. Opposite legs compare all hw_ pairs, including feet. Floor heights include added foot hardware and rods. Hip checks use separately sampled poses with rods in neutral. No shell, cable, fastener, restitution or structural compliance checks.",
+  "stride": 10,
+  "knee": {
+    "count": 441,
+    "groups": {
+      "knee": {
+        "gap_mm": 2.0,
+        "pair": [
+          "left_femur_rear",
+          "left_ankle_motor_a"
+        ],
+        "at": 0.855,
+        "flagged": []
+      }
+    }
+  },
+  "traces": {
+    "refined_brisk_N_4_42_3042_lift6_tail0.65": {
+      "count": 1030,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_tibia_pos"
+          ],
+          "at": 10.44,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.9318,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8897,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_web"
+          ],
+          "at": 16.76,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.91282475990191
+    },
+    "refined_brisk_N_4_42_3043_lift6_tail0.65": {
+      "count": 1030,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_tibia_neg"
+          ],
+          "at": 18.16,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8675,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8847,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 17.82,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.907638192747424
+    },
+    "refined_brisk_N_4_43_3042_lift6_tail0.65": {
+      "count": 1030,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_knee_lug_pos"
+          ],
+          "at": 8.5,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.9375,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8901,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.24,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 17.08,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.87568300669625
+    },
+    "refined_brisk_N_4_43_3043_lift6_tail0.65": {
+      "count": 1030,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_knee_lug_pos"
+          ],
+          "at": 8.62,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8648,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8845,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_flange"
+          ],
+          "at": 18.54,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.847214939640537
+    },
+    "refined_brisk_X4high_4_42_3042_lift6_tail0.65": {
+      "count": 548,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_tibia_pos"
+          ],
+          "at": 4.3,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.9356,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.89,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_flange"
+          ],
+          "at": 10.46,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 3.9040881998671835
+    },
+    "refined_brisk_X4high_4_42_3043_lift6_tail0.65": {
+      "count": 544,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug2_neg"
+          ],
+          "at": 5.94,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8675,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8848,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_flange"
+          ],
+          "at": 10.42,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": -2.5420018476075454
+    },
+    "refined_brisk_X4high_4_43_3042_lift6_tail0.65": {
+      "count": 532,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug2_neg"
+          ],
+          "at": 7.62,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.9383,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8902,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_web"
+          ],
+          "at": 10.5,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": -7.391134768817937
+    },
+    "refined_brisk_X4high_4_43_3043_lift6_tail0.65": {
+      "count": 530,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug_neg"
+          ],
+          "at": 0.68,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8679,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8848,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 10.24,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 8.856730641084113
+    },
+    "refined_nominal_N_0_42_3044_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_tibia_neg"
+          ],
+          "at": 12.12,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8527,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.46,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8826,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.46,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 15.7,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.71247449210883
+    },
+    "refined_nominal_N_0_43_3044_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_knee_lug_pos"
+          ],
+          "at": 12.18,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8492,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.46,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8823,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.46,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 15.94,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.80778634899678
+    },
+    "refined_nominal_N_4_42_3042_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_tibia_neg"
+          ],
+          "at": 5.9,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8518,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.54,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8825,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.54,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_web"
+          ],
+          "at": 17.96,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.65696343797927
+    },
+    "refined_nominal_N_4_42_3043_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_knee_lug_pos"
+          ],
+          "at": 3.34,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8534,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.54,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8826,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.54,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_web"
+          ],
+          "at": 15.6,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.797584696510832
+    },
+    "refined_nominal_N_4_43_3042_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_tibia_pos"
+          ],
+          "at": 3.44,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8573,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.46,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8828,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.46,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_flange"
+          ],
+          "at": 10.74,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.696100943147089
+    },
+    "refined_nominal_N_4_43_3043_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug2_neg"
+          ],
+          "at": 10.02,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8547,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.5,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8827,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.5,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 10.42,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.73259450698769
+    },
+    "refined_nominal_N_6_42_3044_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug_neg"
+          ],
+          "at": 10.7,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8634,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.6,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8834,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.6,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_web"
+          ],
+          "at": 13.48,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.85515290796017
+    },
+    "refined_nominal_N_6_43_3044_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug_neg"
+          ],
+          "at": 17.7,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.876,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.5,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8843,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.5,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 12.26,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 15.847303789600916
+    },
+    "refined_nominal_N_8_42_3044_lift10_tail0.65": {
+      "count": 248,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_knee_lug_pos"
+          ],
+          "at": 2.98,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.9112,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.28,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8881,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.28,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 4.0,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 10.513286521290652
+    },
+    "refined_nominal_N_8_43_3044_lift10_tail0.65": {
+      "count": 270,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug2_neg"
+          ],
+          "at": 5.22,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.9113,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.28,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8881,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.28,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_web"
+          ],
+          "at": 4.86,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 4.410479933781967
+    },
+    "refined_nominal_X4high_4_42_3042_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_knee_lug_pos"
+          ],
+          "at": 1.58,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8983,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.72,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8861,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.72,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_flange",
+            "right_hip_bracket_web"
+          ],
+          "at": 11.22,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 16.387060449311367
+    },
+    "refined_nominal_X4high_4_42_3043_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_tibia_neg"
+          ],
+          "at": 12.66,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.849,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.7,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8823,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.7,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 13.64,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 16.20241494145914
+    },
+    "refined_nominal_X4high_4_43_3042_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "left_femur_rear",
+            "left_knee_lug2_neg"
+          ],
+          "at": 12.7,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.9045,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 15.56,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8866,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 15.56,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 11.9,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 12.796822053618172
+    },
+    "refined_nominal_X4high_4_43_3043_lift10_tail0.65": {
+      "count": 920,
+      "groups": {
+        "knee": {
+          "gap_mm": 3.25,
+          "pair": [
+            "right_femur_rear",
+            "right_knee_lug2_pos"
+          ],
+          "at": 17.0,
+          "flagged": []
+        },
+        "ankle": {
+          "gap_mm": 1.8692,
+          "pair": [
+            "right_ankle_base_a",
+            "right_ankle_ujoint"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "linkage": {
+          "gap_mm": 0.8849,
+          "pair": [
+            "right_ankle_rod_b",
+            "right_ankle_crank_b"
+          ],
+          "at": 2.26,
+          "flagged": []
+        },
+        "between_legs": {
+          "gap_mm": 6.0,
+          "pair": [
+            "left_hip_bracket_web",
+            "right_hip_bracket_flange"
+          ],
+          "at": 17.4,
+          "flagged": []
+        }
+      },
+      "min_horn_base_or_rod_above_floor_mm": 12.580489809489299
+    }
+  },
+  "hips": {
+    "home": {
+      "trunk_hip_roll_support_right / right_hip_roll_motor": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_right / pelvis_plate_l_rear": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_right / pelvis_plate_r_rear": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_left / left_hip_roll_motor": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_left / pelvis_plate_l_front": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_left / pelvis_plate_r_front": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_roll_motor / left_hip_bracket_web": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_roll_motor / left_hip_bracket_flange": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_hip_roll_motor / right_hip_bracket_web": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_hip_roll_motor / right_hip_bracket_flange": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_l_lower / pelvis_plate_l_front": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_l_lower / pelvis_plate_l_rear": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_l_upper / pelvis_plate_l_front": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_l_upper / pelvis_plate_l_rear": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_r_lower / pelvis_plate_r_front": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_r_lower / pelvis_plate_r_rear": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_r_upper / pelvis_plate_r_front": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "pelvis_plate_r_upper / pelvis_plate_r_rear": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_bracket_mount / left_hip_bracket_web": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_bracket_mount / left_hip_pitch_motor": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_bracket_web / left_hip_bracket_flange": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_pitch_motor / left_pitch_spacer": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_yaw_anchor / left_hip_yaw_motor": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_yaw_anchor / left_thigh_bracket": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_pitch_spacer / left_thigh_bracket": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_hip_bracket_mount / right_hip_bracket_web": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_hip_bracket_mount / right_hip_pitch_motor": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_hip_bracket_web / right_hip_bracket_flange": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_hip_pitch_motor / right_pitch_spacer": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_yaw_anchor / right_hip_yaw_motor": [
+        -0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_yaw_anchor / right_thigh_bracket": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_pitch_spacer / right_thigh_bracket": [
+        0.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_pitch_motor / left_thigh_bracket": [
+        1.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "right_hip_pitch_motor / right_thigh_bracket": [
+        1.0,
+        [
+          "home"
+        ],
+        true
+      ],
+      "left_hip_pitch_motor / left_yaw_anchor": [
+        2.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_hip_pitch_motor / right_yaw_anchor": [
+        2.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_roll_motor / spine_beam": [
+        2.1071,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_l_upper / control_stack": [
+        2.5,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_r_upper / control_stack": [
+        2.5,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_l_front / control_stack": [
+        4.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_l_rear / control_stack": [
+        4.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_r_front / control_stack": [
+        4.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / control_stack": [
+        4.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_bracket_web / left_hip_pitch_motor": [
+        4.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_hip_bracket_web / right_hip_pitch_motor": [
+        4.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "trunk_hip_roll_support_right / battery_cassette": [
+        4.3413,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_roll_motor / pelvis_plate_l_front": [
+        5.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_roll_motor / pelvis_plate_r_front": [
+        5.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_hip_roll_motor / pelvis_plate_l_rear": [
+        5.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_hip_roll_motor / pelvis_plate_r_rear": [
+        5.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_l_front / left_hip_bracket_web": [
+        5.1283,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_hip_roll_motor / control_stack": [
+        5.8876,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_l_rear / battery_cassette": [
+        6.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / battery_cassette": [
+        6.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_bracket_web / right_hip_bracket_flange": [
+        6.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_bracket_flange / right_hip_bracket_web": [
+        6.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_bracket_flange / right_hip_bracket_flange": [
+        6.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_hip_pitch_motor / left_hip_yaw_motor": [
+        6.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_hip_pitch_motor / right_hip_yaw_motor": [
+        6.0,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_hip_roll_motor / battery_cassette": [
+        6.5455,
+        [
+          "home"
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / right_hip_bracket_web": [
+        6.7479,
+        [
+          "home"
+        ],
+        false
+      ],
+      "left_thigh_bracket / left_hip_yaw_motor": [
+        7.75,
+        [
+          "home"
+        ],
+        false
+      ],
+      "right_thigh_bracket / right_hip_yaw_motor": [
+        7.75,
+        [
+          "home"
+        ],
+        false
+      ]
+    },
+    "rom": {
+      "trunk_hip_roll_support_right / right_hip_roll_motor": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_right / pelvis_plate_l_rear": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_right / pelvis_plate_r_rear": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_left / left_hip_roll_motor": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_left / pelvis_plate_l_front": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "trunk_hip_roll_support_left / pelvis_plate_r_front": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "left_hip_roll_motor / left_hip_bracket_web": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "left_hip_roll_motor / left_hip_bracket_flange": [
+        -0.0,
+        [
+          "left",
+          0.45,
+          1.0
+        ],
+        true
+      ],
+      "right_hip_roll_motor / right_hip_bracket_web": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "right_hip_roll_motor / right_hip_bracket_flange": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "pelvis_plate_l_lower / pelvis_plate_l_front": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "pelvis_plate_l_lower / pelvis_plate_l_rear": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "pelvis_plate_l_upper / pelvis_plate_l_front": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "pelvis_plate_l_upper / pelvis_plate_l_rear": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "pelvis_plate_r_lower / pelvis_plate_r_front": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "pelvis_plate_r_lower / pelvis_plate_r_rear": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "pelvis_plate_r_upper / pelvis_plate_r_front": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "pelvis_plate_r_upper / pelvis_plate_r_rear": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "left_hip_bracket_mount / left_hip_bracket_web": [
+        -0.0,
+        [
+          "left",
+          0.45,
+          1.0
+        ],
+        true
+      ],
+      "left_hip_bracket_mount / left_hip_pitch_motor": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "left_hip_bracket_web / left_hip_bracket_flange": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "left_hip_pitch_motor / left_pitch_spacer": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "left_yaw_anchor / left_hip_yaw_motor": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "left_yaw_anchor / left_thigh_bracket": [
+        -0.0,
+        [
+          "left",
+          0.45,
+          0.9
+        ],
+        true
+      ],
+      "left_pitch_spacer / left_thigh_bracket": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "right_hip_bracket_mount / right_hip_bracket_web": [
+        -0.0,
+        [
+          "right",
+          0.45,
+          1.0
+        ],
+        true
+      ],
+      "right_hip_bracket_mount / right_hip_pitch_motor": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "right_hip_bracket_web / right_hip_bracket_flange": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "right_hip_pitch_motor / right_pitch_spacer": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "right_yaw_anchor / right_hip_yaw_motor": [
+        -0.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        true
+      ],
+      "right_yaw_anchor / right_thigh_bracket": [
+        -0.0,
+        [
+          "right",
+          0.45,
+          0.95
+        ],
+        true
+      ],
+      "right_pitch_spacer / right_thigh_bracket": [
+        0.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        true
+      ],
+      "left_hip_pitch_motor / left_thigh_bracket": [
+        1.0,
+        [
+          "left",
+          0.45,
+          0.9
+        ],
+        true
+      ],
+      "right_hip_pitch_motor / right_thigh_bracket": [
+        1.0,
+        [
+          "right",
+          0.45,
+          0.85
+        ],
+        true
+      ],
+      "left_hip_pitch_motor / left_yaw_anchor": [
+        2.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "right_hip_pitch_motor / right_yaw_anchor": [
+        2.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "left_hip_roll_motor / spine_beam": [
+        2.1071,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_upper / control_stack": [
+        2.5,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        false
+      ],
+      "pelvis_plate_r_upper / control_stack": [
+        2.5,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        false
+      ],
+      "pelvis_plate_l_lower / left_hip_bracket_web": [
+        2.8377,
+        [
+          "left",
+          -0.45,
+          1.0
+        ],
+        false
+      ],
+      "pelvis_plate_r_upper / right_hip_bracket_web": [
+        2.9065,
+        [
+          "right",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_front / left_hip_bracket_web": [
+        3.343,
+        [
+          "left",
+          0.45,
+          1.0
+        ],
+        false
+      ],
+      "pelvis_plate_r_lower / right_hip_bracket_web": [
+        3.7016,
+        [
+          "right",
+          0.45,
+          1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_upper / left_hip_bracket_web": [
+        3.7704,
+        [
+          "left",
+          0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_front / control_stack": [
+        4.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_rear / control_stack": [
+        4.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        false
+      ],
+      "pelvis_plate_r_front / control_stack": [
+        4.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / control_stack": [
+        4.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        false
+      ],
+      "left_hip_bracket_web / left_hip_pitch_motor": [
+        4.0,
+        [
+          "left",
+          0.3825,
+          1.0
+        ],
+        false
+      ],
+      "right_hip_bracket_web / right_hip_pitch_motor": [
+        4.0,
+        [
+          "right",
+          0.4275,
+          1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_lower / left_hip_bracket_mount": [
+        4.1103,
+        [
+          "left",
+          -0.45,
+          1.0
+        ],
+        false
+      ],
+      "pelvis_plate_r_lower / right_hip_bracket_mount": [
+        4.1103,
+        [
+          "right",
+          0.45,
+          1.0
+        ],
+        false
+      ],
+      "trunk_hip_roll_support_right / battery_cassette": [
+        4.3413,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "left_hip_roll_motor / pelvis_plate_l_front": [
+        5.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "left_hip_roll_motor / pelvis_plate_r_front": [
+        5.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "right_hip_roll_motor / pelvis_plate_l_rear": [
+        5.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "right_hip_roll_motor / pelvis_plate_r_rear": [
+        5.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / right_hip_bracket_web": [
+        5.091,
+        [
+          "right",
+          0.45,
+          1.0
+        ],
+        false
+      ],
+      "right_hip_roll_motor / control_stack": [
+        5.8876,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_rear / battery_cassette": [
+        6.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / battery_cassette": [
+        6.0,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        false
+      ],
+      "left_hip_bracket_web / right_hip_bracket_flange": [
+        6.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "left_hip_bracket_flange / right_hip_bracket_web": [
+        6.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "left_hip_bracket_flange / right_hip_bracket_flange": [
+        6.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "left_hip_pitch_motor / left_hip_yaw_motor": [
+        6.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "right_hip_pitch_motor / right_hip_yaw_motor": [
+        6.0,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_front / left_hip_bracket_flange": [
+        6.0254,
+        [
+          "left",
+          -0.45,
+          1.0
+        ],
+        false
+      ],
+      "right_hip_roll_motor / battery_cassette": [
+        6.5455,
+        [
+          "right",
+          "yaw",
+          0.3
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / right_hip_bracket_flange": [
+        7.2174,
+        [
+          "right",
+          -0.3375,
+          1.0
+        ],
+        false
+      ],
+      "pelvis_plate_l_rear / left_hip_bracket_mount": [
+        7.5574,
+        [
+          "left",
+          -0.45,
+          1.0
+        ],
+        false
+      ],
+      "pelvis_plate_r_rear / right_hip_bracket_mount": [
+        7.5574,
+        [
+          "right",
+          0.45,
+          1.0
+        ],
+        false
+      ],
+      "left_thigh_bracket / left_hip_yaw_motor": [
+        7.75,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ],
+      "right_thigh_bracket / right_hip_yaw_motor": [
+        7.75,
+        [
+          "left",
+          -0.45,
+          -1.0
+        ],
+        false
+      ]
+    },
+    "summary": {
+      "home": {
+        "nearest": "left_hip_pitch_motor / left_yaw_anchor",
+        "minimum_nonmating_mm": 2.0,
+        "overlaps_mm": {}
+      },
+      "rom": {
+        "nearest": "left_hip_pitch_motor / left_yaw_anchor",
+        "minimum_nonmating_mm": 2.0,
+        "overlaps_mm": {}
+      }
+    },
+    "method": {
+      "samples_per_axis": 41,
+      "poses": 3445,
+      "scope": "Per leg roll x pitch end-to-end grid and separate yaw sweep, other joints home. Only checks pairs involving hip plates, roll or pitch drives vs hw_ geoms.",
+      "algorithm": "MuJoCo geomDistance except oriented boxes, where 15 separating axes give a conservative gap. Values below 8 mm shown as [mm, pose in radians, intended interface]. Contacts within 0.01 mm counted as touching.",
+      "caveats": "No swept-volume proof, shell or cable checks. Plate pieces share edges. Roll web and flange meet output plane, pitch backplate meets rear plane. Outboard thigh bracket retains 1 mm to installed pitch envelope for an adapter."
+    }
+  }
+}
