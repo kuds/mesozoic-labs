@@ -483,6 +483,7 @@ jobs:
           pytest \
             environments/shared/tests/test_behavior_checkpoint.py \
             environments/shared/tests/test_behavior_replay.py \
+            environments/shared/tests/test_colab_setup.py::test_cpu_sb3_can_log_events_without_importing_tensorflow \
             environments/shared/tests/test_command_frame.py \
             environments/shared/tests/test_command_tracking_wiring.py \
             environments/shared/tests/test_config.py \
