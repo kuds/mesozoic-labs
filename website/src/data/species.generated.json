@@ -2352,8 +2352,8 @@
             "stable-baselines3"
           ],
           "key": "hold_quality",
-          "label": "Grounded hold quality (hold_quality/v2)",
-          "definition": "The hold_quality/v2 gate checks the hold checkpoint for sustained floor contact and load sharing across all four limbs, drift and actuator saturation. At least 95% of the evaluation episodes must reach the 10-second horizon, alongside the configured evaluation reward floor."
+          "label": "Hold quality at six headings (hold_quality_heading/v1)",
+          "definition": "The hold_quality_heading/v1 gate tests the selected checkpoint on the same 40 seeds with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees. At each heading the hold_quality/v2 decision requires at least 38 trials to last 10 seconds and a mean return of at least 900. After settling, each foot must carry at least 16% of the combined leg load and average at least 1.2 of its three pads in contact under load. Horizontal displacement may reach 25 mm. At least 37 of the 40 seeds must be clean at every heading to meet the one-sided 95% lower confidence bound of 0.80."
         },
         {
           "deliverable": "locomote",
@@ -2392,7 +2392,7 @@
           "recipe": "hold",
           "certification_seeds": 1,
           "advancement_gate": {
-            "gate_kind": "hold_quality/v2",
+            "gate_kind": "hold_quality_heading/v1",
             "pending_gate_kind": null,
             "min_avg_reward": 900.0,
             "min_avg_episode_length": null,
@@ -2407,12 +2407,12 @@
             "min_eval_episodes": 40,
             "required_consecutive": 3,
             "max_actuator_saturation_fraction": 0.1,
-            "max_episode_yaw_change_deg": null,
-            "max_foot_contact_fraction": null,
+            "max_episode_yaw_change_deg": 25.0,
+            "max_foot_contact_fraction": 0.02,
             "max_foot_cop_fore_aft": null,
             "max_hop_or_fall_episodes": null,
             "max_nonfoot_load_fraction": 0.02,
-            "max_phantom_support_fraction": null,
+            "max_phantom_support_fraction": 0.05,
             "max_settle_airborne_substeps": 0,
             "max_settle_peak_floor_force_bw": 1.4,
             "max_settle_stance_width_change_m": null,
@@ -2432,7 +2432,7 @@
             "min_foot_load_share_statue_ratio": null,
             "min_foot_load_share_windowed": null,
             "min_sole_contacts": null,
-            "min_support_geom_coverage": null,
+            "min_support_geom_coverage": 0.4,
             "min_support_geom_duty": null,
             "settle_steps": 75
           },

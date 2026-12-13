@@ -1,7 +1,6 @@
 """Tests for the floor-truth recorder on real envs: inert, exact, and loud when it cannot be either.
 
-The prototype's equivalence checks, as tests, on short rollouts of the cheap
-species (dibothrosuchus switched to the pyramidal cone in memory, compsognathus for the elliptic one):
+Short rollouts use both native friction cones and a model switched in memory.
 
 * **inert** -- qpos is bit-identical with and without the recorder;
 * **exact** -- per-step leg, support-geom and total floor forces equal a
@@ -74,13 +73,9 @@ MODEL_IDS = (
     TRICERATOPS_HORRIDUS_ANATOMICAL,
     TRICERATOPS_HORRIDUS_ROBOT,
 )
-#: One cheap species per friction cone, keyed by the cone (the pytest id), so both of the recorder's normal-force
-#: decodes stay covered.  Every plant has declared the elliptic cone since D-D30 (plant_versions note 17;
-#: test_friction_cone.py guards it), so none exercises the pyramidal decode -- the sum of a contact's 2 * (condim - 1)
-#: pyramid edge forces -- any more, yet the recorder still serves any model that declares no cone, MuJoCo's
-#: default.  Dibothrosuchus (metapodial cushion and digital contacts) runs with its model's cone switched to
-#: pyramidal in memory, before any reset or recorder attach; compsognathus runs as built.
+# Exercise the adult's native pyramidal contacts as well as the in-memory switch on Dibothrosuchus.
 CONE_CASES = {
+    "adult": (TRICERATOPS_HORRIDUS_ANATOMICAL, mujoco.mjtCone.mjCONE_PYRAMIDAL),
     "pyramidal": (DIBOTHROSUCHUS_ELAPHROS, mujoco.mjtCone.mjCONE_PYRAMIDAL),
     "elliptic": (COMPSOGNATHUS_LONGIPES, mujoco.mjtCone.mjCONE_ELLIPTIC),
 }
@@ -106,10 +101,12 @@ def envs():
 
 
 def cone_env(envs, case: str):
-    """The case's species and its env, the model's friction cone set to the case's (in memory only)."""
+    """Only the Dibothrosuchus case needs a friction override."""
     model_id, cone = CONE_CASES[case]
     env = envs(model_id)
-    env.model.opt.cone = cone
+    if case == "pyramidal":
+        env.model.opt.cone = cone
+    assert env.model.opt.cone == cone
     return model_id, env
 
 
@@ -161,7 +158,7 @@ class ContactForceLoop:
 
 @pytest.mark.parametrize("case", list(CONE_CASES))
 def test_each_case_runs_on_its_cone(envs, case):
-    """The in-memory switch reaches the physics: MuJoCo builds the case's contact rows and the recorder decodes them."""
+    """MuJoCo builds the expected contact rows and the recorder decodes them."""
     model_id, env = cone_env(envs, case)
     recorder = SubstepContactRecorder(env, Morphology.from_env(env, model_id)).attach()
     env.reset(seed=3042)

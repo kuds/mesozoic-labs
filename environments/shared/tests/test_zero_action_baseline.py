@@ -100,10 +100,10 @@ def _stub_stage(monkeypatch, lengths, gates):
     return baseline_module
 
 
-def _exec_preflight_cell(tmp_path, monkeypatch, run_dir):
+def _exec_preflight_cell(tmp_path, monkeypatch, run_dir, report_episodes=45):
     """Execute the production notebook cell (a call to ``preflight``, consolidation PR-14b) for a statue that
     never stands, with the stage-1 config stubbed."""
-    _stub_stage(monkeypatch, {BRACHIOSAURUS_ALTITHORAX: [100] * 40}, {BRACHIOSAURUS_ALTITHORAX: 100.0})
+    _stub_stage(monkeypatch, {BRACHIOSAURUS_ALTITHORAX: [100] * 45}, {BRACHIOSAURUS_ALTITHORAX: 100.0})
 
     notebook_path = Path(__file__).resolve().parents[3] / "notebooks" / "sb3_training.ipynb"
     preflight_cell = code_cell(notebook_path, "Pre-flight: zero-action baseline")
@@ -112,6 +112,9 @@ def _exec_preflight_cell(tmp_path, monkeypatch, run_dir):
         "SPECIES": "brachiosaurus_altithorax",
         "EMBODIMENT": "anatomical",
         "MODEL_ID": BRACHIOSAURUS_ALTITHORAX,
+        "STAGE_CONFIGS": {
+            1: {"curriculum_kwargs": {"min_eval_episodes": 40, "stance_report_episodes": report_episodes}}
+        },
         "LOG_BASE": tmp_path / "logs",
         "RUN_DIR": run_dir,
     }
@@ -119,6 +122,12 @@ def _exec_preflight_cell(tmp_path, monkeypatch, run_dir):
     return next(
         (tmp_path / "logs" / "brachiosaurus_altithorax" / "anatomical" / "zero_action_baselines").glob("*.json")
     )
+
+
+def test_disabled_certification_still_measures_a_nonempty_preflight(tmp_path, monkeypatch):
+    saved_path = _exec_preflight_cell(tmp_path, monkeypatch, None, report_episodes=0)
+    row = json.loads(saved_path.read_text())["results"]["brachiosaurus_altithorax"]["anatomical"]
+    assert row["episodes"] == 40
 
 
 def test_notebook_preflight_writes_null_margin(tmp_path, monkeypatch):
@@ -133,6 +142,7 @@ def test_notebook_preflight_writes_null_margin(tmp_path, monkeypatch):
     assert saved_text == json.dumps(json.loads(saved_text), indent=2, sort_keys=True, allow_nan=False)
     # Re-pinned: the record keys results by species, then embodiment (decision D-D33).
     assert json.loads(saved_text)["schema"] == "mesozoic.zero-action-baseline/v2"
+    assert saved_result["episodes"] == 45  # use the configured panel size even when it exceeds the minimum
     assert saved_result["verdict"] == "FAILS — a statue clears this gate"  # the gate (100) is the statue's mean
     assert saved_result["reward_mean_standing"] is None
     assert saved_result["reward_std_standing"] is None
@@ -302,7 +312,45 @@ def test_a_falling_zero_action_baseline_does_not_diagnose_a_bad_gate(tmp_path, c
     assert row["stance_gate"]["headings_deg"] == [0.0] and not row["stance_gate"]["passed"]
     assert row["stance_gate"]["failures"] and row["verdict"].startswith("NO STANDING BASELINE")
     assert "0° hold check" in output and "active balance controller" in output
+    assert "0/1 reached the horizon" in output and "n/a (no completed holds)" in output
+    assert "nan" not in output.lower()
     assert "CHECK GATE" not in output and "must PASS" not in output
+
+
+def test_preflight_shows_standing_loads_in_recorder_order_without_changing_the_run_record(
+    tmp_path, monkeypatch, capsys
+):
+    import environments.shared.reporting.stance_report as stance_report
+
+    from .stance_v2_helpers import v2_report
+
+    adult = ModelId("triceratops_horridus", "anatomical")
+    baseline = _stub_stage(monkeypatch, {adult: [1000, 1000, 75]}, {adult: 100.0})
+    config = {"curriculum_kwargs": {"gate_kind": "hold_quality_heading/v1"}, "env_kwargs": {}}
+    monkeypatch.setattr(baseline, "load_stage_config", lambda *args: config)
+    report = v2_report(tmp_path, n=3, n_clean=2, defect={"length": 75}, model_id=adult)
+    report["measurement"]["feet"] = [{"label": foot} for foot in ("rl", "rr", "fl", "fr")]
+    first, second, fall = report["episode_evidence"]
+    first.update(foot_load_share=[0.1, 0.2, 0.3, 0.4], min_foot_load_share=0.1, all_feet_support=0.85)
+    second.update(
+        foot_load_share=[0.2, 0.3, 0.3, 0.2],
+        min_foot_load_share=0.2,
+        min_support_geom_coverage=0.4,
+        window_displacement_m=0.016,
+    )
+    fall.update(foot_load_share=[float("nan")] * 4, window_displacement_m=0.9)
+    monkeypatch.setattr(stance_report, "build_stance_gate_report", lambda *args, **kwargs: report)
+    log_base = tmp_path / "logs"
+    baseline.preflight([adult], stage=1, episodes=3, seed=3042, model_id=adult, log_base=log_base, run_dir=tmp_path)
+    table = next(log_base.rglob("*.txt")).read_text()
+    assert capsys.readouterr().out.startswith(table)
+    assert "2/3 reached the horizon, 2/3 clean" in table
+    assert "RL 15.00%   RR 25.00%   FL 30.00%   FR 30.00%" in table
+    assert all(value in table for value in ("85.00%", "10.00%", "40.00%", "16.00 mm"))
+    assert "900.00 mm" not in table
+    run_copy = json.loads((tmp_path / "zero_action_baseline.json").read_text())
+    gate = run_copy["results"][adult.species][adult.embodiment]["stance_gate"]
+    assert "standing_summary" not in gate and gate["n_clean"] == 2
 
 
 @pytest.mark.parametrize("passed", [True, False])
@@ -326,10 +374,20 @@ def test_a_single_heading_preflight_reports_its_scope(monkeypatch, capsys, passe
     assert "Certification requires all six headings" in output
 
 
+def test_the_adult_baseline_cli_distinguishes_zero_action_from_certification(monkeypatch, capsys):
+    import environments.shared.scripts.zero_action_baseline as baseline
+
+    adult = ModelId("triceratops_horridus", "anatomical")
+    monkeypatch.setattr(baseline, "build_env", lambda model_id, stage: _StubEnv([1000]))
+    baseline.report(adult, 1, episodes=1, seed=3042, sweep=False)
+    output = capsys.readouterr().out
+    assert "0° only" in output and "all six headings" in output
+    assert "must beat" not in output
+
+
 def test_a_heading_certificate_stage_is_preflighted_at_its_zero_heading_cell_only(monkeypatch):
     """Decision 5 of 2026-10-11 (D-D32): the notebook preflight judges the statue at 0 deg -- the same block scored
-    by the v2 code the certificate applies at each heading -- and the full six-heading grid runs at certification.
-    The plant's heading invariance is the tests' (every plant declares the elliptic friction cone)."""
+    by the v2 code the certificate applies at each heading -- and the full six-heading grid runs at certification."""
     import copy
 
     import environments.shared.reporting.stance_report as stance_report

@@ -40,6 +40,9 @@ from that layout:
   ``hold_quality/v1`` checkpoint report and its probes, behind
   ``scripts/stance_gate_report.py``; deliberately not re-exported here
   (it imports the species registry at module level), so import it by path
+* :mod:`~environments.shared.reporting.hold_requirements` and
+  :mod:`~environments.shared.reporting.stage_diagnostics` — notebook
+  displays of the configured protocol and the recorded stage results
 * :mod:`~environments.shared.reporting.episode_trace` — the per-step,
   per-actuator trace of single episodes of a checkpoint, behind
   ``scripts/episode_trace_report.py``; report-only, and not re-exported
@@ -75,6 +78,8 @@ from .csv_output import (
 )
 from .formatting import format_duration, format_duration_hms, parse_optional_bool
 from .gates import evaluate_recorded_gate, evaluate_stage_gate
+from .handoff_choice import stance_certificate_episodes
+from .hold_requirements import render_hold_requirements
 from .runs_summary import (
     OFFLINE_JUDGEMENT_COLUMNS,
     OFFLINE_JUDGEMENTS_PATH,
@@ -92,6 +97,7 @@ from .stage_artifacts import (
     missing_stage_media,
     regenerate_stage_media,
 )
+from .stage_diagnostics import print_stage_diagnostics
 from .summaries import build_result_summary, save_results_json
 from .text_summaries import write_stage_summary, write_training_summary
 
@@ -114,12 +120,15 @@ __all__ = [
     "merge_runs_summary",
     "missing_stage_media",
     "parse_optional_bool",
+    "print_stage_diagnostics",
     "regenerate_stage_media",
+    "render_hold_requirements",
     "save_evaluation_episodes",
     "save_result_bundle",
     "save_results_csv",
     "save_results_json",
     "source_counts",
+    "stance_certificate_episodes",
     "stage_layout",
     "write_results_csv",
     "write_runs_summary",

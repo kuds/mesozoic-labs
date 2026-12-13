@@ -14,3 +14,4 @@
 .replay figure { margin: 0 0 1rem; }
 .replay img { display: block; max-width: 100%; height: auto; }
 .replay figcaption { margin-top: .5rem; color: var(--museum-muted); font-size: .875rem; }
+.replay a { text-decoration: underline; }

@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 ROBOT_INFO_KEY = "robot_health"
 _REPEAT_STEPS = 10_000
 _WARNING_HISTORY = 8
+_SUSTAINED = ("rolling_1s_rms_nm", "rolling_5s_rms_nm", "torque_squared_n2m2s")
 
 
 def monitor_rollouts() -> bool:
@@ -159,12 +160,25 @@ class RolloutSummary:
         self._full = _Counts()
         self._failed = _Counts()
         self._worst: dict[str, Any] | None = None
+        self._loads: dict[str, dict[str, Any]] = {}
 
     def add(self, rows: Any, *, worker: int = 0, timesteps: int, full_horizon: bool) -> None:
         """Count a terminal episode even if no drives could be measured."""
         self._timesteps = int(timesteps)
         rows = rows if isinstance(rows, list) else []
         measured = [row for row in rows if _measured(row)]
+        # Peak rolling RMS need not belong to the drive with the longest clipping event.
+        for row in measured:
+            for key in _SUSTAINED:
+                value = _number(row.get(key))
+                if value is not None and (key not in self._loads or value > self._loads[key]["value"]):
+                    self._loads[key] = {
+                        "actuator": row["actuator"],
+                        "worker": worker,
+                        "timesteps": self._timesteps,
+                        "full_horizon": full_horizon,
+                        "value": value,
+                    }
         worst = max(measured, key=_severity, default=None)
         affected = worst is not None and worst["near_limit_ms"] > 0
         for counts in (self._counts, self._full if full_horizon else self._failed, self._workers[worker]):
@@ -199,6 +213,7 @@ class RolloutSummary:
             "full_horizon_episodes": self._full.summary(),
             "failed_episodes": self._failed.summary(),
             "worst": self._worst,
+            "loads": {key: self._loads.get(key) for key in _SUSTAINED},
             "workers": [worker.summary() for worker in self._workers],
         }
 
@@ -262,6 +277,7 @@ class RobotRolloutCallback(BaseCallback):
             key: current[key]
             for key in ("episodes", "measured_episodes", "partial_episodes", "affected_episodes", "coverage")
         }
+        stats.update({key: peak["value"] for key, peak in current["loads"].items() if peak is not None})
         if stats["coverage"] < 1:
             self._warn(
                 "coverage",

@@ -68,19 +68,16 @@
 .stage {
   position: relative;
   isolation: isolate;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: clamp(22rem, 56dvh, 37rem);
   background: var(--museum-turntable);
 }
-.canvas, .placeholder { position: absolute; inset: 0; }
-.placeholder { display: grid; place-items: center; }
-.placeholder img { width: 100%; height: 100%; object-fit: contain; }
+/* Keep all controls below the model, even when the toolbar wraps at high zoom. */
+.canvas { position: relative; flex: 1; min-height: 10rem; }
+.placeholder { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .notice, .camera {
-  position: absolute;
-  bottom: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
   border: 1px solid var(--museum-rule);
   border-radius: .4rem;
   background: var(--museum-paper);
@@ -88,6 +85,10 @@
   box-shadow: 0 3px 10px #142e1914;
 }
 .notice {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
   width: max-content;
   max-width: 95%;
   padding: .4rem .85rem;
@@ -102,11 +103,32 @@
   background: transparent;
   text-decoration: underline;
 }
-.camera { display: flex; align-items: center; padding: .13rem; }
-.divider { width: 1px; height: 1.2rem; background: var(--museum-rule); }
+.camera {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - .5rem);
+  margin: .25rem auto 1rem;
+  padding: .25rem;
+}
+.camera select {
+  color: inherit;
+  background: var(--museum-paper);
+  border: 1px solid var(--museum-muted);
+  border-radius: .2rem;
+  min-height: 36px;
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.camera > div { display: flex; }
+.camera > div + div { border-left: 1px solid var(--museum-rule); }
+.camera button:focus-visible { outline-offset: -3px; }
 .inspector {
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
   gap: 1.25rem;
   padding: 1.3rem 1.25rem;
   border-left: 1px solid var(--museum-rule);
@@ -141,6 +163,7 @@
 .dimensions { margin: 0; }
 .dimensions div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: .5rem;
@@ -154,12 +177,13 @@
 .footer { flex-wrap: wrap; padding: .7rem 1.5rem; border-top: 1px solid var(--museum-rule); }
 .footer a, .note a { color: var(--museum-green); text-decoration: underline; text-underline-offset: .16em; }
 .footer a { margin-left: auto; }
-@media (max-width: 700px) {
+@media (max-width: 50rem) {
   .dialog { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); }
   .heading { padding: .85rem 1rem; }
-  .workspace { grid-template-columns: 1fr; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
   .stage { min-height: clamp(16rem, 45dvh, 26rem); }
-  .camera { bottom: .6rem; }
+  .camera { margin-bottom: .6rem; }
+  .camera button { width: clamp(32px, 9.5vw, 44px); }
   .inspector {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));

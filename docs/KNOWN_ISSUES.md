@@ -2110,8 +2110,11 @@ robustness, **LOW** = cosmetic / QoL.
   review: cmp-certificate-stances-uneven-guards)
 
 - **MEDIUM** — **Historical heading sensitivity of trained holds.**
-  Eight models now require six headings. The anatomical Triceratops
-  still tests one. Both r8 T. rex stances stood only near the heading
+  All nine legged models now require six headings. The
+  [adult Triceratops](investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
+  uses pyramidal friction, so diagonal turns can change drift even
+  with identical commands. Earlier adult passes cover 0° only.
+  Both r8 T. rex stances stood only near the heading
   they trained at (measured 2026-10-07). The hold stage spawns every episode facing +x (yaw 0, the
   prey within about ±11°), and up to policy interface r13 the T-Rex
   observation carried heading only in world-frame quantities (the pelvis

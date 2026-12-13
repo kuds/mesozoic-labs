@@ -1,7 +1,7 @@
 """Measure zero action on a stage as a reference for training and evaluation.
 
-Residual actions are centred on each model's home keyframe, so ``action = 0``
-commands exactly the nominal stance.  On a passively stable plant that is a
+Zero action sends the model's home control values, which can include
+nonzero motor torques. On a passively stable plant that is a
 real policy, and on a balance stage it can be a *strong* one: the T-Rex
 stage-1 zero-action score beat both trained policies from the 2026-07-23/24
 runs on reward, on mean-minus-std, and on full-horizon survival.  Six million
@@ -203,10 +203,44 @@ def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool)
         print(f"  episode length     {result['length_mean']:.1f} of {result['horizon']}")
         print(f"  full-horizon share {result['full_horizon_share']:.0%}")
         print(f"  terminations       {result['terminations']}")
-        print("  a trained policy must beat all three of reward, mean-std, and full-horizon share")
-        print("  and 'reward standing' is what it must beat to have learned more than 'do not fall'")
+        kind = load_stage_config(model_id, stage)["curriculum_kwargs"].get("gate_kind")
+        if kind == STANCE_HEADING_GATE_KIND:
+            print("  Zero action was measured at 0° only. Certification checks floor support at all six headings.")
+        elif kind in STANCE_GATE_KINDS:
+            print("  Compare support and completion against the configured hold criteria.")
+        else:
+            print("  a trained policy must beat all three of reward, mean-std, and full-horizon share")
+            print("  and 'reward standing' is what it must beat to have learned more than 'do not fall'")
     finally:
         env.close()
+
+
+def _standing_summary(report: dict) -> str:
+    """Describe completed holds using the recorder's foot order and the gate's reference population."""
+    from environments.shared.curriculum.stance_gate_v2 import statue_reference
+    from environments.shared.gait.stance_metrics import StanceEpisodeMetrics
+    from environments.shared.reporting.stance_report import render_hold_extremes
+
+    rows = report["episode_evidence"]
+    standing = [row for row in rows if row["reached_horizon"]]
+    summary = f"{len(standing)}/{len(rows)} reached the horizon, {report['result']['n_clean']}/{len(rows)} clean"
+    if not standing:
+        return f"{summary}\n  Foot loads, floor support, pad/toe coverage and drift  n/a (no completed holds)"
+
+    reference = statue_reference((StanceEpisodeMetrics.from_row(row) for row in standing), horizon=report["horizon"])
+    labels = [foot["label"].upper() for foot in report["measurement"]["feet"]]
+    shares = reference.foot_load_share
+    loads = "n/a"
+    if labels and len(labels) == len(shares) and all(np.isfinite(shares)):
+        loads = "   ".join(f"{label} {share:.2%}" for label, share in zip(labels, shares))
+    return "\n".join(
+        [
+            summary,
+            "  Post-settle measurements for full-horizon episodes",
+            f"  {'Mean foot load shares':<28} {loads}",
+            render_hold_extremes(standing),
+        ]
+    )
 
 
 def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, episodes: int, seed: int) -> dict:
@@ -217,14 +251,11 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     diagnostic failures and check feasibility with an active controller.
 
     A stage that declares the six-heading certificate (``hold_quality_heading/v1``,
-    D-D32) is judged at its 0 degree cell only -- v2's decision on the statue
-    under the same keys and bars, the maintainer's decision of 2026-10-11:
-    the plant's heading invariance is covered by the tests (every plant
-    declares the elliptic friction cone, and the turned statue repeats the
-    unturned one to solver tolerance), so the notebook session does not pay
-    the five other headings (about 6 minutes on the T. rex, 10 on the
-    compsognathus); the full grid runs at certification.  The record names
-    the cell it scored (``headings_deg``).
+    D-D32) is preflighted at 0 degrees only to keep notebook startup short.
+    The record names that cell (``headings_deg``). Certification runs all
+    six headings because the other outcomes cannot be inferred from this
+    one. In particular, the adult Triceratops's pyramidal friction cone can
+    change floor forces at diagonal headings.
     """
     from environments.shared.reporting.stance_report import build_stance_gate_report
 
@@ -247,6 +278,8 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     }
     if kind == STANCE_HEADING_GATE_KIND:
         record["headings_deg"] = [0.0]
+    if report.get("scored_gate_kind") == STANCE_GATE_V2_KIND and "episode_evidence" in report:
+        record["standing_summary"] = _standing_summary(report)
     if "result" in report:
         record.update(
             {
@@ -276,6 +309,7 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
     gate" for every hold stage while saying nothing about the hold criteria.
     """
     results: dict[ModelId, dict] = {}
+    summaries: dict[ModelId, str] = {}
     for name in model_ids:
         env = build_env(name, stage)
         try:
@@ -290,6 +324,8 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
             stance_gate = statue_stance_verdict(name, stage, stage_cfg, episodes=episodes, seed=seed)
 
         if stance_gate is not None:
+            # Keep display text in the table only. A formatting change must not rewrite a run's baseline JSON.
+            summaries[name] = stance_gate.pop("standing_summary", "")
             # A passive fall gives no standing reference. Keep the underlying decision and reasons.
             if result["n_standing"] == 0:
                 verdict = "NO STANDING BASELINE — zero action never finished. Test an active balance controller."
@@ -348,14 +384,16 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
             f"{standing_text:>10}{r['full_horizon_share']:>8.0%}"
             f"{gate_text:>9}  {r['verdict']}"
         )
-    refused = [
-        (name, r["stance_gate"]) for name, r in results.items() if r.get("stance_gate", {}).get("passed") is False
-    ]
-    for name, stance_gate in refused:
+    for name, summary in summaries.items():
+        stance_gate = results[name]["stance_gate"]
+        if summary:
+            lines.extend(["", f"{model_display_name(name)} — zero action at 0°", f"  {summary}"])
+        if stance_gate["passed"]:
+            continue
         check = "0° hold check" if stance_gate["gate_kind"] == STANCE_HEADING_GATE_KIND else stance_gate["gate_kind"]
         lines.extend(["", f"{model_display_name(name)} failed the {check} under zero action."])
         lines += [f"  - {failure}" for failure in stance_gate["failures"]]
-    if any("stance_gate" in r for r in results.values()):
+    if summaries:
         lines.extend(["", "For hold stages, compare floor support and completion against the stage criteria."])
     else:
         lines += [

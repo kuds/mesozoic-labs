@@ -29,9 +29,11 @@ prior session's rows recorded at or before the resumed step, as
 from __future__ import annotations
 
 import csv
+import io
 import logging
 import math
-from collections.abc import Iterable, Mapping, Sequence
+import zlib
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -161,3 +163,95 @@ class EpisodeLedger:
         # session.
         self._dirty = self.path is not None and self.path.resolve() == path.resolve() and len(kept) != len(prior)
         return len(kept)
+
+
+class PanelLedger:
+    """A wide table with many rows per episode. Retain compressed CSV panels instead of boxed cells.
+
+    The on-disk file is an ordinary CSV. Its columns can grow on a later
+    evaluation, for example on the first near-cap waveform or a v1 resume.
+    A checkpoint flush streams one block at a time into the atomic writer.
+    """
+
+    def __init__(self, path: Path | None, *, fixed_columns: Sequence[str]):
+        self.path = path
+        self._columns = dict.fromkeys(fixed_columns)
+        self._blocks: list[tuple[int, bytes]] = []
+        self._rows = 0
+        self._dirty = self._warned = False
+
+    def __len__(self) -> int:
+        return self._rows
+
+    def extend(self, rows: Sequence[Mapping[str, Any]]) -> None:
+        if not rows or self.path is None:
+            return
+        for row in rows:
+            self._columns.update(dict.fromkeys(row))
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer)
+        writer.writerows([format_cell(row.get(k)) for k in self._columns] for row in rows)
+        self._blocks.append((len(self._columns), zlib.compress(buffer.getvalue().encode(), level=1)))
+        self._rows += len(rows)
+        self._dirty = True
+
+    def _chunks(self) -> Iterator[bytes]:
+        header = io.StringIO(newline="")
+        csv.writer(header).writerow(self._columns)
+        yield header.getvalue().encode()
+        for count, compressed in self._blocks:
+            block = zlib.decompress(compressed)
+            if count != len(self._columns):
+                # Use a CSV reader even for padding: a quoted cell can itself contain a newline.
+                padding = [""] * (len(self._columns) - count)
+                buffer = io.StringIO(newline="")
+                reader = csv.reader(io.StringIO(block.decode(), newline=""))
+                csv.writer(buffer).writerows(row + padding for row in reader)
+                block = buffer.getvalue().encode()
+            yield block
+
+    def write(self) -> bool:
+        if self.path is None or not self._dirty:
+            return False
+        from .file_io import atomic_write_chunks
+
+        try:
+            atomic_write_chunks(self.path, self._chunks())
+        except Exception:
+            if not self._warned:
+                logger.warning("Could not write %s. Will retry at the next flush.", self.path, exc_info=True)
+                self._warned = True
+            return False
+        self._dirty = False
+        return True
+
+    def seed_prior(self, path: Path, *, max_timesteps: int | None) -> int:
+        """Import the retained prefix in batches, keeping historical cells verbatim."""
+        if not path.is_file() or self.path is None:
+            return 0
+        prior = PanelLedger(self.path, fixed_columns=tuple(self._columns))
+        batch = []
+        trimmed = False
+        try:
+            with path.open(newline="", encoding="utf-8") as handle:
+                reader = csv.DictReader(handle)
+                prior._columns.update(dict.fromkeys(reader.fieldnames or []))
+                for row in reader:
+                    try:
+                        step = float(row["timesteps"])
+                    except (KeyError, TypeError, ValueError):
+                        step = math.nan
+                    if not math.isfinite(step) or (max_timesteps is not None and step > max_timesteps):
+                        trimmed = True
+                        continue
+                    batch.append(row)
+                    if len(batch) == 512:
+                        prior.extend(batch)
+                        batch.clear()
+                prior.extend(batch)
+        except (OSError, csv.Error, UnicodeError):
+            logger.warning("Could not load prior %s.", path, exc_info=True)
+            return 0
+        self._columns, self._blocks, self._rows = prior._columns, prior._blocks, prior._rows
+        self._dirty = trimmed and path.resolve() == self.path.resolve()
+        return self._rows

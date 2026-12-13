@@ -855,12 +855,12 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     """
     from .eval_diagnostics import EVAL_LEDGER_FILENAME
     from .policy_loading import _PERIODIC_CHECKPOINT_RE
-    from .robot_eval import ROBOT_LEDGER_FILENAME
+    from .robot_eval import ROBOT_FILES
     from .rollout_ledger import TRAIN_LEDGER_FILENAME
 
     found = [
         name
-        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME, ROBOT_LEDGER_FILENAME)
+        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME, *ROBOT_FILES)
         if (stage_dir / name).is_file()
     ]
     models = stage_dir / "models"

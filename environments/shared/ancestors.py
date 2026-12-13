@@ -477,6 +477,23 @@ def _follow_ancestor_record(
     return ancestor
 
 
+def _rejudgment_guidance(current_gate_config: Mapping[str, Any] | None) -> str:
+    """A verdict backfill can only use evidence that already exists."""
+    from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
+
+    if (current_gate_config or {}).get("gate_kind") == STANCE_HEADING_GATE_KIND:
+        return (
+            "Backfill requires an admissible stance_heading_report.json for this gate and checkpoint pair. "
+            "An older single-heading hold needs fresh selection and six-heading certification with matching "
+            "VecNormalize statistics. Preserve the original verdict and any completed bundle."
+        )
+    return (
+        "Re-judge with generate_stage_artifacts or, only with admissible recorded evidence, "
+        "environments/shared/scripts/backfill_gate_verdict.py --force [--gate current]. "
+        "A complete run stays as published."
+    )
+
+
 def _find_certified_ancestor(
     run_path: Path,
     *,
@@ -556,9 +573,8 @@ def _find_certified_ancestor(
         raise AncestorReuseError(f"{stage_dir}: {exc}") from exc
     if verdict is None:
         raise AncestorReuseError(
-            f"{stage_dir} has no gate_verdict.json, so its gate verdict is unknown: a stage judged before "
-            "Phase A must be re-judged (generate_stage_artifacts, or "
-            "environments/shared/scripts/backfill_gate_verdict.py) before it can be reused"
+            f"{stage_dir} has no gate_verdict.json, so its gate verdict is unknown. "
+            f"{_rejudgment_guidance(current_gate_config)}"
         )
     if verdict.get("passed") is not True:
         failures = verdict.get("failures") or []
@@ -604,10 +620,7 @@ def _find_certified_ancestor(
     if not isinstance(recorded_digest, str) or not recorded_digest:
         raise AncestorReuseError(
             f"{stage_dir}/gate_verdict.json records no gate_sha256 (judged before decision D-A22), so the gate "
-            "it certifies under is unknown: re-judge it (the notebook JUDGE branch / generate_stage_artifacts, "
-            "or environments/shared/scripts/backfill_gate_verdict.py --force [--gate current]) before it can be "
-            "reused; neither writes into a run whose result bundle is complete, so a verdict there stays as "
-            "published and is never reused"
+            f"it certifies under is unknown. {_rejudgment_guidance(current_gate_config)}"
         )
     current_view = gate_config_view(current_gate_config)
     current_digest = gate_config_sha256(current_view)
@@ -627,12 +640,8 @@ def _find_certified_ancestor(
         raise AncestorReuseError(
             f"{stage_dir}/gate_verdict.json was judged under gate {recorded_digest} "
             f"({recorded_gate.get('gate_kind', verdict.get('gate_kind'))}), but {entry.id!r} declares gate "
-            f"{current_digest} ({current_view['gate_kind']}) now; differing thresholds: {named}; a certified "
-            "checkpoint proves only the gate it was judged against — re-judge it under the current gate (the "
-            "notebook JUDGE branch / generate_stage_artifacts, or "
-            "environments/shared/scripts/backfill_gate_verdict.py --force --gate current) to reuse it; neither "
-            "writes into a run whose result bundle is complete, so a verdict there stays as published and is "
-            "reusable only under the gate it was judged against"
+            f"{current_digest} ({current_view['gate_kind']}) now; differing thresholds: {named}; "
+            f"the checkpoint proves only the gate it was judged against. {_rejudgment_guidance(current_gate_config)}"
         )
 
     # (4) The chain: the candidate descends from the checkpoint resolved for

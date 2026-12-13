@@ -15,6 +15,7 @@ import pytest
 
 from environments.shared.curriculum.gate_schema import GATE_KINDS
 from environments.shared.curriculum.stance_gate_v2 import EPISODE_CRITERION_KEYS
+from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from environments.shared.model_id import ModelId
 from environments.shared.result_schema import certified_deliverables
 from environments.shared.species_catalog import (
@@ -74,12 +75,6 @@ MODEL_IDS = (
     TRICERATOPS_HORRIDUS,
     TRICERATOPS_HORRIDUS_ROBOT,
 )
-
-# All five bipeds and three quadrupeds use the same heading protocol.
-HOLD_GATE_BY_MODEL = {
-    model_id: "hold_quality/v2" if model_id == TRICERATOPS_HORRIDUS else "hold_quality_heading/v1"
-    for model_id in MODEL_IDS
-}
 
 
 def _models(catalog: dict[str, Any]) -> dict[ModelId, dict[str, Any]]:
@@ -550,16 +545,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         # The T-Rex's D-D27 rails, set on the r4 statue's six-heading panels (2026-11-06).
         "max_hop_or_fall_episodes": 1,
     }
-    # The adult's hold stage uses its own ten-second, four-foot calibration.
-    triceratops_horridus_stance_v2 = common_stance_v2 | {
-        "settle_steps": 75,
-        "max_settle_peak_floor_force_bw": 1.4,
-        "max_window_displacement_m": 0.025,
-        "min_foot_load_share": 0.16,
-        "max_nonfoot_load_fraction": 0.02,
-    }
-    # The three four-foot certificates share the Triceratops robot's D60 guards.
-    # D-D74 adds coverage of the support geoms for the two anatomical models.
+    # All four quadrupeds share the Triceratops robot's D60 contact and turning checks.
     quadruped_heading = common_stance_v2 | {
         "max_foot_contact_fraction": 0.02,
         "max_phantom_support_fraction": 0.05,
@@ -609,7 +595,14 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         },
         TYRANNOSAURUS_REX: tyrannosaurus_rex_stance_v2,
         VELOCIRAPTOR_MONGOLIENSIS: velociraptor_mongoliensis_stance_v2,
-        TRICERATOPS_HORRIDUS: triceratops_horridus_stance_v2,
+        TRICERATOPS_HORRIDUS: quadruped_heading
+        | {
+            "settle_steps": 75,
+            "max_settle_peak_floor_force_bw": 1.4,
+            "max_window_displacement_m": 0.025,
+            "min_foot_load_share": 0.16,
+            "min_support_geom_coverage": 0.40,
+        },
         TRICERATOPS_HORRIDUS_ROBOT: quadruped_heading
         | {
             "settle_steps": 24,
@@ -687,7 +680,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         assert sorted(number for number in gates_by_number if number is not None) == [1, 2]
         stage_one, stage_two = (gates_by_number[number] for number in (1, 2))
         assert stage_one == {
-            "gate_kind": HOLD_GATE_BY_MODEL[model_id],
+            "gate_kind": STANCE_HEADING_GATE_KIND,
             "pending_gate_kind": None,
             "min_avg_reward": stage_one_min_avg_reward[model_id],
             "min_avg_episode_length": None,
@@ -1911,22 +1904,18 @@ def test_hold_deliverable_metrics_name_the_current_quality_gate() -> None:
     models = _models(build_catalog())
 
     for model_id, model in models.items():
-        kind = HOLD_GATE_BY_MODEL[model_id]
-        assert current_gate_kinds(model_id)["hold"] == kind, model_id
+        assert current_gate_kinds(model_id)["hold"] == STANCE_HEADING_GATE_KIND, model_id
         hold = next(
             metric
             for metric in model["deliverable_metrics"]
             if metric["stage_id"] == "hold" and "stable-baselines3" in metric["backends"]
         )
-        assert hold["key"] == "hold_quality" and kind in hold["label"], model_id
+        assert hold["key"] == "hold_quality" and STANCE_HEADING_GATE_KIND in hold["label"], model_id
         definition = hold["definition"]
         assert "reward_and_length/v1" not in definition, model_id
-        assert kind in definition, model_id
-        if kind == "hold_quality_heading/v1":
-            assert "hold_quality/v2 decision" in definition and "hold_quality/v1" not in definition, model_id
-            assert "-90, -45, 0, 45, 90 and 180 degrees" in definition, model_id
-        else:
-            assert "hold_quality/v1" not in definition and "hold_quality_heading/v1" not in definition, model_id
+        assert STANCE_HEADING_GATE_KIND in definition, model_id
+        assert "hold_quality/v2 decision" in definition and "hold_quality/v1" not in definition, model_id
+        assert "-90, -45, 0, 45, 90 and 180 degrees" in definition, model_id
 
 
 def test_species_manifest_schema_version_is_3(tmp_path: Path) -> None:
@@ -2022,12 +2011,10 @@ def test_readme_species_table_renders_recipe_edges() -> None:
     assert "**Per-deliverable success semantics:**" in rendered
     # Every model names its deliverables by recipe label (D-D35): the robot's hold stage is "hold" and its recover
     # stage "recover", each its id and its label since decision D-D82.
-    assert (
-        rendered.count(
-            "- **hold (1 — Hold) · Stable-Baselines3 — Hold quality at six headings (hold_quality_heading/v1):**"
-        )
-        == 8
+    heading_label = (
+        "- **hold (1 — Hold) · Stable-Baselines3 — Hold quality at six headings (hold_quality_heading/v1):**"
     )
+    assert rendered.count(heading_label) == len(MODEL_IDS)
     assert (
         "- **recover (recover — Recover) · Stable-Baselines3 — Recovery under pushes (recover_quality/v1):**"
         in rendered
@@ -2035,13 +2022,7 @@ def test_readme_species_table_renders_recipe_edges() -> None:
     assert "- **recovery (" not in rendered and "- **stand (" not in rendered
     assert "- **stance (" not in rendered and "- **walk (" not in rendered
     assert "Reward-gated hold" not in rendered
-    heading_label = (
-        "- **hold (1 — Hold) · Stable-Baselines3 — Hold quality at six headings (hold_quality_heading/v1):**"
-    )
-    assert rendered.count(heading_label) == sum(
-        kind == "hold_quality_heading/v1" for kind in HOLD_GATE_BY_MODEL.values()
-    )
-    assert "Hold quality (hold_quality/v2)" not in rendered
+    assert "quality (hold_quality/v2)" not in rendered
 
 
 #: The RESULTS preamble, then the line an empty block ends on (decision D-D59 deleted every committed summary).

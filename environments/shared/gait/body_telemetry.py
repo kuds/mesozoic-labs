@@ -739,6 +739,26 @@ def _drift(
             out[f"{label}_slip_speed_max_mps"] = float(loaded.max()) if loaded.size else NAN
 
 
+def joint_stop_totals(torque_nm: np.ndarray, previous_nm: np.ndarray, dt: float) -> dict[str, np.ndarray]:
+    """Absolute impact loads and new strikes per hinge over a nonempty block of physics samples.
+
+    Each column contains just the joint-limit reaction. A strike begins on a nonzero
+    load after unloading or changing ends. Carrying the last sample of the previous
+    block counts a sustained load only once, even across a settling boundary.
+    """
+    magnitude = np.abs(torque_nm)
+    loaded = magnitude > 0
+    side = np.sign(torque_nm)
+    strikes = loaded[0] & (side[0] != np.sign(previous_nm))
+    starts = loaded[1:] & (side[1:] != side[:-1])
+    return {
+        "peak_stop_nm": magnitude.max(axis=0),
+        "stop_impulse_nms": magnitude.sum(axis=0) * dt,
+        "stop_dwell_ms": loaded.sum(axis=0) * (dt * 1000),
+        "stop_strikes": strikes + starts.sum(axis=0),
+    }
+
+
 def _stops(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, settle: int) -> None:
     names = tuple(getattr(trace, "joint_limit_names", ()) or ())
     torque = getattr(trace, "joint_limit_torque", None)

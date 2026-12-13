@@ -103,6 +103,11 @@ def atomic_copy(src: "str | Path", dst: "str | Path", *, temp_prefix: str | None
 
 def atomic_write_bytes(path: "str | Path", data: bytes) -> None:
     """Write raw *data* to *path* through a hidden temp file and ``os.replace``."""
+    atomic_write_chunks(path, (data,))
+
+
+def atomic_write_chunks(path: "str | Path", chunks: Iterable[bytes]) -> None:
+    """Atomically publish a binary stream without materializing the whole file."""
     dst = Path(path)
     dst.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{dst.name}.", suffix=".tmp", dir=str(dst.parent))
@@ -113,7 +118,7 @@ def atomic_write_bytes(path: "str | Path", data: bytes) -> None:
             os.close(fd)
             raise
         with handle:
-            handle.write(data)
+            handle.writelines(chunks)
             if hasattr(os, "fchmod"):
                 os.fchmod(handle.fileno(), default_file_mode())
         if not hasattr(os, "fchmod"):

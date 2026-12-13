@@ -629,7 +629,7 @@ class TestRefusals:
         message = str(refused.value)
         assert "on the pair 'models/best_model.zip'" in message and f"hands on {moved_to} now" in message
         assert "models/handoff_choice.json" in message and "the chain loop's reuse refuses the node" in message
-        assert "remove that directory's gate_verdict.json so the chain loop's JUDGE branch re-judges it" in message
+        assert "certify the new pair in a fresh run" in message and "Preserve the original verdict" in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
 
     def test_a_failed_walk_is_published_on_the_pair_it_was_judged_on_whatever_its_stage_hands_on_now(self, tmp_path):

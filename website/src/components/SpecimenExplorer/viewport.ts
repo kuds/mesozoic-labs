@@ -5,8 +5,10 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {makeMetreCube, makePerson} from './references';
 
 export type SceneStatus = 'loading' | 'ready' | 'error';
+export type ArrowMode = 'Rotate' | 'Pan';
+export type Direction = 'left' | 'right' | 'up' | 'down';
 export interface SceneHandle {
-  orbit(horizontalDegrees: number, verticalDegrees?: number): void;
+  move(direction: Direction, mode: ArrowMode): void;
   zoom(factor: number): void;
   reset(): void;
 }
@@ -46,8 +48,8 @@ export function createViewport(host: HTMLDivElement, src: string, onStatus: (sta
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   const canvas = renderer.domElement;
-  canvas.style.cssText = 'display:block;width:100%;height:100%;outline-offset:-3px';
-  canvas.tabIndex = 0;
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;outline-offset:-3px';
+  canvas.hidden = true;
   canvas.setAttribute('role', 'group');
   canvas.setAttribute('aria-roledescription', '3D viewer');
   host.append(canvas);
@@ -98,11 +100,9 @@ export function createViewport(host: HTMLDivElement, src: string, onStatus: (sta
     if (!width || !height) return;
     renderer.setSize(width, height, false);
     const aspect = width / height;
-    // Keep the default framing clear of the toolbar along the bottom of the canvas.
-    const toolbarFraction = Math.min(56 / height, 0.18);
-    const halfHeight = Math.max(framedHeight / (1 - toolbarFraction), framedWidth / aspect) * 0.57;
-    camera.top = halfHeight * (1 - toolbarFraction);
-    camera.bottom = camera.top - 2 * halfHeight;
+    const halfHeight = Math.max(framedHeight, framedWidth / aspect) * 0.57;
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
     camera.right = halfHeight * aspect;
     camera.left = -camera.right;
     camera.updateProjectionMatrix();
@@ -207,6 +207,8 @@ export function createViewport(host: HTMLDivElement, src: string, onStatus: (sta
       group.traverse(node => { if (node instanceof THREE.Mesh) node.castShadow = true; });
     }
     configure(display);
+    canvas.hidden = false;
+    canvas.tabIndex = 0;
     onStatus('ready');
   }
 
@@ -219,9 +221,12 @@ export function createViewport(host: HTMLDivElement, src: string, onStatus: (sta
   return {
     canvas,
     configure,
-    orbit(horizontal: number, vertical = 0) {
-      if (horizontal) controls.rotateLeft(THREE.MathUtils.degToRad(horizontal));
-      if (vertical) controls.rotateUp(THREE.MathUtils.degToRad(vertical));
+    move(direction: Direction, mode: ArrowMode) {
+      const x = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
+      const y = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;
+      if (mode === 'Pan') controls.pan(x * 40, y * 40);
+      else if (x) controls.rotateLeft(THREE.MathUtils.degToRad(x * 15));
+      else controls.rotateUp(THREE.MathUtils.degToRad(-y * 12));
     },
     zoom(factor: number) {
       if (Number.isFinite(factor) && factor > 0) controls.dollyIn(1 / factor);

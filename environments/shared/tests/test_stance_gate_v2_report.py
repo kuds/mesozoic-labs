@@ -252,7 +252,7 @@ class TestThePanel:
         assert all(math.isnan(row["max_foot_cop_fore_aft"]) for row in report["episode_evidence"])
         assert "foot CoP fore-aft (|.| / half-span)" not in text
         # So is the window hop pair, which this block does not declare either.
-        assert "window both-feet-unloaded substeps" in text and "window peak floor force (BW)" in text
+        assert "window substeps with no loaded feet" in text and "window peak floor force (BW)" in text
         assert report["result"]["n_clean"] == EPISODES == report["result"]["n_episodes"]
         assert [row["clean"] for row in report["episode_evidence"]] == [True] * EPISODES
         assert [row["seed"] for row in report["episode_evidence"]] == [3042, 3043, 3044]

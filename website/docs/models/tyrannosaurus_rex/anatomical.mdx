@@ -89,7 +89,7 @@ The 2.88 m surface follows the broad ribcage, neck and five tail bodies as the a
 
 The femur and tibia measure 0.368 m and 0.335 m. At home the knee has a 135° interior angle and the ankle stands about 0.228 m above the floor. Digit III projects farthest, digit IV turns slightly farther outward than digit II turns inward, and the small medial hallux sits above the weight-bearing toes. Each foot's load signal combines the plantar pad and three digital touch sensors.
 
-![Previous and revised T. rex at the same scale, with closer views of the three weight-bearing toes](../../../../docs/reviews/trex_2026_11/anatomy.png)
+![At the same scale, the previous T. rex has rounded cylindrical segments and the revised model has a continuous body surface and tapering tail. Foot close-ups show three rounded toes replaced by three jointed toes with claws.](../../../../docs/reviews/trex_2026_11/anatomy.png)
 
 ## Diagnostic Metrics
 
@@ -103,11 +103,11 @@ After each training stage the `eval` command reports:
 
 ## Reference walk
 
-<video controls preload="metadata" width="100%" src={useBaseUrl('/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4')} aria-label="Anatomical T. rex walking on level ground, with a synchronized close-up of its feet and measured foot loads" />
+<video controls playsInline preload="metadata" width="100%" src={useBaseUrl('/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4')} aria-describedby="walk-description" aria-label="Silent video. Anatomical T. rex walking on level ground, with a synchronized close-up of its feet and measured foot loads" />
 
-The reference controller uses the model's 15 actuators. The two views show the same 16-second simulation on level ground. The force readouts beneath the feet are in body weights. In the final 12 seconds the animal averaged 0.638 m/s and made 23 alternating touchdowns. Both feet shared support for 21.5% of that interval.
+<p id="walk-description">The reference controller uses the model's 15 actuators. The two views show the same 16-second simulation on level ground. The force readouts beneath the feet are in body weights. In the final 12 seconds the animal averaged 0.638 m/s and made 23 alternating touchdowns. Both feet shared support for 21.5% of that interval.</p>
 
-![Measured touchdown locations and left and right foot forces during the reference walk](../../../../docs/reviews/trex_2026_11/footfalls.png)
+![Nine alternating T. rex landings form a regular zigzag. The force traces overlap briefly at each transfer, with each foot bearing up to about 1.2 body weights.](../../../../docs/reviews/trex_2026_11/footfalls.png)
 
 The track is broad for its step length. Successive landings were a median 0.33 m apart forward and 0.27 m across. The plantar pads carried 82% of the vertical impulse and the three forward toes shared 18%.
 

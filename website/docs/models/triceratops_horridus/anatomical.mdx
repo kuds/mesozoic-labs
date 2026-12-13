@@ -14,6 +14,16 @@ The 5,936 kg adult measures 7.13 m from beak to tail in the neutral pose. Its 26
 
 <SpeciesCatalog species={MODEL} />
 
+## How the adult passes a hold
+
+The test turns the animal and its heading reference together. It repeats the same 40 starts at −90°, −45°, 0°, 45°, 90° and 180°. The adult uses a pyramidal friction model. Turning 45° can change the forces under its feet even when the controller applies the same torques.
+
+After 75 settling steps (0.75 seconds), each leg must carry at least 16% of the combined leg load over the rest of the hold. Each foot must average at least 1.2 of its three rounded pads bearing weight. A foot that stands on just one pad throughout the hold fails this check, even if it carries enough weight. The trunk must finish within 25 mm horizontally of its position at the end of settling.
+
+At each heading, at least 38 trials must last ten seconds and the mean return must reach 900. At least 37 of the same 40 starts must meet all the balance criteria at every heading.
+
+Earlier adult notebook runs tested only one heading. Before reusing a compatible checkpoint for locomotion, repeat [checkpoint selection and certification](/docs/training/recipes) with the six-heading test.
+
 ## Training the adult
 
 In the SB3 notebook choose `SPECIES = "triceratops_horridus"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. Select PPO or SAC with `ALGORITHM`. For a later locomote session select `BEHAVIOR = "locomote"` and reuse a certified adult hold through `TRUNK_FROM`. The locomote stage draws a forward cruise speed of 0.13–0.26 m/s and a heading within 0.26 radians of the starting direction. About 15% of episodes ask the animal to stand still. [Training notebook](https://github.com/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) · [Adult configuration](https://github.com/kuds/mesozoic-labs/tree/main/configs/triceratops_horridus/anatomical)

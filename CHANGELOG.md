@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured motion. Start a new marine follow run from scratch or Hold
   because older horizontal-only follow checkpoints use a different command.
 
+- **Land training diagnostics in the SB3 notebook.** Review the active hold
+  requirements before training. The 0° preflight shows how each foot carries
+  the load. After training, the notebook shows clean seeds, confidence bounds,
+  heading failures and robot drive warnings before disconnecting. See
+  [reading the hold results](docs/TRAINING_ARTIFACT_PRESENTATION.md#reading-the-hold-results-in-the-sb3-notebook).
+
 - **Marine training in the SB3 notebook.** Both *Keuppia levante* and
   *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
   Recover in open water. The same runner saves checkpoints, compares a policy
@@ -40,6 +46,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The notebook, TensorBoard and training history show advisory results.
   Force fractions now use the limits drawn for each episode. See
   [Robot drive loads](docs/TRAINING_ARTIFACT_PRESENTATION.md#robot-drive-loads).
+
+- **Robot load and margin reports.** Scheduled evaluations distinguish
+  controller demand from delivered torque and flag sustained loads and
+  joint travel beyond soft stops. Triceratops also reports estimated
+  foreleg loads. A [continuous replay](docs/TRAINING_ARTIFACT_PRESENTATION.md#continuous-robot-replay)
+  compares a saved policy or baseline across stiffness, target play,
+  payload and delay scenarios. Hardware allowances remain provisional or
+  unknown. These reports leave training and certification unchanged.
 
 - **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
   with first failure times and per-fin torque limits. The heading pilot can save failed
@@ -3292,6 +3306,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, and its `zero_action_baseline.py` entry is deleted.
 
 ### Migration
+
+- Adult Triceratops now needs checkpoint selection and a six-heading
+  hold report before a run can supply a certified parent. Repeat both
+  steps for compatible older checkpoints. Previous single-heading
+  results remain historical. Physics, rewards and training budgets
+  are unchanged.
 
 - Allosaurus and the Compsognathus robot now require a new checkpoint
   selection and a six-heading hold report before a run can supply a
@@ -8285,6 +8305,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- All nine legged models now test holds at six headings. The
+  [adult Triceratops measurements](docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
+  show how a diagonal turn can push drift above the limit and why
+  support on one of three pads can hide behind a normal leg load.
+  Hold reports show a zero-action reference only when measured.
+  The website displays the robot's 0.8 mm drift limit without rounding
+  it to 1 mm.
 
 - All five bipeds now check per-foot loads and ground contact at six
   headings. A standing controller could previously qualify on the
