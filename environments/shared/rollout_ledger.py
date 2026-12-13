@@ -35,7 +35,8 @@ an env reports ``done`` it has already reset, so its data is the next
 episode's: the terminal state is never read, and the window is the
 post-step readings past ``settle_steps``, the terminal one excluded.  A
 SubprocVecEnv's envs live in other processes: their rows keep the outcome
-and read NaN elsewhere.
+and read NaN elsewhere. The first nonterminal read snapshots the episode's
+force limits, which may change on every reset of the same model.
 
 Report-only: the callback reads the env and writes nothing to it, draws no
 random number, and returns ``True`` from every step.  A failure costs the
@@ -188,14 +189,16 @@ class _EnvLayout:
     sites: np.ndarray  # (F,) the feet's reference sites
     touch: TouchLayout
     touch_addresses: np.ndarray  # the touch layout's sensordata addresses, as an index array
-    force_limits: np.ndarray  # (nu, 2)
+    nu: int
 
     @property
     def width(self) -> int:
-        return 7 + 3 * len(self.sites) + len(self.touch.addresses) + int(self.force_limits.shape[0])
+        return 7 + 3 * len(self.sites) + len(self.touch.addresses) + self.nu
 
 
-def episode_columns(readings: np.ndarray, layout: _EnvLayout, *, settle_steps: int) -> dict[str, float]:
+def episode_columns(
+    readings: np.ndarray, layout: _EnvLayout, *, settle_steps: int, force_limits: np.ndarray | None
+) -> dict[str, float]:
     """The measured columns of one episode from its (L, width) post-step readings, the terminal one excluded.
 
     The window is the readings past ``settle_steps`` (reading ``k`` follows
@@ -223,7 +226,8 @@ def episode_columns(readings: np.ndarray, layout: _EnvLayout, *, settle_steps: i
     if readings.shape[0] > settle_steps:
         out["com_fore_aft_mean_m"] = float(com_ahead[window].mean())
         out["root_pitch_mean_deg"] = float(pitch[window].mean())
-        out["actuator_force_limited_fraction"] = actuator_limited_fraction(force[window], layout.force_limits)
+        if force_limits is not None:
+            out["actuator_force_limited_fraction"] = actuator_limited_fraction(force[window], force_limits)
         sums = touch[window].sum(axis=0)
         offset = 0
         for foot in layout.touch.feet:
@@ -289,6 +293,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
         self._envs: list[Any] | None = None
         self._layouts: list[_EnvLayout | None] = []
         self._buffers: list[list[np.ndarray]] = []
+        self._force_limits: list[np.ndarray | None] = []
         self._steps: list[int] = []
         self._failed: list[bool] = []
         self._readers: list[tuple[Any, int, np.ndarray, np.ndarray] | None] = []
@@ -309,7 +314,6 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
         return self._ledger
 
     def _layout_of(self, env: Any) -> _EnvLayout:
-        from .gait.balance_telemetry import actuator_force_limits
         from .gait.morphology import Morphology
 
         unwrapped = getattr(env, "unwrapped", env)
@@ -320,7 +324,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
             sites=np.array([foot.primary_site for foot in morphology.feet], dtype=np.int64),
             touch=touch,
             touch_addresses=np.array(touch.addresses, dtype=np.int64),
-            force_limits=actuator_force_limits(unwrapped.model),
+            nu=int(unwrapped.model.nu),
         )
 
     # ------------------------------------------------------------------ SB3 hooks
@@ -350,6 +354,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                     )
                     self._layouts.append(None)
         self._buffers = [[] for _ in self._layouts]
+        self._force_limits = [None] * len(self._layouts)
         self._steps = [0] * len(self._layouts)
         # An env without a layout is never read: it counts as failed for the whole session.
         self._failed = [layout is None for layout in self._layouts]
@@ -374,6 +379,10 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
         reader = self._readers[index]
         assert reader is not None  # _on_step reads no env without one (it is marked failed)
         unwrapped, root, sites, addresses = reader
+        if not self._buffers[index]:
+            from .gait.balance_telemetry import actuator_force_limits
+
+            self._force_limits[index] = actuator_force_limits(unwrapped.model)
         data = unwrapped.data
         self._buffers[index].append(
             np.concatenate(
@@ -415,7 +424,9 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
             measured.update({column: NAN for column in layout.touch.columns})
             if not self._failed[index] and buffer:
                 try:
-                    measured = episode_columns(np.stack(buffer), layout, settle_steps=self.settle_steps)
+                    measured = episode_columns(
+                        np.stack(buffer), layout, settle_steps=self.settle_steps, force_limits=self._force_limits[index]
+                    )
                 except Exception:  # noqa: BLE001 - a report must not sink a run
                     self._warn_once(
                         "close",
@@ -442,6 +453,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                 except Exception:  # noqa: BLE001 - a report must not sink a run
                     self._warn_once("row", "Training-episode ledger: could not close a row.", exc_info=True)
                 self._buffers[index] = []
+                self._force_limits[index] = None
                 steps[index] = 0
                 failed[index] = self._layouts[index] is None
                 continue

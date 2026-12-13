@@ -306,7 +306,7 @@ def main(argv: list[str] | None = None) -> None:
         load_behavior_checkpoint,
         prepare_behavior_checkpoint,
     )
-    from environments.shared.behavior_evaluation import evaluate_behavior
+    from environments.shared.behavior_evaluation import evaluate_behavior, write_robot_health
     from environments.shared.curriculum.advancement import StageWarmupCallback
 
     torch.set_num_threads(1)
@@ -325,7 +325,15 @@ def main(argv: list[str] | None = None) -> None:
             env.close()
             raise
     task_fingerprint = env.task_fingerprint
-    wrapped: gym.Env = Monitor(EpisodeManifestRecorder(env, args.output / "training_episodes.jsonl"))
+    monitored: gym.Env = env
+    robot_callback = None
+    if model_id.embodiment == "robot":
+        from environments.shared.robot_rollout import RobotRolloutCallback, RobotRolloutMonitor, monitor_rollouts
+
+        monitored = RobotRolloutMonitor(env)
+        if not args.eval_only and steps and monitor_rollouts():
+            robot_callback = RobotRolloutCallback(verbose=1)
+    wrapped: gym.Env = Monitor(EpisodeManifestRecorder(monitored, args.output / "training_episodes.jsonl"))
     learning_rate = float(recipe.get("ppo", {}).get("learning_rate", 5e-5))
     loader = (
         adapt_behavior_checkpoint
@@ -439,6 +447,19 @@ def main(argv: list[str] | None = None) -> None:
     interrupted = False
     bundle_saved = False
 
+    def publish_robot_rollouts() -> None:
+        if robot_callback is not None:
+            write_robot_health(
+                args.output / "behavior_train_robot_health.json",
+                {
+                    **model_id.record(),
+                    "run_seed": run_seed,
+                    "timesteps": model.num_timesteps,
+                    "training_rollouts": robot_callback.summary(),
+                    "warnings": robot_callback.progress_warnings,
+                },
+            )
+
     class SaveCompletedRollout(BaseCallback):
         """Save matched periodic bundles after completed optimizer updates."""
 
@@ -461,16 +482,20 @@ def main(argv: list[str] | None = None) -> None:
                 {"directory": str(directory), "num_timesteps": self.model.num_timesteps},
             )
             self.last_saved = self.model.num_timesteps
+            publish_robot_rollouts()
 
     try:
         if not args.eval_only and steps:
             try:
                 callbacks: list[BaseCallback] = [SaveCompletedRollout()]
+                if robot_callback is not None:
+                    callbacks.append(robot_callback)
                 if callback is not None:
                     callbacks.insert(0, callback)
                 model.learn(total_timesteps=steps, reset_num_timesteps=False, callback=callbacks)
             except KeyboardInterrupt:
                 interrupted = True
+            publish_robot_rollouts()
         _save_bundle(model, normalizer, args.output, task_fingerprint, recipe)
         bundle_saved = True
         manifest["training"]["actual_additional_steps"] = model.num_timesteps - start_steps
@@ -486,6 +511,7 @@ def main(argv: list[str] | None = None) -> None:
                 normalizer,
                 episode_seeds=seeds,
                 output_dir=args.output,
+                robot_health=model_id.embodiment == "robot",
                 record_video=args.record_video,
                 video_fps=args.video_fps,
                 replay_context={

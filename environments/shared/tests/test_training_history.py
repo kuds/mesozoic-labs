@@ -700,6 +700,59 @@ class TestRolloutShares:
         assert "rollout_shares" in document["rules"] and document["errors"] == []
 
 
+def test_robot_history_uses_all_episodes_and_shows_missing_panels(tmp_path):
+    stage = _stage(tmp_path, saturated=[0, 0])
+    (stage / th.STAGE_CONFIG_FILENAME).write_text(
+        json.dumps({"species": "triceratops_horridus", "embodiment": "robot"}), encoding="utf-8"
+    )
+    legacy = th.load_run_history(stage, read_std=False)
+    assert "robot_health" not in th.run_record(legacy, [])
+    # Only the failed episode of the first panel was measured. Two drives share that episode.
+    row = dict(
+        timesteps=STEP,
+        episode=9,
+        env=0,
+        outcome="failed",
+        coverage="measured",
+        duration_s=8,
+        family="cruise",
+        speed_band="slow",
+        actuator="pitch<front>",
+        peak_nm=21,
+        peak_fraction=1.0,
+        rms_nm=2,
+        near_limit_ms=17,
+        longest_near_limit_ms=3,
+        first_near_limit_s=1.4,
+        any_near_limit_ms=17,
+    )
+    _write_csv(
+        stage / "eval_robot_health.csv",
+        [
+            row,
+            dict(row, actuator="knee", peak_fraction=0.9, rms_nm=5, near_limit_ms=0, longest_near_limit_ms=0),
+        ],
+    )
+    run = th.load_run_history(stage, read_std=False)
+    document = th.summary([run], title="robot", marks=[], smooth=5)
+    first, missing = document["runs"][0]["robot_health"]
+    assert (first["timesteps"], first["measured"], first["affected"], first["episodes"]) == (STEP, 1, 1, 10)
+    assert first["worst"]["actuator"] == "pitch<front>" and first["rms_actuator"] == "knee"
+    assert missing["timesteps"] == 2 * STEP and missing["measured"] == 0
+    text = th.render_html(document, [])
+    assert "pitch&lt;front&gt;" in text and "1 / 10" in text and "unavailable" in text
+    assert "failed" in text and "knee" in text and "Robot drive loads" in text
+    json.dumps(document, allow_nan=False)
+
+
+def test_unreadable_robot_history_leaves_the_evaluation_history_intact(tmp_path):
+    _write_csv(tmp_path / th.EVAL_EPISODES_FILENAME, [_episode(0, 0)])
+    _write_csv(tmp_path / "eval_robot_health.csv", [{"timesteps": "broken"}])
+    run = th.load_run_history(tmp_path, read_std=False)
+    assert run.errors[0].startswith("eval_robot_health.csv:")
+    assert run.steps.tolist() == [STEP] and run.robot_health[0]["measured"] == 0
+
+
 class TestTolerance:
     def test_missing_columns_are_absent_series(self, tmp_path):
         stage = tmp_path / "bare" / "01_hold"

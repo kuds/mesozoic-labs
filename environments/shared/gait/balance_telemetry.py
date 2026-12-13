@@ -147,6 +147,12 @@ def actuator_force_limits(model: Any) -> np.ndarray:
     return limits
 
 
+def episode_force_limits(trace: "EpisodeTrace", fallback: np.ndarray) -> np.ndarray:
+    """The episode's signed limits, using the layout only for traces without a recorded snapshot."""
+    limits = getattr(trace, "actuator_force_limits", None)
+    return fallback if limits is None else np.asarray(limits, dtype=np.float64)
+
+
 def actuator_force_fraction(force: np.ndarray, limits: np.ndarray) -> np.ndarray:
     """``|F| / limit`` per sample and actuator: the upper limit for ``F >= 0``, the negated lower one otherwise.
 
@@ -542,11 +548,12 @@ def episode_balance_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, s
 def episode_actuator_force_fraction(trace: "EpisodeTrace", layout: BalanceLayout, *, settle_steps: int) -> np.ndarray:
     """(nu,) the window mean of each actuator's ``|F| / limit`` (:func:`actuator_force_fraction`); NaN unmeasured."""
     settle = _check_settle(settle_steps)
-    nu = layout.force_limits.shape[0]
+    limits = episode_force_limits(trace, layout.force_limits)
+    nu = limits.shape[0]
     force = getattr(trace, "actuator_force", None)
     if force is None or trace.length <= settle:
         return np.full(nu, np.nan)
-    fraction = actuator_force_fraction(np.asarray(force, dtype=np.float64)[settle:], layout.force_limits)
+    fraction = actuator_force_fraction(np.asarray(force, dtype=np.float64)[settle:], limits)
     finite = np.isfinite(fraction)
     count = finite.sum(axis=0)
     total = np.where(finite, fraction, 0.0).sum(axis=0)
@@ -594,7 +601,7 @@ def episode_force_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, set
     assert trace.actuator_force is not None
     out["actuator_force_frac_max"] = _max(episode_actuator_force_fraction(trace, layout, settle_steps=settle))
     out["actuator_force_limited_fraction"] = actuator_limited_fraction(
-        np.asarray(trace.actuator_force, dtype=np.float64)[window], layout.force_limits
+        np.asarray(trace.actuator_force, dtype=np.float64)[window], episode_force_limits(trace, layout.force_limits)
     )
     if not _has_balance_fields(trace):
         return out

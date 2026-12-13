@@ -623,6 +623,11 @@ def make_env(
             )
         if training:
             mark_training_rollouts(env, True)
+            if species_cfg.model_id.embodiment == "robot":
+                from .robot_rollout import RobotRolloutMonitor, monitor_rollouts
+
+                if monitor_rollouts():
+                    env = RobotRolloutMonitor(env)
         env = sb3["Monitor"](env)
         env.reset(seed=seed + rank)
         return env
@@ -846,11 +851,12 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     """
     from .eval_diagnostics import EVAL_LEDGER_FILENAME
     from .policy_loading import _PERIODIC_CHECKPOINT_RE
+    from .robot_eval import ROBOT_LEDGER_FILENAME
     from .rollout_ledger import TRAIN_LEDGER_FILENAME
 
     found = [
         name
-        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME)
+        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME, ROBOT_LEDGER_FILENAME)
         if (stage_dir / name).is_file()
     ]
     models = stage_dir / "models"
@@ -1654,6 +1660,14 @@ def _build_core_callbacks(
     if posture_trend_cb is not None:
         callbacks.append(posture_trend_cb)
 
+    robot_rollout = None
+    if model_id is not None and model_id.embodiment == "robot":
+        from .robot_rollout import RobotRolloutCallback, monitor_rollouts
+
+        if monitor_rollouts():
+            robot_rollout = RobotRolloutCallback(verbose=verbose)
+            callbacks.append(robot_rollout)
+
     # Report-only: progress.json in the stage directory, rewritten atomically
     # at the start, after every evaluation and at the end, from what the
     # callbacks above recorded (after all of them, so it reads this step's
@@ -1668,7 +1682,16 @@ def _build_core_callbacks(
         seed=seed,
         total_timesteps=total_timesteps,
         stage_config=stage_config,
-        warning_sources=[plateau_callback, baseline_cb, hop_watch_cb, posture_cb, posture_trend_cb],
+        warning_sources=[
+            plateau_callback,
+            baseline_cb,
+            hop_watch_cb,
+            posture_cb,
+            posture_trend_cb,
+            getattr(eval_callback, "robot_health", None),
+            robot_rollout,
+        ],
+        robot_rollout=robot_rollout,
         robust_callback=robust_callback,
         # The training side: the probe's latest update and the ledger's recent episodes (None: no block).
         policy_probe=policy_probe_cb,

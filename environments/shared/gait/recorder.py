@@ -185,6 +185,7 @@ from ..floor_contact.reduction import (
     whole_foot_cop_steps,
 )
 from ..model_id import ModelId
+from .balance_telemetry import actuator_force_limits
 from .constants import CONTACT_THRESHOLD_N
 from .morphology import Morphology
 
@@ -356,6 +357,9 @@ class EpisodeTrace:
     #: substep; (K,) the bodies' names.
     body_angvel: np.ndarray | None = None
     angvel_body_names: tuple[str, ...] = ()
+    #: With balance or actuator capture, the signed (nu, 2) limits active at the first physics substep.
+    #: Rows without a force limit are NaN. A later automatic reset cannot change these values.
+    actuator_force_limits: np.ndarray | None = None
 
     @property
     def length(self) -> int:
@@ -447,6 +451,7 @@ class SubstepContactRecorder:
         self._balance = bool(balance)
         self._balance_failed = False
         self._warned_balance = False
+        self._warned_limits = False
         if self._balance:
             self._setup_balance(model, morphology)
         # record_sites() only: the sites copied at each boundary substep, and their names.
@@ -664,6 +669,7 @@ class SubstepContactRecorder:
         self._actions: list[np.ndarray] = []  # per closed step
         self._rewards: list[float] = []
         self._spawn: np.ndarray | None = None
+        self._force_limits: np.ndarray | None = None
         # balance=True only: per step at the boundary substep, and the spawn sample.
         self._bal_spawn_com: np.ndarray | None = None
         self._bal_com: list[np.ndarray] = []
@@ -719,6 +725,16 @@ class SubstepContactRecorder:
             self._reset_episode_buffers()
             self._in_episode = True
             self._spawn = self._geometry_row(data)
+            if self._balance or self._capture_actuators:
+                # Randomization changes the same model in place, possibly again before end_episode().
+                try:
+                    self._force_limits = actuator_force_limits(env.model)
+                except Exception:
+                    # An unreadable snapshot must not fall back to potentially stale layout limits.
+                    self._force_limits = np.full((self._nu, 2), np.nan)
+                    if not self._warned_limits:
+                        self._warned_limits = True
+                        logger.warning("Could not read episode actuator force limits.", exc_info=True)
         if env.model is not self._decoded_model:
             self._configure_decode(env.model)
         ncon = int(data.ncon)
@@ -1138,6 +1154,7 @@ class SubstepContactRecorder:
             geom_floor_names=geom_floor_names,
             site_pos=sites,
             site_names=self._site_names if sites is not None else (),
+            actuator_force_limits=self._force_limits if balance or self._capture_actuators else None,
             **balance,
             **body,
         )

@@ -66,9 +66,10 @@ the training step, for one run or overlaid for several:
   ``head_angular_rate_rms_dps``, with report-only flags whose bars are
   choices (on a locomote stage only).
 
-Every per-episode value is reduced over the evaluation's full-horizon episodes,
-the set ``gate_progress.npz`` averages over; the outcome counts are over all its
-episodes.  A missing file or column is an absent series, listed in the JSON
+The graphs reduce per-episode values over the evaluation's full-horizon episodes,
+the set ``gate_progress.npz`` averages over. Outcome counts and the optional
+robot drive history (``eval_robot_health.csv``, HTML and JSON) include early
+terminations. A missing file or column is an absent series, listed in the JSON
 summary (``mesozoic.training-history/v1``), never an error.
 
 An evaluation is *flagged* when at least :data:`SATURATION_FLAG_EPISODES` of
@@ -116,6 +117,7 @@ import time
 import zipfile
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
@@ -1755,6 +1757,7 @@ class RunHistory:
     stage_name: str | None = None
     #: The gait ledger's block (:func:`gait_ledger`), filled by :func:`load_run_history` (:func:`ledger_of` reads it).
     gait_ledger: dict[str, Any] = field(default_factory=dict, repr=False)
+    robot_health: list[dict[str, Any]] = field(default_factory=list, repr=False)
 
     @property
     def band_active(self) -> bool:
@@ -1837,6 +1840,33 @@ def apply_reference_band(runs: Sequence[RunHistory], edges: Mapping[str, float] 
     for run in runs:
         if not run.band_edges:
             set_band_edges(run, edges, f"reference edges ({text}); this run does not pay the band")
+
+
+def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
+    """Apply the live reducer one evaluation at a time, retaining gaps in measurement coverage."""
+    if run.model_id is not None and run.model_id.embodiment != "robot":
+        return []
+    from ..robot_eval import ROBOT_LEDGER_FILENAME, summarize_panel
+
+    path = run.stage_dir / ROBOT_LEDGER_FILENAME
+    if not path.is_file():
+        return []
+
+    run.files[path.name] = True
+    counts = {int(step): int(n) for step, n in zip(run.steps, run.evaluations.get("episodes", []))}
+    panels = {}
+    try:
+        with path.open(newline="", encoding="utf-8") as handle:
+            for step, group in groupby(csv.DictReader(handle), key=lambda row: int(row["timesteps"])):
+                rows = list(group)
+                count = counts.get(step) or len({row["episode"] for row in rows})
+                panels[step] = summarize_panel(rows, episodes=count)
+    except (OSError, csv.Error, KeyError, TypeError, ValueError) as exc:
+        run.errors.append(f"{path.name}: {exc}")
+    return [
+        {"timesteps": step, **(panels[step] if step in panels else summarize_panel([], episodes=counts[step]))}
+        for step in sorted(counts.keys() | panels.keys())
+    ]
 
 
 def load_run_history(
@@ -2031,6 +2061,7 @@ def load_run_history(
     if run.obs_norm.get("why"):
         run.absent.append(f"normalization drift: {run.obs_norm['why']}")
     run.gait_ledger = _safe_gait_ledger(run, gait_evaluations)
+    run.robot_health = _robot_health_history(run)
     return run
 
 
@@ -2987,6 +3018,7 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
             "exploration": exploration_summary(run),
             "obs_normalization": _normalization_record(run),
             "gait_ledger": ledger_of(run),
+            **({"robot_health": run.robot_health} if run.robot_health else {}),
             "body_unmeasured": run.body_unmeasured,
             "absent": run.absent,
             "errors": run.errors,
@@ -6797,6 +6829,36 @@ def _fmt_named(counts: Any) -> str:
     return html.escape("; ".join(f"{label} {count}" for label, count in counts.items()))
 
 
+def _robot_health_table(run: Mapping[str, Any]) -> str:
+    """Show the drive with the worst limit exposure and the highest RMS drive separately."""
+    drive_fields = {
+        "actuator": "worst drive",
+        "episode": "episode",
+        "outcome": "outcome",
+        "family": "command",
+        "speed_band": "speed band (m/s)",
+        "peak_fraction": "peak / cap",
+        "first_near_limit_s": "first hit (s)",
+        "near_limit_ms": "near limit (ms)",
+        "longest_near_limit_ms": "longest (ms)",
+    }
+    headers = ["step", "measured / total", "affected", *drive_fields.values(), "highest RMS drive", "RMS (N·m)"]
+    rows = []
+    for panel in run["robot_health"][-6:]:
+        worst = panel.get("worst") or {}
+        rows.append(
+            [
+                _fmt(panel["timesteps"]),
+                f"{_fmt(panel['measured'])} / {_fmt(panel['episodes'])}",
+                _fmt(panel["affected"]) if panel["measured"] else "unavailable",
+                *[_fmt(worst.get(field)) for field in drive_fields],
+                _fmt(panel.get("rms_actuator")),
+                _fmt(panel.get("peak_rms_nm")),
+            ]
+        )
+    return f"<h3>{html.escape(str(run['label']))}</h3>" + _table(headers, rows)
+
+
 def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name: str = JSON_FILENAME) -> str:
     """A self-contained HTML page: the runs, their checkpoint tables, the notes and every page as a base64 PNG."""
     runs = document["runs"]
@@ -6942,6 +7004,15 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         ledger = run.get("gait_ledger") or {}
         items = "".join(f"<li>{html.escape(str(line))}</li>" for line in ledger.get("lines") or [])
         parts.append(f"<h3>{html.escape(str(run['label']))}</h3><ul>{items or '<li>none</li>'}</ul>")
+    robot_runs = [run for run in runs if run.get("robot_health")]
+    if robot_runs:
+        parts.append(
+            "<h2>Robot drive loads</h2><p>The last six evaluations include startup and early terminations. "
+            "Affected episodes reached at least 99% of a simulated drive limit on a physics step. "
+            "The worst drive had the longest uninterrupted exposure in a single episode. "
+            "The JSON contains the full history from <code>eval_robot_health.csv</code>.</p>"
+        )
+        parts.extend(_robot_health_table(run) for run in robot_runs)
     parts.append("<h2>What these pages do not show</h2><ul>")
     parts += [f"<li>{html.escape(note)}</li>" for note in document["not_recorded"]]
     parts.append("</ul><h2>How the numbers are reduced</h2><ul>")

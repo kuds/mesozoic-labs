@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import csv
 import json
+import logging
 import math
 import sys
 from collections import Counter
@@ -22,6 +23,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from environments.shared.direction_commands import wrap_angle
+from environments.shared.file_io import atomic_write_json
 
 
 def _number(value: Any) -> float | None:
@@ -412,12 +414,44 @@ def _aggregate_episodes(episodes: Sequence[Mapping[str, Any]]) -> dict[str, Any]
     }
 
 
+def write_robot_health(path: Path, measurements: Mapping[str, Any]) -> None:
+    """Publish diagnostics separately so an unavailable report never changes the behavior bundle."""
+    try:
+        payload = {"schema": "mesozoic.behavior-robot-health/v1", **measurements}
+        atomic_write_json(path, _json_value(payload), allow_nan=False)
+    except (OSError, ValueError, TypeError):
+        logging.getLogger(__name__).warning("Could not write robot diagnostics to %s", path, exc_info=True)
+
+
+def _drive_context(rows: Sequence[Mapping[str, Any]], time_s: Any, dt: float) -> dict[str, Any] | None:
+    """Command and touch loads of the control step containing this physics interval.
+
+    The two robots report each foot's minimum sensor force during that step.
+    These are contact context, not simultaneous loads at the torque peak.
+    """
+    start = _number(time_s)
+    if start is None or start < 0:
+        return None
+    index = math.floor(start / dt + 1e-9)
+    if index >= len(rows):
+        return None
+    row = rows[index]
+    return {
+        "step": index + 1,
+        "command_event_id": row["command_event_id"],
+        "desired_speed": row["desired_speed"],
+        "desired_heading": row["desired_heading"],
+        "foot_min_n": {key: value for key, value in row.items() if key.endswith("_foot_contact")},
+    }
+
+
 def evaluate_behavior(
     model: Any,
     vec_env: Any,
     *,
     episode_seeds: list[int],
     output_dir: Path,
+    robot_health: bool = False,
     record_video: bool = False,
     video_fps: float = 25.0,
     replay_context: Mapping[str, Any] | None = None,
@@ -433,6 +467,8 @@ def evaluate_behavior(
     A terrain sampler is evaluated round-robin across its enabled families,
     independent of its training proportions. Every requested episode retains
     its own seed; short panels explicitly report untested terrain families.
+    When scoring a RobotRolloutMonitor, robot_health writes its drive
+    measurements separately. Only the CLI opts in to this diagnostic.
     """
     if getattr(vec_env, "num_envs", None) != 1:
         raise ValueError("behavior evaluation requires exactly one vectorized environment")
@@ -445,7 +481,20 @@ def evaluate_behavior(
     if not hasattr(vec_env, "training") or not hasattr(vec_env, "norm_reward"):
         raise ValueError("vec_env must be a ready VecNormalize with training and norm_reward flags")
     output_dir = Path(output_dir)
-    reserved_artifacts = ("episodes", "replays", "evaluation_summary.json", "episodes.csv", "command_events.csv")
+    reserved_artifacts: tuple[str, ...] = (
+        "episodes",
+        "replays",
+        "evaluation_summary.json",
+        "episodes.csv",
+        "command_events.csv",
+    )
+    health_path = output_dir / "behavior_eval_robot_health.json"
+    if robot_health:
+        from environments.shared.robot_rollout import ROBOT_INFO_KEY, RolloutSummary
+
+        panel = RolloutSummary()
+        panel_steps = 0
+        reserved_artifacts += (health_path.name,)
     conflicts = [name for name in reserved_artifacts if (output_dir / name).exists()]
     if conflicts:
         raise FileExistsError(
@@ -462,6 +511,7 @@ def evaluate_behavior(
     episodes_dir.mkdir(parents=True)
     original_training, original_norm_reward = vec_env.training, vec_env.norm_reward
     episode_summaries: list[dict[str, Any]] = []
+    health_episodes: list[dict[str, Any]] = []
     all_events: list[dict[str, Any]] = []
     replay_stack = ExitStack()
     recorder = None
@@ -566,6 +616,31 @@ def evaluate_behavior(
                 yaw_rate_max=planner.config.yaw_rate_max,
             )
             summary.update(episode=episode_index, episode_seed=int(seed), terrain_family=terrain_family)
+            if robot_health:
+                # Terminal info belongs to this episode. The live env may already have
+                # swapped the terrain model and command schedule during automatic reset.
+                drives = info.get(ROBOT_INFO_KEY, [])
+                panel_steps += len(rows)
+                panel.add(drives, timesteps=panel_steps, full_horizon=summary["full_horizon"])
+                health_episodes.append(
+                    {
+                        "episode": episode_index,
+                        "episode_seed": int(seed),
+                        "terrain_family": terrain_family,
+                        "panel_end_step": panel_steps,
+                        "observed_commands": len(observed_ids),
+                        "full_horizon": summary["full_horizon"],
+                        "termination_reason": summary["termination_reason"],
+                        "drives": [
+                            {
+                                **drive,
+                                "first_near_limit_context": _drive_context(rows, drive.get("first_near_limit_s"), dt),
+                                "peak_context": _drive_context(rows, drive.get("peak_time_s"), dt),
+                            }
+                            for drive in drives
+                        ],
+                    }
+                )
             if recorder is not None:
                 summary["replay"] = copy.deepcopy(recorder.completed[-1])
             _write_csv(episodes_dir / f"{stem}_steps.csv", rows)
@@ -646,4 +721,24 @@ def evaluate_behavior(
         )
     _write_csv(output_dir / "command_events.csv", all_events)
     _write_json(output_dir / "evaluation_summary.json", report)
+    if robot_health:
+        counts = panel.summary()
+        if counts["affected_episodes"] or counts["coverage"] < 1:
+            logging.getLogger(__name__).warning(
+                "Robot behavior evaluation measured %d episodes (%.0f%% complete coverage). "
+                "Episodes reaching 99%% of a simulated drive limit: %s. See %s.",
+                counts["measured_episodes"],
+                counts["coverage"] * 100,
+                counts["affected_episodes"] if counts["measured_episodes"] else "unknown",
+                health_path,
+            )
+        write_robot_health(
+            health_path,
+            {
+                **raw_env.model_id.record(),
+                "run_seed": raw_env.run_seed,
+                "evaluation": counts,
+                "episodes": health_episodes,
+            },
+        )
     return report

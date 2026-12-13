@@ -316,6 +316,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         warning_sources: Sequence[Any] = (),
         robust_callback: Any = None,
         policy_probe: Any = None,
+        robot_rollout: Any = None,
         rollout_ledger: Any = None,
         verbose: int = 0,
         live_command: bool = False,
@@ -338,6 +339,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         self.warning_sources = list(warning_sources)
         self.robust_callback = robust_callback
         self.policy_probe = policy_probe
+        self.robot_rollout = robot_rollout
         self.rollout_ledger = rollout_ledger
         self._last_seen_n_evals = 0
         self._warned_unwritable = False
@@ -404,6 +406,13 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         for name, values in (("policy", self._policy()), ("training_rollouts", self._training_rollouts(timesteps))):
             if values:
                 record[name] = values
+        evaluation = getattr(self.eval_callback, "robot_health", None)
+        rollout = getattr(self, "robot_rollout", None)
+        if evaluation is not None or rollout is not None:
+            record["robot_health"] = {
+                "evaluation": evaluation.latest if evaluation else {},
+                "training": rollout.summary() if rollout else {},
+            }
         record["history"] = self._history()
         record["checkpoints"] = self._checkpoints()
         warnings = self._warnings()
@@ -663,6 +672,7 @@ def build_training_progress_callback(
     warning_sources: Sequence[Any] = (),
     robust_callback: Any = None,
     policy_probe: Any = None,
+    robot_rollout: Any = None,
     rollout_ledger: Any = None,
     verbose: int = 0,
 ) -> TrainingProgressCallback | None:
@@ -682,6 +692,7 @@ def build_training_progress_callback(
         warning_sources=[source for source in warning_sources if source is not None],
         robust_callback=robust_callback,
         policy_probe=policy_probe,
+        robot_rollout=robot_rollout,
         rollout_ledger=rollout_ledger,
         verbose=verbose,
         live_command=str((stage_config.get("env_kwargs", {}) or {}).get("command_mode", "none")) != "none",

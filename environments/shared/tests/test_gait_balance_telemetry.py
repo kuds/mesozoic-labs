@@ -54,6 +54,7 @@ BALANCE_FIELDS = (
     "com_pos",
     "spawn_com_pos",
     "actuator_force",
+    "actuator_force_limits",
     "ankle_torque",
     "floor_force",
     "floor_cop",
@@ -163,6 +164,75 @@ def test_the_capture_leaves_the_episode_and_every_existing_field_bit_identical(e
             np.testing.assert_array_equal(before, after, err_msg=name)
         else:
             assert before == after, name
+
+
+@pytest.mark.parametrize("balance", [False, True])
+def test_episode_limits_survive_an_automatic_reset_before_reduction(envs, balance):
+    """Triceratops changes the same model's limits on every reset, including SB3's terminal reset."""
+    from environments.shared.gait.body_telemetry import BodyLayout, episode_body_telemetry
+
+    robot = ModelId("triceratops_horridus", "robot")
+    env = envs(robot, max_episode_steps=2)
+    morphology, layout = _layout(env, robot)
+    body = BodyLayout.from_env(env, morphology)
+    model = env.model
+    action = np.zeros(model.nu)
+    with SubstepContactRecorder(env, morphology, balance=balance).record_actuators() as recorder:
+        env.reset(seed=3042)
+        for next_seed in (3043, 3044):
+            limits = model.actuator_forcerange.copy()
+            _, reward, _, _, _ = env.step(action)
+            recorder.end_step(action, reward)
+            _, reward, _, truncated, _ = env.step(action)
+            assert truncated
+            env.reset(seed=next_seed)  # SB3 resets before the recorder hears about the terminal step.
+            assert env.model is model and not np.array_equal(limits, model.actuator_forcerange)
+            recorder.end_step(action, reward)
+            trace = recorder.end_episode(truncated=True)
+            np.testing.assert_array_equal(trace.actuator_force_limits, limits)
+            # Every driven leg joint is at the cap. Neither layout's original limits are relevant.
+            force = limits[:, 1]
+            loaded = replace(trace, actuator_force_substep=np.broadcast_to(force, trace.actuator_force_substep.shape))
+            assert episode_body_telemetry(loaded, body, settle_steps=0)["legs_torque_rms_frac"] == 1.0
+            if balance:
+                loaded = replace(loaded, actuator_force=np.broadcast_to(force, trace.actuator_force.shape))
+                np.testing.assert_array_equal(episode_actuator_force_fraction(loaded, layout, settle_steps=0), 1.0)
+                assert episode_force_telemetry(loaded, layout, settle_steps=0)["actuator_force_limited_fraction"] == 1.0
+
+
+def test_episode_limits_take_precedence_on_both_sides_and_unlimited_rows(statue_episode):
+    trace, layout = statue_episode
+    nominal = np.tile([-10.0, 10.0], (trace.actuator_force.shape[1], 1))
+    active = nominal.copy()
+    active[:3] = [[-7.0, 8.5], [-6.0, 7.5], [np.nan, np.nan]]
+    samples = np.zeros_like(trace.actuator_force)
+    samples[:, :3] = (8.5, -6.0, 100.0)
+    loaded = replace(trace, actuator_force=samples, actuator_force_limits=active)
+    layout = replace(layout, force_limits=nominal)
+    fractions = episode_actuator_force_fraction(loaded, layout, settle_steps=SETTLE)
+    np.testing.assert_array_equal(fractions[:3], [1.0, 1.0, np.nan])
+    assert episode_force_telemetry(loaded, layout, settle_steps=SETTLE)["actuator_force_limited_fraction"] == 1.0
+    # The next draw restores the higher cap. An 8.5 reading should no longer trigger the alarm.
+    nominal[2] = np.nan
+    restored = replace(loaded, actuator_force_limits=nominal)
+    layout = replace(layout, force_limits=active)
+    fractions = episode_actuator_force_fraction(restored, layout, settle_steps=SETTLE)
+    np.testing.assert_allclose(fractions[:3], [0.85, 0.6, np.nan])
+    assert episode_force_telemetry(restored, layout, settle_steps=SETTLE)["actuator_force_limited_fraction"] == 0.0
+
+
+def test_missing_limit_snapshot_keeps_raw_forces_without_reusing_layout_limits(envs, monkeypatch):
+    env = envs(TYRANNOSAURUS_REX)
+    morphology, layout = _layout(env, TYRANNOSAURUS_REX)
+
+    def unavailable(model):
+        raise RuntimeError("unavailable limits")
+
+    monkeypatch.setattr("environments.shared.gait.recorder.actuator_force_limits", unavailable)
+    trace, _ = _episode(env, TYRANNOSAURUS_REX, steps=2, morphology=morphology)
+    assert np.isfinite(trace.actuator_force).all()
+    assert np.isnan(episode_actuator_force_fraction(trace, layout, settle_steps=0)).all()
+    assert math.isnan(episode_force_telemetry(trace, layout, settle_steps=0)["actuator_force_limited_fraction"])
 
 
 # ── the floor forces are mj_contactForce's ───────────────────────────────────
