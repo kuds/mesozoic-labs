@@ -1545,11 +1545,10 @@ def _write_heading_probe(
     Report only (decision D-D27).  The hold stage always spawns facing +x,
     so nothing in the v2 gate can see a hold that reads its world heading;
     both physics-r8 trex hold policies fell when spawned 90 degrees off, where the
-    statue stands.  Each offset is rolled twice -- the animal turned alone,
-    and with the episode's reference heading (only a world-frame observation
-    would then differ: every plant declares the elliptic friction cone, and
-    every model observes no world heading) -- plus the unturned control, for the policy and
-    the zero-action statue.  A stage that declares the six-heading certificate
+    statue stands. Roll the policy and the zero-action statue at each offset
+    with the animal turned alone and with its reference heading, plus the
+    unturned control. See ``stance_report.SpawnYaw`` for the effect of the
+    friction cone on these comparisons. A stage that declares the six-heading certificate
     (D-D32) never rolls it: :func:`_run_stance_probes` skips it there, and
     config load refuses the key beside that kind.
 

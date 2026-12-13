@@ -37,14 +37,11 @@ The normal force is decoded from ``efc_force`` exactly as ``mj_contactForce``
 returns ``force[0]``: ``efc_force[efc_address]`` for an elliptic cone or a
 condim-1 contact, the sum of the contact's ``2 * (condim - 1)`` pyramid edge
 forces for a pyramidal one, and 0 for ``efc_address == -1``.  When every geom
-shares one condim and the model declares no explicit ``<pair>`` (true of all
-six species: condim 3) one gather serves every contact.  Measured against a
-per-contact ``mj_contactForce`` loop on all six species, under the pyramidal
-cone (the trex until its physics r9, velociraptor, dibothrosuchus and
-brachiosaurus until D-D30) and the elliptic one (every species since)
-alike, the per-foot and per-geom forces agree EXACTLY (max |diff| 0.0).  No
-plant declares the pyramidal cone now; test_gait_recorder.py keeps its
-decode covered on dibothrosuchus with the cone switched in memory.
+shares one condim and the model declares no explicit ``<pair>``, one gather
+serves every contact. The adult Triceratops uses a pyramidal cone. The
+other legged models use elliptic cones. ``test_gait_recorder.py`` checks
+both decoders against a per-contact ``mj_contactForce`` loop on the models
+as built and on Dibothrosuchus with its cone switched in memory.
 
 The whole-foot centre of pressure
 ---------------------------------

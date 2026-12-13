@@ -9,27 +9,36 @@ as **Hold**, and every hold config records `name = "hold"`.
 This applies to CLI logs, text summaries, gate and probe reports, plot
 legends, notebook tables and the public catalog.
 
-| Species ID | Embodiment | Model display name | Hold gate |
-|---|---|---|---|
-| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) | `hold_quality_heading/v1` |
-| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) | `hold_quality_heading/v1` |
-| `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) | `reward_and_length/v1` |
-| `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) | `reward_and_length/v1` |
-| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `hold_quality_heading/v1` |
-| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `hold_quality/v1` |
-| `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) | `hold_quality/v1` |
-| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) | `hold_quality/v2` |
-| `triceratops_horridus` | `robot` | Triceratops horridus (Robot) | `hold_quality_heading/v1` |
+All nine legged models use `hold_quality_heading/v1`. The report scores
+the same 40 seeds at six headings. Each heading must pass its own checks,
+and at least 37 seeds must be clean at every heading. The
+[species catalog](SPECIES_CATALOG.md) lists the criteria for each model.
 
-Consistent presentation does not imply identical anatomy or certification
-criteria. The gate kind remains visible in each report. `hold` and `recover`
-are **recipes**: `hold`, the hold stage's id and its label, resolves to the
-hold stage on every model, and `recover`, on the anatomical Tyrannosaurus rex
-and both Compsognathus embodiments, through the hold and recover stages
-(decision D-D35; before it the hold label, then `stand`, resolved through both
-there). The hold label was `stand` until decision D-D38 and `stance` until
-decision D-D82; both are refused naming `hold`. Their recover outputs are
-labeled **Recover**.
+For a certified hold, `models/handoff_choice.json` names the checkpoint
+and its normalization file. Read `stance_heading_report.json` for the
+decision and `stance_heading_panel_selected.csv` for individual trials.
+Earlier adult Triceratops runs used a single heading. To qualify an older
+compatible checkpoint, repeat selection and certification at six headings.
+
+| Species ID | Embodiment | Model display name |
+|---|---|---|
+| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) |
+| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) |
+| `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) |
+| `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) |
+| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) |
+| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) |
+| `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) |
+| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) |
+| `triceratops_horridus` | `robot` | Triceratops horridus (Robot) |
+
+Each report names its gate. The `hold` recipe runs the hold stage on
+every legged model. The `recover` recipe runs hold and recover on
+anatomical Tyrannosaurus rex and both Compsognathus embodiments
+(decision D-D35). Their recover outputs are labeled **Recover**.
+Before that decision, `stand` ran both stages there. The hold recipe
+was called `stand` until D-D38 and `stance` until D-D82. Both retired
+labels now produce an error directing the user to `hold`.
 
 ## Shared replay layout
 
@@ -482,9 +491,11 @@ Two limits of the Hof keys (`hof_*`):
   -0.0001: on a quiet `frame_skip`-10 stance the `hof_*` window means are
   mostly the sampling phase of that substep, not the body's balance.
 
-The models use the elliptic friction cone. A pyramidal cone still
-supplies actuator forces, limb load shares and duty. Shear, friction-cone
-use and ankle moment arms then read NaN.
+Adult anatomical Triceratops uses a pyramidal friction cone. It still
+reports actuator forces, limb load shares and duty. Shear, friction-cone
+use and ankle moment arms read NaN. The other legged models use elliptic
+cones. On the adult, turning 45° changes how the feet align with the
+friction pyramid, so floor forces can differ even with identical actions.
 
 All models report the generic CoM, root pitch, XcoM, Hof and force
 measurements. Achieved joint offsets follow the same servo pairs as
@@ -513,13 +524,12 @@ console.
 
 The evaluation callback runs `evaluate_stance_v2_gate(..., in_training=True)`
 at yaw 0 on the evaluation environment's resets for stages that declare
-`hold_quality/v2` or `hold_quality_heading/v1`. These are currently the
-Hold stages of T. rex, Velociraptor, anatomical Compsognathus and both
-Triceratops embodiments. The screen omits the statue-relative criteria
+`hold_quality/v2` or `hold_quality_heading/v1`. All current legged holds
+use the latter. The screen omits the statue-relative criteria
 (`min_avg_reward_statue_ratio` and `min_foot_load_share_statue_ratio`
-where declared). It reports progress only. The post-stage judge applies
-the full criteria on its separate panel, at six headings where required.
-Neither checkpoint selection nor certification reads the screen values.
+where declared). It reports progress only. The post-stage judge evaluates
+each heading independently and groups the results by seed. Neither
+checkpoint selection nor certification reads the screen values.
 
 | Keys | Meaning |
 |---|---|

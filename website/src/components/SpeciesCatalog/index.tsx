@@ -114,6 +114,13 @@ function formatCommandTrackingGate(gate: AdvancementGate): string {
   return criteria.join('; ');
 }
 
+function formatHoldCriteria(gate: AdvancementGate): string {
+  // Use the exact configured values. Locale formatting rounds the robot's 0.0008 m limit to 0.001 m.
+  return gate.stanceEpisodeCriteria.map(
+    ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar}`,
+  ).join(', ');
+}
+
 function formatGate(gate: AdvancementGate): string {
   // Mirrors _format_advancement_gate in species_catalog.py branch for
   // branch; test_website_gate_formatter_mirrors_python pins the phrases and
@@ -160,10 +167,7 @@ function formatGate(gate: AdvancementGate): string {
     const stanceCriteria = [
       `clean hold episodes LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} episodes (settle ${settle} steps)`,
     ];
-    const perEpisode = gate.stanceEpisodeCriteria.map(
-      ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar.toLocaleString()}`,
-    );
-    stanceCriteria.push(`an episode is clean when it reaches the horizon with ${perEpisode.join(', ')}`);
+    stanceCriteria.push(`an episode is clean when it reaches the horizon with ${formatHoldCriteria(gate)}`);
     if (gate.minFullHorizonFraction !== null) {
       stanceCriteria.push(`full-horizon episodes ≥ ${formatPercent(gate.minFullHorizonFraction)}`);
     }
@@ -192,10 +196,7 @@ function formatGate(gate: AdvancementGate): string {
       `seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} seeds (settle ${settle} steps)`,
       `at every heading, clean hold episodes LCB95 ≥ ${lcb} over the same seeds`,
     ];
-    const perEpisode = gate.stanceEpisodeCriteria.map(
-      ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar.toLocaleString()}`,
-    );
-    headingCriteria.push(`an episode is clean when it reaches the horizon with ${perEpisode.join(', ')}`);
+    headingCriteria.push(`an episode is clean when it reaches the horizon with ${formatHoldCriteria(gate)}`);
     if (gate.minFullHorizonFraction !== null) {
       headingCriteria.push(`full-horizon episodes ≥ ${formatPercent(gate.minFullHorizonFraction)} at every heading`);
     }

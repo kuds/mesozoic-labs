@@ -115,13 +115,17 @@ certified; a tie keeps the reward rule's order. Their in-training evaluation
 env is reseeded before every evaluation as the locomote node's is, so `best_model` and
 `robust_best_model` are ranked on the same episodes (on the Triceratops robot,
 the observation noise drawn every step repeats only while the earlier episodes
-of an evaluation last as many steps as before). The adult Triceratops hold
-(`hold_quality/v2`) also uses fixed evaluation seeds but still selects its
-checkpoint by reward. Older `hold_quality/v1` and `reward_and_length/v1`
-runs selected by reward and drew fresh evaluation episodes. All current
-bipeds use the six-heading hold test. Moving a compatible checkpoint to
-this test requires a selection record under the new criteria and a fresh
-six-heading report on the selected checkpoint and its normalization file.
+of an evaluation last as many steps as before).
+
+All nine legged models now use the six-heading hold test. The earlier
+[adult Triceratops](/docs/models/triceratops_horridus/anatomical) hold
+(`hold_quality/v2`) used fixed evaluation seeds and chose the checkpoint
+by reward. Older `hold_quality/v1` and `reward_and_length/v1` runs chose by
+reward on fresh evaluation episodes. To qualify a compatible checkpoint
+under the current criteria, repeat selection and certification. Keep
+`models/handoff_choice.json`, the selected checkpoint, its normalization
+file, `stance_heading_report.json` and `stance_heading_panel_selected.csv`
+together.
 
 ## The stage manifest
 

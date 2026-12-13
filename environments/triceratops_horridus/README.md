@@ -25,18 +25,25 @@ them.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), choose `SPECIES = "triceratops_horridus"`,
 `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. A later locomote session can reuse a certified hold.
-The CLI selects the same adult explicitly.
+The adult now uses the [same six-heading test](../../docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
+as the other legged models. Its three pads per foot, torque controls and
+pyramidal friction cone distinguish it from the robot. The CLI selects
+the same adult explicitly.
 
 ```bash
 python -m environments.shared.train --species triceratops_horridus --embodiment anatomical train --stage 1 --algorithm ppo
 ```
 
-A CPU notebook check trained the adult hold stage with one environment and seed 42. With
+Before the six-heading check, a CPU notebook trial trained the adult hold stage with one environment and seed 42. With
 `RUN_KIND = "screen"`, the manual hold node ran 4,096 steps under PPO and 11,024 under SAC.
 Both saved policies reloaded with their matched observation normalization. On the 40-seed
 hold panel, the selected PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed
 upright for ten seconds in all 40, but moved too far to pass any. The adult also passed the
-panel with zero torque. The short runs verify the training path and measure the hold stage only.
+panel with zero torque. These results describe the earlier 0° panel.
+To use a compatible checkpoint as a certified parent, repeat selection
+and certification. Keep `models/handoff_choice.json`, the checkpoint and
+its matching normalization file, `stance_heading_report.json` and
+`stance_heading_panel_selected.csv` together.
 
 The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
 

@@ -3261,6 +3261,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration
 
+- Adult Triceratops now needs checkpoint selection and a six-heading
+  hold report before a run can supply a certified parent. Repeat both
+  steps for compatible older checkpoints. Previous single-heading
+  results remain historical. Physics, rewards and training budgets
+  are unchanged.
+
 - Allosaurus and the Compsognathus robot now require a new checkpoint
   selection and a six-heading hold report before a run can supply a
   certified parent. Keep the selected weights and normalization statistics,
@@ -8249,6 +8255,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- All nine legged models now test holds at six headings. The
+  [adult Triceratops measurements](docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
+  show how a diagonal turn can push drift above the limit and why
+  support on one of three pads can hide behind a normal leg load.
+  Hold reports show a zero-action reference only when measured.
+  The website displays the robot's 0.8 mm drift limit without rounding
+  it to 1 mm.
 
 - All five bipeds now check per-foot loads and ground contact at six
   headings. A standing controller could previously qualify on the
