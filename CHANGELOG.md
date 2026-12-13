@@ -8306,6 +8306,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The curriculum CLI now lists the stages that `--retrain-from` accepts for
+  the selected target, including `follow_direction` for `--target follow`.
+- The website catalog keeps command-tracking thresholds separate from hold
+  criteria when they share the same field names.
+
 - All nine legged models now test holds at six headings. The
   [adult Triceratops measurements](docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
   show how a diagonal turn can push drift above the limit and why
