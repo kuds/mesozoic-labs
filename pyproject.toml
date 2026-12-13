@@ -133,6 +133,19 @@ ignore_missing_imports = true
 # never compared with a ModelId: an identity is compared whole (decision D-D33).
 strict_equality = true
 
+[[tool.mypy.overrides]]
+# Check unannotated helpers in the model checks, run records and their tools.
+# Expand by package as each passes both CI environments, with and without SB3.
+module = [
+    "environments.shared.floor_contact.*",
+    "environments.shared.harnesses.*",
+    "environments.shared.plant_contract.*",
+    "environments.shared.result_bundle.*",
+    "environments.shared.scripts.*",
+]
+check_untyped_defs = true
+warn_unused_ignores = true
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"
