@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — Into the Wild (v0.4.0)
+## [Unreleased] — Into the Wild
 
 ### Added
 
@@ -4011,6 +4011,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
+- **The development version is `0.4.1.dev0`.** New runs record this version in
+  their stage configuration and provenance. Existing run records keep the
+  version they were created with.
 
 - Wheels omit the test packages. Run tests from a source checkout.
   Training from a wheel now defaults to `logs/` under the working directory.

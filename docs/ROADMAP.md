@@ -26,6 +26,9 @@ Legend: `[x]` done | `[-]` in progress | `[ ]` not started
 
 ## Progress Summary
 
+The [package metadata](../pyproject.toml) gives the current development
+version. The versions in the phase table are roadmap milestones.
+
 All nine registered land models, including the [Triceratops robot](SPECIES_CATALOG.md#triceratops_horridus-robot),
 can train `hold → locomote → follow_direction` on flat ground. Follow changes heading
 and speed within an episode and tests stops and restarts. The
