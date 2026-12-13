@@ -1167,9 +1167,8 @@ def validate_captured_provenance(
     ``deliverables`` map with a certified entry (a finalized v4 partial run)
     keeps its real deliverables, checkpoints and primary; otherwise ONE
     placeholder deliverable is synthesized, keyed on the model's last
-    manifest deliverable (``"2"`` for every current model since decision
-    D-D59; ``"3"`` before), and stripped
-    from the return again.
+    manifest deliverable (currently ``"follow_direction"``) and stripped
+    from the returned record.
     """
     provenance = _require_mapping(provenance, field=f"provenance in {result_path}")
     validate_provenance(provenance, result_path=result_path, canonical=False)
@@ -1223,8 +1222,7 @@ def validate_captured_provenance(
             candidate["selected_model_path"] = "pending/model.bin"
         normalization_required = candidate.get("backend") == "stable-baselines3"
         # The placeholder's chain ancestors get pending checkpoints too —
-        # for every current species exactly {"1","2"} (the historical
-        # {"1","2","3"} trio before decision D-D59) — except those the block
+        # hold and locomote on all current models, except those the block
         # already carries as reused ancestors.
         recorded_ancestors = candidate.get("ancestors")
         reused_ids = set()

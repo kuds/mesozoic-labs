@@ -134,6 +134,7 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
     assert [stage["timesteps"] for stage in models[VELOCIRAPTOR_MONGOLIENSIS]["stages"]] == [
         11_000_000,
         8_000_000,
+        3_000_000,
     ]
     # Every model's hold stage is 11M (2026-11-26). The trex 1a hold-gated
     # stage outgrew its 6M budget first -- run 20260802_203215's best
@@ -146,7 +147,7 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
     # and dibothrosuchus (6M) hold stages rose to it so that every hold stage
     # shares one budget.
     #
-    # Three rows in MANIFEST order: the recover stage (3M, recover.toml)
+    # Four rows in MANIFEST order: the recover stage (3M, recover.toml)
     # sits between hold and locomote, labelled by its semantic id — it
     # has no legacy number and none is invented for it. The bite hunt
     # (legacy 3) left with decision D-D59.
@@ -154,6 +155,7 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         11_000_000,
         3_000_000,
         8_000_000,
+        3_000_000,
     ]
     assert [
         (stage["id"], stage["number"], stage["label"], stage["position"])
@@ -162,11 +164,10 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         ("hold", 1, "1", 1),
         ("recover", None, "recover", 2),
         ("locomote", 2, "2", 3),
+        ("follow_direction", None, "follow_direction", 4),
     ]
     # The recipe DAG the committed v2 manifest declares (plan §4.1): every
-    # node a deliverable, recover and locomote both rooted on hold, each
-    # node labelled by its own id since decision D-D82 ("hold", as "stance"
-    # was since D-D38; "recover", the label of D-D35; "locomote").
+    # node is a deliverable. Recover and locomote start from hold. Follow starts from locomote.
     assert [
         (stage["id"], stage["deliverable"], stage["warm_start_from"], stage["recipe"])
         for stage in models[TYRANNOSAURUS_REX]["stages"]
@@ -174,18 +175,21 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         ("hold", True, None, "hold"),
         ("recover", True, "hold", "recover"),
         ("locomote", True, "hold", "locomote"),
+        ("follow_direction", True, "locomote", "follow"),
     ]
     for model_id in (VELOCIRAPTOR_MONGOLIENSIS, BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS):
-        assert [stage["deliverable"] for stage in models[model_id]["stages"]] == [True, True]
-        assert [stage["warm_start_from"] for stage in models[model_id]["stages"]] == [None, "hold"]
-        assert [stage["recipe"] for stage in models[model_id]["stages"]] == ["hold", "locomote"]
+        assert [stage["deliverable"] for stage in models[model_id]["stages"]] == [True, True, True]
+        assert [stage["warm_start_from"] for stage in models[model_id]["stages"]] == [None, "hold", "locomote"]
+        assert [stage["recipe"] for stage in models[model_id]["stages"]] == ["hold", "locomote", "follow"]
     assert [stage["timesteps"] for stage in models[BRACHIOSAURUS_ALTITHORAX]["stages"]] == [
         11_000_000,
         16_000_000,
+        3_000_000,
     ]
     assert [stage["timesteps"] for stage in models[DIBOTHROSUCHUS_ELAPHROS]["stages"]] == [
         11_000_000,
         12_000_000,
+        3_000_000,
     ]
 
 
@@ -354,7 +358,10 @@ def test_catalog_keeps_current_configs_separate_from_historical_results(tmp_path
 def test_catalog_uses_nullable_video_for_unpublished_stage() -> None:
     catalog = build_catalog()
     tyrannosaurus_rex = _models(catalog)[TYRANNOSAURUS_REX]
-    assert [stage["id"] for stage in tyrannosaurus_rex["stages"] if stage["video"] is None] == ["recover"]
+    assert [stage["id"] for stage in tyrannosaurus_rex["stages"] if stage["video"] is None] == [
+        "recover",
+        "follow_direction",
+    ]
 
 
 def test_catalog_labels_published_videos_with_artifact_provenance() -> None:
@@ -635,10 +642,10 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
 
     for model_id, entry in models.items():
         if model_id == ALLOSAURUS_FRAGILIS:
-            assert [stage["id"] for stage in entry["stages"]] == ["hold", "locomote"]
+            assert [stage["id"] for stage in entry["stages"]] == ["hold", "locomote", "follow_direction"]
         if model_id.species == "compsognathus_longipes":
             stages_by_id = {stage["id"]: stage for stage in entry["stages"]}
-            assert list(stages_by_id) == ["hold", "recover", "locomote"]
+            assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
             # The semantic recover row is published without renumbering the
             # advancing curriculum or turning its pilot verdict into a handoff.
             assert [stage.id for stage in load_stage_manifest(model_id).advancing_stages] == ["hold", "locomote"]
@@ -661,8 +668,12 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
                 "recovery_dwell_steps": 20,
                 **stance_null,
             }
+        follow = entry["stages"][-1]
+        assert follow["id"] == "follow_direction"
+        assert follow["advancement_gate"]["profile"] == "follow"
+        assert follow["advancement_gate"]["min_follow_episodes"] == 20
         # Gates are addressed by LEGACY number, not by list position: the
-        # Tyrannosaurus rex list has three rows because the recover stage sits at
+        # Tyrannosaurus rex list has four rows because the recover stage sits at
         # position 2, and the numbered stages must be unaffected by it.
         # Legacy 3, the hunt, left every manifest with decision D-D59.
         gates_by_number = {stage["number"]: stage["advancement_gate"] for stage in entry["stages"]}
@@ -1178,10 +1189,12 @@ def test_current_gate_kinds_follow_the_manifest() -> None:
         "hold": "hold_quality_heading/v1",
         "recover": "recover_quality/v1",
         "locomote": "command_tracking/v1",
+        "follow_direction": "command_tracking/v1",
     }
     assert current_gate_kinds(VELOCIRAPTOR_MONGOLIENSIS) == {
         "hold": "hold_quality_heading/v1",
         "locomote": "command_tracking/v1",
+        "follow_direction": "command_tracking/v1",
     }
     for model_id in model_ids():
         assert current_gate_kinds(model_id)["locomote"] == "command_tracking/v1", model_id
@@ -1776,7 +1789,7 @@ def test_deliverable_metrics_cover_every_declared_deliverable() -> None:
         assert entry["success_metrics"]
         assert all(set(metric) == {"backends", "key", "label", "definition"} for metric in entry["success_metrics"])
 
-    with pytest.raises(CatalogError, match=r"missing \['locomote'\]"):
+    with pytest.raises(CatalogError, match=r"missing \['locomote', 'follow_direction'\]"):
         _build_deliverable_metrics(
             VELOCIRAPTOR_MONGOLIENSIS,
             [
@@ -1805,26 +1818,27 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
     # with their ids, and the id "recovery" to "recover", the label of decision D-D35); a stage id names its node too.
     tyrannosaurus_rex = _build_deliverable_metrics(
         TYRANNOSAURUS_REX,
-        [_metric("hold"), _metric("recover"), _metric("locomote")],
+        [_metric("hold"), _metric("recover"), _metric("locomote"), _metric("follow")],
         {"stable-baselines3", "jax-mjx"},
     )
     assert [(metric["deliverable"], metric["stage_id"]) for metric in tyrannosaurus_rex] == [
         ("hold", "hold"),
         ("recover", "recover"),
         ("locomote", "locomote"),
+        ("follow", "follow_direction"),
     ]
     by_id = _build_deliverable_metrics(
         TYRANNOSAURUS_REX,
-        [_metric("hold"), _metric("recover"), _metric("locomote")],
+        [_metric("hold"), _metric("recover"), _metric("locomote"), _metric("follow_direction")],
         {"stable-baselines3"},
     )
     assert [metric["stage_id"] for metric in by_id] == [metric["stage_id"] for metric in tyrannosaurus_rex]
     velociraptor_mongoliensis = _build_deliverable_metrics(
         VELOCIRAPTOR_MONGOLIENSIS,
-        [_metric("hold"), _metric("locomote")],
+        [_metric("hold"), _metric("locomote"), _metric("follow")],
         {"stable-baselines3", "jax-mjx"},
     )
-    assert [metric["stage_id"] for metric in velociraptor_mongoliensis] == ["hold", "locomote"]
+    assert [metric["stage_id"] for metric in velociraptor_mongoliensis] == ["hold", "locomote", "follow_direction"]
     # The labels decision D-D82 renamed ("stance" and "walk", until then each node's label) are refused naming the
     # rename, never aliased.
     for old, new in (("stance", "hold"), ("walk", "locomote")):
@@ -1836,8 +1850,8 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
             f"(decision D-D82); use '{new}'"
         )
 
-    with pytest.raises(CatalogError, match="unknown deliverable 'follow_direction'"):
-        _build_deliverable_metrics(TYRANNOSAURUS_REX, [_metric("follow_direction")], {"stable-baselines3"})
+    with pytest.raises(CatalogError, match="unknown deliverable 'sprint'"):
+        _build_deliverable_metrics(TYRANNOSAURUS_REX, [_metric("sprint")], {"stable-baselines3"})
     with pytest.raises(CatalogError, match="unknown backends: \\['torch'\\]"):
         _build_deliverable_metrics(TYRANNOSAURUS_REX, [_metric("hold", "torch")], {"stable-baselines3"})
     with pytest.raises(CatalogError, match="does not train: \\['jax-mjx'\\]"):
@@ -1945,7 +1959,7 @@ def test_stage_videos_accept_ids_and_integer_aliases_interchangeably() -> None:
     )
     assert recovery["video"] is not None
     with pytest.raises(CatalogError, match="unknown stage"):
-        _build_stages(TYRANNOSAURUS_REX, [_video("follow_direction")])
+        _build_stages(TYRANNOSAURUS_REX, [_video("sprint")])
 
 
 def test_committed_stage_videos_are_keyed_by_id() -> None:

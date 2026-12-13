@@ -1,13 +1,12 @@
 """A three-stage advancing ladder for the curriculum-mechanics tests.
 
 Since decision D-D59 removed the hunt nodes, every committed manifest ends its
-advancing ladder at the locomote stage (legacy 2), so no committed chain has a node
-between the root and an advancing target, and no committed target has an
-advancing descendant.  The tests that pin how the command-line curriculum
+advancing ladder at the locomote stage (legacy 2). The optional follow_direction
+stage is judged after training and has no legacy number. The tests that pin how the command-line curriculum
 walks a ladder (reuse of every ancestor but the target, ``--retrain-from``
 covering a node and its descendants, a handoff two nodes deep, the manager
-advanced once per node) run on a copy of the committed configs with one more
-advancing node appended: ``behavior``, legacy number 3 (the only id that
+advanced once per node) replace that optional stage in a copy of the configs with
+an advancing node, ``behavior``, legacy number 3 (the only id that
 number may carry, ``stage_manifest.LEGACY_STAGE_IDS``), warm-started from
 the locomote stage, labelled :data:`LADDER_LEAF_LABEL` and configured by a copy of
 the model's ``locomote.toml``.  It is a stand-in for a third advancing
@@ -48,7 +47,7 @@ _LEAF_ENTRY = (
 
 
 def install_three_stage_ladder(configs_root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Copy the committed ``configs/`` to *configs_root*, append the third advancing node to every model's manifest,
+    """Copy the committed ``configs/`` to *configs_root*, substitute the third advancing node for follow_direction,
     and point both readers of the configs root (the stage manifest and the stage config loader) at the copy.
 
     Returns *configs_root*.  Every model gets the node, so a test may use any of them.
@@ -63,8 +62,9 @@ def install_three_stage_ladder(configs_root: Path, monkeypatch: pytest.MonkeyPat
         walk = command_free_walk((model_dir / "locomote.toml").read_text())
         (model_dir / "locomote.toml").write_text(walk)
         (model_dir / f"{LADDER_LEAF_ID}.toml").write_text(walk)
-        with manifest.open("a", encoding="utf-8") as handle:
-            handle.write(_LEAF_ENTRY)
+        trunk, leaf = manifest.read_text(encoding="utf-8").rsplit("[[stages]]", 1)
+        assert 'id = "follow_direction"' in leaf, manifest
+        manifest.write_text(trunk + _LEAF_ENTRY, encoding="utf-8")
     monkeypatch.setattr(stage_manifest_module, "_CONFIGS_DIR", configs_root)
     monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs_root)
     return configs_root

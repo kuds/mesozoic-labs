@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Follow direction on land and in water.** All nine registered models can
+  continue locomote with changing planar commands through the notebook or
+  `curriculum --target follow`. The two experimental swimmers now track
+  ascents and dives as well as turns. Their reports show 3D target and
+  measured motion. Start a new marine follow run from scratch or Hold
+  because older horizontal-only follow checkpoints use a different command.
+
 - **Land training diagnostics in the SB3 notebook.** Review the active hold
   requirements before training. The 0° preflight shows how each foot carries
   the load. After training, the notebook shows clean seeds, confidence bounds,

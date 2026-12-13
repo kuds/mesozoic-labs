@@ -427,7 +427,7 @@ def main(species_cfg):
     cur_parser = subparsers.add_parser(
         "curriculum",
         help="Run the automated end-to-end curriculum to a target behavior (--target; default: the last "
-        "advancing stage), walking the target's chain of advancing stages in manifest order; each node "
+        "advancing stage), walking the target's chain in manifest order; each node "
         "warm-starts from its manifest parent (warm_start_from) and a node whose parent has no certified "
         "checkpoint stops the curriculum (a non-advancing pilot stage such as tyrannosaurus_rex/anatomical "
         "'recover' is skipped with a log line; train it on its own with `train --stage recover`)",
@@ -438,14 +438,14 @@ def main(species_cfg):
         default=None,
         metavar="BEHAVIOR",
         help=(
-            "The behavior this run certifies: a recipe label ('hold', 'recover', 'locomote') or a "
-            "deliverable's stage id ('locomote'), resolved as the notebook's BEHAVIOR knob resolves them, or a "
-            "legacy number (2), resolved as --stage resolves it. The run walks the target's chain of advancing "
+            "The behavior this run certifies: a recipe label ('hold', 'locomote', 'follow') or a "
+            "deliverable's stage id ('follow_direction'), resolved as the notebook's BEHAVIOR knob resolves them, or a "
+            "legacy number (2), resolved as --stage resolves it. The run walks the target's chain of "
             "stages and stops there, so `--target locomote` certifies a locomote-only run and `--target hold` a "
             "hold-only one ('stance', the hold label until decision D-D82, and 'stand', until D-D38, are "
             "refused naming 'hold'; 'hunt', removed with the hunt nodes by decision D-D59, is refused "
             "naming 'locomote'). Default: the last advancing stage (the whole ladder, which ends at locomote). "
-            "A chain through a non-advancing stage ('recover' on tyrannosaurus_rex/anatomical runs through recover) "
+            "Use --target follow to continue locomote into changing planar commands. A chain through recover "
             "or one that skips a ladder stage is refused here; train it through the notebook"
         ),
     )

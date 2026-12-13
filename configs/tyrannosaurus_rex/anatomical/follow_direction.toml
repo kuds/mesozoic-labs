@@ -1,0 +1,56 @@
+# Continue the walker with its action mapping, command scales, tracking window and stand rewards.
+extends = { stage = "locomote", tables = ["env", "commands", "ppo", "sac"] }
+
+[stage]
+name = "follow_direction"
+description = "Follow changing headings and speeds on flat ground, including stops and restarts"
+
+[env]
+max_episode_steps = 2500 # 25 seconds at 100 Hz
+
+[commands]
+# At each switch, draw another speed from the inherited half-to-full cruise range
+# or request a stop. Heading increments are relative to the last requested bearing.
+turn_increment_max = 0.5235987756 # 30 degrees
+straight_probability = 0.25
+switch_interval_s = 6.0
+switch_jitter_s = 1.0
+# The parent already tracks commands at full scale.
+cruise_ramp_start_fraction = 1.0
+cruise_ramp_timesteps = 0
+
+[ppo]
+# Complete entropy decay within the shorter training budget.
+ent_coef_decay_timesteps = 2000000
+
+[curriculum]
+gate_schema_version = 1
+gate_kind = "command_tracking/v1"
+timesteps = 3000000
+warmup_timesteps = 100000
+warmup_clip_range = 0.02
+warmup_ent_coef = 0.005
+
+# Deliberately omit a collapse floor until this command schedule has a measured learning curve.
+
+# PROVISIONAL_FOLLOW_THRESHOLDS in curriculum/command_tracking_gate.py.
+profile = "follow"
+min_follow_episodes = 20
+min_follow_horizon_s = 20.0
+min_follow_survival_lcb = 0.80
+min_follow_success_lcb = 0.60
+min_follow_tracking_fraction = 0.60
+min_follow_event_settle_fraction = 0.60
+min_follow_stop_settle_fraction = 0.60
+min_follow_turn_settle_fraction = 0.60
+min_follow_command_episodes = 5
+
+# Keep the locomote gait criteria for this model.
+gait_limbs = 2
+min_alternation_index = 0.75
+max_simultaneous_fraction = 0.15
+max_hop_flight_fraction = 0.15
+min_lead_swaps_per_stride = 1.0
+max_foot_contact_fraction = 0.02
+max_phantom_support_fraction = 0.05
+max_flight_fraction = 0.05

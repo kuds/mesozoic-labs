@@ -233,12 +233,13 @@ class TestLegacyNumbersAndFolders:
 
         manifest = load_stage_manifest(model_id)
         if model_id in RECOVER_MODELS:
-            expected = ["01_hold", "02_recover", "03_locomote"]
+            expected = ["01_hold", "02_recover", "03_locomote", "04_follow_direction"]
         else:
-            expected = ["01_hold", "02_locomote"]
+            expected = ["01_hold", "02_locomote", "03_follow_direction"]
         assert [stage_dirname(model_id, entry.id) for entry in manifest.stages] == expected
         assert stage_dirname(model_id, 1) == "01_hold"
-        assert stage_dirname(model_id, 2) == expected[-1]
+        assert stage_dirname(model_id, 2) == expected[-2]
+        assert stage_dirname(model_id, "follow_direction") == expected[-1]
 
     def test_the_loader_names_each_legacy_number_by_its_id_in_use(self, tmp_path):
         probe = ModelId("probe_species", "anatomical")

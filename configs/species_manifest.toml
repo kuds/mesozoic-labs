@@ -17,7 +17,7 @@
 # Schema 2 (decision D-A8, 2026-09-12; BEHAVIOR_RECIPES_PLAN §4.3) added the
 # deliverable tables.  [[species.<species>.embodiments.<embodiment>.deliverable_metrics]]
 # states the success semantics of every behavior a model publishes.
-# `deliverable` is a recipe label ("hold", "recover", "locomote") or a
+# `deliverable` is a recipe label ("hold", "recover", "locomote", "follow") or a
 # deliverable stage id, resolved exactly as the notebook's BEHAVIOR knob is: a
 # label means its DEEPEST deliverable in manifest order.  Every model names
 # its deliverables by label: "hold" is the hold node on every model, and
@@ -109,6 +109,13 @@ key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the biped gait clause (no flight cap: its cruise reaches Froude 0.82). On the stand family the configured share holds the stop and no episode falls. After the first second a successful stand also meets the limits on displacement, support by both feet and touchdowns per foot per second. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
 
+[[species.velociraptor_mongoliensis.embodiments.anatomical.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
 [[species.velociraptor_mongoliensis.embodiments.anatomical.stage_videos]]
 stage = "hold"
 path = "website/static/videos/velociraptor_mongoliensis_anatomical_ppo_stage1_best.mp4"
@@ -166,6 +173,13 @@ key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the biped gait clause with its flight cap; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
 
+[[species.tyrannosaurus_rex.embodiments.anatomical.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
 [[species.tyrannosaurus_rex.embodiments.anatomical.stage_videos]]
 stage = "hold"
 path = "website/static/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4"
@@ -215,6 +229,13 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the quadruped gait clause (pair alternation, limb duty and the flight cap) and the lead-swap bar; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
+
+[[species.brachiosaurus_altithorax.embodiments.anatomical.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
 
 [[species.brachiosaurus_altithorax.embodiments.anatomical.stage_videos]]
 stage = "hold"
@@ -268,6 +289,13 @@ key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the quadruped gait clause (pair alternation, limb duty and the flight cap) and the lead-swap bar; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
 
+[[species.dibothrosuchus_elaphros.embodiments.anatomical.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
 [species.compsognathus_longipes]
 display_order = 5
 display_name = "Compsognathus longipes"
@@ -309,6 +337,13 @@ key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the biped gait clause with its flight cap; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
 
+[[species.compsognathus_longipes.embodiments.anatomical.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
 [species.compsognathus_longipes.embodiments.robot]
 tagline = "Twelve-Servo Biped Prototype"
 gait = "Bipedal"
@@ -346,6 +381,13 @@ key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the biped gait clause with its flight cap; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
 
+[[species.compsognathus_longipes.embodiments.robot.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
 [species.allosaurus_fragilis]
 display_order = 6
 display_name = "Allosaurus fragilis"
@@ -379,6 +421,13 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the biped gait clause with its flight cap; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed. Its course_complete event, the pelvis 7.65 m along the reset's commanded heading (the eight-metre course less 0.35 m) with a foot loaded, is recorded as a cruise episode's success key and is no gate criterion; a stand episode has no course."
+
+[[species.allosaurus_fragilis.embodiments.anatomical.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
 
 [species.triceratops_horridus]
 display_order = 7
@@ -414,6 +463,13 @@ key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The command_tracking/v1 gate evaluates 0.13–0.26 m/s forward cruise commands within 0.26 rad of spawn heading, and about 15% of its episodes are stand episodes (D-D62). A checkpoint must meet the configured cruise survival, heading and speed tracking, quadrupedal footfall and stand-hold bounds. Results are exported to summary.json from the admitted command_tracking_report.json."
 
+[[species.triceratops_horridus.embodiments.anatomical.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
 [species.triceratops_horridus.embodiments.robot]
 tagline = "Twelve-Servo 60 cm Quadruped Prototype"
 gait = "Quadrupedal"
@@ -443,3 +499,10 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Locomote command tracking (command_tracking/v1)"
 definition = "The locomote checkpoint clears the command_tracking/v1 gate (walk profile, decision D-D61), judged post-stage on the handoff its gated statistic chose on a separate selection panel. The locomote stage follows a forward cruise command, a speed in [0.5, 1] x the model's cruise speed at a heading within 0.26 rad of the spawn's, drawn at reset and held for the whole episode, and about 15% of its episodes are stand episodes, an exactly zero command for the whole episode (decision D-D62). On the cruise family the one-sided 95% lower bounds on survival and on success meet the configured bounds: a cruise episode succeeds when it reaches the horizon, settles its initial heading, stays in tolerance on the configured share of its steps after the settle, makes the configured fraction of the commanded speed along the heading and passes the quadruped gait clause (pair alternation, limb duty and the flight cap) and the lead-swap bar; on the stand family the configured share holds the stop and no episode falls. The families' counts and bounds are exported to summary.json from the admitted command_tracking_report.json (decision D-D61), and the catalog headlines the cruise success bound and the stand success fraction once a result summary is listed."
+
+[[species.triceratops_horridus.embodiments.robot.deliverable_metrics]]
+deliverable = "follow"
+backends = ["stable-baselines3"]
+key = "command_tracking"
+label = "Direction following (command_tracking/v1)"
+definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."

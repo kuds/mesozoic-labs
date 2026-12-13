@@ -27,11 +27,12 @@ Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/m
 | Standing balance | `velociraptor_mongoliensis` | `anatomical` | `hold` |
 | Robot balance | `triceratops_horridus` | `robot` | `hold` |
 | Holding depth | `nanaimoteuthis_haggarti` | `anatomical` | `hold` |
-| Steering in water | `keuppia_levante` | `anatomical` | `follow_direction` |
+| Changing direction on land | `velociraptor_mongoliensis` | `anatomical` | `follow_direction` |
+| Turning and diving in water | `keuppia_levante` | `anatomical` | `follow_direction` |
 
 For a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks), run the next two marine cells and stop at the reports. The default of 512 decisions trains one PPO update.
 
-For a land model, continue to section 3. Start with `hold` before training `locomote` on a certified Hold checkpoint in a later session. See [Behavior Recipes](/docs/training/recipes) for recovery, command tracking and checkpoint reuse.
+For a land model, continue to section 3. Start with `hold` before training `locomote` on a certified Hold checkpoint in a later session. Use a passed locomote checkpoint for `follow_direction`. See [Behavior Recipes](/docs/training/recipes) for recovery, command tracking and checkpoint reuse.
 
 ## Train a land animal locally
 
@@ -113,7 +114,7 @@ later run's `--trunk-from` until re-judged with
 to its `--target` (a recipe label, a deliverable's stage id or a legacy
 number; default the last advancing stage), so `curriculum --target locomote`
 certifies a locomote-only run on the command line as `BEHAVIOR = "locomote"` does in
-the notebook.
+the notebook. Use `curriculum --target follow` to continue into changing planar commands.
 
 Pass `--timesteps` only when you intentionally want to override the stage
 config. The generated [model pages](/docs/models/velociraptor_mongoliensis/anatomical) show the current

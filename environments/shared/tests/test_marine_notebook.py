@@ -62,7 +62,7 @@ def test_land_models_keep_their_own_behavior_choices_without_running_a_swimmer(m
     ns = {}
     for behavior in BEHAVIORS:
         selection = dict(SPECIES=model.species, EMBODIMENT=model.embodiment, BEHAVIOR=behavior)
-        if behavior not in manifest.recipe_labels:
+        if behavior not in {node.id for node in manifest.deliverables}:
             with pytest.raises(ValueError, match=behavior):
                 _run(ns, CONFIG, **selection)
             assert ns["TRAINING_PATH"] is None
@@ -76,7 +76,14 @@ def test_land_models_keep_their_own_behavior_choices_without_running_a_swimmer(m
 
 @pytest.mark.parametrize("species", SPECIES)
 @pytest.mark.parametrize(
-    "override", [{"EMBODIMENT": "robot"}, {"BEHAVIOR": "unknown"}, {"ALGORITHM": "sac"}, {"CRITIC_PHASE": True}]
+    "override",
+    [
+        {"EMBODIMENT": "robot"},
+        {"BEHAVIOR": "unknown"},
+        {"BEHAVIOR": "follow"},  # Land recipe alias, not a swimmer task.
+        {"ALGORITHM": "sac"},
+        {"CRITIC_PHASE": True},
+    ],
 )
 def test_failed_reselection_cannot_launch_the_last_model(species, override):
     ns = {}

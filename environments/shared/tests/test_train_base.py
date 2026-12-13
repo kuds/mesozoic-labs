@@ -974,24 +974,8 @@ def _write_heading_probe(stage_dir: Path, *, yaw_deg: float, policy_fraction: fl
     (stage_dir / "stance_heading_probe.json").write_text(json.dumps(probe), encoding="utf-8")
 
 
-class TestTrainCurriculumWalksTheManifest:
-    """Review TC7/OP6: the curriculum iterates the manifest, not ``range(1, 4)``.
-
-    Indexed into ``load_all_stages``' ``[1, "recover", 2, 3]`` the range
-    skipped trex's recover stage without a log line.  Every heavyweight
-    collaborator is replaced so the loop's ORDER, its skip, and its handoff
-    are the only things exercised.
-
-    Every committed ladder ends at locomote since decision D-D59 removed the
-    hunt nodes, so these walks run on the three-stage fixture ladder
-    (``ladder_helpers``): the committed configs plus a third advancing node,
-    ``behavior`` (legacy 3, labelled ``sprint``, a copy of locomote's
-    config), so a run has an ancestor between its root and its target.
-    """
-
-    @pytest.fixture(autouse=True)
-    def _three_stage_ladder(self, tmp_path_factory, monkeypatch):
-        install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)
+class _MockCurriculum:
+    """Walk the real curriculum with training, file writes and expensive evaluation stubbed out."""
 
     def _run(
         self,
@@ -1011,6 +995,7 @@ class TestTrainCurriculumWalksTheManifest:
         target=None,
         eval_panel=None,
         stage_configs=None,
+        write_csv=False,
     ):
         """*stage_configs*, when given, is the run's in-memory stage configuration (otherwise the committed
         one, freshly loaded).  *task_sha256* and *plant*, when given, are what every node derives as its task digest and
@@ -1121,7 +1106,8 @@ class TestTrainCurriculumWalksTheManifest:
             lambda model, train_env, model_dir, stage, *rest: model_dir / f"{stage_label(stage)}_final",
         )
         monkeypatch.setattr(train_base, "_select_handoff_checkpoint", lambda model_dir: None)
-        monkeypatch.setattr(train_base, "_record_stage_result", lambda *args, **kwargs: None)
+        if not write_csv:
+            monkeypatch.setattr(train_base, "_record_stage_result", lambda *args, **kwargs: None)
         monkeypatch.setattr(config_module, "save_stage_config", save_config)
         monkeypatch.setattr(config_module, "record_stage_duration", record_duration)
         monkeypatch.setattr(curriculum_module, "CurriculumCallback", lambda **kwargs: MagicMock(ready_to_advance=True))
@@ -1171,6 +1157,70 @@ class TestTrainCurriculumWalksTheManifest:
                 target=target,
             )
         return record
+
+
+class TestFollowDirectionCurriculum(_MockCurriculum):
+    @pytest.mark.parametrize(("target", "follow_passed"), [(None, None), ("follow", True), ("follow_direction", False)])
+    def test_optional_command_stage_uses_locomote_and_its_own_panel_verdict(
+        self, tmp_path, monkeypatch, caplog, target, follow_passed
+    ):
+        import csv
+
+        from environments.shared import train_base
+
+        def command_verdict(model_id, stage, config, **kwargs):
+            profile = config["curriculum_kwargs"]["profile"]
+            passed = True if stage == 2 else follow_passed
+            result = {"stage": stage, "command_profile": profile}
+            if profile == "follow":
+                result["command_follow_success_lcb"] = 0.75 if passed else 0.25
+            return passed, [] if passed else ["failed turn"], result
+
+        # This test exercises the curriculum loop without the optional SB3 callbacks.
+        # The live ramp and its removal are covered by test_follow_direction_training.
+        monkeypatch.setattr(train_base, "_cruise_ramp_callback", lambda *args, **kwargs: None)
+        monkeypatch.setattr(train_base, "_post_training_command_verdict", command_verdict)
+        record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target=target, write_csv=True)
+        assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
+        verdicts = record["verdicts"]
+        with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        assert [row["stage"] for row in rows] == [str(verdict["stage"]) for verdict in verdicts]
+        assert rows[1]["command_profile"] == "walk"
+        if target is None:
+            assert [v["stage_id"] for v in verdicts] == ["hold", "locomote"]
+            return
+
+        assert [v["stage_id"] for v in verdicts] == ["hold", "locomote", "follow_direction"]
+        assert record["parents"] == [None, "hold", "locomote"]
+        assert record["loads"][-1] == str(tmp_path / "02_locomote" / "models" / "stage2_final")
+        follow = verdicts[-1]
+        assert follow["stage"] == "follow_direction"
+        assert follow["stage_dir"] == tmp_path / "03_follow_direction"
+        assert follow["gate_kind"] == "command_tracking/v1"
+        assert follow["judged_by"] == train_base.COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
+        assert follow["stage_result"]["command_profile"] == "follow"
+        assert follow["passed"] is follow_passed
+        assert follow["failures"] == ([] if follow_passed else ["failed turn"])
+        assert rows[-1]["stage_passed"] == str(follow_passed)
+        assert rows[-1]["command_profile"] == "follow"
+        assert rows[-1]["command_follow_success_lcb"] == ("0.75" if follow_passed else "0.25")
+        assert rows[1]["command_follow_success_lcb"] == ""
+
+
+class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
+    """Review TC7/OP6: the curriculum iterates the manifest, not ``range(1, 4)``.
+
+    Indexed into ``load_all_stages``' ``[1, "recover", 2, 3]`` the range
+    skipped trex's recover stage without a log line. The three-stage fixture
+    ladder (``ladder_helpers``) substitutes an advancing node for the optional
+    follow_direction stage, so a run has an ancestor between its root and
+    its target and can advance the manager three times.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _three_stage_ladder(self, tmp_path_factory, monkeypatch):
+        install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)
 
     @staticmethod
     def _certified_ancestor(
