@@ -541,6 +541,7 @@ jobs:
             environments/shared/tests/test_resume_record_integrity.py \
             environments/shared/tests/test_run_exclusions.py \
             environments/shared/tests/test_stance_gate_report.py \
+            environments/shared/tests/test_swimmer_learning.py \
             environments/shared/tests/test_train_base.py \
             environments/shared/tests/test_train_wiring.py \
             environments/shared/tests/test_walk_command_mechanism.py \

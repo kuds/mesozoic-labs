@@ -3370,7 +3370,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
 The [swimmer solver](../examples/nanaimoteuthis_haggarti/physics.py) now supplies the acceleration
-reaction omitted by MuJoCo 3.10, including the moving-frame bias. It uses the revised fin
+reaction omitted by MuJoCo 3.10, including the moving-frame bias. *Nanaimoteuthis* uses the revised fin
 coefficients, scaled servo gains and 0.05% net weight. Native XML stepping still lacks those
 changes. The native-force regression test guards against double counting on an engine upgrade.
 The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the revised model.
@@ -3393,31 +3393,31 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   The [source review](MARINE_TRAINING_PLAN_2026_12.md#5-physics-and-packaging-before-the-swimmer-is-registered-or-certified)
   explains this choice. A 10° roll regression checks torque about the whole animal's center
   of mass. (2026-12 cephalopod physics review S11)
-- **HIGH** — **the tabletop reference creeps and its passive arms interpenetrate.** Default soft
+- **MEDIUM** — **the swimming controls for *Keuppia* are experimental.** The
+  [open-water model](../examples/keuppia_levante/OPEN_WATER.md) splits a simulated jet into
+  three force components with different lines of action. This can produce turning moments
+  beyond those of a single rigid nozzle. The dry tendon measurements below do not establish
+  achievable thrust, turn rate or station keeping in water.
+- **HIGH** — **the historical tabletop reference creeps and its passive arms interpenetrate.** Default soft
   friction lets a loaded contact slide at a speed that rises with its load (about 0.3–1 mm/s across the task's
   tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the
   model never comes to rest. Fix: `impratio="1000"` in `build.py` (105.8 mm, 2.20 mm and a stationary
   3.15 mm), and passive skins `contype="2" conaffinity="0"`, with a validator check for neutral-pose
-  overlaps. `TendonReachEnv` already applies the friction fix in its own task model. (2026-12 cephalopod
+  overlaps. The free-swimming model has no deck. (2026-12 cephalopod
   physics review: K1-K4)
 - **MEDIUM** — **one tendon guide per link makes the distal moment arms depend on angle.** At the trial's
   curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
-  the neutral moment arms. Either shortens line A's full pull in `TendonReachEnv` from 56.2 to 49.5 or
-  47.6 mm, short of the task's 55 mm largest move (the earlier scripted controller then held 29 or 24 of the
-  30 evaluation episodes, measured before the knock), so the task's goal, start and knock bounds need
-  re-baselining with it, and the scripted controller's line-length estimate of the arm's rest needs
-  refitting. (2026-12 cephalopod physics review: K5)
-- **LOW** — **the marine training tasks need feedback after their disturbance, not continuous feedback.**
-  Each episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop).
-  A one-second yaw couple of up to ±200 N·m begins between 4 and 8.5 s on the swimmer. A knock
-  changes the tabletop placement between 0.8 and 1.3 s. A policy can observe the change and then
-  follow a precomputed sequence. The [original study](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)
-  measured this effect with the previous swimmer. One way to require continuous feedback is a
-  disturbance that keeps acting through the scored second, such as a fluctuating current, with the hold
-  criterion and the scripted controllers re-measured against it. Pushes on the tabletop arm alone do not
-  work, because an open-loop hold at the edge of the friction band absorbs pushes toward rest. (2026-12
-  cephalopod physics review: PR-7)
+  the neutral moment arms. In the retired tabletop task these changes shortened line A's full pull
+  from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move. (2026-12 cephalopod
+  physics review: K5)
+- **LOW** — **the original steering pilot allows a precomputed finish.** A one-second yaw
+  couple of up to ±200 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
+  the change and then follow a precomputed sequence. The
+  [original study](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) measured this effect with
+  the previous swimmer and the retired tabletop task. Testing continuous feedback would require a
+  disturbance that keeps acting through the scored second, such as a fluctuating current, with
+  the controller re-measured against it. (2026-12 cephalopod physics review: PR-7)
 
 ## Configs, docs & website
 

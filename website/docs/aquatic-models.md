@@ -1,11 +1,13 @@
 ---
 title: Aquatic models
-description: Run the scripted Nanaimoteuthis fin and Keuppia tendon trials in MuJoCo, and reuse the water model for another animal.
+description: Train two free-swimming cephalopods in MuJoCo, inspect their reports and reproduce the scripted fin and arm trials.
 ---
 
 # Aquatic models
 
-Two marine cephalopods answer different engineering questions. Can a pair of fins propel and steer an 8 m animal through still water? Can tendons curl and release a life-size octopus arm on a tabletop? Both experiments include a scripted MuJoCo reference and a focused Gymnasium task. You can reproduce the reference motion and then train a policy on fin steering or tabletop arm positioning.
+*Nanaimoteuthis* swims with paired fins. *Keuppia* uses a simulated mantle jet and a tendon-driven arm. Both train as free bodies in still seawater. [Train either animal](#train-the-preliminary-control-tasks) to hold station, swim, follow a direction or recover after a disturbance.
+
+The scripted replays below show how the fins and tendons work. The dry *Keuppia* trial isolates the arm mechanism. The [open-water model](https://github.com/kuds/mesozoic-labs/blob/main/examples/keuppia_levante/OPEN_WATER.md) removes the mount and the deck for training.
 
 | Model | What the trial measures | Watch |
 | --- | --- | --- |
@@ -72,35 +74,39 @@ A new swimmer can pass its compiled MJCF, body name and controller to `examples.
 
 ## Train the preliminary control tasks
 
-Two standalone Gymnasium tasks in the source checkout build on these models. The SB3 species dropdown covers only the registered land environments.
+1. Run section 1 in the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+2. Set `MARINE_TRAINING` to `"train"` and choose `MARINE_SPECIES` and `MARINE_BEHAVIOR`. To reopen a run without training, select `"view"` and paste its absolute directory path into `MARINE_VIEW`.
+3. Run the marine section through its reports and stop there. The remaining sections use the registered models and their certification workflow. The marine results are experimental.
 
-- `FinHeadingEnv` starts the giant at rest on a random bearing within ±4° and steers toward a target also within ±4°. The action reduces the inside fin's pitch amplitude. An unseen yaw couple of up to ±200 N·m pushes the animal for one second, starting between 4 and 8.5 seconds. The animal has 12 seconds to advance at least 1 m along its starting heading while staying within 0.4 m of its starting depth. Over the final second, mean absolute heading error must be at most 0.5° and mean absolute yaw rate at most 0.3°/s.
-- `TendonReachEnv` pulls line A, or lines B and C together, at up to 0.22 N per line to move Keuppia's tip to a lateral target within ±30 mm. Each episode sets the animal down at a random offset within ±25 mm along the same axis, so the settled tip starts that far from the targets' origin. At a random time between 0.8 and 1.3 seconds, a knock moves the animal at once to a new random place within the same ±25 mm, drawn independently of the start. The arm moves with the crown and keeps its shape, and the knock shows only in the error and tip speed it causes. `knock_y_m` is where the animal ends up, so pinning it equal to `start_y_m` gives an episode with no knock. Over the final second of the 3-second episode the tip must average within 5 mm of the target, and its lateral speed, averaged over that second, must not exceed 0.5 mm/s.
+| Behavior | What to inspect |
+| --- | --- |
+| `hold` | How long the animal stays near its starting position and depth without tipping |
+| `locomote` | How closely swimming speed matches cruise and hover commands |
+| `follow_direction` | How well the animal turns onto the requested bearing and tracks it |
+| `recover` | Whether the animal regains control after a disturbance |
 
-Each task observes its target and the current error, and the random start shows only in that error. Still water and the flat deck treat every start alike, so a fixed command schedule makes the same move from each start. On the swimmer such a schedule can hold a target only from a band of starts at most twice the hold tolerance wide, at most an eighth of the starts. On the tabletop the knock overrides the start, and the same holds for the place it lands: a fixed schedule holds a target only for knocks to a band of places at most 10 mm wide, a fifth of the range. The dynamics are deterministic, though, so without a disturbance a policy could read the error once at the start and then play a fixed move. The couple and the knock prevent that: a move fixed at reset to reach the target undisturbed, even one chosen for the first error, misses once the disturbance shifts the result by more than about the tolerance, and one aimed off the target holds only the disturbances that bring it back within the tolerance. The tasks require a response after the disturbance. They do not establish continuous feedback because the disturbance ends before scoring.
-
-The tabletop task changes two settings of the reference model. It raises `impratio` to 1000, so the deck holds the arm like dry Coulomb friction instead of letting it creep. It also freezes the seven passive arms, which never touch the active arm. The active arm's motion is unchanged, and the task runs 1.7 to 2.3 times as many decisions per second as the reference model. Friction holds the arm wherever it stops, so no single tension maps to one position, and the tip starts to slide only near 0.04 N. The scripted controller aims at the target measured from the arm's own rest position, which moves with the animal. It estimates that position from the observed line lengths, to about 1 mm rms, so it follows the animal after a knock. At full action the B and C pair moves the tip about 22% farther than line A (69 against 56 mm), because of how the lines are routed near the tip. The target, start and knock bounds keep the largest move, 55 mm, within line A's reach.
-
-Full steering now turns the swimmer about 9.9° in 12 seconds. The scripted controller uses 4 × error − 0.8 × yaw rate (in degrees and degrees per second), clipped to the action bounds. It can stop the largest turn of 8° against the strongest opposing push. Zero steering still drives the fins forward. Station keeping and speed tracking are separate [controller experiments](https://github.com/kuds/mesozoic-labs/tree/main/docs/investigations/swimmer_hydrodynamics_2026_12).
-
-Install the training dependencies from the repository root with `python -m pip install -c constraints.txt -e ".[train]"`. The following commands train PPO for 16,384 decisions on the tabletop and 65,536 on the swimmer. These are example budgets. They then score the policy and the scripted feedback controller on six signed targets, at a third, two thirds and nine tenths of each bound, each from five starts at 0, ±0.45 and ±0.9 of the start bound (30 pairs), under each of the task's evaluation disturbances, and print JSON. The swimmer runs each pair under the strongest couple each way, both at the latest onset of 8.5 seconds (60 episodes). With straight strokes the two pushes leave the final-second bearings about 2.4° apart, more than twice the hold tolerance. Nothing observed before 8.5 seconds tells them apart. A swimmer policy that ignores the error can hold each target from at most one start under each couple (12 of 60), and one that reads nothing after 8.5 seconds can hold at most one of each pair of couples: half the evaluation. The tabletop runs each pair under four knocks at the latest time, 1.3 seconds, to −22.5, −7.5, 7.5 and 22.5 mm (120 episodes). The knock overrides the start, so a tabletop policy that reads nothing after 1.3 seconds can hold each target and start under at most one knock, 30 of 120; the knock shows in the tip speed as well as the error, so ignoring only the error is not enough. Doing nothing already holds 30.
+To try PPO locally, run these examples from the repository root. Use fresh output directories. A 512-decision run checks the training and reporting pipeline. It takes further training and evaluation to establish what a policy can do.
 
 ```bash
-python -m examples.shared.train_marine keuppia_levante --seed 0
-python -m examples.shared.train_marine nanaimoteuthis_haggarti --seed 0 --timesteps 65536
+python -m pip install -c constraints.txt -e ".[train]"
+python -m examples.shared.train_marine keuppia_levante --behavior hold --timesteps 512 --output /tmp/keuppia-hold
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior follow_direction --timesteps 512 --output /tmp/fin-direction
 ```
 
-The script runs PyTorch on one thread. With the revised hydrodynamics the scripted feedback controller passed 60 of 60 evaluation cases. The [original PPO study](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md#14-ppo-with-the-distilled-tasks) used the previous swimmer. Its PPO results and training budget still need to be rechecked on the revised model.
+Each run compares the policy and neutral controls on the same starts at 4 ms and 1 ms. Begin with `reports/summary.md` and `reports/report.png`. Check `reports/pairs.csv` for timestep disagreements and `reports/episodes.csv` for the first limit each trial crossed. Add `--record-forces` to measure whole-body water forces and mechanical work during evaluation. For *Keuppia*, work measures what the jet and tendons transfer to the body. It excludes energy carried away by expelled water. See the [swimming task definitions](https://github.com/kuds/mesozoic-labs/blob/main/examples/shared/SWIMMING.md) for the criteria.
 
-To train with your own settings, construct an environment directly. Run this in `python` or a notebook started at the repository root, because `examples` is part of the source checkout and is not installed:
+To check the saved *Keuppia* policy on two more starts, load its checkpoint with zero additional decisions. Only load checkpoints you trust.
 
-```python
-from stable_baselines3 import PPO
+```bash
+python -m examples.shared.train_marine keuppia_levante --behavior hold \
+    --checkpoint /tmp/keuppia-hold/hold.zip --timesteps 0 --eval-seeds 9002 8007 \
+    --record-forces --output /tmp/keuppia-check
+```
 
-from examples.keuppia_levante.training import TendonReachEnv
-from examples.shared.train_marine import evaluate
+### Reproduce the fin steering pilot
 
-policy = PPO("MlpPolicy", TendonReachEnv(), device="cpu").learn(16_384)
-rows = evaluate(TendonReachEnv(), lambda obs: policy.predict(obs, deterministic=True)[0])
-print(sum(row["is_success"] for row in rows), "of", len(rows), "episodes held their target")
+The earlier *Nanaimoteuthis* pilot uses a single steering action. Its fins keep driving forward even at zero steering. The pilot tests a turn against a one-second yaw disturbance on 60 combinations of target, starting bearing and disturbance. Its scripted controller passed all 60 cases with the revised hydrodynamics. The [original PPO study](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md#14-ppo-with-the-distilled-tasks) used the previous model.
+
+```bash
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior heading_pilot --seed 0 --timesteps 65536
 ```

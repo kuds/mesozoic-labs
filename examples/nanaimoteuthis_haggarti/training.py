@@ -49,7 +49,16 @@ class FinHeadingEnv(MarinePilotEnv):
         {"yaw_torque_N_m": -200.0, "torque_onset_s": 8.5},
     )
 
-    def __init__(self, *, on_episode: Callable[[dict], None] | None = None, timestep_s: float | None = None):
+    def __init__(
+        self,
+        *,
+        on_episode: Callable[[dict], None] | None = None,
+        timestep_s: float | None = None,
+        record_forces: bool = False,
+    ):
+        if record_forces and on_episode is None:
+            raise ValueError("Force recording requires an episode recorder")
+        self.record_forces = record_forces
         model = load_swimmer()
         if timestep_s is not None:
             if timestep_s not in (0.004, 0.001):
@@ -58,7 +67,7 @@ class FinHeadingEnv(MarinePilotEnv):
         self.on_episode = on_episode
         self.motion: MotionTrace | None = None
         super().__init__(model, obs_size=9, decision_dt=0.20, duration=12.0)
-        self._stepper = AddedMass(self.model)
+        self._stepper = AddedMass(self.model, record_forces=record_forces)
         self._mantle = self.data.body("mantle")
         self.recent_rates: deque[float] = deque(maxlen=self.recent_errors.maxlen)
 
@@ -84,7 +93,9 @@ class FinHeadingEnv(MarinePilotEnv):
         self.recent_rates.clear()
         self.motion = None
         if self.on_episode is not None:
-            self.motion = MotionTrace(self.data, "heading", self.decision_dt, target_heading_deg=self.goal)
+            self.motion = MotionTrace(
+                self.data, "heading", self.decision_dt, target_heading_deg=self.goal, record_forces=self.record_forces
+            )
             self.motion.report.update(
                 reset_options={self.goal_key: self.goal, self.start_key: self.start, **self.disturbance},
                 actions=[],
@@ -115,7 +126,7 @@ class FinHeadingEnv(MarinePilotEnv):
             self._mantle.xfrc_applied[5] = torque if pushing else 0.0
             self._stepper.step(self.data)
             if self.motion is not None:
-                self.motion.after_step(self.data)
+                self.motion.after_step(self.data, self._stepper)
 
     def step(self, action):
         transition = super().step(action)

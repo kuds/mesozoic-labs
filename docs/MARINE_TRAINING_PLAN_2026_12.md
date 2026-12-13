@@ -25,8 +25,16 @@ still to be carried out use the new names.
 *Physics update, 2026-12-12.* The standalone swimmer and steering pilot now use the added-mass
 solver, revised fin coefficients, scaled servos and fixed net weight in §5. The
 [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) repeats the hold and cruise
-measurements with the operating model at both timesteps. The registration, notebook and
-certification work in §8 remains separate. The original measurements below describe the baseline.
+measurements with the operating model at both timesteps. The original measurements below describe the baseline.
+
+**Training update, 2026-12-12.** Both species now train as free swimmers. This supersedes the fixed-base
+`reach` proposal for *Keuppia* in §7 and the order of experimental training in §8. The dry arm trial
+remains a scripted reference. The [SB3 notebook](../notebooks/sb3_training.ipynb) offers `hold`,
+`locomote`, `follow_direction` and `recover` for both animals after section 1. The same
+[swimming tasks](../examples/shared/SWIMMING.md) run from `examples.shared.train_marine`, which now
+accepts `--output` for checkpoints and reports. These runs are experimental. The manifest, plant
+contracts and certification gates remain separate work. The following sections preserve the original
+decisions and proposed sequence.
 
 ## 1. The question and the answer
 

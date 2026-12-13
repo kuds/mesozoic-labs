@@ -123,10 +123,13 @@ when it occurred. They do not isolate a cause.
 ### Separate feedback from the timestep
 
 [Replay the saved targets](replay_targets.py) to see how the solver responds to the same commands.
-For a complete hold or cruise trace, this restores the original start and applies each recorded
-four-angle target for 0.1 s. The controller cannot change its response during this replay. Use a
-fresh output directory per sequence. After running the diagnostics command above, run the following
-from the repository root with Matplotlib installed.
+This restores the original start and applies each recorded four-angle target for 0.1 s.
+The controller cannot change its response during this replay. An early exit can be replayed
+through its last complete interval. At least one interval is required. A partial replay reports
+its duration, cannot pass and has no cruise speed verdict. An action interrupted by a physics
+fault has no closing sample and is excluded. Use a fresh output directory per sequence.
+After running the diagnostics command above, run the following from the repository root
+with Matplotlib installed.
 
 ```bash
 D=docs/investigations/swimmer_hydrodynamics_2026_12
@@ -135,6 +138,11 @@ for ms in 4 1; do
         "/tmp/swimmer-panel/cruise-8005-${ms}ms.json" "/tmp/fixed-from-${ms}ms"
 done
 ```
+
+Add `--record-forces` to `recheck.py` with `--trace-dir`, or to `replay_targets.py`
+for historical targets. Replaying a trace that already includes water forces records
+them automatically. The [swimmer reports guide](../../../examples/nanaimoteuthis_haggarti/README.md#swimmer-reports)
+explains the force conventions and how to compare episodes and strokes.
 
 | Cruise 8005 target sequence | 4 ms replay | 1 ms replay |
 | --- | --- | --- |
