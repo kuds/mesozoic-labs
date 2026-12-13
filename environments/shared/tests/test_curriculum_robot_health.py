@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from environments.shared.curriculum.command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 from environments.shared.model_id import ModelId
 from environments.shared.robot_eval import ROBOT_LEDGER_FILENAME, RobotEvaluation, summarize_panel
 
@@ -38,6 +39,7 @@ def test_advisory_repeats_by_drive_and_command_and_recovers(tmp_path):
 
         trace.actuator_force_substep[0, 3, :2] = 10
         first = panel(1)
+        assert first["worst"]["family"] == CRUISE_FAMILY
         assert first["affected"] == first["completed"]["affected"] == 1
         assert first["worst"]["first_near_limit_s"] == 0.003
         assert first["worst"]["panel_seed"] == 2042
@@ -55,7 +57,10 @@ def test_advisory_repeats_by_drive_and_command_and_recovers(tmp_path):
         assert panel(6, None)["measured"] == 0
         assert not panel(7)["recurring_drives"]
         trace.actuator_force_substep.fill(0)
-        assert panel(8)["affected"] == 0
+        info["desired_speed"] = 0.0
+        stopped = panel(8)
+        assert stopped["affected"] == 0
+        assert stopped["worst"]["family"] == STAND_FAMILY
         assert health.ledger.write()
     with (tmp_path / ROBOT_LEDGER_FILENAME).open() as file:
         rows = list(csv.DictReader(file))

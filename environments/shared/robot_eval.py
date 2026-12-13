@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from .curriculum.command_evaluation import info_command_family
 from .episode_ledger import EpisodeLedger
 from .gait.balance_telemetry import actuator_force_limits
 from .gait.robot_health import drive_names, evaluation_rows
@@ -106,7 +107,7 @@ class RobotEvaluation:
             with env.nominal_physics():
                 nominal = actuator_force_limits(env.model)
             speed = _number(info.get("desired_speed"))
-            family = str(self.identity["stage"]) if speed is None else "cruise" if speed else "stand"
+            family = str(self.identity["stage"]) if speed is None else info_command_family(info)
             band = ""
             if speed:
                 lower = math.floor(speed * 40) / 40
