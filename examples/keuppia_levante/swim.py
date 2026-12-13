@@ -83,4 +83,4 @@ def apply_action(model: mujoco.MjModel, data: mujoco.MjData, action, step: int) 
         raise ValueError("Cannot control data from another model")
     bend = a[3]
     data.ctrl[:3] = TENDON_N * np.array([max(bend, 0), max(-bend, 0), max(-bend, 0)])
-    data.ctrl[3:] = JET_N * a[:3] / max(1.0, np.linalg.norm(a[:3]))
+    data.ctrl[3:] = JET_N * a[:3] / max(1.0, float(np.linalg.norm(a[:3])))
