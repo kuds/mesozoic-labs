@@ -243,8 +243,8 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
         exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
 
     out = capsys.readouterr().out
-    # Two-stage velociraptor runs and a hold/recover/locomote T-Rex run (the hunt stages left with D-D59).
-    assert "Found 10 stage results across 5 runs/sweeps." in out
+    # The Velociraptor runs end at locomote. The T. rex run also has recovery and direction following.
+    assert "Found 11 stage results across 5 runs/sweeps." in out
     assert "Skipped top-level directories (not a species of the manifest; not read): pre_rename_tree" in out
     assert namespace["SKIPPED_DIRS"] == ["pre_rename_tree"]
     assert set(zip(namespace["df"]["species"], namespace["df"]["embodiment"])) == {
@@ -270,7 +270,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
                 sb3,
                 "canonical-partial",
             )
-            for s in (1, "recover", 2)
+            for s in (1, "recover", 2, "follow_direction")
         ),
         *(
             ("velociraptor_mongoliensis", failed, str(s), f"Stage {s}", "False", "training", sb3, "failed")
