@@ -1,0 +1,170 @@
+"""One reset per load case, paired sensitivity probes and replay output isolation."""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+pytest.importorskip("mujoco")
+
+from environments.shared.config import load_stage_config
+from environments.shared.model_id import ModelId
+from environments.shared.reporting import robot_load_replay as replay
+from environments.shared.scripts.robot_load_replay import main
+from environments.shared.species_registry import env_class
+
+TRIKE = ModelId("triceratops_horridus", "robot")
+COMPY = ModelId("compsognathus_longipes", "robot")
+
+
+def test_longer_trial_preserves_the_stage_torque_prefix(monkeypatch):
+    # Use a short stage for CI. The hash covers every physics step, including the last interval of the stage.
+    config = load_stage_config(TRIKE, "locomote")
+    config["env_kwargs"]["max_episode_steps"] = 5
+    monkeypatch.setattr(replay, "load_stage_config", lambda *_: config)
+
+    def run(duration):
+        return replay.build_robot_load_replay(TRIKE, "locomote", controller="guide", duration_s=duration)["trials"][0]
+
+    ordinary, extended = run(0.1), run(0.3)
+    assert ordinary["steps"] == 5 and extended["steps"] == 15
+    assert ordinary["truncated"] and extended["truncated"]
+    assert extended["stage_prefix_steps"] == ordinary["stage_prefix_steps"] == 5
+    assert extended["stage_prefix_torque_sha256"] == ordinary["stage_prefix_torque_sha256"]
+    assert extended["initial_speed_mps"] == ordinary["initial_speed_mps"] > 0
+
+
+def test_a_fall_ends_exposure_and_never_restarts(monkeypatch):
+    with env_class(COMPY)(**load_stage_config(COMPY, "hold")["env_kwargs"]) as env:
+        original = env.reset
+        seeds = []
+
+        def reset(*, seed):
+            seeds.append(seed)
+            return original(seed=seed)
+
+        monkeypatch.setattr(env, "reset", reset)
+        monkeypatch.setattr(env, "_is_terminated", lambda: (True, {"termination_reason": "tilt"}))
+        trial = replay._trial(
+            env,
+            COMPY,
+            seed=4,
+            duration_s=60,
+            settle_steps=40,
+            policy=None,
+            fixed=np.zeros(env.model.nu),
+            scenario="baseline",
+            value=0,
+        )
+    assert seeds == [4]
+    assert trial["fell"] and trial["terminated"] and not trial["truncated"]
+    assert trial["steps"] == 1 and trial["termination_reason"] == "tilt"
+    assert trial["elapsed_s"] == 0.02
+    assert all(row["duration_s"] == 0.02 and row["rolling_1s_rms_nm"] is None for row in trial["drives"])
+    assert replay._differences({"steps": 10, "elapsed_s": 0.2}, trial)["drives"] is None
+
+
+def test_replay_rejects_a_training_environment_without_changing_its_role():
+    from environments.shared.episode_start import mark_training_rollouts
+
+    with env_class(COMPY)(**load_stage_config(COMPY, "hold")["env_kwargs"]) as env:
+        mark_training_rollouts(env, True)
+        with pytest.raises(ValueError, match="fresh evaluation"):
+            replay._trial(
+                env,
+                COMPY,
+                seed=4,
+                duration_s=60,
+                settle_steps=40,
+                policy=None,
+                fixed=np.zeros(env.model.nu),
+                scenario="baseline",
+                value=0,
+            )
+        assert env.training_rollouts
+
+
+def test_play_takes_up_a_full_gap_on_reversal():
+    env = SimpleNamespace(data=SimpleNamespace(ctrl=np.zeros(1)), _scale_action=lambda x: x)
+    replay._target_play(env, 2.0)
+    delivered = [np.degrees(env._scale_action(np.radians([target]))[0]) for target in (0.5, 3.0, 2.0, 1.0, 0.0)]
+    np.testing.assert_allclose(delivered, [0, 2, 2, 2, 1])
+
+
+def test_comparisons_change_one_parameter_at_a_time(tmp_path):
+    argv = [
+        "--species",
+        TRIKE.species,
+        "--embodiment",
+        "robot",
+        "--stage",
+        "locomote",
+        "--controller",
+        "guide",
+        "--duration-s",
+        "0.2",
+        "--out-dir",
+        str(tmp_path),
+        "--seed",
+        "3042",
+        "--stiffness-scale",
+        "0.8",
+        "--backlash-deg",
+        "1",
+        "--payload-kg",
+        "0.5",
+        "--delay-ms",
+        "20",
+    ]
+    assert main(argv) == 0
+    report = json.loads((tmp_path / replay.REPLAY_FILENAME).read_text())
+    assert report["schema"] == replay.REPLAY_SCHEMA
+    assert report["rating_profile"]["physics_revision"] == report["source_plant"]["physics_revision"]
+    assert report["fixed_action"] == [0, 0.5, 0] * 4
+    trials = report["trials"]
+    assert [t["scenario"] for t in trials] == ["baseline", "stiffness_scale", "backlash_deg", "payload_kg", "delay_ms"]
+    assert len({t["initial_speed_mps"] for t in trials}) == 1
+    assert len({t["stage_prefix_torque_sha256"] for t in trials}) == 5
+    assert [t["payload_kg"] for t in trials] == [0, 0, 0, 0.5, 0]
+    assert [t["total_mass_kg"] - trials[0]["total_mass_kg"] for t in trials] == pytest.approx([0, 0, 0, 0.5, 0])
+    assert [t["delay_ms"] for t in trials] == [10, 10, 10, 10, 20]
+    assert [t["target_play_gap_deg"] for t in trials] == [0, 0, 1, 0, 0]
+    ankle = [next(j for j in t["joints"] if j["joint"] == "fl_ankle")["stiffness_nm_per_rad"] for t in trials]
+    assert ankle == pytest.approx(np.array([1, 0.8, 1, 1, 1]) * 2.032)
+    for trial in trials[1:]:
+        assert trial["parts"] and len(trial["drives"]) == 12
+        delta = trial["delta_vs_baseline"]["drives"]["fl_roll"]
+        assert delta["rolling_5s_rms_nm"] is None
+        assert delta["rms_nm"] == trial["drives"][0]["rms_nm"] - trials[0]["drives"][0]["rms_nm"]
+
+
+def test_refuse_output_inside_run_before_replay(tmp_path, monkeypatch, capsys):
+    (tmp_path / "provenance.json").write_text("{}")
+    monkeypatch.setattr(replay, "build_robot_load_replay", lambda *a, **k: pytest.fail("guard was too late"))
+    with pytest.raises(SystemExit):
+        main(["--species", COMPY.species, "--embodiment", "robot", "--controller", "zero", "--out-dir", str(tmp_path)])
+    assert "inside the run directory" in capsys.readouterr().err
+    assert not (tmp_path / replay.REPLAY_FILENAME).exists()
+
+
+def test_unsupported_scenarios_and_mismatched_artifacts_are_refused(tmp_path):
+    with pytest.raises(ValueError, match="guided Triceratops"):
+        replay.build_robot_load_replay(COMPY, "hold", controller="guide")
+    with pytest.raises(ValueError, match="Duration"):
+        replay.build_robot_load_replay(COMPY, "hold", controller="zero", duration_s=0.019)
+    with pytest.raises(ValueError, match="nonnegative"):
+        replay.build_robot_load_replay(TRIKE, "hold", controller="zero", backlash_deg=float("nan"))
+    with pytest.raises(ValueError, match="matching"):
+        replay.build_robot_load_replay(TRIKE, "hold", controller="checkpoint", model_path="best_model.zip")
+    (tmp_path / "stage1_vecnormalize_100_steps.pkl").touch()
+    with pytest.raises(ValueError, match="does not match"):
+        replay.build_robot_load_replay(
+            TRIKE,
+            "hold",
+            controller="checkpoint",
+            model_path=str(tmp_path / "stage1_100_steps.zip"),
+            vecnorm_path=str(tmp_path / "stage1_vecnormalize_200_steps.pkl"),
+        )

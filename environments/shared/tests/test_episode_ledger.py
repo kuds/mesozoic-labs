@@ -9,12 +9,43 @@ import os
 import numpy as np
 import pytest
 
-from environments.shared.episode_ledger import EpisodeLedger, format_cell
+from environments.shared.episode_ledger import EpisodeLedger, PanelLedger, format_cell
 
 
 def _read(path):
     with open(path, newline="", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
+
+
+def test_panel_ledger_late_columns_atomic_retry_and_legacy_resume(tmp_path, monkeypatch):
+    path = tmp_path / "drives.csv"
+    legacy = EpisodeLedger(path, fixed_columns=("timesteps", "name"))
+    legacy.extend([dict(timesteps=100, name="r,1\nnext", peak=1.25)] * 515)
+    legacy.extend([dict(timesteps=200, name="stale")])
+    assert legacy.write()
+    ledger = PanelLedger(path, fixed_columns=("timesteps", "name"))
+    assert ledger.seed_prior(path, max_timesteps=100) == 515
+    assert ledger.write()
+    assert not ledger.write()
+    assert len(_read(path)) == 515
+
+    def refused(*_):
+        raise OSError("no write")
+
+    ledger.extend([dict(timesteps=200, name="r2", waveform="[0,1]", measured=True)])
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", refused)
+        assert not ledger.write()
+    assert len(_read(path)) == 515
+    assert ledger.write()
+    rows = _read(path)
+    assert len(rows) == 516
+    assert rows[0] == rows[514] == dict(timesteps="100", name="r,1\nnext", peak="1.25", waveform="", measured="")
+    assert rows[515] == dict(timesteps="200", name="r2", peak="", waveform="[0,1]", measured="1")
+    resumed = PanelLedger(path, fixed_columns=("timesteps", "name"))
+    assert resumed.seed_prior(path, max_timesteps=0) == 0
+    assert resumed.write()
+    assert _read(path) == []
 
 
 def test_a_cell_is_repr_of_a_float_an_int_as_an_int_and_text_verbatim():

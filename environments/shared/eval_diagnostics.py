@@ -38,7 +38,7 @@ from .curriculum.stance_gate import required_duty_episodes
 from .diagnostics import with_terminal_reward
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
-from .robot_eval import ROBOT_LEDGER_FILENAME, RobotEvaluation
+from .robot_eval import RobotEvaluation
 from .stance_diagnostics import derive_stance_info
 
 logger = logging.getLogger(__name__)
@@ -971,6 +971,11 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 body_layout.capture(recorder)
             except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
                 self._warn_body("the recorder cannot capture the body dynamics")
+        if self.robot_health is not None:
+            try:
+                recorder.record_robot_loads()
+            except Exception:  # noqa: BLE001 - preserve previous telemetry
+                self._warn_body("the recorder cannot capture robot engineering loads")
 
     def _balance_recorder(self, env: Any, morphology: Any) -> Any:
         """A recorder with the balance capture, or ``None``: the caller then builds the plain one, as without it.
@@ -1082,6 +1087,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         values: dict[str, float] = {}
         trace = None
         recorder = self._pad_recorders.get(env_index)
+        if self.report_extensions and self.robot_health is not None:
+            self.robot_health.observe_action(env_index, locals_)
         flags = self._episode_end_flags(locals_.get("info")) if done else {}
         if recorder is not None and not self._pad_failed:
             try:
@@ -1580,7 +1587,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if ledger is None:
             return 0
         if self.robot_health is not None:
-            self.robot_health.ledger.seed_prior(Path(directory) / ROBOT_LEDGER_FILENAME, max_timesteps=max_timesteps)
+            self.robot_health.seed_prior(Path(directory), max_timesteps)
         return int(ledger.seed_prior(Path(directory) / EVAL_LEDGER_FILENAME, max_timesteps=max_timesteps))
 
     def _publish_action_statistics(self) -> None:
@@ -1683,7 +1690,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._publish_screen()
                 self._publish_ledger()
                 if self.robot_health is not None and not self.ledger_flush_every_calls:
-                    self.robot_health.ledger.write()
+                    self.robot_health.write()
 
         # After this call's evaluation, so a checkpoint saved on this call has its evaluation's rows on disk.
         flush_every = self.ledger_flush_every_calls
@@ -1705,7 +1712,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             return False
         wrote = ledger.write()
         if self.robot_health is not None:
-            wrote = self.robot_health.ledger.write() or wrote
+            wrote = self.robot_health.write() or wrote
         return bool(wrote)
 
     def _on_training_end(self) -> None:

@@ -133,3 +133,35 @@ def test_streaming_matches_batch_across_blocks_and_with_an_automatic_reset(model
         assert actual == pytest.approx(
             {k: v for k, v in expected.items() if not k.startswith(("startup_", "settled_"))}
         )
+
+
+def test_rolling_loads_have_complete_windows_and_stationary_preload_is_not_work(model):
+    import mujoco
+
+    data = mujoco.MjData(model)
+    stream = StreamingLoads(model)
+    force = np.full((6500, 2), 2.0)
+    force[997:1029, 0] = -4
+    force[5400:5480, 0] = 8
+    for step, pair in enumerate(force):
+        data.actuator_force[:] = pair
+        stream.sample(data)
+        if step in (998, 999, 4998, 4999):
+            row = stream.rows()[0]
+            assert (row["rolling_1s_rms_nm"] is not None) == (step >= 999)
+            assert (row["rolling_5s_rms_nm"] is not None) == (step >= 4999)
+    trace = _trace(force)
+    trace.actuator_velocity_substep.fill(0)
+    batch = evaluation_rows(trace, NAMES, settle_steps=300)
+    for i, row in enumerate(stream.rows()):
+        assert row["work_j"] == 0
+        assert row["torque_squared_n2m2s"] == pytest.approx((force[:, i] ** 2).sum() / 1000)
+        for seconds in (1, 5):
+            key = f"rolling_{seconds}s_rms_nm"
+            windows = np.lib.stride_tricks.sliding_window_view(force[:, i] ** 2, 1000 * seconds)
+            expected = np.sqrt(windows.mean(axis=1).max())
+            assert row[key] == pytest.approx(expected)
+            assert batch[i][key] == pytest.approx(expected)
+        assert batch[i]["startup_rolling_5s_rms_nm"] is None
+        assert batch[i]["settled_rolling_5s_rms_nm"] is not None
+    assert len(stream._window._prefix) <= 5000
