@@ -67,6 +67,26 @@ def test_a_fall_ends_exposure_and_never_restarts(monkeypatch):
     assert replay._differences({"steps": 10, "elapsed_s": 0.2}, trial)["drives"] is None
 
 
+def test_replay_rejects_a_training_environment_without_changing_its_role():
+    from environments.shared.episode_start import mark_training_rollouts
+
+    with env_class(COMPY)(**load_stage_config(COMPY, "hold")["env_kwargs"]) as env:
+        mark_training_rollouts(env, True)
+        with pytest.raises(ValueError, match="fresh evaluation"):
+            replay._trial(
+                env,
+                COMPY,
+                seed=4,
+                duration_s=60,
+                settle_steps=40,
+                policy=None,
+                fixed=np.zeros(env.model.nu),
+                scenario="baseline",
+                value=0,
+            )
+        assert env.training_rollouts
+
+
 def test_play_takes_up_a_full_gap_on_reversal():
     env = SimpleNamespace(data=SimpleNamespace(ctrl=np.zeros(1)), _scale_action=lambda x: x)
     replay._target_play(env, 2.0)

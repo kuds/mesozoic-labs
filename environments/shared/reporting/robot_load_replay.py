@@ -109,13 +109,15 @@ def _trial(
 ) -> dict[str, Any]:
     from ..robot_eval import robot_load_report
 
+    # Only trainers change an environment's role. Replays use fresh evaluation environments.
+    if env.training_rollouts:
+        raise ValueError("A load replay requires a fresh evaluation environment")
     stage_steps = int(env.max_episode_steps)
     dt = float(env.dt)
     steps = round(duration_s / dt)
     if steps < 1 or abs(steps * dt - duration_s) > 1e-9:
         raise ValueError(f"Duration must be a positive whole number of {dt:g} s control intervals")
     env.max_episode_steps = steps
-    env.set_training_rollouts(False)
     _configure(env, scenario, value)
     obs, _ = env.reset(seed=seed)
     if scenario == "backlash_deg":
