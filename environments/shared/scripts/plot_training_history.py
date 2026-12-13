@@ -51,8 +51,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-_repo_root = str(Path(__file__).resolve().parents[3])
-if _repo_root not in sys.path:
+if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.scripts.plot_gate_progress import run_directory

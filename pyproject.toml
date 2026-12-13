@@ -155,14 +155,13 @@ target-version = "py311"
 exclude = ["*.ipynb"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "BLE", "RUF100"]
+select = ["E", "F", "W", "I", "B", "BLE", "PGH003", "PGH004", "PLW0406", "RUF013", "RUF100", "TC004", "TC005"]
 # E501: formatter handles wrapping; B905: strict= on existing zips;
 # B009/B010: dynamic SB3/env attributes kept typed via getattr/setattr;
 # B023: immediately-called helper closures inside geometry/audit loops.
 ignore = ["E501", "B905", "B009", "B010", "B023"]
 
 [tool.ruff.lint.per-file-ignores]
-"environments/*/scripts/*.py" = ["E402"]
 "notebooks/*.ipynb" = ["E402"]
 
 [tool.ruff.lint.isort]

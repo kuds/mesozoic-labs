@@ -12,8 +12,7 @@ import sys
 from pathlib import Path
 
 # Add repo root to path
-_repo_root = str(Path(__file__).resolve().parents[3])
-if _repo_root not in sys.path:
+if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.harnesses.env_smoke import run_env_tests
