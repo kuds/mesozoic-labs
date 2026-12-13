@@ -131,13 +131,13 @@ def _written(tmp_path: Path) -> list[str]:
 
 # ---------------------------------------------------------------------------------------------- the harness
 def test_storage_inputs_come_from_the_session_and_the_module(tmp_path, monkeypatch):
-    """All run inputs are explicit. Only the session runtime and shared path helper live outside the fixture."""
+    """All run inputs are explicit. The action and runtime come from the session, and the module provides the path helper."""
     tree = ast.parse(step_source("open_run"))
     loaded = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
     namespace, _ = _storage_namespace(tmp_path, monkeypatch)
     free = loaded - _bound_names(tree) - set(dir(builtins))
     assert {"REPO_REF", "RUN_KIND", "RUN_ID"} <= free
-    assert free - set(namespace) == {"runtime", "log_directory"}
+    assert free - set(namespace) == {"action", "runtime", "log_directory"}
     assert "globals" not in loaded
 
 
@@ -454,7 +454,10 @@ class TestTheExplicitRunIdBanner:
         _run_storage(namespace)
         _run_storage(namespace)
         out = capsys.readouterr().out
-        assert BAR not in out and "RUN_ID " not in out and out.count("Run directory: ") == 2
+        # Configuration help mentions RUN_ID even when the user left it blank.
+        # Only an explicit ID emits the banner and a line naming that run.
+        assert BAR not in out and out.count("Run directory: ") == 2
+        assert not any(line.startswith("RUN_ID ") for line in out.splitlines())
 
     def test_the_banner_comes_after_every_refusal_and_before_the_run_directory(self):
         """It reports the run the trainer is about to open: after the run-id, trunk and seed refusals, before the
