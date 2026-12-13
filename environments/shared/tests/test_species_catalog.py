@@ -53,7 +53,7 @@ from environments.shared.species_catalog import (
 )
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, resolve_stage_key
-from notebooks.curriculum import Curriculum
+from notebook_support.sb3.curriculum import Curriculum
 
 from .notebook_cells import cell_sources
 
@@ -978,9 +978,9 @@ def test_public_notebook_references_are_manifested_and_exist() -> None:
 
 def _training_sources() -> str:
     """Inspect the actual notebook and the modules that run its training and reporting."""
-    directory = REPOSITORY_ROOT / "notebooks"
-    sources = cell_sources(directory / "sb3_training.ipynb")
-    for module in ("sb3_session.py", "curriculum.py", "marine_training.py", "saved_reports.py"):
+    directory = REPOSITORY_ROOT / "notebook_support" / "sb3"
+    sources = cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb")
+    for module in ("session.py", "curriculum.py", "marine_training.py", "saved_reports.py"):
         sources.append((directory / module).read_text(encoding="utf-8"))
     return "\n".join(sources)
 

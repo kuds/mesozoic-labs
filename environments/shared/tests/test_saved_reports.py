@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from environments.shared.model_id import ModelId
-from notebooks.saved_reports import (
+from notebook_support.sb3.saved_reports import (
     display_plots,
     display_replays,
     display_report,

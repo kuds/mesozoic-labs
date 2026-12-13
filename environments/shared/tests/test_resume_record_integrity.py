@@ -902,8 +902,8 @@ def _run_resume_cell(
         calls.append(dict(stage=stage, timesteps=timesteps, **kwargs))
         return (None,) * 6
 
-    from notebooks.curriculum import Curriculum
-    from notebooks.sb3_session import TrainingConfig, TrainingSession
+    from notebook_support.sb3.curriculum import Curriculum
+    from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
     session = TrainingSession(tmp_path)
     session.configure(

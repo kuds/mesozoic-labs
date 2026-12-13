@@ -3,8 +3,8 @@
 import pytest
 
 from examples.shared import swimming
-from notebooks import marine_training
-from notebooks.sb3_session import TrainingConfig
+from notebook_support.sb3 import marine_training
+from notebook_support.sb3.session import TrainingConfig
 
 
 def test_sparse_checkout_choices_match_trainer():

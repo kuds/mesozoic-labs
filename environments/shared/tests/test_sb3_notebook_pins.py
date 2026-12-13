@@ -34,7 +34,7 @@ import pytest
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
-from notebooks.sb3_session import TrainingConfig, TrainingSession
+from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 from .notebook_cells import cell_index as _cell_index
 from .notebook_cells import cell_sources, code_cell, code_cell_sources, code_cells, exec_top_level_def
@@ -91,7 +91,7 @@ def _configure(source, namespace):
     from dataclasses import asdict
 
     from environments.shared.stage_manifest import stage_display_name
-    from notebooks.sb3_session import TrainingConfig, TrainingSession
+    from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
     exec(source, namespace)
     session = TrainingSession(REPO_ROOT)
@@ -176,7 +176,7 @@ def _top_level_def(src: str, name: str) -> ast.FunctionDef:
 
 def _define_node_budget(namespace: dict) -> None:
     """Call the same budget method as the notebook with the fixture's resolved settings."""
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
     driver = Curriculum.__new__(Curriculum)
     driver.config = TrainingConfig(
@@ -314,7 +314,7 @@ class TestBehaviorKnob:
 
     def test_behavior_and_trunk_from_are_declared_in_the_config_cell(self):
         assigns = _top_level_assigns(_cell(CONFIG_CELL_MARKER))
-        from notebooks.sb3_session import TrainingConfig
+        from notebook_support.sb3.session import TrainingConfig
 
         defaults = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
         for name in ("BEHAVIOR",):
@@ -3858,7 +3858,7 @@ class TestDeliverableAwareCells:
 
     def test_extra_evaluation_labels_its_episode_count_as_diagnostic(self, tmp_path, monkeypatch, capsys):
         from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
-        from notebooks import curriculum
+        from notebook_support.sb3 import curriculum
 
         model = ModelId("velociraptor_mongoliensis", "anatomical")
         session = TrainingSession(tmp_path)
@@ -3892,7 +3892,7 @@ class TestDeliverableAwareCells:
 
     def test_replay_walks_the_chain_and_curves_stay_in_this_run(self, tmp_path):
         from environments.shared.config import load_all_stages
-        from notebooks.curriculum import Curriculum
+        from notebook_support.sb3.curriculum import Curriculum
 
         model = ModelId("velociraptor_mongoliensis", "anatomical")
         session = TrainingSession(tmp_path)
@@ -3975,7 +3975,7 @@ class TestDeliverableAwareCells:
             ep_lengths=np.array([[500, 600], [700, 800]]),
         )
         before = sorted(path.relative_to(run_dir) for path in run_dir.rglob("*"))
-        from notebooks.curriculum import Curriculum
+        from notebook_support.sb3.curriculum import Curriculum
 
         session = TrainingSession(tmp_path)
         session.configure(TrainingConfig(**model_id.record(), behavior="locomote"))
@@ -4300,7 +4300,7 @@ class TestNotebookBehaviorSelection:
             if command[1:3] == ["status", "--porcelain"] and indexed:
                 return ""
             if command[1:] == ["ls-files", "--deleted"] and failure == "files_missing":
-                return "pyproject.toml\nnotebooks/colab_install.py\n"
+                return "pyproject.toml\nnotebook_support/colab/install.py\n"
             raise AssertionError(command)
 
         monkeypatch.setattr(subprocess, "run", fake_run)
@@ -4363,7 +4363,7 @@ class TestNotebookBehaviorSelection:
 #: summary's offline-judgement ledger; the files at the repository root are always checked out.
 _SPARSE_SETUP = [
     ["git", "sparse-checkout", "init", "--cone"],
-    ["git", "sparse-checkout", "set", "environments", "configs", "notebooks", "results"],
+    ["git", "sparse-checkout", "set", "environments", "configs", "notebook_support", "notebooks", "results"],
 ]
 
 
@@ -4390,6 +4390,30 @@ def _colab_setup(path: Path) -> tuple[ast.Assign, list[ast.stmt]]:
     start = next(i for i, node in enumerate(body) if isinstance(node, ast.Import) and node.names[0].name == "pathlib")
     end = next(i for i, node in enumerate(body) if "Repository ref: " in ast.unparse(node))
     return in_colab, body[start : end + 1]
+
+
+def test_sb3_setup_extends_an_old_sparse_checkout_without_replacing_its_folders(tmp_path):
+    """Colab can reuse a checkout made before notebook_support was in the cone."""
+    import subprocess
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True)
+
+    git("init", "-q")
+    helper = tmp_path / "notebook_support" / "colab" / "setup.py"
+    helper.parent.mkdir(parents=True)
+    helper.touch()
+    git("add", "notebook_support")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "fixture")
+    git("sparse-checkout", "init", "--cone")
+    git("sparse-checkout", "set", "notebooks", "examples")
+    assert not helper.exists()
+
+    source = code_cell(NOTEBOOK_PATH, "REPO_REF =")
+    guard = source[source.index("setup_path =") : source.index("# An interrupted install")]
+    exec(guard, {"repo_root": tmp_path, "IN_COLAB": True, "subprocess": subprocess})
+    assert helper.is_file()
+    assert set(git("sparse-checkout", "list").splitlines()) == {"notebooks", "examples", "notebook_support"}
 
 
 def test_the_drive_summary_checks_out_repo_ref_with_the_sb3_notebooks_git_block():

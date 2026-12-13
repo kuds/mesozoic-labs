@@ -8,7 +8,7 @@ from pathlib import Path
 from environments.shared.file_io import read_json_object
 from environments.shared.model_id import ModelId
 from environments.shared.stage_manifest import find_stage_dir, load_stage_manifest
-from notebooks.marine_training import SPECIES as SWIMMERS
+from notebook_support.sb3.marine_training import SPECIES as SWIMMERS
 
 
 def _artifact(path: Path) -> Path:

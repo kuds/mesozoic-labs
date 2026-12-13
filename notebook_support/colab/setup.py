@@ -36,7 +36,7 @@ def _install(repo_dir: Path) -> None:
     # Install with the checked-out installer, so the steps match the code: it removes legacy gym
     # packages, installs the project with its extras under constraints.txt in one resolver pass
     # (keeping Colab's CUDA torch), and verifies the versions. Older REPO_REFs predate it.
-    install_script = repo_dir / "notebooks" / "colab_install.py"
+    install_script = repo_dir / "notebook_support" / "colab" / "install.py"
     if install_script.is_file():
         subprocess.run([sys.executable, str(install_script)], check=True)
     else:

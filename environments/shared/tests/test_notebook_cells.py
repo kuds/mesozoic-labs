@@ -25,8 +25,21 @@ import pytest
 from . import notebook_cells
 from .notebook_cells import REPO_ROOT, code_cells, strip_magics
 
-NOTEBOOKS = [REPO_ROOT / "notebooks" / "sb3_training.ipynb", REPO_ROOT / "notebooks" / "google_drive_summary.ipynb"]
+NOTEBOOK_DIR = REPO_ROOT / "notebooks"
+REQUIRED_NOTEBOOKS = {"sb3_training.ipynb", "google_drive_summary.ipynb"}
+NOTEBOOKS = sorted(NOTEBOOK_DIR.glob("*.ipynb"))
+HELPERS = sorted((REPO_ROOT / "notebook_support").rglob("*.py"))
 NOTEBOOK_CELLS_PY = Path(__file__).with_name("notebook_cells.py")
+
+
+def test_notebooks_directory_contains_only_notebooks():
+    assert REQUIRED_NOTEBOOKS <= {path.name for path in NOTEBOOKS}
+    unexpected = [
+        path.name
+        for path in NOTEBOOK_DIR.iterdir()
+        if path.name not in {"__pycache__", ".ipynb_checkpoints"} and not (path.is_file() and path.suffix == ".ipynb")
+    ]
+    assert not unexpected, f"Keep Python helpers in notebook_support/. Unexpected entries in notebooks/: {unexpected}"
 
 
 def _project_imports(path: Path) -> list[tuple[int, str, str | None]]:
@@ -47,7 +60,7 @@ def _project_imports(path: Path) -> list[tuple[int, str, str | None]]:
             imports.extend(
                 (index, module, name)
                 for module, name in pairs
-                if module.split(".")[0] in {"environments", "notebooks", "examples"}
+                if module.split(".")[0] in {"environments", "notebook_support", "notebooks", "examples"}
             )
     return imports
 
@@ -115,6 +128,8 @@ def test_deferred_names_need_both_a_mapping_and_a_runtime_definition(tmp_path):
 
 def _unresolved(module: str, name: str | None) -> str | None:
     """Why ``from module import name`` (``import module`` when name is None) would fail; None when it resolves."""
+    if module.split(".")[0] == "notebooks":
+        return f"replace the legacy import from {module} with notebook_support"
     target = REPO_ROOT.joinpath(*module.split("."))
     source: Path | None
     if (target / "__init__.py").is_file():
@@ -134,10 +149,10 @@ def _unresolved(module: str, name: str | None) -> str | None:
     return f"{module} defines no {name}"
 
 
-@pytest.mark.parametrize("path", [*NOTEBOOKS, *sorted((REPO_ROOT / "notebooks").glob("*.py"))], ids=lambda p: p.name)
+@pytest.mark.parametrize("path", [*NOTEBOOKS, *HELPERS], ids=lambda p: str(p.relative_to(REPO_ROOT)))
 def test_every_project_import_in_the_notebooks_and_helpers_resolves(path):
     imports = _project_imports(path)
-    if path.suffix == ".ipynb":
+    if path.name in REQUIRED_NOTEBOOKS:
         assert imports, f"{path.name} has no project imports to check"
     problems = [f"cell {index}: {problem}" for index, module, name in imports if (problem := _unresolved(module, name))]
     assert not problems, f"{path.name} imports what the library does not define:\n" + "\n".join(problems)
@@ -150,7 +165,7 @@ def test_the_setup_helper_imports_before_any_third_party_packages_are_installed(
             "-I",
             "-S",
             "-c",
-            "import sys; sys.path.insert(0, sys.argv[1]); from notebooks.colab_setup import setup",
+            "import sys; sys.path.insert(0, sys.argv[1]); from notebook_support.colab.setup import setup",
             str(REPO_ROOT),
         ],
         cwd=tmp_path,

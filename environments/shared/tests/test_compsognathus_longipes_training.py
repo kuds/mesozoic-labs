@@ -32,8 +32,8 @@ from environments.shared.task_fingerprint import (  # noqa: E402
     MODEL_TASK_LINEAGE_ATTRIBUTE,
 )
 from environments.shared.train_base import create_vec_env, train  # noqa: E402
-from notebooks import curriculum  # noqa: E402
-from notebooks.sb3_session import Runtime, TrainingConfig, TrainingSession  # noqa: E402
+from notebook_support.sb3 import curriculum  # noqa: E402
+from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession  # noqa: E402
 
 MODEL_IDS = (ModelId("compsognathus_longipes", "anatomical"), ModelId("compsognathus_longipes", "robot"))
 

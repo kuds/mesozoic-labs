@@ -33,8 +33,8 @@ from unittest.mock import patch
 import pytest
 
 from environments.shared.model_id import ModelId
-from notebooks import curriculum
-from notebooks.sb3_session import Runtime, TrainingConfig, TrainingSession
+from notebook_support.sb3 import curriculum
+from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 from .sb3_sources import step_source, steps
 from .sb3_storage import execute_storage

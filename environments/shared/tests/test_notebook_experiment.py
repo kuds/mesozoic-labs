@@ -8,10 +8,10 @@ import pytest
 from environments.shared.config import load_all_stages
 from environments.shared.constants import DEFAULT_EVAL_FREQ
 from environments.shared.stage_manifest import load_stage_manifest
-from notebooks import marine_training
-from notebooks.curriculum import Curriculum
-from notebooks.experiment import stage_settings
-from notebooks.sb3_session import TrainingConfig, TrainingSession
+from notebook_support.sb3 import marine_training
+from notebook_support.sb3.curriculum import Curriculum
+from notebook_support.sb3.experiment import stage_settings
+from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 
 def _staged_session(tmp_path, monkeypatch, **options):

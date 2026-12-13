@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 
 from environments.shared import live_progress
-from notebooks import marine_training
-from notebooks.sb3_session import TrainingConfig
+from notebook_support.sb3 import marine_training
+from notebook_support.sb3.session import TrainingConfig
 
 
 def test_display_failure_keeps_random_state_and_does_not_interrupt_training(caplog):

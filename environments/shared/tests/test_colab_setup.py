@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from notebooks import colab_setup
+from notebook_support.colab import setup as colab_setup
 
 
 def test_setup_checks_the_renderer_after_install(tmp_path, monkeypatch, capsys):
@@ -38,14 +38,16 @@ def test_setup_checks_the_renderer_after_install(tmp_path, monkeypatch, capsys):
 def test_sb3_colab_install_runs_the_checked_out_installer_or_an_old_refs_fallback(
     tmp_path, monkeypatch, capsys, checkout
 ):
-    """After the checkout, setup runs the checked-out ``notebooks/colab_install.py`` (tested by
+    """After the checkout, setup runs the checked-out ``notebook_support/colab/install.py`` (tested by
     test_colab_install.py). A REPO_REF older than it gets the earlier installs: pip -r of its
     ``notebooks/requirements-colab.txt``, else the fixed pin list, then the project without its dependencies."""
     notebooks = tmp_path / "notebooks"
-    notebooks.mkdir()
+    installer = tmp_path / "notebook_support" / "colab" / "install.py"
     if checkout == "installer":
-        (notebooks / "colab_install.py").write_text("")
+        installer.parent.mkdir(parents=True)
+        installer.write_text("")
     elif checkout == "requirements_file":
+        notebooks.mkdir()
         (notebooks / "requirements-colab.txt").write_text("mujoco==3.10.0\n")
     commands = []
     invalidated = []
@@ -60,7 +62,7 @@ def test_sb3_colab_install_runs_the_checked_out_installer_or_an_old_refs_fallbac
 
     pip = [sys.executable, "-m", "pip", "install", "-q"]
     if checkout == "installer":
-        assert commands == [[sys.executable, str(notebooks / "colab_install.py")]]
+        assert commands == [[sys.executable, str(installer)]]
     else:
         purge = [sys.executable, "-m", "pip", "uninstall", "-y", "-q", "gym", "gym-notices", "shimmy", "dopamine-rl"]
         if checkout == "requirements_file":
@@ -82,7 +84,7 @@ def test_sb3_colab_install_runs_the_checked_out_installer_or_an_old_refs_fallbac
 
 
 def test_sb3_colab_install_checks_no_versions_itself():
-    """The version check is the installer's (with packaging, in colab_install.py), not a parser in the cell."""
+    """The version check is the installer's (with packaging, in install.py), not a parser in the cell."""
     source = ast.unparse(ast.parse(inspect.getsource(colab_setup._install)))
     for token in ("importlib.metadata", "_pin_mismatches", "_ver_tuple", "shutil.which"):
         assert token not in source, f"the SB3 setup cell's install block still uses {token}"

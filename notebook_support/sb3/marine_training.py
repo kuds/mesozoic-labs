@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from environments.shared.live_progress import ProgressObserver
-    from notebooks.sb3_session import TrainingConfig
+    from notebook_support.sb3.session import TrainingConfig
 
 # The examples module providing these choices is absent from a fresh sparse checkout.
 SPECIES = ("nanaimoteuthis_haggarti", "keuppia_levante")

@@ -50,8 +50,8 @@ MODEL_DISPLAY_NAMES = {
 @pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 @pytest.mark.usefixtures("stable_provenance")
 def test_the_notebook_selection_runs_the_model_and_its_environment(model_id, capsys, tmp_path):
-    from notebooks.curriculum import Curriculum
-    from notebooks.sb3_session import Runtime, TrainingConfig, TrainingSession
+    from notebook_support.sb3.curriculum import Curriculum
+    from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
     behavior = "locomote" if model_id.species == "allosaurus_fragilis" else "hold"
     session = TrainingSession(tmp_path)

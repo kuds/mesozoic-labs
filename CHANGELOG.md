@@ -4012,6 +4012,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The two Colab notebooks keep their existing links. Their Python helpers
+  now live in `notebook_support/colab/` for setup and `notebook_support/sb3/`
+  for training and reports.
+
 - Wheels omit the test packages. Run tests from a source checkout.
   Training from a wheel now defaults to `logs/` under the working directory.
   Editable installs keep the existing checkout-relative default.
