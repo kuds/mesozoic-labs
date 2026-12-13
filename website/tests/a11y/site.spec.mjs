@@ -11,7 +11,7 @@ const pages = readdirSync(new URL('../../build/', import.meta.url), {recursive: 
 async function visit(page, path) {
   const response = await page.goto(path);
   expect(response.ok()).toBe(true);
-  await expect(page.locator('html')).toHaveAttribute('data-has-hydrated', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-has-hydrated', 'true', {timeout: 15_000});
 }
 
 async function audit(page) {
@@ -30,7 +30,7 @@ async function audit(page) {
 
 for (const path of [...pages, '/animals?habitat=marine&sort=za', '/animals/triceratops?version=75-cm',
   '/animals/triceratops_horridus?version=anatomical', '/animals/compsognathus_longipes?version=robot']) {
-  test(`scan ${path}`, async ({page, colorScheme}) => {
+  test(`scan ${path}`, {tag: '@scan'}, async ({page, colorScheme}) => {
     await visit(page, path);
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
     await expect(page.getByRole('main')).toHaveCount(1);
@@ -79,9 +79,15 @@ test('mobile menu and table of contents expose their state', async ({page}) => {
   const menu = page.getByRole('dialog', {name: 'Navigation'});
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('button', {name: 'Close navigation bar'})).toBeFocused();
-  const category = menu.getByRole('button', {name: 'Training', exact: true});
+  const training = menu.getByRole('listitem').filter({
+    has: page.getByRole('button', {name: 'Training', exact: true}),
+  });
+  const category = training.getByRole('button');
   await category.press('Space');
   await expect(category).toHaveAttribute('aria-expanded', 'true');
+  // Docusaurus sets aria-expanded before animating the submenu height.
+  // Audit the links once the transition has stopped clipping their targets.
+  await expect(training.getByRole('list')).toHaveCSS('overflow', 'visible');
   await audit(page);
   await page.keyboard.press('Escape');
   await expect(toggle).toBeFocused();
@@ -103,6 +109,8 @@ test('wide tables scroll by keyboard', async ({page}) => {
 });
 
 test('3D explorer has single-pointer controls and restores focus', async ({page}) => {
+  // Software WebGL and the axe scan share CPU on hosted runners.
+  test.setTimeout(120_000);
   await visit(page, '/animals/brachiosaurus_altithorax');
   const open = page.getByRole('button', {name: /Explore in 3D/});
   await open.press('Enter');
@@ -121,7 +129,9 @@ test('3D explorer has single-pointer controls and restores focus', async ({page}
 
 test('cookie preferences dismiss and reopen by keyboard', async ({page}) => {
   await visit(page, '/docs/privacy');
-  test.skip(!await page.evaluate(() => Boolean(window.mzAnalytics)), 'Analytics are disabled in this build');
+  const measurementId = await page.evaluate(() => window.mzAnalytics?.id);
+  if (process.env.CI) expect(measurementId).toBe('G-A11YTEST');
+  else test.skip(!measurementId, 'Analytics are disabled in this build');
   const decline = page.getByRole('button', {name: 'Decline cookies'});
   await decline.press('Enter');
   await expect(page.getByRole('link', {name: 'Skip to main content'})).toBeFocused();

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import tomllib
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +21,11 @@ COMPSOGNATHUS_LONGIPES_PARAMETERS = ENVIRONMENTS_ROOT / "compsognathus_longipes"
 
 
 def _packages() -> dict[str, Path]:
-    """Every package ``packages.find`` takes from ``environments``: a directory with an ``__init__.py``."""
+    """Every regular package that can contribute runtime data under ``environments``."""
     return {
         ".".join(init.parent.relative_to(REPOSITORY_ROOT).parts): init.parent
         for init in sorted(ENVIRONMENTS_ROOT.rglob("__init__.py"))
+        if "tests" not in init.relative_to(ENVIRONMENTS_ROOT).parts
     }
 
 
@@ -56,6 +58,14 @@ def _package_data() -> dict[str, Any]:
 def test_package_data_is_the_whole_list() -> None:
     """With include-package-data on, a stale egg-info's SOURCES.txt or setuptools-scm puts every tracked file back."""
     assert _setuptools()["include-package-data"] is False
+
+
+def test_package_discovery_excludes_only_test_code() -> None:
+    """Setuptools also discovers fixture builders in directories without an __init__.py."""
+    patterns = _setuptools()["packages"]["find"]["exclude"]
+    directories = {path.parent.relative_to(REPOSITORY_ROOT) for path in ENVIRONMENTS_ROOT.rglob("*.py")}
+    excluded = {path for path in directories if any(fnmatchcase(".".join(path.parts), pattern) for pattern in patterns)}
+    assert excluded == {path for path in directories if "tests" in path.parts}
 
 
 def test_the_wheel_ships_only_the_data_files_runtime_code_reads() -> None:

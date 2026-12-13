@@ -71,7 +71,7 @@ from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from .episode_start import mark_training_rollouts
 from .model_id import ModelId
-from .paths import REPOSITORY_ROOT
+from .paths import training_logs_root
 from .plant_contract import (
     MODEL_IDENTITY_ATTRIBUTE,
     PlantIdentity,
@@ -2509,6 +2509,25 @@ def _warn_on_heading_probe_handoff(parent_stage_dir: "str | Path", *, stage: "in
         )
 
 
+def _training_directory(
+    model_id: ModelId,
+    timestamp: str,
+    *,
+    output_dir: str | None,
+    log_dir: str | None,
+    stage: int | str | None = None,
+) -> Path:
+    """Honor explicit run directories before choosing a timestamped stage or curriculum directory."""
+    from .stage_manifest import stage_dirname
+
+    if output_dir is not None:
+        return Path(output_dir)
+    if log_dir is not None:
+        return Path(log_dir)
+    name = "curriculum" if stage is None else stage_dirname(model_id, stage)
+    return model_id.path(training_logs_root()) / f"{name}_{timestamp}"
+
+
 def train(
     species_cfg: SpeciesConfig,
     stage_configs: "dict[int | str, dict[str, Any]]",
@@ -2733,17 +2752,8 @@ def train(
     logger.info("Description: %s", config["description"])
     logger.info("=" * 60)
 
-    # Setup directories
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_path: Path
-    if output_dir is not None:
-        log_path = Path(output_dir)
-    elif log_dir is None:
-        from .stage_manifest import stage_dirname
-
-        log_path = model_id.path(REPOSITORY_ROOT / "logs") / f"{stage_dirname(model_id, stage)}_{timestamp}"
-    else:
-        log_path = Path(log_dir)
+    log_path = _training_directory(model_id, timestamp, stage=stage, output_dir=output_dir, log_dir=log_dir)
 
     # D-A20: a directory that already records a stage is written into only
     # by a same-stage resume of it, and never once it holds gate_verdict.json
@@ -3688,12 +3698,7 @@ def train_curriculum(
     manager = CurriculumManager(model_id=model_id, stage_thresholds=thresholds, total_stages=len(advancing))
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    if output_dir is not None:
-        base_dir = Path(output_dir)
-    elif log_dir is None:
-        base_dir = model_id.path(REPOSITORY_ROOT / "logs") / f"curriculum_{timestamp}"
-    else:
-        base_dir = Path(log_dir)
+    base_dir = _training_directory(model_id, timestamp, output_dir=output_dir, log_dir=log_dir)
     base_dir.mkdir(parents=True, exist_ok=True)
 
     from .plant_contract import write_plant_identity

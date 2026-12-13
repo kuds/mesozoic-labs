@@ -4011,6 +4011,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
+- Wheels omit the test packages. Run tests from a source checkout.
+  Training from a wheel now defaults to `logs/` under the working directory.
+  Editable installs keep the existing checkout-relative default.
+- The training extra now declares the PyTorch range supported by
+  Stable-Baselines3 2.9. The Colab installer rejects unknown extras before
+  removing packages and checks the installed PyTorch and SB3 versions together.
 - **One model selector for land and water.** In section 2 of the [SB3 notebook](notebooks/sb3_training.ipynb),
   choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Both swimmers use `anatomical` and share the same
   seed and Drive settings as land models. Their [PPO runs](examples/shared/SWIMMING.md) remain experimental.

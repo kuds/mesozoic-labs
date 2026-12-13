@@ -5,14 +5,13 @@ install steps always match the checked-out code:
 
     python notebooks/colab_install.py [--repo DIR] [--extras train,viz] [--constraints PATH] [--dry-run]
 
-1. Uninstall the legacy packages Colab images may carry that break the install (only those present).
+1. Validate the requested extras against the checkout, then uninstall any conflicting legacy packages.
 2. Install the project editable with its extras and the repository's ``constraints.txt`` in one resolver
    pass: ``uv pip install`` when uv is on PATH, else, or when uv fails (it can refuse an interpreter it
    treats as system-managed), ``python -m pip install``. Packages that already satisfy the requirements,
    such as Colab's own CUDA torch and numpy, are kept: the constraints pin neither.
-3. Verify with ``packaging``: every exact pin of the constraints file that is installed matches, and every
-   requirement of mesozoic-labs for the selected extras is satisfied. Any mismatch is listed and the
-   script exits non-zero.
+3. Verify the installed pins, the selected project requirements and the installed Stable-Baselines3
+   distribution's Torch requirements. Report any mismatch and exit non-zero.
 
 Standard library only, apart from ``packaging`` (pip's vendored copy when it is not installed), so it
 runs on a bare interpreter. Its tests are environments/shared/tests/test_colab_install.py; CI's
@@ -30,6 +29,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -69,11 +69,6 @@ def importable(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
 
 
-def project_requirements() -> list[str] | None:
-    """The installed project's requirement strings (each extra's with its marker); None when it has none."""
-    return importlib.metadata.requires(PROJECT)
-
-
 def read_constraints(path: Path) -> list[Requirement]:
     """The requirements of a constraints file: one per line; ``#`` comments and blank lines are skipped."""
     requirements = []
@@ -95,7 +90,29 @@ def parse_extras(text: str) -> tuple[str, ...]:
     bad = [extra for extra in extras if not _EXTRA_NAME.match(extra)]
     if bad:
         raise InstallError(f"invalid extra name(s): {', '.join(bad)}")
-    return extras
+    return tuple(dict.fromkeys(canonicalize_name(extra) for extra in extras))
+
+
+def validate_extras(path: Path, extras: Sequence[str]) -> None:
+    """Reject unknown extras before uninstalling anything, including those reached through e.g. all → dev."""
+    try:
+        with path.open("rb") as handle:
+            optional = tomllib.load(handle)["project"].get("optional-dependencies", {})
+        groups: dict[str, list[str]] = {canonicalize_name(name): items for name, items in optional.items()}
+        pending = set(extras)
+        checked: set[str] = set()
+        while pending:
+            name = pending.pop()
+            if name not in groups:
+                raise InstallError(f"unknown extra {name!r} in {path}. Available extras: {', '.join(sorted(groups))}")
+            checked.add(name)
+            for text in groups[name]:
+                requirement = Requirement(text)
+                if canonicalize_name(requirement.name) == PROJECT and _applies(requirement, (name,)):
+                    pending.update(canonicalize_name(extra) for extra in requirement.extras)
+            pending -= checked
+    except (OSError, KeyError, AttributeError, TypeError, ValueError) as error:
+        raise InstallError(f"cannot read extras from {path}: {error}") from error
 
 
 def present_legacy_packages() -> list[str]:
@@ -167,6 +184,22 @@ def _mismatch(requirement: Requirement) -> str | None:
     return None
 
 
+def _sb3_torch_errors(sb3: Requirement) -> list[str]:
+    """Check the installed SB3 build's active Torch bounds, keeping compatible CPU and CUDA builds."""
+    try:
+        requirements = importlib.metadata.requires(sb3.name) or []
+        torch = [
+            req
+            for req in map(Requirement, requirements)
+            if canonicalize_name(req.name) == "torch" and _applies(req, sb3.extras)
+        ]
+    except (importlib.metadata.PackageNotFoundError, InvalidRequirement) as error:
+        return [f"cannot read {sb3.name} requirements: {error}"]
+    if not torch:
+        return [f"{sb3.name} declares no active torch requirement"]
+    return [f"{sb3.name}: {problem}" for req in torch if (problem := _mismatch(req))]
+
+
 def verification_errors(extras: Sequence[str], constraints: Sequence[Requirement]) -> list[str]:
     """Every installed constraint pin that does not match, and every unmet requirement of the selected extras."""
     errors = []
@@ -177,14 +210,15 @@ def verification_errors(extras: Sequence[str], constraints: Sequence[Requirement
             if problem:
                 errors.append(f"constraint: {problem}")
     try:
-        requires = project_requirements() or []
+        requires = importlib.metadata.requires(PROJECT) or []
+        provided = importlib.metadata.metadata(PROJECT).get_all("Provides-Extra") or []
     except importlib.metadata.PackageNotFoundError:
         return [*errors, f"{PROJECT} is not installed"]
-    selected = set(extras)
+    selected = {canonicalize_name(extra) for extra in extras}
     declared = [Requirement(text) for text in requires]
     while True:  # an extra may name others through the project itself (all = train,viz,dev; dev = test)
         nested = {
-            extra
+            canonicalize_name(extra)
             for requirement in declared
             if canonicalize_name(requirement.name) == PROJECT and _applies(requirement, selected)
             for extra in requirement.extras
@@ -192,11 +226,16 @@ def verification_errors(extras: Sequence[str], constraints: Sequence[Requirement
         if nested <= selected:
             break
         selected |= nested
+    # An old or incomplete editable install may omit a requested extra and all its requirements.
+    for name in sorted(selected - {canonicalize_name(extra) for extra in provided}):
+        errors.append(f"{PROJECT}: installed distribution does not provide extra {name!r}")
     for requirement in declared:
         if canonicalize_name(requirement.name) != PROJECT and _applies(requirement, selected):
             problem = _mismatch(requirement)
             if problem:
                 errors.append(f"{PROJECT}: {problem}")
+            elif canonicalize_name(requirement.name) == "stable-baselines3":
+                errors.extend(_sb3_torch_errors(requirement))
     return errors
 
 
@@ -219,6 +258,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         extras = parse_extras(args.extras)
         if not (repo / "pyproject.toml").is_file():
             raise InstallError(f"{repo} has no pyproject.toml; pass --repo with the repository root")
+        validate_extras(repo / "pyproject.toml", extras)
         if not constraints_path.is_file():
             raise InstallError(f"constraints file not found: {constraints_path}")
         constraints = read_constraints(constraints_path)
