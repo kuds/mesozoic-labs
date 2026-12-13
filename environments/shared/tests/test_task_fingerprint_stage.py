@@ -116,8 +116,7 @@ def test_only_the_helper_and_the_digest_oracle_name_the_low_level_derivation():
 
 
 def test_the_golden_names_every_manifest_stage():
-    """The equality test below covers every stage of every model's manifest (21 stages of six models
-    today), each exactly once and each with a committed digest."""
+    """The equality test below covers every manifest stage exactly once with a committed digest."""
     assert len(STAGES) == len(set(STAGES)) == len(GOLDEN_TASKS)
     assert set(STAGES) == set(GOLDEN_TASKS)
     assert {model_id for model_id, _ in STAGES} == set(model_ids())
@@ -144,10 +143,10 @@ def test_every_form_of_the_helper_is_the_committed_digest(model_id, stage_id):
         backend="stable-baselines3",
         env_kwargs=env_kwargs,
         plant_identity=identity.to_dict(),
-        # The locomote stage's live command (decision D-D62) is a section of its task; "none" stages derive none.
+        # Live command stages include the command in the task fingerprint.
         command_manifest=task_fingerprint.stage_command_manifest(model_id, env_kwargs),
     )
-    assert (derived.get("command") is not None) == (stage_id == "locomote")
+    assert (derived.get("command") is not None) == (stage_id in {"locomote", "follow_direction"})
     assert by_id == by_reference == in_memory == as_mapping == derived
     assert derived["task_sha256"] == GOLDEN_TASKS[(model_id, stage_id)]
     assert derived["stage"] == reference and derived["backend"] == task_fingerprint.FINGERPRINT_BACKEND

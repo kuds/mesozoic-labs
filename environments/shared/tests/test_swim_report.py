@@ -3,13 +3,14 @@
 import csv
 import hashlib
 import json
+from math import cos, radians, sin
 
 import pytest
 
 from examples.shared import swim_report
 
 
-def _screen(folder, step, *, fault=False):
+def _screen(folder, step, *, fault=False, elevation=None):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "evaluation").mkdir()
     settings = dict(
@@ -18,6 +19,10 @@ def _screen(folder, step, *, fault=False):
         record_forces=True,
         action_names=["jet_forward", "jet_lateral", "jet_vertical", "arm_bend"],
     )
+    if elevation is not None:
+        from examples.shared.swimming import FOLLOW_COMMAND_SCHEMA
+
+        settings["command_schema"] = FOLLOW_COMMAND_SCHEMA
     record = dict(
         **settings,
         seeds=[23],
@@ -85,6 +90,34 @@ def _screen(folder, step, *, fault=False):
                 peak_drift_m=0.0,
                 passed=passed,
             )
+            if elevation is not None:
+                horizontal = 0.04 * cos(radians(elevation))
+                vertical = 0.04 * sin(radians(elevation))
+                command = dict(
+                    command_schema=settings["command_schema"],
+                    target_speed_m_s=0.04,
+                    target_heading_deg=6.0,
+                    target_elevation_deg=elevation,
+                    target_horizontal_speed_m_s=horizontal,
+                    target_vertical_speed_m_s=vertical,
+                )
+                trace.update(command, peak_vertical_error_m=0 if passed else abs(vertical) * trace["duration_s"])
+                pair[f"{ms}ms"].update(command)
+                for sample in samples:
+                    t = sample["time_s"]
+                    sample.update(
+                        command,
+                        horizontal_speed_m_s=horizontal if t and passed else 0,
+                        vertical_speed_m_s=vertical if t and passed else 0,
+                        velocity_error_m_s=0 if t and passed else 0.04,
+                        target_x_m=horizontal * t,
+                        target_y_m=0,
+                        target_vertical_m=vertical * t,
+                        x_m=horizontal * t if passed else 0,
+                        y_m=0,
+                        vertical_m=vertical * t if passed else 0,
+                        vertical_error_m=0 if passed else -vertical * t,
+                    )
             (folder / "evaluation" / f"{phase}-23-{ms}ms.json").write_text(json.dumps(trace))
         record[phase] = {"pairs": [pair]}
     (folder / "screen.json").write_text(json.dumps(record))
@@ -145,4 +178,41 @@ def test_reject_unmatched_trials_and_changed_weights(tmp_path, monkeypatch):
     path.write_text(json.dumps(trace))
     (tmp_path / "policy-512.zip").write_bytes(b"changed")
     with pytest.raises(ValueError, match="Checkpoint changed"):
+        swim_report.build_report(tmp_path)
+
+
+def test_3d_report_compares_dive_and_horizontal_tracking(tmp_path, monkeypatch):
+    _screen(tmp_path, 512, fault=True, elevation=-10)
+    pictures = {}
+    monkeypatch.setattr(swim_report, "_save", lambda fig, path: pictures.update({path.name: fig}))
+    result = swim_report.build_report(tmp_path)
+    assert result["command_schema"] == "marine.follow_direction/v2"
+    assert "Vertical tracking" in (tmp_path / "reports" / "summary.md").read_text()
+    down = 0.04 * sin(radians(-10))
+    episodes = _rows(tmp_path, "episodes")
+    assert float(episodes[0]["vertical_speed_mae_m_s"]) == 0
+    assert float(episodes[1]["vertical_speed_mae_m_s"]) == pytest.approx(abs(down))
+    assert float(episodes[1]["horizontal_speed_mae_m_s"]) == pytest.approx(0.04 * cos(radians(-10)))
+    assert float(episodes[1]["mean_velocity_error_m_s"]) == 0.04
+    assert episodes[-1]["mean_velocity_error_m_s"] == ""  # No complete decisions before the fault.
+    pair = _rows(tmp_path, "pairs")[0]
+    assert float(pair["target_vertical_speed_m_s"]) == pytest.approx(down)
+    assert float(pair["vertical_speed_m_s_4ms"]) == pytest.approx(down)
+    assert float(pair["vertical_speed_m_s_1ms"]) == 0
+    assert float(_rows(tmp_path, "latest_samples")[0]["target_vertical_m"]) == pytest.approx(0.1 * down)
+    axes = {ax.get_title(loc="left"): ax for ax in pictures["policy-23.png"].axes}
+    assert axes["Vertical displacement (m)"].lines[0].get_ydata()[-1] == pytest.approx(0.1 * down)
+    speeds = {line.get_label(): line.get_ydata()[-1] for line in axes["Vertical speed, positive upward (m/s)"].lines}
+    assert speeds["Target"] == speeds["Policy 4 ms"] == pytest.approx(down)
+    assert speeds["Neutral 4 ms"] == 0
+
+
+def test_report_rejects_changes_in_elevation_or_command_schema(tmp_path, monkeypatch):
+    monkeypatch.setattr(swim_report, "_motion", lambda *args: None)
+    _screen(tmp_path / "checkpoints" / "first", 512, elevation=10)
+    _screen(tmp_path, 1024, elevation=-10)
+    with pytest.raises(ValueError, match="Mismatched commands"):
+        swim_report.build_report(tmp_path)
+    _screen(tmp_path / "checkpoints" / "legacy", 128)
+    with pytest.raises(ValueError, match="command schemas"):
         swim_report.build_report(tmp_path)

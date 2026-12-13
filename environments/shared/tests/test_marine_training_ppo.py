@@ -73,6 +73,26 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
     assert (tmp_path / "reports" / "summary.md").is_file()
     assert json.loads((tmp_path / "reports/summary.json").read_text())["selected"] is None
     assert all(f"{name}_std" in (tmp_path / "learning.csv").read_text() for name in task.actions)
+    if behavior == "follow_direction":
+        # This archive has the same widths as the old planar task. Only the
+        # versioned model may continue training or be judged as a 3D swimmer.
+        assert result["command_schema"] == train_marine.FOLLOW_COMMAND_SCHEMA
+        assert json.loads((tmp_path / "settings.json").read_text())["command_schema"] == result["command_schema"]
+        headers = (tmp_path / "episodes.monitor.csv").read_text().splitlines()[1].split(",")
+        assert {"target_elevation_deg", "target_vertical_speed_m_s", "peak_vertical_error_m"} <= set(headers)
+        source = tmp_path / "follow_direction.zip"
+        resumed = tmp_path / "resumed"
+        resumed.mkdir()
+        path = train_marine.train(resumed, 4, 43, source, task=task)
+        model = train_marine._load_policy(path.read_bytes(), task)
+        assert model.num_timesteps == 12
+        del model.marine_command_schema
+        legacy = tmp_path / "planar.zip"
+        model.save(legacy)
+        with pytest.raises(ValueError, match="3D follow_direction"):
+            train_marine._load_policy(legacy.read_bytes(), task)
+        with task.factory() as follow, pytest.raises(ValueError, match="3D follow_direction"):
+            train_marine._load_policy(legacy.read_bytes(), task, env=follow)
     for kind in ("policy", "zero"):
         for ms in (1, 4):
             row = result[kind]["pairs"][0][f"{ms}ms"]
@@ -92,6 +112,21 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
         fresh.mkdir()
         path = train_marine.train(fresh, 4, 43, source, task=target)
         assert train_marine._load_policy(path.read_bytes(), target).num_timesteps == 12
+
+        follow = train_marine.Task(species, "follow_direction")
+        with follow.factory() as swimmer:
+            policy = train_marine._load_policy(source.read_bytes(), follow, env=swimmer).policy
+            hold = train_marine._load_policy(source.read_bytes(), task).policy
+            for branch in ("policy_net", "value_net"):
+                name = f"mlp_extractor.{branch}.0"
+                weight = policy.get_submodule(name).weight
+                torch.testing.assert_close(weight[:, :-3], hold.get_submodule(name).weight[:, :-3])
+                assert not torch.count_nonzero(weight[:, -3:])
+                for moment in ("exp_avg", "exp_avg_sq"):
+                    assert not torch.count_nonzero(policy.optimizer.state[weight][moment][:, -3:])
+            # Activation of the new commands is a training operation only.
+            with pytest.raises(ValueError, match="Checkpoint"):
+                train_marine._load_policy(source.read_bytes(), follow)
 
 
 def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monkeypatch, capsys):

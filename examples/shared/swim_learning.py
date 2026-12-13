@@ -87,6 +87,8 @@ class SwimProgress(BaseCallback):
             self._publish(final=False)
         self.started = perf_counter()
         self.rewards: defaultdict[str, float] = defaultdict(float)
+        self.scored_decisions = 0
+        self.horizontal_error = self.vertical_error = self.velocity_error = 0.0
 
     def _on_step(self) -> bool:
         # Read the environment reward before SB3 bootstraps time-limit truncations.
@@ -94,6 +96,13 @@ class SwimProgress(BaseCallback):
             self.rewards["reward_mean"] += float(reward)
             for name, value in info["reward_terms"].items():
                 self.rewards[f"reward_{name}"] += float(value)
+            # A physics fault returns the last good sample again. Only completed, scored
+            # decisions contribute to the same velocity errors as the paired swim report.
+            if self.behavior == "follow_direction" and not info["physics_failure"] and info["scored"]:
+                self.scored_decisions += 1
+                self.horizontal_error += abs(info["horizontal_speed_m_s"] - info["target_horizontal_speed_m_s"])
+                self.vertical_error += abs(info["vertical_speed_m_s"] - info["target_vertical_speed_m_s"])
+                self.velocity_error += info["velocity_error_m_s"]
             if done:
                 self.episodes += 1
                 self.successes += int(info["is_success"])
@@ -117,6 +126,15 @@ class SwimProgress(BaseCallback):
             "mean_abs_action": float(np.abs(applied).mean()),
             "action_clip_fraction": float(clipped.mean()),
         }
+        if self.behavior == "follow_direction":
+            # Keep the CSV columns even when an entire rollout ended before scoring.
+            count = self.scored_decisions or math.nan
+            self.pending.update(
+                scored_decisions=self.scored_decisions,
+                horizontal_speed_mae_m_s=self.horizontal_error / count,
+                vertical_speed_mae_m_s=self.vertical_error / count,
+                mean_velocity_error_m_s=self.velocity_error / count,
+            )
         for i, name in enumerate(self.action_names):
             self.pending[f"{name}_raw_mean"] = float(raw[:, i].mean())
             self.pending[f"{name}_applied_mean"] = float(applied[:, i].mean())

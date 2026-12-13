@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared.swimming import BEHAVIORS, SPECIES, SwimmingEnv
+from examples.shared.swimming import BEHAVIORS, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 
 
 @pytest.mark.parametrize("species", SPECIES)
@@ -63,6 +63,8 @@ def test_follow_direction_reports_signed_offsets_and_rejects_unreachable_options
     for options in (
         {"target_heading_deg": 16},
         {"target_heading_deg": np.nan},
+        {"target_elevation_deg": -16},
+        {"target_elevation_deg": np.nan},
         {"target_speed_m_s": -1},
         {"target_speed_m_s": np.inf},
         {"target_speed_m_s": 0},
@@ -70,8 +72,9 @@ def test_follow_direction_reports_signed_offsets_and_rejects_unreachable_options
     ):
         with pytest.raises(ValueError):
             env.reset(options=options)
-    left, info = env.reset(seed=17, options={"target_heading_deg": 5, "target_speed_m_s": env.cruise})
-    right, other = env.reset(seed=17, options={"target_heading_deg": -5, "target_speed_m_s": env.cruise})
+    level = {"target_elevation_deg": 0, "target_speed_m_s": env.cruise}
+    left, info = env.reset(seed=17, options={**level, "target_heading_deg": 5})
+    right, other = env.reset(seed=17, options={**level, "target_heading_deg": -5})
     assert info["heading_error_deg"] == pytest.approx(5)
     assert other["heading_error_deg"] == pytest.approx(-5)
     np.testing.assert_array_equal(left[:-3], right[:-3])
@@ -83,6 +86,92 @@ def test_follow_direction_reports_signed_offsets_and_rejects_unreachable_options
     *_, info = env.step(np.zeros(4))
     assert info["scored"] and info["first_failure"] == "heading" and info["first_failure_s"] == 10
     assert not info["within_limits"] and not info["is_success"]
+
+
+@pytest.mark.parametrize("species", SPECIES)
+def test_follow_elevation_is_independent_of_heading_and_physics_step(species):
+    env = SwimmingEnv(species, "follow_direction")
+    fine = SwimmingEnv(species, "follow_direction", timestep_s=0.001)
+    signs = set()
+    for seed in (9001, 8006, 1, 2):
+        obs, start = env.reset(seed=seed)
+        other, paired = fine.reset(seed=seed)
+        np.testing.assert_array_equal(obs[-3:], other[-3:])
+        assert start["command_schema"] == FOLLOW_COMMAND_SCHEMA
+        assert start["target_elevation_deg"] == paired["target_elevation_deg"]
+        assert 5 <= abs(start["target_elevation_deg"]) <= 12
+        signs.add((np.sign(obs[-1]), np.sign(obs[-2])))
+        if seed in (9001, 8006):
+            assert np.sign(obs[-2]) == (1 if seed == 9001 else -1)
+    assert len(signs) == 4
+    opts = {"target_heading_deg": 0, "target_speed_m_s": env.cruise}
+    up, info = env.reset(seed=42, options={**opts, "target_elevation_deg": 10})
+    down, other = env.reset(seed=42, options={**opts, "target_elevation_deg": -10})
+    np.testing.assert_array_equal(up[:-2], down[:-2])
+    assert up[-1] == down[-1] == 0
+    assert up[-2] == -down[-2] == pytest.approx(np.sin(np.radians(10)))
+    assert up[-3] == pytest.approx(np.cos(np.radians(10)))
+    assert info["target_vertical_speed_m_s"] == -other["target_vertical_speed_m_s"]
+    assert info["target_horizontal_speed_m_s"] == pytest.approx(env.cruise * up[-3])
+    planar = SwimmingEnv(species, "locomote")
+    with pytest.raises(ValueError, match="locomote"):
+        planar.reset(options={"target_elevation_deg": 10})
+    assert planar.reset(seed=42, options=opts)[0][-2] == 0
+
+
+@pytest.mark.parametrize("species", SPECIES)
+@pytest.mark.parametrize("elevation", [-15, 15])
+def test_follow_grades_motion_relative_to_the_requested_ray(monkeypatch, species, elevation):
+    """Feed a known track through the actual observation, reward, termination and trace code."""
+    traces = []
+    env = SwimmingEnv(species, "follow_direction", on_episode=traces.append)
+    options = {"target_heading_deg": 0, "target_speed_m_s": env.cruise, "target_elevation_deg": elevation}
+    env.reset(seed=42, options=options)
+    heading = env._bearing()
+    horizontal = env.cruise * np.cos(np.radians(elevation))
+    vertical = env.cruise * np.sin(np.radians(elevation))
+    velocity = np.array([horizontal * np.cos(heading), horizontal * np.sin(heading), vertical])
+
+    def advance():
+        t = (env.steps + 1) * env.decision_dt
+        env.mantle.subtree_com[:] = env.origin + velocity * t
+        return None, t, {}
+
+    monkeypatch.setattr(env, "_advance", advance)
+    for _ in range(env.max_steps):
+        obs, _, terminated, truncated, info = env.step(np.zeros(4))
+        assert not terminated and info["within_limits"]
+        assert obs[-6] == pytest.approx(0)
+    assert truncated and info["is_success"] and traces[0]["passed"]
+    assert info["peak_vertical_m"] > 4 * env.depth
+    assert info["peak_vertical_error_m"] == pytest.approx(0)
+    assert info["speed_m_s"] == pytest.approx(env.cruise)
+    assert info["velocity_error_m_s"] == pytest.approx(0)
+    assert info["vertical_speed_m_s"] == pytest.approx(vertical)
+    assert info["reward_terms"]["depth"] == pytest.approx(0.23)
+    assert info["reward_terms"]["speed"] == pytest.approx(0.31)
+    for axis in ("x", "y", "vertical"):
+        assert info[f"{axis}_m"] == pytest.approx(info[f"target_{axis}_m"])
+
+    # A level swim can get the heading, forward speed and initial depth right
+    # but still fail a shallow climb. This failure persists after correction.
+    env.reset(seed=42, options={**options, "target_elevation_deg": 5})
+    velocity[:2] *= np.cos(np.radians(5)) / np.cos(np.radians(elevation))
+    velocity[2] = 0
+    for _ in range(100):
+        obs, _, terminated, truncated, info = env.step(np.zeros(4))
+    assert not terminated and not truncated
+    assert abs(info["vertical_error_m"]) < env.depth
+    assert obs[-6] == pytest.approx(info["vertical_error_m"])
+    assert info["first_failure"] == "vertical_speed" and info["first_failure_s"] == 10
+    assert info["reward_terms"]["speed"] < 0.31 and info["reward_terms"]["depth"] < 0.23
+    velocity[2] = info["target_vertical_speed_m_s"]
+    for _ in range(21):
+        *_, info = env.step(np.zeros(4))
+    assert info["within_limits"] and info["first_failure"] == "vertical_speed"
+    velocity[2] = -env.cruise
+    _, _, terminated, truncated, info = env.step(np.zeros(4))
+    assert terminated and not truncated and not info["is_success"]
 
 
 @pytest.mark.parametrize("species", SPECIES)

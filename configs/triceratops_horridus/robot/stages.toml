@@ -1,8 +1,6 @@
-# triceratops_horridus/robot stage manifest (mesozoic.stage-manifest/v2): the 60 cm robot on the main pipeline's own
-# hold and command-driven locomote stages (decisions D32, D53), nothing else: no recover stage (every chain ends at locomote) and
-# no course (decision D50).  The build's steering (its turning schedule, turning on the spot and its heading estimate)
-# and its heat costs stay in the build stack (D53).  Flat ground only (the build's D28).  Each stage file is named by
-# its stage, with no number (decision D-D33), and written whole: no `extends`.
+# The 60 cm robot continues from hold to locomote to follow_direction on flat ground.
+# Follow keeps the guided stride of locomote and adds the shared command schedule.
+# The hardware build's steering, heading estimate and heat costs remain separate.
 
 schema = "mesozoic.stage-manifest/v2"
 
@@ -19,4 +17,11 @@ config = "locomote.toml"
 legacy_number = 2
 warm_start_from = "hold"
 recipe = "locomote"
+deliverable = true
+
+[[stages]]
+id = "follow_direction"
+config = "follow_direction.toml"
+warm_start_from = "locomote"
+recipe = "follow"
 deliverable = true

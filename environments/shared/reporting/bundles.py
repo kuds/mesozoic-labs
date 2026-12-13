@@ -160,10 +160,11 @@ def save_result_bundle(
     ``warm_start_from`` ancestor is present with a passed gate — trained in
     this run or carried by an ``ancestors/<stage_id>/`` record of a node
     reused from another run.  The bundle status is target-aware (decision
-    D-A1): *target_deliverable* is the node the run aimed at — the manifest's
-    last deliverable by default (the behavior node for every committed
-    model, i.e. the historical terminal stage; the notebook passes its
-    BEHAVIOR's node) — and the status is ``complete`` iff the target is
+    D-A1). By default *target_deliverable* is the last advancing deliverable
+    (locomote), falling back to the last deliverable if none advance. The
+    notebook passes the target explicitly from the first save, so a run
+    aiming for follow_direction stays writable after locomote passes.
+    The status is ``complete`` iff the target is
     present and certified AND every present deliverable is certified,
     ``partial`` iff at least one deliverable is certified, ``failed``
     otherwise.  A public ``summary.json`` is written whenever at least one
@@ -259,10 +260,15 @@ def save_result_bundle(
         raise ResultBundleError("stage_results_list contains duplicate stages")
     if not keyed_results:
         raise ResultBundleError("stage_results_list must contain at least one stage")
-    if not stage_manifest.deliverables:
+    declared_deliverables = stage_manifest.deliverables
+    if not declared_deliverables:
         raise ResultBundleError(f"the {model_id} stage manifest declares no deliverable node to publish")
     if target_deliverable is None:
-        target_entry = stage_manifest.deliverables[-1]
+        # A new optional behavior must not change the target of an existing curriculum.
+        target_entry = next(
+            (entry for entry in reversed(declared_deliverables) if entry.legacy_number is not None),
+            declared_deliverables[-1],
+        )
     else:
         try:
             target_entry = stage_manifest.resolve(_stage_reference(target_deliverable))
@@ -502,7 +508,7 @@ def save_result_bundle(
         known_run_id = recorded_run_id if isinstance(recorded_run_id, str) else None
     normalized_replicates = _normalized_replicates(
         replicates,
-        deliverable_keys={entry.key for entry in stage_manifest.deliverables},
+        deliverable_keys={entry.key for entry in declared_deliverables},
         present_deliverable_keys={entry.key for entry, _ in keyed_results if entry.deliverable},
         seed=seed,
         own_run_id=known_run_id,

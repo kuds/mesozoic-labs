@@ -303,12 +303,12 @@ def test_off_it_moves_no_task_fingerprint_and_no_recorded_config(tmp_path, off_k
     explicit_off = {**off_kwargs, "stance_cop_band_weight": 0, "stance_cop_band_upper": 0.9}
     assert stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs=explicit_off) == base
     assert not set(OPTION_KEYS) & set(base["env"])
-    # Every stage that leaves it off keeps its committed fingerprint with the keys written out at off values.  The
-    # locomote stage pays it through its stand block (decision D-D62), which turns it on there.
+    # Every stage that leaves it off keeps its committed fingerprint with the keys written out at off values.
+    # Both live stages pay it through the stand block (decision D-D62).
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
         stand = stand_weights_of(env_kwargs.get("command_config"))
-        if entry.id == "locomote":
+        if entry.id in {"locomote", "follow_direction"}:
             assert stand["stance_cop_band_weight"] > 0.0 and env_kwargs.get("stance_cop_band_weight", 0.0) == 0.0
         if env_kwargs.get("stance_cop_band_weight", 0.0) == 0.0 and stand.get("stance_cop_band_weight", 0.0) == 0.0:
             written = {**env_kwargs, "stance_cop_band_weight": 0.0, "stance_cop_band_tolerance": 0.5}

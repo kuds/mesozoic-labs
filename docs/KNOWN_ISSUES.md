@@ -1551,13 +1551,12 @@ robustness, **LOW** = cosmetic / QoL.
   stay. `prepare_behavior_checkpoint` refuses a walker trained on live
   commands. **Update (2026-11-24, decision D-D62):** every committed walk now
   declares `[commands]`, so no recipe can start from a walker trained since;
-  the pilot `follow_direction` recipes are superseded by the planned follow
-  nodes, and the terrain recipes need a command-free walker on the current
+  the pilot `follow_direction` recipes have been superseded by the flat-ground
+  [follow stage](TRAIN_DIRECTION_AND_TERRAIN.md). The terrain recipes need a command-free walker on the current
   plant interface. No such walker exists: that interface is the revision of
   `configs/plant_versions.toml` note 24 (2026-11-23), in this same unreleased
   series, every committed walk declares `[commands]`, and
-  `--override commands.*` is refused, so no committed path produces one. Until a follow or terrain node
-  with a command exists, or a command-free locomote config is added (a
+  `--override commands.*` is refused, so no committed path produces one. Until a terrain node with a command exists or a command-free locomote config is added (a
   `locomote.toml` without `[commands]` and with a gate the in-training
   manager runs), the 63 terrain recipes have no parent a user can produce.
   The refusal is right: a command-trained walker under a command-free recipe

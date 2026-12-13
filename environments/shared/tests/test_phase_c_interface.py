@@ -702,13 +702,12 @@ def _fingerprint(**overrides):
     return compute_task_fingerprint(**kwargs)
 
 
-def test_committed_stages_carry_no_command_keys_and_no_command_section():
-    """(i): under the committed TOMLs every hold and recover env section is command-free; the locomote stage runs its
-    live command since decision D-D62, so its section keeps both keys and its payload a command section."""
+def test_only_live_stages_carry_command_keys_and_a_command_section():
+    """Both movement stages keep their live commands in the task fingerprint. Hold and recover stay command-free."""
     for model_id in model_ids():
         identity = current_plant_identity(model_id, verify_generated=False).to_dict()
         for stage_key, stage_config in load_all_stages(model_id).items():
-            live = stage_config["name"] == "locomote"
+            live = stage_config["name"] in {"locomote", "follow_direction"}
             payload = derive_stage_task_fingerprint(
                 model_id=model_id,
                 stage=stage_key,
@@ -827,13 +826,12 @@ _COMPSOGNATHUS_LONGIPES_PUSH_KEYS = (
     "perturbation_duration",
     "perturbation_direction",
 )
-#: Every committed command-free stage: a record written before PR-9 ran command_mode "none", and since decision
-#: D-D62 the locomote stage runs a live command, whose record holds its command config.
+#: A record written before PR-9 ran command_mode "none". Only hold and recover still do.
 _STAGES = [
     pytest.param(model_id, entry.id, id=f"{model_id.species}-{model_id.embodiment}-{entry.id}")
     for model_id in model_ids()
     for entry in load_stage_manifest(model_id).stages
-    if entry.id != "locomote"
+    if entry.id in {"hold", "recover"}
 ]
 
 

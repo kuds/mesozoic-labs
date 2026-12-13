@@ -23,11 +23,13 @@ Compsognathus and Triceratops each have anatomical and robot embodiments. The fu
 26 torque controls. Its 60 cm robot uses a separate twelve-servo model derived from the hardware design. The models are simplified for research; they are not
 validated anatomical reconstructions.
 
-The registered environments support behaviors such as hold (standing balance), recover (from pushes) and locomote.
+Registered models can hold a stance, locomote and follow changing directions. Some also recover from pushes.
 Each behavior is a separate policy, judged against its own pass/fail test and published on its own. A behavior that
 passes its test is certified, and later stages start from it, so a certified policy is reused, not trained again. The
 locomote stage follows a live heading-and-speed command and is judged by `command_tracking/v1`, whose bars are
 provisional (decision D-D62), so no locomote policy is certified until they are frozen.
+[Follow direction](docs/TRAIN_DIRECTION_AND_TERRAIN.md) continues locomote on flat ground with changing
+headings, speeds, stops and restarts. Its separate tracking thresholds are also provisional.
 
 The goals are locomotion controllers for these bodies, walking that follows a commanded direction and speed, and, in
 the long run, policies that run on real robots. All work so far is in simulation. Hardware transfer is future work,
@@ -73,7 +75,8 @@ continuous replay with measured foot contacts. Both the adult and the 60 cm robo
 Both cephalopods train as free swimmers. In the [SB3 notebook](notebooks/sb3_training.ipynb), run section 1
 and open section 2, **Configuration**. Set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante`,
 keep `EMBODIMENT` at `anatomical` and choose `hold`, `locomote`, `follow_direction` or `recover` for `BEHAVIOR`.
-Run the configuration cell, then the next two marine cells. Stop at the reports.
+For `follow_direction`, each episode requests a 3D swimming velocity with a horizontal bearing and an elevation
+for climbing or diving. Run the configuration cell, then the next two marine cells. Stop at the reports.
 These [experimental PPO runs](examples/shared/SWIMMING.md) produce checkpoints and reports outside the
 registered curriculum. They do not certify a policy.
 
@@ -148,6 +151,9 @@ budget and hyperparameters in its stage config. Stages run for millions of steps
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
     curriculum --algorithm ppo
 ```
+
+Append `--target follow` to continue from locomote into the planar `follow_direction` stage.
+In the notebook, select `BEHAVIOR = "follow_direction"` and use a certified locomote parent.
 
 Every registered model trains through this entry point. `--species` and `--embodiment` are required; for the robot, use
 `--species compsognathus_longipes --embodiment robot`. Running `python -m environments.shared.train` without them

@@ -253,14 +253,16 @@ class TestMainDispatch:
                 "fly",
                 "--target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'fly'; "
-                "recipe labels: ['hold', 'locomote'], deliverable ids: ['hold', 'locomote']",
+                "recipe labels: ['hold', 'locomote', 'follow'], "
+                "deliverable ids: ['hold', 'locomote', 'follow_direction']",
             ),
             (
                 VELOCIRAPTOR_MONGOLIENSIS,
                 "recover",
                 "--target 'recover' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'recover'; "
-                "recipe labels: ['hold', 'locomote'], deliverable ids: ['hold', 'locomote']",
+                "recipe labels: ['hold', 'locomote', 'follow'], "
+                "deliverable ids: ['hold', 'locomote', 'follow_direction']",
             ),
         ],
         ids=[

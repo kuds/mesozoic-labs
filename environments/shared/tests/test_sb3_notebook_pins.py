@@ -159,42 +159,6 @@ def _define_node_budget(namespace: dict) -> None:
     exec_top_level_def(_cell(INFRA_CELL_MARKER), "node_budget", namespace)
 
 
-#: The deliverable :func:`_deep_chain_configs` adds below the locomote stage, and its recipe label.
-DEEP_NODE = "follow_direction"
-DEEP_BEHAVIOR = "follow"
-
-
-def _deep_chain_configs(configs_root: Path, monkeypatch, model_id: ModelId) -> None:
-    """Serve a copy of *model_id*'s configs with one more deliverable, ``follow_direction`` (recipe ``follow``,
-    warm-started from locomote, its config a copy of ``locomote.toml``), from *configs_root*.
-
-    Since decision D-D59 removed the hunt nodes every committed chain ends at locomote, so no committed chain has a
-    non-root ancestor below its target; the cases that need one (a node between the root and the target) run on
-    this copy. Both readers of the configs root (the stage manifest and the stage config loader) are pointed at
-    it."""
-    import shutil
-
-    from environments.shared import config as config_module
-    from environments.shared import stage_manifest as stage_manifest_module
-
-    source = model_id.path(stage_manifest_module._CONFIGS_DIR)
-    target = model_id.path(configs_root)
-    shutil.copytree(source, target)
-    shutil.copyfile(target / "locomote.toml", target / f"{DEEP_NODE}.toml")
-    with open(target / "stages.toml", "a", encoding="utf-8") as handle:
-        handle.write(
-            f'\n[[stages]]\nid = "{DEEP_NODE}"\nconfig = "{DEEP_NODE}.toml"\nwarm_start_from = "locomote"\n'
-            f'recipe = "{DEEP_BEHAVIOR}"\ndeliverable = true\n'
-        )
-    monkeypatch.setattr(stage_manifest_module, "_CONFIGS_DIR", configs_root)
-    monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs_root)
-    assert [entry.id for entry in load_stage_manifest(model_id).chain_for(DEEP_NODE)] == [
-        "hold",
-        "locomote",
-        DEEP_NODE,
-    ]
-
-
 def _top_level_assigns(src: str) -> dict[str, ast.expr]:
     """``NAME = value`` statements at the top level of *src*, by name."""
     assigns: dict[str, ast.expr] = {}
@@ -2356,20 +2320,41 @@ class TestJudgeFirst:
             capsys.readouterr().out
         )
 
-    def test_executed_an_unjudged_ancestor_on_the_resolved_parent_is_judged(
-        self, tmp_path, tmp_path_factory, monkeypatch
-    ):
-        """A non-root trained here on the parent this session resolved (the trunk's hold) is judged; the trunk
-        still stands in for hold, which this run never trained. Run on a chain one node deeper than locomote
-        (:func:`_deep_chain_configs`), so locomote is an ancestor, not the target."""
-        _deep_chain_configs(
-            tmp_path_factory.mktemp("configs"), monkeypatch, ModelId("velociraptor_mongoliensis", "anatomical")
+    def test_follow_trains_from_the_reused_locomote_pair(self, tmp_path, monkeypatch):
+        namespace, asked, recorded, judged, trained = self._loop(
+            tmp_path, monkeypatch, behavior="follow", prepare=lambda run: None
         )
+        with pytest.raises(self.Trained):
+            exec(_cell(CHAIN_CELL_MARKER), namespace)
+        assert trained == ["follow_direction"] and not judged
+        assert recorded == ["hold", "locomote"]
+        assert asked[-1] == (self.RUN_ID, "follow_direction")
+        assert namespace["task_load_mode"] == "initialize_next_stage"
+        handoff = self._stage_dir(namespace["TRUNK_DIR"], "locomote") / "models"
+        assert namespace["load_path"] == str(handoff / "handoff")
+        assert namespace["vecnorm_path"] == str(handoff / "handoff_vecnorm.pkl")
+
+    def test_follow_reentry_judges_this_runs_final_pair_without_retraining(self, tmp_path, monkeypatch):
+        namespace, asked, recorded, judged, trained = self._loop(
+            tmp_path,
+            monkeypatch,
+            behavior="follow_direction",
+            prepare=lambda run: self._final_pair(run, "follow_direction", run_block=self._edge(self.TRUNK_SHA)),
+        )
+        with pytest.raises(self.Judged):
+            exec(_cell(CHAIN_CELL_MARKER), namespace)
+        assert recorded == ["hold", "locomote"] and not trained
+        assert asked[-1] == (self.RUN_ID, "follow_direction")
+        stage_dir = self._stage_dir(namespace["RUN_DIR"], "follow_direction")
+        assert judged == [stage_dir / "models" / "follow_direction_final"]
+
+    def test_executed_an_unjudged_ancestor_on_the_resolved_parent_is_judged(self, tmp_path, monkeypatch):
+        """The follow session reuses the trunk's hold and judges the locomote stage trained here."""
         finals: dict = {}
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior=DEEP_BEHAVIOR,
+            behavior="follow",
             prepare=lambda run: finals.update(
                 locomote=self._final_pair(run, "locomote", run_block=self._edge(self.TRUNK_SHA))
             ),
@@ -2381,20 +2366,17 @@ class TestJudgeFirst:
         assert asked == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold"), (self.RUN_ID, "locomote")]
 
     def test_executed_an_unjudged_ancestor_on_another_parent_is_refused_before_the_trunk_is_asked(
-        self, tmp_path, tmp_path_factory, monkeypatch
+        self, tmp_path, monkeypatch
     ):
         """Rule 4 before the trunk is skipped: JUDGE applies no chain check, so a node trained on another parent
         than the one resolved here is refused, with the remedy that works (a fresh RUN_ID), not judged; and the
         trunk's copy may not stand in for it either. Run on the deeper chain, as above."""
         from environments.shared.result_bundle import ResultBundleError
 
-        _deep_chain_configs(
-            tmp_path_factory.mktemp("configs"), monkeypatch, ModelId("velociraptor_mongoliensis", "anatomical")
-        )
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior=DEEP_BEHAVIOR,
+            behavior="follow",
             prepare=lambda run: self._final_pair(run, "locomote", run_block=self._edge("sha256:" + "c" * 64)),
         )
         with pytest.raises(ResultBundleError, match="does not chain onto the parent this session resolved") as excinfo:
@@ -3081,7 +3063,12 @@ class TestResumeCell:
 
     @pytest.mark.parametrize(
         ("behavior", "resume_stage", "reference"),
-        [("locomote", "locomote", 2), ("locomote", 2, 2), ("recover", "recover", "recover")],
+        [
+            ("locomote", "locomote", 2),
+            ("locomote", 2, 2),
+            ("recover", "recover", "recover"),
+            ("follow", "follow_direction", "follow_direction"),
+        ],
     )
     def test_the_resume_cell_takes_a_stage_number_or_id(self, tmp_path, capsys, behavior, resume_stage, reference):
         """Executed: ``RESUME_STAGE = "locomote"`` resumes the same node as ``2`` (it used to raise ``KeyError``),
@@ -3329,13 +3316,10 @@ class TestResumeCell:
         assert "BEHAVIOR" not in str(excinfo.value)
         assert "judges the resumed node before it consults any trunk" in str(excinfo.value)
 
-    def test_a_retrain_from_below_the_resumed_node_does_not_cover_it(self, tmp_path, tmp_path_factory, monkeypatch):
-        """Executed: RETRAIN_FROM covers the named node and its descendants only; resuming an ancestor of it
-        trains as usual. On a chain one node deeper than locomote (:func:`_deep_chain_configs`), since every
-        committed chain ends at locomote (decision D-D59)."""
+    def test_a_retrain_from_below_the_resumed_node_does_not_cover_it(self, tmp_path):
+        """Retraining follow_direction still lets an interrupted locomote parent resume."""
         model_id = ModelId("compsognathus_longipes", "robot")
-        _deep_chain_configs(tmp_path_factory.mktemp("configs"), monkeypatch, model_id)
-        [call] = self._run_resume_cell(tmp_path, model_id, DEEP_BEHAVIOR, "locomote", 2, retrain_from=DEEP_NODE)
+        [call] = self._run_resume_cell(tmp_path, model_id, "follow", "locomote", 2, retrain_from="follow_direction")
         assert call["stage"] == 2
 
     def test_a_broken_newest_periodic_pair_falls_back_to_the_next_intact_one(self, tmp_path, capsys):
@@ -3870,15 +3854,13 @@ class TestCommandSliceIdentity:
                 for node in ast.walk(function)
             )
 
-    def test_every_stance_and_recovery_is_command_mode_none_and_every_walk_live(self):
-        """The flag is per stage, set by the stage's config, not by the notebook: every hold and recover stage runs
-        command_mode "none", and every locomote stage the live walk command since decision D-D62."""
+    def test_only_locomote_and_follow_train_with_live_commands(self):
         from environments.shared.config import load_all_stages
 
         for model_id in MODELS_WITH_MANIFESTS:
             for reference, config in load_all_stages(model_id).items():
                 mode = config.get("env_kwargs", {}).get("command_mode", "none")
-                expected = "heading_and_speed" if config["name"] == "locomote" else "none"
+                expected = "heading_and_speed" if config["name"] in ("locomote", "follow_direction") else "none"
                 assert mode == expected, (model_id, reference)
 
 
@@ -4044,19 +4026,12 @@ def test_no_f_string_stage_n_in_any_code_cell():
         )
 
 
-class TestNotebookWithoutTheDirectionTerrainMode:
-    """The notebook-only PR-12 slice (decision D-D13) removed the direction/terrain mode.
-
-    The canonical halves of the deleted test_behavior_notebook.py live on here: the configuration
-    defaults, free-form stage ids, the dropdown's JSON annotations and the setup cell's ``REPO_REF``
-    safety. The pilots run from the command line only (``environments.shared.train_behaviors``)
-    until PR-11 gives them manifest nodes.
-    """
+class TestNotebookBehaviorSelection:
+    """Land behaviors use the stage manifest. The separate pilot runner has no notebook controls."""
 
     PILOT_BEHAVIORS = (
         "difficult_terrain",
         "follow_direction_difficult_terrain",
-        "follow_direction",
         "follow_direction_speed",
         "terrain_contact",
         "sloped_terrain",
@@ -4084,6 +4059,26 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         exec(_cell("EnvClass = SPECIES_CFG.env_class"), namespace)
         assert namespace["TARGET_NODE"].id == "hold"
         assert [node.id for node in namespace["CHAIN"]] == ["hold"]
+
+    @pytest.mark.parametrize("model_id", MODELS_WITH_MANIFESTS, ids=lambda m: f"{m.species}-{m.embodiment}")
+    @pytest.mark.parametrize("behavior", ["follow", "follow_direction"])
+    def test_land_follow_resolves_to_the_same_planar_stage_by_label_or_id(self, model_id, behavior):
+        from environments.shared.config import load_all_stages
+
+        config = _cell(CONFIG_CELL_MARKER)
+        config = config.replace('SPECIES = "velociraptor_mongoliensis"', f"SPECIES = {model_id.species!r}")
+        config = config.replace('EMBODIMENT = "anatomical"', f"EMBODIMENT = {model_id.embodiment!r}")
+        config = config.replace('BEHAVIOR = "hold"', f"BEHAVIOR = {behavior!r}", 1)
+        namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
+        exec(config, namespace)
+        exec(_cell(RESOLVE_CELL_MARKER), namespace)
+        assert namespace["MODEL_ID"] == model_id
+        assert [node.id for node in namespace["CHAIN"]] == ["hold", "locomote", "follow_direction"]
+        assert namespace["TARGET_NODE"].recipe == "follow"
+        follow = namespace["STAGE_CONFIGS"][namespace["TARGET_NODE"].reference]
+        assert follow["env_kwargs"]["command_mode"] == "heading_and_speed"
+        assert follow["curriculum_kwargs"]["gate_kind"] == "command_tracking/v1"
+        assert follow["curriculum_kwargs"]["profile"] == "follow"
 
     @pytest.mark.parametrize("model_id", MODELS_WITH_MANIFESTS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_every_model_defaults_to_the_stance_and_refuses_auto_and_hunt(self, model_id):
@@ -4166,14 +4161,8 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         config = _cell(CONFIG_CELL_MARKER)
         behavior_line = next(line for line in config.splitlines() if line.startswith("BEHAVIOR ="))
         options, trailing = json.JSONDecoder().raw_decode(behavior_line.split("# @param ", 1)[1])
-        # The three recipe labels (decisions D-D35, D-D38, D-D59 and D-D82): "recover" is the recover stage's label,
-        # "hold", the hold stage's id and label, is the hold stage alone on every model, and "hunt" left
-        # with the hunt nodes. "auto" left on 2026-11-28: one session trains one behavior.
-        # The menu also offers the swimmers' direction task. The land pilot remains CLI-only.
         assert options == ["hold", "recover", "locomote", "follow_direction"]
-        assert set(options) & set(self.PILOT_BEHAVIORS) == {"follow_direction"}
-        with pytest.raises(ValueError, match="locomote for commanded headings on land"):
-            exec(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "follow_direction"'), {})
+        assert not set(options) & set(self.PILOT_BEHAVIORS), "keep the legacy runner out of the curriculum"
         assert json.loads(behavior_line.split("# @param ", 1)[1][trailing:].strip()) == {"allow-input": True}
         for source in (_cell("REPO_REF ="), config):
             for line in source.splitlines():
@@ -4189,8 +4178,8 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         from environments.shared.config import load_all_stages
 
         sources = _all_cell_sources()
-        guide = sources[_cell_index(sources, "- `BEHAVIOR`: the deliverable")]
-        walk_help = guide.split('`"locomote"` is hold → locomote', 1)[1].split('`"hunt"`', 1)[0]
+        guide = sources[_cell_index(sources, "- Set `BEHAVIOR` to the recipe label")]
+        walk_help = guide.split('`"locomote"` is hold → locomote', 1)[1].split('`"follow_direction"`', 1)[0]
         for phrase in (
             "the command-driven locomote stage (decision D-D62)",
             "a forward cruise at 0.5-1 × the model's cruise speed on a heading within ±15° of the spawn's",
@@ -4530,7 +4519,7 @@ def test_the_notebook_round_trips_through_json_dump_indent_1(path):
 
 class TestOneBehaviorASession:
     """The maintainer's decisions of 2026-11-28: one session trains one behavior.  ``BEHAVIOR = "auto"`` left (pinned
-    in TestBehaviorKnob and TestNotebookWithoutTheDirectionTerrainMode); the chain loop trains only BEHAVIOR's
+    in TestBehaviorKnob and TestNotebookBehaviorSelection); the chain loop trains only BEHAVIOR's
     deliverable, besides a node RETRAIN_FROM covers and a QUICK_TEST pipeline check, and stops, releasing the
     runtime, before it writes anything for an ancestor it could not reuse; a reused ancestor whose recipe differs from
     this session's only in [ppo] critic_phase is a note, never a call to retrain it; the in-training evaluation runs

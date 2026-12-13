@@ -4,12 +4,14 @@ import csv
 import hashlib
 import json
 from collections import Counter
-from math import isclose
+from math import isclose, isfinite
 from pathlib import Path
 from statistics import fmean
 
 from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text
 from examples.nanaimoteuthis_haggarti.report_plot import _COLORS, _INK, _history, _save, plot_learning
+
+_SPATIAL_TARGETS = ("target_elevation_deg", "target_horizontal_speed_m_s", "target_vertical_speed_m_s")
 
 
 def _read(path: Path) -> dict:
@@ -31,6 +33,8 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
     miss = trace["first_failure_s"]
     if (
         any(trace[k] != identity[k] for k in ("species", "behavior", "seed", "timestep_s"))
+        or trace.get("command_schema") != identity.get("command_schema")
+        or trial.get("command_schema") != identity.get("command_schema")
         or trace["controller"] != identity["phase"]
         or any(trace[k] != trial[k] for k in ("is_success", "physics_failure", "first_failure", "first_failure_s"))
         or passed != trace["is_success"]
@@ -81,6 +85,33 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
         heading_mae_deg=fmean(abs(s["heading_error_deg"]) for s in scored) if target and scored else None,
         within_limits_fraction=fmean(s["within_limits"] for s in scored) if scored else None,
     )
+    if "command_schema" in identity:
+        # The two axes are independent commands. A correct horizontal turn can still miss a dive.
+        for key in ("target_speed_m_s", "target_heading_deg", *_SPATIAL_TARGETS):
+            value = trace.get(key)
+            if (
+                not isinstance(value, (int, float))
+                or not isfinite(value)
+                or trial.get(key) != value
+                or any(sample.get(key) != value for sample in samples)
+            ):
+                raise ValueError(f"Mismatched commands for {key} in {path}")
+        if any(sample.get("command_schema") != identity["command_schema"] for sample in samples):
+            raise ValueError(f"Mismatched command schema in {path}")
+        row.update(
+            **{key: trace[key] for key in _SPATIAL_TARGETS},
+            horizontal_speed_m_s=last["horizontal_speed_m_s"],
+            vertical_speed_m_s=last["vertical_speed_m_s"],
+            vertical_error_m=last["vertical_error_m"],
+            peak_vertical_error_m=trace["peak_vertical_error_m"],
+            vertical_mae_m=fmean(abs(s["vertical_error_m"]) for s in scored) if scored else None,
+            mean_velocity_error_m_s=fmean(s["velocity_error_m_s"] for s in scored) if scored else None,
+        )
+        for axis in ("horizontal", "vertical"):
+            key = f"{axis}_speed_m_s"
+            row[f"{axis}_speed_mae_m_s"] = (
+                fmean(abs(s[key] - trace[f"target_{key}"]) for s in scored) if scored else None
+            )
     row["return"] = trial.get("return")
     row.update({f"reward_{k}": v for k, v in trial.get("reward_totals", {}).items()})
     if n and trace["record_forces"]:
@@ -157,6 +188,29 @@ def _motion(path: Path, title: str, runs: list[dict]) -> None:
         "drift_m": "Horizontal displacement (m)",
         "lateral_speed_m_s": "Lateral speed (m/s)",
     }
+    targets = {"speed_m_s": speed, "heading_error_deg": 0.0}
+    if "command_schema" in runs[0]:
+        target += f" turn, {runs[0]['target_elevation_deg']:+.1f}° elevation"
+        metrics = {
+            "speed_m_s": "Speed along the 3D direction (m/s)",
+            "heading_error_deg": "Target minus actual heading (°)",
+            "horizontal_speed_m_s": "Speed along the horizontal bearing (m/s)",
+            "vertical_speed_m_s": "Vertical speed, positive upward (m/s)",
+            "x_m": "World X displacement (m)",
+            "y_m": "World Y displacement (m)",
+            "vertical_m": "Vertical displacement (m)",
+            "vertical_error_m": "Vertical displacement minus target (m)",
+            "tilt_deg": "Tilt (°)",
+            "lateral_speed_m_s": "Lateral speed (m/s)",
+        }
+        targets.update(
+            horizontal_speed_m_s=runs[0]["target_horizontal_speed_m_s"],
+            vertical_speed_m_s=runs[0]["target_vertical_speed_m_s"],
+            vertical_error_m=0.0,
+            lateral_speed_m_s=0.0,
+        )
+    # A policy may stop before the neutral control. Show the reference through the last recorded sample.
+    reference = max((r["samples"] for r in runs), key=len)
     if any("water_vertical_N" in r["samples"][-1] for r in runs):
         metrics.update(water_vertical_N="Upward water force (N)", water_forward_N=f"Water force along {axis} (N)")
     fig = Figure(figsize=(13, 1.5 * len(metrics)), layout="constrained")
@@ -170,8 +224,16 @@ def _motion(path: Path, title: str, runs: list[dict]) -> None:
         ax.set_title(label, fontsize=11, loc="left", color=_INK, weight="bold")
         ax.spines[:].set_visible(False)
         ax.grid(axis="y", lw=0.6, color="#dbe5eb")
-        if key in ("speed_m_s", "heading_error_deg"):
-            ax.axhline(speed if key == "speed_m_s" else 0, color=_INK, ls=":", linewidth=1)
+        if key in targets:
+            ax.axhline(targets[key], color=_INK, ls=":", linewidth=1.5, label="Target")
+        elif key in ("x_m", "y_m", "vertical_m") and "command_schema" in runs[0]:
+            ax.plot(
+                [s["time_s"] for s in reference],
+                [s[f"target_{key}"] for s in reference],
+                color=_INK,
+                ls=":",
+                lw=1.5,
+            )
         for idx, r in enumerate(runs):
             samples = r["samples"]
             name = "Policy" if idx < 2 else "Neutral"
@@ -226,6 +288,25 @@ def _markdown(title: str, history: list[dict], selected: dict | None, latest: li
         )
     if len(latest) > 28:
         lines += ["", "Only the first 28 trials are shown here."]
+    if "command_schema" in latest[0]:
+        lines += [
+            "",
+            "### Vertical tracking",
+            "",
+            "Speed above is measured along the 3D command. Positive vertical speed means ascent. "
+            "The last column shows the mean magnitude of the 3D velocity error over scored decisions.",
+            "",
+            "| Start | Step | Elevation | Target vertical speed | Vertical speed | Height error | Mean velocity error |",
+            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for e in latest[:28]:
+            error = e["mean_velocity_error_m_s"]
+            measured = f"{error:.4f} m/s" if error is not None else "—"
+            lines.append(
+                f"| {e['seed']} | {e['timestep_s'] * 1000:g} ms | {e['target_elevation_deg']:+.1f}° "
+                f"| {e['target_vertical_speed_m_s']:+.4f} m/s | {e['vertical_speed_m_s']:+.4f} m/s "
+                f"| {e['vertical_error_m']:+.3f} m | {measured} |"
+            )
     if any("water_vertical_N" in e for e in latest):
         lines += [
             "",
@@ -246,6 +327,8 @@ def _pair(meta: dict, trials: list[dict]) -> dict:
         disagreement=a["passed"] != b["passed"],
         earlier_time_s=min(e["duration_s"] if e["passed"] else e["first_failure_s"] for e in trials),
     )
+    if "command_schema" in meta:
+        pair.update({key: a[key] for key in _SPATIAL_TARGETS})
     for e in trials:
         ms = round(1000 * e["timestep_s"])
         for field in (
@@ -259,6 +342,9 @@ def _pair(meta: dict, trials: list[dict]) -> dict:
             "trace",
         ):
             pair[f"{field}_{ms}ms"] = e[field]
+        if "command_schema" in meta:
+            for field in ("horizontal_speed_m_s", "vertical_speed_m_s", "vertical_error_m", "mean_velocity_error_m_s"):
+                pair[f"{field}_{ms}ms"] = e[field]
     return pair
 
 
@@ -276,9 +362,20 @@ def build_report(root: Path) -> dict:
         raise ValueError("Expected distinct starts and checkpoint steps")
     task = {key: latest[key] for key in ("species", "behavior")}
     title = f"{task['species'].replace('_', ' ').capitalize()}   ·   {task['behavior'].replace('_', ' ').capitalize()}"
+    if "command_schema" in latest:
+        from .swimming import FOLLOW_COMMAND_SCHEMA
+
+        if task["behavior"] != "follow_direction" or latest["command_schema"] != FOLLOW_COMMAND_SCHEMA:
+            raise ValueError("Unsupported swimmer command schema")
+        task["command_schema"] = latest["command_schema"]
+        title += " (3D)"
+    elif task["behavior"] == "follow_direction":
+        title += " (legacy horizontal)"
     history, episodes, pairs, rows = [], [], [], []
     commands: dict[int, tuple] = {}
     for screen, directory in screens:
+        if screen.get("command_schema") != latest.get("command_schema"):
+            raise ValueError("Compare identical swimmer command schemas only")
         if any(screen[k] != v for k, v in task.items()) or sorted(screen["seeds"]) != seeds:
             raise ValueError("Compare identical swimmer tasks and starts only")
         if any(sorted(p["seed"] for p in screen[phase]["pairs"]) != seeds for phase in ("policy", "zero")):
@@ -296,6 +393,8 @@ def build_report(root: Path) -> dict:
                     identity = dict(**meta, timestep_s=ms / 1000)
                     e = _episode(trace, recorded[f"{ms}ms"], identity, path.relative_to(root))
                     command = (e["target_speed_m_s"], e["target_heading_deg"], e["push_vertical_N"], trace["max_steps"])
+                    if "command_schema" in task:
+                        command += tuple(e[k] for k in _SPATIAL_TARGETS)
                     if any(trace[k] != screen[k] for k in ("action_names", "record_forces")):
                         raise ValueError(f"Different actuator or measurement settings: {path}")
                     if commands.setdefault(seed, command) != command:

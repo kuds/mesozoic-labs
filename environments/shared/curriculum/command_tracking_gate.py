@@ -194,8 +194,8 @@ dwell is another protocol.
 
 Provisional values
 ------------------
-Every committed locomote stage declares the kind, under the walk profile, since
-decision D-D62; no committed stage declares the follow profile yet.
+Every model uses the walk profile for locomote (decision D-D62) and
+the follow profile for follow_direction.
 :data:`PROVISIONAL_WALK_THRESHOLDS` and
 :data:`PROVISIONAL_FOLLOW_THRESHOLDS` are the documented starting values,
 copied from ``configs/behavior_certification.toml``, and the gait clause's

@@ -4,11 +4,9 @@ sidebar_position: 0
 
 # Behavior Recipes
 
-Each registered land model trains a small set of named behaviors — hold and locomote, and
-recover on the models with a recover stage — and each one is its own
-policy: certified against its own gate, published on
-its own, and built by reusing the certified trunk beneath it and training
-only what is missing above it. This page owns that vocabulary and workflow;
+All registered land models train hold, locomote and follow direction. Some also
+train recovery. Each behavior has a policy and its own gate. Later behaviors can
+reuse certified checkpoints from earlier stages. This page owns that vocabulary and workflow;
 the [PPO](ppo.md), [SAC](sac.md) and [hyperparameter](hyperparameters.md)
 pages link here instead of re-explaining it. The SB3 notebook also supports [experimental open-water training](/docs/aquatic-models#train-the-preliminary-control-tasks)
 for both cephalopods.
@@ -25,10 +23,10 @@ already certified.
 |---|---|
 | **Node** | One stage TOML (`[env]`, `[curriculum]`, `[ppo]`, `[sac]` and a `gate_kind`); one training run with one checkpoint and one gate verdict. Today's "stage". |
 | **Edge** (`warm_start_from`) | The declared parent a node initialises from, under `initialize_next_stage`, with lineage recorded. |
-| **Trunk** | The shared certified chain every behavior builds on: hold → (recover) → locomote. |
-| **Leaf** | A node with no children, such as `locomote` on every model, or `recover` on the models that have it. |
+| **Trunk** | The shared chain from hold to locomote. Recovery branches off hold. |
+| **Leaf** | A node with no children, such as `follow_direction` on every model, or `recover` on the models that have it. |
 | **Deliverable** | A node whose certified checkpoint is a published policy (`deliverable = true`). |
-| **Recipe** | A deliverable plus its ancestor chain, *derived* from the edges; the per-entry `recipe` label groups nodes under a behavior name. "hold" = hold alone, on every model; "recover" = hold → recover where a recover node exists; "locomote" = hold → locomote. |
+| **Recipe** | A deliverable plus its ancestor chain, *derived* from the edges; the per-entry `recipe` label groups nodes under a behavior name. "hold" = hold alone, on every model; "recover" = hold → recover where a recover node exists; "locomote" = hold → locomote. "follow" = hold → locomote → follow_direction. |
 | **Certified** | A property of one checkpoint: the node's own gate passed *and* every ancestor's gate passed, with every piece of evidence hash-bound to the checkpoint it describes. |
 
 Decision D-D82 (2026-12-07) gave the behaviors and their nodes these role
@@ -43,19 +41,18 @@ Until decision D-D59 (2026-11-23) six models had a hunting leaf after the locomo
 the node `behavior` (historical stage 3), labelled `hunt`, whose task (strike,
 bite proxy, food reach, snap, target reach) came from its stage TOML. That
 node is removed (the prey it targeted left the scene with the policy-interface
-revision that followed under the same decision), so every chain now ends at the locomote node;
+revision that followed under the same decision).
 `"hunt"` is refused naming `"locomote"` wherever a label is taken, and the id
 `behavior` and legacy number 3 stay reserved, resolving to no stage.
 
-Direction-following and terrain traversal exist today as a separate pilot
-pipeline (see `docs/TRAIN_DIRECTION_AND_TERRAIN.md` in the repository) and
-are planned as manifest nodes under `locomote` — `follow_direction` and
-`follow_direction_difficult_terrain`, judged by the `follow` profile of the
-`command_tracking/v1` gate kind — so the leaf set on this page will grow;
-nothing on this page changes until then.
-Follow-direction, driven by a commanded heading and speed, is the path after
-the locomote node (decision D-D59). The machinery those nodes need exists since decision
-D-D60: a stage TOML may declare a `[commands]` table; every environment scores
+**Follow direction** continues the locomote checkpoint on flat ground. Every
+5–7 seconds the task can change speed, request a turn of up to 30° on the ground
+plane, or ask the animal to stop or restart. The 25-second episodes are judged
+with the `follow` profile of `command_tracking/v1`. It measures tracking,
+settling after command changes, gait and survival. The thresholds remain
+provisional. The pilot terrain recipes stay outside this chain.
+
+Since decision D-D60 a stage TOML may declare a `[commands]` table. Every environment scores
 a live command with a tracking reward and draws its schedule from a random
 stream of its own; and every stage holds the command inputs' normalization at
 identity, so a node that widens its parent's commands continues it exactly
@@ -87,13 +84,8 @@ panel. Its handoff is the pair the gate prefers
 hold and recover stages run no command, and their task and gate digests did not
 move. Because a locomote node warm-starts from a hold with its command inputs
 zeroed, the hold it starts from must be one trained on the current plant
-interface; and since a recipe of the pilot pipeline starts only from a
-command-free walker, the pilot `follow_direction` recipes are superseded by
-the follow nodes planned to continue the locomote node. No committed config trains a
-command-free walker on the current interface (every locomote node declares a
-`[commands]` table, and `--override commands.*` is refused), so until a
-follow or terrain node with a command exists, or a command-free locomote config
-is added, the terrain recipes have no parent a committed path produces.
+interface. The separate terrain pilots require a command-free walker and
+cannot load a current locomote checkpoint.
 
 During training, the locomote node's evaluation env is reseeded before every
 evaluation, so each evaluation rolls the same commands and the same number of
@@ -442,9 +434,9 @@ verifying.
 ## In the notebook
 
 After setup in `notebooks/sb3_training.ipynb`, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`
-in section 2. All land models use `locomote` to track heading and speed. The
-`follow_direction` option on this form applies to [swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks)
-only. Both swimmers use `anatomical` and finish at the marine reports.
+in section 2. Select `follow_direction` for changing planar commands on land or
+a 3D bearing and speed for [swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks).
+Both swimmers use `anatomical` and finish at the marine reports.
 
 For the land curriculum, the six settings below control the behavior and its run.
 
@@ -557,10 +549,11 @@ a node on the chosen behavior's chain.
 
 One session trains one behavior (the maintainer's decision of 2026-11-28).
 `BEHAVIOR` defaults to `"hold"`, and `"auto"`, which selected the model
-manifest's last deliverable (the locomote node on every model), is gone: the
+manifest's last deliverable, is gone. The
 configuration cell refuses it before anything is written. Train the hold in
 a session of its own, then locomote in a later session with `BEHAVIOR = "locomote"`
-and `TRUNK_FROM` naming the run that certified the hold. Recipe labels and
+and `TRUNK_FROM` naming the run that certified the hold. Then use
+`BEHAVIOR = "follow_direction"` with the certified locomote run. Recipe labels and
 stage IDs go through `MANIFEST.resolve_behavior(BEHAVIOR)`.
 The cell obtains the chain with `MANIFEST.chain_for(TARGET_NODE.id)`. One `# ===== BEHAVIOR CHAIN LOOP =====`
 cell then walks `CHAIN` root-first and, per node, reuses, judges or trains
@@ -710,27 +703,18 @@ D-D16).
 
 ## On the command line
 
-The `curriculum` command runs the model's advancing stages in manifest
-order; each node warm-starts from its declared parent's handoff checkpoint
-and VecNormalize sidecar, a node whose parent has no certified checkpoint
-stops the run, and every trained node writes `gate_verdict.json` from the
-in-training manager's verdict. `--target BEHAVIOR` names the behavior the
-run certifies — a recipe label or a deliverable's stage id
-(`locomote` is both), resolved as the notebook's `BEHAVIOR` knob resolves them, or
-a legacy number (`2`), resolved as `--stage` resolves it (the notebook takes
-no number) — and the run walks that target's chain and stops there, so
-`--target locomote` certifies a locomote-only run; the default is the last advancing
-stage, the whole ladder. The target is never reused from a trunk, whichever
-node it is. The chain must be the advancing ladder up to the target, because
-the command-line curriculum judges with the integer-keyed `CurriculumManager`,
-advanced once per node walked: `--target recover` on the T-Rex or
-Compsognathus, whose chain runs through the non-advancing recover node, is
-refused before any directory is written, and that chain is trained through the
-notebook (`BEHAVIOR = "recover"`), while `--target hold` is a hold-only run
-on every model; a chain that skips a ladder stage (an edge
-rewired past it) is refused the same way, since the manager would judge the
-node after the gap against the skipped stage's thresholds. `--retrain-from`
-must name a node on the target's chain.
+The `curriculum` command walks the chain in manifest order. Each node loads
+its passed parent's checkpoint and VecNormalize sidecar. A failed parent
+stops the run. Each trained node writes `gate_verdict.json`, using the
+post-training judge for command tracking.
+
+The default target is `locomote`. Use `--target hold` for hold alone, or
+`--target follow` (also `--target follow_direction`) to extend the numbered
+ladder by one stage. The command panel judges follow after training, outside
+the integer-keyed manager. The CLI still refuses skipped ladder stages and
+the independent `recover` branch. Train the latter in the notebook with
+`BEHAVIOR = "recover"`. The target is never reused from a trunk.
+`--retrain-from` must name a node on the target's chain.
 
 ```bash
 # Reuse an earlier run's certified hold; train locomote here

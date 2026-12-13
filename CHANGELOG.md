@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Follow direction on land and in water.** All nine registered models can
+  continue locomote with changing planar commands through the notebook or
+  `curriculum --target follow`. The two experimental swimmers now track
+  ascents and dives as well as turns. Their reports show 3D target and
+  measured motion. Start a new marine follow run from scratch or Hold
+  because older horizontal-only follow checkpoints use a different command.
+
 - **Marine training in the SB3 notebook.** Both *Keuppia levante* and
   *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
   Recover in open water. The same runner saves checkpoints, compares a policy

@@ -292,19 +292,24 @@ instead: `03_behavior/` or `04_behavior/` beside these (`stage3/` before
 
 A stage directory is `NN_<stage_id>/`, where `NN` is the node's position in
 the model's stage manifest (`configs/<species>/<embodiment>/stages.toml`,
-`stage_manifest.stage_dirname`), not its place in the chain. Every model's
-chain ends at the locomote stage (decision D-D59 removed the hunt nodes). The
-two-node models (Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus,
-and both Triceratops models) write `01_hold/` and `02_locomote/`. The
-three-node models (T. rex and both Compsognathus models) put `02_recover/`
-second, which only the `recover` chain walks, so their locomote chain writes
-`01_hold/` and `03_locomote/`. On every model the locomote stage follows a live
+`stage_manifest.stage_dirname`), not its place in the chain. Velociraptor,
+Brachiosaurus, Dibothrosuchus, Allosaurus and both Triceratops models write
+`01_hold/`, `02_locomote/` and, for the optional follow target, `03_follow_direction/`.
+T. rex and both Compsognathus models reserve `02_recover/` for the independent
+recover branch. Their follow chain writes `01_hold/`, `03_locomote/` and
+`04_follow_direction/`.
+
+On every model the locomote stage follows a live
 command (decision D-D62): each episode draws one heading-and-speed command
 at reset (`command_mode = "heading_and_speed"`, the stage's `[commands]` table), a
 forward cruise or, on about 15% of episodes, an exactly zero command to
 stand still. It is judged once, after training, by `command_tracking/v1`
 with the `walk` profile (decision D-D61) on the handoff its gated statistic
-chose, whose files the table below names. Readers find a stage under any
+chose, whose files the table below names. Follow changes the planar heading and speed
+during the episode, including stops and restarts. Its post-training judge runs
+`command_tracking/v1` with the `follow` profile on the chosen handoff.
+
+Readers find a stage under any
 name it was ever written under (`stage_manifest.stage_dir_candidates`)
 except one with a retired id (below).
 
@@ -341,11 +346,11 @@ and `hop_watch.json`, a sidecar here, as `ledger`, since training writes it.
 
 | Group | Files | Writer | Readers |
 |---|---|---|---|
-| Verdict | `gate_verdict.json` | `generate_stage_artifacts` (`reporting/stage_artifacts.py`); the CLI `curriculum` (`train_base.train_curriculum`), judged by its in-training manager or, on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage and on the locomote stage, by its post-training judge; `scripts/backfill_gate_verdict.py` | The reuse rule (`ancestors.find_certified_ancestor`); seed replication; the chain loop and the publish cell, whose bundle takes the node's result from it; the audit; the run index (`reports/`) |
+| Verdict | `gate_verdict.json` | `generate_stage_artifacts` (`reporting/stage_artifacts.py`); the CLI `curriculum` (`train_base.train_curriculum`), judged by its in-training manager or, on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage and on locomote and follow, by its post-training judge; `scripts/backfill_gate_verdict.py` | The reuse rule (`ancestors.find_certified_ancestor`); seed replication; the chain loop and the publish cell, whose bundle takes the node's result from it; the audit; the run index (`reports/`) |
 | Evidence | `evaluation_selected.csv`, `evaluation_final.csv` | `reporting.csv_output.save_evaluation_episodes`, from `stage_artifacts.evaluate_stage_checkpoints` (the notebook's evaluation of the selected and final checkpoints). Until decision D-D59 a hunt's `task_success/v1` stage also had `evaluation_selected.csv` written by `train_base`'s post-training panel and by `generate_stage_artifacts` before the verdict, both removed with the gate; the runs that trained a hunt keep the file | The bundle writer and the audit, by fixed path (`result_bundle/evidence.py`) |
 | Evidence (recover) | `gate_resolution.json`, `recovery_episodes_<controller>.csv`, `recovery_shoves_<controller>.csv` | `harnesses/freeze_recovery_gate.py` before training; `recovery_evaluation.write_recovery_evidence` after | `gate_resolution.json`: the recover gate (`curriculum/gate_resolver.py`) and the audit (`result_bundle/evidence.py`); the CSVs are read by people |
 | Certificate | `stance_gate_report.json`, `stance_gate_report.txt`, `stance_panel_selected.csv` (hold gates v1 and v2); `stance_heading_report.json`, `stance_heading_report.txt`, `stance_heading_panel_selected.csv` (`hold_quality_heading/v1`) | `generate_stage_artifacts`, before the verdict, and on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage the CLI `curriculum`'s post-training judge (`stage_artifacts._write_stance_gate_report`, `reporting/stance_report.py`, `curriculum/stance_heading_gate.py`) | The gate judge (`reporting.gates.evaluate_stage_gate`); `backfill_gate_verdict.py`; the audit, which re-derives a v2 or heading PASS from the panel CSV; the `.txt` files are read by people and by `reports/` |
-| Certificate (locomote) | `command_tracking_report.json`, `command_tracking_report.txt`, `command_tracking_panel_selected.csv` (`command_tracking/v1`, decision D-D61): the cruise and stand panel rolled on the chosen handoff | `generate_stage_artifacts`, before the verdict, and the CLI `curriculum`'s post-training judge (`stage_artifacts._write_command_tracking_report`, `reporting/command_tracking_report.py`) | The gate judge (`reporting.gates.evaluate_stage_gate`), which admits the report; `backfill_gate_verdict.py`; the bundle writer and the audit, which re-derive a PASS from the panel CSV (`result_bundle/evidence.py`); the `.txt` file is read by people and by `reports/` |
+| Certificate (locomote and follow) | `command_tracking_report.json`, `command_tracking_report.txt`, `command_tracking_panel_selected.csv` (`command_tracking/v1`, decision D-D61): the cruise and stand panel or the changing-command panel rolled on the chosen handoff | `generate_stage_artifacts`, before the verdict, and the CLI `curriculum`'s post-training judge (`stage_artifacts._write_command_tracking_report`, `reporting/command_tracking_report.py`) | The gate judge (`reporting.gates.evaluate_stage_gate`), which admits the report; `backfill_gate_verdict.py`; the bundle writer and the audit, which re-derive a PASS from the panel CSV (`result_bundle/evidence.py`); the `.txt` file is read by people and by `reports/` |
 | Handoff choice | `models/handoff_choice.json` (`mesozoic.handoff-choice/v1`): the pair the gated statistic chose on a selection panel from seed 2042, among `robust_best_model`, `best_model` and the final pair (a locomote stage, D-D61; a six-heading hold or a recover stage, D-D80, which roll two saves of one policy once and record a stage whose candidates are all one policy without a panel, `passed` and `key` null) | `stage_artifacts.ensure_handoff_choice` (`command_tracking_report.choose_command_handoff`, `handoff_choice.choose_stance_heading_handoff` or `choose_recovery_handoff`, then `checkpoints.write_handoff_choice`): at the end of training (`train_base.py`), and in `stage_artifacts.evaluate_stage_checkpoints` when the stage holds no valid choice under its current gate | `curriculum.checkpoints.select_handoff_checkpoint`, so every reader of the handoff (the replays, the judge, the next node, reuse, the publish cell, `widen_checkpoint.py`) follows the one choice; the stage's judge, which refuses a handoff that is not the choice |
 | Configs | `stage_config.json` | `config.save_stage_config` when training starts (a same-stage resume saves it again, keeping the first session's record); `widen_checkpoint.py` for a widened root | The bundle writer (the config hash) and the audit; the reuse rule; seed replication; the RESUME cell; the Drive summary's older-run reader; the training history; the run index (`reports/`) |
 | Fingerprints | `task_fingerprint.json`, `plant_identity.json` | `config.save_stage_config` | The reuse rule, and the ancestor record that copies them; the training history (the plant check) |
@@ -359,7 +364,7 @@ and `hop_watch.json`, a sidecar here, as `ledger`, since training writes it.
 | Retired | `k3_panel.csv`, `k3_panel.json` and the `k3_panel.prior_<stamp>.*` copies a resume set aside (the in-run K3 noise panel, decision D-D48, retired by the maintainer's decision of 2026-11-26); `stage_result.json` (the JAX stage writer, until decision D-D17); a hunt's whole stage directory (decision D-D59, above) | No writer now; the runs that ran them keep them, such as the three `stance6_r10LTSB` screens | Nothing reads them but the run index |
 | `models/` | `<label>_<steps>_steps.zip` and `<label>_vecnormalize_<steps>_steps.pkl` (periodic), `best_model`, `robust_best_model` and `<label>_final`, each `.zip` with its `_vecnorm.pkl`; on the locomote stage, the six-heading hold and the recover stage also `handoff_choice.json` (above) | Training (`train_base.py`; retention below) | The handoff selection (`curriculum.checkpoints.select_handoff_checkpoint`: the stage's recorded choice, else `robust_best_model`, then `best_model`); the next node; the RESUME cell; the bundle (the selected pair); the training history |
 | `tensorboard/` | TensorBoard event files | `tb_sync.py`, copied from local scratch during training | TensorBoard |
-| `figures/` | `training_curves.png`, `locomotion_health.png`, `behavioral_metrics.png`, `foot_contacts.png`, `stance_diagnostics.png`, `gate_progress.png`; on the locomote stage also `command_tracking.png` and `command_gate_progress.png` | `generate_stage_artifacts` (`visualization.py`; the locomote stage's two through `stage_artifacts.write_command_tracking_figures`, after the verdict, which the CLI `curriculum`'s post-training judge also calls) | Report only |
+| `figures/` | `training_curves.png`, `locomotion_health.png`, `behavioral_metrics.png`, `foot_contacts.png`, `stance_diagnostics.png`, `gate_progress.png`; on locomote and follow also `command_tracking.png` and `command_gate_progress.png` | `generate_stage_artifacts` (`visualization.py`; the command figures through `stage_artifacts.write_command_tracking_figures`, after the verdict, which the CLI `curriculum`'s post-training judge also calls) | Report only |
 | `figures/training_history/` | `01_outcomes.png` to `20_gait_ledger.png`, `training_history.html`, `training_history.json` | `generate_stage_artifacts` (`reporting/training_history.py`) | Report only |
 | `replays/` | `<species>_<embodiment>_<algo>_<label>_selected.mp4` and `_final.mp4`; on a hold or recover stage also a `_<view>.mp4` per camera view and a `_stance.csv` | `generate_stage_artifacts` (`evaluation.record_stage_video`) | `reporting.stage_layout.iter_replay_files` (the notebook's replay cell) |
 

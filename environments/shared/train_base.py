@@ -58,7 +58,7 @@ from .constants import (
 from .critic_phase import CHECKPOINT_ATTRIBUTE as CRITIC_PHASE_ATTRIBUTE
 from .critic_phase import CriticPhaseError, CriticPhaseSpec, pop_critic_phase, read_critic_phase
 from .curriculum.checkpoints import select_handoff_checkpoint as _select_handoff_checkpoint  # re-exported (docstring)
-from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
+from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, FOLLOW_PROFILE
 from .curriculum.gate_schema import (
     FLOOR_TRUTH_STANCE_GATE_KINDS,
     WARM_START_LOG_STD_KEY,
@@ -389,6 +389,10 @@ def initialize_ppo_action_bias(
     The noise scan uses the same initialization on its in-memory copy and records the increment.
     """
     if algorithm != "ppo" or (load_path and not _load_crosses_edge(task_load_mode, parent_id, load_path)):
+        return None
+    # Locomote already trained the live action mapping. Adding its startup
+    # offsets again would change the learned policy on entry to follow.
+    if load_path and parent_id == "locomote":
         return None
     initializer = getattr(env_class, "initial_action_bias", None)
     if initializer is None:
@@ -2336,6 +2340,12 @@ def _train_stage_body(
     if cruise_ramp is not None:
         callbacks.append(cruise_ramp)
         cruise_ramp.prime(train_env)
+    elif _load_crosses_edge(task_load_mode, parent_id, load_path):
+        # SB3 restores custom attributes from the parent. A child without
+        # a ramp must not publish the parent's progress as its own.
+        from .curriculum.cruise_ramp import MODEL_CRUISE_RAMP_ATTRIBUTE
+
+        vars(model).pop(MODEL_CRUISE_RAMP_ATTRIBUTE, None)
 
     callback_list = sb3["CallbackList"](callbacks)
     if before_learn is not None:
@@ -3416,28 +3426,12 @@ def _resolve_curriculum_target(
 ) -> "tuple[StageEntry, tuple[StageEntry, ...]]":
     """Resolve ``target`` (decision D-A24) to the node the run certifies and the chain it walks.
 
-    ``None`` is the last advancing stage and the walk is the WHOLE advancing
-    ladder — the walk before D-A24, bit for bit, and on every committed
-    manifest exactly that stage's chain.  It is not validated as a chain: a
-    ladder node whose declared parent is off the ladder stops the run with
-    the warning naming the ancestor, as it always has.  An explicit target
-    is a string — a recipe label or a deliverable's stage id
-    (``StageManifest.resolve_behavior``, the notebook's ``BEHAVIOR``
-    vocabulary) — or an int, a legacy number (``StageManifest.resolve``, the
-    ``--stage`` vocabulary); its walk is ``chain_for(target)``, root first,
-    and every node on it must be advancing AND the chain must be a prefix
-    of the advancing ladder (``advancing[:len(chain)]``): the command-line
-    curriculum judges with the integer-keyed ``CurriculumManager`` (decision
-    D-A7), advanced once per node walked, so a chain through a non-advancing
-    node (``"recover"`` on T-Rex and Compsognathus runs through recover) or
-    one that skips a ladder node (a manifest whose ``behavior`` edge points
-    at ``hold``, leaving ``locomote`` out — the loader pins legacy
-    numbers to ids, not the edges between them) would have the manager
-    judge a node against another stage's thresholds; both are refused
-    naming the offending node(s) and the notebook's ``BEHAVIOR`` knob, which
-    walks any chain.  Raises ``ValueError`` before any directory is
-    written; *flag* is how the message names the knob (the CLI passes
-    ``"--target"``).
+    The default walks the numbered ladder. Explicit targets accept a recipe,
+    deliverable id or legacy number. The chain must be a prefix of that
+    ladder because CurriculumManager judges stages by position. Follow
+    may extend the complete ladder by one unnumbered terminal node. Its
+    command panel judges it after training, outside the integer manager.
+    Reject gaps and other unnumbered nodes before writing a run directory.
     """
     from .stage_manifest import StageManifestError
 
@@ -3450,6 +3444,8 @@ def _resolve_curriculum_target(
     except StageManifestError as exc:
         raise ValueError(f"{flag} {target!r} does not name a behavior of {manifest.model_id}: {exc}") from exc
     chain = manifest.chain_for(entry.id)
+    if entry.id == "follow_direction" and entry.warm_start_from == "locomote" and chain[:-1] == advancing:
+        return entry, chain
     non_advancing = [node.id for node in chain if node not in advancing]
     if non_advancing:
         behavior = target if isinstance(target, str) else entry.id
@@ -3504,7 +3500,7 @@ def _resolve_retrain_from(
             f"{flag} {retrain_from!r} is not a stage of {manifest.model_id}: {exc}. "
             f"It must name one of the advancing stages: {advancing_ids}"
         ) from exc
-    if entry not in advancing:
+    if entry not in advancing and entry not in chain:
         raise ValueError(
             f"{flag} {retrain_from!r} names the non-advancing stage {entry.id!r}; "
             f"the curriculum trains only the advancing stages, so it must be one of {advancing_ids}"
@@ -3549,34 +3545,17 @@ def train_curriculum(
     recorded.  A node whose declared parent has no certified checkpoint —
     the parent failed its gate, or is a non-advancing node the in-training
     manager cannot judge — stops the curriculum with a warning naming the
-    ancestor; nothing is ever trained from scratch silently.  Stages the
-    manifest marks non-advancing (no legacy number — recover) are still
-    skipped with an explicit log line in Phase A (the manager is
-    integer-keyed; decision D-A7); run one on its own with
-    ``train --stage <id>``.
+    ancestor. The independent recover node remains available via the
+    notebook or ``train --stage recover``.
 
     ``target`` (``--target``; decision D-A24) names the behavior the run
     exists to certify: a recipe label (``"locomote"``), a deliverable's stage id
     (``"locomote"``) or a legacy number (``2``), resolved once through
     :func:`_resolve_curriculum_target` before any directory is written.  The
-    walk is the target's chain — ``manifest.chain_for(target)``, root first
-    — and every node on it must be advancing and the chain a prefix of the
-    advancing ladder, so a chain through a non-advancing node (``"recover"``
-    on T-Rex runs through recover) or one that skips a ladder node is a
-    ``ValueError`` naming the notebook's ``BEHAVIOR`` knob.  ``None`` is the
-    last advancing stage and walks the WHOLE advancing ladder — the walk
-    before D-A24, bit for bit, and on every committed manifest exactly that
-    stage's chain — without chain validation, so a ladder node whose
-    declared parent is off the ladder still stops the run with the warning
-    naming the ancestor.  Advancing nodes off an explicit target's chain
-    (those after a locomote-only target) are skipped with a log line, as
-    non-advancing ones are.  The ``CurriculumManager`` stays
-    integer-keyed over the FULL advancing ladder (``total_stages`` is its
-    length) and is advanced once per node that passed or was reused, so it
-    sits at each node's legacy number while the node is judged; it is never
-    advanced past the target, whose pass leaves it mid-ladder for a
-    locomote-only run (``is_final_stage`` False, one more ``advance()`` legal,
-    a second one a ``RuntimeError`` — pinned).
+    walk is the target's chain, root first. With no target the curriculum
+    still ends at locomote. An explicit ``follow`` or ``follow_direction``
+    continues the certified locomote parent into the unnumbered follow
+    stage. Only the numbered stages use the in-training manager.
 
     ``trunk_from`` names an earlier run directory — or is the literal
     ``"auto"`` (:data:`~environments.shared.ancestors.AUTO_TRUNK`, decision
@@ -3675,8 +3654,14 @@ def train_curriculum(
     # D-A24 / D-A19: the target and the retrain-from node resolve once,
     # before any directory exists, so a typo is refused before the run has
     # a footprint.  ``chain`` is the walk: the target's ancestors root-first
-    # then the target, every one of them advancing.
+    # then the target.
     target_entry, chain = _resolve_curriculum_target(manifest, target)
+    if target_entry not in advancing:
+        gate = stage_configs[target_entry.reference]["curriculum_kwargs"]
+        if gate.get("gate_kind") != COMMAND_TRACKING_GATE_KIND or gate.get("profile") != FOLLOW_PROFILE:
+            raise ValueError(
+                "follow_direction requires the command_tracking/v1 follow profile for post-training evaluation"
+            )
     retrain_entry = None
     if retrain_from is not None:
         retrain_entry = _resolve_retrain_from(manifest, retrain_from, chain)
@@ -3771,6 +3756,9 @@ def train_curriculum(
                 target_entry.id,
                 " -> ".join(node.id for node in chain),
             )
+            continue
+        if entry not in chain and entry.id == "follow_direction":
+            logger.info("Skipping optional follow_direction stage. Select it with --target follow.")
             continue
         if entry not in chain:
             gate_kind = stage_configs.get(entry.reference, {}).get("curriculum_kwargs", {}).get("gate_kind")
@@ -4032,7 +4020,10 @@ def train_curriculum(
             # Called by the body with its eval_env and EvalCallback, after the
             # entropy decay and before the shaping: this node's arguments are
             # evaluated there, where the inline body evaluated them.
-            stage_callback=lambda eval_env, eval_callback: CurriculumCallback(
+            # An unnumbered follow stage is judged solely by its command panel.
+            stage_callback=None
+            if entry not in advancing
+            else lambda eval_env, eval_callback: CurriculumCallback(
                 curriculum_manager=manager,
                 eval_env=eval_env,
                 eval_freq=eval_freq,
@@ -4085,7 +4076,7 @@ def train_curriculum(
             # would read as one to every later --trunk-from.  Absence never
             # reads as a pass, so the node stays exactly what it is — unjudged
             # until it is resumed or re-judged.
-            passed = bool(curriculum_cb.ready_to_advance) and not interrupted
+            passed = curriculum_cb is not None and bool(curriculum_cb.ready_to_advance) and not interrupted
             verdict_failures = [] if passed else ["stage budget exhausted without meeting advancement thresholds"]
             verdict_judged_by = CURRICULUM_MANAGER_JUDGED_BY
             verdict_stage_result: "dict[str, Any] | None" = None
