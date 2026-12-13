@@ -7,8 +7,8 @@ longer exists, when a model's stage directory or its locomote stage's gate and
 command is missing from the stage-level section, when the page names the hunt
 nodes that decision D-D59 removed as anything but what older runs hold, when the
 run-state table drifts from ``reporting.run_index.RUN_STATES`` (or the index's
-``unreadable`` group goes unnamed), when the role table drifts from
-``run_index.ROLES``, or when a link to or from the page no longer resolves.
+``unreadable`` group goes unnamed), or when the role table drifts from
+``run_index.ROLES``. The living-docs link check covers links to and from this page.
 """
 
 from __future__ import annotations
@@ -157,53 +157,6 @@ def test_the_role_table_follows_the_run_index() -> None:
     roles = [role for cell in re.findall(r"^\| ([^|]+) \|", table, re.M) for role in re.findall(r"`([a-z_]+)`", cell)]
     assert sorted(roles) == sorted([*run_index.ROLES, run_index.UNCLASSIFIED])
     assert {role for _, _, role in run_index.ARTIFACT_ROLES} == set(run_index.ROLES)
-
-
-def _markdown_anchors(path: Path) -> "set[str]":
-    """The fragments a Markdown file serves: its ``<a id>`` anchors and GitHub's heading slugs."""
-    anchors: set[str] = set()
-    slugs: dict[str, int] = {}
-    fenced = False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-        if fenced:
-            continue
-        anchors.update(re.findall(r'<a id="([^"]+)"', line))
-        heading = re.match(r"#{1,6} +(.+?) *$", line)
-        if heading:
-            slug = re.sub(r"[^\w\- ]", "", heading.group(1).replace("`", "").lower()).replace(" ", "-")
-            anchors.add(f"{slug}-{slugs[slug]}" if slug in slugs else slug)
-            slugs[slug] = slugs.get(slug, 0) + 1
-    return anchors
-
-
-def test_links_from_and_to_the_page_resolve() -> None:
-    """Every relative link on the page, and every link to it from the READMEs and docs/, reaches its target."""
-    link = re.compile(r"\]\(([^)\s]+)\)")
-    outbound = [(PAGE, target) for target in link.findall(_text())]
-    sources = [
-        REPOSITORY_ROOT / "README.md",
-        REPOSITORY_ROOT / "CONTRIBUTING.md",
-        REPOSITORY_ROOT / "results" / "README.md",
-        *sorted((REPOSITORY_ROOT / "docs").glob("*.md")),
-    ]
-    inbound = [
-        (source, target)
-        for source in sources
-        if source != PAGE
-        for target in link.findall(source.read_text(encoding="utf-8"))
-        if "DRIVE_LAYOUT.md" in target and not target.startswith(("http://", "https://"))
-    ]
-    assert outbound and inbound
-    for source, target in outbound + inbound:
-        if target.startswith(("http://", "https://")):
-            continue
-        path, _, fragment = target.partition("#")
-        resolved = (source.parent / path).resolve() if path else source
-        assert resolved.exists(), f"{source.name}: {target}"
-        if fragment and resolved.suffix == ".md":
-            assert fragment in _markdown_anchors(resolved), f"{source.name}: {target}"
 
 
 @pytest.mark.parametrize(

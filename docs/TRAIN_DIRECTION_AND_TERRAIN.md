@@ -91,9 +91,10 @@ one training run.
 
 Each filename ends in `.toml`; for example,
 [`configs/compsognathus_longipes/anatomical/behaviors/follow_direction_difficult_terrain.toml`](../configs/compsognathus_longipes/anatomical/behaviors/follow_direction_difficult_terrain.toml).
-None of these names is a notebook `BEHAVIOR` value: the notebook's `hold`,
-`recover`, `locomote` and stage-ID selections are the canonical curriculum only, until
-PR-11 adds the direction and terrain nodes to the models' stage manifests.
+The notebook selects the current curriculum. In particular,
+`BEHAVIOR = "follow_direction"` trains the [flat-ground stage](#follow-direction-on-flat-ground)
+for land models. The older recipe with the same name runs only through
+`train_behaviors`. The notebook has no terrain selection.
 
 ## Model-specific recipe settings
 
@@ -200,15 +201,14 @@ locomote stage trains on a live command, so a recipe starts only from a command-
 walker on the current plant interface, and no committed path produces one:
 that interface is this unreleased series' own (`configs/plant_versions.toml`
 note 24), every committed locomote stage declares `[commands]`, and
-`--override commands.*` is refused. Until a follow or terrain node with a
-command exists, or a command-free locomote config is added (a `locomote.toml`
-without `[commands]`, under a gate the in-training manager runs), the terrain
-recipes have no parent a user can produce. The refusal is right: a
-command-trained walker under a command-free recipe sees a zero command, on
-which its locomote stage was trained to stand still. The `follow_direction` pilots are
-superseded by the follow nodes planned to continue the locomote stage
-([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) section 4.6). The
-normalization file is a plain SB3 `VecNormalize`. A bundle trained before
+`--override commands.*` is refused. The current `follow_direction` stage retains
+the command inputs learned in `locomote`, so it also cannot supply a command-free
+parent for the terrain pilots. A walker trained on live commands would interpret
+the pilot's zero command as a request to stand still. See the
+[original design](BEHAVIOR_RECIPES_PLAN.md#46-follow-direction) for the earlier
+assumptions about the parent policy.
+
+The normalization file is a plain SB3 `VecNormalize`. A bundle trained before
 consolidation PR-8 neither resumes nor adapts: `--resume` and `--adapt`
 refuse it, and its normalization file, which names
 the deleted `BehaviorVecNormalize` class, is refused wherever a behavior
@@ -227,11 +227,10 @@ another task.
 
 ## Follow directions on difficult terrain
 
-A practical sequence is locomote → `follow_direction` →
+The historical pilot sequence was a command-free walker → `follow_direction` →
 `follow_direction_speed` → `terrain_contact` → `difficult_terrain` →
-`follow_direction_difficult_terrain`. Check performance at each step; this
-sequence is a training recommendation, not an automatic promotion rule. Use the
-individual template presets when diagnosing a particular kind of ground.
+`follow_direction_difficult_terrain`. The examples below assume a compatible
+pilot checkpoint. Current curriculum checkpoints are ineligible.
 
 Start terrain work with `terrain_contact`. Even a zero-height heightfield changes
 foot contacts compared with the original plane. Every terrain recipe sets its

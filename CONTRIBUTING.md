@@ -83,6 +83,23 @@ Expand the mypy override in `pyproject.toml` as each package passes both jobs.
 The hooks exclude model assets, behavior recipes, plant manifests, `plant_versions.toml`
 and recovery calibrations because even whitespace edits can change their digests.
 
+### Moving Python APIs
+
+Use documented public imports in new code. For example, use
+`environments.shared.result_bundle.sha256_file` for portable file hashes.
+For helpers with a compatibility alias in `train_base`, use the owning module
+in new code and tests. Patch `policy_loading._ensure_sb3` where the trainer
+looks it up. Existing callers can still import it through `train_base`.
+
+When moving an exported name, keep its old import path working and test
+that both names resolve to the same object. Check scripts, notebooks,
+documented examples and serialized checkpoints before retiring the alias.
+An old checkpoint can still import a class by its original module name even
+when a repository search finds no callers. Document the replacement and
+migration in the changelog. Remove the alias only after supported callers
+have migrated and older supported checkpoints still load, or as part of an
+announced compatibility break.
+
 ## Running Tests
 
 ```bash

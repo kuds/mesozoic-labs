@@ -1518,8 +1518,8 @@ robustness, **LOW** = cosmetic / QoL.
   PR-3..PR-15, released 2026-09-20 in the notebook-first order of D-D13; its
   status table says which of them have landed (the certified library, the
   `[pilot]` dialect, the notebook mode switch with its knobs and
-  `behavior_notebook.py` are gone). Until PR-11 adds the follow and terrain
-  manifest nodes, the pilots run from the command line only
+  `behavior_notebook.py` are gone). The current flat-ground Follow stage
+  runs in the curriculum. The earlier pilots run from the command line only
   (`python -m environments.shared.train_behaviors`, D-D13), with
   [TRAIN_DIRECTION_AND_TERRAIN.md](TRAIN_DIRECTION_AND_TERRAIN.md) as the
   operator guide and an explicit `--checkpoint` / `--vecnormalize` pair in

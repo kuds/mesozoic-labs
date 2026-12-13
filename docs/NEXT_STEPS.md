@@ -1,6 +1,9 @@
 # Next steps and program state (2026-10-05)
 
-**Status**: living reference — updated 2026-10-05. Landing status is not kept here (section 1).
+**December 13, 2026 update.** The [flat-ground Follow stage](TRAIN_DIRECTION_AND_TERRAIN.md#follow-direction-on-flat-ground)
+is available for all registered land models. The dated notes below record earlier
+plans and runs. The [catalog](SPECIES_CATALOG.md) lists current stages, gates and
+published results. The legacy terrain pilots still require a command-free parent.
 
 Read this first when starting a new session on the behavior-recipes program: what
 is certified on Drive, which training sessions to run next, what the consolidation
