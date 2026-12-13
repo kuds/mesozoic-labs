@@ -40,6 +40,35 @@ Before that decision, `stand` ran both stages there. The hold recipe
 was called `stand` until D-D38 and `stance` until D-D82. Both retired
 labels now produce an error directing the user to `hold`.
 
+## Reading the hold results in the SB3 notebook
+
+The [training notebook](../notebooks/sb3_training.ipynb) shows the following
+checks for land models. Use section 3 to see the thresholds and seed counts
+for the configuration you loaded.
+
+| Section | What to look for |
+|---|---|
+| 3. Configuration | Candidate selection compares distinct checkpoints on resets 2042–2081. Certification evaluates the selected pair on resets 3042–3081. |
+| 4. Zero-action preflight | This checks the home controls at 0°. Mean foot loads and worst support, coverage and drift describe completed episodes after settling. If no episode finishes, the measurements are unavailable. A model may need active control to stand. |
+| 6. Training | Read the recorded verdict, the number of clean seeds across all headings and the one-sided 95% lower confidence bound. The heading table and failure counts help locate the problem. One episode can fail multiple criteria. |
+| 8. Diagnostic evaluation | These 30 extra episodes describe the certified checkpoint. They leave its verdict unchanged. |
+
+For example, if four distinct seeds each fail at one heading, only 36 of
+40 seeds are clean across the grid. The lower confidence bound is 0.7856,
+below the current 0.80 requirement, even if every individual heading passes.
+The 240 trials share reset seeds, so the certificate counts each seed once.
+
+Section 6 also shows the latest available [robot drive loads](#robot-drive-loads)
+from `progress.json`. Evaluation and training rollout measurements can come
+from different steps. Warnings are advisory. A missing measurement gives no
+information about saturation.
+
+To reuse a hold, keep the selected checkpoint, matching VecNormalize file,
+gate verdict and individual heading trials together. Backfill can only use
+evidence already recorded under the applicable gate. A completed bundle
+remains immutable. For a new training attempt, choose a fresh explicit
+`RUN_ID`.
+
 ## Shared replay layout
 
 Hold and recover stages use the same replay outputs for every model.

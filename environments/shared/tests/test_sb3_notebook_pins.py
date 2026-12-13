@@ -2667,6 +2667,18 @@ class TestPublication:
             "chain_results() is NODE_RESULTS in manifest order"
         )
 
+    def test_stage_diagnostics_follow_the_shared_judge_before_disconnect(self):
+        src, loop = _chain_loop()
+        reused = _call(_reuse_if(src, loop), "print_stage_diagnostics")
+        assert ast.unparse(reused.args[0]) == "ancestor.stage_dir"
+        (trained,) = [call for call in _calls(loop, "print_stage_diagnostics") if call is not reused]
+        assert [ast.unparse(arg) for arg in trained.args] == ["stage_dir", "results"]
+        assert _call(loop, "generate_stage_artifacts").lineno < trained.lineno < _call(loop, "save_run_bundle").lineno
+        manual = ast.parse(_cell(MANUAL_CELL_MARKER))
+        display = _call(manual, "print_stage_diagnostics")
+        assert _call(manual, "generate_stage_artifacts").lineno < display.lineno
+        assert [ast.unparse(arg) for arg in display.args] == ["_manual_dir", "_manual_results"]
+
     def test_gate_failure_writes_the_bundle_then_halts(self):
         src, loop = _chain_loop()
         gate_if = _the_if(
@@ -3895,6 +3907,28 @@ class TestDeliverableAwareCells:
         assert len(hits) == 1, "expected exactly one evaluate(model_path=...) cell"
         return hits[0]
 
+    def test_extra_evaluation_labels_its_episode_count_as_diagnostic(self, capsys):
+        from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
+
+        node = load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).by_id("hold")
+        calls = []
+        exec(
+            self._evaluation_cell()[0],
+            {
+                "TARGET_NODE": node,
+                "NODE_HANDOFF": {node.id: {"model": "selected"}},
+                "BEHAVIOR": "hold",
+                "ALGORITHM": "ppo",
+                "SPECIES_CFG": None,
+                "STAGE_CONFIGS": {},
+                "evaluate": lambda **kwargs: calls.append(kwargs),
+            },
+        )
+        (call,) = calls
+        assert call["n_episodes"] == EVALUATION_PANEL_EPISODES
+        output = capsys.readouterr().out
+        assert "Diagnostic evaluation" in output and f"{call['n_episodes']} episodes" in output
+
     def test_evaluation_targets_the_behaviors_deliverable(self):
         src, call = self._evaluation_cell()
         assert _keyword_source(src, call, "stage") == "TARGET_NODE.reference"
@@ -4663,6 +4697,7 @@ class TestOneBehaviorASession:
             stage_id="hold",
             run_id=trunk.name,
             stage_dir=stance_dir,
+            verdict={"stage_result": {"gate_kind": "hold_quality_heading/v1", "publication_gate_passed": True}},
             source_run_dir=trunk,
             handoff_name="robust_best_model",
             model_stem=str(stance_dir / "models" / "robust_best_model"),
@@ -4687,6 +4722,7 @@ class TestOneBehaviorASession:
             trained[0]["task_load_mode"] == "initialize_next_stage" and trained[0]["load_path"] == ancestor.model_stem
         )
         out = capsys.readouterr().out
+        assert "Hold certification — Velociraptor mongoliensis (Anatomical) — PASS" in out
         # The hold stage was certified with the critic phase, which CRITIC_PHASE = False does not give it here: a
         # note, not the warning that sends the reader to RETRAIN_FROM (which would train it again in this session).
         assert f"Note: certified 'hold' from run {trunk.name} was trained with another [ppo] critic_phase" in out

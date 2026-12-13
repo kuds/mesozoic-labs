@@ -53,6 +53,7 @@ from __future__ import annotations
 import logging
 import math
 import textwrap
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -2488,6 +2489,106 @@ def heading_zero_panel(report: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _hold_number(value: Any, spec: str = "g") -> str:
+    number = _finite_number(value)
+    return "n/a" if number is None else format(number, spec)
+
+
+def _heading_table(headings: list[dict[str, Any]], *, compact: bool = False) -> list[str]:
+    """One row per recorded heading, shared by the long report and the notebook."""
+    show_statue = not compact and any((heading.get("statue") or {}).get("reference") for heading in headings)
+    statue_columns = f" {'statue fh':>10} {'statue reward':>14}" if show_statue else ""
+    header = f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9}{statue_columns}  v2"
+    if compact:
+        header = f"  {'yaw (°)':>8} {'clean':>7} {'LCB95':>7} {'full run':>8} {'reward':>9}  result"
+    lines = [header]
+    for heading in headings:
+        cell = heading.get("result") or {}
+        row = (
+            f"  {_hold_number(heading.get('yaw_deg'), '+g'):>8} "
+            f"{_hold_number(cell.get('n_clean')):>3}/{_hold_number(cell.get('n_episodes')):<3} "
+            f"{_hold_number(cell.get('clean_lcb'), '.4f'):>7} {_hold_number(cell.get('full_horizon_fraction'), '.4f'):>8} "
+            f"{_hold_number((heading.get('metrics') or {}).get('reward_mean'), '.1f'):>9}"
+        )
+        if show_statue:
+            statue = (heading.get("statue") or {}).get("reference") or {}
+            statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
+            row += f" {statue_fh:>10} {_hold_number(statue.get('mean_reward'), '.1f'):>14}"
+        passed = cell.get("passed")
+        status = "PASS" if passed is True else "FAIL" if passed is False else "n/a"
+        lines.append(f"{row}  {status}")
+    return lines
+
+
+def render_hold_extremes(rows: list[dict[str, Any]], *, thresholds: Mapping[str, Any] | None = None) -> str:
+    """Worst post-settle measurements across policy episodes, with recorded limits when supplied."""
+    from .hold_requirements import format_hold_metric, hold_metric_label
+
+    lines = []
+    for key, metric, direction in EPISODE_CRITERIA:
+        if key not in {
+            "min_all_feet_support",
+            "min_foot_load_share",
+            "min_support_geom_coverage",
+            "max_window_displacement_m",
+        }:
+            continue
+        if thresholds is not None and key not in thresholds:
+            continue
+        values = _finite_values(rows, metric)
+        prefix, reduce, comparison = ("Lowest", min, "≥") if direction == "min" else ("Maximum", max, "≤")
+        label = f"{prefix} {hold_metric_label(key)}"
+        value = format_hold_metric(key, reduce(values)) if values else "n/a"
+        line = f"  {label:<28} {value:>10}"
+        limit = _finite_number((thresholds or {}).get(key))
+        if limit is not None:
+            line += f"   required {comparison} {format_hold_metric(key, limit)}"
+        if 0 < len(values) < len(rows):
+            line += f"   ({len(values)}/{len(rows)} measured)"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def render_hold_summary(report: Mapping[str, Any]) -> str:
+    """Summarize a saved heading report without scoring it or treating pooled turns as independent seeds."""
+    result = report.get("result") or {}
+    thresholds = report.get("thresholds") or {}
+    headings = report.get("headings") or []
+    cells = [heading.get("result") or {} for heading in headings]
+    grid = report.get("heading_grid_deg") or []
+    complete = grid and len(grid) == len(cells) and all(isinstance(cell.get("passed"), bool) for cell in cells)
+    passed = f"{sum(cell['passed'] for cell in cells)}/{len(grid)}" if complete else "n/a"
+    lines = [
+        f"Clean seeds at every heading  {_hold_number(result.get('n_clean_seeds'))}/{_hold_number(result.get('n_seeds'))}"
+        f"    Headings passed  {passed}",
+        f"One-sided 95% lower bound  {_hold_number(result.get('clean_seed_lcb'), '.4f')}"
+        f"    Required  ≥ {_hold_number(thresholds.get('min_clean_stance_lcb'), '.4f')}",
+    ]
+    if headings:
+        lines += _heading_table(headings, compact=True)
+    rows = [row for heading in headings for row in heading.get("episode_evidence") or ()]
+    if extremes := render_hold_extremes(rows, thresholds=thresholds):
+        lines += ["Worst post-settle measurements across headings", extremes]
+    counts: Counter[str] = Counter()
+    for cell in cells:
+        counts.update(
+            {key: n for key, n in (cell.get("criterion_failures") or {}).items() if isinstance(n, int) and n > 0}
+        )
+    if counts:
+        lines.append("Episode failures by criterion (an episode can fail multiple criteria)")
+        lines += textwrap.wrap(
+            ", ".join(f"{key} × {n}" for key, n in counts.most_common()),
+            width=100,
+            initial_indent="  ",
+            subsequent_indent="  ",
+        )
+    failures = report.get("failures") or []
+    lines += [f"  - {failure}" for failure in failures[:3]]
+    if len(failures) > 3:
+        lines.append(f"  {len(failures) - 3} more failures in {STANCE_HEADING_REPORT_TXT}")
+    return "\n".join(lines)
+
+
 def render_stance_heading_report(report: dict[str, Any]) -> str:
     """The text form of a heading certificate: the grouped bound, a row per heading, the seeds that failed, the 0 deg cell.
 
@@ -2527,25 +2628,7 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
             f"episodes clean, pooled         {pooled.get('n_clean'):4d} / {pooled.get('n_episodes')}   LCB95 "
             f"{_fmt(pooled.get('clean_lcb'), '.4f')}   (NOT the statistic: the turns of a seed are not independent)"
         )
-    show_statue = any((heading.get("statue") or {}).get("reference") for heading in headings)
-    statue_columns = f" {'statue fh':>10} {'statue reward':>14}" if show_statue else ""
-    lines += [
-        "",
-        "Full v2 decision at each heading",
-        f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9}{statue_columns}  v2",
-    ]
-    for heading in headings:
-        cell = heading.get("result") or {}
-        row = (
-            f"  {float(heading['yaw_deg']):>+8g} {cell.get('n_clean', 0):>3d}/{cell.get('n_episodes', 0):<3d} "
-            f"{_fmt(cell.get('clean_lcb'), '7.4f')} {_fmt(cell.get('full_horizon_fraction'), '8.4f')} "
-            f"{_fmt((heading.get('metrics') or {}).get('reward_mean'), '9.1f')}"
-        )
-        if show_statue:
-            statue = (heading.get("statue") or {}).get("reference") or {}
-            statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
-            row += f" {statue_fh:>10} {_fmt(statue.get('mean_reward'), '14.1f')}"
-        lines.append(f"{row}  {'PASS' if cell.get('passed') else 'FAIL'}")
+    lines += ["", "Full v2 decision at each heading", *_heading_table(headings)]
     failing = result.get("seed_failures") or []
     if failing:
         lines += ["", f"seeds not clean at every heading ({len(failing)}; first {min(len(failing), 10)} shown):"]
