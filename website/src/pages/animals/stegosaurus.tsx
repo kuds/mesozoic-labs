@@ -36,7 +36,7 @@ export default function StegosaurusPage() {
             <a href={study + '#measured-balance-and-walking'}>Gait measurements</a>
           </div>
           <div className={pageStyles.walk}>
-            <StudyRecording recording={{
+            <StudyRecording descriptionId="walk-description" recording={{
               src: walk,
               poster: posterFor(walk),
               label: 'Stegosaurus walking on level ground with a timeline of foot contact',
@@ -44,7 +44,7 @@ export default function StegosaurusPage() {
               source: repository + '/website/static' + walk,
             }} />
             <div>
-              <p>Watch the right hindfoot touch down, followed by the right forefoot. The left pair repeats the sequence. In the steady part of the simulation, three or four feet carried weight at every sample.</p>
+              <p id="walk-description">Watch the right hindfoot touch down, followed by the right forefoot. The left pair repeats the sequence. In the steady part of the simulation, three or four feet carried weight at every sample.</p>
               <dl className={pageStyles.measurements}>
                 <div><dt>Walking speed</dt><dd>0.25 m/s</dd></div>
                 <div><dt>Stride length</dt><dd>0.46 m</dd></div>

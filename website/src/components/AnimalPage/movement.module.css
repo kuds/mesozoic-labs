@@ -22,6 +22,7 @@
 
 .study a {
   display: inline-block;
+  min-height: 24px;
   color: var(--museum-green);
   font-size: .875rem;
   margin-top: .625rem;
