@@ -23,7 +23,7 @@ SETUP = "setup(repo_root, in_colab=IN_COLAB)"
 CONFIRM = "session.configure_form("
 OPEN = "session.open_run()"
 TRAIN = "session.run_stage(stage)"
-REPORT = "session.evaluate()"
+REPORT = "session.evaluate(n_episodes=EVAL_EPISODES)"
 FINISH = "session.finish()"
 
 
@@ -75,14 +75,30 @@ def _resolved(driver, stages=("hold",)):
         SimpleNamespace(id=name, reference=i, warm_start_from=stages[i - 1] if i else None)
         for i, name in enumerate(stages)
     )
-    driver.stage_configs = {i: {"curriculum_kwargs": {"timesteps": 1234}} for i in range(len(stages))}
+    driver.evaluation_seed = driver.config.seed + 3000
+    driver.trunk_dir = None
+    driver.stage_configs = {
+        i: {
+            "curriculum_kwargs": {"timesteps": 1234},
+            "env_kwargs": {},
+            "ppo_kwargs": {"n_steps": 128},
+            "sac_kwargs": {},
+        }
+        for i in range(len(stages))
+    }
     driver.node_handoff = {}
     driver.node_results = {}
 
 
 def _trained(driver, chain):
     (stage,) = chain
-    driver.node_handoff[stage.id] = {"model": stage.id, "reused": False}
+    driver.node_handoff[stage.id] = {
+        "model": stage.id,
+        "reused": False,
+        "decision": "train",
+        "run_id": None,
+        "vecnorm": "stats.pkl",
+    }
     driver.node_results[stage.id] = {"reward": 12.0}
 
 
@@ -97,7 +113,7 @@ def notebook(tmp_path, monkeypatch):
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
     monkeypatch.setattr(marine_training, "preflight", lambda *args, **kwargs: None)
     monkeypatch.setattr(marine_training, "baseline", lambda *args, **kwargs: None)
-    monkeypatch.setattr(marine_training, "run_swimming", lambda *args: calls.append(args))
+    monkeypatch.setattr(marine_training, "run_swimming", lambda *args, **kwargs: calls.append(args))
     return dict(repo_root=tmp_path, IN_COLAB=True, REPO_REF="main"), calls
 
 
@@ -265,7 +281,7 @@ def test_failed_rerun_invalidates_the_previous_report(notebook, monkeypatch):
     session = _select(ns, SPECIES=SPECIES[0])
     _run(ns, OPEN, REPORT)
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise RuntimeError("trainer failed")
 
     monkeypatch.setattr(marine_training, "run_swimming", fail)
@@ -296,7 +312,7 @@ def test_switching_to_robot_curriculum_keeps_earlier_local_results(notebook, mon
     monkeypatch.setattr(Curriculum, "resolve", _resolved)
     monkeypatch.setattr(Curriculum, "train_chain", _trained)
     for step in ("preflight", "baseline", "prepare_trainer", "prepare_plots", "evaluate_target", "plots", "replays"):
-        monkeypatch.setattr(Curriculum, step, lambda driver: ())
+        monkeypatch.setattr(Curriculum, step, lambda driver, *args: ())
     monkeypatch.setattr(Curriculum, "verify_bundle", lambda driver: calls.append("robot report"))
     session = _select(ns, SPECIES="triceratops_horridus", EMBODIMENT="robot")
     assert session.run_dir is None
@@ -566,7 +582,7 @@ def test_stage_loop_keeps_real_order_and_does_not_finish_after_a_partial_run(not
             assert driver.node_handoff["hold"]["model"] == "hold"
             raise RuntimeError("stage evaluation failed")
         _trained(driver, chain)
-        driver.node_handoff["hold"]["reused"] = True
+        driver.node_handoff["hold"].update(reused=True, decision="reuse", run_id="previous")
 
     monkeypatch.setattr(Curriculum, "train_chain", execute)
     session = _select(ns, BEHAVIOR="locomote")
@@ -576,7 +592,16 @@ def test_stage_loop_keeps_real_order_and_does_not_finish_after_a_partial_run(not
         ("hold", None, 1234),
         ("locomote", "hold", 1234),
     ]
-    assert ns["STAGE_RESULTS"] == {"hold": {"checkpoint": "hold.zip", "reused": True, "metrics": {"reward": 12.0}}}
+    assert ns["STAGE_RESULTS"] == {
+        "hold": {
+            "checkpoint": "hold.zip",
+            "reused": True,
+            "metrics": {"reward": 12.0},
+            "decision": "reuse",
+            "source_run": "previous",
+            "normalization": "stats.pkl",
+        }
+    }
     assert session.run_dir is None
     with pytest.raises(RuntimeError, match="preceding sections"):
         _run(ns, TRAIN)
@@ -635,3 +660,84 @@ def test_selective_report_cells_run_without_training_or_reopening_a_policy(noteb
     assert len(ns["plots"]) == 2 and len(ns["replays"]) == 3
     assert ns["rollout"] == [] and ns["STAGE_RESULTS"] == {}
     assert calls == ["learning.png", "policy-1.png", "policy-3.png"]
+
+
+def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, monkeypatch, capsys):
+    ns, _ = notebook
+
+    def train(root, output, args, *, on_progress):
+        output.mkdir(parents=True)
+        assert callable(on_progress)
+        for steps in (0, 1, 256, 512):
+            on_progress(
+                dict(
+                    state="training" if steps < 512 else "complete",
+                    steps=steps,
+                    target=512,
+                    unit="decisions",
+                    reward_mean=0.25,
+                    steps_per_second=150.0,
+                )
+            )
+        (output / "progress.json").write_text(
+            json.dumps({"selected": {"checkpoint": "best.zip"}, "total_decisions": 512})
+        )
+
+    monkeypatch.setattr(marine_training, "run_swimming", train)
+    _select(ns, SPECIES=SPECIES[0], USE_GOOGLE_DRIVE=False)
+    _run(ns, OPEN)
+    assert ns["RECIPES"]["hold"]["rollout_steps"] == 512
+    assert [event["steps"] for event in ns["PROGRESS"]] == [0, 1, 256, 512]
+    assert {event["stage"] for event in ns["PROGRESS"]} == {"hold"}
+    assert ns["LAST_UPDATE"]["hold"]["state"] == "complete"
+    assert ns["STAGE_RESULTS"]["hold"]["decision"] == "train"
+    assert ns["STAGE_RESULTS"]["hold"]["checkpoint"] == "best.zip"
+    assert ns["STAGE_METRICS"]["hold"]["total_decisions"] == 512
+    out = capsys.readouterr().out
+    assert "256 / 512 decisions" in out and " 1 / 512 decisions" not in out
+
+
+def test_existing_directories_are_only_candidates_and_evaluation_is_configurable(notebook, monkeypatch):
+    from notebooks.curriculum import Curriculum
+
+    ns, calls = notebook
+    current = ns["repo_root"] / "experiment"
+    earlier = ns["repo_root"] / "source"
+    for run in (current, earlier):
+        for name in ("01_hold", "02_locomote"):
+            (run / name / "models").mkdir(parents=True)
+
+    def resolve(driver):
+        _resolved(driver, ("hold", "locomote"))
+        for node in driver.chain:
+            node.reference = node.id
+        driver.stage_configs = {node.id: driver.stage_configs[i] for i, node in enumerate(driver.chain)}
+        driver.trunk_dir = earlier
+
+    def run_chain(driver, chain):
+        _trained(driver, chain)
+        if chain[0].id == "hold":
+            driver.node_handoff["hold"].update(decision="reuse", reused=True, run_id="source")
+        else:
+            driver.node_handoff["locomote"].update(decision="judge")
+
+    def evaluate(driver, episodes):
+        calls.append(episodes)
+        return {"source": "live", "metrics": {"mean_total_reward": 2.5}, "n_episodes": episodes, "checkpoint": "x.zip"}
+
+    monkeypatch.setattr(Curriculum, "open_run", lambda driver: setattr(driver, "run_dir", current))
+    monkeypatch.setattr(Curriculum, "resolve", resolve)
+    monkeypatch.setattr(Curriculum, "train_chain", run_chain)
+    monkeypatch.setattr(Curriculum, "evaluate_target", evaluate)
+    for method in ("preflight", "baseline", "prepare_trainer", "prepare_plots", "plots", "replays", "verify_bundle"):
+        monkeypatch.setattr(Curriculum, method, lambda driver: ())
+    _select(ns, BEHAVIOR="locomote", USE_GOOGLE_DRIVE=False, AUTO_DISCONNECT=False)
+    _run(ns, OPEN, REPORT, EVAL_EPISODES=4)
+    assert ns["CHECKPOINT_SOURCES"] == {
+        "hold": {"current": current / "01_hold", "prerequisite": earlier / "01_hold"},
+        "locomote": {"current": current / "02_locomote"},
+    }
+    assert ns["STAGE_RESULTS"]["hold"]["source_run"] == "source"
+    assert ns["STAGE_RESULTS"]["locomote"]["decision"] == "judge"
+    assert calls == [4] and ns["EVALUATION"]["metrics"]["mean_total_reward"] == 2.5
+    assert not ns["PROGRESS"]

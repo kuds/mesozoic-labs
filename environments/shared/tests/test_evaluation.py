@@ -663,7 +663,7 @@ class TestEvaluateFunction:
             patch("environments.shared.policy_loading._ensure_sb3", return_value=mock_sb3),
             patch("environments.shared.plant_contract.current_plant_identity", return_value=identity),
         ):
-            evaluate(
+            result = evaluate(
                 species_cfg=mock_species_cfg,
                 stage_configs=stage_configs,
                 model_path="/tmp/stage1_model.zip",
@@ -674,6 +674,9 @@ class TestEvaluateFunction:
             )
 
         mock_vec_env.close.assert_called_once()
+        assert result["mean_total_reward"] == 2.0
+        assert result["n_episodes"] == 2
+        assert result["termination_counts"] == {"truncated": 1, "fallen": 1}
 
     def test_untagged_model_fails_closed_and_closes_environment(self):
         mock_sb3 = {

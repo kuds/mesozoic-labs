@@ -53,24 +53,53 @@ preparation cells before starting another task.
 
 ### Inspect a run from Python
 
-The working cells show the code that runs after the settings forms. You can
-inspect the following values in a new cell with `AUTO_DISCONNECT` off.
+Turn off `AUTO_DISCONNECT` to keep the working values available after a run.
+Choose `MODE = "preflight"` to inspect a new experiment before training.
 
-- Section 3 sets `RUN_DIR` when the directory is available. `PLAN` lists the
-  selected stages in order. Each entry has an ID, parent, budget, unit and gate.
-  The budget applies if training is needed. Reusing a checkpoint costs no training steps.
-- Section 4 keeps the archive checks in `CHECKS` and the neutral control measurements
-  in `BASELINE`. Set `PROBE_STEPS = 10` in the rollout cell to try ten steps in
-  a separate environment. Edit the action in the loop to test another input.
-  Inspect `rollout[-1]["info"]` for the last step or `[r["reward"] for r in rollout]`
-  for all rewards. The probe stops when an episode ends.
-- Section 6 records `STAGE_RESULTS` as the loop progresses. For example,
-  `STAGE_RESULTS[PLAN[-1].id]["metrics"]` shows the target stage's recorded metrics
-  after training. Use `["checkpoint"]` for its selected policy path.
-- Section 8 leaves `plots` and `replays` available. To see the labels, run
-  `[item.label for item in plots]`. Set `PLOT_FILTER` or `REPLAY_FILTER` to
-  part of a label, or call `.show()` on an individual item. `REPLAY_LIMIT = 1`
-  shows the first matching trial.
+| Section | What to inspect |
+| --- | --- |
+| 3. Plan | `PLAN` lists the target and any prerequisites in order. `RUN_DIR` is set when available. `CHECKPOINT_SOURCES` lists existing stage directories. The trainer still has to verify each candidate. |
+| 4. Settings | `RECIPES` shows the optimizer, parallelism, full rollout size and budget. `ENV_SETTINGS` and `EVAL_SETTINGS` give the environment options, evaluation schedule and seeds. `CHECKS` and `BASELINE` hold the preflight results. |
+| 5. Resume | `RESUMED` identifies the intact periodic checkpoint, matching normalization file and remaining steps when a stage continued in place. |
+| 6. Training | `STAGE_RESULTS` records the actual decision and selected checkpoint. `STAGE_METRICS` contains each stage’s measurements. A reused prerequisite can keep its metrics in the earlier run. |
+| 8. Report | `EVALUATION` identifies the policy, metrics and whether the evaluation was live or recorded. `plots` and `replays` contain individually selectable items. |
+
+For example, after section 4, inspect the target's settings with
+
+```python
+target = PLAN[-1].id
+print(RECIPES[target]["hyperparameters"])
+print(ENV_SETTINGS[target])
+print(EVAL_SETTINGS[target])
+```
+
+These dictionaries are snapshots. Change the forms in section 2 and rerun
+the preparation cells to change the experiment. A stage that reuses an earlier
+policy keeps its original recipe. When continuing from an archive the notebook
+reads numeric settings from the checkpoint without executing serialized schedules.
+
+**Try a control input.** In the rollout cell, set `PROBE_STEPS = 10`. Leave
+`CONTROL_INDEX = None` to try neutral controls. To try the first control, set
+`CONTROL_INDEX = 0` and choose an in-range `CONTROL_VALUE`. Each probe creates
+and closes its own environment and stops when the episode ends. Inspect
+`rollout[-1]["info"]` for the last transition. Edit `PROBE_METRICS` to compare
+measurements without running the probe again.
+
+**Follow the run.** The `on_progress` function in section 4 receives updates
+during training. It keeps 500 recent snapshots in `PROGRESS` and the last one
+for each stage in `LAST_UPDATE`. `PRINT_EVERY_PERCENT` controls how often it
+prints within a phase. The counter includes work already done on a resumed
+checkpoint. The latest saved checkpoint can differ from the one selected by
+evaluation. Check `STAGE_RESULTS[target]["checkpoint"]` after section 6.
+
+**Inspect the selected policy.** `EVAL_EPISODES` sets the number of episodes
+for a fresh diagnostic evaluation, defaulting to 30. Changing it leaves the
+training schedule, checkpoint selection and certification criteria intact.
+Recorded results retain their original trial counts, including when using
+`view`. Inspect `EVALUATION["metrics"]` for the complete set. Use
+`[item.label for item in plots]` to see available labels. Set `PLOT_FILTER` or
+`REPLAY_FILTER` to part of a label, or call `.show()` on an individual item.
+`REPLAY_LIMIT = 1` shows the first matching trial.
 
 ## Find or reopen results
 

@@ -675,7 +675,9 @@ class TestColabWithoutDriveKeepsItsRuntime:
             driver.stage_configs = {1: {"curriculum_kwargs": {"timesteps": 1}}}
 
         def train(driver, chain):
-            driver.node_handoff = {"hold": {"model": "hold", "reused": False}}
+            driver.node_handoff = {
+                "hold": {"model": "hold", "reused": False, "decision": "train", "run_id": None, "vecnorm": "stats.pkl"}
+            }
             driver.node_results = {}
 
         monkeypatch.setattr(curriculum.Curriculum, "resolve", resolve)
@@ -690,7 +692,7 @@ class TestColabWithoutDriveKeepsItsRuntime:
             "replays",
             "verify_bundle",
         ):
-            monkeypatch.setattr(curriculum.Curriculum, step, lambda driver: ())
+            monkeypatch.setattr(curriculum.Curriculum, step, lambda driver, *args: ())
         session.run()
         session.report()
         capsys.readouterr()

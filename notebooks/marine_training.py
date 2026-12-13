@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from environments.shared.live_progress import ProgressObserver
     from notebooks.sb3_training import TrainingConfig
 
 # The examples module providing these choices is absent from a fresh sparse checkout.
@@ -160,7 +161,7 @@ def baseline(config: TrainingConfig) -> dict:
         return {"seed": config.seed, "steps": 1, "reward": float(reward), "info": info}
 
 
-def run_swimming(root: Path, output: Path, args: list[str]) -> None:
+def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: ProgressObserver | None = None) -> None:
     """Use the kernel's interpreter, with fresh BLAS settings and importable worker functions."""
     from environments.shared.file_io import read_json_object
 
@@ -177,6 +178,37 @@ def run_swimming(root: Path, output: Path, args: list[str]) -> None:
     # Keep verbose CLI JSON and tracebacks off the notebook until needed. Poll the
     # compact progress file, never a growing log or a partially written checkpoint.
     last = None
+    notify = None
+    if on_progress is not None:
+        from environments.shared.live_progress import progress_sink
+
+        notify = progress_sink(on_progress)
+
+    def show_progress() -> None:
+        nonlocal last
+        row = read_json_object(output / "progress.json")
+        if not row or row == last:
+            return
+        last = row
+        if notify is not None:
+            notify(
+                {
+                    "state": row["state"],
+                    "steps": row["total_decisions"],
+                    "target": row["target_decisions"],
+                    "unit": "decisions",
+                    "steps_per_second": row.get("decisions_per_second"),
+                    "reward_mean": row.get("reward_mean"),
+                    "latest_checkpoint": row.get("latest_checkpoint"),
+                }
+            )
+        else:
+            print(
+                f"{row['state']} · {row['total_decisions']:,} / {row['target_decisions']:,} decisions"
+                f" · latest checkpoint: {row['latest_checkpoint'] or 'none yet'}",
+                flush=True,
+            )
+
     with (
         tempfile.TemporaryFile() as log,
         subprocess.Popen(
@@ -188,14 +220,7 @@ def run_swimming(root: Path, output: Path, args: list[str]) -> None:
                 try:
                     proc.wait(timeout=10)
                 except subprocess.TimeoutExpired:
-                    row = read_json_object(output / "progress.json")
-                    if row and row != last:
-                        last = row
-                        print(
-                            f"{row['state']} · {row['total_decisions']:,} / {row['target_decisions']:,} decisions"
-                            f" · latest checkpoint: {row['latest_checkpoint'] or 'none yet'}",
-                            flush=True,
-                        )
+                    show_progress()
         except BaseException:
             # A notebook interrupt must stop parallel evaluation workers as well.
             if proc.poll() is None:
@@ -207,10 +232,15 @@ def run_swimming(root: Path, output: Path, args: list[str]) -> None:
         if proc.returncode:
             log.seek(0)
             raise RuntimeError(f"Marine training exited with {proc.returncode}.\n{log.read().decode(errors='replace')}")
+        # A short run can finish between polls. Report its final snapshot once.
+        if notify is not None:
+            show_progress()
     print(f"Screen complete. Reports saved in {output / 'reports'}")
 
 
-def train(root: Path, log_base: Path, config: TrainingConfig, *, in_colab: bool) -> Path:
+def train(
+    root: Path, log_base: Path, config: TrainingConfig, *, in_colab: bool, on_progress: ProgressObserver | None = None
+) -> Path:
     """Start a new run or evaluate a checkpoint into a fresh output directory."""
     validate(config)
     if config.mode != "train":
@@ -236,5 +266,8 @@ def train(root: Path, log_base: Path, config: TrainingConfig, *, in_colab: bool)
         args.extend(["--checkpoint", checkpoint])
     if config.record_forces:
         args.append("--record-forces")
-    run_swimming(root, output, args)
+    if on_progress is None:
+        run_swimming(root, output, args)
+    else:
+        run_swimming(root, output, args, on_progress=on_progress)
     return output

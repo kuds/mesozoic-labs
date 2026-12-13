@@ -19,12 +19,13 @@ def _artifact(path: Path) -> Path:
     return path
 
 
-def _check_screen(root: Path, model_id: ModelId, behavior: str) -> None:
+def _check_screen(root: Path, model_id: ModelId, behavior: str) -> dict:
     # A copied reports folder may retain its identity even without screen.json.
     candidates = [_artifact(root / "screen.json"), _artifact(root / "reports" / "summary.json")]
     metadata = [path for path in candidates if path.is_file()]
     if not metadata:
         raise ValueError("The report needs screen.json or reports/summary.json metadata.")
+    metrics = {}
     for path in metadata:
         screen = read_json_object(path)
         if not screen:
@@ -38,12 +39,23 @@ def _check_screen(root: Path, model_id: ModelId, behavior: str) -> None:
                 f"This report is for {screen['species']} / {screen.get('behavior')}. Check your selection."
             )
 
+        # The report can select an earlier checkpoint over the final screen.
+        # Keep its checkpoint and measurements together, even for copied reports.
+        if path.name == "screen.json":
+            policy = screen.get("policy", {})
+            if isinstance(policy, dict):
+                metrics = {**policy, "checkpoint": screen.get("checkpoint")}
+        elif isinstance(screen.get("selected"), dict):
+            metrics = screen["selected"]
+    return metrics
+
 
 @dataclass(frozen=True)
 class _Report:
     summary: Path
     plots: tuple[Path, ...]
     replays: tuple[Path, ...]
+    record: dict
 
 
 def _saved_files(paths: Iterable[Path]) -> tuple[Path, ...]:
@@ -70,14 +82,14 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
         summary = _artifact(reports / "summary.md")
         if not summary.is_file():
             raise ValueError("Choose a completed run directory containing reports/summary.md.")
-        _check_screen(root, model_id, behavior)
+        record = _check_screen(root, model_id, behavior)
         charts = [reports / "report.png", reports / "learning.png"]
         replays = _saved_files(sorted(_artifact(root / "evaluation").glob("policy-*.png")))
     else:
         provenance = _artifact(root / "provenance.json")
         if not provenance.is_file():
             raise ValueError("Choose a completed run directory containing provenance.json.")
-        record = read_json_object(provenance)
+        record = read_json_object(provenance) or {}
         if not record or not model_id.matches(record):
             raise ValueError(f"The run's provenance.json does not identify {model_id}.")
         target = load_stage_manifest(model_id).resolve_behavior(behavior)
@@ -90,7 +102,7 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
         figures = _artifact(stage / "figures")
         charts = [figures / name for name in ("training_curves.png", "gate_progress.png", "command_tracking.png")]
         replays = _videos(stage)
-    return _Report(summary, _saved_files(charts), replays)
+    return _Report(summary, _saved_files(charts), replays, record)
 
 
 def validate_report(directory: Path, model_id: ModelId, behavior: str) -> None:
@@ -161,9 +173,55 @@ def display_media(items: tuple[Media, ...], kind: str) -> None:
         item.show()
 
 
-def display_summary(directory: Path, model_id: ModelId, behavior: str) -> None:
-    """Show just the selected run's recorded summary."""
-    _show_summary(_report(directory, model_id, behavior).summary)
+def _recorded_stage(report: _Report, model_id: ModelId) -> dict:
+    """Read just the requested stage. A partial bundle may publish a different primary checkpoint."""
+    provenance = report.record
+    target = str(provenance["target_deliverable"])
+    checkpoint = None
+    for field_name in ("selected_checkpoints", "deliverables"):
+        records = provenance.get(field_name)
+        if isinstance(records, dict) and isinstance(records.get(target), dict):
+            checkpoint = records[target].get("model_path")
+            if checkpoint:
+                break
+
+    metrics = {}
+    path = _artifact(report.summary.parent / "summary.json")
+    if path.is_file():
+        summary = read_json_object(path)
+        if not summary or not model_id.matches(summary) or summary.get("run_id") != provenance.get("run_id"):
+            raise ValueError("The saved summary does not match this run.")
+        stages = summary.get("stages")
+        if not isinstance(stages, dict) or not isinstance(stages.get(target, {}), dict):
+            raise ValueError("Invalid stage metrics in summary.json.")
+        metrics = stages.get(target, {})
+
+    roles = provenance.get("seed_roles")
+    return {
+        "source": "recorded",
+        "checkpoint": checkpoint,
+        "n_episodes": provenance.get("evaluation_episodes") if metrics else None,
+        "seed": roles.get("publication_evaluation") if metrics and isinstance(roles, dict) else None,
+        "metrics": metrics,
+    }
+
+
+def display_summary(directory: Path, model_id: ModelId, behavior: str) -> dict:
+    """Show and return recorded measurements. Recorded checkpoint paths are labels only."""
+    report = _report(directory, model_id, behavior)
+    if model_id.species in SWIMMERS:
+        # Each trial covers two timesteps. Keep paired trial counts distinct from episodes.
+        result = {
+            "source": "recorded",
+            "checkpoint": report.record.get("checkpoint"),
+            "n_episodes": None,
+            "seed": None,
+            "metrics": report.record,
+        }
+    else:
+        result = _recorded_stage(report, model_id)
+    _show_summary(report.summary)
+    return result
 
 
 def display_plots(directory: Path, model_id: ModelId, behavior: str) -> None:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -107,6 +109,7 @@ class TrainingSession:
         self.run_dir: Path | None = None
         self._curriculum: Curriculum | None = None
         self.plan: tuple[Stage, ...] = ()
+        self._on_progress: Callable[[str, dict], None] | None = None
         self._next_stage = 0
         self._phase = "configured"
         self._reported = False
@@ -262,6 +265,24 @@ class TrainingSession:
         self._phase = "resolved"
         return self.plan
 
+    def checkpoint_sources(self) -> dict[str, dict[str, Path]]:
+        """Show directories that may supply a stage. Only the trainer decides eligibility."""
+        from environments.shared.stage_manifest import find_stage_dir
+
+        self._settings()
+        driver = self._curriculum
+        if driver is None:
+            return {}
+        sources = {}
+        for node in driver.chain:
+            roots = {"current": driver.run_dir}
+            if driver.trunk_dir and node != driver.chain[-1]:
+                roots["prerequisite"] = driver.trunk_dir
+            sources[node.id] = {
+                name: path for name, root in roots.items() if (path := find_stage_dir(root, node.reference)).is_dir()
+            }
+        return sources
+
     def preflight(self) -> dict | None:
         self._require("resolved")
         checks = None
@@ -300,9 +321,14 @@ class TrainingSession:
         self._phase = "baseline"
         return metrics
 
-    def prepare(self) -> None:
+    def progress_for(self, stage_id: str) -> Callable[[dict], None] | None:
+        """Bind each trainer's snapshots to its actual stage, including manual and resumed stages."""
+        return partial(self._on_progress, stage_id) if self._on_progress is not None else None
+
+    def prepare(self, *, on_progress: Callable[[str, dict], None] | None = None) -> None:
         """Finish setup without taking a training step."""
         self._require("baseline")
+        self._on_progress = on_progress
         if self.action == "preflight":
             print("Preflight complete. Select a training mode in section 2 when ready.")
         elif self._curriculum is not None:
@@ -311,9 +337,9 @@ class TrainingSession:
                 self._curriculum.prepare_plots()
         self._phase = "ready"
 
-    def resume(self, stage: str = "") -> None:
+    def resume(self, stage: str = "") -> dict | None:
         if self.action != "resume":
-            return
+            return None
         self._require("ready")
         if self._curriculum is not None:
             if stage.strip():
@@ -324,6 +350,7 @@ class TrainingSession:
         else:
             print("Checkpoint selected. Section 6 will continue training into a fresh directory.")
         self._phase = "resumed"
+        return self._curriculum.resume_info if self._curriculum is not None else None
 
     def run_stage(self, stage: Stage) -> dict:
         """Run the next stage once. A failed or partial chain cannot release the runtime."""
@@ -338,7 +365,13 @@ class TrainingSession:
         if driver is not None:
             driver.train_chain((driver.chain[self._next_stage],))
             handoff = driver.node_handoff[stage.id]
+            decision = handoff["decision"]
+            if decision == "judge" and driver.resume_info and driver.resume_info["stage"] == stage.id:
+                decision = "resume"
             result = {
+                "decision": decision,
+                "source_run": handoff["run_id"],
+                "normalization": handoff["vecnorm"],
                 "checkpoint": f"{handoff['model']}.zip",
                 "reused": handoff["reused"],
                 "metrics": dict(driver.node_results.get(stage.id, {})),
@@ -350,11 +383,28 @@ class TrainingSession:
             if self.in_colab and not config.use_google_drive:
                 self.runtime.vm_disk = True
             directory = marine_training.train(
-                self.repo_root, self._log_base, replace(config, mode="train"), in_colab=self.in_colab
+                self.repo_root,
+                self._log_base,
+                replace(config, mode="train"),
+                in_colab=self.in_colab,
+                on_progress=self.progress_for(stage.id),
             )
-            progress = read_json_object(directory / "progress.json") or {}
+            if config.decisions:
+                progress = read_json_object(directory / "progress.json") or {}
+                decision = "continue" if config.checkpoint.strip() else "train"
+            else:
+                # Evaluation-only runs have a recorded comparison but no training progress.
+                progress = read_json_object(directory / "reports" / "summary.json") or {}
+                decision = "evaluate"
             selected = progress.get("selected") or {}
-            result = {"checkpoint": selected.get("checkpoint"), "reused": False, "metrics": progress}
+            result = {
+                "decision": decision,
+                "source_run": None,
+                "normalization": None,
+                "checkpoint": selected.get("checkpoint"),
+                "reused": False,
+                "metrics": progress,
+            }
         self._next_stage += 1
         if self._next_stage == len(self.plan):
             self.run_dir = directory
@@ -441,13 +491,14 @@ class TrainingSession:
             raise RuntimeError("Run the selected task before opening the report.")
         return True
 
-    def evaluate(self) -> None:
-        if self._reportable():
-            if self._curriculum is not None:
-                self._curriculum.evaluate_target()
-            else:
-                assert self.run_dir is not None
-                saved_reports.display_summary(self.run_dir, self.model_id, self._settings().behavior)
+    def evaluate(self, n_episodes: int = 30) -> dict | None:
+        """Only a fresh diagnostic evaluation uses the requested episode count."""
+        if not self._reportable():
+            return None
+        if self._curriculum is not None:
+            return self._curriculum.evaluate_target(n_episodes)
+        assert self.run_dir is not None
+        return saved_reports.display_summary(self.run_dir, self.model_id, self._settings().behavior)
 
     def plots(self) -> tuple[saved_reports.Media, ...]:
         if not self._reportable():

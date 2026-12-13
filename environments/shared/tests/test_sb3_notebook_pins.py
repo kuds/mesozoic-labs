@@ -678,6 +678,7 @@ class TestReuseRule:
             "model_sha256",
             "normalization_sha256",
             "reused",
+            "decision",
         ]
         by_reused: dict[bool, ast.Dict] = {}
         for assign in handoffs:
@@ -688,6 +689,11 @@ class TestReuseRule:
             assert isinstance(reused, ast.Constant) and isinstance(reused.value, bool)
             by_reused[reused.value] = assign.value
         assert set(by_reused) == {True, False}
+        assert ast.literal_eval(_dict_value(by_reused[True], "decision")) == "reuse"
+        assert ast.unparse(_dict_value(by_reused[False], "decision")) == "decision"
+        judge = _judge_if(src, loop)
+        assert 'decision = "judge"' in _branch_source(src, judge.body)
+        assert 'decision = "train"' in _branch_source(src, _train_branch(judge))
         assert ast.unparse(_dict_value(by_reused[True], "model_sha256")) == "ancestor.model_sha256"
         assert ast.unparse(_dict_value(by_reused[True], "run_id")) == "None if same_run else ancestor.run_id", (
             "run_id names the ancestor's run only for a CROSS-run reuse"
@@ -1672,6 +1678,7 @@ class TestTrainStageRecordKeeping:
             # a truncated final.
             "report_metrics": "False",
             "save_on_interrupt": "False",
+            "on_progress": "progress_for(NODE.id)",
         }
         tree = ast.parse(src)
         for name in ("save_stage_config", "refuse_occupied_stage_dir", "validate_declared_parent", "learn"):
@@ -1773,6 +1780,7 @@ class TestJudgeBranch:
 
         namespace = {
             "train_base": SimpleNamespace(train=train),
+            "progress_for": lambda stage_id: None,
             "evaluate_stage_checkpoints": evaluate_stage_checkpoints,
             "read_stage_duration": lambda stage_dir: 12.5,
             "Path": Path,

@@ -42,6 +42,7 @@ class Curriculum:
         self.model_display_name = session.display_name
         self.in_colab = session.in_colab
         self.repo_ref = session.repo_ref
+        self.resume_info: dict | None = None
 
     def open_run(self) -> None:
         runtime = self.session.runtime
@@ -593,6 +594,7 @@ class Curriculum:
         VERBOSE = self.config.verbose
         _ACTIVE_RUN_ID = self._active_run_id
         repo_root = self.repo_root
+        progress_for = self.session.progress_for
 
         from environments.shared import train_base
         from environments.shared.replication import discover_replicates_for_run
@@ -727,6 +729,7 @@ class Curriculum:
                 label=label,
                 report_metrics=False,
                 save_on_interrupt=False,
+                on_progress=progress_for(NODE.id),
             )
             final_path = stage_dir / "models" / f"{stage_label(stage)}_final"
             print(f"\nFinal model saved to: {final_path}.zip")
@@ -893,6 +896,7 @@ class Curriculum:
         train_stage = self.train_stage
 
         # ===== RESUME AN INTERRUPTED STAGE — opt-in escape hatch =====
+        resume_info = None
 
         if RESUME_STAGE is not None:
             import inspect
@@ -1071,6 +1075,13 @@ class Curriculum:
                         what=f"Resuming {stage_res!r}",
                         resumed=entry_res,
                     )
+                    resume_info = {
+                        "stage": entry_res.id,
+                        "checkpoint": str(ckpt_res),
+                        "normalization": str(vecnorm_ckpt_res),
+                        "completed": steps_res,
+                        "remaining": remaining_res,
+                    }
                     model_res, path_res, final_path_res, dir_res, vecnorm_res, results_res = train_stage(
                         stage=stage_res,
                         timesteps=remaining_res,
@@ -1081,6 +1092,8 @@ class Curriculum:
                         label=RUN_LABEL or None,
                         evaluate=False,  # the chain loop's JUDGE branch evaluates the node from disk
                     )
+
+        self.resume_info = resume_info
 
     def train_chain(self, CHAIN=None) -> None:
         TRUNK_DIR = self.trunk_dir
@@ -1312,6 +1325,7 @@ class Curriculum:
                     "model_sha256": ancestor.model_sha256,
                     "normalization_sha256": ancestor.normalization_sha256,
                     "reused": True,
+                    "decision": "reuse",
                 }
                 continue
 
@@ -1354,6 +1368,7 @@ class Curriculum:
                 and final_problem is None
             ):
                 # (2) JUDGE
+                decision = "judge"
                 print(f"Judging {NODE.id!r}: {stage_dir} holds trained checkpoints but no gate verdict.")
                 model, handoff_stem, final_model_path, handoff_vecnorm, results = evaluate_stage_checkpoints(
                     SPECIES_CFG,
@@ -1379,6 +1394,7 @@ class Curriculum:
                 )
             else:
                 # (3) TRAIN
+                decision = "train"
                 # One behavior a session (2026-11-28): only BEHAVIOR's deliverable trains here, besides a node RETRAIN_FROM
                 # covers and a QUICK_TEST pipeline check. Any other node is an ancestor this session could not reuse (the
                 # reasons are printed above): stop before anything is written for it rather than spend the session on it.
@@ -1517,6 +1533,7 @@ class Curriculum:
                 "model_sha256": sha256_file(f"{handoff_stem}.zip"),
                 "normalization_sha256": sha256_file(handoff_vecnorm),
                 "reused": False,
+                "decision": decision,
             }
 
     def repair(self) -> None:
@@ -2149,7 +2166,7 @@ class Curriculum:
                 # cannot place (e.g. its parent is not in this run) is reported.
                 print(f"Result bundle not rewritten for the manual node: {exc}")
 
-    def evaluate_target(self) -> None:
+    def evaluate_target(self, n_episodes: int = 30) -> dict[str, Any]:
         ALGORITHM = self.config.algorithm
         BEHAVIOR = self.config.behavior
         NODE_HANDOFF = self.node_handoff
@@ -2166,16 +2183,30 @@ class Curriculum:
                 f"{TARGET_NODE.id!r} (behavior {BEHAVIOR!r}) is not certified in this session; run the chain loop "
                 "to the end first"
             )
-        print(f"Evaluating the {BEHAVIOR!r} policy — {TARGET_NODE.id} ({ALGORITHM})...")
-        evaluate(
+        if type(n_episodes) is not int or n_episodes < 1:
+            raise ValueError("Choose a positive integer number of evaluation episodes.")
+        from environments.shared.evaluation import DEFAULT_EVAL_SEED
+
+        checkpoint = NODE_HANDOFF[TARGET_NODE.id]["model"] + ".zip"
+        print(f"Evaluating {BEHAVIOR!r} ({ALGORITHM}) • {n_episodes} episodes • seed {DEFAULT_EVAL_SEED}")
+        print(f"Checkpoint: {checkpoint}")
+        metrics = evaluate(
             species_cfg=SPECIES_CFG,
             stage_configs=STAGE_CONFIGS,
             model_path=NODE_HANDOFF[TARGET_NODE.id]["model"] + ".zip",
-            n_episodes=30,
+            n_episodes=n_episodes,
+            seed=DEFAULT_EVAL_SEED,
             render=False,
             stage=TARGET_NODE.reference,
             algorithm=ALGORITHM.lower(),
         )
+        return {
+            "source": "live",
+            "checkpoint": checkpoint,
+            "n_episodes": n_episodes,
+            "seed": DEFAULT_EVAL_SEED,
+            "metrics": metrics,
+        }
 
     def plots(self) -> tuple[saved_reports.Media, ...]:
         """Collect live plots for completed stages in this run, with no writes to the sealed bundle."""
