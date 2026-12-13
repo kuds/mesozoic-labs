@@ -24,15 +24,13 @@ only K3 source: without them page 17's K3 panel says so.  They are T. rex
 hold judges; no other model has one.  A run that is still training can be
 drawn from a copy of its stage directory at any point.
 
-Report only.  Nothing is written into a run: an ``--out`` inside any run
-directory is refused, as ``plot_gate_progress.py`` refuses it (a result
-bundle's manifest hashes every file there, and verification rejects a file it
-did not list).  The run directory is the nearest ancestor of STAGE_DIR holding
-``provenance.json``; for a copy without one, the stage directory's parent
-(the ``<run>/<NN_stage>`` layout).  The refusal is for manual writes: the
-copy in each stage's ``figures/training_history/`` is the library's own
-artifact step (``generate_stage_artifacts`` calls the module directly, before
-the bundle is saved), not this script.
+Report only. The destination must be outside every directory holding
+``provenance.json``. A result bundle's manifest hashes every file there,
+and verification rejects a file it did not list. For copies without
+provenance, each stage's parent is also protected by the ``<run>/<NN_stage>``
+layout. This applies to manual reports. During training,
+``generate_stage_artifacts`` calls the library directly to create the copy in
+each stage's ``figures/training_history/`` before saving the bundle.
 
 Usage::
 
@@ -54,29 +52,15 @@ from typing import Sequence
 if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from environments.shared.scripts.plot_gate_progress import run_directory
-
-
-def protected_directories(stage_dir: Path) -> list[Path]:
-    """The directories an output must stay out of: the run directory (by ``provenance.json``, else the layout)."""
-    stage = stage_dir.resolve()
-    run = run_directory(stage)
-    found = [run.resolve()] if run is not None else []
-    found.append(stage.parent)
-    return found
-
 
 def refusal(out: Path, stage_dirs: Sequence[Path]) -> str | None:
-    """Why *out* may not be written, or ``None``: it lies inside one of the stage directories' run directories."""
-    target = out.resolve()
-    for stage in stage_dirs:
-        for protected in protected_directories(stage):
-            if target == protected or target.is_relative_to(protected):
-                return (
-                    f"refusing to write {target} inside the run directory {protected}: the result bundle's manifest "
-                    "(result_bundle/manifest.py) hashes every file there, and verification rejects a file it did not "
-                    "list. Pass an --out outside the run."
-                )
+    """Return the reason a manual report would interfere with a run or a copy."""
+    from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
+
+    try:
+        refuse_output_inside_run(out, protected_dirs=[stage.resolve().parent for stage in stage_dirs])
+    except ResultBundleError as exc:
+        return str(exc)
     return None
 
 

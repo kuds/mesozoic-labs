@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -105,7 +106,7 @@ def test_stale_atomic_write_temporary_is_rejected_as_undeclared(
 ) -> None:
     """Stale ``.*.tmp`` temporaries are never hashed, so they must not slip past the unlisted scan.
 
-    A crashed ``_write_json`` leaves ``.summary.json.tmp`` beside the file it
+    A crash in the old ``_write_json`` left ``.summary.json.tmp`` beside the file it
     was replacing; an "immutable" bundle carrying it must not audit clean.
     """
     run_dir = tmp_path / "run"
@@ -239,6 +240,36 @@ def test_write_artifact_manifest_discards_stale_temporaries(
     assert not any(Path(entry["path"]).name.endswith(".tmp") for entry in manifest["files"])
     assert sum("stale temporary" in record.getMessage() for record in caplog.records) == 2
     assert audit_result_bundle(run_dir)["status"] == "canonical-valid"
+
+
+def test_overlapping_writes_have_independent_temporaries_and_block_publication(
+    tmp_path, stable_provenance, monkeypatch
+):
+    from environments.shared.result_bundle import hashing
+
+    run = tmp_path / "run"
+    _complete_bundle(run, algorithm="PPO", backend="stable-baselines3")
+    destination = run / "record.json"
+    original_replace = os.replace
+    first = {"z": "first", "a": "é"}
+    second = {"z": "second"}
+
+    def interleave(source, target):
+        # Finish another write to this destination before the first rename.
+        monkeypatch.setattr(os, "replace", original_replace)
+        hashing._write_json(destination, second)
+        assert json.loads(destination.read_text()) == second
+        with pytest.raises(ResultBundleError, match="cannot finalize"):
+            write_artifact_manifest(run, status="complete")
+        assert Path(source).is_file()
+        original_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", interleave)
+    assert hashing._write_json(destination, first) == destination
+    assert destination.read_text() == json.dumps(first, sort_keys=True, indent=2) + "\n"
+    assert not list(run.glob(".*.tmp"))
+    write_artifact_manifest(run, status="complete")
+    verify_artifact_manifest(run)
 
 
 def test_manifest_and_provenance_run_ids_must_match(

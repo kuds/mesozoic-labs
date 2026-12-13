@@ -48,7 +48,6 @@ Examples (repo root; ``--species`` and ``--embodiment`` are required):
 from __future__ import annotations
 
 import argparse
-import hashlib
 import io
 import json
 import logging
@@ -71,6 +70,7 @@ from environments.shared.curriculum.gate_resolver import (
     write_gate_resolution,
 )
 from environments.shared.curriculum.recovery_gate import RecoveryGateThresholds
+from environments.shared.file_io import sha256_file as _file_sha256
 from environments.shared.model_id import ModelId
 from environments.shared.recovery_calibration import RecoveryCalibration, load_recovery_calibration
 from environments.shared.recovery_evaluation import (
@@ -398,14 +398,6 @@ def _model_calibration(model_id: ModelId, stage: int | str, *, env: Any = None) 
     if model_id == LEGACY_RECOVERY_JUDGE_MODEL_ID:
         return None  # The historical judge remains explicit and T-Rex-only.
     return load_recovery_calibration(model_id, stage, env=env)
-
-
-def _file_sha256(path: str | Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return "sha256:" + digest.hexdigest()
 
 
 def _quiet_brace_controller(

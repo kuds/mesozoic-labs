@@ -11,16 +11,8 @@ import numbers
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from ..file_io import atomic_write_json, sha256_file
 from .errors import ResultBundleError
-
-
-def sha256_file(path: str | Path) -> str:
-    """Return a portable ``sha256:<hex>`` digest for *path*."""
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return f"sha256:{digest.hexdigest()}"
 
 
 def canonical_json_sha256(value: Any) -> str:
@@ -55,11 +47,7 @@ def gate_config_sha256(view: Mapping[str, Any]) -> str:
 
 def _write_json(path: Path, value: Mapping[str, Any]) -> Path:
     """Atomically write a JSON mapping with deterministic formatting."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    temporary.replace(path)
-    return path
+    return atomic_write_json(path, value, sort_keys=True)
 
 
 def aggregate_file_hash(paths: Iterable[str | Path], *, root: str | Path) -> str | None:

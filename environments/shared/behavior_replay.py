@@ -25,6 +25,7 @@ import gymnasium as gym
 import numpy as np
 
 from environments.shared.behavior_evaluation import terrain_family_from_reset
+from environments.shared.file_io import sha256_file
 
 _REPLAY_LIGHTING = {"ambient": [0.35, 0.35, 0.35], "diffuse": [0.8, 0.8, 0.8], "specular": [0.1, 0.1, 0.1]}
 
@@ -45,10 +46,6 @@ def _json_value(value: Any) -> Any:
     if isinstance(value, Path):
         return str(value)
     return value
-
-
-def _sha(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def require_replay_dependencies() -> None:
@@ -463,7 +460,7 @@ class BehaviorReplayRecorder(gym.Wrapper):
             "truncated": bool(truncated),
             "termination_reason": (terminal_info or {}).get("termination_reason"),
             "maps": {key: value for key, value in maps.items() if key != "files"},
-            "files": {key: {"path": name, "sha256": _sha(temporary / name)} for key, name in files.items()},
+            "files": {key: {"path": name, "sha256": sha256_file(temporary / name)} for key, name in files.items()},
         }
         (temporary / "manifest.json").write_text(json.dumps(_json_value(manifest), indent=2, allow_nan=False) + "\n")
         destination = self.output_dir / f"episode_{self._episode:03d}_seed_{self._seed}"

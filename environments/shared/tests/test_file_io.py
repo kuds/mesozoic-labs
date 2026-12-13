@@ -1,6 +1,7 @@
 """Tests for atomic file-write helpers."""
 
 import csv
+import hashlib
 import json
 import os
 import stat
@@ -16,7 +17,21 @@ from environments.shared.file_io import (
     atomic_write_json,
     atomic_write_text,
     default_dir_mode,
+    sha256_file,
+    sha256_hex,
 )
+
+
+@pytest.mark.parametrize("size", [0, 100, 1 << 20, (1 << 20) + 1])
+def test_file_hashes_preserve_both_record_formats(tmp_path, size):
+    from environments.shared import result_bundle
+
+    content = b"x" * size
+    path = tmp_path / "checkpoint"
+    path.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    assert sha256_hex(path) == digest
+    assert result_bundle.sha256_file(path) == sha256_file(str(path)) == f"sha256:{digest}"
 
 
 class TestAtomicCopy:

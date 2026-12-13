@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 
 import numpy as np
 
+from ..file_io import sha256_file
 from . import sb3_compat
 from .command_evaluation import (
     CommandEvaluationPlan,
@@ -241,17 +242,6 @@ HANDOFF_CHOICE_FILENAME = "handoff_choice.json"
 HANDOFF_CHOICE_SCHEMA = "mesozoic.handoff-choice/v1"
 
 
-def _file_sha256(path: Path) -> str:
-    """``result_bundle.hashing.sha256_file``'s portable ``sha256:<hex>`` digest (that package imports this one)."""
-    import hashlib
-
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1 << 20), b""):
-            digest.update(block)
-    return f"sha256:{digest.hexdigest()}"
-
-
 def _is_stem(name: Any) -> TypeGuard[str]:
     """A bare checkpoint stem: a non-empty string with no path part."""
     return isinstance(name, str) and bool(name) and Path(name).name == name and name not in (".", "..")
@@ -262,7 +252,7 @@ def _pair_digests(model_dir: Path, name: str) -> "tuple[str, str] | None":
     zip_path, vecnorm_path = model_dir / f"{name}.zip", model_dir / f"{name}_vecnorm.pkl"
     if not (zip_path.is_file() and vecnorm_path.is_file()):
         return None
-    return _file_sha256(zip_path), _file_sha256(vecnorm_path)
+    return sha256_file(zip_path), sha256_file(vecnorm_path)
 
 
 def _selected_problem(record: Any, model_dir: Path) -> str | None:
