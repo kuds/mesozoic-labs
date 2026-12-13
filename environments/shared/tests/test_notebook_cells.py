@@ -2,8 +2,8 @@
 
 Every ``environments`` import in a notebook code cell must resolve: the module
 is a file or package directory of this repository, and each imported name is a
-submodule or is bound at the module's top level (for a package, in its
-``__init__.py``). A library rename a notebook still imports otherwise surfaces
+submodule, a runtime binding or a deferred package export with a real
+binding in its source module. A library rename a notebook still imports otherwise surfaces
 only in a Colab session. The check reads source, so it needs neither the
 package's dependencies nor an import of the package.
 
@@ -79,7 +79,31 @@ def _bound_names(body: list[ast.stmt]) -> set[str]:
 
 @functools.cache
 def _module_names(source: Path) -> frozenset[str]:
-    return frozenset(_bound_names(ast.parse(source.read_text(encoding="utf-8")).body))
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    names = _bound_names(tree.body)
+    # Lazy packages resolve named exports through _lazy_exports.resolve_export.
+    # Neither a TYPE_CHECKING import nor an __all__ entry proves that the
+    # implementation still exists. Check the target module without loading it.
+    if source.name == "__init__.py" and {"__getattr__", "_DEFERRED"} <= names:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.AnnAssign) and node.value and ast.unparse(node.target) == "_DEFERRED":
+                for module, exports in ast.literal_eval(node.value).items():
+                    target = source.with_name(f"{module}.py")
+                    if target.is_file():
+                        names.update(_module_names(target).intersection(exports))
+    return frozenset(names)
+
+
+def test_deferred_names_need_both_a_mapping_and_a_runtime_definition(tmp_path):
+    package = tmp_path / "__init__.py"
+    package.write_text(
+        "if TYPE_CHECKING:\n    from .tools import renamed\n"
+        'else:\n    _DEFERRED: dict = {"tools": ("kept", "renamed"), "missing": ("gone",)}\n'
+        "    def __getattr__(name): return resolve_export(globals(), _DEFERRED, name)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tools.py").write_text("kept = 1\nprivate = 2\n", encoding="utf-8")
+    assert _module_names(package).intersection({"kept", "renamed", "gone", "private"}) == {"kept"}
 
 
 def _unresolved(module: str, name: str | None) -> str | None:
