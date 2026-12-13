@@ -1881,36 +1881,44 @@ def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
     if not any((run.stage_dir / name).is_file() for name in files):
         return []
     counts = {int(step): int(n) for step, n in zip(run.steps, run.evaluations.get("episodes", []))}
-    panels = {}
+    panels: dict[int, list[dict[str, Any]]] = {}
     streams = (_robot_rows(run, name, identity) for name, identity in files.items())
     merged = heapq.merge(*streams, key=lambda item: item[0])
     for step, group in groupby(merged, key=lambda item: item[0]):
-        rows: dict[str, list[dict[str, Any]]] = {name: [] for name in files}
+        # A resumed run can change the hardware references. Keep legacy rows
+        # unbound and never pool estimates from distinct profiles, even when
+        # ledgers disagree at the same step (e.g. a partial checkpoint flush).
+        profiles: dict[str, dict[str, list[dict[str, Any]]]] = {}
         for _, name, row in group:
-            rows[name].append(row)
-        count = counts.get(step) or len({r["episode"] for records in rows.values() for r in records})
-        try:
-            panels[step] = summarize_panel(
-                rows[ROBOT_LEDGER_FILENAME],
-                episodes=count,
-                joints=rows[ROBOT_JOINT_FILENAME],
-                parts=rows[ROBOT_PART_FILENAME],
-                power=rows[ROBOT_POWER_FILENAME],
-            )
-        except (KeyError, TypeError, ValueError) as exc:
-            run.errors.append(f"Robot evaluation at {step}: {exc}")
-            # A damaged drive row must not hide valid readings from the other ledgers.
-            panels[step] = summarize_panel(
-                [],
-                episodes=count,
-                joints=rows[ROBOT_JOINT_FILENAME],
-                parts=rows[ROBOT_PART_FILENAME],
-                power=rows[ROBOT_POWER_FILENAME],
-            )
-    return [
-        {"timesteps": step, **(panels[step] if step in panels else summarize_panel([], episodes=counts[step]))}
-        for step in sorted(counts.keys() | panels.keys())
-    ]
+            digest = row.get("hardware_digest") or ""
+            if digest not in profiles:
+                profiles[digest] = {filename: [] for filename in files}
+            profiles[digest][name].append(row)
+        panels[step] = []
+        for records in profiles.values():
+            count = counts.get(step) or len({r["episode"] for rows in records.values() for r in rows})
+            try:
+                panel = summarize_panel(
+                    records[ROBOT_LEDGER_FILENAME],
+                    episodes=count,
+                    joints=records[ROBOT_JOINT_FILENAME],
+                    parts=records[ROBOT_PART_FILENAME],
+                    power=records[ROBOT_POWER_FILENAME],
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                run.errors.append(f"Robot evaluation at {step}: {exc}")
+                # A damaged drive row must not hide valid readings from the other ledgers.
+                panel = summarize_panel(
+                    [],
+                    episodes=count,
+                    joints=records[ROBOT_JOINT_FILENAME],
+                    parts=records[ROBOT_PART_FILENAME],
+                    power=records[ROBOT_POWER_FILENAME],
+                )
+            panels[step].append(panel)
+    for step in counts.keys() - panels.keys():
+        panels[step] = [summarize_panel([], episodes=counts[step])]
+    return [{"timesteps": step, **panel} for step in sorted(panels) for panel in panels[step]]
 
 
 def load_run_history(
@@ -6874,6 +6882,18 @@ def _fmt_named(counts: Any) -> str:
 
 
 def _robot_health_table(run: Mapping[str, Any]) -> str:
+    """Start a separate set of comparison tables when the hardware profile changes."""
+    sections = [f"<h3>{html.escape(str(run['label']))}</h3>"]
+    for digest, panels in groupby(run["robot_health"][-6:], key=lambda row: row.get("hardware_digest")):
+        if digest:
+            sections.append(f"<p>Hardware profile <code>{_fmt(digest)}</code></p>")
+        else:
+            sections.append("<p>Hardware profile unavailable or predates profile tracking.</p>")
+        sections.append(_robot_profile_tables(list(panels)))
+    return "".join(sections)
+
+
+def _robot_profile_tables(panels: Sequence[Mapping[str, Any]]) -> str:
     """Show the drive with the worst limit exposure and the highest RMS drive separately."""
     drive_fields = {
         "actuator": "worst drive",
@@ -6888,7 +6908,7 @@ def _robot_health_table(run: Mapping[str, Any]) -> str:
     }
     headers = ["step", "measured / total", "affected", *drive_fields.values(), "highest RMS drive", "RMS (N·m)"]
     rows = []
-    for panel in run["robot_health"][-6:]:
+    for panel in panels:
         worst = panel.get("worst") or {}
         rows.append(
             [
@@ -6901,11 +6921,7 @@ def _robot_health_table(run: Mapping[str, Any]) -> str:
             ]
         )
     return (
-        f"<h3>{html.escape(str(run['label']))}</h3>"
-        + _table(headers, rows)
-        + _robot_load_table(run)
-        + _robot_reference_table(run)
-        + _robot_power_table(run)
+        _table(headers, rows) + _robot_load_table(panels) + _robot_reference_table(panels) + _robot_power_table(panels)
     )
 
 
@@ -6918,9 +6934,8 @@ def _robot_extreme(entry: Mapping[str, Any] | None, *, percent: bool = False) ->
     return f"{number}<br><small>{_fmt(entry['name'])} · ep. {_fmt(entry['episode'])}</small>"
 
 
-def _robot_load_table(run: Mapping[str, Any]) -> str:
+def _robot_load_table(panels: Sequence[Mapping[str, Any]]) -> str:
     """Name the component and episode separately for each extreme, keeping absent ratings unknown."""
-    panels = run["robot_health"][-6:]
     if not any(panel.get("loads") for panel in panels):
         return ""
     fields = {
@@ -6958,7 +6973,7 @@ def _robot_load_table(run: Mapping[str, Any]) -> str:
     )
 
 
-def _robot_reference_table(run: Mapping[str, Any]) -> str:
+def _robot_reference_table(panels: Sequence[Mapping[str, Any]]) -> str:
     """Separate the vendor scenario from estimates based on bench calibration."""
     fields = {
         "reference_copper_mean_w": "mean copper loss (W)",
@@ -6966,7 +6981,7 @@ def _robot_reference_table(run: Mapping[str, Any]) -> str:
         "reference_above_rated_speed_ms": "above rated speed (ms)",
     }
     rows = []
-    for panel in run["robot_health"][-6:]:
+    for panel in panels:
         loads = panel.get("loads") or {}
         if any(loads.get(key) for key in fields):
             rows.append([_fmt(panel["timesteps"]), *[_robot_extreme(loads.get(key)) for key in fields]])
@@ -6978,9 +6993,8 @@ def _robot_reference_table(run: Mapping[str, Any]) -> str:
     )
 
 
-def _robot_power_table(run: Mapping[str, Any]) -> str:
+def _robot_power_table(panels: Sequence[Mapping[str, Any]]) -> str:
     """Show electrical and thermal estimates only for runs that report their coverage."""
-    panels = run["robot_health"][-6:]
     if not any(panel.get("power") for panel in panels):
         return ""
     fields = {

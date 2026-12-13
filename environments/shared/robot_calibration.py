@@ -16,9 +16,9 @@ import numpy as np
 
 from .gait.robot_battery import fit_battery, predict_bus
 from .gait.robot_electrical import fit_drive, predict_drive
-from .gait.robot_ratings import rating_profile
 from .gait.robot_thermal import fit_thermal, predict_thermal
 from .model_id import ModelId
+from .robot_hardware import UNSET, HardwareProfile, Unset, hardware_or_resolve
 
 _SCHEMA = "mesozoic.robot-calibration/v1"
 _CHANNELS = ("case", "winding")
@@ -110,15 +110,28 @@ def _fit_group(group: _Record, ambient: float, actuators: list[str]) -> _Record:
     }
 
 
-def _fit(bundle: _Record, model_id: ModelId, physics_revision: int) -> _Record:
+def _fit(
+    bundle: _Record, model_id: ModelId, physics_revision: int, hardware: HardwareProfile | None | Unset
+) -> _Record:
     if bundle["schema"] != "mesozoic.robot-bench/v1" or bundle["evidence"] not in ("bench", "synthetic"):
         raise ValueError("Unknown bench schema or evidence")
-    if ModelId.from_record(bundle) != model_id or bundle["physics_revision"] != physics_revision:
+    if (
+        ModelId.from_record(bundle) != model_id
+        or type(bundle["physics_revision"]) is not int
+        or bundle["physics_revision"] != physics_revision
+    ):
         raise ValueError("Bench model or physics revision mismatch")
-    layout = rating_profile(model_id, physics_revision)
-    drives = layout["drives"]
-    if not drives or bundle["load_frame"] != "joint_output":
+    hardware = hardware_or_resolve(hardware, model_id, physics_revision)
+    if hardware is None or not hardware.drives or bundle["load_frame"] != "joint_output":
         raise ValueError("Requires a supported robot revision and joint_output load frame")
+    # A user-chosen installation label cannot disambiguate two revisions with
+    # the same actuator names. Only numerical tests may use unbound fixtures.
+    measured = bundle["evidence"] == "bench"
+    if (measured or "hardware_digest" in bundle) and bundle.get("hardware_digest") != hardware.digest:
+        raise ValueError("Missing or mismatched hardware_digest. Verify the installation with validate_robot_hardware.")
+    if bundle.get("hardware_revision", hardware.hardware_revision) != hardware.hardware_revision:
+        raise ValueError("Bench hardware revision mismatch")
+    drives = hardware.drives
     ambient, soc = bundle["ambient_c"], bundle["soc"]
     if (
         any(isinstance(v, bool) or not math.isfinite(v) for v in (ambient, soc))
@@ -135,12 +148,28 @@ def _fit(bundle: _Record, model_id: ModelId, physics_revision: int) -> _Record:
             raise ValueError("Duplicate actuator or group id")
         ratios = set()
         for name in names:
-            if name not in drives or drives[name]["component"] != group["component"]:
+            if name not in drives or drives[name].component != group["component"]:
                 raise ValueError(f"Component mismatch for actuator {name}")
-            ratios.add((drives[name]["drive_turns_per_joint_turn"], drives[name]["efficiency"]))
+            ratios.add((drives[name].drive_turns_per_joint_turn, drives[name].efficiency))
         if len(ratios) != 1:
             raise ValueError("Cannot mix transmissions within a calibration group")
-        groups.append(_fit_group(group, ambient, names))
+        if len({hardware.drive_rails[name] for name in names}) != 1:
+            raise ValueError("Cannot mix power rails within a calibration group")
+        fitted = _fit_group(group, ambient, names)
+        if measured:
+            # A matching digest does not establish that the test fixture actually
+            # reproduced the declared mounting or exercised the selected rail.
+            for name in names:
+                drive = drives[name]
+                if drive.mount is not None and drive.mount != fitted["mount"]:
+                    raise ValueError(f"Bench mount mismatch for actuator {name}")
+            voltage = drives[names[0]].voltage_v
+            electrical = fitted["electrical"]
+            low, high = electrical["ranges"]["voltage_v"]
+            if not low <= voltage <= high:
+                raise ValueError(f"Configured rail voltage {voltage} V outside bench support [{low}, {high}]")
+            electrical["reference_voltage_v"] = voltage
+        groups.append(fitted)
         mapped.update(names)
         group_ids.add(group["id"])
     if not groups:
@@ -151,6 +180,10 @@ def _fit(bundle: _Record, model_id: ModelId, physics_revision: int) -> _Record:
         path = _label(pack, "power_path")
         if path not in ("discharge_only", "bidirectional"):
             raise ValueError("Specify discharge_only or bidirectional battery power_path")
+        if measured and path != hardware.power_path:
+            raise ValueError("Battery power_path must match the hardware profile")
+        if len(set(hardware.drive_rails.values())) != 1:
+            raise ValueError("A shared battery estimate requires a single drive rail")
         battery = {
             "power_path": path,
             "id": _label(pack, "id"),
@@ -165,35 +198,41 @@ def _fit(bundle: _Record, model_id: ModelId, physics_revision: int) -> _Record:
         "physics_revision": physics_revision,
         "evidence": bundle["evidence"],
         "hardware_id": _label(bundle, "hardware_id"),
+        "hardware_digest": hardware.digest,
+        "hardware_revision": hardware.hardware_revision,
         "ambient_c": ambient,
         "soc": soc,
         "load_frame": bundle["load_frame"],
         "excluded_loads": _labels(bundle, "excluded_loads"),
-        "unmodeled_servo_saturation": layout["unmodeled_servo_saturation"],
+        "unmodeled_servo_saturation": list(hardware.unmodeled_servo_saturation),
         "expected_actuators": sorted(drives),
         "groups": groups,
         "battery": battery,
     }
 
 
-def fit_calibration(bundle: _Record, model_id: ModelId, physics_revision: int) -> _Record:
+def fit_calibration(
+    bundle: _Record, model_id: ModelId, physics_revision: int, *, hardware: HardwareProfile | None | Unset = UNSET
+) -> _Record:
     """Fit a versioned profile. Synthetic input is only for direct numerical tests."""
     try:
         raw = json.dumps(bundle, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        profile = _fit(bundle, model_id, physics_revision)
-        profile["profile_id"] = hashlib.sha256((_SCHEMA + raw).encode()).hexdigest()
+        profile = _fit(bundle, model_id, physics_revision, hardware)
+        profile["profile_id"] = hashlib.sha256((_SCHEMA + profile["hardware_digest"] + raw).encode()).hexdigest()
         json.dumps(profile, allow_nan=False)
         return profile
     except (KeyError, AttributeError, TypeError, ArithmeticError, np.linalg.LinAlgError) as exc:
         raise ValueError(f"Invalid robot bench input ({exc})") from exc
 
 
-def load_bench(path: Path, model_id: ModelId, physics_revision: int) -> _Record:
+def load_bench(
+    path: Path, model_id: ModelId, physics_revision: int, *, hardware: HardwareProfile | None | Unset = UNSET
+) -> _Record:
     """Load user-declared measurements, never fixture data or fitted coefficients."""
     bundle = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(bundle, dict) or bundle.get("evidence") != "bench":
         raise ValueError("Expected measured bench evidence")
-    return fit_calibration(bundle, model_id, physics_revision)
+    return fit_calibration(bundle, model_id, physics_revision, hardware=hardware)
 
 
 def _temperature(model: _Record, loss: np.ndarray, dt: float, ambient: float) -> _Record:

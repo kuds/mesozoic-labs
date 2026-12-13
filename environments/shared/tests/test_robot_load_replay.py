@@ -10,6 +10,7 @@ import pytest
 
 pytest.importorskip("mujoco")
 
+from environments.shared import robot_hardware
 from environments.shared.config import load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import robot_load_replay as replay
@@ -125,6 +126,9 @@ def test_comparisons_change_one_parameter_at_a_time(tmp_path, monkeypatch):
     report = json.loads((tmp_path / replay.REPLAY_FILENAME).read_text())
     assert report["schema"] == replay.REPLAY_SCHEMA
     assert report["calibration"] is None
+    assert report["hardware_reason"] is None
+    hardware = robot_hardware.resolve_hardware(TRIKE, 2)
+    assert hardware and report["hardware_digest"] == hardware.digest
     assert report["rating_profile"]["physics_revision"] == report["source_plant"]["physics_revision"]
     assert report["fixed_action"] == [0, 0.5, 0] * 4
     trials = report["trials"]
@@ -141,6 +145,8 @@ def test_comparisons_change_one_parameter_at_a_time(tmp_path, monkeypatch):
     assert [t["target_play_gap_deg"] for t in trials] == [0, 0, 1, 0, 0]
     ankle = [next(j for j in t["joints"] if j["joint"] == "fl_ankle")["stiffness_nm_per_rad"] for t in trials]
     assert ankle == pytest.approx(np.array([1, 0.8, 1, 1, 1]) * 2.032)
+    assert trials[1]["spring_group"] == "ankle"
+    assert trials[1]["stiffness_scale"] == trials[1]["ankle_stiffness_scale"] == 0.8
     for trial in trials[1:]:
         assert trial["parts"] and len(trial["drives"]) == 12
         delta = trial["delta_vs_baseline"]["drives"]["fl_roll"]
@@ -148,6 +154,58 @@ def test_comparisons_change_one_parameter_at_a_time(tmp_path, monkeypatch):
         assert delta["case_peak_c"] is None
         assert delta["rolling_5s_rms_nm"] is None
         assert delta["rms_nm"] == trial["drives"][0]["rms_nm"] - trials[0]["drives"][0]["rms_nm"]
+
+
+def test_replay_resolves_one_profile_and_scales_only_the_named_group(tmp_path, monkeypatch):
+    path = tmp_path / "hardware.toml"
+    original = robot_hardware.profile_path(TRIKE).read_text()
+    path.write_text(original.replace("[spring_groups]", '[spring_groups]\ncrest = ["neck_pitch"]'))
+    profile = robot_hardware.load_hardware(path, TRIKE, 2)
+    calls = []
+
+    def resolve(model_id, revision):
+        calls.append((model_id, revision))
+        return profile
+
+    monkeypatch.setattr(robot_hardware, "resolve_hardware", resolve)
+    report = replay.build_robot_load_replay(
+        TRIKE, "hold", controller="zero", duration_s=0.04, stiffness_scale=0.5, spring_group="crest"
+    )
+    assert calls == [(TRIKE, 2)]
+    assert report["hardware_profile"] == profile.record()
+    assert report["hardware_digest"] == profile.digest
+    baseline, scaled = report["trials"]
+    assert scaled["spring_group"] == "crest" and scaled["stiffness_scale"] == 0.5
+    assert scaled["ankle_stiffness_scale"] == 1.0
+    expected = {row["joint"]: row["stiffness_nm_per_rad"] for row in baseline["joints"]}
+    expected["neck_pitch"] *= 0.5
+    assert {row["joint"]: row["stiffness_nm_per_rad"] for row in scaled["joints"]} == expected
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_unavailable_hardware_preserves_raw_measurements_and_refuses_dependent_trials(monkeypatch, tmp_path, missing):
+    def incompatible(profile, model, labels):
+        raise ValueError("wrong actuator")
+
+    if missing:
+        monkeypatch.setattr(robot_hardware, "resolve_hardware", lambda *_: None)
+    else:
+        monkeypatch.setattr(robot_hardware, "validate_bindings", incompatible)
+    report = replay.build_robot_load_replay(TRIKE, "hold", controller="zero", duration_s=0.04)
+    assert report["hardware_profile"] is report["hardware_digest"] is None
+    assert ("Missing" if missing else "wrong actuator") in report["hardware_reason"]
+    assert report["rating_profile"]["drives"] == {}
+    trial = report["trials"][0]
+    assert trial["joints"] and not trial["parts"]
+    assert len(trial["drives"]) == 12
+    for row in trial["drives"]:
+        assert row["peak_nm"] is not None and row["rating_status"] == "unavailable"
+
+    monkeypatch.setattr(replay, "_trial", lambda *a, **k: pytest.fail("profile check should precede the baseline"))
+    with pytest.raises(ValueError, match="hardware profile"):
+        replay.build_robot_load_replay(TRIKE, "hold", controller="zero", stiffness_scale=0.8)
+    with pytest.raises(ValueError, match="hardware profile"):
+        replay.build_robot_load_replay(TRIKE, "hold", controller="zero", bench_path=tmp_path / "bench.json")
 
 
 def test_replay_reuses_one_calibration_without_changing_the_simulation(tmp_path, monkeypatch):
@@ -158,9 +216,9 @@ def test_replay_reuses_one_calibration_without_changing_the_simulation(tmp_path,
     calls = []
 
     # Explicit test double. The CLI must refuse synthetic bench data in normal use.
-    def load_fixture(source, model_id, physics_revision):
+    def load_fixture(source, model_id, physics_revision, *, hardware):
         calls.append((source, model_id, physics_revision))
-        return robot_calibration.fit_calibration(bench_bundle(), model_id, physics_revision)
+        return robot_calibration.fit_calibration(bench_bundle(), model_id, physics_revision, hardware=hardware)
 
     monkeypatch.setattr(robot_calibration, "load_bench", load_fixture)
     before = replay.build_robot_load_replay(TRIKE, "locomote", controller="guide", duration_s=0.04)
@@ -187,6 +245,7 @@ def test_replay_reuses_one_calibration_without_changing_the_simulation(tmp_path,
     assert calls == [(path, TRIKE, report["source_plant"]["physics_revision"])]
     profile = report["calibration"]
     assert profile["evidence"] == "synthetic"
+    assert profile["hardware_digest"] == report["hardware_digest"]
     assert report["trials"][0]["stage_prefix_torque_sha256"] == before["trials"][0]["stage_prefix_torque_sha256"]
     assert len(report["trials"]) == 2
     for trial in report["trials"]:
@@ -231,6 +290,10 @@ def test_refuse_output_inside_run_before_replay(tmp_path, monkeypatch, capsys):
 
 
 def test_unsupported_scenarios_and_mismatched_artifacts_are_refused(tmp_path):
+    with pytest.raises(ValueError, match="requires --stiffness-scale"):
+        replay.build_robot_load_replay(TRIKE, "hold", controller="zero", spring_group="ankle")
+    with pytest.raises(ValueError, match="No configured spring group"):
+        replay.build_robot_load_replay(COMPY, "hold", controller="zero", stiffness_scale=0.5)
     with pytest.raises(ValueError, match="guided Triceratops"):
         replay.build_robot_load_replay(COMPY, "hold", controller="guide")
     with pytest.raises(ValueError, match="Duration"):

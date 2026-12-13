@@ -121,15 +121,40 @@ shows the full structure with synthetic signals. Keep it out of hardware
 runs. Provide independently measured observations with documented units,
 sensor positions, tolerances chosen before validation, and source identifiers.
 
+Before fitting measurements, check the installed hardware against the
+profile for the selected robot. Run the following for Triceratops.
+
+```bash
+python -m environments.shared.scripts.validate_robot_hardware \
+  --species triceratops_horridus --embodiment robot
+```
+
+For a new or older measured bundle, review the actuator mappings, gear
+ratios, power path, mounting and test conditions. Only if they match,
+put the reported `hardware_digest` in the top level of the bench JSON.
+A free-text `hardware_id` alone cannot bind a measurement to these
+assumptions. If the setup differs, use the corresponding hardware profile
+and measurements. The importer rejects a missing or mismatched digest.
+Previous run archives remain readable without any edits.
+
 | Fields | Contract |
 | --- | --- |
 | `evidence`, `load_frame`, `species`, `embodiment`, `physics_revision` | `bench`, `joint_output`, the model's species ID, `robot` and the supported integer revision. |
+| `hardware_digest`, optional `hardware_revision` | Digest of the resolved hardware profile including the `sha256:` prefix. The revision, if supplied, must match the profile too. |
 | `hardware_id`, `ambient_c`, `soc`, `excluded_loads` | Installed configuration ID, common ambient °C, starting charge fraction and nonempty list of loads outside the bus estimate such as compute and unmodeled neck or tail drives. |
 | `groups` | List of records with distinct `id`, `component`, unique `actuators` from the rating profile, `mount`, `enclosure`, `source`, `tolerances`, optional `limits_c`, `fit` and `validation`. Separate different transmissions, installations and thermal paths. |
 | Powered trials in each split | Unique `id`, `kind`, `dt_s`, `ambient_c` and N simultaneous samples each of `torque_nm`, `speed_rad_s`, `voltage_v`, `phase_a` (RMS magnitude), `bus_a` (signed, positive discharge) and `loss_w` over that installed drive and transmission. Include loaded stationary `hold`, positive-power `acceleration` and negative-power `braking`. |
 | Optional temperature channels | For each measured `case_c` or `winding_c` channel include N+1 temperatures at interval boundaries, including the initial sample. Include heating from ambient at hold, repeated `motion` and `cooling` with zero `loss_w` in both splits. Cooling needs no electrical traces. Use a common interval per sensor. |
 | Error and limit records | Positive absolute error tolerances keyed by `phase_a`, `bus_a`, `loss_w` and each provided temperature field. Supply sourced limits in `limits_c.case` and/or `limits_c.winding`. |
 | Optional `battery` | `power_path`, `id`, `source`, `tolerance_v`, `fit`, `validation`. Each trial has `id`, `dt_s`, `ambient_c`, `soc`, aligned `bus_a` and `voltage_v`. For `discharge_only` include idle and discharge in each split. Use `bidirectional` only for a verified reversible path with discharge and regeneration pulses in both splits. Use the simulation physics interval and the same electrical boundary as the drives. |
+
+Use a single rail and transmission per calibration group. When a component
+specifies a mount, the group must use that exact mount label. The configured
+rail voltage must lie inside the voltage range shared by the fit and
+validation trials. The drive-only estimate uses that rail voltage. A shared
+battery estimate requires one common drive rail and a `power_path`
+matching the profile. Omit the battery when the common bus is unknown.
+Drive measurements can still support independent estimates.
 
 Use different runs for fitting and checking. The validator checks identifiers
 and duplicated traces within each group. The operator remains responsible
@@ -142,14 +167,15 @@ python -m environments.shared.scripts.validate_robot_calibration \
   --bench measurements/bench.json --out-dir scratch/calibration
 ```
 
-Inspect `robot_calibration_report.json` for the bundle hash, fitted constants,
+Inspect `robot_calibration_report.json` for the hardware digest, fitted constants,
 validation errors by trial kind and supported ranges. Pass the **raw** JSON to
 replay with `--bench`, or set `MESOZOIC_ROBOT_BENCH` to its path before
 training. The file is checked once per stage or replay. A failed check stops
 the offline command. Training retains mechanical reports and records the
 rejection. Stage snapshots in `robot_calibration.json` retain profiles keyed by
-ID across resumes. Saved coefficients and synthetic fixtures cannot activate
-a calibration.
+ID across resumes. Each ID hashes the calibration schema, hardware digest
+and raw observations together. Saved coefficients and synthetic fixtures
+cannot activate a calibration.
 
 ### Model boundaries
 

@@ -1936,6 +1936,10 @@ so there the cadence sets the resolution. `progress.json`'s
 
 ## Robot drive loads
 
+Before a first run, [check the hardware profile](hardware/ROBOT_PROFILES.md)
+for the selected robot and physics revision. Preflight lists unsupported or
+missing measurements without starting training.
+
 For the registered Triceratops and Compsognathus robots, start with
 `progress.json` → `robot_health`. The `evaluation` entry describes the latest
 deterministic panel. The `training` entry covers the current rollout with
@@ -2027,10 +2031,17 @@ with v3 rows. The new measurements remain blank for the older rows.
 | --- | --- |
 | `eval_robot_health.csv` | One row per actuator. Compare policy and target clipping, demand, delivered load and component references. |
 | `robot_rating_profile.json` | Versioned `mesozoic.drive-ratings/v1` mapping from drive to joint, component, evidence, voltage, mounting, ambient, gearing, efficiency and supported load cases. |
+| `robot_hardware.json` | Resolved profiles keyed by `hardware_digest` under `profiles`. The same digest identifies each evaluation and its rows across the four robot ledgers. |
 | `eval_robot_joints.csv` | One row per hinge, including passive ankles. Inspect signed travel, spring and damping loads, and joint-limit reactions. |
 | `eval_robot_power.csv` | One row per evaluation episode with calibration coverage, missing-data reason and supported bus estimates. |
-| `robot_calibration.json` | Optional archive of validated profiles indexed by the input hash, including evidence, ranges and held-out errors. |
+| `robot_calibration.json` | Optional archive of validated calibration profiles keyed by the combined measurement and hardware hash, including evidence, ranges and held-out errors. |
 | `eval_robot_parts.csv` | One row per mapped Triceratops foreleg load path. See [geometry, assumptions and cycle counts](reviews/ROBOT_PART_LOADS.md). Compsognathus has no part mapping. |
+
+Training history starts a new comparison table when the hardware digest
+changes. A same-stage resume preserves previous profiles. The archive
+keeps an older rating export under `legacy_rating_profile` when present.
+Rows predating hardware tracking retain an empty digest and are never
+assigned the current profile.
 
 **Follow the signal through the controller.** The deterministic Gaussian
 policy's `policy_clipped_fraction` measures how often SB3 clipped its raw
@@ -2111,13 +2122,22 @@ python -m environments.shared.scripts.robot_load_replay \
 Use `--controller zero` for zero actions or `--controller checkpoint` with
 `--model` and its matching `--vecnorm` to replay a trusted policy. The
 controller and normalization stay frozen. The guide requires Triceratops
-Locomote. Stiffness scaling requires modeled ankle springs. The backlash
-scenario adds a reversal gap to servo targets and cannot model tooth impacts.
+Locomote. `--stiffness-scale` multiplies the live stiffness of the joints in
+the hardware profile's `ankle` spring group. Pass `--spring-group NAME` to
+select a different declared group. Each trial reports the group and scale.
+The backlash scenario adds a reversal gap to servo targets and cannot model
+tooth impacts.
 
-`robot_load_replay.json` (`mesozoic.robot-load-replay/v2`) records the seed,
-controller, source task and plant, rating profile, scenario settings, drive,
-joint and part measurements, elapsed time and reason for stopping. Each
-trial has a single reset and ends at a fall or the time limit. Compare
+`robot_load_replay.json` (`mesozoic.robot-load-replay/v2`) stores the resolved
+`hardware_profile` and `hardware_digest` shared by all trials. If the profile
+is missing or incompatible, check `hardware_reason`. Raw simulated loads
+remain available. An explicit bench or spring comparison needs a matching
+profile and fails before the first trial if it is unavailable.
+
+The report also records the seed, controller, source task and plant,
+rating profile, scenario settings, drive, joint and part measurements,
+elapsed time and reason for stopping. Each trial has a single reset and
+ends at a fall or the time limit. Compare
 `stage_prefix_torque_sha256` at equal prefix lengths to check the standard
 horizon. Paired drive differences require equal elapsed times. Output must
 be outside the run directory. A 60 s trial does not establish thermal
