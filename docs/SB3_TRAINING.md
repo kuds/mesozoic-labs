@@ -369,6 +369,12 @@ ADVANCED = {"checkpoint": "/absolute/path/to/policy.zip", "decisions": 0}
 - **Checkout mismatch** — `REPO_REF` in **Set up the runtime** selects the
   Colab branch, tag or commit. Use a revision that contains the notebook
   helpers. Restart the runtime before switching revisions once imported.
+- **CPU kernel restarts during setup** — For an LLVM duplicate-option error,
+  select **Runtime → Restart session** and run setup first in the current
+  notebook. With OSMesa, setup uses TensorBoard's built-in logging support
+  without loading TensorFlow. An isolated check verifies that MuJoCo and
+  SB3 can load together before training. Keep TensorFlow work in a separate
+  runtime. If the check still fails, try a GPU runtime.
 - **Missing media** — Check the renderer test in setup. GPU runtimes use EGL
   and CPU runtimes use OSMesa. CPU rendering can take longer. Inspect
   `media_status.json` for a failed stage before attempting repair.

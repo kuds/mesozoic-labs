@@ -17,21 +17,92 @@ import pytest
 from notebook_support.colab import setup as colab_setup
 
 
-def test_setup_checks_the_renderer_after_install(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(("gpu", "renderer"), [(True, "egl"), (True, "osmesa"), (False, "osmesa")])
+def test_setup_checks_the_renderer_after_install(tmp_path, monkeypatch, capsys, gpu, renderer):
     calls = []
 
     def choose():
         calls.append("choose")
-        return True
+        return gpu
+
+    def check_renderer(has_gpu):
+        calls.append(("check", has_gpu))
+        monkeypatch.setenv("MUJOCO_GL", renderer)
 
     monkeypatch.setattr(colab_setup, "_choose_renderer", choose)
     monkeypatch.setattr(colab_setup, "_install", lambda root: calls.append(("install", root)))
-    monkeypatch.setattr(colab_setup, "_check_renderer", lambda gpu: calls.append(("check", gpu)))
+    monkeypatch.setattr(colab_setup, "_check_renderer", check_renderer)
+    monkeypatch.setattr(colab_setup, "_check_cpu_training", lambda root: calls.append(("cpu", root)))
     colab_setup.setup(tmp_path, in_colab=True)
-    assert calls == ["choose", ("install", tmp_path), ("check", True)]
+    expected = ["choose", ("install", tmp_path), ("check", gpu)]
+    if renderer == "osmesa":
+        expected.append(("cpu", tmp_path))
+    assert calls == expected
     output = capsys.readouterr().out
     assert "MuJoCo version:" in output and "Gymnasium version:" in output
     assert f"Repo root: {tmp_path}" in output
+
+
+def test_osmesa_aborted_sb3_import_stops_setup_with_a_diagnostic(tmp_path, monkeypatch):
+    from environments.shared import sb3_runtime
+
+    def abort(command, **kwargs):
+        assert command[:2] == [sys.executable, "-c"]
+        assert command[2].index("configure_tensorboard()") < command[2].index("import mujoco, stable_baselines3")
+        assert kwargs["cwd"] == tmp_path
+        return subprocess.CompletedProcess(
+            command, -6, stderr="LLVM ERROR: inconsistency in registered CommandLine options"
+        )
+
+    monkeypatch.setattr(sb3_runtime, "sys", types.SimpleNamespace(modules={}))
+    monkeypatch.setenv("MUJOCO_GL", "osmesa")
+    monkeypatch.setattr(subprocess, "run", abort)
+    with pytest.raises(RuntimeError, match="LLVM ERROR.*Restart the Colab session"):
+        colab_setup._check_cpu_training(tmp_path)
+    assert "tensorboard.compat.notf" in sb3_runtime.sys.modules
+
+
+def test_tensorboard_mode_is_scoped_to_osmesa_and_safe_to_repeat(monkeypatch):
+    from environments.shared import sb3_runtime
+
+    modules = {}
+    monkeypatch.setattr(sb3_runtime, "sys", types.SimpleNamespace(modules=modules))
+    monkeypatch.setenv("MUJOCO_GL", "egl")
+    sb3_runtime.configure_tensorboard()
+    assert not modules
+    monkeypatch.setenv("MUJOCO_GL", "osmesa")
+    sb3_runtime.configure_tensorboard()
+    marker = modules["tensorboard.compat.notf"]
+    sb3_runtime.configure_tensorboard()
+    assert modules == {"tensorboard.compat.notf": marker}
+
+
+def test_cpu_sb3_can_log_events_without_importing_tensorflow(tmp_path):
+    """Use a clean interpreter so a previous test's already-imported SB3 cannot mask the bug."""
+    if any(importlib.util.find_spec(name) is None for name in ("stable_baselines3", "tensorboard")):
+        pytest.skip("requires the training extra")
+
+    (tmp_path / "tensorflow.py").write_text('raise RuntimeError("TensorFlow conflicts with OSMesa")')
+    script = """
+import sys
+from environments.shared.sb3_runtime import configure_tensorboard
+configure_tensorboard()
+from stable_baselines3.common.logger import TensorBoardOutputFormat
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+log = TensorBoardOutputFormat(sys.argv[1])
+log.write({"train/score": 42.0}, {"train/score": ()}, step=7)
+log.close()
+event, = EventAccumulator(sys.argv[1]).Reload().Scalars("train/score")
+assert (event.step, event.value) == (7, 42.0)
+assert "tensorflow" not in sys.modules
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path / "logs")],
+        cwd=tmp_path,
+        env=dict(os.environ, MUJOCO_GL="osmesa", PYTHONPATH=str(Path(__file__).resolve().parents[3])),
+        check=True,
+        timeout=300,
+    )
 
 
 @pytest.mark.parametrize("checkout", ["installer", "requirements_file", "neither"])

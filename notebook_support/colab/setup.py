@@ -21,6 +21,8 @@ def setup(repo_root: Path, *, in_colab: bool) -> None:
         has_gpu = _choose_renderer()
         _install(repo_root)
         _check_renderer(has_gpu)
+        if os.environ.get("MUJOCO_GL") == "osmesa":
+            _check_cpu_training(repo_root)
     else:
         print("Running locally. REPO_REF selects only the Colab checkout.")
 
@@ -30,6 +32,32 @@ def setup(repo_root: Path, *, in_colab: bool) -> None:
     print(f"MuJoCo version: {mujoco.__version__}")
     print(f"Gymnasium version: {gym.__version__}")
     print(f"Repo root: {repo_root}")
+
+
+def _check_cpu_training(repo_root: Path) -> None:
+    """Catch native import failures in a child before the kernel loads OSMesa."""
+    from environments.shared.sb3_runtime import configure_tensorboard
+
+    configure_tensorboard()
+    probe = (
+        "from environments.shared.sb3_runtime import configure_tensorboard\n"
+        "configure_tensorboard()\n"
+        "import mujoco, stable_baselines3\n"
+        "from torch.utils.tensorboard import SummaryWriter\n"
+    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", probe], cwd=repo_root, capture_output=True, text=True, timeout=300, check=False
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("CPU training imports timed out. Restart the Colab session and rerun setup.") from exc
+    if result.returncode:
+        last = (result.stderr.strip().splitlines() or ["no error output"])[-1]
+        raise RuntimeError(
+            f"CPU training failed its isolated MuJoCo and SB3 import check (exit {result.returncode}): {last}. "
+            "Restart the Colab session and run setup first, or select a GPU runtime."
+        )
+    print("CPU training checked: MuJoCo and SB3 loaded together with TensorBoard logging enabled.")
 
 
 def _install(repo_dir: Path) -> None:

@@ -16,6 +16,7 @@ from typing import TypedDict
 
 from environments.shared.episode_ledger import EpisodeLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
+from environments.shared.sb3_runtime import configure_tensorboard
 from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
@@ -114,6 +115,7 @@ def train(
     on_checkpoint: Callable[[Path, int], None] | None = None,
 ) -> Path:
     """Log every completed training episode, including those without a saved failure trace."""
+    configure_tensorboard()
     import torch
     from stable_baselines3 import PPO
     from stable_baselines3.common.monitor import Monitor
@@ -244,6 +246,7 @@ def train(
 def screen_start(
     archive: bytes, seed: int, output: Path, *, task: Task, record_forces: bool = False
 ) -> tuple[int, list[dict]]:
+    configure_tensorboard()
     import torch
 
     torch.set_num_threads(1)

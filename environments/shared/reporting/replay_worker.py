@@ -52,6 +52,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ..file_io import atomic_write_json
+from ..sb3_runtime import configure_tensorboard
 from .media_runtime import WarningCounter
 
 
@@ -152,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         print("usage: python -m environments.shared.reporting.replay_worker REQUEST", file=sys.stderr)
         return 2
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(levelname)s %(name)s: %(message)s", force=True)
+    configure_tensorboard()
     request: dict[str, Any] = pickle.loads(Path(args[0]).read_bytes())
     _guard_child(request)
     result_path = Path(request["result_path"])
