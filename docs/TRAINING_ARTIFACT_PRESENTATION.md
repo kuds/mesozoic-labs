@@ -1970,7 +1970,7 @@ could have used a prior reset's limits. Historical files stay as recorded.
    warnings limited to one per kind per 10,000 timesteps.
 2. In the stage directory join `eval_robot_health.csv` to `eval_episodes.csv`
    by `timesteps` and zero-based `episode`. The robot file has one row per
-   drive and episode, schema `mesozoic.robot-health/v2`. Check the panel
+   drive and episode, schema `mesozoic.robot-health/v3`. Check the panel
    seed, worker index, within-worker episode ordinal, model revision,
    effective and nominal caps, desired speed and heading. Replay the same
    panel sequence from its seed, including earlier resets. An evaluation
@@ -2020,14 +2020,16 @@ conclusions. Unknown fields are null in JSON or empty in CSV.
 
 The robot ledgers share `timesteps`, `episode`, model identity, physics
 revision, stage and command metadata. The trainer flushes them atomically
-at checkpoints and on exit. A resume can mix earlier v1 drive rows with
-v2 rows. The new measurements remain blank for the older rows.
+at checkpoints and on exit. A resume can mix earlier v1 or v2 drive rows
+with v3 rows. The new measurements remain blank for the older rows.
 
 | Stage file | What to inspect |
 | --- | --- |
 | `eval_robot_health.csv` | One row per actuator. Compare policy and target clipping, demand, delivered load and component references. |
 | `robot_rating_profile.json` | Versioned `mesozoic.drive-ratings/v1` mapping from drive to joint, component, evidence, voltage, mounting, ambient, gearing, efficiency and supported load cases. |
 | `eval_robot_joints.csv` | One row per hinge, including passive ankles. Inspect signed travel, spring and damping loads, and joint-limit reactions. |
+| `eval_robot_power.csv` | One row per evaluation episode with calibration coverage, missing-data reason and supported bus estimates. |
+| `robot_calibration.json` | Optional archive of validated profiles indexed by the input hash, including evidence, ranges and held-out errors. |
 | `eval_robot_parts.csv` | One row per mapped Triceratops foreleg load path. See [geometry, assumptions and cycle counts](reviews/ROBOT_PART_LOADS.md). Compsognathus has no part mapping. |
 
 **Follow the signal through the controller.** The deterministic Gaussian
@@ -2112,7 +2114,7 @@ controller and normalization stay frozen. The guide requires Triceratops
 Locomote. Stiffness scaling requires modeled ankle springs. The backlash
 scenario adds a reversal gap to servo targets and cannot model tooth impacts.
 
-`robot_load_replay.json` (`mesozoic.robot-load-replay/v1`) records the seed,
+`robot_load_replay.json` (`mesozoic.robot-load-replay/v2`) records the seed,
 controller, source task and plant, rating profile, scenario settings, drive,
 joint and part measurements, elapsed time and reason for stopping. Each
 trial has a single reset and ends at a fall or the time limit. Compare
@@ -2120,6 +2122,36 @@ trial has a single reset and ends at a fall or the time limit. Compare
 horizon. Paired drive differences require equal elapsed times. Output must
 be outside the run directory. A 60 s trial does not establish thermal
 equilibrium.
+
+### Robot current and temperature
+
+Use the [bench evidence and input contract](reviews/ROBOT_BENCH.md) to
+interpret these two independent sections of the scheduled evaluation or
+continuous replay. Rollout summaries between evaluations retain mechanical
+load proxies only.
+
+- The Triceratops **provisional vendor screen** in `evaluation.loads`
+  compares estimated phase RMS current, mean winding copper loss and time
+  above rated speed under the reference supply assumption. Inspect
+  `reference_` columns per actuator. No battery or temperature estimate
+  follows from these comparisons.
+- The **calibrated** section in `robot_health.evaluation.power` in
+  `progress.json`, training history and replay `trials[].power` has status
+  `unavailable`, `partial` or `validated`. Check coverage and the profile ID
+  before comparing runs. Validation means the supplied trials met the
+  stated tolerances. Hardware safety remains undetermined. The unconfigured
+  default keeps all calibrated measurements unknown.
+
+Use `MESOZOIC_ROBOT_BENCH` in training or `--bench` for a replay.
+Inspect the power ledger for simultaneous peak discharge and return current,
+1 s and 5 s RMS, minimum voltage, sag, discharge, regeneration and net Wh.
+Inspect drive rows for `phase_peak_a`, `phase_rms_a`, `loss_energy_j`,
+and the `case_` and `winding_` columns. Each sensor has its own peak,
+signed headroom in °C, time above limit, first time to limit, projection
+under constant mean loss, cooldown and validation error where supported.
+The trainer warns on negative temperature headroom and records available
+panel statistics under `robot_eval/power_*` in TensorBoard. Episode
+temperatures start from ambient, including after any reset.
 
 ## Which model records what
 

@@ -47,6 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Force fractions now use the limits drawn for each episode. See
   [Robot drive loads](docs/TRAINING_ARTIFACT_PRESENTATION.md#robot-drive-loads).
 
+- **Robot power and temperature reports.** Scheduled evaluations and
+  continuous replays check bench fits against independent traces and
+  report supported motor, bus, battery and temperature estimates. Without
+  measurements these remain unknown. Triceratops has a separate provisional
+  current, copper loss and speed screen. See [bench evidence and
+  calibration](docs/reviews/ROBOT_BENCH.md).
+
 - **Robot load and margin reports.** Scheduled evaluations distinguish
   controller demand from delivered torque and flag sustained loads and
   joint travel beyond soft stops. Triceratops also reports estimated

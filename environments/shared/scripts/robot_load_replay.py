@@ -1,4 +1,4 @@
-"""Compare continuous robot load trials outside training. Every trial ends at its first fall or time limit.
+r"""Compare continuous robot load trials outside training. Every trial ends at its first fall or time limit.
 
 Example for a 60 s fixed guide baseline plus two independent same-seed
 sensitivity trials on the Triceratops robot::
@@ -10,6 +10,7 @@ sensitivity trials on the Triceratops robot::
 
 For a saved policy, specify --controller checkpoint, --model and --vecnorm.
 Use trusted checkpoint files. The output directory must be outside the run.
+For electrical and thermal estimates, pass the measured bench data with --bench.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--backlash-deg", type=float, help="Compare full reversal play in the scaled servo target")
     parser.add_argument("--payload-kg", type=float, help="Compare a load distributed like the payload body's mass")
     parser.add_argument("--delay-ms", type=float, help="Compare a fixed delay in whole physics steps")
+    parser.add_argument("--bench", type=Path, help="Raw measured bench JSON for calibration")
     parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args(argv)
     model_id = parsed_model_id(parser, args)
@@ -44,7 +46,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     from environments.shared.result_bundle import refuse_output_inside_run
 
     try:
-        refuse_output_inside_run(args.out_dir, [args.model, args.vecnorm])
+        refuse_output_inside_run(args.out_dir, [args.model, args.vecnorm, args.bench])
+        if args.bench is not None and args.bench.resolve() == (args.out_dir / REPLAY_FILENAME).resolve():
+            raise ValueError("Choose an output directory that preserves the input bench file")
         report = build_robot_load_replay(
             model_id,
             args.stage,
@@ -57,12 +61,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             backlash_deg=args.backlash_deg,
             payload_kg=args.payload_kg,
             delay_ms=args.delay_ms,
+            bench_path=args.bench,
         )
         destination = atomic_write_json(args.out_dir / REPLAY_FILENAME, report, allow_nan=False)
     except (OSError, RuntimeError, ValueError) as exc:
         parser.error(str(exc))
     for trial in report["trials"]:
-        print(f"{trial['scenario']} ran {trial['elapsed_s']:.3f} s ({trial['termination_reason']})")
+        power = trial["power"]
+        detail = f" ({power['power_reason']})" if power.get("power_reason") else ""
+        print(
+            f"{trial['scenario']} ran {trial['elapsed_s']:.3f} s ({trial['termination_reason']}), "
+            f"power estimates {power['power_status']}{detail}"
+        )
     print(f"Saved {destination}")
     return 0
 

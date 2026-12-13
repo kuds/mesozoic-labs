@@ -94,7 +94,9 @@ def test_play_takes_up_a_full_gap_on_reversal():
     np.testing.assert_allclose(delivered, [0, 2, 2, 2, 1])
 
 
-def test_comparisons_change_one_parameter_at_a_time(tmp_path):
+def test_comparisons_change_one_parameter_at_a_time(tmp_path, monkeypatch):
+    # Offline replays opt in explicitly, even in a process configured for training.
+    monkeypatch.setenv("MESOZOIC_ROBOT_BENCH", str(tmp_path / "does_not_exist.json"))
     argv = [
         "--species",
         TRIKE.species,
@@ -122,9 +124,14 @@ def test_comparisons_change_one_parameter_at_a_time(tmp_path):
     assert main(argv) == 0
     report = json.loads((tmp_path / replay.REPLAY_FILENAME).read_text())
     assert report["schema"] == replay.REPLAY_SCHEMA
+    assert report["calibration"] is None
     assert report["rating_profile"]["physics_revision"] == report["source_plant"]["physics_revision"]
     assert report["fixed_action"] == [0, 0.5, 0] * 4
     trials = report["trials"]
+    for trial in trials:
+        assert trial["power"]["power_status"] == "unavailable" and trial["power"]["power_reason"]
+        assert trial["power"]["energy_wh"] is None
+        assert all(row["phase_peak_a"] is None and row["case_peak_c"] is None for row in trial["drives"])
     assert [t["scenario"] for t in trials] == ["baseline", "stiffness_scale", "backlash_deg", "payload_kg", "delay_ms"]
     assert len({t["initial_speed_mps"] for t in trials}) == 1
     assert len({t["stage_prefix_torque_sha256"] for t in trials}) == 5
@@ -137,8 +144,81 @@ def test_comparisons_change_one_parameter_at_a_time(tmp_path):
     for trial in trials[1:]:
         assert trial["parts"] and len(trial["drives"]) == 12
         delta = trial["delta_vs_baseline"]["drives"]["fl_roll"]
+        assert trial["delta_vs_baseline"]["power"]["energy_wh"] is None
+        assert delta["case_peak_c"] is None
         assert delta["rolling_5s_rms_nm"] is None
         assert delta["rms_nm"] == trial["drives"][0]["rms_nm"] - trials[0]["drives"][0]["rms_nm"]
+
+
+def test_replay_reuses_one_calibration_without_changing_the_simulation(tmp_path, monkeypatch):
+    from environments.shared import robot_calibration
+    from environments.shared.tests.robot_bench_fixture import bench_bundle
+
+    path = tmp_path / "bench.json"
+    calls = []
+
+    # Explicit test double. The CLI must refuse synthetic bench data in normal use.
+    def load_fixture(source, model_id, physics_revision):
+        calls.append((source, model_id, physics_revision))
+        return robot_calibration.fit_calibration(bench_bundle(), model_id, physics_revision)
+
+    monkeypatch.setattr(robot_calibration, "load_bench", load_fixture)
+    before = replay.build_robot_load_replay(TRIKE, "locomote", controller="guide", duration_s=0.04)
+    argv = [
+        "--species",
+        TRIKE.species,
+        "--embodiment",
+        "robot",
+        "--stage",
+        "locomote",
+        "--controller",
+        "guide",
+        "--duration-s",
+        "0.04",
+        "--delay-ms",
+        "15",
+        "--bench",
+        str(path),
+        "--out-dir",
+        str(tmp_path),
+    ]
+    assert main(argv) == 0
+    report = json.loads((tmp_path / replay.REPLAY_FILENAME).read_text())
+    assert calls == [(path, TRIKE, report["source_plant"]["physics_revision"])]
+    profile = report["calibration"]
+    assert profile["evidence"] == "synthetic"
+    assert report["trials"][0]["stage_prefix_torque_sha256"] == before["trials"][0]["stage_prefix_torque_sha256"]
+    assert len(report["trials"]) == 2
+    for trial in report["trials"]:
+        assert trial["power"]["profile_id"] == profile["profile_id"]
+
+
+def test_deltas_include_only_estimates_supported_in_both_scenarios():
+    def trial(current, temperature):
+        return dict(
+            steps=5,
+            elapsed_s=0.1,
+            power=dict(peak_bus_a=current),
+            drives=[dict(actuator="fl_roll", case_peak_c=temperature)],
+        )
+
+    baseline = trial(10, 40)
+    changes = replay._differences(baseline, trial(8, 42))
+    assert changes["power"]["peak_bus_a"] == -2
+    assert changes["drives"]["fl_roll"]["case_peak_c"] == 2
+    unavailable = replay._differences(baseline, trial(None, None))
+    assert unavailable["power"]["peak_bus_a"] is None
+    assert unavailable["drives"]["fl_roll"]["case_peak_c"] is None
+
+
+def test_replay_rejects_synthetic_evidence_before_running(tmp_path, monkeypatch):
+    from environments.shared.tests.robot_bench_fixture import bench_bundle
+
+    path = tmp_path / "bench.json"
+    path.write_text(json.dumps(bench_bundle()))
+    monkeypatch.setattr(replay, "_trial", lambda *a, **k: pytest.fail("started before calibration"))
+    with pytest.raises(ValueError):
+        replay.build_robot_load_replay(TRIKE, "hold", controller="zero", bench_path=path)
 
 
 def test_refuse_output_inside_run_before_replay(tmp_path, monkeypatch, capsys):
