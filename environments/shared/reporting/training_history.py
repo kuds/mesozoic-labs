@@ -68,7 +68,7 @@ the training step, for one run or overlaid for several:
 
 The graphs reduce per-episode values over the evaluation's full-horizon episodes,
 the set ``gate_progress.npz`` averages over. Outcome counts and the optional
-robot drive history (``eval_robot_health.csv``, HTML and JSON) include early
+robot drive, joint and part histories (HTML and JSON) include early
 terminations. A missing file or column is an absent series, listed in the JSON
 summary (``mesozoic.training-history/v1``), never an error.
 
@@ -106,6 +106,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import heapq
 import html
 import io
 import logging
@@ -1842,27 +1843,54 @@ def apply_reference_band(runs: Sequence[RunHistory], edges: Mapping[str, float] 
             set_band_edges(run, edges, f"reference edges ({text}); this run does not pay the band")
 
 
-def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
-    """Apply the live reducer one evaluation at a time, retaining gaps in measurement coverage."""
-    if run.model_id is not None and run.model_id.embodiment != "robot":
-        return []
-    from ..robot_eval import ROBOT_LEDGER_FILENAME, summarize_panel
-
-    path = run.stage_dir / ROBOT_LEDGER_FILENAME
+def _robot_rows(run: RunHistory, filename: str, identity: str) -> Iterable[tuple[int, str, dict[str, Any]]]:
+    """Stream one optional ledger in evaluation order. A broken file leaves the others readable."""
+    path = run.stage_dir / filename
     if not path.is_file():
-        return []
-
-    run.files[path.name] = True
-    counts = {int(step): int(n) for step, n in zip(run.steps, run.evaluations.get("episodes", []))}
-    panels = {}
+        return
+    run.files[filename] = True
     try:
         with path.open(newline="", encoding="utf-8") as handle:
-            for step, group in groupby(csv.DictReader(handle), key=lambda row: int(row["timesteps"])):
-                rows = list(group)
-                count = counts.get(step) or len({row["episode"] for row in rows})
-                panels[step] = summarize_panel(rows, episodes=count)
+            for row in csv.DictReader(handle):
+                step = int(row["timesteps"])
+                if not row.get(identity) or not (row.get("episode") or "").isdigit():
+                    raise ValueError(f"Missing {identity} or invalid episode at step {step}")
+                yield step, filename, row
     except (OSError, csv.Error, KeyError, TypeError, ValueError) as exc:
-        run.errors.append(f"{path.name}: {exc}")
+        run.errors.append(f"{filename}: {exc}")
+
+
+def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
+    """Join the optional ledgers by timestep, keeping one evaluation in memory even across a v1 resume."""
+    if run.model_id is not None and run.model_id.embodiment != "robot":
+        return []
+    from ..robot_eval import ROBOT_JOINT_FILENAME, ROBOT_LEDGER_FILENAME, ROBOT_PART_FILENAME, summarize_panel
+
+    files = {ROBOT_LEDGER_FILENAME: "actuator", ROBOT_JOINT_FILENAME: "joint", ROBOT_PART_FILENAME: "part"}
+    if not any((run.stage_dir / name).is_file() for name in files):
+        return []
+    counts = {int(step): int(n) for step, n in zip(run.steps, run.evaluations.get("episodes", []))}
+    panels = {}
+    streams = (_robot_rows(run, name, identity) for name, identity in files.items())
+    merged = heapq.merge(*streams, key=lambda item: item[0])
+    for step, group in groupby(merged, key=lambda item: item[0]):
+        rows: dict[str, list[dict[str, Any]]] = {name: [] for name in files}
+        for _, name, row in group:
+            rows[name].append(row)
+        count = counts.get(step) or len({r["episode"] for records in rows.values() for r in records})
+        try:
+            panels[step] = summarize_panel(
+                rows[ROBOT_LEDGER_FILENAME],
+                episodes=count,
+                joints=rows[ROBOT_JOINT_FILENAME],
+                parts=rows[ROBOT_PART_FILENAME],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            run.errors.append(f"Robot evaluation at {step}: {exc}")
+            # A damaged drive row must not hide a valid joint impact or structural load.
+            panels[step] = summarize_panel(
+                [], episodes=count, joints=rows[ROBOT_JOINT_FILENAME], parts=rows[ROBOT_PART_FILENAME]
+            )
     return [
         {"timesteps": step, **(panels[step] if step in panels else summarize_panel([], episodes=counts[step]))}
         for step in sorted(counts.keys() | panels.keys())
@@ -6856,7 +6884,54 @@ def _robot_health_table(run: Mapping[str, Any]) -> str:
                 _fmt(panel.get("peak_rms_nm")),
             ]
         )
-    return f"<h3>{html.escape(str(run['label']))}</h3>" + _table(headers, rows)
+    return f"<h3>{html.escape(str(run['label']))}</h3>" + _table(headers, rows) + _robot_load_table(run)
+
+
+def _robot_load_table(run: Mapping[str, Any]) -> str:
+    """Name the component and episode separately for each extreme, keeping absent ratings unknown."""
+    panels = run["robot_health"][-6:]
+    if not any(panel.get("loads") for panel in panels):
+        return ""
+    fields = {
+        "demand_peak_nm": "peak demand (N·m)",
+        "simulation_headroom": "simulation headroom",
+        "motoring_headroom": "motoring headroom (provisional)",
+        "rolling_1s_rms_nm": "1 s RMS (N·m)",
+        "rolling_1s_headroom": "1 s headroom (provisional)",
+        "rolling_5s_rms_nm": "5 s RMS (N·m)",
+        "rolling_5s_headroom": "5 s headroom (provisional)",
+        "min_travel_deg": "nearest stop (°)",
+        "peak_stop_nm": "peak stop torque (N·m)",
+        "pushrod_peak_n": "pushrod (N)",
+        "bearing_radial_peak_n": "radial bearing load (N)",
+        "bending_peak_nm": "bending (N·m)",
+        "part_headroom": "part headroom",
+    }
+    headers = ["step", *fields.values(), "outside speed curve", "measured rows", "rated / measured part rows"]
+    rows = []
+    for panel in panels:
+        loads = panel.get("loads") or {}
+        cells = [_fmt(panel["timesteps"])]
+        for key in fields:
+            entry = loads.get(key)
+            if not entry or entry.get("value") is None:
+                cells.append("unknown")
+                continue
+            value = entry["value"]
+            number = _fmt(value * 100) + "%" if key.endswith("_headroom") else _fmt(value)
+            cells.append(f"{number}<br><small>{_fmt(entry['name'])} · ep. {_fmt(entry['episode'])}</small>")
+        count = loads.get("motoring_out_of_range")
+        cells.append(_fmt(count) if count is not None else "unknown")
+        cells.append(f"{_fmt(loads.get('drives_measured'))} drives<br>{_fmt(loads.get('joints_measured'))} joints")
+        cells.append(f"{_fmt(loads.get('parts_rated'))} / {_fmt(loads.get('parts_measured'))}")
+        rows.append(cells)
+    return (
+        "<h4>Drive and part margins</h4><p>Each column shows its own worst case. Negative simulation headroom "
+        "means demand exceeded the active cap. The 1 s and 5 s comparisons use provisional continuous ratings. "
+        "Part loads are estimates. See the part ledger for geometry and load assumptions. "
+        "Part headroom requires a matching load rating. Unknown means a measurement, complete window or rating "
+        "was unavailable. These estimates cannot establish hardware safety.</p>" + _table(headers, rows)
+    )
 
 
 def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name: str = JSON_FILENAME) -> str:
@@ -7010,7 +7085,8 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
             "<h2>Robot drive loads</h2><p>The last six evaluations include startup and early terminations. "
             "Affected episodes reached at least 99% of a simulated drive limit on a physics step. "
             "The worst drive had the longest uninterrupted exposure in a single episode. "
-            "The JSON contains the full history from <code>eval_robot_health.csv</code>.</p>"
+            "The JSON contains the full history from <code>eval_robot_health.csv</code> and any joint "
+            "and part ledgers.</p>"
         )
         parts.extend(_robot_health_table(run) for run in robot_runs)
     parts.append("<h2>What these pages do not show</h2><ul>")

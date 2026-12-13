@@ -742,7 +742,62 @@ def test_robot_history_uses_all_episodes_and_shows_missing_panels(tmp_path):
     text = th.render_html(document, [])
     assert "pitch&lt;front&gt;" in text and "1 / 10" in text and "unavailable" in text
     assert "failed" in text and "knee" in text and "Robot drive loads" in text
+    assert "Drive and part margins" not in text
     json.dumps(document, allow_nan=False)
+
+
+def test_robot_load_history_matches_optional_ledgers_by_evaluation(tmp_path):
+    from environments.shared.robot_eval import ROBOT_JOINT_FILENAME, ROBOT_LEDGER_FILENAME, ROBOT_PART_FILENAME
+
+    _write_csv(tmp_path / th.EVAL_EPISODES_FILENAME, [_episode(i, 0) for i in range(3)])
+    episode = dict(schema="mesozoic.robot-health/v2", timesteps=2 * STEP, episode=0, outcome="completed", env=0)
+    drive = dict(
+        episode,
+        coverage="measured",
+        actuator="pitch",
+        peak_fraction=1.0,
+        rms_nm=3,
+        near_limit_ms=12,
+        longest_near_limit_ms=5,
+        simulation_headroom=-0.125,
+        rolling_5s_headroom=0.25,
+        rating_status="provisional",
+    )
+    # A resumed run has a v1 drive panel, then joint and part measurements at different evaluations.
+    old = dict(drive, timesteps=STEP, schema="mesozoic.robot-health/v1", simulation_headroom="", rolling_5s_headroom="")
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [old, drive, dict(drive, timesteps=3 * STEP)])
+    _write_csv(
+        tmp_path / ROBOT_JOINT_FILENAME,
+        [dict(episode, joint="ankle<left>", min_travel_deg=-1.25, peak_stop_nm=0.0)],
+    )
+    _write_csv(
+        tmp_path / ROBOT_PART_FILENAME,
+        [dict(episode, timesteps=3 * STEP, part="bearing", coverage="estimated", peak_load=75, margin="")],
+    )
+    run = th.load_run_history(tmp_path, read_std=False)
+    document = th.summary([run], title="robot", marks=[], smooth=5)
+    first, second, third = document["runs"][0]["robot_health"]
+    assert "loads" not in first
+    assert second["loads"]["min_travel_deg"]["value"] == -1.25
+    assert second["loads"]["peak_stop_nm"]["value"] == 0.0
+    assert second["loads"]["parts_measured"] == 0
+    assert third["loads"]["min_travel_deg"] is None
+    assert third["loads"]["parts_measured"] == 1 and third["loads"]["part_headroom"] is None
+    text = th.render_html(document, []).split("<h4>Drive and part margins</h4>")[1].split("</table>")[0]
+    assert "ankle&lt;left&gt;" in text and "unknown" in text and "0 / 1" in text
+    assert "-12.5%" in text and "25%" in text and "provisional" in text
+    json.dumps(document, allow_nan=False)
+
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [dict(drive, rms_nm="")])
+    broken = th.load_run_history(tmp_path, read_std=False)
+    affected = next(panel for panel in broken.robot_health if panel["timesteps"] == 2 * STEP)
+    assert broken.errors and affected["measured"] == 0
+    assert affected["loads"]["min_travel_deg"]["value"] == -1.25
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [old, drive, dict(drive, timesteps=3 * STEP)])
+    _write_csv(tmp_path / ROBOT_JOINT_FILENAME, [dict(episode, min_travel_deg=-1.25)])
+    run = th.load_run_history(tmp_path, read_std=False)
+    assert run.errors[0].startswith(ROBOT_JOINT_FILENAME)
+    assert run.robot_health[1]["measured"] == 1 and run.robot_health[2]["loads"]["parts_measured"] == 1
 
 
 def test_unreadable_robot_history_leaves_the_evaluation_history_intact(tmp_path):

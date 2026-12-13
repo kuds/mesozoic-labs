@@ -34,6 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Force fractions now use the limits drawn for each episode. See
   [Robot drive loads](docs/TRAINING_ARTIFACT_PRESENTATION.md#robot-drive-loads).
 
+- **Robot load and margin reports.** Scheduled evaluations distinguish
+  controller demand from delivered torque and flag sustained loads and
+  joint travel beyond soft stops. Triceratops also reports estimated
+  foreleg loads. A [continuous replay](docs/TRAINING_ARTIFACT_PRESENTATION.md#continuous-robot-replay)
+  compares a saved policy or baseline across stiffness, target play,
+  payload and delay scenarios. Hardware allowances remain provisional or
+  unknown. These reports leave training and certification unchanged.
+
 - **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
   with first failure times and per-fin torque limits. The heading pilot can save failed
   training episodes and every evaluation, then replay the steering commands without a
