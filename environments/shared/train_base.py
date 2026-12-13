@@ -66,7 +66,7 @@ from .curriculum.gate_schema import (
     declared_warm_start_log_std,
     retired_gate_declarations,
 )
-from .curriculum.schedules import CosineSchedule, LinearSchedule
+from .curriculum.schedules import CosineSchedule, LinearSchedule, ppo_decay_schedules
 from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from .episode_start import mark_training_rollouts
@@ -750,6 +750,16 @@ def _prepare_alg_kwargs(
         )
     alg_kwargs["verbose"] = verbose
 
+    if algorithm == "ppo":
+        schedules = ppo_decay_schedules(alg_kwargs)
+        # Decay settings and callback controls stay in the original config.
+        # SB3 takes the resulting schedules and the initial entropy value.
+        for key in ("learning_rate_end", "lr_schedule", "clip_range_end", "ent_coef_end", "ent_coef_decay_timesteps"):
+            alg_kwargs.pop(key, None)
+        for name, schedule in schedules.items():
+            alg_kwargs[name] = schedule
+            logger.info("Using %s schedule: %r", name, schedule)
+
     # TensorBoard buffering
     local_tb_dir = None
     gcs_tb_path = log_path / "tensorboard"
@@ -777,29 +787,6 @@ def _prepare_alg_kwargs(
             alg_kwargs["tensorboard_log"] = str(gcs_tb_path)
     else:
         logger.info("TensorBoard logging disabled")
-
-    # PPO-specific schedule setup
-    if algorithm == "ppo":
-        # Callback-driven schedule keys — not PPO constructor kwargs.
-        # Callers read them from config["ppo_kwargs"] to build
-        # EntCoefDecayCallback (see _maybe_ent_coef_decay_callback).
-        alg_kwargs.pop("ent_coef_end", None)
-        alg_kwargs.pop("ent_coef_decay_timesteps", None)
-        lr_end = alg_kwargs.pop("learning_rate_end", None)
-        lr_schedule_type = alg_kwargs.pop("lr_schedule", "linear")
-        if lr_end is not None:
-            lr_start = alg_kwargs["learning_rate"]
-            if lr_schedule_type == "cosine":
-                alg_kwargs["learning_rate"] = cosine_schedule(lr_start, lr_end)
-            else:
-                alg_kwargs["learning_rate"] = linear_schedule(lr_start, lr_end)
-            logger.info("Using %s LR schedule: %s -> %s", lr_schedule_type, lr_start, lr_end)
-
-        clip_range_end = alg_kwargs.pop("clip_range_end", None)
-        if clip_range_end is not None:
-            clip_start = alg_kwargs["clip_range"]
-            alg_kwargs["clip_range"] = linear_schedule(clip_start, clip_range_end)
-            logger.info("Using clip_range schedule: %s -> %s", clip_start, clip_range_end)
 
     return alg_kwargs, local_tb_dir, gcs_tb_path
 
