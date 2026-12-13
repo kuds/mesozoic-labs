@@ -44,6 +44,51 @@ VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 
+
+@pytest.mark.parametrize("curriculum", [False, True], ids=["stage", "curriculum"])
+@pytest.mark.parametrize(
+    ("options", "explicit"),
+    [({}, None), ({"log_dir": "custom"}, "custom"), ({"log_dir": "custom", "output_dir": "chosen"}, "chosen")],
+)
+def test_installed_training_directory(tmp_path, monkeypatch, curriculum, options, explicit):
+    """Exercise both launch paths up to their first artifact write with a read-only package root."""
+    from environments.shared import config, paths, plant_contract, task_fingerprint, train_base
+
+    model_id = VELOCIRAPTOR_MONGOLIENSIS
+    species = SimpleNamespace(model_id=model_id, env_class=object)
+    stages = config.load_all_stages(model_id)
+    package_root = tmp_path / "site-packages"
+    package_root.mkdir(mode=0o555)
+    monkeypatch.setattr(paths, "REPOSITORY_ROOT", package_root)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: SimpleNamespace(to_dict=dict))
+    monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
+    monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
+
+    class DirectoryReady(Exception):
+        pass
+
+    writer = MagicMock(side_effect=DirectoryReady)
+    with pytest.raises(DirectoryReady):
+        if curriculum:
+            monkeypatch.setattr(plant_contract, "write_plant_identity", writer)
+            train_base.train_curriculum(species, stages, **options)
+        else:
+            monkeypatch.setattr(config, "save_stage_config", writer)
+            train_base.train(species, stages, 1, total_timesteps=1, **options)
+
+    path = writer.call_args.args[0]
+    directory = path.parent if curriculum else path
+    assert directory.is_dir()
+    assert not list(package_root.iterdir())
+    if explicit:
+        assert directory == Path(explicit)
+        assert not (tmp_path / "logs").exists()
+    else:
+        assert directory.parent == model_id.path(tmp_path / "logs")
+        assert directory.name.startswith("curriculum_" if curriculum else "01_hold_")
+
+
 # ── linear_schedule ──────────────────────────────────────────────────────
 
 
