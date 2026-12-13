@@ -92,10 +92,7 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
         eval_horizon: int | None = None,
         success_keys: Sequence[str] | None = None,
     ):
-        if not sb3_compat._SB3_AVAILABLE:
-            raise ImportError(
-                "stable-baselines3 is required for CurriculumCallback. Install with: pip install stable-baselines3"
-            )
+        sb3_compat.require_sb3("CurriculumCallback")
         super().__init__(verbose)
         self.curriculum_manager = curriculum_manager
         self.eval_env = eval_env
@@ -471,8 +468,7 @@ class StageWarmupCallback(BaseCallback):  # type: ignore[misc]
         warmup_lr_scale: float = 0.1,
         verbose: int = 0,
     ):
-        if not sb3_compat._SB3_AVAILABLE:
-            raise ImportError("stable-baselines3 is required for StageWarmupCallback.")
+        sb3_compat.require_sb3("StageWarmupCallback")
         super().__init__(verbose)
         self.warmup_timesteps = warmup_timesteps
         self.warmup_clip_range = warmup_clip_range
@@ -604,8 +600,7 @@ class RewardRampCallback(BaseCallback):  # type: ignore[misc]
         ramp_timesteps: int = 500_000,
         verbose: int = 0,
     ):
-        if not sb3_compat._SB3_AVAILABLE:
-            raise ImportError("stable-baselines3 is required for RewardRampCallback.")
+        sb3_compat.require_sb3("RewardRampCallback")
         super().__init__(verbose)
         self.attr_name = attr_name
         self.start_value = start_value

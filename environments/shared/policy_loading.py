@@ -77,7 +77,7 @@ convention, so the module stays importable without it; no project module is
 imported at import time, and ``train_base`` never is. The loaders raise
 :class:`PolicyLoadError`, so a diagnostic inside an artifact guard cannot
 sink a finished run. :func:`_ensure_sb3` alone exits the process (status 1,
-after logging an install hint) when SB3 is missing, as it always has: its
+after logging the import failure and an install hint) when SB3 cannot load. Its
 callers are the training, evaluation and replay paths, which can do nothing
 without SB3, and two of them run inside the stage-artifact guards, which
 would swallow an exception as one more failed diagnostic instead of stopping
@@ -203,9 +203,16 @@ def _ensure_sb3() -> dict[str, Any]:
             "SubprocVecEnv": SubprocVecEnv,
             "VecNormalize": VecNormalize,
         }
-    except ImportError:
-        logger.error("stable-baselines3 not installed. Install with: pip install stable-baselines3[extra]")
-        sys.exit(1)
+    except ImportError as exc:
+        from .training_dependencies import sb3_missing, training_install_hint
+
+        reason = (
+            "stable-baselines3 is not installed."
+            if sb3_missing(exc)
+            else f"Could not import stable-baselines3 ({exc})."
+        )
+        logger.error("%s %s", reason, training_install_hint())
+        raise SystemExit(1) from exc
 
 
 def _resolve_vecnorm_sidecar(load_path: str) -> str:

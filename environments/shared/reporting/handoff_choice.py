@@ -106,7 +106,7 @@ def handoff_candidates(model_dir: "str | Path", final_stem: "str | Path | None" 
 
 
 def _pair_record(model_path: str | None, vecnorm_path: str | None) -> dict[str, Any]:
-    from ..result_bundle.hashing import sha256_file
+    from ..result_bundle import sha256_file
 
     return {
         "checkpoint": None if model_path is None else Path(model_path).name,

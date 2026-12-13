@@ -5,6 +5,9 @@ import dataclasses
 import json
 import logging
 import math
+import pickle
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
@@ -43,6 +46,61 @@ from .reporting_helpers import make_plant_identity as _plant_identity
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
+
+
+@pytest.mark.parametrize("first", ["curriculum.manager", "reporting.formatting", "result_bundle.hashing"])
+def test_readers_and_registry_do_not_load_training(first):
+    """Check both the base matrix and the SB3 job, before other imports can mask side effects."""
+    code = """
+import importlib.util
+import logging
+import sys
+
+logger = logging.getLogger("tensorboardX")
+logger.setLevel(logging.INFO)
+importlib.import_module("environments.shared." + sys.argv[1])
+from environments.shared import curriculum, reporting, result_bundle
+from environments.shared.reporting import runs_summary
+from environments.shared.species_names import model_ids
+from environments.shared.species_registry import get_species_config
+
+for model in model_ids():
+    assert get_species_config(model).model_id == model
+for package in (curriculum, reporting, result_bundle):
+    assert set(package.__all__) <= set(dir(package))
+for module in ("stable_baselines3", "torch", "environments.shared.train_base", "environments.shared.curriculum.sb3_compat"):
+    assert module not in sys.modules, module
+assert logger.level == logging.INFO
+
+from environments.shared.curriculum import CurriculumCallback, sb3_compat
+from environments.shared.curriculum import advancement
+from environments.shared.reporting import generate_stage_artifacts, stage_artifacts
+from environments.shared import train_base
+
+assert CurriculumCallback is advancement.CurriculumCallback
+assert generate_stage_artifacts is stage_artifacts.generate_stage_artifacts
+assert sb3_compat._SB3_AVAILABLE == (importlib.util.find_spec("stable_baselines3") is not None)
+assert logger.level == logging.INFO
+for package in (curriculum, reporting, result_bundle):
+    for name in package.__all__:
+        assert getattr(package, name) is vars(package)[name], name
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code, first],
+        cwd=Path(__file__).resolve().parents[3],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_old_species_config_pickle_reference_resolves_to_the_registry_type():
+    from environments.shared.species_config import SpeciesConfig as RegistryConfig
+
+    assert SpeciesConfig is RegistryConfig
+    # A protocol-0 GLOBAL reference to the class at its old location.
+    assert pickle.loads(b"cenvironments.shared.train_base\nSpeciesConfig\n.") is RegistryConfig
 
 
 @pytest.mark.parametrize("curriculum", [False, True], ids=["stage", "curriculum"])
@@ -4046,12 +4104,16 @@ class TestRecordStageResultAndCleanupRegressions:
                 scratch_dirs.append(scratch)
             return [], SimpleNamespace(best_mean_reward=0.0), None
 
+        tb_logger = logging.getLogger("tensorboardX")
+        original_level = tb_logger.level
+
         class _FailingModel:
             policy = "MlpPolicy"
             learning_rate = 3e-4
             num_timesteps = 0
 
             def learn(self, **kwargs):
+                assert tb_logger.getEffectiveLevel() >= logging.ERROR
                 raise RuntimeError("learn boom")
 
         monkeypatch.setattr(train_base, "create_vec_env", fake_create_vec_env)
@@ -4093,6 +4155,7 @@ class TestRecordStageResultAndCleanupRegressions:
                 save_on_interrupt=False,
                 announce=False,
             )
+        assert tb_logger.level == original_level
         assert len(created_envs) == 2
         assert [env.closed for env in created_envs] == [1, 1]
         assert not scratch.exists()

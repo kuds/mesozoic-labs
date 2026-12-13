@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from .curriculum import sb3_compat
 from .curriculum.command_evaluation import (
     COMMAND_EVALUATION_FAMILIES,
     EVALUATION_COMMAND_FAMILIES_KEY,
@@ -34,6 +35,8 @@ from .curriculum.command_tracking_gate import (
     thresholds_from_curriculum,
 )
 from .curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
+from .curriculum.sb3_compat import BaseCallback as _BaseCallback
+from .curriculum.sb3_compat import EvalCallback as _EvalCallback
 from .curriculum.stance_gate import required_duty_episodes
 from .diagnostics import with_terminal_reward
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
@@ -316,17 +319,6 @@ def screen_scalar_keys(thresholds: Any) -> tuple[str, ...]:
     return tuple(keys)
 
 
-try:
-    from stable_baselines3.common.callbacks import BaseCallback as _BaseCallback
-    from stable_baselines3.common.callbacks import EvalCallback as _EvalCallback
-
-    _SB3_AVAILABLE = True
-except ImportError:
-    _BaseCallback = object  # type: ignore[misc,assignment]
-    _EvalCallback = object  # type: ignore[misc,assignment]
-    _SB3_AVAILABLE = False
-
-
 class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     """SB3 ``EvalCallback`` with stage-aware velocity and duty capture.
 
@@ -535,10 +527,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             raise ValueError(
                 f"evaluation_seed {evaluation_seed} is not the command evaluation plan's seed {command_evaluation.seed}"
             )
-        if not _SB3_AVAILABLE:
-            raise ImportError(
-                "stable-baselines3 is required for StageAwareEvalCallback. Install with: pip install stable-baselines3"
-            )
+        sb3_compat.require_sb3("StageAwareEvalCallback")
         if ledger_flush_every_calls is not None and int(ledger_flush_every_calls) < 1:
             raise ValueError("ledger_flush_every_calls must be at least 1")
         super().__init__(eval_env, **kwargs)
@@ -2051,11 +2040,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         control_dt: float = 0.01,
         verbose: int = 0,
     ) -> None:
-        if not _SB3_AVAILABLE:
-            raise ImportError(
-                "stable-baselines3 is required for StageGatePlateauCallback. "
-                "Install with: pip install stable-baselines3"
-            )
+        sb3_compat.require_sb3("StageGatePlateauCallback")
         if plateau_window < 2:
             raise ValueError("plateau_window must be at least 2 evaluations")
         if min_relative_variation < 0.0:

@@ -587,8 +587,8 @@ def test_on_the_env_computes_the_pure_functions_values_on_constructed_readings(o
 def test_on_the_env_loads_no_gait_curriculum_or_registry_module_at_run_time():
     """No species env module imports the gait package, and a band-on env loads none of it at run time either: it
     builds its morphology from its own class's FOOT_SUPPORT (floor_contact.morphology.entry_from_support), not through
-    support_entry, whose species_registry import loads train_base and with it the curriculum and gait's modules.  In a
-    fresh interpreter on this checkout, so what other tests loaded does not count."""
+    support_entry, which would load the registry. A fresh interpreter on this checkout excludes imports from
+    other tests."""
     root = str(Path(__file__).resolve().parents[3])
     code = (
         "import os, sys\n"

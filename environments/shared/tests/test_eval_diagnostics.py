@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from environments.shared import eval_diagnostics as eval_diagnostics_module
+from environments.shared.curriculum import sb3_compat
 from environments.shared.eval_diagnostics import (
     StageAwareEvalCallback,
     StageGatePlateauCallback,
@@ -103,6 +104,14 @@ def _bare_stage_aware_callback(
     callback._reward_term_sums = {}
     callback._reward_term_episodes = 0
     return callback
+
+
+def test_evaluation_callbacks_share_the_constrained_training_install_hint(monkeypatch):
+    monkeypatch.setattr(sb3_compat, "_SB3_AVAILABLE", False)
+    with pytest.raises(ImportError, match="StageAwareEvalCallback.*constraints.txt.*train"):
+        StageAwareEvalCallback(MagicMock(), stage="hold")
+    with pytest.raises(ImportError, match="StageGatePlateauCallback.*constraints.txt.*train"):
+        StageGatePlateauCallback(MagicMock(), stage="hold", curriculum_kwargs={})
 
 
 class TestStageAwareEvalCallback:
@@ -216,7 +225,7 @@ def _plateau_callback(
     callback._histories = {key: [] for key in callback._METRIC_PRIORITY}
     callback._plateau_active = False
     callback._plateau_metric = None
-    if eval_diagnostics_module._SB3_AVAILABLE:
+    if sb3_compat._SB3_AVAILABLE:
         model = MagicMock()
         model.logger = MagicMock()
         callback.init_callback(model)

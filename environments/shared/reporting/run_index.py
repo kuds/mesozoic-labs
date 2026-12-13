@@ -127,18 +127,20 @@ from typing import Any, Mapping, Sequence
 
 from ..file_io import read_json_object
 from ..model_id import ModelId
-from ..result_bundle.constants import (
+from ..result_bundle import (
     ANCESTOR_RECORD_NAME,
     ANCESTORS_DIRNAME,
     DEFAULT_MANIFEST_NAME,
     DEFAULT_PROVENANCE_NAME,
+    GATE_VERDICT_FILENAME,
     TRUNK_RECORD_NAME,
+    ResultBundleError,
+    read_bundle_status,
+    read_gate_verdict,
 )
-from ..result_bundle.errors import ResultBundleError
-from ..result_bundle.gate_verdict import GATE_VERDICT_FILENAME, read_gate_verdict
 
 # The manifest's own litter rule, so the index lists exactly what the manifest would hash.
-from ..result_bundle.manifest import _is_ignored_litter, read_bundle_status
+from ..result_bundle.manifest import _is_ignored_litter
 from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
 from ..run_tree import run_kind_of, run_tree_names
 from ..stage_manifest import (
@@ -1508,7 +1510,7 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     excluded = _exclusion(run_dir, provenance, cache) if kind == "certify" else None
     trunk = None
     if detail and (run_dir / TRUNK_RECORD_NAME).exists():
-        from ..result_bundle.trunk_record import read_trunk_record
+        from ..result_bundle import read_trunk_record
 
         try:
             trunk = read_trunk_record(run_dir)

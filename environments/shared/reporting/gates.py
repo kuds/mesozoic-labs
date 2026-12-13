@@ -749,7 +749,7 @@ def _stance_report_stage_refusals(
     the stage records none.
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
-    from environments.shared.result_bundle.hashing import sha256_file
+    from environments.shared.result_bundle import sha256_file
 
     refusals: list[str] = []
     horizon: int | None = None
@@ -1153,7 +1153,7 @@ def _chosen_handoff_refusals(
     *refuse_missing_pair*: the hold caller refuses those itself.
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
-    from environments.shared.result_bundle.hashing import sha256_file
+    from environments.shared.result_bundle import sha256_file
 
     if stage_dir is None:
         return []
@@ -1600,7 +1600,7 @@ def _command_report_stage_refusals(
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, command_config_from
-    from environments.shared.result_bundle.hashing import sha256_file
+    from environments.shared.result_bundle import sha256_file
 
     from ..config import env_kwargs_record, read_recorded_stage_config
 
