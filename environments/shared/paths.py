@@ -31,5 +31,13 @@ SHARED_ROOT = Path(__file__).resolve().parent
 #: The ``environments`` package: ``environments/shared`` one level up.  Each
 #: model's MJCF is built from it (``ModelId.asset_path``; decision D-D33).
 ENVIRONMENTS_ROOT = SHARED_ROOT.parent
-#: The repository checkout: ``environments/shared`` two levels up.
+#: Root of the checkout or installed packages, including the model assets and configs.
 REPOSITORY_ROOT = SHARED_ROOT.parents[1]
+
+
+def training_logs_root() -> Path:
+    """Keep logs in the checkout for source installs and in the invocation directory for wheels."""
+    # The project file accompanies a checkout (including editable installs) and is absent from the wheel.
+    # A wheel's package directory may be read-only, and the caller may change directories after import.
+    root = REPOSITORY_ROOT if (REPOSITORY_ROOT / "pyproject.toml").is_file() else Path.cwd()
+    return root / "logs"

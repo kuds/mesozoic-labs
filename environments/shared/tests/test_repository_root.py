@@ -61,6 +61,11 @@ def test_the_root_is_the_repository_checkout():
     assert root == REPO_ROOT
 
 
+def test_training_logs_stay_in_the_checkout_when_invoked_elsewhere(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert paths.training_logs_root() == REPO_ROOT / "logs"
+
+
 def test_a_patch_of_plant_contract_constants_reaches_its_consumers(monkeypatch, tmp_path):
     """The plant contract's consumers read ``constants.REPOSITORY_ROOT`` at call time, so a test that
     patches it moves them all; a consumer reading ``paths`` (or a name bound at import) would not move."""

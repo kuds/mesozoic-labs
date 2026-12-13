@@ -72,7 +72,7 @@ def feature_stream(env: Any, seed: int | None, key: int) -> np.random.Generator:
     The entropy is the reset's *seed* when given; else the env's
     ``np_random_seed`` (gymnasium 1.0 and later); else, when ``np_random`` was
     assigned directly (``np_random_seed`` is -1) or the attribute is missing
-    (gymnasium before 1.0, which ``pyproject.toml`` still allows), the state of
+    (for example on a test double), the state of
     ``np_random``'s PCG64 bit generator, read and never drawn.  Any other bit
     generator is refused: its state has no one integer form here.  The stream
     is ``SeedSequence(entropy, spawn_key=(key,))``, which no gymnasium seeding

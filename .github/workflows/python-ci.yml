@@ -14,11 +14,7 @@ on:
       - "CONTRIBUTING.md"
       - "results/README.md"
       - "environments/**"
-      - "examples/shared/**"
-      - "examples/keuppia_levante/**"
-      - "examples/nanaimoteuthis_haggarti/**"
-      - "examples/stegosaurus_stenops/**"
-      - "examples/triceratops_horridus/**"
+      - "examples/**"
       - "configs/**"
       # docs/** rather than docs/*.md: the investigations/reviews/hardware
       # subdirectories were silently outside CI (gap review CI7).
@@ -62,28 +58,34 @@ on:
       - "tox.ini"
       - ".github/workflows/**"
       - ".github/actions/**"
+      - ".github/scripts/**"
   pull_request:
     branches: [main]
-    # `labeled` so that adding the `full-ci` label to an open pull request
-    # starts a run that sees it: the SB3 job's depth step reads the labels
-    # from the triggering event's payload, and a re-run replays the original
-    # payload (consolidation PR-3). Any label added to a pull request that
-    # touches the push trigger's paths re-runs the workflow on its head once.
+    # Adding full-ci reruns this commit with the expanded training selection.
+    # Other labels get a separate group and skip the job graph.
     types: [opened, synchronize, reopened, labeled]
     paths: *ci-paths
-  # Nightly run of the whole workflow on `main`. In it the SB3 job runs what
-  # pull-request and push runs leave out: the every-species (behavior and
-  # walk) and four-notebook-parameter sets, and the six compsognathus_longipes/robot
-  # parametrisations of test_compsognathus_longipes_training.py's trainer-handoff,
-  # warm-start and freeze-rehearsal tests (the SB3 job's "Decide the SB3
-  # depth" step; consolidation PR-3, and decision 10 (a) in CU-14a). GitHub
-  # pauses scheduled workflows after 60 days without a commit.
+  # The nightly run includes every training parameter and heading check.
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  # Only supersede a test run when another run will test that PR.
+  group: python-ci-${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FULL_CI: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+  # The six matrix jobs, SB3 jobs and report reader must agree on the data format.
+  COVERAGE_VERSION: "7.18.0"
+
 jobs:
   lint:
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -101,13 +103,13 @@ jobs:
         run: pip install "ruff==0.17.7" "mypy==2.4.1" gymnasium numpy packaging -c constraints.txt
 
       - name: Ruff lint
-        run: ruff check environments/ examples/ website/scripts/ notebooks/
+        run: ruff check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
 
       - name: Ruff format check
-        run: ruff format --check environments/ examples/ website/scripts/ notebooks/
+        run: ruff format --check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
 
       - name: mypy
-        run: mypy environments/ examples/ website/scripts/ notebooks/ --ignore-missing-imports
+        run: mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
 
       - name: Validate notebooks (parse every code cell)
         # notebooks/** triggers this workflow but nothing parsed them: a
@@ -126,7 +128,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          # The pull_request checkout is the test merge. Fetch both parents.
+          fetch-depth: 2
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -149,10 +152,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git cat-file -e "${BASE_SHA}:configs/plant_manifest.generated.json"; then
-            git show "${BASE_SHA}:configs/plant_manifest.generated.json" > /tmp/base-plant-manifest.json
-            python -m environments.shared.plant_contract --check --baseline /tmp/base-plant-manifest.json
-          fi
+          git show "${BASE_SHA}:configs/plant_manifest.generated.json" > "$RUNNER_TEMP/base-plant-manifest.json"
+          python -m environments.shared.plant_contract --check --baseline "$RUNNER_TEMP/base-plant-manifest.json"
 
       # D-D22: the FULL digest snapshot (every plant, policy, stage, recovery
       # and behavior digest; never --skip-behaviors, about a minute) must equal
@@ -168,52 +169,19 @@ jobs:
       # test_plant_contract_*.py files and test_species_catalog.py run in
       # the `test (<python>, shared)` legs on every Python version, which cover
       # every line this job's own run of them covered.
-      # Every model of the manifest (decision D-D33), from the wheel: its plant
-      # identity (which loads every MJCF and the robot's meshes), its stage
-      # configs, and its behavior recipes, each naming the model by species
-      # AND embodiment; the wheel's configs/ must be exactly the tracked
-      # TOML and JSON files.
-      - name: Verify plant identity from an installed wheel
+      # By default build makes the wheel from the sdist. Keep the test install
+      # and the checkout off its import path and resolve only base dependencies.
+      - name: Verify a clean wheel installation
         run: |
-          python -m pip wheel --no-deps --wheel-dir /tmp/mesozoic-wheel .
-          python -m venv --system-site-packages /tmp/mesozoic-wheel-venv
-          /tmp/mesozoic-wheel-venv/bin/pip install --no-deps --force-reinstall /tmp/mesozoic-wheel/*.whl
-          git ls-files 'configs/*.toml' 'configs/*.json' > /tmp/mesozoic-tracked-configs.txt
-          cd /tmp
-          /tmp/mesozoic-wheel-venv/bin/python - <<'PY'
-          from pathlib import Path
-          import environments
-          from environments.shared.config import load_all_stages
-          from environments.shared.model_id import ModelId
-          from environments.shared.plant_contract import current_plant_identity
-          from environments.shared.species_names import model_ids
-          from environments.shared.train_behaviors import REPO_ROOT, read_recipe
-
-          # The eleven direction/terrain recipes every species ships (the notebook's list left with the
-          # notebook-only PR-12 slice; the command-line runner reads these files until the rest of PR-12).
-          BEHAVIOR_RECIPE_FILES = {
-              f"{name}.toml"
-              for name in (
-                  "difficult_terrain", "follow_direction_difficult_terrain", "follow_direction",
-                  "follow_direction_speed", "terrain_contact", "sloped_terrain", "bumps_terrain",
-                  "depressions_terrain", "mixed_terrain", "combined_terrain", "combined_mixed_terrain",
-              )
-          }
-          assert Path(environments.__file__).resolve().is_relative_to(Path("/tmp/mesozoic-wheel-venv").resolve())
-          configs = REPO_ROOT / "configs"
-          shipped = {path.relative_to(REPO_ROOT).as_posix() for path in configs.rglob("*") if path.is_file()}
-          tracked = set(Path("/tmp/mesozoic-tracked-configs.txt").read_text(encoding="utf-8").split())
-          assert shipped == tracked, (sorted(shipped - tracked), sorted(tracked - shipped))
-          assert model_ids(), "the manifest names no model"
-          for model_id in model_ids():
-              assert current_plant_identity(model_id).model_id == model_id
-              assert load_all_stages(model_id), model_id
-          for model_id in model_ids(backend="stable-baselines3"):
-              recipes = list((model_id.path(configs) / "behaviors").glob("*.toml"))
-              assert {recipe.name for recipe in recipes} == BEHAVIOR_RECIPE_FILES, (str(model_id), recipes)
-              for recipe in recipes:
-                  assert ModelId.from_record(read_recipe(recipe, model_id)[0]["behavior"]) == model_id, recipe
-          PY
+          python -m pip install build
+          python -m build --outdir "$RUNNER_TEMP/dist"
+          python -m venv "$RUNNER_TEMP/wheel-venv"
+          wheel_python="$RUNNER_TEMP/wheel-venv/bin/python"
+          "$wheel_python" -m pip install "$RUNNER_TEMP"/dist/*.whl -c constraints.txt
+          "$wheel_python" -m pip check
+          git ls-files 'configs/*.toml' 'configs/*.json' > "$RUNNER_TEMP/tracked-configs.txt"
+          cd "$RUNNER_TEMP"
+          "$wheel_python" -I "$GITHUB_WORKSPACE/.github/scripts/verify_wheel.py" tracked-configs.txt
 
   # A real Windows checkout, where Git for Windows defaults core.autocrlf to
   # true: the plant contract hashes checked-out MJCF and TOML bytes, so a CRLF
@@ -373,7 +341,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install -e ".[test]" -c constraints.txt
+          pip install -e ".[test]" "coverage==$COVERAGE_VERSION" -c constraints.txt
 
       # Every pytest step passes -vv: pyproject.toml's addopts carries -q, which
       # cancels one -v, so -vv prints each test id. -rfEs keeps the default
@@ -391,6 +359,13 @@ jobs:
           name: coverage-${{ matrix.suite }}-${{ matrix.python-version }}
 
   test-sb3:
+    # Preserve the existing check name and add a parallel job for the most
+    # expensive fixtures. Coverage needs both members of this matrix.
+    name: ${{ matrix.suite == 'integration' && 'test-sb3' || 'test-sb3 (curriculum)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, curriculum]
     runs-on: ubuntu-latest
     needs: lint
     steps:
@@ -411,7 +386,7 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
           # constraints.txt pins SB3 as Colab installs it, so the mypy step
           # below sees the SB3 types the notebook trains with.
-          python -m pip install -e ".[train,test,viz]" -c constraints.txt
+          python -m pip install -e ".[train,test,viz]" "coverage==$COVERAGE_VERSION" -c constraints.txt
 
       - name: Verify optional backend imports
         run: |
@@ -429,42 +404,20 @@ jobs:
       # mypy, pinned like the lint job's, must report no errors (CU-1 in
       # docs/CLEANUP_PLAN_2026_09.md; decision D-D18).
       - name: mypy with SB3 and torch types
+        if: matrix.suite == 'integration'
         run: |
           python -m pip install "mypy==2.4.1"
-          mypy environments/ examples/ website/scripts/ notebooks/ --ignore-missing-imports
+          mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
 
-      # Consolidation PR-3: this job ran 52 minutes on the #544 merge (notebook
-      # smoke 6, behaviors 14, integration 31; 69 at #541) because #540/#541
-      # added their suites here, several of which import no SB3 and already run
-      # three times in the `test` matrix, and because every real-PPO smoke ran
-      # for all six species and all four notebook parameters on every PR. Pull
-      # requests and pushes now keep ONE real-PPO smoke per body of work in the
-      # notebook and behavior steps (and the robot's PPO and SAC pair in the walk
-      # step, decision D-D62), on the compsognathus_longipes/robot parameter
-      # (the costliest plant to build), and the integration step skips the six
-      # robot parametrisations of test_compsognathus_longipes_training's
-      # twelve training runs and keeps the six anatomical ones (decision 10
-      # (a), CU-14a). The nightly schedule, a manual dispatch and the `full-ci`
-      # label on a pull request run the full sets and all twelve.
-      # (`cond && value || ''` puts the non-empty string on the selecting
-      # condition: GitHub's ternary idiom falls through to the right operand
-      # whenever the middle one is falsy, and '' is falsy.)
-      - name: Decide the SB3 depth
-        id: depth
-        run: |
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "workflow_dispatch" || "${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}" == "true" ]]; then
-            echo "full=true" >> "$GITHUB_OUTPUT"
-            echo "SB3 depth: full (every species and notebook parameter)"
-          else
-            echo "full=false" >> "$GITHUB_OUTPUT"
-            echo "SB3 depth: one real-PPO smoke per body of work (schedule, workflow_dispatch or the full-ci label runs the full sets)"
-          fi
-
+      # Run all species and notebook parameters on the nightly schedule,
+      # manual dispatch and full-ci label. Otherwise keep one representative
+      # training run per task and both algorithms for the walk check.
       - name: Validate canonical notebook training
+        if: matrix.suite == 'integration'
         run: |
           pytest \
             environments/shared/tests/test_compsognathus_longipes_training.py \
-            -k "test_actual_notebook_training_stance_and_recovery_reports${{ steps.depth.outputs.full != 'true' && ' and ppo and robot' || '' }}" \
+            -k "test_actual_notebook_training_stance_and_recovery_reports${{ env.FULL_CI != 'true' && ' and ppo and robot' || '' }}" \
             -vv -rfEs --durations=30 --tb=short --cov=environments --cov-report= --cov-fail-under=0
         env:
           MUJOCO_GL: osmesa
@@ -474,10 +427,11 @@ jobs:
       # import no SB3 and run in the `test` matrix; only the real-PPO species
       # smoke needs this job.
       - name: Validate all-species direction and terrain training
+        if: matrix.suite == 'integration'
         run: |
           pytest \
             environments/shared/tests/test_behavior_species_training.py \
-            ${{ steps.depth.outputs.full != 'true' && '-k compsognathus_longipes-robot' || '' }} \
+            ${{ env.FULL_CI != 'true' && '-k compsognathus_longipes-robot' || '' }} \
             -vv -rfEs --durations=30 --tb=short --cov=environments --cov-report= --cov-fail-under=0
         env:
           MUJOCO_GL: osmesa
@@ -490,14 +444,30 @@ jobs:
       # each; at reduced depth only the compsognathus_longipes/robot pair runs,
       # as in the behavior step above (consolidation PR-3).
       - name: Validate all-species walk training
+        if: matrix.suite == 'integration'
         run: |
           pytest \
             environments/shared/tests/test_walk_species_training.py \
-            ${{ steps.depth.outputs.full != 'true' && '-k compsognathus_longipes-robot' || '' }} \
+            ${{ env.FULL_CI != 'true' && '-k compsognathus_longipes-robot' || '' }} \
             -vv -rfEs --durations=30 --tb=short --cov=environments --cov-report= --cov-fail-under=0
         env:
           MUJOCO_GL: osmesa
           COVERAGE_FILE: .coverage.sb3-walks
+
+      # These modules took 56% of integration time on two consecutive PRs.
+      # Keep whole modules together so fixtures run once. None of these tests
+      # depends on the depth selection in the other job.
+      - name: Run curriculum, critic and resume tests
+        if: matrix.suite == 'curriculum'
+        run: |
+          pytest \
+            environments/shared/tests/test_curriculum_*.py \
+            environments/shared/tests/test_critic_phase_*.py \
+            environments/shared/tests/test_resume_continuation.py \
+            -vv -rfEs --durations=30 --tb=short --cov=environments --cov-report= --cov-fail-under=0
+        env:
+          MUJOCO_GL: osmesa
+          COVERAGE_FILE: .coverage.sb3-curriculum
 
       # Suites that import no SB3 (test_behavior_evaluation, test_behavior_certification,
       # test_behavior_env, test_phase_c_interface) run in the `test` matrix and are
@@ -506,6 +476,7 @@ jobs:
       # `not compsognathus_longipes-robot` would drop the robot's parameters in
       # test_config.py and test_recovery_calibration.py too.
       - name: Run SB3 integration tests
+        if: matrix.suite == 'integration'
         run: |
           pytest \
             environments/shared/tests/test_behavior_checkpoint.py \
@@ -513,13 +484,9 @@ jobs:
             environments/shared/tests/test_command_frame.py \
             environments/shared/tests/test_command_tracking_wiring.py \
             environments/shared/tests/test_config.py \
-            environments/shared/tests/test_critic_phase_ppo.py \
-            environments/shared/tests/test_critic_phase_off_path.py \
-            environments/shared/tests/test_critic_phase_drop.py \
             environments/shared/tests/test_compsognathus_longipes_training.py \
             environments/shared/tests/test_handoff_choice_training.py \
             environments/shared/tests/test_recovery_calibration.py \
-            environments/shared/tests/test_curriculum_*.py \
             environments/shared/tests/test_diagnostics.py \
             environments/shared/tests/test_drive_write_hygiene.py \
             environments/shared/tests/test_episode_trace.py \
@@ -537,7 +504,6 @@ jobs:
             environments/shared/tests/test_provenance_torch_versions.py \
             environments/shared/tests/test_replay_worker_sb3.py \
             environments/shared/tests/test_report_script_vecnorm.py \
-            environments/shared/tests/test_resume_continuation.py \
             environments/shared/tests/test_resume_load_path.py \
             environments/shared/tests/test_resume_record_integrity.py \
             environments/shared/tests/test_run_exclusions.py \
@@ -552,7 +518,7 @@ jobs:
             environments/allosaurus_fragilis/tests/test_policy_probes.py \
             environments/compsognathus_longipes/tests/test_probe_ppo_updates.py \
             environments/tyrannosaurus_rex/tests/test_training_diagnostics.py \
-            -k "not test_actual_notebook_training_stance_and_recovery_reports${{ steps.depth.outputs.full != 'true' && ' and not (test_compsognathus_longipes_training and compsognathus_longipes-robot)' || '' }}" \
+            -k "not test_actual_notebook_training_stance_and_recovery_reports${{ env.FULL_CI != 'true' && ' and not (test_compsognathus_longipes_training and compsognathus_longipes-robot)' || '' }}" \
             -vv -rfEs --durations=30 --tb=short --cov=environments --cov-report= --cov-fail-under=0
         env:
           MUJOCO_GL: osmesa
@@ -564,7 +530,7 @@ jobs:
       # depth only. The shared legs run the 250-step trace comparison of
       # test_heading_free_observation.py on every push.
       - name: Heading-free full-horizon paired rollouts
-        if: steps.depth.outputs.full == 'true'
+        if: matrix.suite == 'integration' && env.FULL_CI == 'true'
         run: |
           pytest \
             environments/shared/tests/test_heading_free_rollouts.py \
@@ -576,7 +542,7 @@ jobs:
       - name: Upload coverage data
         uses: ./.github/actions/upload-coverage
         with:
-          name: coverage-sb3
+          name: coverage-sb3-${{ matrix.suite }}
 
   coverage:
     # The only job that reports a coverage number. Each test job above measures
@@ -596,7 +562,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install coverage
-        run: pip install coverage
+        run: pip install "coverage==$COVERAGE_VERSION"
 
       - name: Download coverage data from every test job
         uses: actions/download-artifact@v8
@@ -606,5 +572,16 @@ jobs:
 
       - name: Combine and report
         run: |
-          coverage combine
+          # Check every expected file before combining the coverage artifacts.
+          expected=(.coverage.{shared,species}-{3.11,3.12,3.13} .coverage.sb3{,-notebook,-behaviors,-walks,-curriculum})
+          if [[ "$FULL_CI" == "true" ]]; then
+            expected+=(.coverage.sb3-heading)
+          fi
+          for path in "${expected[@]}"; do
+            if [[ ! -s "$path" ]]; then
+              echo "::error::Missing or empty coverage data: $path"
+              exit 1
+            fi
+          done
+          coverage combine "${expected[@]}"
           coverage report

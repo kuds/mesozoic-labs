@@ -36,8 +36,8 @@ Issues = "https://github.com/kuds/mesozoic-labs/issues"
 
 [project.optional-dependencies]
 train = [
-    # 2.6 is the first release whose torch.load(weights_only=True) has no known bypass (CVE-2025-32434).
-    "torch>=2.6",
+    # Match SB3 2.9's supported range, allowing Colab's CUDA and CI's CPU builds.
+    "torch>=2.8,<3.0",
     # SB3 without its [extra]: training logs to TensorBoard, SB3's progress bar needs tqdm and rich, and
     # the stage figures and the SB3 notebook need matplotlib. Nothing imports the rest of [extra]
     # (opencv, pygame, ale-py, psutil); pandas is in the test extra for the Drive summary reader.
@@ -83,6 +83,8 @@ include-package-data = false
 
 [tool.setuptools.packages.find]
 include = ["environments*", "configs*"]
+# Test modules depend on fixtures, examples and notebooks in a source checkout.
+exclude = ["environments.*.tests", "environments.*.tests.*"]
 
 [tool.setuptools.package-data]
 "*" = ["assets/*.xml", "assets/meshes/*.stl", "references/*"]
@@ -130,6 +132,19 @@ ignore_missing_imports = true
 # A comparison of non-overlapping types is an error, so a species string is
 # never compared with a ModelId: an identity is compared whole (decision D-D33).
 strict_equality = true
+
+[[tool.mypy.overrides]]
+# Check unannotated helpers in the model checks, run records and their tools.
+# Expand by package as each passes both CI environments, with and without SB3.
+module = [
+    "environments.shared.floor_contact.*",
+    "environments.shared.harnesses.*",
+    "environments.shared.plant_contract.*",
+    "environments.shared.result_bundle.*",
+    "environments.shared.scripts.*",
+]
+check_untyped_defs = true
+warn_unused_ignores = true
 
 [tool.ruff]
 line-length = 120

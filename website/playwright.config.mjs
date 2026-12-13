@@ -5,7 +5,7 @@ const baseURL = 'http://127.0.0.1:4173';
 export default defineConfig({
   testDir: './tests/a11y',
   fullyParallel: true,
-  workers: 3,
+  workers: process.env.CI ? 2 : 3,
   use: {
     baseURL,
     launchOptions: {executablePath: process.env.CHROMIUM_PATH},
