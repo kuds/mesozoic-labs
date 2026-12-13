@@ -10,14 +10,13 @@ living docs.  Dated investigations and reviews (append-only evidence) and the si
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.tests.ci_workflow_helpers import glob_matches, path_filters
+from environments.shared.tests.documentation import living_docs
 
 LAST_PR_RECORDED_ELSEWHERE = 591
 STATUS_HOME = "docs/CONSOLIDATION_PLAN_2026_09.md"
-DATED_DIRECTORIES = ("investigations", "reviews")
 
 #: The forms a landing record takes in these docs: "landed as #600", "merged as #600", "#600 landed",
 #: "#600's CI", and a row of a landed-PR table ("| #600 | 2026-10-10 |", "| #598–#600 | 2026-10-10 |").
@@ -37,24 +36,6 @@ _PR_NUMBER = re.compile(r"#(\d+)|[–-]\s*#?(\d+)$")
 _OWN_LINE = re.compile(r"[ \t]*(?:#{1,6}[ \t]|\||```|~~~)")
 #: A line that starts a block of its own: one of those, a list item or a quote.
 _BLOCK_START = re.compile(r"[ \t]*(?:#{1,6}[ \t]|\||```|~~~|[-*+>][ \t]|\d+[.)][ \t])")
-
-
-def living_docs(root: Path = REPOSITORY_ROOT) -> list[Path]:
-    """The documents the rule covers: the root and species READMEs, CONTRIBUTING and every living doc."""
-    docs = [
-        path
-        for path in (root / "docs").rglob("*.md")
-        if path.relative_to(root / "docs").parts[0] not in DATED_DIRECTORIES
-    ]
-    return sorted(
-        {
-            root / "README.md",
-            root / "CONTRIBUTING.md",
-            root / "results" / "README.md",
-            *docs,
-            *root.glob("environments/*/README.md"),
-        }
-    )
 
 
 def _without_status_section(text: str) -> str:

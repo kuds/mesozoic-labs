@@ -1,8 +1,8 @@
 # Mesozoic Labs - Roadmap & Timeline
 
-> Last updated: 2026-10-05
+> Progress summary updated December 13, 2026
 
-This roadmap organizes the project's growth into six phases. Each phase builds on
+This roadmap covers phases 0 through 6. Each phase builds on
 the previous one. Items within a phase can often be worked in parallel.
 
 Legend: `[x]` done | `[-]` in progress | `[ ]` not started
@@ -26,17 +26,33 @@ Legend: `[x]` done | `[-]` in progress | `[ ]` not started
 
 ## Progress Summary
 
+All nine registered land models, including the [Triceratops robot](SPECIES_CATALOG.md#triceratops_horridus-robot),
+can train `hold → locomote → follow_direction` on flat ground. Follow changes heading
+and speed within an episode and tests stops and restarts. The
+[training guide](TRAIN_DIRECTION_AND_TERRAIN.md#follow-direction-on-flat-ground)
+shows how to run it. Randomized terrain remains a separate pilot.
+
+A configured stage means training is available. Certification requires a
+checkpoint that passes the gate for its model and task. See the
+[generated catalog](SPECIES_CATALOG.md) for the gates and
+[recorded results](SPECIES_CATALOG.md#training-results) for published evidence.
+
 | Phase | Name | Status | Done | Remaining |
 |-------|------|--------|------|-----------|
 | **0** | Clean Slate (v0.2.0) | **COMPLETE** | 5/5 items | — |
 | **1** | First Steps (v0.3.0) | **In Progress** | 10/12 items | Brachiosaurus Stage 3; Stage 3 terminal-bonus rescale (design debt); both moot since D-D59 removed the hunt (2026-11-23) |
-| **2** | Into the Wild (v0.4.0) | **In Progress** | 0/8 items | Terrain and turning piloted (#540/#541, evaluation-only); certified nodes wait for consolidation PR-8..PR-13 (the follow nodes' gate, `command_tracking/v1`'s follow profile, is registered since D-D61; PR-13 registers the terrain kind); since D-D62 (2026-11-24) the locomote stage follows a live command, and the follow nodes that widen it are not built |
+| **2** | Into the Wild (v0.4.0) | **In Progress** | 0/8 items | Flat-ground Follow is available. Policy validation and [terrain contact](TRAIN_DIRECTION_AND_TERRAIN.md#legacy-terrain-and-direction-pilots) remain open. |
 | **3** | Evolution (v0.5.0) | **In Progress** | 2/9 items | Dibothrosuchus and Compsognathus landed early; rest blocked on Phases 1-2 |
 | **4** | The Pack (v0.6.0) | Not Started | 0/6 items | Blocked on Phase 3 species |
 | **5** | Hyperdrive (v0.7.0) | **Retired** (D-D17) | 3/5 items | — (JAX SAC and large-scale experiments dropped) |
 | **6** | Life Finds a Way (v1.0.0) | Not Started | 0/5 items | Blocked on Phases 2-4 |
 
-**Current focus (2026-10-05):** the behavior recipes
+### Historical milestones
+
+These notes describe the models, checkpoints and stage names at the dates
+shown. The current training instructions are [above](#progress-summary).
+
+**Focus on 2026-10-05** — the behavior recipes
 ([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md)). T-Rex, Velociraptor,
 Compsognathus and the Compsognathus robot have certified stance and walk
 nodes, though the 2026-09-28 gait audit found three of the five certified
@@ -80,9 +96,8 @@ Brachiosaurus PPO; their provenance and metrics are shown in the generated
 > reference walk clears the in-tolerance fraction and the speed ratio (the
 > T. rex and Allosaurus fail heading_settle on their scripted starts); the
 > bars stay provisional, no controller has passed a committed walk panel,
-> and the other risks stay open. The follow-direction nodes that widen the walk
-> are next and not built; until one exists, or a command-free walk config is
-> added, the terrain recipes have no parent a user can produce.
+> and the other risks stay open. At that point direction following was
+> planned and the terrain recipes had no compatible parent.
 
 ---
 
@@ -380,17 +395,12 @@ critical bridge between "cool demo" and "transferable research."
   - Improve collision geometry (more detailed foot/claw shapes)
   - _Dependency: None_
 
-- [-] **Turning and steering** — piloted: direction-following recipes on the
-  command interface (the pilot pipeline of #540/#541); certified follow nodes
-  wait for consolidation PR-9..PR-13
-  - _Update (2026-11-24, decision D-D62): the walk follows a live heading
-    and speed command on all seven models; the follow nodes that widen it to
-    turning are next and not built. There are no targets or prey to steer
-    toward since D-D59._
-  - Add yaw velocity reward component and target-relative heading
-  - Train policies that can steer toward moving targets
-  - Prerequisite for interesting predator-prey dynamics
-  - _Dependency: Phase 1 (need locomotion policies as starting point)_
+- [-] **Turning and steering** — the flat-ground `follow_direction` stage
+  continues from a passed `locomote` checkpoint. Its `command_tracking/v1`
+  gate uses the `follow` profile to judge changing commands, including turns.
+  The [guide](TRAIN_DIRECTION_AND_TERRAIN.md) explains the provisional
+  thresholds and which checkpoints qualify. D-D59 retired the earlier
+  plan to steer toward prey.
 
 - [ ] **Stage 4: Prey Pursuit (predator species only)**
   - _Superseded (2026-11-23, decision D-D59): the prey object left every
@@ -637,7 +647,7 @@ a ROS 2 bridge, or published sim-to-real validation results.
   the robot model `triceratops_horridus/robot`, derived by a script from the build's
   own MuJoCo model, cited by commit ([its README](../environments/triceratops_horridus/README.md),
   [design record](TRICERATOPS_ROBOT_PORT_2026_11.md)). It trains on the main
-  pipeline's hold and command-driven locomote stages and is the first model to turn on the
+  pipeline's Hold, Locomote and Follow stages and was the first model to turn on the
   shared opt-in sim-to-real features: the actuation delay, the per-episode physics
   randomisation and the observation noise. Its first stance round (two seeds,
   30 Nov 2026) failed its certificates, and a second is set (the build's D67); no

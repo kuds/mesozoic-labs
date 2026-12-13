@@ -1,6 +1,9 @@
 """Swimmer traces must be passive, decision-aligned and reproducible without a trained policy."""
 
+import io
 import json
+import sys
+from contextlib import redirect_stdout
 
 import mujoco
 import numpy as np
@@ -11,6 +14,8 @@ from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
 from examples.nanaimoteuthis_haggarti.replay_heading import replay_heading
 from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
+
+from .swimmer_judge import check_with_judge, short_hold
 
 
 def test_records_transient_limits_on_both_sides_between_decisions():
@@ -106,18 +111,15 @@ def test_writer_separates_failed_training_from_successful_evaluations(tmp_path):
 
 
 def test_controller_adapter_tracks_the_frozen_judge_at_both_timesteps(monkeypatch):
-    # The study imports its adjacent modules by name. Isolate its search path from other tests.
-    import sys
+    # A name collision in the parent must neither block the judge nor be overwritten by it.
+    monkeypatch.setitem(sys.modules, "harness", None)
+    check_with_judge(_check_controller_adapter)
+    assert sys.modules["harness"] is None
 
-    monkeypatch.setattr(sys, "path", sys.path.copy())
-    from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck, replay_targets
 
+def _check_controller_adapter(recheck, replay_targets):
     for dt in recheck.TIMESTEPS:
-        swimmer = recheck.Swimmer(dt, "hold", 9004)
-        key = ("operational", recheck.NET_WEIGHT_FRACTION, dt)
-        monkeypatch.setitem(recheck.harness._P, key, swimmer)
-        ctl = recheck.STUDY / "controllers" / (recheck.CONTROLLERS["hold"] + ".json")
-        row = recheck.harness.episode(*key[:2], str(ctl), 9004, T=0.3, dt=dt, keep=True)
+        swimmer, row = short_hold(recheck, 9004, dt)
         recorded = recheck.diagnose(swimmer.motion, recheck.CONTROLLERS["hold"], row["trace"]["acts"])
         fixed = replay_targets.replay(recorded, dt)
         assert fixed["samples"] == recorded["samples"]
@@ -135,10 +137,11 @@ def test_controller_adapter_tracks_the_frozen_judge_at_both_timesteps(monkeypatc
         assert np.mean([s["any_limit_fraction"] for s in recorded["samples"][1:]]) == pytest.approx(row["sat_share"])
 
 
-def test_fixed_replay_stops_at_last_completed_interval_before_hold_fault(tmp_path, monkeypatch, capsys):
-    import sys
+def test_fixed_replay_stops_at_last_completed_interval_before_hold_fault(tmp_path):
+    check_with_judge(_check_interrupted_hold, tmp_path)
 
-    from docs.investigations.swimmer_hydrodynamics_2026_12 import replay_targets
+
+def _check_interrupted_hold(_recheck, replay_targets, tmp_path):
     from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 
     traces = []
@@ -150,10 +153,11 @@ def test_fixed_replay_stops_at_last_completed_interval_before_hold_fault(tmp_pat
     source = traces[0]
     assert len(source["actions"]) == 2 and source["failures"][0]["reason"] == "physics_warning"
     save_trace(source, tmp_path / "failed.json")
-    monkeypatch.setattr(sys, "argv", ["replay_targets", str(tmp_path / "failed.json"), str(tmp_path)])
-    monkeypatch.setattr(replay_targets, "plot_motion", lambda traces, path: None)
-    replay_targets.main()
-    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    with pytest.MonkeyPatch.context() as patch, redirect_stdout(io.StringIO()) as output:
+        patch.setattr(sys, "argv", ["replay_targets", str(tmp_path / "failed.json"), str(tmp_path)])
+        patch.setattr(replay_targets, "plot_motion", lambda traces, path: None)
+        replay_targets.main()
+    rows = [json.loads(line) for line in output.getvalue().splitlines()]
     assert len(rows) == 2 and all(row["partial"] and not row["passed"] and row["replayed_s"] == 0.1 for row in rows)
     for ms in (4, 1):
         result = json.loads((tmp_path / f"fixed-{ms}ms.json").read_text())
@@ -168,8 +172,10 @@ def test_fixed_replay_stops_at_last_completed_interval_before_hold_fault(tmp_pat
 
 
 def test_fixed_cruise_replay_never_scores_a_partial_speed_window():
-    from docs.investigations.swimmer_hydrodynamics_2026_12 import replay_targets
+    check_with_judge(_check_partial_cruise)
 
+
+def _check_partial_cruise(_recheck, replay_targets):
     source = MotionTrace(mujoco.MjData(load_swimmer()), "cruise", 0.1, seed=8005, target_speed_m_s=0.27).report
     source["actions"] = [[0.0] * 4]
     source["samples"].append(dict(source["samples"][0], time_s=0.1))
@@ -183,8 +189,10 @@ def test_fixed_cruise_replay_never_scores_a_partial_speed_window():
 
 
 def test_first_crossings_and_cruise_window_are_task_specific():
-    from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck
+    check_with_judge(_check_crossings)
 
+
+def _check_crossings(recheck, _replay_targets):
     model = load_swimmer()
     for task in ("hold", "cruise"):
         trace = MotionTrace(mujoco.MjData(model), task, 0.1)
@@ -200,8 +208,6 @@ def test_first_crossings_and_cruise_window_are_task_specific():
 
 
 def test_replay_refuses_to_overwrite_an_existing_comparison(tmp_path, monkeypatch, capsys):
-    import sys
-
     from examples.nanaimoteuthis_haggarti.replay_heading import main
 
     source = tmp_path / "heading-4ms.json"
