@@ -118,26 +118,24 @@ def test_pre_commit_ruff_hooks_cover_only_what_ci_checks() -> None:
     # CI runs `ruff check` on environments/, examples/, website/scripts/, and
     # notebooks/ (including .ipynb), and `ruff format --check` and `mypy` on
     # those Python sources (leaving notebook JSON formatting to Jupyter).
-    assert "ruff check environments/ examples/ website/scripts/ notebooks/" in ci_text()
-    assert "ruff format --check environments/ examples/ website/scripts/ notebooks/colab_install.py" in ci_text()
-    assert (
-        "mypy environments/ examples/ website/scripts/ notebooks/colab_install.py --ignore-missing-imports" in ci_text()
-    )
+    sources = "environments/ examples/ website/scripts/ notebooks/"
+    assert f"ruff check {sources}" in ci_text()
+    assert f"ruff format --check {sources}" in ci_text()
+    assert ci_text().count(f"mypy {sources} --ignore-missing-imports") == 2
+    with PYPROJECT.open("rb") as handle:
+        assert tomllib.load(handle)["tool"]["ruff"]["format"]["exclude"] == ["*.ipynb"]
+
     block = _pre_commit_block("ruff")
     hooks = re.findall(r"^\s*- id:\s*(\S+)", block, flags=re.MULTILINE)
     assert hooks == ["ruff-check", "ruff-format"], hooks
-    assert re.search(
-        r"^\s*files:\s*\^\(environments/\|examples/\|website/scripts/\|notebooks/\(colab_install\\\.py\|\[\^/\]\+\\\.ipynb\)\$\)\s*$",
-        block,
-        flags=re.MULTILINE,
-    ), f"ruff-check hook must mirror CI's ruff check scope:\n{block}"
-    assert re.search(
-        r"^\s*files:\s*\^\(environments/\|examples/\|website/scripts/\|notebooks/colab_install\\\.py\$\)\s*$",
-        block,
-        flags=re.MULTILINE,
-    ), f"ruff-format hook must mirror CI's ruff format scope:\n{block}"
-    mypy_block = _pre_commit_block("mypy")
-    assert "entry: mypy environments/ examples/ website/scripts/ notebooks/colab_install.py" in mypy_block, mypy_block
+    scope = "^(" + "|".join(sources.split()) + ")"
+    for hook in block.split("- id: ")[1:]:
+        assert f"files: {scope}" in {line.strip() for line in hook.splitlines()}
+        if hook.startswith("ruff-format"):
+            assert "types_or: [python, pyi]" in hook
+        else:
+            assert "types_or:" not in hook
+    assert f"entry: mypy {sources}" in _pre_commit_block("mypy")
 
 
 def test_dev_extra_pins_the_ci_versions() -> None:
