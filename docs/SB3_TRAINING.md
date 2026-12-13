@@ -140,7 +140,7 @@ The Python examples below show the equivalent `ADVANCED` overrides for saved
 recipes and older instructions. To use one, leave `MODE = "train"`, show the
 code for **Choose a species, embodiment and behavior** in section 2 and
 replace `ADVANCED = {}` with the example.
-Keys are lowercase [TrainingConfig](../notebooks/sb3_training.py) arguments.
+Keys are lowercase [TrainingConfig](../notebooks/sb3_session.py) arguments.
 An override takes precedence over the corresponding section 2 field. Reset
 `ADVANCED` to `{}` when switching tasks.
 

@@ -10,7 +10,7 @@ import pytest
 
 from environments.shared import live_progress
 from notebooks import marine_training
-from notebooks.sb3_training import TrainingConfig
+from notebooks.sb3_session import TrainingConfig
 
 
 def test_display_failure_keeps_random_state_and_does_not_interrupt_training(caplog):

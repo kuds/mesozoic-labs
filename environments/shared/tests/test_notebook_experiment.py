@@ -11,7 +11,7 @@ from environments.shared.stage_manifest import load_stage_manifest
 from notebooks import marine_training
 from notebooks.curriculum import Curriculum
 from notebooks.experiment import stage_settings
-from notebooks.sb3_training import TrainingConfig, TrainingSession
+from notebooks.sb3_session import TrainingConfig, TrainingSession
 
 
 def _staged_session(tmp_path, monkeypatch, **options):

@@ -270,7 +270,7 @@ def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
 
     from notebooks import marine_training
     from notebooks.experiment import stage_settings
-    from notebooks.sb3_training import TrainingConfig, TrainingSession
+    from notebooks.sb3_session import TrainingConfig, TrainingSession
 
     monkeypatch.setattr(marine_training, "preflight", lambda *args, **kwargs: {})
     session = TrainingSession(tmp_path)

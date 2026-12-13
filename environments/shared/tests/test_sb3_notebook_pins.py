@@ -34,7 +34,7 @@ import pytest
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
-from notebooks.sb3_training import TrainingConfig, TrainingSession
+from notebooks.sb3_session import TrainingConfig, TrainingSession
 
 from .notebook_cells import cell_index as _cell_index
 from .notebook_cells import cell_sources, code_cell, code_cell_sources, code_cells, exec_top_level_def
@@ -91,7 +91,7 @@ def _configure(source, namespace):
     from dataclasses import asdict
 
     from environments.shared.stage_manifest import stage_display_name
-    from notebooks.sb3_training import TrainingConfig, TrainingSession
+    from notebooks.sb3_session import TrainingConfig, TrainingSession
 
     exec(source, namespace)
     session = TrainingSession(REPO_ROOT)
@@ -314,7 +314,7 @@ class TestBehaviorKnob:
 
     def test_behavior_and_trunk_from_are_declared_in_the_config_cell(self):
         assigns = _top_level_assigns(_cell(CONFIG_CELL_MARKER))
-        from notebooks.sb3_training import TrainingConfig
+        from notebooks.sb3_session import TrainingConfig
 
         defaults = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
         for name in ("BEHAVIOR",):

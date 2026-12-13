@@ -4,7 +4,7 @@ import pytest
 
 from examples.shared import swimming
 from notebooks import marine_training
-from notebooks.sb3_training import TrainingConfig
+from notebooks.sb3_session import TrainingConfig
 
 
 def test_sparse_checkout_choices_match_trainer():

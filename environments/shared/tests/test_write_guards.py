@@ -34,7 +34,7 @@ import pytest
 
 from environments.shared.model_id import ModelId
 from notebooks import curriculum
-from notebooks.sb3_training import Runtime, TrainingConfig, TrainingSession
+from notebooks.sb3_session import Runtime, TrainingConfig, TrainingSession
 
 from .sb3_sources import step_source, steps
 from .sb3_storage import execute_storage

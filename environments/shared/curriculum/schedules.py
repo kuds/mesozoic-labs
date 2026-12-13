@@ -103,44 +103,60 @@ class CosineSchedule:
         return f"{type(self).__name__}({self.initial!r}, {self.final!r})"
 
 
+def ppo_decay_schedules(
+    block: Mapping[str, Any], *, allow_partial: bool = False
+) -> dict[str, LinearSchedule | CosineSchedule]:
+    """Build only the decays declared by the PPO block, leaving constants and existing callables alone.
+
+    New training requires both endpoints. Older checkpoints may have
+    incomplete records, so their callers can skip a missing pair.
+    """
+    schedules: dict[str, LinearSchedule | CosineSchedule] = {}
+    for name in ("learning_rate", "clip_range"):
+        end = block.get(f"{name}_end")
+        if end is None:
+            continue
+        start = block.get(name)
+        if start is None:
+            if allow_partial:
+                continue
+            raise ValueError(f"[ppo] {name}_end requires a starting {name}")
+        if name == "learning_rate" and block.get("lr_schedule") == "cosine":
+            schedules[name] = CosineSchedule(start, end)
+        else:
+            schedules[name] = LinearSchedule(start, end)
+    return schedules
+
+
 def schedule_members_from_hyperparameters(
     algorithm: str, hyperparameters: "Mapping[str, Any] | None"
 ) -> dict[str, Any]:
-    """The schedule members a stage's recorded algorithm block trains under, as picklable-by-reference objects.
+    """Reconstruct the training schedules from a checkpoint's recorded hyperparameters.
 
-    Mirrors the mapping ``train_base._prepare_alg_kwargs`` applies to a
-    stage TOML's algorithm table. For PPO, ``learning_rate`` with
+    For PPO, ``learning_rate`` with
     ``learning_rate_end`` becomes a :class:`LinearSchedule` (or
     :class:`CosineSchedule` when ``lr_schedule = "cosine"``), ``clip_range``
     with ``clip_range_end`` a :class:`LinearSchedule`, and ``clip_range_vf``
     is passed through; the trainer applies no decay mapping to a ``[sac]``
     table, so neither does this (a SAC ``learning_rate`` stays a float). A
-    value without an end stays a float, and an absent key is absent from the
-    result. This is what the widen tool stamps into a widened archive in
+    value without an end stays a float. Older records can lack the start
+    value, in which case the member is omitted.
+
+    The widen tool stamps these members into a widened archive in
     place of the parent's cloudpickled closures, read from the parent's
     ``stage_config.json`` ``"hyperparameters"`` block (the block
     ``save_stage_config`` records), or from the current stage config's block
     when the parent recorded none.
     """
-    block: dict[str, Any] = dict(hyperparameters or {})
-    members: dict[str, Any] = {}
+    block = hyperparameters or {}
     is_ppo = algorithm.lower() == "ppo"
-    if block.get("learning_rate") is not None:
-        lr_end = block.get("learning_rate_end") if is_ppo else None
-        if lr_end is None:
-            members["learning_rate"] = float(block["learning_rate"])
-        elif block.get("lr_schedule", "linear") == "cosine":
-            members["learning_rate"] = CosineSchedule(block["learning_rate"], lr_end)
-        else:
-            members["learning_rate"] = LinearSchedule(block["learning_rate"], lr_end)
-    if is_ppo:
-        if block.get("clip_range") is not None:
-            clip_end = block.get("clip_range_end")
-            members["clip_range"] = (
-                float(block["clip_range"]) if clip_end is None else LinearSchedule(block["clip_range"], clip_end)
-            )
-        if "clip_range_vf" in block:
-            members["clip_range_vf"] = block["clip_range_vf"]
+    members: dict[str, Any] = ppo_decay_schedules(block, allow_partial=True) if is_ppo else {}
+    keys = ("learning_rate", "clip_range") if is_ppo else ("learning_rate",)
+    for name in keys:
+        if name not in members and block.get(name) is not None:
+            members[name] = float(block[name])
+    if is_ppo and "clip_range_vf" in block:
+        members["clip_range_vf"] = block["clip_range_vf"]
     return members
 
 

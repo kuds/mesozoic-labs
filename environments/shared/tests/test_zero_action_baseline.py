@@ -101,7 +101,7 @@ def _exec_preflight_cell(tmp_path, monkeypatch, run_dir, report_episodes=45):
     """Run the notebook baseline for a statue that never stands, with the stage-1 config stubbed."""
     from environments.shared.constants import PUBLICATION_SEED_START
     from notebooks.curriculum import Curriculum
-    from notebooks.sb3_training import TrainingConfig, TrainingSession
+    from notebooks.sb3_session import TrainingConfig, TrainingSession
 
     _stub_stage(monkeypatch, {BRACHIOSAURUS_ALTITHORAX: [100] * 45}, {BRACHIOSAURUS_ALTITHORAX: 100.0})
     session = TrainingSession(tmp_path)

@@ -13,7 +13,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from examples.shared.swimming import BEHAVIORS, SPECIES
-from notebooks import marine_training, saved_reports, sb3_training
+from notebooks import marine_training, saved_reports, sb3_session
 
 from .notebook_cells import REPO_ROOT, cell_sources, code_cell, code_cell_sources
 
@@ -104,7 +104,7 @@ def _trained(driver, chain):
 
 @pytest.fixture
 def notebook(tmp_path, monkeypatch):
-    monkeypatch.setattr(sb3_training, "_kernel", sb3_training.Runtime())
+    monkeypatch.setattr(sb3_session, "_kernel", sb3_session.Runtime())
     calls = []
     drive = SimpleNamespace(mount=calls.append, flush_and_unmount=lambda: calls.append("flush"))
     runtime = SimpleNamespace(unassign=lambda: calls.append("disconnect"))

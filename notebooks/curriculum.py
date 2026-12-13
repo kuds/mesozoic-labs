@@ -26,7 +26,7 @@ from environments.shared.stage_manifest import (
     stage_label,
 )
 from notebooks import saved_reports
-from notebooks.sb3_training import TrainingSession, log_directory
+from notebooks.sb3_session import TrainingSession, log_directory
 
 
 class Curriculum:

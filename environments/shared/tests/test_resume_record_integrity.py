@@ -903,7 +903,7 @@ def _run_resume_cell(
         return (None,) * 6
 
     from notebooks.curriculum import Curriculum
-    from notebooks.sb3_training import TrainingConfig, TrainingSession
+    from notebooks.sb3_session import TrainingConfig, TrainingSession
 
     session = TrainingSession(tmp_path)
     session.configure(

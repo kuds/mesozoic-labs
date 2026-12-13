@@ -141,7 +141,7 @@ class TestRetiredLabels:
     @pytest.mark.parametrize("label", list(LABEL_POINTERS))
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_model_name)
     def test_the_notebook_refuses_the_label_before_opening_a_run(self, model_id, label, tmp_path):
-        from notebooks.sb3_training import TrainingConfig, TrainingSession
+        from notebooks.sb3_session import TrainingConfig, TrainingSession
 
         session = TrainingSession(tmp_path)
         config = TrainingConfig(species=model_id.species, embodiment=model_id.embodiment, behavior=label)

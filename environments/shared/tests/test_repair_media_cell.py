@@ -17,7 +17,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.reporting import media_runtime, stage_layout
 from environments.shared.result_bundle import read_bundle_status, validate_result_bundle
 from environments.shared.stage_manifest import stage_dirname
-from notebooks.sb3_training import TrainingConfig
+from notebooks.sb3_session import TrainingConfig
 
 from .test_publish_cell import _files, _judged_run, _namespace, _publish, _run_dir, _trunked_run
 from .test_sb3_notebook_pins import (

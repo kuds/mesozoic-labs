@@ -81,7 +81,7 @@ from environments.shared.result_bundle import (
 from environments.shared.species_names import model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
-from notebooks.sb3_training import TrainingConfig, TrainingSession
+from notebooks.sb3_session import TrainingConfig, TrainingSession
 
 from .notebook_cells import exec_top_level_def
 from .reporting_helpers import make_plant_identity

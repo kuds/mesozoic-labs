@@ -6,7 +6,7 @@ from typing import Any
 from unittest.mock import patch
 
 from notebooks.curriculum import Curriculum
-from notebooks.sb3_training import Runtime, TrainingConfig, TrainingSession
+from notebooks.sb3_session import Runtime, TrainingConfig, TrainingSession
 
 
 def execute_storage(namespace: dict[str, Any]) -> Curriculum:

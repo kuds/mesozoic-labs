@@ -980,7 +980,7 @@ def _training_sources() -> str:
     """Inspect the actual notebook and the modules that run its training and reporting."""
     directory = REPOSITORY_ROOT / "notebooks"
     sources = cell_sources(directory / "sb3_training.ipynb")
-    for module in ("sb3_training.py", "curriculum.py", "marine_training.py", "saved_reports.py"):
+    for module in ("sb3_session.py", "curriculum.py", "marine_training.py", "saved_reports.py"):
         sources.append((directory / module).read_text(encoding="utf-8"))
     return "\n".join(sources)
 
