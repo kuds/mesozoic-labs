@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Marine training in the SB3 notebook.** Both *Keuppia levante* and
+  *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
+  Recover in open water. The same runner saves checkpoints, compares a policy
+  with neutral controls at 4 ms and 1 ms and displays reports. The dry
+  fixed-base tendon task has been retired from training. The original
+  arm demonstration remains reproducible. See [swimming tasks](examples/shared/SWIMMING.md)
+  and [the jet and tendon model](examples/keuppia_levante/OPEN_WATER.md).
+
+- **Swimmer training reports.** Hold now saves intermediate PPO checkpoints, tracks
+  learning and fin use, and compares the same starts at two physics timesteps.
+  Hold, cruise and steering traces support optional whole-body water force and
+  actuator work measurements. Early Hold and cruise exits can be replayed through
+  the last complete decision. See [swimmer reports](examples/nanaimoteuthis_haggarti/README.md#swimmer-reports).
+
+- **Hold training for the fin swimmer.** The standalone Gymnasium environment uses four
+  fin amplitudes to keep station for 120 seconds. The PPO runner saves checkpoints,
+  traces failed episodes and compares the policy with neutral fins on the same starts
+  at 4 ms and 1 ms. See [training and evaluation](examples/nanaimoteuthis_haggarti/README.md#train-the-swimmer-to-hold-station).
+
 - **Robot drive monitoring.** Training now reports short torque peaks and time
   near each drive's simulated limit, including startup and failed episodes.
   The notebook, TensorBoard and training history show advisory results.

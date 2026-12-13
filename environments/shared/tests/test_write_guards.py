@@ -762,7 +762,7 @@ class TestColabWithoutDriveKeepsItsRuntime:
 
     def test_later_cells_read_the_resolved_value_never_the_knob(self):
         """As RUN_ID (``test_later_cells_read_the_resolved_run_id_never_the_knob``): only the configuration cell binds
-        USE_GOOGLE_DRIVE and only it and the storage cell read it; only the storage cell binds RUNS_ON_DRIVE, and
+        USE_GOOGLE_DRIVE and only it and the storage cell read it; the marine cell can only force RUNS_ON_DRIVE off, and
         every release passes it."""
         from .notebook_cells import code_cell_sources
 
@@ -780,7 +780,19 @@ class TestColabWithoutDriveKeepsItsRuntime:
                 assert "USE_GOOGLE_DRIVE" not in names(tree, ast.Store), f"code cell {index} rebinds the knob"
             if index not in config + storage:
                 assert "USE_GOOGLE_DRIVE" not in names(tree, ast.Load), f"code cell {index} reads USE_GOOGLE_DRIVE"
-            if index not in storage:
+            if "# Marine training settings and launch" in src:
+                # A local marine run also protects its files if a previous run mounted Drive.
+                stores = [
+                    node
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.Name) and node.id == "RUNS_ON_DRIVE" and isinstance(node.ctx, ast.Store)
+                ]
+                assert len(stores) == 1
+                assert any(
+                    isinstance(stmt, ast.Assign) and stmt.targets == stores and ast.unparse(stmt.value) == "False"
+                    for stmt in ast.walk(tree)
+                )
+            elif index not in storage:
                 assert "RUNS_ON_DRIVE" not in names(tree, ast.Store), f"code cell {index} rebinds RUNS_ON_DRIVE"
             for call in ast.walk(tree):
                 if isinstance(call, ast.Call) and ast.unparse(call.func) in ("halt", "disconnect_runtime"):

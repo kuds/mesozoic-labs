@@ -1,0 +1,61 @@
+# Free swimming in *Keuppia levante*
+
+[Training](README.md#train-in-open-water) uses [`swim.load_swimmer()`](swim.py). It reads the
+anatomy from `model.xml`, removes every world geom including the deck and adds a free joint to
+the mantle before MuJoCo compiles the model. The animal can translate and rotate about all
+three axes. All eight arms keep ten flexible segments each, with two hinges per segment.
+The visual skin follows the moving body. To inspect the training model, call the loader.
+Opening the original XML by itself shows the historical arm demonstration.
+
+## Hydrodynamics and trim
+
+The mantle ellipsoid has the inertia of its volume at 1,025 kg/m³. The original segment
+masses bring the animal's total to 0.23856 kg. Each link has 99.95% gravity compensation at
+its center of mass. That leaves about 1.17 mN of downward weight in water. This assumption
+gives the controller a small sinking tendency to counter. There is no passive righting spring.
+
+The mantle and all 80 arm segments interact with the [still seawater](../shared/still_seawater.xml)
+through MuJoCo's ellipsoid fluid model and the [added-mass solver](../nanaimoteuthis_haggarti/physics.py).
+The model uses semi-implicit Euler with implicit hinge damping. The main timestep is 4 ms,
+with 1 ms for comparison. The approximation omits self-contact, arm-to-arm fluid shielding,
+the free surface and jet wake interactions.
+
+## Controls
+
+Every 100 ms the policy supplies four values in [−1, 1]. Each force acts in the animal's
+frame. Its position and velocity then follow from the equations of motion.
+
+| Input | Positive command | Negative command |
+| --- | --- | --- |
+| `jet_forward` | Forward along +X toward the straight arm | Mantle first |
+| `jet_lateral` | Left along +Y | Right |
+| `jet_vertical` | Up along +Z | Down |
+| `arm_bend` | Pull tendon A | Pull B and C together |
+
+For the first three inputs **u**, the resultant jet force is
+`0.015 N × u / max(1, ‖u‖)`. The three components share a 15 mN budget. A full bend command
+applies 0.16 N per active tendon. With all four commands zero, all actuator forces vanish.
+
+The jet represents mean momentum transfer from a steerable funnel. Three body-fixed lines
+of action approximate the force and moment as the funnel changes direction. Forward thrust
+acts between the resting mass center and the center of drag at 0.04 m/s. Lateral force acts
+ahead of the mass center to generate yaw. The vertical force acts through the resting mass
+center to allow trim. These effective forces can generate a couple that a single rigid nozzle
+could not. They are modeling choices, as are the force limits and the range of directions.
+No fossil measurement establishes this propulsion system. The work report measures positive
+mechanical work on the body and tendons. It excludes energy carried off by the jet, so even a
+stationary animal using thrust can show near-zero body work.
+
+## Reproduce the checks
+
+Run `python -m pytest environments/shared/tests/test_keuppia_swim.py` from the repository root.
+The tests exercise sinking, lift, trim, the tendon pull and steering in both directions. They
+compare the half-second steering trajectories at 4 ms and 1 ms. The [shared training tasks](../shared/SWIMMING.md)
+use longer trials, randomized starts and a policy that must control depth and orientation
+throughout the motion.
+
+A constant command of `[0.645, 0, 0.078, 0]` from the level home pose at 4 ms moved the
+whole-body center of mass 0.126 m forward in four seconds. The mean forward speed over
+seconds 2–4 was 0.039 m/s. At ten seconds the same command had allowed 70 mm of depth loss
+and 35° of tilt, both outside the training limits. Forward motion alone does not show that
+the swimmer can hold depth or follow a direction.

@@ -44,12 +44,13 @@ def load_swimmer() -> mujoco.MjModel:
 class AddedMass:
     """Split-step integrator for the swimmer's ellipsoids in uniform still water.
 
-    Construct once after setting the geometry and fluid coefficients. Only topology
-    and geometry constants are cached. Pose, velocity and water density are read
-    every step, so resets, replay and dry controls need no history.
+    Construct once after setting the geometry and fluid coefficients. Pose,
+    velocity and water density are read every step, so resets, replay and dry
+    controls need no history. Optional reaction recording retains only the last
+    solved force for inspection and never feeds it back to the integrator.
     """
 
-    def __init__(self, model: mujoco.MjModel):
+    def __init__(self, model: mujoco.MjModel, *, record_forces: bool = False):
         self.model = model
         fluid = model.geom_fluid
         self.geoms = np.flatnonzero((fluid[:, 0] > 0) & (model.body_mass[model.geom_bodyid] > 0))
@@ -90,6 +91,27 @@ class AddedMass:
         if (self.slots < 0).any() or model.nM != model.nC:
             raise ValueError("Unsupported MuJoCo inertia layout for the swimmer")
 
+        self._translation_slots = None
+        self._reaction: tuple[int, float, np.ndarray] | None = None
+        if record_forces:
+            # For a single free tree, the first three generalized forces are
+            # world X/Y/Z forces. Reflect the lower triangle to gather those rows.
+            if model.jnt_type[0] != mujoco.mjtJoint.mjJNT_FREE or np.any(model.body_rootid[1:] != 1):
+                raise ValueError("Force recording requires one free-root swimmer")
+            self._translation_slots = np.where(csr[:3] >= 0, csr[:3], csr[:, :3].T)
+            if (self._translation_slots < 0).any():
+                raise ValueError("Missing free-root inertia entries")
+
+    def acceleration_reaction(self, data: mujoco.MjData) -> np.ndarray:
+        """Water reaction in world N at the last step's force evaluation, excluding qfrc_fluid.
+
+        Read immediately after step() on the same data. The optional observation
+        is invalidated by every new solve, including a forward() refresh.
+        """
+        if self._reaction is None or self._reaction[:2] != (id(data), data.time):
+            raise ValueError("Call step with force recording enabled immediately before reading the reaction")
+        return self._reaction[2]
+
     def _inertia_and_bias(self, data: mujoco.MjData) -> tuple[np.ndarray, np.ndarray]:
         # cdof and cdof_dot use world axes about the root's subtree COM.
         # Shift the twist to the geom centre and rotate into local axes.
@@ -126,11 +148,14 @@ class AddedMass:
 
     def _solve(self, data: mujoco.MjData, *, advance: bool) -> None:
         model = self.model
+        self._reaction = None
         if data.model is not model:
             raise ValueError("AddedMass must use data from its own model")
         if not model.opt.density or not self.slots.size:
             if advance:
                 mujoco.mj_step(model, data)
+                if self._translation_slots is not None:
+                    self._reaction = (id(data), data.time, np.zeros(3))
             else:
                 mujoco.mj_forward(model, data)
             return
@@ -146,6 +171,11 @@ class AddedMass:
             data.qfrc_applied[:] -= bias
             if advance:
                 mujoco.mj_step2(model, data)
+                if self._translation_slots is not None:
+                    # qacc is the solved pre-integration acceleration. Include
+                    # both -A qacc and the moving-frame -J.T Lambda Jdot qvel.
+                    reaction = -(added[self._translation_slots] @ data.qacc + bias[:3])
+                    self._reaction = (id(data), data.time, reaction)
             else:
                 # mj_forward would rebuild the dry inertia. Finish only the
                 # acceleration stage, without a second control callback.
