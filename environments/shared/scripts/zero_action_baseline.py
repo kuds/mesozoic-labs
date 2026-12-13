@@ -203,8 +203,14 @@ def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool)
         print(f"  episode length     {result['length_mean']:.1f} of {result['horizon']}")
         print(f"  full-horizon share {result['full_horizon_share']:.0%}")
         print(f"  terminations       {result['terminations']}")
-        print("  a trained policy must beat all three of reward, mean-std, and full-horizon share")
-        print("  and 'reward standing' is what it must beat to have learned more than 'do not fall'")
+        kind = load_stage_config(model_id, stage)["curriculum_kwargs"].get("gate_kind")
+        if kind == STANCE_HEADING_GATE_KIND:
+            print("  Zero action was measured at 0° only. Certification checks floor support at all six headings.")
+        elif kind in STANCE_GATE_KINDS:
+            print("  Compare support and completion against the configured hold criteria.")
+        else:
+            print("  a trained policy must beat all three of reward, mean-std, and full-horizon share")
+            print("  and 'reward standing' is what it must beat to have learned more than 'do not fall'")
     finally:
         env.close()
 
@@ -217,14 +223,11 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     diagnostic failures and check feasibility with an active controller.
 
     A stage that declares the six-heading certificate (``hold_quality_heading/v1``,
-    D-D32) is judged at its 0 degree cell only -- v2's decision on the statue
-    under the same keys and bars, the maintainer's decision of 2026-10-11:
-    the plant's heading invariance is covered by the tests (every plant
-    declares the elliptic friction cone, and the turned statue repeats the
-    unturned one to solver tolerance), so the notebook session does not pay
-    the five other headings (about 6 minutes on the T. rex, 10 on the
-    compsognathus); the full grid runs at certification.  The record names
-    the cell it scored (``headings_deg``).
+    D-D32) is preflighted at 0 degrees only to keep notebook startup short.
+    The record names that cell (``headings_deg``). Certification runs all
+    six headings because the other outcomes cannot be inferred from this
+    one. In particular, the adult Triceratops's pyramidal friction cone can
+    change floor forces at diagonal headings.
     """
     from environments.shared.reporting.stance_report import build_stance_gate_report
 

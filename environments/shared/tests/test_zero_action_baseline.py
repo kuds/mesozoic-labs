@@ -326,10 +326,20 @@ def test_a_single_heading_preflight_reports_its_scope(monkeypatch, capsys, passe
     assert "Certification requires all six headings" in output
 
 
+def test_the_adult_baseline_cli_distinguishes_zero_action_from_certification(monkeypatch, capsys):
+    import environments.shared.scripts.zero_action_baseline as baseline
+
+    adult = ModelId("triceratops_horridus", "anatomical")
+    monkeypatch.setattr(baseline, "build_env", lambda model_id, stage: _StubEnv([1000]))
+    baseline.report(adult, 1, episodes=1, seed=3042, sweep=False)
+    output = capsys.readouterr().out
+    assert "0° only" in output and "all six headings" in output
+    assert "must beat" not in output
+
+
 def test_a_heading_certificate_stage_is_preflighted_at_its_zero_heading_cell_only(monkeypatch):
     """Decision 5 of 2026-10-11 (D-D32): the notebook preflight judges the statue at 0 deg -- the same block scored
-    by the v2 code the certificate applies at each heading -- and the full six-heading grid runs at certification.
-    The plant's heading invariance is the tests' (every plant declares the elliptic friction cone)."""
+    by the v2 code the certificate applies at each heading -- and the full six-heading grid runs at certification."""
     import copy
 
     import environments.shared.reporting.stance_report as stance_report

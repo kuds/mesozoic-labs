@@ -1129,33 +1129,30 @@ def test_the_family_aware_score_ranks_standing_where_the_pooled_score_reads_the_
 
 def test_the_post_training_judged_stances_and_the_recoveries_are_reseeded_too():
     """Decision D-D80 (3): the seed every evaluation restarts from, per committed stage."""
-    from environments.shared.curriculum.gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, FROZEN_NULL_GATE_KINDS
-    from environments.shared.stage_manifest import load_stage_manifest
     from environments.shared.train_base import eval_env_seed, in_training_evaluation_seed
 
-    reseeded_kinds = FLOOR_TRUTH_STANCE_GATE_KINDS | FROZEN_NULL_GATE_KINDS
     seen: set[str] = set()
     for model_id in MODEL_IDS:
         for entry in load_stage_manifest(model_id).stages:
             config = load_stage_config(model_id, entry.id)
-            kind = config["curriculum_kwargs"].get("gate_kind")
-            live = config["env_kwargs"].get("command_mode", "none") != "none"
-            expected = eval_env_seed(7) if live or kind in reseeded_kinds else None
-            assert in_training_evaluation_seed(config, 7) == expected, (model_id, entry.id, kind)
-            if expected is not None:
-                with pytest.raises(ValueError, match="pass the run's seed"):
-                    in_training_evaluation_seed(config, None)
-            seen.add(f"{kind}:{expected is not None}")
-    assert {
-        "hold_quality_heading/v1:True",
-        "hold_quality/v2:True",
-        "recover_quality/v1:True",
-        "command_tracking/v1:True",
-    } <= seen
-    # D-D74 moved the last touch-duty holds to the post-training certificate.
-    # Replaying either historical gate still draws fresh episodes on each evaluation.
+            seen.add(config["curriculum_kwargs"]["gate_kind"])
+            assert in_training_evaluation_seed(config, 7) == eval_env_seed(7), (model_id, entry.id)
+            with pytest.raises(ValueError, match="pass the run's seed"):
+                in_training_evaluation_seed(config, None)
+    assert seen == {"hold_quality_heading/v1", "recover_quality/v1", "command_tracking/v1"}
+
+
+def test_historical_hold_evaluations_keep_their_original_seed_rules():
+    from environments.shared.tests.stance_v2_helpers import V2_CURRICULUM
+    from environments.shared.train_base import eval_env_seed, in_training_evaluation_seed
+
+    # Single-heading floor checks already used fixed evaluation seeds under D-D80.
+    single = {"env_kwargs": {}, "curriculum_kwargs": V2_CURRICULUM}
+    assert in_training_evaluation_seed(single, 7) == eval_env_seed(7)
+    with pytest.raises(ValueError, match="pass the run's seed"):
+        in_training_evaluation_seed(single, None)
+    # In-training gates needed consecutive passes on fresh draws.
     for kind in ("hold_quality/v1", "reward_and_length/v1"):
-        assert f"{kind}:False" not in seen
         legacy = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind, "min_avg_reward": 100.0}}
         assert in_training_evaluation_seed(legacy, 7) is None
 

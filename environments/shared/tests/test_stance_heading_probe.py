@@ -19,6 +19,7 @@ import pytest
 from environments.shared.config import STAGE_CONFIG_FILENAME, load_stage_config, save_stage_config
 from environments.shared.curriculum import gate_schema
 from environments.shared.curriculum.gate_schema import _DIAGNOSTIC_KEYS
+from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from environments.shared.model_id import ModelId
 from environments.shared.reporting.stance_report import (
     HEADING_PROBE_JSON,
@@ -215,14 +216,9 @@ class TestProbeTable:
         [mid for mid in model_ids() if model_entry(mid)["gait"] in ("Bipedal", "Quadrupedal")],
         ids=str,
     )
-    def test_the_current_holds_use_floor_contact_and_retire_the_probe(self, model_id):
-        # D-D74 replaces the last two report-only probes. Only the anatomical
-        # Triceratops still judges a single heading.
+    def test_every_legged_hold_requires_six_headings_without_a_separate_probe(self, model_id):
         curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
-        if model_id == ModelId("triceratops_horridus", "anatomical"):
-            assert curriculum["gate_kind"] == "hold_quality/v2"
-        else:
-            assert curriculum["gate_kind"] == "hold_quality_heading/v1"
+        assert curriculum["gate_kind"] == STANCE_HEADING_GATE_KIND
         assert "stance_probe_spawn_yaw_deg" not in curriculum
         assert not declares_heading_probe(curriculum)
 

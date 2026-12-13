@@ -20,7 +20,7 @@ the verdict.  Probes on such a stage stay v1-shaped and unrecorded.
 
 A stage that declares ``hold_quality_heading/v1`` (decision D-D32) is
 certified by :func:`build_stance_heading_report` instead: the v2 panel and
-its statue panel rolled at each heading of the fixed whole-scene grid
+any required statue panel rolled at each heading of the fixed whole-scene grid
 (:data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`),
 scored by :mod:`~environments.shared.curriculum.stance_heading_gate` into a
 ``mesozoic.stance-heading-report/v2`` certificate and its
@@ -1010,40 +1010,30 @@ class SpawnYaw:
     quaternion (and the world-frame velocity and prey direction), so a hold
     could depend on the world heading without any v2 criterion seeing it:
     both physics-r8 T-Rex hold policies fell when spawned 90 degrees off, where the
-    statue stands.  Every model now observes no world heading
-    (``bipedal-heading-free/v1`` and ``quadrupedal-heading-free/v1``: projected
-    gravity and the root velocity in the gravity-aligned heading frame,
-    :mod:`environments.shared.heading_observation`; the T-Rex from policy
-    interface r14, the anatomical Compsognathus from r4 (D-D31), the
-    Velociraptor from r13 (2026-11-06), and the other four with the revision
-    that removed every scene's target).  Turning the spawn
-    changes nothing physical because every plant declares the elliptic
-    friction cone (``cone="elliptic"``: T. rex physics r9, D-D29; the
-    velociraptor, brachiosaurus and dibothrosuchus, D-D30;
-    ``test_friction_cone.py``), whose friction has no direction fixed to the
-    world, on a level floor where a rotation about vertical moves no
-    height -- so the zero-action statue's survival is the control, and its
-    turned rows repeat its unturned ones to solver tolerance.  A level,
-    isotropic floor alone was not enough: under MuJoCo's default pyramidal
-    cone a box or ellipsoid foot's friction pyramid is aligned with the
-    world axes, so on r8 T. rex (and the brachiosaurus and dibothrosuchus
-    before D-D30) a 45 degree turn was a small physical perturbation as
-    well, and only multiples of 90 degrees were neutral.
+    statue stands. The current legged models omit world heading
+    (:mod:`environments.shared.heading_observation`). The T-Rex from policy
+    interface r14, the anatomical Compsognathus from r4 (D-D31) and the
+    Velociraptor from r13 did so before D-D59 removed the targets from
+    all seven original models. Both Triceratops models use the same
+    ``quadrupedal-heading-free/v1`` schema.
+
+    On a level isotropic floor, an elliptic friction cone
+    (``cone="elliptic"``, D-D29 and D-D30) has no preferred direction.
+    The adult Triceratops retains the pyramidal friction cone of its
+    reviewed walk. For its ellipsoid pads the friction pyramid stays
+    aligned with the world axes. Quarter turns preserve that alignment,
+    but a 45 degree turn can change the contact forces even at zero
+    torque (see ``test_friction_cone.py`` and ``test_heading_free_observation.py``).
 
     ``whole_scene`` decides what turns with the animal.  ``False`` turns the
     animal alone: the episode's reference heading (``_reference_heading_2d``)
     stays where it spawned, so the reward terms that read it (a heading term,
     the forward and lateral axes) now pay a policy that turns back to it,
     and the reading mixes heading dependence with that reward response.
-    ``True`` turns the reference heading with the animal too, so physics and
-    reward are identical for a heading-invariant controller and only a
-    world-frame observation would differ -- exactly the question of whether
-    the policy reads its heading.  On the heading-free observation every
-    model now has, nothing differs: the turned observation equals the
-    unturned one, so a seed's turned episodes repeat its unturned one up to
-    floating-point rounding, which an unstable closed loop can still amplify
-    into a different outcome; the animal-only turn moves only the reward's
-    reference there.  The probe reports both.
+    ``True`` turns the reference heading with the animal, preserving the
+    reward's reference frame relative to the body. Differences under that
+    turn can come from the contact dynamics or from a controller amplifying
+    numerical differences. The probe reports both kinds of turn.
 
     The probe is report-only (decision D-D27).  The certificate is a
     separate gate kind: ``hold_quality_heading/v1`` (D-D32) rolls this
@@ -1951,7 +1941,7 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
             ("settle_touchdowns", "settle-window touchdowns"),
             ("max_sole_cop_fore_aft", "pad CoP fore-aft (|.| / half-length)"),
             ("max_foot_cop_fore_aft", "foot CoP fore-aft (|.| / half-span)"),
-            ("window_airborne_substeps", "window both-feet-unloaded substeps"),
+            ("window_airborne_substeps", "window substeps with no loaded feet"),
             ("window_peak_floor_force_bw", "window peak floor force (BW)"),
         )
         if metric not in gated_metrics
@@ -2126,7 +2116,7 @@ def roll_stance_heading_grid(
     seed block, heading and task is the same whatever policy it is the
     reference for.  A cache filled for another model, stage, task, seed
     block, panel size, settle window or horizon raises ``ValueError``.  The
-    certificate never passes one: each certificate rolls its own statue.
+    certificate never passes one. It rolls its own statue when required.
 
     For each heading of :data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`
     the policy panel is rolled through the floor-truth recorder on a fresh
@@ -2135,8 +2125,7 @@ def roll_stance_heading_grid(
     degrees the turn is the identity and the cell is the v2 panel bit for
     bit), and, when the gate declares a statue-relative criterion, the
     zero-action statue on the same seeds at the same heading -- the policy's
-    own panel when the policy IS the statue (``zero_action``).  Each heading
-    is judged against its own statue; the verdict is
+    own panel when the policy IS the statue (``zero_action``). The verdict is
     :func:`~environments.shared.curriculum.stance_heading_gate.evaluate_stance_heading_gate`,
     the function the judge, publication and reuse re-derive it with.
 
@@ -2157,8 +2146,8 @@ def roll_stance_heading_grid(
     ``handoff`` digests, ``task_sha256``, the plant identity and
     ``checkpoint_plant_validated``), every probe marker as ``None``, and per
     heading the v2 result, the action and termination summaries and every
-    episode's row (``seed`` and ``yaw_deg`` included) with the statue block
-    and its rows.
+    episode's row (``seed`` and ``yaw_deg`` included) with the optional statue
+    block and its rows.
     """
     from ..curriculum.stance_gate_v2 import StanceV2Result
     from ..gait.constants import measurement_sha256
@@ -2421,7 +2410,7 @@ def build_stance_heading_report(
 ) -> dict[str, Any]:
     """Roll and score the six-heading hold certificate (``hold_quality_heading/v1``, D-D32).
 
-    The report of :func:`roll_stance_heading_grid`, with every statue panel
+    The report of :func:`roll_stance_heading_grid`, with any required statue panels
     rolled for this certificate (none shared).
     """
     report, _ = roll_stance_heading_grid(
@@ -2538,22 +2527,25 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
             f"episodes clean, pooled         {pooled.get('n_clean'):4d} / {pooled.get('n_episodes')}   LCB95 "
             f"{_fmt(pooled.get('clean_lcb'), '.4f')}   (NOT the statistic: the turns of a seed are not independent)"
         )
+    show_statue = any((heading.get("statue") or {}).get("reference") for heading in headings)
+    statue_columns = f" {'statue fh':>10} {'statue reward':>14}" if show_statue else ""
     lines += [
         "",
-        "each heading's full v2 decision, against the statue rolled at that heading:",
-        f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9} {'statue fh':>10} "
-        f"{'statue reward':>14}  v2",
+        "Full v2 decision at each heading",
+        f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9}{statue_columns}  v2",
     ]
     for heading in headings:
         cell = heading.get("result") or {}
-        statue = (heading.get("statue") or {}).get("reference") or {}
-        statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
-        lines.append(
+        row = (
             f"  {float(heading['yaw_deg']):>+8g} {cell.get('n_clean', 0):>3d}/{cell.get('n_episodes', 0):<3d} "
             f"{_fmt(cell.get('clean_lcb'), '7.4f')} {_fmt(cell.get('full_horizon_fraction'), '8.4f')} "
-            f"{_fmt((heading.get('metrics') or {}).get('reward_mean'), '9.1f')} {statue_fh:>10} "
-            f"{_fmt(statue.get('mean_reward'), '14.1f')}  {'PASS' if cell.get('passed') else 'FAIL'}"
+            f"{_fmt((heading.get('metrics') or {}).get('reward_mean'), '9.1f')}"
         )
+        if show_statue:
+            statue = (heading.get("statue") or {}).get("reference") or {}
+            statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
+            row += f" {statue_fh:>10} {_fmt(statue.get('mean_reward'), '14.1f')}"
+        lines.append(f"{row}  {'PASS' if cell.get('passed') else 'FAIL'}")
     failing = result.get("seed_failures") or []
     if failing:
         lines += ["", f"seeds not clean at every heading ({len(failing)}; first {min(len(failing), 10)} shown):"]
@@ -3386,9 +3378,8 @@ def render_heading_probe(
     """The heading probe as text and JSON: per turned spawn, the policy and the statue side by side.
 
     Each row reports the full-horizon fraction, the mean reward and the
-    mean and largest |episode yaw change|.  The statue commands a constant,
-    so its rows are the plant's own heading neutrality: it should stand at
-    every offset, and under ``whole_scene`` score its unturned reward.
+    mean and largest |episode yaw change|. The statue commands a constant,
+    so its rows show how the plant responds to the turn without feedback.
     """
 
     def _row(report: dict[str, Any]) -> dict[str, Any]:
@@ -3415,6 +3406,11 @@ def render_heading_probe(
         )
     horizon = policy_reports[0]["horizon"] if policy_reports else None
     first_seed = int(policy_reports[0]["seed"]) if policy_reports else 0
+    turn_note = (
+        "On level ground the elliptic friction cone has no preferred direction. "
+        "The adult Triceratops uses a pyramidal friction cone, so contact forces can change at diagonal headings. "
+        "Even a policy with no world heading in its observation can amplify small numerical differences."
+    )
     payload: dict[str, Any] = {
         "schema": HEADING_PROBE_SCHEMA,
         "policy": policy_reports[0]["policy"] if policy_reports else None,
@@ -3424,11 +3420,8 @@ def render_heading_probe(
         "note": (
             "REPORT ONLY (decision D-D27). Each row turns the spawn about vertical right after reset and rolls the "
             "UNMODIFIED policy; 'animal' turns the animal alone (the episode's reference heading stays, so the "
-            "reward terms that read it pay a turn back to it), 'scene' turns the reference heading with it, so the "
-            "physics and the reward are the same at every heading (every plant declares the elliptic friction cone) "
-            "and only a world-frame observation would differ; every model observes no world heading (the "
-            "heading-free schemas), so its 'scene' rows differ from the unturned one only by rounding the closed "
-            "loop amplifies. The statue is the control. "
+            "reward terms that read it pay a turn back to it), 'scene' turns the reference heading with it. "
+            f"{turn_note} The statue is the control. "
             "Not a gate verdict; the six-heading certificate (hold_quality_heading/v1, D-D32) is the gate, on the "
             "stages that declare it."
         ),
@@ -3453,9 +3446,7 @@ def render_heading_probe(
         f"panel               {probe_episodes} episodes per row, seeds {first_seed}-"
         f"{first_seed + probe_episodes - 1}, horizon {horizon}",
         "turned              animal = the animal alone (the reference heading stays; its reward terms pay a turn back);",
-        "                    scene  = the reference heading too (every plant's elliptic friction cone makes the",
-        "                             physics the same at every heading; only a world-frame observation would",
-        "                             differ, and every model observes none)",
+        "                    scene  = the animal and the reference heading together",
         "",
         f"  {'yaw':>6} {'turned':<7}{'policy fh':>10}{'reward':>9}{'|dyaw| mean/max':>17}"
         f"{'statue fh':>11}{'reward':>9}{'|dyaw| max':>11}",
@@ -3481,9 +3472,8 @@ def render_heading_probe(
     lines += [
         "",
         "  The unturned row is the harness check: both columns should match the gate panel's first seeds.",
-        "  A policy that stands at 0 deg and falls when turned reads its world heading (on a heading-free",
-        "  observation, rounding its closed loop amplifies); compare its 'scene' rows (the question the",
-        "  observation interface poses) with its 'animal' rows (which add the reward's reference heading).",
+        "  Compare the policy and the zero-action statue at each heading before interpreting a change in survival.",
+        *textwrap.wrap(turn_note, width=112, initial_indent="  ", subsequent_indent="  "),
     ]
     return "\n".join(lines) + "\n", payload
 
@@ -3526,11 +3516,9 @@ def _probe_fraction(cell: Any) -> float | None:
 def heading_probe_warnings(payload: Any, *, threshold: float = HEADING_PROBE_WARN_BELOW) -> list[str]:
     """The handoff warnings a heading-probe record raises; empty when it raises none.  Never raises.
 
-    Only whole-scene rows (``whole_scene: true``) are read: turning the
-    reference heading with the animal leaves a heading-free controller's
-    task unchanged, so a fall there is the policy reading its world heading
-    (or, on an observation with no world heading, rounding its closed loop
-    amplifies).
+    Only whole-scene rows (``whole_scene: true``) are read. They turn the
+    reference heading with the animal. A fall on those rows signals
+    sensitivity to the turn but does not establish its cause.
     The unturned control (``yaw_deg`` 0, recorded ``whole_scene: false``) is the
     first seeds of the gate panel, which the gate itself judges; the
     animal-only rows add a response to the reward's reference heading.  A statue cell

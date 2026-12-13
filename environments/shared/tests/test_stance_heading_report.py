@@ -6,9 +6,9 @@ calls it.  The "policy" is scripted (the checkpoint loader is stubbed; the
 handoff pair is two byte files the certificate digests), so the physics,
 the whole-scene turn, the floor-truth recorder and the verdict are real:
 
-* every heading is rolled with its own statue panel, and the turned statue
-  repeats the unturned one to solver tolerance on both certified species
-  (every plant declares the elliptic friction cone);
+* each heading has its own statue panel when the thresholds require one.
+  The two bipeds use elliptic friction cones. The adult Triceratops uses
+  a pyramidal cone and its diagonal turns change the contact forces.
 * the 0 degree cell is the ``hold_quality/v2`` panel bit for bit;
 * the certificate records everything the judge binds, round-trips through
   its JSON and its grid CSV exactly, and the judge and publication admit it;
@@ -17,8 +17,7 @@ the whole-scene turn, the floor-truth recorder and the verdict are real:
 * a stage whose task the turn does not rotate (commands, pushes, terrain)
   is refused before anything is rolled;
 * a non-probe v1/v2 build of a heading-kind stage is refused, and the turn's
-  docstring and probe text give the elliptic cone as the reason a turn is
-  physically neutral and say which plants observe no world heading (D-D31).
+  docstring and probe text distinguish both friction cones.
 """
 
 from __future__ import annotations
@@ -195,7 +194,7 @@ def test_the_statue_certificate_rolls_every_heading_with_its_own_statue_panel(st
 
 @pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, MODEL_ID], ids=lambda m: f"{m.species}-{m.embodiment}")
 def test_the_turned_statue_repeats_the_unturned_one_to_solver_tolerance(model_id):
-    """Every certified plant declares the elliptic cone, so a whole-scene turn changes nothing physical."""
+    """Both bipeds have elliptic friction cones, so whole-scene turns preserve contact dynamics."""
     config = _stage_config(model_id)
     if model_id == TYRANNOSAURUS_REX:
         config["curriculum_kwargs"]["max_sole_corner_lift_m"] = 0.006
@@ -216,6 +215,31 @@ def test_the_turned_statue_repeats_the_unturned_one_to_solver_tolerance(model_id
         # The turn itself is not drift: the episode's yaw change is the statue's own.
         for row, reference in zip(heading["episode_evidence"], zero["episode_evidence"]):
             assert row["episode_yaw_change_deg"] == pytest.approx(reference["episode_yaw_change_deg"], abs=1e-6)
+
+
+def test_adult_triceratops_measures_the_diagonals_without_a_statue_reference(tmp_path):
+    """The adult's pyramidal friction cone distinguishes diagonal turns even under zero torque."""
+    adult = ModelId("triceratops_horridus", "anatomical")
+    config = load_stage_config(adult, 1)
+    config["env_kwargs"]["max_episode_steps"] = HORIZON
+    report = stance_report.build_stance_heading_report(
+        adult, 1, stage_config=config, zero_action=True, episodes=1, seed=3042
+    )
+    assert report["seeds"] == [3042] and not report["passed"]  # One seed cannot certify a hold.
+    assert all(cell["statue"] is None for cell in report["headings"])
+    written = stance_report.write_stance_heading_report(tmp_path, report)
+    text = written["stance_heading_report_txt"].read_text(encoding="utf-8")
+    assert "statue fh" not in text and "statue reward" not in text and "against the statue" not in text
+    assert "window substeps with no loaded feet" in text
+    evidence = read_stance_heading_panel(written["stance_heading_panel_csv"])
+    assert not evidence.statue
+    peaks = {row.yaw_deg: row.metrics.settle_peak_floor_force_bw for row in evidence.policy}
+    assert set(peaks) == set(HEADING_GRID_DEG)
+    for yaw, peak in peaks.items():
+        if yaw % 90 == 0:
+            assert peak == pytest.approx(peaks[0], rel=0, abs=1e-8)
+        else:
+            assert abs(peak - peaks[0]) > 1e-5
 
 
 def test_the_zero_cell_is_the_v2_panel_bit_for_bit(statue_as_policy, monkeypatch, tmp_path):
@@ -301,6 +325,7 @@ def test_the_written_report_round_trips_every_metric_exactly(statue_as_policy, t
         "seeds clean at every heading" in text and "NOT the statistic" in text and text.rstrip().endswith("GATE: PASS")
     )
     assert "the 0 deg cell in detail" in text and "NOTE:" not in text
+    assert "statue fh" in text and "statue reward" in text
     from_json = json.loads(written["stance_heading_report_json"].read_text(encoding="utf-8"))
     assert evaluate_stage_gate(
         _stage_config()["curriculum_kwargs"], {}, stage=1, stance_report=from_json, stage_dir=stage_dir
@@ -378,28 +403,26 @@ def test_a_non_probe_v1_or_v2_build_of_a_heading_stage_is_refused(monkeypatch):
     assert probe["scored_gate_kind"] == "hold_quality/v1" and stance_report.probe_stem(probe) is not None
 
 
-def test_the_turn_text_cites_the_elliptic_cone():
-    """The reason a turn is physically neutral is the elliptic friction cone every plant declares (D-D29, D-D30)."""
+def test_the_turn_text_distinguishes_elliptic_and_pyramidal_friction():
+    """Heading-free observations need not yield identical contact forces."""
     doc = " ".join((stance_report.SpawnYaw.__doc__ or "").split())
     assert 'cone="elliptic"' in doc and "D-D29" in doc and "D-D30" in doc
     assert "changes nothing physical -- the floor is level and isotropic" not in doc
     assert "hold_quality_heading/v1" in doc and "makes this probe a gate check" not in doc
     from .test_stance_heading_probe import STANDS, _sweeps
 
-    # The observation half (D-D31): the T-Rex from r14 and the anatomical Compsognathus from r4 observe no world
-    # heading, and the Velociraptor from r13 (the maintainer's decision of 2026-11-06), and since the revision that
-    # removed every scene's target (plant_versions note 24, D-D59) the other four do not either, so a whole-scene
-    # turn changes nothing any model sees.
+    assert "adult Triceratops" in doc and "pyramidal friction cone" in doc
     assert "D-D31" in doc and "policy interface r14" in doc and "anatomical Compsognathus from r4" in doc
     assert "the Velociraptor from r13" in doc
-    assert "Every model now observes no world heading" in doc
-    assert "the other four with the revision that removed every scene's target" in doc
+    assert "legged models omit world heading" in doc
+    assert "D-D59" in doc and "quadrupedal-heading-free/v1" in doc
     assert "The Compsognathus robot still observes those world-frame channels" not in doc
     assert "The Velociraptor and the Compsognathus robot still observe" not in doc
     assert "only the world-frame observation differs" not in doc
     text, payload = stance_report.render_heading_probe(*_sweeps(STANDS), probe_episodes=8)
     assert "elliptic friction cone" in payload["note"] and "hold_quality_heading/v1" in payload["note"]
     assert "the six-heading certificate, D-D32" in text and "not a gate result" in text
-    assert "every model observes no world heading (the heading-free schemas)" in payload["note"]
-    assert "only the world-frame" not in payload["note"] and "the Velociraptor's and" not in payload["note"]
-    assert "only a world-frame observation would" in text and "and every model observes none" in text
+    for explanation in (payload["note"], " ".join(text.split())):
+        assert "adult Triceratops" in explanation and "pyramidal friction cone" in explanation
+        assert "diagonal headings" in explanation and "no world heading" in explanation
+        assert "every plant" not in explanation and "reads its world heading" not in explanation
