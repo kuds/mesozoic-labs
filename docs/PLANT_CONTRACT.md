@@ -183,7 +183,7 @@ into a NEW run id, one no run uses and the notebook has not opened yet, written 
 the ids the trainer creates (`"trunk_from": "auto"` breaks a coverage tie by the greatest directory name, so an id in
 another format would outrank every later run), with
 `--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)>` and `--label` when the
-session sets `run_label`. On Colab, run the first form and **Set up the runtime**. Mount Drive in a scratch cell with
+session sets `run_label`. In Colab, run section 1 to set up the runtime. Mount Drive in a scratch cell with
 `from google.colab import drive` and `drive.mount("/content/drive")`. The log root is
 `/content/drive/MyDrive/mesozoic-labs/logs`. Before opening the new run, execute
 `!cd /content/mesozoic-labs && python -m environments.shared.scripts.widen_checkpoint ...`.

@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from contextlib import closing
 from dataclasses import fields
 from datetime import datetime
 from pathlib import Path
@@ -102,6 +103,58 @@ def ensure_sources(root: Path, *, in_colab: bool, species: str) -> None:
             subprocess.run(["git", "sparse-checkout", "add", *folders], cwd=root, check=True)
     if missing := [str(path) for path in required if not path.is_file()]:
         raise RuntimeError(f"Missing swimmer files {missing}. Check the checkout and REPO_REF, then rerun setup.")
+
+
+def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> None:
+    """Check assets, checkpoint metadata and the model interface before a training process starts."""
+    validate(config)
+    ensure_sources(root, in_colab=in_colab, species=config.species)
+    if checkpoint := config.checkpoint.strip():
+        from environments.shared.policy_loading import inspect_sb3_archive
+
+        # The runner's working directory is the checkout, even when Jupyter starts in notebooks/.
+        path = root / checkpoint
+        if not path.is_file():
+            path = Path(f"{path}.zip")
+        if not path.is_file():
+            raise ValueError(f"CHECKPOINT does not name a file: {checkpoint!r} (relative paths start at {root}).")
+        archive = inspect_sb3_archive(path)
+        print(f"Checkpoint metadata verified: {archive.path}")
+
+    # The examples package becomes available only after expanding the sparse checkout.
+    from examples.shared.train_marine import Task
+
+    task = Task(config.species, config.behavior)
+    with closing(task.factory()) as env:
+        if env.action_space.shape != (len(task.actions),):
+            raise RuntimeError(f"Action space does not match the controls for {task.species}.")
+        if not env.observation_space.shape or env.observation_space.shape[0] <= 0:
+            raise RuntimeError(f"Empty observation space for {task.species}.")
+        print(f"Observation shape {env.observation_space.shape} • Controls {', '.join(task.actions)}")
+
+
+def baseline(config: TrainingConfig) -> None:
+    """Check one deterministic zero-action transition. Full neutral trials run with evaluation."""
+    import numpy as np
+
+    from examples.shared.train_marine import Task
+
+    with closing(Task(config.species, config.behavior).factory()) as env:
+        observation, _ = env.reset(seed=config.seed)
+        if not env.observation_space.contains(observation) or not np.isfinite(observation).all():
+            raise RuntimeError("Invalid observation at reset.")
+        neutral = np.zeros(env.action_space.shape, dtype=env.action_space.dtype)
+        if not env.action_space.contains(neutral):
+            raise RuntimeError("Zero action is outside the action space.")
+        observation, reward, terminated, truncated, info = env.step(neutral)
+        # Both environments can return their previous finite observation on a physics failure.
+        if info.get("physics_failure"):
+            raise RuntimeError(f"Physics failure on the first zero action: {info.get('first_failure')}")
+        if terminated or truncated or not np.isfinite(reward):
+            raise RuntimeError("The first zero action ended the episode or produced a nonfinite reward.")
+        if not env.observation_space.contains(observation) or not np.isfinite(observation).all():
+            raise RuntimeError("Invalid observation after the first zero action.")
+        print(f"Zero-action check • seed {config.seed} • one step • reward {reward:.4f}")
 
 
 def run_swimming(root: Path, output: Path, args: list[str]) -> None:

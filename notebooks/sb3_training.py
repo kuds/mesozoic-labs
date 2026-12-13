@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,10 +51,6 @@ class TrainingConfig:
     workers: int = 2
     record_forces: bool = True
 
-    @property
-    def maintenance(self) -> bool:
-        return self.repair_media or self.publish_run or self.manual_node is not None
-
 
 @dataclass
 class Runtime:
@@ -93,13 +89,34 @@ class TrainingSession:
         self.repo_ref = repo_ref
         self.runtime = _kernel
         self.config: TrainingConfig | None = None
+        self.action = ""
         self._clear_run()
 
     def _clear_run(self) -> None:
         self.run_dir: Path | None = None
         self._curriculum: Curriculum | None = None
+        self._phase = "configured"
         self._reported = False
         self._finished = False
+
+    def configure_form(self, overrides: dict, **settings) -> None:
+        """Keep existing ADVANCED recipes usable alongside the visible Colab controls."""
+        self._clear_run()
+        self.config = None
+        basic = {
+            "species",
+            "embodiment",
+            "behavior",
+            "algorithm",
+            "seed",
+            "mode",
+            "report_dir",
+            "use_google_drive",
+            "auto_disconnect",
+        }
+        if conflicting := sorted(basic.intersection(overrides)):
+            raise ValueError(f"Use the basic settings form for {', '.join(conflicting)}. Remove them from ADVANCED.")
+        self.configure(TrainingConfig(**{**settings, **overrides}))
 
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
@@ -109,9 +126,8 @@ class TrainingSession:
         self._clear_run()
         self.config = None
         self.species_config = None
-        if config.mode not in ("train", "view"):
-            raise ValueError("Choose train or view.")
-        if config.mode == "view":
+        self.action = _selected_action(config)
+        if self.action == "view":
             if not Path(config.report_dir).is_absolute():
                 raise ValueError("For view, set REPORT_DIR to the absolute path of a saved run.")
         elif config.report_dir:
@@ -129,10 +145,16 @@ class TrainingSession:
             )
 
         if config.species in marine_training.SPECIES:
-            marine_training.validate(config)
+            if self.action not in ("train", "resume", "view", "preflight"):
+                raise ValueError(f"{config.species} supports train, resume from CHECKPOINT, preflight and view.")
+            if self.action == "resume" and (not config.checkpoint.strip() or config.decisions <= 0):
+                raise ValueError("For resume, provide a trusted CHECKPOINT and positive DECISIONS.")
+            marine_training.validate(replace(config, mode="view" if self.action == "view" else "train"))
             self.model_id = ModelId(config.species, config.embodiment)
             self.display_name = f"{config.species.replace('_', ' ').capitalize()} (Anatomical)"
         else:
+            from environments.shared.stage_manifest import load_stage_manifest
+
             self.model_id = require_model_id(config.species, config.embodiment)
             choices = [m["deliverable"] for m in model_entry(self.model_id)["deliverable_metrics"]]
             if config.behavior in ("recover", "follow_direction") and config.behavior not in choices:
@@ -140,61 +162,265 @@ class TrainingSession:
                     f"{self.model_id} has no {config.behavior!r} stage. Choose from {', '.join(choices)}. "
                     "Use locomote for commanded headings on land."
                 )
-            from environments.shared.stage_manifest import load_stage_manifest
-
-            load_stage_manifest(self.model_id).resolve_behavior(config.behavior)
-            if config.mode == "train":
+            target = load_stage_manifest(self.model_id).resolve_behavior(config.behavior)
+            if self.action != "view":
                 from environments.shared.species_registry import get_species_config
 
+                if self.action == "resume":
+                    config = replace(config, resume_stage=config.resume_stage or target.id)
+                elif self.action == "manual":
+                    config = replace(config, manual_node=config.manual_node or target.id)
+                elif self.action == "repair":
+                    config = replace(config, repair_media=True)
+                elif self.action == "publish":
+                    config = replace(config, publish_run=True)
                 _check_curriculum_settings(config)
                 self.species_config = get_species_config(self.model_id)
             self.display_name = model_display_name(self.model_id)
 
         self.config = config
-        print(f"{self.display_name} • {config.behavior} • {config.mode} • {config.algorithm.upper()}")
+        print(f"{self.display_name} • {config.behavior} • {self.action} • {config.algorithm.upper()}")
+        if self.action == "view":
+            print(f"Reading saved results from {config.report_dir}. No training or disconnect.")
+        elif self.action == "preflight":
+            print("Checks only. No training or disconnect.")
+        elif self.action in ("repair", "publish", "manual"):
+            print(f"Only the requested {self.action} action will run. Automatic disconnect is off.")
+        if self.action in ("train", "resume", "preflight"):
+            if self.species_config is None:
+                print("Budget in decisions. Use CHECKPOINT to continue a saved policy and WORKERS for evaluation.")
+            else:
+                print("Stage budgets from the model. Use RUN_ID to reopen an attempt and N_ENVS for training.")
 
-    def run(self) -> None:
-        """Open a saved run read-only, or launch exactly one trainer."""
+    def _settings(self) -> TrainingConfig:
+        if self.config is None:
+            raise RuntimeError("Configure a valid model and behavior in section 2 first.")
+        return self.config
+
+    def _require(self, phase: str) -> None:
+        """An out-of-order cell must never start or repeat training."""
+        self._settings()
+        if self._phase != phase:
+            raise RuntimeError(
+                f"Expected {phase}, current step is {self._phase}. Run the preceding sections in order. "
+                "For a new attempt, start at section 2."
+            )
+
+    def open_run(self) -> None:
+        """Open exactly one run, or locate saved outputs without writing to them."""
         self._clear_run()
-        config = self.config
-        if config is None:
-            raise RuntimeError("Configure a valid model and behavior before running.")
-        if config.mode == "view":
+        config = self._settings()
+        if self.action == "view":
             directory = Path(config.report_dir)
             if directory.is_relative_to("/content/drive"):
                 log_directory(self.repo_root, in_colab=self.in_colab, use_drive=True)
             saved_reports.validate_report(directory, self.model_id, config.behavior)
+            self.run_dir = directory
         elif self.species_config is None:
-            log_base = log_directory(self.repo_root, in_colab=self.in_colab, use_drive=config.use_google_drive)
-            if self.in_colab and not config.use_google_drive:
-                self.runtime.vm_disk = True
-            directory = marine_training.train(self.repo_root, log_base, config, in_colab=self.in_colab)
+            self._log_base = log_directory(self.repo_root, in_colab=self.in_colab, use_drive=config.use_google_drive)
+            print(f"Log root: {self._log_base}")
         else:
             from notebooks.curriculum import Curriculum
 
             self._curriculum = Curriculum(self)
-            directory = self._curriculum.train()
-        self.run_dir = directory
-        print(f"Run directory: {directory}")
+            self._curriculum.open_run()
+        self._phase = "opened"
+
+    def resolve(self) -> None:
+        self._require("opened")
+        if self._curriculum is not None:
+            self._curriculum.resolve()
+        elif self.action != "view":
+            config = self._settings()
+            print(
+                f"{config.behavior} • {config.decisions:,} additional decisions • evaluation seeds {config.eval_seeds}"
+            )
+            if config.checkpoint:
+                print(f"Starting checkpoint: {config.checkpoint}")
+        self._phase = "resolved"
+
+    def preflight(self) -> None:
+        self._require("resolved")
+        if self.action not in ("view", "repair", "publish"):
+            if self._curriculum is not None:
+                self._curriculum.preflight()
+            else:
+                marine_training.preflight(
+                    self.repo_root, replace(self._settings(), mode="train"), in_colab=self.in_colab
+                )
+        self._phase = "checked"
+
+    def baseline(self) -> None:
+        self._require("checked")
+        if self.action not in ("view", "repair", "publish"):
+            if self._curriculum is not None:
+                self._curriculum.baseline()
+            else:
+                marine_training.baseline(self._settings())
+        self._phase = "baseline"
+
+    def prepare(self) -> None:
+        """Finish setup without taking a training step."""
+        self._require("baseline")
+        if self.action == "preflight":
+            print("Preflight complete. Select a training mode in section 2 when ready.")
+        elif self._curriculum is not None:
+            self._curriculum.prepare_trainer()
+            if self.action in ("train", "resume"):
+                self._curriculum.prepare_plots()
+        self._phase = "ready"
+
+    def resume(self, stage: str = "") -> None:
+        if self.action != "resume":
+            return
+        self._require("ready")
+        if self._curriculum is not None:
+            if stage.strip():
+                self._curriculum.config = replace(self._settings(), resume_stage=_stage_ref(stage))
+            self._curriculum.resume()
+        elif stage.strip():
+            raise ValueError("This model resumes from CHECKPOINT. Leave RESUME_STAGE empty.")
+        else:
+            print("Checkpoint selected. Section 6 will continue training into a fresh directory.")
+        self._phase = "resumed"
+
+    def train(self) -> None:
+        """Train once. Other selected actions have their own cells."""
+        config = self._settings()
+        if self.action not in ("train", "resume"):
+            return
+        self._require("resumed" if self.action == "resume" else "ready")
+        self._phase = "training"
+        if self._curriculum is not None:
+            self._curriculum.train_chain()
+            self.run_dir = self._curriculum.run_dir
+        else:
+            if self.in_colab and not config.use_google_drive:
+                self.runtime.vm_disk = True
+            self.run_dir = marine_training.train(
+                self.repo_root, self._log_base, replace(config, mode="train"), in_colab=self.in_colab
+            )
+        self._phase = "complete"
+        print(f"Run directory: {self.run_dir}")
+
+    def repair(self) -> None:
+        if self.action == "repair":
+            self._require("ready")
+            assert self._curriculum is not None
+            self._curriculum.repair()
+            self.run_dir = self._curriculum.run_dir
+            self._phase = "complete"
+
+    def publish(self) -> None:
+        if self.action == "publish":
+            self._require("ready")
+            assert self._curriculum is not None
+            self._curriculum.publish()
+            self.run_dir = self._curriculum.run_dir
+            self._phase = "complete"
+
+    def manual(
+        self,
+        node: str = "",
+        load_path: str = "",
+        vecnorm_path: str = "",
+        load_mode: str = "",
+        timesteps: int = 0,
+    ) -> None:
+        if self.action != "manual":
+            return
+        self._require("ready")
+        assert self._curriculum is not None
+        config = self._settings()
+        selected = replace(
+            config,
+            manual_node=_stage_ref(node) if node.strip() else config.manual_node,
+            manual_load_path=load_path.strip() or config.manual_load_path,
+            manual_vecnorm_path=vecnorm_path.strip() or config.manual_vecnorm_path,
+            manual_load_mode=load_mode or config.manual_load_mode,
+            manual_timesteps=timesteps or config.manual_timesteps,
+        )
+        if selected.manual_timesteps is not None and selected.manual_timesteps <= 0:
+            raise ValueError("MANUAL_TIMESTEPS must be positive, or zero to use the configured budget.")
+        if bool(selected.manual_load_path) != bool(selected.manual_vecnorm_path):
+            raise ValueError("Provide both MANUAL_LOAD_PATH and MANUAL_VECNORM_PATH or leave them both empty.")
+        self._curriculum.config = selected
+        self._phase = "training"
+        self._curriculum.manual()
+        self.run_dir = self._curriculum.run_dir
+        self._phase = "complete"
+
+    def run(self) -> None:
+        """Convenience entry point following the same order as sections 3–7."""
+        self.open_run()
+        self.resolve()
+        self.preflight()
+        self.baseline()
+        self.prepare()
+        self.resume()
+        self.train()
+        self.repair()
+        self.publish()
+        self.manual()
+
+    def _reportable(self) -> bool:
+        self._reported = False
+        if self.config is None:
+            raise RuntimeError("Run the selected task before opening the report.")
+        if self.action in ("preflight", "repair", "publish", "manual"):
+            return False
+        if self.run_dir is None:
+            raise RuntimeError("Run the selected task before opening the report.")
+        return True
+
+    def evaluate(self) -> None:
+        if self._reportable():
+            if self._curriculum is not None:
+                self._curriculum.evaluate_target()
+            else:
+                assert self.run_dir is not None
+                saved_reports.display_summary(self.run_dir, self.model_id, self._settings().behavior)
+
+    def show_plots(self) -> None:
+        if self._reportable():
+            if self._curriculum is not None:
+                self._curriculum.show_plots()
+            else:
+                assert self.run_dir is not None
+                saved_reports.display_plots(self.run_dir, self.model_id, self._settings().behavior)
+
+    def show_replays(self) -> None:
+        if self._reportable():
+            if self._curriculum is not None:
+                self._curriculum.show_videos()
+            else:
+                assert self.run_dir is not None
+                saved_reports.display_replays(self.run_dir, self.model_id, self._settings().behavior)
+
+    def verify(self) -> None:
+        if self._reportable():
+            if self._curriculum is not None:
+                self._curriculum.verify_bundle()
+            else:
+                assert self.run_dir is not None
+                saved_reports.validate_report(self.run_dir, self.model_id, self._settings().behavior)
+                print(f"Verified saved results: {self.run_dir}")
+            self._reported = True
 
     def report(self) -> None:
-        """Display only results from the most recent successful run."""
-        self._reported = False
-        if self.config is None or self.run_dir is None:
-            raise RuntimeError("Run the selected task before opening the report.")
-        if self._curriculum is None:
-            saved_reports.display_report(self.run_dir, self.model_id, self.config.behavior)
-        elif not self.config.maintenance:
-            self._curriculum.report()
-        self._reported = True
+        """The four independently rerunnable report steps in section 8."""
+        self.evaluate()
+        self.show_plots()
+        self.show_replays()
+        self.verify()
 
     def finish(self) -> None:
         """Disconnect only after success and only when no run would be lost."""
         config = self.config
-        if config is None or not self._reported:
-            raise RuntimeError("Review results before finishing the session.")
-        if self._finished or config.mode == "view" or config.maintenance:
+        if self._finished or (config is not None and self.action not in ("train", "resume")):
             return
+        if config is None or not self._reported:
+            raise RuntimeError("Review results and verify them in section 8 before finishing the session.")
         from environments.shared.notebook_runtime import disconnect_runtime
 
         disconnect_runtime(
@@ -206,6 +432,29 @@ class TrainingSession:
         self._finished = True
 
 
+def _stage_ref(value: str) -> str | int:
+    value = value.strip()
+    return int(value) if value.isdecimal() else value
+
+
+def _selected_action(config: TrainingConfig) -> str:
+    """An old ADVANCED recipe and the new mode menu may name the same action."""
+    if config.mode not in ("train", "view", "preflight", "resume", "repair", "publish", "manual"):
+        raise ValueError("Choose train, view, preflight, resume, repair, publish or manual.")
+    requests = {
+        "repair": config.repair_media,
+        "publish": config.publish_run,
+        "resume": config.resume_stage is not None,
+        "manual": config.manual_node is not None,
+    }
+    choices = {name for name, enabled in requests.items() if enabled}
+    if config.mode != "train":
+        choices.add(config.mode)
+    if len(choices) > 1:
+        raise ValueError("Choose only one action. Check MODE and clear conflicting ADVANCED options.")
+    return next(iter(choices), "train")
+
+
 def _check_curriculum_settings(config: TrainingConfig) -> None:
     options = {"decisions", "checkpoint", "checkpoint_every", "eval_seeds", "workers", "record_forces"}
     overrides = [
@@ -213,10 +462,5 @@ def _check_curriculum_settings(config: TrainingConfig) -> None:
     ]
     if overrides:
         raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
-    if (
-        sum((config.repair_media, config.publish_run, config.manual_node is not None, config.resume_stage is not None))
-        > 1
-    ):
-        raise ValueError("Choose only one of repair_media, publish_run, manual_node or resume_stage.")
     if (config.repair_media or config.publish_run or config.resume_stage is not None) and not config.run_id:
         raise ValueError("Set run_id to the existing run to repair, publish or resume.")

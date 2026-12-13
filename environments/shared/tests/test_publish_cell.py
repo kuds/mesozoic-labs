@@ -480,7 +480,10 @@ def test_run_all_dispatches_only_the_requested_action(tmp_path, monkeypatch, opt
         "prepare_plots",
         "resume",
         "train_chain",
-        "report",
+        "evaluate_target",
+        "show_plots",
+        "show_videos",
+        "verify_bundle",
     ):
         monkeypatch.setattr(Curriculum, step, lambda self, step=step: calls.append(step))
     monkeypatch.setattr(notebook_runtime, "disconnect_runtime", lambda *args, **kwargs: calls.append("disconnect"))

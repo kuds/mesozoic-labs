@@ -74,7 +74,7 @@ A new swimmer can pass its compiled MJCF, body name and controller to `examples.
 
 ## Train the preliminary control tasks
 
-1. Open the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In the first form, set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante` and `EMBODIMENT` to `anatomical`.
+1. Open the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In section 2, set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante` and `EMBODIMENT` to `anatomical`.
 2. Choose a `BEHAVIOR` from the table below and check `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train` and `ALGORITHM` on `ppo` for one update of 512 decisions. The [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md) covers longer runs and checkpoint evaluation.
 3. Select **Runtime → Run all** to train and display the report. These results are experimental.
 

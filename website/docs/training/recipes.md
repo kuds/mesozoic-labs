@@ -446,15 +446,22 @@ verifying.
 ## In the notebook
 
 In the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb),
-choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the first form and select
+choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2 and select
 **Runtime → Run all**. The notebook trains the selected behavior and displays a report.
 To read saved results, select `MODE = "view"` and set `REPORT_DIR` to the absolute path
 of the run directory. All registered models use `locomote` to track heading and speed.
 The `follow_direction` option applies to [swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks).
 
-For registered models, the [SB3 training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
-explains how to edit `ADVANCED` in that first form. This dictionary supplies
-keyword arguments to `TrainingConfig`.
+For interactive work, set `AUTO_DISCONNECT = False` and run sections 1–4 in
+order to set up the runtime, select the task, open the run and check the plan.
+Choose `MODE = "preflight"` to run these checks alone. Section 5 handles
+resuming an interrupted stage. Section 6 has separate cells for training,
+repair and publication. Section 7 supports manual runs. Section 8 lets you
+revisit individual report cells. Section 9 handles automatic disconnection.
+
+The forms in section 2 expose the settings below. For example, `TRUNK_FROM`
+corresponds to `trunk_from`. The [SB3 training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
+also shows how to supply lowercase `TrainingConfig` arguments in `ADVANCED`.
 
 | Keyword | Default | Purpose |
 | --- | --- | --- |
@@ -569,7 +576,7 @@ so a new variant is a new `run_id`.
 bundle write. If the runtime ended after the last verdict but before the bundle
 write, or a partial run needs to count another certified replicate, set `run_id`
 to the original run. Restore `BEHAVIOR`, `SEED`, the algorithm and the
-environment count, then add `"publish_run": True` to `ADVANCED`. Select **Run all**.
+environment count, then select `MODE = "publish"` and **Run all**.
 The publisher writes the training summary and bundle from the recorded results,
 checks the bundle and prints its status and what it certified. It leaves
 stage files intact and skips training, judging and probes. It walks the chain as the loop does,
@@ -593,7 +600,7 @@ probe the cut-off skipped, does not block it.
 
 **Locomote on a hold trunk.** An earlier run `20261211_150000` certified
 hold for the Velociraptor under PPO. In a fresh session, select
-`BEHAVIOR = "locomote"` and set `ADVANCED = {"trunk_from": "20261211_150000"}`.
+`BEHAVIOR = "locomote"` and set `TRUNK_FROM = "20261211_150000"`.
 
 The chain is `hold -> locomote`. The loop reuses the trunk's hold if
 its verdict passed, its task digest and plant match, and it entered from no
@@ -884,7 +891,7 @@ stage 3 they record) still reads:
   present: a `partial` bundle is rebuilt, and a `complete` bundle
   regenerates its derived artifacts when the replication record is its
   only change — anything else on a complete bundle is still refused as
-  immutable. In the SB3 notebook, set `"publish_run": True` in `ADVANCED`
+  immutable. In the SB3 notebook, select `MODE = "publish"` in section 2
   for a `partial` run, including a chain stopped at a failed node
   ([In the notebook](#in-the-notebook)). For a `complete` run, see the
   [bundle writer's replication rule](https://github.com/kuds/mesozoic-labs/blob/main/docs/RESULT_BUNDLES.md).

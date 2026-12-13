@@ -1180,13 +1180,15 @@ class TestStorageCellRerun:
 
     def test_later_cells_read_the_resolved_run_id_never_the_knob(self):
         cells = _code_cells()
-        config_at = _cell_index(cells, CONFIG_CELL_MARKER)
+        config_at = _cell_index(cells, 'RUN_ID = ""  # @param')
+        confirm_at = _cell_index(cells, "session.configure_form(")
         storage_at = _cell_index(cells, STORAGE_CELL_MARKER)
+        assert config_at < confirm_at < storage_at
         for index, src in enumerate(cells):
             tree = ast.parse(src)
             if index != config_at:
                 assert "RUN_ID" not in _bound_names(tree), f"code cell {index} rebinds the RUN_ID knob"
-            if index not in (config_at, storage_at):
+            if index not in (confirm_at, storage_at):
                 assert "RUN_ID" not in _loaded_names(tree), f"code cell {index} reads RUN_ID; read _ACTIVE_RUN_ID"
         storage = cells[storage_at]
         tree = ast.parse(storage)
@@ -2905,12 +2907,8 @@ class TestEscapeHatch:
         """Run all first finishes an interrupted node, then judges it through the normal loop."""
         import inspect
 
-        from notebooks.curriculum import Curriculum
-
-        launch = inspect.getsource(Curriculum.train)
-        assert (
-            launch.index("self.prepare_trainer()") < launch.index("self.resume()") < launch.index("self.train_chain()")
-        )
+        launch = inspect.getsource(TrainingSession.run)
+        assert launch.index("self.prepare()") < launch.index("self.resume()") < launch.index("self.train()")
         cells = _code_cells()
         chain_at = _cell_index(cells, CHAIN_CELL_MARKER)
         manual_at = _cell_index(cells, MANUAL_CELL_MARKER)
@@ -3669,10 +3667,8 @@ class TestArchiveLoadPreflightCell:
         assert preflight_at < _cell_index(cells, INFRA_CELL_MARKER) < _cell_index(cells, CHAIN_CELL_MARKER)
         import inspect
 
-        from notebooks.curriculum import Curriculum
-
-        launch = inspect.getsource(Curriculum.train)
-        assert launch.index("self.resolve()") < launch.index("self.preflight()") < launch.index("self.train_chain()")
+        launch = inspect.getsource(TrainingSession.run)
+        assert launch.index("self.resolve()") < launch.index("self.preflight()") < launch.index("self.train()")
         # The notebook-only PR-12 slice removed the direction/terrain guard: the marker is the raw first line.
         assert "COMMAND_TERRAIN_BEHAVIOR" not in src
 
@@ -3925,7 +3921,7 @@ class TestDeliverableAwareCells:
         assert "not self.runtime.vm_disk" in _keyword_source(finish, disconnect, "flush_drive")
         assert "config.behavior" in finish
         form = code_cell_sources(NOTEBOOK_PATH)
-        assert form[-2].endswith("session.report()") and form[-1].endswith("session.finish()")
+        assert form[-2].endswith("session.verify()") and form[-1].endswith("session.finish()")
 
     def test_the_curves_cell_writes_nothing_into_the_sealed_bundle(self, tmp_path):
         """The chain loop seals the bundle with each node's declared ``figures/`` set; the curves

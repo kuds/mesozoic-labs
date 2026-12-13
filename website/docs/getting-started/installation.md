@@ -51,7 +51,7 @@ pytest environments/velociraptor_mongoliensis/tests
 
 ## Google Colab
 
-The [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) installs its own dependencies. Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the first form, then select **Runtime → Run all**. The same steps apply to registered models and [free swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks).
+The [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) installs its own dependencies. Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2, then select **Runtime → Run all**. The same steps apply to registered models and [free swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks).
 
 The setup cell checks out `REPO_REF` (a branch, a tag or a full commit) into `/content/mesozoic-labs` as a sparse checkout: only `environments`, `configs`, `notebooks` and `results`, plus the files at the repository root, which keeps a fresh runtime's download to about 14 MB. It then runs that checkout's `notebooks/colab_install.py`, which installs the project with its `train` and `viz` extras under `constraints.txt`, keeps Colab's own torch, and stops with a list of any version that does not match.
 

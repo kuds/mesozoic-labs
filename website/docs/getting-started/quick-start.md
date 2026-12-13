@@ -20,7 +20,7 @@ The *Nanaimoteuthis* trial tests fin propulsion and turning in still water. The 
 
 ## Train a model in Google Colab
 
-Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In the first form, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` from one row below, then select **Runtime → Run all**. The notebook installs dependencies, trains the model and displays a report. Every species has an `anatomical` model. Compsognathus and Triceratops also have `robot` models.
+Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In section 2, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` from one row below, then select **Runtime → Run all**. The notebook installs dependencies, trains the model and displays a report. Every species has an `anatomical` model. Compsognathus and Triceratops also have `robot` models.
 
 | Try | `SPECIES` | `EMBODIMENT` | `BEHAVIOR` |
 | --- | --- | --- | --- |

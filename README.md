@@ -128,12 +128,13 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 ### Train a policy
 
 [Open the SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the first form, then select **Runtime → Run all**.
+Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2, then select **Runtime → Run all**.
 The notebook installs dependencies, trains the model, displays the report and disconnects when results
 are safe on Drive. To reopen a saved run, use `MODE = "view"` and set `REPORT_DIR` to the absolute path of its run directory.
 
 Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md) under `MyDrive/mesozoic-labs/logs/` by default.
-The [SB3 training guide](docs/SB3_TRAINING.md) covers short tests, checkpoint reuse and interrupted runs.
+For interactive work, turn off `AUTO_DISCONNECT` and follow the [section-by-section guide](docs/SB3_TRAINING.md#run-all-or-work-section-by-section).
+Use `MODE` to run preflight checks, resume training, run a single stage or maintain a saved run.
 
 <!-- BEGIN GENERATED: NOTEBOOKS -->
 | Notebook | Description |

@@ -41,8 +41,9 @@ setting and log root as registered models. Each run writes a fresh directory und
 set `MODE = "view"`, paste the absolute path of the timestamped run directory into
 `REPORT_DIR` and select **Run all**.
 
-The rest of this page covers registered models. Set lowercase training options
-in the [`ADVANCED` dictionary](SB3_TRAINING.md#advanced-settings) in the first form.
+The rest of this page covers registered models. Choose run settings in section 2
+of the SB3 notebook. The [training guide](SB3_TRAINING.md#advanced-settings)
+also shows the lowercase keys for `ADVANCED` overrides.
 
 ## The model level
 

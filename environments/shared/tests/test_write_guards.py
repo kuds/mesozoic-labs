@@ -667,13 +667,20 @@ class TestColabWithoutDriveKeepsItsRuntime:
             session.finish()
         assert colab == []
 
-        def open_only(steps):
-            steps.open_run()
-            return steps.run_dir
-
         monkeypatch.setattr(curriculum, "log_directory", lambda *a, **kw: tmp_path / "drive")
-        monkeypatch.setattr(curriculum.Curriculum, "train", open_only)
-        monkeypatch.setattr(curriculum.Curriculum, "report", lambda self: None)
+        for step in (
+            "resolve",
+            "preflight",
+            "baseline",
+            "prepare_trainer",
+            "prepare_plots",
+            "train_chain",
+            "evaluate_target",
+            "show_plots",
+            "show_videos",
+            "verify_bundle",
+        ):
+            monkeypatch.setattr(curriculum.Curriculum, step, lambda driver: None)
         session.run()
         session.report()
         capsys.readouterr()

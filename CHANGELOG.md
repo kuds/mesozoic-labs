@@ -3984,8 +3984,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **One Colab workflow for every training model.** Choose a species, embodiment and behavior
-  in the [SB3 notebook](notebooks/sb3_training.ipynb) and select **Run all** to train and see
-  the report. Use `MODE = "view"` with `REPORT_DIR` to inspect a saved run. The
+  in section 2 of the [SB3 notebook](notebooks/sb3_training.ipynb) and select **Run all**.
+  The nine sections also support interactive preflight checks, resuming training, manual
+  stages, repair, publication and individual report cells. Use `MODE = "view"` with
+  `REPORT_DIR` to inspect a saved run. The
   [training guide](docs/SB3_TRAINING.md) covers advanced options and checkpoint reuse.
 
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,

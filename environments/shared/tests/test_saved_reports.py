@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from environments.shared.model_id import ModelId
-from notebooks.saved_reports import display_report, validate_report
+from notebooks.saved_reports import display_plots, display_replays, display_report, display_summary, validate_report
 
 SWIMMER = ModelId("keuppia_levante", "anatomical")
 FIN = ModelId("nanaimoteuthis_haggarti", "anatomical")
@@ -21,6 +21,7 @@ def shown(monkeypatch):
     display = SimpleNamespace(
         display=lambda value, **kwargs: output.append((value, kwargs)),
         Image=lambda filename, width: Path(filename),
+        Video=lambda filename, **kwargs: (Path(filename), kwargs["embed"]),
     )
     monkeypatch.setitem(sys.modules, "IPython.display", display)
     return output
@@ -123,3 +124,69 @@ def test_view_requires_an_absolute_run_directory_and_saved_summary(tmp_path):
     (tmp_path / "provenance.json").write_text(json.dumps({**ROBOT.record(), "target_deliverable": 1}))
     with pytest.raises(ValueError, match="training_summary.txt"):
         validate_report(tmp_path, ROBOT, "hold")
+
+
+def test_saved_sections_can_be_repeated_out_of_order_without_training(screen, shown):
+    (screen / "evaluation").mkdir()
+    plots = [screen / "reports/report.png", screen / "reports/learning.png"]
+    trials = [screen / "evaluation/policy-1.png", screen / "evaluation/policy-2.png"]
+    for path in plots + trials:
+        path.touch()
+    selection = (screen, SWIMMER, "follow_direction")
+    before = {path: path.read_bytes() for path in screen.rglob("*") if path.is_file()}
+    display_replays(*selection)
+    assert shown == [(path, {}) for path in trials]
+    shown.clear()
+    display_summary(*selection)
+    assert shown == [({"text/markdown": "# Saved screen"}, {"raw": True})]
+    shown.clear()
+    display_plots(*selection)
+    display_plots(*selection)
+    assert shown == [(path, {}) for path in plots] * 2
+    assert before == {path: path.read_bytes() for path in screen.rglob("*") if path.is_file()}
+
+
+@pytest.mark.parametrize("section", [display_summary, display_plots, display_replays])
+def test_saved_sections_recheck_identity_and_symlinks_before_showing_anything(screen, shown, section):
+    selection = (screen, SWIMMER, "follow_direction")
+    validate_report(*selection)
+    identity = screen / "screen.json"
+    original = identity.read_text()
+    identity.write_text(json.dumps({"species": SWIMMER.species, "behavior": "hold"}))
+    with pytest.raises(ValueError, match="report is for"):
+        section(*selection)
+    identity.write_text(original)
+    (screen / "evaluation").mkdir()
+    (screen / "evaluation/policy-1.png").touch()
+    (screen / "evaluation/policy-2.png").symlink_to(screen.parent / "unrelated.png")
+    with pytest.raises(ValueError, match="linked"):
+        section(*selection)
+    assert not shown
+
+
+def test_saved_sections_tolerate_missing_optional_media(screen, shown, capsys):
+    display_plots(screen, SWIMMER, "follow_direction")
+    display_replays(screen, SWIMMER, "follow_direction")
+    messages = capsys.readouterr().out
+    assert "No saved plots" in messages and "No saved replays" in messages
+    assert not shown
+
+
+def test_saved_replay_only_embeds_target_videos_and_prefers_current_layout(tmp_path, shown):
+    (tmp_path / "training_summary.txt").write_text("Saved run")
+    provenance = tmp_path / "provenance.json"
+    provenance.write_text(json.dumps({**ROBOT.record(), "target_deliverable": 2}))
+    for name in ("01_hold", "02_locomote"):
+        stage = tmp_path / name
+        (stage / "replays").mkdir(parents=True)
+        for video in ("replays/best.mp4", "best.mp4", "legacy.mp4", "replays/best_stance.csv"):
+            (stage / video).touch()
+    selection = (tmp_path, ROBOT, "locomote")
+    display_replays(*selection)
+    stage = tmp_path / "02_locomote"
+    assert shown == [((stage / name, True), {}) for name in ("replays/best.mp4", "legacy.mp4")]
+    shown.clear()
+    (stage / "replays/linked.mp4").symlink_to(tmp_path / "01_hold/legacy.mp4")
+    with pytest.raises(ValueError, match="linked"):
+        display_replays(*selection)
+    assert not shown

@@ -1,5 +1,7 @@
 """Read existing SB3 results without importing a trainer or opening a policy."""
 
+from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 
 from environments.shared.file_io import read_json_object
@@ -11,7 +13,7 @@ from notebooks.marine_training import SPECIES as SWIMMERS
 def _artifact(path: Path) -> Path:
     # All candidates are constructed under the resolved run directory here.
     # Never follow links into other runs, checkpoints or mounted Drive files.
-    if path.resolve() != path:
+    if path.is_symlink() or path.resolve() != path:
         raise ValueError(f"Refusing a linked report artifact at {path}.")
     return path
 
@@ -36,7 +38,29 @@ def _check_screen(root: Path, model_id: ModelId, behavior: str) -> None:
             )
 
 
-def _report(directory: Path, model_id: ModelId, behavior: str) -> tuple[Path, list[Path]]:
+@dataclass(frozen=True)
+class _Report:
+    summary: Path
+    plots: tuple[Path, ...]
+    replays: tuple[Path, ...]
+
+
+def _saved_files(paths: Iterable[Path]) -> tuple[Path, ...]:
+    return tuple(path for path in paths if _artifact(path).is_file())
+
+
+def _videos(stage: Path) -> tuple[Path, ...]:
+    """Prefer each saved replay over a same-named legacy copy in the stage root."""
+    # Inspect only local paths. Loading the reporting package would require
+    # training dependencies even when just viewing a saved run.
+    videos: dict[str, Path] = {}
+    for directory in (_artifact(stage / "replays"), stage):
+        for video in _saved_files(sorted(directory.glob("*.mp4"))):
+            videos.setdefault(video.name, video)
+    return tuple(videos.values())
+
+
+def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
     if not directory.is_absolute() or not directory.is_dir():
         raise ValueError("Choose an existing absolute run directory.")
     root = directory.resolve()
@@ -47,8 +71,7 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> tuple[Path, li
             raise ValueError("Choose a completed run directory containing reports/summary.md.")
         _check_screen(root, model_id, behavior)
         charts = [reports / "report.png", reports / "learning.png"]
-        trials = sorted(_artifact(root / "evaluation").glob("policy-*.png"))
-        charts.extend(trials[:1])
+        replays = _saved_files(sorted(_artifact(root / "evaluation").glob("policy-*.png")))
     else:
         provenance = _artifact(root / "provenance.json")
         if not provenance.is_file():
@@ -62,9 +85,11 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> tuple[Path, li
         summary = _artifact(root / "training_summary.txt")
         if not summary.is_file():
             raise ValueError(f"The run is missing {summary.name}.")
-        figures = find_stage_dir(root, target.reference) / "figures"
+        stage = _artifact(find_stage_dir(root, target.reference))
+        figures = _artifact(stage / "figures")
         charts = [figures / name for name in ("training_curves.png", "gate_progress.png", "command_tracking.png")]
-    return summary, [chart for chart in charts if _artifact(chart).is_file()]
+        replays = _videos(stage)
+    return _Report(summary, _saved_files(charts), replays)
 
 
 def validate_report(directory: Path, model_id: ModelId, behavior: str) -> None:
@@ -72,17 +97,51 @@ def validate_report(directory: Path, model_id: ModelId, behavior: str) -> None:
     _report(directory, model_id, behavior)
 
 
-def display_report(directory: Path, model_id: ModelId, behavior: str) -> None:
-    """Recheck the selection and show the saved summary and up to three figures."""
-    summary, charts = _report(directory, model_id, behavior)
-    from IPython.display import Image, display
-
+def _show_summary(summary: Path) -> None:
     text = summary.read_text(encoding="utf-8")
     # Generated Markdown uses headings and tables. Show links, HTML and math as
     # plain text. Raw MIME avoids IPython interpreting a string as a file or URL.
     if summary.suffix == ".md" and not any(token in text for token in ("<", "[", "&", "$", "\\", "://")):
+        from IPython.display import display
+
         display({"text/markdown": text}, raw=True)
     else:
         print(text)
-    for chart in charts:
-        display(Image(filename=str(chart), width=1050))
+
+
+def _show_media(paths: tuple[Path, ...], kind: str) -> None:
+    if not paths:
+        print(f"No saved {kind} for this selection.")
+        return
+    from IPython.display import Image, display
+
+    for path in paths:
+        if path.suffix == ".mp4":
+            from IPython.display import Video
+
+            display(Video(str(path), embed=True, html_attributes="controls loop autoplay muted"))
+        else:
+            display(Image(filename=str(path), width=1050))
+
+
+def display_summary(directory: Path, model_id: ModelId, behavior: str) -> None:
+    """Show just the selected run's recorded summary."""
+    _show_summary(_report(directory, model_id, behavior).summary)
+
+
+def display_plots(directory: Path, model_id: ModelId, behavior: str) -> None:
+    """Show saved training and evaluation plots without recomputing them."""
+    _show_media(_report(directory, model_id, behavior).plots, "plots")
+
+
+def display_replays(directory: Path, model_id: ModelId, behavior: str) -> None:
+    """Show the selected run's saved trial figures or videos without opening a policy."""
+    _show_media(_report(directory, model_id, behavior).replays, "replays")
+
+
+def display_report(directory: Path, model_id: ModelId, behavior: str) -> None:
+    """Show the summary, learning plots and one example from a single validated snapshot."""
+    report = _report(directory, model_id, behavior)
+    _show_summary(report.summary)
+    _show_media(report.plots, "plots")
+    _show_media(report.replays[:1], "replays")

@@ -41,35 +41,9 @@ class Curriculum:
         self.in_colab = session.in_colab
         self.repo_ref = session.repo_ref
 
-    def train(self) -> Path:
-        """Run one requested action. Maintenance never falls through into training."""
-        self.open_run()
-        self.resolve()
-        if not (self.config.repair_media or self.config.publish_run):
-            self.preflight()
-            self.baseline()
-        self.prepare_trainer()
-        if self.config.repair_media:
-            self.repair()
-        elif self.config.publish_run:
-            self.publish()
-        elif self.config.manual_node is not None:
-            self.manual()
-        else:
-            self.prepare_plots()
-            if self.config.resume_stage is not None:
-                self.resume()
-            self.train_chain()
-        return self.run_dir
-
-    def report(self) -> None:
-        self.evaluate_target()
-        self.show_plots()
-        self.show_videos()
-        self.verify_bundle()
-
     def open_run(self) -> None:
         runtime = self.session.runtime
+        action = self.session.action
         ALGORITHM = self.config.algorithm
         IN_COLAB = self.in_colab
         MODEL_ID = self.model_id
@@ -222,6 +196,8 @@ class Curriculum:
         from environments.shared.result_bundle import read_bundle_status, refuse_widened_seed_mismatch
 
         refuse_widened_seed_mismatch(_run_dir, seed=SEED)
+        if action in ("resume", "repair", "publish") and not _run_dir.is_dir():
+            raise ValueError(f"Choose an existing RUN_ID for {action}. No run was found at {_run_dir}.")
         if _run_dir.is_dir():
             _held = ", ".join(sorted(path.name for path in _run_dir.iterdir() if path.is_dir())) or "no directory"
             _run_state = (
@@ -319,9 +295,7 @@ class Curriculum:
                 # D-A25: the trunk run is selected in the resolve cell, once the chain and
                 # RETRAIN_FROM are known, from the runs of the certification tree <algo>/, whatever RUN_KIND says.
                 AUTO_TRUNK = True
-                print(
-                    f"Trunk run:     auto (selected from {MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()})"
-                )
+                print(f"Trunk run:     auto (selected from {MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()})")
             else:
                 TRUNK_DIR = Path(TRUNK_FROM)
                 if not TRUNK_DIR.is_absolute():

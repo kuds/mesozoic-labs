@@ -422,8 +422,8 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   changed — every certified artifact and every other result of a complete
   bundle stays immutable, and a re-run that would change anything else is
   still refused.  In the SB3 notebook a session that reuses every node
-  writes no bundle. Rebuild a `partial` run with `"publish_run": True` in
-  `ADVANCED` ([Colab workflow](#colab-workflow)). This also works for a chain
+  writes no bundle. Rebuild a `partial` run with `MODE = "publish"` in
+  section 2 ([Colab workflow](#colab-workflow)). This also works for a chain
   stopped at a failed node. For a `complete` bundle, `save_result_bundle`
   can refresh just the replication record as described above. The notebook's
   publish option refuses completed bundles. A key naming
@@ -470,9 +470,9 @@ its last verdict but before its bundle (a hold node's probes run last and
 are report only, so a runtime lost during them leaves the verdict, the stage
 summary, figures and replays, and no `summary.json`, `collected_results.csv`
 or `artifact_manifest.json`), and for a `partial` run re-entered to count a
-replicate that certified later. In the first form, select the original
-`BEHAVIOR`, model, algorithm and seed. In `ADVANCED`, set `run_id` to the
-existing run, restore its options and add `"publish_run": True`. Select
+replicate that certified later. In section 2, select the original
+`BEHAVIOR`, model, algorithm and seed. Set `RUN_ID` to the
+existing run, restore its options and choose `MODE = "publish"`. Select
 **Run all** to publish without starting the training loop. The publication
 step leaves Colab connected. Flush any pending Drive writes before manually
 disconnecting the runtime.

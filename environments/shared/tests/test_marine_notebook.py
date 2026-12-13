@@ -19,31 +19,52 @@ from .notebook_cells import REPO_ROOT, cell_sources, code_cell, code_cell_source
 
 NOTEBOOK = REPO_ROOT / "notebooks" / "sb3_training.ipynb"
 CONFIG = "ADVANCED ="
-SETUP = "TrainingSession("
-RUN = "session.run()"
-REPORT = "session.report()"
+SETUP = "setup(repo_root, in_colab=IN_COLAB)"
+CONFIRM = "session.configure_form("
+OPEN = "session.open_run()"
+TRAIN = "session.train()"
+REPORT = "session.evaluate()"
 FINISH = "session.finish()"
 
 
-def _select(ns, **settings):
-    """Set the form values in place and execute the real session setup after installation."""
-    source = ast.parse(code_cell(NOTEBOOK, CONFIG))
-    for node in source.body:
+def _exec_cell(ns, source, settings):
+    tree = ast.parse(source)
+    for node in tree.body:
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
             if name in settings:
                 node.value = ast.parse(repr(settings.pop(name)), mode="eval").body
+    exec(compile(ast.fix_missing_locations(tree), str(NOTEBOOK), "exec"), ns)
+
+
+def _select(ns, **settings):
+    """Use every configuration form, leaving the checkout and installation to the fixture."""
+    for source in code_cell_sources(NOTEBOOK)[1:]:
+        _exec_cell(ns, source, settings)
+        if CONFIRM in source:
+            break
+        assert ns["session"] is None
     assert not settings
-    exec(compile(ast.fix_missing_locations(source), str(NOTEBOOK), "exec"), ns)
-    assert ns["session"] is None
-    setup = code_cell(NOTEBOOK, SETUP)
-    exec(setup[setup.index("from notebooks.sb3_training import ") :], ns)
     return ns["session"]
 
 
-def _run(ns, *markers):
+def _run(ns, *markers, **settings):
+    """Execute individual actions or a complete section in real notebook order."""
+    sources = code_cell_sources(NOTEBOOK)
     for marker in markers:
-        exec(code_cell(NOTEBOOK, marker), ns)
+        if marker in (OPEN, REPORT):
+            start = sources.index(code_cell(NOTEBOOK, marker))
+            end = sources.index(code_cell(NOTEBOOK, REPORT if marker == OPEN else FINISH))
+            for source in sources[start:end]:
+                _exec_cell(ns, source, settings)
+        else:
+            _exec_cell(ns, code_cell(NOTEBOOK, marker), settings)
+    assert not settings
+
+
+def _stub_saved_report(monkeypatch, calls):
+    for step in ("display_summary", "display_plots", "display_replays", "validate_report"):
+        monkeypatch.setattr(saved_reports, step, lambda *args, step=step: calls.append(step))
 
 
 @pytest.fixture
@@ -55,17 +76,34 @@ def notebook(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "google.colab", SimpleNamespace(drive=drive, runtime=runtime))
     monkeypatch.setattr(notebook_runtime, "time", SimpleNamespace(sleep=lambda seconds: None))
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
+    monkeypatch.setattr(marine_training, "preflight", lambda *args, **kwargs: None)
+    monkeypatch.setattr(marine_training, "baseline", lambda *args, **kwargs: None)
     monkeypatch.setattr(marine_training, "run_swimming", lambda *args: calls.append(args))
     return dict(repo_root=tmp_path, IN_COLAB=True, REPO_REF="main"), calls
 
 
 def test_one_form_and_workflow_for_every_model():
-    assert code_cell_sources(NOTEBOOK) == [
-        code_cell(NOTEBOOK, marker) for marker in (CONFIG, SETUP, RUN, REPORT, FINISH)
+    import re
+
+    sources = code_cell_sources(NOTEBOOK)
+    assert sources[0] == code_cell(NOTEBOOK, SETUP)
+    assert all(code.startswith("# @title ") for code in sources)
+    text = "\n".join(cell_sources(NOTEBOOK))
+    assert re.findall(r"^## (\d+)\.", text, re.MULTILINE) == list("123456789")
+    assert not re.search(r"marine|swim|land.training|TRAINING_PATH", text, re.IGNORECASE)
+    for source in sources[1:]:
+        assert not any(
+            isinstance(node, (ast.If, ast.For, ast.While, ast.IfExp)) for node in ast.walk(ast.parse(source))
+        )
+        if CONFIG not in source:
+            assert all(species not in source for species in SPECIES)
+    assert [s.splitlines()[-1] for s in sources[-5:]] == [
+        "session.evaluate()",
+        "session.show_plots()",
+        "session.show_replays()",
+        "session.verify()",
+        FINISH,
     ]
-    assert all(code.startswith("# @title ") for code in code_cell_sources(NOTEBOOK))
-    cells = "\n".join(cell_sources(NOTEBOOK)).lower()
-    assert "marine" not in cells and "land training" not in cells
     config = code_cell(NOTEBOOK, CONFIG)
     params = [line.split()[0] for line in config.splitlines() if "# @param" in line]
     assert params[:3] == ["SPECIES", "EMBODIMENT", "BEHAVIOR"]
@@ -102,13 +140,13 @@ def test_models_keep_their_own_behavior_choices(notebook, model):
 def test_failed_reselection_cannot_launch_the_last_model(notebook, species, override):
     ns, calls = notebook
     _select(ns, SPECIES=species, USE_GOOGLE_DRIVE=False)
-    _run(ns, RUN)
+    _run(ns, OPEN)
     assert ns["session"].run_dir is not None
     with pytest.raises(ValueError):
         _select(ns, SPECIES=species, **override)
     assert ns["session"].run_dir is None
     with pytest.raises(RuntimeError):
-        _run(ns, RUN)
+        _run(ns, OPEN)
     with pytest.raises(RuntimeError):
         _run(ns, REPORT)
     assert len(calls) == 1
@@ -127,7 +165,7 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
         ADVANCED={"decisions": 0, "checkpoint": "/path with spaces/model.zip"},
     )
     assert session.model_id == ModelId(species, "anatomical") and session.species_config is None
-    _run(ns, RUN)
+    _run(ns, OPEN)
     [(root, output, args)] = calls
     assert output.parent == root / "logs" / "marine" / species / behavior and root == ns["repo_root"]
     assert output == session.run_dir and args[:3] == [species, "--behavior", behavior]
@@ -157,11 +195,11 @@ def test_view_rechecks_identity_without_launch_or_disconnect(notebook, monkeypat
     monkeypatch.setitem(sys.modules, "IPython.display", display)
     selection = dict(MODE="view", REPORT_DIR=str(root), USE_GOOGLE_DRIVE=False)
     _select(ns, SPECIES=SPECIES[0], **selection)
-    _run(ns, RUN, REPORT, FINISH)
+    _run(ns, OPEN, REPORT, FINISH)
     assert shown == [{"text/markdown": "saved screen"}, str(root / "reports" / "report.png")]
     _select(ns, SPECIES=SPECIES[1], **selection)
     with pytest.raises(ValueError, match="report is for"):
-        _run(ns, RUN)
+        _run(ns, OPEN)
     with pytest.raises(RuntimeError):
         _run(ns, REPORT)
     assert not calls and len(shown) == 2
@@ -170,15 +208,17 @@ def test_view_rechecks_identity_without_launch_or_disconnect(notebook, monkeypat
 @pytest.mark.parametrize("auto", [False, True])
 def test_drive_disconnect_only_after_reporting(notebook, monkeypatch, auto):
     ns, calls = notebook
-    monkeypatch.setattr(saved_reports, "display_report", lambda *args: calls.append("report"))
+    _stub_saved_report(monkeypatch, calls)
     session = _select(ns, SPECIES=SPECIES[1], AUTO_DISCONNECT=auto)
-    _run(ns, RUN)
+    _run(ns, OPEN)
     assert calls[0] == "/content/drive" and len(calls) == 2
     assert session.run_dir.is_relative_to("/content/drive/MyDrive/mesozoic-labs/logs/marine")
     with pytest.raises(RuntimeError, match="Review results"):
         _run(ns, FINISH)
     _run(ns, REPORT, FINISH, FINISH)
-    assert calls[2:] == (["report", "flush", "disconnect"] if auto else ["report"])
+    assert calls[2:] == ["display_summary", "display_plots", "display_replays", "validate_report"] + (
+        ["flush", "disconnect"] if auto else []
+    )
 
 
 def test_drive_mount_failure_cannot_silently_train_on_the_vm(notebook, monkeypatch):
@@ -190,50 +230,69 @@ def test_drive_mount_failure_cannot_silently_train_on_the_vm(notebook, monkeypat
 
     monkeypatch.setattr(sys.modules["google.colab"].drive, "mount", fail_mount)
     with pytest.raises(OSError, match="Drive unavailable"):
-        _run(ns, RUN)
+        _run(ns, OPEN)
     assert session.run_dir is None and not calls and not list(ns["repo_root"].iterdir())
 
 
 def test_failed_rerun_invalidates_the_previous_report(notebook, monkeypatch):
     ns, calls = notebook
-    monkeypatch.setattr(saved_reports, "display_report", lambda *args: calls.append("report"))
+    _stub_saved_report(monkeypatch, calls)
     session = _select(ns, SPECIES=SPECIES[0])
-    _run(ns, RUN, REPORT)
+    _run(ns, OPEN, REPORT)
 
     def fail(*args):
         raise RuntimeError("trainer failed")
 
     monkeypatch.setattr(marine_training, "run_swimming", fail)
     with pytest.raises(RuntimeError, match="trainer failed"):
-        _run(ns, RUN)
+        _run(ns, OPEN)
     assert session.run_dir is None
     with pytest.raises(RuntimeError, match="Review results"):
         _run(ns, FINISH)
     with pytest.raises(RuntimeError, match="Run the selected task"):
         _run(ns, REPORT)
-    assert calls.count("report") == 1 and "disconnect" not in calls
+    assert calls.count("display_summary") == 1 and "disconnect" not in calls
 
 
 def test_switching_to_robot_curriculum_keeps_earlier_local_results(notebook, monkeypatch):
     from notebooks.curriculum import Curriculum
 
     ns, calls = notebook
-    monkeypatch.setattr(saved_reports, "display_report", lambda *args: calls.append("report"))
+    _stub_saved_report(monkeypatch, calls)
     _select(ns, SPECIES=SPECIES[0], USE_GOOGLE_DRIVE=False)
-    _run(ns, RUN, REPORT, FINISH)
+    _run(ns, OPEN, REPORT, FINISH)
 
-    def train(curriculum):
+    def open_run(curriculum):
         calls.append(curriculum.model_id)
         assert curriculum.config.use_google_drive
-        return curriculum.repo_root / "robot"
+        curriculum.run_dir = curriculum.repo_root / "robot"
 
-    monkeypatch.setattr(Curriculum, "train", train)
-    monkeypatch.setattr(Curriculum, "report", lambda self: calls.append("robot report"))
+    monkeypatch.setattr(Curriculum, "open_run", open_run)
+    for step in (
+        "resolve",
+        "preflight",
+        "baseline",
+        "prepare_trainer",
+        "prepare_plots",
+        "train_chain",
+        "evaluate_target",
+        "show_plots",
+        "show_videos",
+    ):
+        monkeypatch.setattr(Curriculum, step, lambda driver: None)
+    monkeypatch.setattr(Curriculum, "verify_bundle", lambda driver: calls.append("robot report"))
     session = _select(ns, SPECIES="triceratops_horridus", EMBODIMENT="robot")
     assert session.run_dir is None
-    _run(ns, RUN, REPORT, FINISH)
+    _run(ns, OPEN, REPORT, FINISH)
     assert session.runtime.vm_disk and session.run_dir == ns["repo_root"] / "robot"
-    assert calls[1:] == ["report", ModelId("triceratops_horridus", "robot"), "robot report"]
+    assert calls[1:] == [
+        "display_summary",
+        "display_plots",
+        "display_replays",
+        "validate_report",
+        ModelId("triceratops_horridus", "robot"),
+        "robot report",
+    ]
     assert "disconnect" not in calls and "flush" not in calls
 
 
@@ -311,10 +370,152 @@ def test_run_all_orders_the_curriculum_and_only_disconnects_after_bundle_verific
     _select(ns)
     if report_error:
         with pytest.raises(RuntimeError, match="bundle incomplete"):
-            _run(ns, RUN, REPORT, FINISH)
+            _run(ns, OPEN, REPORT, FINISH)
         with pytest.raises(RuntimeError, match="Review results"):
             _run(ns, FINISH)
         assert calls == ["storage", *stages]
     else:
-        _run(ns, RUN, REPORT, FINISH)
+        _run(ns, OPEN, REPORT, FINISH)
         assert calls == ["storage", *stages, "flush", "disconnect"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("preflight", ["open_run", "resolve", "preflight", "baseline"]),
+        ("repair", ["open_run", "resolve", "prepare_trainer", "repair"]),
+        ("publish", ["open_run", "resolve", "prepare_trainer", "publish"]),
+        ("manual", ["open_run", "resolve", "preflight", "baseline", "prepare_trainer", "manual"]),
+        (
+            "resume",
+            [
+                "open_run",
+                "resolve",
+                "preflight",
+                "baseline",
+                "prepare_trainer",
+                "prepare_plots",
+                "resume",
+                "train_chain",
+                "evaluate_target",
+                "show_plots",
+                "show_videos",
+                "verify_bundle",
+                "flush",
+                "disconnect",
+            ],
+        ),
+    ],
+)
+def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expected):
+    """Run all action cells in order with the form values an operator would select."""
+    from notebooks.curriculum import Curriculum
+
+    ns, calls = notebook
+    captured = {}
+
+    def record(name):
+        def step(driver):
+            driver.run_dir = ns["repo_root"] / "selected"
+            calls.append(name)
+            captured[name] = driver.config
+
+        return step
+
+    for method in (
+        "open_run",
+        "resolve",
+        "preflight",
+        "baseline",
+        "prepare_trainer",
+        "prepare_plots",
+        "resume",
+        "train_chain",
+        "repair",
+        "publish",
+        "manual",
+        "evaluate_target",
+        "show_plots",
+        "show_videos",
+        "verify_bundle",
+    ):
+        monkeypatch.setattr(Curriculum, method, record(method))
+    _select(ns, MODE=mode, RUN_ID="selected", BEHAVIOR="locomote", N_ENVS=2, RUN_KIND="screen")
+    _run(
+        ns,
+        OPEN,
+        REPORT,
+        FINISH,
+        RESUME_STAGE="1",
+        MANUAL_NODE="hold",
+        MANUAL_TIMESTEPS=128,
+        MANUAL_LOAD_PATH="model",
+        MANUAL_VECNORM_PATH="norm.pkl",
+        MANUAL_LOAD_MODE="resume_same_stage",
+    )
+    assert calls == expected
+    assert captured["resolve"].n_envs == 2 and captured["resolve"].run_kind == "screen"
+    if mode == "resume":
+        assert captured["resume"].resume_stage == 1
+    if mode == "manual":
+        config = captured["manual"]
+        assert (config.manual_node, config.manual_timesteps) == ("hold", 128)
+        assert (config.manual_load_path, config.manual_vecnorm_path) == ("model", "norm.pkl")
+        assert config.manual_load_mode == "resume_same_stage"
+
+
+@pytest.mark.parametrize("mode", ["repair", "publish", "resume"])
+def test_existing_run_actions_never_create_a_missing_run(notebook, mode):
+    ns, calls = notebook
+    ns["IN_COLAB"] = False
+    _select(ns, MODE=mode, RUN_ID="mistyped", USE_GOOGLE_DRIVE=False)
+    with pytest.raises(ValueError, match="existing RUN_ID"):
+        _run(ns, OPEN)
+    assert not calls and not list(ns["repo_root"].iterdir())
+
+
+def test_checkpoint_resume_and_independent_report_cells(notebook, monkeypatch):
+    ns, calls = notebook
+    _stub_saved_report(monkeypatch, calls)
+    _select(
+        ns,
+        SPECIES=SPECIES[1],
+        MODE="resume",
+        CHECKPOINT="/saved/policy.zip",
+        DECISIONS=2048,
+        EVAL_SEEDS="100 101",
+        WORKERS=1,
+        RECORD_FORCES=False,
+        USE_GOOGLE_DRIVE=False,
+    )
+    with pytest.raises(RuntimeError, match="preceding sections"):
+        _run(ns, TRAIN)
+    _run(ns, OPEN)
+    assert len(calls) == 1
+    _, _, args = calls[0]
+    assert args[args.index("--timesteps") + 1] == "2048"
+    assert args[args.index("--checkpoint") + 1] == "/saved/policy.zip"
+    assert "--record-forces" not in args
+    with pytest.raises(RuntimeError, match="preceding sections"):
+        _run(ns, TRAIN)
+    _run(ns, "session.show_replays()", "session.show_plots()", "session.show_plots()", "session.verify()", FINISH)
+    assert calls[1:] == ["display_replays", "display_plots", "display_plots", "validate_report"]
+
+
+def test_preflight_never_launches_trainer_or_disconnects(notebook, monkeypatch):
+    ns, calls = notebook
+    monkeypatch.setattr(marine_training, "preflight", lambda root, config, **kw: calls.append("checked"))
+    monkeypatch.setattr(marine_training, "baseline", lambda config: calls.append("baseline"))
+    _select(ns, MODE="preflight", SPECIES=SPECIES[1])
+    _run(ns, OPEN, REPORT, FINISH)
+    assert calls == ["/content/drive", "checked", "baseline"]
+
+
+def test_advanced_settings_cannot_override_the_selected_action_or_drive(notebook):
+    ns, calls = notebook
+    for override in ({"mode": "train"}, {"use_google_drive": False}, {"auto_disconnect": True}):
+        with pytest.raises(ValueError, match="basic settings"):
+            _select(ns, MODE="view", REPORT_DIR="/saved", ADVANCED=override)
+        with pytest.raises(RuntimeError, match="Configure a valid"):
+            _run(ns, OPEN)
+    assert not calls
