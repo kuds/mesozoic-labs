@@ -112,7 +112,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .balance_telemetry import actuator_force_fraction, actuator_force_limits, heading_frames
+from .balance_telemetry import actuator_force_fraction, actuator_force_limits, episode_force_limits, heading_frames
 from .constants import SATURATION_ABS
 from .posture_telemetry import AXIS_MIN_ALIGNMENT, HEAD_TIP_SITES, PostureJoint
 
@@ -683,8 +683,9 @@ def _energy(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, sett
         return
     dt_sub = float(trace.dt) / int(trace.frame_skip)
     power = force * velocity  # (W, S, nu)
-    fraction = actuator_force_fraction(force.reshape(-1, nu), layout.force_limits)
-    limited = np.isfinite(layout.force_limits).all(axis=1)
+    limits = episode_force_limits(trace, layout.force_limits)
+    fraction = actuator_force_fraction(force.reshape(-1, nu), limits)
+    limited = np.isfinite(limits).all(axis=1)
     for group, indices in layout.groups:
         if not indices:
             continue

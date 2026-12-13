@@ -415,6 +415,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", "diagnostics.prior_*.npz", "ledger"),
     ("stage", "gate_progress.npz", "ledger"),
     ("stage", "eval_episodes.csv", "ledger"),
+    ("stage", "eval_robot_health.csv", "ledger"),
     ("stage", "train_episodes.csv", "ledger"),
     ("stage", "policy_probe.npz", "ledger"),
     ("stage", "progress.json", "ledger"),

@@ -1895,6 +1895,79 @@ written. At a cadence of 1,048,576 steps the rule keeps every checkpoint,
 so there the cadence sets the resolution. `progress.json`'s
 `checkpoints.periodic_timesteps` lists the steps kept.
 
+## Robot drive loads
+
+For the registered Triceratops and Compsognathus robots, start with
+`progress.json` → `robot_health`. The `evaluation` entry describes the latest
+deterministic panel. The `training` entry covers the current rollout with
+finished episodes or the last nonempty one, with worker counts since start
+or resume. Both include failed episodes and timeouts. Empty blocks mean no
+results yet. A missing measurement is unknown. Check coverage before
+interpreting a zero. In the notebook the trainer prints advisory warnings.
+TensorBoard records `robot_eval/` and `robot_rollout/` scalars.
+
+A hit means the absolute delivered torque reached at least 99% of the
+**episode's** force cap in that direction on a physics step. These models
+have direct unit-gear hinge servos. The percentage describes simulated
+actuator authority. It says nothing about allowable continuous torque,
+temperature or component strength. Action saturation describes a policy
+command and can disagree with the measured torque.
+
+For example, a front pitch servo limited to 19.4 N·m can reach its cap
+between two 50 Hz samples even though its nominal cap is 21 N·m. The new
+measurements use every physics interval, 1 ms on Triceratops and 2 ms on
+Compsognathus. Existing force fractions in the balance, energy, rollout
+and checkpoint trace reports retain their original windows and sampling
+rates. They now use each episode's own limits. Earlier randomized runs
+could have used a prior reset's limits. Historical files stay as recorded.
+
+### Investigate a warning
+
+1. Read the step, drive and episode in the warning. Evaluation alerts fire
+   on first occurrence, on the second consecutive comparable panel and
+   every tenth consecutive panel thereafter. Recurrence requires the same
+   drive, command family and 0.025 m/s speed bin. A gap in coverage breaks
+   the streak. Training workers also report between evaluations, with
+   warnings limited to one per kind per 10,000 timesteps.
+2. In the stage directory join `eval_robot_health.csv` to `eval_episodes.csv`
+   by `timesteps` and zero-based `episode`. The robot file has one row per
+   drive and episode, schema `mesozoic.robot-health/v1`. Check the panel
+   seed, worker index, within-worker episode ordinal, model revision,
+   effective and nominal caps, desired speed and heading. Replay the same
+   panel sequence from its seed, including earlier resets. An evaluation
+   timestep alone does not guarantee a saved policy. For checkpoint
+   replay use the matching normalization statistics.
+3. Compare `peak_nm`, `peak_fraction`, `rms_nm`, `near_limit_events`,
+   `near_limit_ms` and `longest_near_limit_ms`. Rank exposure by longest
+   continuous run, total time and peak fraction, in that order. Read
+   `any_near_limit_ms` once per episode because it combines simultaneous
+   hits. The highest RMS drive can be different. Times are seconds from
+   the beginning of the episode, starting at zero. `startup_` covers the
+   settling prefix and `settled_` the remaining steps. A zero-length
+   window has blank cells. Unprefixed metrics include startup and the
+   terminal interval. For the worst affected drive, `event_nm_json` holds
+   up to 21 signed samples around its first hit, starting at
+   `event_start_s` with interval `sample_dt_s`.
+4. Inspect the last six evaluations in the training history HTML or the
+   full `robot_health` series in its JSON. The drive CSV follows the
+   evaluation ledger's checkpoint and final flush cadence. A same-stage
+   resume keeps rows through the loaded step and starts new warning
+   streaks. Old runs without the file have no drive history section.
+
+Set `MESOZOIC_ROBOT_ROLLOUTS=0` before launching training to skip the
+additional worker measurements when throughput matters. Standard scheduled
+evaluations and final behavior evaluations still measure drive loads.
+
+The worker wrapper passes summaries only at episode end, including with
+subprocess vectorization. Neither the policy observation nor its reward
+changes. These reports do not stop training, rank checkpoints or alter
+certification. A behavior run writes separate
+`behavior_train_robot_health.json` at periodic saves and training end, and
+`behavior_eval_robot_health.json` at evaluation end. The latter identifies
+the episode, terrain and command event at peak and first hit. Foot loads
+there are control-step minima, so they need not coincide with the peak
+physics interval.
+
 ## Which model records what
 
 The standard training callbacks record `train_episodes.csv`, rollout

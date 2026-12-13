@@ -38,6 +38,7 @@ from .curriculum.stance_gate import required_duty_episodes
 from .diagnostics import with_terminal_reward
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
+from .robot_eval import ROBOT_LEDGER_FILENAME, RobotEvaluation
 from .stance_diagnostics import derive_stance_info
 
 logger = logging.getLogger(__name__)
@@ -494,6 +495,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: resolved with the posture columns under :attr:`report_extensions`; ledger-only, after the posture columns, and
     #: empty when the model cannot be described or its evaluation runs no recorder.
     body_columns: tuple[str, ...] = ()
+    robot_health: RobotEvaluation | None = None
     _ledger: Any = None
     #: The ``CheckpointCallback``'s ``save_freq`` (already divided by ``n_envs``): ``eval_episodes.csv`` is
     #: rewritten on the calls a periodic checkpoint is saved on (this callback runs before the checkpoint's, so
@@ -577,6 +579,16 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if self.report_extensions:
             from .episode_ledger import EpisodeLedger
 
+            if model_id is not None and model_id.embodiment == "robot":
+                try:
+                    self.robot_health = RobotEvaluation(
+                        model_id,
+                        stage,
+                        Path(ledger_dir) if ledger_dir else None,
+                        command_evaluation.seed if command_evaluation else self.evaluation_seed,
+                    )
+                except Exception:
+                    logger.warning("Robot drive report unavailable for %s", model_id, exc_info=True)
             self._ledger = EpisodeLedger(
                 None if ledger_dir is None else Path(ledger_dir) / EVAL_LEDGER_FILENAME,
                 fixed_columns=EVAL_LEDGER_FIXED_COLUMNS,
@@ -1098,6 +1110,15 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 # costs that group's values (NaN), never the pad and roll-rail ones above.
                 values = {**values, **self._episode_balance(trace, env_index)}
                 self._capture_ledger_only(trace, env_index)
+                if self.robot_health is not None:
+                    self.robot_health.capture(
+                        trace,
+                        self._foot_setup[env_index][0],
+                        env_index,
+                        len(self._current_eval_episode_envs),
+                        locals_.get("info", {}),
+                        self.settle_steps,
+                    )
             # One value per key per episode, NaN when unmeasured, so every list stays aligned with
             # the episode lengths SB3 records -- the duties' contract.
             for key in keys:
@@ -1554,6 +1575,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         ledger = self.__dict__.get("_ledger")
         if ledger is None:
             return 0
+        if self.robot_health is not None:
+            self.robot_health.ledger.seed_prior(Path(directory) / ROBOT_LEDGER_FILENAME, max_timesteps=max_timesteps)
         return int(ledger.seed_prior(Path(directory) / EVAL_LEDGER_FILENAME, max_timesteps=max_timesteps))
 
     def _publish_action_statistics(self) -> None:
@@ -1655,6 +1678,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._publish_reward_terms_split()
                 self._publish_screen()
                 self._publish_ledger()
+                if self.robot_health is not None:
+                    self.robot_health.publish(self.num_timesteps, self.n_eval_episodes, self.logger)
+                    if not self.ledger_flush_every_calls:
+                        self.robot_health.ledger.write()
 
         # After this call's evaluation, so a checkpoint saved on this call has its evaluation's rows on disk.
         flush_every = self.ledger_flush_every_calls
@@ -1674,7 +1701,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         ledger = self.__dict__.get("_ledger")
         if not self.report_extensions or ledger is None:
             return False
-        return bool(ledger.write())
+        wrote = ledger.write()
+        if self.robot_health is not None:
+            wrote = self.robot_health.ledger.write() or wrote
+        return bool(wrote)
 
     def _on_training_end(self) -> None:
         parent = getattr(super(), "_on_training_end", None)

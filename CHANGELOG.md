@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Robot drive monitoring.** Training now reports short torque peaks and time
+  near each drive's simulated limit, including startup and failed episodes.
+  The notebook, TensorBoard and training history show advisory results.
+  Force fractions now use the limits drawn for each episode. See
+  [Robot drive loads](docs/TRAINING_ARTIFACT_PRESENTATION.md#robot-drive-loads).
+
 - **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
   with first failure times and per-fin torque limits. The heading pilot can save failed
   training episodes and every evaluation, then replay the steering commands without a
