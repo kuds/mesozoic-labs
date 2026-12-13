@@ -16,6 +16,9 @@ Modules, bottom-up:
   measurement manifest (and its sha256) a report is bound to; pure;
 * :mod:`~environments.shared.gait.events` -- the down state and debounced
   touchdowns, windows in seconds; pure numpy;
+* :mod:`~environments.shared.gait.reductions` -- evaluation windows, finite
+  statistics and horizontal foot distances shared by metrics and telemetry,
+  using only numpy and the standard library.
 * :mod:`~environments.shared.gait.morphology` -- feet, legs, support geoms,
   soles and body weight read off a live env, with each embodiment class's
   explicit ``FOOT_SUPPORT`` entry (``support_entry``), re-exported from

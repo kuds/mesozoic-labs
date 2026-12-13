@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Follow direction on land and in water.** All nine registered models can
+  continue locomote with changing planar commands through the notebook or
+  `curriculum --target follow`. The two experimental swimmers now track
+  ascents and dives as well as turns. Their reports show 3D target and
+  measured motion. Start a new marine follow run from scratch or Hold
+  because older horizontal-only follow checkpoints use a different command.
+
+- **Land training diagnostics in the SB3 notebook.** Review the active hold
+  requirements before training. The 0° preflight shows how each foot carries
+  the load. After training, the notebook shows clean seeds, confidence bounds,
+  heading failures and robot drive warnings before disconnecting. See
+  [reading the hold results](docs/TRAINING_ARTIFACT_PRESENTATION.md#reading-the-hold-results-in-the-sb3-notebook).
+
 - **Marine training in the SB3 notebook.** Both *Keuppia levante* and
   *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
   Recover in open water. The same runner saves checkpoints, compares a policy
@@ -33,6 +46,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The notebook, TensorBoard and training history show advisory results.
   Force fractions now use the limits drawn for each episode. See
   [Robot drive loads](docs/TRAINING_ARTIFACT_PRESENTATION.md#robot-drive-loads).
+
+- **Robot power and temperature reports.** Scheduled evaluations and
+  continuous replays check bench fits against independent traces and
+  report supported motor, bus, battery and temperature estimates. Without
+  measurements these remain unknown. Triceratops has a separate provisional
+  current, copper loss and speed screen. See [bench evidence and
+  calibration](docs/reviews/ROBOT_BENCH.md).
+
+- **Robot load and margin reports.** Scheduled evaluations distinguish
+  controller demand from delivered torque and flag sustained loads and
+  joint travel beyond soft stops. Triceratops also reports estimated
+  foreleg loads. A [continuous replay](docs/TRAINING_ARTIFACT_PRESENTATION.md#continuous-robot-replay)
+  compares a saved policy or baseline across stiffness, target play,
+  payload and delay scenarios. Hardware allowances remain provisional or
+  unknown. These reports leave training and certification unchanged.
 
 - **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
   with first failure times and per-fin torque limits. The heading pilot can save failed
@@ -3983,12 +4011,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
+- Wheels omit the test packages. Run tests from a source checkout.
+  Training from a wheel now defaults to `logs/` under the working directory.
+  Editable installs keep the existing checkout-relative default.
+- The training extra now declares the PyTorch range supported by
+  Stable-Baselines3 2.9. The Colab installer rejects unknown extras before
+  removing packages and checks the installed PyTorch and SB3 versions together.
 - **One Colab workflow for every training model.** Choose a species, embodiment and behavior
   in section 2 of the [SB3 notebook](notebooks/sb3_training.ipynb) and select **Run all**.
   The nine sections also support interactive preflight checks, resuming training, manual
   stages, repair, publication and individual report cells. Use `MODE = "view"` with
   `REPORT_DIR` to inspect a saved run. The
   [training guide](docs/SB3_TRAINING.md) covers advanced options and checkpoint reuse.
+  Both swimmers use `anatomical` and share the seed and Drive settings. Their
+  [PPO runs](examples/shared/SWIMMING.md) remain experimental.
 
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
   and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**
@@ -8287,6 +8324,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- The curriculum CLI now lists the stages that `--retrain-from` accepts for
+  the selected target, including `follow_direction` for `--target follow`.
+- The website catalog keeps command-tracking thresholds separate from hold
+  criteria when they share the same field names.
 
 - All nine legged models now test holds at six headings. The
   [adult Triceratops measurements](docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)

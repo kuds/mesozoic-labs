@@ -16,15 +16,15 @@ from typing import TypedDict
 
 from environments.shared.episode_ledger import EpisodeLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
+from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 from examples.nanaimoteuthis_haggarti.motion import save_trace
 from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
 from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION
 
-from .swimming import BEHAVIORS, SPECIES, SwimmingEnv
+from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 
-FIN = "nanaimoteuthis_haggarti"
 CHECKPOINT_EVERY = 65_536
 
 
@@ -47,13 +47,17 @@ class Task:
         return self.species == FIN and self.behavior == "hold"
 
     @property
+    def command_metadata(self):
+        return {"command_schema": FOLLOW_COMMAND_SCHEMA} if self.behavior == "follow_direction" else {}
+
+    @property
     def factory(self):
         return FinHoldEnv if self.fin_hold else partial(SwimmingEnv, self.species, self.behavior)
 
     @property
     def actions(self):
         if self.species == FIN:
-            return ("left_flap", "left_pitch", "right_flap", "right_pitch")
+            return FIN_ACTION_NAMES
         from examples.keuppia_levante.swim import ACTION_NAMES
 
         return ACTION_NAMES
@@ -72,7 +76,7 @@ class Task:
 
 def _load_policy(archive: bytes, task: Task, **kwargs):
     """Inspect and load the same frozen bytes the screen hashes, even on mounted storage."""
-    from environments.shared.policy_loading import load_sb3_model
+    from environments.shared.policy_loading import load_sb3_model, neutralize_command_columns
 
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "hold.zip"
@@ -81,10 +85,21 @@ def _load_policy(archive: bytes, task: Task, **kwargs):
     # The original fin Hold archives predate task tags. Only its own 124-input,
     # four-action policies can be used without tags. A Hold may train a new behavior.
     source = Task(getattr(model, "marine_species", FIN), getattr(model, "marine_behavior", "hold"))
-    if model.observation_space.shape != (124,) and not hasattr(model, "marine_species"):
+    if hasattr(model, "marine_species") != hasattr(model, "marine_behavior") or (
+        not hasattr(model, "marine_species")
+        and (model.observation_space.shape != (124,) or model.action_space.shape != (4,))
+    ):
         raise ValueError("Unrecognized swimming checkpoint")
-    if source != task and not ("env" in kwargs and source.species == task.species and source.behavior == "hold"):
+    if source != task and not (
+        kwargs.get("env") is not None and source.species == task.species and source.behavior == "hold"
+    ):
         raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
+    if source.behavior == "follow_direction" and getattr(model, "marine_command_schema", None) != FOLLOW_COMMAND_SCHEMA:
+        raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")
+    if source.behavior == "hold" and task.behavior == "follow_direction":
+        # Hold's three command inputs never varied. Do not turn random initial
+        # columns or stale Adam moments into a response to the first dive.
+        neutralize_command_columns(model, observation_dim=model.observation_space.shape[0])
     return model
 
 
@@ -137,7 +152,7 @@ def train(
         )
         ledger.write()
 
-    keys = (
+    keys: tuple[str, ...] = (
         "seed",
         "is_success",
         "first_failure",
@@ -146,6 +161,17 @@ def train(
         "peak_tilt_deg",
         "peak_drift_m",
     )
+    if task.behavior == "follow_direction":
+        # A large height change can be the goal. Keep its tracking error
+        # alongside the raw displacement in the compact SB3 episode log.
+        keys += (
+            "target_heading_deg",
+            "target_elevation_deg",
+            "target_speed_m_s",
+            "target_vertical_speed_m_s",
+            "vertical_speed_m_s",
+            "peak_vertical_error_m",
+        )
     swimmer = task.factory(on_episode=record)
     with Monitor(swimmer, filename=str(output / "episodes"), info_keywords=keys) as env:
         if checkpoint:
@@ -157,6 +183,8 @@ def train(
             model = PPO("MlpPolicy", env, device="cpu", seed=seed, **PPO_KWARGS)
         model.marine_species = task.species
         model.marine_behavior = task.behavior
+        if task.behavior == "follow_direction":
+            model.marine_command_schema = FOLLOW_COMMAND_SCHEMA
         before = completed = model.num_timesteps
         # Keep the settings available even if training stops before the first screen.
         atomic_write_json(
@@ -165,6 +193,7 @@ def train(
                 "seed": seed,
                 "species": task.species,
                 "behavior": task.behavior,
+                **task.command_metadata,
                 "action_names": task.actions,
                 "initial_decisions": before,
                 "requested_decisions": timesteps,
@@ -253,6 +282,7 @@ def screen(path: Path, output: Path, seeds: list[int], workers: int, record_forc
         total_decisions=counts.pop(),
         record_forces=record_forces,
         checkpoint_sha256=hashlib.sha256(archive).hexdigest(),
+        **task.command_metadata,
     )
     atomic_write_json(output / "screen.json", report, allow_nan=False)
     return report

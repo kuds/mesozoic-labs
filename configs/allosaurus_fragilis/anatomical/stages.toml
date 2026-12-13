@@ -14,3 +14,10 @@ legacy_number = 2
 recipe = "locomote"
 warm_start_from = "hold"
 deliverable = true
+
+[[stages]]
+id = "follow_direction"
+config = "follow_direction.toml"
+warm_start_from = "locomote"
+recipe = "follow"
+deliverable = true

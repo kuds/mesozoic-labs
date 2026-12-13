@@ -6,7 +6,6 @@ import hashlib
 import json
 import math
 import re
-import tomllib
 import xml.etree.ElementTree as ET
 
 import gymnasium as gym
@@ -334,11 +333,10 @@ def test_the_timestep_kwarg_only_states_the_models_step():
 
 
 def test_every_stage_and_recipe_runs_at_1_ms_and_50_hz():
-    """Both stage TOMLs declare frame_skip 20 and timestep 0.001, and every recipe resolves to both through
-    read_recipe, which copies the locomote stage's [env] under its own (M8)."""
+    """Every stage and recipe resolves to frame_skip 20 and timestep 0.001, including those inheriting
+    locomote's [env]."""
     for entry in load_stage_manifest(MODEL).stages:
-        with (CONFIGS / entry.config_file).open("rb") as stream:
-            env = tomllib.load(stream)["env"]
+        env = load_stage_config(MODEL, entry.reference)["env_kwargs"]
         assert (env["frame_skip"], env["timestep"]) == (20, 0.001), entry.id
     recipes = sorted((CONFIGS / "behaviors").glob("*.toml"))
     assert len(recipes) == 11

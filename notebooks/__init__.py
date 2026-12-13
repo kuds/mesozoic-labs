@@ -1,1 +1,1 @@
-"""Python entry points for the Mesozoic Labs notebooks."""
+"""Helpers for the Colab notebooks in a source checkout."""

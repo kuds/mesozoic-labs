@@ -379,10 +379,8 @@ interface RawStage {
     recovery_dwell_steps: number | null;
     min_eval_episodes: number;
     required_consecutive: number;
-    // hold_quality/v2 (species_catalog._STANCE_V2_EXPORTED_KEYS): exported
-    // on a stage that declares the kind or the six-heading certificate
-    // (hold_quality_heading/v1, which declares the same keys) and on no
-    // other, so optional here.
+    // hold_quality/v2 and hold_quality_heading/v1 share these keys.
+    // Command tracking also uses the two contact thresholds noted below.
     min_clean_stance_lcb?: number | null;
     settle_steps?: number | null;
     min_avg_reward_statue_ratio?: number | null;
@@ -634,15 +632,23 @@ function adaptDeliverableMetric(metric: RawDeliverableMetric): DeliverableMetric
   };
 }
 
-/** The hold_quality/v2 criteria a stage declares (v2 or the six-heading certificate), in gate order; empty on
- * a stage of any other kind. */
-function adaptStanceEpisodeCriteria(gate: RawStage['advancement_gate']): StanceEpisodeCriterion[] {
-  const criteria: StanceEpisodeCriterion[] = [];
-  for (const key of STANCE_V2_EPISODE_CRITERIA) {
+/** Read a gate's declared thresholds in scoring order, preserving zero limits. */
+function declaredCriteria<K extends StanceEpisodeCriterionKey | CommandGaitCriterionKey>(
+  gate: RawStage['advancement_gate'],
+  keys: readonly K[],
+): {key: K; bar: number}[] {
+  const criteria: {key: K; bar: number}[] = [];
+  for (const key of keys) {
     const bar = gate[key];
     if (bar !== undefined && bar !== null) criteria.push({key, bar});
   }
   return criteria;
+}
+
+function adaptStanceEpisodeCriteria(gate: RawStage['advancement_gate']): StanceEpisodeCriterion[] {
+  // The contact thresholds also occur on command stages as part of the gait clause.
+  if (gate.gate_kind !== 'hold_quality/v2' && gate.gate_kind !== 'hold_quality_heading/v1') return [];
+  return declaredCriteria(gate, STANCE_V2_EPISODE_CRITERIA);
 }
 
 /** A command_tracking/v1 stage's declared bars, the gait clause and the overrides in gate order; null on a stage of
@@ -651,11 +657,6 @@ function adaptCommandTrackingGate(gate: RawStage['advancement_gate']): CommandTr
   if (gate.gate_kind !== 'command_tracking/v1') return null;
   if (gate.profile === undefined || gate.profile === null) {
     throw new Error('Generated catalog has a command_tracking/v1 gate without its profile');
-  }
-  const gaitCriteria: CommandGaitCriterion[] = [];
-  for (const key of COMMAND_GAIT_CRITERIA) {
-    const bar = gate[key];
-    if (bar !== undefined && bar !== null) gaitCriteria.push({key, bar});
   }
   const toleranceOverrides: CommandToleranceOverride[] = [];
   for (const key of COMMAND_TOLERANCE_OVERRIDES) {
@@ -689,7 +690,7 @@ function adaptCommandTrackingGate(gate: RawStage['advancement_gate']): CommandTr
     followCourseDistanceM: gate.follow_course_distance_m ?? null,
     minFollowReferenceDeltaLcb: gate.min_follow_reference_delta_lcb ?? null,
     gaitLimbs: gate.gait_limbs ?? null,
-    gaitCriteria,
+    gaitCriteria: declaredCriteria(gate, COMMAND_GAIT_CRITERIA),
     toleranceOverrides,
   };
 }

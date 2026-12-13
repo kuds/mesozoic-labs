@@ -33,10 +33,9 @@ past a couple of files get their own subdirectory (`investigations/`,
   `MyDrive/mesozoic-labs/logs/`: the model, run and stage levels with each
   file's writer and readers, the derived `reports/` tree, the older layouts,
   the `run_id` rules, the placement rule and retention.
-- [TRAIN_DIRECTION_AND_TERRAIN.md](TRAIN_DIRECTION_AND_TERRAIN.md) — operator
-  guide for the #540/#541 pilot pipeline (2026-09-15), command line only since
-  the notebook-only PR-12 slice (D-D13); pilot outputs are evaluation-only
-  (D-D9) until the nodes are re-homed as manifest nodes (consolidation PR-11).
+- [TRAIN_DIRECTION_AND_TERRAIN.md](TRAIN_DIRECTION_AND_TERRAIN.md) covers
+  changing commands on flat ground and 3D commands in open water. The final
+  sections document the earlier direction and terrain pilots.
 - [SPECIES_CATALOG.md](SPECIES_CATALOG.md) lists the **registered training environments**, with their
   specifications, stage budgets, gates, success definitions and historical run summaries.
   `python -m environments.shared.species_catalog` generates the whole file.

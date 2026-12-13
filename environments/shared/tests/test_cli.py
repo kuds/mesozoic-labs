@@ -208,15 +208,22 @@ class TestMainDispatch:
         ("ref", "expected"),
         [("recover", "non-advancing stage 'recover'"), ("no_such_node", "has no stage 'no_such_node'")],
     )
-    def test_retrain_from_must_name_an_advancing_stage(self, species_cfg, tmp_path, capsys, ref, expected):
-        """A non-advancing id (trex's recover) or an unknown one is a parser.error naming the
-        advancing ids, before train_curriculum is reached."""
+    @pytest.mark.parametrize(
+        ("target", "chain"),
+        [("hold", ["hold"]), ("locomote", ["hold", "locomote"]), ("follow", ["hold", "locomote", "follow_direction"])],
+    )
+    def test_retrain_from_must_name_a_stage_on_the_target_chain(
+        self, species_cfg, tmp_path, capsys, ref, expected, target, chain
+    ):
+        """List the valid stage IDs even when the target is shorter or longer than the default chain."""
         species_cfg.model_id = TYRANNOSAURUS_REX
         with pytest.raises(SystemExit) as excinfo:
-            self._run_curriculum(species_cfg, ["--trunk-from", str(tmp_path), "--retrain-from", ref])
+            self._run_curriculum(
+                species_cfg, ["--trunk-from", str(tmp_path), "--target", target, "--retrain-from", ref]
+            )
         assert excinfo.value.code == 2
         err = capsys.readouterr().err
-        assert expected in err and "['hold', 'locomote']" in err
+        assert expected in err and str(chain) in err
 
     def test_curriculum_forwards_target_as_a_label_an_id_or_a_legacy_number(self, species_cfg, tmp_path):
         """Decision D-A24: ``--target`` resolves like ``--stage`` (digits are a legacy number) and
@@ -253,14 +260,16 @@ class TestMainDispatch:
                 "fly",
                 "--target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'fly'; "
-                "recipe labels: ['hold', 'locomote'], deliverable ids: ['hold', 'locomote']",
+                "recipe labels: ['hold', 'locomote', 'follow'], "
+                "deliverable ids: ['hold', 'locomote', 'follow_direction']",
             ),
             (
                 VELOCIRAPTOR_MONGOLIENSIS,
                 "recover",
                 "--target 'recover' does not name a behavior of velociraptor_mongoliensis/anatomical: "
                 "velociraptor_mongoliensis/anatomical has no behavior 'recover'; "
-                "recipe labels: ['hold', 'locomote'], deliverable ids: ['hold', 'locomote']",
+                "recipe labels: ['hold', 'locomote', 'follow'], "
+                "deliverable ids: ['hold', 'locomote', 'follow_direction']",
             ),
         ],
         ids=[

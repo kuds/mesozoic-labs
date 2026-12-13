@@ -121,11 +121,11 @@ def test_the_hunt_is_named_only_as_what_older_runs_hold() -> None:
 
 
 @pytest.mark.parametrize("model_id", model_ids(), ids=str)
-def test_the_stage_level_names_the_walks_command_and_gate(model_id) -> None:
-    """Every model's locomote stage follows a live command (decision D-D62) and is judged by its gate kind and profile
-    (decision D-D61); the stage level names both as the stage config declares them."""
-    walk = load_stage_config(model_id, "locomote")
-    curriculum, env = walk["curriculum_kwargs"], walk["env_kwargs"]
+@pytest.mark.parametrize("stage", ["locomote", "follow_direction"])
+def test_the_stage_level_names_the_live_command_and_gate(model_id, stage) -> None:
+    """The stage level names each movement stage's command, gate kind and profile."""
+    config = load_stage_config(model_id, stage)
+    curriculum, env = config["curriculum_kwargs"], config["env_kwargs"]
     section = " ".join(_section("The stage level").split())
     assert f"`{curriculum['gate_kind']}` with the `{curriculum['profile']}` profile" in section, model_id
     assert f'`command_mode = "{env["command_mode"]}"`' in section, model_id

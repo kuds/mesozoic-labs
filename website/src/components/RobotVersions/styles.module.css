@@ -1,6 +1,7 @@
 .robots {
   margin: 1.75rem 0 3rem;
   color: var(--museum-ink);
+  overflow-wrap: anywhere;
 }
 
 .heading, .versions, .sources {
@@ -63,6 +64,11 @@
   background: var(--museum-green);
   color: var(--museum-paper);
   border-color: var(--museum-green);
+}
+
+.versions a[aria-current='true'] strong {
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
 
 .record {
@@ -150,7 +156,7 @@
 
 @media (max-width: 740px) {
   .record {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .record figure img {

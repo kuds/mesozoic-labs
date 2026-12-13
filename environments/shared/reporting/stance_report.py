@@ -53,6 +53,7 @@ from __future__ import annotations
 import logging
 import math
 import textwrap
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -122,6 +123,7 @@ from ..species_names import model_display_name
 from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
 from ..stance_diagnostics import derive_stance_info
+from .formatting import json_safe_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -1969,31 +1971,6 @@ def _fmt(value: Any, spec: str) -> str:
     return format(float(value), spec)
 
 
-def _json_safe(value: Any) -> Any:
-    """Replace non-finite floats with ``null``, recursively.
-
-    ``json.dumps`` writes bare ``NaN`` and ``Infinity`` tokens, which Python
-    reads back but RFC 8259 does not permit -- ``jq``, ``JSON.parse`` and Go's
-    ``encoding/json`` all reject them.  That bit exactly when it hurt most:
-    the gate's "unmeasurable" sentinel is ``+inf`` and the ungated shares are
-    ``NaN``, so it was the FAILING panel, the one worth inspecting, that
-    produced the unparseable file -- while the docstring below promises this
-    form exists so later tooling can read it without parsing prose.
-
-    ``null`` rather than a string, so a consumer's numeric parse fails loudly
-    instead of silently comparing ``"inf"``.  The human-readable text form
-    still prints ``inf``, and ``failures`` says which criterion was
-    unmeasurable.
-    """
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {key: _json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
-    return value
-
-
 def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) -> dict[str, Path]:
     """Write the report beside the stage's other artifacts.
 
@@ -2039,9 +2016,9 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     text_path = directory / f"{stem}.txt"
     json_path = directory / f"{stem}.json"
     atomic_write_text(text_path, render_stance_gate_report(report) + "\n")
-    # allow_nan=False turns any non-finite value _json_safe missed into a
+    # allow_nan=False turns any non-finite value json_safe_metrics missed into a
     # ValueError here rather than an unparseable artifact on Drive.
-    atomic_write_json(json_path, _json_safe(report), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(report), sort_keys=True, allow_nan=False)
     written = {"stance_gate_report_txt": text_path, "stance_gate_report_json": json_path}
     if probe:
         return written
@@ -2488,6 +2465,106 @@ def heading_zero_panel(report: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _hold_number(value: Any, spec: str = "g") -> str:
+    number = _finite_number(value)
+    return "n/a" if number is None else format(number, spec)
+
+
+def _heading_table(headings: list[dict[str, Any]], *, compact: bool = False) -> list[str]:
+    """One row per recorded heading, shared by the long report and the notebook."""
+    show_statue = not compact and any((heading.get("statue") or {}).get("reference") for heading in headings)
+    statue_columns = f" {'statue fh':>10} {'statue reward':>14}" if show_statue else ""
+    header = f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9}{statue_columns}  v2"
+    if compact:
+        header = f"  {'yaw (°)':>8} {'clean':>7} {'LCB95':>7} {'full run':>8} {'reward':>9}  result"
+    lines = [header]
+    for heading in headings:
+        cell = heading.get("result") or {}
+        row = (
+            f"  {_hold_number(heading.get('yaw_deg'), '+g'):>8} "
+            f"{_hold_number(cell.get('n_clean')):>3}/{_hold_number(cell.get('n_episodes')):<3} "
+            f"{_hold_number(cell.get('clean_lcb'), '.4f'):>7} {_hold_number(cell.get('full_horizon_fraction'), '.4f'):>8} "
+            f"{_hold_number((heading.get('metrics') or {}).get('reward_mean'), '.1f'):>9}"
+        )
+        if show_statue:
+            statue = (heading.get("statue") or {}).get("reference") or {}
+            statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
+            row += f" {statue_fh:>10} {_hold_number(statue.get('mean_reward'), '.1f'):>14}"
+        passed = cell.get("passed")
+        status = "PASS" if passed is True else "FAIL" if passed is False else "n/a"
+        lines.append(f"{row}  {status}")
+    return lines
+
+
+def render_hold_extremes(rows: list[dict[str, Any]], *, thresholds: Mapping[str, Any] | None = None) -> str:
+    """Worst post-settle measurements across policy episodes, with recorded limits when supplied."""
+    from .hold_requirements import format_hold_metric, hold_metric_label
+
+    lines = []
+    for key, metric, direction in EPISODE_CRITERIA:
+        if key not in {
+            "min_all_feet_support",
+            "min_foot_load_share",
+            "min_support_geom_coverage",
+            "max_window_displacement_m",
+        }:
+            continue
+        if thresholds is not None and key not in thresholds:
+            continue
+        values = _finite_values(rows, metric)
+        prefix, reduce, comparison = ("Lowest", min, "≥") if direction == "min" else ("Maximum", max, "≤")
+        label = f"{prefix} {hold_metric_label(key)}"
+        value = format_hold_metric(key, reduce(values)) if values else "n/a"
+        line = f"  {label:<28} {value:>10}"
+        limit = _finite_number((thresholds or {}).get(key))
+        if limit is not None:
+            line += f"   required {comparison} {format_hold_metric(key, limit)}"
+        if 0 < len(values) < len(rows):
+            line += f"   ({len(values)}/{len(rows)} measured)"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def render_hold_summary(report: Mapping[str, Any]) -> str:
+    """Summarize a saved heading report without scoring it or treating pooled turns as independent seeds."""
+    result = report.get("result") or {}
+    thresholds = report.get("thresholds") or {}
+    headings = report.get("headings") or []
+    cells = [heading.get("result") or {} for heading in headings]
+    grid = report.get("heading_grid_deg") or []
+    complete = grid and len(grid) == len(cells) and all(isinstance(cell.get("passed"), bool) for cell in cells)
+    passed = f"{sum(cell['passed'] for cell in cells)}/{len(grid)}" if complete else "n/a"
+    lines = [
+        f"Clean seeds at every heading  {_hold_number(result.get('n_clean_seeds'))}/{_hold_number(result.get('n_seeds'))}"
+        f"    Headings passed  {passed}",
+        f"One-sided 95% lower bound  {_hold_number(result.get('clean_seed_lcb'), '.4f')}"
+        f"    Required  ≥ {_hold_number(thresholds.get('min_clean_stance_lcb'), '.4f')}",
+    ]
+    if headings:
+        lines += _heading_table(headings, compact=True)
+    rows = [row for heading in headings for row in heading.get("episode_evidence") or ()]
+    if extremes := render_hold_extremes(rows, thresholds=thresholds):
+        lines += ["Worst post-settle measurements across headings", extremes]
+    counts: Counter[str] = Counter()
+    for cell in cells:
+        counts.update(
+            {key: n for key, n in (cell.get("criterion_failures") or {}).items() if isinstance(n, int) and n > 0}
+        )
+    if counts:
+        lines.append("Episode failures by criterion (an episode can fail multiple criteria)")
+        lines += textwrap.wrap(
+            ", ".join(f"{key} × {n}" for key, n in counts.most_common()),
+            width=100,
+            initial_indent="  ",
+            subsequent_indent="  ",
+        )
+    failures = report.get("failures") or []
+    lines += [f"  - {failure}" for failure in failures[:3]]
+    if len(failures) > 3:
+        lines.append(f"  {len(failures) - 3} more failures in {STANCE_HEADING_REPORT_TXT}")
+    return "\n".join(lines)
+
+
 def render_stance_heading_report(report: dict[str, Any]) -> str:
     """The text form of a heading certificate: the grouped bound, a row per heading, the seeds that failed, the 0 deg cell.
 
@@ -2527,25 +2604,7 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
             f"episodes clean, pooled         {pooled.get('n_clean'):4d} / {pooled.get('n_episodes')}   LCB95 "
             f"{_fmt(pooled.get('clean_lcb'), '.4f')}   (NOT the statistic: the turns of a seed are not independent)"
         )
-    show_statue = any((heading.get("statue") or {}).get("reference") for heading in headings)
-    statue_columns = f" {'statue fh':>10} {'statue reward':>14}" if show_statue else ""
-    lines += [
-        "",
-        "Full v2 decision at each heading",
-        f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9}{statue_columns}  v2",
-    ]
-    for heading in headings:
-        cell = heading.get("result") or {}
-        row = (
-            f"  {float(heading['yaw_deg']):>+8g} {cell.get('n_clean', 0):>3d}/{cell.get('n_episodes', 0):<3d} "
-            f"{_fmt(cell.get('clean_lcb'), '7.4f')} {_fmt(cell.get('full_horizon_fraction'), '8.4f')} "
-            f"{_fmt((heading.get('metrics') or {}).get('reward_mean'), '9.1f')}"
-        )
-        if show_statue:
-            statue = (heading.get("statue") or {}).get("reference") or {}
-            statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
-            row += f" {statue_fh:>10} {_fmt(statue.get('mean_reward'), '14.1f')}"
-        lines.append(f"{row}  {'PASS' if cell.get('passed') else 'FAIL'}")
+    lines += ["", "Full v2 decision at each heading", *_heading_table(headings)]
     failing = result.get("seed_failures") or []
     if failing:
         lines += ["", f"seeds not clean at every heading ({len(failing)}; first {min(len(failing), 10)} shown):"]
@@ -2589,7 +2648,7 @@ def write_stance_heading_report(stage_dir: "str | Path", report: dict[str, Any])
     text_path = directory / STANCE_HEADING_REPORT_TXT
     json_path = directory / STANCE_HEADING_REPORT_JSON
     atomic_write_text(text_path, render_stance_heading_report(report) + "\n")
-    atomic_write_json(json_path, _json_safe(report), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(report), sort_keys=True, allow_nan=False)
     csv_path = _write_stance_heading_panel_evidence(directory, report)
     return {
         "stance_heading_report_txt": text_path,
@@ -2678,7 +2737,7 @@ def write_action_filter_sweep(
     text_path = directory / "stance_gate_probe_filtered.txt"
     json_path = directory / "stance_gate_probe_filtered.json"
     atomic_write_text(text_path, "\n".join(lines) + "\n")
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"action_filter_sweep_txt": text_path, "action_filter_sweep_json": json_path}
 
 
@@ -3346,7 +3405,7 @@ def write_impulse_probe(
     text_path = directory / "stance_gate_probe_impulse.txt"
     json_path = directory / "stance_gate_probe_impulse.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"impulse_probe_txt": text_path, "impulse_probe_json": json_path}
 
 
@@ -3492,7 +3551,7 @@ def write_heading_probe(
     text_path = directory / "stance_heading_probe.txt"
     json_path = directory / HEADING_PROBE_JSON
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"heading_probe_txt": text_path, "heading_probe_json": json_path}
 
 
@@ -3907,7 +3966,7 @@ def write_constant_hold_ablation(
     text_path = directory / "stance_gate_probe_release.txt"
     json_path = directory / "stance_gate_probe_release.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_ablation_txt": text_path, "constant_hold_ablation_json": json_path}
 
 
@@ -3926,7 +3985,7 @@ def write_constant_hold_probe(
     text_path = directory / "stance_gate_probe_constant.txt"
     json_path = directory / "stance_gate_probe_constant.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_probe_txt": text_path, "constant_hold_probe_json": json_path}
 
 

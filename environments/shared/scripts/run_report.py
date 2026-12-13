@@ -113,8 +113,6 @@ from environments.shared.reporting import run_index
 from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
 from environments.shared.result_bundle.constants import ANCESTORS_DIRNAME
 
-#: The files the tool writes in a run's report folder; anything else there is carried into each rebuild.
-TOOL_FILES = (run_index.REPORT_FILENAME, run_index.INDEX_JSON_FILENAME)
 _NOTHING_WRITTEN = "Nothing has been written."
 _PASS_MODEL = "pass --model-dir LOG_BASE/<species>/<embodiment>"
 

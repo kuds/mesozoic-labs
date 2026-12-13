@@ -1,25 +1,19 @@
 """Standalone station keeping for the submerged swimmer, following the marine training plan §4.7."""
 
 from collections.abc import Callable
-from math import cos, pi, radians, sin
+from math import cos, radians, sin
 
 import gymnasium as gym
 import mujoco
 import numpy as np
 
-from environments.shared.heading_observation import projected_gravity, world_to_heading
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace, physics_fault
 from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
-from examples.nanaimoteuthis_haggarti.strokes import STROKE_PERIOD
+from examples.shared.swim_observation import DECISION_S, observation_space, stroke_phase, swim_observation
 
-DECISION_S = 0.1
 DEPTH_M = 0.5
 TILT_DEG = 15.0
 DRIFT_M = 5.0
-
-
-def _phase(step: int) -> float:
-    return 2 * pi * (step * DECISION_S) / STROKE_PERIOD
 
 
 def fin_targets(action, step: int) -> np.ndarray:
@@ -27,7 +21,7 @@ def fin_targets(action, step: int) -> np.ndarray:
     values = np.asarray(action, dtype=np.float64)
     if values.shape != (4,) or not np.isfinite(values).all() or np.any(np.abs(values) > 1):
         raise ValueError("Expected four finite fin amplitudes within [-1, 1]")
-    phase = _phase(step)
+    phase = stroke_phase(step)
     return 1.25 * values * [0.76, -0.67, 0.76, -0.67] * [sin(phase), cos(phase), sin(phase), cos(phase)]
 
 
@@ -80,7 +74,7 @@ class FinHoldEnv(gym.Env):
         self.data = mujoco.MjData(self.model)
         self.mantle = self.data.body("mantle")
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
-        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (124,), np.float32)
+        self.observation_space = observation_space(self.model)
         self.on_episode = on_episode
         self.motion: MotionTrace | None = None
         self._active = False
@@ -111,31 +105,10 @@ class FinHoldEnv(gym.Env):
         self.first_failure: str | None = None
         self.first_failure_s: float | None = None
         self.peak_vertical = self.peak_tilt = self.peak_drift = 0.0
-        self.last_obs = self._observation()
+        self.last_obs = swim_observation(self.data, self.origin, self.steps)
         self.last_info = self._measure()
         self._active = True
         return self.last_obs.copy(), self.last_info.copy()
-
-    def _observation(self):
-        data = self.data
-        rotation = self.mantle.xmat.reshape(3, 3)
-        heading = world_to_heading(rotation)
-        offset = heading @ (self.mantle.subtree_com - self.origin)
-        # The accelerometer at the mantle origin reports specific force in local axes.
-        acceleration = rotation @ data.sensor("mantle_accel").data + self.model.opt.gravity
-        phase = _phase(self.steps)
-        return np.concatenate(
-            (
-                data.qpos[7:],
-                data.qvel[6:],
-                projected_gravity(rotation),
-                data.sensor("mantle_gyro").data,
-                heading @ data.qvel[:3],
-                heading @ acceleration,
-                [sin(phase), cos(phase), offset[2], offset[0], offset[1]],
-                np.zeros(3),  # planar command, always zero in Hold
-            )
-        ).astype(np.float32)
 
     def _fail(self, reason, time_s, **details):
         if self.first_failure is None:
@@ -198,7 +171,7 @@ class FinHoldEnv(gym.Env):
         fault, time_s = self._advance()
         self.steps += 1
         if not fault:
-            obs = self._observation()
+            obs = swim_observation(self.data, self.origin, self.steps)
             if not np.isfinite(obs).all():
                 fault = "nonfinite_observation"
         if fault:

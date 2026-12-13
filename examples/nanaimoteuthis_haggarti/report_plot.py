@@ -8,9 +8,10 @@ import numpy as np
 
 from environments.shared.file_io import atomic_write_bytes
 
+from . import ACTION_NAMES
+
 _INK = "#163248"
 _COLORS = ("#05756d", "#b35122", "#384c94", "#8e4585", "#607d91", "#896900", "#33759f")
-_JOINTS = ("left_flap", "left_pitch", "right_flap", "right_pitch")
 
 
 def _panel(ax, title):
@@ -175,13 +176,13 @@ def plot_report(output: Path, episodes: list[dict], checkpoints: list[dict], lea
             grid[1, 1],
             "Physics steps at the torque limit",
             groups,
-            {f"{joint}_limit_fraction": joint.replace("_", " ").capitalize() for joint in _JOINTS},
+            {f"{joint}_limit_fraction": joint.replace("_", " ").capitalize() for joint in ACTION_NAMES},
         )
     _save(fig, output / "report.png")
 
 
 def plot_learning(
-    output: Path, learning: list[dict], *, title: str = "Hold", action_names: tuple[str, ...] = _JOINTS
+    output: Path, learning: list[dict], *, title: str = "Hold", action_names: tuple[str, ...] = ACTION_NAMES
 ) -> None:
     """Read reward columns from this task's update log, using its own action labels."""
     from matplotlib.figure import Figure

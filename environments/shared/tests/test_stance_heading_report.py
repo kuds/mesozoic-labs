@@ -426,3 +426,62 @@ def test_the_turn_text_distinguishes_elliptic_and_pyramidal_friction():
         assert "adult Triceratops" in explanation and "pyramidal friction cone" in explanation
         assert "diagonal headings" in explanation and "no world heading" in explanation
         assert "every plant" not in explanation and "reads its world heading" not in explanation
+
+
+def test_hold_summary_groups_clean_seeds_even_when_all_heading_panels_pass(tmp_path):
+    """Four different seeds fail at four different angles. Each panel passes at 39/40 or better."""
+    from .stance_heading_helpers import FALL, heading_report
+
+    defects = {(index, yaw): FALL for index, yaw in enumerate(HEADING_GRID_DEG[:4])}
+    report = heading_report(tmp_path, defects=defects, choose=False)
+    summary = stance_report.render_hold_summary(report)
+
+    assert "36/40" in summary and "236/240" not in summary
+    assert "0.7856" in summary and "≥ 0.8000" in summary
+    assert "6/6" in summary and summary.count("39/40") == 4
+    assert "horizon × 4" in summary and report["failures"][0] in summary
+    assert "mean pad/toe coverage" not in summary and "0 deg cell in detail" not in summary
+    assert summary.count("PASS") == 6 and "statue fh" not in summary
+
+
+def test_hold_summary_uses_only_policy_rows_and_recorded_limits(tmp_path):
+    from .stance_heading_helpers import HEADING_CURRICULUM, heading_report
+
+    defects = {(index, 45.0): {"min_foot_load_share": 0.12} for index in range(4)}
+    defects[5, 90.0] = {"window_displacement_m": 0.0345, "min_support_geom_coverage": 0.4321}
+    report = heading_report(
+        tmp_path, {**HEADING_CURRICULUM, "min_support_geom_coverage": 0.4}, defects=defects, choose=False
+    )
+    report["headings"][0]["statue"]["episode_evidence"][0].update(
+        min_support_geom_coverage=0.0, window_displacement_m=2.0
+    )
+    summary = " ".join(stance_report.render_hold_summary(report).split())
+
+    assert "Headings passed 5/6" in summary and "+45 36/40" in summary
+    assert "Lowest foot load share 12.00% required ≥ 30.00%" in summary
+    assert "Lowest mean pad/toe coverage 43.21% required ≥ 40.00%" in summary
+    assert "Maximum net drift 34.50 mm required ≤ 100.00 mm" in summary
+    assert "Lowest all-feet support 100.00% required ≥ 98.00%" in summary
+    assert "min_foot_load_share × 4" in summary and "FAIL" in summary
+
+
+def test_hold_summary_marks_missing_and_nonfinite_evidence_unavailable():
+    report = {
+        "heading_grid_deg": list(HEADING_GRID_DEG),
+        "result": {"clean_seed_lcb": None},
+        "thresholds": {"min_foot_load_share": 0.30, "max_window_displacement_m": 0.10},
+        "headings": [
+            {
+                "yaw_deg": 0,
+                "result": None,
+                "metrics": {"reward_mean": math.nan},
+                "episode_evidence": [{"window_displacement_m": 0.01}, {"min_foot_load_share": math.inf}],
+            }
+        ],
+    }
+    summary = " ".join(stance_report.render_hold_summary(report).split())
+
+    assert "nan" not in summary.lower() and "inf" not in summary.lower()
+    assert "Headings passed n/a" in summary and "FAIL" not in summary
+    assert "Lowest foot load share n/a" in summary
+    assert "Maximum net drift 10.00 mm required ≤ 100.00 mm (1/2 measured)" in summary

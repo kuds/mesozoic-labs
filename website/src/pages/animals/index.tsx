@@ -39,7 +39,7 @@ export default function Animals(): React.JSX.Element {
         <header className={styles.intro}>
           <h1>Animals</h1>
           <div className={styles.introTools}>
-            <p>Drag, swipe or use the left and right arrow keys to turn a preview. Open an animal and select <strong>Explore in 3D</strong> to zoom in or compare its size with a person.</p>
+            <p>Turn a preview with the arrow buttons, left and right arrow keys, or by dragging. Open an animal and select <strong>Explore in 3D</strong> to zoom in or compare its size with a person.</p>
             <RotationButton motion={motion} plural />
           </div>
         </header>
@@ -61,11 +61,14 @@ export default function Animals(): React.JSX.Element {
             </select>
           </label>
         </div>
-        <ul className={styles.catalog}>
+        <p className="sr-only" role="status">
+          {animals.length} {habitat === 'all' ? '' : habitat + ' '}animals, sorted by name {sort === 'az' ? 'A to Z' : 'Z to A'}.
+        </p>
+        <ul className={styles.catalog} role="list">
           {animals.map(animal => (
             <li key={animal.slug}>
               <article>
-                <Turntable image={animal.image} alt="" className={styles.specimen} motion={motion}
+                <Turntable name={animal.name} image={animal.image} alt="" className={styles.specimen} motion={motion}
                   catalogLink={{to: `/animals/${animal.slug}`, className: styles.entry}}>
                   <div className={styles.label}>
                     <h2>{animal.name}</h2>

@@ -15,8 +15,8 @@ together. The notebook checks the selected combination before training.
 
 | Model | Behaviors | Algorithm |
 | --- | --- | --- |
-| `tyrannosaurus_rex` and either `compsognathus_longipes` model | `hold`, `locomote`, `recover` | PPO or SAC |
-| Other [registered models](SPECIES_CATALOG.md) | `hold`, `locomote` | PPO or SAC |
+| `tyrannosaurus_rex` and either `compsognathus_longipes` model | `hold`, `locomote`, `follow_direction`, `recover` | PPO or SAC. T. rex recovery uses PPO. |
+| Other [registered models](SPECIES_CATALOG.md) | `hold`, `locomote`, `follow_direction` | PPO or SAC |
 | `nanaimoteuthis_haggarti` and `keuppia_levante` | `hold`, `locomote`, `recover`, `follow_direction` | PPO |
 
 ## Run all or work section by section
@@ -176,7 +176,17 @@ a collision.
 For registered models, the stage budgets and gates come from the files named in
 `configs/<species>/<embodiment>/stages.toml`. The trainer checks archive loading
 and measures the zero-action baseline. This baseline checks only 0° for a hold
-whose certification requires six headings.
+whose certification requires six headings. Review the stage requirements,
+foot loads, contact and drift. The trainer ranks checkpoints on one set of
+reset seeds and certifies the chosen checkpoint on a separate set. A seed
+counts as clean only when it passes every required heading.
+
+Section 6 shows the recorded hold result and available robot drive warnings.
+These warnings are advisory. For details, see `gate_verdict.json` and
+`stance_heading_report.json`. Preserve previous verdicts and completed bundles.
+An older single-heading hold needs fresh checkpoint selection and six-heading
+certification with matching normalization statistics. Resuming an interrupted
+budget or backfilling a verdict cannot supply missing trials.
 
 Train `hold` first. After it certifies, select `locomote` or an available
 `recover` in a fresh session. The trainer automatically looks for a compatible
@@ -203,6 +213,14 @@ forward cruises at 0.5–1 times the model's cruise speed with about 15% station
 episodes. The initial heading is within 15° of the spawn heading. Cruise commands
 ramp from a quarter of their range over two million steps. The
 `command_tracking/v1` gate evaluates both cruising and stopping.
+
+For changing headings, train `follow_direction` (recipe `follow`) in a new
+run after `locomote` certifies. Keep `TRUNK_FROM = "auto"` or pin the
+locomote run. The plan includes hold → locomote → follow_direction. On
+flat ground, speed and heading commands change every 5–7 seconds and include
+stops, restarts and turns of up to 30°. The follow profile of
+`command_tracking/v1` scores tracking and settling after a change.
+Its thresholds are provisional.
 
 ### Resume an interrupted PPO stage
 
@@ -320,6 +338,11 @@ To continue from a trusted policy, choose `MODE = "resume"`, set `CHECKPOINT`
 to its absolute path and enter a positive number of additional decisions.
 Leave `RESUME_STAGE` blank in section 5. The trainer writes a fresh run
 directory and preserves the source checkpoint.
+
+For 3D swimming, choose `follow_direction`. The target has both bearing and
+elevation. Each 40-second episode requests one direction at half to full
+cruise speed. Resume this task with a 3D checkpoint. Earlier planar steering
+checkpoints have incompatible commands.
 
 ```python
 ADVANCED = {

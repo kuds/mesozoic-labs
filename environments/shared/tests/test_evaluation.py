@@ -1326,12 +1326,13 @@ class TestDetectStageFromPath:
         # Species-free, an NN_<word> directory cannot claim a stage (D-A12).
         assert detect_stage_from_path(path) == 1
 
-    def test_species_filter_rejects_an_undeclared_id(self, tmp_path, monkeypatch):
+    def test_species_filter_accepts_follow_and_rejects_an_undeclared_id(self):
         from environments.shared.evaluation import detect_stage_from_path
 
-        self._declare_pilot_model(tmp_path, monkeypatch)
-        path = "/runs/x/05_follow_direction/models/best_model.zip"
-        assert detect_stage_from_path(path, model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
+        path = "/runs/x/03_follow_direction/models/best_model.zip"
+        assert detect_stage_from_path(path, model_id=VELOCIRAPTOR_MONGOLIENSIS) == "follow_direction"
+        unknown = "/runs/x/05_sprint/models/best_model.zip"
+        assert detect_stage_from_path(unknown, model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
         # A reserved id the species does not declare is filtered the same way.
         assert (
             detect_stage_from_path("/runs/x/02_recover/models/best_model.zip", model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1

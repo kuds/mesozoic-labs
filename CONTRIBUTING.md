@@ -41,11 +41,11 @@ registered model. Its identifiers follow the rule in
 git clone https://github.com/kuds/mesozoic-labs.git
 cd mesozoic-labs
 
-python -m venv venv
-source venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 
 # Install with all development dependencies
-pip install -e ".[all]"
+python -m pip install -c constraints.txt -e ".[all]"
 
 # Install pre-commit hooks
 pre-commit install
@@ -53,50 +53,35 @@ pre-commit install
 
 ## Code Style
 
-We use **Ruff** for linting and formatting (configured in `pyproject.toml`):
+Run the same checks as CI from the repository root. Ruff lints notebook
+cells and leaves their JSON formatting to Jupyter. Both Ruff and mypy
+check the Python helpers in `notebooks/`.
 
 ```bash
-# Check for issues
-ruff check environments/ notebooks/colab_install.py
-
-# Auto-fix issues
-ruff check --fix environments/
-
-# Format code
-ruff format environments/
+ruff check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
+ruff format --check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
+mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
-We use **mypy** for static type checking:
+Use `ruff check --fix` or `ruff format` on the files you changed to apply fixes.
+
+CI runs mypy with and without Stable-Baselines3. To reproduce the training
+job's type checks, create a fresh Python 3.12 environment and install the
+CPU build of PyTorch before the development dependencies.
 
 ```bash
-mypy environments/ notebooks/colab_install.py
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
+python -m pip install -c constraints.txt -e ".[all]"
+mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
-CI runs mypy twice: in the lint job, without Stable-Baselines3 or torch, and
-in the SB3 job, with both installed (`stable-baselines3==2.9.0` from
-`constraints.txt` and the CPU `torch==2.13.0` wheel, on Python 3.12), where it
-must report no errors. The SB3 job is the authority. The `.[all]` install above
-only approximates it: without `-c constraints.txt` it leaves SB3 unpinned, it
-leaves torch unpinned, and on Python 3.11 it resolves an older numpy; each can
-change what mypy reports. To reproduce the SB3
-job's check, use Python 3.12 and a fresh environment:
-
-```bash
-pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
-pip install -e ".[train,test,viz]" "mypy==2.3.1" -c constraints.txt
-mypy environments/ --ignore-missing-imports
-```
-
-Pre-commit hooks run both automatically on `git commit`. The `dev` extra, the
-hooks and CI pin one ruff version and one mypy version
-(`environments/shared/tests/test_ci_tool_pins.py` keeps them in agreement),
-and the ruff hooks cover `environments/`, as CI's ruff does. No hook touches
-the digest data files (the plant MJCF sources and meshes, the recipe TOMLs, the
-plant manifests, `plant_versions.toml` and the recovery calibrations): a
-whitespace fix there would move a digest. Every Python module stays under the
-hooks: no digest hashes a Python file's bytes, and the policy-interface digests
-hash the tokens of named functions only (not comments, docstrings or blank
-lines), which CI's pinned ruff keeps from changing.
+The `dev` extra, pre-commit hooks and CI use the same Ruff and mypy versions.
+Keep the mypy hook's Gymnasium version in sync with `constraints.txt`. Several
+shared packages also check untyped function bodies and unused type ignores.
+Expand the mypy override in `pyproject.toml` as each package passes both jobs.
+[`test_ci_tool_pins.py`](environments/shared/tests/test_ci_tool_pins.py) checks that they agree.
+The hooks exclude model assets, behavior recipes, plant manifests, `plant_versions.toml`
+and recovery calibrations because even whitespace edits can change their digests.
 
 ## Running Tests
 
@@ -111,6 +96,27 @@ pytest environments/velociraptor_mongoliensis/tests/ -v
 pytest --cov=environments --cov-report=term-missing
 ```
 
+### CI checks
+
+Python CI runs the shared and species suites on Python 3.11, 3.12 and 3.13.
+The two Stable-Baselines3 jobs run in parallel. The curriculum job handles
+the curriculum, critic phase and resume continuation modules. The other job
+handles the remaining integration tests and training smoke tests. Keep each
+module in one job so expensive fixtures run once. Adding the `full-ci` label
+to a PR expands the training cases and adds the full heading comparison.
+Nightly and manual runs use the same expanded selection.
+
+The package check builds a wheel from the source distribution, installs it in
+a clean environment and runs every model outside the checkout. Keep tests and
+their checkout-only fixtures out of the wheel. Training from a wheel writes to
+`logs/` under the current directory. Source installs keep the checkout's
+`logs/` default. Use `--output-dir` to choose a different location.
+
+Site PRs run [keyboard and accessibility checks](website/ACCESSIBILITY.md)
+on desktop and narrow screens. The nightly site run also scans every built page.
+
+### Generated data and coverage
+
 After changing a model, a stage config, a manifest entry, a notebook path, a
 video or a result summary, regenerate the generated public data (the root
 README's species and notebook tables, `docs/SPECIES_CATALOG.md` and
@@ -122,7 +128,9 @@ python -m environments.shared.species_catalog --check
 ```
 
 All tests must pass before submitting a PR. We target 70%+ code coverage;
-CI's `coverage` job gates the union of every test job at `fail_under = 70`.
+CI's `coverage` job requires all six matrix results and the individual SB3
+results before it combines them and applies `fail_under = 70`. Update the
+expected file list when adding a coverage producer.
 Coverage counts all of `environments/` except tests and the hand-run or
 one-off files that `[tool.coverage.run] omit` in `pyproject.toml` names one
 by one, each with its reason, so a new script or harness counts unless you

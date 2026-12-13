@@ -194,13 +194,10 @@ class TestLoadAllStages:
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_returns_every_manifest_stage(self, model_id):
         stages = load_all_stages(model_id)
-        # The legacy numbers are present for every species; a species whose
-        # manifest declares semantic-only stages (trex: recover) carries
-        # them under their IDs without moving the integers. Legacy 3, the
-        # hunt, left every manifest with decision D-D59.
-        assert {1, 2} <= set(stages.keys())
+        # Follow and recovery use semantic IDs. Legacy 3 was the retired hunt.
+        assert {1, 2, "follow_direction"} <= set(stages)
         assert 3 not in stages
-        extra = set(stages.keys()) - {1, 2}
+        extra = set(stages) - {1, 2, "follow_direction"}
         assert extra == ({"recover"} if model_id == TYRANNOSAURUS_REX else set())
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")

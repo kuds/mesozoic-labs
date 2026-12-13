@@ -25,7 +25,7 @@ into `REPORT_DIR`. Select **Run all**.
 
 For the same experiment from the repository root, install the training extra and
 start in a fresh output directory. This example trains one PPO update and screens
-the resulting policy on a left and a right turn.
+the resulting policy on a right turn while ascending and a left turn while descending.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[train]"
@@ -36,21 +36,27 @@ python -m examples.shared.train_marine keuppia_levante \
     --output /tmp/keuppia-turns
 ```
 
-Substitute `nanaimoteuthis_haggarti` for the fin swimmer. Supply a trusted
-`--checkpoint` and set `--timesteps 0` to evaluate the same behavior without
-training. For additional training, supply a positive number of new decisions.
-A Hold checkpoint can initialize another behavior of the same animal. Training
-uses 4 ms physics steps. Every screen reloads a checkpoint and compares its
-deterministic actions with neutral controls on matched starts at 4 ms and 1 ms.
+Substitute `nanaimoteuthis_haggarti` for the fin swimmer. To test both ascent
+and descent on each turn direction, use `--eval-seeds 9001 8006 1 2`. Seed 1
+adds a right dive and seed 2 a left climb.
+
+Supply a trusted `--checkpoint` and set `--timesteps 0` to evaluate the same
+behavior without training. For additional training, supply a positive number
+of new decisions.
+A Hold checkpoint can initialize another behavior of the same animal. Older
+horizontal-only `follow_direction` checkpoints used a different command layout.
+Start a new 3D run from Hold or from scratch. Training uses 4 ms physics steps.
+Every screen reloads a checkpoint and compares its deterministic actions with
+neutral controls on matched starts at 4 ms and 1 ms.
 The observations and subsequent policy actions depend on each integration.
 
 ## What counts as success
 
-Limits apply to the whole animal's center of mass relative to its initial position
-and the mantle's up axis relative to vertical. The shorter animal has smaller
-station limits. These are provisional engineering targets.
+Limits apply to the whole animal's center of mass and the tilt of the mantle.
+The vertical reference is the initial height, except during a commanded climb
+or dive. These are provisional engineering targets.
 
-| Species | Depth change | Horizontal drift at station | Tilt | Moving command |
+| Species | Vertical error | Horizontal drift at station | Tilt | Moving command |
 | --- | ---: | ---: | ---: | ---: |
 | *Nanaimoteuthis* | ±0.5 m | 5 m | 15° | 0.135–0.27 m/s |
 | *Keuppia* | ±0.05 m | 0.2 m | 15° | 0.02–0.04 m/s |
@@ -60,9 +66,13 @@ station limits. These are provisional engineering targets.
 - **`locomote`** swims for 40 s. The bearing starts within ±0.10 rad of the
   initial heading. About 15% of starts request zero speed instead. Those must
   meet the station limits for the full 40 s. Use seed 4 to include a hover.
-- **`follow_direction`** swims for 40 s on a bearing 5–12° left or right of
-  the initial heading. The target stays fixed in the world as the animal turns.
-  Seed 9001 requests a right turn and seed 8006 a left turn.
+- **`follow_direction`** swims for 40 s along a fixed 3D direction. A start
+  draws a bearing 5–12° left or right and an independent elevation 5–12° up
+  or down. Seed 9001 requests a right turn and ascent. Seed 8006 requests a
+  left turn and descent. At speed `v` and elevation `a`, the target horizontal
+  speed is `v cos(a)` and the target vertical speed is `v sin(a)`. The depth
+  limit applies to the difference from the requested height change
+  `t × v sin(a)` at time `t`.
 - **`recover`** keeps station for 40 s with a vertical push on the mantle
   from 2 to 3 s. The seeded upward or downward force equals body mass times
   0.18 m/s² for the fin swimmer or 0.018 m/s² for *Keuppia*. The station limits
@@ -72,35 +82,46 @@ station limits. These are provisional engineering targets.
 Moving trials must keep depth and tilt within limits throughout. At each decision
 from second 10 onward the heading must be within 3° of the command, speed along
 the requested bearing within 20% of target speed and lateral speed within 20% of
-target speed in either direction. Speeds come from center-of-mass displacements
-over the trailing two seconds. The heading error is target minus actual bearing,
+target speed in either direction. For 3D commands, the speed along the
+direction includes the vertical component. The absolute error in vertical
+speed must also stay within 5% of the requested total speed. Speeds come from
+center-of-mass displacements over the trailing two seconds.
+The heading error is target minus actual bearing,
 positive to the left. On a zero command the heading error is masked.
 
-Each decision lasts 0.1 s. A tilt above 60°, a vertical displacement beyond four
+Each decision lasts 0.1 s. A tilt above 60°, a vertical error beyond four
 times the depth limit or a physics failure always stops the episode early. A
 smaller miss leaves time to practice corrections. A good return can accompany a
 failed screen.
 
 ## Commands and measurements
 
-The last three policy inputs are the shared direction controller's normalized
-forward speed, lateral speed and yaw rate. A turn uses a yaw-rate command capped
-at 0.03 rad/s. Both animals can steer towards a requested bearing while swimming
-forward. The preceding inputs contain joint state, gravity, angular velocity,
-linear velocity and acceleration, phase and displacement from the start.
+For 3D direction following, the final three policy inputs are normalized
+horizontal forward speed, vertical speed divided by cruise speed and normalized
+yaw rate. Positive vertical speed means upward. The vertical position observation
+measures error relative to the moving target height. Other behaviors keep the
+shared direction controller's forward speed, lateral speed and yaw rate inputs.
+A turn uses a yaw-rate command capped at 0.03 rad/s. The preceding inputs
+contain joint state, gravity, angular velocity, linear velocity and acceleration,
+phase and position offsets.
 The four outputs control independent fin amplitudes for *Nanaimoteuthis* and a
 bounded three-axis jet plus differential tendon pull for *Keuppia*.
 
 For a repeatable simulator probe, pin a moving task's speed and relative bearing
 at reset. A positive speed up to the species maximum and a bearing within ±15°
-are accepted. In `locomote`, passing only a speed of zero requests a hover.
+are accepted. For `follow_direction`, set `target_elevation_deg` within ±15°
+to pin the climb or dive angle. Use 0 for a level swim. In `locomote`, passing
+only a speed of zero requests a hover.
 
 ```python
 from examples.shared.swimming import SwimmingEnv
 
 with SwimmingEnv("keuppia_levante", "follow_direction") as env:
-    obs, info = env.reset(seed=42, options={"target_speed_m_s": 0.03, "target_heading_deg": -6})
-    print(info["heading_error_deg"], obs[-3:])
+    obs, info = env.reset(
+        seed=42,
+        options={"target_speed_m_s": 0.03, "target_heading_deg": -6, "target_elevation_deg": 8},
+    )
+    print(info["heading_error_deg"], info["target_vertical_speed_m_s"], obs[-3:])
 ```
 
 Start with `reports/summary.md` and `reports/report.png`. Compare `reports/pairs.csv`
@@ -109,9 +130,19 @@ and physics faults. Use `evaluation/policy-<seed>.png` for the motion, and
 `reports/learning.png` for PPO updates when present. The fin Hold screen also has
 [fin and stroke diagnostics](../nanaimoteuthis_haggarti/README.md#swimmer-reports).
 
+On 3D runs, the motion chart compares each swimmer's horizontal and vertical
+speeds and X, Y and Z displacements with dotted targets. The episode table
+includes the mean absolute error in each speed component and the mean magnitude
+of the 3D velocity error during scoring. A blank error means the trial ended
+before scoring began. During training, `learning.csv` records those velocity
+errors and the count of completed, scored decisions per rollout. `progress.json`
+shows the latest update. `reports/latest_samples.csv` includes each target and
+measurement at every completed decision. The report can still display a
+historical horizontal-only screen separately from a 3D run.
+
 With `--record-forces`, water forces average the fluid and acceleration reaction
 on the whole swimmer over each completed decision. Forward is along the requested
-bearing or the initial heading at station. Buoyancy, weight and any recovery push
-are separate. Positive actuator work sums positive force times actuator velocity
+direction, including its elevation, or the initial heading at station. Buoyancy,
+weight and any recovery push are separate. Positive actuator work sums positive force times actuator velocity
 times timestep per actuator. This measures mechanical work on the animal and
 excludes jet pumping losses and the energy carried off by the water.

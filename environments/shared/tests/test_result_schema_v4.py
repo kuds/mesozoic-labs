@@ -56,35 +56,36 @@ def _entries(model_id: ModelId, *ids: str) -> list[tuple[str, Any]]:
 
 
 def test_certified_requires_the_whole_chain() -> None:
-    # The Tyrannosaurus rex: hold -> recover, hold -> locomote; every node a deliverable.
+    # Tyrannosaurus rex has two branches, hold -> recover and hold -> locomote -> follow_direction.
     entries = _entries(TYRANNOSAURUS_REX)
     certified = certified_deliverables(
         entries,
-        {"1": True, "recover": False, "2": True},
+        {"1": True, "recover": False, "2": True, "follow_direction": True},
         None,
         model_id=TYRANNOSAURUS_REX,
     )
-    assert certified == {"1": True, "recover": False, "2": True}
+    assert certified == {"1": True, "recover": False, "2": True, "follow_direction": True}
     # A failed root certifies nothing below it, whatever the children's own verdicts.
     certified = certified_deliverables(
         entries,
-        {"1": False, "recover": True, "2": True},
+        {"1": False, "recover": True, "2": True, "follow_direction": True},
         None,
         model_id=TYRANNOSAURUS_REX,
     )
-    assert certified == {"1": False, "recover": False, "2": False}
+    assert certified == {"1": False, "recover": False, "2": False, "follow_direction": False}
     # Records carrying the verdict (a summary's stage rows) read the same as bools.
     certified = certified_deliverables(
         entries,
         {
             "1": {"stage_passed": True},
             "recover": {"stage_passed": False},
-            "2": {"stage_passed": True},
+            "2": {"stage_passed": False},
+            "follow_direction": {"stage_passed": True},
         },
         None,
         model_id=TYRANNOSAURUS_REX,
     )
-    assert certified == {"1": True, "recover": False, "2": True}
+    assert certified == {"1": True, "recover": False, "2": False, "follow_direction": False}
 
 
 def test_an_absent_ancestor_never_reads_as_passed() -> None:
@@ -106,7 +107,7 @@ def test_ancestor_records_complete_a_chain() -> None:
     with pytest.raises(ResultSchemaError, match="both as a trained stage and as a reused ancestor"):
         certified_deliverables(
             _entries(VELOCIRAPTOR_MONGOLIENSIS),
-            {"1": True, "2": True},
+            {"1": True, "2": True, "follow_direction": True},
             {"1": True},
             model_id=VELOCIRAPTOR_MONGOLIENSIS,
         )

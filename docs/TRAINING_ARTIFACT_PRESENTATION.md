@@ -40,6 +40,35 @@ Before that decision, `stand` ran both stages there. The hold recipe
 was called `stand` until D-D38 and `stance` until D-D82. Both retired
 labels now produce an error directing the user to `hold`.
 
+## Reading the hold results in the SB3 notebook
+
+The [training notebook](../notebooks/sb3_training.ipynb) shows the following
+checks for land models. Use section 3 to see the thresholds and seed counts
+for the configuration you loaded.
+
+| Section | What to look for |
+|---|---|
+| 3. Configuration | Candidate selection compares distinct checkpoints on resets 2042–2081. Certification evaluates the selected pair on resets 3042–3081. |
+| 4. Zero-action preflight | This checks the home controls at 0°. Mean foot loads and worst support, coverage and drift describe completed episodes after settling. If no episode finishes, the measurements are unavailable. A model may need active control to stand. |
+| 6. Training | Read the recorded verdict, the number of clean seeds across all headings and the one-sided 95% lower confidence bound. The heading table and failure counts help locate the problem. One episode can fail multiple criteria. |
+| 8. Diagnostic evaluation | These 30 extra episodes describe the certified checkpoint. They leave its verdict unchanged. |
+
+For example, if four distinct seeds each fail at one heading, only 36 of
+40 seeds are clean across the grid. The lower confidence bound is 0.7856,
+below the current 0.80 requirement, even if every individual heading passes.
+The 240 trials share reset seeds, so the certificate counts each seed once.
+
+Section 6 also shows the latest available [robot drive loads](#robot-drive-loads)
+from `progress.json`. Evaluation and training rollout measurements can come
+from different steps. Warnings are advisory. A missing measurement gives no
+information about saturation.
+
+To reuse a hold, keep the selected checkpoint, matching VecNormalize file,
+gate verdict and individual heading trials together. Backfill can only use
+evidence already recorded under the applicable gate. A completed bundle
+remains immutable. For a new training attempt, choose a fresh explicit
+`RUN_ID`.
+
 ## Shared replay layout
 
 Hold and recover stages use the same replay outputs for every model.
@@ -1941,7 +1970,7 @@ could have used a prior reset's limits. Historical files stay as recorded.
    warnings limited to one per kind per 10,000 timesteps.
 2. In the stage directory join `eval_robot_health.csv` to `eval_episodes.csv`
    by `timesteps` and zero-based `episode`. The robot file has one row per
-   drive and episode, schema `mesozoic.robot-health/v1`. Check the panel
+   drive and episode, schema `mesozoic.robot-health/v3`. Check the panel
    seed, worker index, within-worker episode ordinal, model revision,
    effective and nominal caps, desired speed and heading. Replay the same
    panel sequence from its seed, including earlier resets. An evaluation
@@ -1977,6 +2006,152 @@ certification. A behavior run writes separate
 the episode, terrain and command event at peak and first hit. Foot loads
 there are control-step minima, so they need not coincide with the peak
 physics interval.
+
+### Read the load and margin reports
+
+Start with `robot_health.evaluation.loads` in `progress.json` or the
+**Drive and part margins** table in training history. Each column identifies
+the component and episode that produced its own extreme. A peak torque,
+smallest headroom and longest time near a limit can all occur on different
+drives. Estimated part peaks have separate columns for force and moment.
+The JSON counts rows with verified demand, measured stop torque, estimated
+part loads and applicable part ratings. Inspect coverage before drawing
+conclusions. Unknown fields are null in JSON or empty in CSV.
+
+The robot ledgers share `timesteps`, `episode`, model identity, physics
+revision, stage and command metadata. The trainer flushes them atomically
+at checkpoints and on exit. A resume can mix earlier v1 or v2 drive rows
+with v3 rows. The new measurements remain blank for the older rows.
+
+| Stage file | What to inspect |
+| --- | --- |
+| `eval_robot_health.csv` | One row per actuator. Compare policy and target clipping, demand, delivered load and component references. |
+| `robot_rating_profile.json` | Versioned `mesozoic.drive-ratings/v1` mapping from drive to joint, component, evidence, voltage, mounting, ambient, gearing, efficiency and supported load cases. |
+| `eval_robot_joints.csv` | One row per hinge, including passive ankles. Inspect signed travel, spring and damping loads, and joint-limit reactions. |
+| `eval_robot_power.csv` | One row per evaluation episode with calibration coverage, missing-data reason and supported bus estimates. |
+| `robot_calibration.json` | Optional archive of validated profiles indexed by the input hash, including evidence, ranges and held-out errors. |
+| `eval_robot_parts.csv` | One row per mapped Triceratops foreleg load path. See [geometry, assumptions and cycle counts](reviews/ROBOT_PART_LOADS.md). Compsognathus has no part mapping. |
+
+**Follow the signal through the controller.** The deterministic Gaussian
+policy's `policy_clipped_fraction` measures how often SB3 clipped its raw
+mean, when the prediction can be checked against the action sent. This is
+unknown for SAC. At the environment input, `action_clipped_fraction` counts
+values outside the normalized box and `action_bound_fraction` includes
+values exactly on the boundary. Internal guide clipping is unobserved.
+After filtering and `delay_steps` physics intervals, `target_clipped_fraction`
+counts the substeps when MuJoCo clamps the applied control. The servo's
+unconstrained demand uses its live gain and bias, actuator length and
+velocity from that same substep. The report requires the force-limited
+reconstruction to match MuJoCo's delivered torque throughout the episode.
+Check `demand_coverage`, `law_max_error_nm` and the synchronized
+`demand_peak_*` fields.
+
+**Separate saturation from rating comparisons.** Negative
+`simulation_headroom` means demand exceeded the episode's active cap in
+the requested direction. `demand_clipped_ms` measures actual clipping.
+For example, on Triceratops physics revision 2, fixed guide seed 3042,
+the front-left pitch drive spent 17 ms at or above 99% during 20 s. Its
+peak demand was 19.794 N·m against a 19.416 N·m cap. Clipping lasted 1 ms.
+
+* `rolling_1s_rms_nm` and `rolling_5s_rms_nm` are maxima over complete,
+  overlapping windows of delivered torque. A window never crosses a reset.
+  `torque_squared_n2m2s` integrates torque squared in N²·m²·s. A stationary
+  loaded hold can accumulate exposure while signed mechanical work
+  (`work_j`) is zero. These metrics also reach rollout workers and behavior
+  reports. Worker summaries keep separate maxima in `loads`.
+* Headroom is `1 − load / allowable` in the same frame. Negative values
+  remain visible. The Triceratops [design review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)
+  supplies a **provisional** 48 V, 27 °C, conductive-mount scenario.
+  The continuous references are 7.5 N·m at X4 output and a 12 N·m stand-in
+  at X6-60 output, with a 0.90 factor on flexion. Compare full-episode
+  and 1 s and 5 s RMS using `continuous_headroom`, `rolling_1s_headroom`
+  and `rolling_5s_headroom`. These screens assume a constant continuous
+  reference. The separate X4 `motoring_headroom` uses the provisional
+  torque-speed curve, excludes braking and flags out-of-range speed.
+  Neck and tail servo saturation is unmodeled.
+* The [Compsognathus design](reviews/COMPSOGNATHUS_ROBOT_DESIGN.md) supplies
+  reference ratings at 12 V for a regulated 11.5 V system. Continuous margins
+  remain unknown. Neither robot has a verified peak-duration envelope, so
+  `peak_headroom` remains unknown. The foreleg model has no verified
+  structural allowables. A motor cap cannot establish a bearing or bracket
+  rating. No temperature, fatigue life or safety verdict is inferred.
+
+**Inspect stops and compliance.** Negative `min_travel_deg` measures travel
+past a simulated soft stop. `peak_stop_nm`, `stop_impulse_nms` and
+`stop_dwell_ms` measure absolute joint-limit reactions. `stop_strikes`
+counts new contacts, including a switch to the opposite end. A sustained
+contact crossing the settling boundary counts as one strike. Compare
+`peak_spring_deflection_deg`, `peak_spring_nm` and `peak_damping_nm` across
+startup and settled windows. On the drive row, `tracking_peak_error_rad`
+uses the delayed target. Compare the foot load and slip at that instant
+with `home_preload_rad`, the keyframe target offset. Rigid link flex remains
+unknown. Tracking error alone cannot establish compliance.
+
+The trainer warns on negative 1 s or 5 s RMS headroom, a negative part
+margin, travel beyond a soft stop, or a load outside the provisional
+motoring curve. It reports the first affected panel
+per component and metric and every tenth consecutive panel. A later
+first occurrence on a different component is reported even if another
+component remains worse. These advisories use the same evaluation step as
+the TensorBoard scalars.
+
+### Continuous robot replay
+
+Run from the repository root. This example runs the fixed guide once,
+then repeats the same seed with one change per trial.
+
+```bash
+python -m environments.shared.scripts.robot_load_replay \
+  --species triceratops_horridus --embodiment robot --stage locomote \
+  --controller guide --seed 3042 --duration-s 60 \
+  --stiffness-scale 0.8 --backlash-deg 1 --payload-kg 0.5 --delay-ms 20 \
+  --out-dir scratch/robot-loads
+```
+
+Use `--controller zero` for zero actions or `--controller checkpoint` with
+`--model` and its matching `--vecnorm` to replay a trusted policy. The
+controller and normalization stay frozen. The guide requires Triceratops
+Locomote. Stiffness scaling requires modeled ankle springs. The backlash
+scenario adds a reversal gap to servo targets and cannot model tooth impacts.
+
+`robot_load_replay.json` (`mesozoic.robot-load-replay/v2`) records the seed,
+controller, source task and plant, rating profile, scenario settings, drive,
+joint and part measurements, elapsed time and reason for stopping. Each
+trial has a single reset and ends at a fall or the time limit. Compare
+`stage_prefix_torque_sha256` at equal prefix lengths to check the standard
+horizon. Paired drive differences require equal elapsed times. Output must
+be outside the run directory. A 60 s trial does not establish thermal
+equilibrium.
+
+### Robot current and temperature
+
+Use the [bench evidence and input contract](reviews/ROBOT_BENCH.md) to
+interpret these two independent sections of the scheduled evaluation or
+continuous replay. Rollout summaries between evaluations retain mechanical
+load proxies only.
+
+- The Triceratops **provisional vendor screen** in `evaluation.loads`
+  compares estimated phase RMS current, mean winding copper loss and time
+  above rated speed under the reference supply assumption. Inspect
+  `reference_` columns per actuator. No battery or temperature estimate
+  follows from these comparisons.
+- The **calibrated** section in `robot_health.evaluation.power` in
+  `progress.json`, training history and replay `trials[].power` has status
+  `unavailable`, `partial` or `validated`. Check coverage and the profile ID
+  before comparing runs. Validation means the supplied trials met the
+  stated tolerances. Hardware safety remains undetermined. The unconfigured
+  default keeps all calibrated measurements unknown.
+
+Use `MESOZOIC_ROBOT_BENCH` in training or `--bench` for a replay.
+Inspect the power ledger for simultaneous peak discharge and return current,
+1 s and 5 s RMS, minimum voltage, sag, discharge, regeneration and net Wh.
+Inspect drive rows for `phase_peak_a`, `phase_rms_a`, `loss_energy_j`,
+and the `case_` and `winding_` columns. Each sensor has its own peak,
+signed headroom in °C, time above limit, first time to limit, projection
+under constant mean loss, cooldown and validation error where supported.
+The trainer warns on negative temperature headroom and records available
+panel statistics under `robot_eval/power_*` in TensorBoard. Episode
+temperatures start from ambient, including after any reset.
 
 ## Which model records what
 

@@ -164,7 +164,7 @@ def test_models_keep_their_own_behavior_choices(notebook, model):
     manifest = load_stage_manifest(model)
     for behavior in BEHAVIORS:
         selection = dict(SPECIES=model.species, EMBODIMENT=model.embodiment, BEHAVIOR=behavior)
-        if behavior not in manifest.recipe_labels:
+        if behavior not in {node.id for node in manifest.deliverables}:
             with pytest.raises(ValueError, match=behavior):
                 _select(ns, **selection)
             continue
@@ -176,7 +176,14 @@ def test_models_keep_their_own_behavior_choices(notebook, model):
 @pytest.mark.parametrize("species", SPECIES)
 @pytest.mark.parametrize(
     "override",
-    [{"EMBODIMENT": "robot"}, {"BEHAVIOR": "unknown"}, {"ALGORITHM": "sac"}, {"ADVANCED": {"critic_phase": True}}],
+    [
+        {"EMBODIMENT": "robot"},
+        {"BEHAVIOR": "unknown"},
+        {"BEHAVIOR": "follow"},  # Only curriculum manifests support this alias.
+        {"ALGORITHM": "sac"},
+        {"CRITIC_PHASE": True},
+        {"ADVANCED": {"critic_phase": True}},
+    ],
 )
 def test_failed_reselection_cannot_launch_the_last_model(notebook, species, override):
     ns, calls = notebook

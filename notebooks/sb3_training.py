@@ -137,7 +137,7 @@ class TrainingSession:
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
         from environments.shared.model_id import ModelId
-        from environments.shared.species_names import model_display_name, model_entry, require_model_id
+        from environments.shared.species_names import model_display_name, require_model_id
 
         self._clear_run()
         self.config = None
@@ -150,8 +150,8 @@ class TrainingSession:
             raise ValueError("Clear REPORT_DIR to train, or select view to read a saved run.")
         if config.behavior == "auto":
             raise ValueError(
-                'BEHAVIOR = "auto" was removed (2026-11-28). Choose one behavior. Train hold first, then reuse the '
-                "certified hold through TRUNK_FROM for locomote."
+                'BEHAVIOR = "auto" was removed (2026-11-28). Choose one behavior for this session. '
+                'Select "hold", "recover", "locomote", "follow_direction" or a supported recipe label.'
             )
         if config.algorithm.lower() not in ("ppo", "sac"):
             raise ValueError("Choose ppo or sac.")
@@ -172,13 +172,12 @@ class TrainingSession:
             from environments.shared.stage_manifest import load_stage_manifest
 
             self.model_id = require_model_id(config.species, config.embodiment)
-            choices = [m["deliverable"] for m in model_entry(self.model_id)["deliverable_metrics"]]
+            # Form choices use stage IDs, even when the recipe label differs (e.g. "follow").
+            manifest = load_stage_manifest(self.model_id)
+            choices = [node.id for node in manifest.deliverables]
             if config.behavior in ("recover", "follow_direction") and config.behavior not in choices:
-                raise ValueError(
-                    f"{self.model_id} has no {config.behavior!r} stage. Choose from {', '.join(choices)}. "
-                    "Use locomote for commanded headings on land."
-                )
-            target = load_stage_manifest(self.model_id).resolve_behavior(config.behavior)
+                raise ValueError(f"{self.model_id} has no {config.behavior!r} stage. Choose from {', '.join(choices)}.")
+            target = manifest.resolve_behavior(config.behavior)
             if self.action != "view":
                 from environments.shared.species_registry import get_species_config
 
@@ -491,11 +490,13 @@ class TrainingSession:
             raise RuntimeError("Run the selected task before opening the report.")
         return True
 
-    def evaluate(self, n_episodes: int = 30) -> dict | None:
+    def evaluate(self, n_episodes: int | None = None) -> dict | None:
         """Only a fresh diagnostic evaluation uses the requested episode count."""
         if not self._reportable():
             return None
         if self._curriculum is not None:
+            if n_episodes is None:
+                return self._curriculum.evaluate_target()
             return self._curriculum.evaluate_target(n_episodes)
         assert self.run_dir is not None
         return saved_reports.display_summary(self.run_dir, self.model_id, self._settings().behavior)

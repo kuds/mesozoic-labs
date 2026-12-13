@@ -207,12 +207,15 @@ def _plant_contract_steps() -> list[str]:
     job = job_block("plant-contract")
     job_keys = re.compile(r"^    [\"']?(if|continue-on-error|defaults)[\"']?\s*:", re.MULTILINE)
     assert not job_keys.search(job), "the plant-contract job must always run, with the default shell"
-    # GitHub skips a job whose needed job was skipped, so the lint job it needs must always run too.
+    # Every code change must run lint and the plant checks. Only a label-only
+    # event that does not request the expanded training suite can skip them.
     needs = re.findall(r"^    [\"']?needs[\"']?\s*:.*$", job, re.MULTILINE)
     assert needs == ["    needs: lint"], f"the plant-contract job must need only lint: {needs}"
-    assert not re.search(r"^    [\"']?(if|continue-on-error|needs)[\"']?\s*:", job_block("lint"), re.MULTILINE), (
-        "the lint job the plant-contract job needs must always run"
-    )
+    lint = job_block("lint")
+    assert not re.search(r"^    [\"']?(continue-on-error|needs)[\"']?\s*:", lint, re.MULTILINE)
+    assert re.findall(r"^    [\"']?if[\"']?\s*:.*$", lint, re.MULTILINE) == [
+        "    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+    ]
     return job_steps("plant-contract")
 
 

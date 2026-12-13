@@ -1,4 +1,3 @@
-import React from 'react';
 import Link from '@docusaurus/Link';
 import SpecimenExplorer from '@site/src/components/SpecimenExplorer';
 import {RotationButton, Turntable, useTurntableMotion} from './Turntable';
@@ -44,7 +43,7 @@ export function AnimalHeader({
       </div>
       <figure className={compact ? styles.compactSpecimen : styles.specimen}>
         <div className={styles.plate}>
-          <Turntable key={image} className={styles.specimenImage} image={image} alt={alt} motion={motion} />
+          <Turntable key={image} name={name} className={styles.specimenImage} image={image} alt={alt} motion={motion} />
           <div className={styles.plateText}>
             <p className={styles.meta}>{modelLabel}</p>
             <h2>{title}</h2>
@@ -58,7 +57,7 @@ export function AnimalHeader({
         </div>
         <figcaption className={styles.caption}>
           <span className={styles.captionControls}>
-            {caption} · Rotate by dragging, swiping or using the left and right arrow keys
+            {caption} · Rotate with the arrow buttons, left and right arrow keys, or by dragging
             <RotationButton motion={motion} />
           </span>
           <a href={source}>{sourceLabel}</a>

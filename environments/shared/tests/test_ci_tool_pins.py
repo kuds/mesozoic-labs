@@ -115,30 +115,33 @@ def test_pre_commit_hooks_run_the_ci_versions() -> None:
         )
 
 
+def test_mypy_hook_uses_the_same_gymnasium_as_ci() -> None:
+    (deps,) = re.findall(r"additional_dependencies: \[([^\]]+)\]", _pre_commit_block("mypy"))
+    requirements = [Requirement(dep.strip()) for dep in deps.split(",")]
+    (gymnasium,) = [req for req in requirements if req.name == "gymnasium"]
+    assert str(gymnasium.specifier) == "==" + _constraints()["gymnasium"]
+    assert "gymnasium numpy packaging -c constraints.txt" in job_block("lint")
+
+
 def test_pre_commit_ruff_hooks_cover_only_what_ci_checks() -> None:
-    # CI runs `ruff check` on environments/, examples/, website/scripts/, and
-    # notebooks/ (including .ipynb), and `ruff format --check` and `mypy` on
-    # those Python sources (leaving notebook JSON formatting to Jupyter).
-    assert "ruff check environments/ examples/ website/scripts/ notebooks/" in ci_text()
-    assert "ruff format --check environments/ examples/ website/scripts/ notebooks/colab_install.py" in ci_text()
-    assert (
-        "mypy environments/ examples/ website/scripts/ notebooks/colab_install.py --ignore-missing-imports" in ci_text()
-    )
+    sources = "environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py"
+    assert f"ruff check {sources}" in ci_text()
+    assert f"ruff format --check {sources}" in ci_text()
+    assert ci_text().count(f"mypy {sources} --ignore-missing-imports") == 2
+    with PYPROJECT.open("rb") as handle:
+        assert tomllib.load(handle)["tool"]["ruff"]["format"]["exclude"] == ["*.ipynb"]
+
     block = _pre_commit_block("ruff")
     hooks = re.findall(r"^\s*- id:\s*(\S+)", block, flags=re.MULTILINE)
     assert hooks == ["ruff-check", "ruff-format"], hooks
-    assert re.search(
-        r"^\s*files:\s*\^\(environments/\|examples/\|website/scripts/\|notebooks/\(colab_install\\\.py\|\[\^/\]\+\\\.ipynb\)\$\)\s*$",
-        block,
-        flags=re.MULTILINE,
-    ), f"ruff-check hook must mirror CI's ruff check scope:\n{block}"
-    assert re.search(
-        r"^\s*files:\s*\^\(environments/\|examples/\|website/scripts/\|notebooks/colab_install\\\.py\$\)\s*$",
-        block,
-        flags=re.MULTILINE,
-    ), f"ruff-format hook must mirror CI's ruff format scope:\n{block}"
-    mypy_block = _pre_commit_block("mypy")
-    assert "entry: mypy environments/ examples/ website/scripts/ notebooks/colab_install.py" in mypy_block, mypy_block
+    scope = "^(" + "|".join(re.escape(path) for path in sources.split()) + "$)"
+    for hook in block.split("- id: ")[1:]:
+        assert f"files: {scope}" in {line.strip() for line in hook.splitlines()}
+        if hook.startswith("ruff-format"):
+            assert "types_or: [python, pyi]" in hook
+        else:
+            assert "types_or:" not in hook
+    assert f"entry: mypy {sources}" in _pre_commit_block("mypy")
 
 
 def test_dev_extra_pins_the_ci_versions() -> None:
@@ -235,6 +238,10 @@ def test_every_file_these_checks_read_triggers_the_workflow() -> None:
     assert len(filters) == 2, f"expected the push and pull_request path filters, found {len(filters)}"
     for path in (
         CI_WORKFLOW,
+        REPOSITORY_ROOT / ".github" / "scripts" / "verify_wheel.py",
+        REPOSITORY_ROOT / "conftest.py",
+        REPOSITORY_ROOT / "examples" / "__init__.py",
+        REPOSITORY_ROOT / "examples" / "new_example" / "model.py",
         PRE_COMMIT_CONFIG,
         PYPROJECT,
         SB3_NOTEBOOK,
@@ -336,7 +343,7 @@ def test_the_test_matrix_runs_every_test_directory_once() -> None:
 
 
 #: The depth idiom of the SB3 job's -k selections: *value* at reduced depth, nothing at full depth.
-_REDUCED_DEPTH_ONLY = re.compile(r"\$\{\{ steps\.depth\.outputs\.full != 'true' && '([^']*)' \|\| '' \}\}")
+_REDUCED_DEPTH_ONLY = re.compile(r"\$\{\{ env\.FULL_CI != 'true' && '([^']*)' \|\| '' \}\}")
 
 
 def _selection_at_depth(selection: str, *, full: bool) -> str:
@@ -349,9 +356,10 @@ def test_reduced_depth_leaves_out_only_the_robot_training_runs() -> None:
     # Decision 10 (a), CU-14a: pull requests and pushes skip the compsognathus_longipes/robot parametrisations of
     # test_compsognathus_longipes_training.py's training tests and keep the anatomical ones; the full depth runs
     # both. A bare `not compsognathus_longipes-robot` would also drop the robot's parameters in the step's other files.
-    job = job_block("test-sb3")
-    for full in ("true", "false"):
-        assert f'echo "full={full}" >> "$GITHUB_OUTPUT"' in job, f"the SB3 depth step no longer sets full={full}"
+    assert (
+        "FULL_CI: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' "
+        "|| contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
+    ) in ci_code()
     (step,) = [candidate for candidate in job_steps("test-sb3") if "name: Run SB3 integration tests\n" in candidate]
     assert "environments/shared/tests/test_compsognathus_longipes_training.py" in step
     # Either quote style; the selection holds no quote of its own kind.
@@ -377,6 +385,42 @@ def test_reduced_depth_leaves_out_only_the_robot_training_runs() -> None:
     assert model_ids == [("compsognathus_longipes", "anatomical"), ("compsognathus_longipes", "robot")], model_ids
     anatomical, robot = ("-".join(model_id) for model_id in model_ids)
     assert robot not in anatomical
+
+
+def test_sb3_matrix_runs_distinct_modules_and_records_each_suite() -> None:
+    job = job_block("test-sb3")
+    assert "suite: [integration, curriculum]" in job
+    assert "name: coverage-sb3-${{ matrix.suite }}" in job
+    suites: dict[str, set[Path]] = {"curriculum": set(), "integration": set()}
+    files = set()
+    for step in job_steps("test-sb3"):
+        if "COVERAGE_FILE:" not in step:
+            continue
+        (suite,) = re.findall(r"if: matrix.suite == '(\w+)'", step)
+        (filename,) = re.findall(r"COVERAGE_FILE: (\S+)", step)
+        assert filename not in files
+        files.add(filename)
+        for pattern in re.findall(r"environments/\S+?\.py", step):
+            paths = set(REPOSITORY_ROOT.glob(pattern))
+            assert paths, pattern
+            suites[suite].update(paths)
+
+    assert all(suites.values())
+    assert suites["curriculum"].isdisjoint(suites["integration"])
+    assert COMPSOGNATHUS_LONGIPES_TRAINING in suites["integration"]
+    assert files == {
+        ".coverage.sb3" + suffix for suffix in ("", "-curriculum", "-walks", "-behaviors", "-notebook", "-heading")
+    }
+
+
+def test_plant_revision_and_wheel_checks_cannot_use_a_missing_baseline_or_checkout() -> None:
+    job = job_block("plant-contract")
+    assert 'git show "${BASE_SHA}:configs/plant_manifest.generated.json"' in job
+    assert "if git cat-file" not in job
+    assert "python -m build --outdir" in job
+    assert "--system-site-packages" not in job and "--no-deps" not in job
+    assert '"$wheel_python" -m pip check' in job
+    assert '"$wheel_python" -I "$GITHUB_WORKSPACE/.github/scripts/verify_wheel.py"' in job
 
 
 #: A test module's skip without stable-baselines3, of the package or of one of its modules.

@@ -54,39 +54,22 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 
 ## SAC Hyperparameters
 
-SAC settings vary by model and curriculum stage. The authoritative values are
-the `[sac]` sections in the stage TOML files each model's `stages.toml` names,
-under `configs/<species>/<embodiment>/` and each named by its stage
-(`hold.toml` and `locomote.toml` on every model; the T-Rex
-`recover.toml` is PPO-only, while both Compsognathus `recover.toml` files
-inherit their `hold.toml`'s `[sac]` through `extends`); copied defaults
-here would quickly become stale.
-The main fields are `learning_rate`, `batch_size`, `gamma`, `tau`, `ent_coef`,
-`buffer_size`, `train_freq`, and `gradient_steps`.
+Use the `[sac]` table in each model's
+[stage configuration](hyperparameters.md#config-files) for the learning rate,
+replay buffer size and update schedule. Follow Direction inherits this table
+from Locomote. See [SAC parameters](hyperparameters.md#sac-parameters) for
+the individual fields.
 
 ## Curriculum and Recipes
 
-SAC walks the same recipe graph as PPO. The `curriculum` command runs the
-model's advancing stages in manifest order up to its `--target` (default
-the last advancing stage; `--target locomote` stops at locomote); each node warm-starts from its
-declared `warm_start_from` parent's handoff checkpoint and VecNormalize
-sidecar, a node whose parent has no certified checkpoint stops the run, and
-each trained node writes `gate_verdict.json` beside its handoff:
+The default `curriculum --algorithm sac` run trains Hold and then Locomote.
+Add `--target follow` for Follow Direction. For the separate Recover branch,
+both Compsognathus models support SAC and T. rex requires PPO.
 
-1. **`hold`** (hold; root, historical stage 1): stand upright without falling (`forward_vel_weight=0`, high `alive_bonus`)
-2. **`locomote`** (locomote; `warm_start_from = "hold"`, historical stage 2): follow a forward command, keeping its heading, and stand still on the exactly zero command of about 15% of episodes (a live `[commands]` table with a stand block and a cruise ramp; the tracking term replaces the forward, heading and sideways weights; judged after training by `command_tracking/v1`, decision D-D62, whose bars are provisional: no controller has yet passed a committed locomote panel, D-D62 (16); a moving command is scored on a one-stride trailing mean since D-D64)
-
-The `recover` node is PPO-only on the T-Rex, whose `recover.toml` does
-not inherit the hold's `[sac]`; both Compsognathus models do. Every node is a
-deliverable, so hold and locomote (and recover, where a model has a
-recover node) are each certified and published on their own. The hunt
-node that followed locomote (`behavior`, historical stage 3) was removed by
-decision D-D59, so every chain ends at locomote. `--trunk-from RUN_DIR`, `--retrain-from STAGE_ID` and
-`--label TEXT` work with `--algorithm sac` exactly as with PPO. Keep SAC
-trunks for SAC runs: the notebook refuses a `trunk_from` run of a different
-model (species or embodiment), algorithm or backend outright, and the command line reuses a trunk
-node only where its recorded task and plant match this run's. See
-[Behavior Recipes](recipes.md).
+Reuse a certified SAC checkpoint from the same species and embodiment with
+`--trunk-from`. Each stage needs its parent's checkpoint and VecNormalize
+statistics. See [Behavior Recipes](recipes.md#on-the-command-line) for
+target selection, training a single stage and reusing earlier runs.
 
 Every stage holds the statistics of the observation's last three inputs, the
 command, at mean 0 / variance 1 while it trains, so the policy reads the raw
@@ -96,15 +79,9 @@ stores raw observations, terminal ones included, and normalizes them when it
 samples. A hold stage, whose command is always zero, trains exactly as it would
 without holding those statistics.
 
-Within the curriculum, advancement between the numbered stages is judged in
-training by the `CurriculumManager` using the thresholds in each stage's TOML
-config; its verdict is what the node's `gate_verdict.json` records. Current
-stage budgets and gates are shown on the
-[generated model pages](/docs/models/velociraptor_mongoliensis/anatomical).
-
 ## Published Results
 
-The generated [Velociraptor model page](/docs/models/velociraptor_mongoliensis/anatomical) displays the
-available SAC summary alongside its provenance status. That historical,
-unverified run is not a controlled comparison with PPO and does not establish a
-general performance or training-time advantage.
+The [generated model pages](/docs/models/velociraptor_mongoliensis/anatomical)
+list current training budgets and gates. When a run summary is available,
+check its model revision, verification status and evaluation conditions
+before comparing algorithms. See [how results are published](recipes.md#publication-per-deliverable).

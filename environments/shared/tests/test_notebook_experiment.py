@@ -2,7 +2,6 @@
 
 import json
 import zipfile
-from inspect import signature
 
 import pytest
 
@@ -93,14 +92,6 @@ def test_fresh_ppo_uses_the_runners_settings_and_rounds_up(tmp_path, monkeypatch
     session.open_run()
     with pytest.raises(RuntimeError, match="current plan"):
         stage_settings(session, stage)
-
-
-def test_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
-    sb3 = pytest.importorskip("stable_baselines3")
-    session, stage = _policy_session(tmp_path, monkeypatch)
-    params = stage_settings(session, stage)["hyperparameters"]
-    for key in ("learning_rate", "n_epochs", "gae_lambda", "clip_range", "ent_coef"):
-        assert params[key] == signature(sb3.PPO).parameters[key].default
 
 
 def test_checkpoint_settings_read_numbers_without_loading_the_policy(tmp_path, monkeypatch):

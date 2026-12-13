@@ -56,7 +56,7 @@ export default function RobotVersions({speciesName, speciesPath, versions}: Robo
           </Link>
         ))}
       </nav>
-      <div aria-live="polite" aria-atomic="true">
+      <div>
         <article className={styles.record}>
           <figure className={version.darkPlate ? styles.frame : undefined}>
             <img src={imageUrl} alt={version.alt} />
@@ -64,7 +64,7 @@ export default function RobotVersions({speciesName, speciesPath, versions}: Robo
           </figure>
           <div className={styles.details}>
             <p className={styles.label}>{version.studyLabel}</p>
-            <h3>{version.title}</h3>
+            <h3 aria-live="polite" aria-atomic="true">{version.title}</h3>
             <p>{version.description}</p>
             <div className={styles.explorerAction}>
               <SpecimenExplorer key={version.modelId} modelId={version.modelId} name={speciesName}

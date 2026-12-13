@@ -1,45 +1,18 @@
-// Unit tests for the animal pages' images (`npm test`).  animals.ts is transpiled with the
-// site's own typescript package and run in a node:vm context, as consent.test.mjs runs the
-// consent code, with its one import, ./species, built from the generated catalog the pages
-// render.  A missing image does not fail the build: the page names it at run time.
+// A missing image does not fail the build. Check the paths computed from the actual catalog.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import animalPages from '../plugins/animal-pages.cjs';
-import vm from 'node:vm';
-import ts from 'typescript';
+import {ALL_MODELS} from './catalog.mjs';
+import {load, readSource} from './load-typescript.mjs';
 
-const SRC = new URL('../src/', import.meta.url);
 const STATIC = new URL('../static/', import.meta.url);
-const CATALOG = JSON.parse(readFileSync(new URL('data/species.generated.json', SRC), 'utf8'));
-// The fields of species.ts's adaptSpecies that animals.ts reads.
-const ALL_MODELS = CATALOG.models.map((raw) => ({
-  species: raw.species,
-  embodiment: raw.embodiment,
-  speciesName: raw.species_display_name,
-  specialty: raw.specialty,
-}));
-
-/** Transpiles src/<path> to CommonJS and returns its exports, with each import taken from `modules`. */
-function load(path, modules) {
-  const source = readFileSync(new URL(path, SRC), 'utf8');
-  const {outputText} = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-  });
-  const exports = {};
-  vm.runInContext(`(function (exports, require) {${outputText}\n})`, vm.createContext({}))(exports, (name) => {
-    assert.ok(name in modules, `unexpected import ${name}`);
-    return modules[name];
-  });
-  return exports;
-}
-
 const {ANIMALS, animalModelImage} = load('data/animals.ts', {'./species': {ALL_MODELS}});
-const TURNTABLE = readFileSync(new URL('components/AnimalPage/Turntable.tsx', SRC), 'utf8');
-const PAGE = readFileSync(new URL('components/AnimalPage/index.tsx', SRC), 'utf8');
+const TURNTABLE = readSource('components/AnimalPage/Turntable.tsx');
+const PAGE = readSource('components/AnimalPage/index.tsx');
 
 /** Whether the site serves `path` (a site path such as /img/animals/x.webp) from website/static/. */
 const served = (path) => existsSync(new URL(path.replace(/^\//, ''), STATIC));

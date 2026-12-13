@@ -34,8 +34,8 @@ are unchanged.  Each entry may declare three more keys:
   the hold node alone, ``recover`` the recover node (hold -> recover)
   where a model has one (decision D-D35; before it the recover node was
   labelled ``stand`` too, so ``stand`` resolved to recover on the T-Rex and
-  both Compsognathus models), and ``locomote`` the locomote node, where every
-  chain ends since the ``hunt`` nodes were removed (decision D-D59).  A
+  both Compsognathus models), and ``locomote`` the last numbered stage.
+  The ``follow`` label continues it into ``follow_direction``. A
   label may equal a stage id only when it resolves to that stage, as
   ``hold`` does (decisions D-D38 and D-D82).  The hold node's label was
   ``stand`` until D-D38 and ``stance`` until D-D82; a retired label

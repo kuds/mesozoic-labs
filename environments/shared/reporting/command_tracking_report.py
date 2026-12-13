@@ -46,7 +46,6 @@ three draws on the same seeds.
 
 from __future__ import annotations
 
-import logging
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -82,9 +81,14 @@ from ..curriculum.command_tracking_gate import (
 from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text
 from ..model_id import ModelId
-from .handoff_choice import _pair_record
-
-logger = logging.getLogger(__name__)
+from .handoff_choice import (
+    HandoffChoiceError,
+    _pair_record,
+    _rank,
+    _record_choice,
+    handoff_candidates,
+    shared_panel_seeds,
+)
 
 
 class CommandTrackingReportError(RuntimeError):
@@ -560,9 +564,6 @@ def choose_command_handoff(
     draws would certify the best of three.
     """
     from ..command_tracking_panel import plan_command_panel
-    from ..curriculum.checkpoints import HANDOFF_CHOICE_SCHEMA, write_handoff_choice
-    from ..task_fingerprint import stage_task_fingerprint
-    from .handoff_choice import handoff_candidates, shared_panel_seeds
 
     candidates = handoff_candidates(model_dir, final_stem)
     if not candidates:
@@ -581,85 +582,50 @@ def choose_command_handoff(
             f"certification panel from seed {PUBLICATION_SEED_START} (first {shared[0]}); a handoff chosen on the "
             "certification draws would certify the best of several, so no handoff is chosen"
         )
-    scored: list[dict[str, Any]] = []
-    ranked: list[tuple[tuple[float, ...], int, str]] = []
-    for index, (name, stem, vecnorm) in enumerate(candidates):
-        entry: dict[str, Any] = {"name": name, **_pair_record(f"{stem}.zip", vecnorm)}
-        try:
-            report = build_command_tracking_report(
-                model_id,
-                stage,
-                stage_config=stage_config,
-                model_path=f"{stem}.zip",
-                vecnorm_path=vecnorm,
-                seed_start=seed_start,
-            )
-            require_current_protocol(report)
-            result = report["result"]
-            key = handoff_selection_key(
-                evaluate_command_tracking_gate(
-                    [_episode(entry_record) for entry_record in report["episode_evidence"]],
-                    thresholds,
-                    command_config=command_config,
-                )
-            )
-            entry.update(
-                passed=report["passed"], key=list(key), families=result["families"], failures=report["failures"]
-            )
-        except Exception as exc:
-            logger.warning("Handoff choice for stage %s: candidate %s could not be scored", stage, name, exc_info=True)
-            key = (-math.inf,)
-            entry.update(passed=False, key=None, error=f"{type(exc).__name__}: {exc}")
-        scored.append(entry)
-        ranked.append((key, -index, name))
-    if all(entry.get("key") is None for entry in scored):
-        raise CommandTrackingReportError(
-            f"stage {stage}: no candidate's selection panel could be rolled ("
-            + "; ".join(f"{entry['name']}: {entry.get('error')}" for entry in scored)
-            + "), so no handoff is chosen"
+
+    def score(_name: str, stem: str, vecnorm: str) -> tuple[dict[str, Any], tuple[float, ...]]:
+        report = build_command_tracking_report(
+            model_id,
+            stage,
+            stage_config=stage_config,
+            model_path=f"{stem}.zip",
+            vecnorm_path=vecnorm,
+            seed_start=seed_start,
         )
-    best_key, _, best_name = max(ranked)
-    winner = next(entry for entry in scored if entry["name"] == best_name)
-    record = {
-        "schema": HANDOFF_CHOICE_SCHEMA,
-        **model_id.record(),
-        "stage": stage,
-        "gate_kind": COMMAND_TRACKING_GATE_KIND,
-        "gate_sha256": gate_config_sha256(gate_config_view(curriculum)),
-        "profile": thresholds.profile,
-        "rule": HANDOFF_SELECTION_RULES[thresholds.profile],
-        "selection_seed_start": int(seed_start),
-        "plan": plan.as_dict(),
-        "task_sha256": stage_task_fingerprint(model_id, stage, env_kwargs=dict(stage_config["env_kwargs"]))[
-            "task_sha256"
-        ],
-        "selected": best_name,
-        "checkpoint_sha256": winner["checkpoint_sha256"],
-        "normalization_sha256": winner["normalization_sha256"],
-        "candidates": scored,
-    }
-    write_handoff_choice(model_dir, _json_ready(record))
-    logger.info(
-        "Handoff chosen by the gated statistic for stage %s: %s (%s; key %s) among %s",
-        stage,
-        best_name,
-        record["rule"],
-        list(best_key),
-        ", ".join(name for name, _, _ in candidates),
+        require_current_protocol(report)
+        key = handoff_selection_key(
+            evaluate_command_tracking_gate(
+                [_episode(entry) for entry in report["episode_evidence"]],
+                thresholds,
+                command_config=command_config,
+            )
+        )
+        return {
+            "passed": report["passed"],
+            "key": list(key),
+            "families": report["result"]["families"],
+            "failures": report["failures"],
+        }, key
+
+    try:
+        scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=False)
+    except HandoffChoiceError as exc:
+        raise CommandTrackingReportError(str(exc)) from exc
+    return _record_choice(
+        model_dir,
+        model_id=model_id,
+        stage=stage,
+        stage_config=stage_config,
+        kind=COMMAND_TRACKING_GATE_KIND,
+        rule=HANDOFF_SELECTION_RULES[thresholds.profile],
+        seed_start=seed_start,
+        plan=plan.as_dict(),
+        scored=scored,
+        winner=winner,
+        best_key=best_key,
+        extra={"profile": thresholds.profile},
     )
-    return record
 
 
 def _episode(entry: Mapping[str, Any]) -> CommandTrackingEpisode:
     return CommandTrackingEpisode.from_dict(entry["record"])
-
-
-def _json_ready(value: Any) -> Any:
-    """*value* with every non-finite float as ``None`` (the record is strict JSON)."""
-    if isinstance(value, Mapping):
-        return {key: _json_ready(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_ready(item) for item in value]
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    return value

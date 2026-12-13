@@ -3,6 +3,7 @@
   margin-inline: auto;
   padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1rem, 4vw, 2.75rem) 4rem;
   color: var(--museum-ink);
+  overflow-wrap: anywhere;
 }
 
 .page :is(h1, h2, h3) {

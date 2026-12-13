@@ -1,9 +1,9 @@
-import React from 'react';
 import {useLocation} from '@docusaurus/router';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
 import SharePreview from '@site/src/components/SharePreview';
+import {trainingVideoDescription} from '@site/src/components/SpeciesVideoSection/descriptions';
 import {ANIMALS, animalModelImage, type Animal} from '@site/src/data/animals';
 import {headlineFor, posterFor, type Species} from '@site/src/data/species';
 import {AnimalHeader} from './AnimalHeader';
@@ -34,6 +34,8 @@ function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
             const video = stage.video;
             const reference = label?.referenceRecording;
             const path = reference?.path ?? video?.path;
+            const description = label?.description ?? stage.description;
+            const recordingDescription = path && trainingVideoDescription(path);
             const caption = reference?.caption ?? (video &&
               `${video.algorithm} simulation · ${video.modelRevisionStatus} model · ${video.verificationStatus} recording`);
 
@@ -42,13 +44,13 @@ function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
                 key={stage.id}
                 label={stage.title}
                 title={label?.title ?? stage.title}
-                description={label?.description ?? stage.description}
+                description={recordingDescription ? description + ' ' + recordingDescription : description}
                 href={REPO + '/blob/main/' + (reference?.controllerPath ?? stage.configPath)}
                 linkLabel={reference ? 'Reference walk controller' : 'Current training settings'}
                 video={path && caption ? {
                   src: path,
                   poster: posterFor(path),
-                  label: `${model.name} simulation, stage ${stage.label}: ${stage.title}`,
+                  label: `${model.name} simulation, stage ${stage.label}: ${stage.title} (silent video)`,
                   caption,
                   source: REPO + '/blob/main/website/static' + path,
                 } : undefined}

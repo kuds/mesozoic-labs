@@ -73,7 +73,7 @@
 .sort select {
   min-height: 2.5rem;
   padding: .375rem .625rem;
-  border: 1px solid var(--museum-rule);
+  border: 1px solid var(--museum-muted);
   border-radius: .2rem;
   color: var(--museum-ink);
   background: var(--museum-paper);
@@ -86,6 +86,9 @@
 }
 
 .habitats a[aria-current='page'] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .2em;
   background: var(--museum-green);
   color: var(--museum-paper);
 }
@@ -100,6 +103,7 @@
 }
 
 .catalog li {
+  min-width: 0;
   margin: 0;
 }
 

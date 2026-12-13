@@ -1,29 +1,26 @@
-import React, { useState } from 'react';
-import { resetConsentStatus } from '../CookieConsent';
+import {useState} from 'react';
+import {resetConsent} from '../CookieConsent/consent';
 
-export default function CookieResetButton(): React.JSX.Element {
+export default function CookieResetButton() {
   const [isReset, setIsReset] = useState(false);
 
-  const handleReset = () => {
-    if (typeof window !== 'undefined') {
-      resetConsentStatus();
-      setIsReset(true);
-
-      // Reload the page after a short delay
-      setTimeout(() => {
-        window.location.reload();
-      }, 1000);
-    }
-  };
+  function handleReset() {
+    resetConsent();
+    setIsReset(true);
+    // Unload analytics and return to the in-flow consent banner.
+    window.setTimeout(() => {
+      window.history.scrollRestoration = 'manual';
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      window.location.reload();
+    }, 1000);
+  }
 
   return (
-    <button
-      onClick={handleReset}
-      className="button button--secondary"
-      disabled={isReset}
-      aria-label="Reset cookie preferences"
-    >
-      {isReset ? 'Preferences Reset! Reloading...' : 'Reset Cookie Preferences'}
-    </button>
+    <>
+      <button type="button" onClick={handleReset} className="button button--secondary" disabled={isReset}>
+        Reset Cookie Preferences
+      </button>
+      <span role="status">{isReset && ' Preferences reset. Reloading the page…'}</span>
+    </>
   );
 }

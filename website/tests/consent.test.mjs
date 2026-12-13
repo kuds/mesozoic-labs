@@ -3,11 +3,9 @@
 // and run against a minimal fake browser in a node:vm context.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import ts from 'typescript';
+import {load} from './load-typescript.mjs';
 
-const SRC = new URL('../src/', import.meta.url);
 const ID = 'G-TEST123';
 const KEY = 'mesozoic_cookie_consent';
 const DENY_ALL = {
@@ -17,23 +15,8 @@ const DENY_ALL = {
   analytics_storage: 'denied',
 };
 
-/** Transpiles src/<path> to CommonJS and runs it in `context`. */
-function load(path, context, modules = {}) {
-  const source = readFileSync(new URL(path, SRC), 'utf8');
-  const {outputText} = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-  });
-  const exports = {};
-  const run = vm.runInContext(`(function (exports, require) {${outputText}\n})`, context);
-  run(exports, (name) => {
-    assert.ok(name in modules, `unexpected import ${name}`);
-    return modules[name];
-  });
-  return exports;
-}
-
-const buildTime = load('components/CookieConsent/headScript.ts', vm.createContext({}), {
-  './consent': load('components/CookieConsent/consent.ts', vm.createContext({})),
+const buildTime = load('components/CookieConsent/headScript.ts', {
+  './consent': load('components/CookieConsent/consent.ts'),
 });
 
 /**
@@ -96,7 +79,7 @@ function browser({analytics = true, stored, storageThrows = false, hostname = 'w
   if (analytics) {
     vm.runInContext(buildTime.consentHeadScript(ID), context);
   }
-  const consent = load('components/CookieConsent/consent.ts', context);
+  const consent = load('components/CookieConsent/consent.ts', {}, context);
   const commands = () => JSON.parse(JSON.stringify((window.dataLayer ?? []).map((args) => Array.from(args))));
   return {window, context, consent, store, jar, cookieWrites, scripts, frames, tick, commands};
 }
@@ -213,6 +196,10 @@ test('a build without analytics: no banner, decline and reset are harmless', () 
   assert.ok(page.cookieWrites.every((w) => !/domain=/i.test(w)));
 });
 
+function loadGtag(page) {
+  return load('clientModules/gtag.ts', {'@site/src/components/CookieConsent/consent': page.consent}, page.context);
+}
+
 test('SPA page_view waits for the new title and needs consent', () => {
   // As react-helmet-async does while the new route renders: the title is
   // committed in an animation frame requested before onRouteDidUpdate runs.
@@ -225,8 +212,6 @@ test('SPA page_view waits for the new title and needs consent', () => {
       previousLocation: {pathname: '/', search: '', hash: ''},
     });
   };
-  const loadGtag = (page) =>
-    load('clientModules/gtag.ts', page.context, {'@site/src/components/CookieConsent/consent': page.consent});
 
   const accepted = browser({stored: 'granted'});
   const gtag = loadGtag(accepted);
@@ -271,7 +256,7 @@ test('re-granting after reset clears ga-disable before pushing consent update', 
 
 test('rapid SPA navigations drop superseded page_view callbacks', () => {
   const page = browser({stored: 'granted'});
-  const gtag = load('clientModules/gtag.ts', page.context, {'@site/src/components/CookieConsent/consent': page.consent});
+  const gtag = loadGtag(page);
   const before = page.commands().length;
 
   page.window.requestAnimationFrame(() => {

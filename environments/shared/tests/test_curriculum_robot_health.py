@@ -11,7 +11,17 @@ import pytest
 
 from environments.shared.curriculum.command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 from environments.shared.model_id import ModelId
-from environments.shared.robot_eval import ROBOT_LEDGER_FILENAME, RobotEvaluation, summarize_panel
+from environments.shared.robot_eval import (
+    ROBOT_CALIBRATION_FILENAME,
+    ROBOT_FILES,
+    ROBOT_JOINT_FILENAME,
+    ROBOT_LEDGER_FILENAME,
+    ROBOT_PART_FILENAME,
+    ROBOT_POWER_FILENAME,
+    ROBOT_PROFILE_FILENAME,
+    RobotEvaluation,
+    summarize_panel,
+)
 
 TRIKE = ModelId("triceratops_horridus", "robot")
 
@@ -145,13 +155,37 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     report = json.loads((enabled / "progress.json").read_text())["robot_health"]
     assert report["evaluation"]["measured"] == 2
     assert report["training"]["measured_episodes"] == 1
+    power = report["evaluation"]["power"]
+    assert power["status"] == "unavailable"
+    assert power["drives_measured"] == power["bus_measured"] == 0
+    assert power["peak_bus_a"] is power["case_peak_c"] is power["winding_peak_c"] is None
+    assert not (enabled / ROBOT_CALIBRATION_FILENAME).exists()
+    loads = report["evaluation"]["loads"]
+    assert loads["reference_copper_mean_w"]["status"] == "provisional"
+    assert loads["drives_measured"] == 24
+    assert loads["joints_measured"] == 40
+    assert loads["parts_measured"] == 28
+    assert loads["parts_rated"] == 0
+    assert loads["pushrod_peak_n"]["status"] == "estimated"
+    assert loads["bearing_radial_peak_n"]["value"] > 0
+    assert loads["bending_peak_nm"]["value"] > 0
+    assert loads["part_headroom"] is loads["rolling_5s_headroom"] is None
+    assert report["training"]["loads"]["rolling_1s_rms_nm"] is None
+    assert report["training"]["loads"]["torque_squared_n2m2s"]["value"] > 0
+    profile = json.loads((enabled / ROBOT_PROFILE_FILENAME).read_text())
+    assert profile["drives"]["fl_flexion"]["component"] == "X6-60"
+    assert "neck_pitch" in profile["unmodeled_servo_saturation"]
     path = enabled / ROBOT_LEDGER_FILENAME
     with path.open() as file:
         rows = list(csv.DictReader(file))
     assert len(rows) == 2 * 2 * 12
     assert all(r["coverage"] == "measured" for r in rows)
+    assert all(r["demand_coverage"] == "verified" for r in rows)
+    assert all(0 <= float(r["policy_clipped_fraction"]) <= 1 for r in rows)
+    assert all(float(r["law_max_error_nm"]) < 1e-8 for r in rows)
+    assert all(not r["peak_headroom"] for r in rows)
     assert rows[0]["effective_upper_nm"] != rows[12]["effective_upper_nm"]
-    assert not (tmp_path / "plain" / ROBOT_LEDGER_FILENAME).exists()
+    assert not any((tmp_path / "plain" / name).exists() for name in ROBOT_FILES)
     resumed = object.__new__(StageAwareEvalCallback)
     resumed.robot_health = RobotEvaluation(TRIKE, 1, enabled, None)
     resumed._ledger = SimpleNamespace(seed_prior=lambda *a, **kw: 0, write=lambda: False)
@@ -160,3 +194,134 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     assert not resumed.robot_health.progress_warnings
     with path.open() as file:
         assert list(csv.DictReader(file)) == rows[:24]
+    for name, count in ((ROBOT_JOINT_FILENAME, 40), (ROBOT_PART_FILENAME, 28), (ROBOT_POWER_FILENAME, 2)):
+        with (enabled / name).open() as file:
+            kept = list(csv.DictReader(file))
+        assert len(kept) == count
+        assert {r["timesteps"] for r in kept} == {"32"}
+        if name == ROBOT_PART_FILENAME:
+            assert all(r["margin"] == "" and r["peak_load"] for r in kept)
+
+
+def test_standing_load_can_trigger_an_advisory_below_the_simulation_cap(tmp_path):
+    pytest.importorskip("mujoco")
+    from environments.shared.species_registry import env_class
+
+    health = RobotEvaluation(TRIKE, "locomote", tmp_path, 3042)
+    trace = SimpleNamespace(
+        dt=0.02,
+        frame_skip=20,
+        actuator_force_limits=np.tile([-21.0, 21.0], (12, 1)),
+        actuator_force_substep=np.zeros((250, 20, 12)),
+        actuator_velocity_substep=np.zeros((250, 20, 12)),
+    )
+    trace.actuator_force_substep[:, :, 1] = 9
+    scalars = {}
+    with env_class(TRIKE)() as env:
+        env.reset(seed=42)
+        for step, episode in enumerate((trace, trace, None, trace)):
+            health.capture(episode, env, 0, 0, {"TimeLimit.truncated": True}, 0)
+            health.publish(step, 1, SimpleNamespace(record=scalars.__setitem__))
+    assert health.latest["affected"] == 0
+    assert scalars["robot_eval/rolling_5s_headroom"] == pytest.approx(-0.2)
+    assert scalars["robot_eval/rolling_5s_rms_nm"] == 9
+    assert len([w for w in health.progress_warnings if "provisional 5 s RMS" in w["message"]]) == 2
+    assert health.write()
+    with (tmp_path / ROBOT_LEDGER_FILENAME).open() as file:
+        drives = list(csv.DictReader(file))
+    assert summarize_panel(drives[-12:], episodes=1)["loads"] == health.latest["loads"]
+    # A less severe first hit on a second motor still warrants a warning.
+    trace.actuator_force_substep[:, :, 0] = 8
+    with env_class(TRIKE)() as env:
+        env.reset(seed=43)
+        health.capture(trace, env, 0, 0, {"TimeLimit.truncated": True}, 0)
+        health.publish(4, 1, SimpleNamespace(record=scalars.__setitem__))
+    assert health.latest["loads"]["rolling_5s_headroom"]["name"] == "fl_pitch"
+    assert any(w["timesteps"] == 4 and "fl_roll" in w["message"] for w in health.progress_warnings)
+    # A high-speed command may be within the continuous yardstick while exceeding the curve.
+    trace.actuator_force_substep[:, :, :2] = (1, 5)
+    trace.actuator_velocity_substep[:, :, :2] = (13, 11.5)
+    with env_class(TRIKE)() as env:
+        env.reset(seed=44)
+        health.capture(trace, env, 0, 0, {"TimeLimit.truncated": True}, 0)
+        health.publish(5, 1, SimpleNamespace(record=scalars.__setitem__))
+    assert scalars["robot_eval/motoring_headroom"] < 0
+    assert scalars["robot_eval/motoring_out_of_range"] == 1
+    assert health.latest["loads"]["motoring_headroom"]["name"] == "fl_pitch"
+    assert any("fl_roll" in w["message"] and "unknown" in w["message"] for w in health.progress_warnings)
+
+
+def test_live_temperature_warning_and_profile_provenance(tmp_path, monkeypatch):
+    pytest.importorskip("mujoco")
+    from environments.shared import robot_calibration
+    from environments.shared.species_registry import env_class
+    from environments.shared.tests.robot_bench_fixture import bench_bundle
+
+    fixture = bench_bundle()
+    profile = robot_calibration.fit_calibration(fixture, TRIKE, 2)
+    path = tmp_path / "synthetic.json"
+    path.write_text(json.dumps(fixture))
+    monkeypatch.setenv("MESOZOIC_ROBOT_BENCH", str(path))
+    blocked = RobotEvaluation(TRIKE, "locomote", tmp_path, 2042)
+    scalars = {}
+    trace = SimpleNamespace(
+        dt=0.02,
+        frame_skip=20,
+        actuator_force_limits=np.tile([-21.0, 21.0], (12, 1)),
+        actuator_force_substep=np.full((2, 20, 12), 2.0),
+        actuator_velocity_substep=np.full((2, 20, 12), 4.0),
+    )
+    log = SimpleNamespace(record=scalars.__setitem__)
+    with env_class(TRIKE)() as env:
+        env.reset(seed=44)
+        blocked.capture(trace, env, 0, 0, {}, 0)
+        blocked.publish(5, 1, log)
+        assert blocked.latest["measured"] == 1
+        assert blocked.latest["power"]["status"] == "unavailable"
+        assert "Rejected" in blocked.latest["power"]["reason"]
+        assert "robot_eval/power_peak_bus_a" not in scalars
+        monkeypatch.setattr(robot_calibration, "load_bench", lambda *_: profile)
+        live = RobotEvaluation(TRIKE, "locomote", tmp_path, 2042)
+        live.capture(trace, env, 0, 0, {}, 0)
+        live.capture(trace, env, 1, 1, {}, 0)
+        live.publish(10, 2, log)
+    power = live.latest["power"]
+    assert power["status"] == "validated" and power["bus_measured"] == 2
+    assert power["case_measured"] == power["winding_measured"] == 24
+    assert scalars["robot_eval/power_peak_bus_a"] > 0
+    assert scalars["robot_eval/power_case_headroom_c"] < 0
+    assert any("case temperature" in w["message"] for w in live.progress_warnings)
+    assert live.write()
+    with (tmp_path / ROBOT_POWER_FILENAME).open() as file:
+        first, second = list(csv.DictReader(file))
+    assert first["energy_wh"] == second["energy_wh"]
+    assert first["profile_id"] == second["profile_id"] == profile["profile_id"]
+    assert first["evidence"] == "synthetic"
+    archive = tmp_path / ROBOT_CALIBRATION_FILENAME
+    snapshots = json.loads(archive.read_text())["profiles"]
+    assert list(snapshots) == [profile["profile_id"]]
+    assert "torque_nm" not in snapshots[profile["profile_id"]]["groups"][0]
+    monkeypatch.delenv("MESOZOIC_ROBOT_BENCH")
+    resumed = RobotEvaluation(TRIKE, "locomote", tmp_path / "resumed", 2042)
+    resumed.seed_prior(tmp_path, 10)
+    with env_class(TRIKE)() as env:
+        env.reset(seed=45)
+        resumed.capture(trace, env, 0, 0, {}, 0)
+        resumed.publish(20, 1, log)
+    assert resumed.latest["power"]["status"] == "unavailable"
+    assert resumed.write()
+    assert json.loads((tmp_path / "resumed" / archive.name).read_text())["profiles"] == snapshots
+
+
+@pytest.mark.parametrize("damaged", ["{", "[]", '{"profiles":[]}', '{"profiles":{"old":NaN}}'])
+def test_bad_calibration_archive_preserves_prior_episode_evidence(tmp_path, caplog, damaged):
+    (tmp_path / ROBOT_CALIBRATION_FILENAME).write_text(damaged)
+    (tmp_path / ROBOT_POWER_FILENAME).write_text(
+        "timesteps,episode,env,power_status\n10,0,0,unavailable\n20,0,0,unavailable\n"
+    )
+    live = RobotEvaluation(TRIKE, "locomote", tmp_path, 2042)
+    live.seed_prior(tmp_path, 10)
+    assert "Ignoring invalid robot calibration archive" in caplog.text
+    assert live.write()
+    with (tmp_path / ROBOT_POWER_FILENAME).open() as file:
+        assert [r["timesteps"] for r in csv.DictReader(file)] == ["10"]

@@ -150,15 +150,14 @@ def test_a_commands_table_builds_the_stage_command_kwargs(tmp_path):
     }
 
 
-def test_every_stance_and_recovery_runs_command_mode_none_and_every_walk_a_live_command():
-    """Every hold and recover stage declares no [commands] (command_mode "none"); every locomote node declares the
-    live locomote command (decision D-D62)."""
+def test_only_locomote_and_follow_direction_use_live_commands():
+    """Hold and recover stay command-free. Both movement stages use a live heading and speed."""
     for model_id in MODEL_IDS:
         stages = {entry.id: entry for entry in load_stage_manifest(model_id).stages}
-        assert set(stages) <= {"hold", "recover", "locomote"}, (model_id, sorted(stages))
+        assert set(stages) - {"recover"} == {"hold", "locomote", "follow_direction"}, (model_id, sorted(stages))
         for stage_id, entry in stages.items():
             env_kwargs = load_stage_config(model_id, entry.reference)["env_kwargs"]
-            if stage_id == "locomote":
+            if stage_id in {"locomote", "follow_direction"}:
                 assert env_kwargs["command_mode"] == "heading_and_speed", model_id
                 assert isinstance(env_kwargs["command_config"], DirectionCommandConfig), model_id
             else:
@@ -272,13 +271,12 @@ def _snapshot_stage_digests() -> dict[tuple[str, str, str], str]:
 
 def test_every_committed_stage_keeps_its_snapshot_fingerprint():
     """The command plumbing moved no "none" stage: each hold and recover stage's task_sha256 is the digest snapshot's
-    line.  The locomote stage runs its live command since decision D-D62; its line is
-    test_task_fingerprint_stage.py's."""
+    line. The live-command stages are covered by test_task_fingerprint_stage.py."""
     snapshot = _snapshot_stage_digests()
     seen = set()
     for model_id in MODEL_IDS:
         for entry in load_stage_manifest(model_id).stages:
-            if entry.id == "locomote":
+            if entry.id not in {"hold", "recover"}:
                 continue
             fingerprint = stage_task_fingerprint(model_id, entry.reference)
             key = (model_id.species, model_id.embodiment, entry.id)
@@ -286,7 +284,7 @@ def test_every_committed_stage_keeps_its_snapshot_fingerprint():
             assert "command" not in fingerprint and "command_mode" not in fingerprint["env"]
             assert stage_command_manifest(model_id, load_stage_config(model_id, entry.reference)["env_kwargs"]) is None
             seen.add(key)
-    assert seen == {key for key in snapshot if key[2] != "locomote"}
+    assert seen == {key for key in snapshot if key[2] in {"hold", "recover"}}
 
 
 def test_a_live_stage_fingerprints_with_the_command_manifest_its_env_reports(tmp_path):

@@ -477,7 +477,7 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         Every species with a stage manifest is covered (D-B14 enumerates
         compsognathus and its robot too).  Compsognathus and its robot
         declare no floor on any stage -- the plant has no learned-policy
-        history to calibrate one against.  Only their hold TOMLs record
+        history to calibrate one against.  Their hold TOMLs record
         that as a decision ("Deliberately omit a collapse floor: the shared
         detector stays unarmed until this plant has a learning history"; the
         recover TOMLs say "Keep collapse detection unarmed"); their
@@ -493,7 +493,9 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         own TOML pending learned-policy runs, as do the adult Triceratops's
         hold and locomote stages, and so does the Triceratops robot's locomote
         stage (its hold stage declares a floor), so for those three models the
-        exemption is per stage, on the TOML's own statement.
+        exemption is per stage, on the TOML's own statement. Each model's
+        follow_direction stage must record its own decision pending a
+        measured learning curve for its changing commands.
         """
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
@@ -522,11 +524,11 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
                 cur = cfg.get("curriculum_kwargs", {})
                 floor = collapse_settings_from_config(cur)["peak_floor"]
                 unarmed = model_id in unarmed_by_recorded_decision
-                if model_id in unarmed_by_stage_statement:
-                    entry = resolve_stage_key(model_id, stage)
+                entry = resolve_stage_key(model_id, stage)
+                if model_id in unarmed_by_stage_statement or entry.id == "follow_direction":
                     stage_toml = model_id.path(_CONFIGS_DIR) / entry.config_file
-                    unarmed = entry.id in {"hold", "locomote"} and "Deliberately omit a collapse floor" in (
-                        stage_toml.read_text(encoding="utf-8")
+                    unarmed = entry.id in {"hold", "locomote", "follow_direction"} and (
+                        "Deliberately omit a collapse floor" in stage_toml.read_text(encoding="utf-8")
                     )
                 assert math.isfinite(floor) or unarmed, (
                     f"{model_id} stage {stage} configures no collapse floor (neither collapse_peak_floor "

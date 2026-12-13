@@ -56,12 +56,41 @@ class _Window:
         self.peak_at = np.zeros(n, dtype=int)
         self.speed = np.full(n, np.nan)
         self.squares = np.zeros(n)
+        self.work = np.zeros(n)
+        # Consecutive prefix sums, starting just before the first physics step.
+        # A worker retains at most five seconds, regardless of episode length.
+        self._prefix = np.zeros((1, n))
+        self._windows = {
+            seconds: round(seconds / dt) for seconds in (1, 5) if math.isclose(round(seconds / dt) * dt, seconds)
+        }
+        self._max_mean_square = np.full((2, n), np.nan)
         self.fraction = np.zeros(n)
         self.total = np.zeros(n, dtype=int)
         self.first = np.full(n, -1, dtype=int)
         self.events = np.zeros(n, dtype=int)
         self.longest = np.zeros(n, dtype=int)
         self.trailing = np.zeros(n, dtype=int)
+
+    def _exposure(self, force: np.ndarray, velocity: np.ndarray | None) -> None:
+        """Integrate torque squared and signed mechanical work on synchronized samples."""
+        if velocity is None:
+            self.work.fill(np.nan)
+        else:
+            self.work += np.einsum("ij,ij->j", force, velocity) * self.dt
+        running = np.cumsum(np.square(force, dtype=np.float64), axis=0)
+        running += self.squares
+        self.squares[:] = running[-1]
+        sums = np.concatenate((self._prefix, running))
+        for i, seconds in enumerate((1, 5)):
+            width = self._windows.get(seconds)
+            if width is None or len(sums) <= width:
+                continue
+            # Evaluate windows ending in this block only. Never pad an early fall.
+            start = max(width, len(self._prefix))
+            energy = sums[start:] - sums[start - width : len(sums) - width]
+            self._max_mean_square[i] = np.fmax(self._max_mean_square[i], energy.max(axis=0) / width)
+        keep = max(self._windows.values(), default=1)
+        self._prefix = sums[-keep:].copy()
 
     def add(self, force: np.ndarray, velocity: np.ndarray | None) -> None:
         if not len(force):
@@ -75,7 +104,7 @@ class _Window:
         self.peak_at[changed] = offset + at[changed]
         if velocity is not None:
             self.speed[changed] = np.abs(velocity[at[changed], changed])
-        self.squares += np.einsum("ij,ij->j", force, force)
+        self._exposure(force, velocity)
         fraction = actuator_force_fraction(force, self.limits)
         np.maximum(self.fraction, fraction.max(axis=0), out=self.fraction)
         hit = fraction >= FORCE_LIMIT_FRACTION
@@ -107,6 +136,10 @@ class _Window:
             "peak_time_s": int(self.peak_at[i]) * self.dt if measured else None,
             "speed_at_peak_rad_s": _finite(self.speed[i]) if measured else None,
             "rms_nm": math.sqrt(self.squares[i] / self.samples) if measured else None,
+            "torque_squared_n2m2s": float(self.squares[i]) * self.dt if measured else None,
+            "work_j": _finite(self.work[i]) if measured else None,
+            "rolling_1s_rms_nm": _finite(math.sqrt(self._max_mean_square[0, i])) if measured else None,
+            "rolling_5s_rms_nm": _finite(math.sqrt(self._max_mean_square[1, i])) if measured else None,
             "peak_fraction": float(self.fraction[i]) if bounded else None,
             "near_limit_ms": int(self.total[i]) * ms if bounded else None,
             "longest_near_limit_ms": int(self.longest[i]) * ms if bounded else None,
@@ -163,7 +196,7 @@ class StreamingLoads:
     """One episode per instance, constructed after reset, sampled at every physics step.
 
     Only copy into a fixed-size block in the hot loop. Reductions on the full
-    block and the final partial block share the same event and peak state.
+    block and the final partial block share event, peak and rolling RMS state.
     """
 
     _BLOCK = 512

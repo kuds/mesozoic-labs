@@ -84,8 +84,13 @@ To reopen a completed run, set `MODE = "view"`, paste its absolute directory pat
 | --- | --- |
 | `hold` | How long the animal stays near its starting position and depth without tipping |
 | `locomote` | How closely swimming speed matches cruise and hover commands |
-| `follow_direction` | How well the animal turns onto the requested bearing and tracks it |
+| `follow_direction` | How closely the animal tracks a 3D velocity, including an ascent or dive |
 | `recover` | Whether the animal regains control after a disturbance |
+
+Each `follow_direction` episode requests a fixed bearing, elevation and speed.
+The episode plots compare the requested and measured paths in X, Y and Z.
+Use a new policy or a Hold checkpoint of the same species when moving from
+the earlier horizontal-only follow task.
 
 To try PPO locally, run these examples from the repository root. Use fresh output directories. A 512-decision run checks the training and reporting pipeline. It takes further training and evaluation to establish what a policy can do.
 

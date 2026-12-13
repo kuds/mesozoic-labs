@@ -102,6 +102,37 @@ def test_hold_progress_counts_new_decisions_from_resume(tmp_path):
         SwimProgress(tmp_path, checkpoint_every=-1)
 
 
+def test_follow_velocity_errors_use_only_complete_scored_decisions_in_each_rollout(tmp_path):
+    class DivingFins(_FourFins):
+        def step(self, action):
+            obs, reward, terminated, truncated, info = super().step(action)
+            info.update(
+                scored=len(self.actions) > 8,
+                target_horizontal_speed_m_s=0.2,
+                target_vertical_speed_m_s=-0.03,
+                horizontal_speed_m_s=0.17,
+                vertical_speed_m_s=0.01,
+                velocity_error_m_s=0.05,
+            )
+            return obs, reward, terminated, truncated, info
+
+    cb = SwimProgress(tmp_path, checkpoint_every=0, behavior="follow_direction")
+    _ppo(DivingFins()).learn(24, callback=cb)
+    with (tmp_path / "learning.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert [int(row["scored_decisions"]) for row in rows] == [0, 6, 7]  # Faults on decisions 9, 15 and 21.
+    latest = json.loads((tmp_path / "progress.json").read_text())
+    assert latest["scored_decisions"] == 7
+    for key, expected in (
+        ("horizontal_speed_mae_m_s", 0.03),
+        ("vertical_speed_mae_m_s", 0.04),
+        ("mean_velocity_error_m_s", 0.05),
+    ):
+        assert rows[0][key] == ""
+        assert float(rows[1][key]) == pytest.approx(expected)
+        assert latest[key] == pytest.approx(expected)
+
+
 def test_hold_checkpoint_serialization_failure_preserves_previous_archive(tmp_path):
     path = tmp_path / "hold.zip"
     path.write_bytes(b"previous")

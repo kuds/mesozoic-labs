@@ -29,7 +29,8 @@ from environments.shared.gait.stance_metrics import episode_stance_metrics
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
 from environments.shared.policy_loading import load_sb3_checkpoint
-from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw, _json_safe
+from environments.shared.reporting.formatting import json_safe_metrics
+from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw
 from environments.shared.stance_diagnostics import derive_stance_info
 
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
@@ -187,7 +188,7 @@ def run(predictor, seed, panels, *, seeds_per_panel=None):
             for row, why in zip(rows, reasons, strict=True):
                 row["reasons"] = list(why)
             result["noisy_panels"].append({"episodes": rows, **score.as_dict()})
-    return _json_safe(result)
+    return json_safe_metrics(result)
 
 
 def main():

@@ -16,6 +16,7 @@ from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.evaluation import evaluate
 from environments.shared.notebook_runtime import display_stage_videos, halt
 from environments.shared.reporting import evaluate_stage_checkpoints, generate_stage_artifacts
+from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
 from environments.shared.result_bundle import validate_result_bundle
 from environments.shared.stage_manifest import (
     load_stage_manifest,
@@ -242,8 +243,11 @@ class Curriculum:
         # Re-running this cell is safe when the identifying settings are unchanged.
         from environments.shared.constants import PUBLICATION_SEED_START
         from environments.shared.plant_contract import current_plant_identity
+        from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
         from environments.shared.result_bundle import initialize_result_bundle
 
+        # These two seeds cover ordinary evaluations. The hold selection and
+        # certification grids use their own fixed seeds shown in the plan.
         CHECKPOINT_SELECTION_SEED = SEED + 1000
         EVALUATION_SEED = SEED + 3000
         HARDWARE_LABEL = "Google Colab" if IN_COLAB else "local"
@@ -259,12 +263,12 @@ class Curriculum:
                 "training": SEED,
                 "checkpoint_selection_evaluation": CHECKPOINT_SELECTION_SEED,
                 "publication_evaluation": EVALUATION_SEED,
-                # The 40-seed certification panel (3042-3081) the hold report and the
+                # The certification panel the hold report and the
                 # recover resolver both roll from; the audit binds their evidence to it
                 # (BEHAVIOR_RECIPES_PLAN §4.5, decision D-B17).
                 "certification_panel": PUBLICATION_SEED_START,
             },
-            evaluation_episodes=30,
+            evaluation_episodes=EVALUATION_PANEL_EPISODES,
             parallel_envs=N_ENVS,
             hardware=HARDWARE_LABEL,
             plant_identity=PLANT_IDENTITY.to_dict(),
@@ -382,6 +386,8 @@ class Curriculum:
         RUN_DIR = self.run_dir
         SPECIES_CFG = self.species_cfg
 
+        from environments.shared import reporting
+
         TRUNK_SELECTION = None
         EnvClass = SPECIES_CFG.env_class
 
@@ -425,16 +431,22 @@ class Curriculum:
         )
         if RETRAIN_NODE is not None:
             print(f"RETRAIN_FROM {RETRAIN_NODE.id!r}: it and every node below it train here (no reuse)")
-        print(f"\n  {'#':>2}  {'id':<12} {'name':<30} {'parent':<12} {'recipe':<8} {'deliverable':<12} gate")
+        print(f"\n  {'#':>2}  {'id':<18} {'name':<30} {'parent':<12} {'recipe':<8} {'deliverable':<12} gate")
         for entry in MANIFEST.stages:
             cfg = STAGE_CONFIGS[entry.reference]
             mark = "*" if entry in CHAIN else " "
-            gate = cfg.get("curriculum_kwargs", {}).get("gate_kind", "?")
+            criteria = cfg.get("curriculum_kwargs", {})
+            gate = criteria.get("gate_kind", "?")
+            if criteria.get("profile"):
+                gate += f" ({criteria['profile']})"
             print(
-                f"{mark} {entry.position:>2}  {entry.id:<12} {stage_display_name(entry.reference, cfg['name']):<30} {entry.warm_start_from or '-':<12} "
+                f"{mark} {entry.position:>2}  {entry.id:<18} {stage_display_name(entry.reference, cfg['name']):<30} {entry.warm_start_from or '-':<12} "
                 f"{entry.recipe or '-':<8} {'yes' if entry.deliverable else 'no':<12} {gate}"
             )
         print("  (* = on this behavior's chain)")
+        for entry in CHAIN:
+            if requirements := reporting.render_hold_requirements(STAGE_CONFIGS[entry.reference]):
+                print("\n" + requirements)
 
         # TRUNK_FROM = "auto" (decision D-A25): now that the chain and RETRAIN_FROM are
         # known, pick the trunk run — the run under LOG_BASE/<species>/<embodiment>/<algo>, the
@@ -541,6 +553,7 @@ class Curriculum:
         LOG_BASE = self.log_base
         MODEL_ID = self.model_id
         RUN_DIR = self.run_dir
+        STAGE_CONFIGS = self.stage_configs
 
         # ============================================================
         # Pre-flight: zero-action baseline (stage-1 gate calibration)
@@ -548,19 +561,20 @@ class Curriculum:
         # Save each model's zero-action results with the plant identity and environment settings.
         # For a six-heading hold, the notebook checks only the zero-degree heading here.
 
+        from environments.shared import reporting
         from environments.shared.constants import PUBLICATION_SEED_START
+        from environments.shared.curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
         from environments.shared.scripts import zero_action_baseline
 
-        # To compare all registered models, use the following two lines.
-        # Each record goes to that model's own log directory.
-        #   from environments.shared.species_names import model_ids
-        #   BASELINE_MODELS = list(model_ids())
         BASELINE_MODELS = [MODEL_ID]
         BASELINE_STAGE = 1
-        BASELINE_EPISODES = (
-            40  # matches the figures recorded in the stage-1 configs (configs/<species>/<embodiment>/, manifest-named)
+        # Match the certificate's reset count. Keep preflight useful even if
+        # this configuration disables the certificate.
+        gate = STAGE_CONFIGS[BASELINE_STAGE]["curriculum_kwargs"]
+        BASELINE_EPISODES = reporting.stance_certificate_episodes(gate) or gate.get(
+            "min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE
         )
-        BASELINE_SEED = PUBLICATION_SEED_START  # the publication_evaluation seed role
+        BASELINE_SEED = PUBLICATION_SEED_START  # certification panel resets at 0° only
 
         # One record per model under <LOG_BASE>/<species>/<embodiment>/zero_action_baselines/, and a copy
         # in RUN_DIR (what curriculum.baseline_watch reads) unless that run's bundle is complete.
@@ -813,6 +827,8 @@ class Curriculum:
             (everything else in it stays immutable). Then the run's report and the model's run index are rewritten
             (write_run_report_quietly).
             """
+            from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
+
             paths = _lib_save_result_bundle(
                 stage_results_list,
                 target_deliverable=TARGET_NODE.key,
@@ -824,7 +840,7 @@ class Curriculum:
                 backend="stable-baselines3",
                 hardware=HARDWARE_LABEL,
                 parallel_envs=N_ENVS,
-                evaluation_episodes=30,
+                evaluation_episodes=EVALUATION_PANEL_EPISODES,
                 evaluation_seeds=[CHECKPOINT_SELECTION_SEED, EVALUATION_SEED],
                 seed_roles={
                     "training": SEED,
@@ -1139,7 +1155,7 @@ class Curriculum:
         # and, per node, does exactly one of:
         #   (1) REUSE — a certified checkpoint already exists in RUN_DIR (a same-run
         #       re-run) or, for an ancestor, in TRUNK_FROM's run (§4.2: passed verdict,
-        #       same task digest and plant, chained by digest onto the parent resolved
+        #       same gate, task digest and plant, chained by digest onto the parent resolved
         #       here — D-A17). TRUNK_FROM = "auto" (D-A25) selects TRUNK_DIR in the
         #       resolve cell: the run of the certification tree <algo>/ covering the most of the chain. A cross-run
         #       ancestor is recorded under ancestors/ and its handoff is loaded from the
@@ -1158,6 +1174,7 @@ class Curriculum:
         # the runtime and raises. RETRAIN_FROM (D-A19) removes reuse for the named node
         # and its descendants; a recorded stage directory refuses to be overwritten
         # (D-A20), so every variant is a new run.
+        from environments.shared import reporting
         from environments.shared.ancestors import AncestorReuseError, find_certified_ancestor, record_ancestor
         from environments.shared.config import ignored_hyperparameter_edits
         from environments.shared.curriculum import FROZEN_NULL_GATE_KINDS, checkpoint_pair_problem
@@ -1316,6 +1333,9 @@ class Curriculum:
                     print(
                         f"Reusing certified {NODE.id!r} from run {ancestor.run_id}: {ancestor.handoff_name} ({ancestor.model_stem})"
                     )
+                reporting.print_stage_diagnostics(
+                    ancestor.stage_dir, model_id=MODEL_ID, reused_verdict=ancestor.verdict
+                )
                 NODE_HANDOFF[NODE.id] = {
                     "model": ancestor.model_stem,
                     "vecnorm": str(ancestor.normalization_path),
@@ -1345,11 +1365,10 @@ class Curriculum:
                     )
                 raise RuntimeError(
                     f"{NODE.id!r} holds a passed gate verdict in {stage_dir} that the reuse rule refused (the reason is "
-                    "printed above): its task, plant, gate or parent no longer matches this session. A changed task is a new "
-                    'run — mint a fresh RUN_ID (an id no run uses: RUN_ID = "" re-enters this run through the memo). A changed '
-                    "gate is a re-judge, never a retrain: remove that directory's gate_verdict.json so the JUDGE branch "
-                    "re-judges its checkpoints under this session's gate, or run environments/shared/scripts/backfill_gate_verdict.py --force "
-                    "[--gate current] on it (never in a run whose result bundle is complete, which is immutable)."
+                    "printed above). Preserve the existing verdict and completed bundle. Backfill only reads existing "
+                    "evidence. Older single-heading holds need fresh checkpoint selection and six-heading certification "
+                    "with matching VecNormalize statistics. For a new training attempt, set a fresh explicit RUN_ID "
+                    '(RUN_ID = "" can re-enter this run through the memo).'
                 )
             # A complete bundle is immutable (docs/RESULT_BUNDLES.md). The resolve cell refused every session it could
             # predict would judge or train into one; this catches the rest (a node held only as an ancestors/ record that
@@ -1507,6 +1526,7 @@ class Curriculum:
                 stage_results=results,
                 recovery_successes_by_seed=panel_successes,
             )
+            reporting.print_stage_diagnostics(stage_dir, results, model_id=MODEL_ID)
             NODE_RESULTS[NODE.id] = results
             completed_stages.append((stage, stage_dir))
             display_stage_videos(stage_dir)
@@ -1884,9 +1904,9 @@ class Curriculum:
                 if not isinstance(_publish_verdict.get("stage_result"), dict):
                     raise RuntimeError(
                         f"{_publish_dir / GATE_VERDICT_FILENAME} records no stage_result to re-enter the bundle with. Nothing "
-                        "has been written. Re-judge the node first: run environments/shared/scripts/backfill_gate_verdict.py --force on that "
-                        "directory, or remove the file so the chain loop's JUDGE branch re-judges the node; either writes a "
-                        "verdict that records one."
+                        "has been written. Only for an incomplete run with admissible evidence, "
+                        "run environments/shared/scripts/backfill_gate_verdict.py --force on that directory. "
+                        "A single-heading hold needs fresh selection and six-heading certification. See section 6."
                     )
                 _publish_judged[_publish_entry.id] = (_publish_entry, _publish_dir, _publish_verdict)
                 if not _publish_verdict["passed"]:
@@ -1948,7 +1968,7 @@ class Curriculum:
                     _publish_result[_publish_key] = str(_publish_here)
                 # A passed verdict re-enters only while its stage hands on the pair the verdict hashes, as the chain loop's
                 # reuse of a node of this run checks it (find_certified_ancestor, rule 5): the pair select_handoff_checkpoint
-                # picks now, which on the command-driven locomote stage, the six-heading hold and the recover stage is the pair
+                # picks now, which on the locomote and follow stages, the six-heading hold and the recover stage is the pair
                 # its handoff choice (models/handoff_choice.json) names (decisions D-D61, D-D80). A failed verdict is published
                 # as the chain loop's write published it.
                 if _publish_verdict["passed"]:
@@ -1966,10 +1986,10 @@ class Curriculum:
                         raise RuntimeError(
                             f"Publishing this run is refused before anything is written: {_publish_id!r} passed its gate "
                             f"in run {_publish_run.name!r} on the pair {_publish_verdict.get('checkpoint')!r}, but its stage "
-                            f"directory hands on {_publish_now} now (select_handoff_checkpoint, which on the locomote stage, the "
+                            f"directory hands on {_publish_now} now (select_handoff_checkpoint, which on the locomote and follow stages, the "
                             "six-heading hold and the recover stage follows models/handoff_choice.json), so the chain loop's reuse refuses the node and the bundle would "
-                            "certify a pair the chain does not hand on. Re-judge the node first: remove that directory's "
-                            f"{GATE_VERDICT_FILENAME} so the chain loop's JUDGE branch re-judges it on the pair it hands on."
+                            "certify a pair the chain does not hand on. Restore the original matched pair from a trusted "
+                            "backup or certify the new pair in a fresh run. Preserve the original verdict."
                         )
                 if "sim_dt" not in _publish_result:
                     _publish_env = SPECIES_CFG.env_class(
@@ -2051,6 +2071,7 @@ class Curriculum:
         # ===== MANUAL SINGLE NODE — debugging escape hatch =====
 
         if MANUAL_NODE is not None:
+            from environments.shared import reporting
             from environments.shared.curriculum import FROZEN_NULL_GATE_KINDS
             from environments.shared.harnesses.freeze_recovery_gate import (
                 freeze_recovery_gate,
@@ -2143,6 +2164,7 @@ class Curriculum:
                 stage_results=_manual_results,
                 recovery_successes_by_seed=_manual_panel,
             )
+            reporting.print_stage_diagnostics(_manual_dir, _manual_results, model_id=MODEL_ID)
             NODE_RESULTS[_manual_entry.id] = _manual_results
             completed_stages.append((_manual_stage, _manual_dir))
             display_stage_videos(_manual_dir)
@@ -2166,7 +2188,7 @@ class Curriculum:
                 # cannot place (e.g. its parent is not in this run) is reported.
                 print(f"Result bundle not rewritten for the manual node: {exc}")
 
-    def evaluate_target(self, n_episodes: int = 30) -> dict[str, Any]:
+    def evaluate_target(self, n_episodes: int = EVALUATION_PANEL_EPISODES) -> dict[str, Any]:
         ALGORITHM = self.config.algorithm
         BEHAVIOR = self.config.behavior
         NODE_HANDOFF = self.node_handoff
@@ -2188,7 +2210,8 @@ class Curriculum:
         from environments.shared.evaluation import DEFAULT_EVAL_SEED
 
         checkpoint = NODE_HANDOFF[TARGET_NODE.id]["model"] + ".zip"
-        print(f"Evaluating {BEHAVIOR!r} ({ALGORITHM}) • {n_episodes} episodes • seed {DEFAULT_EVAL_SEED}")
+        print(f"Diagnostic evaluation • {BEHAVIOR!r} ({ALGORITHM}) • {n_episodes} episodes • seed {DEFAULT_EVAL_SEED}")
+        print("Certification unchanged.")
         print(f"Checkpoint: {checkpoint}")
         metrics = evaluate(
             species_cfg=SPECIES_CFG,

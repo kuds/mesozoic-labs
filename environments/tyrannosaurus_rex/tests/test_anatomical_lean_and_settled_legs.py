@@ -73,16 +73,18 @@ def test_the_options_default_to_off():
     # The committed hold turns both on at the screened values (the r10 LTSB recipe, the stance-landing decision of
     # 2026-11-06), and recover inherits them (recover.toml extends the hold's [env]).  The locomote stage (decision
     # D-D62) runs them at a zero command: its [env] states the settled reference and its stand block pays the lean at
-    # the screened weight, at the default (screened) tolerance; no other stage sets one.
+    # the screened weight, at the default (screened) tolerance. Follow inherits both.
     setting = {}
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
         present = {key: env_kwargs[key] for key in OPTION_KEYS if key in env_kwargs}
         if present:
             setting[entry.id] = present
-    assert setting == {"hold": SCREENED, "recover": SCREENED, "locomote": {"leg_home_pose_reference": "settled"}}
-    walk = load_stage_config(TYRANNOSAURUS_REX, "locomote")["env_kwargs"]["command_config"]
-    assert walk.stand_weight_map()["lateral_lean_weight"] == SCREENED["lateral_lean_weight"]
+    moving = {"leg_home_pose_reference": "settled"}
+    assert setting == {"hold": SCREENED, "recover": SCREENED, "locomote": moving, "follow_direction": moving}
+    for stage in ("locomote", "follow_direction"):
+        command = load_stage_config(TYRANNOSAURUS_REX, stage)["env_kwargs"]["command_config"]
+        assert command.stand_weight_map()["lateral_lean_weight"] == SCREENED["lateral_lean_weight"]
 
 
 def test_off_the_options_change_no_reward_and_no_info_key(stance_kwargs):
@@ -99,8 +101,8 @@ def test_off_the_options_move_no_task_fingerprint_and_no_recorded_config(tmp_pat
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         committed = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference)
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
-        if entry.id == "locomote":
-            # The locomote stage runs both at a zero command (decision D-D62): the settled reference in its [env],
+        if entry.id in {"locomote", "follow_direction"}:
+            # Both live stages run them at a zero command (decision D-D62): the settled reference in [env],
             # the lean through its stand block, so both are on and every kwarg they list is hashed.
             assert env_kwargs["leg_home_pose_reference"] == "settled" and "lateral_lean_weight" not in env_kwargs
             assert set(OPTION_KEYS) <= set(committed["env"]), entry.id
