@@ -58,9 +58,9 @@ cells and leaves their JSON formatting to Jupyter. Both Ruff and mypy
 check the Python helpers in `notebooks/`.
 
 ```bash
-ruff check environments/ examples/ website/scripts/ notebooks/
-ruff format --check environments/ examples/ website/scripts/ notebooks/
-mypy environments/ examples/ website/scripts/ notebooks/ --ignore-missing-imports
+ruff check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
+ruff format --check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
+mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 Use `ruff check --fix` or `ruff format` on the files you changed to apply fixes.
@@ -72,10 +72,13 @@ CPU build of PyTorch before the development dependencies.
 ```bash
 python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
 python -m pip install -c constraints.txt -e ".[all]"
-mypy environments/ examples/ website/scripts/ notebooks/ --ignore-missing-imports
+mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 The `dev` extra, pre-commit hooks and CI use the same Ruff and mypy versions.
+Keep the mypy hook's Gymnasium version in sync with `constraints.txt`. Several
+shared packages also check untyped function bodies and unused type ignores.
+Expand the mypy override in `pyproject.toml` as each package passes both jobs.
 [`test_ci_tool_pins.py`](environments/shared/tests/test_ci_tool_pins.py) checks that they agree.
 The hooks exclude model assets, behavior recipes, plant manifests, `plant_versions.toml`
 and recovery calibrations because even whitespace edits can change their digests.
@@ -93,6 +96,27 @@ pytest environments/velociraptor_mongoliensis/tests/ -v
 pytest --cov=environments --cov-report=term-missing
 ```
 
+### CI checks
+
+Python CI runs the shared and species suites on Python 3.11, 3.12 and 3.13.
+The two Stable-Baselines3 jobs run in parallel. The curriculum job handles
+the curriculum, critic phase and resume continuation modules. The other job
+handles the remaining integration tests and training smoke tests. Keep each
+module in one job so expensive fixtures run once. Adding the `full-ci` label
+to a PR expands the training cases and adds the full heading comparison.
+Nightly and manual runs use the same expanded selection.
+
+The package check builds a wheel from the source distribution, installs it in
+a clean environment and runs every model outside the checkout. Keep tests and
+their checkout-only fixtures out of the wheel. Training from a wheel writes to
+`logs/` under the current directory. Source installs keep the checkout's
+`logs/` default. Use `--output-dir` to choose a different location.
+
+Site PRs run [keyboard and accessibility checks](website/ACCESSIBILITY.md)
+on desktop and narrow screens. The nightly site run also scans every built page.
+
+### Generated data and coverage
+
 After changing a model, a stage config, a manifest entry, a notebook path, a
 video or a result summary, regenerate the generated public data (the root
 README's species and notebook tables, `docs/SPECIES_CATALOG.md` and
@@ -104,7 +128,9 @@ python -m environments.shared.species_catalog --check
 ```
 
 All tests must pass before submitting a PR. We target 70%+ code coverage;
-CI's `coverage` job gates the union of every test job at `fail_under = 70`.
+CI's `coverage` job requires all six matrix results and the individual SB3
+results before it combines them and applies `fail_under = 70`. Update the
+expected file list when adding a coverage producer.
 Coverage counts all of `environments/` except tests and the hand-run or
 one-off files that `[tool.coverage.run] omit` in `pyproject.toml` names one
 by one, each with its reason, so a new script or harness counts unless you
