@@ -9,12 +9,15 @@ import mujoco
 import numpy as np
 
 from environments.shared.direction_commands import DirectionCommandConfig, DirectionCommandController
-from environments.shared.heading_observation import projected_gravity, world_to_heading
-from examples.nanaimoteuthis_haggarti.hold import DECISION_S, DEPTH_M, DRIFT_M, TILT_DEG, _phase, _start, fin_targets
+from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
+from examples.nanaimoteuthis_haggarti.hold import DEPTH_M, DRIFT_M, TILT_DEG, _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
 from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
 
-SPECIES = ("nanaimoteuthis_haggarti", "keuppia_levante")
+from .swim_observation import DECISION_S, observation_space, swim_observation
+
+FIN = "nanaimoteuthis_haggarti"
+SPECIES = (FIN, "keuppia_levante")
 BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
 # The second command slot is now vertical speed for follow_direction. An older
 # horizontal policy has the same input width but was never trained on this task.
@@ -66,9 +69,9 @@ class SwimmingEnv(gym.Env):
         self.on_episode, self.record_forces = on_episode, record_forces
         self.horizon_s = 120.0 if behavior == "hold" else 40.0
         self.max_steps = round(self.horizon_s / DECISION_S)
-        if species == "nanaimoteuthis_haggarti":
+        if species == FIN:
             self.model = load_swimmer()
-            self.action_names = ("left_flap", "left_pitch", "right_flap", "right_pitch")
+            self.action_names = FIN_ACTION_NAMES
             self._apply, self._start = _fin_action, _start
             self.depth, self.drift, self.cruise = DEPTH_M, DRIFT_M, 0.27
         else:
@@ -85,9 +88,7 @@ class SwimmingEnv(gym.Env):
         self.mantle = self.data.body("mantle")
         self.substeps = round(DECISION_S / timestep_s)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
-        # Hinge state, four inertial triples, two phase values, three offsets, three commands.
-        size = self.model.nq - 7 + self.model.nv - 6 + 20
-        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (size,), np.float32)
+        self.observation_space = observation_space(self.model)
         self.controller = DirectionCommandController(
             DirectionCommandConfig(
                 cruise_speed=self.cruise, speed_scale=self.cruise, yaw_rate_max=0.03, yaw_rate_scale=0.03
@@ -163,25 +164,6 @@ class SwimmingEnv(gym.Env):
 
     def _bearing(self):
         return atan2(self.mantle.xmat[3], self.mantle.xmat[0])
-
-    def _observation(self, command, vertical_error):
-        rotation = self.mantle.xmat.reshape(3, 3)
-        heading = world_to_heading(rotation)
-        offset = heading @ (self.mantle.subtree_com - self.origin)
-        acceleration = rotation @ self.data.sensor("mantle_accel").data + self.model.opt.gravity
-        phase = _phase(self.steps)
-        return np.concatenate(
-            (
-                self.data.qpos[7:],
-                self.data.qvel[6:],
-                projected_gravity(rotation),
-                self.data.sensor("mantle_gyro").data,
-                heading @ self.data.qvel[:3],
-                heading @ acceleration,
-                [sin(phase), cos(phase), vertical_error, offset[0], offset[1]],
-                command,
-            )
-        ).astype(np.float32)
 
     def _measure(self):
         t = self.steps * DECISION_S
@@ -269,7 +251,8 @@ class SwimmingEnv(gym.Env):
                 vertical_error_m=vertical_error,
                 peak_vertical_error_m=self.peak_vertical_error,
             )
-        return self._observation(command, vertical_error), info
+        obs = swim_observation(self.data, self.origin, self.steps, command=command, vertical_error=vertical_error)
+        return obs, info
 
     def _advance(self):
         dt = self.model.opt.timestep

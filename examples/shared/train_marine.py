@@ -15,15 +15,15 @@ from tempfile import TemporaryDirectory
 
 from environments.shared.episode_ledger import EpisodeLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
+from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 from examples.nanaimoteuthis_haggarti.motion import save_trace
 from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
 from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION
 
-from .swimming import BEHAVIORS, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
+from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 
-FIN = "nanaimoteuthis_haggarti"
 CHECKPOINT_EVERY = 65_536
 
 
@@ -47,7 +47,7 @@ class Task:
     @property
     def actions(self):
         if self.species == FIN:
-            return ("left_flap", "left_pitch", "right_flap", "right_pitch")
+            return FIN_ACTION_NAMES
         from examples.keuppia_levante.swim import ACTION_NAMES
 
         return ACTION_NAMES
