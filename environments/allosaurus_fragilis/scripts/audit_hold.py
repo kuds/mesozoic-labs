@@ -1,30 +1,35 @@
-"""Compare controls on one deterministic reset and disjoint noisy Hold panels.
+"""Compare controls on one deterministic reset and disjoint six-heading Hold panels.
 
-Run with --controller balance --panels 3 for a scripted test of the active
-Hold advancement rule. Checkpoints require their own frozen VecNormalize.
-No selection or certification artifacts are written.
+Compare --controller balance with --controller uneven to measure the effect
+of shifting load while keeping both feet down. Checkpoints require their own frozen VecNormalize.
+These diagnostics neither select a checkpoint nor certify a training run.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
-from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 
 from environments.allosaurus_fragilis.scripts.reference_walk import ReferenceWalk, _smoothstep
 from environments.shared.config import build_env, load_stage_config
-from environments.shared.curriculum.manager import CurriculumManager, thresholds_from_configs
-from environments.shared.curriculum.stance_gate import evaluate_stance_gate, stance_panel_from_episode_duties
+from environments.shared.curriculum.stance_gate_v2 import StanceV2Thresholds
+from environments.shared.curriculum.stance_heading_gate import (
+    HEADING_GRID_DEG,
+    STANCE_HEADING_GATE_KIND,
+    HeadingEpisode,
+    evaluate_stance_heading_gate,
+)
 from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.gait.morphology import Morphology
 from environments.shared.gait.recorder import SubstepContactRecorder
+from environments.shared.gait.stance_metrics import episode_stance_metrics
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
 from environments.shared.policy_loading import load_sb3_checkpoint
+from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw, _json_safe
 from environments.shared.stance_diagnostics import derive_stance_info
 
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
@@ -39,6 +44,9 @@ class AsymmetricBalance(ReferenceWalk):
     controller still solves for its contact. No writes to state or sensors.
     """
 
+    load_transfer = 0.499
+    lateral_offset_m = 0.08
+
     def _plan_balance(self):
         self._planning = True
         super()._plan_balance()
@@ -47,10 +55,20 @@ class AsymmetricBalance(ReferenceWalk):
     def _foot_path(self, time):
         feet, shares, swing = super()._foot_path(time)
         transfer = _smoothstep((time - 0.5) / 3.0)[:, None]
-        shares += 0.499 * transfer * np.array([1, -1])
-        if self._planning:
-            feet -= (0.08 * transfer)[:, :, None] * self.course[1]
+        shares += self.load_transfer * transfer * np.array([1, -1])
+        if self._planning and self.lateral_offset_m:
+            feet -= (self.lateral_offset_m * transfer)[:, :, None] * self.course[1]
         return feet, shares, swing
+
+
+class UnevenBalance(AsymmetricBalance):
+    """Change only the planned load split. Measure the actual split from floor contacts."""
+
+    load_transfer = 0.475
+    lateral_offset_m = 0.0
+
+
+REFERENCES = {"balance": ReferenceWalk, "walk": ReferenceWalk, "asymmetric": AsymmetricBalance, "uneven": UnevenBalance}
 
 
 def _summarize(trace, steps, section):
@@ -85,11 +103,18 @@ def _summarize(trace, steps, section):
 
 
 def episode(env, predictor, seed, settle_steps):
-    """Select the controller only after reset so the reference sees the sampled pose."""
+    """Summarize a single trial in the unmodified reset pose."""
+    summary, _ = _record_episode(env, predictor, seed, settle_steps)
+    return summary
+
+
+def _record_episode(env, predictor, seed, settle_steps, yaw_deg=None):
+    """Initialize the controller after the reset and turn so its targets follow the animal."""
     obs, _ = env.reset(seed=seed)
-    if predictor in ("walk", "balance", "asymmetric"):
-        reference = AsymmetricBalance if predictor == "asymmetric" else ReferenceWalk
-        controller = reference(env.model, env.data, walking=predictor == "walk")
+    if yaw_deg is not None:
+        obs = _apply_spawn_yaw(env, SpawnYaw(yaw_deg, whole_scene=True))
+    if isinstance(predictor, str) and predictor in REFERENCES:
+        controller = REFERENCES[predictor](env.model, env.data, walking=predictor == "walk")
 
         def act(obs):
             return controller.action(env.data)
@@ -109,8 +134,10 @@ def episode(env, predictor, seed, settle_steps):
             steps.append(info)
             if terminated or truncated:
                 break
-        trace = recorder.end_episode()
-    return {
+        trace = recorder.end_episode(
+            terminated=terminated, truncated=truncated, termination_reason=info.get("termination_reason", "")
+        )
+    summary = {
         "seed": seed,
         "length": len(steps),
         "return": float(trace.reward.sum()),
@@ -120,55 +147,62 @@ def episode(env, predictor, seed, settle_steps):
         "settle": _summarize(trace, steps, slice(None, settle_steps)),
         "steady": _summarize(trace, steps, slice(settle_steps, None)),
     }
+    return summary, episode_stance_metrics(trace, settle_steps=settle_steps)
 
 
-def run(predictor, seed, panels):
+def run(predictor, seed, panels, *, seeds_per_panel=None):
     stage = load_stage_config(MODEL, "hold")
-    manager = CurriculumManager(MODEL, thresholds_from_configs({1: stage}))
-    thresholds = manager.current_threshold.stance_thresholds()
+    curriculum = stage["curriculum_kwargs"]
+    if curriculum["gate_kind"] != STANCE_HEADING_GATE_KIND:
+        raise ValueError(f"The hold audit requires {STANCE_HEADING_GATE_KIND}")
+    thresholds = StanceV2Thresholds.from_curriculum(curriculum)
     horizon = stage["env_kwargs"]["max_episode_steps"]
-    n = thresholds.min_eval_episodes
+    n = thresholds.min_eval_episodes if seeds_per_panel is None else seeds_per_panel
+    if n < 1 or panels < 1:
+        raise ValueError("Panel and seed counts must be positive")
     with build_env(MODEL, "hold", reset_noise_scale=0.0) as clean:
         result = {
-            "thresholds": asdict(thresholds),
+            "diagnostic_only": True,
+            "gate_kind": STANCE_HEADING_GATE_KIND,
+            "thresholds": thresholds.declared(),
             "horizon": horizon,
             "clean": episode(clean, predictor, seed, thresholds.settle_steps),
             "noisy_panels": [],
         }
     with build_env(MODEL, "hold") as env:
         for first in range(seed, seed + n * panels, n):
-            rows = [episode(env, predictor, i, thresholds.settle_steps) for i in range(first, first + n)]
-            lengths = [row["length"] for row in rows]
-            returns = [row["return"] for row in rows]
-            panel = stance_panel_from_episode_duties(
-                episode_lengths=lengths,
-                episode_duties=[row["steady"]["v1_unsupported"] if row["steady"] else None for row in rows],
-                episode_rewards=returns,
-                horizon=horizon,
+            seeds = range(first, first + n)
+            rows = []
+            grid = []
+            for yaw in HEADING_GRID_DEG:
+                for i in seeds:
+                    row, metrics = _record_episode(env, predictor, i, thresholds.settle_steps, yaw)
+                    rows.append({**row, "yaw_deg": yaw, "floor": metrics.as_row()})
+                    grid.append(HeadingEpisode(i, yaw, metrics))
+            score = evaluate_stance_heading_gate(
+                grid, thresholds, horizon=horizon, seeds=seeds, statue_by_heading={}, control_dt=env.dt
             )
-            passed, failures = evaluate_stance_gate(panel, thresholds)
-            result["noisy_panels"].append(
-                {
-                    "episodes": rows,
-                    "metrics": {k: v if math.isfinite(v) else None for k, v in asdict(panel).items()},
-                    "passed": passed,
-                    "failures": failures,
-                    "would_advance": manager.should_advance(returns, lengths, stance_panel=panel),
-                }
-            )
-    return result
+            # Rows and reasons use the same heading-major, seed-minor order.
+            reasons = (why for _, heading in score.per_heading for why in heading.episode_reasons)
+            for row, why in zip(rows, reasons, strict=True):
+                row["reasons"] = list(why)
+            result["noisy_panels"].append({"episodes": rows, **score.as_dict()})
+    return _json_safe(result)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--controller", choices=["balance", "walk", "zero", "poor", "asymmetric"])
+    source.add_argument("--controller", choices=[*REFERENCES, "zero", "poor"])
     source.add_argument("--checkpoint", type=Path)
     parser.add_argument("--panels", type=int, default=1)
+    parser.add_argument("--seeds-per-panel", type=int, help="Change the sample size without changing the gate minimum")
     parser.add_argument("--seed", type=int, default=64000)
     args = parser.parse_args()
     if args.panels < 1:
         parser.error("--panels must be positive")
+    if args.seeds_per_panel is not None and args.seeds_per_panel < 1:
+        parser.error("--seeds-per-panel must be positive")
     if args.checkpoint:
         model, normalizer, path = load_sb3_checkpoint(
             str(args.checkpoint), None, lambda: build_env(MODEL, "hold"), plant_identity=current_plant_identity(MODEL)
@@ -178,12 +212,12 @@ def main():
             def predict(obs):
                 return model.predict(normalizer.normalize_obs(obs), deterministic=True)[0]
 
-            report = run(predict, args.seed, args.panels)
+            report = run(predict, args.seed, args.panels, seeds_per_panel=args.seeds_per_panel)
             report.update(checkpoint=str(args.checkpoint), normalizer=str(path))
         finally:
             normalizer.close()
     else:
-        report = run(args.controller, args.seed, args.panels)
+        report = run(args.controller, args.seed, args.panels, seeds_per_panel=args.seeds_per_panel)
         report.update(controller=args.controller)
     print(json.dumps(report, indent=2, allow_nan=False))
 

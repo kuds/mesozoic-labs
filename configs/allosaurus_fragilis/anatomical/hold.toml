@@ -19,15 +19,41 @@ batch_size = 256
 
 [curriculum]
 gate_schema_version = 1
-gate_kind = "hold_quality/v1"
+gate_kind = "hold_quality_heading/v1"   # Six whole-scene headings per seed (D-D74).
 timesteps = 11000000
-# A 10 s trial has a maximum standing return of 2,000 points.
-min_avg_reward = 1200.0
-min_full_horizon_fraction = 0.95
-max_unsupported_duty = 0.02
-max_unsupported_duty_ucb = 0.02
-settle_steps = 200
+min_avg_reward = 1200.0                 # 60% of the 2,000-point standing ceiling.
+
+# Calibration and failure controls in docs/investigations/BIPED_HOLD_2026_12.md.
+# Each heading must pass on its own. Only a seed clean at all six counts toward the bound.
 min_eval_episodes = 40
-required_consecutive = 3
-# Deliberately omit a collapse floor until learned-controller runs establish a baseline.
-stance_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0, 90.0]
+min_full_horizon_fraction = 0.95        # At least 38/40 reach step 1,000 at each heading.
+min_clean_stance_lcb = 0.80             # A one-sided 95% bound requires 37/40 clean seeds.
+required_consecutive = 3                # Retained for compatibility. Promotion uses the post-stage report.
+settle_steps = 200                      # 2 s settling, 8 s hold at 100 Hz.
+
+# Bilateral floor loads and substep contact checks shared with the other bipeds.
+min_all_feet_support = 0.98
+min_foot_load_share = 0.40              # Lighter leg's share of total leg load across the hold.
+min_foot_load_share_windowed = 0.35     # Check one-second blocks for a sustained weight shift.
+max_touchdown_rate = 0.25               # Debounced touchdowns per foot per second.
+max_actuator_saturation_fraction = 0.10
+max_settle_airborne_substeps = 0        # After the 0.1 s spawn grace.
+max_window_airborne_substeps = 0
+max_settle_touchdowns = 2
+max_foot_contact_fraction = 0.02        # Direct foot-on-foot contacts.
+max_phantom_support_fraction = 0.05     # Touch without ground load.
+max_nonfoot_load_fraction = 0.01
+max_episode_yaw_change_deg = 25.0
+
+# Physics r2. Zero action falls. Use the scripted balance reference to check the
+# absolute bounds, without dividing by a missing post-settle zero-action load.
+max_window_displacement_m = 0.10
+max_settle_stance_width_change_m = 0.050
+max_settle_peak_floor_force_bw = 1.5
+# Each foot has an ellipsoid pad and three digits. Check the lightest shape and
+# average coverage separately. A box-corner or box-pressure measure is undefined here.
+min_support_geom_duty = 0.50
+min_support_geom_coverage = 0.80
+max_sole_tilt_excess_deg = 10.0
+
+# Deliberately omit a collapse floor until learned runs establish a baseline.

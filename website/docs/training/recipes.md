@@ -115,10 +115,13 @@ certified; a tie keeps the reward rule's order. Their in-training evaluation
 env is reseeded before every evaluation as the locomote node's is, so `best_model` and
 `robust_best_model` are ranked on the same episodes (on the Triceratops robot,
 the observation noise drawn every step repeats only while the earlier episodes
-of an evaluation last as many steps as before). A `hold_quality/v2`
-hold is reseeded too but keeps the reward-chosen handoff; the
-`hold_quality/v1` and `reward_and_length/v1` hold stages keep both the
-reward-chosen handoff and fresh evaluation draws.
+of an evaluation last as many steps as before). The adult Triceratops hold
+(`hold_quality/v2`) also uses fixed evaluation seeds but still selects its
+checkpoint by reward. Older `hold_quality/v1` and `reward_and_length/v1`
+runs selected by reward and drew fresh evaluation episodes. All current
+bipeds use the six-heading hold test. Moving a compatible checkpoint to
+this test requires a selection record under the new criteria and a fresh
+six-heading report on the selected checkpoint and its normalization file.
 
 ## The stage manifest
 
@@ -810,8 +813,9 @@ Refusals:
   so the refusal holds for a resume into a fresh directory too. Continuing
   such a hold or recover node from a periodic checkpoint whose record names no
   `run.evaluation_seed` (trained before D-D80, when its evaluations drew new
-  episodes each time) is refused whatever the seed: train it again. The other
-  hold stages (`hold_quality/v1`, `reward_and_length/v1`) are not refused.
+  episodes each time) is refused whatever the seed: train it again. The seed
+  check does not apply to legacy configurations that still use
+  `hold_quality/v1` or `reward_and_length/v1`.
 - Non-advancing nodes (no legacy number — recover) are skipped by the CLI
   curriculum with a log line in Phase A and trained on their own with
   `train --stage recover`.

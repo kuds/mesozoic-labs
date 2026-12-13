@@ -586,10 +586,8 @@ came at r1 (#681). So the sessions and runs below ran on plants the plant
 contract now refuses, the T. rex physics-r11 stances of 2026-11-21
 included, section 2 lists no run on a current plant, and every model's next
 session is a fresh stance on its current plant, 11M steps (D-D70), under
-the gate its `stance.toml` declares then: the T. rex, the Velociraptor and
-the anatomical Compsognathus can train now, and the Compsognathus robot, the
-Brachiosaurus, the Dibothrosuchus and the Allosaurus have no stance session
-until their D-D74 gate revisions are on `main` (items 3 and 4). The
+the gate its `hold.toml` declares. Items 3 and 4 describe the D-D74
+six-heading checks required for the next training sessions. The
 revisions named below are those of `configs/plant_versions.toml` on `main`
 after #703. Each model's `reports/INDEX.md` lists its runs on Drive by
 state (#705, [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)), a run on
@@ -821,14 +819,11 @@ date (section 1's note of this date, and the note after D-D38's below).*
       the run records name no such stop (its entry there of 2026-09-23).
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
    `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
-   r4; `hold_quality/v1`). The anatomical model can train now, on the gate
-   it declares. The robot has no hold session until its D-D74 gate
-   revision, `hold_quality_heading/v1` with bars measured on its own
-   statue panel, is on `main` (no config has changed for it yet; its
-   website page already says its check is due to be replaced). Since #703
-   its observation is heading-free, as the anatomical model's is, and its
-   two foot channels read each sole's floor contact, not its touch sensors
-   (note 24). Each embodiment's chain is then as before: a fresh `hold`
+   r4; `hold_quality_heading/v1`). Both now use the six-heading certificate.
+   The robot's [load and sole checks](investigations/BIPED_HOLD_2026_12.md)
+   measure support against the floor. Its reward still reads touch.
+   Check the per-foot loads and sole-on-sole contacts before reusing a hold.
+   Each embodiment starts with a fresh `hold`
    (the anatomical model's on at least two seeds, each with the lift-off and
    root-height checks of the 2026-10-07 compsognathus status below), then
    `recover` and `locomote`, both from the certified hold (both recovery
@@ -838,17 +833,18 @@ date (section 1's note of this date, and the note after D-D38's below).*
    (section 7's eighth question).
 4. **Brachiosaurus** (physics r7, policy interface r12) and
    **Dibothrosuchus** (physics r4, policy interface r11) now declare
-   `hold_quality_heading/v1` under D-D74. Once merged, use the new gate
-   for the next 11M-step hold. The [calibration and controls](investigations/QUADRUPED_HOLD_2026_12.md)
+   `hold_quality_heading/v1` under D-D74. Use the new gate for the
+   next 11M-step hold. The [calibration and controls](investigations/QUADRUPED_HOLD_2026_12.md)
    test the gate. A trained checkpoint still has to qualify. Check the
    per-leg loads and the six-heading report before using a hold for
    locomotion. Run the usual noise scan first. The earlier Brachiosaurus
    training pause pending `gait-r1` (session 5, GQ-3) still applies.
 
-   **Allosaurus** (physics r2, policy interface r2) still declares
-   `hold_quality/v1`. Measure its own six-heading thresholds before its
-   next hold run under D-D74. Its 3000-step locomote episodes make the
-   default noise scan about three times as expensive as the T. rex's.
+   **Allosaurus** (physics r2, policy interface r2) now uses
+   `hold_quality_heading/v1`. Its zero-action control falls. Check the
+   [scripted balance control](investigations/BIPED_HOLD_2026_12.md) before
+   training and qualify the selected policy independently. Its 3000-step
+   locomote episodes make the default noise scan about three times as expensive as the T. rex's.
 5. **Triceratops robot** (`triceratops_horridus/robot`, physics r1, policy
    interface r1; `hold_quality_heading/v1`), the 60 cm robot the build
    adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).

@@ -17,7 +17,7 @@ from environments.shared.eval_diagnostics import (
     StageGatePlateauCallback,
 )
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import model_entry, model_ids
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -2368,34 +2368,26 @@ class TestTheInTrainingScreen:
         assert scalars["screen_v2_fail_horizon_count"] == 0.0
 
     @pytest.mark.parametrize(
-        ("model_id", "screened"),
-        [
-            (TYRANNOSAURUS_REX, True),  # hold_quality_heading/v1
-            (VELOCIRAPTOR_MONGOLIENSIS, True),
-            (ModelId("allosaurus_fragilis", "anatomical"), False),
-            (ModelId("triceratops_horridus", "anatomical"), True),
-            (ModelId("triceratops_horridus", "robot"), True),
-            (ModelId("compsognathus_longipes", "anatomical"), True),  # hold_quality_heading/v1
-            (ModelId("compsognathus_longipes", "robot"), False),  # hold_quality/v1
-            (ModelId("dibothrosuchus_elaphros", "anatomical"), True),  # hold_quality_heading/v1
-            (BRACHIOSAURUS_ALTITHORAX, True),  # hold_quality_heading/v1
-        ],
-        ids=str,
+        "model_id", [mid for mid in model_ids() if model_entry(mid)["gait"] in ("Bipedal", "Quadrupedal")], ids=str
     )
-    def test_the_screen_runs_only_on_a_stage_that_declares_v2s_keys(self, model_id, screened):
+    def test_every_legged_hold_runs_the_floor_contact_screen(self, model_id):
         from environments.shared.config import load_stage_config
 
         curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
         thresholds = eval_diagnostics_module._screen_thresholds(curriculum)
-        assert (thresholds is not None) == screened
-        if screened:
-            keys = eval_diagnostics_module.screen_scalar_keys(thresholds)
-            assert keys[:4] == (
-                "screen_v2_episodes",
-                "screen_v2_clean_count",
-                "screen_v2_clean_lcb",
-                "screen_v2_yaw0_bars_met",
-            )
+        assert thresholds is not None
+        assert eval_diagnostics_module.screen_scalar_keys(thresholds)[:4] == (
+            "screen_v2_episodes",
+            "screen_v2_clean_count",
+            "screen_v2_clean_lcb",
+            "screen_v2_yaw0_bars_met",
+        )
+
+    def test_touch_only_holds_have_no_floor_contact_screen(self):
+        from .stance_v1_helpers import legacy_hold_curriculum
+
+        legacy = legacy_hold_curriculum(ModelId("compsognathus_longipes", "robot"))
+        assert eval_diagnostics_module._screen_thresholds(legacy) is None
 
     def test_no_screen_key_reads_as_a_foot_a_reward_term_a_cause_or_a_recorded_gate_count(self):
         from environments.shared.curriculum.stance_gate_v2 import (

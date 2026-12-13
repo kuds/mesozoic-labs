@@ -92,12 +92,6 @@ def ppo_updates(monkeypatch):
 def smoke_configs(model_id):
     configs = deepcopy(load_all_stages(model_id))
     for config in configs.values():
-        if config["curriculum_kwargs"].get("gate_kind") == "hold_quality/v1":
-            # Compress the settling prefix with the tiny test horizon while
-            # retaining the production support, survival, and panel-size gates.
-            config["curriculum_kwargs"]["settle_steps"] = round(
-                config["curriculum_kwargs"]["settle_steps"] * 32 / config["env_kwargs"]["max_episode_steps"]
-            )
         config["env_kwargs"].update(max_episode_steps=32)
         if config["env_kwargs"].get("perturbation_capture_velocity_multiple", 0.0) > 0:
             # Put real, non-overlapping pushes inside the tiny test horizon.
@@ -461,30 +455,21 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     )
     # A tiny run must not certify the production hold recipe from reward alone.
     assert not results["publication_gate_passed"]
-    if namespace["STAGE_CONFIGS"][1]["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1":
-        # The anatomical hold stage (D-D26) certifies clean floor-truth episodes
-        # at six headings (D-D32), from its certificate alone: no yaw-zero
-        # report is written beside it.  The 32-step smoke horizon ends inside
-        # the production 200-step settle, so no episode has a scored window,
-        # none is clean at any heading, and the certificate's counts say so.
-        assert not (directory / "stance_gate_report.json").exists()
-        report = json.loads((directory / "stance_heading_report.json").read_text())
-        assert [heading["yaw_deg"] for heading in report["headings"]] == [-90.0, -45.0, 0.0, 45.0, 90.0, 180.0]
-        assert all(heading["metrics"]["n_clean"] == 0 for heading in report["headings"])
-        assert report["result"]["n_clean_seeds"] == 0
-        assert report["result"]["clean_seed_lcb"] == 0.0
-    else:
-        report = json.loads((directory / "stance_gate_report.json").read_text())
-        # A 64-step policy may fall before the horizon in every panel episode;
-        # the unsupported duty is measured on full-horizon episodes only, so the
-        # panel then records an infinite duty, which the report serialises as
-        # None (``_json_safe``).  Either outcome is the report doing its job; the
-        # pin is that the metric agrees with the duty-episode count it cites.
-        duty = report["metrics"]["mean_unsupported_duty"]
-        if report["metrics"]["n_duty_episodes"]:
-            assert np.isfinite(duty)
-        else:
-            assert duty is None
+    # Both embodiments now use the six-heading certificate. The 32-step smoke run ends
+    # before the scored window opens, so neither can record a clean episode.
+    assert namespace["STAGE_CONFIGS"][1]["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1"
+    assert not (directory / "stance_gate_report.json").exists()
+    assert not (directory / "stance_heading_probe.json").exists()
+    report = json.loads((directory / "stance_heading_report.json").read_text())
+    choice = json.loads((directory / "models" / "handoff_choice.json").read_text())
+    assert choice["gate_kind"] == report["gate_kind"] == "hold_quality_heading/v1"
+    assert choice["plan"]["seeds"] and set(choice["plan"]["seeds"]).isdisjoint(report["seeds"])
+    assert report["handoff"]["checkpoint_sha256"] == sha256_file(Path(selected + ".zip"))
+    assert report["handoff"]["normalization_sha256"] == sha256_file(Path(stats))
+    assert [heading["yaw_deg"] for heading in report["headings"]] == [-90.0, -45.0, 0.0, 45.0, 90.0, 180.0]
+    assert all(heading["metrics"]["n_clean"] == 0 for heading in report["headings"])
+    assert report["result"]["n_clean_seeds"] == 0
+    assert report["result"]["clean_seed_lcb"] == 0.0
     assert results["gate_failures"]
 
     # Execute the real chain loop over the recover node and the real trainer

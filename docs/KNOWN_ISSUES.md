@@ -1782,8 +1782,10 @@ robustness, **LOW** = cosmetic / QoL.
   **2026-12-12 update.** Brachiosaurus and Dibothrosuchus now use
   `hold_quality_heading/v1`. See the [four-leg hold measurements](investigations/QUADRUPED_HOLD_2026_12.md)
   for their separate thresholds and the unbalanced controllers the old
-  decision admitted. Neither has a trained pass on this gate. Allosaurus
-  and the Compsognathus robot still await their D-D74 changes.
+  decision admitted. The [two remaining bipeds](investigations/BIPED_HOLD_2026_12.md)
+  now use the same protocol. That completes D-D74. The new limits still
+  need validation on trained controllers. The Compsognathus robot's reward
+  still counts sole-on-sole touch as support even when neither foot loads the floor.
 
 - **MEDIUM** — **`hold_quality/v2` on the anatomical compsognathus certifies
   a soft two-foot bounce, a one-foot flutter and a fast weight shuttle
@@ -2108,11 +2110,10 @@ robustness, **LOW** = cosmetic / QoL.
   on its statue, or record in the TOML why each is left out. (2026-11 notebook
   review: cmp-certificate-stances-uneven-guards)
 
-- **MEDIUM** — **only three hold stages certify heading (the T. rex's and the
-  anatomical compsognathus's since D-D32, heading-free since policy
-  interface r14 and r4; the velociraptor's since 2026-11-06, heading-free
-  since r13), and both r8 T-Rex stances stand only near the heading they
-  trained at (measured 2026-10-07).** The hold stage spawns every episode facing +x (yaw 0, the
+- **MEDIUM** — **Historical heading sensitivity of trained holds.**
+  Eight models now require six headings. The anatomical Triceratops
+  still tests one. Both r8 T. rex stances stood only near the heading
+  they trained at (measured 2026-10-07). The hold stage spawns every episode facing +x (yaw 0, the
   prey within about ±11°), and up to policy interface r13 the T-Rex
   observation carried heading only in world-frame quantities (the pelvis
   quaternion, the pelvis linear velocity, the prey vector), so a policy could
@@ -2220,29 +2221,15 @@ robustness, **LOW** = cosmetic / QoL.
   (`bipedal-heading-free/v1`, and `quadrupedal-heading-free/v1` on the
   quadrupeds' torso), so a whole-scene turn changes nothing any policy
   observes, and the episode's forward reference is the spawn's own heading.
-  What stays open is the gate: the robot stance still declares only the
-  report-only probe, not the six-heading certificate, and the two
-  quadrupeds' stances roll no stance report, so no heading of those three
-  is certified.
-  *Update (2026-11-26):* the Allosaurus hold (added 2026-11-21) declares the
-  report-only probe too, `stance_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0,
-  90.0]` beside `hold_quality/v1`
-  (`configs/allosaurus_fragilis/anatomical/hold.toml:22,33`), and records no
-  reason for either. Its observation is heading-free
-  (`bipedal-heading-free/v1`, `configs/plant_versions.toml:246-248`), so every
-  whole-scene row repeats the unturned episode, and its zero-action statue
-  falls in every episode (88.5 of 1,000 steps on seeds 3042-3043,
-  `scripts/zero_action_baseline.py --stage 1`, measured 2026-11-26), so every
-  row carries the warning that "the control did not stand, so those rows do
-  not isolate heading" (`reporting/stance_report.py:3491-3495`): on this plant
-  the probe measures nothing. Fix: choose and record the Allosaurus hold's
-  gate kind; the six-heading certificate, as on the other heading-free bipeds,
-  needs a statue that stands, so until one does, drop the probe and say why.
+  *Update (2026-12-12).* D-D74 replaced the remaining report-only probes
+  and reward gates. A six-heading check can use absolute limits without
+  a standing zero-action reference. Allosaurus uses those limits and
+  tests their feasibility on a scripted balance controller.
   (2026-11 notebook review:
   cmp-allosaurus-heading-probe-on-heading-free-plant)
 
 - **LOW** — **the pad centre-of-pressure bar leaves partial-edge stances
-  open, and only the T. rex and the compsognathus declare it (measured
+  open (measured
   2026-10-07 and 2026-10-08).** D-D28's `max_sole_cop_fore_aft`, declared by
   the T. rex hold at 0.80, refuses the r8 seed-44 left foot on its pad's
   front edge; the fix and its calibration are the
@@ -2271,7 +2258,8 @@ robustness, **LOW** = cosmetic / QoL.
   the 10 Hz command filter). Lifting the pad, or grazing the floor with
   it, hides no edge stance: a step with no loaded sole contact counts as on
   the edge. The Velociraptor has no sole and Brachiosaurus has ellipsoids,
-  so neither has a box-pad reading. The Compsognathus robot awaits D-D74.
+  so neither has a box-pad reading. The Compsognathus robot now checks
+  its box soles at 0.70 half-lengths under D-D74.
   Dibothrosuchus now checks its box pads at 0.75 half-lengths, measured on
   its own [six-heading controls](investigations/QUADRUPED_HOLD_2026_12.md).
   The anatomical Compsognathus adopted v2 in its revision (D-D26),
@@ -2357,14 +2345,9 @@ robustness, **LOW** = cosmetic / QoL.
   kinds (`hold_quality/v2` and the six-heading certificate) but not of
   `hold_quality/v1` (`task_success/v1`, which also required it, was
   removed with the hunt nodes, decision D-D59), so nothing stops a new
-  `hold_quality/v1` TOML from leaving it out; the two that exist (the
-  Compsognathus robot's and the Allosaurus' `hold.toml`) set 40, so it is
-  latent. #519 named both values and kept them apart on purpose, because
-  unifying them would change which panels the SB3 manager certifies (gap
-  review DU4, part 2 not applied). Fix: require `min_eval_episodes` for
-  `hold_quality/v1` in the gate schema, as the floor-truth kinds do (both
-  `hold_quality/v1` TOMLs already set it), or unify the two fallbacks. No
-  cleanup PR owns it. (2026-08 gap review DU4)
+  `hold_quality/v1` TOML from leaving it out. No current model declares
+  this legacy gate after D-D74. Require the key in the schema if a new
+  stage adopts it. No cleanup PR owns it. (2026-08 gap review DU4)
 
 - **LOW** — **a hand-run T-Rex tool still assumes the physics r11 plant or
   older (found 2026-11-23).**
@@ -2822,10 +2805,8 @@ robustness, **LOW** = cosmetic / QoL.
   code 2026-11-26).** `reporting/stance_report.py:1749-1750` prints "bilateral
   support ... (statue 0.998, not gated)" and "single support ... (statue
   0.002, not gated)", literals from a T. rex statue panel of an older plant,
-  whatever model the report is for. The two v1 hold stages today are the
-  Compsognathus robot's and the Allosaurus'
-  (`configs/compsognathus_longipes/robot/hold.toml:74`,
-  `configs/allosaurus_fragilis/anatomical/hold.toml:22`); the Allosaurus
+  whatever model the report is for. D-D74 replaced the last two v1
+  stages, so this affects legacy reports. The Allosaurus
   statue falls in every episode (88.5 of 1,000 steps on seeds 3042-3043,
   measured 2026-11-26) and never produces those duties, and a v1 report rolls
   no statue panel to measure them. Both lines come from `derive_stance_info`
@@ -2910,9 +2891,7 @@ robustness, **LOW** = cosmetic / QoL.
   noise is drawn every step from one stream per seeded reset, so it repeats
   only while each earlier episode of an evaluation lasts as many steps as
   before. The spawns, plant draws and delay repeat whatever the lengths.
-  Brachiosaurus and Dibothrosuchus now use fixed evaluation seeds too.
-  Allosaurus and the Compsognathus robot still use `hold_quality/v1` and
-  draw fresh episodes for in-training advancement.
+  All four D-D74 holds now use fixed evaluation seeds too.
 - **LOW** — **the offline per-actuator scripts take a legacy stage number that
   is not the directory's prefix and cannot name the recover stage, never check what
   they load, and no command line re-rolls a recover panel (read from the code
@@ -3599,14 +3578,6 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   judge's own stale comment in `recovery_evaluation.py` is in the T. rex
   recover entry under Training / RL). Fix: correct it. (2026-11 notebook
   review: tyrannosaurus-trex-recovery-timing-and-stale-comments)
-- **LOW** — **The species catalog gives two hold stages the command line's
-  consecutive-pass rule, which the notebook never applies.** The
-  Compsognathus robot and Allosaurus still use `hold_quality/v1`. Their
-  notebook handoff is judged once after training, whereas the command-line
-  curriculum uses consecutive evaluations. Clarify both paths in the
-  catalog. The Brachiosaurus and Dibothrosuchus rows now describe their
-  post-stage six-heading checks. (2026-11 notebook review:
-  cmp-catalog-gate-semantics-by-kind)
 - **LOW** — **the brachiosaurus locomote stage's fall-floor comment gives a stance
   height the plant no longer settles at (measured 2026-11-26).** It explains
   `healthy_z_range = [0.85, 3.5]`
@@ -3956,24 +3927,6 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   notebook review: report-evaluate-silent,
   notebook-logging-hides-eval-and-certificates, cell24-eval-invisible-unsaved,
   deliverable-eval-not-persisted)
-- **LOW** — **the zero-action preflight names no next action, and reads a
-  falling statue on a hold-gated plant as a gate problem (read from the code
-  2026-11-26).** `preflight`
-  (`environments/shared/scripts/zero_action_baseline.py:267`, which the SB3
-  notebook's cell 13 runs every session) judges a hold gate kind first
-  (:295-306), so a statue that falls on every episode, as the Allosaurus' does
-  under its `hold_quality/v1` gate, reads "CHECK GATE — the hold gate
-  refuses the statue" and never reaches "CHECK PLANT — the statue never
-  survives a full episode" (:311-315). On the brachiosaurus' and
-  dibothrosuchus' `reward_and_length/v1` hold stages, whose rail is 0.6 x the
-  statue by design, it reads "FAILS — a statue clears this gate" (:309-310) in
-  every session under the historical configs. Since 2026-12-12 these two
-  models have used a six-heading gate. The notebook's zero-action preflight
-  at one heading cannot certify it. No verdict says what to do next, so each model shows its own
-  alarm, and cell 12's markdown does not say which ones are expected. Fix:
-  test `n_standing == 0` before the hold-gate branch, mark the by-design
-  cases as expected, and give each verdict its next action. (2026-11 notebook
-  review: zero-action-preflight-verdicts)
 - **LOW** — **a day-long node shows no progress, ETA or notification in the
   SB3 notebook (read from the code 2026-11-26).** `VERBOSE` (cell 6, "0=quiet,
   1=progress bar, 2=debug", `notebooks/sb3_training.ipynb:226`) is passed as
@@ -4207,7 +4160,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   root whose gate is never consulted (its module docstring). So the
   velociraptor's, T. rex's, brachiosaurus', dibothrosuchus' and Allosaurus'
   hold gates, with their own keys (the T. rex probe battery and hop watch,
-  the quadrupeds' six-heading support checks, the Allosaurus' heading probe), and
+  the quadrupeds' six-heading support checks, the Allosaurus' six-heading check), and
   the T. rex recover node never meet the post-stage judge after real training
   in a test. Fix: parametrize the notebook smoke over all seven models on the
   nightly run, with `smoke_configs`-style overrides. (2026-11 notebook review:

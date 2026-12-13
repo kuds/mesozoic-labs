@@ -3261,6 +3261,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration
 
+- Allosaurus and the Compsognathus robot now require a new checkpoint
+  selection and a six-heading hold report before a run can supply a
+  certified parent. Keep the selected weights and normalization statistics,
+  `models/handoff_choice.json`, `stance_heading_report.json` and the panel
+  CSV together. Existing touch-based verdicts describe their original runs.
+  The task, physics, training budget and recovery calibrations are unchanged.
+
 - Brachiosaurus and Dibothrosuchus holds now require a six-heading
   certificate for the selected checkpoint and normalization file.
   Old reward and length verdicts retain their historical meaning. To
@@ -8242,6 +8249,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- All five bipeds now check per-foot loads and ground contact at six
+  headings. A standing controller could previously qualify on the
+  Compsognathus robot or Allosaurus while leaning heavily on one foot.
+  The Allosaurus audit reports each failure. The notebook identifies
+  a falling zero-action control and labels the 0° preflight separately
+  from certification. See the [measurements](docs/investigations/BIPED_HOLD_2026_12.md).
 
 - Brachiosaurus and Dibothrosuchus could qualify for locomotion with
   every hold ending 50 steps early or a leg carrying almost no load.

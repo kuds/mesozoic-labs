@@ -1326,18 +1326,21 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
 
 @pytest.mark.parametrize("model_id", (TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES_ROBOT, ALLOSAURUS_FRAGILIS), ids=str)
 def test_only_a_stage_generate_stage_artifacts_judged_expects_its_probes(tmp_path, model_id):
-    """The committed hold stage of each model that declares probes: judged by the command-line curriculum (which
-    writes the certificate and rolls no probe), it gets a note and no warning; judged by generate_stage_artifacts, a
-    warning per declared probe it lacks."""
+    """Exercise T. rex's probes and the two legacy yaw probes superseded by D-D74."""
     from environments.shared import train_base
     from environments.shared.config import load_stage_config
+
+    from .stance_v1_helpers import legacy_hold_curriculum
 
     for name in ("CURRICULUM_MANAGER_JUDGED_BY", "STANCE_V2_POST_TRAINING_JUDGED_BY"):
         assert getattr(train_base, name).startswith(run_index._COMMAND_LINE_JUDGED_BY)
     assert train_base.STANCE_HEADING_POST_TRAINING_JUDGED_BY.startswith(run_index._COMMAND_LINE_JUDGED_BY)
     curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
+    if model_id != TYRANNOSAURUS_REX:
+        assert not stage_artifacts.declared_stance_probes(curriculum)
+        curriculum = legacy_hold_curriculum(model_id)
     declared = stage_artifacts.declared_stance_probes(curriculum)
-    assert declared, "the committed hold stage declares a probe"
+    assert declared
     heading = curriculum["gate_kind"] == "hold_quality_heading/v1"
     certificate = "stance_heading_report.txt" if heading else "stance_gate_report.txt"
     command_line = (

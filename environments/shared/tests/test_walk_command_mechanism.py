@@ -1152,10 +1152,12 @@ def test_the_post_training_judged_stances_and_the_recoveries_are_reseeded_too():
         "recover_quality/v1:True",
         "command_tracking/v1:True",
     } <= seen
-    assert "hold_quality/v1:False" in seen
-    # No committed stage still uses the reward gate. Its evaluations still draw continuously.
-    legacy = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": "reward_and_length/v1", "min_avg_reward": 100.0}}
-    assert in_training_evaluation_seed(legacy, 7) is None
+    # D-D74 moved the last touch-duty holds to the post-training certificate.
+    # Replaying either historical gate still draws fresh episodes on each evaluation.
+    for kind in ("hold_quality/v1", "reward_and_length/v1"):
+        assert f"{kind}:False" not in seen
+        legacy = {"env_kwargs": {}, "curriculum_kwargs": {"gate_kind": kind, "min_avg_reward": 100.0}}
+        assert in_training_evaluation_seed(legacy, 7) is None
 
 
 def test_a_reseeded_callback_refuses_a_seed_other_than_its_plans():
