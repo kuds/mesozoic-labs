@@ -111,13 +111,12 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .stance_metrics import _finite_column_means, whole_foot_cop
+from .reductions import NAN, check_settle, finite_column_means
+from .stance_metrics import whole_foot_cop
 
 if TYPE_CHECKING:
     from .morphology import Morphology
     from .recorder import EpisodeTrace
-
-NAN = float("nan")
 
 #: The per-episode field that is the gate's own per-foot statistic: its maximum over the feet is the
 #: episode's ``max_sole_cop_fore_aft``.
@@ -253,12 +252,11 @@ def _gate_cop_per_foot(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray
 
 def episode_pad_telemetry(trace: "EpisodeTrace", layout: PadLayout, *, settle_steps: int) -> dict[str, float]:
     """The pad fields of one recorded episode, keyed as :meth:`PadLayout.episode_keys` (all NaN for an empty window)."""
-    if isinstance(settle_steps, bool) or int(settle_steps) != settle_steps or settle_steps < 0:
-        raise ValueError(f"settle_steps must be a non-negative whole number of steps, got {settle_steps!r}")
+    settle = check_settle(settle_steps)
     steps = trace.length
-    window = slice(int(settle_steps), steps)
+    window = slice(settle, steps)
     out = {key: NAN for key in layout.episode_keys()}
-    if steps <= settle_steps or not layout.feet:
+    if steps <= settle or not layout.feet:
         return out
     box, loaded, per_foot = _gate_cop_per_foot(trace, window)
     signed = trace.sole_cop[window][:, :, 0]
@@ -452,20 +450,19 @@ def episode_rail_telemetry(trace: "EpisodeTrace", layout: RailLayout, *, settle_
     of the corner lift.  Every field is NaN for an empty window, and a corner
     lift with no finite window step is NaN.
     """
-    if isinstance(settle_steps, bool) or int(settle_steps) != settle_steps or settle_steps < 0:
-        raise ValueError(f"settle_steps must be a non-negative whole number of steps, got {settle_steps!r}")
+    settle = check_settle(settle_steps)
     out = {key: NAN for key in layout.episode_keys()}
     steps = trace.length
-    if steps <= settle_steps or not layout.feet:
+    if steps <= settle or not layout.feet:
         return out
-    window = slice(int(settle_steps), steps)
+    window = slice(settle, steps)
     tilt = trace.sole_tilt_deg[window]
     has_sole = np.isfinite(tilt).all(axis=0) & np.isfinite(trace.home_sole_tilt_deg)
     mean_tilt = np.full(trace.n_feet, np.nan)
     mean_lift = np.full(trace.n_feet, np.nan)
     if has_sole.any():
         mean_tilt[has_sole] = tilt[:, has_sole].mean(axis=0)
-        mean_lift[has_sole] = _finite_column_means(trace.sole_corner_lift[window][:, has_sole])
+        mean_lift[has_sole] = finite_column_means(trace.sole_corner_lift[window][:, has_sole])
     for foot in layout.feet:
         out[f"{foot.label}_{RAIL_TILT_FIELD}"] = float(mean_tilt[foot.index])
         out[f"{foot.label}_{RAIL_LIFT_FIELD}"] = float(mean_lift[foot.index])

@@ -115,13 +115,12 @@ import numpy as np
 from .balance_telemetry import actuator_force_fraction, actuator_force_limits, episode_force_limits, heading_frames
 from .constants import SATURATION_ABS
 from .posture_telemetry import AXIS_MIN_ALIGNMENT, HEAD_TIP_SITES, PostureJoint
+from .reductions import NAN, check_settle, finite_max, finite_mean, finite_min, finite_rms, finite_values
 
 if TYPE_CHECKING:
     from .morphology import Morphology
     from .recorder import EpisodeTrace, SubstepContactRecorder
     from .stance_metrics import StanceEpisodeMetrics
-
-NAN = float("nan")
 
 #: A command whose window mean is at least this far from 0 is PARKED (the tail screen's "CMD >= 0.60").
 PARKED_COMMAND_ABS = 0.60
@@ -529,37 +528,6 @@ class BodyLayout:
 
 
 # ---------------------------------------------------------------------- the reduction
-def _check_settle(settle_steps: Any) -> int:
-    if isinstance(settle_steps, bool) or int(settle_steps) != settle_steps or settle_steps < 0:
-        raise ValueError(f"settle_steps must be a non-negative whole number of steps, got {settle_steps!r}")
-    return int(settle_steps)
-
-
-def _finite(values: np.ndarray) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64).reshape(-1)
-    return values[np.isfinite(values)]
-
-
-def _mean(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.mean()) if finite.size else NAN
-
-
-def _min(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.min()) if finite.size else NAN
-
-
-def _max(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.max()) if finite.size else NAN
-
-
-def _rms(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(np.sqrt(np.mean(finite * finite))) if finite.size else NAN
-
-
 def root_rotations(root_quat: np.ndarray) -> np.ndarray:
     """(T,4) wxyz quaternions -> (T,3,3) rotation matrices (body to world)."""
     quat = np.asarray(root_quat, dtype=np.float64).reshape(-1, 4)
@@ -630,24 +598,26 @@ def _posture(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, win
     joints = np.asarray(trace.joint_qpos, dtype=np.float64)
     for name, joint in layout.tail_hinges:
         if joint is not None:
-            out[f"{name}_mean_deg"] = math.degrees(_mean(joint.sign * (joints[window, joint.column] - joint.home)))
+            out[f"{name}_mean_deg"] = math.degrees(
+                finite_mean(joint.sign * (joints[window, joint.column] - joint.home))
+            )
     chord = tail_chord_angles(trace, layout)
     if chord is not None:
-        out["tail_tip_chord_mean_deg"] = _mean(chord[window])
-        out["tail_tip_chord_min_deg"] = _min(chord[window])
-        out["tail_tip_chord_max_deg"] = _max(chord[window])
+        out["tail_tip_chord_mean_deg"] = finite_mean(chord[window])
+        out["tail_tip_chord_min_deg"] = finite_min(chord[window])
+        out["tail_tip_chord_max_deg"] = finite_max(chord[window])
     height = np.asarray(trace.root_pos, dtype=np.float64)[window, 2]
-    out["root_height_mean_m"] = _mean(height)
-    out["root_height_min_m"] = _min(height)
+    out["root_height_mean_m"] = finite_mean(height)
+    out["root_height_min_m"] = finite_min(height)
     _forward, pitch = heading_frames(trace.root_quat)
     if layout.root_pitch_mean:
-        out[ROOT_PITCH_MEAN] = _mean(pitch[window])
-    out["root_pitch_min_deg"] = _min(pitch[window])
-    out["root_pitch_max_deg"] = _max(pitch[window])
+        out[ROOT_PITCH_MEAN] = finite_mean(pitch[window])
+    out["root_pitch_min_deg"] = finite_min(pitch[window])
+    out["root_pitch_max_deg"] = finite_max(pitch[window])
     roll = np.degrees(np.arcsin(np.clip(root_rotations(trace.root_quat)[:, 2, 1], -1.0, 1.0)))
-    out["root_roll_mean_deg"] = _mean(roll[window])
-    out["root_roll_min_deg"] = _min(roll[window])
-    out["root_roll_max_deg"] = _max(roll[window])
+    out["root_roll_mean_deg"] = finite_mean(roll[window])
+    out["root_roll_min_deg"] = finite_min(roll[window])
+    out["root_roll_max_deg"] = finite_max(roll[window])
 
 
 def command_deltas(trace: "EpisodeTrace", settle: int) -> np.ndarray | None:
@@ -697,7 +667,7 @@ def _energy(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, sett
         out[f"{group}_torque_rms_nm"] = float(np.sqrt(np.mean(force[..., chosen] ** 2)))
         bounded = [index for index in chosen if limited[index]]
         if bounded:
-            out[f"{group}_torque_rms_frac"] = _rms(fraction[:, bounded])
+            out[f"{group}_torque_rms_frac"] = finite_rms(fraction[:, bounded])
     for label, indices in zip(layout.labels, layout.foot_actuators):
         if indices:
             out[f"{label}_{LEG_WORK_FIELD}"] = float(np.abs(power[..., list(indices)]).sum() * dt_sub)
@@ -734,7 +704,7 @@ def _drift(
         if index < travel.shape[0]:
             out[f"{label}_site_travel_m"] = float(travel[index])
         if speed is not None and index < speed.shape[-1]:
-            loaded = _finite(speed[..., index])
+            loaded = finite_values(speed[..., index])
             out[f"{label}_slip_m"] = float(loaded.sum() * dt_sub)
             out[f"{label}_slip_speed_max_mps"] = float(loaded.max()) if loaded.size else NAN
 
@@ -784,8 +754,8 @@ def _margins(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, win
         ("roll", np.einsum("tj,tj->t", angular, forward)),
         ("yaw", angular[:, 2]),
     ):
-        out[f"angular_momentum_{axis}_rms_nms"] = _rms(components[window])
-        out[f"angular_momentum_{axis}_max_abs_nms"] = _max(np.abs(components[window]))
+        out[f"angular_momentum_{axis}_rms_nms"] = finite_rms(components[window])
+        out[f"angular_momentum_{axis}_max_abs_nms"] = finite_max(np.abs(components[window]))
     com = getattr(trace, "com_pos", None)
     lines = getattr(trace, "support_line_pos", None)
     spanned = np.flatnonzero(np.asarray(layout.spanned, dtype=bool))
@@ -804,10 +774,10 @@ def _margins(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, win
     for name, point in (("com", com[:, :2]), ("capture", capture)):
         along = np.einsum("tj,tj->t", forward[:, :2], point)
         toe_margin, heel_margin = (toe - along)[window], (along - heel)[window]
-        out[f"{name}_toe_margin_min_m"] = _min(toe_margin)
-        out[f"{name}_toe_margin_mean_m"] = _mean(toe_margin)
-        out[f"{name}_heel_margin_min_m"] = _min(heel_margin)
-        out[f"{name}_heel_margin_mean_m"] = _mean(heel_margin)
+        out[f"{name}_toe_margin_min_m"] = finite_min(toe_margin)
+        out[f"{name}_toe_margin_mean_m"] = finite_mean(toe_margin)
+        out[f"{name}_heel_margin_min_m"] = finite_min(heel_margin)
+        out[f"{name}_heel_margin_mean_m"] = finite_mean(heel_margin)
 
 
 def _wrenches(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, window: slice) -> None:
@@ -824,12 +794,12 @@ def _wrenches(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, wi
         moment = wrench[:, names.index(name), :3]
         force = wrench[:, names.index(name), 3:]
         pitch = np.einsum("tj,tj->t", moment, left)[window]  # -M . (-left): + pitches the parent nose up
-        out[f"{base}_force_down_mean_n"] = _mean(force[window, 2])
-        out[f"{base}_pitch_moment_mean_nm"] = _mean(pitch)
-        finite = _finite(pitch)
+        out[f"{base}_force_down_mean_n"] = finite_mean(force[window, 2])
+        out[f"{base}_pitch_moment_mean_nm"] = finite_mean(pitch)
+        finite = finite_values(pitch)
         out[f"{base}_pitch_moment_std_nm"] = float(np.std(finite)) if finite.size else NAN
-        out[f"{base}_roll_moment_mean_nm"] = _mean(-np.einsum("tj,tj->t", moment, forward)[window])
-        out[f"{base}_yaw_moment_mean_nm"] = _mean(-moment[window, 2])
+        out[f"{base}_roll_moment_mean_nm"] = finite_mean(-np.einsum("tj,tj->t", moment, forward)[window])
+        out[f"{base}_yaw_moment_mean_nm"] = finite_mean(-moment[window, 2])
 
 
 def _head_rate(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, window: slice) -> None:
@@ -840,10 +810,10 @@ def _head_rate(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, w
         return
     rate = np.degrees(np.asarray(angvel, dtype=np.float64)[:, names.index(name)])  # (T, 3), deg/s
     forward, left = heading_axes(trace.root_quat)
-    out["head_angular_rate_rms_dps"] = _rms(np.linalg.norm(rate[window], axis=1))
-    out["head_pitch_rate_rms_dps"] = _rms(np.einsum("tj,tj->t", rate, left)[window])
-    out["head_roll_rate_rms_dps"] = _rms(np.einsum("tj,tj->t", rate, forward)[window])
-    out["head_yaw_rate_rms_dps"] = _rms(rate[window, 2])
+    out["head_angular_rate_rms_dps"] = finite_rms(np.linalg.norm(rate[window], axis=1))
+    out["head_pitch_rate_rms_dps"] = finite_rms(np.einsum("tj,tj->t", rate, left)[window])
+    out["head_roll_rate_rms_dps"] = finite_rms(np.einsum("tj,tj->t", rate, forward)[window])
+    out["head_yaw_rate_rms_dps"] = finite_rms(rate[window, 2])
 
 
 def empty_body_row(layout: BodyLayout) -> dict[str, Any]:
@@ -865,7 +835,7 @@ def episode_body_telemetry(
     ``window_yaw_change_deg`` are copied; computed here
     (``stance_metrics.episode_stance_metrics``) when not given.
     """
-    settle = _check_settle(settle_steps)
+    settle = check_settle(settle_steps)
     out = empty_body_row(layout)
     steps = trace.length
     if steps <= settle:

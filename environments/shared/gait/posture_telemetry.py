@@ -69,11 +69,11 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .reductions import NAN, check_settle, finite_max, finite_mean, finite_min
+
 if TYPE_CHECKING:
     from .morphology import Morphology
     from .recorder import EpisodeTrace
-
-NAN = float("nan")
 
 #: The head-tip site, the first of these names the model has.
 HEAD_TIP_SITES: tuple[str, ...] = ("head_tip", "snout_tip")
@@ -237,32 +237,6 @@ class PostureLayout:
         return (self.head_site,) if self.head_site >= 0 else ()
 
 
-def _check_settle(settle_steps: Any) -> int:
-    if isinstance(settle_steps, bool) or int(settle_steps) != settle_steps or settle_steps < 0:
-        raise ValueError(f"settle_steps must be a non-negative whole number of steps, got {settle_steps!r}")
-    return int(settle_steps)
-
-
-def _finite(values: np.ndarray) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64).reshape(-1)
-    return values[np.isfinite(values)]
-
-
-def _mean(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.mean()) if finite.size else NAN
-
-
-def _min(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.min()) if finite.size else NAN
-
-
-def _max(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.max()) if finite.size else NAN
-
-
 def head_tip_heights(trace: "EpisodeTrace", layout: PostureLayout) -> np.ndarray | None:
     """(T,) the head tip's height at each boundary sample, m; ``None`` when the trace did not capture the site."""
     names = tuple(getattr(trace, "site_names", ()) or ())
@@ -279,7 +253,7 @@ def episode_posture_telemetry(trace: "EpisodeTrace", layout: PostureLayout, *, s
     Every column is NaN for an empty window (``T <= settle_steps``); the
     head-tip columns also for a trace recorded without the head-tip capture.
     """
-    settle = _check_settle(settle_steps)
+    settle = check_settle(settle_steps)
     out = dict.fromkeys(layout.columns(), NAN)
     steps = trace.length
     if steps <= settle:
@@ -287,8 +261,8 @@ def episode_posture_telemetry(trace: "EpisodeTrace", layout: PostureLayout, *, s
     window = slice(settle, steps)
     heights = head_tip_heights(trace, layout)
     if heights is not None:
-        out["head_tip_height_mean_m"] = _mean(heights[window])
-        out["head_tip_height_min_m"] = _min(heights[window])
+        out["head_tip_height_mean_m"] = finite_mean(heights[window])
+        out["head_tip_height_min_m"] = finite_min(heights[window])
     joints = np.asarray(trace.joint_qpos, dtype=np.float64)
 
     def offset(joint: PostureJoint) -> np.ndarray:
@@ -297,14 +271,14 @@ def episode_posture_telemetry(trace: "EpisodeTrace", layout: PostureLayout, *, s
 
     if layout.neck_joints:
         out["neck_pitch_mean_deg"] = math.degrees(
-            _mean(np.sum([offset(joint) for joint in layout.neck_joints], axis=0))
+            finite_mean(np.sum([offset(joint) for joint in layout.neck_joints], axis=0))
         )
     if layout.head_joint is not None:
-        out["head_pitch_mean_deg"] = math.degrees(_mean(offset(layout.head_joint)))
+        out["head_pitch_mean_deg"] = math.degrees(finite_mean(offset(layout.head_joint)))
     for label, joint in zip(layout.labels, layout.hip_roll):
         if joint is None:
             continue
         roll = offset(joint)
-        out[f"{label}_hip_roll_mean_deg"] = math.degrees(_mean(roll))
-        out[f"{label}_hip_roll_max_abs_deg"] = math.degrees(_max(np.abs(roll)))
+        out[f"{label}_hip_roll_mean_deg"] = math.degrees(finite_mean(roll))
+        out[f"{label}_hip_roll_max_abs_deg"] = math.degrees(finite_max(np.abs(roll)))
     return out
