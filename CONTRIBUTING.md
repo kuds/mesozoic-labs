@@ -41,11 +41,11 @@ registered model. Its identifiers follow the rule in
 git clone https://github.com/kuds/mesozoic-labs.git
 cd mesozoic-labs
 
-python -m venv venv
-source venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 
 # Install with all development dependencies
-pip install -e ".[all]"
+python -m pip install -c constraints.txt -e ".[all]"
 
 # Install pre-commit hooks
 pre-commit install
@@ -53,50 +53,32 @@ pre-commit install
 
 ## Code Style
 
-We use **Ruff** for linting and formatting (configured in `pyproject.toml`):
+Run the same checks as CI from the repository root. Ruff lints notebook
+cells and leaves their JSON formatting to Jupyter. Both Ruff and mypy
+check the Python helpers in `notebooks/`.
 
 ```bash
-# Check for issues
-ruff check environments/ notebooks/colab_install.py
-
-# Auto-fix issues
-ruff check --fix environments/
-
-# Format code
-ruff format environments/
+ruff check environments/ examples/ website/scripts/ notebooks/
+ruff format --check environments/ examples/ website/scripts/ notebooks/
+mypy environments/ examples/ website/scripts/ notebooks/ --ignore-missing-imports
 ```
 
-We use **mypy** for static type checking:
+Use `ruff check --fix` or `ruff format` on the files you changed to apply fixes.
+
+CI runs mypy with and without Stable-Baselines3. To reproduce the training
+job's type checks, create a fresh Python 3.12 environment and install the
+CPU build of PyTorch before the development dependencies.
 
 ```bash
-mypy environments/ notebooks/colab_install.py
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
+python -m pip install -c constraints.txt -e ".[all]"
+mypy environments/ examples/ website/scripts/ notebooks/ --ignore-missing-imports
 ```
 
-CI runs mypy twice: in the lint job, without Stable-Baselines3 or torch, and
-in the SB3 job, with both installed (`stable-baselines3==2.9.0` from
-`constraints.txt` and the CPU `torch==2.13.0` wheel, on Python 3.12), where it
-must report no errors. The SB3 job is the authority. The `.[all]` install above
-only approximates it: without `-c constraints.txt` it leaves SB3 unpinned, it
-leaves torch unpinned, and on Python 3.11 it resolves an older numpy; each can
-change what mypy reports. To reproduce the SB3
-job's check, use Python 3.12 and a fresh environment:
-
-```bash
-pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
-pip install -e ".[train,test,viz]" "mypy==2.3.1" -c constraints.txt
-mypy environments/ --ignore-missing-imports
-```
-
-Pre-commit hooks run both automatically on `git commit`. The `dev` extra, the
-hooks and CI pin one ruff version and one mypy version
-(`environments/shared/tests/test_ci_tool_pins.py` keeps them in agreement),
-and the ruff hooks cover `environments/`, as CI's ruff does. No hook touches
-the digest data files (the plant MJCF sources and meshes, the recipe TOMLs, the
-plant manifests, `plant_versions.toml` and the recovery calibrations): a
-whitespace fix there would move a digest. Every Python module stays under the
-hooks: no digest hashes a Python file's bytes, and the policy-interface digests
-hash the tokens of named functions only (not comments, docstrings or blank
-lines), which CI's pinned ruff keeps from changing.
+The `dev` extra, pre-commit hooks and CI use the same Ruff and mypy versions.
+[`test_ci_tool_pins.py`](environments/shared/tests/test_ci_tool_pins.py) checks that they agree.
+The hooks exclude model assets, behavior recipes, plant manifests, `plant_versions.toml`
+and recovery calibrations because even whitespace edits can change their digests.
 
 ## Running Tests
 

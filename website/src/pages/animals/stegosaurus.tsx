@@ -1,4 +1,3 @@
-import React from 'react';
 import Layout from '@theme/Layout';
 import {AnimalHeader} from '@site/src/components/AnimalPage/AnimalHeader';
 import {StudyRecording} from '@site/src/components/AnimalPage/MovementStudy';

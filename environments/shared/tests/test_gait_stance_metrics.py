@@ -31,7 +31,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from environments.shared.gait import constants, events
+from environments.shared.gait import constants, events, reductions
 from environments.shared.gait.recorder import EpisodeTrace
 from environments.shared.gait.stance_metrics import (
     _WINDOW_FIELDS,
@@ -758,6 +758,7 @@ def test_an_episode_that_ends_before_the_window_leaves_every_window_metric_unmea
     for name in _WINDOW_FIELDS:
         assert math.isnan(getattr(result, name)), name
     assert all(math.isnan(value) for value in result.foot_load_share)
+    np.testing.assert_array_equal(result.mean_sole_tilt_deg, [np.nan, np.nan])
     # The settle checks still see [grace, 80).
     assert result.settle_airborne_substeps == 0.0
     assert result.settle_peak_floor_force_bw == 1.0
@@ -918,6 +919,24 @@ def test_the_csv_columns_are_the_scalar_fields_in_order_and_hold_every_gated_met
     assert "foot_load_share" in STANCE_METRIC_FOOT_FIELDS  # the statue-relative share ratio
 
 
+def test_finite_statistics_ignore_missing_measurements_and_preserve_empty_columns():
+    values = np.array([[np.inf, -3.0, np.nan], [np.nan, 4.0, -np.inf]])
+    assert reductions.finite_mean(values) == 0.5
+    assert reductions.finite_min(values) == -3.0
+    assert reductions.finite_max(values) == 4.0
+    assert reductions.finite_rms(values) == pytest.approx(math.sqrt(12.5))
+    np.testing.assert_array_equal(reductions.finite_column_means(values), [np.nan, 0.5, np.nan])
+    for reduce in (reductions.finite_mean, reductions.finite_min, reductions.finite_max, reductions.finite_rms):
+        assert math.isnan(reduce(values[:, 0]))
+        assert math.isnan(reduce(values[:0]))
+
+
+def test_foot_pairs_are_in_index_order_and_ignore_vertical_distance():
+    feet = np.array([[[0, 0, 0], [3, 0, 8], [0, 4, -7]]])
+    np.testing.assert_array_equal(reductions.pair_distances(feet), [[3, 4, 5]])
+    assert reductions.pair_distances(feet[:, :1]).shape == (1, 0)
+
+
 # ── events ───────────────────────────────────────────────────────────────────
 
 
@@ -957,6 +976,7 @@ PURE_MODULES = (
     "__init__.py",
     "constants.py",
     "events.py",
+    "reductions.py",
     "stance_metrics.py",
     "locomotion_metrics.py",
     "pad_telemetry.py",

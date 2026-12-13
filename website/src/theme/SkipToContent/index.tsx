@@ -1,4 +1,3 @@
-import React from 'react';
 import {SkipToContentFallbackId} from '@docusaurus/theme-common';
 import CookieConsent from '@site/src/components/CookieConsent';
 

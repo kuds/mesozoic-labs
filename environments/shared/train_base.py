@@ -3483,32 +3483,25 @@ def _resolve_retrain_from(
 ) -> "StageEntry":
     """Resolve ``retrain_from`` (decision D-A19) to a node of the walked *chain*.
 
-    A stage id or legacy number, like ``--stage``.  Raises ``ValueError``
-    naming the advancing ids for an unknown or non-advancing node and
-    naming the chain for an advancing node off it (one after a locomote-only
-    target; decision D-A24) — before any directory is written.  *flag* is
-    how the message names the knob (the CLI passes ``"--retrain-from"``).
+    Accept a stage id or legacy number, like ``--stage``. The target's chain
+    determines which stages can be retrained, including follow_direction
+    when requested. The CLI passes ``"--retrain-from"`` as *flag*.
     """
     from .stage_manifest import StageManifestError
 
-    advancing = manifest.advancing_stages
-    advancing_ids = [entry.id for entry in advancing]
+    chain_ids = [node.id for node in chain]
     try:
         entry = manifest.resolve(retrain_from)
     except StageManifestError as exc:
         raise ValueError(
             f"{flag} {retrain_from!r} is not a stage of {manifest.model_id}: {exc}. "
-            f"It must name one of the advancing stages: {advancing_ids}"
+            f"Choose a stage on the target chain {chain_ids}"
         ) from exc
-    if entry not in advancing and entry not in chain:
-        raise ValueError(
-            f"{flag} {retrain_from!r} names the non-advancing stage {entry.id!r}; "
-            f"the curriculum trains only the advancing stages, so it must be one of {advancing_ids}"
-        )
     if entry not in chain:
+        label = "the non-advancing stage " if entry not in manifest.advancing_stages else ""
         raise ValueError(
-            f"{flag} {retrain_from!r} names {entry.id!r}, which is not on the chain this run walks to its target "
-            f"{chain[-1].id!r}: {[node.id for node in chain]}; it must name one of those"
+            f"{flag} {retrain_from!r} names {label}{entry.id!r}, which is not on the chain this run walks to its target "
+            f"{chain[-1].id!r}: {chain_ids}; it must name one of those"
         )
     return entry
 

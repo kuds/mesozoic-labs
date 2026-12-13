@@ -135,6 +135,10 @@ strict_equality = true
 line-length = 120
 target-version = "py311"
 
+[tool.ruff.format]
+# Lint notebook cells, but leave notebook JSON formatting to Jupyter.
+exclude = ["*.ipynb"]
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "BLE", "RUF100"]
 # E501: formatter handles wrapping; B905: strict= on existing zips;

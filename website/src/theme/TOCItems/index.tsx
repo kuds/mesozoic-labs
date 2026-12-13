@@ -1,4 +1,3 @@
-import React from 'react';
 import TOCItems from '@theme-original/TOCItems';
 import type {Props} from '@theme/TOCItems';
 

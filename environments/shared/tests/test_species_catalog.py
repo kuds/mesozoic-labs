@@ -2117,7 +2117,9 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
     page = DEFAULT_CATALOG_PAGE_PATH.read_text(encoding="utf-8")
     for entry, row in zip(catalog["models"], rows, strict=True):
         model_id = ModelId.from_record(entry)
-        assert row.count("|") == 7, "a manifest field must not carry a table pipe"
+        assert row.count("|") == 6, "a manifest field must not carry a table pipe"
+        environment = entry["environment"]
+        assert f"| {entry['gait']} | {environment['observation_dim']} | {environment['action_dim']} |" in row
         assert f'<a id="{model_id.anchor}"></a>' in row
         assert f'<a id="{model_id.anchor}"></a>' in page
         package_readme = Path(entry["model"]["path"]).parents[2] / "README.md"

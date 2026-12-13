@@ -54,45 +54,24 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 
 ## PPO Hyperparameters
 
-PPO settings vary by model and curriculum stage. The authoritative values are
-the `[ppo]` sections in the stage TOML files each model's `stages.toml` names,
-under `configs/<species>/<embodiment>/` and each named by its stage
-(`hold.toml` and `locomote.toml` on every model, and `recover.toml` for
-the T-Rex and both Compsognathus models);
-copied defaults here would quickly become stale. The main fields are
-`learning_rate`, `n_steps`, `batch_size`, `n_epochs`, `gamma`, `gae_lambda`,
-`clip_range`, and `ent_coef`.
+Each land stage has a `[ppo]` table in its
+[stage configuration](hyperparameters.md#config-files). Follow Direction
+inherits the Locomote settings. Some models override `ent_coef_decay_timesteps`
+for the shorter training budget. See [PPO parameters](hyperparameters.md#ppo-parameters)
+for the rollout size, clipping range and other optimizer settings.
 
 ## Curriculum and Recipes
 
-The `curriculum` command runs the model's advancing stages in manifest order,
-up to its `--target` (a recipe label, a deliverable's stage id or a legacy
-number; default the last advancing stage, so `--target locomote` stops at locomote).
-Each node warm-starts from its declared `warm_start_from` parent's handoff
-checkpoint and VecNormalize sidecar, a node whose parent has no certified
-checkpoint stops the run, and each trained node writes `gate_verdict.json`
-beside its handoff. The nodes, by id and recipe label, are the same for PPO
-and SAC:
+The default `curriculum --algorithm ppo` run trains Hold and then Locomote.
+Add `--target follow` to continue from a certified Locomote checkpoint and
+train changes of speed and heading. The independent Recover branch starts
+from Hold on T. rex and both Compsognathus models. Use the notebook or
+`train --stage recover` with the Hold checkpoint for that branch.
 
-1. **`hold`** (hold; root, historical stage 1): stand upright without falling (`forward_vel_weight=0`, high `alive_bonus`)
-2. **`locomote`** (locomote; `warm_start_from = "hold"`, historical stage 2): follow a forward command, keeping its heading, and stand still on the exactly zero command of about 15% of episodes (a live `[commands]` table with a stand block and a cruise ramp; the tracking term replaces the forward, heading and sideways weights; judged after training by `command_tracking/v1`, decision D-D62, whose bars are provisional: no controller has yet passed a committed locomote panel, D-D62 (16); a moving command is scored on a one-stride trailing mean since D-D64)
-
-T-Rex, Compsognathus and the Compsognathus robot add a third, non-advancing
-node, **`recover`** (recover; `warm_start_from = "hold"`): balance under
-scheduled pushes. It has no legacy number, the CLI curriculum skips it with a
-log line, and it is trained on its own with `train --stage recover`. Each
-`recover.toml` extends its model's `hold.toml` (a top-level
-`extends = { stage = "hold", tables = [...] }`): it inherits the listed
-tables, changing only the stage's name and description, the push settings
-and the entropy-decay horizon. The T-Rex `recover.toml` is PPO-only (it
-does not inherit the hold's `[sac]`); both Compsognathus models inherit it.
-Every node is a deliverable: hold and locomote (and recover, on the three
-models with a recover node) are each certified and published on their own.
-The hunt node that followed locomote (`behavior`, historical stage 3) was removed
-by decision D-D59, so every chain ends at locomote. `--trunk-from RUN_DIR`,
-`--retrain-from STAGE_ID` and `--label TEXT` let a run reuse an earlier run's
-certified trunk, retrain from a chosen node, and tag its nodes. See
-[Behavior Recipes](recipes.md).
+Each stage writes a verdict in `gate_verdict.json`. The next stage needs a
+certified parent checkpoint and its VecNormalize statistics. See
+[Behavior Recipes](recipes.md#on-the-command-line) for checkpoint reuse and
+commands for a single stage.
 
 Every stage holds the statistics of the observation's last three inputs, the
 command, at mean 0 / variance 1 while it trains, so the policy reads the raw
@@ -100,16 +79,9 @@ command and every VecNormalize sidecar carries that identity (decision D-D60;
 [Hyperparameters](hyperparameters.md#commands)). A hold stage, whose command is
 always zero, trains exactly as it would without holding those statistics.
 
-Within the curriculum, advancement between the numbered stages is judged in
-training by the `CurriculumManager` using the thresholds in each stage's TOML
-config; its verdict is what the node's `gate_verdict.json` records. Current
-stage budgets and gates are shown on the
-[generated model pages](/docs/models/velociraptor_mongoliensis/anatomical).
-
 ## Published Results
 
-Published PPO summaries are displayed on the
-[Velociraptor](/docs/models/velociraptor_mongoliensis/anatomical), [T-Rex](/docs/models/tyrannosaurus_rex/anatomical), and
-[Brachiosaurus](/docs/models/brachiosaurus_altithorax/anatomical) pages from the generated catalog.
-The available summaries are historical and unverified, so they do not establish
-that PPO is faster, slower, better, or worse than SAC under controlled conditions.
+The [generated model pages](/docs/models/velociraptor_mongoliensis/anatomical)
+list current training budgets and gates. When a run summary is available,
+check its model revision, verification status and evaluation conditions
+before comparing algorithms. See [how results are published](recipes.md#publication-per-deliverable).

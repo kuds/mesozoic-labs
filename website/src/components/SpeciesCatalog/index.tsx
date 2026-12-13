@@ -51,15 +51,7 @@ function formatVerdict(stage: ResultStage): string {
 }
 
 function requireCriterion(gate: AdvancementGate, value: number | null, key: string): number {
-  // The Python renderer indexes a kind's own threshold directly and fails
-  // on a missing one; a recover_quality/v1 or floor-truth hold gate without
-  // its thresholds is a catalog bug, not a row to render with blanks.
-  if (value === null) throw new Error(`${gate.gateKind} gate is missing ${key}`);
-  return value;
-}
-
-function requireCommandBar(gate: AdvancementGate, value: number | null, key: string): number {
-  // As requireCriterion: the Python renderer indexes the profile's own bars directly and fails on a missing one.
+  // Match the Python renderer. A missing required threshold is a catalog error.
   if (value === null) throw new Error(`${gate.gateKind} gate is missing ${key}`);
   return value;
 }
@@ -70,7 +62,7 @@ function formatCommandTrackingGate(gate: AdvancementGate): string {
   // phrases on both sides.
   const command = gate.commandTracking;
   if (command === null) throw new Error(`${gate.gateKind} gate is missing its command-tracking bars`);
-  const bar = (value: number | null, key: string) => requireCommandBar(gate, value, key);
+  const bar = (value: number | null, key: string) => requireCriterion(gate, value, key);
   let criteria: string[];
   if (command.profile === 'follow') {
     criteria = [

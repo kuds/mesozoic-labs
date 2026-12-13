@@ -108,13 +108,6 @@ def _call(tree: ast.AST, func_name: str) -> ast.Call:
     return calls[0]
 
 
-def _call_segment(src: str, func_name: str) -> str:
-    """Source of the (single) call to ``func_name`` in ``src``."""
-    segment = ast.get_source_segment(src, _call(ast.parse(src), func_name))
-    assert segment is not None
-    return segment
-
-
 def _keyword_source(src: str, call: ast.Call, name: str) -> str:
     """Source of the ``name=`` keyword's value in *call*; fails when the keyword is absent."""
     for keyword in call.keywords:

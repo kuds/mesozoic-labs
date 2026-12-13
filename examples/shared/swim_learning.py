@@ -12,8 +12,8 @@ import numpy as np
 from environments.shared.curriculum.sb3_compat import BaseCallback
 from environments.shared.file_io import atomic_write_bytes, atomic_write_csv, atomic_write_json
 from environments.shared.policy_probe import GlobalRngGuard
+from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 
-_JOINTS = ("left_flap", "left_pitch", "right_flap", "right_pitch")
 _PPO_METRICS = (
     "approx_kl",
     "clip_fraction",
@@ -47,7 +47,7 @@ class SwimProgress(BaseCallback):
         *,
         checkpoint_every: int,
         behavior: str = "hold",
-        action_names: tuple[str, ...] = _JOINTS,
+        action_names: tuple[str, ...] = FIN_ACTION_NAMES,
         on_checkpoint: Callable[[Path, int], None] | None = None,
     ):
         super().__init__()

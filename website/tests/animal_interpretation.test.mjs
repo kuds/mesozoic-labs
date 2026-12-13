@@ -1,32 +1,14 @@
-// Unit tests for the animal pages' museum labels (`npm test`).  interpretation.ts
-// is transpiled with the site's own typescript package and run in a node:vm
-// context, as consent.test.mjs runs the consent code, and read against the
-// generated catalog the pages render.
+// Check the animal pages' museum labels against the generated catalog.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import vm from 'node:vm';
-import ts from 'typescript';
-
-const SRC = new URL('../src/', import.meta.url);
-
-/** Transpiles src/<path> (a module with no imports) to CommonJS and returns its exports. */
-function load(path) {
-  const source = readFileSync(new URL(path, SRC), 'utf8');
-  const {outputText} = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-  });
-  const exports = {};
-  vm.runInContext(`(function (exports) {${outputText}\n})`, vm.createContext({}))(exports);
-  return exports;
-}
+import {CATALOG, requireModel} from './catalog.mjs';
+import {load, readSource} from './load-typescript.mjs';
 
 const {INTERPRETATIONS, studyLabel} = load('components/AnimalPage/interpretation.ts');
-const CATALOG = JSON.parse(readFileSync(new URL('data/species.generated.json', SRC), 'utf8'));
 const modelOf = (species, embodiment) =>
   CATALOG.models.find((model) => model.species === species && model.embodiment === embodiment);
 const COMPSOGNATHUS = INTERPRETATIONS.compsognathus_longipes;
-const PAGE = readFileSync(new URL('components/AnimalPage/index.tsx', SRC), 'utf8');
+const PAGE = readSource('components/AnimalPage/index.tsx');
 
 test('a robot page shows the robot label of a stage and otherwise the species label', () => {
   assert.equal(studyLabel(COMPSOGNATHUS, 'robot', 'hold'), COMPSOGNATHUS.robot.studies.hold);
@@ -52,6 +34,23 @@ test('a species label shown on a robot page drops its reference recording of the
   assert.equal(studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'anatomical', 'locomote'), walk);
   // (Spread into this context: the label objects come from the vm context, with its own Object prototype.)
   assert.deepEqual({...studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'robot', 'locomote')}, {title: walk.title, description: walk.description});
+});
+
+test('overlapping contact thresholds stay with the stage that declares them', () => {
+  const model = requireModel('velociraptor_mongoliensis', 'anatomical');
+  const raw = modelOf(model.species, model.embodiment);
+  for (const id of ['hold', 'locomote', 'follow_direction']) {
+    const gate = model.stages.find(stage => stage.id === id).advancementGate;
+    const source = raw.stages.find(stage => stage.id === id).advancement_gate;
+    const isHold = id === 'hold';
+    if (isHold) assert.equal(gate.commandTracking, null);
+    else assert.equal(gate.stanceEpisodeCriteria.length, 0, id);
+    const criteria = isHold ? gate.stanceEpisodeCriteria : gate.commandTracking.gaitCriteria;
+    for (const key of ['max_foot_contact_fraction', 'max_phantom_support_fraction']) {
+      assert.equal(typeof source[key], 'number');
+      assert.equal(criteria.find(row => row.key === key)?.bar, source[key], id + ' ' + key);
+    }
+  }
 });
 
 test('the Allosaurus and Compsognathus robot labels describe the floor load check at six headings', () => {

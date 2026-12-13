@@ -9,6 +9,7 @@ import pytest
 
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 from examples.shared.swimming import BEHAVIORS, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
+from examples.shared.train_marine import Task
 
 
 @pytest.mark.parametrize("species", SPECIES)
@@ -18,6 +19,7 @@ def test_free_root_and_reproducible_commands(species, behavior):
     assert env.model.jnt_type[0] == mujoco.mjtJoint.mjJNT_FREE
     assert env.model.opt.density > 0 and env.model.nbody > 1
     assert env.action_space.shape == (len(env.action_names),) == (4,)
+    assert Task(species, behavior).actions == env.action_names
     assert env.observation_space.shape == ((124,) if species == SPECIES[0] else (340,))
     action = np.full(4, 0.2, np.float32)
     with pytest.raises(gym.error.ResetNeeded):
@@ -45,6 +47,7 @@ def test_free_root_and_reproducible_commands(species, behavior):
 def test_compatible_inputs_for_fin_hold_and_swimming():
     hold = FinHoldEnv()
     swim = SwimmingEnv(SPECIES[0], "locomote")
+    assert swim.action_names == tuple(hold.model.joint(i).name for i in hold.model.actuator_trnid[:, 0])
     for seed in (9001, None):
         a, start = hold.reset(seed=seed)
         b, other = swim.reset(seed=seed, options={"target_speed_m_s": 0})

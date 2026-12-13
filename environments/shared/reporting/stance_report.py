@@ -123,6 +123,7 @@ from ..species_names import model_display_name
 from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
 from ..stance_diagnostics import derive_stance_info
+from .formatting import json_safe_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -1970,31 +1971,6 @@ def _fmt(value: Any, spec: str) -> str:
     return format(float(value), spec)
 
 
-def _json_safe(value: Any) -> Any:
-    """Replace non-finite floats with ``null``, recursively.
-
-    ``json.dumps`` writes bare ``NaN`` and ``Infinity`` tokens, which Python
-    reads back but RFC 8259 does not permit -- ``jq``, ``JSON.parse`` and Go's
-    ``encoding/json`` all reject them.  That bit exactly when it hurt most:
-    the gate's "unmeasurable" sentinel is ``+inf`` and the ungated shares are
-    ``NaN``, so it was the FAILING panel, the one worth inspecting, that
-    produced the unparseable file -- while the docstring below promises this
-    form exists so later tooling can read it without parsing prose.
-
-    ``null`` rather than a string, so a consumer's numeric parse fails loudly
-    instead of silently comparing ``"inf"``.  The human-readable text form
-    still prints ``inf``, and ``failures`` says which criterion was
-    unmeasurable.
-    """
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {key: _json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
-    return value
-
-
 def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) -> dict[str, Path]:
     """Write the report beside the stage's other artifacts.
 
@@ -2040,9 +2016,9 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     text_path = directory / f"{stem}.txt"
     json_path = directory / f"{stem}.json"
     atomic_write_text(text_path, render_stance_gate_report(report) + "\n")
-    # allow_nan=False turns any non-finite value _json_safe missed into a
+    # allow_nan=False turns any non-finite value json_safe_metrics missed into a
     # ValueError here rather than an unparseable artifact on Drive.
-    atomic_write_json(json_path, _json_safe(report), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(report), sort_keys=True, allow_nan=False)
     written = {"stance_gate_report_txt": text_path, "stance_gate_report_json": json_path}
     if probe:
         return written
@@ -2672,7 +2648,7 @@ def write_stance_heading_report(stage_dir: "str | Path", report: dict[str, Any])
     text_path = directory / STANCE_HEADING_REPORT_TXT
     json_path = directory / STANCE_HEADING_REPORT_JSON
     atomic_write_text(text_path, render_stance_heading_report(report) + "\n")
-    atomic_write_json(json_path, _json_safe(report), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(report), sort_keys=True, allow_nan=False)
     csv_path = _write_stance_heading_panel_evidence(directory, report)
     return {
         "stance_heading_report_txt": text_path,
@@ -2761,7 +2737,7 @@ def write_action_filter_sweep(
     text_path = directory / "stance_gate_probe_filtered.txt"
     json_path = directory / "stance_gate_probe_filtered.json"
     atomic_write_text(text_path, "\n".join(lines) + "\n")
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"action_filter_sweep_txt": text_path, "action_filter_sweep_json": json_path}
 
 
@@ -3429,7 +3405,7 @@ def write_impulse_probe(
     text_path = directory / "stance_gate_probe_impulse.txt"
     json_path = directory / "stance_gate_probe_impulse.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"impulse_probe_txt": text_path, "impulse_probe_json": json_path}
 
 
@@ -3575,7 +3551,7 @@ def write_heading_probe(
     text_path = directory / "stance_heading_probe.txt"
     json_path = directory / HEADING_PROBE_JSON
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"heading_probe_txt": text_path, "heading_probe_json": json_path}
 
 
@@ -3990,7 +3966,7 @@ def write_constant_hold_ablation(
     text_path = directory / "stance_gate_probe_release.txt"
     json_path = directory / "stance_gate_probe_release.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_ablation_txt": text_path, "constant_hold_ablation_json": json_path}
 
 
@@ -4009,7 +3985,7 @@ def write_constant_hold_probe(
     text_path = directory / "stance_gate_probe_constant.txt"
     json_path = directory / "stance_gate_probe_constant.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_probe_txt": text_path, "constant_hold_probe_json": json_path}
 
 

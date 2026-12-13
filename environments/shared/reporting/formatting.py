@@ -5,7 +5,23 @@ Leaf helpers with no dependencies on the rest of the reporting package."""
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from typing import Any
+
+
+def json_safe_metrics(value: Any) -> Any:
+    """Copy report data, representing unmeasured and non-finite floats as JSON null.
+
+    Failing panels can contain NaN and infinity. Preserve their explanations
+    in the report and the original values for ranking and text rendering.
+    """
+    if isinstance(value, Mapping):
+        return {key: json_safe_metrics(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe_metrics(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
 
 
 def parse_optional_bool(value: Any) -> bool | None:
