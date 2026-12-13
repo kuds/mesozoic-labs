@@ -12,7 +12,7 @@ import pytest
 sb3 = pytest.importorskip("stable_baselines3")
 torch = pytest.importorskip("torch")
 
-from examples.nanaimoteuthis_haggarti.learning import HoldProgress, save_checkpoint  # noqa: E402
+from examples.shared.swim_learning import SwimProgress, save_checkpoint  # noqa: E402
 
 
 class _FourFins(gym.Env):
@@ -65,7 +65,7 @@ def test_hold_checkpoint_after_update_and_inert_evaluation(tmp_path):
         torch.manual_seed(789)
         seen.append(step)
 
-    cb = HoldProgress(tmp_path, checkpoint_every=8, on_checkpoint=evaluate)
+    cb = SwimProgress(tmp_path, checkpoint_every=8, on_checkpoint=evaluate)
     model.learn(24, callback=cb)
     assert seen == [8, 16]  # The caller takes care of the final model.
     assert cb.latest_checkpoint == Path("checkpoints/hold-16.zip")
@@ -91,7 +91,7 @@ def test_hold_checkpoint_after_update_and_inert_evaluation(tmp_path):
 
 def test_hold_progress_counts_new_decisions_from_resume(tmp_path):
     model = _ppo(_FourFins()).learn(8)
-    cb = HoldProgress(tmp_path, checkpoint_every=10)
+    cb = SwimProgress(tmp_path, checkpoint_every=10)
     model.learn(17, reset_num_timesteps=False, callback=cb)
     assert [p.name for p in (tmp_path / "checkpoints").iterdir()] == ["hold-24.zip"]
     progress = json.loads((tmp_path / "progress.json").read_text())
@@ -99,7 +99,7 @@ def test_hold_progress_counts_new_decisions_from_resume(tmp_path):
     assert progress["total_decisions"] == 32
     assert progress["trained_decisions"] == 24
     with pytest.raises(ValueError, match="nonnegative"):
-        HoldProgress(tmp_path, checkpoint_every=-1)
+        SwimProgress(tmp_path, checkpoint_every=-1)
 
 
 def test_hold_checkpoint_serialization_failure_preserves_previous_archive(tmp_path):

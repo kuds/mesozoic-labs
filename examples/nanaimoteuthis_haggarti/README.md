@@ -158,7 +158,7 @@ fresh output directory. Failed training episodes go under `training/`. Every eva
 on stdout. Add `--plot-failures` to draw a PNG for each miss. Omit both flags to disable recording.
 
 ```bash
-python -m examples.shared.train_marine nanaimoteuthis_haggarti --seed 0 \
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior heading_pilot --seed 0 \
     --motion-dir /tmp/swimmer-pilot --plot-failures > /tmp/swimmer-report.json
 python -m examples.nanaimoteuthis_haggarti.replay_heading /tmp/swimmer-pilot/policy/0001.json \
     --output /tmp/heading-comparison
@@ -196,8 +196,11 @@ and the failure does not recur, the replay reports that the actions ran out.
 [FinHoldEnv](hold.py) is a standalone Gymnasium screen for the first stage of the
 [marine training plan](../../docs/MARINE_TRAINING_PLAN_2026_12.md#47-hold-hold_trimv1-and-the-swimmers-weight-in-water).
 The [PPO runner](train_hold.py) uses the same added-mass solver as the scripted studies. It runs
-from a checkout with the project's `train` extra installed. Shared curriculum registration,
-notebook integration and certification are separate work.
+from a checkout with the project's `train` extra installed. The [SB3 notebook](../../notebooks/sb3_training.ipynb)
+offers the same screen under **Marine training** after section 1. Set `MARINE_TRAINING` to
+`"train"`, choose `nanaimoteuthis_haggarti` and `hold`, and run through the marine reports.
+The [shared swimming guide](../shared/SWIMMING.md) explains how to train either animal on
+cruise, directional and recovery commands. These experiments are outside the certified curriculum.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1

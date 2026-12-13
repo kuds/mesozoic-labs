@@ -6,11 +6,11 @@ import mujoco
 import numpy as np
 import pytest
 
+from examples.nanaimoteuthis_haggarti.heading_pilot import motion_writer
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
 from examples.nanaimoteuthis_haggarti.replay_heading import replay_heading
 from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
-from examples.shared.train_marine import motion_writer
 
 
 def test_records_transient_limits_on_both_sides_between_decisions():

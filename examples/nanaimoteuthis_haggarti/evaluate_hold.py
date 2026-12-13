@@ -12,7 +12,15 @@ from .motion_plot import plot_motion
 Predict = Callable[[np.ndarray], np.ndarray]
 
 
-def evaluate_pair(kind: str, predict: Predict | None, seed: int, output: Path, *, record_forces: bool = False) -> dict:
+def evaluate_pair(
+    kind: str,
+    predict: Predict | None,
+    seed: int,
+    output: Path,
+    *,
+    record_forces: bool = False,
+    env_factory: Callable = FinHoldEnv,
+) -> dict:
     """Run one start independently at each timestep. A worker can return this small result to the parent."""
     if kind not in ("policy", "zero") or (kind == "policy" and predict is None):
         raise ValueError("Expected a policy predictor or the zero-action baseline")
@@ -23,7 +31,7 @@ def evaluate_pair(kind: str, predict: Predict | None, seed: int, output: Path, *
     pair: dict = {"kind": kind, "seed": seed}
     traces: list[dict] = []
     for ms in (4, 1):
-        with FinHoldEnv(timestep_s=ms / 1000, on_episode=traces.append, record_forces=record_forces) as env:
+        with env_factory(timestep_s=ms / 1000, on_episode=traces.append, record_forces=record_forces) as env:
             obs, _ = env.reset(seed=seed)
             total = 0.0
             terms: dict[str, float] = {}
@@ -37,7 +45,7 @@ def evaluate_pair(kind: str, predict: Predict | None, seed: int, output: Path, *
                 if terminated or truncated:
                     break
             else:
-                raise RuntimeError("Hold reached its horizon without ending the episode")
+                raise RuntimeError("Swimming task reached its horizon without ending the episode")
             pair[f"{ms}ms"] = {
                 **{k: v for k, v in info.items() if k != "reward_terms"},
                 "reward_totals": terms,
@@ -48,8 +56,10 @@ def evaluate_pair(kind: str, predict: Predict | None, seed: int, output: Path, *
             }
         trace = traces[-1]
         trace["controller"] = kind
+        trace.update(reward_totals=terms, episode_return=float(total))
         save_trace(trace, output / f"{prefix}-{ms}ms.json")
-    plot_motion(traces, output / f"{prefix}.png")
+    if env_factory is FinHoldEnv:
+        plot_motion(traces, output / f"{prefix}.png")
     pair["passed_both"] = pair["4ms"]["is_success"] and pair["1ms"]["is_success"]
     return pair
 

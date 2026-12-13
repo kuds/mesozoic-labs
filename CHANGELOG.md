@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Marine training in the SB3 notebook.** Both *Keuppia levante* and
+  *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
+  Recover in open water. The same runner saves checkpoints, compares a policy
+  with neutral controls at 4 ms and 1 ms and displays reports. The dry
+  fixed-base tendon task has been retired from training. The original
+  arm demonstration remains reproducible. See [swimming tasks](examples/shared/SWIMMING.md)
+  and [the jet and tendon model](examples/keuppia_levante/OPEN_WATER.md).
+
 - **Swimmer training reports.** Hold now saves intermediate PPO checkpoints, tracks
   learning and fin use, and compares the same starts at two physics timesteps.
   Hold, cruise and steering traces support optional whole-body water force and

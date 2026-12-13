@@ -1,4 +1,4 @@
-"""Headless Hold progress and PPO charts from the same rows as the CSV reports."""
+"""Headless Hold progress and swimmer PPO charts from the same rows as the CSV reports."""
 
 from collections import Counter
 from io import BytesIO
@@ -9,18 +9,27 @@ import numpy as np
 from environments.shared.file_io import atomic_write_bytes
 
 _INK = "#163248"
-_COLORS = ("#05756d", "#b35122", "#384c94", "#8e4585", "#607d91")
+_COLORS = ("#05756d", "#b35122", "#384c94", "#8e4585", "#607d91", "#896900", "#33759f")
 _JOINTS = ("left_flap", "left_pitch", "right_flap", "right_pitch")
 
 
 def _panel(ax, title):
-    ax.set_title(title, pad=27, fontsize=12, color=_INK, weight="bold", loc="left")
+    count = len(ax.get_legend_handles_labels()[0])
+    ax.set_title(title, pad=44 if count > 5 else 27, fontsize=12, color=_INK, weight="bold", loc="left")
     ax.set_axisbelow(True)
     ax.grid(axis="y", lw=0.7, color="#dbe5eb")
     ax.spines[:].set_visible(False)
     ax.tick_params(length=0, colors=_INK, labelsize=9)
+    if not count:
+        return
     ax.legend(
-        loc="lower left", bbox_to_anchor=(0, 1), ncols=5, fontsize=8, frameon=False, borderaxespad=0, columnspacing=1
+        loc="lower left",
+        bbox_to_anchor=(0, 1),
+        ncols=4 if count > 5 else 5,
+        fontsize=8,
+        frameon=False,
+        borderaxespad=0,
+        columnspacing=1,
     )
 
 
@@ -40,11 +49,11 @@ def _history(ax, title, rows, series, *, percent=False):
         ax.plot(
             steps,
             values,
-            color=_COLORS[i],
+            color=_COLORS[i % len(_COLORS)],
             lw=1.5,
             label=label,
             marker="o" if len(steps) < 50 else None,
-            markersize=10 - 2 * i,
+            markersize=max(2, 10 - 2 * i),
             markerfacecolor="none",
             markeredgewidth=1.4,
         )
@@ -89,7 +98,7 @@ def plot_report(output: Path, episodes: list[dict], checkpoints: list[dict], lea
     from matplotlib.figure import Figure
 
     if learning:
-        _plot_learning(output, learning)
+        plot_learning(output, learning)
     if not checkpoints:
         return
     history = sorted(checkpoints, key=lambda r: r["total_decisions"])
@@ -171,12 +180,15 @@ def plot_report(output: Path, episodes: list[dict], checkpoints: list[dict], lea
     _save(fig, output / "report.png")
 
 
-def _plot_learning(output: Path, learning: list[dict]) -> None:
+def plot_learning(
+    output: Path, learning: list[dict], *, title: str = "Hold", action_names: tuple[str, ...] = _JOINTS
+) -> None:
+    """Read reward columns from this task's update log, using its own action labels."""
     from matplotlib.figure import Figure
 
     learning = sorted(learning, key=lambda r: int(r["total_decisions"]))
     fig = Figure(figsize=(13, 10), layout="constrained")
-    fig.suptitle("Hold   /   PPO training by update", color=_INK, fontsize=16, weight="bold")
+    fig.suptitle(f"{title}   /   PPO training by update", color=_INK, fontsize=16, weight="bold")
     grid = fig.subplots(3, 2)
     _history(grid[0, 0], "Mean reward per decision", learning, {"reward_mean": "Total"})
     _history(
@@ -184,11 +196,11 @@ def _plot_learning(output: Path, learning: list[dict]) -> None:
         "Mean reward contributions",
         learning,
         {
-            "reward_depth": "Depth",
-            "reward_tilt": "Tilt",
-            "reward_drift": "Drift",
-            "reward_within_limits": "In bounds",
-            "reward_termination": "Termination",
+            key: "In bounds"
+            if key == "reward_within_limits"
+            else key.removeprefix("reward_").replace("_", " ").capitalize()
+            for key in learning[0]
+            if key.startswith("reward_") and key != "reward_mean"
         },
     )
     _history(grid[1, 0], "Policy change", learning, {"approx_kl": "Approximate KL divergence"})
@@ -204,6 +216,6 @@ def _plot_learning(output: Path, learning: list[dict]) -> None:
         grid[2, 1],
         "Exploration standard deviation",
         learning,
-        {f"{joint}_std": joint.replace("_", " ").capitalize() for joint in _JOINTS},
+        {f"{joint}_std": joint.replace("_", " ").capitalize() for joint in action_names},
     )
     _save(fig, output / "learning.png")

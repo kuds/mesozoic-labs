@@ -1,4 +1,4 @@
-"""Monitor a Hold PPO run without changing its actions, episode starts or update schedule."""
+"""Monitor a swimming PPO run without changing its actions, episode starts or update schedule."""
 
 import io
 import math
@@ -32,7 +32,7 @@ def save_checkpoint(model, path: Path) -> None:
         atomic_write_bytes(path, buffer.getvalue())
 
 
-class HoldProgress(BaseCallback):
+class SwimProgress(BaseCallback):
     """Pair each rollout's applied actions and raw rewards with the update trained on it.
 
     SB3 calls on_rollout_end *before* training on that rollout. Its train/* metrics and
@@ -46,12 +46,16 @@ class HoldProgress(BaseCallback):
         output: Path,
         *,
         checkpoint_every: int,
+        behavior: str = "hold",
+        action_names: tuple[str, ...] = _JOINTS,
         on_checkpoint: Callable[[Path, int], None] | None = None,
     ):
         super().__init__()
         if checkpoint_every < 0:
             raise ValueError("checkpoint_every must be nonnegative")
         self.output = output
+        self.behavior = behavior
+        self.action_names = action_names
         self.checkpoint_every = checkpoint_every
         self.on_checkpoint = on_checkpoint
         self.latest_checkpoint: Path | None = None
@@ -97,9 +101,9 @@ class HoldProgress(BaseCallback):
         return True
 
     def _on_rollout_end(self) -> None:
-        # Hold uses an unsquashed Gaussian. SB3 stores samples in the buffer and
-        # clips them to [-1, 1] for the fins. Keep this separate from PPO clipping.
-        raw = self.locals["rollout_buffer"].actions.reshape(-1, len(_JOINTS))
+        # Swimming uses an unsquashed Gaussian. SB3 stores samples in the buffer and
+        # clips them to [-1, 1] for the actuators. Keep this separate from PPO clipping.
+        raw = self.locals["rollout_buffer"].actions.reshape(-1, len(self.action_names))
         applied = np.clip(raw, -1, 1)
         clipped = raw != applied
         self.pending = {
@@ -113,7 +117,7 @@ class HoldProgress(BaseCallback):
             "mean_abs_action": float(np.abs(applied).mean()),
             "action_clip_fraction": float(clipped.mean()),
         }
-        for i, name in enumerate(_JOINTS):
+        for i, name in enumerate(self.action_names):
             self.pending[f"{name}_raw_mean"] = float(raw[:, i].mean())
             self.pending[f"{name}_applied_mean"] = float(applied[:, i].mean())
             self.pending[f"{name}_mean_abs_action"] = float(np.abs(applied[:, i]).mean())
@@ -134,7 +138,7 @@ class HoldProgress(BaseCallback):
         # SB3 minimizes negative entropy of the Gaussian before action clipping.
         row["entropy"] = -float(metrics.get("train/entropy_loss", math.nan))
         log_std = self.model.policy.get_parameter("log_std")
-        for name, std in zip(_JOINTS, log_std.detach().exp().tolist(), strict=True):
+        for name, std in zip(self.action_names, log_std.detach().exp().tolist(), strict=True):
             row[f"{name}_std"] = float(std)
         # Explained variance is undefined for constant targets.
         self.rows.append({k: v if math.isfinite(v) else None for k, v in row.items()})
@@ -142,7 +146,7 @@ class HoldProgress(BaseCallback):
         step = self.num_timesteps
         due = not final and self.checkpoint_every > 0 and step >= self.next_checkpoint
         if due:
-            self.latest_checkpoint = Path("checkpoints") / f"hold-{step}.zip"
+            self.latest_checkpoint = Path("checkpoints") / f"{self.behavior}-{step}.zip"
             save_checkpoint(self.model, self.output / self.latest_checkpoint)
             intervals = (step - self.initial) // self.checkpoint_every
             self.next_checkpoint = self.initial + (intervals + 1) * self.checkpoint_every

@@ -19,17 +19,79 @@ def _restore_torch_threads():
     torch.set_num_threads(previous)
 
 
-def test_train_marine_prints_a_complete_report(monkeypatch, capsys):
-    # One requested decision trains one whole 2048-decision rollout, which the report must say.
-    monkeypatch.setattr(sys, "argv", ["train_marine", "keuppia_levante", "--timesteps", "1", "--seed", "0"])
-    train_marine.main()
-    report = json.loads(capsys.readouterr().out)
-    assert report["task"] == "keuppia_levante" and report["seed"] == 0
-    assert report["requested_timesteps"] == 1 and report["timesteps"] == 2048
-    episodes = len(train_marine.evaluation_options(train_marine.TASKS["keuppia_levante"]()))
-    assert len(report["policy"]) == len(report["scripted"]) == episodes
-    assert report["scripted_successes"] == episodes
-    assert report["policy_successes"] == sum(row["is_success"] for row in report["policy"])
+@pytest.mark.parametrize("species", train_marine.SPECIES)
+@pytest.mark.parametrize("behavior", train_marine.BEHAVIORS)
+def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, species, behavior):
+    """Use real PPO updates and dynamics. Inject a warning to stop each trial after two decisions."""
+    import stable_baselines3 as sb3
+
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
+    from examples.shared import swim_report
+
+    class TinyRollout(sb3.PPO):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("_init_setup_model", True):
+                kwargs.update(n_steps=4, batch_size=4, n_epochs=1)
+            super().__init__(*args, **kwargs)
+
+    task = train_marine.Task(species, behavior)
+    env_type = train_marine.FinHoldEnv if task.fin_hold else train_marine.SwimmingEnv
+    original_step = env_type.step
+
+    def early_fault(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original_step(env, action)
+
+    monkeypatch.setattr(sb3, "PPO", TinyRollout)
+    monkeypatch.setattr(env_type, "step", early_fault)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+    for plot in ("_overview", "_motion", "plot_learning"):
+        monkeypatch.setattr(swim_report, plot, lambda *args, **kwargs: None)
+    train_marine.main(
+        [
+            species,
+            "--behavior",
+            behavior,
+            "--timesteps",
+            "8",
+            "--checkpoint-every",
+            "4",
+            "--eval-seeds",
+            "9001",
+            "--output",
+            str(tmp_path),
+            "--record-forces",
+        ]
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["species"] == species and result["behavior"] == behavior
+    assert result["policy"]["passed_both"] == 0 and result["total_decisions"] == 8
+    assert (tmp_path / f"{behavior}.zip").is_file()
+    assert (tmp_path / "checkpoints" / f"{behavior}-4.zip").is_file()
+    assert (tmp_path / "reports" / "summary.md").is_file()
+    assert json.loads((tmp_path / "reports/summary.json").read_text())["selected"] is None
+    assert all(f"{name}_std" in (tmp_path / "learning.csv").read_text() for name in task.actions)
+    for kind in ("policy", "zero"):
+        for ms in (1, 4):
+            row = result[kind]["pairs"][0][f"{ms}ms"]
+            assert row["physics_failure"] and not row["is_success"]
+            trace = json.loads((tmp_path / f"evaluation/{kind}-9001-{ms}ms.json").read_text())
+            assert "water_vertical_N" in trace["samples"][1]
+    if behavior == "hold":
+        # Hold initializes a new behavior for the same species, without changing the source.
+        source = tmp_path / "hold.zip"
+        target = train_marine.Task(species, "locomote")
+        with pytest.raises(ValueError, match="Checkpoint"):
+            train_marine._load_policy(source.read_bytes(), target)
+        other = next(s for s in train_marine.SPECIES if s != species)
+        with pytest.raises(ValueError, match="Checkpoint"):
+            train_marine._load_policy(source.read_bytes(), train_marine.Task(other))
+        fresh = tmp_path / "locomote"
+        fresh.mkdir()
+        path = train_marine.train(fresh, 4, 43, source, task=target)
+        assert train_marine._load_policy(path.read_bytes(), target).num_timesteps == 12
 
 
 def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monkeypatch, capsys):
