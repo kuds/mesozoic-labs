@@ -1,4 +1,3 @@
-import React from 'react';
 import {PageMetadata} from '@docusaurus/theme-common';
 
 const descriptions = {

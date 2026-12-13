@@ -1,4 +1,4 @@
-import React, {useId, useState} from 'react';
+import {useId, useState} from 'react';
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import styles from './movement.module.css';

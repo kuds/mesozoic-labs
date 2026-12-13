@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import {useState} from 'react';
 import {resetConsent} from '../CookieConsent/consent';
 
 export default function CookieResetButton() {
