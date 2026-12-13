@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Land training diagnostics in the SB3 notebook.** Review the active hold
+  requirements before training. The 0° preflight shows how each foot carries
+  the load. After training, the notebook shows clean seeds, confidence bounds,
+  heading failures and robot drive warnings before disconnecting. See
+  [reading the hold results](docs/TRAINING_ARTIFACT_PRESENTATION.md#reading-the-hold-results-in-the-sb3-notebook).
+
 - **Marine training in the SB3 notebook.** Both *Keuppia levante* and
   *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
   Recover in open water. The same runner saves checkpoints, compares a policy

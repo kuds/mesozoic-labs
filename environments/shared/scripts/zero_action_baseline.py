@@ -1,7 +1,7 @@
 """Measure zero action on a stage as a reference for training and evaluation.
 
-Residual actions are centred on each model's home keyframe, so ``action = 0``
-commands exactly the nominal stance.  On a passively stable plant that is a
+Zero action sends the model's home control values, which can include
+nonzero motor torques. On a passively stable plant that is a
 real policy, and on a balance stage it can be a *strong* one: the T-Rex
 stage-1 zero-action score beat both trained policies from the 2026-07-23/24
 runs on reward, on mean-minus-std, and on full-horizon survival.  Six million
@@ -215,6 +215,34 @@ def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool)
         env.close()
 
 
+def _standing_summary(report: dict) -> str:
+    """Describe completed holds using the recorder's foot order and the gate's reference population."""
+    from environments.shared.curriculum.stance_gate_v2 import statue_reference
+    from environments.shared.gait.stance_metrics import StanceEpisodeMetrics
+    from environments.shared.reporting.stance_report import render_hold_extremes
+
+    rows = report["episode_evidence"]
+    standing = [row for row in rows if row["reached_horizon"]]
+    summary = f"{len(standing)}/{len(rows)} reached the horizon, {report['result']['n_clean']}/{len(rows)} clean"
+    if not standing:
+        return f"{summary}\n  Foot loads, floor support, pad/toe coverage and drift  n/a (no completed holds)"
+
+    reference = statue_reference((StanceEpisodeMetrics.from_row(row) for row in standing), horizon=report["horizon"])
+    labels = [foot["label"].upper() for foot in report["measurement"]["feet"]]
+    shares = reference.foot_load_share
+    loads = "n/a"
+    if labels and len(labels) == len(shares) and all(np.isfinite(shares)):
+        loads = "   ".join(f"{label} {share:.2%}" for label, share in zip(labels, shares))
+    return "\n".join(
+        [
+            summary,
+            "  Post-settle measurements for full-horizon episodes",
+            f"  {'Mean foot load shares':<28} {loads}",
+            render_hold_extremes(standing),
+        ]
+    )
+
+
 def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, episodes: int, seed: int) -> dict:
     """The hold gate's verdict on the statue, for a stage that declares a hold kind.
 
@@ -250,6 +278,8 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     }
     if kind == STANCE_HEADING_GATE_KIND:
         record["headings_deg"] = [0.0]
+    if report.get("scored_gate_kind") == STANCE_GATE_V2_KIND and "episode_evidence" in report:
+        record["standing_summary"] = _standing_summary(report)
     if "result" in report:
         record.update(
             {
@@ -279,6 +309,7 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
     gate" for every hold stage while saying nothing about the hold criteria.
     """
     results: dict[ModelId, dict] = {}
+    summaries: dict[ModelId, str] = {}
     for name in model_ids:
         env = build_env(name, stage)
         try:
@@ -293,6 +324,8 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
             stance_gate = statue_stance_verdict(name, stage, stage_cfg, episodes=episodes, seed=seed)
 
         if stance_gate is not None:
+            # Keep display text in the table only. A formatting change must not rewrite a run's baseline JSON.
+            summaries[name] = stance_gate.pop("standing_summary", "")
             # A passive fall gives no standing reference. Keep the underlying decision and reasons.
             if result["n_standing"] == 0:
                 verdict = "NO STANDING BASELINE — zero action never finished. Test an active balance controller."
@@ -351,14 +384,16 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
             f"{standing_text:>10}{r['full_horizon_share']:>8.0%}"
             f"{gate_text:>9}  {r['verdict']}"
         )
-    refused = [
-        (name, r["stance_gate"]) for name, r in results.items() if r.get("stance_gate", {}).get("passed") is False
-    ]
-    for name, stance_gate in refused:
+    for name, summary in summaries.items():
+        stance_gate = results[name]["stance_gate"]
+        if summary:
+            lines.extend(["", f"{model_display_name(name)} — zero action at 0°", f"  {summary}"])
+        if stance_gate["passed"]:
+            continue
         check = "0° hold check" if stance_gate["gate_kind"] == STANCE_HEADING_GATE_KIND else stance_gate["gate_kind"]
         lines.extend(["", f"{model_display_name(name)} failed the {check} under zero action."])
         lines += [f"  - {failure}" for failure in stance_gate["failures"]]
-    if any("stance_gate" in r for r in results.values()):
+    if summaries:
         lines.extend(["", "For hold stages, compare floor support and completion against the stage criteria."])
     else:
         lines += [
