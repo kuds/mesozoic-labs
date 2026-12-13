@@ -27,7 +27,7 @@ def servo():
 def _measure(servo, targets, *, position=0.0, actions=None):
     import mujoco
 
-    probe = DemandCapture(servo)
+    probe = DemandCapture(servo, limbs={"left_knee_act": "l"})
     force, speed = [], []
     for target in targets:
         servo.data.ctrl[:] = target

@@ -15,6 +15,7 @@ and delay. Neither statistic reconstructs clipping internal to a guide.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -23,12 +24,10 @@ from .balance_telemetry import actuator_force_fraction, actuator_force_limits
 from .robot_health import drive_names
 
 
-def _foot_context(trace: Any, actuator: str, at: int) -> dict[str, Any]:
+def _foot_context(trace: Any, label: str | None, at: int) -> dict[str, Any]:
     """Simultaneous limb contacts at maximum absolute target error, if measured."""
-    prefix = actuator.split("_", 1)[0]
-    label = {"left": "l", "right": "r"}.get(prefix, prefix)
     labels = getattr(trace, "labels", ())
-    if label not in labels:
+    if label is None or label not in labels:
         return {}
     foot = labels.index(label)
     values: dict[str, Any] = {"tracking_peak_foot": label}
@@ -43,10 +42,11 @@ def _foot_context(trace: Any, actuator: str, at: int) -> dict[str, Any]:
 class DemandCapture:
     """One episode of direct, unit-gear hinge servo inputs for a SubstepContactRecorder."""
 
-    def __init__(self, env: Any):
+    def __init__(self, env: Any, *, limbs: Mapping[str, str] | None = None):
         import mujoco
 
         model = env.model
+        self._limbs = dict(limbs or {})
         self._names = tuple(model.actuator(i).name for i in range(model.nu))
         self._samples: list[np.ndarray] = []
         self._actions: list[np.ndarray] = []
@@ -182,7 +182,7 @@ class DemandCapture:
                 tracking_peak_error_rad=abs(float(error[tracking, i])),
                 tracking_peak_time_s=tracking * self._dt,
                 tracking_rms_error_rad=float(np.sqrt(np.mean(error[:, i] ** 2))),
-                **_foot_context(trace, self._names[i], tracking),
+                **_foot_context(trace, self._limbs.get(self._names[i]), tracking),
             )
             if np.isfinite(fraction[:, i]).all():
                 # The largest fraction can occur on the weaker side of an asymmetric drive.

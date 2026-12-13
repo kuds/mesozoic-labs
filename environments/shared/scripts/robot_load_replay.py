@@ -32,7 +32,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--vecnorm", help="Matching frozen VecNormalize .pkl")
     parser.add_argument("--seed", type=int, default=PUBLICATION_SEED_START)
     parser.add_argument("--duration-s", type=float, default=60.0)
-    parser.add_argument("--stiffness-scale", type=float, help="Compare a multiplier on ankle spring stiffness")
+    parser.add_argument("--stiffness-scale", type=float, help="Compare a multiplier on the selected spring stiffness")
+    parser.add_argument("--spring-group", help="Hardware profile spring group to scale (default ankle)")
     parser.add_argument("--backlash-deg", type=float, help="Compare full reversal play in the scaled servo target")
     parser.add_argument("--payload-kg", type=float, help="Compare a load distributed like the payload body's mass")
     parser.add_argument("--delay-ms", type=float, help="Compare a fixed delay in whole physics steps")
@@ -58,6 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             model_path=args.model,
             vecnorm_path=args.vecnorm,
             stiffness_scale=args.stiffness_scale,
+            spring_group=args.spring_group,
             backlash_deg=args.backlash_deg,
             payload_kg=args.payload_kg,
             delay_ms=args.delay_ms,
@@ -66,6 +68,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         destination = atomic_write_json(args.out_dir / REPLAY_FILENAME, report, allow_nan=False)
     except (OSError, RuntimeError, ValueError) as exc:
         parser.error(str(exc))
+    if report["hardware_reason"]:
+        print(f"{report['hardware_reason']}. Reporting simulated loads only.")
     for trial in report["trials"]:
         power = trial["power"]
         detail = f" ({power['power_reason']})" if power.get("power_reason") else ""

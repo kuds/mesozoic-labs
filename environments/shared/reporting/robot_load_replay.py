@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from .. import robot_hardware
 from ..config import get_git_commit, load_stage_config
 from ..constants import PUBLICATION_SEED_START
 from ..gait.morphology import Morphology
@@ -80,7 +81,9 @@ def _target_play(env: Any, gap_deg: float) -> None:
     env._scale_action = with_play
 
 
-def _configure(env: Any, name: str, value: float) -> None:
+def _configure(
+    env: Any, name: str, value: float, hardware: robot_hardware.HardwareProfile | None, spring_group: str
+) -> None:
     """Modify this trial's disposable environment only, before the single reset."""
     if name == "payload_kg":
         _add_payload(env, value)
@@ -88,11 +91,25 @@ def _configure(env: Any, name: str, value: float) -> None:
         seconds = value / 1000
         env._configure_actuation_delay((seconds, seconds), seconds)
     elif name == "stiffness_scale":
-        model = env.model
-        ankles = [i for i in range(model.njnt) if model.joint(i).name.endswith("_ankle") and model.jnt_stiffness[i] > 0]
-        if not ankles:
-            raise ValueError("This model has no ankle springs to scale")
-        model.jnt_stiffness[ankles] *= value
+        # The controller's reset observation already depends on spring forces.
+        if hardware is None or spring_group not in hardware.spring_groups:
+            raise ValueError(f"No configured spring group {spring_group!r}")
+        indices = [env.model.joint(joint).id for joint in hardware.spring_groups[spring_group]]
+        env.model.jnt_stiffness[indices] *= value
+
+
+def _replay_hardware(
+    model_id: ModelId, revision: int, env: Any
+) -> tuple[robot_hardware.HardwareProfile | None, str | None]:
+    """Resolve against the unmodified baseline plant once for all paired trials."""
+    hardware = robot_hardware.resolve_hardware(model_id, revision)
+    if hardware is None:
+        return None, f"Missing or invalid hardware profile for {model_id} physics revision {revision}"
+    try:
+        robot_hardware.validate_bindings(hardware, env.model, Morphology.from_env(env, model_id).labels)
+    except ValueError as exc:
+        return None, f"Incompatible hardware profile: {exc}"
+    return hardware, None
 
 
 def _trial(
@@ -106,6 +123,8 @@ def _trial(
     fixed: np.ndarray | None,
     scenario: str,
     value: float,
+    hardware: robot_hardware.HardwareProfile | None = None,
+    spring_group: str = "ankle",
     calibration: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     from ..robot_eval import power_report, robot_load_report
@@ -119,7 +138,7 @@ def _trial(
     if steps < 1 or abs(steps * dt - duration_s) > 1e-9:
         raise ValueError(f"Duration must be a positive whole number of {dt:g} s control intervals")
     env.max_episode_steps = steps
-    _configure(env, scenario, value)
+    _configure(env, scenario, value, hardware, spring_group)
     obs, _ = env.reset(seed=seed)
     if scenario == "backlash_deg":
         _target_play(env, value)
@@ -127,7 +146,7 @@ def _trial(
     morphology = Morphology.from_env(env, model_id)
     clips = np.zeros(env.model.nu, dtype=int)
     measured = 0
-    with SubstepContactRecorder(env, morphology).record_robot_loads() as recorder:
+    with SubstepContactRecorder(env, morphology).record_robot_loads(hardware=hardware) as recorder:
         for _ in range(steps):
             action = fixed
             if policy is not None:
@@ -147,7 +166,14 @@ def _trial(
     forces = trace.actuator_force_substep
     if forces is None:
         raise RuntimeError("Missing physics-step drive measurements in robot replay")
-    report = robot_load_report(trace, env, model_id, settle_steps)
+    report = robot_load_report(
+        trace,
+        env,
+        model_id,
+        settle_steps,
+        physics_revision=hardware.physics_revision if hardware else None,
+        hardware=hardware,
+    )
     power = power_report(trace, report["drives"], calibration)
     for index, row in enumerate(report["drives"]):
         row["policy_clipped_fraction"] = float(clips[index] / measured) if measured == trace.length else None
@@ -171,7 +197,9 @@ def _trial(
         if scenario == "payload_kg"
         else float((env.episode_physics_factors or {}).get("payload_kg", 0)),
         "delay_ms": (env.actuation_delay_steps or 0) * float(env.model.opt.timestep) * 1000,
-        "ankle_stiffness_scale": value if scenario == "stiffness_scale" else 1.0,
+        "spring_group": spring_group if scenario == "stiffness_scale" else None,
+        "stiffness_scale": value if scenario == "stiffness_scale" else 1.0,
+        "ankle_stiffness_scale": value if scenario == "stiffness_scale" and spring_group == "ankle" else 1.0,
         "target_play_gap_deg": value if scenario == "backlash_deg" else 0.0,
         "stage_prefix_steps": prefix,
         "stage_prefix_torque_sha256": digest,
@@ -228,6 +256,7 @@ def build_robot_load_replay(
     model_path: str | None = None,
     vecnorm_path: str | None = None,
     stiffness_scale: float | None = None,
+    spring_group: str | None = None,
     backlash_deg: float | None = None,
     payload_kg: float | None = None,
     delay_ms: float | None = None,
@@ -241,6 +270,10 @@ def build_robot_load_replay(
         raise ValueError("Replay requires a robot embodiment")
     if not math.isfinite(duration_s) or duration_s <= 0:
         raise ValueError("Duration must be finite and positive")
+    if spring_group is not None and stiffness_scale is None:
+        raise ValueError("--spring-group requires --stiffness-scale")
+    if spring_group is None:
+        spring_group = "ankle"
     scenarios = {"baseline": 0.0}
     for name, value in (
         ("stiffness_scale", stiffness_scale),
@@ -266,7 +299,6 @@ def build_robot_load_replay(
     kwargs = config["env_kwargs"]
     settle_steps = int(config["curriculum_kwargs"].get("settle_steps", 0))
     identity = current_plant_identity(model_id)
-    calibration = load_bench(bench_path, model_id, identity.physics_revision) if bench_path is not None else None
     task = stage_task_fingerprint(model_id, stage_id, stage_config=config, plant_identity=identity)
     cls = env_class(model_id)
     policy = None
@@ -290,9 +322,20 @@ def build_robot_load_replay(
     else:
         fixed = np.zeros(identity.nu)
     trials: list[dict[str, Any]] = []
+    hardware = None
+    hardware_reason = None
+    calibration = None
     for scenario, value in scenarios.items():
         with cls(**kwargs) as env:
             validate_environment_plant(env, identity, artifact="robot load replay before scenario changes")
+            if not trials:
+                hardware, hardware_reason = _replay_hardware(model_id, identity.physics_revision, env)
+                if hardware_reason and (bench_path is not None or stiffness_scale is not None):
+                    raise ValueError(hardware_reason)
+                if stiffness_scale is not None and hardware is not None and spring_group not in hardware.spring_groups:
+                    raise ValueError(f"No configured spring group {spring_group!r} for {model_id}")
+                if bench_path is not None:
+                    calibration = load_bench(bench_path, model_id, identity.physics_revision, hardware=hardware)
             trial = _trial(
                 env,
                 model_id,
@@ -303,6 +346,8 @@ def build_robot_load_replay(
                 fixed=fixed,
                 scenario=scenario,
                 value=value,
+                hardware=hardware,
+                spring_group=spring_group,
                 calibration=calibration,
             )
             if trials:
@@ -315,7 +360,10 @@ def build_robot_load_replay(
         "stage": stage_id,
         "source_task_sha256": task["task_sha256"],
         "source_plant": identity.to_dict(),
-        "rating_profile": rating_profile(model_id, identity.physics_revision),
+        "hardware_profile": hardware.record() if hardware else None,
+        "hardware_digest": hardware.digest if hardware else None,
+        "hardware_reason": hardware_reason,
+        "rating_profile": rating_profile(model_id, identity.physics_revision, hardware=hardware),
         "calibration": calibration,
         "git_commit": get_git_commit(),
         "seed": seed,
@@ -328,7 +376,7 @@ def build_robot_load_replay(
             "Simulated loads. Each trial starts at the calibrated ambient temperature and state of charge. "
             "Only supported channels have estimates. Thermal equilibrium is unknown."
             if calibration is not None
-            else "Simulated loads and provisional vendor comparisons only. Calibrated current, battery use and temperature are unknown."
+            else "Simulated loads and available provisional references only. Calibrated current, battery use and temperature are unknown."
         ),
         "trials": trials,
     }

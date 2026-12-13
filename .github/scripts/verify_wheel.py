@@ -17,6 +17,7 @@ from environments.shared.config import load_all_stages
 from environments.shared.model_id import ModelId
 from environments.shared.paths import training_logs_root
 from environments.shared.plant_contract import current_plant_identity
+from environments.shared.robot_hardware import resolve_hardware, validate_hardware
 from environments.shared.species_names import model_ids
 from environments.shared.train_behaviors import REPO_ROOT, read_recipe
 
@@ -57,10 +58,15 @@ def verify_wheel(tracked_configs: Path) -> None:
     models = model_ids()
     assert models, "The manifest names no model"
     for model_id in models:
-        assert current_plant_identity(model_id).model_id == model_id
+        identity = current_plant_identity(model_id)
+        assert identity.model_id == model_id
         assert load_all_stages(model_id), model_id
         with gym.make(model_id.gym_id) as env:
             env.reset(seed=0)
+            if (model_id.path(configs) / "hardware.toml").is_file():
+                profile = resolve_hardware(model_id, identity.physics_revision)
+                assert profile is not None, model_id
+                validate_hardware(profile, env.get_wrapper_attr("model"))
             env.action_space.seed(0)
             observation, *_ = env.step(env.action_space.sample())
             assert env.observation_space.contains(observation), model_id

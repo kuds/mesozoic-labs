@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from . import robot_hardware
 from .curriculum.command_evaluation import info_command_family
 from .episode_ledger import PanelLedger
 from .file_io import read_json_object
@@ -20,12 +21,14 @@ from .gait.balance_telemetry import actuator_force_limits
 from .gait.robot_health import drive_names, evaluation_rows
 from .gait.robot_ratings import rating_metrics, rating_profile
 from .model_id import ModelId
+from .robot_hardware import UNSET, HardwareProfile, Unset, hardware_or_resolve
 
 logger = logging.getLogger(__name__)
 ROBOT_LEDGER_FILENAME = "eval_robot_health.csv"
 ROBOT_JOINT_FILENAME = "eval_robot_joints.csv"
 ROBOT_PART_FILENAME = "eval_robot_parts.csv"
 ROBOT_PROFILE_FILENAME = "robot_rating_profile.json"
+ROBOT_HARDWARE_FILENAME = "robot_hardware.json"
 ROBOT_POWER_FILENAME = "eval_robot_power.csv"
 ROBOT_CALIBRATION_FILENAME = "robot_calibration.json"
 ROBOT_FILES = (
@@ -35,6 +38,7 @@ ROBOT_FILES = (
     ROBOT_JOINT_FILENAME,
     ROBOT_PART_FILENAME,
     ROBOT_PROFILE_FILENAME,
+    ROBOT_HARDWARE_FILENAME,
 )
 _SCHEMA = "mesozoic.robot-health/v3"
 _Row = dict[str, Any]
@@ -196,6 +200,9 @@ def summarize_panel(
     power: Sequence[_Row] = (),
 ) -> _Row:
     """Reduce either live or CSV rows. Count simultaneous hits only once per episode."""
+    digests = {row.get("hardware_digest") or None for group in (rows, joints, parts, power) for row in group}
+    if len(digests) > 1:
+        raise ValueError("Cannot compare measurements from different hardware profiles")
     usable = [r for r in rows if r["coverage"] == "measured"]
     measured = {r["episode"] for r in usable}
     affected = {r["episode"] for r in usable if float(r["near_limit_ms"]) > 0}
@@ -218,6 +225,7 @@ def summarize_panel(
             worst[key] = _number(row.get(key))
     rms = max(usable, key=lambda r: float(r["rms_nm"]), default=None)
     summary: dict[str, Any] = {
+        "hardware_digest": next(iter(digests), None),
         "episodes": episodes,
         "measured": len(measured),
         "affected": len(affected) if measured else None,
@@ -248,13 +256,20 @@ def _revision(model_id: ModelId) -> int | None:
 
 
 def robot_load_report(
-    trace: Any, env: Any, model_id: ModelId, settle_steps: int, *, physics_revision: int | None = None
+    trace: Any,
+    env: Any,
+    model_id: ModelId,
+    settle_steps: int,
+    *,
+    physics_revision: int | None = None,
+    hardware: HardwareProfile | None | Unset = UNSET,
 ) -> dict[str, list[_Row]]:
     """Shared reduction for the live evaluation and a continuous replay, safe after a vector reset."""
     if model_id.embodiment != "robot" or getattr(trace, "model_id", model_id) != model_id:
         raise ValueError("Load report requires the trace's robot model")
     if physics_revision is None:
         physics_revision = _revision(model_id)
+    hardware = hardware_or_resolve(hardware, model_id, physics_revision)
     names = drive_names(env.model)
     with env.nominal_physics():
         nominal = actuator_force_limits(env.model)
@@ -284,6 +299,7 @@ def robot_load_report(
                     None if velocity is None else velocity[:, :, i].ravel(),
                     trace.dt / trace.frame_skip,
                     row,
+                    hardware=hardware,
                 )
             )
     # A broken supplemental measurement cannot suppress delivered loads or a different probe.
@@ -299,11 +315,26 @@ def robot_load_report(
                     row.update(demand)
             elif key == "joints":
                 result[key] = probe.rows(settle_steps)
-            elif key == "parts":
+            elif key == "parts" and hardware is not None:
                 result[key] = probe.rows(physics_revision, settle_steps)
         except Exception:
             logger.warning("Could not reduce the robot %s measurements.", key, exc_info=True)
     return result
+
+
+def _read_archive(path: Path, kind: str) -> _Row:
+    """Archives are historical evidence only. Never use one as a source of live parameters."""
+    if path.is_file():
+        archive = read_json_object(path)
+        try:
+            if not archive or not isinstance(archive.get("profiles"), dict):
+                raise ValueError("missing profile map")
+            # A prior NaN must not block writing this stage's finite profile.
+            json.dumps(archive, allow_nan=False)
+            return archive
+        except ValueError as exc:
+            logger.warning("Ignoring invalid robot %s archive %s (%s).", kind, path, exc)
+    return {"profiles": {}}
 
 
 class RobotEvaluation:
@@ -315,16 +346,18 @@ class RobotEvaluation:
         self._directory = directory
         self._model_id = model_id
         revision = _revision(model_id)
-        self._profile = rating_profile(model_id, revision)
+        self.hardware = robot_hardware.resolve_hardware(model_id, revision)
+        self._profile = rating_profile(model_id, revision, hardware=self.hardware)
+        self._hardware_archive: _Row = {"profiles": {}}
         self._profile_written = False
         self._calibration: _Row | None = None
         self._calibration_error: str | None = None
-        self._past_profiles: _Row = {}
+        self._calibrations: _Row = {}
         if (path := os.environ.get("MESOZOIC_ROBOT_BENCH")) and revision is not None:
             from .robot_calibration import load_bench
 
             try:
-                self._calibration = load_bench(Path(path), model_id, revision)
+                self._calibration = load_bench(Path(path), model_id, revision, hardware=self.hardware)
             except (OSError, ValueError) as exc:
                 self._calibration_error = f"Rejected bench calibration ({exc})"
                 logger.warning("%s", self._calibration_error)
@@ -344,6 +377,7 @@ class RobotEvaluation:
             "schema": _SCHEMA,
             **model_id.record(),
             "physics_revision": revision,
+            "hardware_digest": self.hardware.digest if self.hardware else None,
             "stage": resolve_stage_key(model_id, stage).id if revision is not None else str(stage),
             "run_dir": directory.parent.name if directory else None,
             "panel_seed": panel_seed,
@@ -357,6 +391,32 @@ class RobotEvaluation:
         self._load_streaks: Counter[tuple[str, str]] = Counter()
         self._policy_clips: dict[int, np.ndarray] = {}
         self._predictions: Counter[int] = Counter()
+
+    def bind_model(self, model: Any, labels: tuple[str, ...] | None = None) -> None:
+        """Reject an incompatible mapping for the stage, preserving raw simulator measurements."""
+        if self.hardware is None:
+            return
+        try:
+            robot_hardware.validate_bindings(self.hardware, model, labels)
+        except ValueError as exc:
+            self._calibration_error = f"Rejected hardware bindings ({exc})"
+            logger.warning("%s", self._calibration_error)
+            # A later replacement can fail after earlier episodes have already
+            # used the current hardware but before their first disk flush.
+            if len(self.ledger) or self._panel[ROBOT_LEDGER_FILENAME]:
+                self._snapshot_profiles()
+            self.hardware = self._calibration = None
+            self.identity["hardware_digest"] = None
+            self._profile = rating_profile(self._model_id, self.identity["physics_revision"], hardware=None)
+            self._profile_written = False
+            self._streaks.clear()
+            self._load_streaks.clear()
+
+    def _snapshot_profiles(self) -> None:
+        if self.hardware:
+            self._hardware_archive["profiles"][self.hardware.digest] = self.hardware.record()
+        if self._calibration:
+            self._calibrations[self._calibration["profile_id"]] = self._calibration
 
     def observe_action(self, worker: int, evaluation: dict[str, Any]) -> None:
         """Read the deterministic PPO prediction before SB3 boxed it, without another forward pass."""
@@ -382,18 +442,18 @@ class RobotEvaluation:
             return
 
     def seed_prior(self, directory: Path, max_timesteps: int | None) -> None:
-        # Preserve the provenance of old rows, even if a new bench is selected.
-        archive = directory / ROBOT_CALIBRATION_FILENAME
-        if archive.is_file():
-            profiles = (read_json_object(archive) or {}).get("profiles")
+        # Preserve the provenance of old rows, even if the selected hardware or bench changes.
+        self._calibrations = _read_archive(directory / ROBOT_CALIBRATION_FILENAME, "calibration")["profiles"]
+        self._hardware_archive = _read_archive(directory / ROBOT_HARDWARE_FILENAME, "hardware")
+        # Earlier releases saved only one export. Preserve it without attributing
+        # pre-migration ledger rows to the hardware that happens to be installed now.
+        legacy = read_json_object(directory / ROBOT_PROFILE_FILENAME)
+        if legacy and "hardware_digest" not in legacy:
             try:
-                if not isinstance(profiles, dict):
-                    raise ValueError("missing profile map")
-                # A prior NaN must not block writing this stage's finite profile.
-                json.dumps(profiles, allow_nan=False)
-                self._past_profiles = profiles
-            except ValueError as exc:
-                logger.warning("Ignoring invalid robot calibration archive %s (%s).", archive, exc)
+                json.dumps(legacy, allow_nan=False)
+                self._hardware_archive["legacy_rating_profile"] = legacy
+            except ValueError:
+                logger.warning("Ignoring invalid legacy rating profile in %s.", directory)
         for name, ledger in self._ledgers.items():
             ledger.seed_prior(directory / name, max_timesteps=max_timesteps)
 
@@ -405,13 +465,15 @@ class RobotEvaluation:
             from .file_io import atomic_write_json
 
             try:
-                atomic_write_json(self._directory / ROBOT_PROFILE_FILENAME, self._profile, allow_nan=False)
-                profiles = self._past_profiles.copy()
-                if self._calibration:
-                    profiles[self._calibration["profile_id"]] = self._calibration
-                if profiles:
+                self._snapshot_profiles()
+                if self._hardware_archive["profiles"] or "legacy_rating_profile" in self._hardware_archive:
                     atomic_write_json(
-                        self._directory / ROBOT_CALIBRATION_FILENAME, {"profiles": profiles}, allow_nan=False
+                        self._directory / ROBOT_HARDWARE_FILENAME, self._hardware_archive, allow_nan=False
+                    )
+                atomic_write_json(self._directory / ROBOT_PROFILE_FILENAME, self._profile, allow_nan=False)
+                if self._calibrations:
+                    atomic_write_json(
+                        self._directory / ROBOT_CALIBRATION_FILENAME, {"profiles": self._calibrations}, allow_nan=False
                     )
                 self._profile_written = True
             except Exception:  # noqa: BLE001 - retry at the next checkpoint
@@ -426,7 +488,12 @@ class RobotEvaluation:
         predictions = self._predictions.pop(worker, 0)
         try:
             report = robot_load_report(
-                trace, env, self._model_id, settle_steps, physics_revision=self.identity["physics_revision"]
+                trace,
+                env,
+                self._model_id,
+                settle_steps,
+                physics_revision=self.identity["physics_revision"],
+                hardware=self.hardware,
             )
             speed = _number(info.get("desired_speed"))
             family = str(self.identity["stage"]) if speed is None else info_command_family(info)

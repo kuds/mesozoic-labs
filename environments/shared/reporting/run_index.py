@@ -420,6 +420,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", "eval_robot_parts.csv", "ledger"),
     ("stage", "eval_robot_power.csv", "ledger"),
     ("stage", "robot_calibration.json", "report_only"),
+    ("stage", "robot_hardware.json", "report_only"),
     ("stage", "robot_rating_profile.json", "report_only"),
     ("stage", "train_episodes.csv", "ledger"),
     ("stage", "policy_probe.npz", "ledger"),

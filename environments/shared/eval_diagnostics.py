@@ -943,7 +943,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             layouts[index] = None
             self._warn_body("cannot describe a swapped evaluation model's body")
 
-    def _record_report_sites(self, recorder: Any, index: int) -> None:
+    def _record_report_sites(self, recorder: Any, index: int, model: Any, morphology: Any) -> None:
         """Ask *recorder*, before it attaches, for what the posture and body columns read; never raises.
 
         ``record_sites`` replaces any earlier choice, so it is called ONCE,
@@ -973,7 +973,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._warn_body("the recorder cannot capture the body dynamics")
         if self.robot_health is not None:
             try:
-                recorder.record_robot_loads()
+                self.robot_health.bind_model(model, morphology.labels)
+                recorder.record_robot_loads(hardware=self.robot_health.hardware)
             except Exception:  # noqa: BLE001 - preserve previous telemetry
                 self._warn_body("the recorder cannot capture robot engineering loads")
 
@@ -1039,7 +1040,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                     recorder = self._balance_recorder(env, setup[index][2])
                     if recorder is None:
                         recorder = SubstepContactRecorder(env, setup[index][2])
-                    self._record_report_sites(recorder, index)  # never raises
+                    self._record_report_sites(recorder, index, env.model, setup[index][2])  # never raises
                     self._pad_recorders[index] = recorder.attach()
         except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
             self._fail_pad_capture()

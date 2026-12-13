@@ -182,6 +182,7 @@ from ..floor_contact.reduction import (
     whole_foot_cop_steps,
 )
 from ..model_id import ModelId
+from ..robot_hardware import UNSET, HardwareProfile, Unset, current_hardware
 from .balance_telemetry import actuator_force_limits
 from .constants import CONTACT_THRESHOLD_N
 from .morphology import Morphology
@@ -460,6 +461,7 @@ class SubstepContactRecorder:
         # The body-dynamics captures (record_actuators() ... record_body_velocity()): each off until asked for.
         self._capture_actuators = False
         self._capture_robot = False
+        self._hardware: HardwareProfile | None = None
         self._warned_robot: set[str] = set()
         self._capture_slip = False
         self._capture_momentum = False
@@ -549,11 +551,16 @@ class SubstepContactRecorder:
         self._capture_actuators = bool(enabled)
         return self
 
-    def record_robot_loads(self) -> "SubstepContactRecorder":
+    def record_robot_loads(self, *, hardware: HardwareProfile | None | Unset = UNSET) -> "SubstepContactRecorder":
         """Collect engineering diagnostics on this robot, including the delivered loads and foot slip."""
         self._refuse_attached("record_robot_loads")
         if self._morphology.model_id.embodiment != "robot":
             raise RecorderError("Robot load measurements require a robot model")
+        if isinstance(hardware, Unset):
+            hardware = current_hardware(self._morphology.model_id)
+        if hardware is not None and hardware.model_id != self._morphology.model_id:
+            raise RecorderError("Hardware profile belongs to a different robot")
+        self._hardware = hardware
         self._capture_robot = True
         return self.record_actuators().record_slip()
 
@@ -803,9 +810,14 @@ class SubstepContactRecorder:
         from .robot_joints import JointCapture
         from .robot_parts import PartCapture
 
-        for name, factory in (("demand", DemandCapture), ("joints", JointCapture), ("parts", PartCapture)):
+        limbs = self._hardware.limbs if self._hardware is not None else None
+        for name, factory in (
+            ("demand", lambda: DemandCapture(self._env, limbs=limbs)),
+            ("joints", lambda: JointCapture(self._env)),
+            ("parts", lambda: PartCapture(self._env, hardware=self._hardware)),
+        ):
             try:
-                self._robot[name] = factory(self._env)
+                self._robot[name] = factory()
             except Exception:  # noqa: BLE001 - a missing channel must not disable the contact recorder
                 self._disable_robot_probe(name)
 

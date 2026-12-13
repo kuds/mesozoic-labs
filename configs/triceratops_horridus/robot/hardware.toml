@@ -1,0 +1,128 @@
+# Reporting assumptions for the fore128 build. The four folded axes are passive
+# in simulation, so no servo saturation measurement is available for them.
+schema = "mesozoic.robot-hardware/v1"
+species = "triceratops_horridus"
+embodiment = "robot"
+physics_revision = 2
+hardware_revision = "fore128-r2"
+load_frame = "joint_output"
+unmodeled_servo_saturation = ["neck_pitch", "neck_yaw", "tail_pitch", "tail_yaw"]
+power_path = "discharge_only"
+
+[rails]
+main = 48.0
+
+[components.X4]
+rail = "main"
+source = "docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md"
+status = "provisional"
+scenario = "fore128-conductive-mount"
+mount = "conductive aluminium"
+ambient_c = 27.0
+continuous_output_nm = 7.5
+peak_output_nm = 30.0
+# Review sections 4–5 give a motoring curve. Braking and peak duration are unknown.
+motoring_rpm_nm = [[0.0, 21.0], [83.0, 21.0], [111.0, 0.0]]
+
+[components.X4.reference]
+model = "RMD-X4-P36-36-E-L"
+source = "https://www.myactuator.com/x4-36-l-details"
+current_convention = "phase_rms"
+nm_per_phase_arms = 1.8
+line_ohm = 0.40
+rated_voltage_v = 24.0
+rated_rpm = 83.0
+
+[components.X6-60]
+rail = "main"
+source = "docs/reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md"
+status = "provisional"
+scenario = "fore128-conductive-mount"
+mount = "conductive aluminium"
+ambient_c = 27.0
+# Provisional stand-in from review section 12.
+continuous_output_nm = 12.0
+peak_output_nm = 60.0
+
+[components.X6-60.reference]
+model = "RMD-X6-P20-60-E"
+source = "https://www.myactuator.com/x6-60details"
+# RMS convention inferred from the rating. See docs/reviews/ROBOT_BENCH.md.
+current_convention = "phase_rms"
+nm_per_phase_arms = 2.1
+line_ohm = 0.41
+rated_voltage_v = 48.0
+rated_rpm = 153.0
+
+# Each output-to-joint transmission is 1:1. The flexion efficiency serves as
+# symmetric derating for RMS comparisons and forward efficiency for motoring.
+[drives]
+fl_roll = { joint = "fl_roll", component = "X4", limb = "fl" }
+fl_pitch = { joint = "fl_pitch", component = "X4", limb = "fl" }
+fl_flexion = { joint = "fl_flexion", component = "X6-60", limb = "fl", efficiency = 0.9 }
+fr_roll = { joint = "fr_roll", component = "X4", limb = "fr" }
+fr_pitch = { joint = "fr_pitch", component = "X4", limb = "fr" }
+fr_flexion = { joint = "fr_flexion", component = "X6-60", limb = "fr", efficiency = 0.9 }
+rl_roll = { joint = "rl_roll", component = "X4", limb = "rl" }
+rl_pitch = { joint = "rl_pitch", component = "X4", limb = "rl" }
+rl_flexion = { joint = "rl_flexion", component = "X4", limb = "rl", efficiency = 0.9 }
+rr_roll = { joint = "rr_roll", component = "X4", limb = "rr" }
+rr_pitch = { joint = "rr_pitch", component = "X4", limb = "rr" }
+rr_flexion = { joint = "rr_flexion", component = "X4", limb = "rr", efficiency = 0.9 }
+
+[spring_groups]
+ankle = ["fl_ankle", "fr_ankle", "rl_ankle", "rr_ankle"]
+
+# Triceratops revision 2 load paths. See docs/reviews/ROBOT_PART_LOADS.md.
+# The overhang factor is a sensitivity case. No verified peak allowable is available.
+[mechanisms]
+geometry_revision = "fore128-r2/2ef9868a"
+source = "ROBOT_PART_LOADS/v1"
+
+[[mechanisms.linkages]]
+joint = "fl_flexion"
+actuator = "fl_flexion"
+drive_crank = "fl_drive_crank"
+output_crank = "fl_output_crank"
+pushrod = "fl_pushrod"
+bearing = "fl_x6_bearing"
+bearing_frame = "x6_radial"
+mount = "fl_offset_motor_mount"
+link_m = 0.128
+crank_m = 0.028
+mount_offset_m = 0.077
+overhang_factor = 1.7
+
+[[mechanisms.linkages]]
+joint = "fr_flexion"
+actuator = "fr_flexion"
+drive_crank = "fr_drive_crank"
+output_crank = "fr_output_crank"
+pushrod = "fr_pushrod"
+bearing = "fr_x6_bearing"
+bearing_frame = "x6_radial"
+mount = "fr_offset_motor_mount"
+link_m = 0.128
+crank_m = 0.028
+mount_offset_m = 0.077
+overhang_factor = 1.7
+
+[[mechanisms.hinges]]
+joint = "fl_roll"
+bearing = "fl_x4_roll_bearing"
+output = "fl_x4_roll_output"
+
+[[mechanisms.hinges]]
+joint = "fl_pitch"
+bearing = "fl_x4_pitch_bearing"
+output = "fl_x4_pitch_output"
+
+[[mechanisms.hinges]]
+joint = "fr_roll"
+bearing = "fr_x4_roll_bearing"
+output = "fr_x4_roll_output"
+
+[[mechanisms.hinges]]
+joint = "fr_pitch"
+bearing = "fr_x4_pitch_bearing"
+output = "fr_x4_pitch_output"

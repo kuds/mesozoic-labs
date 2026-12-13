@@ -159,3 +159,151 @@ def test_no_estimates_for_unknown_revisions_unmapped_models_or_stale_data(robot)
     incompatible = PartCapture(robot)
     incompatible.sample(robot)
     assert next(row for row in incompatible.rows(2, 0) if row["part"] == "fl_pushrod")["peak_load"] is None
+
+
+@pytest.fixture
+def declared():
+    import tomllib
+
+    from environments.shared.model_id import ModelId
+    from environments.shared.robot_hardware import profile_path
+
+    with profile_path(ModelId("triceratops_horridus", "robot")).open("rb") as file:
+        return tomllib.load(file)["mechanisms"]
+
+
+def test_limit_from_toml_applies_only_to_matching_path_and_revision(robot, tmp_path):
+    from environments.shared.model_id import ModelId
+    from environments.shared.robot_hardware import load_hardware, profile_path
+    from environments.shared.robot_mechanisms import validate_mechanisms
+
+    model_id = ModelId("triceratops_horridus", "robot")
+    path = tmp_path / "hardware.toml"
+    path.write_text(
+        profile_path(model_id).read_text(encoding="utf-8")
+        + """
+[[mechanisms.allowables]]
+part = "fl_pushrod"
+geometry_revision = "fore128-r2/2ef9868a"
+load_frame = "rod_axis"
+load_kind = "pushrod_force"
+unit = "N"
+limit = 80
+source = "synthetic test, no actual part rating"
+verified = true
+""",
+        encoding="utf-8",
+    )
+    hardware = load_hardware(path, model_id, 2)
+    validate_mechanisms(hardware.mechanisms, robot.model)
+    capture = PartCapture(robot, hardware=hardware)
+    index = robot.model.actuator("fl_flexion").id
+    robot.data.actuator_force[index] = 2.8
+    robot.data.actuator_length[index] = 0
+    capture.sample(robot)
+    rows = capture.rows(2, 0)
+    assert [row["part"] for row in rows if row["margin"] is not None] == ["fl_pushrod"]
+    assert rows[0]["margin"] == pytest.approx(-0.25)
+    assert all(row["margin"] is None for row in capture.rows(3, 0))
+    robot.data.actuator_length[index] = np.pi / 2
+    capture.sample(robot)
+    assert capture.rows(2, 0)[0]["margin"] is None
+    assert PartCapture(robot, hardware=None).rows(2, 0) == []
+
+
+def test_independent_mechanisms_custom_names_dimensions_and_coverage(robot, declared):
+    from environments.shared.robot_hardware import hardware_for_env
+    from environments.shared.robot_mechanisms import parse_mechanisms, validate_mechanisms
+
+    base = hardware_for_env(robot)
+    assert base is not None
+    # One hinge without any linkages, on a robot with different part labels.
+    hinges = parse_mechanisms(
+        {
+            "source": "test",
+            "geometry_revision": "sample",
+            "hinges": [{"joint": "fl_pitch", "bearing": "custom support", "output": "custom shaft"}],
+        }
+    )
+    capture = PartCapture(robot, hardware=replace(base, mechanisms=hinges))
+    capture.sample(robot)
+    assert [row["part"] for row in capture.rows(2, 0)] == ["custom support", "custom shaft"]
+    # One linkage, and no hinge reactions. Vary both the declared and actual crank radius.
+    model = robot.model
+    link = dict(declared["linkages"][0], crank_m=0.014, bearing="custom bearing", overhang_factor=2.0)
+    rod = model.geom(link["pushrod"])
+    drive = model.geom(link["drive_crank"])
+    output = model.geom(link["output_crank"])
+    centre = (drive.pos + output.pos + model.body_pos[output.bodyid.item()]) / 2
+    rod.pos[:] = centre + (rod.pos - centre) / 2
+    mechanisms = parse_mechanisms({**declared, "hinges": [], "linkages": [link]})
+    validate_mechanisms(mechanisms, model)
+    capture = PartCapture(robot, hardware=replace(base, mechanisms=mechanisms))
+    index = model.actuator("fl_flexion").id
+    robot.data.actuator_force[index] = 2.8
+    robot.data.actuator_length[index] = 0
+    capture.sample(robot)
+    rows = {row["part"]: row for row in capture.rows(2, 0)}
+    assert len(rows) == 3
+    assert rows["fl_pushrod"]["peak_load"] == pytest.approx(200)
+    assert rows["custom bearing"]["peak_load"] == pytest.approx(400)
+    # Stale configuration must not suppress independent channels or report a false zero.
+    with pytest.raises(ValueError, match="geometry"):
+        validate_mechanisms(base.mechanisms, model)
+    other = PartCapture(robot, hardware=base)
+    other.sample(robot)
+    rows = {row["part"]: row for row in other.rows(2, 0)}
+    assert rows["fl_pushrod"]["coverage"] == "unavailable"
+    assert rows["fr_pushrod"]["coverage"] == "estimated"
+
+
+def test_mechanisms_reject_ill_typed_conflicting_or_stale_bindings(declared):
+    from environments.shared.robot_mechanisms import Mechanisms, parse_mechanisms
+
+    assert parse_mechanisms({}) == Mechanisms()
+    link, hinge = declared["linkages"][0], declared["hinges"][0]
+    limit = dict(
+        part="fl_pushrod",
+        geometry_revision=GEOMETRY_REVISION,
+        load_frame="rod_axis",
+        load_kind="pushrod_force",
+        unit="N",
+        limit=10,
+        source="test fixture",
+    )
+    assert not parse_mechanisms({**declared, "allowables": [limit]}).allowables[0].verified
+    for invalid in (
+        {"coefficients": 1},
+        {"hinges": [], "linkages": []},
+        {"source": " "},
+        {"hinges": {}},
+        {"hinges": ["fl_pitch"]},
+        {"hinges": [dict(hinge, extra="unknown")]},
+        {"hinges": [hinge, hinge]},
+        {"hinges": [dict(hinge, output=link["mount"])]},
+        {"linkages": [dict(link, crank_m=np.nan)]},
+        {"linkages": [dict(link, mount_offset_m=False)]},
+        {"allowables": [limit, limit]},
+        {"allowables": [dict(limit, verified=1)]},
+        {"allowables": [dict(limit, geometry_revision="older")]},
+        {"allowables": [dict(limit, unit="kg")]},
+    ):
+        with pytest.raises(ValueError):
+            parse_mechanisms({**declared, **invalid})
+
+
+def test_preflight_rejects_mismatched_frames_and_joint_types(robot, declared):
+    from environments.shared.robot_mechanisms import parse_mechanisms, validate_mechanisms
+
+    link = declared["linkages"][0]
+    for change in (
+        {"joint": "unbound"},
+        {"joint": "neck_pitch"},
+        {"actuator": "fr_flexion"},
+        {"mount": "missing_mount"},
+        {"pushrod": "fr_pushrod"},
+        {"mount_offset_m": 0.08},
+    ):
+        profile = parse_mechanisms({**declared, "linkages": [{**link, **change}]})
+        with pytest.raises(ValueError):
+            validate_mechanisms(profile, robot.model)
