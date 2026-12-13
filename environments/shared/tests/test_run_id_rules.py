@@ -101,6 +101,7 @@ def _storage_namespace(
         "IN_COLAB": False,
         "USE_GOOGLE_DRIVE": False,
         "REPO_REF": "main",
+        "TRAINING_PATH": "land",
         "SPECIES": model_id.species,
         "EMBODIMENT": model_id.embodiment,
         "MODEL_ID": model_id,
@@ -138,7 +139,7 @@ def _written(tmp_path: Path) -> list[str]:
 # ---------------------------------------------------------------------------------------------- the harness
 def test_the_namespace_supplies_every_name_the_storage_cell_reads(tmp_path, monkeypatch):
     """Every name the cell loads and does not bind, and every name it reads through ``globals().get`` and never binds
-    (``REPO_REF``, which only the import refusal reads), is in the namespace these tests execute it in."""
+    (the training route and the repository ref), is in the namespace these tests execute it in."""
     tree = ast.parse(code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER))
     loaded = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
     through_globals = {
@@ -151,7 +152,7 @@ def test_the_namespace_supplies_every_name_the_storage_cell_reads(tmp_path, monk
     bound = _bound_names(tree)
     namespace, _ = _storage_namespace(tmp_path, monkeypatch)
     free = (loaded - bound - set(dir(builtins))) | (through_globals - bound)
-    assert "REPO_REF" in free and "RUN_KIND" in free
+    assert {"REPO_REF", "RUN_KIND", "TRAINING_PATH"} <= free
     assert free <= set(namespace), sorted(free - set(namespace))
 
 
@@ -522,7 +523,11 @@ def test_the_run_id_knob_and_its_configuration_bullet_state_the_rules():
         "a new id starts a fresh run (letters, digits, _ and - only; refused if, in this ALGORITHM's trees, it names "
         "only another model's run: SPECIES and EMBODIMENT pick the model)"
     ) in knob
-    [bullet] = [line for line in sources[config_at - 1].splitlines() if line.startswith("- `RUN_ID`")]
+    # The shared form links to the land-specific rules after the swimmer cells.
+    assert "(#land-training-settings)" in sources[config_at - 1]
+    settings_at = cell_index(sources, "### Land training settings")
+    assert config_at < settings_at < cell_index(sources, STORAGE_CELL_MARKER)
+    [bullet] = [line for line in sources[settings_at].splitlines() if line.startswith("- `RUN_ID`")]
     for phrase in (
         "`SPECIES` and `EMBODIMENT` select the model, never the id",
         "an id that names no run of this model but a run of another model under `LOG_BASE`, in the trees of this "
