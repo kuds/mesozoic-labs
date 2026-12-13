@@ -4169,8 +4169,11 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         # The three recipe labels (decisions D-D35, D-D38, D-D59 and D-D82): "recover" is the recover stage's label,
         # "hold", the hold stage's id and label, is the hold stage alone on every model, and "hunt" left
         # with the hunt nodes. "auto" left on 2026-11-28: one session trains one behavior.
-        assert options == ["hold", "recover", "locomote"]
-        assert not set(options) & set(self.PILOT_BEHAVIORS), "the pilots have no notebook path until PR-11"
+        # The menu also offers the swimmers' direction task. The land pilot remains CLI-only.
+        assert options == ["hold", "recover", "locomote", "follow_direction"]
+        assert set(options) & set(self.PILOT_BEHAVIORS) == {"follow_direction"}
+        with pytest.raises(ValueError, match="locomote for commanded headings on land"):
+            exec(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "follow_direction"'), {})
         assert json.loads(behavior_line.split("# @param ", 1)[1][trailing:].strip()) == {"allow-input": True}
         for source in (_cell("REPO_REF ="), config):
             for line in source.splitlines():

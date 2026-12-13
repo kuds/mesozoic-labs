@@ -8,10 +8,21 @@ The screens below are experiments. A pass does not confer curriculum certificati
 
 ## Run a screen
 
-In the [SB3 notebook](../../notebooks/sb3_training.ipynb), run section 1, set
-`MARINE_TRAINING` to `"train"`, select `MARINE_SPECIES` and `MARINE_BEHAVIOR`,
-then run through the marine report cell. Stop there. To view results later,
-choose `"view"` and paste the saved run directory into `MARINE_VIEW`.
+1. Run section 1 of the [SB3 notebook](../../notebooks/sb3_training.ipynb).
+2. In section 2, **Configuration**, choose `nanaimoteuthis_haggarti` or `keuppia_levante`
+   for `SPECIES`. Both swimmers have only the `anatomical` embodiment. Set `BEHAVIOR`
+   to `hold`, `locomote`, `follow_direction` or `recover`. Check `SEED` and
+   `USE_GOOGLE_DRIVE` on that same form, then run the configuration cell.
+3. Run the next two marine cells. The first defaults to `MARINE_MODE = "train"`
+   and `MARINE_DECISIONS = 512` for one PPO update. The second displays the
+   reports. Stop there. Sections 3–9 train and evaluate land models.
+
+The launch cell prints a new directory under `logs/marine/<species>/<behavior>/`.
+In Colab with Drive enabled, the logs are under `MyDrive/mesozoic-labs/logs/`.
+To reopen a completed run, select the same model and behavior in section 2.
+Set `MARINE_MODE = "view"` in the launch cell, paste the absolute path of the
+run directory into `MARINE_VIEW` and run both marine cells. This displays the
+saved results without starting training.
 
 For the same experiment from the repository root, install the training extra and
 start in a fresh output directory. This example trains one PPO update and screens

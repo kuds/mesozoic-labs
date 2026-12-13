@@ -441,8 +441,12 @@ verifying.
 
 ## In the notebook
 
-`notebooks/sb3_training.ipynb` exposes six knobs in its configuration cell,
-committed as:
+After setup in `notebooks/sb3_training.ipynb`, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`
+in section 2. All land models use `locomote` to track heading and speed. The
+`follow_direction` option on this form applies to [swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks)
+only. Both swimmers use `anatomical` and finish at the marine reports.
+
+For the land curriculum, the six settings below control the behavior and its run.
 
 ```python
 BEHAVIOR = "hold"  # the one deliverable this session trains: a recipe label or a deliverable's stage id

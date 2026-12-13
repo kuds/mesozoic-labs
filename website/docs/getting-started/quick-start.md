@@ -4,7 +4,7 @@ sidebar_position: 2
 
 # Quick Start
 
-Run a scripted cephalopod experiment or train your first land animal.
+Try a scripted cephalopod experiment or train a land animal or swimmer.
 
 ## Try a scripted cephalopod trial
 
@@ -18,13 +18,20 @@ python -m examples.keuppia_levante.validate
 
 The *Nanaimoteuthis* trial tests fin propulsion and turning in still water. The *Keuppia* trial measures a single tendon-driven arm on a dry deck. Both print their measurements and pass/fail checks. [Watch the replays and reproduce the results](/docs/aquatic-models).
 
-## Train a land animal in Google Colab
+## Train a model in Google Colab
 
-Open the [training notebook in Google Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) and run section 1 to install dependencies. In section 2, **Configuration**, select `SPECIES`, `EMBODIMENT` and `BEHAVIOR`, then run the configuration cell. Every species has an `anatomical` model. Compsognathus and Triceratops also have `robot` models.
 
-- `notebooks/sb3_training.ipynb` - PPO or SAC training of one behavior with Stable-Baselines3. Pick a model with two dropdowns, `SPECIES` (`velociraptor_mongoliensis`, `tyrannosaurus_rex`, `brachiosaurus_altithorax`, `dibothrosuchus_elaphros`, `compsognathus_longipes`, `allosaurus_fragilis` or `triceratops_horridus`) and `EMBODIMENT` (`anatomical`, or `robot` for the Compsognathus robot and the 60 cm Triceratops robot), set `BEHAVIOR`, the one behavior the session trains (`"hold"`, the default, `"recover"` or `"locomote"`, or a deliverable's stage id; the locomote stage trains in a later session on a certified hold) and, optionally, `TRUNK_FROM` (an earlier run whose certified hold is reused), `RETRAIN_FROM` and `RUN_LABEL`. One chain-loop cell then walks the behavior's ancestor chain root-first, reusing, judging or training each node. See [Behavior Recipes](/docs/training/recipes).
+| Try | `SPECIES` | `EMBODIMENT` | `BEHAVIOR` |
+| --- | --- | --- | --- |
+| Standing balance | `velociraptor_mongoliensis` | `anatomical` | `hold` |
+| Robot balance | `triceratops_horridus` | `robot` | `hold` |
+| Holding depth | `nanaimoteuthis_haggarti` | `anatomical` | `hold` |
+| Steering in water | `keuppia_levante` | `anatomical` | `follow_direction` |
 
-The notebook handles dependency installation automatically.
+For a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks), run the next two marine cells and stop at the reports. The default of 512 decisions trains one PPO update.
+
+For a land model, continue to section 3. Start with `hold` before training `locomote` on a certified Hold checkpoint in a later session. See [Behavior Recipes](/docs/training/recipes) for recovery, command tracking and checkpoint reuse.
 
 ## Train a land animal locally
 

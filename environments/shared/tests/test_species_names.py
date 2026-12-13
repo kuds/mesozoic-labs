@@ -129,12 +129,14 @@ def _selector_options(source, name):
     return None
 
 
-def test_colab_model_selectors_match_the_manifest():
-    """The notebook selects a model with two dropdowns: the species IDs and the embodiments."""
+def test_colab_model_selectors_cover_the_manifest_and_the_experimental_swimmers():
+    """One pair of selectors covers both training routes."""
+    from examples.shared.swimming import SPECIES as swimmers
+
     for source in cell_sources(REPO_ROOT / "notebooks" / "sb3_training.ipynb"):
         species = _selector_options(source, "SPECIES")
         if species is not None:
-            assert species == list(species_ids())
+            assert species == [*species_ids(), *swimmers]
             assert _selector_options(source, "EMBODIMENT") == list(EMBODIMENTS)
             break
     else:

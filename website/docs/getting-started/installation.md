@@ -51,7 +51,7 @@ pytest environments/velociraptor_mongoliensis/tests
 
 ## Google Colab
 
-For the easiest setup, use the pre-configured Google Colab notebooks in the `notebooks/` directory. The training notebook selects the model with two dropdowns, `SPECIES` and `EMBODIMENT`, rather than separate files for each model, and it handles dependency installation automatically.
+The [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) installs dependencies in section 1. In section 2, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` for either a land model or a [free swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks). Launching a marine run downloads the swimming models and code it needs from the same checkout.
 
 The setup cell checks out `REPO_REF` (a branch, a tag or a full commit) into `/content/mesozoic-labs` as a sparse checkout: only `environments`, `configs`, `notebooks` and `results`, plus the files at the repository root, which keeps a fresh runtime's download to about 14 MB. It then runs that checkout's `notebooks/colab_install.py`, which installs the project with its `train` and `viz` extras under `constraints.txt`, keeps Colab's own torch, and stops with a list of any version that does not match.
 

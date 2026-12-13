@@ -196,9 +196,11 @@ and the failure does not recur, the replay reports that the actions ran out.
 [FinHoldEnv](hold.py) is a standalone Gymnasium screen for the first stage of the
 [marine training plan](../../docs/MARINE_TRAINING_PLAN_2026_12.md#47-hold-hold_trimv1-and-the-swimmers-weight-in-water).
 The [PPO runner](train_hold.py) uses the same added-mass solver as the scripted studies. It runs
-from a checkout with the project's `train` extra installed. The [SB3 notebook](../../notebooks/sb3_training.ipynb)
-offers the same screen under **Marine training** after section 1. Set `MARINE_TRAINING` to
-`"train"`, choose `nanaimoteuthis_haggarti` and `hold`, and run through the marine reports.
+from a checkout with the project's `train` extra installed.
+
+In the [SB3 notebook](../../notebooks/sb3_training.ipynb), run section 1. In section 2, select
+`SPECIES = "nanaimoteuthis_haggarti"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`.
+Run the configuration cell and the next two marine cells, then stop at the reports.
 The [shared swimming guide](../shared/SWIMMING.md) explains how to train either animal on
 cruise, directional and recovery commands. These experiments are outside the certified curriculum.
 

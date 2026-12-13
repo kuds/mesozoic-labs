@@ -3977,6 +3977,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+- **One model selector for land and water.** In section 2 of the [SB3 notebook](notebooks/sb3_training.ipynb),
+  choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Both swimmers use `anatomical` and share the same
+  seed and Drive settings as land models. Their [PPO runs](examples/shared/SWIMMING.md) remain experimental.
+
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
   and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**
   - **What changes together.** The recipe labels, the stage ids, the config files (`hold.toml`, `recover.toml`,

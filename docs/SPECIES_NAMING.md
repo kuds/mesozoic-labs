@@ -48,8 +48,10 @@ Its robot environment uses the 60 cm hardware design.
 
 Standalone experiments also use the binomial in their directory names. For
 example, [*Nanaimoteuthis haggarti*](../examples/nanaimoteuthis_haggarti/README.md)
-and [*Keuppia levante*](../examples/keuppia_levante/README.md) currently run as
-scripted MuJoCo examples. Their animal profiles use `/animals/<genus>_<epithet>`.
+and [*Keuppia levante*](../examples/keuppia_levante/README.md) have scripted
+MuJoCo examples and [experimental swimming tasks](../examples/shared/SWIMMING.md).
+Both appear in the SB3 notebook's `SPECIES` selector with `anatomical` as their
+only embodiment. Their animal profiles use `/animals/<genus>_<epithet>`.
 Reserve Gymnasium IDs and entries in the table above for registered training
 environments. [Adding a marine reference](../CONTRIBUTING.md#adding-a-marine-reference)
 
