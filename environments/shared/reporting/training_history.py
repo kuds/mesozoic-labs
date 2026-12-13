@@ -68,7 +68,7 @@ the training step, for one run or overlaid for several:
 
 The graphs reduce per-episode values over the evaluation's full-horizon episodes,
 the set ``gate_progress.npz`` averages over. Outcome counts and the optional
-robot drive, joint and part histories (HTML and JSON) include early
+robot drive, joint, part, power and temperature histories (HTML and JSON) include early
 terminations. A missing file or column is an absent series, listed in the JSON
 summary (``mesozoic.training-history/v1``), never an error.
 
@@ -1864,9 +1864,20 @@ def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
     """Join the optional ledgers by timestep, keeping one evaluation in memory even across a v1 resume."""
     if run.model_id is not None and run.model_id.embodiment != "robot":
         return []
-    from ..robot_eval import ROBOT_JOINT_FILENAME, ROBOT_LEDGER_FILENAME, ROBOT_PART_FILENAME, summarize_panel
+    from ..robot_eval import (
+        ROBOT_JOINT_FILENAME,
+        ROBOT_LEDGER_FILENAME,
+        ROBOT_PART_FILENAME,
+        ROBOT_POWER_FILENAME,
+        summarize_panel,
+    )
 
-    files = {ROBOT_LEDGER_FILENAME: "actuator", ROBOT_JOINT_FILENAME: "joint", ROBOT_PART_FILENAME: "part"}
+    files = {
+        ROBOT_LEDGER_FILENAME: "actuator",
+        ROBOT_JOINT_FILENAME: "joint",
+        ROBOT_PART_FILENAME: "part",
+        ROBOT_POWER_FILENAME: "power_status",
+    }
     if not any((run.stage_dir / name).is_file() for name in files):
         return []
     counts = {int(step): int(n) for step, n in zip(run.steps, run.evaluations.get("episodes", []))}
@@ -1884,12 +1895,17 @@ def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
                 episodes=count,
                 joints=rows[ROBOT_JOINT_FILENAME],
                 parts=rows[ROBOT_PART_FILENAME],
+                power=rows[ROBOT_POWER_FILENAME],
             )
         except (KeyError, TypeError, ValueError) as exc:
             run.errors.append(f"Robot evaluation at {step}: {exc}")
-            # A damaged drive row must not hide a valid joint impact or structural load.
+            # A damaged drive row must not hide valid readings from the other ledgers.
             panels[step] = summarize_panel(
-                [], episodes=count, joints=rows[ROBOT_JOINT_FILENAME], parts=rows[ROBOT_PART_FILENAME]
+                [],
+                episodes=count,
+                joints=rows[ROBOT_JOINT_FILENAME],
+                parts=rows[ROBOT_PART_FILENAME],
+                power=rows[ROBOT_POWER_FILENAME],
             )
     return [
         {"timesteps": step, **(panels[step] if step in panels else summarize_panel([], episodes=counts[step]))}
@@ -6884,7 +6900,22 @@ def _robot_health_table(run: Mapping[str, Any]) -> str:
                 _fmt(panel.get("peak_rms_nm")),
             ]
         )
-    return f"<h3>{html.escape(str(run['label']))}</h3>" + _table(headers, rows) + _robot_load_table(run)
+    return (
+        f"<h3>{html.escape(str(run['label']))}</h3>"
+        + _table(headers, rows)
+        + _robot_load_table(run)
+        + _robot_reference_table(run)
+        + _robot_power_table(run)
+    )
+
+
+def _robot_extreme(entry: Mapping[str, Any] | None, *, percent: bool = False) -> str:
+    """Keep the source episode and component alongside each independent extreme."""
+    if not entry or entry.get("value") is None:
+        return "unknown"
+    value = entry["value"]
+    number = _fmt(value * 100) + "%" if percent else _fmt(value)
+    return f"{number}<br><small>{_fmt(entry['name'])} · ep. {_fmt(entry['episode'])}</small>"
 
 
 def _robot_load_table(run: Mapping[str, Any]) -> str:
@@ -6912,14 +6943,7 @@ def _robot_load_table(run: Mapping[str, Any]) -> str:
     for panel in panels:
         loads = panel.get("loads") or {}
         cells = [_fmt(panel["timesteps"])]
-        for key in fields:
-            entry = loads.get(key)
-            if not entry or entry.get("value") is None:
-                cells.append("unknown")
-                continue
-            value = entry["value"]
-            number = _fmt(value * 100) + "%" if key.endswith("_headroom") else _fmt(value)
-            cells.append(f"{number}<br><small>{_fmt(entry['name'])} · ep. {_fmt(entry['episode'])}</small>")
+        cells.extend(_robot_extreme(loads.get(key), percent=key.endswith("_headroom")) for key in fields)
         count = loads.get("motoring_out_of_range")
         cells.append(_fmt(count) if count is not None else "unknown")
         cells.append(f"{_fmt(loads.get('drives_measured'))} drives<br>{_fmt(loads.get('joints_measured'))} joints")
@@ -6931,6 +6955,72 @@ def _robot_load_table(run: Mapping[str, Any]) -> str:
         "Part loads are estimates. See the part ledger for geometry and load assumptions. "
         "Part headroom requires a matching load rating. Unknown means a measurement, complete window or rating "
         "was unavailable. These estimates cannot establish hardware safety.</p>" + _table(headers, rows)
+    )
+
+
+def _robot_reference_table(run: Mapping[str, Any]) -> str:
+    """Separate the vendor scenario from estimates based on bench calibration."""
+    fields = {
+        "reference_copper_mean_w": "mean copper loss (W)",
+        "reference_phase_rms_a": "phase RMS (A)",
+        "reference_above_rated_speed_ms": "above rated speed (ms)",
+    }
+    rows = []
+    for panel in run["robot_health"][-6:]:
+        loads = panel.get("loads") or {}
+        if any(loads.get(key) for key in fields):
+            rows.append([_fmt(panel["timesteps"]), *[_robot_extreme(loads.get(key)) for key in fields]])
+    if not rows:
+        return ""
+    return (
+        "<h4>Vendor datasheet scenario (provisional)</h4><p>Approximate values for screening only. "
+        "Hardware estimates require independent bench calibration.</p>" + _table(["step", *fields.values()], rows)
+    )
+
+
+def _robot_power_table(run: Mapping[str, Any]) -> str:
+    """Show electrical and thermal estimates only for runs that report their coverage."""
+    panels = run["robot_health"][-6:]
+    if not any(panel.get("power") for panel in panels):
+        return ""
+    fields = {
+        "peak_bus_a": "peak discharge (A)",
+        "peak_regen_a": "peak regen (A)",
+        "peak_sag_v": "peak sag (V)",
+        "energy_wh": "max net energy per episode (Wh)",
+        "phase_peak_a": "peak phase (A)",
+        "case_peak_c": "peak case (°C)",
+        "case_headroom_c": "case headroom (°C)",
+        "winding_peak_c": "peak winding (°C)",
+        "winding_headroom_c": "winding headroom (°C)",
+    }
+    headers = ["step", "status", "profile", "bus episodes / total", "drive rows", *fields.values()]
+    rows = []
+    for panel in panels:
+        power = panel.get("power") or {}
+        status = _fmt(power.get("status") or "unknown")
+        if reason := power.get("reason"):
+            status += f"<br><small>{_fmt(reason)}</small>"
+        profile = power.get("profile_id") or "unknown"
+        coverage = "<br>".join(
+            f"{_fmt(power.get(key))} {label}"
+            for key, label in (("drives_measured", "phase"), ("case_measured", "case"), ("winding_measured", "winding"))
+        )
+        rows.append(
+            [
+                _fmt(panel["timesteps"]),
+                status,
+                f'<abbr title="{_fmt(profile)}">{_fmt(profile[:12])}…</abbr>' if len(profile) > 12 else _fmt(profile),
+                f"{_fmt(power.get('bus_measured'))} / {_fmt(panel['episodes'])}",
+                coverage,
+                *[_robot_extreme(power.get(key)) for key in fields],
+            ]
+        )
+    return (
+        "<h4>Power and temperature</h4><p>Estimates use simulated loads and require bench calibration. "
+        "Each episode starts at ambient temperature. Negative headroom means the estimated temperature "
+        "exceeded the limit. Unknown values lack calibration, measurements or limits. "
+        "Bus estimates come from <code>eval_robot_power.csv</code>.</p>" + _table(headers, rows)
     )
 
 

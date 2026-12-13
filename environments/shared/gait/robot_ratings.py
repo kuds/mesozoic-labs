@@ -37,6 +37,23 @@ class PeakLimit:
 
 
 @dataclass(frozen=True)
+class _Reference:
+    """Published module constants, separate from an installed-drive calibration."""
+
+    model: str
+    source: str
+    nm_per_phase_arms: float
+    line_ohm: float
+    rated_voltage_v: float
+    rated_rpm: float
+
+
+# See docs/reviews/ROBOT_BENCH.md for the vendor tests and the RMS convention.
+_X4 = _Reference("RMD-X4-P36-36-E-L", "https://www.myactuator.com/x4-36-l-details", 1.8, 0.4, 24, 83)
+_X6 = _Reference("RMD-X6-P20-60-E", "https://www.myactuator.com/x6-60details", 2.1, 0.41, 48, 153)
+
+
+@dataclass(frozen=True)
 class _Drive:
     joint: str
     component: str
@@ -50,6 +67,7 @@ class _Drive:
     # is from that output to the joint, excluding the internal gearbox.
     drive_turns_per_joint_turn: float = 1.0
     efficiency: float = 1.0
+    reference: _Reference | None = None
     rated_output_nm: float | None = None
     rating_voltage_v: float | None = None
     no_load_rad_s: float | None = None
@@ -76,6 +94,7 @@ def _leg_drive(joint: str) -> _Drive:
         status="provisional",
         scenario="fore128-conductive-mount",
         voltage_v=48.0,
+        reference=_X6 if elbow else _X4,
         mount="conductive aluminium",
         ambient_c=27.0,
         efficiency=0.9 if joint.endswith("_flexion") else 1.0,
@@ -202,6 +221,10 @@ def rating_metrics(
         "motoring_headroom": None,
         "motoring_out_of_range": None,
         "peak_headroom": None,
+        "reference_phase_rms_a": None,
+        "reference_copper_mean_w": None,
+        "reference_copper_energy_j": None,
+        "reference_above_rated_speed_ms": None,
     }
     valid = torque.ndim == 1 and len(torque) > 0 and math.isfinite(dt) and dt > 0 and np.isfinite(torque).all()
     for key, duration in (("continuous", 0), ("rolling_1s", 1), ("rolling_5s", 5)):
@@ -221,4 +244,19 @@ def rating_metrics(
     if valid and drive and speed is not None and speed.shape == torque.shape and np.isfinite(speed).all():
         result["motoring_headroom"], result["motoring_out_of_range"] = _motoring(drive, torque, speed)
         result["peak_headroom"] = _peak_headroom(drive.joint_peak_envelope, torque, speed, dt)
+        ref = drive.reference
+        if ref:
+            # Symmetric joint-output derating even when braking. Assume a
+            # balanced Y winding and line-to-line resistance at fixed temperature.
+            mean_square = float(np.mean(np.square(torque / (drive.joint_factor * ref.nm_per_phase_arms))))
+            copper_w = 1.5 * ref.line_ohm * mean_square
+            result["reference_phase_rms_a"] = math.sqrt(mean_square)
+            result["reference_copper_mean_w"] = copper_w
+            result["reference_copper_energy_j"] = copper_w * len(torque) * dt
+            # Vendor speed restriction applies only above rated supply voltage.
+            if drive.voltage_v > ref.rated_voltage_v:
+                rpm = np.abs(speed) * drive.drive_turns_per_joint_turn * (30 / math.pi)
+                result["reference_above_rated_speed_ms"] = (
+                    int(np.count_nonzero(rpm > ref.rated_rpm * (1 + 1e-12))) * dt * 1000
+                )
     return result

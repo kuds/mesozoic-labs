@@ -130,3 +130,20 @@ def test_missing_or_inapplicable_allowances_do_not_report_healthy(model_id, revi
     )
     assert "safe" not in row
     json.dumps(row, allow_nan=False)
+
+
+def test_vendor_estimates_stay_separate_from_calibration_and_limit_screens():
+    speed = np.array([83.0, -84.0, 0, -120.0]) * math.pi / 30
+    torque = np.array([0, 1.8, -1.8, 0])
+    x4 = rating_metrics(TRIKE, 2, "fl_pitch", torque, speed, 0.001, {})
+    assert x4["reference_above_rated_speed_ms"] == 2  # includes unloaded and braking
+    assert x4["reference_phase_rms_a"] == pytest.approx(math.sqrt(0.5))
+    assert x4["reference_copper_mean_w"] == pytest.approx(0.3)
+    assert x4["reference_copper_energy_j"] == pytest.approx(0.0012)
+    assert "phase_peak_a" not in x4 and "case_peak_c" not in x4
+    x6 = rating_metrics(TRIKE, 2, "fl_flexion", np.full(4, 2.1 * 0.9), speed, 0.001, {})
+    assert x6["reference_copper_mean_w"] == pytest.approx(1.5 * 0.41)
+    assert x6["reference_above_rated_speed_ms"] is None
+    for model, rev, name in ((TRIKE, 1, "fl_pitch"), (BIPED, 2, "left_knee_act")):
+        row = rating_metrics(model, rev, name, torque, speed, 0.001, {})
+        assert row["reference_phase_rms_a"] is row["reference_copper_mean_w"] is None

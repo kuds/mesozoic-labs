@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -24,8 +25,17 @@ ROBOT_LEDGER_FILENAME = "eval_robot_health.csv"
 ROBOT_JOINT_FILENAME = "eval_robot_joints.csv"
 ROBOT_PART_FILENAME = "eval_robot_parts.csv"
 ROBOT_PROFILE_FILENAME = "robot_rating_profile.json"
-ROBOT_FILES = (ROBOT_LEDGER_FILENAME, ROBOT_JOINT_FILENAME, ROBOT_PART_FILENAME, ROBOT_PROFILE_FILENAME)
-_SCHEMA = "mesozoic.robot-health/v2"
+ROBOT_POWER_FILENAME = "eval_robot_power.csv"
+ROBOT_CALIBRATION_FILENAME = "robot_calibration.json"
+ROBOT_FILES = (
+    ROBOT_POWER_FILENAME,
+    ROBOT_CALIBRATION_FILENAME,
+    ROBOT_LEDGER_FILENAME,
+    ROBOT_JOINT_FILENAME,
+    ROBOT_PART_FILENAME,
+    ROBOT_PROFILE_FILENAME,
+)
+_SCHEMA = "mesozoic.robot-health/v3"
 _Row = dict[str, Any]
 
 
@@ -77,6 +87,8 @@ def _load_extremes(drives: Sequence[_Row], joints: Sequence[_Row], parts: Sequen
         "peak_stop_nm": _extreme(joints, "peak_stop_nm", "joint"),
         "part_headroom": _extreme(parts, "margin", "part", minimum=True, status="provisional"),
     }
+    for key in ("reference_phase_rms_a", "reference_copper_mean_w", "reference_above_rated_speed_ms"):
+        loads[key] = _extreme(drives, key, "actuator", status="provisional")
     for kind, key, unit in (
         ("pushrod_force", "pushrod_peak_n", "N"),
         ("bearing_radial_force", "bearing_radial_peak_n", "N"),
@@ -87,8 +99,100 @@ def _load_extremes(drives: Sequence[_Row], joints: Sequence[_Row], parts: Sequen
     return loads
 
 
+def power_report(trace: Any, drives: list[_Row], calibration: _Row | None, reason: str | None = None) -> _Row:
+    """Enrich drive rows and return one bus row. Missing evidence never hides mechanical loads."""
+    from .robot_calibration import estimate_episode
+
+    for row in drives:
+        row.update(
+            phase_peak_a=None,
+            loss_energy_j=None,
+            case_peak_c=None,
+            winding_peak_c=None,
+            case_headroom_c=None,
+            winding_headroom_c=None,
+        )
+    if calibration:
+        force = getattr(trace, "actuator_force_substep", None)
+        speed = getattr(trace, "actuator_velocity_substep", None)
+        reason = "Missing synchronized drive measurements"
+        if force is not None and speed is not None and force.shape == speed.shape:
+            try:
+                names = tuple(r["actuator"] for r in drives)
+                estimates, bus = estimate_episode(
+                    calibration,
+                    names,
+                    force.reshape(-1, len(names)),
+                    speed.reshape(-1, len(names)),
+                    trace.dt / trace.frame_skip,
+                )
+                for row, metrics in zip(drives, estimates):
+                    row.update(metrics)
+                return bus
+            except (ValueError, ArithmeticError) as exc:
+                reason = str(exc)
+    return {
+        "power_status": "unavailable",
+        "power_reason": reason or "No measured bench calibration",
+        "profile_id": calibration["profile_id"] if calibration else None,
+        "peak_bus_a": None,
+        "peak_regen_a": None,
+        "energy_wh": None,
+        "peak_sag_v": None,
+    }
+
+
+def _power_extremes(drives: Sequence[_Row], power: Sequence[_Row], episodes: int) -> _Row:
+    profiles = {r["profile_id"] for r in power if r.get("profile_id")}
+    reasons = sorted({r["power_reason"] for r in power if r.get("power_reason")})
+    if len(power) != episodes:
+        reasons.append("Incomplete power ledger")
+    if len(profiles) > 1:
+        reasons.append("Mixed calibration profiles")
+    bus = [{**r, "name": "bus"} for r in power]
+    summary: _Row = {
+        "episodes": episodes,
+        "bus_measured": sum(_number(r.get("peak_bus_a")) is not None for r in bus),
+        "profile_id": next(iter(profiles)) if len(profiles) == 1 else None,
+        "reason": ", ".join(reasons) or None,
+    }
+    for key, field in (("drives", "phase_peak_a"), ("case", "case_peak_c"), ("winding", "winding_peak_c")):
+        summary[key + "_measured"] = sum(_number(r.get(field)) is not None for r in drives)
+    for key in (
+        "peak_bus_a",
+        "peak_regen_a",
+        "peak_sag_v",
+        "energy_wh",
+        "rms_bus_a",
+        "rolling_1s_rms_a",
+        "rolling_5s_rms_a",
+    ):
+        summary[key] = _extreme(bus, key, "name", status="estimated")
+    for key in ("phase_peak_a", "case_peak_c", "winding_peak_c", "case_headroom_c", "winding_headroom_c"):
+        summary[key] = _extreme(drives, key, "actuator", minimum=key.endswith("_headroom_c"), status="estimated")
+    status = "unavailable"
+    if summary["bus_measured"] or summary["drives_measured"]:
+        status = "partial"
+        if (
+            not reasons
+            and profiles
+            and summary["bus_measured"] == episodes
+            and drives
+            and summary["case_measured"] == summary["winding_measured"] == summary["drives_measured"] == len(drives)
+            and all(r["power_status"] == "validated" for r in power)
+        ):
+            status = "validated"
+    summary["status"] = status
+    return summary
+
+
 def summarize_panel(
-    rows: list[_Row], *, episodes: int, joints: Sequence[_Row] = (), parts: Sequence[_Row] = ()
+    rows: list[_Row],
+    *,
+    episodes: int,
+    joints: Sequence[_Row] = (),
+    parts: Sequence[_Row] = (),
+    power: Sequence[_Row] = (),
 ) -> _Row:
     """Reduce either live or CSV rows. Count simultaneous hits only once per episode."""
     usable = [r for r in rows if r["coverage"] == "measured"]
@@ -121,7 +225,9 @@ def summarize_panel(
         "peak_rms_nm": float(rms["rms_nm"]) if rms else None,
         "rms_actuator": rms["actuator"] if rms else None,
     }
-    if joints or parts or any(r.get("schema") == _SCHEMA for r in rows):
+    if power or any(r.get("schema") == _SCHEMA for r in rows):
+        summary["power"] = _power_extremes(rows, power, episodes)
+    if joints or parts or "power" in summary or any(r.get("schema") == "mesozoic.robot-health/v2" for r in rows):
         summary["loads"] = _load_extremes(rows, joints, parts)
     for outcome in ("completed", "failed"):
         subset = {r["episode"] for r in rows if r["outcome"] == outcome}
@@ -210,6 +316,17 @@ class RobotEvaluation:
         revision = _revision(model_id)
         self._profile = rating_profile(model_id, revision)
         self._profile_written = False
+        self._calibration: _Row | None = None
+        self._calibration_error: str | None = None
+        self._past_profiles: _Row = {}
+        if (path := os.environ.get("MESOZOIC_ROBOT_BENCH")) and revision is not None:
+            from .robot_calibration import load_bench
+
+            try:
+                self._calibration = load_bench(Path(path), model_id, revision)
+            except (OSError, ValueError) as exc:
+                self._calibration_error = f"Rejected bench calibration ({exc})"
+                logger.warning("%s", self._calibration_error)
         self._ledgers = {
             name: PanelLedger(
                 directory / name if directory else None, fixed_columns=("timesteps", "episode", "env", key)
@@ -218,6 +335,7 @@ class RobotEvaluation:
                 (ROBOT_LEDGER_FILENAME, "actuator"),
                 (ROBOT_JOINT_FILENAME, "joint"),
                 (ROBOT_PART_FILENAME, "part"),
+                (ROBOT_POWER_FILENAME, "power_status"),
             )
         }
         self.ledger = self._ledgers[ROBOT_LEDGER_FILENAME]
@@ -263,6 +381,15 @@ class RobotEvaluation:
             return
 
     def seed_prior(self, directory: Path, max_timesteps: int | None) -> None:
+        # Preserve the provenance of old rows, even if a new bench is selected.
+        archive = directory / ROBOT_CALIBRATION_FILENAME
+        if archive.is_file():
+            try:
+                profiles = json.loads(archive.read_text(encoding="utf-8"))["profiles"]
+                if isinstance(profiles, dict):
+                    self._past_profiles = profiles
+            except (OSError, KeyError, TypeError, ValueError):
+                self._warn_once()
         for name, ledger in self._ledgers.items():
             ledger.seed_prior(directory / name, max_timesteps=max_timesteps)
 
@@ -275,6 +402,13 @@ class RobotEvaluation:
 
             try:
                 atomic_write_json(self._directory / ROBOT_PROFILE_FILENAME, self._profile, allow_nan=False)
+                profiles = self._past_profiles.copy()
+                if self._calibration:
+                    profiles[self._calibration["profile_id"]] = self._calibration
+                if profiles:
+                    atomic_write_json(
+                        self._directory / ROBOT_CALIBRATION_FILENAME, {"profiles": profiles}, allow_nan=False
+                    )
                 self._profile_written = True
             except Exception:  # noqa: BLE001 - retry at the next checkpoint
                 self._warn_once()
@@ -308,6 +442,7 @@ class RobotEvaluation:
                 "outcome": "completed" if info.get("TimeLimit.truncated") else "failed",
             }
             rows = report["drives"]
+            bus = power_report(trace, rows, self._calibration, self._calibration_error)
             observed = (
                 clips is not None and clips.shape == (len(rows),) and predictions == getattr(trace, "length", None)
             )
@@ -330,6 +465,7 @@ class RobotEvaluation:
                 (ROBOT_LEDGER_FILENAME, rows),
                 (ROBOT_JOINT_FILENAME, report["joints"]),
                 (ROBOT_PART_FILENAME, report["parts"]),
+                (ROBOT_POWER_FILENAME, [bus]),
             ):
                 for record in records:
                     record.update(meta)
@@ -356,7 +492,11 @@ class RobotEvaluation:
             self.latest = {
                 "timesteps": timesteps,
                 **summarize_panel(
-                    rows, episodes=episodes, joints=panel[ROBOT_JOINT_FILENAME], parts=panel[ROBOT_PART_FILENAME]
+                    rows,
+                    episodes=episodes,
+                    joints=panel[ROBOT_JOINT_FILENAME],
+                    parts=panel[ROBOT_PART_FILENAME],
+                    power=panel[ROBOT_POWER_FILENAME],
                 ),
             }
             self._warn_loads(rows, panel[ROBOT_JOINT_FILENAME], panel[ROBOT_PART_FILENAME])
@@ -408,9 +548,12 @@ class RobotEvaluation:
         if worst:
             for key in ("longest_near_limit_ms", "peak_fraction"):
                 log.record("robot_eval/" + key, worst[key])
-        for key, metric in panel.get("loads", {}).items():
+        for key, metric in {
+            **panel.get("loads", {}),
+            **{"power_" + k: v for k, v in panel.get("power", {}).items()},
+        }.items():
             value = metric.get("value") if isinstance(metric, dict) else metric
-            if value is not None:
+            if isinstance(value, (int, float)):
                 log.record("robot_eval/" + key, value)
 
     def _warn_loads(self, drives: list[_Row], joints: list[_Row], parts: list[_Row]) -> None:
@@ -419,15 +562,19 @@ class RobotEvaluation:
         for records, component, key, label in (
             (drives, "actuator", "motoring_headroom", "motoring"),
             (drives, "actuator", "motoring_out_of_range", "speed"),
+            (drives, "actuator", "reference_above_rated_speed_ms", "speed at elevated voltage"),
             (drives, "actuator", "rolling_5s_headroom", "5 s RMS"),
             (drives, "actuator", "rolling_1s_headroom", "1 s RMS"),
+            (drives, "actuator", "case_headroom_c", "case"),
+            (drives, "actuator", "winding_headroom_c", "winding"),
             (parts, "part", "margin", "part load"),
             (joints, "joint", "min_travel_deg", "joint travel"),
         ):
             alert = []
+            positive = key in ("motoring_out_of_range", "reference_above_rated_speed_ms")
             for record in records:
                 value = _number(record.get(key))
-                if value is None or not (value > 0 if key == "motoring_out_of_range" else value < 0):
+                if value is None or not (value > 0 if positive else value < 0):
                     continue
                 identity = key, record[component]
                 current[identity] = self._load_streaks[identity] + 1
@@ -435,11 +582,15 @@ class RobotEvaluation:
                     alert.append(record)
             if not alert:
                 continue
-            limit = min(alert, key=lambda r: r[key])
+            limit = (max if positive else min)(alert, key=lambda r: r[key])
             step = self.latest["timesteps"]
             msg = f"Robot load screen at {step:,} steps, episode {limit['episode']}, {limit[component]}: "
             if key == "min_travel_deg":
                 msg += f"joint traveled {-limit[key]:.2f}° beyond a simulated soft stop."
+            elif key.endswith("_headroom_c"):
+                msg += f"estimated {label} temperature exceeded the supplied limit by {-limit[key]:.2f} °C."
+            elif key == "reference_above_rated_speed_ms":
+                msg += f"{limit[key]:.2f} ms above rated speed. Check the vendor restriction for the assumed supply voltage."
             elif key == "motoring_out_of_range":
                 msg += "loaded speed reached or exceeded the provisional curve. Motoring headroom is unknown."
             else:

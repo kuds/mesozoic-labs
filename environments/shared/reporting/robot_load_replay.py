@@ -2,8 +2,8 @@
 
 A fresh evaluation environment is validated before each counterfactual. Each
 scenario changes one parameter from the same seeded baseline. A longer horizon
-only moves the time limit. These are simulation experiments and remain
-separate from certification, thermal estimates and component qualification.
+only moves the time limit. Electrical and thermal estimates require bench
+data and remain separate from certification and component qualification.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from ..stance_diagnostics import policy_raw_mean
 from ..task_fingerprint import stage_task_fingerprint, validate_model_task
 from .episode_trace import TracePolicy, load_trace_policy
 
-REPLAY_SCHEMA = "mesozoic.robot-load-replay/v1"
+REPLAY_SCHEMA = "mesozoic.robot-load-replay/v2"
 REPLAY_FILENAME = "robot_load_replay.json"
 
 
@@ -106,8 +106,9 @@ def _trial(
     fixed: np.ndarray | None,
     scenario: str,
     value: float,
+    calibration: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    from ..robot_eval import robot_load_report
+    from ..robot_eval import power_report, robot_load_report
 
     # Only trainers change an environment's role. Replays use fresh evaluation environments.
     if env.training_rollouts:
@@ -147,6 +148,7 @@ def _trial(
     if forces is None:
         raise RuntimeError("Missing physics-step drive measurements in robot replay")
     report = robot_load_report(trace, env, model_id, settle_steps)
+    power = power_report(trace, report["drives"], calibration)
     for index, row in enumerate(report["drives"]):
         row["policy_clipped_fraction"] = float(clips[index] / measured) if measured == trace.length else None
     # This prefix provides a reproducible comparison to an ordinary stage rollout.
@@ -173,13 +175,14 @@ def _trial(
         "target_play_gap_deg": value if scenario == "backlash_deg" else 0.0,
         "stage_prefix_steps": prefix,
         "stage_prefix_torque_sha256": digest,
+        "power": power,
         **report,
     }
 
 
 def _differences(baseline: dict[str, Any], trial: dict[str, Any]) -> dict[str, Any]:
     """Only compare exposures across matched durations, pairing by drive name."""
-    changes: dict[str, Any] = {"elapsed_s": trial["elapsed_s"] - baseline["elapsed_s"], "drives": None}
+    changes: dict[str, Any] = {"elapsed_s": trial["elapsed_s"] - baseline["elapsed_s"], "drives": None, "power": None}
     if baseline["steps"] == trial["steps"]:
         reference = {row["actuator"]: row for row in baseline["drives"]}
         fields = (
@@ -189,6 +192,14 @@ def _differences(baseline: dict[str, Any], trial: dict[str, Any]) -> dict[str, A
             "rolling_1s_rms_nm",
             "rolling_5s_rms_nm",
             "torque_squared_n2m2s",
+            "reference_phase_rms_a",
+            "reference_copper_mean_w",
+            "reference_copper_energy_j",
+            "reference_above_rated_speed_ms",
+            "phase_peak_a",
+            "loss_energy_j",
+            "case_peak_c",
+            "winding_peak_c",
         )
         changes["drives"] = {
             row["actuator"]: {
@@ -197,6 +208,12 @@ def _differences(baseline: dict[str, Any], trial: dict[str, Any]) -> dict[str, A
             }
             for row in trial["drives"]
             if (original := reference.get(row["actuator"]))
+        }
+        changes["power"] = {
+            key: trial["power"][key] - baseline["power"][key]
+            if trial["power"].get(key) is not None and baseline["power"].get(key) is not None
+            else None
+            for key in ("peak_bus_a", "peak_regen_a", "peak_sag_v", "energy_wh")
         }
     return changes
 
@@ -214,9 +231,11 @@ def build_robot_load_replay(
     backlash_deg: float | None = None,
     payload_kg: float | None = None,
     delay_ms: float | None = None,
+    bench_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run a baseline and one independent comparison for each supplied parameter."""
     from ..plant_contract import current_plant_identity, validate_environment_plant
+    from ..robot_calibration import load_bench
 
     if model_id.embodiment != "robot":
         raise ValueError("Replay requires a robot embodiment")
@@ -247,6 +266,7 @@ def build_robot_load_replay(
     kwargs = config["env_kwargs"]
     settle_steps = int(config["curriculum_kwargs"].get("settle_steps", 0))
     identity = current_plant_identity(model_id)
+    calibration = load_bench(bench_path, model_id, identity.physics_revision) if bench_path is not None else None
     task = stage_task_fingerprint(model_id, stage_id, stage_config=config, plant_identity=identity)
     cls = env_class(model_id)
     policy = None
@@ -283,6 +303,7 @@ def build_robot_load_replay(
                 fixed=fixed,
                 scenario=scenario,
                 value=value,
+                calibration=calibration,
             )
             if trials:
                 trial["delta_vs_baseline"] = _differences(trials[0], trial)
@@ -295,6 +316,7 @@ def build_robot_load_replay(
         "source_task_sha256": task["task_sha256"],
         "source_plant": identity.to_dict(),
         "rating_profile": rating_profile(model_id, identity.physics_revision),
+        "calibration": calibration,
         "git_commit": get_git_commit(),
         "seed": seed,
         "duration_s": duration_s,
@@ -302,6 +324,11 @@ def build_robot_load_replay(
         "controller": controller,
         "fixed_action": fixed.tolist() if fixed is not None else None,
         "checkpoint": checkpoint,
-        "scope": "Simulated loads only. Temperature and thermal equilibrium are unknown.",
+        "scope": (
+            "Simulated loads. Each trial starts at the calibrated ambient temperature and state of charge. "
+            "Only supported channels have estimates. Thermal equilibrium is unknown."
+            if calibration is not None
+            else "Simulated loads and provisional vendor comparisons only. Calibrated current, battery use and temperature are unknown."
+        ),
         "trials": trials,
     }
