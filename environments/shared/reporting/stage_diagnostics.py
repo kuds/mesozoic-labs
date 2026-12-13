@@ -13,7 +13,7 @@ from ..species_names import model_display_name
 from .stage_artifacts import stance_heading_stage_result
 
 
-def _hold_details(stage_dir: Path, results: Mapping[str, Any]) -> str:
+def _hold_details(stage_dir: Path, results: Mapping[str, Any], verdict: Mapping[str, Any] | None) -> str:
     """Only display details for the certificate behind this stage's recorded result.
 
     The shared judge saves grouped statistics only for admitted certificates.
@@ -26,8 +26,14 @@ def _hold_details(stage_dir: Path, results: Mapping[str, Any]) -> str:
     if results.get("stance_heading_n_seeds") is None:
         return ""
     report = read_json_object(stage_dir / STANCE_HEADING_REPORT_JSON)
-    verdict = read_gate_verdict(stage_dir)
+    if verdict is None:
+        verdict = read_gate_verdict(stage_dir)
     if not report or not verdict:
+        return ""
+    # The report repeats the panel results next to the episode rows. Withhold
+    # the table if its cells disagree with the grouped result, even on reuse.
+    panels = [{**cell["result"], "yaw_deg": cell["yaw_deg"]} for cell in report["headings"]]
+    if not panels or panels != report["result"]["per_heading"]:
         return ""
     handoff = report.get("handoff") or {}
     recorded = stance_heading_stage_result(report)
@@ -46,14 +52,30 @@ def _hold_details(stage_dir: Path, results: Mapping[str, Any]) -> str:
     return render_hold_summary(report)
 
 
-def print_stage_diagnostics(stage_dir: Path, results: Mapping[str, Any], *, model_id: ModelId) -> None:
+def print_stage_diagnostics(
+    stage_dir: Path,
+    results: Mapping[str, Any] | None = None,
+    *,
+    model_id: ModelId,
+    reused_verdict: Mapping[str, Any] | None = None,
+) -> None:
     """Show existing evidence before the notebook can disconnect, without blocking publication."""
+    if reused_verdict is not None:
+        # Reuse accepted the verdict itself. Its nested stage result supplies
+        # summary statistics only and must never override that decision.
+        saved = reused_verdict.get("stage_result")
+        results = {
+            **(saved if isinstance(saved, Mapping) else {}),
+            "gate_kind": reused_verdict.get("gate_kind"),
+            "publication_gate_passed": reused_verdict.get("passed"),
+            "gate_failures": reused_verdict.get("failures"),
+        }
     if isinstance(results, Mapping) and results.get("gate_kind") == STANCE_HEADING_GATE_KIND:
         passed = results.get("publication_gate_passed")
         status = "PASS" if passed is True else "FAIL" if passed is False else "unavailable"
         print(f"\nHold certification — {model_display_name(model_id)} — {status}")
         try:
-            details = _hold_details(stage_dir, results)
+            details = _hold_details(stage_dir, results, reused_verdict)
         except Exception:  # noqa: BLE001 - an optional report must never prevent bundle publication.
             details = ""
         if details:

@@ -4697,7 +4697,7 @@ class TestOneBehaviorASession:
             stage_id="hold",
             run_id=trunk.name,
             stage_dir=stance_dir,
-            verdict={"stage_result": {"gate_kind": "hold_quality_heading/v1", "publication_gate_passed": True}},
+            verdict={"gate_kind": "hold_quality_heading/v1", "passed": True, "stage_result": {}},
             source_run_dir=trunk,
             handoff_name="robust_best_model",
             model_stem=str(stance_dir / "models" / "robust_best_model"),

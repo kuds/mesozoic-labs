@@ -44,7 +44,7 @@ def test_new_and_reused_results_show_same_bound_without_rejudging(tmp_path, monk
     monkeypatch.setattr(gates, "evaluate_stage_gate", lambda *a, **kw: pytest.fail("display re-judged the gate"))
     print_stage_diagnostics(tmp_path, result, model_id=TYRANNOSAURUS_REX)
     summary = capsys.readouterr().out
-    print_stage_diagnostics(tmp_path, verdict["stage_result"], model_id=TYRANNOSAURUS_REX)
+    print_stage_diagnostics(tmp_path, model_id=TYRANNOSAURUS_REX, reused_verdict=verdict)
     assert capsys.readouterr().out == summary
     assert "Hold certification — Tyrannosaurus rex (Anatomical) — " + ("PASS" if passed else "FAIL") in summary
     assert ("40/40" if passed else "0/40") in summary
@@ -92,3 +92,28 @@ def test_robot_progress_is_optional_and_independent_of_gate_kind(tmp_path, monke
     print_stage_diagnostics(tmp_path, {"gate_kind": HEADING_CURRICULUM["gate_kind"]}, model_id=robot)
     output = capsys.readouterr().out
     assert "Robot drive diagnostics unavailable" in output and "PASS" not in output and "FAIL" not in output
+
+
+def test_inconsistent_heading_summary_cannot_contradict_the_verdict(tmp_path, capsys):
+    report = heading_report(tmp_path)
+    results = _judge(tmp_path, report)
+    assert results["publication_gate_passed"]
+    report["headings"][0]["result"].update(passed=False, n_episodes=1, clean_lcb=0)
+    write_stance_heading_report(tmp_path, report)
+    print_stage_diagnostics(tmp_path, results, model_id=TYRANNOSAURUS_REX)
+    output = capsys.readouterr().out
+    assert "PASS" in output and "No matching hold details" in output
+    assert "40/1 " not in output and "FAIL" not in output
+
+
+def test_reuse_uses_the_verdict_even_when_its_stage_result_disagrees(tmp_path, capsys):
+    report = heading_report(tmp_path)
+    write_stance_heading_report(tmp_path, report)
+    _judge(tmp_path, report)
+    verdict = read_gate_verdict(tmp_path)
+    assert verdict is not None and verdict["passed"]
+    verdict["stage_result"]["publication_gate_passed"] = False
+    print_stage_diagnostics(tmp_path, model_id=TYRANNOSAURUS_REX, reused_verdict=verdict)
+    output = capsys.readouterr().out
+    assert "PASS" in output and "FAIL" not in output
+    assert verdict["stage_result"]["publication_gate_passed"] is False
