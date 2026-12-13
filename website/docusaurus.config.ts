@@ -46,11 +46,6 @@ const config: Config = {
     locales: ['en'],
   },
 
-  // Custom fields accessible in components
-  customFields: {
-    gaMeasurementId: GA_MEASUREMENT_ID,
-  },
-
   // Google Analytics with Consent Mode (basic).  The inline script sets all
   // four consent signals to denied before anything else and requests
   // gtag.js only once the visitor has accepted (see consentHeadScript), so
