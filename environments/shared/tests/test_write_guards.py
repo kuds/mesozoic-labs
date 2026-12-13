@@ -668,19 +668,29 @@ class TestColabWithoutDriveKeepsItsRuntime:
         assert colab == []
 
         monkeypatch.setattr(curriculum, "log_directory", lambda *a, **kw: tmp_path / "drive")
+        from types import SimpleNamespace
+
+        def resolve(driver):
+            driver.chain = (SimpleNamespace(id="hold", reference=1, warm_start_from=None),)
+            driver.stage_configs = {1: {"curriculum_kwargs": {"timesteps": 1}}}
+
+        def train(driver, chain):
+            driver.node_handoff = {"hold": {"model": "hold", "reused": False}}
+            driver.node_results = {}
+
+        monkeypatch.setattr(curriculum.Curriculum, "resolve", resolve)
+        monkeypatch.setattr(curriculum.Curriculum, "train_chain", train)
         for step in (
-            "resolve",
             "preflight",
             "baseline",
             "prepare_trainer",
             "prepare_plots",
-            "train_chain",
             "evaluate_target",
-            "show_plots",
-            "show_videos",
+            "plots",
+            "replays",
             "verify_bundle",
         ):
-            monkeypatch.setattr(curriculum.Curriculum, step, lambda driver: None)
+            monkeypatch.setattr(curriculum.Curriculum, step, lambda driver: ())
         session.run()
         session.report()
         capsys.readouterr()

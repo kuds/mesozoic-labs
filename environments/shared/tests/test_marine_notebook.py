@@ -22,7 +22,7 @@ CONFIG = "ADVANCED ="
 SETUP = "setup(repo_root, in_colab=IN_COLAB)"
 CONFIRM = "session.configure_form("
 OPEN = "session.open_run()"
-TRAIN = "session.train()"
+TRAIN = "session.run_stage(stage)"
 REPORT = "session.evaluate()"
 FINISH = "session.finish()"
 
@@ -63,8 +63,27 @@ def _run(ns, *markers, **settings):
 
 
 def _stub_saved_report(monkeypatch, calls):
-    for step in ("display_summary", "display_plots", "display_replays", "validate_report"):
+    for step in ("display_summary", "validate_report"):
         monkeypatch.setattr(saved_reports, step, lambda *args, step=step: calls.append(step))
+    for step in ("plots", "replays"):
+        monkeypatch.setattr(saved_reports, step, lambda *args, step=step: calls.append("display_" + step) or ())
+
+
+def _resolved(driver, stages=("hold",)):
+    """Small resolved plan used when the expensive curriculum operations are replaced."""
+    driver.chain = tuple(
+        SimpleNamespace(id=name, reference=i, warm_start_from=stages[i - 1] if i else None)
+        for i, name in enumerate(stages)
+    )
+    driver.stage_configs = {i: {"curriculum_kwargs": {"timesteps": 1234}} for i in range(len(stages))}
+    driver.node_handoff = {}
+    driver.node_results = {}
+
+
+def _trained(driver, chain):
+    (stage,) = chain
+    driver.node_handoff[stage.id] = {"model": stage.id, "reused": False}
+    driver.node_results[stage.id] = {"reward": 12.0}
 
 
 @pytest.fixture
@@ -87,23 +106,29 @@ def test_one_form_and_workflow_for_every_model():
 
     sources = code_cell_sources(NOTEBOOK)
     assert sources[0] == code_cell(NOTEBOOK, SETUP)
-    assert all(code.startswith("# @title ") for code in sources)
+    # Colab should show the executable steps directly, reserving forms for user settings.
+    cells = json.loads(NOTEBOOK.read_text())["cells"]
+    for cell in cells:
+        if cell["cell_type"] == "code" and "# @param" not in "".join(cell["source"]):
+            assert cell["metadata"].get("cellView") != "form"
+            assert not cell["source"][0].startswith("# @title ")
     text = "\n".join(cell_sources(NOTEBOOK))
     assert re.findall(r"^## (\d+)\.", text, re.MULTILINE) == list("123456789")
     assert not re.search(r"marine|swim|land.training|TRAINING_PATH", text, re.IGNORECASE)
     for source in sources[1:]:
-        assert not any(
-            isinstance(node, (ast.If, ast.For, ast.While, ast.IfExp)) for node in ast.walk(ast.parse(source))
-        )
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, (ast.If, ast.IfExp, ast.While)):
+                assert not any(name in ast.unparse(node.test).lower() for name in ("species", "embodiment", "model_id"))
         if CONFIG not in source:
             assert all(species not in source for species in SPECIES)
-    assert [s.splitlines()[-1] for s in sources[-5:]] == [
-        "session.evaluate()",
-        "session.show_plots()",
-        "session.show_replays()",
-        "session.verify()",
-        FINISH,
-    ]
+    assert "for stage in PLAN:" in code_cell(NOTEBOOK, TRAIN)
+    assert "env.step(action)" in code_cell(NOTEBOOK, "session.make_env()")
+    assert all(
+        marker in source
+        for source, marker in zip(
+            sources[-5:], [REPORT, "session.plots()", "session.replays()", "session.verify()", FINISH], strict=True
+        )
+    )
     config = code_cell(NOTEBOOK, CONFIG)
     params = [line.split()[0] for line in config.splitlines() if "# @param" in line]
     assert params[:3] == ["SPECIES", "EMBODIMENT", "BEHAVIOR"]
@@ -268,18 +293,10 @@ def test_switching_to_robot_curriculum_keeps_earlier_local_results(notebook, mon
         curriculum.run_dir = curriculum.repo_root / "robot"
 
     monkeypatch.setattr(Curriculum, "open_run", open_run)
-    for step in (
-        "resolve",
-        "preflight",
-        "baseline",
-        "prepare_trainer",
-        "prepare_plots",
-        "train_chain",
-        "evaluate_target",
-        "show_plots",
-        "show_videos",
-    ):
-        monkeypatch.setattr(Curriculum, step, lambda driver: None)
+    monkeypatch.setattr(Curriculum, "resolve", _resolved)
+    monkeypatch.setattr(Curriculum, "train_chain", _trained)
+    for step in ("preflight", "baseline", "prepare_trainer", "prepare_plots", "evaluate_target", "plots", "replays"):
+        monkeypatch.setattr(Curriculum, step, lambda driver: ())
     monkeypatch.setattr(Curriculum, "verify_bundle", lambda driver: calls.append("robot report"))
     session = _select(ns, SPECIES="triceratops_horridus", EMBODIMENT="robot")
     assert session.run_dir is None
@@ -352,14 +369,20 @@ def test_run_all_orders_the_curriculum_and_only_disconnects_after_bundle_verific
         "prepare_plots",
         "train_chain",
         "evaluate_target",
-        "show_plots",
-        "show_videos",
+        "plots",
+        "replays",
         "verify_bundle",
     ]
 
     def record(step):
-        def execute(driver):
+        def execute(driver, *args):
             calls.append(step)
+            if step == "resolve":
+                _resolved(driver)
+            if step == "train_chain":
+                _trained(driver, *args)
+            if step in ("plots", "replays"):
+                return ()
             if step == "verify_bundle" and report_error:
                 raise RuntimeError("bundle incomplete")
 
@@ -398,8 +421,8 @@ def test_run_all_orders_the_curriculum_and_only_disconnects_after_bundle_verific
                 "resume",
                 "train_chain",
                 "evaluate_target",
-                "show_plots",
-                "show_videos",
+                "plots",
+                "replays",
                 "verify_bundle",
                 "flush",
                 "disconnect",
@@ -415,10 +438,16 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
     captured = {}
 
     def record(name):
-        def step(driver):
+        def step(driver, *args):
+            if name == "resolve":
+                _resolved(driver)
+            if name == "train_chain":
+                _trained(driver, *args)
             driver.run_dir = ns["repo_root"] / "selected"
             calls.append(name)
             captured[name] = driver.config
+            if name in ("plots", "replays"):
+                return ()
 
         return step
 
@@ -435,8 +464,8 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
         "publish",
         "manual",
         "evaluate_target",
-        "show_plots",
-        "show_videos",
+        "plots",
+        "replays",
         "verify_bundle",
     ):
         monkeypatch.setattr(Curriculum, method, record(method))
@@ -498,7 +527,7 @@ def test_checkpoint_resume_and_independent_report_cells(notebook, monkeypatch):
     assert "--record-forces" not in args
     with pytest.raises(RuntimeError, match="preceding sections"):
         _run(ns, TRAIN)
-    _run(ns, "session.show_replays()", "session.show_plots()", "session.show_plots()", "session.verify()", FINISH)
+    _run(ns, "session.replays()", "session.plots()", "session.plots()", "session.verify()", FINISH)
     assert calls[1:] == ["display_replays", "display_plots", "display_plots", "validate_report"]
 
 
@@ -519,3 +548,90 @@ def test_advanced_settings_cannot_override_the_selected_action_or_drive(notebook
         with pytest.raises(RuntimeError, match="Configure a valid"):
             _run(ns, OPEN)
     assert not calls
+
+
+def test_stage_loop_keeps_real_order_and_does_not_finish_after_a_partial_run(notebook, monkeypatch):
+    from notebooks.curriculum import Curriculum
+
+    ns, calls = notebook
+    monkeypatch.setattr(Curriculum, "open_run", lambda driver: setattr(driver, "run_dir", driver.repo_root / "run"))
+    monkeypatch.setattr(Curriculum, "resolve", lambda driver: _resolved(driver, ("hold", "locomote")))
+    for method in ("preflight", "baseline", "prepare_trainer", "prepare_plots"):
+        monkeypatch.setattr(Curriculum, method, lambda driver: None)
+
+    def execute(driver, chain):
+        (node,) = chain
+        calls.append(node.id)
+        if node.id == "locomote":
+            assert driver.node_handoff["hold"]["model"] == "hold"
+            raise RuntimeError("stage evaluation failed")
+        _trained(driver, chain)
+        driver.node_handoff["hold"]["reused"] = True
+
+    monkeypatch.setattr(Curriculum, "train_chain", execute)
+    session = _select(ns, BEHAVIOR="locomote")
+    with pytest.raises(RuntimeError, match="stage evaluation failed"):
+        _run(ns, OPEN)
+    assert [(stage.id, stage.parent, stage.budget) for stage in ns["PLAN"]] == [
+        ("hold", None, 1234),
+        ("locomote", "hold", 1234),
+    ]
+    assert ns["STAGE_RESULTS"] == {"hold": {"checkpoint": "hold.zip", "reused": True, "metrics": {"reward": 12.0}}}
+    assert session.run_dir is None
+    with pytest.raises(RuntimeError, match="preceding sections"):
+        _run(ns, TRAIN)
+    with pytest.raises(RuntimeError, match="Run the selected task"):
+        _run(ns, REPORT)
+    with pytest.raises(RuntimeError, match="Review results"):
+        _run(ns, FINISH)
+    assert calls == ["hold", "locomote"]
+
+
+def test_probe_exposes_transitions_and_closes_its_own_env(notebook, monkeypatch):
+    import numpy as np
+
+    ns, calls = notebook
+    session = _select(ns, MODE="preflight", SPECIES=SPECIES[0], SEED=124)
+    monkeypatch.setattr(marine_training, "baseline", lambda config: {"seed": config.seed, "reward": 1.0})
+
+    class Probe:
+        action_space = SimpleNamespace(shape=(3,), dtype=np.float32)
+
+        def reset(self, seed):
+            calls.append(seed)
+            return np.ones(2), {}
+
+        def step(self, action):
+            assert action.dtype == np.float32 and action.tolist() == [0, 0, 0]
+            return np.ones(2), 0.5, False, True, {"error": 0.25}
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr(session, "make_env", Probe)
+    _run(ns, OPEN, PROBE_STEPS=10)
+    assert ns["BASELINE"] == {"seed": 124, "reward": 1.0}
+    assert ns["rollout"] == [{"step": 1, "reward": 0.5, "info": {"error": 0.25}}]
+    _run(ns, "session.make_env()", PROBE_STEPS=0)
+    assert not ns["rollout"] and calls == ["/content/drive", 124, "closed"]
+
+
+def test_selective_report_cells_run_without_training_or_reopening_a_policy(notebook, monkeypatch):
+    ns, calls = notebook
+    root = ns["repo_root"]
+    _save_screen(root, SPECIES[0], "hold")
+    (root / "reports" / "learning.png").touch()
+    (root / "evaluation").mkdir()
+    for name in ("policy-1.png", "policy-2.png", "policy-3.png"):
+        (root / "evaluation" / name).touch()
+    monkeypatch.setattr(saved_reports, "_show_file", lambda path: calls.append(path.name))
+    session = _select(ns, SPECIES=SPECIES[0], MODE="view", REPORT_DIR=str(root))
+    _run(ns, OPEN, PROBE_STEPS=10)
+    with pytest.raises(RuntimeError, match="preflight"):
+        session.make_env()
+    _run(ns, "session.plots()", PLOT_FILTER="Learn")
+    _run(ns, "session.replays()", REPLAY_FILTER="policy", REPLAY_LIMIT=1)
+    _run(ns, "session.replays()", REPLAY_FILTER="3.png")
+    assert len(ns["plots"]) == 2 and len(ns["replays"]) == 3
+    assert ns["rollout"] == [] and ns["STAGE_RESULTS"] == {}
+    assert calls == ["learning.png", "policy-1.png", "policy-3.png"]

@@ -1,7 +1,8 @@
 """Read existing SB3 results without importing a trainer or opening a policy."""
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from environments.shared.file_io import read_json_object
@@ -109,19 +110,55 @@ def _show_summary(summary: Path) -> None:
         print(text)
 
 
-def _show_media(paths: tuple[Path, ...], kind: str) -> None:
-    if not paths:
-        print(f"No saved {kind} for this selection.")
-        return
+@dataclass(frozen=True)
+class Media:
+    """A selectable figure or replay. Live charts use their source stage directory as the path."""
+
+    label: str
+    path: Path
+    show: Callable[[], None] = field(repr=False)
+
+
+def _show_file(path: Path) -> None:
+    # A user can keep the selection and display a single item in a later cell.
+    # Recheck the path before reading it, even though discovery already validated it.
+    if not _artifact(path).is_file():
+        raise ValueError(f"Missing report artifact at {path}.")
     from IPython.display import Image, display
 
-    for path in paths:
-        if path.suffix == ".mp4":
-            from IPython.display import Video
+    if path.suffix == ".mp4":
+        from IPython.display import Video
 
-            display(Video(str(path), embed=True, html_attributes="controls loop autoplay muted"))
-        else:
-            display(Image(filename=str(path), width=1050))
+        display(Video(str(path), embed=True, html_attributes="controls loop autoplay muted"))
+    else:
+        display(Image(filename=str(path), width=1050))
+
+
+def _media(paths: tuple[Path, ...], prefix: str = "") -> tuple[Media, ...]:
+    return tuple(Media(prefix + path.name, path, partial(_show_file, path)) for path in paths)
+
+
+def plots(directory: Path, model_id: ModelId, behavior: str) -> tuple[Media, ...]:
+    """List the selected run's charts without reading any image data."""
+    return _media(_report(directory, model_id, behavior).plots)
+
+
+def replays(directory: Path, model_id: ModelId, behavior: str) -> tuple[Media, ...]:
+    """List the selected run's trial figures or videos without loading a policy."""
+    return _media(_report(directory, model_id, behavior).replays)
+
+
+def stage_replays(stage_dir: Path, label: str) -> tuple[Media, ...]:
+    """List videos for a certified stage, including a stage reused from an earlier run."""
+    return _media(_videos(_artifact(stage_dir.absolute())), f"{label} · ")
+
+
+def display_media(items: tuple[Media, ...], kind: str) -> None:
+    if not items:
+        print(f"No saved {kind} for this selection.")
+    for item in items:
+        print(item.label)
+        item.show()
 
 
 def display_summary(directory: Path, model_id: ModelId, behavior: str) -> None:
@@ -131,17 +168,17 @@ def display_summary(directory: Path, model_id: ModelId, behavior: str) -> None:
 
 def display_plots(directory: Path, model_id: ModelId, behavior: str) -> None:
     """Show saved training and evaluation plots without recomputing them."""
-    _show_media(_report(directory, model_id, behavior).plots, "plots")
+    display_media(plots(directory, model_id, behavior), "plots")
 
 
 def display_replays(directory: Path, model_id: ModelId, behavior: str) -> None:
     """Show the selected run's saved trial figures or videos without opening a policy."""
-    _show_media(_report(directory, model_id, behavior).replays, "replays")
+    display_media(replays(directory, model_id, behavior), "replays")
 
 
 def display_report(directory: Path, model_id: ModelId, behavior: str) -> None:
     """Show the summary, learning plots and one example from a single validated snapshot."""
     report = _report(directory, model_id, behavior)
     _show_summary(report.summary)
-    _show_media(report.plots, "plots")
-    _show_media(report.replays[:1], "replays")
+    display_media(_media(report.plots), "plots")
+    display_media(_media(report.replays[:1]), "replays")

@@ -7,6 +7,7 @@ resolved chain and its handoffs, never state from the notebook's namespace.
 from __future__ import annotations
 
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from environments.shared.stage_manifest import (
     stage_display_name,
     stage_label,
 )
+from notebooks import saved_reports
 from notebooks.sb3_training import TrainingSession, log_directory
 
 
@@ -509,7 +511,11 @@ class Curriculum:
         self.trunk_dir = TRUNK_DIR
         self.trunk_selection = TRUNK_SELECTION
 
-    def preflight(self) -> None:
+    def node_budget(self, stage) -> int:
+        """Use the same budget for planning, training, judging and checkpoint resumes."""
+        return 50_000 if self.config.quick_test else self.stage_configs[stage]["curriculum_kwargs"]["timesteps"]
+
+    def preflight(self) -> dict:
         CHAIN = self.chain
         MODEL_ID = self.model_id
         TRUNK_DIR = self.trunk_dir
@@ -528,9 +534,9 @@ class Curriculum:
         # helper come later).
         from environments.shared.policy_loading import sb3_archive_load_preflight
 
-        _preflight_inspection = sb3_archive_load_preflight(MODEL_ID, CHAIN[0].reference, trunk_dir=TRUNK_DIR)
+        return {"archive": sb3_archive_load_preflight(MODEL_ID, CHAIN[0].reference, trunk_dir=TRUNK_DIR)}
 
-    def baseline(self) -> None:
+    def baseline(self) -> dict:
         LOG_BASE = self.log_base
         MODEL_ID = self.model_id
         RUN_DIR = self.run_dir
@@ -557,7 +563,7 @@ class Curriculum:
 
         # One record per model under <LOG_BASE>/<species>/<embodiment>/zero_action_baselines/, and a copy
         # in RUN_DIR (what curriculum.baseline_watch reads) unless that run's bundle is complete.
-        zero_action_baseline.preflight(
+        results = zero_action_baseline.preflight(
             BASELINE_MODELS,
             stage=BASELINE_STAGE,
             episodes=BASELINE_EPISODES,
@@ -566,6 +572,7 @@ class Curriculum:
             log_base=LOG_BASE,
             run_dir=RUN_DIR,
         )
+        return {"seed": BASELINE_SEED, **results[MODEL_ID]}
 
     def prepare_trainer(self) -> None:
         ALGORITHM = self.config.algorithm
@@ -618,15 +625,6 @@ class Curriculum:
         def chain_results():
             """NODE_RESULTS' values in manifest order — the list every summary and bundle write passes."""
             return [NODE_RESULTS[entry.id] for entry in MANIFEST.stages if entry.id in NODE_RESULTS]
-
-        def node_budget(stage):
-            """The node's step budget: its stage TOML's ``curriculum.timesteps``, or 50,000 under QUICK_TEST.
-
-            The one derivation the chain loop (TRAIN and JUDGE), the RESUME cell and the manual cell read, so a resume
-            measures what is left against the budget the interrupted run trained to. QUICK_TEST and STAGE_CONFIGS are
-            read when it is called.
-            """
-            return 50_000 if QUICK_TEST else STAGE_CONFIGS[stage]["curriculum_kwargs"]["timesteps"]
 
         def train_stage(
             stage,
@@ -846,7 +844,6 @@ class Curriculum:
         self.node_results = NODE_RESULTS
         self.node_handoff = NODE_HANDOFF
         self.chain_results = chain_results
-        self.node_budget = node_budget
         self.train_stage = train_stage
         self.write_training_summary = write_training_summary
         self.save_run_bundle = save_run_bundle
@@ -975,7 +972,7 @@ class Curriculum:
                 # checkout's code (the trainer itself refuses a changed recipe digest or label, before it writes anything).
                 target_res = CHAIN[-1]  # BEHAVIOR's deliverable, TARGET_NODE: the chain ends at it
                 keep_target_res = (
-                    "To keep the run's target, interrupt training before the chain loop starts. "
+                    "To keep the run's target, interrupt the run before the chain loop (section 6) starts. "
                     "Restore the original BEHAVIOR and select Run all again. A finished node is skipped."
                 )
                 recorded_target_res = (read_json_object(RUN_DIR / "provenance.json") or {}).get("target_deliverable")
@@ -993,9 +990,8 @@ class Curriculum:
                             f"WARNING: {entry_res.id!r} recorded git_commit {recorded_commit_res} in its stage_config.json, "
                             f"and this checkout is at {checkout_commit_res}: the rest of the node trains under this "
                             "checkout's code, and the trainer refuses the resume if its recipe digest, task or label differs "
-                            "from the record. To train under the recorded code instead, set REPO_REF in setup to "
-                            f"{recorded_commit_res} in a fresh runtime: this notebook needs a commit that has "
-                            "environments/shared/run_tree.py (2026-11-24 or later)."
+                            "from the record. To use the recorded code, set REPO_REF (section 1) to "
+                            f"{recorded_commit_res} in a fresh runtime only if that commit has compatible notebook helpers."
                         )
 
                 # The newest periodic pair (SB3's {prefix}_{steps}_steps.zip and its matched
@@ -1086,13 +1082,12 @@ class Curriculum:
                         evaluate=False,  # the chain loop's JUDGE branch evaluates the node from disk
                     )
 
-    def train_chain(self) -> None:
+    def train_chain(self, CHAIN=None) -> None:
         TRUNK_DIR = self.trunk_dir
         ALGORITHM = self.config.algorithm
         AUTO_DISCONNECT = self.config.auto_disconnect
         AUTO_TRUNK = self.auto_trunk
         BEHAVIOR = self.config.behavior
-        CHAIN = self.chain
         EVALUATION_SEED = self.evaluation_seed
         IN_COLAB = self.in_colab
         LOG_BASE = self.log_base
@@ -1123,6 +1118,10 @@ class Curriculum:
         write_training_summary = self.write_training_summary
 
         # ===== BEHAVIOR CHAIN LOOP =====
+        # The notebook submits one resolved entry at a time. Python callers
+        # may also run the entire chain with the same reuse and gate checks.
+        if CHAIN is None:
+            CHAIN = self.chain
         # Walks BEHAVIOR's chain root-first (BEHAVIOR_RECIPES_PLAN §4.7, decision D5)
         # and, per node, does exactly one of:
         #   (1) REUSE — a certified checkpoint already exists in RUN_DIR (a same-run
@@ -2178,42 +2177,39 @@ class Curriculum:
             algorithm=ALGORITHM.lower(),
         )
 
-    def show_plots(self) -> None:
-        ALGORITHM = self.config.algorithm
-        MANIFEST = self.manifest
-        STAGE_CONFIGS = self.stage_configs
-        completed_stages = self.completed_stages
-        plot_diagnostics_graphs = self.plot_diagnostics_graphs
-        plot_training_curves = self.plot_training_curves
+    def plots(self) -> tuple[saved_reports.Media, ...]:
+        """Collect live plots for completed stages in this run, with no writes to the sealed bundle."""
+        items = []
+        for stage_ref, stage_dir in self.completed_stages:
+            stage_id = self.manifest.resolve(stage_ref).id
+            for title, plot in (
+                ("Training curves", self.plot_training_curves),
+                ("Diagnostics", self.plot_diagnostics_graphs),
+            ):
+                draw = partial(plot, [(stage_ref, stage_dir)], self.stage_configs, self.config.algorithm)
+                items.append(saved_reports.Media(f"{stage_id} · {title}", Path(stage_dir), draw))
+        return tuple(items)
 
-        # Display the graphs of every node trained or judged in THIS run (convenient for
-        # re-running this cell standalone). Reused ancestors keep their curves in the run
-        # that trained them. Display only: each node's saved copies are the figures/ set
-        # the chain loop wrote and declared before sealing the bundle, and a file written
-        # here would be undeclared, so the bundle check below would raise and
-        # "Run all" would stop before the auto-disconnect.
-        for stage_ref, stage_dir in completed_stages:
-            print(f"\n{'=' * 40}")
-            print(f"{MANIFEST.resolve(stage_ref).id}: {STAGE_CONFIGS[stage_ref]['name']}")
-            print(f"{'=' * 40}")
-            plot_training_curves([(stage_ref, stage_dir)], STAGE_CONFIGS, ALGORITHM)
-            plot_diagnostics_graphs([(stage_ref, stage_dir)], STAGE_CONFIGS, ALGORITHM)
-
-    def show_videos(self) -> None:
-        CHAIN = self.chain
-        NODE_HANDOFF = self.node_handoff
-        STAGE_CONFIGS = self.stage_configs
-
-        for entry in CHAIN:
-            handoff = NODE_HANDOFF.get(entry.id)
-            print(f"\n{'=' * 40}")
+    def replays(self) -> tuple[saved_reports.Media, ...]:
+        """List each certified stage's videos from the run that produced its handoff."""
+        items: list[saved_reports.Media] = []
+        for entry in self.chain:
+            handoff = self.node_handoff.get(entry.id)
             if handoff is None:
                 print(f"{entry.id}: not certified in this session (no videos)")
                 continue
             origin = f"reused from run {handoff['run_id']}" if handoff["run_id"] else "this run"
-            print(f"{entry.id}: {STAGE_CONFIGS[entry.reference]['name']} ({origin})")
-            print(f"{'=' * 40}")
-            display_stage_videos(handoff["stage_dir"])
+            videos = saved_reports.stage_replays(handoff["stage_dir"], f"{entry.id} ({origin})")
+            if not videos:
+                print(f"No videos found in {handoff['stage_dir']}")
+            items.extend(videos)
+        return tuple(items)
+
+    def show_plots(self) -> None:
+        saved_reports.display_media(self.plots(), "plots")
+
+    def show_videos(self) -> None:
+        saved_reports.display_media(self.replays(), "replays")
 
     def verify_bundle(self) -> None:
         ALGORITHM = self.config.algorithm

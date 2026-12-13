@@ -182,8 +182,15 @@ def _top_level_def(src: str, name: str) -> ast.FunctionDef:
 
 
 def _define_node_budget(namespace: dict) -> None:
-    """The infrastructure cell's real ``node_budget`` (never a stub), for an executed cell that reads the budget."""
-    exec_top_level_def(_cell(INFRA_CELL_MARKER), "node_budget", namespace)
+    """Call the same budget method as the notebook with the fixture's resolved settings."""
+    from notebooks.curriculum import Curriculum
+
+    driver = Curriculum.__new__(Curriculum)
+    driver.config = TrainingConfig(
+        **namespace.get("MODEL_ID", MODELS_WITH_MANIFESTS[0]).record(), quick_test=namespace["QUICK_TEST"]
+    )
+    driver.stage_configs = namespace["STAGE_CONFIGS"]
+    namespace["node_budget"] = driver.node_budget
 
 
 #: The deliverable :func:`_deep_chain_configs` adds below the locomote stage, and its recipe label.
@@ -2924,12 +2931,10 @@ class TestNodeBudget:
 
     def test_every_budget_site_reads_node_budget(self):
         cells = _code_cells()
-        infra = cells[_cell_index(cells, INFRA_CELL_MARKER)]
-        budget_def = _top_level_def(infra, "node_budget")
         for index, src in enumerate(cells):
             for node in ast.walk(ast.parse(src)):
-                if isinstance(node, ast.Subscript) and ast.unparse(node).endswith("['curriculum_kwargs']['timesteps']"):
-                    assert src == infra and budget_def.lineno <= node.lineno <= (budget_def.end_lineno or 0), (
+                if isinstance(node, ast.Subscript):
+                    assert not ast.unparse(node).endswith("['curriculum_kwargs']['timesteps']"), (
                         f"code cell {index} line {node.lineno} derives a node budget outside node_budget()"
                     )
         for marker, target, value in (
@@ -3682,9 +3687,10 @@ class TestArchiveLoadPreflightCell:
         (call,) = _calls(tree, "sb3_archive_load_preflight")
         assert ast.unparse(call) == "sb3_archive_load_preflight(MODEL_ID, CHAIN[0].reference, trunk_dir=TRUNK_DIR)"
         statements = [node for node in tree.body if not isinstance(node, ast.ImportFrom)]
-        assert len(statements) == 1 and isinstance(statements[0], ast.Assign) and statements[0].value is call, (
-            "one top-level call and nothing around it, its result bound so the notebook shows no repr"
-        )
+        assert len(statements) == 1 and isinstance(statements[0], ast.Return)
+        result = statements[0].value
+        assert isinstance(result, ast.Dict) and result.values == [call]
+        assert ast.literal_eval(result.keys[0]) == "archive", "Return the actual archive inspection to the notebook."
         assert not _calls(tree, "load_sb3_model") and not _calls(tree, "print")
         # No bare algorithm load anywhere in the cell: the loader is the path under test.
         assert not re.search(r"\b(PPO|SAC|AlgoClass|alg_cls)\.load\(", src)
@@ -3870,40 +3876,39 @@ class TestDeliverableAwareCells:
                         assert not isinstance(keyword.value, ast.Constant), f"cell {index} evaluates a literal stage"
             assert not re.search(r"\bpath_3\b", cell), f"cell {index} names path_3"
 
-    def test_replay_walks_the_chain_and_curves_stay_in_this_run(self):
-        cells = _code_cells()
-        chain_at = _cell_index(cells, CHAIN_CELL_MARKER)
-        replay = [
-            src
-            for index, src in enumerate(cells)
-            if index != chain_at
-            and any(
-                isinstance(node, ast.For) and ast.unparse(node.iter) == "CHAIN" and _calls(node, "display_stage_videos")
-                for node in ast.parse(src).body
-            )
-        ]
-        assert len(replay) == 1, "exactly one cell besides the loop replays the chain's videos"
-        loop = _top_level_for(replay[0], "entry", "CHAIN")
-        videos = _call(loop, "display_stage_videos")
-        assert [ast.unparse(arg) for arg in videos.args] == ["handoff['stage_dir']"], (
-            "a reused ancestor plays from its OWN run's stage directory"
-        )
-        assert "NODE_HANDOFF.get(entry.id)" in replay[0]
-        curves = [
-            src
-            for src in cells
-            if any(
-                isinstance(node, ast.For)
-                and ast.unparse(node.iter) == "completed_stages"
-                and _calls(node, "plot_training_curves")
-                for node in ast.parse(src).body
-            )
-        ]
-        assert len(curves) == 1, "exactly one cell re-plots this run's curves"
-        assert "MANIFEST.resolve(stage_ref).id" in curves[0], "curves are labelled by node id"
-        assert "CHAIN" not in _names(ast.parse(curves[0])), (
-            "reused ancestors keep their curves in the run that trained them"
-        )
+    def test_replay_walks_the_chain_and_curves_stay_in_this_run(self, tmp_path):
+        from environments.shared.config import load_all_stages
+        from notebooks.curriculum import Curriculum
+
+        model = ModelId("velociraptor_mongoliensis", "anatomical")
+        session = TrainingSession(tmp_path)
+        session.configure(TrainingConfig(**model.record(), behavior="locomote"))
+        runner = Curriculum(session)
+        runner.manifest = load_stage_manifest(model)
+        runner.chain = runner.manifest.chain_for("locomote")
+        runner.stage_configs = load_all_stages(model)
+        reused = tmp_path / "earlier" / "01_hold"
+        here = tmp_path / "current" / "02_locomote"
+        runner.node_handoff = {
+            "hold": {"stage_dir": reused, "run_id": "earlier"},
+            "locomote": {"stage_dir": here, "run_id": None},
+        }
+        runner.completed_stages = [(2, here)]
+        for stage in (reused, here):
+            (stage / "replays").mkdir(parents=True)
+            (stage / "replays/best.mp4").touch()
+
+        videos = runner.replays()
+        assert [video.path for video in videos] == [stage / "replays/best.mp4" for stage in (reused, here)]
+        assert "earlier" in videos[0].label and "this run" in videos[1].label
+        runner.prepare_plots()
+        charts = runner.plots()
+        assert [chart.path for chart in charts] == [here, here]
+        assert all(chart.label.startswith("locomote") for chart in charts)
+        assert "curves" in charts[0].label and "Diagnostics" in charts[1].label
+        del runner.node_handoff["hold"]
+        assert runner.replays()[0].path == here / "replays/best.mp4"
+
         # The completion cell reports every chain node from NODE_HANDOFF and keeps the complete-bundle check.
         completion = _cell(COMPLETION_CELL_MARKER)
         assert "validate_result_bundle(RUN_DIR, require_complete=True)" in completion
@@ -3938,15 +3943,7 @@ class TestDeliverableAwareCells:
 
         cells = _code_cells()
         visualization = [src for src in cells if "def plot_training_curves(" in src]
-        curves = [
-            src
-            for src in cells
-            if any(
-                isinstance(node, ast.For) and ast.unparse(node.iter) == "completed_stages"
-                for node in ast.parse(src).body
-            )
-        ]
-        assert len(visualization) == 1 and len(curves) == 1
+        assert len(visualization) == 1
         # Display only by construction: neither wrapper takes a save path or forwards one (cleanup CU-5).
         for name in ("plot_training_curves", "plot_diagnostics_graphs"):
             wrapper = _top_level_def(visualization[0], name)
@@ -3964,21 +3961,21 @@ class TestDeliverableAwareCells:
             ep_lengths=np.array([[500, 600], [700, 800]]),
         )
         before = sorted(path.relative_to(run_dir) for path in run_dir.rglob("*"))
-        namespace = {
-            "SPECIES": model_id.species,
-            "EMBODIMENT": model_id.embodiment,
-            "MODEL_ID": model_id,
-            "ALGORITHM": "PPO",
-            "STAGE_CONFIGS": load_all_stages(model_id),
-            "MANIFEST": load_stage_manifest(model_id),
-            "completed_stages": [(2, str(stage_dir))],
-            "plt": plt,
-            "Path": Path,
-        }
+        from notebooks.curriculum import Curriculum
+
+        session = TrainingSession(tmp_path)
+        session.configure(TrainingConfig(**model_id.record(), behavior="locomote"))
+        runner = Curriculum(session)
+        runner.stage_configs = load_all_stages(model_id)
+        runner.manifest = load_stage_manifest(model_id)
+        runner.completed_stages = [(2, stage_dir)]
+        runner.prepare_plots()
         figures = len(plt.get_fignums())
         try:
-            exec(visualization[0], namespace)
-            exec(curves[0], namespace)
+            charts = runner.plots()
+            assert len(plt.get_fignums()) == figures
+            for chart in charts:
+                chart.show()
             assert len(plt.get_fignums()) > figures, "the cell still draws the curves inline"
         finally:
             plt.close("all")

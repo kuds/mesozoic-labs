@@ -20,7 +20,7 @@ def steps() -> dict[str, str]:
     driver = next(node for node in ast.parse("\n".join(lines)).body if isinstance(node, ast.ClassDef))
     result = {}
     for method in driver.body:
-        if not isinstance(method, ast.FunctionDef) or method.name in ("__init__", "train", "report"):
+        if not isinstance(method, ast.FunctionDef) or method.name in ("__init__", "train", "report", "node_budget"):
             continue
         # Bindings are the leading assignments from self and the trailing
         # assignments back to self. Preserve comments and nested control flow.

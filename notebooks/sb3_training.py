@@ -52,6 +52,17 @@ class TrainingConfig:
     record_forces: bool = True
 
 
+@dataclass(frozen=True)
+class Stage:
+    """One stage in prerequisite order. Its budget applies only if training is needed."""
+
+    id: str
+    parent: str | None
+    budget: int
+    unit: str
+    gate: str | None
+
+
 @dataclass
 class Runtime:
     """Keep run re-entry and VM-only data protection across repeated Run all invocations."""
@@ -95,6 +106,8 @@ class TrainingSession:
     def _clear_run(self) -> None:
         self.run_dir: Path | None = None
         self._curriculum: Curriculum | None = None
+        self.plan: tuple[Stage, ...] = ()
+        self._next_stage = 0
         self._phase = "configured"
         self._reported = False
         self._finished = False
@@ -206,7 +219,7 @@ class TrainingSession:
                 "For a new attempt, start at section 2."
             )
 
-    def open_run(self) -> None:
+    def open_run(self) -> Path | None:
         """Open exactly one run, or locate saved outputs without writing to them."""
         self._clear_run()
         config = self._settings()
@@ -225,39 +238,67 @@ class TrainingSession:
             self._curriculum = Curriculum(self)
             self._curriculum.open_run()
         self._phase = "opened"
+        return self.run_dir if self._curriculum is None else self._curriculum.run_dir
 
-    def resolve(self) -> None:
+    def resolve(self) -> tuple[Stage, ...]:
+        """Return the same ordered stages and budgets that the trainer will use."""
         self._require("opened")
-        if self._curriculum is not None:
-            self._curriculum.resolve()
+        driver = self._curriculum
+        if driver is not None:
+            driver.resolve()
+            self.plan = tuple(
+                Stage(
+                    node.id,
+                    node.warm_start_from,
+                    driver.node_budget(node.reference),
+                    "timesteps",
+                    driver.stage_configs[node.reference]["curriculum_kwargs"].get("gate_kind"),
+                )
+                for node in driver.chain
+            )
         elif self.action != "view":
             config = self._settings()
-            print(
-                f"{config.behavior} • {config.decisions:,} additional decisions • evaluation seeds {config.eval_seeds}"
-            )
-            if config.checkpoint:
-                print(f"Starting checkpoint: {config.checkpoint}")
+            self.plan = (Stage(config.behavior, None, config.decisions, "additional decisions", None),)
         self._phase = "resolved"
+        return self.plan
 
-    def preflight(self) -> None:
+    def preflight(self) -> dict | None:
         self._require("resolved")
+        checks = None
         if self.action not in ("view", "repair", "publish"):
             if self._curriculum is not None:
-                self._curriculum.preflight()
+                checks = self._curriculum.preflight()
             else:
-                marine_training.preflight(
+                checks = marine_training.preflight(
                     self.repo_root, replace(self._settings(), mode="train"), in_colab=self.in_colab
                 )
         self._phase = "checked"
+        return checks
 
-    def baseline(self) -> None:
+    def make_env(self):
+        """Create an independent instance of the selected task for interactive experiments."""
+        config = self._settings()
+        if self.action in ("view", "repair", "publish") or self._phase in ("configured", "opened", "resolved"):
+            raise RuntimeError("Run preflight for the selected behavior before inspecting its environment.")
+        if self._curriculum is not None:
+            from environments.shared.config import build_env
+
+            return build_env(self.model_id, self._curriculum.target_node.reference)
+
+        from examples.shared.train_marine import Task
+
+        return Task(config.species, config.behavior).factory()
+
+    def baseline(self) -> dict | None:
         self._require("checked")
+        metrics = None
         if self.action not in ("view", "repair", "publish"):
             if self._curriculum is not None:
-                self._curriculum.baseline()
+                metrics = self._curriculum.baseline()
             else:
-                marine_training.baseline(self._settings())
+                metrics = marine_training.baseline(self._settings())
         self._phase = "baseline"
+        return metrics
 
     def prepare(self) -> None:
         """Finish setup without taking a training step."""
@@ -284,24 +325,51 @@ class TrainingSession:
             print("Checkpoint selected. Section 6 will continue training into a fresh directory.")
         self._phase = "resumed"
 
-    def train(self) -> None:
-        """Train once. Other selected actions have their own cells."""
+    def run_stage(self, stage: Stage) -> dict:
+        """Run the next stage once. A failed or partial chain cannot release the runtime."""
         config = self._settings()
         if self.action not in ("train", "resume"):
-            return
+            raise RuntimeError("Only train and resume can run a training stage.")
         self._require("resumed" if self.action == "resume" else "ready")
+        if self._next_stage >= len(self.plan) or self.plan[self._next_stage] is not stage:
+            raise RuntimeError("Run the current plan in order, starting with its prerequisites.")
         self._phase = "training"
-        if self._curriculum is not None:
-            self._curriculum.train_chain()
-            self.run_dir = self._curriculum.run_dir
+        driver = self._curriculum
+        if driver is not None:
+            driver.train_chain((driver.chain[self._next_stage],))
+            handoff = driver.node_handoff[stage.id]
+            result = {
+                "checkpoint": f"{handoff['model']}.zip",
+                "reused": handoff["reused"],
+                "metrics": dict(driver.node_results.get(stage.id, {})),
+            }
+            directory = driver.run_dir
         else:
+            from environments.shared.file_io import read_json_object
+
             if self.in_colab and not config.use_google_drive:
                 self.runtime.vm_disk = True
-            self.run_dir = marine_training.train(
+            directory = marine_training.train(
                 self.repo_root, self._log_base, replace(config, mode="train"), in_colab=self.in_colab
             )
-        self._phase = "complete"
-        print(f"Run directory: {self.run_dir}")
+            progress = read_json_object(directory / "progress.json") or {}
+            selected = progress.get("selected") or {}
+            result = {"checkpoint": selected.get("checkpoint"), "reused": False, "metrics": progress}
+        self._next_stage += 1
+        if self._next_stage == len(self.plan):
+            self.run_dir = directory
+            self._phase = "complete"
+        else:
+            self._phase = "resumed" if self.action == "resume" else "ready"
+        return result
+
+    def train(self) -> None:
+        """Python equivalent of the notebook's stage loop."""
+        if self.action in ("train", "resume"):
+            self._require("resumed" if self.action == "resume" else "ready")
+            for stage in self.plan:
+                self.run_stage(stage)
+            print(f"Run directory: {self.run_dir}")
 
     def repair(self) -> None:
         if self.action == "repair":
@@ -381,21 +449,29 @@ class TrainingSession:
                 assert self.run_dir is not None
                 saved_reports.display_summary(self.run_dir, self.model_id, self._settings().behavior)
 
+    def plots(self) -> tuple[saved_reports.Media, ...]:
+        if not self._reportable():
+            return ()
+        if self._curriculum is not None:
+            return self._curriculum.plots()
+        assert self.run_dir is not None
+        return saved_reports.plots(self.run_dir, self.model_id, self._settings().behavior)
+
+    def replays(self) -> tuple[saved_reports.Media, ...]:
+        if not self._reportable():
+            return ()
+        if self._curriculum is not None:
+            return self._curriculum.replays()
+        assert self.run_dir is not None
+        return saved_reports.replays(self.run_dir, self.model_id, self._settings().behavior)
+
     def show_plots(self) -> None:
-        if self._reportable():
-            if self._curriculum is not None:
-                self._curriculum.show_plots()
-            else:
-                assert self.run_dir is not None
-                saved_reports.display_plots(self.run_dir, self.model_id, self._settings().behavior)
+        if self.action in ("train", "resume", "view"):
+            saved_reports.display_media(self.plots(), "plots")
 
     def show_replays(self) -> None:
-        if self._reportable():
-            if self._curriculum is not None:
-                self._curriculum.show_videos()
-            else:
-                assert self.run_dir is not None
-                saved_reports.display_replays(self.run_dir, self.model_id, self._settings().behavior)
+        if self.action in ("train", "resume", "view"):
+            saved_reports.display_media(self.replays(), "replays")
 
     def verify(self) -> None:
         if self._reportable():

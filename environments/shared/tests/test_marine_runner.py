@@ -82,12 +82,16 @@ def test_preflight_and_baseline_use_the_selected_model(species, behavior, capsys
 
     config = TrainingConfig(species=species, embodiment="anatomical", behavior=behavior, seed=17)
     monkeypatch.setattr(marine_training, "run_swimming", lambda *_: pytest.fail("preflight launched a job"))
-    marine_training.preflight(Path(__file__).resolve().parents[3], config, in_colab=False)
+    checks = marine_training.preflight(Path(__file__).resolve().parents[3], config, in_colab=False)
+    assert checks["archive"] is None
+    assert checks["observation_shape"][0] > 0
+    assert checks["controls"] == Task(species, behavior).actions
     assert ", ".join(Task(species, behavior).actions) in capsys.readouterr().out
-    marine_training.baseline(config)
+    metrics = marine_training.baseline(config)
     first = capsys.readouterr().out
-    assert "seed 17" in first and "reward" in first
-    marine_training.baseline(config)
+    assert metrics["seed"] == 17 and metrics["steps"] == 1
+    assert metrics["info"] and "seed 17" in first and f"reward {metrics['reward']:.4f}" in first
+    assert marine_training.baseline(config)["reward"] == metrics["reward"]
     assert capsys.readouterr().out == first
 
 
@@ -101,7 +105,9 @@ def test_preflight_reads_checkpoint_metadata_relative_to_checkout(tmp_path, name
     with ZipFile(archive, "w") as z:
         z.writestr("data", '{"clip_range": 0.2, "n_epochs": 2}')
         z.writestr("policy.pth", b"not a policy")
-    marine_training.preflight(tmp_path, config, in_colab=False)
+    checks = marine_training.preflight(tmp_path, config, in_colab=False)
+    assert checks["archive"].path == archive
+    assert not checks["archive"].bytecode_members
     assert str(archive) in capsys.readouterr().out
     assert list(tmp_path.iterdir()) == [archive]
 

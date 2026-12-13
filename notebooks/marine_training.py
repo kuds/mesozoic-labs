@@ -105,10 +105,11 @@ def ensure_sources(root: Path, *, in_colab: bool, species: str) -> None:
         raise RuntimeError(f"Missing swimmer files {missing}. Check the checkout and REPO_REF, then rerun setup.")
 
 
-def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> None:
-    """Check assets, checkpoint metadata and the model interface before a training process starts."""
+def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
+    """Check the model once and return its interface and optional archive inspection."""
     validate(config)
     ensure_sources(root, in_colab=in_colab, species=config.species)
+    archive = None
     if checkpoint := config.checkpoint.strip():
         from environments.shared.policy_loading import inspect_sb3_archive
 
@@ -131,9 +132,10 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> None:
         if not env.observation_space.shape or env.observation_space.shape[0] <= 0:
             raise RuntimeError(f"Empty observation space for {task.species}.")
         print(f"Observation shape {env.observation_space.shape} • Controls {', '.join(task.actions)}")
+        return {"archive": archive, "observation_shape": env.observation_space.shape, "controls": task.actions}
 
 
-def baseline(config: TrainingConfig) -> None:
+def baseline(config: TrainingConfig) -> dict:
     """Check one deterministic zero-action transition. Full neutral trials run with evaluation."""
     import numpy as np
 
@@ -155,6 +157,7 @@ def baseline(config: TrainingConfig) -> None:
         if not env.observation_space.contains(observation) or not np.isfinite(observation).all():
             raise RuntimeError("Invalid observation after the first zero action.")
         print(f"Zero-action check • seed {config.seed} • one step • reward {reward:.4f}")
+        return {"seed": config.seed, "steps": 1, "reward": float(reward), "info": info}
 
 
 def run_swimming(root: Path, output: Path, args: list[str]) -> None:

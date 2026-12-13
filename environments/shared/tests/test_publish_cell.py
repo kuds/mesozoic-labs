@@ -469,7 +469,7 @@ def test_run_all_dispatches_only_the_requested_action(tmp_path, monkeypatch, opt
         curriculum.run_dir = tmp_path / curriculum.config.run_id
 
     monkeypatch.setattr(Curriculum, "open_run", open_run)
-    monkeypatch.setattr(Curriculum, "resolve", lambda self: None)
+    monkeypatch.setattr(Curriculum, "resolve", lambda self: setattr(self, "chain", ()))
     monkeypatch.setattr(Curriculum, "prepare_trainer", lambda self: None)
     for step in (
         "preflight",

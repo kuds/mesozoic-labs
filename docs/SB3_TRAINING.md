@@ -36,7 +36,7 @@ the requested action and options. Leave unused controls at their defaults.
 | `view` | Open the saved results at `REPORT_DIR` without loading a policy. |
 
 For an interactive session, turn off `AUTO_DISCONNECT`. Run setup in section 1,
-run section 2 through **Check settings**, then run sections 3 and 4 in order.
+run section 2 through the settings check, then run sections 3 and 4 in order.
 Inspect the resolved run, settings and preflight output before continuing.
 Preflight can create a run directory and save baseline records. Use `view`
 to inspect an existing run read-only.
@@ -50,6 +50,27 @@ saved summary, curves, replays and verification. To revisit a plot, repeat
 just that cell. Run verification last before using section 9 to disconnect.
 To change the model, behavior or mode, rerun configuration and the
 preparation cells before starting another task.
+
+### Inspect a run from Python
+
+The working cells show the code that runs after the settings forms. You can
+inspect the following values in a new cell with `AUTO_DISCONNECT` off.
+
+- Section 3 sets `RUN_DIR` when the directory is available. `PLAN` lists the
+  selected stages in order. Each entry has an ID, parent, budget, unit and gate.
+  The budget applies if training is needed. Reusing a checkpoint costs no training steps.
+- Section 4 keeps the archive checks in `CHECKS` and the neutral control measurements
+  in `BASELINE`. Set `PROBE_STEPS = 10` in the rollout cell to try ten steps in
+  a separate environment. Edit the action in the loop to test another input.
+  Inspect `rollout[-1]["info"]` for the last step or `[r["reward"] for r in rollout]`
+  for all rewards. The probe stops when an episode ends.
+- Section 6 records `STAGE_RESULTS` as the loop progresses. For example,
+  `STAGE_RESULTS[PLAN[-1].id]["metrics"]` shows the target stage's recorded metrics
+  after training. Use `["checkpoint"]` for its selected policy path.
+- Section 8 leaves `plots` and `replays` available. To see the labels, run
+  `[item.label for item in plots]`. Set `PLOT_FILTER` or `REPLAY_FILTER` to
+  part of a label, or call `.show()` on an individual item. `REPLAY_LIMIT = 1`
+  shows the first matching trial.
 
 ## Find or reopen results
 
@@ -166,6 +187,18 @@ seed. Choose `MODE = "resume"`, restore the original training options and
 set `RUN_ID` to the interrupted run. Copy `TRUNK_FROM` from its `trunk_run.json`.
 Leave `RETRAIN_FROM` and `RUN_LABEL` empty. In section 5, leave `RESUME_STAGE`
 blank to use the selected behavior or enter the interrupted stage's ID.
+
+Keep `CRITIC_PHASE` and the optimizer settings unchanged. The trainer checks
+the recorded recipe digest (`hyperparameters_sha256`) and the task before writing.
+It keeps the original label and load lineage. Each successful load adds an entry
+to `run.resume_sessions`. Rewriting the diagnostics preserves the previous file
+as `diagnostics.prior_<UTC>.npz`.
+
+Check warnings in section 5. If `provenance.json` records a different target,
+stop before section 6 and restore the original behavior. If the recorded
+commit differs from `REPO_REF`, the remaining training uses the current checkout.
+Only pin the original revision in section 1 if it supplies compatible notebook
+helpers. An older notebook may lack the checks that protect existing records.
 
 For a saved recipe, use `resume_stage` in `ADVANCED` and remove any
 `retrain_from` or `run_label` overrides.

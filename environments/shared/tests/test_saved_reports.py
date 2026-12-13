@@ -8,7 +8,15 @@ from types import SimpleNamespace
 import pytest
 
 from environments.shared.model_id import ModelId
-from notebooks.saved_reports import display_plots, display_replays, display_report, display_summary, validate_report
+from notebooks.saved_reports import (
+    display_plots,
+    display_replays,
+    display_report,
+    display_summary,
+    plots,
+    replays,
+    validate_report,
+)
 
 SWIMMER = ModelId("keuppia_levante", "anatomical")
 FIN = ModelId("nanaimoteuthis_haggarti", "anatomical")
@@ -189,4 +197,35 @@ def test_saved_replay_only_embeds_target_videos_and_prefers_current_layout(tmp_p
     (stage / "replays/linked.mp4").symlink_to(tmp_path / "01_hold/legacy.mp4")
     with pytest.raises(ValueError, match="linked"):
         display_replays(*selection)
+    assert not shown
+
+
+def test_media_listing_is_lazy_and_one_item_can_be_shown_repeatedly(screen, shown):
+    (screen / "evaluation").mkdir()
+    for name in ("reports/report.png", "reports/learning.png", "evaluation/policy-1.png", "evaluation/policy-2.png"):
+        (screen / name).touch()
+    selection = (screen, SWIMMER, "follow_direction")
+    charts = plots(*selection)
+    trials = replays(*selection)
+    assert [chart.label for chart in charts] == ["report.png", "learning.png"]
+    assert [trial.label for trial in trials] == ["policy-1.png", "policy-2.png"]
+    assert not shown
+    trials[1].show()
+    charts[0].show()
+    trials[1].show()
+    assert shown == [
+        (screen / name, {}) for name in ("evaluation/policy-2.png", "reports/report.png", "evaluation/policy-2.png")
+    ]
+
+
+def test_selected_item_rechecks_links_even_after_listing(screen, shown):
+    chart = screen / "reports/report.png"
+    chart.touch()
+    (item,) = plots(screen, SWIMMER, "follow_direction")
+    chart.unlink()
+    with pytest.raises(ValueError, match="Missing"):
+        item.show()
+    chart.symlink_to(screen / "screen.json")
+    with pytest.raises(ValueError, match="linked"):
+        item.show()
     assert not shown

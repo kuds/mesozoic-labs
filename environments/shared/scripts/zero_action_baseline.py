@@ -261,8 +261,12 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     return record
 
 
-def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: ModelId, log_base, run_dir) -> None:
+def preflight(
+    model_ids, *, stage: int, episodes: int, seed: int, model_id: ModelId, log_base, run_dir
+) -> dict[ModelId, dict]:
     """The notebook's pre-flight: judge each model's stage gate against its zero-action floor and print the table.
+
+    Return the metrics keyed by model even if saving is disabled or the run is sealed.
 
     Saves one record per model of *model_ids* under ``<log_base>/<species>/<embodiment>/zero_action_baselines/``
     and the table beside the record of *model_id* (the model the notebook trains), whose record is also copied
@@ -372,7 +376,7 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
     # ---- save to the log directory --------------------------------------------
     if log_base is None:
         print("\nLOG_BASE not defined — run the storage-configuration cell to save results.")
-        return
+        return results
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     captured_at = datetime.now().isoformat()
 
@@ -431,6 +435,7 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
         else:
             atomic_write_json(run_copy, payload, indent=2, sort_keys=True, allow_nan=False, trailing_newline=False)
             print(f"Copied to run: {run_copy}")
+    return results
 
 
 def main(argv: list[str]) -> None:
