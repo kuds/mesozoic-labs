@@ -79,9 +79,15 @@ test('mobile menu and table of contents expose their state', async ({page}) => {
   const menu = page.getByRole('dialog', {name: 'Navigation'});
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('button', {name: 'Close navigation bar'})).toBeFocused();
-  const category = menu.getByRole('button', {name: 'Training', exact: true});
+  const training = menu.getByRole('listitem').filter({
+    has: page.getByRole('button', {name: 'Training', exact: true}),
+  });
+  const category = training.getByRole('button');
   await category.press('Space');
   await expect(category).toHaveAttribute('aria-expanded', 'true');
+  // Docusaurus sets aria-expanded before animating the submenu height.
+  // Audit the links once the transition has stopped clipping their targets.
+  await expect(training.getByRole('list')).toHaveCSS('overflow', 'visible');
   await audit(page);
   await page.keyboard.press('Escape');
   await expect(toggle).toBeFocused();
