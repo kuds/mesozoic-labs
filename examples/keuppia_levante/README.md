@@ -6,10 +6,11 @@
 bend the forward arm. The other seven arms remain flexible. The [open-water model](OPEN_WATER.md)
 describes the hydrodynamics and the assumptions behind the propulsion system.
 
-In the [SB3 notebook](../../notebooks/sb3_training.ipynb), run section 1, set `MARINE_TRAINING` to `"train"`
-and select `keuppia_levante` in `MARINE_SPECIES`. Choose `hold`, `locomote`, `follow_direction`
-or `recover` in `MARINE_BEHAVIOR`. Run the marine cells through the reports and stop there.
-To reopen a saved run, set `MARINE_TRAINING` to `"view"` and paste its absolute directory path into `MARINE_VIEW`.
+Run section 1 of the [SB3 notebook](../../notebooks/sb3_training.ipynb). In section 2, select
+`SPECIES = "keuppia_levante"` and `EMBODIMENT = "anatomical"`. Choose `hold`, `locomote`,
+`follow_direction` or `recover` for `BEHAVIOR`. Run the configuration cell and the next two
+marine cells, then stop at the reports. To reopen a saved run, set `MARINE_MODE = "view"` in
+the launch cell and paste the run directory's absolute path into `MARINE_VIEW`.
 
 To try one PPO update from the command line, run these commands in the repository root with
 a fresh output directory.

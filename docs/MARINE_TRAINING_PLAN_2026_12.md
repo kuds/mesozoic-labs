@@ -30,11 +30,15 @@ measurements with the operating model at both timesteps. The original measuremen
 **Training update, 2026-12-12.** Both species now train as free swimmers. This supersedes the fixed-base
 `reach` proposal for *Keuppia* in §7 and the order of experimental training in §8. The dry arm trial
 remains a scripted reference. The [SB3 notebook](../notebooks/sb3_training.ipynb) offers `hold`,
-`locomote`, `follow_direction` and `recover` for both animals after section 1. The same
+`locomote`, `follow_direction` and `recover` for both animals. The same
 [swimming tasks](../examples/shared/SWIMMING.md) run from `examples.shared.train_marine`, which now
 accepts `--output` for checkpoints and reports. These runs are experimental. The manifest, plant
 contracts and certification gates remain separate work. The following sections preserve the original
 decisions and proposed sequence.
+
+**Notebook update, 2026-12-13.** Section 2 now uses the same `SPECIES`, `EMBODIMENT` and `BEHAVIOR`
+selectors for all models. Both swimmers use `anatomical`. Run the configuration cell and the two
+marine cells, then stop at the reports. Sections 3–9 apply to the land curriculum.
 
 ## 1. The question and the answer
 

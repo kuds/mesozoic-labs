@@ -1,6 +1,7 @@
 """Execute the marine notebook controls without installing Colab, IPython or running a long simulation."""
 
 import ast
+import json
 import subprocess
 import sys
 from datetime import datetime
@@ -9,16 +10,25 @@ from types import SimpleNamespace
 
 import pytest
 
+from environments.shared.model_id import ModelId
+from environments.shared.species_names import model_ids
+from environments.shared.stage_manifest import load_stage_manifest
 from examples.shared.swimming import BEHAVIORS, SPECIES
 from notebooks import marine_training
 
-from .notebook_cells import REPO_ROOT, code_cell
+from .notebook_cells import REPO_ROOT, code_cell, code_cell_sources
 
 NOTEBOOK = REPO_ROOT / "notebooks" / "sb3_training.ipynb"
 
 
-def _launch(namespace, **settings):
-    source = ast.parse(code_cell(NOTEBOOK, "# Marine training settings and launch"))
+CONFIG = "# ===== SPECIES SELECTION ====="
+LAUNCH = "# Marine training settings and launch"
+REPORT = "# Marine reports only"
+STORAGE = "# Storage Configuration"
+
+
+def _run(namespace, marker, **settings):
+    source = ast.parse(code_cell(NOTEBOOK, marker))
     for node in source.body:
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
@@ -28,42 +38,84 @@ def _launch(namespace, **settings):
     exec(compile(ast.fix_missing_locations(source), str(NOTEBOOK), "exec"), namespace)
 
 
-def test_default_is_inert_and_the_two_paths_are_exclusive():
-    ns: dict = {}
-    _launch(ns)
-    exec(code_cell(NOTEBOOK, "# Marine reports only"), ns)
-    assert ns["MARINE_TRAINING"] == "off" and "MARINE_DIR" not in ns
-    with pytest.raises(RuntimeError, match="Marine session"):
-        exec(code_cell(NOTEBOOK, "# ===== SPECIES SELECTION ====="), {"MARINE_TRAINING": "train"})
+def test_shared_form_precedes_launch_and_has_no_second_model_selection():
+    sources = code_cell_sources(NOTEBOOK)
+    config = code_cell(NOTEBOOK, CONFIG)
+    assert [s for s in sources if any(m in s for m in (CONFIG, LAUNCH, REPORT, STORAGE))] == [
+        config,
+        code_cell(NOTEBOOK, LAUNCH),
+        code_cell(NOTEBOOK, REPORT),
+        code_cell(NOTEBOOK, STORAGE),
+    ]
+    params = [line.split()[0] for line in config.splitlines() if "# @param" in line]
+    assert params[:3] == ["SPECIES", "EMBODIMENT", "BEHAVIOR"]
+    line = next(line for line in config.splitlines() if line.startswith("BEHAVIOR ="))
+    choices, _ = json.JSONDecoder().raw_decode(line.split("# @param ")[1])
+    assert set(choices) == set(BEHAVIORS)
+    for duplicate in ("MARINE_TRAINING", "MARINE_SPECIES", "MARINE_BEHAVIOR", "MARINE_SEED", "MARINE_USE_DRIVE"):
+        assert duplicate not in "\n".join(sources)
+
+
+@pytest.mark.parametrize("model", model_ids(), ids=str)
+def test_land_models_keep_their_own_behavior_choices_without_running_a_swimmer(model):
+    manifest = load_stage_manifest(model)
+    ns = {}
+    for behavior in BEHAVIORS:
+        selection = dict(SPECIES=model.species, EMBODIMENT=model.embodiment, BEHAVIOR=behavior)
+        if behavior not in manifest.recipe_labels:
+            with pytest.raises(ValueError, match=behavior):
+                _run(ns, CONFIG, **selection)
+            assert ns["TRAINING_PATH"] is None
+            continue
+        _run(ns, CONFIG, **selection)
+        assert ns["MODEL_ID"] == model and ns["SPECIES_CFG"] is not None and ns["TRAINING_PATH"] == "land"
+        _run(ns, LAUNCH)
+        _run(ns, REPORT)
+        assert ns["MARINE_DIR"] is None
+
+
+@pytest.mark.parametrize("species", SPECIES)
+@pytest.mark.parametrize(
+    "override", [{"EMBODIMENT": "robot"}, {"BEHAVIOR": "unknown"}, {"ALGORITHM": "sac"}, {"CRITIC_PHASE": True}]
+)
+def test_failed_reselection_cannot_launch_the_last_model(species, override):
+    ns = {}
+    _run(ns, CONFIG, SPECIES=species)
+    ns["MARINE_DIR"] = Path("/earlier/report")
+    with pytest.raises(ValueError):
+        _run(ns, CONFIG, SPECIES=species, **override)
+    assert ns["MARINE_DIR"] is None
+    with pytest.raises(RuntimeError, match="valid model"):
+        _run(ns, LAUNCH)
+    with pytest.raises(RuntimeError, match="land model"):
+        _run(ns, STORAGE)
 
 
 @pytest.mark.parametrize("species", SPECIES)
 @pytest.mark.parametrize("behavior", BEHAVIORS)
 def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(tmp_path, monkeypatch, species, behavior):
-    launch = code_cell(NOTEBOOK, "# Marine training settings and launch")
-    for field, choices in [("MARINE_SPECIES", SPECIES), ("MARINE_BEHAVIOR", BEHAVIORS)]:
-        line = next(line for line in launch.splitlines() if line.startswith(field + " ="))
-        assert tuple(ast.literal_eval(line.split("# @param ")[1])) == choices
     calls = []
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *a, **kw: None)
     monkeypatch.setattr(marine_training, "run_swimming", lambda *a: calls.append(a))
     ns = dict(repo_root=tmp_path, IN_COLAB=True, datetime=datetime, RUNS_ON_DRIVE=True)
-    _launch(
-        ns,
-        MARINE_TRAINING="train",
-        MARINE_SPECIES=species,
-        MARINE_BEHAVIOR=behavior,
-        MARINE_USE_DRIVE=False,
-        MARINE_DECISIONS=0,
-        MARINE_CHECKPOINT="/path with spaces/model.zip",
-        MARINE_VIEW="stale",
-    )
+    _run(ns, CONFIG)
+    _run(ns, CONFIG, SPECIES=species, BEHAVIOR=behavior, USE_GOOGLE_DRIVE=False, SEED=123)
+    assert ns["MODEL_ID"] == ModelId(species, "anatomical") and ns["SPECIES_CFG"] is None
+    _run(ns, LAUNCH, MARINE_DECISIONS=0, MARINE_CHECKPOINT="/path with spaces/model.zip", MARINE_VIEW="stale")
     [(root, output, args)] = calls
-    assert root == tmp_path and output.parent == root / "logs" / "marine" / species / behavior
+    assert output.parent == root / "logs" / "marine" / species / behavior and root == tmp_path
     assert output == ns["MARINE_DIR"] and args[:3] == [species, "--behavior", behavior]
     assert args[args.index("--timesteps") + 1] == "0" and "--record-forces" in args
+    assert args[args.index("--seed") + 1] == "123"
     assert args[args.index("--checkpoint") + 1] == "/path with spaces/model.zip"
     assert ns["_RUN_ON_VM_DISK"] and not ns["RUNS_ON_DRIVE"]
+    with pytest.raises(RuntimeError, match="land model"):
+        _run(ns, STORAGE)
+    assert not list(tmp_path.iterdir())
+    _run(ns, CONFIG, SPECIES="triceratops_horridus", EMBODIMENT="robot")
+    _run(ns, LAUNCH)
+    _run(ns, REPORT)
+    assert len(calls) == 1 and ns["MARINE_DIR"] is None and ns["_RUN_ON_VM_DISK"]
 
 
 def test_drive_launch_and_read_only_view_are_separate(tmp_path, monkeypatch):
@@ -72,7 +124,8 @@ def test_drive_launch_and_read_only_view_are_separate(tmp_path, monkeypatch):
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *a, **kw: None)
     monkeypatch.setattr(marine_training, "run_swimming", lambda *a: launches.append(a))
     ns = dict(repo_root=tmp_path, IN_COLAB=True, datetime=datetime, Path=Path, _RUN_ON_VM_DISK=True)
-    _launch(ns, MARINE_TRAINING="train")
+    _run(ns, CONFIG, SPECIES=SPECIES[0])
+    _run(ns, LAUNCH)
     assert mounts == ["/content/drive"] and ns["_RUN_ON_VM_DISK"] is True
     assert ns["MARINE_DIR"].is_relative_to("/content/drive/MyDrive/mesozoic-labs/logs/marine")
     reports = tmp_path / "reports"
@@ -81,14 +134,37 @@ def test_drive_launch_and_read_only_view_are_separate(tmp_path, monkeypatch):
     (reports / "report.png").touch()
     # A fresh runtime can view the results without the swimmer assets, a checkpoint or a new run.
     view = dict(repo_root=tmp_path, IN_COLAB=False, Path=Path)
-    _launch(view, MARINE_TRAINING="view", MARINE_VIEW=str(tmp_path))
+    _run(view, CONFIG, SPECIES=SPECIES[0])
+    _run(view, LAUNCH, MARINE_MODE="view", MARINE_VIEW=str(tmp_path))
     monkeypatch.setitem(
         sys.modules,
         "IPython.display",
         SimpleNamespace(Image=lambda filename, width: filename, Markdown=str, display=shown.append),
     )
-    exec(code_cell(NOTEBOOK, "# Marine reports only"), view)
+    _run(view, REPORT)
     assert shown == ["saved screen", str(reports / "report.png")] and len(launches) == 1
+
+
+@pytest.mark.parametrize(
+    "saved",
+    [
+        {"species": SPECIES[0], "behavior": "hold"},
+        {"species": SPECIES[1], "behavior": "locomote"},
+        {"screen_only": True},  # Original untagged fin Hold screen
+    ],
+)
+def test_view_refuses_a_different_model_or_behavior(tmp_path, saved):
+    ns = dict(repo_root=tmp_path, IN_COLAB=False, Path=Path)
+    _run(ns, CONFIG, SPECIES=SPECIES[1], BEHAVIOR="hold")
+    with pytest.raises(ValueError, match="completed run"):
+        _run(ns, LAUNCH, MARINE_MODE="view", MARINE_VIEW=str(tmp_path))
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports/summary.md").write_text("saved screen")
+    (tmp_path / "screen.json").write_text(json.dumps(saved))
+    with pytest.raises(ValueError, match="report is for"):
+        _run(ns, LAUNCH, MARINE_MODE="view", MARINE_VIEW=str(tmp_path))
+    with pytest.raises(RuntimeError, match="launch cell"):
+        _run(ns, REPORT)
 
 
 def test_colab_adds_only_missing_marine_assets_to_the_existing_checkout(tmp_path):

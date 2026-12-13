@@ -70,10 +70,12 @@ continuous replay with measured foot contacts. Both the adult and the 60 cm robo
 
 ### Marine animal examples
 
-Both cephalopods train as free swimmers. In the [SB3 notebook](notebooks/sb3_training.ipynb), run section 1,
-set `MARINE_TRAINING` to `"train"` and choose `MARINE_SPECIES` and `MARINE_BEHAVIOR`. Both animals support `hold`,
-`locomote`, `follow_direction` and `recover`. These [experimental PPO runs](examples/shared/SWIMMING.md)
-produce checkpoints and reports outside the registered curriculum. They do not certify a policy.
+Both cephalopods train as free swimmers. In the [SB3 notebook](notebooks/sb3_training.ipynb), run section 1
+and open section 2, **Configuration**. Set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante`,
+keep `EMBODIMENT` at `anatomical` and choose `hold`, `locomote`, `follow_direction` or `recover` for `BEHAVIOR`.
+Run the configuration cell, then the next two marine cells. Stop at the reports.
+These [experimental PPO runs](examples/shared/SWIMMING.md) produce checkpoints and reports outside the
+registered curriculum. They do not certify a policy.
 
 | Animal | Swimming controls | Explore |
 |---|---|---|
@@ -125,10 +127,10 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 
 ### Train a policy
 
-The easiest route is the training notebook, which installs its own dependencies:
-[open `notebooks/sb3_training.ipynb` in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-For a [marine animal](#marine-animal-examples), use the optional marine section after setup.
-For a registered model, pick a species, its embodiment and a behavior, and set `QUICK_TEST = True` first for a short pipeline check.
+[Open the SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+Section 1 installs dependencies. In section 2, select `SPECIES`, `EMBODIMENT` and `BEHAVIOR` for any training model.
+For a land model, set `QUICK_TEST = True` for a short pipeline check and continue to section 3.
+For a [marine animal](#marine-animal-examples), start with `MARINE_DECISIONS = 512` for one PPO update.
 Colab writes to Google Drive by default under `MyDrive/mesozoic-labs/logs/`. Marine runs use its `marine/`
 folder. [docs/DRIVE_LAYOUT.md](docs/DRIVE_LAYOUT.md) describes storage for registered models.
 

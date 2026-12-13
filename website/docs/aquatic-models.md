@@ -75,8 +75,10 @@ A new swimmer can pass its compiled MJCF, body name and controller to `examples.
 ## Train the preliminary control tasks
 
 1. Run section 1 in the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-2. Set `MARINE_TRAINING` to `"train"` and choose `MARINE_SPECIES` and `MARINE_BEHAVIOR`. To reopen a run without training, select `"view"` and paste its absolute directory path into `MARINE_VIEW`.
-3. Run the marine section through its reports and stop there. The remaining sections use the registered models and their certification workflow. The marine results are experimental.
+2. In section 2, **Configuration**, set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante`. Both swimmers use `EMBODIMENT = "anatomical"`. Choose a `BEHAVIOR` from the table below, check `SEED` and `USE_GOOGLE_DRIVE`, then run the configuration cell.
+3. Run the next two marine cells and stop at the reports. The launch cell defaults to `MARINE_MODE = "train"`. The results are experimental. Sections 3–9 cover the land curriculum.
+
+To reopen a completed run, set `MARINE_MODE = "view"`, paste its absolute directory path into `MARINE_VIEW` and run both marine cells. The notebook displays saved results without training again.
 
 | Behavior | What to inspect |
 | --- | --- |

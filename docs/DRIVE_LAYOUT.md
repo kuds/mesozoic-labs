@@ -17,7 +17,8 @@ deletes with the runtime. The Drive summary notebook
 
 ```text
 <LOG_BASE>/
-├── runs_summary.csv                    every model's rows, from the Drive summary notebook
+├── runs_summary.csv                    registered models, from the Drive summary notebook
+├── marine/<species>/<behavior>/<stamp>/  experimental swimmer runs from section 2
 ├── <species>/<embodiment>/             one directory per model of configs/species_manifest.toml
 │   ├── runs_summary.csv                this model's rows
 │   ├── zero_action_baselines/          <stamp>.json per model scored, <stamp>.txt tables
@@ -31,6 +32,16 @@ deletes with the runtime. The Drive summary notebook
 
 `<algo>` is the lowercase `ALGORITHM`, `ppo` or `sac`
 (`environments/shared/run_tree.py`, `run_tree_name`).
+
+## Marine runs
+
+The [two swimmers](../examples/shared/SWIMMING.md) use the same `USE_GOOGLE_DRIVE` setting
+and log root as the land models. The marine launch cell in section 2 writes a fresh directory
+under `marine/<species>/<behavior>/`. Each completed run includes evaluation traces,
+`reports/summary.md` and charts. Training also saves a checkpoint. To reopen a report, set
+`MARINE_MODE = "view"` and `MARINE_VIEW` to the absolute path of the timestamped run directory,
+then run both marine cells.
+The registered model layout below applies to sections 3–9.
 
 ## The model level
 
