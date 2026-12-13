@@ -36,9 +36,9 @@ accepts `--output` for checkpoints and reports. These runs are experimental. The
 contracts and certification gates remain separate work. The following sections preserve the original
 decisions and proposed sequence.
 
-**Notebook update, 2026-12-13.** Section 2 now uses the same `SPECIES`, `EMBODIMENT` and `BEHAVIOR`
-selectors for all models. Both swimmers use `anatomical`. Run the configuration cell and the two
-marine cells, then stop at the reports. Sections 3–9 apply to the land curriculum.
+**Notebook update, 2026-12-13.** Both swimmers use the `anatomical` embodiment.
+Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the
+[shared training workflow](SB3_TRAINING.md) and select **Run all** for training and reports.
 
 ## 1. The question and the answer
 

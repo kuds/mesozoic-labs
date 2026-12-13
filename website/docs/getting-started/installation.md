@@ -48,7 +48,7 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 
 ## Google Colab
 
-The [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) installs dependencies in section 1. In section 2, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` for either a land model or a [free swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks). Launching a marine run downloads the swimming models and code it needs from the same checkout.
+The [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) installs its own dependencies. Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2, then select **Runtime → Run all**. The same steps apply to registered models and [free swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks).
 
 The setup cell checks out `REPO_REF` (a branch, tag or commit) into
 `/content/mesozoic-labs`. It fetches the root files and the `environments`,
@@ -59,9 +59,10 @@ PyTorch installation and checks the pinned dependency versions.
 Setup renders a test frame with EGL on a GPU runtime or OSMesa on a CPU.
 If EGL fails, setup tries OSMesa. Check the result before training if you
 need video. Rendering failures can leave replays missing even when training,
-evaluation and figures succeed. The optional `REPAIR_MEDIA` cell can retry
+evaluation and figures succeed. Select `MODE = "repair"` to retry
 missing replays while the result bundle is still open. Passing the target
-stage seals the bundle.
+stage seals the bundle. See the [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
+for repair and how to reopen a saved report with `MODE = "view"`.
 
 The [Drive summary notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/google_drive_summary.ipynb)
 compares saved training runs.

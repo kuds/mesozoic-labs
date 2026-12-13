@@ -71,6 +71,7 @@ from .curriculum.schedules import CosineSchedule, LinearSchedule, ppo_decay_sche
 from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from .episode_start import mark_training_rollouts
+from .live_progress import LiveProgressCallback, ProgressObserver
 from .model_id import ModelId
 from .paths import training_logs_root
 from .plant_contract import (
@@ -2517,8 +2518,13 @@ def train(
     vecnorm_path: str | None = None,
     report_metrics: bool = True,
     save_on_interrupt: bool = True,
+    on_progress: ProgressObserver | None = None,
 ):
     """Train a single stage of the curriculum.
+
+    ``on_progress`` receives small snapshots of cumulative training progress at
+    startup, at most every ten seconds during learning and after saving. It
+    has no control over training or the stage verdict.
 
     ``post_eval_episodes`` sizes the post-training evaluation panels
     written to ``metrics.json`` (see :func:`_report_hpt_metrics`): ``None``
@@ -2808,6 +2814,7 @@ def train(
         # Keep the earlier sessions' sum on disk: this session may stop before its final save.
         record_stage_duration(log_path, prior_duration)
 
+    progress = LiveProgressCallback(on_progress) if on_progress is not None else None
     trained = _train_stage_body(
         sb3,
         species_cfg,
@@ -2834,6 +2841,7 @@ def train(
         vecnorm_path=vecnorm_path,
         allow_fresh_vecnorm=allow_fresh_vecnorm,
         allow_legacy_plant=allow_legacy_plant,
+        stage_callback=(lambda **_: progress) if progress is not None else None,
         save_on_interrupt=save_on_interrupt,
         announce=True,
         before_learn=(
@@ -2845,6 +2853,9 @@ def train(
     model, train_env, eval_env, final_path = trained.model, trained.train_env, trained.eval_env, trained.final_path
     try:
         record_stage_duration(log_path, (prior_duration or 0.0) + (time.monotonic() - stage_start))
+
+        if progress is not None:
+            progress.finish(trained.actual_timesteps, trained.learn_seconds, f"{final_path}.zip", trained.interrupted)
 
         if report_metrics:
             # Write metrics.json (the CLI train subcommand's panel record)

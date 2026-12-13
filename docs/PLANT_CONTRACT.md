@@ -180,17 +180,16 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
 
 This command-line tool is the only widen path (decision D-D14 removed the SB3 notebook's widen cell and knobs). Widen
 into a NEW run id, one no run uses and the notebook has not opened yet, written as a timestamp `YYYYMMDD_HHMMSS` like
-the ids the storage cell mints (`TRUNK_FROM = "auto"` breaks a coverage tie by the greatest directory name, so an id in
+the ids the trainer creates (`"trunk_from": "auto"` breaks a coverage tie by the greatest directory name, so an id in
 another format would outrank every later run), with
 `--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)>` and `--label` when the
-session sets `RUN_LABEL`. On Colab: (1) run the notebook's section 1, then a scratch cell
-`from google.colab import drive; drive.mount("/content/drive")`, never the storage cell, which would mint a run
-directory and its provenance; (2) `LOG_BASE` is `/content/drive/MyDrive/mesozoic-labs/logs`; (3) run
-`!cd /content/mesozoic-labs && python -m environments.shared.scripts.widen_checkpoint ...` (the tool's module docstring
-lists the same steps). Then run the notebook with `RUN_ID` set to that id, `SEED` to the parent's recorded
-`run.seed` and `TRUNK_FROM = ""`, and its chain loop judges the widened root (BEHAVIOR_RECIPES_PLAN §4.6, decision
-D-C13). The storage cell refuses any other `SEED` before it writes anything (D-C14), and the chain loop judges the
-widened root before it consults any trunk (D-C13 as amended by cleanup ROW-4/6's decision 6 (b)).
+session sets `run_label`. In Colab, run section 1 to set up the runtime. Mount Drive in a scratch cell with
+`from google.colab import drive` and `drive.mount("/content/drive")`. The log root is
+`/content/drive/MyDrive/mesozoic-labs/logs`. Before opening the new run, execute
+`!cd /content/mesozoic-labs && python -m environments.shared.scripts.widen_checkpoint ...`.
+In the [training configuration](SB3_TRAINING.md), set `run_id` to the new ID, `SEED` to the parent's
+recorded `run.seed` and `"trunk_from": ""`. The trainer checks the seed before writing anything (D-C14)
+and judges the widened root before consulting any trunk (D-C13 as amended by cleanup ROW-4/6's decision 6 (b)).
 `docs/KNOWN_ISSUES.md` lists the pre-Phase-C checkpoints this applies to.
 
 ## Training backend and runtime binding

@@ -50,6 +50,7 @@ PRE_COMMIT_CONFIG = REPOSITORY_ROOT / ".pre-commit-config.yaml"
 PYPROJECT = REPOSITORY_ROOT / "pyproject.toml"
 SB3_NOTEBOOK = REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb"
 CONSTRAINTS = REPOSITORY_ROOT / "constraints.txt"
+COLAB_SETUP = REPOSITORY_ROOT / "notebooks" / "colab_setup.py"
 COLAB_INSTALL = REPOSITORY_ROOT / "notebooks" / "colab_install.py"
 PLANT_VERSIONS = REPOSITORY_ROOT / "configs" / "plant_versions.toml"
 MIRROR_KL_PPO = REPOSITORY_ROOT / "environments" / "shared" / "mirror_kl_ppo.py"
@@ -220,6 +221,9 @@ def test_every_ci_install_of_the_project_takes_the_constraints() -> None:
 
 def test_the_sb3_notebook_and_ci_run_the_colab_installer() -> None:
     code = "".join(code_cell_sources(SB3_NOTEBOOK))
+    assert "from notebooks.colab_setup import setup" in code
+    assert "setup(repo_root, in_colab=IN_COLAB)" in code
+    code = COLAB_SETUP.read_text(encoding="utf-8")
     assert 'install_script = repo_dir / "notebooks" / "colab_install.py"' in code
     assert "subprocess.run([sys.executable, str(install_script)], check=True)" in code
     job = job_block("colab-install")
@@ -243,6 +247,7 @@ def test_every_file_these_checks_read_triggers_the_workflow() -> None:
         SB3_NOTEBOOK,
         CONSTRAINTS,
         COLAB_INSTALL,
+        COLAB_SETUP,
         PLANT_VERSIONS,
         MIRROR_KL_PPO,
         COMPSOGNATHUS_LONGIPES_TRAINING,

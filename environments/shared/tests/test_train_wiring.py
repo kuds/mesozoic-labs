@@ -374,3 +374,29 @@ def test_the_notebook_binds_every_evidence_csv_to_its_checkpoint():
     assert all("checkpoint_path=" in call for call in bound)
     assert sum('checkpoint_path=f"{final_path}.zip"' in call for call in bound) == 2
     assert sum("checkpoint_path=best_model_zip" in call for call in bound) == 1
+
+
+@pytest.mark.parametrize(("steps", "state"), [(1_040, "complete"), (800, "stopped")])
+def test_live_progress_tracks_cumulative_steps_and_only_this_sessions_speed(monkeypatch, steps, state):
+    pytest.importorskip("stable_baselines3")
+    from types import SimpleNamespace
+
+    from environments.shared import live_progress
+
+    events = []
+    clock = iter([1.0, 10.99, 11.0, 11.1])
+    monkeypatch.setattr(live_progress, "monotonic", lambda: next(clock))
+    observer = live_progress.LiveProgressCallback(events.append)
+    model = SimpleNamespace(num_timesteps=500, ep_info_buffer=[])
+    observer.init_callback(model)
+    observer.on_training_start({"total_timesteps": 1_000}, {})
+    model.ep_info_buffer = [{"r": 3.0}, {"r": 5.0}]
+    for step in (600, 700, 720):
+        model.num_timesteps = step
+        assert observer.on_step()
+    observer.finish(steps, 20.0, "hold_final.zip", interrupted=False)
+    assert [row["steps"] for row in events] == [500, 700, steps]
+    assert all(row["target"] == 1_000 and row["unit"] == "timesteps" for row in events)
+    assert events[1]["steps_per_second"] == 20.0 and events[1]["episode_return_mean"] == 4.0
+    assert events[-1]["steps_per_second"] == (steps - 500) / 20.0
+    assert events[-1]["state"] == state and events[-1]["latest_checkpoint"] == "hold_final.zip"

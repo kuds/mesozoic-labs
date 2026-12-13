@@ -12,6 +12,7 @@ from importlib.metadata import version
 from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TypedDict
 
 from environments.shared.episode_ledger import EpisodeLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
@@ -25,6 +26,15 @@ from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION
 from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 
 CHECKPOINT_EVERY = 65_536
+
+
+class _PPOSettings(TypedDict):
+    n_steps: int
+    batch_size: int
+    gamma: float
+
+
+PPO_KWARGS: _PPOSettings = {"n_steps": 512, "batch_size": 64, "gamma": 0.995}
 
 
 @dataclass(frozen=True)
@@ -170,7 +180,7 @@ def train(
             parent_digest = hashlib.sha256(archive).hexdigest()
         else:
             parent_digest = None
-            model = PPO("MlpPolicy", env, device="cpu", seed=seed, n_steps=512, batch_size=64, gamma=0.995)
+            model = PPO("MlpPolicy", env, device="cpu", seed=seed, **PPO_KWARGS)
         model.marine_species = task.species
         model.marine_behavior = task.behavior
         if task.behavior == "follow_direction":

@@ -261,3 +261,23 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
     assert metadata["parent_checkpoint_sha256"] == json.loads((middle / "screen.json").read_text())["checkpoint_sha256"]
     assert metadata["initial_decisions"] == 8
     assert json.loads((resumed / "training.json").read_text())["total_decisions"] == 16
+
+
+def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
+    from inspect import signature
+
+    import stable_baselines3 as sb3
+
+    from notebooks import marine_training
+    from notebooks.experiment import stage_settings
+    from notebooks.sb3_session import TrainingConfig, TrainingSession
+
+    monkeypatch.setattr(marine_training, "preflight", lambda *args, **kwargs: {})
+    session = TrainingSession(tmp_path)
+    session.configure(TrainingConfig(species="keuppia_levante", embodiment="anatomical"))
+    session.open_run()
+    (stage,) = session.resolve()
+    session.preflight()
+    params = stage_settings(session, stage)["hyperparameters"]
+    for key in ("learning_rate", "n_epochs", "gae_lambda", "clip_range", "ent_coef"):
+        assert params[key] == signature(sb3.PPO).parameters[key].default

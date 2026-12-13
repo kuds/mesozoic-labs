@@ -36,7 +36,8 @@ The thresholds are provisional. See `figures/command_tracking.png` for a trace,
 ## Follow direction in open water
 
 Both experimental swimmers use `BEHAVIOR = "follow_direction"` in
-the same form. Choose a swimmer, keep `anatomical` and run the two marine cells. A command specifies one world-fixed 3D
+the same form. Choose a swimmer, keep `anatomical` and select **Runtime → Run all**.
+A command specifies one world-fixed 3D
 direction and speed per episode. The vertical component sets a rising or
 falling reference. [Swimming runs](../examples/shared/SWIMMING.md) have their
 own checkpoints, reports and paired numerical checks. Start from scratch

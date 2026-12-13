@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import json
 import posixpath
 import re
@@ -52,8 +53,9 @@ from environments.shared.species_catalog import (
 )
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, resolve_stage_key
+from notebooks.curriculum import Curriculum
 
-from .notebook_cells import cell_sources, code_cell_sources
+from .notebook_cells import cell_sources
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
@@ -974,14 +976,23 @@ def test_public_notebook_references_are_manifested_and_exist() -> None:
     assert all((REPOSITORY_ROOT / path).is_file() for path in referenced_paths)
 
 
+def _training_sources() -> str:
+    """Inspect the actual notebook and the modules that run its training and reporting."""
+    directory = REPOSITORY_ROOT / "notebooks"
+    sources = cell_sources(directory / "sb3_training.ipynb")
+    for module in ("sb3_session.py", "curriculum.py", "marine_training.py", "saved_reports.py"):
+        sources.append((directory / module).read_text(encoding="utf-8"))
+    return "\n".join(sources)
+
+
 def test_training_notebooks_do_not_restore_stale_public_defaults() -> None:
-    sb3 = "\n".join(cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb"))
+    sb3 = _training_sources()
     assert '.get("timesteps",' not in sb3
     assert "GPU-Specific Recommended Settings" not in sb3
 
 
 def test_sb3_notebook_refuses_a_hybrid_model_and_vecnormalize_checkpoint() -> None:
-    source_text = "\n".join(cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb"))
+    source_text = _training_sources()
     # The notebook's evaluation is reporting.evaluate_stage_checkpoints (consolidation PR-14c).
     library = (REPOSITORY_ROOT / "environments/shared/reporting/stage_artifacts.py").read_text(encoding="utf-8")
 
@@ -990,62 +1001,28 @@ def test_sb3_notebook_refuses_a_hybrid_model_and_vecnormalize_checkpoint() -> No
 
 
 def test_sb3_notebook_enforces_the_gate_it_no_longer_evaluates() -> None:
-    """The chain loop must halt on every node's recorded gate verdict.
-
-    The notebook used to carry an inline checklist over min_avg_reward /
-    min_avg_episode_length / min_avg_forward_vel / min_success_rate. That was
-    deleted in favour of the shared `reporting.gates.evaluate_stage_gate`,
-    which `generate_stage_artifacts` runs and records onto the results dict --
-    so the notebook's remaining job is purely to ENFORCE the recorded verdict.
-
-    Nothing pinned that it still does. Deleting the enforcement block leaves
-    the whole `environments/shared/tests` suite green while every run silently
-    advances on a failed gate, which is section 12.1's lesson ("a gate the
-    trainer never calls is not a gate") reappearing one level up.
-
-    Re-pinned for the behavior-chain loop (Phase A WS5): the three per-stage
-    artifact cells collapsed into ONE chain cell whose enforcement runs for
-    every node (recover included), writes the bundle BEFORE `halt` releases
-    the runtime and raises (invariant 5), and ONE manual single-node cell that
-    records a verdict without ever enforcing it.
-    """
-    code_cells = code_cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb")
-
-    chain_cells = [cell for cell in code_cells if "# ===== BEHAVIOR CHAIN LOOP =====" in cell]
-    manual_cells = [cell for cell in code_cells if "# ===== MANUAL SINGLE NODE" in cell]
-    assert len(chain_cells) == 1, "expected exactly one behavior chain loop cell"
-    assert len(manual_cells) == 1, "expected exactly one manual single-node cell"
-    chain = chain_cells[0]
-    assert "results = generate_stage_artifacts(" in chain, (
-        "the chain loop must capture generate_stage_artifacts' return value into results; "
-        "the gate verdict is recorded onto the dict it returns"
+    """The shared stage reporter owns the verdict. Only the chain enforces it, after saving the bundle."""
+    chain = inspect.getsource(Curriculum.train_chain)
+    manual = inspect.getsource(Curriculum.manual)
+    steps = (
+        "results = generate_stage_artifacts(",
+        "save_run_bundle(chain_results()",
+        'if not results["publication_gate_passed"]:',
+        '"; ".join(results["gate_failures"])',
+        "halt(_gate_msg,",
     )
-    assert 'if not results["publication_gate_passed"]:' in chain, "the chain loop does not halt on the recorded verdict"
-    assert '"; ".join(results["gate_failures"])' in chain, "the chain loop does not report which criteria failed"
-    assert "halt(_gate_msg," in chain, "the chain loop warns about gate failure without halting"
-    assert chain.index("save_run_bundle(chain_results()") < chain.index("halt(_gate_msg,"), (
-        "on a failed gate the bundle is written, then halt releases the runtime and raises"
-    )
-    manual = manual_cells[0]
-    assert "generate_stage_artifacts(" in manual, "the manual cell must still judge and record the node's verdict"
+    positions = [chain.index(step) for step in steps]
+    assert positions == sorted(positions), "Save the bundle before a failed gate releases the runtime"
+    assert "generate_stage_artifacts(" in manual
     for token in ("halt(", "disconnect_runtime(", "raise RuntimeError(_gate_msg)"):
-        assert token not in manual, f"the manual single-node cell records its verdict but never enforces it ({token})"
+        assert token not in manual, f"Manual training records the verdict without enforcing it ({token})"
 
-    # The deleted checklist must not creep back: a second implementation that
-    # knows nothing about `gate_kind` is the exact defect that let a hold-
-    # gated stage advance on its reward rail.
-    #
-    # Scoped to the cells the checklist actually lived in -- `train_stage`,
-    # the chain loop and the manual cell. The zero-action baseline cell
-    # legitimately reads `min_avg_reward` to report whether the statue clears
-    # the rail, which is a diagnostic about the gate rather than a second copy.
-    #
-    # Comment lines are excluded because the cell that replaced the checklist
-    # explains what it deleted, and naming the retired keys is the point.
-    gate_cells = [cell for cell in code_cells if "def train_stage(" in cell or "generate_stage_artifacts(" in cell]
-    assert gate_cells, "expected to find the training and artifact cells"
+    # The baseline may read a reward threshold. Training must never grow its own checklist.
     executable = "\n".join(
-        line for cell in gate_cells for line in cell.splitlines() if not line.lstrip().startswith("#")
+        line
+        for method in (Curriculum.prepare_trainer, Curriculum.train_chain, Curriculum.manual)
+        for line in inspect.getsource(method).splitlines()
+        if not line.lstrip().startswith("#")
     )
     for retired in (
         'get("min_avg_reward"',
@@ -1062,35 +1039,22 @@ def test_sb3_notebook_enforces_the_gate_it_no_longer_evaluates() -> None:
 
 
 def test_sb3_notebook_routes_every_bundle_write_through_chain_results() -> None:
-    """Every summary/bundle write passes chain_results(); no hand-threaded stage list survives.
-
-    Re-pinned from ``test_sb3_notebook_finalizes_complete_bundle_once`` for the
-    behavior-chain loop (Phase A WS5): ``curriculum_results(results_1, ...)`` —
-    which spliced the opt-in recover pilot into a hand-threaded list — is gone
-    with the per-stage cells. ``chain_results()`` is the one source of the
-    stage-results list (NODE_RESULTS in manifest order), so a save can never
-    drop a node this run holds results for, and the ``results_N`` / ``path_N``
-    / ``dir_N`` / ``results_r`` variables the old cells threaded forward are
-    pinned absent from every code cell.
-    """
-    code_cells = code_cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb")
-
-    bundle_calls = [
-        line.strip()
-        for cell in code_cells
-        for line in cell.splitlines()
-        if "save_run_bundle(" in line and not line.lstrip().startswith(("def ", "#"))
-    ]
-    summary_calls = [
-        line.strip()
-        for cell in code_cells
-        for line in cell.splitlines()
-        if "write_training_summary(RUN_DIR," in line and not line.lstrip().startswith("#")
-    ]
-    assert bundle_calls and summary_calls
-    assert all("save_run_bundle(chain_results()" in call for call in bundle_calls), bundle_calls
-    assert all("write_training_summary(RUN_DIR, chain_results())" in call for call in summary_calls), summary_calls
-    joined = "\n".join(code_cells)
+    """All summaries and bundles use the recorded node results in manifest order."""
+    tree = ast.parse(inspect.getsource(Curriculum))
+    writers = {"save_run_bundle": 0, "write_training_summary": 1}
+    for method in (Curriculum.train_chain, Curriculum.publish, Curriculum.manual):
+        assert "chain_results()" in inspect.getsource(method)
+    found = set()
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or not isinstance(call.func, (ast.Name, ast.Attribute)):
+            continue
+        name = call.func.id if isinstance(call.func, ast.Name) else call.func.attr
+        if name in writers:
+            found.add(name)
+            results = call.args[writers[name]]
+            assert ast.unparse(results) == "chain_results()", ast.unparse(call)
+    assert found == set(writers)
+    joined = _training_sources()
     assert "curriculum_results(" not in joined
     assert "save_run_bundle([" not in joined
     for stale in (
@@ -1109,9 +1073,11 @@ def test_sb3_notebook_routes_every_bundle_write_through_chain_results() -> None:
             f"{stale} is a hand-threaded stage variable; read NODE_HANDOFF"
         )
 
-    completion_cells = [cell for cell in code_cells if 'print("Training complete!")' in cell]
-    assert len(completion_cells) == 1
-    assert "validate_result_bundle(RUN_DIR, require_complete=True)" in completion_cells[0]
+    verify = inspect.getsource(Curriculum.verify_bundle)
+    assert verify.index("validate_result_bundle(RUN_DIR, require_complete=True)") < verify.index(
+        'print("Training complete!")'
+    )
+    assert joined.count('print("Training complete!")') == 1
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")

@@ -23,6 +23,8 @@ from environments.shared.reporting import run_index
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 
+from .notebook_cells import cell_source, load_notebook
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 PAGE = REPOSITORY_ROOT / "docs" / "DRIVE_LAYOUT.md"
 SHARED = REPOSITORY_ROOT / "environments" / "shared"
@@ -169,5 +171,12 @@ def test_the_role_table_follows_the_run_index() -> None:
 )
 def test_pages_rendered_outside_the_repository_link_the_page_on_github(relative) -> None:
     """The notebooks (Colab) and the website link the page by its GitHub URL, which names a file that exists."""
-    assert GITHUB_PAGE in (REPOSITORY_ROOT / relative).read_text(encoding="utf-8")
+    source = REPOSITORY_ROOT / relative
+    if source.suffix == ".ipynb":
+        text = "\n".join(
+            cell_source(cell) for cell in load_notebook(source)["cells"] if cell["cell_type"] == "markdown"
+        )
+    else:
+        text = source.read_text(encoding="utf-8")
+    assert f"]({GITHUB_PAGE})" in text
     assert (REPOSITORY_ROOT / GITHUB_PAGE.split("/blob/main/", 1)[1]).is_file()

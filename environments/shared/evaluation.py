@@ -666,8 +666,8 @@ def evaluate(
     allow_legacy_plant: bool = False,
     allow_unnormalized: bool = False,
     seed: int = DEFAULT_EVAL_SEED,
-):
-    """Evaluate a trained model with full locomotion metrics.
+) -> dict[str, Any]:
+    """Evaluate a trained model, log the results and return the aggregate locomotion metrics.
 
     The VecNormalize sidecar is resolved with the trainer's own
     :func:`~environments.shared.policy_loading._resolve_vecnorm_sidecar`, so a
@@ -855,6 +855,7 @@ def evaluate(
 
     agg = LocomotionMetrics.aggregate_episodes(episode_reports)
     _log_eval_results(species_cfg, agg, n_episodes)
+    return agg
 
 
 def _log_eval_results(

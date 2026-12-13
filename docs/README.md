@@ -23,6 +23,8 @@ past a couple of files get their own subdirectory (`investigations/`,
   program state, the run plan and the open items.
 - [PLANT_CONTRACT.md](PLANT_CONTRACT.md) — versioned policy-interface,
   physics, visual, and source identities for MuJoCo models and checkpoints.
+- [SB3_TRAINING.md](SB3_TRAINING.md) — choose a model and behavior, train or view a run,
+  resume an interrupted stage and publish results from the SB3 notebook.
 - [RESULT_BUNDLES.md](RESULT_BUNDLES.md) — canonical Colab/Google Drive result
   artifacts, per-deliverable publication (result schema v5: bundle status,
   `gate_verdict.json`, `ancestors/` records), provenance capture, and

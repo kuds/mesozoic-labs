@@ -4018,9 +4018,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The training extra now declares the PyTorch range supported by
   Stable-Baselines3 2.9. The Colab installer rejects unknown extras before
   removing packages and checks the installed PyTorch and SB3 versions together.
-- **One model selector for land and water.** In section 2 of the [SB3 notebook](notebooks/sb3_training.ipynb),
-  choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Both swimmers use `anatomical` and share the same
-  seed and Drive settings as land models. Their [PPO runs](examples/shared/SWIMMING.md) remain experimental.
+- **One Colab workflow for every training model.** Choose a species, embodiment and behavior
+  in section 2 of the [SB3 notebook](notebooks/sb3_training.ipynb) and select **Run all**.
+  The nine sections also support interactive preflight checks, resuming training, manual
+  stages, repair, publication and individual report cells. Use `MODE = "view"` with
+  `REPORT_DIR` to inspect a saved run. The
+  [training guide](docs/SB3_TRAINING.md) covers advanced options and checkpoint reuse.
+  Both swimmers use `anatomical` and share the seed and Drive settings. Their
+  [PPO runs](examples/shared/SWIMMING.md) remain experimental.
 
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
   and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**

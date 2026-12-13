@@ -45,7 +45,8 @@ from environments.shared.diagnostics import DiagnosticsCallback
 from environments.shared.model_id import ModelId
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname, stage_label
 
-from .test_sb3_notebook_pins import RESUME_CELL_MARKER, _all_cell_sources, _cell, _define_node_budget
+from .notebook_cells import REPO_ROOT, cell_sources
+from .sb3_sources import step_source
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 #: The run block a hold stage trained since decision D-D80 records: its in-training evaluations restart from this seed
@@ -897,30 +898,35 @@ def _run_resume_cell(
     calls: list[dict] = []
     _run_resume_cell.calls = calls  # type: ignore[attr-defined]
 
-    def train_stage(save_freq=100_000, **kwargs):  # the notebook's default checkpoint cadence
-        calls.append(kwargs)
+    def train_stage(stage, timesteps, *, save_freq=100_000, **kwargs):  # match the checkpoint cadence
+        calls.append(dict(stage=stage, timesteps=timesteps, **kwargs))
         return (None,) * 6
 
-    namespace = {
-        "SPECIES": COMPSOGNATHUS_LONGIPES_ROBOT.species,
-        "EMBODIMENT": COMPSOGNATHUS_LONGIPES_ROBOT.embodiment,
-        "MODEL_ID": COMPSOGNATHUS_LONGIPES_ROBOT,
-        "BEHAVIOR": behavior,
-        "MANIFEST": manifest,
-        "CHAIN": manifest.chain_for(target.id),
-        "STAGE_CONFIGS": load_all_stages(COMPSOGNATHUS_LONGIPES_ROBOT),
-        "QUICK_TEST": False,
-        "RUN_DIR": tmp_path,
-        "LOG_BASE": tmp_path / "logs",
-        "ALGORITHM": algorithm,
-        "TRUNK_DIR": None,
-        "RUN_LABEL": "",
-        "RETRAIN_NODE": None,
-        "train_stage": train_stage,
-    }
-    _define_node_budget(namespace)
-    src = _cell(RESUME_CELL_MARKER).replace("RESUME_STAGE = None", f"RESUME_STAGE = {resume_stage!r}", 1)
-    exec(compile(src, "sb3_resume", "exec"), namespace)
+    from notebooks.curriculum import Curriculum
+    from notebooks.sb3_session import TrainingConfig, TrainingSession
+
+    session = TrainingSession(tmp_path)
+    session.configure(
+        TrainingConfig(
+            species=COMPSOGNATHUS_LONGIPES_ROBOT.species,
+            embodiment=COMPSOGNATHUS_LONGIPES_ROBOT.embodiment,
+            behavior=behavior,
+            algorithm=algorithm,
+            mode="resume",
+            resume_stage=resume_stage,
+            run_id="interrupted",
+        )
+    )
+    driver = Curriculum(session)
+    driver.manifest = manifest
+    driver.chain = manifest.chain_for(target.id)
+    driver.stage_configs = load_all_stages(COMPSOGNATHUS_LONGIPES_ROBOT)
+    driver.run_dir = tmp_path
+    driver.log_base = tmp_path / "logs"
+    driver.trunk_dir = None
+    driver.retrain_node = None
+    driver.train_stage = train_stage
+    driver.resume()
     return calls
 
 
@@ -934,8 +940,8 @@ class TestTheResumeCellWarns:
 
     def test_the_auto_behavior_warning_left_with_auto(self):
         """BEHAVIOR = "auto" left on 2026-11-28 (the configuration cell refuses it), and its RESUME warning with it."""
-        assert 'BEHAVIOR == "auto"' not in _cell(RESUME_CELL_MARKER)
-        assert "BEHAVIOR is 'auto'" not in _cell(RESUME_CELL_MARKER)
+        assert 'BEHAVIOR == "auto"' not in step_source("resume")
+        assert "BEHAVIOR is 'auto'" not in step_source("resume")
 
     def test_a_recorded_target_other_than_behaviors_is_warned(self, tmp_path, capsys):
         (tmp_path / "provenance.json").write_text(json.dumps({"target_deliverable": "3"}))
@@ -965,29 +971,33 @@ class TestTheResumeCellWarns:
             return
         assert f"recorded git_commit {'e' * 40} in its stage_config.json" in out
         assert f"this checkout is at {'f' * 40}" in out and f"set REPO_REF (section 1) to {'e' * 40}" in out
-        assert "this notebook needs a commit that has environments/shared/run_tree.py (2026-11-24 or later)" in out
+        assert "only if that commit has compatible notebook helpers" in out
 
     def test_the_section_5_prose_states_the_rules(self):
-        every = _all_cell_sources()
-        prose = every[every.index(_cell(RESUME_CELL_MARKER)) - 1]
+        every = cell_sources(REPO_ROOT / "notebooks" / "sb3_training.ipynb")
+        (prose,) = [cell for cell in every if cell.startswith("## 5. ")]
         for phrase in (
-            "Only a PPO node is resumed",
-            'refuses `ALGORITHM` other than `"ppo"`',
-            "`hyperparameters_sha256`",
-            # The step list itself names the recipe knobs a refusal would otherwise send the reader back for.
-            "1. Leave `REPO_REF` (section 1) at `main`: the trainer refuses the resume",
-            "`RUN_LABEL` empty (the resume keeps the recorded label)",
-            "`CRITIC_PHASE` (with any other recipe knob)",
-            "resumes at `main` like any other",
-            "Opening the notebook itself at such a commit\nresumes it without these protections",
-            "interrupt the run before the chain\nloop starts",
-            "load lineage",
-            "this checkout is at another commit and when the run's `provenance.json` records another target",
-            "`provenance.json` records another target deliverable",
-            "`run.resume_sessions`",
-            "`diagnostics.prior_<UTC>.npz`",
+            "In-place resume requires PPO",
+            "For SAC, start a new run",
+            "`CRITIC_PHASE`",
+            "`RUN_LABEL` empty",
+            "`REPO_REF`",
+            "`provenance.json`",
+            "stop before section 6",
+            "SB3_TRAINING.md#resume-an-interrupted-ppo-stage",
         ):
             assert phrase in prose, phrase
+        guide = (REPO_ROOT / "docs" / "SB3_TRAINING.md").read_text()
+        section = guide.split("### Resume an interrupted PPO stage", 1)[1].split("\n### ", 1)[0]
+        for phrase in (
+            "`hyperparameters_sha256`",
+            "load lineage",
+            "`run.resume_sessions`",
+            "`diagnostics.prior_<UTC>.npz`",
+            "compatible notebook",
+            "may lack the checks",
+        ):
+            assert phrase in section, phrase
 
 
 # -------------------------------------------------------------------------------------------- two real train() sessions

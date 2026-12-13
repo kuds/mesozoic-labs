@@ -2,15 +2,12 @@
 
 import json
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 from environments.shared.model_id import ModelId
 from environments.shared.scripts.zero_action_baseline import gate_margin, score
-
-from .notebook_cells import code_cell
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -101,27 +98,27 @@ def _stub_stage(monkeypatch, lengths, gates):
 
 
 def _exec_preflight_cell(tmp_path, monkeypatch, run_dir, report_episodes=45):
-    """Execute the production notebook cell (a call to ``preflight``, consolidation PR-14b) for a statue that
-    never stands, with the stage-1 config stubbed."""
+    """Run the notebook baseline for a statue that never stands, with the stage-1 config stubbed."""
+    from environments.shared.constants import PUBLICATION_SEED_START
+    from notebooks.curriculum import Curriculum
+    from notebooks.sb3_session import TrainingConfig, TrainingSession
+
     _stub_stage(monkeypatch, {BRACHIOSAURUS_ALTITHORAX: [100] * 45}, {BRACHIOSAURUS_ALTITHORAX: 100.0})
-
-    notebook_path = Path(__file__).resolve().parents[3] / "notebooks" / "sb3_training.ipynb"
-    preflight_cell = code_cell(notebook_path, "Pre-flight: zero-action baseline")
-
-    namespace = {
-        "SPECIES": "brachiosaurus_altithorax",
-        "EMBODIMENT": "anatomical",
-        "MODEL_ID": BRACHIOSAURUS_ALTITHORAX,
-        "STAGE_CONFIGS": {
-            1: {"curriculum_kwargs": {"min_eval_episodes": 40, "stance_report_episodes": report_episodes}}
-        },
-        "LOG_BASE": tmp_path / "logs",
-        "RUN_DIR": run_dir,
+    session = TrainingSession(tmp_path)
+    session.configure(TrainingConfig(species="brachiosaurus_altithorax", embodiment="anatomical"))
+    curriculum = Curriculum(session)
+    curriculum.log_base = tmp_path / "logs"
+    curriculum.run_dir = run_dir
+    curriculum.stage_configs = {
+        1: {"curriculum_kwargs": {"min_eval_episodes": 40, "stance_report_episodes": report_episodes}}
     }
-    exec(compile(preflight_cell, str(notebook_path), "exec"), namespace)
-    return next(
+    metrics = curriculum.baseline()
+    saved = next(
         (tmp_path / "logs" / "brachiosaurus_altithorax" / "anatomical" / "zero_action_baselines").glob("*.json")
     )
+    row = json.loads(saved.read_text())["results"]["brachiosaurus_altithorax"]["anatomical"]
+    assert metrics == {"seed": PUBLICATION_SEED_START, **row}
+    return saved
 
 
 def test_disabled_certification_still_measures_a_nonempty_preflight(tmp_path, monkeypatch):
@@ -205,7 +202,7 @@ def test_preflight_table_records_and_run_copy(tmp_path, monkeypatch, capsys, wit
     log_base, run_dir = tmp_path / "logs", tmp_path / "run"
     run_dir.mkdir()
 
-    baseline_module.preflight(
+    metrics = baseline_module.preflight(
         [TYRANNOSAURUS_REX, VELOCIRAPTOR_MONGOLIENSIS],
         stage=1,
         episodes=4,
@@ -215,6 +212,8 @@ def test_preflight_table_records_and_run_copy(tmp_path, monkeypatch, capsys, wit
         run_dir=run_dir,
     )
 
+    assert metrics[TYRANNOSAURUS_REX]["reward_mean"] == 850
+    assert metrics[VELOCIRAPTOR_MONGOLIENSIS]["reward_mean"] == 150
     out = capsys.readouterr().out
     assert out.startswith(_TWO_MODEL_TABLE + "\n")
     if not with_log_base:

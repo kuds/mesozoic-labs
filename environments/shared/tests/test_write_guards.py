@@ -3,7 +3,7 @@
 * A judged node is never trained further in place (decision D-A20 as amended 2026-11-24, after D-D16):
   ``config.refuse_occupied_stage_dir`` refuses a same-stage resume into a directory holding
   ``gate_verdict.json``, so ``train --load ... --load-mode resume_same_stage`` cannot rewrite the final pair and
-  the handoff pair a verdict hashes; the notebook's manual-node cell refuses such a directory before it writes.
+  the handoff pair a verdict hashes; the notebook's manual-node step refuses such a directory before it writes.
 * A complete result bundle is immutable (``docs/RESULT_BUNDLES.md``): ``backfill_gate_verdict``,
   ``widen_checkpoint`` and ``harnesses/freeze_recovery_gate`` refuse to write into one, ``--force`` or
   ``--replace`` or not; the freeze harness never re-freezes a judged node's resolution either.
@@ -11,8 +11,8 @@
   ``--out-dir`` is refused inside a run directory or the checkpoint's stage directory, as ``episode_trace_report``'s,
   and so is ``harnesses/recovery_offdist_panel``'s ``--out``.
 * In Colab without Drive the run lives only on the VM's disk, so the runtime is never released automatically
-  (``notebook_runtime.disconnect_runtime``) and the storage cell warns. The release reads the storage cell's
-  resolved ``RUNS_ON_DRIVE``, never the ``USE_GOOGLE_DRIVE`` knob, which can change after the run was placed.
+  (``notebook_runtime.disconnect_runtime``). Storage warns and records the local run for all later sessions,
+  including those configured with Drive enabled.
 
 New names are imported inside the tests, so each test fails on its own against code that predates its guard.
 """
@@ -21,25 +21,24 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import inspect
 import json
 import sys
 import time
 import types
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
 from environments.shared.model_id import ModelId
+from notebooks import curriculum
+from notebooks.sb3_session import Runtime, TrainingConfig, TrainingSession
 
-from .notebook_cells import code_cell
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-NOTEBOOK_PATH = REPO_ROOT / "notebooks" / "sb3_training.ipynb"
-MANUAL_CELL_MARKER = "# ===== MANUAL SINGLE NODE"
-STORAGE_CELL_MARKER = "# Storage Configuration"
-CONFIG_CELL_MARKER = "AUTO_DISCONNECT = True"
-FINAL_CELL_MARKER = 'f"Training finished — behavior {BEHAVIOR!r}'
+from .sb3_sources import step_source, steps
+from .sb3_storage import execute_storage
+from .test_sb3_notebook_pins import _storage_namespace
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -182,8 +181,8 @@ class TestAJudgedStageIsNeverResumedInPlace:
         assert _digests(judged) == before and not (judged / "models").exists()
 
 
-class TestTheManualCellRefusesAJudgedNode:
-    """The manual-node cell (section 7) refuses a target stage directory holding a gate verdict before anything is
+class TestManualTrainingRefusesAJudgedNode:
+    """The manual-node step refuses a target stage directory holding a gate verdict before anything is
     written, under every ``MANUAL_LOAD_MODE``: with ``resume_same_stage`` the library guard used to let it through,
     and ``generate_stage_artifacts`` then rewrote the verdict (a PASS could become a FAIL) and the final pair."""
 
@@ -200,38 +199,33 @@ class TestTheManualCellRefusesAJudgedNode:
             calls.append(("generate_stage_artifacts", kwargs))
             return {"publication_gate_passed": True, "gate_failures": []}
 
-        namespace = {
-            "Path": Path,
-            "MODEL_ID": TYRANNOSAURUS_REX,
-            "MANIFEST": load_stage_manifest(TYRANNOSAURUS_REX),
-            "STAGE_CONFIGS": load_all_stages(TYRANNOSAURUS_REX),
-            "RUN_DIR": tmp_path,
-            "RUN_LABEL": "",
-            "SPECIES_CFG": None,
-            "ALGORITHM": "ppo",
-            "SEED": 42,
-            "NODE_RESULTS": {},
-            "completed_stages": [],
-            "stage_dirname": stage_dirname,
-            "node_budget": lambda stage: 1_000,
-            "train_stage": train_stage,
-            "generate_stage_artifacts": generate_stage_artifacts,
-            "display_stage_videos": lambda stage_dir: calls.append(("display_stage_videos", stage_dir)),
-            "chain_results": lambda: [],
-            "write_training_summary": lambda *a, **k: calls.append(("write_training_summary", a)),
-            "save_run_bundle": lambda *a, **k: calls.append(("save_run_bundle", a)),
-        }
-        src = code_cell(NOTEBOOK_PATH, MANUAL_CELL_MARKER)
-        knobs = {
-            "MANUAL_NODE = None": 'MANUAL_NODE = "hold"',
-            "MANUAL_LOAD_PATH = None": f"MANUAL_LOAD_PATH = {load_path!r}",
-            "MANUAL_VECNORM_PATH = None": f"MANUAL_VECNORM_PATH = {load_path and load_path + '_vecnorm.pkl'!r}",
-            'MANUAL_LOAD_MODE = "initialize_next_stage"': f"MANUAL_LOAD_MODE = {load_mode!r}",
-        }
-        for old, new in knobs.items():
-            assert src.count(old) == 1, old
-            src = src.replace(old, new, 1)
-        exec(compile(src, "sb3_manual", "exec"), namespace)
+        session = TrainingSession(tmp_path)
+        session.configure(
+            TrainingConfig(
+                **TYRANNOSAURUS_REX.record(),
+                manual_node="hold",
+                manual_load_path=load_path,
+                manual_vecnorm_path=load_path and load_path + "_vecnorm.pkl",
+                manual_load_mode=load_mode,
+            )
+        )
+        runner = curriculum.Curriculum(session)
+        runner.manifest = load_stage_manifest(TYRANNOSAURUS_REX)
+        runner.stage_configs = load_all_stages(TYRANNOSAURUS_REX)
+        runner.run_dir = tmp_path
+        runner.node_results = {}
+        runner.completed_stages = []
+        runner.node_budget = lambda stage: 1_000
+        runner.train_stage = train_stage
+        runner.chain_results = lambda: []
+        runner.write_training_summary = lambda *a, **k: calls.append(("write_training_summary", a))
+        runner.save_run_bundle = lambda *a, **k: calls.append(("save_run_bundle", a))
+        with patch.multiple(
+            curriculum,
+            generate_stage_artifacts=generate_stage_artifacts,
+            display_stage_videos=lambda stage_dir: calls.append(("display_stage_videos", stage_dir)),
+        ):
+            runner.manual()
 
     @pytest.mark.parametrize("passed", [True, False])
     @pytest.mark.parametrize(
@@ -277,7 +271,7 @@ class TestTheManualCellRefusesAJudgedNode:
         assert train["task_load_mode"] == "resume_same_stage" and train["run_dir"] == tmp_path
 
     def test_the_refusal_precedes_the_freeze_and_the_training(self):
-        src = code_cell(NOTEBOOK_PATH, MANUAL_CELL_MARKER)
+        src = step_source("manual")
         tree = ast.parse(src)
         [judged] = [
             node
@@ -674,163 +668,123 @@ class TestColabWithoutDriveKeepsItsRuntime:
         assert colab == ["flush", "sleep 5", "unassign"]
 
     @staticmethod
-    def _storage_cell(tmp_path, monkeypatch, *, in_colab, into=None, **earlier):
-        """Execute the storage cell with Drive off, its provenance write recorded instead of run (*earlier*: names
-        an earlier pass left in the namespace; *into*: a dict to execute in, kept when the cell raises)."""
-        from environments.shared import plant_contract, result_bundle
-
-        identity = {"species": "tyrannosaurus_rex", "embodiment": "anatomical"}
-        monkeypatch.setattr(
-            plant_contract, "current_plant_identity", lambda model_id: SimpleNamespace(to_dict=lambda: identity)
+    def _open(tmp_path, monkeypatch, *, in_colab, use_drive=False, **options):
+        """Open an actual run with a fake provenance writer and a temporary Drive directory."""
+        namespace, _, _ = _storage_namespace(
+            tmp_path, monkeypatch, IN_COLAB=in_colab, USE_GOOGLE_DRIVE=use_drive, **options
         )
-        monkeypatch.setattr(result_bundle, "initialize_result_bundle", lambda directory, **kw: directory / "p.json")
-        from datetime import datetime
+        if in_colab and use_drive:
+            monkeypatch.setattr(curriculum, "log_directory", lambda *a, **kw: tmp_path / "drive")
+        return execute_storage(namespace)
 
-        namespace = {
-            "Path": Path,
-            "datetime": datetime,
-            "repo_root": tmp_path,
-            "IN_COLAB": in_colab,
-            "USE_GOOGLE_DRIVE": False,
-            "SPECIES": "tyrannosaurus_rex",
-            "EMBODIMENT": "anatomical",
-            "MODEL_ID": TYRANNOSAURUS_REX,
-            "ALGORITHM": "ppo",
-            "SEED": 42,
-            "N_ENVS": 1,
-            "QUICK_TEST": False,
-            "RUN_KIND": "certify",
-            "TRUNK_FROM": "",
-            "RUN_ID": "",
-            **earlier,
-        }
-        if into is not None:
-            into.update(namespace)
-            namespace = into
-        exec(compile(code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER), "sb3_storage", "exec"), namespace)
-        return namespace
-
-    def test_the_storage_cell_warns_that_the_run_lives_on_the_vm(self, tmp_path, monkeypatch, capsys):
-        namespace = self._storage_cell(tmp_path, monkeypatch, in_colab=True)
+    def test_storage_warns_that_the_run_lives_on_the_vm(self, tmp_path, monkeypatch, capsys):
+        runner = self._open(tmp_path, monkeypatch, in_colab=True)
         out = capsys.readouterr().out
-        assert namespace["LOG_BASE"] == tmp_path / "logs" and namespace["RUNS_ON_DRIVE"] is False
-        assert "WARNING: USE_GOOGLE_DRIVE is False" in out and "ONLY on this Colab" in out
-        assert str(tmp_path / "logs") in out and "Download the run directory" in out
-        assert "AUTO_DISCONNECT does not" in out
+        assert runner.log_base == tmp_path / "logs" and runner.runs_on_drive is False
+        assert runner.session.runtime.vm_disk
+        assert "WARNING: USE_GOOGLE_DRIVE is False" in out and "only on this Colab VM's disk" in out
+        assert str(tmp_path / "logs") in out and "Download" in out
+        assert "AUTO_DISCONNECT will keep this runtime" in out
 
     def test_outside_colab_there_is_no_warning(self, tmp_path, monkeypatch, capsys):
-        namespace = self._storage_cell(tmp_path, monkeypatch, in_colab=False)
+        runner = self._open(tmp_path, monkeypatch, in_colab=False)
         assert "WARNING" not in capsys.readouterr().out
-        assert namespace["RUNS_ON_DRIVE"] is False  # nothing to flush; disconnect_runtime is a no-op there anyway
+        assert not runner.runs_on_drive and not runner.session.runtime.vm_disk
 
-    def test_a_knob_flipped_after_the_storage_cell_keeps_the_runtime(self, tmp_path, monkeypatch, colab, capsys):
-        """The run went to the VM's disk; the user then sets USE_GOOGLE_DRIVE = True and re-runs only the
-        configuration cell. The final cell used to pass the knob, flush a Drive never mounted, and unassign."""
-        from environments.shared.notebook_runtime import disconnect_runtime
+    def test_enabling_drive_after_a_local_run_keeps_the_runtime(self, tmp_path, monkeypatch, colab, capsys):
+        """Reconfiguring invalidates the old report. Finishing a later Drive run still protects the local run."""
+        runner = self._open(tmp_path, monkeypatch, in_colab=True)
+        session = runner.session
+        session.configure(TrainingConfig(**TYRANNOSAURUS_REX.record(), use_google_drive=True))
+        with pytest.raises(RuntimeError, match="Review results"):
+            session.finish()
+        assert colab == []
 
-        namespace = self._storage_cell(tmp_path, monkeypatch, in_colab=True)
-        namespace.update(
-            USE_GOOGLE_DRIVE=True,
-            AUTO_DISCONNECT=True,
-            BEHAVIOR="hold",
-            TARGET_NODE=SimpleNamespace(id="hold"),
-            disconnect_runtime=disconnect_runtime,
-        )
+        monkeypatch.setattr(curriculum, "log_directory", lambda *a, **kw: tmp_path / "drive")
+        from types import SimpleNamespace
+
+        def resolve(driver):
+            driver.chain = (SimpleNamespace(id="hold", reference=1, warm_start_from=None),)
+            driver.stage_configs = {1: {"curriculum_kwargs": {"timesteps": 1}}}
+
+        def train(driver, chain):
+            driver.node_handoff = {
+                "hold": {"model": "hold", "reused": False, "decision": "train", "run_id": None, "vecnorm": "stats.pkl"}
+            }
+            driver.node_results = {}
+
+        monkeypatch.setattr(curriculum.Curriculum, "resolve", resolve)
+        monkeypatch.setattr(curriculum.Curriculum, "train_chain", train)
+        for step in (
+            "preflight",
+            "baseline",
+            "prepare_trainer",
+            "prepare_plots",
+            "evaluate_target",
+            "plots",
+            "replays",
+            "verify_bundle",
+        ):
+            monkeypatch.setattr(curriculum.Curriculum, step, lambda driver, *args: ())
+        session.run()
+        session.report()
         capsys.readouterr()
-
-        exec(compile(code_cell(NOTEBOOK_PATH, FINAL_CELL_MARKER), "sb3_final", "exec"), namespace)
-
-        assert colab == [], "the run on the VM's disk outlives the final cell"
+        session.finish()
+        assert colab == [] and runner.run_dir.is_dir()
         assert "RUNS_ON_DRIVE is False" in capsys.readouterr().out
-
-    @staticmethod
-    def _resolve(**names):
-        """Run the storage cell's RUNS_ON_DRIVE statement and the note after it, alone, in a namespace of *names*."""
-        tree = ast.parse(code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER))
-        [at] = [
-            index
-            for index, node in enumerate(tree.body)
-            if isinstance(node, ast.Assign) and [ast.unparse(target) for target in node.targets] == ["RUNS_ON_DRIVE"]
-        ]
-        module = ast.Module(body=tree.body[at : at + 2], type_ignores=[])
-        namespace = dict(names)
-        exec(compile(module, "sb3_storage_resolve", "exec"), namespace)
-        return namespace["RUNS_ON_DRIVE"]
 
     @pytest.mark.parametrize(
         ("use_drive", "in_colab", "earlier", "on_drive"),
         [
-            (True, True, {}, True),
-            (True, True, {"_RUN_ON_VM_DISK": False}, True),
-            (False, True, {}, False),
-            (True, False, {}, False),
-            # A later pass that mounts Drive leaves the earlier run on the VM's disk: the runtime is still kept.
-            (True, True, {"_RUN_ON_VM_DISK": True}, False),
+            (True, True, None, True),
+            (True, True, False, True),
+            (False, True, None, False),
+            (True, False, None, False),
+            (True, True, True, False),
         ],
     )
-    def test_runs_on_drive_is_false_once_a_run_was_kept_on_the_vm(self, use_drive, in_colab, earlier, on_drive, capsys):
-        resolved = self._resolve(USE_GOOGLE_DRIVE=use_drive, IN_COLAB=in_colab, **earlier)
-        assert resolved is on_drive
-        note = "an earlier pass of this cell kept a run on this VM's disk" in capsys.readouterr().out
+    def test_runs_on_drive_is_false_once_a_run_was_kept_on_the_vm(
+        self, tmp_path, monkeypatch, use_drive, in_colab, earlier, on_drive, capsys
+    ):
+        runtime = Runtime() if earlier is None else Runtime(vm_disk=earlier)
+        runner = self._open(tmp_path, monkeypatch, use_drive=use_drive, in_colab=in_colab, runtime=runtime)
+        assert runner.runs_on_drive is on_drive
+        note = "kept a run on this VM's disk" in capsys.readouterr().out
         assert note == (use_drive and in_colab and not on_drive)
 
     def test_a_pass_refused_before_its_run_directory_leaves_the_runtime_releasable(self, tmp_path, monkeypatch):
-        """Only a run directory created on the VM's disk keeps the runtime: a Drive-off pass that a refusal stopped
-        before the mkdir (here a RUN_ID with a path) wrote nothing, so a later pass with Drive mounted releases it."""
-        namespace: dict = {}
+        """A rejected Drive-off run writes nothing, so a later Drive run may still release the runtime."""
+        runtime = Runtime()
         with pytest.raises(ValueError, match="is not a run id"):
-            self._storage_cell(tmp_path, monkeypatch, in_colab=True, into=namespace, RUN_ID="a/b")
-        assert namespace["RUNS_ON_DRIVE"] is False and "_RUN_ON_VM_DISK" not in namespace
-        assert (
-            self._resolve(
-                USE_GOOGLE_DRIVE=True,
-                IN_COLAB=True,
-                **{key: namespace[key] for key in ("_RUN_ON_VM_DISK",) if key in namespace},
-            )
-            is True
-        )
+            self._open(tmp_path, monkeypatch, in_colab=True, runtime=runtime, RUN_ID="a/b")
+        assert not runtime.vm_disk and runtime.run_dir is None
+        assert self._open(tmp_path, monkeypatch, in_colab=True, use_drive=True, runtime=runtime).runs_on_drive
 
-        kept = self._storage_cell(tmp_path, monkeypatch, in_colab=True)
-        assert kept["_RUN_ON_VM_DISK"] is True and kept["RUNS_ON_DRIVE"] is False
-
-    def test_later_cells_read_the_resolved_value_never_the_knob(self):
-        """As RUN_ID (``test_later_cells_read_the_resolved_run_id_never_the_knob``): only the configuration cell binds
-        USE_GOOGLE_DRIVE. Only it and the two storage paths read it. The marine cell can only force RUNS_ON_DRIVE off, and
-        every release passes it."""
-        from .notebook_cells import code_cell_sources
-
-        def names(tree, context):
-            return {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, context)}
-
-        sources = code_cell_sources(NOTEBOOK_PATH)
-        config = [i for i, src in enumerate(sources) if CONFIG_CELL_MARKER in src]
-        storage = [i for i, src in enumerate(sources) if STORAGE_CELL_MARKER in src]
-        marine = [i for i, src in enumerate(sources) if "# Marine training settings and launch" in src]
-        assert len(config) == len(storage) == len(marine) == 1
-        releases = 0
-        for index, src in enumerate(sources):
+    def test_every_release_checks_for_local_runs(self):
+        """Both chain halts use the resolved value. Session completion also checks the kernel's VM flag."""
+        releases = []
+        for name, src in steps().items():
             tree = ast.parse(src)
-            if index not in config:
-                assert "USE_GOOGLE_DRIVE" not in names(tree, ast.Store), f"code cell {index} rebinds the knob"
-            if index not in config + storage + marine:
-                assert "USE_GOOGLE_DRIVE" not in names(tree, ast.Load), f"code cell {index} reads USE_GOOGLE_DRIVE"
-            if index in marine:
-                # A local marine run also protects its files if a previous run mounted Drive.
-                stores = [
-                    node
+            if name != "open_run":
+                names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+                assert "USE_GOOGLE_DRIVE" not in names, name
+                assert not any(
+                    isinstance(node, ast.Name) and node.id == "RUNS_ON_DRIVE" and isinstance(node.ctx, ast.Store)
                     for node in ast.walk(tree)
-                    if isinstance(node, ast.Name) and node.id == "RUNS_ON_DRIVE" and isinstance(node.ctx, ast.Store)
-                ]
-                assert len(stores) == 1
-                assert any(
-                    isinstance(stmt, ast.Assign) and stmt.targets == stores and ast.unparse(stmt.value) == "False"
-                    for stmt in ast.walk(tree)
                 )
-            elif index not in storage:
-                assert "RUNS_ON_DRIVE" not in names(tree, ast.Store), f"code cell {index} rebinds RUNS_ON_DRIVE"
             for call in ast.walk(tree):
                 if isinstance(call, ast.Call) and ast.unparse(call.func) in ("halt", "disconnect_runtime"):
                     [flush] = [keyword for keyword in call.keywords if keyword.arg == "flush_drive"]
-                    assert ast.unparse(flush.value) == "RUNS_ON_DRIVE", f"code cell {index}"
-                    releases += 1
-        assert releases == 3, "the chain loop's one-behavior guard and gate-failure halt, and the final cell"
+                    assert ast.unparse(flush.value) == "RUNS_ON_DRIVE", name
+                    releases.append(name)
+        assert releases == ["train_chain", "train_chain"]
+        session = ast.parse(inspect.getsource(TrainingSession))
+        [disconnect] = [
+            node
+            for node in ast.walk(session)
+            if isinstance(node, ast.Call) and ast.unparse(node.func) in ("halt", "disconnect_runtime")
+        ]
+        [finish] = [node for node in ast.walk(session) if isinstance(node, ast.FunctionDef) and node.name == "finish"]
+        assert disconnect in ast.walk(finish)
+        [flush] = [keyword for keyword in disconnect.keywords if keyword.arg == "flush_drive"]
+        assert "not self.runtime.vm_disk" in ast.unparse(flush.value)

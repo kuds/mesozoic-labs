@@ -53,17 +53,19 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 
 ## Train a policy
 
-[Open the training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb)
-for a first run. Run section 1, then choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2.
+[Open the SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2, then select **Runtime → Run all**.
+The notebook installs dependencies, trains the model, displays the report and disconnects
+when results are safe on Drive.
 
-- **Land** — Start with `velociraptor_mongoliensis`, `anatomical` and `hold`.
-  Set `QUICK_TEST = True` for a short setup check, run the configuration cell and continue to section 3.
-  Quick tests run separately from certification runs.
-- **Water** — Choose a [swimmer](#marine-animal-examples) and `anatomical`. Run the configuration cell
-  and the next two marine cells, then stop at the reports. The default `MARINE_DECISIONS = 512` runs one PPO update.
+- To try standing balance, choose `velociraptor_mongoliensis`, `anatomical` and `hold`.
+  Set `QUICK_TEST = True` for a short check in a separate run directory.
+- For a [swimmer](#marine-animal-examples), choose `anatomical`. The default
+  `DECISIONS = 512` runs one PPO update.
 
-Colab saves to `MyDrive/mesozoic-labs/logs/` by default, with a separate `marine/` directory for swimmers.
-See the [Drive layout](docs/DRIVE_LAYOUT.md) for land checkpoints, reports and replays.
+Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md) under `MyDrive/mesozoic-labs/logs/` by default.
+To reopen a saved run, select `MODE = "view"` and set `REPORT_DIR` to its absolute directory path.
+For interactive work, turn off `AUTO_DISCONNECT` and follow the [section-by-section guide](docs/SB3_TRAINING.md#run-all-or-work-section-by-section).
 
 <!-- BEGIN GENERATED: NOTEBOOKS -->
 | Notebook | Description |

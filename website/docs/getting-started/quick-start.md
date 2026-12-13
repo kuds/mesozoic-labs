@@ -20,7 +20,7 @@ The *Nanaimoteuthis* trial tests fin propulsion and turning in still water. The 
 
 ## Train a model in Google Colab
 
-Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) and run section 1 to install dependencies. In section 2, **Configuration**, select `SPECIES`, `EMBODIMENT` and `BEHAVIOR`, then run the configuration cell. Every species has an `anatomical` model. Compsognathus and Triceratops also have `robot` models.
+Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In section 2, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` from one row below, then select **Runtime → Run all**. The notebook installs dependencies, trains the model and displays a report. Every species has an `anatomical` model. Compsognathus and Triceratops also have `robot` models.
 
 | Try | `SPECIES` | `EMBODIMENT` | `BEHAVIOR` |
 | --- | --- | --- | --- |
@@ -30,9 +30,9 @@ Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/m
 | Changing direction on land | `velociraptor_mongoliensis` | `anatomical` | `follow_direction` |
 | Turning and diving in water | `keuppia_levante` | `anatomical` | `follow_direction` |
 
-For a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks), run the next two marine cells and stop at the reports. The default of 512 decisions trains one PPO update.
+For a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks), the default 512 decisions give one PPO update.
 
-For a land model, continue to section 3. Start with `hold` before training `locomote` on a certified Hold checkpoint in a later session. Use a passed locomote checkpoint for `follow_direction`. See [Behavior Recipes](/docs/training/recipes) for recovery, command tracking and checkpoint reuse.
+For a land model, start with `hold`. In a later session, train `locomote` using the certified Hold checkpoint. Use a passed Locomote checkpoint for `follow_direction`. See [Behavior Recipes](/docs/training/recipes) for recovery, command tracking and checkpoint reuse.
 
 ## Train a land animal locally
 

@@ -108,35 +108,29 @@ interface revisions behind the parent may be; the report records
 ``revision_gap`` (``null`` for an ``--allow-legacy-plant`` parent that
 carries no identity) / ``max_revision_gap``.  Prints ``widen_report.json``.
 
-Judging a widened root in the SB3 notebook (decision D-D14 removed the
-notebook's widen cell and knobs, so this tool is the widen path): widen into a
-NEW run id, one no run uses and the notebook has not opened yet, written as a
-timestamp ``YYYYMMDD_HHMMSS`` like the ids the storage cell mints
-(``TRUNK_FROM = "auto"`` breaks a coverage tie by the greatest directory name,
-so an id in another format would outrank every later run), with
-``--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)>``
-(``01_hold`` for every current root: the chain loop judges the
-``<stage_label>_final`` pair in that directory only) and ``--label`` set to
-the session's ``RUN_LABEL`` when it sets one.  On Colab, in three steps:
+Judging a widened root in the SB3 notebook (decision D-D14)
 
-1. run the notebook's section 1 (it checks the repository out at
-   ``/content/mesozoic-labs``), then a scratch cell
-   ``from google.colab import drive; drive.mount("/content/drive")``, never
-   the storage cell, which would mint a run directory and its provenance;
-2. take ``LOG_BASE`` = ``/content/drive/MyDrive/mesozoic-labs/logs``, the
-   storage cell's Drive log directory (``<repository>/logs`` locally);
-3. run ``!cd /content/mesozoic-labs && python -m
+Widen into a new run that the notebook has never opened. Use a timestamp
+``YYYYMMDD_HHMMSS`` because automatic trunk selection breaks coverage ties by
+the greatest directory name. Supply
+``--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold``
+for the root's ``<stage_label>_final`` pair, and ``--label`` if setting
+``run_label`` in the notebook.
+
+1. In Colab, run the first form and the runtime setup. Mount Drive in a scratch cell with
+   ``from google.colab import drive`` and ``drive.mount("/content/drive")``.
+   Leave the training step for after the checkpoint has been widened.
+2. Use ``/content/drive/MyDrive/mesozoic-labs/logs`` as ``LOG_BASE``
+   (``<repository>/logs`` locally).
+3. Run ``!cd /content/mesozoic-labs && python -m
    environments.shared.scripts.widen_checkpoint ... --to-stage-dir ...``.
 
-Then run the notebook with ``RUN_ID = "<new run id>"``, ``SEED`` = the
-parent's recorded ``run.seed`` (the storage cell refuses any other value
-before it writes anything, D-C14) and ``TRUNK_FROM = ""`` (the chain loop
-judges the widened root before it consults any trunk, D-C13 as amended by
-decision 6 (b); nothing below a widened root is reusable from another run
-anyway).  A screen's root is widened under ``<algo>_screen/`` in place of
-``<algo>/`` and judged with ``RUN_KIND = "screen"``
-(``environments/shared/run_tree.py``); a screen's checkpoint is never widened
-into ``<algo>/``, which nothing here refuses.
+Set ``SEED`` to the parent's recorded ``run.seed``. In the first cell, set
+``ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}``, then select Run all.
+The trainer checks the parent's seed before writing anything and judges the
+widened root before consulting a trunk (D-C13 and D-C14). For a screen, widen
+under ``<algo>_screen/`` and include ``"run_kind": "screen"`` in ``ADVANCED``.
+Keep screen checkpoints out of the certification tree ``<algo>/``.
 
 Stable-Baselines3, torch and gymnasium are imported inside the functions so
 the module stays importable on a bare install (the lint job).
@@ -1467,12 +1461,10 @@ def main(argv: "list[str] | None" = None) -> int:
         "--to-stage-dir",
         required=True,
         help=(
-            "the fresh stage directory to write the widened pair into; for the SB3 notebook to judge it, "
-            "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)> (01_hold) "
-            "in a run the "
-            "notebook has not opened yet, <new run id> being a new timestamp id (YYYYMMDD_HHMMSS, the format the "
-            'storage cell mints) that no run uses yet, then the notebook with RUN_ID = "<new run id>", SEED = the '
-            'parent\'s run seed and TRUNK_FROM = "" (decision D-D14; the module docstring has the Colab steps)'
+            "Write the widened pair under <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold. "
+            "Choose an unused timestamp ID (YYYYMMDD_HHMMSS). To judge the root in the SB3 notebook, set SEED "
+            'to the parent seed and ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}. '
+            "See the module docstring for the Colab steps."
         ),
     )
     parser.add_argument(

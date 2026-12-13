@@ -46,6 +46,7 @@ from .result_bundle_helpers import (
     _reused_trunk_bundle_inputs,
     _stage_config,
 )
+from .sb3_sources import step_source
 
 pytestmark = pytest.mark.usefixtures("stable_provenance")
 
@@ -619,9 +620,9 @@ def test_each_state_is_read_from_the_files(tmp_path, state):
     assert "cut off during" not in page and "cut off after" not in page, "a state names the files a run holds"
     # An unfinished run of a notebook tree names what finishes it (a flat stage<N> run is a legacy run instead).
     next_steps = {
-        "judged_no_bundle": "Next: the SB3 notebook's publish cell (section 6, `PUBLISH_RUN = True`, with "
-        f'`RUN_ID = "{run_dir.name}"`) writes the training summary and the bundle',
-        "post_training_cut": f'Next: re-enter the run (`RUN_ID = "{run_dir.name}"`) and run the chain loop: it judges',
+        "judged_no_bundle": f'Next: set `"publish_run": True` and `"run_id": "{run_dir.name}"` in `ADVANCED` '
+        "in the SB3 notebook and select Run all. This writes the training summary and the bundle",
+        "post_training_cut": f'Next: set `"run_id": "{run_dir.name}"` in `ADVANCED` in the SB3 notebook and select Run all.',
         "bundle_unreadable": "Restore `artifact_manifest.json` (Drive keeps a file's earlier versions)",
     }
     if state in next_steps:
@@ -1083,7 +1084,7 @@ def test_a_stranded_run_is_named_and_no_step_reuses_its_checkpoints(tmp_path, st
         "the run, whose `provenance.json` records its plant. Every checkpoint written before decision D-D59 is "
         "stranded (`configs/plant_versions.toml`, note 24)."
     ) in page
-    assert "Next: " not in page and "re-enter the run (`RUN_ID" not in page
+    assert "Next: " not in page and 'set `"run_id":' not in page
     if state == "complete":
         assert "Certified on the plant the run recorded, which is not the current one" in page
     [row] = run_index.build_model_index(model_id.path(logs))
@@ -1194,7 +1195,7 @@ def test_a_run_recorded_on_another_appearance_names_no_step_the_storage_cell_ref
     the whole identity and refuses a run whose provenance.json records another: the page says so, keeps the run's
     checkpoints usable, and names no step that re-enters it."""
     run_dir, _ = _state_run("judged_no_bundle", tmp_path / "logs")
-    assert "Next: the SB3 notebook's publish cell" in run_index.render_run_report(run_dir)
+    assert 'Next: set `"publish_run": True`' in run_index.render_run_report(run_dir)
     _reappear(run_dir)
     summary = run_index.build_run_index(run_dir)["summary"]
     assert summary["stranded"] is None, "every field a checkpoint depends on is the current plant's"
@@ -1268,7 +1269,7 @@ def test_without_mujoco_the_plant_is_unknown_and_every_report_is_written(tmp_pat
         "checkpoints still load"
     ) in page
     assert "Stranded" not in page and "Re-entry refused" not in page
-    assert f'Next: re-enter the run (`RUN_ID = "{run_dir.name}"`) and run the chain loop' in page
+    assert f'Next: set `"run_id": "{run_dir.name}"` in `ADVANCED` in the SB3 notebook and select Run all' in page
 
 
 def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, monkeypatch):
@@ -1965,7 +1966,7 @@ def test_an_unreadable_or_missing_record_is_a_warning_and_the_report_is_written(
 
 def _helpers_namespace(run_dir: Path, model_id: ModelId, **names: Any) -> dict[str, Any]:
     namespace: dict[str, Any] = {"RUN_DIR": run_dir, "MODEL_ID": model_id, "Path": Path, **names}
-    exec_top_level_def(code_cell(SB3_NOTEBOOK, "def train_stage("), "write_run_report_quietly", namespace)
+    exec_top_level_def(step_source("prepare_trainer"), "write_run_report_quietly", namespace)
     return namespace
 
 
@@ -2029,7 +2030,7 @@ def test_save_run_bundle_writes_the_report_after_the_bundle(tmp_path, capsys):
         _lib_save_result_bundle=lambda *args, **kwargs: order.append("bundle") or {},
         write_run_report_quietly=lambda: (order.append("report"), real()),
     )
-    exec_top_level_def(code_cell(SB3_NOTEBOOK, "def train_stage("), "save_run_bundle", namespace)
+    exec_top_level_def(step_source("prepare_trainer"), "save_run_bundle", namespace)
     namespace["save_run_bundle"]([], model_id=VELOCIRAPTOR_MONGOLIENSIS)
     assert order == ["bundle", "report"]
     assert (VELOCIRAPTOR_MONGOLIENSIS.path(logs) / "reports" / "ppo" / run_dir.name / "report.md").is_file()
@@ -2037,7 +2038,7 @@ def test_save_run_bundle_writes_the_report_after_the_bundle(tmp_path, capsys):
 
 
 def test_the_verify_cell_rewrites_the_report_last():
-    tree = ast.parse(code_cell(SB3_NOTEBOOK, "# Verify the bundle without rewriting immutable artifacts."))
+    tree = ast.parse(step_source("verify_bundle"))
     last = tree.body[-1]
     assert isinstance(last, ast.Expr) and ast.unparse(last.value) == "write_run_report_quietly()"
 
