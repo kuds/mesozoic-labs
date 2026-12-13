@@ -842,12 +842,18 @@ class TestHandoffChoice:
         assert on_disk["selected"] == "best_model" and on_disk["checkpoint_sha256"] == sha256_file(
             models / "best_model.zip"
         )
-        # A tie keeps the candidate order: every candidate identical, the first wins.
+        # Command tracking must still score every name when the files match.
+        calls.clear()
+        for name in panels:
+            _pair(models, name, b"identical")
         panels.update({name: _panel(selection_plan) for name in panels})
         record = choose_command_handoff(
             COMPSOGNATHUS_LONGIPES, 2, stage_config=stage_config, model_dir=models, final_stem=models / "stage2_final"
         )
-        assert record["selected"] == "robust_best_model"
+        assert [name for name, _ in calls] == list(panels)
+        assert record["selected"] == "robust_best_model"  # first in a tie
+        assert record["profile"] == "walk"
+        assert all(entry["key"] is not None for entry in record["candidates"])
 
 
 # ── the evidence: records and the panel CSV ─────────────────────────────────
