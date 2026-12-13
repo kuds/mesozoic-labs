@@ -1,0 +1,43 @@
+schema = "mesozoic.robot-hardware/v1"
+species = "compsognathus_longipes"
+embodiment = "robot"
+physics_revision = 2
+hardware_revision = "regulated-rail-r2"
+load_frame = "joint_output"
+
+[rails]
+main = 11.5
+
+# Servo references from environments/compsognathus_longipes/data/model_parameters.json.
+# The 12 V figures give no continuous limit or torque-speed curve at the installed rail.
+[components.STS3250-C001]
+rail = "main"
+source = "docs/reviews/COMPSOGNATHUS_ROBOT_DESIGN.md"
+status = "reference_only"
+scenario = "regulated-rail"
+rating_voltage_v = 12.0
+rated_output_nm = 1.569064
+no_load_rad_s = 7.873666
+
+[components.STS3215-C018]
+rail = "main"
+source = "docs/reviews/COMPSOGNATHUS_ROBOT_DESIGN.md"
+status = "reference_only"
+scenario = "regulated-rail"
+rating_voltage_v = 12.0
+rated_output_nm = 0.980665
+no_load_rad_s = 4.717106
+
+[drives]
+left_hip_yaw_act = { joint = "left_hip_yaw", component = "STS3215-C018", limb = "l" }
+left_hip_roll_act = { joint = "left_hip_roll", component = "STS3250-C001", limb = "l" }
+left_hip_pitch_act = { joint = "left_hip_pitch", component = "STS3215-C018", limb = "l" }
+left_knee_act = { joint = "left_knee", component = "STS3215-C018", limb = "l" }
+left_ankle_act = { joint = "left_ankle", component = "STS3215-C018", limb = "l" }
+left_ankle_roll_act = { joint = "left_ankle_roll", component = "STS3215-C018", limb = "l" }
+right_hip_yaw_act = { joint = "right_hip_yaw", component = "STS3215-C018", limb = "r" }
+right_hip_roll_act = { joint = "right_hip_roll", component = "STS3250-C001", limb = "r" }
+right_hip_pitch_act = { joint = "right_hip_pitch", component = "STS3215-C018", limb = "r" }
+right_knee_act = { joint = "right_knee", component = "STS3215-C018", limb = "r" }
+right_ankle_act = { joint = "right_ankle", component = "STS3215-C018", limb = "r" }
+right_ankle_roll_act = { joint = "right_ankle_roll", component = "STS3215-C018", limb = "r" }

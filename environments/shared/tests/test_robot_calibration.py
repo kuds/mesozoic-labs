@@ -2,6 +2,7 @@
 
 import json
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from environments.shared.gait.robot_ratings import rating_profile
 from environments.shared.model_id import ModelId
 from environments.shared.robot_calibration import estimate_episode, fit_calibration, load_bench
+from environments.shared.robot_hardware import resolve_hardware
 from environments.shared.tests.robot_bench_fixture import AMBIENT, DT, bench_bundle
 
 TRIKE = ModelId("triceratops_horridus", "robot")
@@ -175,6 +177,72 @@ def test_profile_id_tracks_hardware_assumptions_and_raw_measurements(profile):
     assert remounted != profile["profile_id"]
     bundle["groups"][0]["validation"][0]["phase_a"][0] += 0.001
     assert fit_calibration(bundle, TRIKE, 2)["profile_id"] != remounted
+
+
+def test_calibration_id_binds_the_resolved_hardware_even_with_identical_inputs(profile):
+    hardware = resolve_hardware(TRIKE, 2)
+    modified = replace(hardware, hardware_revision="other-mount")
+    changed = fit_calibration(bench_bundle(), TRIKE, 2, hardware=modified)
+    assert profile["hardware_digest"] == hardware.digest
+    assert changed["hardware_digest"] == modified.digest
+    assert changed["profile_id"] != profile["profile_id"]
+    with pytest.raises(ValueError, match="supported robot"):
+        fit_calibration(bench_bundle(), TRIKE, 2, hardware=None)
+
+
+def test_live_import_requires_explicit_matching_profile_and_topology(tmp_path):
+    hardware = resolve_hardware(TRIKE, 2)
+    # Simulate the declarations a caller could make. A matching model and
+    # installation label alone must never enable the return path on this robot.
+    bundle = dict(bench_bundle(), evidence="bench")
+    for group in bundle["groups"]:
+        group["mount"] = hardware.drives[group["actuators"][0]].mount
+    path = tmp_path / "invalid.json"
+    for fields, reason in (
+        ({}, "hardware_digest"),
+        ({"hardware_digest": "stale"}, "hardware_digest"),
+        ({"hardware_digest": hardware.digest, "hardware_revision": "old"}, "hardware revision"),
+        ({"hardware_digest": hardware.digest}, "power_path"),
+    ):
+        path.write_text(json.dumps({**bundle, **fields}))
+        with pytest.raises(ValueError, match=reason):
+            load_bench(path, TRIKE, 2)
+
+
+def test_claimed_installation_still_needs_matching_mount_and_voltage(tmp_path):
+    # Exercise the importer with synthetic data in a temporary directory only.
+    hardware = resolve_hardware(TRIKE, 2)
+    bundle = dict(bench_bundle(), evidence="bench", hardware_digest=hardware.digest)
+    del bundle["battery"]
+    for group in bundle["groups"]:
+        group["mount"] = hardware.drives[group["actuators"][0]].mount
+    path = tmp_path / "fixture.json"
+    path.write_text(json.dumps(bundle))
+    assert load_bench(path, TRIKE, 2)["hardware_digest"] == hardware.digest
+
+    direct = bundle["groups"][0]
+    direct["mount"] = "plastic"
+    with pytest.raises(ValueError, match="mount mismatch"):
+        fit_calibration(bundle, TRIKE, 2)
+    direct["mount"] = hardware.drives[direct["actuators"][0]].mount
+    for row in direct["fit"] + direct["validation"]:
+        if row["kind"] != "cooling":
+            row["voltage_v"] = [v / 4 for v in row["voltage_v"]]
+            row["bus_a"] = [a * 4 for a in row["bus_a"]]
+    with pytest.raises(ValueError, match="rail voltage"):
+        fit_calibration(bundle, TRIKE, 2)
+
+
+def test_calibration_cannot_pool_different_rails():
+    hardware = resolve_hardware(TRIKE, 2)
+    for assigned, message in ((["fl_roll"], "mix power rails"), (["fl_flexion", "fr_flexion"], "single drive rail")):
+        profile = replace(
+            hardware,
+            rails={**hardware.rails, "aux": 48.0},
+            drive_rails={**hardware.drive_rails, **dict.fromkeys(assigned, "aux")},
+        )
+        with pytest.raises(ValueError, match=message):
+            fit_calibration(bench_bundle(), TRIKE, 2, hardware=profile)
 
 
 @pytest.mark.parametrize("actuator", ["unknown_drive", "fl_flexion", "rl_flexion"])

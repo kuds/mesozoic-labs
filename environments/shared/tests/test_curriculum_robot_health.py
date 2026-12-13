@@ -14,6 +14,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.robot_eval import (
     ROBOT_CALIBRATION_FILENAME,
     ROBOT_FILES,
+    ROBOT_HARDWARE_FILENAME,
     ROBOT_JOINT_FILENAME,
     ROBOT_LEDGER_FILENAME,
     ROBOT_PART_FILENAME,
@@ -173,12 +174,16 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     assert report["training"]["loads"]["rolling_1s_rms_nm"] is None
     assert report["training"]["loads"]["torque_squared_n2m2s"]["value"] > 0
     profile = json.loads((enabled / ROBOT_PROFILE_FILENAME).read_text())
+    digest = profile["hardware_digest"]
+    assert digest and digest == report["evaluation"]["hardware_digest"]
+    assert digest in json.loads((enabled / ROBOT_HARDWARE_FILENAME).read_text())["profiles"]
     assert profile["drives"]["fl_flexion"]["component"] == "X6-60"
     assert "neck_pitch" in profile["unmodeled_servo_saturation"]
     path = enabled / ROBOT_LEDGER_FILENAME
     with path.open() as file:
         rows = list(csv.DictReader(file))
     assert len(rows) == 2 * 2 * 12
+    assert {r["hardware_digest"] for r in rows} == {digest}
     assert all(r["coverage"] == "measured" for r in rows)
     assert all(r["demand_coverage"] == "verified" for r in rows)
     assert all(0 <= float(r["policy_clipped_fraction"]) <= 1 for r in rows)
@@ -198,6 +203,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
         with (enabled / name).open() as file:
             kept = list(csv.DictReader(file))
         assert len(kept) == count
+        assert {r["hardware_digest"] for r in kept} == {digest}
         assert {r["timesteps"] for r in kept} == {"32"}
         if name == ROBOT_PART_FILENAME:
             assert all(r["margin"] == "" and r["peak_load"] for r in kept)
@@ -280,7 +286,7 @@ def test_live_temperature_warning_and_profile_provenance(tmp_path, monkeypatch):
         assert blocked.latest["power"]["status"] == "unavailable"
         assert "Rejected" in blocked.latest["power"]["reason"]
         assert "robot_eval/power_peak_bus_a" not in scalars
-        monkeypatch.setattr(robot_calibration, "load_bench", lambda *_: profile)
+        monkeypatch.setattr(robot_calibration, "load_bench", lambda *_, hardware: profile)
         live = RobotEvaluation(TRIKE, "locomote", tmp_path, 2042)
         live.capture(trace, env, 0, 0, {}, 0)
         live.capture(trace, env, 1, 1, {}, 0)
@@ -325,3 +331,120 @@ def test_bad_calibration_archive_preserves_prior_episode_evidence(tmp_path, capl
     assert live.write()
     with (tmp_path / ROBOT_POWER_FILENAME).open() as file:
         assert [r["timesteps"] for r in csv.DictReader(file)] == ["10"]
+
+
+def test_hardware_change_on_resume_keeps_old_evidence_and_splits_series(tmp_path, monkeypatch):
+    pytest.importorskip("mujoco")
+    from dataclasses import replace
+
+    from environments.shared import robot_hardware
+    from environments.shared.reporting import training_history
+    from environments.shared.result_bundle.hashing import canonical_json_sha256
+    from environments.shared.species_registry import env_class
+
+    original = robot_hardware.resolve_hardware(TRIKE, 2)
+    changed = replace(original, hardware_revision="new-mount")
+    legacy = {"schema": "mesozoic.drive-ratings/v1", "drives": {"former": {}}}
+    (tmp_path / ROBOT_PROFILE_FILENAME).write_text(json.dumps(legacy))
+    (tmp_path / ROBOT_LEDGER_FILENAME).write_text(
+        "timesteps,episode,env,actuator,coverage,outcome\n5,0,0,former,unavailable,failed\n"
+    )
+    trace = SimpleNamespace(
+        dt=0.02,
+        frame_skip=20,
+        actuator_force_limits=np.tile([-10.0, 10.0], (12, 1)),
+        actuator_force_substep=np.full((1, 20, 12), 10.0),
+    )
+    log = SimpleNamespace(record=lambda *_: None)
+    calls = []
+
+    def resolve(*args):
+        calls.append(args)
+        return (original, changed)[len(calls) - 1]
+
+    monkeypatch.setattr(robot_hardware, "resolve_hardware", resolve)
+    with env_class(TRIKE)() as env:
+        env.reset(seed=42)
+        for step, profile in ((10, original), (20, changed)):
+            health = RobotEvaluation(TRIKE, "locomote", tmp_path, 2042)
+            health.seed_prior(tmp_path, step - 5)
+            health.bind_model(env.model)
+            health.capture(trace, env, 0, 0, {}, 0)
+            health.publish(step, 1, log)
+            assert health.latest["hardware_digest"] == profile.digest
+            assert not health.latest["recurring_drives"]
+            assert health.write()
+    assert calls == [(TRIKE, 2), (TRIKE, 2)]
+    archive = json.loads((tmp_path / ROBOT_HARDWARE_FILENAME).read_text())
+    assert archive["legacy_rating_profile"] == legacy
+    assert set(archive["profiles"]) == {original.digest, changed.digest}
+    assert all(canonical_json_sha256(data) == key for key, data in archive["profiles"].items())
+    assert json.loads((tmp_path / ROBOT_PROFILE_FILENAME).read_text())["hardware_digest"] == changed.digest
+    run = training_history.load_run_history(tmp_path, read_std=False)
+    assert [panel["hardware_digest"] for panel in run.robot_health] == [None, original.digest, changed.digest]
+    report = training_history.render_html(training_history.summary([run], title="robot", marks=[], smooth=5), [])
+    assert original.digest in report and changed.digest in report
+    assert report.count("Drive and part margins") == 2
+
+
+@pytest.mark.parametrize("prior_episode", [False, True])
+def test_rejected_hardware_bindings_preserve_raw_loads(tmp_path, monkeypatch, caplog, prior_episode):
+    pytest.importorskip("mujoco")
+    from environments.shared import robot_hardware
+    from environments.shared.species_registry import env_class
+
+    health = RobotEvaluation(TRIKE, "locomote", tmp_path, 2042)
+
+    def reject(*_):
+        raise ValueError("stale joint map")
+
+    trace = SimpleNamespace(
+        dt=0.02,
+        frame_skip=20,
+        actuator_force_limits=np.tile([-10.0, 10.0], (12, 1)),
+        actuator_force_substep=np.full((1, 20, 12), 2.0),
+        actuator_velocity_substep=np.zeros((1, 20, 12)),
+    )
+    log = SimpleNamespace(record=lambda *_: None)
+    digest = health.hardware.digest
+    with env_class(TRIKE)() as env:
+        env.reset(seed=42)
+        if prior_episode:
+            health.bind_model(env.model)
+            health.capture(trace, env, 0, 0, {}, 0)
+            health.publish(5, 1, log)
+        monkeypatch.setattr(robot_hardware, "validate_bindings", reject)
+        health.bind_model(env.model)
+        health.bind_model(env.model)
+        health.capture(trace, env, 0, 0, {}, 0)
+        health.publish(10, 1, log)
+    assert caplog.text.count("stale joint map") == 1
+    assert health.latest["hardware_digest"] is None
+    assert health.latest["measured"] == 1 and health.latest["peak_rms_nm"] == pytest.approx(2)
+    assert health.latest["loads"]["reference_copper_mean_w"] is None
+    assert "stale joint map" in health.latest["power"]["reason"]
+    assert health.write()
+    archive = tmp_path / ROBOT_HARDWARE_FILENAME
+    if prior_episode:
+        assert digest in json.loads(archive.read_text())["profiles"]
+    else:
+        assert not archive.exists()
+    assert not json.loads((tmp_path / ROBOT_PROFILE_FILENAME).read_text())["drives"]
+
+
+def test_history_never_merges_profiles_at_the_same_step(tmp_path):
+    from environments.shared.reporting import training_history
+
+    # Different ledger flushes can leave an obsolete row next to a replacement.
+    (tmp_path / ROBOT_LEDGER_FILENAME).write_text(
+        "timesteps,episode,env,actuator,coverage,outcome,hardware_digest\n10,0,0,hip,unavailable,failed,prior\n"
+    )
+    (tmp_path / ROBOT_JOINT_FILENAME).write_text(
+        "timesteps,episode,env,joint,min_travel_deg,hardware_digest\n10,0,0,knee,2,new\n"
+    )
+    with pytest.raises(ValueError, match="different hardware profiles"):
+        summarize_panel([{"hardware_digest": "prior"}], episodes=1, joints=[{"hardware_digest": "new"}])
+    run = training_history.load_run_history(tmp_path, read_std=False)
+    prior, new = run.robot_health
+    assert prior["hardware_digest"] == "prior" and "loads" not in prior
+    assert new["hardware_digest"] == "new" and new["loads"]["min_travel_deg"]["value"] == 2

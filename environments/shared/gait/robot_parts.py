@@ -1,9 +1,7 @@
-"""Triceratops foreleg load estimates from the r2 plant. See docs/reviews/ROBOT_PART_LOADS.md.
+"""Substep load estimates for declared square linkages and hinge reactions.
 
-The X6 linkage is rendered as fixed masses and the actuator acts at the joint.
-Reconstruct the ideal 1:1 transmission from the elbow angle and delivered torque.
-The X4 reactions come from MuJoCo's post-constraint pass, already requested by
-the IMU. Only read derived fields belonging to the same physics interval.
+Read only simultaneous values, including the post-constraint pass when it
+is already available. See docs/reviews/ROBOT_PART_LOADS.md for a worked case.
 """
 
 from __future__ import annotations
@@ -11,58 +9,23 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
-from .robot_health import drive_names
+from ..robot_hardware import UNSET, HardwareProfile, Unset, hardware_for_env
+from ..robot_mechanisms import LoadPath, PeakAllowable, validate_hinge, validate_linkage
 
+# Compatibility with callers of the original standalone linkage calculation.
+# Episode reports always use the profile's own geometry revision and dimensions.
 GEOMETRY_REVISION = "fore128-r2/2ef9868a"
-_SOURCE = "ROBOT_PART_LOADS/v1"
-_CRANK_M = 0.028
-_MOUNT_OFFSET_M = 0.077
-_SIDES = ("fl", "fr")
-_SHOULDERS = tuple(f"{side}_{axis}" for side in _SIDES for axis in ("roll", "pitch"))
 
 
-@dataclass(frozen=True)
-class PeakAllowable:
-    """A verified symmetric absolute peak limit for one specific load path."""
-
-    part: str
-    geometry_revision: str
-    load_frame: str
-    load_kind: str
-    unit: str
-    limit: float
-    source: str
-    verified: bool = False
-
-
-def _check_linkage(model: Any, side: str) -> bool:
-    """Check the neutral pin offset and a square parallelogram against the compiled XML."""
-    drive = model.geom(f"{side}_drive_crank").pos
-    elbow = model.body(f"{side}_lower_link").pos
-    output = elbow + model.geom(f"{side}_output_crank").pos
-    rod = model.geom(f"{side}_pushrod")
-    pin = rod.pos - (output + drive) / 2
-    mount = model.geom(f"{side}_offset_motor_mount")
-    return bool(
-        np.isclose(np.linalg.norm(elbow), 0.128)
-        and np.isclose(np.linalg.norm(pin), _CRANK_M)
-        and np.isclose(np.linalg.norm(output - drive), 2 * rod.size[1])
-        and np.isclose(pin @ (output - drive), 0)
-        and np.isclose(pin[1], 0)
-        and np.isclose(abs(rod.pos[1] - mount.pos[1]), _MOUNT_OFFSET_M)
-    )
-
-
-def pushrod_load(torque_nm: np.ndarray, angle_rad: np.ndarray) -> np.ndarray:
+def pushrod_load(torque_nm: np.ndarray, angle_rad: np.ndarray, crank_m: float | np.ndarray = 0.028) -> np.ndarray:
     """Signed axial N in the ideal square-at-zero linkage. Near dead centre the estimate is undefined."""
     cosine = np.cos(angle_rad)
     load: np.ndarray = np.full_like(cosine, np.nan, dtype=float)
-    np.divide(torque_nm, _CRANK_M * cosine, where=cosine > 1e-4, out=load)
+    np.divide(torque_nm, crank_m * cosine, out=load, where=cosine > 1e-4)
     return load
 
 
@@ -106,86 +69,96 @@ def _shoulder_loads(wrench: np.ndarray, arm: np.ndarray, axis: np.ndarray) -> tu
 
 
 class PartCapture:
-    """Record both forelegs during one evaluation episode. No references to live simulation state survive."""
+    """Capture declared load paths for one episode without retaining live state."""
 
-    def __init__(self, env: Any):
-        model = env.model
-        self._mapped = model.names.partition(b"\0")[0] == b"triceratops_horridus_robot"
-        if not self._mapped:
+    def __init__(self, env: Any, *, hardware: HardwareProfile | None | Unset = UNSET):
+        if isinstance(hardware, Unset):
+            hardware = hardware_for_env(env)
+        self._mapped = False
+        if hardware is None:
             return
+        self._parts = hardware.mechanisms
+        if not self._parts.linkages and not self._parts.hinges:
+            return
+        self._mapped = True
+        self._revision = hardware.physics_revision
+        model = env.model
         self._dt = float(model.opt.timestep)
         self._frame_skip = int(env.frame_skip)
         self._used = 0
-        self._joints = np.array([model.joint(name).id for name in _SHOULDERS])
+
+        for hinge in self._parts.hinges:
+            validate_hinge(model, hinge.joint)
+        self._joints = np.array([model.joint(h.joint).id for h in self._parts.hinges], dtype=int)
         self._bodies = model.jnt_bodyid[self._joints]
-        self._root = int(model.body_rootid[self._bodies[0]])
-        self._elbows = np.array([model.actuator(f"{side}_flexion").id for side in _SIDES])
-        try:
-            names = drive_names(model)
-            self._linkage = all(
-                names[i] == model.joint(model.actuator_trnid[i, 0]).name and _check_linkage(model, side)
-                for side, i in zip(_SIDES, self._elbows)
-            )
-        except (KeyError, ValueError):
-            self._linkage = False
-        # Batch the vector operations. Keep only ten scalar signals per tick for rainflow.
+        self._roots = model.body_rootid[self._bodies]
+        self._elbows = np.array([model.actuator(link.actuator).id for link in self._parts.linkages], dtype=int)
+        self._cranks = np.full(len(self._elbows), np.nan)
+        for i, link in enumerate(self._parts.linkages):
+            try:
+                validate_linkage(model, link)
+            except ValueError:
+                # A stale geometry invalidates this linkage, not unrelated paths.
+                continue
+            self._cranks[i] = link.crank_m
+
+        # Batch vector operations and preserve only scalar histories for rainflow.
         self._blocks: list[np.ndarray] = []
-        self._flexion = np.empty((1024, 4))
-        self._wrenches = np.empty((1024, 4, 6))
-        self._anchors = np.empty((1024, 4, 3))
+        self._flexion = np.empty((1024, 2 * len(self._elbows)))
+        self._wrenches = np.empty((1024, len(self._joints), 6))
+        self._anchors = np.empty((1024, len(self._joints), 3))
         self._axes = np.empty_like(self._anchors)
-        self._origin = np.empty((1024, 3))
+        self._origin = np.empty_like(self._anchors)
 
     def sample(self, env: Any) -> None:
         if not self._mapped:
             return
         i = self._used
         data = env.data
-        self._flexion[i, :2] = data.actuator_force[self._elbows]
-        self._flexion[i, 2:] = data.actuator_length[self._elbows]
-        if data.flg_rnepost:
-            self._wrenches[i] = data.cfrc_int[self._bodies]
-        else:
-            self._wrenches[i] = np.nan
-        self._anchors[i] = data.xanchor[self._joints]
-        self._axes[i] = data.xaxis[self._joints]
-        self._origin[i] = data.subtree_com[self._root]
+        k = len(self._elbows)
+        if k:
+            self._flexion[i, :k] = data.actuator_force[self._elbows]
+            self._flexion[i, k:] = data.actuator_length[self._elbows]
+        if len(self._joints):
+            if data.flg_rnepost:
+                self._wrenches[i] = data.cfrc_int[self._bodies]
+            else:
+                self._wrenches[i] = np.nan
+            self._anchors[i] = data.xanchor[self._joints]
+            self._axes[i] = data.xaxis[self._joints]
+            self._origin[i] = data.subtree_com[self._roots]
         self._used += 1
         if self._used == len(self._flexion):
             self._blocks.append(self._block())
             self._used = 0
 
     def _block(self) -> np.ndarray:
-        n = self._used
-        rod = pushrod_load(self._flexion[:n, :2], self._flexion[:n, 2:]) if self._linkage else np.full((n, 2), np.nan)
-        radial, bending = _shoulder_loads(
-            self._wrenches[:n], self._origin[:n, None] - self._anchors[:n], self._axes[:n]
-        )
+        n, k = self._used, len(self._elbows)
+        rod = pushrod_load(self._flexion[:n, :k], self._flexion[:n, k:], self._cranks)
+        radial, bending = _shoulder_loads(self._wrenches[:n], self._origin[:n] - self._anchors[:n], self._axes[:n])
         return np.column_stack((rod, radial, bending))
 
     def rows(
-        self, physics_revision: int | None, settle_steps: int, *, allowables: Iterable[PeakAllowable] = ()
+        self, physics_revision: int | None, settle_steps: int, *, allowables: Iterable[PeakAllowable] | None = None
     ) -> list[dict[str, Any]]:
         """Summarize an episode. Incompatible revisions and incomplete traces cannot yield a margin."""
         if not self._mapped:
             return []
         samples = np.concatenate([*self._blocks, self._block()])
         split = max(0, settle_steps) * self._frame_skip
-        limits = tuple(allowables)
+        limits = self._parts.allowables if allowables is None else tuple(allowables)
         rows: list[dict[str, Any]] = []
 
-        def add(part: str, joint: str, kind: str, frame: str, assumption: str, load: np.ndarray) -> None:
-            unit = "N·m" if kind == "bending_moment" else "N"
-            if physics_revision != 2:
+        def add(path: LoadPath, joint: str, load: np.ndarray) -> None:
+            if physics_revision != self._revision:
                 load = np.full_like(load, np.nan)
             peak = _peak(load)
             cycles, max_range, bins = _cycles(load) if peak is not None else (None, None, None)
             matches = [
                 limit
                 for limit in limits
-                if (limit.part, limit.geometry_revision, limit.load_frame, limit.load_kind, limit.unit)
-                == (part, GEOMETRY_REVISION, frame, kind, unit)
-                and limit.verified
+                if path.matches(limit, self._parts.geometry_revision)
+                and limit.verified is True
                 and limit.source.strip()
                 and math.isfinite(limit.limit)
                 and limit.limit > 0
@@ -193,14 +166,14 @@ class PartCapture:
             limit = matches[0] if len(matches) == 1 and peak is not None else None
             rows.append(
                 {
-                    "part": part,
+                    "part": path.part,
                     "joint": joint,
-                    "load_kind": kind,
-                    "unit": unit,
-                    "geometry_revision": GEOMETRY_REVISION,
-                    "load_frame": frame,
-                    "source": _SOURCE,
-                    "assumptions": assumption,
+                    "load_kind": path.load_kind,
+                    "unit": path.unit,
+                    "geometry_revision": self._parts.geometry_revision,
+                    "load_frame": path.load_frame,
+                    "source": self._parts.source,
+                    "assumptions": path.assumptions,
                     "sample_hz": 1 / self._dt,
                     "coverage": "estimated" if peak is not None else "unavailable",
                     "peak_load": peak,
@@ -216,30 +189,15 @@ class PartCapture:
                 }
             )
 
-        for i, side in enumerate(_SIDES):
-            joint = f"{side}_flexion"
+        for i, link in enumerate(self._parts.linkages):
             rod = samples[:, i]
-            add(f"{side}_pushrod", joint, "pushrod_force", "rod_axis", "ideal_1:1", rod)
-            add(
-                f"{side}_x6_bearing",
-                joint,
-                "bearing_radial_force",
-                "x6_radial",
-                "overhang_1.7x_scenario",
-                rod * 1.7,
-            )
-            add(
-                f"{side}_offset_motor_mount",
-                joint,
-                "bending_moment",
-                "mount_midplane",
-                "rod_only_77mm",
-                rod * _MOUNT_OFFSET_M,
-            )
-        radial, bending = samples[:, 2:6], samples[:, 6:]
-        for i, joint in enumerate(_SHOULDERS):
-            side, axis = joint.split("_")
-            drive = f"{side}_x4_{axis}"
-            add(f"{drive}_bearing", joint, "bearing_radial_force", "hinge_anchor", "net_radial", radial[:, i])
-            add(f"{drive}_output", joint, "bending_moment", "hinge_anchor", "net_bending", bending[:, i])
+            pushrod, bearing, mount = link.paths
+            add(pushrod, link.joint, rod)
+            add(bearing, link.joint, rod * link.overhang_factor)
+            add(mount, link.joint, rod * link.mount_offset_m)
+        offset = len(self._elbows)
+        for i, hinge in enumerate(self._parts.hinges):
+            bearing, output = hinge.paths
+            add(bearing, hinge.joint, samples[:, offset + i])
+            add(output, hinge.joint, samples[:, offset + len(self._joints) + i])
         return rows
